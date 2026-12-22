@@ -18,7 +18,6 @@ import { allowingOf, type Allowing } from "../overlay/senses";
 import {
   hiddenIn,
   NOT_WATCHING,
-  OVERLAY_ON,
   pressFrom,
   pressHeard,
   pressWaited,
@@ -165,14 +164,12 @@ export const earPortsOf = (call: Call): EarPorts => ({
   },
   wake: async () => {
     const listed = outcomeOf(await call("settings.listHere", {}));
-    if (listed.kind !== "answer") return NOT_WATCHING;
-    const valueOf = (id: SettingId) =>
-      listed.answer.find((one) => one.setting.id === id)?.setting.value;
-    const watching = watchingIn(valueOf);
-    return {
-      listen: watching.listen && valueOf(OVERLAY_ON) === "on",
-      wakeWords: watching.wakeWords,
-    };
+    return listed.kind === "answer"
+      ? watchingIn(
+          (id) =>
+            listed.answer.find((one) => one.setting.id === id)?.setting.value,
+        )
+      : NOT_WATCHING;
   },
 });
 

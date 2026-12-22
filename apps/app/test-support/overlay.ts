@@ -6,7 +6,10 @@ import {
   type Control,
   tendJobListed,
 } from "../../../packages/protocol/src/index";
-import type { Glance } from "../../../packages/protocol/src/overlay";
+import {
+  OVERLAY_ON_SETTING,
+  type Glance,
+} from "../../../packages/protocol/src/overlay";
 import { macHelperOf } from "../../../packages/world/src/index";
 import { connectedApp } from "./connected-app";
 import {
@@ -51,6 +54,7 @@ export const overlayHome = async (...settings: SettingId[]) => {
     );
     if (answer.kind !== "done") throw new Error(JSON.stringify(answer));
   };
+  await write(SettingId.spelled(OVERLAY_ON_SETTING), "on");
   for (const id of settings) await write(id, true);
   const microphone = async () => {
     const mic = await processes.piped();

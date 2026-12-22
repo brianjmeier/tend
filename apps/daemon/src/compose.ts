@@ -1385,7 +1385,7 @@ const composeIn = async (
     clock: world.clock,
     wakeWords: () => listedWords(valueOf(settings.here(OVERLAY_WAKE_WORDS))),
   });
-  const overlayPage = overlayPageOn(world.clock);
+  const overlayPage = overlayPageOn(world.clock, overlay.unheard);
   const lookAtScreen = lookingOn({
     root: () => roster.root(),
     on: () => valueOf(settings.here(OVERLAY_ON)),
@@ -2877,6 +2877,8 @@ const composeIn = async (
   ): Promise<Answer | null> => {
     if (ids.includes(MCP_PROXY_SERVERS)) await proxyFollowed(before);
     if (ids.some((id) => OVERLAY_HERE.includes(id))) overlayPage.changed();
+    if (ids.includes(OVERLAY_ON) && valueOf(settings.here(OVERLAY_ON)) !== "on")
+      await overlay.listen(false);
     if (ids.includes(OVERLAY_WAKE_WORDS)) await overlay.rehear();
     if (!ids.includes(MACHINES_LINKED)) return null;
     const followed = await machines.follow(

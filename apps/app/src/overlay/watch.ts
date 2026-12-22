@@ -565,11 +565,12 @@ const OVERLAY_WATCH_FOR = SettingId.spelled(OVERLAY_WATCH_FOR_SETTING);
 export const watchingIn = (
   valueOf: (id: SettingId) => Json | undefined,
 ): Watching => {
+  const on = valueOf(OVERLAY_ON) === "on";
   const wakeWords = listedWords(valueOf(OVERLAY_WAKE_WORDS));
   const watchFor = valueOf(OVERLAY_WATCH_FOR);
   return {
-    watch: valueOf(OVERLAY_WATCH) === true,
-    listen: valueOf(OVERLAY_LISTEN) === true,
+    watch: on && valueOf(OVERLAY_WATCH) === true,
+    listen: on && valueOf(OVERLAY_LISTEN) === true,
     wakeWords: wakeWords.length > 0 ? wakeWords : NOT_WATCHING.wakeWords,
     excluded: listedWords(valueOf(OVERLAY_EXCLUDED)),
     watchFor: typeof watchFor === "number" ? watchFor : WATCH_FOR_DEFAULT_MS,

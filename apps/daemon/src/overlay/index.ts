@@ -44,6 +44,7 @@ export type Overlay = {
   allow(senses: readonly Sense[], signal: AbortSignal): Promise<Read<Allowed>>;
   listen(listening: boolean): Promise<Answer>;
   rehear(): Promise<void>;
+  unheard(): void;
   heard(
     after: number,
     seen: EarSeen | null,
@@ -152,16 +153,15 @@ export const overlayOn = ({
   const listen = (listening: boolean): Promise<Answer> =>
     inTurn(listening ? start : stop);
   const readNow = (): void => clock.clearTimeout(unread);
+  const unheard = (): void => {
+    const was = ear;
+    if (was.kind === "on" && waiting.size === 0)
+      void listen(false).catch(() => was.piped.group.kill());
+  };
   const readDone = (): void => {
     clock.clearTimeout(unread);
     if (ear.kind === "on" && waiting.size === 0)
-      unread = clock.setTimeout(() => {
-        const was = ear;
-        if (waiting.size === 0)
-          void listen(false).catch(() =>
-            was.kind === "on" ? was.piped.group.kill() : null,
-          );
-      }, READER_GONE_MS);
+      unread = clock.setTimeout(unheard, READER_GONE_MS);
   };
 
   const levelSoon = (): void => {
@@ -334,7 +334,8 @@ export const overlayOn = ({
       due: () => due(after, seen),
       signal,
       answer: () => {
-        readDone();
+        if (signal.aborted) unheard();
+        else readDone();
         return settled(after);
       },
     });
@@ -422,6 +423,7 @@ export const overlayOn = ({
     },
     listen,
     rehear,
+    unheard,
     heard,
   };
 };

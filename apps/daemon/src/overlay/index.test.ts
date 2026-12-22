@@ -690,4 +690,41 @@ describe("listening on the Mac", () => {
     ]);
     expect(next).toBe("open");
   });
+
+  test("the helper stops at once when its last reader is cut off, as when Tend quits, or when the overlay's page is and nobody reads; while another reads it goes on", async () => {
+    const reads = async () => {
+      const bench = await listening();
+      const sent = bench.helper.sent.getReader();
+      await sent.read();
+      const closed = sent.read().then(({ done }) => done);
+      return {
+        ...bench,
+        reader: () => {
+          const quits = new AbortController();
+          void bench.overlay.heard(0, null, quits.signal);
+          return quits;
+        },
+        state: async () => {
+          await settle();
+          return Promise.race([
+            closed.then((done) => (done ? "closed" : "written")),
+            settle().then(() => "open"),
+          ]);
+        },
+      };
+    };
+    const quit = await reads();
+    const first = quit.reader();
+    const other = quit.reader();
+    quit.overlay.unheard();
+    const seen = [await quit.state()];
+    first.abort();
+    seen.push(await quit.state());
+    other.abort();
+    seen.push(await quit.state());
+    const unread = await reads();
+    unread.overlay.unheard();
+    seen.push(await unread.state());
+    expect(seen).toEqual(["open", "open", "closed", "closed"]);
+  });
 });

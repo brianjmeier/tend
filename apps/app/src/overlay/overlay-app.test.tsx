@@ -42,7 +42,13 @@ import { letThrough } from "../../test-support/typed-gate";
 
 import type { Client } from "../../../../packages/client/src/index";
 import { overlayHome, overlaySetting } from "../../test-support/overlay";
-import { OVERLAY_LISTEN, OVERLAY_WAKE_WORDS, OVERLAY_WATCH } from "./watch";
+import {
+  OVERLAY_LISTEN,
+  OVERLAY_ON,
+  OVERLAY_WAKE_WORDS,
+  OVERLAY_WATCH,
+} from "./watch";
+import { HEARD_AGAIN_MS } from "./companion";
 
 const homes = new Set<Awaited<ReturnType<typeof overlayHome>>>();
 afterEach(async () => {
@@ -155,6 +161,8 @@ const renderOverlay = (
   );
   return { view, asked, told, clock, visibility };
 };
+
+const TURNED_ON = overlaySetting("overlay.on", "on", { kind: "toggle" }, "off");
 
 const sprite = async (): Promise<HTMLElement> =>
   waitFor(
@@ -414,6 +422,7 @@ describe("Home's Tendy over your other windows", () => {
     const { client } = mountedWith(fixture(), () => NOWHERE, {
       "settings.listHere": () =>
         answered([
+          TURNED_ON,
           overlaySetting("overlay.listen", true, { kind: "toggle" }, false),
         ]),
       "overlay.listen": () =>
@@ -714,6 +723,7 @@ describe("Home's Tendy over your other windows", () => {
     const { asked, told } = mountedWith(calm(fixture()), () => NOWHERE, {
       "settings.listHere": () =>
         answered([
+          TURNED_ON,
           overlaySetting("overlay.listen", true, { kind: "toggle" }, false),
         ]),
       "overlay.listen": () =>
@@ -845,6 +855,22 @@ describe("Home's Tendy over your other windows", () => {
     await waitFor(() => expect(asked).toContain("press"));
   });
 
+  test("turned off while its page still stands, as when the person agrees to a change Home proposed, it stops listening and never asks for the microphone again", async () => {
+    const home = await connected(OVERLAY_LISTEN);
+    home.listen();
+    const { asked } = renderOverlay(home.client, home.clock, () => NOWHERE);
+    await waitFor(() => expect(asked).toContain("holds talk"));
+    const mic = await home.microphone();
+    await body().findByRole("button", {
+      name: "Talk to Home, starting to listen",
+    });
+    await act(() => home.write(OVERLAY_ON, "off"));
+    await act(async () => mic.end());
+    await body().findByRole("button", { name: "Talk to Home" });
+    await act(async () => home.clock.advance(HEARD_AGAIN_MS));
+    expect(body().getByRole("button", { name: "Talk to Home" })).toBeDefined();
+  });
+
   test("the daemon hears that Tendy is on the screen, at once that Tend hid it while its page lives on, and at once that it shows again", async () => {
     const { client, visibility } = mounted(calm(fixture()));
     await sprite();
@@ -901,6 +927,7 @@ describe("Home's Tendy over your other windows", () => {
       },
       "settings.listHere": () =>
         answered([
+          TURNED_ON,
           overlaySetting("overlay.listen", true, { kind: "toggle" }, false),
         ]),
     };
@@ -1032,6 +1059,7 @@ describe("Home's Tendy over your other windows", () => {
     mountedWith(calm(fixture()), () => NOWHERE, {
       "settings.listHere": () =>
         answered([
+          TURNED_ON,
           overlaySetting("overlay.listen", true, { kind: "toggle" }, false),
         ]),
       "overlay.listen": () =>
@@ -1062,6 +1090,7 @@ describe("Home's Tendy over your other windows", () => {
       mountedWith(calm(fixture()), () => NOWHERE, {
         "settings.listHere": () =>
           answered([
+            TURNED_ON,
             overlaySetting("overlay.watch", watch, { kind: "toggle" }, false),
             overlaySetting("overlay.listen", listen, { kind: "toggle" }, false),
           ]),

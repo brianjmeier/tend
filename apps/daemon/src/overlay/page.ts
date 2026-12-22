@@ -18,6 +18,7 @@ export type OverlayPage = {
 
 export const overlayPageOn = (
   clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">,
+  left: () => void,
 ): OverlayPage => {
   const waiting = new Set<() => void>();
   let changes = 0;
@@ -33,6 +34,7 @@ export const overlayPageOn = (
         signal,
         answer: () => {
           goneAt = signal.aborted ? 0 : clock.now() + PAGE_GONE_MS;
+          if (signal.aborted && waiting.size === 0) left();
           return { changes };
         },
       });

@@ -130,7 +130,7 @@ test("the app glances at and takes a screenshot of the Mac's screen through the 
   }
 });
 
-test("the wake words the person chose go to the helper with the listen line", async () => {
+const hearingMac = async () => {
   const mac = onTheMac();
   const helper = fakeProcesses();
   helper.script("/test/tend-computer", { kind: "runs" });
@@ -150,18 +150,67 @@ test("the wake words the person chose go to the helper with the listen line", as
     NONE,
     "yolo",
   );
+  return {
+    daemon,
+    helper,
+    write: (id: string, value: string) =>
+      rpc(daemon, "settings.writeHere", daemon.app, { id, path: [], value }),
+  };
+};
+
+test("the wake words the person chose go to the helper with the listen line", async () => {
+  const { daemon, helper, write } = await hearingMac();
   try {
-    await rpc(daemon, "settings.writeHere", daemon.app, {
-      id: "overlay.wakeWords",
-      path: [],
-      value: "hey Fern, Fern",
-    });
+    await write("overlay.wakeWords", "hey Fern, Fern");
     await rpc(daemon, "overlay.listen", daemon.app, { listening: true });
     const piped = await helper.piped();
     const line = await piped.sent.getReader().read();
     expect(new TextDecoder().decode(line.value)).toBe(
       '{"action":"listen","hints":["hey Fern","Fern"]}\n',
     );
+    helper.end(piped.group, { kind: "code", code: 0 });
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("turning Home's Tendy off closes the microphone helper though nothing asked it to stop, and wake words changed after that start none", async () => {
+  const { daemon, helper, write } = await hearingMac();
+  try {
+    await write("overlay.on", "on");
+    await rpc(daemon, "overlay.listen", daemon.app, { listening: true });
+    const piped = await helper.piped();
+    const sent = piped.sent.getReader();
+    await sent.read();
+    await write("overlay.keys", "Control+Option+KeyT");
+    await write("overlay.on", "off");
+    const closed = await Promise.race([
+      sent.read().then(({ done }) => (done ? "closed" : "written")),
+      Bun.sleep(100).then(() => "open"),
+    ]);
+    await write("overlay.wakeWords", "hey Fern");
+    expect([closed, helper.ran().length]).toEqual(["closed", 1]);
+    helper.end(piped.group, { kind: "code", code: 0 });
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("quitting Tend closes the microphone helper at once, even between two reads of what it heard", async () => {
+  const { daemon, helper } = await hearingMac();
+  try {
+    const quits = overlayOpened(daemon);
+    await rpc(daemon, "overlay.listen", daemon.app, { listening: true });
+    const piped = await helper.piped();
+    const sent = piped.sent.getReader();
+    await sent.read();
+    const closed = sent
+      .read()
+      .then(({ done }) => (done ? "closed" : "written"));
+    const now = () => Promise.race([closed, Bun.sleep(100).then(() => "open")]);
+    const before = await now();
+    quits();
+    expect([before, await now()]).toEqual(["open", "closed"]);
     helper.end(piped.group, { kind: "code", code: 0 });
   } finally {
     await daemon.stop();

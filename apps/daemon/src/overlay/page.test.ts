@@ -11,7 +11,10 @@ const settle = async (): Promise<void> => {
 
 const made = () => {
   const clock = manualClock(FAKE_START);
-  const page = overlayPageOn(clock);
+  let left = 0;
+  const page = overlayPageOn(clock, () => {
+    left += 1;
+  });
   const answers: number[] = [];
   const says = (changes: number, shown = true) => {
     const quits = new AbortController();
@@ -20,7 +23,7 @@ const made = () => {
       .then((told) => answers.push(told.changes));
     return quits;
   };
-  return { clock, page, answers, says };
+  return { clock, page, answers, says, left: () => left };
 };
 
 describe("the overlay's page saying it is there", () => {
@@ -39,16 +42,19 @@ describe("the overlay's page saying it is there", () => {
     expect([seen, answers]).toEqual([[false, true, true, true, false], [0]]);
   });
 
-  test("a page that goes away while it waits is gone at once, unless another is there", async () => {
-    const { page, says } = made();
+  test("a page that goes away while it waits is gone at once, unless another is there, and the last to go is told of", async () => {
+    const { page, says, left } = made();
     const first = says(0);
     const next = says(0);
     first.abort();
     await settle();
-    const other = page.shown();
+    const other = [page.shown(), left()];
     next.abort();
     await settle();
-    expect([other, page.shown()]).toEqual([true, false]);
+    expect([other, [page.shown(), left()]]).toEqual([
+      [true, 0],
+      [false, 1],
+    ]);
   });
 
   test("a page that says it is hidden is gone at once, though the wait it opened while shown goes on, still hears a setting change, and is there again the moment it says it shows", async () => {
