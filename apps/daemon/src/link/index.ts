@@ -608,15 +608,22 @@ export const linkServing = (
     void dial().catch(owned(report, `dialing ${machine} failed`));
   };
 
-  const waitsUntil = (on: Wire, oldest: SentPing): number => {
-    if (!on.spoke) return oldest.at + PING_WAIT_MS;
+  const askedUntil = (on: Wire): number => {
     const asked = unanswered.find((one) => one.asked);
-    return Math.min(
-      Math.max(heardAt + PING_LIMIT_MS, oldest.at + PING_WAIT_MS),
-      oldest.at + PONG_LIMIT_MS,
-      asked === undefined ? Infinity : asked.at + PING_WAIT_MS,
-    );
+    if (asked === undefined) return Infinity;
+    // A long answer still arriving holds the pong up behind it.
+    const from = on.said.waiting() > 0 ? Math.max(asked.at, heardAt) : asked.at;
+    return from + PING_WAIT_MS;
   };
+
+  const waitsUntil = (on: Wire, oldest: SentPing): number =>
+    on.spoke
+      ? Math.min(
+          Math.max(heardAt + PING_LIMIT_MS, oldest.at + PING_WAIT_MS),
+          oldest.at + PONG_LIMIT_MS,
+          askedUntil(on),
+        )
+      : oldest.at + PING_WAIT_MS;
 
   const schedule = (): void => {
     if (wire === null) return;
@@ -678,15 +685,18 @@ export const linkServing = (
   const silent = (): void => {
     if (wire === null) return;
     const now = clock.now();
-    const late = unanswered.find(
-      (one) => now - one.at >= (one.asked ? PING_WAIT_MS : PONG_LIMIT_MS),
-    );
-    if (wire.spoke && late !== undefined && heardAt > late.at) {
+    const oldest = unanswered[0];
+    if (
+      wire.spoke &&
+      oldest !== undefined &&
+      (now >= oldest.at + PONG_LIMIT_MS ||
+        (now >= askedUntil(wire) && heardAt > oldest.at))
+    ) {
       const was = wire;
       report(
-        `${machine} went on talking but answered no ping, so it is dialed again`,
+        `${machine} answered no ping, so it is dialed again`,
         new Error(
-          `no answer to a ping for ${Math.round((now - late.at) / 1000)} s`,
+          `no answer to a ping for ${Math.round((now - oldest.at) / 1000)} s`,
         ),
       );
       lost(was);
