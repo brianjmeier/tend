@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
   nextUpdate,
+  refreshesScreenshots,
   NotOnTestFlight,
   requireSignedDelivery,
   submitUpdate,
@@ -18,7 +19,7 @@ const release = (version: string) => ({
 });
 const ready = release("0.0.17");
 
-test("drain signed releases in version order, never drafts, unsigned builds or older versions", () => {
+test("submit the newest signed release above the store's, never drafts, unsigned builds or older versions", () => {
   const ignored = [
     release("0.0.16"),
     { ...ready, draft: true },
@@ -33,13 +34,11 @@ test("drain signed releases in version order, never drafts, unsigned builds or o
     { ...ready, body: "Source commit abc" },
   ];
   expect(nextUpdate(ignored, "0.0.16")).toBeUndefined();
-  expect(nextUpdate([release("0.0.100"), ...ignored, ready], "0.0.16")).toEqual(
-    {
-      version: "0.0.17",
-      number: 2017,
-      sha,
-    },
-  );
+  expect(nextUpdate([ready, ...ignored, release("0.0.18")], "0.0.16")).toEqual({
+    version: "0.0.18",
+    number: 2018,
+    sha,
+  });
   expect(whatsNew("0.0.17")).toContain("Wi-Fi");
   expect(whatsNew("0.2.0")).toContain("0.2.0");
 });
@@ -173,36 +172,36 @@ const distributed = (versionString: string) => ({
   attributes: { ...live.attributes, versionString },
 });
 
-test("multiple ready versions select the newest release by build number in either order", async () => {
+test("multiple ready versions read the newest as live, and the newest release above it is checked", async () => {
   const versions = ["0.0.17", "0.0.16", "0.0.9"].map(distributed);
   for (const order of [versions, versions.slice().reverse()]) {
-    const { api, responses, writes, verify } = apple("0.0.19", "2019");
+    const { api, responses, writes, verify } = apple("0.0.20", "2020");
     responses[`apps/${app}/appStoreVersions`] = order;
     responses.builds = [
-      { ...valid, attributes: { ...valid.attributes, version: "2019" } },
+      { ...valid, attributes: { ...valid.attributes, version: "2020" } },
     ];
     expect(
       await submitUpdate(
         api,
         STILL,
-        [release("0.0.20"), ready, release("0.0.19")],
+        [release("0.0.19"), ready, release("0.0.20")],
         verify,
         true,
       ),
-    ).toContain("Checked Tend 0.0.19 (2019)");
+    ).toContain("Checked Tend 0.0.20 (2020)");
     expect(writes).toEqual([]);
   }
 });
 
-test("a release that never reached TestFlight is passed over for the next one that did, and any other failed check still stops", async () => {
-  const { api, responses, writes } = apple("0.0.19", "2019");
+test("a newer release that never reached TestFlight is passed over for the newest one that did, and any other failed check still stops", async () => {
+  const { api, responses, writes } = apple("0.0.18", "2018");
   responses.builds = [
-    { ...valid, attributes: { ...valid.attributes, version: "2019" } },
+    { ...valid, attributes: { ...valid.attributes, version: "2018" } },
   ];
   const checked: string[] = [];
   const verify = async (candidate: string) => {
     checked.push(candidate);
-    if (candidate === "0.0.18") throw new NotOnTestFlight("v0.0.18");
+    if (candidate === "0.0.19") throw new NotOnTestFlight("v0.0.19");
   };
   expect(
     await submitUpdate(
@@ -212,15 +211,15 @@ test("a release that never reached TestFlight is passed over for the next one th
       verify,
       true,
     ),
-  ).toContain("Checked Tend 0.0.19 (2019)");
-  expect([checked, writes]).toEqual([["0.0.18", "0.0.19"], []]);
+  ).toContain("Checked Tend 0.0.18 (2018)");
+  expect([checked, writes]).toEqual([["0.0.19", "0.0.18"], []]);
   await expect(
     submitUpdate(
       api,
       STILL,
       [release("0.0.19"), release("0.0.18")],
       async () => {
-        throw new Error("No successful release workflow for v0.0.18");
+        throw new Error("No successful release workflow for v0.0.19");
       },
       true,
     ),
@@ -415,4 +414,13 @@ test("store delivery uses protected main after successful CD or a scheduled retr
   expect(source).toContain("secrets.APP_STORE_API_PRIVATE_KEY");
   expect(source).toContain("cancel-in-progress: false");
   expect(source).not.toContain("head_sha");
+});
+
+test("the refreshed screenshots go with the first update submitted from a store version older than theirs", () => {
+  expect([
+    refreshesScreenshots("0.0.22", "0.0.17"),
+    refreshesScreenshots("0.0.19", "0.0.17"),
+    refreshesScreenshots("0.0.18", "0.0.17"),
+    refreshesScreenshots("0.0.23", "0.0.22"),
+  ]).toEqual([true, true, false, false]);
 });

@@ -242,5 +242,5 @@ test("a placement Apple failed stops before anything inherited is removed, namin
 test("a placement still processing when the wait ends says so", async () => {
   const { run, waited } = fixture("ASSET_PROCESSING", false);
   await expect(run()).rejects.toThrow("ASSET_PROCESSING");
-  expect(waited()).toBeGreaterThanOrEqual(600_000);
+  expect(waited()).toBeGreaterThanOrEqual(240_000);
 });

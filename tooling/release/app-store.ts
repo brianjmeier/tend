@@ -26,6 +26,10 @@ export class NotOnTestFlight extends Error {
 
 // The desktop publish job writes this exact body for a signed release.
 // Unsigned releases have a different body, even if they have the same APK.
+export const refreshesScreenshots = (version: string, live: string) =>
+  mobileCode(version) >= mobileCode(storeVersion) &&
+  mobileCode(live) < mobileCode(storeVersion);
+
 export function nextUpdate(releases: Release[], live: string) {
   return updatesAfter(releases, live)[0];
 }
@@ -46,7 +50,7 @@ function updatesAfter(releases: Release[], live: string) {
     if (number <= current) return [];
     return [{ version, number, sha: source[1]! }];
   });
-  return candidates.sort((a, b) => a.number - b.number);
+  return candidates.sort((a, b) => b.number - a.number);
 }
 
 // A release page can be edited. Check the trusted desktop and mobile workflows too.
@@ -183,7 +187,12 @@ export async function submitUpdate(
     const pendingVersion = waiting.attributes.versionString;
     const status = `Waiting for Apple on ${pendingVersion} (${waiting.attributes.appVersionState}).`;
     const queued = nextUpdate(releases, pendingVersion);
-    if (!checkOnly && delivery && queued?.version === storeVersion) {
+    if (
+      !checkOnly &&
+      delivery &&
+      queued !== undefined &&
+      refreshesScreenshots(queued.version, pendingVersion)
+    ) {
       await verify(queued.version, queued.sha);
       const groups = await stageScreenshots(api);
       return `${status} Verified ${groups.length} screenshot groups for ${storeVersion} in Tend’s asset library. No submission changed.`;
@@ -305,7 +314,7 @@ export async function submitUpdate(
     });
   }
 
-  if (version === storeVersion)
+  if (refreshesScreenshots(version, current))
     await replaceScreenshots(api, live.id, locale.id, clock);
 
   const reviewId =
