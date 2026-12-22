@@ -537,7 +537,8 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
       invalidateCredentials: (scope) =>
         change((current) => {
           if (scope === "all") return unheld(server);
-          if (scope === "tokens") return { ...current, tokens: null };
+          if (scope === "tokens")
+            return flow === null ? { ...current, tokens: null } : current;
           if (scope === "client")
             return { ...current, client: null, tokens: null };
           if (scope === "discovery") return { ...current, discovery: null };

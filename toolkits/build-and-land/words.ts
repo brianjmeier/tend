@@ -342,7 +342,7 @@ export const DROP_SAYS =
   "Drops a ticket of yours that waits, by its key, once the person asks you to: it starts no Builder, leaves your board's graph, and the ask about it closes. A ticket another one waits on is dropped after that one.";
 
 export const TAKE_SAYS =
-  "Puts work already in progress in Build and land: tendy is a Tendy one level down in your garden that tends the pull request owner/repo#number, such as a Fixer on one that already exists. It keeps its role, and a Reviewer is assigned that pull request now and at each new head it shows, posting its review on it.";
+  "Puts work already in progress in Build and land: tendy is a Tendy one level down in your garden that tends the pull request owner/repo#number, such as a Fixer on one that already exists. A ticket it built here that stopped before a pull request goes on with this one. It keeps its role, and a Reviewer is assigned that pull request now and at each new head it shows, posting its review on it.";
 
 export const REVIEW_AGAIN_SAYS =
   "Runs when the person picks Hand it in again on the ask a Reviewer gone raised: a new Reviewer under your garden reads the work tendy handed in at head, round round. The same again answers the same Reviewer, and work that moved since is refused. It runs on the person's word only, never yours.";

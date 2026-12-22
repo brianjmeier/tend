@@ -185,8 +185,8 @@ export const UNKEPT_RECEIPT =
 export const notYourBranchWords = (branch: string, held: string): string =>
   `your worktree holds ${held}, not ${branch}: hand in the branch your worktree holds`;
 
-export const NO_WORKTREE =
-  "you have no worktree, so there is no branch to hand in: stop with build.stop and say why";
+export const notHandedInWords = (why: string): string =>
+  `nothing was handed in: ${why}`;
 
 export const notACommitWords = (head: string): string =>
   `${head} is not a commit: hand in the full commit id of the branch's head`;
@@ -626,7 +626,8 @@ const handIn = async (
 ): Promise<Answer> => {
   if (callerOf(tend) === null) return refused("denied", BUILT_BY_A_TENDY);
   const here = await tend.worktree();
-  if (here.kind === "none") return refused("invalid", NO_WORKTREE);
+  if (here.kind === "none")
+    return refused("invalid", notHandedInWords(here.why));
   if (here.branch !== input.branch)
     return refused("invalid", notYourBranchWords(input.branch, here.branch));
   if (typeof parseCommitId(input.head) !== "string")

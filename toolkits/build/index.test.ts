@@ -380,6 +380,30 @@ describe("a Builder started by garden.start hands in, and a draft pull request o
     expect(g.world.http.sent()).toEqual([]);
   });
 
+  test("a worktree that cannot be handed in from is refused in the words that say what failed, and nothing is sent", async () => {
+    const g = planted(ALL);
+    const [moved, bare] = [g.wear("builder"), g.wear("builder")];
+    g.worktree(idOf(moved), REMOTE, "shelf/by-hand");
+    const head = g.commitIn(idOf(moved));
+    const asked = { branch: "shelf/by-hand", head, summary: "Sing." };
+    const here = await moved.worktree();
+    const answers = [
+      await moved.call("build.handIn", asked),
+      await bare.call("build.handIn", asked),
+    ];
+    expect(answers.map((one) => [kindOf(one), why(one)])).toEqual([
+      [
+        "invalid",
+        `nothing was handed in: ${here.kind === "none" ? here.why : ""}`,
+      ],
+      [
+        "invalid",
+        `nothing was handed in: ${getTendy(bare.roster(), idOf(bare))!.name} has no worktree`,
+      ],
+    ]);
+    expect(g.world.http.sent()).toEqual([]);
+  });
+
   test("a summary over the result's limit is refused in words before anything receives it, and a shorter one then hands in", async () => {
     const g = planted(ALL);
     const builder = g.wear("builder");

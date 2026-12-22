@@ -288,7 +288,10 @@ export const fakeRepo = (): FakeRepo => {
       const local = tree === undefined ? undefined : clones.get(tree.dir);
       if (tree === undefined || local === undefined)
         return { kind: "missing", path: at };
-      const start = local.branches.get(on) ?? local.fetched.get(branchRef(on));
+      const start =
+        local.branches.get(on) ??
+        local.fetched.get(branchRef(on)) ??
+        local.branches.get(tree.on);
       if (start === undefined)
         return { kind: "refused", why: `${local.remote} has no branch ${on}` };
       local.branches.set(on, start);
@@ -607,9 +610,15 @@ export const fakeRepo = (): FakeRepo => {
       const held = holder(tree.dir, to, at);
       if (held !== undefined) return { kind: "taken", branch: to, at: held[0] };
       const remoteTips = [...local.fetched.values()];
-      const stranded = (branch: Branch): number => {
+      const along = tree.on === to ? local.branches.get(to) : undefined;
+      const stranded = (
+        branch: Branch,
+        beside: readonly CommitId[],
+      ): number => {
         const tip = local.branches.get(branch);
-        return tip === undefined ? 0 : newer(tip, remoteTips).length;
+        return tip === undefined
+          ? 0
+          : newer(tip, [...remoteTips, ...beside]).length;
       };
       const theirs = local.fetched.get(branchRef(to));
       const nobody =
@@ -617,7 +626,7 @@ export const fakeRepo = (): FakeRepo => {
       const left =
         from === to || leaving === "landed" || (nobody && absent === "make")
           ? 0
-          : stranded(from);
+          : stranded(from, along === undefined ? [] : [along]);
       if (left > 0)
         return {
           kind: "refused",
@@ -630,7 +639,7 @@ export const fakeRepo = (): FakeRepo => {
         return { kind: "refused", why: absentWords(to, local.remote) };
       const here = local.branches.get(tree.on);
       if (nobody && here !== undefined) local.branches.set(to, here);
-      if (tree.on !== to && theirs !== undefined && stranded(to) === 0)
+      if (tree.on !== to && theirs !== undefined && stranded(to, []) === 0)
         local.branches.set(to, theirs);
       tree.branch = to;
       tree.on = to;

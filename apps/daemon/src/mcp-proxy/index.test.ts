@@ -303,6 +303,23 @@ test("a sign-in left unfinished keeps the server signed in with the client it si
   expect(remote.counts.refreshes).toBe(1);
 });
 
+test("a sign-in finished with a code the server refuses leaves the working sign-in as it was", async () => {
+  const { proxying, signIn, remote } = world();
+  await signIn();
+  const started = answered(await proxying.beginSignIn("notes"));
+  expect(why(await proxying.completeSignIn(started.key, "stale"))).toContain(
+    'The MCP server "notes" refused the sign-in',
+  );
+  expect(answered(await proxying.rows())[0]!.signedIn).toBe(true);
+  expect(
+    answered(await proxying.call("notes.run_query", { dataset: "prod" })),
+  ).toEqual({
+    content: [{ type: "text", text: "rows of prod" }],
+    isError: false,
+  });
+  expect(remote.counts.refreshes).toBe(0);
+});
+
 const heldRefreshWorld = () => {
   const remote = fakeOAuthMcpServer({
     origin: "https://notes.example",

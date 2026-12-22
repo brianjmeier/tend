@@ -457,7 +457,19 @@ describe("memory.snapshot: who works on what, read from each worktree now", () =
     );
     g.world.processes.scriptArgs(
       "git",
-      ["-C", "/w/fern", "diff"],
+      ["-C", "/w/fern", "for-each-ref"],
+      ends("refs/remotes/origin-head\n"),
+    );
+    g.world.processes.scriptArgs(
+      "git",
+      [
+        "-C",
+        "/w/fern",
+        "diff",
+        "--name-only",
+        "--merge-base",
+        "refs/remotes/origin-head",
+      ],
       ends("apps/daemon/src/link/index.ts\napps/daemon/src/link/retry.ts\n"),
     );
     g.world.processes.scriptArgs(
@@ -511,6 +523,25 @@ describe("memory.snapshot: who works on what, read from each worktree now", () =
       ],
       [getTendy(g.roster.roster(), g.home)!.name, 2, "none", null, null, null],
     ]);
+  });
+});
+
+describe("memory.snapshot in a clone that names no default branch", () => {
+  test("says so, rather than passing on what git could not parse", async () => {
+    const { g, fern } = await tree();
+    g.roster.put({
+      ...getTendy(g.roster.roster(), idOf(fern))!,
+      worktree: "/w/fern",
+    });
+    g.world.processes.scriptArgs("git", ["-C", "/w/fern"], ends(""));
+    const read = await fern.call("memory.snapshot", {});
+    const mine = listOf(read, "tendies").find(
+      (one) => field(one, "distance") === 0,
+    )!;
+    expect(field(mine, "work")).toEqual({
+      kind: "unread",
+      why: "the clone behind /w/fern names no default branch of origin, so what changed there cannot be told",
+    });
   });
 });
 
@@ -619,6 +650,11 @@ describe("a machine the roster names besides this one", () => {
       "git",
       ["-C", "/w/sage", "remote"],
       ends("https://github.com/o/r.git\n"),
+    );
+    g.world.processes.scriptArgs(
+      "git",
+      ["-C", "/w/sage", "for-each-ref"],
+      ends("refs/remotes/origin/HEAD\n"),
     );
     g.world.processes.scriptArgs(
       "git",

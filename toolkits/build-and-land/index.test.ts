@@ -5160,6 +5160,160 @@ describe("build-and-land.take puts work already in progress in", () => {
     expect(g.world.http.sent()).toHaveLength(sent);
   });
 
+  const stoppedFixer = async (
+    loop: ReturnType<typeof loopGarden>,
+  ): Promise<TendyId> => {
+    const { g, lead } = loop;
+    const built = String(
+      doneOf(
+        await lead.call("build-and-land.start", {
+          key: "shelf",
+          brief: "Build the shelf.",
+          waitsOn: [],
+        }),
+      ).started,
+    ) as TendyId;
+    doneOf(
+      await g
+        .tendOf(built)
+        .call("build.stop", { why: "The hand-in was refused." }),
+    );
+    doneOf(await lead.changeRole(built, "fixer"));
+    doneOf(
+      await g
+        .tendOf(built)
+        .call("seam.take", { owner: "o", repo: "r", number: 1 }),
+    );
+    return built;
+  };
+
+  test("a Tendy whose own work here stopped before a pull request is taken with the one it tends now: a Reviewer is assigned, it reads in review, and a ticket that waits on it waits for that pull request", async () => {
+    const loop = loopGarden();
+    const { g, lead, look, reviewers, flow, stepOf } = loop;
+    const built = await stoppedFixer(loop);
+    const before = stepOf(await flow(), "shelf");
+    doneOf(
+      await lead.call("build-and-land.start", {
+        key: "jars",
+        brief: "Put the jars on the shelf.",
+        waitsOn: ["shelf"],
+      }),
+    );
+    const shown = (state: string): Answered =>
+      detailOf(
+        {
+          ...pull(1, 1),
+          headRefOid: offered.commit,
+          baseRefOid: BASE,
+          state,
+        },
+        { login: TEND },
+      );
+    const offered = g.offer(REMOTE);
+    answer(g.world.http, shown("OPEN"));
+    answer(g.world.http, shown("OPEN"));
+    const taken = await lead.call("build-and-land.take", {
+      owner: "o",
+      repo: "r",
+      number: 1,
+      tendy: built,
+    });
+    const read = await flow();
+    const { nodes, edges } = read as {
+      readonly nodes: readonly (readonly Json[])[];
+      readonly edges: readonly (readonly Json[])[];
+    };
+    const change = nodes.find((one) => one[5] === LINK)!;
+    const assigned = reviewers().length;
+    answer(g.world.http, shown("MERGED"));
+    await look();
+    await look();
+    expect([
+      before,
+      doneOf(taken),
+      assigned,
+      change[1],
+      stepOf(read, "shelf"),
+      edges.filter((one) => one[1] === change[0]).map((one) => one[2]),
+      g
+        .record()
+        .starts.filter((one) => String(one.role) === "builder")
+        .map((one) => one.brief),
+    ]).toEqual([
+      "stopped",
+      { taken: { link: LINK, reviewer: reviewers()[0]! } },
+      1,
+      "shelf",
+      "in review",
+      ["tends", "reviews", "waits on"],
+      ["Build the shelf.", "Put the jars on the shelf."],
+    ] as never);
+  });
+
+  test("a stopped entry whose pull request cannot be reviewed stays as it was", async () => {
+    const loop = loopGarden();
+    const { g, lead, reviewers, flow, stepOf } = loop;
+    const built = await stoppedFixer(loop);
+    const before = stepOf(await flow(), "shelf");
+    const forked = detailOf(
+      {
+        ...pull(1, 1),
+        headRefOid: g.offer(REMOTE).commit,
+        baseRefOid: BASE,
+        isCrossRepository: true,
+      },
+      { login: TEND },
+    );
+    answer(g.world.http, forked);
+    answer(g.world.http, forked);
+    const taken = await lead.call("build-and-land.take", {
+      owner: "o",
+      repo: "r",
+      number: 1,
+      tendy: built,
+    });
+    expect([
+      before,
+      refusedAs(taken),
+      stepOf(await flow(), "shelf"),
+      reviewers(),
+    ]).toEqual(["stopped", ["denied", FORKED_PULL], "stopped", []] as never);
+  });
+
+  test("a Tendy whose own work here still runs is not taken with another pull request", async () => {
+    const loop = loopGarden();
+    const { g, lead, reviewers, flow, stepOf } = loop;
+    const built = String(
+      doneOf(
+        await lead.call("build-and-land.start", {
+          key: "shelf",
+          brief: "Build the shelf.",
+          waitsOn: [],
+        }),
+      ).started,
+    ) as TendyId;
+    doneOf(await lead.changeRole(built, "fixer"));
+    const ref = { owner: "o", repo: "r", number: 1 };
+    doneOf(await g.tendOf(built).call("seam.take", ref));
+    const before = stepOf(await flow(), "shelf");
+    const taken = await lead.call("build-and-land.take", {
+      ...ref,
+      tendy: built,
+    });
+    expect([
+      refusedAs(taken),
+      stepOf(await flow(), "shelf") === before,
+      reviewers(),
+    ]).toEqual([
+      [
+        "invalid",
+        "shelf's work is in Build and land on its own work already, so no other is put in for it",
+      ],
+      true,
+      [],
+    ] as never);
+  });
+
   test("a replacement taking a ticket's pull request keeps the edge from a ticket waiting on it", async () => {
     const loop = loopGarden();
     const { g, lead, flow } = loop;

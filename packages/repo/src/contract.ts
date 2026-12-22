@@ -651,7 +651,7 @@ export const repoClauses: Readonly<
           await bench.commit(at);
         },
         (from) =>
-          `the worktree's HEAD is on ${head}, not on ${from}, the branch it holds, so nothing lands: switch back to ${from} first`,
+          `the worktree's HEAD is on ${head}, not on ${from}, the branch it holds, so nothing lands: switch back to ${from} first, or keep ${head} by naming it to branch.stand`,
       );
       for (const underway of ["rebase", "merge", "cherry-pick"] as const)
         await refusedOn(
@@ -1272,6 +1272,46 @@ export const repoClauses: Readonly<
         await repo.move(at, work, "refuse", "open", null),
         { kind: "moved", from: head },
         "a worktree whose commits are pushed was not moved back",
+      );
+    },
+
+  "a worktree whose own unpushed commits are on the branch checked out by hand is moved onto that branch, and one whose commits are not there stays":
+    async (subject) => {
+      const { repo, bench } = subject;
+      const [work, made, head, at] = [
+        branch(WORK),
+        branch(`${WORK}-made`),
+        branch(`${WORK}-head`),
+        `${bench.base}/along`,
+      ];
+      const dir = await worktree(subject, at, work);
+      await bench.advance(head);
+      const commit = await bench.commit(at);
+      await bench.byHand(at, made);
+      same(
+        "move",
+        await repo.move(at, made, "make", "open", null),
+        { kind: "moved", from: work },
+        "a worktree on a branch made by hand from its own commits was not moved onto it",
+      );
+      same(
+        "worktrees",
+        done("worktrees", await repo.worktrees(dir)).worktrees,
+        [{ at, branch: made }],
+        "a worktree moved onto the branch made by hand is not listed on it",
+      );
+      same(
+        "unpushed",
+        await unpushed(subject, at),
+        [commit],
+        "the commit that came along is not the worktree's one unpushed commit",
+      );
+      await bench.byHand(at, head);
+      same(
+        "move",
+        await repo.move(at, head, "make", "open", null),
+        { kind: "refused", why: strandedOntoWords(made, head, 1) },
+        "a worktree on a branch without its unpushed commit let go of the branch that holds it",
       );
     },
 

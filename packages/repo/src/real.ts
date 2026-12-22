@@ -682,7 +682,12 @@ export const gitRepo = (
     (await files.kind(kept.at)).kind === "folder" &&
     (await files.kind(`${kept.gitdir}/HEAD`)).kind === "file";
 
-  const attachment = async (clone: string, kept: Kept) => {
+  const attachment = async (
+    clone: string,
+    kept: Kept,
+  ): Promise<
+    { readonly commit: CommitId; readonly ref: string } | RepoFault
+  > => {
     const ran = await git(
       { kind: "worktree", clone, kept },
       ["rev-parse", "HEAD^{commit}", "--symbolic-full-name", "HEAD"],
@@ -698,7 +703,9 @@ export const gitRepo = (
       !ref ||
       (ref !== "HEAD" && !ref.startsWith("refs/heads/"))
     )
-      return null;
+      return refusedBy(
+        `Git could not verify HEAD at ${kept.at}: ${ran.stderr || `it said ${JSON.stringify(ran.stdout)}`}`,
+      );
     return { commit, ref };
   };
 
@@ -753,7 +760,7 @@ export const gitRepo = (
       if (!(await present(tree))) return tree;
       const on = await attachment(clone, tree);
       if (
-        !on ||
+        "kind" in on ||
         on.ref === branchRef(target) ||
         (await underwayIn(tree.gitdir)) !== null ||
         (await protectedTree(tree.gitdir))
@@ -777,7 +784,7 @@ export const gitRepo = (
       if (underway !== null) return stopped(underwayWords(underway, branch));
     }
     const on = await attachment(found.clone, found.kept);
-    if (!on) return refusedBy(`Git could not verify HEAD at ${found.kept.at}`);
+    if ("kind" in on) return on;
     // Retirement follows the actual commit. This never authorizes a push.
     if (use === "inspect") return on.commit;
     if (use === "remove") {
@@ -1544,10 +1551,16 @@ export const gitRepo = (
   const stranded = async (
     clone: string,
     branch: Branch,
+    along: readonly Branch[],
   ): Promise<number | RepoFault> =>
     (await resolve(clone, `refs/heads/${branch}`)) === null
       ? 0
-      : counted(clone, [`refs/heads/${branch}`, "--not", ...HELD]);
+      : counted(clone, [
+          `refs/heads/${branch}`,
+          "--not",
+          ...HELD,
+          ...along.map(branchRef),
+        ]);
 
   const UNDERWAY: readonly (readonly [string, Underway])[] = [
     ["rebase-merge", "rebase"],
@@ -1590,7 +1603,7 @@ export const gitRepo = (
         to,
         theirs,
       ]);
-    const ahead = await stranded(found.clone, to);
+    const ahead = await stranded(found.clone, to, []);
     if (typeof ahead !== "number") return ahead;
     return done(
       where,
@@ -1615,7 +1628,7 @@ export const gitRepo = (
       const underway = await underwayIn(found.kept.gitdir);
       if (underway !== null) return refusedBy(underwayWords(underway, from));
       const on = await attachment(found.clone, found.kept);
-      if (!on) return refusedBy(`Git could not verify HEAD at ${at}`);
+      if ("kind" in on) return on;
       if (on.ref === "HEAD") return refusedBy(detachedWords(from));
       const dirty = await changed(found, "HEAD");
       if (typeof dirty !== "boolean") return dirty;
@@ -1642,7 +1655,7 @@ export const gitRepo = (
       const left =
         from === to || leaving === "landed" || (nobody && absent === "make")
           ? 0
-          : await stranded(found.clone, from);
+          : await stranded(found.clone, from, standing ? [to] : []);
       if (typeof left !== "number") return left;
       if (left > 0)
         return refusedBy(
@@ -1818,7 +1831,7 @@ export const gitRepo = (
       if ("kind" in found) return found;
       if (!(await present(found.kept))) return { kind: "missing", path: at };
       const on = await attachment(found.clone, found.kept);
-      if (!on) return refusedBy(`Git could not verify HEAD at ${at}`);
+      if ("kind" in on) return on;
       return attachmentOf(
         found.kept.branch,
         on.ref === "HEAD" ? null : on.ref.slice("refs/heads/".length),

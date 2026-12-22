@@ -479,6 +479,26 @@ describe("a Tendy's worktree moved onto a branch", () => {
     expect((await m.acts.here(FIXER)).kind).toBe("none");
   });
 
+  test("a checkout switched by hand says which branch it is on, and branch.stand on that branch makes it the one it holds", async () => {
+    const m = await moves();
+    m.repo.byHand(FIXER_AT, HEAD);
+    const before = await m.acts.here(FIXER);
+    const moved = await m.acts.move(
+      FIXER,
+      { kind: "make", branch: HEAD },
+      "open",
+      live(),
+    );
+    expect([before, kindOf(moved), await m.acts.here(FIXER)]).toEqual([
+      {
+        kind: "none",
+        why: `the worktree's HEAD is on ${HEAD}, not on t-fixer, the branch it holds, so nothing lands: switch back to t-fixer first, or keep ${HEAD} by naming it to branch.stand`,
+      },
+      "done",
+      { kind: "worktree", remote: ORIGIN, branch: HEAD },
+    ]);
+  });
+
   test("pushes that branch under a lease from then on, and no longer its own", async () => {
     const m = await moves();
     const moved = await m.acts.move(FIXER, onHead, "open", live());
