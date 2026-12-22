@@ -259,7 +259,7 @@ describe("what Tend added to bring a folder up to its SDK is told to the person 
     expect(
       await service
         .reminders(other)
-        .answering(call, [{ labels: ["Ask Home"], edits: [] }]),
+        .answering(call, [{ labels: ["Ask Home"], edits: [], words: "" }]),
     ).toEqual({ kind: "spoken" });
     expect(said).toEqual([broughtAskWords(BROUGHT)]);
   });

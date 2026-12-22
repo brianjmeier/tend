@@ -1,6 +1,11 @@
 import {
   appliesTo,
   closest,
+  GATE_SAFETY,
+  GATE_WORDS,
+  letsThrough,
+  typedIn,
+  typesGateWords,
   type ProcedureName,
   type InputOf,
   decodeWith,
@@ -41,6 +46,7 @@ import {
   SettingId,
   type SettingsAsked,
   type SettingsChange,
+  type TypedChange,
   type JobId,
   type KeptPlace,
   type TendyId,
@@ -469,10 +475,10 @@ const lineOf = (
 export const CHANGED_BY_THE_PERSON =
   "The person changed what you proposed before it was written:";
 
-const valuesOf = (
-  changes: readonly ProposedChange[],
-): readonly SettingChange[] =>
-  changes.filter((change): change is SettingChange => !isSecretChange(change));
+type ValueChange = SettingChange | TypedChange;
+
+const valuesOf = (changes: readonly ProposedChange[]): readonly ValueChange[] =>
+  changes.filter((change): change is ValueChange => !isSecretChange(change));
 
 const secretsOf = (
   changes: readonly ProposedChange[],
@@ -509,6 +515,9 @@ const SECRET_LEFT_OUT = "you left it out";
 
 const replaced = (name: string): string =>
   `Your earlier set for ${name} was still waiting for the person's answer: it is replaced, and nothing of it was written.`;
+
+export const TYPED_IS_THE_PERSONS =
+  "typed holds words only the person types, so nothing was changed: leave it out, and the card asks them";
 
 export const SETTINGS_WITHDRAWN = (name: string): string =>
   `Your set for ${name} is taken back from your proposals card, and nothing of it was written.`;
@@ -819,6 +828,45 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     );
   };
 
+  const opensGate = (garden: TendyId, change: SettingChange): boolean =>
+    letsThrough(
+      change.id,
+      change.value,
+      settings.one(garden, change.id)?.aboveValue ?? null,
+    );
+
+  const gateOpened = (input: SettingsChange): ValueChange | null =>
+    valuesOf(input.changes).find((change) => opensGate(input.garden, change)) ??
+    null;
+
+  const aloneWords = (changer: Changer, garden: TendyId): string => {
+    const stands = `Letting every call through in ${nameOf(garden)} stands on its own card, so nothing was changed`;
+    if (changer.kind === "tendy")
+      return `${stands}: propose it alone, and the rest of the set apart from it`;
+    const label = labelOf(GATE_SAFETY);
+    return changer.kind === "proposed"
+      ? `${stands}: put ${label} back to reviewing here to save the rest, and change it alone on the Settings page`
+      : `${stands}: change ${label} alone`;
+  };
+
+  const mixedRefusal = (
+    changer: Changer,
+    input: SettingsChange,
+  ): Answer | null =>
+    input.changes.length > 1 && gateOpened(input) !== null
+      ? refused("invalid", aloneWords(changer, input.garden))
+      : null;
+
+  const untypedRefusal = (input: SettingsChange): Answer | null => {
+    const opened = gateOpened(input);
+    return opened === null || typesGateWords(typedIn(opened))
+      ? null
+      : refused(
+          "invalid",
+          `Letting every call through in ${nameOf(input.garden)} takes the person's typed words, "${GATE_WORDS}", so nothing was changed`,
+        );
+  };
+
   const check = async (
     changer: Changer,
     input: SettingsChange,
@@ -847,6 +895,13 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       "changed",
     );
     if (outside !== null) return refusing(outside);
+    if (
+      changer.kind === "tendy" &&
+      valuesOf(input.changes).some((change) => "typed" in change)
+    )
+      return refusing(refused("invalid", TYPED_IS_THE_PERSONS));
+    const mixed = mixedRefusal(changer, input);
+    if (mixed !== null) return refusing(mixed);
     const reached = valuesOf(input.changes)
       .map((change) => picksReached(reach, input.garden, change))
       .find((one) => one !== null);
@@ -1348,6 +1403,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   ): Promise<Answer> => {
     const checked = await check(changer, input);
     if (checked.kind === "refused") return checked.answer;
+    const untyped = changer.kind === "tendy" ? null : untypedRefusal(input);
+    if (untyped !== null) return untyped;
     if (changer.kind === "proposed" && awayOn(input.garden) !== null)
       return lateThere(
         input.garden,
@@ -1519,6 +1576,16 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return value === null ? null : wholeWords(shown.control, value, names);
   };
 
+  // The gate asks for nothing where it goes on reviewing.
+  const criticalOf = (
+    garden: TendyId,
+    shown: SettingShown,
+    change: SettingChange,
+  ): ListedCritical | null =>
+    change.id === GATE_SAFETY && !opensGate(garden, change)
+      ? null
+      : shown.critical;
+
   const saysOf = async (
     garden: TendyId,
     change: SettingChange,
@@ -1530,7 +1597,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       : {
           label: shown.label,
           to: await toWords(garden, shown, change, names),
-          critical: shown.critical,
+          critical: criticalOf(garden, shown, change),
         };
   };
 
@@ -1666,6 +1733,19 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     }),
   });
 
+  // The words of the person's answer go on the change they let through, which their own machine asks for again where the garden is hosted elsewhere.
+  const typedSet = (input: SettingsChange, words: string): SettingsChange => {
+    const opened = gateOpened(input);
+    return opened === null || !typesGateWords(words)
+      ? input
+      : {
+          ...input,
+          changes: input.changes.map((change) =>
+            change === opened ? { ...opened, typed: GATE_WORDS } : change,
+          ),
+        };
+  };
+
   const forgotten = (
     changes: readonly SecretChange[],
     why: "dropped" | "withdrawn" | "left out",
@@ -1708,6 +1788,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     proposal: symbol | undefined,
     yes: boolean,
     edits: readonly SettingEdit[],
+    words: string,
   ): Promise<Decided> => {
     const secrets = secretsOf(input.changes);
     if (proposals.get(tendy) !== proposal || !isWaiting(tendy, input))
@@ -1726,9 +1807,12 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       values.some((change) => change.id === edit.id),
     );
     if (values.length > 0) {
+      const by: Changer = { kind: "proposed", by: tendy };
+      const mixed = mixedRefusal(by, editedSet(input, valueEdits));
+      if (mixed !== null) return decidedBy(mixed);
       const written = await change(
-        { kind: "proposed", by: tendy },
-        editedSet({ ...input, changes: values }, valueEdits),
+        by,
+        typedSet(editedSet({ ...input, changes: values }, valueEdits), words),
       );
       if (written.kind === "refused") return decidedBy(written);
     }
@@ -1802,8 +1886,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         generation: proposal ?? null,
         tells: true,
         settings: await heldSettings(input, shown),
-        decide: (yes, edits) =>
-          inTurn(() => decided(tendy, input, proposal, yes, edits)),
+        decide: (yes, edits, words) =>
+          inTurn(() => decided(tendy, input, proposal, yes, edits, words)),
       },
     ];
   };

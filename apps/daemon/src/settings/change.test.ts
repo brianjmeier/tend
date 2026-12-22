@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { ShownOn } from "../../../../packages/tend/src/declare";
 
 import {
+  GATE_WORDS,
   MCP_PROXY_SERVERS_LIST,
   SettingId,
   TendyId,
@@ -36,6 +37,7 @@ import {
   type Changing,
 } from "./change";
 import { LADDERS_LIST } from "../models/ladders";
+import type { Decided } from "../proposals/index";
 import type { Hosting } from "../machines/route";
 import type { MachineId } from "../../../../packages/world/src/index";
 import type { SettingShown } from "./index";
@@ -211,6 +213,12 @@ describe("a Tendy's set with a setting the question says as code or not in words
       "it names the command run to seed each database",
     ),
     shownOf("agents.sound", "Sound", { kind: "toggle" }, null),
+    shownOf(
+      "gate.safety",
+      "Safety",
+      GATE_SAFETY_SETTING.control,
+      "it is the fence every call of a Tendy passes",
+    ),
     shownOf("github.token", "GitHub token", { kind: "secret" }, null),
   ];
   const writtenHere: (readonly [string, Json])[] = [];
@@ -219,6 +227,8 @@ describe("a Tendy's set with a setting the question says as code or not in words
   const hostings = new Map<string, Hosting>([
     [String(FERN), { kind: "away", machine: "devbox" as MachineId }],
   ]);
+  const wrote: (readonly [string, Json])[] = [];
+  let gateAbove: Json = "reviewing";
   let farHeard = true;
   let farLate = false;
   let runReads = 0;
@@ -303,6 +313,8 @@ describe("a Tendy's set with a setting the question says as code or not in words
     writtenHere.length = 0;
     homeListed = [SPENT, LIMITS];
     sentThere.length = 0;
+    wrote.length = 0;
+    gateAbove = "reviewing";
     const options: ChangeOptions = {
       settings: {
         declared: (id: SettingId) =>
@@ -337,7 +349,23 @@ describe("a Tendy's set with a setting the question says as code or not in words
           options.settings.listed(garden, find),
         uncarried: (id: SettingId) =>
           id === "databases.checkout" ? "Databases" : null,
-        one: () => null,
+        one: (_garden: TendyId, id: SettingId) => {
+          const shown = DECLARED.find((one) => one.id === id);
+          if (id !== "gate.safety") return null;
+          return {
+            ...listedOf(
+              id,
+              shown!.label,
+              shown!.control,
+              kept.get(id) ?? gateAbove,
+              "Tend",
+              "safety",
+              kept.has(id),
+              { kind: "default" },
+            ),
+            aboveValue: gateAbove,
+          };
+        },
         listedHere: () => [
           listedOf(
             "code.own",
@@ -351,7 +379,10 @@ describe("a Tendy's set with a setting the question says as code or not in words
           ),
         ],
         refusal: () => null,
-        writeAll: async () => done("changed", []),
+        writeAll: async (_scope, chosen) => {
+          chosen.forEach((one) => wrote.push([String(one.id), one.value]));
+          return done("changed", []);
+        },
         written: (_id: SettingId, value: Json) => value,
         keepSecret: async () => done("changed", []),
       },
@@ -760,7 +791,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     });
     const [choice] = await changing.choices(HOME);
     const before = [...writtenHere];
-    const decided = await choice?.decide(true, []);
+    const decided = await choice?.decide(true, [], "");
     expect([
       asked,
       choice?.question,
@@ -844,7 +875,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
       kind: "away",
       machine: "devbox" as MachineId,
     });
-    const decided = await choice?.decide(true, []);
+    const decided = await choice?.decide(true, [], "");
     hostings.delete(String(HOME));
     expect([decided, writtenHere]).toEqual([
       {
@@ -915,7 +946,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     });
     const [choice] = await changing.choices(HOME);
     const before = [...sentThere];
-    const decided = await choice?.decide(true, []);
+    const decided = await choice?.decide(true, [], "");
     expect([asked, before, decided?.kind, sentThere]).toEqual([
       done("proposed", SETTINGS_PROPOSED),
       [],
@@ -934,7 +965,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     });
     const [choice] = await changing.choices(HOME);
     farLate = true;
-    const decided = await choice?.decide(true, []);
+    const decided = await choice?.decide(true, [], "");
     farLate = false;
     expect(
       decided?.kind === "refused" ? decided.refusal.why : decided?.kind,
@@ -1164,7 +1195,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     waiting = true;
     const takenBack = changing.withdraw(tendy);
     await refreshing.promise;
-    const result = await shown!.decide(true, []);
+    const result = await shown!.decide(true, [], "");
     answering.resolve();
     expect([result.kind, (await takenBack).kind, writtenHere]).toEqual([
       "refused",
@@ -1178,7 +1209,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     await changing.change(tendy, folder("/own"));
     const [shown] = await changing.choices(HOME);
     await changing.withdraw(tendy);
-    const decided = await shown?.decide(true, []);
+    const decided = await shown?.decide(true, [], "");
     expect([
       decided?.kind === "refused" ? decided.refusal.why : decided?.kind,
       writtenHere,
@@ -1193,7 +1224,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     const [, , stale] = await Promise.all([
       changing.withdraw(tendy),
       changing.change(tendy, set),
-      shown!.decide(true, []),
+      shown!.decide(true, [], ""),
     ]);
     expect([
       stale.kind,
@@ -1207,8 +1238,8 @@ describe("a Tendy's set with a setting the question says as code or not in words
     await changing.change(tendy, folder("/own"));
     const [shown] = await changing.choices(HOME);
     await changing.change(tendy, folder("/notes"));
-    const changed = await shown?.decide(true, []);
-    const dropped = await shown?.decide(false, []);
+    const changed = await shown?.decide(true, [], "");
+    const dropped = await shown?.decide(false, [], "");
     const [waiting] = await changing.choices(HOME);
     expect([
       changed?.kind === "refused" ? changed.refusal.why : changed?.kind,
@@ -1216,5 +1247,174 @@ describe("a Tendy's set with a setting the question says as code or not in words
       waiting?.question.includes("/notes"),
       writtenHere,
     ]).toEqual([SHOWN_SET_GONE, "decided", true, []]);
+  });
+
+  const GATE = SettingId.spelled("gate.safety");
+  const opens = { id: GATE, value: "yolo", was: null };
+  const soundOn = {
+    id: SettingId.spelled("agents.sound"),
+    value: true,
+    was: null,
+  };
+  const page: Changer = { kind: "page" };
+  const whyOf = (answer: Answer | Decided): string =>
+    answer.kind === "refused" ? answer.refusal.why : answer.kind;
+  const TYPED_IN = (name: string): string =>
+    `Letting every call through in ${name} takes the person's typed words, "${GATE_WORDS}", so nothing was changed`;
+  const ALONE = (name: string): string =>
+    `Letting every call through in ${name} stands on its own card, so nothing was changed: propose it alone, and the rest of the set apart from it`;
+
+  test("a press that has a garden's gate let every call through writes nothing without the person's typed words, and one that has it review each call again takes none", async () => {
+    const changing = changingOf(new Map());
+    const change = (garden: TendyId, one: SettingsChange["changes"][number]) =>
+      changing.change(page, { garden, changes: [one] });
+    const bare = await change(MOSS, opens);
+    const wrong = await change(HOME, { ...opens, typed: "yes" });
+    const before = [...wrote];
+    const typed = await change(MOSS, { ...opens, typed: GATE_WORDS });
+    const reviewing = await change(MOSS, { ...opens, value: "reviewing" });
+    const taken = await change(MOSS, { ...opens, value: null });
+    gateAbove = "yolo";
+    const inherits = await change(MOSS, { ...opens, value: null });
+    expect([
+      whyOf(bare),
+      whyOf(wrong),
+      before,
+      [typed, reviewing, taken].map((one) => one.kind),
+      whyOf(inherits),
+      wrote,
+    ]).toEqual([
+      TYPED_IN("Moss"),
+      TYPED_IN("Home"),
+      [],
+      ["done", "done", "done"],
+      TYPED_IN("Moss"),
+      [
+        [GATE, "yolo"],
+        [GATE, "reviewing"],
+        [GATE, null],
+      ],
+    ]);
+  });
+
+  test("Save on a proposal that has the gate let every call through writes only once its answer holds the typed words, and the set waits on until then", async () => {
+    const changing = changingOf(new Map());
+    await changing.change(tendy, { garden: MOSS, changes: [opens] });
+    const [choice] = await changing.choices(HOME);
+    const bare = await choice!.decide(true, [], "");
+    const wrong = await choice!.decide(true, [], "go on then");
+    const before = [...wrote];
+    const waiting = (await changing.choices(HOME)).length;
+    const typed = await choice!.decide(
+      true,
+      [],
+      `fine for tonight\n Let every  call through `,
+    );
+    expect([
+      whyOf(bare),
+      whyOf(wrong),
+      before,
+      waiting,
+      typed.kind,
+      wrote,
+      (await changing.choices(HOME)).length,
+    ]).toEqual([
+      TYPED_IN("Moss"),
+      TYPED_IN("Moss"),
+      [],
+      1,
+      "decided",
+      [[GATE, "yolo"]],
+      0,
+    ]);
+  });
+
+  test("a proposal that has the gate review each call says it is not critical and Save takes no typed words, until the person edits it to let every call through", async () => {
+    const changing = changingOf(new Map([["gate.safety", "yolo"]]));
+    const back = { id: GATE, value: "reviewing", was: "yolo" };
+    await changing.change(tendy, { garden: MOSS, changes: [back] });
+    const [choice] = await changing.choices(HOME);
+    const says =
+      choice?.settings?.kind === "garden"
+        ? choice.settings.rows.map((row) =>
+            row.kind === "setting" ? row.says : null,
+          )
+        : null;
+    const edited = await choice!.decide(
+      true,
+      [{ id: GATE, value: "yolo" }],
+      "",
+    );
+    const before = [...wrote];
+    const saved = await choice!.decide(true, [], "");
+    expect([says, whyOf(edited), before, saved.kind, wrote]).toEqual([
+      [{ label: "Safety", to: "Reviews each call", critical: null }],
+      TYPED_IN("Moss"),
+      [],
+      "decided",
+      [[GATE, "reviewing"]],
+    ]);
+  });
+
+  test("a change that lets every call through stands alone: a Tendy's set that mixes it with a setting or a secret is refused and nothing waits, and so is one the person's edit makes so", async () => {
+    const changing = changingOf(new Map());
+    const mixed = await changing.change(tendy, {
+      garden: MOSS,
+      changes: [soundOn, opens],
+    });
+    const secret = await changing.change(tendy, {
+      garden: HOME,
+      changes: [
+        opens,
+        { id: SettingId.spelled("github.token"), secret: "secret-1" },
+      ],
+    });
+    const none = (await changing.choices(HOME)).length;
+    const reviewing = await changing.change(tendy, {
+      garden: MOSS,
+      changes: [soundOn, { ...opens, value: "reviewing" }],
+    });
+    const [choice] = await changing.choices(HOME);
+    const edited = await choice!.decide(
+      true,
+      [{ id: GATE, value: "yolo" }],
+      GATE_WORDS,
+    );
+    expect([
+      whyOf(mixed),
+      whyOf(secret),
+      none,
+      reviewing.kind,
+      whyOf(edited),
+      wrote,
+      (await changing.choices(HOME)).length,
+    ]).toEqual([
+      ALONE("Moss"),
+      ALONE("Home"),
+      0,
+      "done",
+      `Letting every call through in Moss stands on its own card, so nothing was changed: put Safety back to reviewing here to save the rest, and change it alone on the Settings page`,
+      [],
+      1,
+    ]);
+  });
+
+  test("a Tendy gives no typed words, and a garden on another machine is sent the person's", async () => {
+    const changing = changingOf(new Map());
+    const claimed = await changing.change(tendy, {
+      garden: FERN,
+      changes: [{ ...opens, typed: GATE_WORDS }],
+    });
+    await changing.change(tendy, { garden: FERN, changes: [opens] });
+    const [choice] = await changing.choices(HOME);
+    const bare = await choice!.decide(true, [], "");
+    const before = [...sentThere];
+    await choice!.decide(true, [], `yes\n${GATE_WORDS}`);
+    expect([whyOf(claimed), whyOf(bare), before, sentThere]).toEqual([
+      "typed holds words only the person types, so nothing was changed: leave it out, and the card asks them",
+      TYPED_IN("Fern"),
+      [],
+      [{ garden: FERN, changes: [{ ...opens, typed: GATE_WORDS }] }],
+    ]);
   });
 });

@@ -24,6 +24,7 @@ import {
   type Json,
   type TranscriptRow,
   type Pickable,
+  GATE_SAFETY,
   list,
   text,
 } from "../../../packages/protocol/src/index";
@@ -67,7 +68,6 @@ import {
 import { realWorld } from "../../../packages/world/src/real";
 import {
   compose,
-  GATE_SAFETY,
   refusedUnder,
   NO_MODEL_SETTINGS,
   safetyOf,

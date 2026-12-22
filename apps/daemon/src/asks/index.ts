@@ -188,6 +188,7 @@ const ranThenWords = (settled: string): string =>
 export type Chose = {
   readonly labels: readonly string[];
   readonly edits: readonly SettingEdit[];
+  readonly words: string;
 };
 
 type TakenWhole =
@@ -1837,6 +1838,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         picked.map((one) => ({
           labels: one.labels,
           edits: one.kind === "edited" ? one.edits : [],
+          words: one.words,
         })),
       );
     return part.runs === null

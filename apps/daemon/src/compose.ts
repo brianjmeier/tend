@@ -1,5 +1,6 @@
 import { writtenForIn } from "./runtime/written";
 import {
+  GATE_SAFETY,
   isApproval,
   SAFETY_REVIEWER,
   SAVE_REVIEW,
@@ -394,7 +395,6 @@ import {
   MODELS_SPENT_SETTING,
   spentSignsIn,
   offeredIn,
-  GATE_SAFETY,
   GATE_SAFETY_SETTING,
   keptIn,
   MODELS_LADDERS,
@@ -521,7 +521,7 @@ import { loginShell } from "./terminals/login-shell";
 
 export { refusedUnder } from "./boot/folder";
 export { START_PHASES } from "./diagnostics/start-phases";
-export { GATE_SAFETY, safetyOf } from "./settings/tend";
+export { safetyOf } from "./settings/tend";
 
 export type Composition = {
   readonly resourcePool?: import("./runtime/index").RuntimeOptions["resourcePool"];

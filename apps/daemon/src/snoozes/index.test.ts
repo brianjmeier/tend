@@ -253,7 +253,7 @@ describe("a Tendy's snooze proposal whose time passes", () => {
     const { snoozer, told, passHour, stop } = await proposing();
     const [card] = await snoozer.proposals(T);
     await passHour();
-    const late = await card!.decide(true, []);
+    const late = await card!.decide(true, [], "");
     await stop();
     expect(late).toEqual({
       kind: "refused",
@@ -301,7 +301,7 @@ describe("a Tendy's snooze proposal whose time passes", () => {
     const [card] = await snoozer.proposals(T);
     await passHour();
     let answered = false;
-    const late = card!.decide(true, []).then(() => {
+    const late = card!.decide(true, [], "").then(() => {
       answered = true;
     });
     await flushed();

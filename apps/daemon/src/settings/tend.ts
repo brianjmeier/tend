@@ -8,6 +8,7 @@ import {
   AUTOMATIONS_OPTIONS,
   ComponentId,
   decodeWith,
+  GATE_SAFETY,
   isRecord,
   ModelId,
   pickedModelBan,
@@ -100,8 +101,6 @@ import {
 import type { Registry } from "../registry/index";
 import type { Offered } from "./change";
 import type { Scope, Settings } from "./index";
-
-export const GATE_SAFETY = SettingId.spelled("gate.safety");
 
 const SAFETY_WORDS: { readonly [S in Safety]: string } = {
   reviewing: "Reviews each call",
