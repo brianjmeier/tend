@@ -66,7 +66,9 @@ export function GlyphPress({
           glyphPressClass(look),
           "aria-disabled:cursor-default aria-disabled:opacity-40",
         )}
-        onClick={() => {
+        onClick={(event) => {
+          // A removed row lets the next one move under the pointer, so a double click would remove that one too.
+          if (glyph === "trash" && event.detail > 1) return;
           if (!disabled) onPress();
         }}
       >
