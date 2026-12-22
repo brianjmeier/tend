@@ -94,6 +94,24 @@ note("carried on");`);
   ]);
 });
 
+test.each(["SIGINT", "SIGTERM", "SIGHUP"] as const)(
+  "%s ends the running program and undoes what was made",
+  async (signal) => {
+    const child = check(`
+closers.push(() => note("undone"));
+const held = start(() => Bun.spawn(["sleep", "30"]));
+note("waiting");
+await held.exited;`);
+    await noted("waiting");
+    child.kill(signal);
+    expect(await ended(child)).toMatchObject({
+      err: `gate failed: stopped by ${signal}\n`,
+      code: 1,
+    });
+    expect(notes()).toEqual(["waiting", "undone"]);
+  },
+);
+
 test("a second interrupt does not cut the clean-up short", async () => {
   const child = check(`
 closers.push(async () => { note("undoing"); await Bun.sleep(300); note("undone"); });
