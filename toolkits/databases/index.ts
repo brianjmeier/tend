@@ -4,7 +4,7 @@ import {
   NO_RECIPE,
   recipeDecoder,
   recipeRefuses,
-  seedLine,
+  seedLineOf,
 } from "./checkout";
 const CLI = "databases.cli";
 const CHECKOUT = "databases.checkout";
@@ -57,15 +57,21 @@ const pool = resourcePools.clientPool({
   input: { needs: { type: "string", enum: NEEDS } },
 
   variant: (input) => input.needs,
-  commands: (tend) => [
+  commands: [
     {
       setting: CLI,
-      line: shellLine([resourcePools.settingOf(tend, CLI, text)]),
+      launched: "executable",
+      line: (value) => shellLine([String(value)]),
       adds: "the words that build, start, read or stop a database, such as start",
+      cwd: "/",
+      atEachUse: true,
     },
     {
       setting: CHECKOUT,
-      line: seedLine(resourcePools.settingOf(tend, CHECKOUT, recipeDecoder)),
+      launched: "checkout",
+      line: seedLineOf,
+      cwd: "workspace",
+      remakes: true,
     },
   ],
   settingsFor: (tend) => {

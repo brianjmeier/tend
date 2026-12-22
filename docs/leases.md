@@ -79,6 +79,14 @@ A native server uses `servers.command` in its authorized worktree. Safety
 reviews a value someone chose for it, for `browsers.cli`, for `databases.cli` and
 for the seed in `databases.checkout` once, before the first lease that runs it. A
 refusal starts nothing and leaves a lease already held as it is.
+
+A lease runs again on the command it was started with, whatever its setting says
+by then: a stopped one when it is used, and the Supabase program at each look at
+a ready database. Before either, Tend reads that command from Leasehold’s record
+and runs it only if Safety allowed it. Otherwise it says which setting it came
+from and to give the lease back. Giving a database back, and Leasehold’s own stop
+at the idle limit, still run its Supabase program once.
+
 An independent client needs a command in its Leasehold configuration. A
 guest never inherits a garden’s shell command or checkout recipe.
 

@@ -345,8 +345,11 @@ export type Assignment = {
 
 // Authenticated resource access is bound to the calling toolkit by the daemon.
 // Tool inputs cannot select the supervisor, pool or caller identity.
+// `saved` answers from Leasehold's record of its leases, with the launch each
+// was given, and runs nothing. Every other name can run a lease's program.
 export type ResourceClient = (
-  name: "lease" | "held" | "lease_wait" | "using" | "keep" | "release",
+  name:
+    "lease" | "held" | "saved" | "lease_wait" | "using" | "keep" | "release",
   args: Record<string, Json>,
   context: {
     owner: string;

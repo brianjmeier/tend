@@ -45,11 +45,13 @@ const pool = resourcePools.clientPool({
 
   variant: (input) => input.needs,
   memorySetting: BROWSER_MEMORY,
-  commands: (tend) => [
+  commands: [
     {
       setting: BROWSER_CLI,
-      line: shellLine([resourcePools.settingOf(tend, BROWSER_CLI, text)]),
+      launched: "executable",
+      line: (value) => shellLine([String(value)]),
       adds: "the switches that open a browser with its own profile and port",
+      cwd: null,
     },
   ],
   settingsFor: (tend) => ({
