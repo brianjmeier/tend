@@ -8,6 +8,7 @@ import {
   type AgentEnded,
   type FolderState,
   type PortCall,
+  type Ported,
   type PortParts,
   type Problem,
   type Stood,
@@ -58,6 +59,9 @@ type Run = {
 
 const START_TREE = "tree-1";
 
+const contentsOf = (files: readonly string[]): string =>
+  `the agent's ${files.join(", ")}`;
+
 const run = (
   checks: readonly CodeChecked[],
   agent: (folder: Folder) => AgentEnded,
@@ -95,6 +99,7 @@ const run = (
     sdkChange: async () =>
       "-  readonly field?: string\n-  readonly repository?: string",
     state: async () => state(),
+    contents: async (files) => contentsOf(files),
     port: async (brief) => {
       briefs.push(brief);
       return agent(folder);
@@ -256,7 +261,11 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
       [breaks([TROUBLE])],
       edits([TROUBLE.file]),
       {},
-      { said: "Tend could not port it.", worked: true, errors: "same" },
+      {
+        said: "Tend could not port it.",
+        left: contentsOf([]),
+        errors: "same",
+      },
     );
     expect(await portFolder(parts, null)).toEqual({
       kind: "standing",
@@ -280,7 +289,7 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
           changed: [TROUBLE.file],
         },
         errors: [START],
-        worked: true,
+        left: contentsOf([TROUBLE.file]),
       },
     ]);
   });
@@ -294,7 +303,10 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
   test("a check that cannot tell what is new under this SDK keeps no errors to compare a later one with", async () => {
     const { parts, asked } = run([breaks([TROUBLE]), UNSURE], edits([]));
     await portFolder(parts, null);
-    expect(asked[0]).toMatchObject({ errors: null, worked: true });
+    expect(asked[0]).toMatchObject({
+      errors: null,
+      left: contentsOf([]),
+    });
   });
 
   test("errors first known after an agent worked there are asked about with its edits, and no second agent starts", async () => {
@@ -303,7 +315,11 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
         [breaks([START])],
         edits([]),
         { changed },
-        { said: "It is unknown.", worked: true, errors: "first" },
+        {
+          said: "It is unknown.",
+          left: contentsOf(changed),
+          errors: "first",
+        },
       );
       expect((await portFolder(parts, null)).kind).toBe("asked");
       expect(briefs).toEqual([]);
@@ -320,8 +336,8 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
 
   test("errors first known where no agent worked yet, or others than the agent left, start an agent", async () => {
     const stoods: readonly Stood[] = [
-      { said: "It is unknown.", worked: false, errors: "first" },
-      { said: "START is left.", worked: true, errors: "other" },
+      { said: "It is unknown.", left: null, errors: "first" },
+      { said: "START is left.", left: contentsOf([]), errors: "other" },
     ];
     for (const stood of stoods) {
       const { parts, briefs } = run(
@@ -335,15 +351,24 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
     }
   });
 
-  test("an agent's edits a check could not tell about are committed once a later one says they fit", async () => {
-    const { parts, folder } = run(
-      [{ kind: "fits" }],
-      edits([]),
-      { changed: [TROUBLE.file] },
-      { said: "It is unknown.", worked: true, errors: "first" },
-    );
-    expect((await portFolder(parts, null)).kind).toBe("ported");
-    expect(folder.committed).toHaveLength(1);
+  test("a later check that fits commits only edits no check could tell about, and only as the agent left them", async () => {
+    const left = contentsOf([TROUBLE.file]);
+    const stoods: readonly (readonly [Stood, Ported["kind"]])[] = [
+      [{ said: "It is unknown.", left, errors: "first" }, "ported"],
+      [{ said: "It is unknown.", left: "others", errors: "first" }, "fits"],
+      [{ said: "START is left.", left, errors: "other" }, "fits"],
+      [{ said: "git could not commit.", left, errors: "same" }, "fits"],
+    ];
+    for (const [stood, kind] of stoods) {
+      const { parts, folder } = run(
+        [{ kind: "fits" }],
+        edits([]),
+        { changed: [TROUBLE.file] },
+        stood,
+      );
+      expect((await portFolder(parts, null)).kind).toBe(kind);
+      expect(folder.committed).toHaveLength(kind === "ported" ? 1 : 0);
+    }
   });
 
   test("an agent an earlier start of Tend left at work ends its round, and no second agent starts", async () => {

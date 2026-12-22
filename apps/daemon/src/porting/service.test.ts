@@ -18,6 +18,7 @@ import {
   LANTERN,
   LANTERN_ERROR,
   NEW_LANTERN,
+  OLD_LANTERN,
   portBench,
   type Agent,
   type PortBench,
@@ -873,6 +874,45 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     const [call] = bench.reminders.open();
     expect(call!.context).toContain(LANTERN_ERROR);
     expect(call!.version).toBe(2);
+  });
+
+  test("what the person wrote in the files the agent changed is never committed as its port", async () => {
+    const mine = writes(LANTERN, `${NEW_LANTERN}// my own, not finished\n`);
+    const known = await portBench({ git: true });
+    known.agent = writes(LANTERN, `${OLD_LANTERN}// half way\n`);
+    await known.service().port(STAGED_BUILD);
+    const unsure = await portBench({ git: true });
+    unsure.agent = async (files, folder) => {
+      await writes(LANTERN, NEW_LANTERN)(files, folder);
+      unsure.tsc = "stops";
+    };
+    await unsure.service().port(STAGED_BUILD);
+    unsure.tsc = "works";
+    for (const bench of [known, unsure]) {
+      bench.git(["checkout", "--", "."]);
+      await mine(bench.files, bench.folder);
+      expect(await bench.service().port(STAGED_BUILD)).toEqual(
+        done("fits", "the folder type-checks against the new SDK"),
+      );
+      expect(lastSubject(bench)).toBe("Start");
+      expect(bench.git(["status", "--porcelain"])).toBe(`M ${LANTERN}`);
+      expect(bench.reminders.open()).toEqual([]);
+    }
+  });
+
+  test("an agent's edits a check could not tell about are committed by a later one that finds them as the agent left them", async () => {
+    const bench = await portBench({ git: true });
+    bench.agent = async (files, folder) => {
+      await writes(LANTERN, NEW_LANTERN)(files, folder);
+      bench.tsc = "stops";
+    };
+    await bench.service().port(STAGED_BUILD);
+    await bench.restart();
+    bench.tsc = "works";
+    expect(doneIn(await bench.service().port(STAGED_BUILD))).toEqual({
+      ported: { commit: bench.git(["rev-parse", "HEAD"]), changed: [LANTERN] },
+    });
+    expect(bench.started).toHaveLength(1);
   });
 
   test("a call over a folder the agent left unchanged does not ask for a commit there is nothing to make", async () => {

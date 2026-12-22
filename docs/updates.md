@@ -83,6 +83,10 @@ port each time. What Tend does then:
 - Tend ends each round's agent once it has checked the agent's work. The next
   round starts one of its own: `SDK port`, `SDK port 2` and so on, because an
   ended Tendy keeps its name.
+- When the check after an agent could not tell the errors, a later one that
+  finds none commits the edits, but only while the files hold what the agent
+  left in them. Once the errors were known, a later check that finds none
+  commits nothing: someone else made them go.
 - An agent that could not start is tried again at every check.
 - A call the person answered or dismissed comes back only once another agent
   has tried, or could not start for a new reason.

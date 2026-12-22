@@ -1,7 +1,6 @@
 import {
   BuildId,
   decodedOr,
-  flag,
   nullable,
   struct,
   TendyId,
@@ -13,16 +12,17 @@ import type { PartKey, Writer } from "../state/index";
 
 const ROUND = partKey(["porting"]);
 
+// left is a digest of what the changed files held when an agent left them, null when none worked there.
 export type Round = {
   readonly folder: string;
   readonly build: BuildId;
   readonly agent: TendyId | null;
+  readonly left: string | null;
   readonly asked: {
     readonly said: string;
     readonly about: {
       readonly state: string;
       readonly errors: string | null;
-      readonly worked: boolean;
     } | null;
   } | null;
 };
@@ -34,6 +34,7 @@ const round = nullable(
     folder: text,
     build: BuildId,
     agent: nullable(TendyId),
+    left: nullable(text),
     asked: nullable(
       struct<Asked>({
         said: text,
@@ -41,7 +42,6 @@ const round = nullable(
           struct<NonNullable<Asked["about"]>>({
             state: text,
             errors: nullable(text),
-            worked: flag,
           }),
         ),
       }),

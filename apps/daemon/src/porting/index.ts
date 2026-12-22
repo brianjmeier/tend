@@ -38,17 +38,17 @@ export type Left =
       readonly still: Still | null;
     };
 
-// What a call was raised over. No errors means the check could not tell; worked means an agent left the folder this way.
+// What a call was raised over. No errors means the check could not tell; left is what the changed files held when an agent left them, null when none worked there.
 export type Problem = {
   readonly state: FolderState;
   readonly errors: readonly Broken[] | null;
-  readonly worked: boolean;
+  readonly left: string | null;
 };
 
 // The last call over a folder nobody changed since: its errors are the same, known for the first time, or others.
 export type Stood = {
   readonly said: string;
-  readonly worked: boolean;
+  readonly left: string | null;
   readonly errors: "same" | "first" | "other";
 };
 
@@ -66,6 +66,7 @@ export type PortParts = {
   check(): Promise<CodeChecked>;
   sdkChange(): Promise<string>;
   state(): Promise<FolderState>;
+  contents(files: readonly string[]): Promise<string>;
   port(brief: string): Promise<AgentRun>;
   commit(subject: string, files: readonly string[]): Promise<Committed>;
   ask(call: PortCall, problem: Problem | null): Promise<void>;
@@ -146,11 +147,12 @@ const afterAgent = async (
   parts: PortParts,
   ended: AgentEnded,
   state: FolderState,
+  left: string,
   checked: CodeChecked,
 ): Promise<Ported> => {
   const changed = changedIn(state);
   const still = stillOf(checked);
-  const problem = { state, errors: errorsOf(checked), worked: true };
+  const problem = { state, errors: errorsOf(checked), left };
   if (still !== null)
     return asked(
       parts,
@@ -177,7 +179,8 @@ const compared = async (
   ended: AgentEnded,
 ): Promise<Ported> => {
   const state = await parts.state();
-  return afterAgent(parts, ended, state, await parts.check());
+  const left = await parts.contents(changedIn(state));
+  return afterAgent(parts, ended, state, left, await parts.check());
 };
 
 export const portFolder = async (
@@ -193,13 +196,17 @@ export const portFolder = async (
   const stood = await parts.stood(state, errors);
   if (stood !== null && stood.errors === "same" && still !== null)
     return { kind: "standing", said: stood.said };
+  const left = stood?.left ?? null;
+  const first = stood?.errors === "first";
   if (
-    stood?.worked === true &&
-    (changed.length > 0 || (stood.errors === "first" && still !== null))
+    left !== null &&
+    (still === null
+      ? first && left === (await parts.contents(changed))
+      : first || changed.length > 0)
   )
-    return afterAgent(parts, { kind: "ended" }, state, checked);
+    return afterAgent(parts, { kind: "ended" }, state, left, checked);
   if (still === null) return { kind: "fits" };
-  const problem = { state, errors, worked: false };
+  const problem = { state, errors, left: null };
   if (still.kind === "unknown") return asked(parts, still, [], problem);
   if (state.kind === "not-a-repository")
     return asked(parts, { kind: "folder", why: state.why, still }, [], problem);

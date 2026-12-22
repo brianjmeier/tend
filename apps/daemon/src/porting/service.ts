@@ -39,7 +39,7 @@ import {
   type Stood,
 } from "./index";
 import { gitFolder, sdkChange } from "./git";
-import { broughtWords, type Told } from "./bring-up";
+import { broughtWords, digestAt, type Told } from "./bring-up";
 import { roundsKept, type Round } from "./rounds";
 import type { Report } from "../scope/task";
 import { eachChange, type Pulse } from "../serve/pulse";
@@ -297,6 +297,16 @@ export const porting = (options: PortingOptions): Porting => {
       ),
     );
 
+  const contentsIn = async (
+    folder: string,
+    files: readonly string[],
+  ): Promise<string> => {
+    const held: (readonly [string, string | null])[] = [];
+    for (const file of files)
+      held.push([file, await digestAt(world, `${folder}/${file}`)]);
+    return hashed(held);
+  };
+
   const remind = async (
     key: string,
     context: string,
@@ -432,7 +442,9 @@ export const porting = (options: PortingOptions): Porting => {
       else {
         const edited = changedIn(await gitAt(folder).state()).length > 0;
         await rounds.keep(
-          edited ? { folder, build, agent: null, asked: null } : null,
+          edited
+            ? { folder, build, agent: null, left: null, asked: null }
+            : null,
         );
         if (edited)
           return {
@@ -457,21 +469,22 @@ export const porting = (options: PortingOptions): Porting => {
         return kept.agent === null ? null : finished(kept.agent, signal);
       },
       started: (agent: TendyId): Promise<void> =>
-        rounds.keep({ folder, build, agent, asked: null }),
+        rounds.keep({ folder, build, agent, left: null, asked: null }),
       stood: async (
         state: FolderState,
         errors: readonly Broken[] | null,
       ): Promise<Stood | null> => {
-        const asked = last()?.asked ?? null;
-        if (asked === null || asked.about === null) return null;
-        const { about, said } = asked;
+        const kept = last();
+        if (kept === null || kept.asked === null || kept.asked.about === null)
+          return null;
+        const { about, said } = kept.asked;
         if (about.state !== (await hashed(factsOf(state)))) return null;
         const same =
           errors === null ||
           about.errors === (await hashed(errorFactsOf(errors)));
         return {
           said,
-          worked: about.worked,
+          left: kept.left,
           errors: same ? "same" : about.errors === null ? "first" : "other",
         };
       },
@@ -495,6 +508,7 @@ export const porting = (options: PortingOptions): Porting => {
           folder,
           build,
           agent: null,
+          left: problem?.left ?? null,
           asked: {
             said,
             about:
@@ -506,7 +520,6 @@ export const porting = (options: PortingOptions): Porting => {
                       problem.errors === null
                         ? null
                         : await hashed(errorFactsOf(problem.errors)),
-                    worked: problem.worked,
                   },
           },
         });
@@ -626,6 +639,7 @@ export const porting = (options: PortingOptions): Porting => {
         sdkChange: () =>
           sdkChange(world, options.reach, options.sdk, staged.sdk),
         state: at.state,
+        contents: (files) => contentsIn(folder, files),
         port,
         commit: (subject, files) => at.commit(subject, files, signal),
         ask: round.ask,

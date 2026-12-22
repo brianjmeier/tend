@@ -100,6 +100,14 @@ const digestOf = async (
   bytes: Uint8Array,
 ): Promise<string> => hexOf(await world.crypto.digest(bytes));
 
+export const digestAt = async (
+  world: Pick<World, "files" | "crypto">,
+  path: string,
+): Promise<string | null> =>
+  (await world.files.kind(path)).kind === "file"
+    ? digestOf(world, await world.files.read(path))
+    : null;
+
 export const bringUp = async (
   world: Place,
   folder: string,
@@ -149,14 +157,9 @@ const changedSince = async (
   brought: Brought,
 ): Promise<readonly string[]> => {
   const changed: string[] = [];
-  for (const one of brought.moved) {
-    const path = `${brought.folder}/${one.file}`;
-    const now =
-      (await world.files.kind(path)).kind === "file"
-        ? await digestOf(world, await world.files.read(path))
-        : null;
-    if (now !== one.digest) changed.push(one.file);
-  }
+  for (const one of brought.moved)
+    if ((await digestAt(world, `${brought.folder}/${one.file}`)) !== one.digest)
+      changed.push(one.file);
   return changed;
 };
 
