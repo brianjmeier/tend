@@ -271,7 +271,8 @@ pub fn run() -> ExitCode {
     let opening = Arc::clone(&shell);
     let ran = app(shell)
         .setup(move |app| {
-            updates::install_updates(app.handle(), opening.door.clone(), &opening.data);
+            let start = opening.start.clone();
+            updates::install_updates(app.handle(), opening.door.clone(), &opening.data, Arc::new(move || start.behind()));
             let main = windowed(app.handle(), &opening, MAIN, PAGE, TITLE, MAIN_SIZE)?;
             main.set_min_size(Some(LogicalSize::new(SMALLEST.0, SMALLEST.1)))?;
             main.show().and_then(|()| main.set_focus())?;

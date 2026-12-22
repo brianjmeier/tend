@@ -23,12 +23,12 @@ import {
   updateLineOf,
   updateStatusOf,
   versionWordsOf,
-  type Builds,
   type UpdateLine,
   type UpdatePress,
   type UpdateSnapshot,
   type UpdatesPort,
 } from "./updates";
+import { BehindData } from "./behind-data";
 import { useBuildStanding } from "./use-build-standing";
 import { useUpdateSnapshot } from "./use-update-snapshot";
 
@@ -596,29 +596,33 @@ export function UpdateSettings({
 }
 
 export function BuildsGate({
-  builds,
-  restart,
+  port,
   clock,
   again,
   children,
 }: {
-  readonly builds: () => Promise<Builds>;
-  readonly restart: () => Promise<void>;
+  readonly port: UpdatesPort;
   readonly clock: Clock;
   readonly again: number;
   readonly children: ReactNode;
 }) {
-  const standing = useBuildStanding(builds, clock, again);
+  const standing = useBuildStanding(port.builds, clock, again);
   const [refused, setRefused] = useState<string | null>(null);
+  if (standing.kind === "behind")
+    return (
+      <BehindData port={port} window={standing.window} data={standing.data} />
+    );
   if (standing.kind !== "differ") return children;
   const shown = buildsShown(standing.window, standing.daemon);
   const restarting = (): void => {
     setRefused(null);
-    void restart().catch((error: unknown) =>
-      setRefused(
-        `The window could not restart: ${error instanceof Error ? error.message : String(error)}.`,
-      ),
-    );
+    void port
+      .restart()
+      .catch((error: unknown) =>
+        setRefused(
+          `The window could not restart: ${error instanceof Error ? error.message : String(error)}.`,
+        ),
+      );
   };
   return (
     <div

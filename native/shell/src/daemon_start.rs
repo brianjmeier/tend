@@ -15,30 +15,54 @@ const REFUSED: &str = "[tend] the daemon did not start: ";
 const LOG_END: u64 = 8 * 1024;
 const ASK_BOUND: Duration = Duration::from_secs(3);
 
-#[derive(Default)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Stopped {
+    Failed(String),
+    // The build that last wrote the data is newer than this copy, so its daemon stays off it.
+    Behind(String),
+}
+
+impl From<String> for Stopped {
+    fn from(why: String) -> Self {
+        Self::Failed(why)
+    }
+}
+
+#[derive(Clone, Default)]
 pub struct Start {
-    failed: Arc<OnceLock<String>>,
-    log: Option<PathBuf>,
+    stopped: Arc<OnceLock<Stopped>>,
+    place: Option<(Place, PathBuf)>,
 }
 
 impl Start {
-    pub fn begin(place: &Place, told: &Told, start: impl FnOnce(&Place, &Path) -> Result<(), String> + Send + 'static) -> Self {
+    pub fn begin(place: &Place, told: &Told, start: impl FnOnce(&Place, &Path) -> Result<(), Stopped> + Send + 'static) -> Self {
         let Told::Installed { home } = told else {
             return Self::default();
         };
-        let failed = Arc::new(OnceLock::new());
-        let (place, home, says) = (place.clone(), home.clone(), Arc::clone(&failed));
-        let log = Some(home.join(&place.log));
+        let begun = Self { stopped: Arc::default(), place: Some((place.clone(), home.clone())) };
+        let (place, home, says) = (place.clone(), home.clone(), Arc::clone(&begun.stopped));
         std::thread::spawn(move || {
             if let Err(why) = start(&place, &home) {
                 says.get_or_init(|| why);
             }
         });
-        Self { failed, log }
+        begun
     }
 
     pub fn why_not(&self) -> Option<String> {
-        self.failed.get().cloned().or_else(|| refusal(self.log.as_deref()?))
+        match self.stopped.get() {
+            Some(Stopped::Failed(why)) => Some(why.clone()),
+            Some(Stopped::Behind(data)) => Some(format!("Tend {data} last wrote your gardens, and this copy is older.")),
+            None => self.place.as_ref().and_then(|(place, home)| refusal(&home.join(&place.log))),
+        }
+    }
+
+    pub fn behind(&self) -> Option<String> {
+        let (place, home) = self.place.as_ref()?;
+        match self.stopped.get()? {
+            Stopped::Behind(data) if !answers(place, home) => Some(data.clone()),
+            _ => None,
+        }
     }
 }
 
@@ -134,12 +158,22 @@ mod tests {
         let (fail, wait) = mpsc::channel::<()>();
         let start = Start::begin(&Bench::place(), &Told::Installed { home: bench.home().to_path_buf() }, move |_, _| {
             wait.recv().unwrap();
-            Err("no session".into())
+            Err(Stopped::Failed("no session".into()))
         });
         assert_eq!(start.why_not(), None);
         fail.send(()).unwrap();
-        assert_eq!(start.failed.wait(), "no session");
+        assert_eq!(start.stopped.wait(), &Stopped::Failed("no session".into()));
         assert_eq!(start.why_not(), Some("no session".into()));
+    }
+
+    #[test]
+    fn a_copy_older_than_the_data_is_behind_until_a_daemon_answers() {
+        let bench = Bench::new();
+        let start = Start::begin(&Bench::place(), &Told::Installed { home: bench.home().to_path_buf() }, |_, _| Err(Stopped::Behind("0.0.24+aaaaaaaaaaaa".into())));
+        start.stopped.wait();
+        assert_eq!(start.behind().as_deref(), Some("0.0.24+aaaaaaaaaaaa"));
+        let _listening = bench.listening();
+        assert_eq!(start.behind(), None);
     }
 
     #[test]

@@ -215,6 +215,20 @@ fn open_update_hold(mut stream: UnixStream, door: Door, hold: Hold, keepalive: D
     }
 }
 
+pub enum UpdatePermit {
+    Daemon(DaemonUpdatePermit),
+    NoDaemon,
+}
+
+impl UpdatePermit {
+    pub fn commit(&self) -> Work<()> {
+        match self {
+            Self::Daemon(permit) => permit.commit(),
+            Self::NoDaemon => Box::pin(async { Ok(()) }),
+        }
+    }
+}
+
 impl DaemonUpdatePermit {
     pub fn commit(&self) -> Work<()> {
         let door = self.door.clone();

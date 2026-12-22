@@ -4,12 +4,15 @@ use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Builder, RunEvent, WebviewWindowBuilder, Window, Wry};
 
-use crate::daemon_start::systemd::{self, Environment};
+use crate::daemon_start::Stopped;
+use crate::daemon_start::systemd::{self, Environment, Facts};
 use crate::place::{PLACE_FILE, Place};
 use crate::update_stager::{DAEMON_PATH, HEALTH_BOUND, Layout, Run, Shape, build_document, copy_tree, process_executable, run_bounded, running_build_id, user_install};
+use crate::updater::is_newer_build;
 use crate::updates;
 use crate::window;
 
+const DATA_BOUND: std::time::Duration = std::time::Duration::from_secs(30);
 pub const OS_OPENER: &str = "xdg-open";
 
 pub fn place_file_for(executable: &Path) -> Result<PathBuf, String> {
@@ -63,16 +66,25 @@ pub fn exchange(one: &Path, other: &Path) -> Result<(), String> {
     }
 }
 
-pub fn start_daemon(executable: &Path, place: &Place, home: &Path) -> Result<(), String> {
+pub fn start_daemon(executable: &Path, place: &Place, home: &Path) -> Result<(), Stopped> {
     let run: Run = std::sync::Arc::new(run_bounded);
     let environment = Environment { path: daemon_path(), shell: std::env::var("SHELL").ok() };
     let application = Shape::HOST.application_of(executable)?;
-    let running_outranks = || {
-        let running = running_build_id(&home.join(&place.data).join(&place.socket), HEALTH_BOUND).ok();
-        let ours = build_document(&application).ok().map(|document| document.version);
-        systemd::outranks(running.as_deref(), ours.as_deref())
+    let data = home.join(&place.data);
+    let ours = build_document(&application).ok().map(|document| document.version);
+    let facts = Facts {
+        executable_of: &process_executable,
+        running_outranks: &|| systemd::outranks(running_build_id(&data.join(&place.socket), HEALTH_BOUND).ok().as_deref(), ours.as_deref()),
+        data_ahead: &|| {
+            let asked = run_bounded(&Shape::HOST.daemon(&application), &["--data-build".into(), data.display().to_string()], DATA_BOUND)
+                .and_then(|ran| if ran.success { Ok(ran.stdout) } else { Err(ran.stderr) })
+                .inspect_err(|why| eprintln!("[tend] which build wrote {} is unknown, so the daemon starts: {}", data.display(), why.trim()))
+                .ok()?;
+            let wrote = asked.trim();
+            is_newer_build(ours.as_deref()?, wrote).then(|| wrote.to_owned())
+        },
     };
-    systemd::start(&run, &process_executable, &running_outranks, &application, place, home, &environment)
+    systemd::start(&run, &facts, &application, place, home, &environment)
 }
 
 pub fn daemon_path() -> String {

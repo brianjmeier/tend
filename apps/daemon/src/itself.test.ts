@@ -193,6 +193,13 @@ describe("the modes of the one program", () => {
     }
   });
 
+  test("only a leading --data-build asks which build wrote the data", () => {
+    expect([
+      modeOf(["--data-build", "/u"]),
+      modeOf(["--under", "--data-build"]).kind,
+    ]).toEqual([{ kind: "data-build", args: ["/u"] }, "daemon"]);
+  });
+
   test("--prepare takes the words after it as the folder it dry-runs, and is never the daemon", () => {
     expect([
       modeOf(["--prepare", "--under", "/u"]),
