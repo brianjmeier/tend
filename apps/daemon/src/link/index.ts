@@ -520,6 +520,8 @@ export const linkServing = (
   let heardAt = clock.now();
   let pongAt = clock.now();
   let pingSent: number | null = null;
+  // A dial or the person asks for an answer now; any byte settles it.
+  let probing = false;
   let retryAt: number | null = null;
   let tick: unknown = null;
   let awayTimer: unknown = null;
@@ -611,9 +613,9 @@ export const linkServing = (
     else
       arm(
         Math.min(
-          heardAt > pingSent
-            ? heardAt + PING_LIMIT_MS
-            : pingSent + PING_WAIT_MS,
+          probing
+            ? pingSent + PING_WAIT_MS
+            : Math.max(heardAt + PING_LIMIT_MS, pingSent + PING_WAIT_MS),
           pingSent + PONG_LIMIT_MS,
         ),
         silent,
@@ -884,6 +886,7 @@ export const linkServing = (
   const heard = (on: Wire, bytes: Uint8Array): void => {
     if (on !== wire) return;
     heardAt = clock.now();
+    probing = false;
     if (!on.spoke) connected(on);
     for (const line of on.said.push(bytes)) {
       const message = parsed(fromFar, line);
@@ -959,6 +962,7 @@ export const linkServing = (
     wire = fresh;
     heardAt = clock.now();
     pingSent = clock.now();
+    probing = true;
     schedule();
     void listen(fresh).catch(owned(report, `listening on ${lane} failed`));
     sendOn(fresh, proof);
@@ -1162,7 +1166,10 @@ export const linkServing = (
         tries = 0;
         redialNow();
       }
-      if (wire !== null && wire.spoke && pingSent === null) ping();
+      if (wire !== null && wire.spoke && pingSent === null) {
+        probing = true;
+        ping();
+      }
     },
     request,
     frames,
