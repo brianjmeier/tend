@@ -3742,6 +3742,9 @@ const composeIn = async (
     reading("overlay.here", "app", async (input, _as, signal) =>
       answered(await overlayPage.here(input, signal)),
     ),
+    reading("overlay.there", "app", async () =>
+      answered({ there: overlayPage.there() }),
+    ),
     procedure("overlay.screen", "app", async ({ id, files, ...seen }) => {
       const entry = homeEntry();
       if (entry === null) return refused("unreachable", HOME_NOT_HERE);

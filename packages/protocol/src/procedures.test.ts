@@ -1365,6 +1365,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "overlay.listen": DAEMON,
   "overlay.heard": DAEMON,
   "overlay.here": DAEMON,
+  "overlay.there": DAEMON,
   "overlay.screen": ROOT,
   "tendies.homeOnHaiku": ROOT,
   "tendies.putHomeOnHaiku": ROOT,

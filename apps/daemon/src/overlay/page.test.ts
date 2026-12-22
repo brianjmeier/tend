@@ -60,12 +60,13 @@ describe("the overlay's page saying it is there", () => {
     ]);
   });
 
-  test("a page that says it is hidden is gone at once, though the wait it opened while shown goes on, still hears a setting change, and is there again the moment it says it shows", async () => {
+  test("a page that says it is hidden is off the screen at once, though it is still there and the wait it opened while shown goes on, still hears a setting change, and is on the screen again the moment it says it shows", async () => {
     const { clock, page, answers, says } = made();
     says(1);
     const seen = [page.shown()];
     says(1, false);
     seen.push(page.shown());
+    expect(page.there()).toBe(true);
     clock.advance(HEARD_WAIT_MS);
     await settle();
     seen.push(page.shown());

@@ -5,8 +5,9 @@ import {
   failed,
   fakeClient,
 } from "../../../../packages/client/src/fake";
-import { overlaySetting } from "../../test-support/overlay";
+import { overlayHome, overlaySetting } from "../../test-support/overlay";
 import {
+  NONE_READ,
   NOT_LISTENING,
   TEND_BUNDLE,
   type Glance,
@@ -15,7 +16,7 @@ import {
 } from "../../../../packages/protocol/src/overlay";
 import { manualClock } from "../../../../packages/world/src/fake";
 import { stampOf } from "../../../../packages/world/src/index";
-import { WAKE_HOLD_MS } from "../overlay/watch";
+import { OVERLAY_LISTEN, OVERLAY_ON, WAKE_HOLD_MS } from "../overlay/watch";
 import {
   earPortsOf,
   NO_EXCLUDED,
@@ -457,38 +458,27 @@ const screenCall = (
 };
 
 describe("whether Home's ear takes wake-word sentences", () => {
-  const wakeWith = (on: "on" | "off", listen: boolean) => {
-    const settings = [
-      overlaySetting(
-        "overlay.on",
-        on,
-        {
-          kind: "select",
-          options: [
-            { value: "off", words: "Off" },
-            { value: "on", words: "On" },
-          ],
-        },
-        "off",
-      ),
-      overlaySetting("overlay.listen", listen, { kind: "toggle" }, false),
-    ];
-    return earPortsOf(
-      fakeClient({
-        reachable: true,
-        stream: [],
-        live: [],
-        script: { "settings.listHere": () => answered(settings) },
-      }).call,
-    ).wake();
-  };
-
-  test("only while Home's Tendy is over the other windows to hear them, not from the listening setting alone", async () => {
-    expect([
-      (await wakeWith("on", true)).listen,
-      (await wakeWith("off", true)).listen,
-      (await wakeWith("on", false)).listen,
-    ]).toEqual([true, false, false]);
+  test("only while Home's Tendy is over the other windows to hear them, not from its settings alone", async () => {
+    const home = await overlayHome(OVERLAY_LISTEN);
+    const { call } = home.client;
+    const listens = async () => (await earPortsOf(call).wake()).listen;
+    try {
+      const unseen = await listens();
+      await call("overlay.here", { changes: NONE_READ, shown: true });
+      const there = await listens();
+      await home.write(OVERLAY_LISTEN, false);
+      const deaf = await listens();
+      await home.write(OVERLAY_LISTEN, true);
+      await home.write(OVERLAY_ON, "off");
+      expect([unseen, there, deaf, await listens()]).toEqual([
+        false,
+        true,
+        false,
+        false,
+      ]);
+    } finally {
+      await home.stop();
+    }
   });
 });
 

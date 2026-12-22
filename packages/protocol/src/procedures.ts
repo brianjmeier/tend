@@ -257,6 +257,7 @@ import {
   LOOK_SAYS,
   overlayChanges,
   overlayHere,
+  overlayThere,
   screenSaying,
   spokenSaying,
 } from "./overlay";
@@ -1116,6 +1117,7 @@ export const PROCEDURES = {
   "overlay.listen": procedure(listening, answer, daemon, unkept),
   "overlay.heard": procedure(heardAfter, hearing, daemon, unkept),
   "overlay.here": procedure(overlayHere, overlayChanges, daemon, unkept),
+  "overlay.there": procedure(noInput, overlayThere, daemon, unkept),
   "overlay.screen": procedure(screenSaying, answer, theRoot, unkept),
   "overlay.look": withTool(heldInput, answer, whereThePersonSits, unkept, {
     calls: ["overlay.look"],

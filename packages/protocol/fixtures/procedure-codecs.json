@@ -5128,6 +5128,16 @@
         "#": "answer"
       }
     },
+    "overlay.there": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "struct": {
+          "there": "flag"
+        }
+      }
+    },
     "palette.history": {
       "input": {
         "struct": {}

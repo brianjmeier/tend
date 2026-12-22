@@ -1550,6 +1550,7 @@
     "level": 0.4
   },
   "overlay.here": { "changes": 3 },
+  "overlay.there": { "there": true },
   "overlay.screen": { "kind": "done", "done": { "said": "t-home" } },
   "overlay.look": {
     "kind": "done",

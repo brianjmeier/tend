@@ -13,6 +13,7 @@ export type OverlayPage = {
     page: OverlayHere,
     signal: AbortSignal,
   ) => Promise<OverlayChanges>;
+  readonly there: () => boolean;
   readonly shown: () => boolean;
   readonly changed: () => void;
 };
@@ -25,6 +26,7 @@ export const overlayPageOn = (
   let changes = NONE_READ + 1;
   let seen = false;
   let goneAt = 0;
+  const there = (): boolean => waiting.size > 0 || clock.now() < goneAt;
   return {
     here: (page, signal) => {
       seen = page.shown;
@@ -40,7 +42,8 @@ export const overlayPageOn = (
         },
       });
     },
-    shown: () => seen && (waiting.size > 0 || clock.now() < goneAt),
+    there,
+    shown: () => seen && there(),
     changed: () => {
       changes += 1;
       for (const wake of [...waiting]) wake();

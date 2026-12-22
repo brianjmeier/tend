@@ -162,13 +162,16 @@ export const earPortsOf = (call: Call): EarPorts => ({
       : { kind: "lost", why: hearing.why };
   },
   wake: async () => {
-    const listed = outcomeOf(await call("settings.listHere", {}));
-    return listed.kind === "answer"
-      ? watchingIn(
-          (id) =>
-            listed.answer.find((one) => one.setting.id === id)?.setting.value,
-        )
-      : NOT_WATCHING;
+    const [listed, page] = await Promise.all([
+      call("settings.listHere", {}).then(outcomeOf),
+      call("overlay.there", {}).then(outcomeOf),
+    ]);
+    if (listed.kind !== "answer") return NOT_WATCHING;
+    const chosen = watchingIn(
+      (id) => listed.answer.find((one) => one.setting.id === id)?.setting.value,
+    );
+    const there = page.kind === "answer" && page.answer.there;
+    return { ...chosen, listen: chosen.listen && there };
   },
 });
 
