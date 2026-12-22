@@ -67,7 +67,7 @@ import {
   type Reply,
   type ReadUpTo,
 } from "./bubble";
-import { earPortsOf, shootingOf } from "../composer/talk";
+import { earPortsOf, sightingOf } from "../composer/talk";
 import { holdLive } from "../conversation/use-live";
 import type { Live } from "../conversation/live";
 import type { Timers } from "../kit/timers";
@@ -564,7 +564,7 @@ export function OverlayApp({
           ids,
           () => homeId.current,
           earPortsOf(client.call),
-          shootingOf(client.call),
+          sightingOf(client.call, null),
           () => (opened.current ? undefined : tray.press()),
         ),
         clock,

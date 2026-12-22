@@ -111,6 +111,25 @@ describe("Home's reply beside Tendy", () => {
     ]).toEqual([reply, reply, null]);
   });
 
+  test("what the screen showed beside the person's own words leaves the answer to them the reply", () => {
+    const screen = rowOf(2, {
+      kind: "screen",
+      app: "Terminal",
+      title: "build",
+      text: "error",
+      files: [],
+    });
+    expect(
+      latestReply([
+        rowOf(0, { kind: "turn", edge: "opened" }),
+        person(1, "why?"),
+        screen,
+        agent(3, "The build failed."),
+        rowOf(4, { kind: "turn", edge: "ended" }),
+      ]),
+    ).toEqual({ n: 3, words: "The build failed." });
+  });
+
   test("what Home said before the overlay first read its talk is taken as read, so nothing old pops up", () => {
     const upTo = readUpTo(UNKNOWN, read(7, "old"), false);
     expect([

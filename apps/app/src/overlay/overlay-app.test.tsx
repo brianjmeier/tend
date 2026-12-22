@@ -17,6 +17,7 @@ import {
   type Script,
 } from "../../../../packages/client/src/fake";
 import { TendyId } from "../../../../packages/protocol/src/index";
+import type { Glance } from "../../../../packages/protocol/src/overlay";
 import type { Data } from "../../../../packages/view/src/index";
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake";
 import { manualClock, seqIds } from "../../../../packages/world/src/fake";
@@ -151,6 +152,33 @@ const sprite = async (): Promise<HTMLElement> =>
     () =>
       document.querySelector<HTMLElement>('[data-sprite="home"]') ??
       Promise.reject(new Error("no sprite")),
+  );
+
+const GLANCED: Glance = {
+  kind: "seen",
+  app: "Terminal",
+  bundle: "com.apple.Terminal",
+  title: "tend — bun test",
+  text: "error: expected 2, received 3",
+  fingerprint: btoa("x".repeat(256)),
+};
+
+const besideScreen = (words: string) => ({
+  words,
+  id: expect.any(String),
+  pointed: [],
+  seen: {
+    app: "Terminal",
+    title: "tend — bun test",
+    text: "error: expected 2, received 3",
+  },
+});
+
+const sendsOf = (client: Pick<ReturnType<typeof fakeClient>, "calls">) =>
+  client.calls.filter(({ name }) =>
+    ["tendies.say", "overlay.say", "overlay.shot", "files.begin"].includes(
+      name,
+    ),
   );
 
 const ALLOWED = {
@@ -372,7 +400,7 @@ describe("Home's Tendy over your other windows", () => {
     ]).toEqual([["drag"], true]);
   });
 
-  test("listening, what the person says after hey Tendy reaches Home verbatim with a screenshot, and the sprite says it is listening", async () => {
+  test("listening, what the person says after hey Tendy reaches Home verbatim with what the screen shows and asks macOS nothing, and the sprite says it is listening", async () => {
     let heard = 0;
     const { client } = mountedWith(fixture(), () => NOWHERE, {
       "settings.listHere": () =>
@@ -404,57 +432,21 @@ describe("Home's Tendy over your other windows", () => {
               level: 0,
             })
           : failed(503, "unreachable", "Tend's daemon is not answering"),
-      "overlay.shot": () =>
-        answered({
-          name: "screen.jpg",
-          mimeType: "image/jpeg",
-          image: btoa("\xff\xd8\xff\xe0"),
-        }),
-      "files.begin": () => answered({ kind: "begun", upload: "u-1" }),
-      "files.append": () => answered({ kind: "appended", received: 4 }),
-      "files.complete": () =>
-        answered({
-          kind: "kept",
-          file: {
-            id: "f-screen.jpg",
-            name: "screen.jpg",
-            mimeType: "image/jpeg",
-            sizeBytes: 4,
-          },
-        }),
+      "overlay.glance": () => answered(GLANCED),
+      "overlay.say": () => answered({ kind: "done", done: { said: JUNIPER } }),
     });
     await body().findByRole("button", { name: /^Talk to Home, / });
     await waitFor(() =>
-      expect(
-        client.calls
-          .filter((call) => call.name === "tendies.say")
-          .map((call) => call.input),
-      ).toEqual([
-        {
-          tendy: JUNIPER,
-          words: "what's on my screen?",
-          id: expect.any(String),
-          goes: "now",
-          files: ["f-screen.jpg"],
-          pointed: [],
-        },
+      expect(sendsOf(client)).toEqual([
+        { name: "overlay.say", input: besideScreen("what's on my screen?") },
       ]),
     );
-    expect(
-      client.calls
-        .filter((call) => call.name === "files.begin")
-        .map((call) => call.input),
-    ).toEqual([
-      {
-        tendy: JUNIPER,
-        name: "screen.jpg",
-        mimeType: "image/jpeg",
-        sizeBytes: 4,
-      },
-    ]);
+    expect(client.calls.map((call) => call.name)).not.toContain(
+      "overlay.allow",
+    );
   });
 
-  test("a talk press in Home's chat sends the sentence heard with a screenshot of the screen", async () => {
+  test("a talk press in Home's chat sends the sentence heard with what the screen shows, taking no screenshot", async () => {
     const { client, told } = mountedWith(fixture(), () => NOWHERE, {
       "settings.listHere": () => answered([]),
       "overlay.allow": () => answered(ALLOWED),
@@ -475,41 +467,15 @@ describe("Home's Tendy over your other windows", () => {
           ready: true,
           level: 0,
         }),
-      "overlay.shot": () =>
-        answered({
-          name: "screen.jpg",
-          mimeType: "image/jpeg",
-          image: btoa("\xff\xd8\xff\xe0"),
-        }),
-      "files.begin": () => answered({ kind: "begun", upload: "u-1" }),
-      "files.append": () => answered({ kind: "appended", received: 4 }),
-      "files.complete": () =>
-        answered({
-          kind: "kept",
-          file: {
-            id: "f-screen.jpg",
-            name: "screen.jpg",
-            mimeType: "image/jpeg",
-            sizeBytes: 4,
-          },
-        }),
+      "overlay.glance": () => answered(GLANCED),
+      "overlay.say": () => answered({ kind: "done", done: { said: JUNIPER } }),
     });
     await sprite();
     told({ kind: "open", left: true, up: true });
     fireEvent.click(await body().findByRole("button", { name: "Talk" }));
     await waitFor(() =>
-      expect(
-        client.calls
-          .filter((call) => call.name === "tendies.say")
-          .map(
-            (call) => call.input as { words: string; files: readonly string[] },
-          ),
-      ).toEqual([
-        expect.objectContaining({
-          tendy: JUNIPER,
-          words: "Why does this fail?",
-          files: ["f-screen.jpg"],
-        }),
+      expect(sendsOf(client)).toEqual([
+        { name: "overlay.say", input: besideScreen("Why does this fail?") },
       ]),
     );
   });
@@ -753,6 +719,7 @@ describe("Home's Tendy over your other windows", () => {
 
   test("when Home's reply comes, the person's words fade out beneath it in the same bubble, so the bubble is never empty between them", async () => {
     const home = await connected(OVERLAY_LISTEN);
+    home.show("Build failed");
     home.listen();
     home.program.play([
       { kind: "pause" },
@@ -774,9 +741,10 @@ describe("Home's Tendy over your other windows", () => {
       ).toBe("why is it red?"),
     );
     await waitFor(async () =>
-      expect(await home.rows()).toContainEqual(
+      expect((await home.rows()).slice(-2)).toEqual([
         expect.objectContaining({ kind: "person", words: "why is it red?" }),
-      ),
+        expect.objectContaining({ kind: "screen", title: "Build failed" }),
+      ]),
     );
     await act(async () => home.program.carryOn());
     const open = await body().findByRole("button", {

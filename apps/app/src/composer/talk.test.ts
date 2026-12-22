@@ -6,10 +6,10 @@ import {
   fakeClient,
 } from "../../../../packages/client/src/fake";
 import { overlaySetting } from "../../test-support/overlay";
-import { FileId, TendyId } from "../../../../packages/protocol/src/index";
 import {
   NOT_LISTENING,
   TEND_BUNDLE,
+  type Glance,
   type Hearing,
   type HeardLine,
 } from "../../../../packages/protocol/src/overlay";
@@ -19,7 +19,7 @@ import { WAKE_HOLD_MS } from "../overlay/watch";
 import {
   earPortsOf,
   NO_EXCLUDED,
-  shootingOf,
+  sightingOf,
   TALK_WAIT_MS,
   talkingOf,
   type EarPorts,
@@ -409,11 +409,27 @@ describe("talking once through the Mac's ear", () => {
   });
 });
 
+const SEEN = {
+  app: "Terminal",
+  title: "tend — bun test",
+  text: "error: expected 2, received 3",
+};
+
+const GLANCED: Glance = {
+  kind: "seen",
+  ...SEEN,
+  bundle: "com.apple.Terminal",
+  fingerprint: btoa("x".repeat(256)),
+};
+
+const NEEDS_SCREEN = "Allow Screen Recording for Tend.";
+
 const screenCall = (
-  shot: "shows" | "refuses",
-  settings: "read" | "refused",
+  glances: readonly (Glance | "refuses")[],
+  settings: "read" | "refused" = "read",
 ) => {
-  const { calls: asked, call } = fakeClient({
+  const left = [...glances];
+  const { calls, call } = fakeClient({
     reachable: true,
     stream: [],
     live: [],
@@ -429,29 +445,15 @@ const screenCall = (
                 "",
               ),
             ]),
-      "overlay.shot": () =>
-        shot === "refuses"
-          ? failed(400, "invalid", "The Mac needs Screen Recording.")
-          : answered({
-              name: "screen.jpg",
-              mimeType: "image/jpeg",
-              image: btoa("\xff\xd8\xff\xe0shot"),
-            }),
-      "files.begin": () => answered({ kind: "begun", upload: "u-1" }),
-      "files.append": () => answered({ kind: "appended", received: 8 }),
-      "files.complete": () =>
-        answered({
-          kind: "kept",
-          file: {
-            id: "f-screen.jpg",
-            name: "screen.jpg",
-            mimeType: "image/jpeg",
-            sizeBytes: 8,
-          },
-        }),
+      "overlay.glance": () => {
+        const next = left.length > 1 ? left.shift() : left[0];
+        return next === undefined || next === "refuses"
+          ? failed(400, "invalid", NEEDS_SCREEN)
+          : answered(next);
+      },
     },
   });
-  return { asked, call };
+  return { calls, call, names: () => calls.map((one) => one.name) };
 };
 
 describe("whether Home's ear takes wake-word sentences", () => {
@@ -490,44 +492,94 @@ describe("whether Home's ear takes wake-word sentences", () => {
   });
 });
 
-describe("a screenshot for the person's spoken words", () => {
-  const HOME = TendyId.spelled("t-home");
+describe("what the screen shows beside the person's spoken words", () => {
+  const quiet = (...asked: Parameters<typeof screenCall>) => {
+    const run = screenCall(...asked);
+    return { ...run, sighting: sightingOf(run.call, null) };
+  };
 
-  test("is taken without the excluded apps or Tend's own windows and kept as a file of the Tendy it goes to", async () => {
-    const { asked, call } = screenCall("shows", "read");
-    expect(await shootingOf(call)(HOME)).toEqual({
-      kind: "kept",
-      file: {
-        id: FileId.spelled("f-screen.jpg"),
-        name: "screen.jpg",
-        mimeType: "image/jpeg",
-        sizeBytes: 8,
-      },
-    });
-    expect(asked.map((one) => one.name)).toEqual([
-      "settings.listHere",
-      "overlay.shot",
-      "files.begin",
-      "files.append",
-      "files.complete",
-    ]);
-    expect([asked[1]?.input, asked[2]?.input]).toEqual([
-      { exclude: ["com.1password.1password", "com.example.bank", TEND_BUNDLE] },
-      { tendy: HOME, name: "screen.jpg", mimeType: "image/jpeg", sizeBytes: 8 },
+  test("is the front app, its window and the window's text, read without the excluded apps or Tend's own windows, and no screenshot", async () => {
+    const { calls, sighting } = quiet([GLANCED]);
+    expect([await sighting(), calls]).toEqual([
+      { kind: "seen", seen: SEEN },
+      [
+        { name: "settings.listHere", input: {} },
+        {
+          name: "overlay.glance",
+          input: {
+            exclude: [
+              "com.1password.1password",
+              "com.example.bank",
+              TEND_BUNDLE,
+            ],
+          },
+        },
+      ],
     ]);
   });
 
-  test("is not taken when the excluded apps cannot be read, and a refused shot says why", async () => {
-    const unread = screenCall("shows", "refused");
-    const unshot = screenCall("refuses", "read");
+  test("is nothing at all while an excluded app or Tend itself is in front, or no app is", async () => {
+    const glances: readonly Glance[] = [
+      { kind: "hidden" },
+      { ...GLANCED, bundle: "com.example.bank" },
+      { ...GLANCED, bundle: TEND_BUNDLE },
+      { ...GLANCED, app: " " },
+    ];
+    expect(
+      await Promise.all(glances.map((glance) => quiet([glance]).sighting())),
+    ).toEqual(glances.map(() => ({ kind: "hidden" })));
+  });
+
+  test("is not read when the excluded apps cannot be read, and a refused glance says why", async () => {
+    const unread = quiet([GLANCED], "refused");
+    const refused = quiet(["refuses"]);
     expect([
-      await shootingOf(unread.call)(HOME),
-      unread.asked.map((one) => one.name),
-      await shootingOf(unshot.call)(HOME),
+      await unread.sighting(),
+      unread.names(),
+      await refused.sighting(),
+      refused.names(),
     ]).toEqual([
       { kind: "refused", why: NO_EXCLUDED },
       ["settings.listHere"],
-      { kind: "refused", why: "The Mac needs Screen Recording." },
+      { kind: "refused", why: NEEDS_SCREEN },
+      ["settings.listHere", "overlay.glance"],
+    ]);
+  });
+
+  test("a talk press asks macOS for the screen the first time a glance is refused, reads it if allowed, and never asks again", async () => {
+    const pressed = (
+      why: string | null,
+      ...glances: readonly (Glance | "refuses")[]
+    ) => {
+      const asked: string[] = [];
+      const run = screenCall(glances);
+      return {
+        asked,
+        sighting: sightingOf(run.call, async (sense) => {
+          asked.push(sense);
+          return why;
+        }),
+      };
+    };
+    const allowed = pressed(null, "refuses", GLANCED);
+    const denied = pressed("macOS did not allow Screen Recording.", "refuses");
+    const granted = pressed(null, GLANCED);
+    expect([
+      await allowed.sighting(),
+      allowed.asked,
+      await denied.sighting(),
+      await denied.sighting(),
+      denied.asked,
+      await granted.sighting(),
+      granted.asked,
+    ]).toEqual([
+      { kind: "seen", seen: SEEN },
+      ["seeing"],
+      { kind: "refused", why: "macOS did not allow Screen Recording." },
+      { kind: "refused", why: NEEDS_SCREEN },
+      ["seeing"],
+      { kind: "seen", seen: SEEN },
+      [],
     ]);
   });
 });

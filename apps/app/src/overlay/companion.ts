@@ -10,7 +10,12 @@ import {
   type Sight,
 } from "../../../../packages/protocol/src/overlay";
 import type { Clock, Ids } from "../../../../packages/world/src/index";
-import { unshotWords, type EarPorts, type Shooting } from "../composer/talk";
+import {
+  sayBeside,
+  unseenWords,
+  type EarPorts,
+  type Sighting,
+} from "../composer/talk";
 import { noticeOf, outcomeOf } from "../outcome";
 import { sensesFirst } from "./senses";
 import {
@@ -23,6 +28,7 @@ import {
   earWakesIn,
   heard,
   heardWhole,
+  hiddenIn,
   looked,
   NOT_WATCHING,
   OVERLAY_LISTEN,
@@ -64,10 +70,10 @@ export type CompanionPorts = {
 export type Said = { readonly words: string };
 
 export type Sent =
-  | { readonly kind: "sent"; readonly unshot: string | null }
+  | { readonly kind: "sent"; readonly unseen: string | null }
   | { readonly kind: "refused"; readonly why: string };
 
-export const SENT: Sent = { kind: "sent", unshot: null };
+export const SENT: Sent = { kind: "sent", unseen: null };
 
 export type CompanionShown = {
   readonly watching: boolean;
@@ -155,7 +161,7 @@ export const companionOf = (
   const microphone = trouble();
   const seeing = trouble();
   const screen = trouble();
-  const screenshot = trouble();
+  const beside = trouble();
   const leveled = (next: number): void => {
     if (next === level) return;
     level = next;
@@ -189,7 +195,8 @@ export const companionOf = (
   const showHeard = (heard: HeardShown | null): void => show({ heard });
 
   const look = async (run: number): Promise<void> => {
-    const glanced = await ports.glance([...chosen.excluded, TEND_BUNDLE]);
+    const excluded = [...chosen.excluded, TEND_BUNDLE];
+    const glanced = await ports.glance(excluded);
     if (run !== watchRun || watch === null) return;
     if (glanced.kind === "lost")
       return void (looking = clock.setTimeout(
@@ -199,14 +206,9 @@ export const companionOf = (
     if (glanced.kind === "refused") return endWatch(glanced.why);
     seeing(null);
     const glance = glanced.glance;
-    const hidden =
-      glance.kind === "seen" &&
-      (glance.bundle === TEND_BUNDLE ||
-        chosen.excluded.includes(glance.bundle) ||
-        chosen.excluded.includes(glance.app));
     const next = looked(
       watch,
-      hidden ? { kind: "hidden" } : glance,
+      hiddenIn(glance, excluded) ? { kind: "hidden" } : glance,
       clock.now(),
     );
     if (next.kind === "over") return endWatch(WATCH_OVER);
@@ -302,7 +304,7 @@ export const companionOf = (
       const sent = await ports.say(caught.caught.words);
       if (run !== listenRun) return;
       if (sent.kind === "sent") {
-        screenshot(sent.unshot);
+        beside(sent.unseen);
         return felt({ kind: "sent" });
       }
       showHeard(null);
@@ -440,7 +442,7 @@ export const companionPortsOf = (
   ids: Ids,
   home: () => TendyId | null,
   ear: EarPorts,
-  shooting: Shooting,
+  sighting: Sighting,
   openChat: () => void,
 ): CompanionPorts => ({
   read: async () => {
@@ -483,23 +485,26 @@ export const companionPortsOf = (
   say: async (words) => {
     const tendy = home();
     if (tendy === null) return { kind: "refused", why: NO_HOME };
-    const shot = await shooting(tendy);
-    const files = shot.kind === "kept" ? [shot.file.id] : [];
+    const sight = await sighting();
     const refused = noticeOf(
-      await call("tendies.say", {
-        tendy,
-        words,
-        id: SayId.spelled(ids.mint()),
-        goes: "now",
-        files,
-        pointed: [],
-      }),
+      await sayBeside(
+        call,
+        {
+          tendy,
+          words,
+          id: SayId.spelled(ids.mint()),
+          goes: "now",
+          files: [],
+          pointed: [],
+        },
+        sight.kind === "seen" ? sight.seen : null,
+      ),
     );
     return refused !== null
       ? { kind: "refused", why: refused }
       : {
           kind: "sent",
-          unshot: shot.kind === "refused" ? unshotWords(shot.why) : null,
+          unseen: sight.kind === "refused" ? unseenWords(sight.why) : null,
         };
   },
   openChat,

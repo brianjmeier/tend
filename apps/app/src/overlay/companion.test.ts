@@ -5,10 +5,10 @@ import {
   failed,
   fakeClient,
 } from "../../../../packages/client/src/fake";
-import { FileId, TendyId } from "../../../../packages/protocol/src/index";
+import { TendyId } from "../../../../packages/protocol/src/index";
 import { overlayHome } from "../../test-support/overlay";
 import { driven } from "../../../../tests/acceptance/steps";
-import { earPortsOf, shootingOf, type Shot } from "../composer/talk";
+import { earPortsOf, sightingOf, type Beside } from "../composer/talk";
 
 import {
   NOT_LISTENING,
@@ -626,7 +626,7 @@ describe("the overlay's companion", () => {
     ]);
   });
 
-  test("words that went to Home without a screenshot still leave Tendy thinking on the person's line and say why there is no screenshot", async () => {
+  test("words that went to Home without what the screen shows still leave Tendy thinking on the person's line and say why", async () => {
     const waiting: ((answer: {
       readonly lines: readonly HeardLine[];
       readonly started: boolean;
@@ -640,7 +640,8 @@ describe("the overlay's companion", () => {
         ),
       {
         kind: "sent",
-        unshot: "Sent without a screenshot: The Mac needs Screen Recording.",
+        unseen:
+          "Sent without what your screen shows: The Mac needs Screen Recording.",
       },
     );
     await companion.reread();
@@ -666,7 +667,10 @@ describe("the overlay's companion", () => {
     ]).toEqual([
       "thinking",
       { committed: "say hi.", tentative: "", ended: true },
-      { words: "Sent without a screenshot: The Mac needs Screen Recording." },
+      {
+        words:
+          "Sent without what your screen shows: The Mac needs Screen Recording.",
+      },
     ]);
   });
 
@@ -831,7 +835,7 @@ describe("the overlay's companion", () => {
           seqIds(),
           () => home.id,
           ear,
-          shootingOf(call),
+          sightingOf(call, null),
           () => {},
         ),
         clock,
@@ -1133,12 +1137,7 @@ describe("the overlay's companion", () => {
 
 describe("what the overlay sends to Home", () => {
   const HOME = TendyId.spelled("t-home");
-  const SHOT = {
-    id: FileId.spelled("f-screen.jpg"),
-    name: "screen.jpg",
-    mimeType: "image/jpeg",
-    sizeBytes: 8,
-  };
+  const SEEN = { app: "Terminal", title: "zsh", text: "zsh output" };
   const NO_EAR = {
     allow: async () => null,
     listen: async () => null,
@@ -1146,8 +1145,8 @@ describe("what the overlay sends to Home", () => {
     wake: async () => ({ listen: false, wakeWords: [] }),
   };
 
-  const sending = (shot: Shot, say: "takes" | "refuses") => {
-    const shotFor: TendyId[] = [];
+  const sending = (beside: Beside, say: "takes" | "refuses") => {
+    let looked = 0;
     const send = () =>
       say === "refuses"
         ? failed(503, "unreachable", "Home is away.")
@@ -1156,7 +1155,11 @@ describe("what the overlay sends to Home", () => {
       reachable: true,
       stream: [],
       live: [],
-      script: { "tendies.say": send, "overlay.screen": send },
+      script: {
+        "tendies.say": send,
+        "overlay.say": send,
+        "overlay.screen": send,
+      },
     });
     let minted = 0;
     const ports = companionPortsOf(
@@ -1164,55 +1167,60 @@ describe("what the overlay sends to Home", () => {
       { mint: () => `m-${(minted += 1)}` },
       () => HOME,
       NO_EAR,
-      async (tendy) => {
-        shotFor.push(tendy);
-        return shot;
+      async () => {
+        looked += 1;
+        return beside;
       },
       () => {},
     );
-    return { asked, shotFor, ports };
+    return { asked, looked: () => looked, ports };
   };
 
-  test("the person's spoken words go to Home verbatim with a screenshot kept as Home's file", async () => {
-    const run = sending({ kind: "kept", file: SHOT }, "takes");
+  test("the person's spoken words go to Home verbatim with what the screen showed, and no screenshot", async () => {
+    const run = sending({ kind: "seen", seen: SEEN }, "takes");
     expect(await run.ports.say("what is this error?")).toEqual(SENT);
-    expect([run.shotFor, run.asked]).toEqual([
-      [HOME],
-      [
-        {
-          name: "tendies.say",
-          input: {
-            tendy: HOME,
-            words: "what is this error?",
-            id: "m-1",
-            goes: "now",
-            files: [SHOT.id],
-            pointed: [],
-          },
+    expect(run.asked).toEqual([
+      {
+        name: "overlay.say",
+        input: {
+          words: "what is this error?",
+          id: "m-1",
+          pointed: [],
+          seen: SEEN,
         },
-      ],
+      },
     ]);
   });
 
-  test("a screenshot that could not be taken leaves the words to go alone and says so; a refused send says its own reason", async () => {
-    const unshot = sending(
-      { kind: "refused", why: "The Mac needs Screen Recording." },
-      "takes",
-    );
-    const away = sending(
-      { kind: "refused", why: "The Mac needs Screen Recording." },
-      "refuses",
-    );
+  test("words go alone, with nothing said about it, while an excluded app is in front", async () => {
+    const run = sending({ kind: "hidden" }, "takes");
+    expect(await run.ports.say("remind me at three")).toEqual(SENT);
+    expect(run.asked).toEqual([
+      {
+        name: "tendies.say",
+        input: {
+          tendy: HOME,
+          words: "remind me at three",
+          id: "m-1",
+          goes: "now",
+          files: [],
+          pointed: [],
+        },
+      },
+    ]);
+  });
+
+  test("a screen that could not be read leaves the words to go alone and says so; a refused send says its own reason", async () => {
+    const why = "The Mac needs Screen Recording.";
+    const unseen = sending({ kind: "refused", why }, "takes");
+    const away = sending({ kind: "refused", why }, "refuses");
     expect([
-      await unshot.ports.say("what is this?"),
-      unshot.asked,
+      await unseen.ports.say("what is this?"),
+      unseen.asked.map((one) => one.name),
       await away.ports.say("what is this?"),
     ]).toEqual([
-      {
-        kind: "sent",
-        unshot: "Sent without a screenshot: The Mac needs Screen Recording.",
-      },
-      [{ name: "tendies.say", input: expect.objectContaining({ files: [] }) }],
+      { kind: "sent", unseen: `Sent without what your screen shows: ${why}` },
+      ["tendies.say"],
       { kind: "refused", why: "Home is away." },
     ]);
   });
@@ -1267,11 +1275,11 @@ describe("what the overlay sends to Home", () => {
     ]);
   });
 
-  test("the watch loop's own message carries text only and never takes a screenshot", async () => {
-    const run = sending({ kind: "kept", file: SHOT }, "takes");
+  test("the watch loop's own message goes as the screen's, never as words the person said", async () => {
+    const run = sending({ kind: "seen", seen: SEEN }, "takes");
     expect(await run.ports.screen(sightOf(40, "bun test"))).toBeNull();
-    expect([run.shotFor, run.asked]).toEqual([
-      [],
+    expect([run.looked(), run.asked]).toEqual([
+      0,
       [
         {
           name: "overlay.screen",

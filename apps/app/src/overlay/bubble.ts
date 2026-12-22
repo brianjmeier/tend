@@ -21,6 +21,7 @@ export const latestReply = (rows: readonly Row[]): Reply | null => {
     if (row.kind === "person")
       return row.how.kind === "typed" && row.words.trim() !== "" ? reply : null;
     if (row.kind === "screen") {
+      if (rows[at - 1]?.row.kind === "person") continue;
       reply = null;
       screened = true;
       continue;

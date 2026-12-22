@@ -69,6 +69,14 @@ export type Watch = {
   readonly sentAt: number | null;
 };
 
+export const hiddenIn = (
+  glance: Glance,
+  excluded: readonly string[],
+): glance is Extract<Glance, { readonly kind: "hidden" }> =>
+  glance.kind === "hidden" ||
+  excluded.includes(glance.bundle) ||
+  excluded.includes(glance.app);
+
 export const watchFrom = (now: number, forMs: number): Watch => ({
   until: now + forMs,
   shown: null,
