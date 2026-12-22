@@ -552,6 +552,12 @@ const android = async (one: Rehearsal): Promise<void> => {
       async (out) => {
         await script(`build ${at}`, ["build", side]);
         cpSync(join(temp, `android-${side}.apk`), join(out, "tend.apk"));
+        // Tauri writes its part of this project again only once it is gone, and
+        // the other side's build, sharing its Cargo output, would go without.
+        rmSync(join(side === "new" ? next : old, "native/shell/gen/android"), {
+          recursive: true,
+          force: true,
+        });
       },
     );
   const now = await apk("new", version, head);
