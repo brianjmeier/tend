@@ -137,6 +137,13 @@ const storedIn = (database: Database): Stored => {
   };
 };
 
+export const buildThatWrote = (database: Database): string | null => {
+  const [document] = database.rows(
+    SELECT_DOCUMENT_QUERY,
+  ) as unknown as readonly { readonly build: string | null }[];
+  return document?.build ?? null;
+};
+
 export const inspected = (database: Database): Readied => {
   const version = versionOf(database);
   if (version > VERSION) return { kind: "newer", version };

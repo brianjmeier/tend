@@ -105,8 +105,12 @@ impl std::fmt::Display for RunningBuildFailure {
     }
 }
 
+pub type Behind = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+
 #[derive(Clone)]
 pub struct StageIo {
+    // The data's build, while this copy is older and so runs no daemon to ask or to stop.
+    pub behind: Behind,
     pub free_bytes: FreeBytes,
     pub clone_bundle: CloneBundle,
     pub run: Run,
@@ -157,9 +161,24 @@ impl Stager {
         Self { layout, io }
     }
 
+    pub fn behind(&self) -> Option<String> {
+        (self.io.behind)()
+    }
+
+    pub fn is_behind(&self) -> bool {
+        self.behind().is_some()
+    }
+
     pub fn check_restart(&self) -> Result<(), String> {
+        self.check_restart_with(self.is_behind())
+    }
+
+    pub fn check_restart_with(&self, behind: bool) -> Result<(), String> {
         if self.layout.shape == Shape::MacBundle {
             return Ok(());
+        }
+        if behind {
+            return swap::check_exchange(&self.layout, &self.io.exchange);
         }
         let args = ["--user", "show", "--no-pager", "--property=MainPID,Restart", DAEMON_UNIT].map(String::from);
         let status = (self.io.run)(Path::new("systemctl"), &args, HEALTH_BOUND)?;
@@ -233,7 +252,11 @@ impl Stager {
         if staged != build.id {
             return Err(format!("The update channel named {} but its daemon is {staged}.", build.id));
         }
-        let running = (self.io.running_build_id)().map_err(|failure| failure.to_string())?;
+        let running = if self.is_behind() {
+            build_document(&self.layout.application)?.build
+        } else {
+            (self.io.running_build_id)().map_err(|failure| failure.to_string())?
+        };
         if !is_newer_build(&running, staged) {
             return Err(format!("Its daemon is {staged}, which is not newer than the running {running}."));
         }
@@ -479,6 +502,7 @@ pub fn process_executable(pid: u32) -> Result<PathBuf, String> {
 
 pub fn system_stage_io(socket_path: PathBuf) -> StageIo {
     StageIo {
+        behind: Arc::new(|| None),
         free_bytes: Arc::new(free_bytes),
         clone_bundle: Arc::new(clone_bundle),
         run: Arc::new(run_bounded),
@@ -664,6 +688,7 @@ pub(crate) mod fixture {
                 Shape::LinuxDirectory => Arc::new(copy_tree),
             };
             Stager::new(self.layout.clone(), StageIo {
+                behind: Arc::new(|| None),
                 free_bytes: Arc::new(move |_| {
                     if let Some((path, bytes)) = rewrite.lock().unwrap().take() {
                         std::fs::write(path, bytes).unwrap();
@@ -1039,6 +1064,7 @@ mod tests {
     fn a_failed_running_build_read_is_the_refusal_sentence() {
         let world = World::new();
         let stager = Stager::new(world.layout.clone(), StageIo {
+            behind: Arc::new(|| None),
             running_build_id: Arc::new(|| Err(RunningBuildFailure::Status(503))),
             ..world.stager().io
         });
@@ -1244,6 +1270,24 @@ mod tests {
         assert_eq!(build_document(&previous).unwrap().build, RUNNING_ID);
         assert!(!world.staged(STAGED_ID).exists());
         assert_eq!(stager.kept("0.0.1-alpha.90").as_deref(), Some("0.0.1-alpha.89"));
+    }
+
+    #[test]
+    fn a_copy_older_than_its_data_stages_and_swaps_with_no_daemon_or_service_to_ask() {
+        let world = World::linux();
+        let mut stager = world.stager();
+        stager.io.behind = Arc::new(|| Some("0.0.1-alpha.90+bbbbbbbbbbbb".into()));
+        stager.io.running_build_id = Arc::new(|| Err(RunningBuildFailure::Unanswered));
+        let run = stager.io.run.clone();
+        stager.io.run = Arc::new(move |program, arguments, bound| {
+            assert_ne!(program, Path::new("systemctl"));
+            run(program, arguments, bound)
+        });
+        stager.check_restart().unwrap();
+        let download = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", &linux_tarball(STAGED_ID)).unwrap();
+        stager.stage(&build(STAGED_ID), &download).unwrap();
+        stager.install(&build(STAGED_ID), &download, |_| panic!("Linux never runs the plugin's installer")).unwrap();
+        assert_eq!(build_document(&world.layout.application).unwrap().build, STAGED_ID);
     }
 
     #[test]

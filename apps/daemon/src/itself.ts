@@ -17,6 +17,8 @@ export const HELPER_MODE = "helper";
 
 export const VERSION_FLAG = "--version";
 
+export const DATA_BUILD_FLAG = "--data-build";
+
 export const BUILD_FLAG = "--build";
 
 export type Itself =
@@ -50,6 +52,7 @@ export type Mode =
   | { readonly kind: "isolate" }
   | { readonly kind: "helper"; readonly args: readonly string[] }
   | { readonly kind: "version"; readonly args: readonly string[] }
+  | { readonly kind: "data-build"; readonly args: readonly string[] }
   | { readonly kind: "fetch-peer"; readonly args: readonly string[] }
   | { readonly kind: "pack-peer"; readonly args: readonly string[] }
   | { readonly kind: "prepare"; readonly args: readonly string[] }
@@ -101,6 +104,8 @@ export const modeOf = (args: readonly string[]): Mode => {
   if (args.includes(ISOLATE_FLAG)) return { kind: "isolate" };
   if (args[0] === HELPER_MODE) return { kind: "helper", args: args.slice(1) };
   if (args[0] === VERSION_FLAG) return { kind: "version", args: args.slice(1) };
+  if (args[0] === DATA_BUILD_FLAG)
+    return { kind: "data-build", args: args.slice(1) };
   if (args[0] === FETCH_PEER)
     return { kind: "fetch-peer", args: args.slice(1) };
   if (args[0] === PACK_PEER) return { kind: "pack-peer", args: args.slice(1) };

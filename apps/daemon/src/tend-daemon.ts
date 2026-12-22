@@ -37,6 +37,16 @@ if (mode.kind === "isolate") {
   }
   process.stdout.write(`${named.build}\n`);
   process.exit(0);
+} else if (mode.kind === "data-build") {
+  const [under] = mode.args;
+  if (!under?.startsWith("/"))
+    throw new Error("Expected the absolute path of the data folder");
+  const { dataBuild } = await import("./state/index");
+  const { realWorld } = await import("../../../packages/world/src/real");
+  const { installUnder, stateDir } =
+    await import("../../../packages/world/src/install");
+  const build = await dataBuild(realWorld(), stateDir(installUnder(under)));
+  process.stdout.write(`${build ?? ""}\n`);
 } else if (mode.kind === "fetch-peer") {
   const [url, path, sha, size] = mode.args;
   if (!url || !path || !sha || !size)

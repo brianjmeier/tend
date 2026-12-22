@@ -459,6 +459,11 @@ const STAYS = async (): Promise<void> => {};
 const OLDER_WORDS =
   "This app runs Tend 0.1.1; the daemon it reached runs 0.1.2. Restart this app to open the build that is installed.";
 
+const gated = (
+  builds: UpdatesPort["builds"],
+  restart: UpdatesPort["restart"] = STAYS,
+): UpdatesPort => ({ ...fixture(idle).port, builds, restart });
+
 const answering = (answers: Builds[]) => {
   const asked: number[] = [];
   const builds = async (): Promise<Builds> => {
@@ -482,7 +487,7 @@ test("a window and a daemon of two builds show the banner and no garden, after t
     { kind: "same", build: "0.1.2+bbbbbbbbbbbb" },
   ]);
   const view = render(
-    <BuildsGate builds={daemon.builds} restart={STAYS} clock={clock} again={0}>
+    <BuildsGate port={gated(daemon.builds)} clock={clock} again={0}>
       <p>the garden</p>
     </BuildsGate>,
   );
@@ -507,7 +512,7 @@ test("a window and a daemon of the same build show the garden and ask once", asy
   const clock = manualClock(0);
   const daemon = answering([{ kind: "same", build: "0.1.1+aaaaaaaaaaaa" }]);
   const view = render(
-    <BuildsGate builds={daemon.builds} restart={STAYS} clock={clock} again={0}>
+    <BuildsGate port={gated(daemon.builds)} clock={clock} again={0}>
       <p>the garden</p>
     </BuildsGate>,
   );
@@ -522,11 +527,10 @@ test("a build check the shell refuses keeps the garden and asks again", async ()
   let asked = 0;
   const view = render(
     <BuildsGate
-      builds={async () => {
+      port={gated(async () => {
         asked += 1;
         throw new Error("The builds could not be compared.");
-      }}
-      restart={STAYS}
+      })}
       clock={clock}
       again={0}
     >
@@ -552,12 +556,7 @@ test("a window that matched its daemon asks again when told to, and shows the ba
     },
   ]);
   const gate = (again: number) => (
-    <BuildsGate
-      builds={daemon.builds}
-      restart={STAYS}
-      clock={clock}
-      again={again}
-    >
+    <BuildsGate port={gated(daemon.builds)} clock={clock} again={again}>
       <p>the garden</p>
     </BuildsGate>
   );
@@ -581,12 +580,7 @@ const shownDiffering = async (
   const clock = manualClock(0);
   const builds = answering([{ kind: "differ", window, daemon }]);
   const view = render(
-    <BuildsGate
-      builds={builds.builds}
-      restart={restart}
-      clock={clock}
-      again={0}
-    >
+    <BuildsGate port={gated(builds.builds, restart)} clock={clock} again={0}>
       <p>the garden</p>
     </BuildsGate>,
   );
@@ -857,4 +851,130 @@ test("the real footer only has three controls when a check returns no release", 
   await waitFor(() => expect(footer()).toBe(4));
   world.emit({ ...idle, revision: 3 });
   expect(footer()).toBe(3);
+});
+
+const BEHIND: Builds = {
+  kind: "behind",
+  window: "0.0.22+aaaaaaaaaaaa",
+  data: "0.0.24+bbbbbbbbbbbb",
+};
+const offered: UpdateSnapshot = {
+  ...idle,
+  revision: 10,
+  phase: "available",
+  currentVersion: "0.0.22",
+  version: "0.0.25",
+  token: "offered-25",
+};
+const behind = async (initial: UpdateSnapshot) => {
+  const updates = fixture(initial);
+  const port: UpdatesPort = { ...updates.port, builds: async () => BEHIND };
+  const view = render(
+    <BuildsGate port={port} clock={manualClock(0)} again={0}>
+      <p>the garden</p>
+    </BuildsGate>,
+  );
+  await view.findByText("Your gardens were last used with Tend 0.0.24");
+  return { ...updates, view };
+};
+
+test("a copy older than its data shows no garden, and one press downloads, prepares and installs the update", async () => {
+  const { view, calls, emit } = await behind(offered);
+  expect(view.queryByText("the garden")).toBeNull();
+  view.getByText(
+    "This copy is 0.0.22, which is older. Update it to open them again.",
+  );
+  expect(calls).toEqual([]);
+  await act(
+    async () =>
+      void fireEvent.click(
+        await view.findByRole("button", { name: "Update Tend" }),
+      ),
+  );
+  expect(calls).toEqual(["download:offered-25"]);
+  emit({
+    ...offered,
+    revision: 11,
+    phase: "downloading",
+    downloaded: 1_048_576,
+    total: 2_097_152,
+  });
+  view.getByText("Downloading 0.0.25: 1.0 of 2.0 MB");
+  emit({
+    ...offered,
+    revision: 12,
+    phase: "downloaded",
+    downloaded: 2_097_152,
+    total: 2_097_152,
+  });
+  await waitFor(() => expect(calls.at(-1)).toBe("stage:offered-25"));
+  emit({
+    ...offered,
+    revision: 13,
+    phase: "staged",
+    staged: { buildId: "0.0.25+cccccccccccc", untested: false },
+  });
+  await waitFor(() => expect(calls.at(-1)).toBe("install:offered-25"));
+  expect(calls.length).toBe(3);
+});
+
+test("an update that stops says why and is tried again only when asked", async () => {
+  const { view, calls, emit } = await behind(offered);
+  await act(
+    async () =>
+      void fireEvent.click(
+        await view.findByRole("button", { name: "Update Tend" }),
+      ),
+  );
+  emit({
+    ...offered,
+    revision: 11,
+    phase: "failed",
+    token: null,
+    message: "The download stalled and was stopped. Try again.",
+  });
+  expect((await view.findByRole("alert")).textContent).toBe(
+    "The download stalled and was stopped. Try again.",
+  );
+  expect(calls).toEqual(["download:offered-25"]);
+  await act(async () => void fireEvent.click(pressOf(view, "Retry")));
+  expect(calls).toEqual(["download:offered-25", "retry"]);
+});
+
+test("a check begun before the copy knew it was behind is made again, not shown as a failure", async () => {
+  const { view, calls, emit } = await behind({
+    ...idle,
+    phase: "checking",
+  });
+  expect(calls).toEqual([]);
+  emit({
+    ...idle,
+    revision: 5,
+    phase: "failed",
+    token: null,
+    message: "The Tend user service has no running daemon.",
+  });
+  await waitFor(() => expect(calls).toEqual(["retry"]));
+  emit({ ...offered, revision: 12 });
+  await view.findByRole("button", { name: "Update Tend" });
+  expect(view.queryByRole("alert")).toBeNull();
+});
+
+test("a copy that cannot update itself, or has nothing new enough to update to, names the way out and offers no update", async () => {
+  const stays = "Tend in /nix/store/tend cannot replace itself.";
+  const nix = await behind({ ...idle, phase: "unavailable", message: stays });
+  nix.view.getByText(
+    "This copy is 0.0.22, which is older. Open the copy you used last.",
+  );
+  expect(nix.view.getByRole("alert").textContent).toBe(stays);
+  expect(nix.view.queryByRole("button")).toBeNull();
+  expect(nix.calls).toEqual([]);
+  cleanup();
+  const none = await behind(idle);
+  await waitFor(() => expect(none.calls).toEqual(["retry"]));
+  none.emit({ ...idle, revision: 20 });
+  none.view.getByText(
+    "This copy is 0.0.22, which is older. No published Tend is new enough to update it to. Open the copy you used last.",
+  );
+  expect(none.view.queryByRole("button")).toBeNull();
 });

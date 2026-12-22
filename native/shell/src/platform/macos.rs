@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Builder, LogicalPosition, RunEvent, TitleBarStyle, WebviewWindowBuilder, Window, Wry};
 
+use crate::daemon_start::Stopped;
 use crate::daemon_start::launchd::{self, AGENT, Domain};
 use crate::overlay;
 use crate::place::{PLACE_FILE, Place};
@@ -55,10 +56,10 @@ pub fn exchange(one: &Path, other: &Path) -> Result<(), String> {
     Err(refused(std::io::Error::last_os_error().to_string()))
 }
 
-pub fn start_daemon(executable: &Path, place: &Place, home: &Path) -> Result<(), String> {
+pub fn start_daemon(executable: &Path, place: &Place, home: &Path) -> Result<(), Stopped> {
     let run: Run = std::sync::Arc::new(run_bounded);
     let domain = Domain { label: AGENT, uid: unsafe { libc::getuid() } };
-    launchd::start(&run, &domain, &Shape::HOST.application_of(executable)?, is_translocated(executable), place, home)
+    Ok(launchd::start(&run, &domain, &Shape::HOST.application_of(executable)?, is_translocated(executable), place, home)?)
 }
 
 pub fn daemon_path() -> String {

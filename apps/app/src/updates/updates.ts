@@ -99,6 +99,11 @@ export type Builds =
       readonly window: string;
       readonly daemon: string;
     }
+  | {
+      readonly kind: "behind";
+      readonly window: string;
+      readonly data: string;
+    }
   | { readonly kind: "unknown"; readonly why: string };
 
 export type UpdatesPort = {
@@ -234,6 +239,13 @@ export const decodeBuilds = (value: unknown): Builds => {
     text(value.daemon)
   )
     return { kind, window: value.window, daemon: value.daemon };
+  if (
+    kind === "behind" &&
+    exactly(value, ["kind", "window", "data"]) &&
+    text(value.window) &&
+    text(value.data)
+  )
+    return { kind, window: value.window, data: value.data };
   if (kind === "unknown" && exactly(value, ["kind", "why"]) && text(value.why))
     return { kind, why: value.why };
   throw refused();
@@ -554,6 +566,11 @@ export type BuildStanding =
   | { readonly kind: "same" }
   | { readonly kind: "settling" }
   | {
+      readonly kind: "behind";
+      readonly window: string;
+      readonly data: string;
+    }
+  | {
       readonly kind: "differ";
       readonly window: string;
       readonly daemon: string;
@@ -564,6 +581,7 @@ export const buildStandingOf = (
   sinceStartMs: number,
 ): BuildStanding => {
   if (builds.kind === "same") return { kind: "same" };
+  if (builds.kind === "behind") return builds;
   if (builds.kind === "unknown" || sinceStartMs < STARTUP_GRACE_MS)
     return { kind: "settling" };
   return { kind: "differ", window: builds.window, daemon: builds.daemon };
@@ -578,6 +596,25 @@ const REMEDY = {
 const remedyOf = (ours: string, theirs: string): keyof typeof REMEDY => {
   if (newerVersion(theirs, ours)) return "daemonNewer";
   return newerVersion(ours, theirs) ? "daemonOlder" : "neither";
+};
+
+export type BehindShown = { readonly title: string; readonly words: string };
+
+export const behindShown = (
+  ours: string,
+  data: string,
+  snapshot: UpdateSnapshot | null,
+): BehindShown => {
+  const title = `Your gardens were last used with Tend ${releaseName(data)}`;
+  const copy = `This copy is ${releaseName(ours)}, which is older.`;
+  if (snapshot?.phase === "idle")
+    return {
+      title,
+      words: `${copy} No published Tend is new enough to update it to. Open the copy you used last.`,
+    };
+  if (snapshot?.phase === "unavailable")
+    return { title, words: `${copy} Open the copy you used last.` };
+  return { title, words: `${copy} Update it to open them again.` };
 };
 
 export type BuildsShown = {

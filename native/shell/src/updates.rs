@@ -2,8 +2,8 @@ use crate::builds::{Builds, builds_of};
 use crate::door::Door;
 use crate::update_checks::{Planned, UPDATE_CHECK_SOCKET, next_planned, start_checks};
 use crate::update_port::{Ported, needs_port, port};
-use crate::update_hold::{DaemonUpdatePermit, HOLD_KEEPALIVE, hold_when_idle};
-use crate::update_stager::{HEALTH_BOUND, MIB, Stager, build_document, is_build_identity, layout_of, running_build_id, system_stage_io};
+use crate::update_hold::{HOLD_KEEPALIVE, UpdatePermit, hold_when_idle};
+use crate::update_stager::{Behind, HEALTH_BOUND, MIB, StageIo, Stager, build_document, is_build_identity, layout_of, running_build_id, system_stage_io};
 use crate::updater::{ARTIFACT_CAP, Asked, Backend, Build, Checked, Download, Hold, Holding, InstallFailure, Installing, NextCheck, Phase, Preparing, Progress, Snapshot, StageFailure, Updater, Waited, Work, is_newer_build};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -24,6 +24,7 @@ pub struct UpdatesState<R: Runtime = tauri::Wry> {
 }
 
 pub struct BuildsState {
+    behind: Behind,
     window: Result<String, String>,
     socket: PathBuf,
 }
@@ -46,8 +47,9 @@ pub fn build_of(notes: &str) -> Option<Build> {
     words.next().is_none().then(|| Build { id: id.to_owned(), untested })
 }
 
-fn offered(running: &str, current: &semver::Version, version: &semver::Version, notes: Option<&str>) -> bool {
+fn offered(running: &str, data: Option<&str>, current: &semver::Version, version: &semver::Version, notes: Option<&str>) -> bool {
     version > current
+        && data.is_none_or(|data| !is_newer_build(&version.to_string(), data))
         && notes.and_then(build_of).is_some_and(|build| build.id.split('+').next() == Some(version.to_string().as_str()) && is_newer_build(running, &build.id))
 }
 
@@ -125,22 +127,23 @@ fn blocking<T: Send + 'static>(stopped: &'static str, work: impl FnOnce() -> Res
 
 impl<R: Runtime> Backend for PluginBackend<R> {
     type Artifact = Update;
-    type InstallPermit = DaemonUpdatePermit;
+    type InstallPermit = UpdatePermit;
 
     fn check(&self) -> Work<Option<Checked<Update>>> {
         let app = self.app.clone();
         let stager = self.stager.clone();
         let running = self.running_build_id.clone();
         Box::pin(async move {
-            let executable = blocking("The update prerequisites could not be checked", move || {
+            let (executable, data) = blocking("The update prerequisites could not be checked", move || {
                 let stager = stager?;
-                stager.check_restart()?;
-                Ok(stager.layout.executable.clone())
+                let data = stager.behind();
+                stager.check_restart_with(data.is_some())?;
+                Ok((stager.layout.executable.clone(), data))
             }).await?;
             let updater = app
                 .updater_builder()
                 .timeout(CHECK_TIMEOUT)
-                .version_comparator(move |current, release| offered(&running, &current, &release.version, release.notes.as_deref()))
+                .version_comparator(move |current, release| offered(&running, data.as_deref(), &current, &release.version, release.notes.as_deref()))
                 .executable_path(executable)
                 .build()
                 .map_err(words)?;
@@ -229,11 +232,15 @@ impl<R: Runtime> Backend for PluginBackend<R> {
         })
     }
 
-    fn prepare_install(&self, hold: Hold, waited: Waited) -> Holding<DaemonUpdatePermit> {
-        hold_when_idle(self.door.clone(), hold, HOLD_KEEPALIVE, waited)
+    fn prepare_install(&self, hold: Hold, waited: Waited) -> Holding<UpdatePermit> {
+        if self.stager.as_ref().is_ok_and(|stager| stager.is_behind()) {
+            return Box::pin(async { Ok(UpdatePermit::NoDaemon) });
+        }
+        let held = hold_when_idle(self.door.clone(), hold, HOLD_KEEPALIVE, waited);
+        Box::pin(async move { held.await.map(UpdatePermit::Daemon) })
     }
 
-    fn install(&self, artifact: Arc<Update>, build: Build, download: Download, permit: DaemonUpdatePermit) -> Installing<DaemonUpdatePermit> {
+    fn install(&self, artifact: Arc<Update>, build: Build, download: Download, permit: UpdatePermit) -> Installing<UpdatePermit> {
         let stager = self.stager.clone();
         Box::pin(async move {
             tauri::async_runtime::spawn_blocking(move || {
@@ -247,7 +254,7 @@ impl<R: Runtime> Backend for PluginBackend<R> {
         })
     }
 
-    fn commit_install(&self, permit: &DaemonUpdatePermit) -> Work<()> {
+    fn commit_install(&self, permit: &UpdatePermit) -> Work<()> {
         permit.commit()
     }
 }
@@ -272,11 +279,11 @@ pub fn unavailable_reason(config: &tauri::Config, executable: &std::path::Path) 
 }
 
 
-pub fn install_updates(app: &AppHandle, door: Door, data: &Path) {
+pub fn install_updates(app: &AppHandle, door: Door, data: &Path, behind: Behind) {
     let layout = layout_of(data, std::env::current_exe());
     let running = layout.as_ref().map_err(String::clone).and_then(|layout| crate::platform::own_build(&layout.application));
-    app.manage(BuildsState { window: running.clone(), socket: door.socket.clone() });
-    let stager = layout.and_then(crate::platform::self_updating).map(|layout| Stager::new(layout, system_stage_io(door.socket.clone())));
+    app.manage(BuildsState { behind: behind.clone(), window: running.clone(), socket: door.socket.clone() });
+    let stager = layout.and_then(crate::platform::self_updating).map(|layout| Stager::new(layout, StageIo { behind, ..system_stage_io(door.socket.clone()) }));
     let planned = Planned::default();
     let owner = install_updates_on(app, stager, running, door, next_planned(planned.clone()));
     if owner.read().is_ok_and(|snapshot| snapshot.phase != Phase::Unavailable) {
@@ -320,8 +327,8 @@ fn owner(app: &AppHandle) -> Arc<Updater<PluginBackend>> {
 #[tauri::command]
 pub async fn native_builds(app: AppHandle) -> Result<Builds, String> {
     let held = app.state::<BuildsState>();
-    let (window, socket) = (held.window.clone(), held.socket.clone());
-    tauri::async_runtime::spawn_blocking(move || builds_of(window.as_deref().map_err(String::as_str), running_build_id(&socket, HEALTH_BOUND)))
+    let (behind, window, socket) = (held.behind.clone(), held.window.clone(), held.socket.clone());
+    tauri::async_runtime::spawn_blocking(move || builds_of(window.as_deref().map_err(String::as_str), behind(), || running_build_id(&socket, HEALTH_BOUND)))
         .await
         .map_err(|error| format!("The builds could not be compared: {error}"))
 }
@@ -376,15 +383,17 @@ mod tests {
         let version = |text: &str| semver::Version::parse(text).unwrap();
         let current = version("0.0.1-alpha.89");
         let next = version("0.0.1-alpha.90");
-        assert!(offered(RUNNING_ID, &current, &next, Some(STAGED_ID)));
-        assert!(offered(RUNNING_ID, &current, &next, Some("0.0.1-alpha.90+cccccccccccc untested")));
+        assert!(offered(RUNNING_ID, None, &current, &next, Some(STAGED_ID)));
+        assert!(offered(RUNNING_ID, None, &current, &next, Some("0.0.1-alpha.90+cccccccccccc untested")));
         assert_eq!(build_of("0.0.1-alpha.90+cccccccccccc untested"), Some(Build { id: STAGED_ID.into(), untested: true }));
-        assert!(!offered(RUNNING_ID, &current, &next, None));
-        assert!(!offered(RUNNING_ID, &current, &next, Some("What changed")));
-        assert!(!offered(RUNNING_ID, &current, &next, Some("0.0.1-alpha.91+cccccccccccc")));
-        assert!(!offered(RUNNING_ID, &current, &next, Some("0.0.1-alpha.90+cccccccccccc tested")));
-        assert!(!offered("0.0.1-alpha.90+aaaaaaaaaaaa", &current, &next, Some(STAGED_ID)));
-        assert!(!offered(RUNNING_ID, &next, &next, Some(STAGED_ID)));
+        assert!(!offered(RUNNING_ID, None, &current, &next, None));
+        assert!(!offered(RUNNING_ID, None, &current, &next, Some("What changed")));
+        assert!(!offered(RUNNING_ID, None, &current, &next, Some("0.0.1-alpha.91+cccccccccccc")));
+        assert!(!offered(RUNNING_ID, None, &current, &next, Some("0.0.1-alpha.90+cccccccccccc tested")));
+        assert!(!offered("0.0.1-alpha.90+aaaaaaaaaaaa", None, &current, &next, Some(STAGED_ID)));
+        assert!(!offered(RUNNING_ID, None, &next, &next, Some(STAGED_ID)));
+        assert!(offered(RUNNING_ID, Some("0.0.1-alpha.90+bbbbbbbbbbbb"), &current, &next, Some(STAGED_ID)));
+        assert!(!offered(RUNNING_ID, Some("0.0.1-alpha.91+bbbbbbbbbbbb"), &current, &next, Some(STAGED_ID)));
     }
 
     enum Artifact {
