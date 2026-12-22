@@ -375,6 +375,8 @@ const linux = async (
       await $`bun build --compile --target=${`bun-${target}`} --outfile ${join(out, "check")} tooling/release/desktop-upgrade.ts`
         .cwd(tools)
         .quiet();
+      // The distros run as another user. Changing modes inside the container fails on a shared folder.
+      await $`chmod -R a+rX ${out}`.quiet();
     },
   );
   const upgrade = async (distro: string, pinned: string): Promise<void> => {
