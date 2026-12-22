@@ -74,11 +74,10 @@
         </p>
         <h2 id="kept-commands">Commands kept in a setting</h2>
         <p>
-          Safety reviews five of them once, before Tend first runs a value you
+          Safety reviews four of them once, before Tend first runs a value you
           or a Tendy chose:
         </p>
         <ul>
-          <li>the tunnel script</li>
           <li>the Supabase program</li>
           <li>the command that seeds a database</li>
           <li>the command that starts a dev server</li>
@@ -94,9 +93,9 @@
           not reviewed.
         </p>
         <p>
-          A refused command does not run, and neither does the tunnel, database,
-          server or browser that needed it. Tend asks you once, naming the
-          setting, the garden, the command and the reason.
+          A refused command does not run, and neither does the database, server
+          or browser that needed it. Tend asks you once, naming the setting, the
+          garden, the command and the reason.
           <b>Allow this value</b>
           lets it run the next time it is needed, unless a rule set to
           <b>Always refuse</b> stops it. <b>Refuse</b> keeps it from running
@@ -106,10 +105,9 @@
         <p>
           Only a call a Tendy makes itself starts a review. A listener, another
           toolkit, a board and the tidying up after a Tendy ends run a command
-          only once Safety has allowed it. A tunnel can always be closed with
-          the script that opened it, unless Safety refused that script. A
-          database, server or browser started with a command its setting no
-          longer holds does not start again on it unless Safety allowed it.
+          only once Safety has allowed it. A database, server or browser started
+          with a command its setting no longer holds does not start again on it
+          unless Safety allowed it.
         </p>
         <p>
           In a garden that lets every call through, the command runs without a

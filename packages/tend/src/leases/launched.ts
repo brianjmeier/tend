@@ -121,7 +121,7 @@ export const launchedCommands = (
         if (run.line === one.line(one.shipped)) return [];
         return launch !== null && run.line === runOf(one, launch).line
           ? [run]
-          : [{ ...run, former: "again" as const }];
+          : [{ ...run, former: true as const }];
       });
   };
 

@@ -47,9 +47,9 @@ const legacyHome = async () => {
   try {
     const written = await rpcAnswer(first, "settings.write", first.app, {
       tendy: first.home,
-      id: "tunnels.script",
+      id: "tunnels.host",
       path: [],
-      value: "scratch-tunnel",
+      value: "work.example",
     });
     expect(written.kind).toBe("done");
   } finally {
@@ -74,8 +74,8 @@ test("a legacy Home keeps tunnels and receives the upgrade notice on its next tu
   try {
     const rows = await rpcAnswer(daemon, "settings.list", daemon.app, {});
     expect(
-      rows.find((row) => row.setting.id === "tunnels.script")?.setting.value,
-    ).toBe("scratch-tunnel");
+      rows.find((row) => row.setting.id === "tunnels.host")?.setting.value,
+    ).toBe("work.example");
     expect(daemon.reports).toEqual([]);
     await rpcAnswer(daemon, "tendies.say", daemon.app, {
       tendy,
