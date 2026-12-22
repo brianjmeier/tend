@@ -91,7 +91,9 @@ port each time. What Tend does then:
 - A call the person answered or dismissed comes back only once another agent
   has tried, or could not start for a new reason.
 - When Tend starts and the build of an open call is no longer staged, because it
-  was installed or another one took its place, Tend takes the call back.
+  was installed or another one took its place, Tend takes the call back, unless
+  the folder has uncommitted changes: only the call says which of them an agent
+  made.
 - Tend ports to one build at a time. Asked for another build, it ends the
   agent and compares any edits it left against that build's SDK.
 - While an agent that ran out its 20 minutes, or that ported to another build,

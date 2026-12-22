@@ -1144,10 +1144,29 @@ exit "$code"
     await bench.restart();
     await Bun.sleep(50);
     expect(bench.reminders.open()).toHaveLength(1);
+    bench.git(["commit", "--quiet", "--all", "--message", "Finish the port"]);
     await bench.restart(() => bench.unstage(STAGED_BUILD));
     await until(() => bench.reminders.open().length === 0);
     await bench.restart();
     expect(bench.started).toHaveLength(1);
+  });
+
+  test("a call stays after the update went on while the edits its agent left are not committed, because nothing else names them", async () => {
+    const bench = await portBench({ git: true });
+    await bench.files.writeProgram(
+      join(bench.folder, ".git", "hooks", "pre-commit"),
+      new TextEncoder().encode("#!/bin/sh\nexit 1\n"),
+    );
+    bench.agent = writes(LANTERN, NEW_LANTERN);
+    await bench.service().port(STAGED_BUILD);
+    await bench.restart(() => bench.unstage(STAGED_BUILD));
+    await Bun.sleep(100);
+    expect(bench.reminders.open()[0]?.context).toContain(
+      `The edits made to ${LANTERN} while the agent worked stay in the folder, not committed`,
+    );
+    bench.git(["commit", "--quiet", "--no-verify", "--message", "Reviewed"]);
+    await bench.restart();
+    await until(() => bench.reminders.open().length === 0);
   });
 
   test("Ask Home on the reminder still hands Home its words after Tend starts again", async () => {

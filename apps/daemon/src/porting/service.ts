@@ -718,11 +718,13 @@ export const porting = (options: PortingOptions): Porting => {
     return work;
   };
 
-  // The shell removes a staged build once it is installed or another one is staged: the update a call held up has gone on then.
+  // The shell removes a staged build once it is installed or another one is staged: the update a call held up has gone on then. Only the call names the edits an agent left uncommitted, so it stays while there are any.
   const takenUp = async (kept: Round): Promise<void> => {
     if (kept.agent !== null) return void (await port(kept.build));
     const staged = await world.files.kind(stagedAt(options.under, kept.build));
-    if (staged.kind !== "missing" || running !== null) return;
+    if (staged.kind !== "missing") return;
+    const uncommitted = changedIn(await gitAt(kept.folder).state());
+    if (uncommitted.length > 0 || running !== null) return;
     await rounds.keep(null);
     await takenBack(kept);
   };
