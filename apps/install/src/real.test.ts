@@ -203,7 +203,11 @@ describe("bun run install:local on real files under a scratch home, with launchc
     const placed = installForHome(scratch.home, "macos");
     expect(await readFile(agent.plist, "utf8")).toBe(
       placed.kind === "placed"
-        ? agentDocument(agent, daemonArguments(dest, placed.install))
+        ? agentDocument(
+            agent,
+            "dev.tend.window",
+            daemonArguments(dest, placed.install),
+          )
         : "",
     );
     expect(await exists(agent.logs)).toBe(true);
