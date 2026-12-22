@@ -460,7 +460,7 @@ describe("judging what blocks it", () => {
     ).toBe(false);
   });
 
-  test("a review ends once that person submits one after it was set, whatever it says and whichever head it is of, allowing a minute between the clocks, never an earlier one, another's, a bot's of that name or one not submitted", () => {
+  test("a review ends once that person approves or asks for changes after it was set, whichever head that is of, allowing a minute between the clocks, never on a comment, an earlier one, another's, a bot's of that name or one not submitted", () => {
     const blocked = {
       ...book([], {}),
       blocks: [
@@ -482,10 +482,10 @@ describe("judging what blocks it", () => {
       met(reviewed("R4", kim, "APPROVED", HEAD)),
       met(reviewed("R1", kim, "APPROVED", HEAD)),
       met(reviewed("R9", person("ana"), "APPROVED", HEAD)),
-      met(reviewed("R9", bot("kim"), "COMMENTED", HEAD)),
+      met(reviewed("R9", bot("kim"), "APPROVED", HEAD)),
       met(reviewed("R9", kim, "PENDING", HEAD)),
       met(),
-    ]).toEqual([true, true, true, false, false, false, false, false]);
+    ]).toEqual([false, true, true, false, false, false, false, false]);
   });
 
   test("a preview ends only at the head it was recorded at, a check once it passed, and a ticket or an action never by judging", () => {

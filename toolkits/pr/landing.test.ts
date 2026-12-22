@@ -807,7 +807,7 @@ describe("a pull request waits for one person's review", () => {
     });
     shows(g, asked("kim"), approved, DRAFT);
     const kept = doneOf(await keepAs(fixer));
-    shows(g, byKim("COMMENTED", "2026-01-05T09:10:00Z"), DRAFT);
+    shows(g, byKim("APPROVED", "2026-01-05T09:10:00Z"), DRAFT);
     const lifted = doneOf(await keepAs(fixer));
     expect([
       waited.blockedBy,
@@ -873,7 +873,7 @@ describe("a pull request waits for one person's review", () => {
     expect(why(readied)).toContain("auto-merge is still on");
   });
 
-  test("a review that asks for changes ends the wait and leaves auto-merge off until the change request is answered; a comment turns it on again", async () => {
+  test("a review that asks for changes ends the wait and leaves auto-merge off until the change request is answered; a comment ends nothing", async () => {
     const turnedOn = async (state: string): Promise<readonly string[]> => {
       const { g } = planted();
       const fixer = g.wear("fixer");
@@ -892,7 +892,7 @@ describe("a pull request waits for one person's review", () => {
     expect([
       await turnedOn("CHANGES_REQUESTED"),
       await turnedOn("COMMENTED"),
-    ]).toEqual([[""], ["", "auto-merge on"]]);
+    ]).toEqual([[""], ["review: kim"]]);
   });
 
   test("when GitHub will not turn auto-merge off, the same call makes it a draft, so nothing merges it before the review", async () => {
@@ -934,6 +934,23 @@ describe("a pull request waits for one person's review", () => {
     doneOf(await waitAs(fixer, "review: kim"));
     shows(g, byKim("DISMISSED", "2026-01-05T09:10:00Z"));
     expect(doneOf(await keepAs(fixer)).blockedBy).toEqual(["review: kim"]);
+  });
+
+  test("a draft whose auto-merge is still on is not marked ready over a change request that stands, except by the person", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    const changes = byKim("CHANGES_REQUESTED", "2026-01-05T09:10:00Z");
+    shows(g, changes, DRAFT, AUTO);
+    const refused = await call(fixer, "pr.ready", ONE);
+    shows(g, changes, DRAFT, AUTO);
+    mutates(g, 1);
+    const pressed = await call(g.press(g.home), "pr.ready", ONE);
+    expect([kindOf(refused), doneOf(pressed)]).toEqual([
+      "denied",
+      { ready: 1, sent: true },
+    ]);
+    expect(why(refused)).toContain("over the change request that stands");
   });
 
   test("told again to wait once that person is asked again, it waits for their next review, not the one they left before", async () => {

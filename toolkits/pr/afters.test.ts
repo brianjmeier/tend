@@ -461,6 +461,46 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     ]);
   });
 
+  test("a comment from the person B waits for ends nothing: the Tendy that set the wait is told once, however many follow", async () => {
+    const g = planted("t0ken");
+    const tender = g.wear("fixer");
+    await tender.call("pr.take", B);
+    const asked: Pull = {
+      reviewRequests: { nodes: [{ requestedReviewer: { login: "kim" } }] },
+    };
+    shows(g, AUTO, asked);
+    shows(g, AUTO, asked);
+    mutates(g, 1);
+    comments(g, 1);
+    doneOf(await tender.call("pr.waitFor", { ...B, on: "review: kim" }));
+    const from = allSent(g).length;
+    const commented = (ids: readonly string[]): Pull => ({
+      ...asked,
+      reviews: {
+        pageInfo: { hasPreviousPage: false, startCursor: null },
+        nodes: ids.map((id) => ({
+          id,
+          author: { __typename: "User", login: "kim" },
+          authorAssociation: "MEMBER",
+          state: "COMMENTED",
+          submittedAt: new Date(g.clock.now()).toISOString(),
+          body: "Why this name?",
+          commit: { oid: head(1, 1) },
+        })),
+      },
+    });
+    shows(g, commented(["R1"]));
+    await look(g);
+    shows(g, commented(["R1", "R2"]));
+    await look(g);
+    expect([didFrom(g, from), lettersTo(g, idOf(tender))]).toEqual([
+      [],
+      [
+        "o/r#1 still waits for review: kim. They commented, and have neither approved it nor asked for changes. Lift the wait with pr.unblock only if a comment was all you were told to wait for.",
+      ],
+    ]);
+  });
+
   test("a check still blocks B after A merges: the pull request block ends and nothing is written", async () => {
     const { g, tender } = await waitingOn(4, []);
     shows(g, DRAFT);

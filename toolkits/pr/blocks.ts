@@ -1,6 +1,6 @@
 import { stampOf as stamp } from "tend";
 
-import { sameLogin, type PrFacts } from "../github/facts";
+import { sameLogin, type PrFacts, type Review } from "../github/facts";
 import {
   blocksChanged,
   movedToDraft,
@@ -185,7 +185,8 @@ export const endsWords = (block: Block, names: Names): string => {
     return `${block.doer === "person" ? "the person" : `${names(block.doer)} or the person`} marks it done with pr.unblock`;
   if (block.kind === "check")
     return `its ${block.check} check passes at the head, or the person removes it`;
-  if (block.kind === "review") return `${block.login} reviews it`;
+  if (block.kind === "review")
+    return `${block.login} approves it or asks for changes`;
   if (block.kind === "preview")
     return "a preview round passes at its head and is recorded with pr.proved";
   if (block.kind === "testRecord")
@@ -405,20 +406,35 @@ export const approvalsAtHead = (facts: PrFacts): number =>
 
 const CLOCKS_APART_MS = 60_000;
 
-export const reviewedSince = (
+const reviewsSince = (
   facts: PrFacts,
   login: string,
   at: number,
-): boolean =>
-  facts.reviews.some(
+): readonly Review[] =>
+  facts.reviews.filter(
     (review) =>
       review.by !== null &&
       !review.by.bot &&
       sameLogin(review.by.login, login) &&
-      review.state !== "PENDING" &&
-      (review.state !== "DISMISSED" || wasChangeRequest(facts, review)) &&
       Date.parse(review.submittedAt ?? "") >= at - CLOCKS_APART_MS,
   );
+
+// GitHub keeps each comment a person adds while still reading as a review of its own.
+export const verdictSince = (
+  facts: PrFacts,
+  login: string,
+  at: number,
+): boolean =>
+  reviewsSince(facts, login, at).some(
+    (review) => review.state === "APPROVED" || wasChangeRequest(facts, review),
+  );
+
+export const commentedSince = (
+  facts: PrFacts,
+  login: string,
+  at: number,
+): boolean =>
+  reviewsSince(facts, login, at).some((review) => review.state === "COMMENTED");
 
 export type Judged = { readonly set: SetBlock; readonly met: boolean };
 
@@ -433,7 +449,7 @@ export const judge = (
     if (block.kind === "pr") return merged.has(block.pr);
     if (block.kind === "approvals")
       return approvalsAtHead(facts) >= block.count;
-    if (block.kind === "review") return reviewedSince(facts, block.login, at);
+    if (block.kind === "review") return verdictSince(facts, block.login, at);
     if (block.kind === "check") return facts.passedChecks.includes(block.check);
     if (block.kind === "ticket" || block.kind === "action") return false;
     return proved(block.kind);

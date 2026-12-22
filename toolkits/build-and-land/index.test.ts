@@ -2598,7 +2598,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     const reviewed = {
       reviews: startOf([
         by("R0", "ana", "APPROVED"),
-        by("R1", "kim", "COMMENTED"),
+        by("R1", "kim", "APPROVED"),
       ]),
     };
     loop.shows(built, { ...LANDABLE, more: reviewed });
@@ -3547,6 +3547,16 @@ describe("the flow lands what it approved, from the head's look", () => {
       adrAsked(loop, at).length,
       merges(loop),
     ]).toEqual([[1, []], 1, [adrAskKey("o", "r", 1, at)], 1, []] as never);
+  });
+
+  test("a draft that pr.ready refuses because CI started again since the look read it is a wait: nobody is asked", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    const draft: Shown = { ...LANDABLE, isDraft: true };
+    Array.from({ length: 2 }).forEach(() => loop.shows(built, draft));
+    loop.shows(built, { ...draft, ci: "PENDING" });
+    await loop.look();
+    expect([loop.readies(), landsAsked(loop)]).toEqual([0, []] as never);
   });
 
   test("a draft ADR whose auto-merge is on is not readied: one ask tells the person why, since GitHub could merge it without them", async () => {

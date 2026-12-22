@@ -66,6 +66,9 @@ export const ADR_WORDS =
 export const ADR_MERGES_WORDS =
   "ready: it is an ADR whose auto-merge is still on, so GitHub could merge it without the person: they turn auto-merge off or mark it ready";
 
+export const CHANGES_MERGES_WORDS =
+  "ready: its auto-merge is still on, so GitHub could merge it over the change request that stands";
+
 export const CHANGES_WORDS =
   "auto-merge stays off while a change request stands";
 
@@ -98,6 +101,22 @@ const answeredSince = (
   ...done.answeredNo,
 ];
 
+const standsInWay = (unmet: readonly Block[], stops: Stops): boolean =>
+  unmet.length > 0 || stops.changes || stops.adr;
+
+const readyMayGo = (
+  book: Blocked,
+  unmet: readonly Block[],
+  shown: Shown,
+  stops: Stops,
+): boolean =>
+  shown.draft &&
+  book.drafted &&
+  !unmet.some(keepsDraft) &&
+  !(shown.autoMerge && standsInWay(unmet, stops)) &&
+  stops.draftBlocks.length === 0 &&
+  allowedAt(book, shown.head)("ready");
+
 const draftWrites = (
   book: Blocked,
   unmet: readonly Block[],
@@ -110,12 +129,7 @@ const draftWrites = (
     (shown.queued && !allowed("dequeue"));
   if (unmet.some(keepsDraft) || couldMerge)
     return shown.draft || book.drafted ? [] : ["draft"];
-  return shown.draft &&
-    book.drafted &&
-    !shown.autoMerge &&
-    stops.draftBlocks.length === 0
-    ? ["ready"]
-    : [];
+  return readyMayGo(book, unmet, shown, stops) ? ["ready"] : [];
 };
 
 const waitWrites = (
@@ -179,22 +193,15 @@ const waitOwed = (
 };
 
 const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
-  const allowed = allowedAt(book, shown.head);
   const readyOwed = shown.draft && book.drafted;
   const onOwed = book.requeue && !shown.autoMerge;
   const unkept = onOwed && book.requeueMethod === null;
-  const adrMerges = stops.adr && shown.autoMerge;
-  const readyGoes =
-    readyOwed &&
-    stops.draftBlocks.length === 0 &&
-    !adrMerges &&
-    allowed("ready");
+  const readyGoes = readyMayGo(book, [], shown, stops);
   const stillDraft = shown.draft && !readyGoes;
   const onGoes =
     onOwed &&
     !stops.stacked &&
-    !stops.adr &&
-    !stops.changes &&
+    !standsInWay([], stops) &&
     !unkept &&
     !stillDraft;
   const writes: readonly Write[] = [
@@ -205,7 +212,10 @@ const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
     ...(readyOwed && !readyGoes && stops.draftBlocks.length > 0
       ? [`ready: its gates keep it a draft: ${stops.draftBlocks.join("; ")}`]
       : []),
-    ...(readyOwed && adrMerges ? [ADR_MERGES_WORDS] : []),
+    ...(readyOwed && shown.autoMerge && stops.adr ? [ADR_MERGES_WORDS] : []),
+    ...(readyOwed && shown.autoMerge && stops.changes
+      ? [CHANGES_MERGES_WORDS]
+      : []),
     ...(onOwed && !unkept && stops.stacked ? [STACKED_WORDS] : []),
     ...(onOwed && !unkept && stops.adr ? [ADR_WORDS] : []),
     ...(onOwed && !unkept && stops.changes ? [CHANGES_WORDS] : []),

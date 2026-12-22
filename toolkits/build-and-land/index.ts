@@ -82,6 +82,7 @@ import {
   CI_FAILING,
   CI_WAITING,
   ADR_HELD_WHY,
+  ADR_MERGES_ITSELF,
   ADR_READY_WHY,
   adrAskKey,
   adrMergeTrouble,
@@ -1392,6 +1393,8 @@ const landing = async (
   const gates = valueOf(gated, "gates", gatesCodec);
   const blocked = valueOf(gated, "blocked", blockingCodec);
   const reviewers = valueOf(gated, "reviewers", reviewersCodec);
+  const autoMerge = valueOf(gated, "autoMerge", flag);
+  if (autoMerge.kind !== "value") return autoMerge;
   if (at.kind !== "value") return at;
   if (lands.kind !== "value") return lands;
   if (gates.kind !== "value") return gates;
@@ -1454,8 +1457,8 @@ const landing = async (
   );
   const reasons = [
     ...persons,
-    ...(readied !== null && blocked.value.length === 0
-      ? [readied.refusal.why]
+    ...(facts.draft && autoMerge.value && adr && blocked.value.length === 0
+      ? [ADR_MERGES_ITSELF]
       : []),
     ...(backToDraft && blocked.value.every((one) => one.byThePerson)
       ? [BACK_TO_DRAFT]

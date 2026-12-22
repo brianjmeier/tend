@@ -44,7 +44,7 @@ import {
   parseBlock,
   pressedBlock,
   reasonWords,
-  reviewedSince,
+  verdictSince,
   sameBlock,
   unmetOf,
   withoutLifted,
@@ -163,7 +163,7 @@ export const actingHand = (tend: Tend): string | null =>
 const ownCode = (tend: Tend): boolean =>
   tend.caller.kind === "toolkit" || tend.caller.kind === "supervisor";
 
-const entryOf = (tend: Tend, hand: string) =>
+export const entryOf = (tend: Tend, hand: string) =>
   hand.startsWith(TENDY)
     ? (tend
         .roster()
@@ -483,7 +483,7 @@ export const endedBy = (book: Blocked, facts: PrFacts): readonly Ending[] =>
     const { block, at } = set;
     if (block.kind === "check" && facts.passedChecks.includes(block.check))
       return [{ set, why: `its ${block.check} check passed` }];
-    return block.kind === "review" && reviewedSince(facts, block.login, at)
+    return block.kind === "review" && verdictSince(facts, block.login, at)
       ? [{ set, why: `${block.login} reviewed it` }]
       : [];
   });
@@ -559,7 +559,7 @@ const closedTickets = async (tend: Tend, book: Blocked): Promise<Tickets> => {
   return { ending, moving, failed };
 };
 
-const tendyHolders = (set: SetBlock): readonly string[] => [
+export const tendyHolders = (set: SetBlock): readonly string[] => [
   ...new Set(
     set.reasons.flatMap((one) => (one.by.startsWith(TENDY) ? [one.by] : [])),
   ),
@@ -1930,7 +1930,8 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
         ? mergesTooSoon(
             ref.number,
             open.length > 0,
-            isAdr(facts, now.rulings) && !thePerson(tend),
+            !thePerson(tend) && isAdr(facts, now.rulings),
+            !thePerson(tend) && changesStand(facts, now.rulings),
           )
         : null;
     const refusal = gated ?? held;
@@ -1950,12 +1951,15 @@ const mergesTooSoon = (
   number: number,
   awaitsReview: boolean,
   awaitsPerson: boolean,
+  awaitsAnswer: boolean,
 ): string | null => {
   const stays = `#${number} stays a draft: its auto-merge is still on, so GitHub could merge it`;
   if (awaitsReview)
     return `${stays} before the review it waits for; Tend turns it off at its next look`;
-  return awaitsPerson
-    ? `${stays} without the person, whose word an ADR needs: they turn auto-merge off or mark it ready`
+  if (awaitsPerson)
+    return `${stays} without the person, whose word an ADR needs: they turn auto-merge off or mark it ready`;
+  return awaitsAnswer
+    ? `${stays} over the change request that stands: answer that first, or the person marks it ready`
     : null;
 };
 
