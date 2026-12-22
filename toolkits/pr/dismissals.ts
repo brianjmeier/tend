@@ -8,7 +8,6 @@ import {
   struct,
   type Tend,
 } from "tend";
-import { linkedPeers } from "./linked";
 import {
   loginKey,
   mention,
@@ -60,17 +59,29 @@ const answerShape = struct<{ decisions: readonly Receipt[] }>({
   decisions: list(struct<Receipt>({ key: text, person: flag })),
 });
 
-const decisionsFor = async (tend: Tend, keys: readonly string[]) => {
+type Decisions = {
+  readonly decisions: ReadonlyMap<string, boolean>;
+  readonly unread: readonly string[];
+};
+
+const decisionsFor = async (
+  tend: Tend,
+  keys: readonly string[],
+): Promise<Decisions> => {
   const decisions = new Map(
     (await decisionsHere(tend, keys)).map(({ key, person }) => [key, person]),
   );
   const missing = new Set(keys.filter((key) => decisions.get(key) !== true));
-  if (missing.size === 0) return decisions;
-  const linked = await linkedPeers(tend);
-  if (linked.kind === "unread") return decisions;
+  if (missing.size === 0) return { decisions, unread: [] };
+  const linked = tend.linked();
+  const unread = linked.flatMap((peer) =>
+    peer.kind === "notConnected"
+      ? [`${peer.name} is not answering (${peer.why})`]
+      : [],
+  );
   const answers = await Promise.all(
-    linked.peers.flatMap((peer) =>
-      peer.kind === "silent"
+    linked.flatMap((peer) =>
+      peer.kind === "notConnected"
         ? []
         : [
             askedOn(
@@ -85,7 +96,10 @@ const decisionsFor = async (tend: Tend, keys: readonly string[]) => {
     ),
   );
   for (const answer of answers) {
-    if (answer.kind === "unread") continue;
+    if (answer.kind === "unread") {
+      unread.push(answer.why);
+      continue;
+    }
     for (const { key, person } of answer.there.decisions) {
       if (!missing.has(key) || decisions.get(key) === true) continue;
       decisions.set(key, person);
@@ -94,7 +108,7 @@ const decisionsFor = async (tend: Tend, keys: readonly string[]) => {
       if (person) await tend.store.put(key, true);
     }
   }
-  return decisions;
+  return { decisions, unread };
 };
 
 export const withDismissals = async (
@@ -110,15 +124,19 @@ export const withDismissals = async (
         ? decisionKey(ref, review, was, by.login)
         : null,
   }));
-  const decisions = await decisionsFor(
+  const { decisions, unread } = await decisionsFor(
     tend,
     events.flatMap(({ key }) => (key ? [key] : [])),
   );
   const dismissals = events.map(({ event, key }): Dismissal => {
     const decision = key === null ? undefined : decisions.get(key);
-    return decision === undefined
-      ? event
-      : { ...event, confirmedByPerson: decision };
+    return {
+      ...event,
+      ...(decision === undefined ? {} : { confirmedByPerson: decision }),
+      ...(decision === true || key === null || unread.length === 0
+        ? {}
+        : { unread }),
+    };
   });
   return { ...facts, dismissals };
 };

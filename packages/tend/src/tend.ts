@@ -71,6 +71,7 @@ import { done, doneAll, refusal, refused, type Outcome } from "./answers";
 import { CallName, ListenerId, toolkitOf, type ToolkitId } from "./ids";
 import { inItsOwnNameRefusal } from "./press";
 import type { KeptAsked, KeptCommand } from "./kept-command";
+import type { LinkedMachine } from "./machines";
 import { procedureInput } from "./procedure-input";
 import type { Supervisor } from "./toolkit";
 import type { Startable } from "./role";
@@ -461,6 +462,7 @@ export type Tend = {
   keptCommand(kept: KeptCommand): Promise<Answer>;
   fetch(url: string): Promise<Answer>;
   roster(): Roster;
+  linked(): readonly LinkedMachine[];
   startable(): readonly Startable[];
   opensRole(): boolean;
   covered(): readonly RosterEntry[];
@@ -655,6 +657,7 @@ export type Host = {
   setting(tend: Tend, id: SettingId): SettingValue | null;
   items(tend: Tend, id: SettingId): readonly ListItem[];
   roster(tend: Tend): Roster;
+  linked(tend: Tend): readonly LinkedMachine[];
   startable(tend: Tend): readonly Startable[];
   opensRole(tend: Tend): boolean;
   covered(tend: Tend): readonly RosterEntry[];
@@ -1407,6 +1410,7 @@ export const openTend = (opening: Opening): Opened => {
           : act(() => host.fetch(tend, by, url)),
       ),
     roster: () => host.roster(tend),
+    linked: () => host.linked(tend),
     startable: () => host.startable(tend),
     opensRole: () => host.opensRole(tend),
     covered: () => host.covered(tend),

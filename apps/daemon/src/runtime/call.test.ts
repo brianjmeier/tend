@@ -1096,6 +1096,7 @@ const benchOn = async (
     offered: () => [],
     troubles: () => [],
     openAsks: () => [],
+    linked: () => [],
     troubleOpen: () => [],
   });
   return {

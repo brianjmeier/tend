@@ -274,7 +274,7 @@ export const SHAPES: readonly (readonly [
   ["GatedCall", 23, "5f2fd483a378af8b"],
   ["Got", 23, "4b83d13341105f22"],
   ["Hand", 23, "11a44ea9c0c749c1"],
-  ["Host", 73, "12cc069d3c7d8b2e"],
+  ["Host", 73, "f6dd6e675ba27cd7"],
   ["InferToolInput", 23, "c75a8f02b245c913"],
   ["Isolate", 23, "fb8c342b15290ddd"],
   ["Isolated", 23, "ff17fb0a7926ddd0"],
@@ -385,7 +385,7 @@ export const SHAPES: readonly (readonly [
   ["Supervisor", 23, "6f197280d3f13545"],
   ["SupervisorDeclaration", 23, "85837fda118b0068"],
   ["Telling", 23, "7586306185cd6b12"],
-  ["Tend", 72, "68fa805f2654b9d6"],
+  ["Tend", 73, "d87ff22a3334d892"],
   ["TendyId", 23, "b728f8b80046be53"],
   ["TendyLookup", 23, "2661dd7df1617815"],
   ["TendyRef", 23, "81d19a99046dd8cf"],
@@ -450,4 +450,5 @@ export const SHAPES: readonly (readonly [
   ["BranchAt", 71, "869281cabc94f2ad"],
   ["KeptCommand", 72, "a63682e871eff359"],
   ["KeptIn", 72, "d10e028c194858b4"],
+  ["LinkedMachine", 73, "898bb6b94b353e21"],
 ];

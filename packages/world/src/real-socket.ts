@@ -84,6 +84,10 @@ const madeOwnerOnly = async (socket: string): Promise<Identity> => {
 
 const wireOf = (connection: Socket): Wire => {
   connection.on("error", () => {});
+  const waiting = new Set<() => void>();
+  connection.once("close", () => {
+    for (const closed of [...waiting]) closed();
+  });
   const settles = <T>(
     start: (settle: (value: T) => void) => void,
     gone: T,
@@ -93,11 +97,11 @@ const wireOf = (connection: Socket): Wire => {
       const settle = (value: T): void => {
         if (settled) return;
         settled = true;
-        connection.removeListener("close", closed);
+        waiting.delete(closed);
         resolve(value);
       };
       const closed = (): void => settle(gone);
-      connection.once("close", closed);
+      waiting.add(closed);
       start(settle);
     });
   let open = true;

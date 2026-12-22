@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { actsFor, type Json, type Tend } from "tend";
+import {
+  actsFor,
+  FAR_READ_MS,
+  TOOL_DEADLINE_MS,
+  type Json,
+  type Tend,
+} from "tend";
 import { RegionId } from "../../packages/protocol/src/index";
 import type { Garden } from "tend/testing";
 
@@ -504,7 +510,7 @@ describe("pr.reply", () => {
       3,
     ]);
     expect(results[3]?.why).toBe(
-      "not sent: the replies before it took the time pr.reply has; send this one again",
+      "not sent: reading the pull request and sending the replies before it took the time pr.reply has; send this one again",
     );
   });
 
@@ -954,6 +960,83 @@ describe("pr.dismiss", () => {
     g.restart();
     expect((await heldGates(g)).lands).toBe(true);
     expect(writesSent(g)).toHaveLength(1);
+  });
+
+  test("a linked machine that never answers holds up no read of a dismissed review: pr.view, pr.gates and pr.owes answer well inside the tool's deadline, and the gate names the machine that was not read", async () => {
+    const g = planted("t0ken");
+    const fixer = g.wear("fixer");
+    g.link("devbox", { kind: "hangs" });
+    const reads: readonly (readonly [string, Json])[] = [
+      ["pr.view", { ...ONE, reading: "whole" }],
+      ["pr.gates", ONE],
+      ["pr.owes", ONE],
+    ];
+    const answers = [];
+    for (const [name, input] of reads) {
+      answer(g.world.http, reviewed("DISMISSED"));
+      answers.push(
+        await drive(g, call(fixer, name, input), 1_000, TOOL_DEADLINE_MS),
+      );
+    }
+    const gates = doneOf(answers[1]!.answer);
+    expect([
+      answers.map((one) => [one.answer.kind, one.waited <= FAR_READ_MS]),
+      gates.lands,
+      (
+        gates.gates as readonly {
+          readonly gate: string;
+          readonly why: string;
+        }[]
+      ).find((one) => one.gate === "changesAnswered")?.why,
+    ]).toEqual([
+      [
+        ["done", true],
+        ["done", true],
+        ["done", true],
+      ],
+      false,
+      expect.stringContaining(
+        `devbox did not answer within ${FAR_READ_MS / 1000} s, so it is not read`,
+      ),
+    ]);
+  });
+
+  test("a reply or a resolved thread asks no linked machine about a dismissed review, so one that never answers holds up neither", async () => {
+    const g = planted("t0ken");
+    const fixer = g.wear("fixer");
+    g.link("devbox", { kind: "hangs" });
+    answer(g.world.http, reviewed("DISMISSED"));
+    answer(g.world.http, REPLIED);
+    const replied = await drive(
+      g,
+      call(fixer, "pr.reply", {
+        ...ONE,
+        replies: [
+          { outcome: "asked", thread: "T1", body: "Which?", resolve: false },
+        ],
+      }),
+      1_000,
+      TOOL_DEADLINE_MS,
+    );
+    answer(g.world.http, reviewed("DISMISSED"));
+    answer(
+      g.world.http,
+      graphqlOk({
+        resolveReviewThread: { thread: { id: "T1", isResolved: true } },
+      }),
+    );
+    const resolved = await drive(
+      g,
+      call(fixer, "pr.resolve", { ...ONE, threads: ["T1"] }),
+      1_000,
+      TOOL_DEADLINE_MS,
+    );
+    expect([
+      doneOf(replied.answer).posted,
+      replied.waited,
+      doneOf(resolved.answer).resolved,
+      resolved.waited,
+    ]).toEqual([1, 0, 1, 0]);
   });
 
   test("an offline peer cannot veto a third party or turn an automated dismissal into a human decision", async () => {

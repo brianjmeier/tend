@@ -598,6 +598,28 @@ describe("real adapters, beyond the shared contract", () => {
     ]);
   });
 
+  test("many writes waiting on one slow reader warn of no leak, and each answers that it was not written once the connection goes", async () => {
+    const root = await scratch();
+    const accepting = await real.sockets.accept(`${root}/slow.sock`);
+    if (accepting.kind !== "accepting") throw new Error(accepting.why);
+    const dialed = await real.sockets.dial(`${root}/slow.sock`);
+    if (dialed.kind !== "dialed") throw new Error(dialed.kind);
+    const warned: string[] = [];
+    const heard = (warning: Error): void => {
+      warned.push(warning.name);
+    };
+    process.on("warning", heard);
+    const writes = Array.from({ length: 24 }, () =>
+      dialed.wire.write(new Uint8Array(1024 * 1024)),
+    );
+    await dialed.wire.incoming.cancel();
+    const written = await Promise.all(writes);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    process.off("warning", heard);
+    await accepting.close();
+    expect([warned, written.at(-1)]).toEqual([[], false]);
+  });
+
   test("an accepted socket left by a process that is gone is taken over, and a listened one is refused", async () => {
     const root = await scratch();
     const socket = `${root}/left.sock`;

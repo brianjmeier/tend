@@ -191,6 +191,7 @@ export type Review = {
 export type Dismissal = {
   // Set by pr from its own record, never from the GitHub response.
   readonly confirmedByPerson?: boolean | null;
+  readonly unread?: readonly string[];
   readonly viaTend?: boolean;
   readonly review: string;
   readonly by: Author | null;
@@ -1493,12 +1494,13 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   reviews: list(keptReview),
   dismissals: list(
     filledSince(
-      { confirmedByPerson: null, viaTend: false },
+      { confirmedByPerson: null, unread: [], viaTend: false },
       struct<Dismissal>({
         review: text,
         by: nullable(keptAuthor),
         was: reviewState,
         confirmedByPerson: nullable(flag),
+        unread: list(text),
         viaTend: flag,
       }),
     ),

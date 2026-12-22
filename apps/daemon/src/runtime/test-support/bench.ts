@@ -522,8 +522,11 @@ const daemon = async (
     "Garden",
     "anyRole",
     async () =>
-      machinesHeld(linkedEntries(machine, links, machine), async (on) =>
-        heldAnswer(on === machine ? [] : linkedHeld(links, on, [])),
+      machinesHeld(
+        world.clock,
+        linkedEntries(machine, links, machine),
+        async (on) =>
+          on === machine ? heldAnswer([]) : linkedHeld(links, on, []),
       ),
   );
   const orders = derivedToolkit(
@@ -1171,6 +1174,7 @@ const daemon = async (
       offered: (toolkit, by) => offers.offered(toolkit, by),
       troubles: () => [...troubles],
       openAsks: () => asks.open(),
+      linked: () => linkedEntries(machine, links, machine),
       troubleOpen: (toolkit) => asks.troubleOpen(toolkit),
     });
     const looking = listeners({

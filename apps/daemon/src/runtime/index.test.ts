@@ -291,6 +291,7 @@ const composed = async (
     offered: () => [],
     troubles: () => troubles,
     openAsks: () => [],
+    linked: () => [],
     troubleOpen: () => [],
   });
   const calls = {

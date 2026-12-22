@@ -27,14 +27,14 @@ export type TerminalFollowOptions = {
   readonly host: (tendy: TendyId) => Host;
   readonly link: (machine: MachineId) => Link | null;
   readonly ids: Ids;
-  readonly clock: Pick<Clock, "now">;
+  readonly clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">;
 };
 
 async function* relayed(
   reached: Link,
   machine: MachineId,
   ids: Ids,
-  clock: Pick<Clock, "now">,
+  clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">,
   ask: TerminalLease,
   signal: AbortSignal,
 ): AsyncGenerator<TerminalRead> {
@@ -48,7 +48,7 @@ async function* relayed(
       PERSON,
       signal,
       READ_DECODER,
-      clock,
+      { clock, limitMs: null },
     );
     if (signal.aborted) return;
     if (sent.kind === "refused") {

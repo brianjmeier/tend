@@ -44,6 +44,7 @@ import {
   type OwnCode,
   type InputField,
   type Json,
+  type MachineEntry,
   type ListItem,
   type Maker,
   type PageBody,
@@ -215,6 +216,7 @@ import {
   type ChosenIn,
   type KeptActs,
 } from "../../../../packages/tend/src/kept-command";
+import { linkedMachines } from "../../../../packages/tend/src/machines";
 import {
   ownCommand,
   ownFetch,
@@ -363,6 +365,7 @@ export type RuntimeOptions = {
   readonly told: (tendy: TendyId) => Promise<Telling>;
   readonly ask: (by: Hand, raising: Raising) => Promise<Answer>;
   readonly openAsks: () => readonly Call[];
+  readonly linked: () => readonly MachineEntry[];
   readonly troubleOpen: (toolkit: ToolkitId) => readonly Call[];
   readonly revise: (by: Hand, revision: Revision) => Promise<Answer>;
   readonly show: (by: Hand, look: Showing) => Promise<Answer>;
@@ -740,6 +743,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     offered,
     troubles,
     openAsks,
+    linked,
     settled,
     troubleOpen,
     noteFacts,
@@ -1634,6 +1638,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     setting: (tend, id) => setting(tend.caller.garden, id),
     items: (tend, id) => items(tend.caller.garden, id),
     roster: (tend) => seenBy(lookup.now(), tend.caller.who),
+    linked: () => linkedMachines(linked()),
     startable: (tend) =>
       startable().map((one) => ({
         ...one,

@@ -13,6 +13,7 @@ import {
 import { decoded } from "../../../../packages/protocol/test-support/decoded";
 import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake";
 import { done, refused } from "../../../../packages/tend/src/answers";
+import { FAR_READ_MS } from "../../../../packages/tend/src/far";
 import {
   FAKE_START,
   fakeWorld,
@@ -57,6 +58,7 @@ const devbox = "devbox" as MachineId;
 const laptop = "laptop" as MachineId;
 const home = "local" as MachineId;
 const FAR = TendyId.spelled("t-far");
+const ALSO_FAR = TendyId.spelled("t-also-far");
 const ASTRAY = TendyId.spelled("t-astray");
 const NEAR = TendyId.spelled("t-near");
 const FERN = TendyId.spelled("t-fern");
@@ -100,6 +102,7 @@ type Told = {
 
 const HOSTS: Readonly<Record<string, Host>> = {
   [FAR]: { kind: "away", machine: devbox },
+  [ALSO_FAR]: { kind: "away", machine: devbox },
   [ASTRAY]: { kind: "away", machine: laptop },
   [NEAR]: { kind: "here" },
 };
@@ -119,6 +122,20 @@ const MAILED = {
   value: { kind: "read", answer: done("mailed", FAR) },
 } as const;
 
+const REFUSED = {
+  kind: "answered",
+  value: {
+    kind: "read",
+    answer: {
+      kind: "refused",
+      refusal: {
+        kind: { kind: "gone" },
+        why: `${FAR} has ended on devbox`,
+      },
+    },
+  },
+} as const;
+
 const servedBy = (
   heard: Heard[],
   plan: How[],
@@ -128,27 +145,14 @@ const servedBy = (
     heard.push({ id, name, by, body: bodyOf(input) });
     const how = plan.shift() ?? "answer";
     if (how === "answer") return MAILED;
-    if (how === "refuse")
-      return {
-        kind: "answered",
-        value: {
-          kind: "read",
-          answer: {
-            kind: "refused",
-            refusal: {
-              kind: { kind: "gone" },
-              why: `${FAR} has ended on devbox`,
-            },
-          },
-        },
-      };
+    if (how === "refuse") return REFUSED;
     if (how === "fail")
       return {
         kind: "failed",
         why: `local spoke in the hand of ${FERN}, which runs on devbox`,
       };
     return new Promise((resolve) => {
-      held.push(() => resolve(MAILED));
+      held.push(() => resolve(plan.shift() === "refuse" ? REFUSED : MAILED));
       signal.addEventListener(
         "abort",
         () => {
@@ -427,6 +431,115 @@ describe("a call whose entry says kept is kept when its link gives no answer", (
       waitsUnder("id-1"),
       [`mail.deliver devbox first ${AT}`],
     ]);
+  });
+
+  const passing = async (b: Bench, ms: number): Promise<void> => {
+    for (let left = ms; left > 0; left -= ASK_AGAIN_MS) {
+      b.w.clock.advance(Math.min(left, ASK_AGAIN_MS));
+      await settle();
+    }
+  };
+
+  const lateMail = async (): Promise<Bench> => {
+    const b = await bench("up");
+    b.follow();
+    b.plan.push("hang");
+    const mailing = b.mail(FAR, "first");
+    await settle();
+    await passing(b, FAR_READ_MS);
+    expect(await mailing).toEqual(waitsUnder("id-1"));
+    return b;
+  };
+
+  test("mail to a machine that is linked and slow to answer is answered that it waits within a far read's time, and leaves the list once the machine answers what it was first sent", async () => {
+    const b = await lateMail();
+    const before = b.kept();
+    b.held.forEach((release) => release());
+    await settle();
+    expect([before, b.kept(), b.heard.length, cancelled, b.told]).toEqual([
+      [`mail.deliver devbox first ${new Date(b.w.clock.now()).toISOString()}`],
+      [],
+      1,
+      [],
+      [],
+    ]);
+  });
+
+  test("a call that is slow there holds up no other: words to another Tendy on that machine are carried meanwhile", async () => {
+    const b = await lateMail();
+    const other = await b.say(ALSO_FAR, "second");
+    expect([other, b.heard.map((one) => one.body), b.keptIds()]).toEqual([
+      MAILED.value,
+      ["first", "second"],
+      ["id-1"],
+    ]);
+  });
+
+  test("a secret answer is still carried while another call is slow there, since the link is up", async () => {
+    const b = await lateMail();
+    expect(await b.say(ALSO_FAR, HIDDEN)).toEqual(MAILED.value);
+  });
+
+  test("a slow call whose link then drops is asked again under its own id once the link is back", async () => {
+    const b = await lateMail();
+    b.pipe.refuse(devbox, { kind: "unreachable" });
+    b.pipe.cut(devbox);
+    await settle();
+    const second = await b.mail(ALSO_FAR, "second");
+    await mend(b);
+    b.held.forEach((release) => release());
+    await settle();
+    expect([
+      second,
+      b.heard.map((one) => [one.id, one.body]),
+      b.kept(),
+    ]).toEqual([
+      waitsUnder("id-2"),
+      [
+        ["id-1", "first"],
+        ["id-2", "second"],
+      ],
+      [],
+    ]);
+  });
+
+  test("a slow call refused in the end tells the Tendy that made it", async () => {
+    const b = await lateMail();
+    b.plan.push("refuse");
+    b.held.forEach((release) => release());
+    await settle();
+    expect([b.told.map((one) => one.tendy), b.kept()]).toEqual([[FERN], []]);
+  });
+
+  test("a slow call this daemon cannot write down is waited for, and answered as the machine answers it", async () => {
+    const b = await bench("up");
+    await b.writer.close();
+    b.plan.push("hang");
+    const mailing = b.mail(FAR, "first");
+    await settle();
+    await passing(b, FAR_READ_MS);
+    b.held.forEach((release) => release());
+    expect(await mailing).toEqual(MAILED.value);
+  });
+
+  test("a slow call the person drops is cancelled there and leaves the list", async () => {
+    const b = await lateMail();
+    await b.waits.drop("id-1");
+    await settle();
+    expect([cancelled, b.kept(), b.told]).toEqual([["id-1"], [], []]);
+  });
+
+  test("a call that must never be written down is waited for past that time, since it could not be asked again", async () => {
+    const b = await bench("up");
+    b.plan.push("hang");
+    const answers: unknown[] = [];
+    void b.say(FAR, HIDDEN).then((read) => answers.push(read));
+    await settle();
+    await passing(b, FAR_READ_MS * 2);
+    const before = answers.length;
+    b.held.forEach((release) => release());
+    await settle();
+    expect([before, answers, b.kept()]).toEqual([0, [MAILED.value], []]);
   });
 
   test("a call the link dropped before it was answered is kept", async () => {

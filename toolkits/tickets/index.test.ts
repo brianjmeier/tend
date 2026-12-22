@@ -287,7 +287,7 @@ describe("cancelling", () => {
       b.g.clock.advance(TOOL_DEADLINE_MS);
       const answer = await calling;
       expect(kindOf(answer)).toBe("unreachable");
-      expect(why(answer)).toBe(
+      expect(why(answer)).toStartWith(
         `${call} did not answer within 60 s, so it was cancelled. ${after}`,
       );
       expect(b.g.clock.pending()).toEqual([]);

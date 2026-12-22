@@ -20,7 +20,7 @@ import { handedToChildren } from "../github/sign-in";
 import { dismissalOf, mention, shape, type PrFacts } from "../github/facts";
 import { commented, ownWords, replied, type Reply } from "../garden/voice";
 import { drawSeed } from "./progress";
-import { fresh, type PrRef, type Refused } from "./reads";
+import { discussion, fresh, type PrRef, type Refused } from "./reads";
 import {
   REFUSED_BY_GITHUB,
   reviewerOf,
@@ -302,7 +302,7 @@ const replyOne = async (
 export const REPLIES_WITHIN_MS = 30_000;
 
 const UNSENT =
-  "not sent: the replies before it took the time pr.reply has; send this one again";
+  "not sent: reading the pull request and sending the replies before it took the time pr.reply has; send this one again";
 
 export const reply = async (
   tend: Tend,
@@ -313,7 +313,7 @@ export const reply = async (
   const clock = tend.world.clock;
   const until = clock.now() + REPLIES_WITHIN_MS;
   const github = client(tend);
-  const found = await fresh(tend, ref, "all", github);
+  const found = await discussion(github, ref);
   if (found.kind !== "found") return found;
   const results: { readonly [field: string]: Json }[] = [];
   let stopped = false;
@@ -352,7 +352,7 @@ export const resolve = async (
   if (threads.length === 0)
     return invalid("pr.resolve needs at least one thread");
   const github = client(tend);
-  const found = await fresh(tend, ref, "all", github);
+  const found = await discussion(github, ref);
   if (found.kind !== "found") return found;
   const results: { readonly [field: string]: Json }[] = [];
   for (const thread of threads) {

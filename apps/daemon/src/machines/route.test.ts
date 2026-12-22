@@ -15,6 +15,8 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { fakePipe } from "../../../../packages/pipe/src/fake";
 import { done, refused } from "../../../../packages/tend/src/answers";
+import { FAR_CALL_MS, FAR_READ_MS } from "../../../../packages/tend/src/far";
+import { TOOL_DEADLINE_MS } from "../../../../packages/tend/src/tend";
 import {
   FAKE_START,
   fakeWorld,
@@ -205,6 +207,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
   const away: HeardAway[] = [];
   const here: HeardHere[] = [];
   const sentUnder: string[] = [];
+  const kept: { readonly id: string; readonly procedure: string }[] = [];
   const caught: MachineId[] = [];
   let catching = async (): Promise<boolean> => true;
   const farSignals: AbortSignal[] = [];
@@ -274,6 +277,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
     "tendies.restore",
     "tendies.forget",
     "accounts.list",
+    "tendies.picks",
     OLDER_THERE,
   ];
   const routing: RouteOptions = {
@@ -293,8 +297,9 @@ const bench = async (options: { readonly reachable: boolean }) => {
     ids: seqIds(),
     waits: {
       holds: () => false,
-      keep: async () => {
-        throw new Error("nothing routed here is kept");
+      keep: async (call) => {
+        kept.push({ id: call.id, procedure: call.procedure });
+        return { kind: "kept" };
       },
     },
     neverWritten: () => null,
@@ -347,6 +352,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
     life,
     handlers,
     sentUnder,
+    kept,
     caught,
     catchUp,
     clock,
@@ -1221,6 +1227,7 @@ describe("what is never sent", () => {
         "tendies.restore",
         "tendies.forget",
         "accounts.list",
+        "tendies.picks",
         OLDER_THERE,
       ]
         .map((name) => `${name} opens to the app`)
@@ -1797,6 +1804,114 @@ describe("what a daemon answers a peer", () => {
         "tendies.start",
       ].map((name) => `${name} opens to the app`),
     );
+  });
+});
+
+describe("a machine that is linked and does not answer", () => {
+  const until = async (answered: () => boolean): Promise<void> => {
+    for (let tick = 0; tick < 30 && !answered(); tick += 1)
+      await new Promise((resolve) => {
+        setImmediate(resolve);
+      });
+  };
+  const hung = async (name: ProcedureName, input: unknown, as: Caller) => {
+    const b = await bench({ reachable: true });
+    b.holdFar(new Promise(() => {}));
+    const seen: Read<unknown>[] = [];
+    void b.run(name, input, as).then((read) => seen.push(read));
+    await until(() => b.farSignals.length > 0);
+    const wait = async (ms: number): Promise<void> => {
+      for (let left = ms; left > 0; left -= STEP_MS) {
+        b.clock.advance(Math.min(left, STEP_MS));
+        await until(() => false);
+      }
+    };
+    return { ...b, seen, wait };
+  };
+  const STEP_MS = 5_000;
+  const SAY_FAR = {
+    tendy: FAR,
+    words: "hello",
+    id: "say-1",
+    goes: "now",
+    files: [],
+    pointed: [],
+  };
+  const START_FAR = {
+    name: null,
+    role: "builder",
+    parent: FAR,
+    brief: "",
+    machine: devbox,
+    route: null,
+  };
+  const TEND: Caller = {
+    kind: "runtime",
+    hand: { kind: "tend" },
+    made: { kind: "asked" },
+    claim: null,
+  };
+
+  test("a call Tend keeps is kept under the id it was sent by once the machine has not answered in time, and the call sent goes on", async () => {
+    const b = await hung("tendies.say", SAY_FAR, APP);
+    await b.wait(FAR_READ_MS - 1);
+    const before = b.seen.length;
+    await b.wait(1);
+    expect([before, b.seen, b.kept, b.farSignals[0]!.aborted]).toEqual([
+      0,
+      [{ kind: "waits", id: b.sentUnder[0]!, machine: devbox }],
+      [{ id: b.sentUnder[0]!, procedure: "tendies.say" }],
+      false,
+    ]);
+    b.life.abort();
+  });
+
+  test("a toolkit's own tool run there is refused before the caller's own deadline, naming the machine and saying it may have run, and is not kept", async () => {
+    const b = await hung(
+      "tools.run",
+      { machine: "devbox", within: "shelf", call: "shelf.count", input: {} },
+      TEND,
+    );
+    await b.wait(FAR_CALL_MS);
+    expect([
+      FAR_CALL_MS < TOOL_DEADLINE_MS,
+      b.seen.map((read) =>
+        read.kind === "read"
+          ? (read.answer as { readonly refusal: { readonly why: string } })
+              .refusal.why
+          : read.kind,
+      ),
+      b.kept,
+    ]).toEqual([
+      true,
+      [`devbox did not answer within ${FAR_CALL_MS / 1000} s; it may have run`],
+      [],
+    ]);
+    b.life.abort();
+  });
+
+  test("what a machine offers to run is a read of it, so it is refused in the time a read has", async () => {
+    const b = await hung(
+      "tendies.picks",
+      { kind: "garden", garden: NEAR, machine: "devbox" },
+      APP,
+    );
+    await b.wait(FAR_READ_MS);
+    expect(b.seen).toEqual([
+      {
+        kind: "refused",
+        error: "machine",
+        why: `devbox did not answer within ${FAR_READ_MS / 1000} s; it may have run`,
+      },
+    ]);
+    b.life.abort();
+  });
+
+  test("a call with no limit of its own, as a start, still waits for its answer", async () => {
+    const b = await hung("tendies.start", START_FAR, APP);
+    await b.wait(FAR_CALL_MS * 2);
+    expect(b.seen).toEqual([]);
+    b.life.abort();
   });
 });
 

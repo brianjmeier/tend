@@ -10,11 +10,11 @@ import {
   type Answer,
   type AskedFar,
   type Json,
+  type LinkedMachine,
   type Tend,
   type WaitsFor,
 } from "tend";
 
-import { linkedPeers, type Linked } from "./linked";
 import { sameBlock, withSet } from "./blocks";
 import {
   commitWaits,
@@ -48,9 +48,9 @@ const WHAT = "pull request waits";
 const askedThere = (
   tend: Tend,
   pull: PrRef,
-  row: Linked,
+  row: LinkedMachine,
 ): Promise<AskedFar<Kept>> =>
-  row.kind === "silent"
+  row.kind === "notConnected"
     ? Promise.resolve({
         kind: "unread",
         why: `${row.name} is not answering (${row.why}), so the ${WHAT} it keeps cannot be read: try again once it answers`,
@@ -65,10 +65,8 @@ const askedThere = (
       );
 
 export const farWaits = async (tend: Tend, pull: PrRef): Promise<Far> => {
-  const linked = await linkedPeers(tend);
-  if (linked.kind === "unread") return linked;
   const asked = await Promise.all(
-    linked.peers.map((row) => askedThere(tend, pull, row)),
+    tend.linked().map((row) => askedThere(tend, pull, row)),
   );
   const unread = asked.flatMap((one) =>
     one.kind === "unread" ? [one.why] : [],
