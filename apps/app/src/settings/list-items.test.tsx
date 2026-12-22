@@ -906,3 +906,66 @@ test("Save pressed twice while the first press is still saving adds the item onc
   await act(async () => finish(null));
   expect(entry()).toBeNull();
 });
+
+describe("a list item while its save is still running", () => {
+  const saving = async () => {
+    const answer = Promise.withResolvers<Notice | null>();
+    const kept = memoryStashes();
+    const save = (): Promise<Notice | null> => answer.promise;
+    const at = (names: readonly string[]) =>
+      drawnWith(names.map(says), kept, save);
+    const view = render(at(["dawn", "noon", "dusk"]), { wrapper: Timed });
+    const page = within(document.body);
+    await press(page.getByRole("button", { name: "dusk" }));
+    fireEvent.change(within(entry()).getByRole("textbox", { name: "Name" }), {
+      target: { value: "night" },
+    });
+    await press(within(entry()).getByRole("button", { name: "Save" }));
+    view.rerender(at(["dawn", "noon", "night"]));
+    return {
+      answer,
+      page,
+      show: (names: string[]) => view.rerender(at(names)),
+    };
+  };
+
+  test("a save refused because the list moved keeps the form, what was typed and the reason", async () => {
+    const { answer, show } = await saving();
+    show(["noon", "dusk"]);
+    await act(async () => answer.resolve({ words: "It moved", tone: "error" }));
+    expect([
+      (
+        within(entry()).getByRole("textbox", {
+          name: "Name",
+        }) as HTMLInputElement
+      ).value,
+      within(document.body).getByRole("alert").textContent,
+    ]).toEqual(["night", "It moved"]);
+  });
+
+  test("a save refused because the open item went keeps the form, what was typed and the reason", async () => {
+    const { answer, show } = await saving();
+    show(["dawn", "noon"]);
+    await act(async () => answer.resolve({ words: "It went", tone: "error" }));
+    expect([
+      (
+        within(entry()).getByRole("textbox", {
+          name: "Name",
+        }) as HTMLInputElement
+      ).value,
+      within(document.body).getByRole("alert").textContent,
+    ]).toEqual(["night", "It went"]);
+  });
+
+  test("Cancel closes the form at once, and the save ending leaves the item opened since alone", async () => {
+    const { answer, page } = await saving();
+    await press(within(entry()).getByRole("button", { name: "Cancel" }));
+    const closed = entry();
+    await press(page.getByRole("button", { name: "dawn" }));
+    await act(async () => answer.resolve(null));
+    expect([closed, entry()?.getAttribute("aria-label")]).toEqual([
+      null,
+      "dawn",
+    ]);
+  });
+});
