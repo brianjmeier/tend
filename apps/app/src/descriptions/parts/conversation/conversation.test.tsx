@@ -9,8 +9,6 @@ import {
   withQuestions,
 } from "../../../../../../packages/protocol/src/index";
 import { manualClock } from "../../../../../../packages/world/src/fake";
-import { phoneWordsFor } from "../../../../../../packages/view/src/phone-line";
-import { relayReach, type GardenReach } from "../../../kit/offered";
 import type { Stashes } from "../../../composer/stash";
 import type { Data } from "../../../../../../packages/view/src/index";
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake";
@@ -33,14 +31,6 @@ import { fakeScroll } from "../../../../test-support/scroll";
 
 afterEach(cleanup);
 
-const PHONE = relayReach({
-  name: "iPhone",
-  relay: "https://relay.test",
-  words: phoneWordsFor("phone"),
-  versions: { here: "0.0.1", computer: null },
-  forget: async () => {},
-});
-
 const TALK =
   'root = Stack("stack", [Conversation("Talk", [Title("The plan"), Title("The beds")])])';
 
@@ -60,12 +50,7 @@ const MOSS_STANDS = (): Data => ({
   ),
 });
 
-const drawnOf = (
-  width: number,
-  data: Data,
-  text: string,
-  granted: GardenReach | null = null,
-) => {
+const drawnOf = (width: number, data: Data, text: string) => {
   const scroll = fakeScroll();
   scroll.wide = width;
   scroll.tall = 600;
@@ -85,7 +70,6 @@ const drawnOf = (
     ),
     window: windowOf({
       ...windowFactsOn(UNSCRIPTED, []),
-      ...(granted === null ? {} : { granted }),
       scroll,
       timers: clock,
     }),
@@ -337,39 +321,6 @@ test("on a board of notes, a wheel up brings the top of a note taller than the p
   const up = cameraOf(view).y;
   fireEvent.wheel(canvas, { deltaX: 0, deltaY: 40000, deltaMode: 0 });
   expect([up, cameraOf(view).y]).toEqual([546 - 48, 48 - 1868]);
-});
-
-test("on a phone's board, a drag down the questions under a drawing reaches the last of them", () => {
-  const { view, scroll } = drawnOf(
-    411,
-    fixture(),
-    'root = Stack("stack", [Conversation("Talk", [note, Plots("Growing here", "cards")])])\nnote = Card([Title("What needs you")])',
-    PHONE,
-  );
-  scroll.extent = { width: 363, height: 1868 };
-  scroll.boxOf = (element) => {
-    if (element.hasAttribute("data-kit-card"))
-      return { x: 0, y: 0, width: 363, height: 300 };
-    if (element.getAttribute("aria-label") === "Needs you")
-      return { x: 0, y: 360, width: 363, height: 1508 };
-    return { x: 0, y: 0, width: 0, height: 0 };
-  };
-  act(() => scroll.resize());
-  fireEvent.wheel(canvasOf(view), { deltaX: 0, deltaY: 0, deltaMode: 0 });
-  expect(view.getByRole("list", { name: "Needs you" })).not.toBeNull();
-  const { scale } = exactCameraOf(view);
-  const row = view.getAllByRole("button", { name: /^(Linden|Maple|Moss)/ })[0]!;
-  const finger = (clientY: number) => ({
-    pointerId: 1,
-    button: 0,
-    clientX: 200,
-    clientY,
-    pointerType: "touch",
-  });
-  fireEvent.pointerDown(row, finger(500));
-  fireEvent.pointerMove(row, finger(-9000));
-  fireEvent.pointerUp(row, finger(-9000));
-  expect(exactCameraOf(view).y).toBeCloseTo(48 - 1868 * scale, 3);
 });
 
 test("Fit fits a page wider than the column across the canvas, as it fits a card of columns", () => {

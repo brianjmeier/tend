@@ -24,6 +24,6 @@ export const CARDS =
 
 export const heldOn = (world: HTMLElement): readonly HTMLElement[] => [
   ...world.querySelectorAll<HTMLElement>(
-    `${NAMED_CARDS}, ${CARDS}, [data-questions], [data-ground-pin]`,
+    `${NAMED_CARDS}, ${CARDS}, [data-questions-first], [data-ground-pin]`,
   ),
 ];

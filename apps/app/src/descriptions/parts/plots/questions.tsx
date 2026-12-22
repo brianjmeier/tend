@@ -184,7 +184,6 @@ export function QuestionsFirst({
   };
   const listed = (
     <ul
-      data-questions=""
       aria-label={SHARED_CALLS.title}
       className="m-0 flex min-w-0 list-none flex-col gap-2 p-0"
     >
