@@ -51,10 +51,12 @@ export type Transcript = Listed & {
   readonly said: readonly Said[];
 };
 
+export type RecordedFor = "owner" | "another" | "nobody";
+
 export type Fireflies = {
   list(since: number): Promise<Got<Listing>>;
   read(id: string): Promise<Got<Transcript>>;
-  owns(id: string): Promise<Got<boolean>>;
+  recordedFor(id: string): Promise<Got<RecordedFor>>;
 };
 
 const OWNER_QUERY = `query MeetingsOwner { user { user_id } }`;
@@ -184,9 +186,20 @@ const hidesOneOwner = (error: unknown): boolean => {
   return path.length > 1 && path.at(-1) === "user";
 };
 
-const errorsIn = (body: unknown): string | null => {
-  const errors = listAt(body, "errors").filter((one) => !hidesOneOwner(one));
-  return errors.length === 0
+const notFound = (error: unknown): boolean =>
+  textAt(error, "code") === "object_not_found";
+
+// Fireflies says the same of a user it does not find, which may be the key's own.
+const meetingNotFound = (error: unknown): boolean =>
+  notFound(error) &&
+  textAt(at(at(error, "extensions"), "metadata"), "objectType") !== "User";
+
+const saysNoOwner = (error: unknown): boolean =>
+  hidesOneOwner(error) &&
+  (notFound(error) || textAt(error, "code") === "not_in_team");
+
+const wordsIn = (errors: readonly unknown[]): string | null =>
+  errors.length === 0
     ? null
     : errors
         .map(
@@ -194,12 +207,12 @@ const errorsIn = (body: unknown): string | null => {
             textAt(one, "message") ?? "an error Fireflies gave no words for",
         )
         .join("; ");
-};
 
 const asked = async (
   tend: Tend,
   query: string,
   variables: Json,
+  passes: (error: unknown) => boolean,
 ): Promise<Got<unknown>> => {
   const key = keyOf(tend);
   if (key === null) return no("invalid", NO_KEY);
@@ -220,12 +233,15 @@ const asked = async (
   if (sent.kind !== "response")
     return no("unreachable", `Fireflies could not be reached: ${sent.why}`);
   const body = parsed(sent.body);
-  const errors = errorsIn(body);
+  const refused = listAt(body, "errors").filter((one) => !passes(one));
+  const errors = wordsIn(refused);
   if (sent.status === 401 || sent.status === 403)
     return no(
       "denied",
       `Fireflies refused the API key in ${KEY}: ${errors ?? `HTTP ${sent.status}`}. Set ${KEY} to a working key`,
     );
+  if (refused.length > 0 && refused.every(meetingNotFound))
+    return no("gone", `Fireflies refused the request: ${errors}`);
   if (sent.status < 200 || sent.status >= 300)
     return no(
       "unreachable",
@@ -237,7 +253,7 @@ const asked = async (
 };
 
 const listed = async (tend: Tend, since: number): Promise<Got<Listing>> => {
-  const asker = await asked(tend, OWNER_QUERY, {});
+  const asker = await asked(tend, OWNER_QUERY, {}, hidesOneOwner);
   if (asker.kind !== "value") return asker;
   const owner = ownerOf(asker.value);
   if (owner === null) return no("denied", NO_OWNER);
@@ -248,12 +264,12 @@ const listed = async (tend: Tend, since: number): Promise<Got<Listing>> => {
     value: { meetings: own, cut, unowned: own.length === 0 ? unowned : 0 },
   });
   for (const page of Array.from({ length: PAGES_AT_MOST }, (_, n) => n)) {
-    const read = await asked(tend, LIST_QUERY, {
-      owner,
-      fromDate: stampOf(since),
-      limit: PAGE,
-      skip: page * PAGE,
-    });
+    const read = await asked(
+      tend,
+      LIST_QUERY,
+      { owner, fromDate: stampOf(since), limit: PAGE, skip: page * PAGE },
+      hidesOneOwner,
+    );
     if (read.kind !== "value") return read;
     const rows = listAt(read.value, "transcripts");
     own.push(
@@ -268,7 +284,7 @@ const listed = async (tend: Tend, since: number): Promise<Got<Listing>> => {
 };
 
 const read = async (tend: Tend, id: string): Promise<Got<Transcript>> => {
-  const got = await asked(tend, READ_QUERY, { id });
+  const got = await asked(tend, READ_QUERY, { id }, hidesOneOwner);
   if (got.kind !== "value") return got;
   const found = at(got.value, "transcript");
   const transcript = transcriptOf(found);
@@ -279,21 +295,23 @@ const read = async (tend: Tend, id: string): Promise<Got<Transcript>> => {
     : { kind: "value", value: transcript };
 };
 
-const owns = async (tend: Tend, id: string): Promise<Got<boolean>> => {
-  const got = await asked(tend, OWNS_QUERY, { id });
+const recordedFor = async (
+  tend: Tend,
+  id: string,
+): Promise<Got<RecordedFor>> => {
+  const got = await asked(tend, OWNS_QUERY, { id }, saysNoOwner);
+  if (got.kind === "refused" && got.refusal.kind.kind === "gone")
+    return { kind: "value", value: "nobody" };
   if (got.kind !== "value") return got;
   const owner = ownerOf(got.value);
   if (owner === null) return no("denied", NO_OWNER);
-  const found = at(got.value, "transcript");
-  if (!isRecord(found)) return no("gone", NOT_READY);
-  const recordedFor = ownerOf(found);
-  return recordedFor === null
-    ? no("denied", NOT_YOURS)
-    : { kind: "value", value: recordedFor === owner };
+  const named = ownerOf(at(got.value, "transcript"));
+  if (named === null) return { kind: "value", value: "nobody" };
+  return { kind: "value", value: named === owner ? "owner" : "another" };
 };
 
 export const firefliesOver = (tend: Tend): Fireflies => ({
   list: (since) => listed(tend, since),
   read: (id) => read(tend, id),
-  owns: (id) => owns(tend, id),
+  recordedFor: (id) => recordedFor(tend, id),
 });
