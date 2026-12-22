@@ -296,7 +296,8 @@ const desktop = async (one: Rehearsal): Promise<void> => {
   for (const each of ended) if (each.status === "rejected") throw each.reason;
 };
 
-const BUILDER = `FROM public.ecr.aws/docker/library/ubuntu:24.04
+/** The oldest Linux the release supports, as on GitHub: what is built here runs on every later one. */
+const BUILDER = `FROM public.ecr.aws/docker/library/ubuntu:22.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \\
     build-essential ca-certificates curl git pkg-config unzip xz-utils \\
     libssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf \\
