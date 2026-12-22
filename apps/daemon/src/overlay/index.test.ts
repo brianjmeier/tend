@@ -64,6 +64,14 @@ const settle = async (): Promise<void> => {
   for (let turn = 0; turn < 1_000; turn += 1) await Promise.resolve();
 };
 
+const microphoneOf = (
+  sent: ReadableStreamDefaultReader<Uint8Array>,
+): Promise<string> =>
+  Promise.race([
+    sent.read().then(({ done }) => (done ? "closed" : "written")),
+    settle().then(() => "open"),
+  ]);
+
 const firstLine = async (sent: ReadableStream<Uint8Array>): Promise<string> => {
   const read = await sent.getReader().read();
   return read.done ? "" : text(read.value);
@@ -757,13 +765,9 @@ describe("listening on the Mac", () => {
       if (returns) void page.here({ changes: 1, shown: true }, never());
       clock.advance(1);
       const looked = await look({ kind: "tendy", tendy: home }, never());
-      const microphone = await Promise.race([
-        sent.read().then(({ done }) => (done ? "closed" : "written")),
-        settle().then(() => "open"),
-      ]);
       return [
         looked.kind === "refused" ? looked.refusal.why : looked.kind,
-        microphone,
+        await microphoneOf(sent),
       ];
     };
     expect([await silentFor(false), await silentFor(true)]).toEqual([
@@ -780,12 +784,7 @@ describe("listening on the Mac", () => {
     const left = (await gone.processes.piped()).sent.getReader();
     await starting;
     await left.read();
-    const state = async (sent: typeof left) =>
-      Promise.race([
-        sent.read().then(({ done }) => (done ? "closed" : "written")),
-        settle().then(() => "open"),
-      ]);
-    expect(await state(left)).toBe("closed");
+    expect(await microphoneOf(left)).toBe("closed");
     const back = made(DAEMON);
     back.processes.script(HELPER, { kind: "runs" });
     void back.overlay.listen(true);
@@ -794,7 +793,7 @@ describe("listening on the Mac", () => {
     await back.processes.piped();
     const again = (await back.processes.piped()).sent.getReader();
     await again.read();
-    expect(await state(again)).toBe("open");
+    expect(await microphoneOf(again)).toBe("open");
   });
 
   test("a reader that comes back before the check for one keeps the helper listening", async () => {

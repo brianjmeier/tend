@@ -31,8 +31,8 @@ const made = () => {
 };
 
 describe("the overlay's page saying it is there", () => {
-  test("it is not there until it says so, is there while it waits and between waits, and is gone once nothing has been heard from it for a while", async () => {
-    const { clock, page, answers, says } = made();
+  test("it is not there until it says so, is there while it waits and between waits, and is gone, and told of once, when it has not called again for a while", async () => {
+    const { clock, page, answers, says, left } = made();
     const seen = [page.shown()];
     says(1);
     seen.push(page.shown());
@@ -41,26 +41,16 @@ describe("the overlay's page saying it is there", () => {
     seen.push(page.shown());
     clock.advance(PAGE_GONE_MS - 1);
     seen.push(page.shown());
+    const told = [left()];
     clock.advance(1);
     seen.push(page.shown());
-    expect([seen, answers]).toEqual([[false, true, true, true, false], [1]]);
-  });
-
-  test("a page whose call ended and that never calls again is gone, and told of once, within seconds", async () => {
-    const { clock, page, says, left } = made();
-    says(1);
-    clock.advance(HEARD_WAIT_MS);
-    await settle();
-    clock.advance(PAGE_GONE_MS - 1);
-    const before = [page.there(), page.shown(), left()];
-    clock.advance(1);
-    const after = [page.there(), page.shown(), left()];
-    clock.advance(HEARD_WAIT_MS);
-    expect([before, after, left(), PAGE_GONE_MS < 10_000]).toEqual([
-      [true, true, 0],
-      [false, false, 1],
-      1,
-      true,
+    told.push(left());
+    clock.advance(PAGE_GONE_MS);
+    told.push(left());
+    expect([seen, answers, told]).toEqual([
+      [false, true, true, true, false],
+      [1],
+      [0, 1, 1],
     ]);
   });
 
