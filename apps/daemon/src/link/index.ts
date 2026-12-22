@@ -125,6 +125,7 @@ export type LinkCredential = {
 export const PING_AFTER_MS = 15_000;
 export const PING_WAIT_MS = 15_000;
 export const PING_LIMIT_MS = PING_AFTER_MS + PING_WAIT_MS;
+export const PONG_LIMIT_MS = 60_000;
 export const REDIAL_MS: readonly number[] = [
   1_000, 2_000, 4_000, 8_000, 16_000, 30_000,
 ];
@@ -517,6 +518,7 @@ export const linkServing = (
   let wire: Wire | null = null;
   let dialing = false;
   let heardAt = clock.now();
+  let pongAt = clock.now();
   let pingSent: number | null = null;
   let retryAt: number | null = null;
   let tick: unknown = null;
@@ -605,8 +607,17 @@ export const linkServing = (
 
   const schedule = (): void => {
     if (wire === null) return;
-    if (pingSent === null) arm(heardAt + PING_AFTER_MS, ping);
-    else arm(pingSent + PING_WAIT_MS, silent);
+    if (pingSent === null) arm(pongAt + PING_AFTER_MS, ping);
+    else
+      arm(
+        Math.min(
+          heardAt > pingSent
+            ? heardAt + PING_LIMIT_MS
+            : pingSent + PING_WAIT_MS,
+          pingSent + PONG_LIMIT_MS,
+        ),
+        silent,
+      );
   };
 
   const ping = (): void => {
@@ -661,6 +672,20 @@ export const linkServing = (
   const silent = (): void => {
     if (wire === null) return;
     const seconds = PING_WAIT_MS / 1000;
+    if (
+      wire.spoke &&
+      pingSent !== null &&
+      clock.now() - pingSent >= PONG_LIMIT_MS
+    ) {
+      const was = wire;
+      report(
+        `${machine} went on talking but answered no ping, so it is dialed again`,
+        new Error(`no answer to a ping for ${PONG_LIMIT_MS / 1000} s`),
+      );
+      lost(was);
+      letGo(was.channel, was.reader, report, lane);
+      return;
+    }
     if (wire.spoke)
       failed(
         `${machine} went silent: nothing came back within ${seconds} s of a ping`,
@@ -859,10 +884,14 @@ export const linkServing = (
   const heard = (on: Wire, bytes: Uint8Array): void => {
     if (on !== wire) return;
     heardAt = clock.now();
-    pingSent = null;
     if (!on.spoke) connected(on);
     for (const line of on.said.push(bytes)) {
       const message = parsed(fromFar, line);
+      // The far end can go on talking after it stops hearing, so only its answer to a ping shows both ways work.
+      if (message?.kind === "pong") {
+        pongAt = clock.now();
+        pingSent = null;
+      }
       if (message !== null) heardOne(message);
     }
     schedule();

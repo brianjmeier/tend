@@ -27,7 +27,9 @@ import {
   BULK_AT,
   LISTS_NOTHING,
   PING_LIMIT_MS,
+  PING_AFTER_MS,
   PING_WAIT_MS,
+  PONG_LIMIT_MS,
   PROOF_LINE_MAX,
   PROVE_WAIT_MS,
   REDIAL_MS,
@@ -1187,6 +1189,113 @@ const buffered = async (
   };
   return { ...bench, events, flush };
 };
+
+const talkingOneWay = async () => {
+  const kept: (() => Promise<unknown>)[] = [];
+  let deaf = false;
+  let pings = 0;
+  const made = await upBench((fake) => ({
+    ...fake,
+    open: async (machine, lane, signal) => {
+      const opened = await fake.open(machine, lane, signal);
+      if (lane !== "control" || opened.kind !== "opened") return opened;
+      const { incoming, outgoing } = opened.channel;
+      const goesDeaf = kept.length === 0;
+      return {
+        kind: "opened",
+        channel: {
+          incoming,
+          outgoing: {
+            close: () => outgoing.close(),
+            send: async (bytes) => {
+              if (new TextDecoder().decode(bytes) === '{"kind":"ping"}\n')
+                pings += 1;
+              if (!deaf || !goesDeaf) return outgoing.send(bytes);
+              kept.push(() => outgoing.send(bytes));
+              return { kind: "sent" };
+            },
+          },
+        },
+      };
+    },
+  }));
+  const talk = async (ms: number): Promise<void> => {
+    for (let gone = 0; gone < ms; gone += 1_000) {
+      void made.toHome.request(nextId(), TEND_HAND, "echo", gone, null);
+      await pass(made.clock, 1_000);
+    }
+  };
+  return {
+    ...made,
+    talk,
+    pings: () => pings,
+    deafen: () => {
+      deaf = true;
+    },
+    hears: async () => {
+      deaf = false;
+      for (const send of kept.splice(0)) await send();
+      await settle();
+    },
+  };
+};
+
+describe("a far end that talks but hears nothing", () => {
+  test("is dialed again once it has answered no ping for a minute, saying so, and calls waiting either way are answered over the new lane", async () => {
+    const { deafen, near, pipe, talk, toHome, life } = await talkingOneWay();
+    deafen();
+    const down = near.request(nextId(), person, "echo", "down", null);
+    const up = toHome.request(nextId(), TEND_HAND, "echo", "up", null);
+    await talk(PING_AFTER_MS + PONG_LIMIT_MS - 1_000);
+    const before = [near.state().kind, pipe.opens("control")];
+    await talk(1_000);
+    expect([before, near.state().kind, pipe.opens("control")]).toEqual([
+      ["connected", 1],
+      "connected",
+      2,
+    ]);
+    expect([await down, await up]).toEqual([answered("down"), answered("up")]);
+    expect(reported.splice(0)).toEqual([
+      "devbox went on talking but answered no ping, so it is dialed again",
+    ]);
+    life.abort();
+  });
+
+  test("keeps its link through a pause in the middle of an answer, though a ping waits behind it", async () => {
+    const { clock, deafen, hears, near, pipe, talk, life } =
+      await talkingOneWay();
+    deafen();
+    await talk(PING_AFTER_MS + 5_000);
+    await pass(clock, PING_LIMIT_MS - 2_000);
+    await hears();
+    expect([near.state().kind, pipe.opens("control")]).toEqual([
+      "connected",
+      1,
+    ]);
+    life.abort();
+  });
+
+  test("is pinged every fifteen seconds while it talks, not at every word", async () => {
+    const { pings, talk, life } = await talkingOneWay();
+    const before = pings();
+    await talk(4 * PING_AFTER_MS);
+    expect(pings() - before).toBe(4);
+    life.abort();
+  });
+
+  test("keeps its link when its answer to a ping is only late, however long it then talks", async () => {
+    const { deafen, hears, near, pipe, talk, life } = await talkingOneWay();
+    deafen();
+    await talk(PONG_LIMIT_MS);
+    await hears();
+    await talk(3 * PONG_LIMIT_MS);
+    expect([near.state().kind, pipe.opens("control")]).toEqual([
+      "connected",
+      1,
+    ]);
+    life.abort();
+  });
+});
 
 const homeFault = (
   procedure: string,
