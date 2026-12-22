@@ -1,8 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { createServer, type AddressInfo, type Server } from "node:net";
 
 import { defineRole, done, type Answer, type Json } from "tend";
 import { garden } from "tend/testing";
 
+import { realWorld } from "../../packages/world/src/real";
 import { drive } from "../github/fixtures";
 import { fakeSsh } from "./fixtures";
 import tunnels from "./index";
@@ -305,6 +307,117 @@ describe("tunnels.tunnel", () => {
     expect(kindOf(answer)).toBe("invalid");
     expect(why(answer)).toContain("tunnels.host");
     expect(ssh.started).toEqual([]);
+  });
+});
+
+describe("on a computer whose proxy answers every request", () => {
+  const PROXY = ["HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy"] as const;
+  let before: Record<string, string | undefined> = {};
+  let open: Server[] = [];
+  let calls: number[] = [];
+
+  const listens = async (
+    port: number,
+    says: string | null,
+  ): Promise<number> => {
+    const server = createServer((socket) => {
+      calls.push(socket.localPort!);
+      socket.on("error", () => {});
+      if (says !== null) socket.once("data", () => socket.end(says));
+    });
+    open.push(server);
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(port, "127.0.0.1", resolve);
+    });
+    return (server.address() as AddressInfo).port;
+  };
+
+  const closes = (server: Server): Promise<unknown> =>
+    new Promise((resolve) => server.close(resolve));
+
+  const freePort = async (): Promise<number> => {
+    const port = await listens(0, null);
+    await closes(open.pop()!);
+    return port;
+  };
+
+  const says = (status: string): string =>
+    `HTTP/1.1 ${status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n`;
+
+  const onRealHttp = () => {
+    const made = withRemote();
+    const { http } = realWorld();
+    made.g.world.http.send = http.send;
+    return made;
+  };
+
+  beforeEach(async () => {
+    before = Object.fromEntries(PROXY.map((name) => [name, process.env[name]]));
+    const proxy = `http://127.0.0.1:${await listens(0, says("200 OK"))}`;
+    process.env.HTTP_PROXY = process.env.http_proxy = proxy;
+    process.env.NO_PROXY = process.env.no_proxy = "example.com";
+  });
+
+  afterEach(() => {
+    for (const name of PROXY)
+      if (before[name] === undefined) delete process.env[name];
+      else process.env[name] = before[name];
+    for (const server of open) server.close();
+    open = [];
+    calls = [];
+  });
+
+  // The connections are real and the clock is not, so it moves only once the work waits on it.
+  const until = async (ready: () => boolean): Promise<void> => {
+    while (!ready()) await Bun.sleep(1);
+  };
+
+  test("a free port opens once the tunnel's own address answers", async () => {
+    const { g, ssh, builder } = onRealHttp();
+    const port = await freePort();
+    const { processes } = g.world;
+    const run = processes.run;
+    processes.run = async (cmd, signal) => {
+      const ran = await run(cmd, signal);
+      if (cmd.args.includes(`127.0.0.1:${port}:localhost:${port}`))
+        await listens(port, says("204 No Content"));
+      return ran;
+    };
+    expect([
+      await builder.call("tunnels.tunnel", { port }),
+      ssh.started,
+    ]).toEqual([
+      done("url", `http://localhost:${port}`),
+      [`${port} work.example`],
+    ]);
+  });
+
+  test("a tunnel whose own address does not answer is not said to be up", async () => {
+    const { g, ssh, builder } = onRealHttp();
+    const port = await freePort();
+    const asked = builder.call("tunnels.tunnel", { port });
+    await until(() => ssh.forwards.length === 2);
+    let ended = false;
+    void asked.then(() => (ended = true));
+    await until(() => {
+      g.clock.advance(500);
+      return ended;
+    });
+    expect(why(await asked)).toContain("nothing answered on http://localhost:");
+    expect(ssh.stopped).toEqual([port]);
+  });
+
+  test("a port with a program on it is refused before ssh runs, also when the program says nothing", async () => {
+    for (const words of [says("200 OK"), null]) {
+      const { g, ssh, builder } = onRealHttp();
+      const port = await listens(0, words);
+      const asked = builder.call("tunnels.tunnel", { port });
+      await until(() => calls.includes(port));
+      if (words === null) g.clock.advance(15_000);
+      expect(why(await asked)).toContain("another program on this computer");
+      expect(ssh.started).toEqual([]);
+    }
   });
 });
 

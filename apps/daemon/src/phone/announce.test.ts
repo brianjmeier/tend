@@ -10,7 +10,6 @@ import {
   DNS_SD,
   ENDS_WITH_INPUT,
   endingWithInput,
-  isLoopbackRelay,
   RESTART_MOST_MS,
   SCUTIL,
   SH,
@@ -127,20 +126,6 @@ test("a computer name loses control letters and backslashes and is cut to 63 byt
     computerNameOf("é".repeat(40)),
     computerNameOf(""),
   ]).toEqual(["QuietHeron's Mac", "é".repeat(31), ""]);
-});
-
-test("relays on this computer are loopback by name, the whole 127 block and ::1", () => {
-  expect(
-    [
-      "http://127.0.0.1:8080",
-      "http://127.4.5.6",
-      "http://localhost:8080",
-      "http://app.localhost",
-      "http://[::1]:8080",
-      "https://relay.example.com",
-      "http://192.168.1.4:8080",
-    ].map(isLoopbackRelay),
-  ).toEqual([true, true, true, true, true, false, false]);
 });
 
 test("shown, it announces with the computer's name; the same state again starts nothing; a flipped code flag or a new seal restarts it with the old one stopped", async () => {

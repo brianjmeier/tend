@@ -8,6 +8,7 @@ import {
   gauge,
   handedOn,
   hexOf,
+  isLoopback,
   nameOf,
   nowAt,
   outputBeforeMarker,
@@ -242,7 +243,11 @@ describe("what a finished process said", () => {
     exit: Output["exit"],
     stdout: string,
     stderr: string,
-  ): Output => ({ exit, stdout: bytes(stdout), stderr: bytes(stderr) });
+  ): Output => ({
+    exit,
+    stdout: bytes(stdout),
+    stderr: bytes(stderr),
+  });
 
   test("its trimmed errors first, then its trimmed output, then how it ended; a program that never started says why", () => {
     expect([
@@ -303,4 +308,18 @@ describe("a path's parts", () => {
       folderOf("/home/a/"),
     ]).toEqual(["/home/a", "", "/home/a"]);
   });
+});
+
+test("an address on this computer is loopback by name, the whole 127 block and ::1", () => {
+  expect(
+    [
+      "http://127.0.0.1:8080",
+      "http://127.4.5.6",
+      "http://localhost:8080",
+      "http://app.localhost",
+      "http://[::1]:8080",
+      "https://relay.example.com",
+      "http://192.168.1.4:8080",
+    ].map(isLoopback),
+  ).toEqual([true, true, true, true, true, false, false]);
 });
