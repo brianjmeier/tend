@@ -327,7 +327,7 @@ test("hosted Android builds resolve Kotlin and buildSrc from a runner-local mirr
 test("the iOS runner has Tauri's tools before it starts the disposable simulator or loads signing assets", async () => {
   for (const [text, step] of [
     [source, "bash tooling/release/ios-identity.sh"],
-    [siblings, "bash tooling/release/ios-upgrade.sh"],
+    [siblings, "bun tooling/release/ios-upgrade.ts"],
   ] as const) {
     const setup = text.indexOf("bash tooling/release/ios-tools.sh");
     expect(setup).toBeGreaterThan(0);
@@ -341,13 +341,6 @@ test("the iOS runner has Tauri's tools before it starts the disposable simulator
     "idevice_id",
   ])
     expect(tools).toContain(dependency);
-  const wrapper = await Bun.file(
-    resolve(import.meta.dir, "ios-upgrade.sh"),
-  ).text();
-  expect(wrapper.indexOf("build_mask=$(umask)")).toBeLessThan(
-    wrapper.indexOf('source "$here/mobile-upgrade.sh"'),
-  );
-  expect(wrapper).toContain('umask "$build_mask"');
 });
 
 test("the Play bundle is verified before the keys are used and kept separate from direct updates", async () => {

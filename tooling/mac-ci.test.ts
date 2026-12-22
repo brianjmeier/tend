@@ -201,10 +201,8 @@ test("a failed step shows the cause a script named before its long evidence, onc
   const evidence = Array.from({ length: 60 }, (_, at) => `t = ${at}s step`);
   expect(
     failureIn(
-      ["booting", "mobile-upgrade failed: no space left", ...evidence].join(
-        "\n",
-      ),
+      ["booting", "ios-upgrade failed: no space left", ...evidence].join("\n"),
     ).split("\n"),
-  ).toEqual(["mobile-upgrade failed: no space left", ...evidence.slice(-25)]);
+  ).toEqual(["ios-upgrade failed: no space left", ...evidence.slice(-25)]);
   expect(failureIn("one\nx failed: y")).toBe("one\nx failed: y");
 });

@@ -161,7 +161,7 @@ test("desktop and mobile releases are split: desktop promotion never blocks on m
   expect(mobileRuns("signed-android")).toContain(
     "system-images;android-35;google_apis;x86_64",
   );
-  expect(mobileRuns("ios")).toContain("mobile-upgrade.sh ios");
+  expect(mobileRuns("ios")).toContain("ios-upgrade.ts upgrade");
   expect(jobs.ci!.uses).toBe("./.github/workflows/ci.yml");
   expect(jobs.ci!.needs).toEqual(["plan"]);
   expect(mobileJobs.ci!.uses).toBe("./.github/workflows/ci.yml");
@@ -493,9 +493,9 @@ test("each Apple family gets a separate runner and both must pass before any iOS
   expect(apple.strategy?.["fail-fast"]).toBe(false);
   expect(mobileJobs["ios-ready"]!.needs).toContain("ios");
   const upgrade = apple.steps!.find((step) =>
-    step.run?.includes("mobile-upgrade.sh ios"),
+    step.run?.includes("ios-upgrade.ts upgrade"),
   )!;
-  expect(upgrade.env?.TEND_IOS_FAMILY).toBe("${{ matrix.family }}");
+  expect(upgrade.run).toContain('upgrade "${{ matrix.family }}"');
   expect(upgrade.if).toBeUndefined();
   expect(mobileJobs["ios-device"]!.needs).toEqual(["plan"]);
   expect(mobileJobs["ios-device"]!.strategy).toBeUndefined();
@@ -522,13 +522,13 @@ test("the UI cache matches the actual Xcode build, simulator SDK and pairing sou
   for (const input of [
     "runner.arch",
     "steps.ui-tools.outputs.build",
-    "mobile-upgrade.sh",
+    "ios-upgrade.ts",
     "mobile-ios.swift",
     "pairing/**",
   ])
     expect(key).toContain(input);
   expect(steps[cache]!.with!["restore-keys"]).toBeUndefined();
-  expect(mobileRuns("ios-build")).toContain("ios-upgrade.sh ui-runner");
+  expect(mobileRuns("ios-build")).toContain("ios-upgrade.ts runner");
   expect(mobileRuns("ios")).toContain(
     "shasum -a 256 -c ios-ui-runner.tar.gz.sha256",
   );
@@ -543,7 +543,7 @@ test("both simulators consume the same two checked builds by artifact ID without
   expect(build.strategy?.matrix).toEqual({ revision: ["old", "new"] });
   expect(build.needs).toEqual(["plan"]);
   expect(mobileRuns("ios-build")).toContain("prepare-source.sh");
-  expect(mobileRuns("ios-build")).toContain("ios-upgrade.sh");
+  expect(mobileRuns("ios-build")).toContain("ios-upgrade.ts build");
   expect(mobileJobs.ios!.needs).toEqual(["plan", "ios-build"]);
   expect(mobileRuns("ios")).not.toMatch(
     /rustup|build:phone-sim|prepare-source/,
@@ -604,7 +604,7 @@ test("every phone upgrade pairs the old app with a peer from the old release's o
     expect(run).toContain("bash tooling/release/old-source.sh");
     expect(run.indexOf("old-source.sh")).toBeLessThan(
       run.search(
-        /BASE_DIR="\$RUNNER_TEMP\/current" (bun tooling\/release\/android-upgrade\.ts|bash tooling\/release\/mobile-upgrade\.sh)/,
+        /BASE_DIR="\$RUNNER_TEMP\/current" bun tooling\/release\/(android|ios)-upgrade\.ts/,
       ),
     );
   }

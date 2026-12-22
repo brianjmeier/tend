@@ -452,7 +452,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/tend/ios-ui-runner
-          key: ios-ui-runner-${{ runner.os }}-${{ runner.arch }}-${{ steps.ui-tools.outputs.build }}-${{ hashFiles('tooling/release/xcode.sh', 'tooling/release/mobile-upgrade.sh', 'tooling/release/mobile-ios.swift', 'tooling/release/pairing/**') }}
+          key: ios-ui-runner-${{ runner.os }}-${{ runner.arch }}-${{ steps.ui-tools.outputs.build }}-${{ hashFiles('tooling/release/xcode.sh', 'tooling/release/ios-upgrade.ts', 'tooling/release/mobile-ios.swift', 'tooling/release/pairing/**') }}
       - run: |
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
@@ -463,8 +463,8 @@ jobs:
         if: matrix.revision == 'new'
         env:
           TEND_IOS_UI_CACHE: ${{ github.workspace }}/.cache/tend/ios-ui-runner
-        run: bash tooling/release/ios-upgrade.sh ui-runner
-      - run: BASE_DIR="$RUNNER_TEMP/current" bash tooling/release/ios-upgrade.sh "${{ matrix.revision }}"
+        run: bun tooling/release/ios-upgrade.ts runner
+      - run: BASE_DIR="$RUNNER_TEMP/current" bun tooling/release/ios-upgrade.ts build "${{ matrix.revision }}"
       - name: Stage simulator upload files
         run: |
           mkdir -p "$RUNNER_TEMP/sim-out"
@@ -594,10 +594,9 @@ jobs:
           bash tooling/release/old-source.sh
       - name: Exercise the installed pairing in a single simulator
         env:
-          TEND_IOS_FAMILY: ${{ matrix.family }}
           TEND_IOS_UI_CACHE: ${{ github.workspace }}/.cache/tend/ios-ui-runner
         run: |
-          BASE_DIR="$RUNNER_TEMP/current" bash tooling/release/mobile-upgrade.sh ios "$RUNNER_TEMP/old/Tend.app" "$RUNNER_TEMP/new/Tend.app" "$CURRENT" "$VERSION"
+          BASE_DIR="$RUNNER_TEMP/current" bun tooling/release/ios-upgrade.ts upgrade "${{ matrix.family }}" "$RUNNER_TEMP/old/Tend.app" "$RUNNER_TEMP/new/Tend.app"
 
   ios-ready:
     name: iOS upgrade gate
