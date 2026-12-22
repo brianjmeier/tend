@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { checkEnv, holdCache, macJobs } from "./mac-ci";
+import { failureIn, holdCache } from "./local-run";
+import { checkEnv, macJobs } from "./mac-ci";
 import { passedOnMac, testedByGitHub } from "./mac-result";
 
 const CI = await Bun.file(
@@ -194,4 +195,16 @@ test("a failed read is no result, so GitHub's Macs run", () => {
     0,
     "verified=false\n",
   ]);
+});
+
+test("a failed step shows the cause a script named before its long evidence, once", () => {
+  const evidence = Array.from({ length: 60 }, (_, at) => `t = ${at}s step`);
+  expect(
+    failureIn(
+      ["booting", "mobile-upgrade failed: no space left", ...evidence].join(
+        "\n",
+      ),
+    ).split("\n"),
+  ).toEqual(["mobile-upgrade failed: no space left", ...evidence.slice(-25)]);
+  expect(failureIn("one\nx failed: y")).toBe("one\nx failed: y");
 });

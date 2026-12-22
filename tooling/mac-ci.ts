@@ -1,23 +1,22 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import { $ } from "bun";
 
+import {
+  allPassed,
+  cloneAt,
+  type LocalRun,
+  REPO_ROOT,
+  said,
+  startRun,
+  tookWords,
+} from "./local-run";
 import { CONTEXT, describes, type State } from "./mac-result";
 import { ensurePinnedBun, withBunOnPath } from "./toolchain";
 
 const JOBS = ["mac-shell", "mac"] as const;
-const REPO_ROOT = resolve(import.meta.dir, "..");
 
 export type Step = { readonly name: string; readonly run: string };
 export type MacJob = {
@@ -87,35 +86,6 @@ export const checkEnv = (
   SHELL: "/bin/bash",
 });
 
-const isAlive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-/** Hold the cache for one run at a time. A lock left by a run that died is taken over. */
-export const holdCache = (
-  cache: string,
-  pid: number,
-  alive: (pid: number) => boolean,
-): (() => void) => {
-  const lock = join(cache, "running");
-  const holder = existsSync(lock) ? Number(readFileSync(lock, "utf8")) : null;
-  if (holder !== null && alive(holder))
-    throw new Error(
-      `the macOS checks are already running here (pid ${holder})`,
-    );
-  if (holder !== null) rmSync(lock);
-  writeFileSync(lock, String(pid), { flag: "wx" });
-  return () => rmSync(lock, { force: true });
-};
-
-const said = async (command: $.ShellPromise): Promise<string> =>
-  (await command.cwd(REPO_ROOT).quiet().text()).trim();
-
 type Pull = {
   readonly number: number;
   readonly base: string;
@@ -161,30 +131,19 @@ const report = async (
   await $`gh api --method POST repos/${repository}/statuses/${head} -f state=${state} -f context=${CONTEXT} -f description=${describes(tree)}`.quiet();
 };
 
-const running = new Set<number>();
-let stopped = false;
-const stop = (): void => {
-  const signal = stopped ? "SIGKILL" : "SIGTERM";
-  stopped = true;
-  for (const pid of running) process.kill(-pid, signal);
-};
+const STEP_MS = 30 * 60_000;
 
 const runJob = async (
+  run: LocalRun,
   job: MacJob,
   commit: string,
-  scratch: string,
-  cache: string,
   bunCache: string,
-  logs: string,
-): Promise<string | null> => {
-  const checkout = join(scratch, job.id);
-  const temp = join(scratch, `${job.id}-temp`);
+): Promise<void> => {
+  const checkout = join(run.scratch, job.id);
+  const temp = join(run.scratch, `${job.id}-temp`);
   mkdirSync(join(temp, "home"), { recursive: true });
-  await $`git clone --quiet --local --no-checkout ${REPO_ROOT} ${checkout}`.quiet();
-  await $`git fetch --quiet ${REPO_ROOT} ${commit} && git checkout --quiet --detach ${commit}`
-    .cwd(checkout)
-    .quiet();
-  const kept = join(cache, `cargo-${job.id}`);
+  await cloneAt(commit, checkout);
+  const kept = join(run.cache, `cargo-${job.id}`);
   const cargo = join(checkout, ".cache", "cargo");
   mkdirSync(join(checkout, ".cache"), { recursive: true });
   if (existsSync(kept)) renameSync(kept, cargo);
@@ -193,29 +152,13 @@ const runJob = async (
     ...job.env,
   };
   try {
-    for (const [at, step] of job.steps.entries()) {
-      if (stopped) return "stopped";
-      const log = join(logs, `${job.id}-${at + 1}.log`);
-      const started = performance.now();
-      const proc = Bun.spawn(["bash", "-e", "-o", "pipefail", "-c", step.run], {
-        cwd: checkout,
-        env,
-        stdin: "ignore",
-        stdout: Bun.file(log),
-        stderr: Bun.file(`${log}.err`),
-        detached: true,
-      });
-      running.add(proc.pid);
-      const code = await proc.exited;
-      running.delete(proc.pid);
-      if (stopped) return "stopped";
-      const seconds = ((performance.now() - started) / 1000).toFixed(1);
-      console.log(
-        `  ${code === 0 ? "PASS" : "FAIL"}  ${job.id.padEnd(9)} ${seconds.padStart(6)}s  ${step.name}`,
+    for (const step of job.steps)
+      await run.step(
+        job.id,
+        step.name,
+        ["bash", "-e", "-o", "pipefail", "-c", step.run],
+        { cwd: checkout, env, limitMs: STEP_MS },
       );
-      if (code !== 0) return log;
-    }
-    return null;
   } finally {
     if (existsSync(cargo)) {
       rmSync(kept, { recursive: true, force: true });
@@ -241,51 +184,31 @@ if (import.meta.main) {
   const commit = await said(
     $`git -c user.name=${"Tend CI"} -c user.email=ci@tend.invalid commit-tree ${tree} -p ${onto} -p ${head} -m ${`${head} into ${onto}`}`,
   );
-  const cache = join(homedir(), ".cache", "tend-ci");
-  mkdirSync(cache, { recursive: true });
   const bunCache = await said($`${process.execPath} pm cache`);
   console.log(
     `macOS checks · ${head.slice(0, 12)} merged into ${base} · tree ${tree.slice(0, 12)}${pull === null ? "" : ` · pull request ${pull.number}`}`,
   );
-  let passed = false;
   const jobs = macJobs(
     await said($`git show ${`${commit}:.github/workflows/ci.yml`}`),
   );
-  const release = holdCache(cache, process.pid, isAlive);
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
-  for (const left of readdirSync(cache))
-    if (left.startsWith("run-"))
-      rmSync(join(cache, left), { recursive: true, force: true });
-  const scratch = mkdtempSync(join(cache, "run-"));
-  const logs = join(REPO_ROOT, ".cache", "tend", "mac-ci", tree.slice(0, 12));
-  rmSync(logs, { recursive: true, force: true });
-  mkdirSync(logs, { recursive: true });
+  const run = startRun(
+    join(homedir(), ".cache", "tend-ci"),
+    join(REPO_ROOT, ".cache", "tend", "mac-ci", tree.slice(0, 12)),
+  );
+  let passed = false;
   try {
     if (pull !== null) await report(repository, head, "pending", tree);
-    const ended = await Promise.allSettled(
-      jobs.map((job) => runJob(job, commit, scratch, cache, bunCache, logs)),
-    );
     passed =
-      !stopped &&
-      ended.every((one) => one.status === "fulfilled" && one.value === null);
-    for (const one of ended) {
-      if (one.status === "rejected") console.log(`\n${one.reason}`);
-      else if (one.value !== null && one.value !== "stopped") {
-        const log = `${readFileSync(one.value, "utf8")}\n${readFileSync(`${one.value}.err`, "utf8")}`;
-        console.log(
-          `\n--- ${one.value}\n${log.trimEnd().split("\n").slice(-30).join("\n")}`,
-        );
-      }
-    }
+      (await allPassed(
+        jobs.map((job) => runJob(run, job, commit, bunCache)),
+      )) && !run.isStopped();
   } finally {
     if (pull !== null)
       await report(repository, head, passed ? "success" : "failure", tree);
-    rmSync(scratch, { recursive: true, force: true });
-    release();
+    run.close();
   }
   console.log(
-    `${passed ? "PASSED" : stopped ? "STOPPED" : "FAILED"} in ${((performance.now() - started) / 1000).toFixed(0)}s${pull === null ? " · not reported: push this commit to an open pull request, then run it again" : ""}`,
+    `${passed ? "PASSED" : run.isStopped() ? "STOPPED" : "FAILED"} in ${tookWords(performance.now() - started)}${pull === null ? " · not reported: push this commit to an open pull request, then run it again" : ""}`,
   );
   process.exitCode = passed ? 0 : 1;
 }

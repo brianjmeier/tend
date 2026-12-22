@@ -1,0 +1,617 @@
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statfsSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+
+import { $ } from "bun";
+
+import {
+  minisignPublicKey,
+  verifyMinisign,
+} from "../apps/channel/src/minisign";
+import { pinnedIn, PINS } from "../apps/channel/src/pins";
+import {
+  allPassed,
+  cloneAt,
+  type LocalRun,
+  REPO_ROOT,
+  said,
+  startRun,
+  tookWords,
+} from "./local-run";
+import { mobileCode } from "./release/mobile-code";
+import images from "./release/runtime-images.json";
+import { nextVersion, plan, setTestPins } from "./release/upgrade";
+import { ensurePinnedBun, withBunOnPath } from "./toolchain";
+
+/** Rehearse the upgrade from the published release to this commit, as GitHub does before a tag. */
+
+const REPOSITORY = "brianjmeier/tend";
+const LANES = ["desktop", "linux", "ios", "android"] as const;
+type Lane = (typeof LANES)[number];
+type LinuxTarget = "linux-arm64" | "linux-x64";
+const DISTROS = ["ubuntu-24.04", "debian-13"];
+const MINUTE = 60_000;
+const LOW_BYTES = 12 * 1024 ** 3;
+
+export type Asked = {
+  readonly lanes: readonly Lane[];
+  readonly distros: readonly string[] | "all";
+  readonly targets: readonly LinuxTarget[];
+};
+
+export const askedOf = (words: readonly string[]): Asked => {
+  const { values } = parseArgs({
+    args: [...words],
+    options: {
+      desktop: { type: "boolean" },
+      linux: { type: "boolean" },
+      ios: { type: "boolean" },
+      android: { type: "boolean" },
+      all: { type: "boolean" },
+      distros: { type: "string" },
+      x64: { type: "boolean" },
+    },
+  });
+  const named = LANES.filter((lane) => values.all || values[lane]);
+  const distros = values.distros?.split(",") ?? DISTROS;
+  return {
+    lanes: named.length === 0 ? ["desktop"] : named,
+    distros: distros.includes("all") ? "all" : distros,
+    targets: values.x64 ? ["linux-arm64", "linux-x64"] : ["linux-arm64"],
+  };
+};
+
+/** The pinned runtime images a rehearsal runs, by distro. */
+export const imagesFor = (
+  pinned: Readonly<Record<string, string>>,
+  target: LinuxTarget,
+  distros: Asked["distros"],
+): readonly (readonly [distro: string, image: string])[] => {
+  const here = Object.entries(pinned).flatMap(([key, image]) => {
+    const [distro, on] = key.split(" ");
+    return on === target ? [[distro!, image] as const] : [];
+  });
+  if (distros === "all") return here;
+  return distros.map((distro) => {
+    const found = here.find(([one]) => one === distro);
+    if (found === undefined)
+      throw new Error(`no image is pinned for ${distro} on ${target}`);
+    return found;
+  });
+};
+
+type Rehearsal = {
+  readonly run: LocalRun;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  /** This commit as it is, whose release scripts run the checks. */
+  readonly tools: string;
+  readonly head: string;
+  readonly baseline: string;
+  readonly current: string;
+  readonly version: string;
+  readonly made: string;
+};
+
+/** A clone to build from, at a version other than its own if one is given. */
+const checkout = async (
+  { run, env }: Pick<Rehearsal, "run" | "env">,
+  name: string,
+  commit: string,
+  version: string | null,
+): Promise<string> => {
+  const dir = join(run.scratch, name);
+  await cloneAt(commit, dir);
+  const lock = (at: string) => readFileSync(join(at, "bun.lock"), "utf8");
+  if (lock(dir) === lock(REPO_ROOT))
+    symlinkSync(join(REPO_ROOT, "node_modules"), join(dir, "node_modules"));
+  else
+    await $`bun install --frozen-lockfile`
+      .cwd(dir)
+      .env({ ...env })
+      .quiet();
+  if (version !== null) {
+    setTestPins(version, dir);
+    await $`git -c user.name=${"Tend rehearsal"} -c user.email=ci@tend.invalid -c commit.gpgsign=false commit --quiet -m ${`Rehearse ${version}`} -- ${PINS.map((pin) => pin.path)}`
+      .cwd(dir)
+      .quiet();
+  }
+  return dir;
+};
+
+/** The commit to test at the version being rehearsed. */
+const candidate = (
+  one: Rehearsal,
+  name: string,
+  version: string,
+): Promise<string> => {
+  const pin = pinnedIn(
+    PINS[0]!,
+    readFileSync(join(one.tools, PINS[0]!.path), "utf8"),
+  );
+  return checkout(one, name, one.head, pin === version ? null : version);
+};
+
+/** Let a lane's checkouts share one Cargo folder, kept between runs. They build one at a time. */
+const shareCargo = (run: LocalRun, lane: string, dir: string): void => {
+  const kept = join(run.cache, `cargo-${lane}`);
+  mkdirSync(kept, { recursive: true });
+  mkdirSync(join(dir, ".cache"), { recursive: true });
+  symlinkSync(kept, join(dir, ".cache", "cargo"));
+};
+
+/** What `make` left in its folder, or what an earlier run did for the same key. Older keys are dropped. */
+export const kept = async (
+  cache: string,
+  scratch: string,
+  name: string,
+  key: string,
+  make: (out: string) => Promise<void>,
+): Promise<string> => {
+  const folder = join(cache, "kept", name);
+  const at = join(folder, key);
+  if (existsSync(at)) {
+    console.log(`  KEPT  ${name}`);
+    return at;
+  }
+  const out = join(scratch, `made-${name}`);
+  mkdirSync(out);
+  await make(out);
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(folder, { recursive: true });
+  renameSync(out, at);
+  return at;
+};
+
+const COPIED = { recursive: true, verbatimSymlinks: true } as const;
+
+/** Download a published archive, check its signature and unpack it with the key it was signed for. */
+const published = async (
+  { current }: Rehearsal,
+  asset: string,
+  out: string,
+): Promise<void> => {
+  const encoded =
+    process.env.TEND_UPDATER_PUBLIC_KEY ??
+    (await said(
+      $`gh variable get TEND_UPDATER_PUBLIC_KEY --repo ${REPOSITORY}`,
+    ));
+  const key = minisignPublicKey(encoded);
+  if (key === null) throw new Error("the updater's public key is not readable");
+  const url = `https://github.com/${REPOSITORY}/releases/download/v${current}/${asset}`;
+  const [archive, signature] = await Promise.all(
+    [url, `${url}.sig`].map(async (from) => {
+      const answer = await fetch(from, {
+        signal: AbortSignal.timeout(10 * MINUTE),
+      });
+      if (!answer.ok) throw new Error(`${from} answered ${answer.status}`);
+      return answer.bytes();
+    }),
+  );
+  if (!verifyMinisign(archive!, new TextDecoder().decode(signature), key))
+    throw new Error(`${asset} is not signed by the updater's key`);
+  const file = join(out, "published.tar.gz");
+  writeFileSync(file, archive!);
+  await $`tar -xzf ${file} -C ${out}`.quiet();
+  rmSync(file);
+  writeFileSync(join(out, "pubkey"), `${encoded}\n`);
+};
+
+const DRIVER = [
+  ...["cargo", "build", "--release", "--locked", "--example", "upgrade"],
+  ...["--manifest-path", "native/shell/Cargo.toml"],
+  ...["--target-dir", ".cache/cargo"],
+];
+
+const linked = (old: string, next: string): readonly string[] => [
+  ...["bun", "tooling/release/linked-upgrade.ts", old, next],
+  ...["--transport", "ssh"],
+];
+
+const desktop = async (one: Rehearsal): Promise<void> => {
+  const { run, env, tools, baseline, head, current, version, made } = one;
+  const step = (name: string, command: readonly string[], cwd = tools) =>
+    run.step("desktop", name, command, { cwd, env, limitMs: 15 * MINUTE });
+  const build = (name: string, at: string) =>
+    kept(
+      run.cache,
+      run.scratch,
+      `desktop-${name}`,
+      `${head}-${at}-${made}`,
+      async (out) => {
+        const dir = await candidate(one, `desktop-${name}`, at);
+        shareCargo(run, "desktop", dir);
+        await step(`build ${at}`, ["bun", "run", "build"], dir);
+        const builds = join(dir, ".cache", "tend", "build");
+        const [built, ...others] = readdirSync(builds).filter((each) =>
+          each.startsWith(`${at}+`),
+        );
+        if (built === undefined || others.length > 0)
+          throw new Error(`expected one ${at} build in ${builds}`);
+        cpSync(join(builds, built, "Tend.app"), join(out, "Tend.app"), COPIED);
+        await step(`build the updater of ${at}`, DRIVER, dir);
+        cpSync(
+          join(dir, ".cache/cargo/release/examples/upgrade"),
+          join(out, "driver"),
+        );
+        await $`bun tooling/release/requests-beside.ts ${dir} ${out}`
+          .cwd(tools)
+          .quiet();
+        await $`tar --options gzip:compression-level=1 -czf ${join(out, "update.tar.gz")} -C ${out} Tend.app`
+          .env({ ...env, COPYFILE_DISABLE: "1" })
+          .quiet();
+      },
+    );
+  const old = await kept(
+    run.cache,
+    run.scratch,
+    "desktop-old",
+    `${baseline}-${made}`,
+    async (out) => {
+      const dir = await checkout(one, "desktop-old", baseline, null);
+      shareCargo(run, "desktop", dir);
+      await published(one, `Tend-${current}-macos-arm64.app.tar.gz`, out);
+      await step(
+        `build the page of ${current}`,
+        ["bun", "run", "build:page"],
+        dir,
+      );
+      await step(`build the updater of ${current}`, DRIVER, dir);
+      cpSync(
+        join(dir, ".cache/cargo/release/examples/upgrade"),
+        join(out, "driver"),
+      );
+      await $`bun tooling/release/requests-beside.ts ${dir} ${out}`
+        .cwd(tools)
+        .quiet();
+    },
+  );
+  const upgrade = async (from: string, to: string, was: string, is: string) => {
+    const ended = await Promise.allSettled([
+      step(`${was} to ${is}`, [
+        ...["bun", "tooling/release/desktop-upgrade.ts", from, to, was, is],
+        join(from, "driver"),
+      ]),
+      step(`${was} to ${is} on a linked machine`, linked(from, to)),
+    ]);
+    for (const each of ended) if (each.status === "rejected") throw each.reason;
+  };
+  const next = nextVersion(version);
+  const now = await build("new", version);
+  const ended = await Promise.allSettled([
+    upgrade(old, now, current, version),
+    build("next", next).then((later) => upgrade(now, later, version, next)),
+  ]);
+  for (const each of ended) if (each.status === "rejected") throw each.reason;
+};
+
+const BUILDER = `FROM public.ecr.aws/docker/library/ubuntu:24.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \\
+    build-essential ca-certificates curl git pkg-config unzip xz-utils \\
+    libssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf \\
+    && rm -rf /var/lib/apt/lists/*
+ENV CARGO_HOME=/opt/cargo RUSTUP_HOME=/opt/rustup BUN_INSTALL=/opt/bun
+ENV PATH=/opt/bun/bin:/opt/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+RUN curl --proto '=https' -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.99.1 \\
+    && curl --proto '=https' -fsSL https://bun.sh/install | bash -s "bun-v1.5.0"
+`;
+
+const linux = async (
+  one: Rehearsal,
+  target: LinuxTarget,
+  distros: Asked["distros"],
+): Promise<void> => {
+  const { run, env, tools, baseline, head, current, version, made } = one;
+  const lane = target === "linux-arm64" ? "linux" : "linux-x64";
+  const platform = target === "linux-arm64" ? "linux/arm64" : "linux/amd64";
+  const step = (name: string, command: readonly string[], minutes: number) =>
+    run.step(lane, name, command, {
+      cwd: tools,
+      env,
+      limitMs: minutes * MINUTE,
+    });
+  const image = async (tag: string, dockerfile: string): Promise<void> => {
+    const context = join(run.scratch, tag.replace(/\W/g, "-"));
+    mkdirSync(context);
+    writeFileSync(join(context, "Dockerfile"), dockerfile);
+    await step(
+      `prepare ${tag}`,
+      ["docker", "build", "--platform", platform, "--tag", tag, context],
+      20,
+    );
+  };
+  const runs = imagesFor(images.images, target, distros);
+  const fixture = await kept(
+    run.cache,
+    run.scratch,
+    lane,
+    `${baseline}-${head}-${version}-${made}`,
+    async (out) => {
+      const old = await checkout(one, `${lane}-old`, baseline, null);
+      const next = await candidate(one, `${lane}-new`, version);
+      for (const dir of [old, next])
+        rmSync(join(dir, "node_modules"), { recursive: true, force: true });
+      mkdirSync(join(out, "old"));
+      await published(
+        one,
+        `Tend-${current}-${target}.tar.gz`,
+        join(out, "old"),
+      );
+      const builder = `tend-rehearse-builder:${target}`;
+      await image(builder, BUILDER);
+      const mounts = {
+        [old]: "/work/old",
+        [next]: "/work/new",
+        [out]: "/out",
+        [join(run.cache, `cargo-${lane}`)]: "/cargo",
+        [join(run.cache, "cargo-registry")]: "/opt/cargo/registry",
+        [join(run.cache, `bun-${lane}`)]: "/root/.bun/install/cache",
+      };
+      for (const from of Object.keys(mounts))
+        mkdirSync(from, { recursive: true });
+      await step(
+        `build ${version}`,
+        [
+          ...["docker", "run", "--rm", "--init", "--platform", platform],
+          ...Object.entries(mounts).flatMap(([from, to]) => [
+            "--volume",
+            `${from}:${to}`,
+          ]),
+          ...[builder, "bun", "/work/new/tooling/rehearse-linux.ts", version],
+        ],
+        30,
+      );
+      await $`bun build --compile --target=${`bun-${target}`} --outfile ${join(out, "check")} tooling/release/desktop-upgrade.ts`
+        .cwd(tools)
+        .quiet();
+    },
+  );
+  const upgrade = async (distro: string, pinned: string): Promise<void> => {
+    const tag = `tend-rehearse-runtime:${distro}-${target}`;
+    await image(
+      tag,
+      `FROM ${pinned}\nRUN grep -q '^tend:' /etc/passwd || echo 'tend:x:1000:1000:Tend:/tmp:/bin/sh' >> /etc/passwd\n`,
+    );
+    await step(
+      `${current} to ${version} on ${distro}`,
+      [
+        ...["docker", "run", "--rm", "--init", "--pull", "never"],
+        ...["--platform", platform, "--user", "1000:1000", "--read-only"],
+        ...["--tmpfs", "/tmp:exec,mode=1777", "--shm-size", "512m"],
+        ...["--cap-drop", "ALL", "--security-opt", "no-new-privileges"],
+        ...["--network", "none", "--volume", `${fixture}:/fixture:ro`, tag],
+        ...["dbus-run-session", "--", "xvfb-run", "-a", "/fixture/check"],
+        ...["/fixture/old", "/fixture/new", current, version],
+        "/fixture/driver",
+      ],
+      8,
+    );
+  };
+  // The container machine has few cores, and a starved upgrade runs out of time.
+  for (const at of runs.keys())
+    if (at % 2 === 0) {
+      const ended = await Promise.allSettled(
+        runs
+          .slice(at, at + 2)
+          .map(([distro, pinned]) => upgrade(distro, pinned)),
+      );
+      for (const each of ended)
+        if (each.status === "rejected") throw each.reason;
+    }
+};
+
+/** What the phone release scripts read. */
+const phoneEnv = (
+  { env, current, version }: Rehearsal,
+  base: string,
+  temp: string,
+): Rehearsal["env"] => {
+  mkdirSync(temp, { recursive: true });
+  return {
+    ...env,
+    BASE_DIR: base,
+    RUNNER_TEMP: temp,
+    CURRENT: current,
+    VERSION: version,
+    OLD_NUMBER: String(mobileCode(current)),
+    BUILD_NUMBER: String(mobileCode(version)),
+  };
+};
+
+const ios = async (one: Rehearsal): Promise<void> => {
+  const { run, tools, baseline, head, current, version, made } = one;
+  const xcode = Bun.hash(await said($`xcodebuild -version`)).toString(16);
+  const temp = join(run.scratch, "ios");
+  const old = await checkout(one, "ios-old", baseline, null);
+  const next = await candidate(one, "ios-new", version);
+  for (const dir of [old, next]) shareCargo(run, "ios", dir);
+  const env = phoneEnv(one, old, temp);
+  const script = (
+    name: string,
+    words: readonly string[],
+    extra: Rehearsal["env"] = {},
+  ) =>
+    run.step(
+      "ios",
+      name,
+      ["bash", "tooling/release/ios-upgrade.sh", ...words],
+      {
+        cwd: next,
+        env: { ...env, ...extra },
+        limitMs: 20 * MINUTE,
+      },
+    );
+  const parts = await said(
+    $`git -C ${tools} rev-parse HEAD:tooling/release/pairing HEAD:tooling/release/mobile-ios.swift HEAD:tooling/release/ios-upgrade.sh`,
+  );
+  const runner = await kept(
+    run.cache,
+    run.scratch,
+    "ios-runner",
+    `${xcode}-${Bun.hash(parts).toString(16)}`,
+    (out) =>
+      script("build the UI test runner", ["ui-runner"], {
+        TEND_IOS_UI_CACHE: out,
+      }),
+  );
+  const app = (side: "new" | "old", at: string, commit: string) =>
+    kept(
+      run.cache,
+      run.scratch,
+      `ios-${side}`,
+      `${commit}-${at}-${xcode}-${made}`,
+      async (out) => {
+        await script(`build ${at}`, [side]);
+        await $`tar -xzf ${join(temp, `sim-${side}.tar.gz`)} -C ${out}`.quiet();
+      },
+    );
+  const now = await app("new", version, head);
+  const was = await app("old", current, baseline);
+  const ended = await Promise.allSettled(
+    ["iPhone", "iPad"].map((family) =>
+      run.step(
+        "ios",
+        `${current} to ${version} on ${family}`,
+        [
+          ...["bash", "tooling/release/mobile-upgrade.sh", "ios"],
+          ...[join(was, "Tend.app"), join(now, "Tend.app"), current, version],
+        ],
+        {
+          cwd: next,
+          env: {
+            ...phoneEnv(one, old, join(temp, family)),
+            TEND_IOS_FAMILY: family,
+            TEND_IOS_UI_CACHE: runner,
+          },
+          limitMs: 20 * MINUTE,
+        },
+      ),
+    ),
+  );
+  for (const each of ended) if (each.status === "rejected") throw each.reason;
+};
+
+const ANDROID_TARGETS = ["aarch64", "armv7", "i686", "x86_64"].map((arch) =>
+  arch === "armv7" ? "armv7-linux-androideabi" : `${arch}-linux-android`,
+);
+
+const android = async (one: Rehearsal): Promise<void> => {
+  const { run, baseline, head, current, version, made } = one;
+  const sdk =
+    process.env.ANDROID_HOME ?? "/opt/homebrew/share/android-commandlinetools";
+  if (!existsSync(sdk))
+    throw new Error("android: set ANDROID_HOME to the Android SDK");
+  await $`rustup target add ${ANDROID_TARGETS}`.cwd(one.tools).quiet();
+  const old = await checkout(one, "android-old", baseline, null);
+  const next = await candidate(one, "android-new", version);
+  for (const dir of [old, next]) shareCargo(run, "android", dir);
+  const temp = join(run.scratch, "android");
+  const env = { ...phoneEnv(one, old, temp), ANDROID_HOME: sdk };
+  const script = (name: string, words: readonly string[]) =>
+    run.step(
+      "android",
+      name,
+      ["bash", "tooling/release/android-upgrade.sh", ...words],
+      { cwd: next, env, limitMs: 25 * MINUTE },
+    );
+  const apk = (side: "new" | "old", at: string, commit: string) =>
+    kept(
+      run.cache,
+      run.scratch,
+      `android-${side}`,
+      `${commit}-${at}-${made}`,
+      async (out) => {
+        await script(`build ${at}`, ["build", side]);
+        cpSync(join(temp, `android-${side}.apk`), join(out, "tend.apk"));
+      },
+    );
+  const now = await apk("new", version, head);
+  const was = await apk("old", current, baseline);
+  await script(`${current} to ${version} on an emulator`, [
+    "rehearse-apks",
+    join(was, "tend.apk"),
+    join(now, "tend.apk"),
+  ]);
+};
+
+if (import.meta.main) {
+  await ensurePinnedBun();
+  const asked = askedOf(process.argv.slice(2));
+  const started = performance.now();
+  const head = await said($`git rev-parse HEAD`);
+  const tag = await said(
+    $`gh release view --repo ${REPOSITORY} --json tagName --jq .tagName`,
+  );
+  const baseline = await said(
+    $`git rev-parse --verify ${`refs/tags/${tag}^{commit}`}`,
+  );
+  const pinned = await Promise.all(
+    PINS.map(
+      async (pin) =>
+        pinnedIn(pin, await said($`git show ${`${head}:${pin.path}`}`)) ?? "",
+    ),
+  );
+  const { current, version } = plan({
+    tag: null,
+    current: tag.slice(1),
+    pinned,
+    sha: head,
+    onMain: false,
+    baseline,
+  });
+  console.log(
+    `Rehearsing ${current} to ${version} at ${head.slice(0, 12)} · ${asked.lanes.join(", ")}`,
+  );
+  if ((await said($`git status --porcelain`)) !== "")
+    console.log("  Uncommitted changes are not part of this rehearsal.");
+  const run = startRun(
+    join(homedir(), ".cache", "tend-rehearse"),
+    join(REPO_ROOT, ".cache", "tend", "rehearse"),
+  );
+  const { bavail, bsize } = statfsSync(run.cache);
+  if (bavail * bsize < LOW_BYTES)
+    console.log(
+      `  Only ${Math.floor((bavail * bsize) / 1024 ** 3)} GiB is free, so a build may fail. ${run.cache} can be deleted to make room.`,
+    );
+  let passed = false;
+  try {
+    const env = withBunOnPath();
+    const one: Rehearsal = {
+      run,
+      env,
+      tools: await checkout({ run, env }, "tools", head, null),
+      head,
+      baseline,
+      current,
+      version,
+      made: Bun.hash(
+        `${Bun.version} ${await said($`rustc --version`)}`,
+      ).toString(16),
+    };
+    const lanes: Readonly<Record<Lane, () => readonly Promise<void>[]>> = {
+      desktop: () => [desktop(one)],
+      linux: () =>
+        asked.targets.map((target) => linux(one, target, asked.distros)),
+      ios: () => [ios(one)],
+      android: () => [android(one)],
+    };
+    passed = await allPassed(asked.lanes.flatMap((lane) => lanes[lane]()));
+  } finally {
+    run.close();
+  }
+  console.log(
+    `${passed ? "PASSED" : run.isStopped() ? "STOPPED" : "FAILED"} in ${tookWords(performance.now() - started)} · logs in .cache/tend/rehearse`,
+  );
+  process.exitCode = passed ? 0 : 1;
+}
