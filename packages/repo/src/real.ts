@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
+import { resolve as pathFrom } from "node:path";
 
 import {
   branchRef,
   elsewhereWords,
   folderOf as parentOf,
+  nameOf as lastOf,
   standsAt,
   parseBranch,
   parseCommitId,
@@ -683,10 +685,6 @@ export const gitRepo = (
     (await files.kind(kept.at)).kind === "folder" &&
     (await files.kind(`${kept.gitdir}/HEAD`)).kind === "file";
 
-  const gone = async (kept: Kept): Promise<boolean> =>
-    (await files.kind(kept.at)).kind === "missing" &&
-    (await files.kind(kept.gitdir)).kind === "missing";
-
   const attachment = async (
     clone: string,
     kept: Kept,
@@ -714,16 +712,49 @@ export const gitRepo = (
     return { commit, ref };
   };
 
-  const protectedTree = async (gitdir: string) =>
-    (await files.kind(`${gitdir}/BISECT_START`)).kind !== "missing" ||
-    (await files.kind(`${gitdir}/locked`)).kind !== "missing";
+  const protectedTree = async (gitdir: string): Promise<boolean> => {
+    for (const mark of ["BISECT_START", "REVERT_HEAD", "locked"])
+      if ((await files.kind(`${gitdir}/${mark}`)).kind !== "missing")
+        return true;
+    return false;
+  };
 
-  const lost = async (
-    kept: Reading,
-    parent: "folder" | "missing",
-  ): Promise<boolean> =>
-    (await files.kind(kept.at)).kind === "missing" &&
-    (await files.kind(parentOf(kept.at))).kind === parent;
+  // Git gives a new worktree the record name of a pruned one, and may write
+  // the path with its links followed or relative to the record.
+  const recordedAt = async (kept: Reading): Promise<boolean> => {
+    const pointer = `${kept.gitdir}/gitdir`;
+    if ((await files.kind(pointer)).kind !== "file") return false;
+    const named = pathFrom(
+      kept.gitdir,
+      decoder.decode(await files.read(pointer)).trim(),
+    );
+    const parent = parentOf(kept.at);
+    return (
+      named === `${kept.at}/.git` ||
+      ((await files.kind(`${parent}/.`)).kind === "folder" &&
+        named === `${await files.canonicalize(parent)}/${lastOf(kept.at)}/.git`)
+    );
+  };
+
+  // A disk that is away leaves its mount folder missing or empty.
+  const inReach = async (folder: string): Promise<boolean> =>
+    (await files.kind(`${folder}/.`)).kind === "folder" &&
+    (await files.list(folder)).length > 0;
+
+  type Fate = "standing" | "waited-for" | "deleted" | "unrecorded";
+
+  const FATES_HELD: ReadonlySet<Fate> = new Set(["standing", "waited-for"]);
+
+  const fateOf = async (kept: Reading): Promise<Fate> => {
+    if ((await files.kind(kept.at)).kind !== "missing") return "standing";
+    if ((await files.kind(kept.gitdir)).kind === "missing") return "unrecorded";
+    if (!(await inReach(parentOf(kept.at)))) return "waited-for";
+    if (!(await recordedAt(kept))) return "unrecorded";
+    return (await underwayIn(kept.gitdir)) !== null ||
+      (await protectedTree(kept.gitdir))
+      ? "waited-for"
+      : "deleted";
+  };
 
   // Git prunes every worktree it cannot see, so one on a disk that is away
   // would come back unknown to it. Then only the deleted ones go.
@@ -734,20 +765,36 @@ export const gitRepo = (
     const record = await readRecord(clone);
     if (record === null || "kind" in record) return record;
     const kept = [...record.worktrees, ...record.readings];
-    let away = false;
-    for (const each of kept)
-      if (each.at !== at && (await lost(each, "missing"))) away = true;
-    if (!away) {
+    const others = kept.filter((each) => each.at !== at);
+    const fates = await Promise.all(others.map(fateOf));
+    if (!fates.includes("waited-for")) {
       const ran = await done({ kind: "clone", clone }, ["worktree", "prune"]);
       return typeof ran === "string" ? null : ran;
     }
-    for (const each of kept)
+    for (const each of kept.filter((one) => one.at === at))
       if (
-        (each.at === at || (await lost(each, "folder"))) &&
+        (await recordedAt(each)) &&
         (await files.kind(`${each.gitdir}/locked`)).kind === "missing"
       )
         await files.remove(each.gitdir);
+    for (const [index, each] of others.entries())
+      if (fates[index] === "deleted") await files.remove(each.gitdir);
     return null;
+  };
+
+  // Git keeps a branch for a deleted worktree until its record goes. One that
+  // stands elsewhere keeps its record, and with it commits on no branch.
+  const vacate = async (
+    trees: readonly Kept[],
+    target: Branch,
+  ): Promise<void> => {
+    for (const tree of trees)
+      if (
+        (await fateOf(tree)) === "deleted" &&
+        decoder.decode(await files.read(`${tree.gitdir}/HEAD`)).trim() ===
+          `ref: ${branchRef(target)}`
+      )
+        await files.remove(tree.gitdir);
   };
 
   // Git before 2.36 has no -z for worktree list.
@@ -789,12 +836,12 @@ export const gitRepo = (
           (tree) =>
             tree.at === path.slice("worktree ".length) && tree.at !== at,
         );
-        if (actual) return actual;
+        if (actual && FATES_HELD.has(await fateOf(actual))) return actual;
       }
     }
     for (const tree of trees) {
       if (tree.at === at || tree.branch !== target) continue;
-      if (await gone(tree)) continue;
+      if (!FATES_HELD.has(await fateOf(tree))) continue;
       if (!(await present(tree))) return tree;
       const on = await attachment(clone, tree);
       if (
@@ -1702,6 +1749,7 @@ export const gitRepo = (
         );
       if (nobody && absent === "refuse")
         return refusedBy(absentWords(to, found.origin));
+      if (!standing) await vacate(found.record.worktrees, to);
       const moved = standing ? "" : await switched(found, to, mine, theirs);
       if (typeof moved !== "string") return moved;
       const now = await readRecord(found.clone);
