@@ -20,6 +20,7 @@ import {
   absentOr,
   keptFacts,
   queueEntry,
+  sameLogin,
   shape,
   type MergeMethod,
   type PrFacts,
@@ -29,6 +30,7 @@ import { withDismissals } from "./dismissals";
 import { actingOf, adrConsent, handOfActing, UNDRAWN_WORDS } from "./acting";
 import {
   blockedRefusal,
+  keepsDraft,
   blocksView,
   byWords,
   isHold,
@@ -42,6 +44,7 @@ import {
   parseBlock,
   pressedBlock,
   reasonWords,
+  reviewedSince,
   sameBlock,
   unmetOf,
   withoutLifted,
@@ -100,7 +103,7 @@ import {
   type ProofKind,
   type SetBlock,
 } from "./record";
-import { together } from "./reviewers";
+import { sameReviewer, together } from "./reviewers";
 import { rulingsOf, type Rulings } from "./rulings";
 import { finishWord } from "./word-status";
 import {
@@ -475,15 +478,15 @@ type Lifted = {
   readonly failed: readonly Failure[];
 };
 
-export const passedChecks = (
-  book: Blocked,
-  facts: PrFacts,
-): readonly Ending[] =>
-  book.blocks.flatMap((set) =>
-    set.block.kind === "check" && facts.passedChecks.includes(set.block.check)
-      ? [{ set, why: `its ${set.block.check} check passed` }]
-      : [],
-  );
+export const endedBy = (book: Blocked, facts: PrFacts): readonly Ending[] =>
+  book.blocks.flatMap((set) => {
+    const { block, at } = set;
+    if (block.kind === "check" && facts.passedChecks.includes(block.check))
+      return [{ set, why: `its ${block.check} check passed` }];
+    return block.kind === "review" && reviewedSince(facts, block.login, at)
+      ? [{ set, why: `${block.login} reviewed it` }]
+      : [];
+  });
 
 export const hasTickets = (book: Blocked): boolean =>
   book.blocks.some((set) => set.block.kind === "ticket");
@@ -654,7 +657,7 @@ const liftEnded = async (
   facts: PrFacts,
 ): Promise<Lifted> => {
   const tickets = await closedTickets(tend, book);
-  const ending = [...passedChecks(book, facts), ...tickets.ending];
+  const ending = [...endedBy(book, facts), ...tickets.ending];
   if (ending.length === 0 && tickets.moving.length === 0)
     return { record, lifted: [], failed: tickets.failed };
   const changed = await change<Changes>(tend, ref, (now) => {
@@ -1421,13 +1424,36 @@ const pullRefusal = async (
     : null;
 };
 
+export const notAskedWords = (ref: PrRef, login: string): string =>
+  `${login} is not asked to review ${named(ref)} now, so nothing waits for their review: ask them first with pr.requestReview`;
+
+export const ownReviewWords = (login: string): string =>
+  `Tend itself reviews as ${login}, so it cannot tell the person's own review from its own: wait for them with pr.block person: <what>, or ask them with messages.ask`;
+
+const reviewRefusal = async (
+  tend: Tend,
+  ref: PrRef,
+  block: Block,
+): Promise<Refused | null> => {
+  if (block.kind !== "review") return null;
+  const found = await fresh(tend, ref, "review");
+  if (found.kind !== "found") return found;
+  const { tend: own, requestedReviewers } = found.facts;
+  if (own !== null && sameLogin(own, block.login))
+    return invalid(ownReviewWords(block.login));
+  return requestedReviewers.some((one) => sameReviewer(one, block.login))
+    ? null
+    : invalid(notAskedWords(ref, block.login));
+};
+
 const blockRefusal = async (
   tend: Tend,
   ref: PrRef,
   block: Block,
 ): Promise<Refused | null> =>
   (await ticketRefusal(tend, ref, block)) ??
-  (await pullRefusal(tend, ref, block));
+  (await pullRefusal(tend, ref, block)) ??
+  (await reviewRefusal(tend, ref, block));
 
 // A hold on the person also raises its card; the pull request's panel keeps a Mark done press for a hold whose card could not be raised.
 const added = async (tend: Tend, ref: PrRef, block: Block): Promise<Moved> => {
@@ -1460,9 +1486,11 @@ export const blockBy = async (
 };
 
 export const notWorkWords = (on: string): string =>
-  `"${on.trim()}" is no work that ends by itself: wait for a ticket like GAR-12 or a pull request like #41, and ask the person when you need them`;
+  `"${on.trim()}" is no work that ends by itself: wait for a ticket like GAR-12, a pull request like #41 or a review like review: kim, and ask the person when you need them`;
 
-// A wait on work that must land first: a block of the two kinds that end by themselves, so its end wakes whoever waits.
+const ENDS_BY_ITSELF: readonly Block["kind"][] = ["ticket", "pr", "review"];
+
+// A wait on work that must land first, or on a person's review: a block of a kind that ends by itself, so its end wakes whoever waits.
 export const notTendedWords = (ref: PrRef): string =>
   `only the Tendy that tends ${named(ref)} says what it waits for`;
 
@@ -1473,7 +1501,7 @@ export const waitFor = async (
 ): Promise<Wrote> => {
   const read = parseBlock(on, ref.number, doersOf(tend));
   if (read.kind === "refused") return invalid(read.why);
-  if (read.block.kind !== "ticket" && read.block.kind !== "pr")
+  if (!ENDS_BY_ITSELF.includes(read.block.kind))
     return invalid(notWorkWords(on));
   if (tend.caller.kind === "tendy") {
     const kept = await readRecord(tend, ref);
@@ -1539,7 +1567,14 @@ export const unblock = async (
     return invalid(notBlockedWords(ref, written, book, namesOf(tend)));
   const moved = await moveBlocks(tend, ref, { kind: "remove", block: target });
   if (moved.kind !== "moved") return moved;
-  if (isHold(target)) await closeHold(tend, ref, target);
+  if (isHold(target)) {
+    const now = await readRecord(tend, ref);
+    if (
+      now.kind === "kept" &&
+      !now.record.blocked?.blocks.some((set) => sameBlock(set.block, target))
+    )
+      await closeHold(tend, ref, target);
+  }
   return moved.answer;
 };
 
@@ -1883,12 +1918,13 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
       "leave draft, so it stays one",
       draftBlocks(facts, now.rulings).map((one) => one.why),
     );
-    const held = blockedRefusal(
-      ref.number,
-      local.record.blocked,
-      facts.head,
-      namesOf(tend),
-    );
+    const book = local.record.blocked;
+    const open = openAt(book, facts.head);
+    const held = open.some((set) => keepsDraft(set.block))
+      ? blockedRefusal(ref.number, book, facts.head, namesOf(tend))
+      : open.length > 0 && facts.autoMerge
+        ? autoMergeStillOn(ref.number)
+        : null;
     const refusal = gated ?? held;
     return refusal === null ? unedited(null) : denied(refusal);
   });
@@ -1898,6 +1934,12 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
     return wroteRefusal(sent.fault, ref, "marking it ready");
   return wrote({ ready: ref.number, sent: true });
 };
+
+const OPEN_FOR_REVIEW =
+  "reviewers pass over a draft, so a pull request waits for a review open: block it with pr.block instead; nothing was changed";
+
+const autoMergeStillOn = (number: number): string =>
+  `#${number} stays a draft: its auto-merge is still on, so GitHub could merge it before the review it waits for; turn it off, or Tend does at its next look`;
 
 type Drafting =
   | {
@@ -1963,16 +2005,18 @@ export const draft = async (
 ): Promise<Wrote> => {
   const presser = actingHand(tend);
   if (presser === null) return denied(UNDRAWN_WORDS);
-  const made = await drafting(tend, ref);
-  if (made.kind === "refused") return made;
-  const base = { draft: ref.number, sent: made.sent, dequeued: made.dequeued };
-  if (blank(blockedBy)) return wrote(base);
   const read = pressedBlock(
     blockedBy,
     ref.number,
     doersOf(tend),
     doerOf(tend, presser),
   );
+  if (read.kind === "block" && !keepsDraft(read.block))
+    return invalid(OPEN_FOR_REVIEW);
+  const made = await drafting(tend, ref);
+  if (made.kind === "refused") return made;
+  const base = { draft: ref.number, sent: made.sent, dequeued: made.dequeued };
+  if (blank(blockedBy)) return wrote(base);
   if (read.kind === "refused") return wrote({ ...base, notBlocked: read.why });
   const refused = await blockRefusal(tend, ref, read.block);
   if (refused !== null) return wrote({ ...base, notBlocked: refused.why });

@@ -1,5 +1,11 @@
 import type { MergeMethod } from "../github/facts";
-import { blockedWords, unmetOf, type Judged, type Names } from "./blocks";
+import {
+  blockedWords,
+  keepsDraft,
+  unmetOf,
+  type Judged,
+  type Names,
+} from "./blocks";
 import {
   NOT_BLOCKED,
   type AnsweredNo,
@@ -85,10 +91,33 @@ const answeredSince = (
   ...done.answeredNo,
 ];
 
-const waitWrites = (book: Blocked, shown: Shown): readonly Write[] => [
+const draftWrites = (
+  book: Blocked,
+  unmet: readonly Block[],
+  shown: Shown,
+  stops: Stops,
+): readonly Write[] => {
+  const autoMergeStays =
+    shown.autoMerge && !allowedAt(book, shown.head)("autoMergeOff");
+  if (unmet.some(keepsDraft) || autoMergeStays)
+    return shown.draft || book.drafted ? [] : ["draft"];
+  return shown.draft &&
+    book.drafted &&
+    !shown.autoMerge &&
+    stops.draftBlocks.length === 0
+    ? ["ready"]
+    : [];
+};
+
+const waitWrites = (
+  book: Blocked,
+  unmet: readonly Block[],
+  shown: Shown,
+  stops: Stops,
+): readonly Write[] => [
   ...(shown.queued ? (["dequeue"] as const) : []),
   ...(shown.autoMerge ? (["autoMergeOff"] as const) : []),
-  ...(shown.draft || book.drafted ? [] : (["draft"] as const)),
+  ...draftWrites(book, unmet, shown, stops),
 ];
 
 const requeueMethodOf = (
@@ -110,15 +139,22 @@ const waitOwed = (
   book: Blocked,
   unmet: readonly Block[],
   shown: Shown,
+  stops: Stops,
   names: Names,
 ): Owed => {
-  const writes = waitWrites(book, shown).filter(allowedAt(book, shown.head));
+  const writes = waitWrites(book, unmet, shown, stops).filter(
+    allowedAt(book, shown.head),
+  );
   const next = (now: Blocked, done: Done): Blocked | null =>
     settledOr({
       ...now,
       unmet,
       judgedAt: shown.head,
-      drafted: now.drafted || done.accepted.includes("draft"),
+      drafted:
+        done.accepted.includes("draft") ||
+        (now.drafted &&
+          !done.accepted.includes("ready") &&
+          (shown.draft || unmet.some(keepsDraft))),
       requeue: now.requeue || takenOut(done),
       requeueMethod: requeueMethodOf(shown, done, now.requeueMethod),
       answeredNo: answeredSince(now, shown.head, done),
@@ -199,6 +235,6 @@ export const owedOf = (
   const unmet = unmetOf(judged);
   const kept = book ?? NOT_BLOCKED;
   return unmet.length > 0
-    ? waitOwed(kept, unmet, shown, names)
+    ? waitOwed(kept, unmet, shown, stops, names)
     : releaseOwed(kept, shown, stops);
 };

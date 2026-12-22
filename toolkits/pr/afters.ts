@@ -19,7 +19,7 @@ import {
 import { client, type Client } from "../github/client";
 import { shape } from "../github/facts";
 import { lookerOf } from "./tender";
-import { hasTickets, namesOf, passedChecks, planned } from "./landing";
+import { hasTickets, namesOf, endedBy, planned } from "./landing";
 import { tellOnceIn } from "./orphans";
 import {
   faultRefusal,
@@ -273,7 +273,7 @@ const owes = async (
   );
   const owesSome =
     plan.owed.writes.length > 0 ||
-    passedChecks(one.book, found.facts).length > 0 ||
+    endedBy(one.book, found.facts).length > 0 ||
     hasTickets(one.book) ||
     recordOwed(one.book, plan.owed.next(one.book, NOTHING_DONE)) ||
     merged.length > one.book.merged.length;

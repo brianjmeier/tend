@@ -111,7 +111,7 @@ export const ALREADY_POSTED =
   "your review of this head is posted already, so nothing more was posted: the pull request waits on its author now";
 
 export const waitsWords = (why: string): string =>
-  `${why}, so this is not posted: you are told when it can be reviewed again`;
+  `${why}, so your review is paused and this is not posted: you are told when it can be reviewed again`;
 
 export const waitLetter = (why: string): string =>
   `The pull request you review waits: ${why}. Do not post now; you are told when it can be reviewed again.`;

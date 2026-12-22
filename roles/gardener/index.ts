@@ -16,6 +16,7 @@ export default defineRole({
     "files.give",
     "pr.tended",
     "pr.leave",
+    "pr.unblock",
     "pr.keepBlocks",
     "pr.train",
     "pr.trainAdd",

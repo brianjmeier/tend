@@ -44,9 +44,11 @@ import pr from "./index";
 import { DONE, holdKey, LIFTED_ELSEWHERE } from "./holds";
 import {
   headMovedWords,
+  notAskedWords,
   notTendedWords,
   namesTicket,
   notWorkWords,
+  ownReviewWords,
   ownTicketWords,
 } from "./landing";
 import github from "../github/index";
@@ -540,7 +542,7 @@ describe("blocks: what a keep does", () => {
     const refusedAnswer = await blockAs(g.wear("fixer"), "soon");
     expect([kindOf(refusedAnswer), why(refusedAnswer)]).toEqual([
       "invalid",
-      '"soon" is not a block: write one of #<pr> like #41, a ticket like GAR-12, check: <check>, preview, testRecord, approvals: <n>, or <doer>: <what> where the doer is person or a Tendy\'s name',
+      '"soon" is not a block: write one of #<pr> like #41, a ticket like GAR-12, check: <check>, preview, testRecord, approvals: <n>, review: <login>, or <doer>: <what> where the doer is person or a Tendy\'s name',
     ]);
     expect(g.world.http.sent()).toEqual([]);
   });
@@ -751,6 +753,159 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     ]);
     expect(g.record().mails.map((mail) => mail.body)).toEqual([
       "#1 no longer waits for GAR-12: GAR-12 closed (done).",
+    ]);
+  });
+});
+
+describe("a pull request waits for one person's review", () => {
+  const asked = (...logins: readonly string[]): Pull => ({
+    reviewRequests: {
+      nodes: logins.map((login) => ({ requestedReviewer: { login } })),
+    },
+  });
+  const byKim = (state: string, submittedAt: string): Pull => ({
+    reviews: startOf([
+      {
+        id: "R0",
+        author: { __typename: "User", login: "ana" },
+        authorAssociation: "MEMBER",
+        state: "APPROVED",
+        submittedAt: "2026-01-05T08:00:00Z",
+        body: "",
+        commit: { oid: head(1, 1) },
+      },
+      {
+        id: "R1",
+        author: { __typename: "User", login: "kim" },
+        authorAssociation: "MEMBER",
+        state,
+        submittedAt,
+        body: "Looks right.",
+        commit: { oid: head(1, 1) },
+      },
+    ]),
+  });
+  const waitAs = (tend: Tend, on: string): Promise<Answer> =>
+    call(tend, "pr.waitFor", { ...ONE, on });
+
+  test("told to wait for a requested reviewer, a Fixer records it: approved by others it does not merge, and once that person reviews, the wait lifts by itself and the Fixer is told", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    const approved = approvedAt(head(1, 1), "ana");
+    shows(g, asked("kim"), approved);
+    shows(g, asked("kim"), approved, DRAFT);
+    comments(g, 1);
+    const waited = doneOf(await waitAs(fixer, "review: kim"));
+    shows(g, asked("kim"), approved);
+    const merged = await call(fixer, "pr.merge", {
+      ...ONE,
+      how: "squash",
+      head: head(1, 1),
+      adr: false,
+      expectedTender: null,
+    });
+    shows(g, asked("kim"), approved, DRAFT);
+    const kept = doneOf(await keepAs(fixer));
+    shows(g, byKim("COMMENTED", "2026-01-05T09:10:00Z"), DRAFT);
+    const lifted = doneOf(await keepAs(fixer));
+    expect([
+      waited.blockedBy,
+      why(merged).includes("review: kim"),
+      kept.blockedBy,
+      lifted.blockedBy,
+      lifted.lifted,
+      g.record().mails.map((mail) => mail.body),
+      did(g).includes("merge"),
+    ]).toEqual([
+      ["review: kim"],
+      true,
+      ["review: kim"],
+      [],
+      [`review: kim: ${nameOf(fixer)} was told`],
+      ["#1 no longer waits for review: kim: kim reviewed it."],
+      false,
+    ]);
+  });
+
+  test("while it waits only for a person's review, a draft may be marked ready and still does not turn auto-merge on; pr.draft refuses that wait, since a draft keeps the review away", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    const person = g.press(g.home);
+    await call(fixer, "pr.take", ONE);
+    shows(g, asked("kim"), DRAFT);
+    shows(g, asked("kim"), DRAFT);
+    comments(g, 1);
+    doneOf(await waitAs(fixer, "review: kim"));
+    shows(g, asked("kim"), DRAFT);
+    mutates(g, 1);
+    const readied = doneOf(await call(fixer, "pr.ready", ONE));
+    shows(g, asked("kim"));
+    const on = await call(person, "pr.autoMerge", { ...ONE, on: true });
+    const drafted = await call(person, "pr.draft", {
+      ...ONE,
+      blockedBy: "review: kim",
+    });
+    expect([
+      readied,
+      why(on),
+      kindOf(drafted),
+      did(g).filter((one) => one !== "comment"),
+    ]).toEqual([
+      { ready: 1, sent: true },
+      "#1 waits for review: kim: it does not merge, close or turn auto-merge on, for anyone, the person included, until each wait ends. pr.view says what ends each; pr.unblock removes one",
+      "invalid",
+      ["ready"],
+    ]);
+  });
+
+  test("while it waits for a person's review, a draft whose auto-merge is still on is not marked ready, since GitHub could merge it before that review", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    shows(g, asked("kim"), DRAFT);
+    shows(g, asked("kim"), DRAFT);
+    comments(g, 1);
+    doneOf(await waitAs(fixer, "review: kim"));
+    shows(g, asked("kim"), DRAFT, AUTO);
+    const readied = await call(fixer, "pr.ready", ONE);
+    expect([kindOf(readied), did(g)]).toEqual(["denied", ["comment"]]);
+    expect(why(readied)).toContain("auto-merge is still on");
+  });
+
+  test("told again to wait once that person is asked again, it waits for their next review, not the one they left before", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    shows(g, asked("kim"));
+    shows(g, asked("kim"), DRAFT);
+    comments(g, 2);
+    doneOf(await waitAs(fixer, "review: kim"));
+    const left = new Date(g.clock.now() + 60_000).toISOString();
+    await g.advance(4 * 60_000);
+    const again = { ...byKim("CHANGES_REQUESTED", left), ...asked("kim") };
+    shows(g, again, DRAFT);
+    shows(g, again, DRAFT);
+    const waited = doneOf(await waitAs(fixer, "review: kim"));
+    expect([waited.blockedBy, waited.lifted]).toEqual([["review: kim"], []]);
+  });
+
+  test("a wait no review would end is refused: a person not asked now, and the login Tend itself reviews with", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    shows(g, asked("ana"));
+    const unasked = await waitAs(fixer, "review: kim");
+    shows(g, asked(TEND));
+    const own = await waitAs(fixer, `review: ${TEND}`);
+    expect([
+      [kindOf(unasked), why(unasked)],
+      [kindOf(own), why(own)],
+      writesSent(g),
+    ]).toEqual([
+      ["invalid", notAskedWords(ONE, "kim")],
+      ["invalid", ownReviewWords(TEND)],
+      [],
     ]);
   });
 });
@@ -1348,6 +1503,7 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
         at: "2026-01-05T09:00:00.000Z",
         ends: "a test record is posted at its head and recorded with pr.proved",
         byThePerson: false,
+        keepsDraft: true,
       },
     ]);
   });
@@ -2023,6 +2179,88 @@ describe("pr.unblock takes any block as pr.view shows it (fix round)", () => {
     expect(g.record().closes.map((one) => [one.ask, one.why])).toEqual([
       [cards[0]!, LIFTED_ELSEWHERE],
     ]);
+  });
+
+  test("a hold the person set too stays theirs when the Tendy that also set it lifts its own, and keeps its card", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    for (const by of [fixer, g.press(g.home)]) {
+      shows(g, DRAFT);
+      comments(g, 1);
+      doneOf(await blockAs(by, "person: try the new page"));
+    }
+    const lifting = doneOf(
+      await unblocked(g, fixer, "person: try the new page"),
+    );
+    const again = await unblockAs(fixer, "person: try the new page");
+    expect([
+      lifting.stillWaits,
+      why(again),
+      g.record().closes,
+      doneOf(await unblocked(g, g.press(g.home), "person: try the new page"))
+        .blocks,
+    ]).toEqual([
+      "o/r#1 still waits for the person: try the new page: the person set it",
+      'only the person marks "the person: try the new page" done',
+      [],
+      [],
+    ]);
+  });
+
+  test("a hold on the person set before holds had a card is still theirs to press on the pull request's panel, and its setter's to lift", async () => {
+    const before = async () => {
+      const { g } = planted();
+      g.choose("repository", "git@github.com:o/r.git");
+      const fixer = g.wear("fixer");
+      const what = {
+        kind: "action",
+        doer: "person",
+        what: "try the new page",
+        startedBy: null,
+      };
+      doneOf(
+        await call(g.press(g.home), "pr.plant", {
+          key: "pr:o/r#1",
+          value: JSON.stringify({
+            claim: null,
+            progress: [],
+            nudged: null,
+            verdicts: [],
+            waits: [],
+            holding: null,
+            blocked: {
+              blocks: [{ block: what, by: `tendy:${idOf(fixer)}`, at: 1 }],
+              proofs: [],
+              unmet: [what],
+              judgedAt: null,
+              drafted: false,
+              requeue: false,
+              merged: [],
+              noted: null,
+            },
+          }),
+        }),
+      );
+      return { g, fixer };
+    };
+    const persons = await before();
+    shows(persons.g, DRAFT);
+    const panel = await persons.g.wordDetail(persons.g.home, "#1");
+    const press = panel?.actions.find((one) => one.call.tool === "pr.unblock");
+    const setters = await before();
+    expect([
+      press?.label,
+      doneOf(
+        await unblocked(
+          persons.g,
+          persons.g.press(persons.g.home),
+          String((press?.call.input as { readonly by: string }).by),
+        ),
+      ).blocks,
+      doneOf(
+        await unblocked(setters.g, setters.fixer, "person: try the new page"),
+      ).blocks,
+    ]).toEqual(["Mark done · the person: try the new page", [], []]);
   });
 
   test("a press a Tendy drew acts as that Tendy: its pr.unblock of the person's action is refused, while the person's own call removes it", async () => {

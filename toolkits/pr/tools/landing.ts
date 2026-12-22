@@ -38,7 +38,7 @@ const HEAD = {
 
 export const landingTools = {
   block: defineTool({
-    says: `Block a pull request by one thing, written in by as ${BLOCK_FORMS}. While anything blocks it Tend takes it out of the merge queue, turns auto-merge off and keeps it a draft, and no one merges, closes or readies it, the person included; once nothing blocks it Tend marks the draft it made ready and turns auto-merge on again. A pull request blocks until it merges, a ticket until it closes, a check until it passes at the head, an action until its doer or the person marks it done with pr.unblock. An action for the person also puts one card in their garden whose Done lifts it, so never ask them to go and mark it done. A ticket already closed or unknown is refused.`,
+    says: `Block a pull request by one thing, written in by as ${BLOCK_FORMS}. While anything blocks it Tend takes it out of the merge queue, turns auto-merge off and keeps it a draft, and no one merges, closes or readies it, the person included; one that waits only for a review stays open for it; once nothing blocks it Tend marks the draft it made ready and turns auto-merge on again. A pull request blocks until it merges, a ticket until it closes, a check until it passes at the head, a review until the person named, who is asked for one, submits it, an action until its doer or the person marks it done with pr.unblock. An action for the person also puts one card in their garden whose Done lifts it, so never ask them to go and mark it done. A ticket already closed or unknown is refused. A pull request nothing blocks merges by itself once its gates pass, a review still asked for or not: when it must wait, block it, as saying so holds nothing.`,
     input: { ...PR, by: BY },
     onlyReads: false,
     calledBy: "anyone",
@@ -46,13 +46,13 @@ export const landingTools = {
       answered(await blockBy(tend, refOf(input), input.by)),
   }),
   waitFor: defineTool({
-    says: `Say that a pull request you tend waits for work that must land first: on is a ticket like GAR-12, until it closes, or a pull request like #41, until it merges. While it waits it owes you nothing for ${WAIT_LASTS_WORDS}, stays a draft out of the merge queue, and you are mailed when that work ends; after ${WAIT_LASTS_WORDS} what it owes comes back, and saying the wait again renews it. The ticket its own branch names is refused, as it closes only when this pull request merges. Anything else you need from the person is an ask, not a wait. Stop waiting with pr.unblock.`,
+    says: `Say what a pull request you tend waits for: on is a ticket like GAR-12, until it closes, a pull request like #41, until it merges, or review: <login>, until that person, already asked for a review, submits it. A pull request nothing blocks merges by itself once its gates pass, a review still asked for or not: told to wait for someone's review, call this, as saying so holds nothing. While it waits it is out of the merge queue, open for a review and a draft for anything else, and you are mailed when the wait ends. A ticket or pull request also excuses what it owes you for ${WAIT_LASTS_WORDS}; then that comes back, and saying the wait again renews it. The ticket its own branch names is refused, as it closes only when this pull request merges. Anything else you need from the person is an ask, not a wait. Stop waiting with pr.unblock.`,
     input: {
       ...PR,
       on: {
         type: "string",
         description:
-          "The ticket like GAR-12 or the pull request like #41 it waits for.",
+          "The ticket like GAR-12, the pull request like #41 or the review like review: kim it waits for.",
       },
     },
     onlyReads: false,
@@ -131,7 +131,7 @@ export const landingTools = {
       ),
   }),
   ready: defineTool({
-    says: "Mark a draft pull request ready for review. Refused while CI is not green, it is stacked, or anything blocks it at its head, the person included.",
+    says: "Mark a draft pull request ready for review. Refused while CI is not green, it is stacked, or anything but a review blocks it at its head, the person included.",
     input: PR,
     onlyReads: false,
     calledBy: "anyone",

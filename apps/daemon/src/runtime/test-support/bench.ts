@@ -1024,7 +1024,11 @@ const daemon = async (
       readingOf: (tendy) => roster.readingOf(tendy),
       rename: (by, tendy, name) => roster.rename({ tendy, name }, by),
       repositories: async () =>
-        doneAll({ held: [], works: null, from: "none" }),
+        doneAll({
+          held: [],
+          works: placed,
+          from: placed === null ? "none" : "own",
+        }),
       chooseRepository: async (_garden, repository) =>
         refused("invalid", heldRefusal(repository, [], HERE)!),
       proposeDeletion: (by, tendy, why) =>

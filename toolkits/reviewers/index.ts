@@ -2411,6 +2411,8 @@ const postableAt = async (
 
 const waitRefusal = (why: string): Answer => refused("invalid", why);
 
+const reviewWait = (why: string): Answer => done("reviewWait", why);
+
 const viewBeforePosting = async (
   tend: Tend,
   found: Mine,
@@ -2435,7 +2437,7 @@ const viewBeforePosting = async (
       tend,
       found.key,
       waitsFor(found.review.tendy, offWords(found.kept)),
-      refused("invalid", offWords(found.kept)),
+      onWait(offWords(found.kept)),
     );
   const why = whyWaiting(view.facts);
   if (why !== null)
@@ -2448,6 +2450,19 @@ const viewBeforePosting = async (
   return view;
 };
 
+const viewBeforeProgress = async (
+  tend: Tend,
+  found: Mine,
+): Promise<Viewed | Answer> => {
+  const view = await viewBeforePosting(tend, found, found.review, reviewWait);
+  if (view.kind === "facts") return view;
+  const answer = answerOf(view);
+  const why = answer.kind === "done" ? answer.done["reviewWait"] : null;
+  if (typeof why !== "string") return answer;
+  const paused = await tend.call("review.pause", { why });
+  return paused.kind === "done" ? refused("invalid", why) : paused;
+};
+
 const flushProgress = (tend: Tend, found: Mine, held: boolean) =>
   checklist.flush(
     tend,
@@ -2456,13 +2471,8 @@ const flushProgress = (tend: Tend, found: Mine, held: boolean) =>
     found.me,
     held,
     async (snapshot, line) => {
-      const view = await viewBeforePosting(
-        tend,
-        found,
-        found.review,
-        waitRefusal,
-      );
-      if (view.kind !== "facts") return answerOf(view);
+      const view = await viewBeforeProgress(tend, found);
+      if (view.kind !== "facts") return view;
       const facts = view.facts;
       if (
         facts.fork ||
@@ -2482,15 +2492,17 @@ const recordProgress = async (
   const found = await mineOf(tend);
   if (!isMine(found)) return found;
   const { kept, review, me } = found;
-  if (
-    input.head !== review.head ||
-    standsAt(tend, me) !== review.head ||
-    review.waits !== null
-  )
+  if (input.head !== review.head || standsAt(tend, me) !== review.head)
     return refused(
       "invalid",
       "Report progress only for your assigned head in its checkout.",
     );
+  if (review.waits !== null) {
+    const view = await viewBeforeProgress(tend, found);
+    if (view.kind !== "facts") return view;
+    const resumed = await cleared(tend, found.key, review);
+    if (resumed.kind === "refused") return resumed;
+  }
   const blocked = claimRefusal(kept, review);
   if (blocked !== null) return blocked;
   if (
@@ -2561,6 +2573,15 @@ const received = shape<Received>({
   findings: list(shape<Typed>({ path: text, line: whole, body: text })),
 });
 
+const waitOver = async (
+  tend: Tend,
+  found: Mine,
+  answer: Answer,
+): Promise<Answer> =>
+  answer.kind !== "done" || found.review.waits === null
+    ? answer
+    : keeping(tend, found.key, waitsFor(found.review.tendy, null), answer);
+
 const reviewedOf = async (
   tend: Tend,
   input: {
@@ -2583,7 +2604,7 @@ const reviewedOf = async (
       head: change.value.head,
       round: found.review.round,
     },
-    (why) => done("reviewWait", why),
+    reviewWait,
   );
   if (view.kind !== "facts") return answerOf(view);
   const incomplete = await checklist.finish(
@@ -2594,21 +2615,29 @@ const reviewedOf = async (
   );
   if (incomplete !== null) return incomplete;
   if (review.value.findings.length === 0)
-    return delivered(tend, found, view.facts, review.value.verdict, {
-      summary: review.value.summary,
-      comments: [],
-    });
+    return waitOver(
+      tend,
+      found,
+      await delivered(tend, found, view.facts, review.value.verdict, {
+        summary: review.value.summary,
+        comments: [],
+      }),
+    );
   const patches = await patchesFrom(tend, found.kept, review.value.findings);
   if (patches.kind !== "value") return patches;
   const split = splitReview(review.value.findings, patches.value);
   if (split.kind === "wrong") return refused("invalid", wrongWords(split));
-  return drafted(
+  return waitOver(
     tend,
     found,
-    view.facts,
-    review.value.verdict,
-    review.value.summary,
-    split,
+    await drafted(
+      tend,
+      found,
+      view.facts,
+      review.value.verdict,
+      review.value.summary,
+      split,
+    ),
   );
 };
 
@@ -3126,9 +3155,10 @@ const finishCheck = async (tend: Tend): Promise<Answer> => {
     if (!isMine(found)) return done("waiting", true);
     const decision = await checkDecision(tend, found);
     if (decision.kind === "refused") return decision;
+    if (found.review.waits !== null)
+      return tend.call("review.pause", { why: found.review.waits });
     if (
       !checklist.live(tend) ||
-      found.review.waits !== null ||
       claimRefusal(found.kept, found.review) !== null
     )
       return done("waiting", true);

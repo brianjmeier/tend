@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  bot,
   handFacts,
   HEAD,
   OLD_HEAD,
@@ -115,6 +116,7 @@ describe("what blocks a pull request, written", () => {
         "preview",
         "testRecord",
         "approvals: 2",
+        "review: @kim-dev",
         "person: decide the naming",
         "Fern: rebase it",
       ].map(blockOf),
@@ -125,6 +127,7 @@ describe("what blocks a pull request, written", () => {
       { kind: "preview" },
       { kind: "testRecord" },
       { kind: "approvals", count: 2 },
+      { kind: "review", login: "kim-dev" },
       {
         kind: "action",
         doer: "person",
@@ -149,18 +152,13 @@ describe("what blocks a pull request, written", () => {
         "#7",
         "#",
         "approvals: 0",
+        "review: ",
+        "review: o/kitchen",
         "Sage: water it",
         "person: <b>x</b>",
         "check: one\ntwo",
-      ].map((one) => parseBlock(one, 7, doers).kind),
-    ).toEqual([
-      "refused",
-      "refused",
-      "refused",
-      "refused",
-      "refused",
-      "refused",
-    ]);
+      ].filter((one) => parseBlock(one, 7, doers).kind !== "refused"),
+    ).toEqual([]);
   });
 
   test("each block is shown as it is written, with the doer's name", () => {
@@ -455,6 +453,34 @@ describe("judging what blocks it", () => {
     ).toBe(false);
   });
 
+  test("a review ends once that person submits one after it was set, whatever it says and whichever head it is of, allowing a minute between the clocks, never an earlier one, another's, a bot's of that name or one not submitted", () => {
+    const blocked = {
+      ...book([], {}),
+      blocks: [
+        setOf(blockOf("review: kim"), [
+          {
+            kind: "hand" as const,
+            by: "person",
+            at: Date.parse("2026-01-05T09:05:00Z"),
+          },
+        ]),
+      ],
+    };
+    const met = (...reviews: readonly ReturnType<typeof reviewed>[]) =>
+      judge(blocked, handFacts({ reviews }), new Set())[0]?.met;
+    const kim = person("kim");
+    expect([
+      met(reviewed("R9", kim, "COMMENTED", HEAD)),
+      met(reviewed("R9", person("Kim"), "CHANGES_REQUESTED", OLD_HEAD)),
+      met(reviewed("R4", kim, "APPROVED", HEAD)),
+      met(reviewed("R1", kim, "APPROVED", HEAD)),
+      met(reviewed("R9", person("ana"), "APPROVED", HEAD)),
+      met(reviewed("R9", bot("kim"), "COMMENTED", HEAD)),
+      met(reviewed("R9", kim, "PENDING", HEAD)),
+      met(),
+    ]).toEqual([true, true, true, false, false, false, false, false]);
+  });
+
   test("a preview ends only at the head it was recorded at, a check once it passed, and a ticket or an action never by judging", () => {
     const proofs = [
       {
@@ -588,6 +614,52 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
       owes.waits,
       owes.next(ended, NOTHING_DONE)?.requeue,
     ]).toEqual([[], [STACKED_WORDS], true]);
+  });
+
+  test("waiting only for a person's review it stays open: out of the queue with auto-merge off, and a draft it made for something else is readied for that review, once auto-merge is off", () => {
+    const sets = [set("review: kim", "person")];
+    const unmet = (blocked: Blocked) =>
+      judge(blocked, handFacts({}), new Set());
+    const open = book(sets, {});
+    const made = book(sets, {
+      drafted: true,
+      requeue: true,
+      requeueMethod: "SQUASH",
+    });
+    const both = book([...sets, set("#4", "person")], {});
+    const writes = (blocked: Blocked, one: Shown, stops: Stops) =>
+      owed(blocked, unmet(blocked), one, stops).writes;
+    const readied = owed(made, unmet(made), shown({ draft: true }), OPEN);
+    expect([
+      writes(open, shown({ queued: true, autoMerge: true }), OPEN),
+      writes(both, shown({}), OPEN),
+      writes(made, shown({ draft: true, autoMerge: true }), OPEN),
+      readied.writes,
+      readied.next(made, took("ready"))?.drafted,
+      readied.next(made, took("ready"))?.requeue,
+      writes(made, shown({ draft: true }), { ...OPEN, draftBlocks: ["red"] }),
+      writes(open, shown({ draft: true }), OPEN),
+    ]).toEqual([
+      ["dequeue", "autoMergeOff"],
+      ["draft"],
+      ["autoMergeOff"],
+      ["ready"],
+      false,
+      true,
+      [],
+      [],
+    ]);
+  });
+
+  test("waiting for a person's review it does become a draft when GitHub will not turn its auto-merge off, since nothing else would hold it", () => {
+    const stuck = book([set("review: kim", "person")], {
+      answeredNo: [{ write: "autoMergeOff", head: HEAD, why: "no" }],
+    });
+    const unmet = judge(stuck, handFacts({}), new Set());
+    expect([
+      owed(stuck, unmet, shown({ autoMerge: true }), OPEN).writes,
+      owed(stuck, unmet, shown({}), OPEN).writes,
+    ]).toEqual([["draft"], []]);
   });
 
   test("an ADR it made a draft is readied, and its auto-merge stays off for the person", () => {
@@ -801,6 +873,7 @@ describe("the refusal a merge, close, ready or auto-merge press meets (53bec6d78
         at: "2026-01-04T09:00:00.000Z",
         ends: "GAR-12 closes: done, canceled, a duplicate or gone",
         byThePerson: false,
+        keepsDraft: true,
       },
     ]);
   });

@@ -402,7 +402,8 @@ describe("pr.view", () => {
     );
     const query = new TextDecoder().decode(g.world.http.sent()[0]!.body!);
     expect(query).not.toContain("reviewThreads");
-    expect(query).not.toContain("comments(");
+    expect(query).not.toContain("comments(last:");
+    expect(query).not.toContain("createdAt");
     expect(query).toContain("reviews(last: 100)");
     expect(query).toContain("statusCheckRollup");
     expect(done.facts).toMatchObject({
