@@ -527,20 +527,20 @@ function PoolCard({
             {pool.accounts.map((step, index) => (
               <li
                 key={`${step.program}-${credentialWords(step.credential)}`}
-                className="flex items-center gap-2 rounded-tab border border-line bg-surface px-2.5 py-1.5"
+                className="flex items-center gap-2 rounded-tab border border-line bg-surface px-2.5 py-1.5 touch:flex-wrap"
               >
                 <span className="w-5 text-meta font-medium text-faint">
                   {index + 1}.
                 </span>
                 <ProgramMark kind={kindIn(entries, step.program)} size={14} />
-                <span className="min-w-0 flex-1 text-ui text-ink">
+                <span className="min-w-0 flex-1 text-ui text-ink touch:min-w-40">
                   {named(step.program)}{" "}
                   <span className="text-muted">
                     · {credentialWords(step.credential)}
                   </span>
                 </span>
                 {readOnly ? null : (
-                  <div className="flex items-center gap-1">
+                  <div className="ml-auto flex items-center gap-1">
                     <button
                       type="button"
                       aria-label={`Move ${named(step.program)} up`}
@@ -659,16 +659,16 @@ function PoolCard({
             {pool.models.map((step, index) => (
               <li
                 key={`${step.target.kind === "default" ? "default" : step.target.model}-${step.effort ?? ""}`}
-                className="flex items-center gap-2 rounded-tab border border-line bg-surface px-2.5 py-1.5"
+                className="flex items-center gap-2 rounded-tab border border-line bg-surface px-2.5 py-1.5 touch:flex-wrap"
               >
                 <span className="w-5 text-meta font-medium text-faint">
                   {index + 1}.
                 </span>
-                <span className="min-w-0 flex-1 text-ui text-ink">
+                <span className="min-w-0 flex-1 text-ui text-ink touch:min-w-40">
                   {modelLabel(step, entries)}
                 </span>
                 {readOnly ? null : (
-                  <div className="flex items-center gap-1">
+                  <div className="ml-auto flex items-center gap-1">
                     <button
                       type="button"
                       aria-label={`Move model ${index + 1} up`}
