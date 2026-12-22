@@ -388,7 +388,7 @@ test("another certificate, a mix or an unreadable one keeps the release off Alph
   }
 });
 
-test("the wait for Play's APKs is bounded, and an outage is not taken for one still generating", async () => {
+test("the wait for Play's APKs is bounded, and says when Play answered without any", async () => {
   for (const nothing of [
     () => refusal(404, "Not found"),
     () => Response.json({ generatedApks: [] }),
@@ -402,15 +402,59 @@ test("the wait for Play's APKs is bounded, and an outage is not taken for one st
     slow.answers.generated = nothing;
     const message = await slow.run("on").catch((error: Error) => error.message);
     expect(message).toContain(
-      "Google Play generated no APKs for 2022 within 15 minutes",
+      "Google Play listed no APKs for 2022 within 15 minutes",
     );
     expect(message).toContain("is on the internal track only");
     expect([slow.on("alpha"), slow.elapsed()]).toEqual([["2019"], 900_000]);
   }
-  const down = fakePlay();
-  down.answers.generated = () => refusal(503, "Unavailable");
-  await expect(down.run("on")).rejects.toThrow("HTTP 503");
-  expect([down.on("alpha"), down.elapsed()]).toEqual([["2019"], 0]);
+});
+
+const outages = [
+  [() => refusal(503, "Unavailable"), "HTTP 503 Unavailable"],
+  [() => refusal(500, "Internal"), "HTTP 500 Internal"],
+  [() => refusal(429, "Slow down"), "HTTP 429 Slow down"],
+  [
+    () => {
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    },
+    "The operation timed out.",
+  ],
+] as const;
+
+test("an outage while Play makes the APKs is waited out, since a rerun could not resume", async () => {
+  for (const [outage, said] of outages) {
+    const back = fakePlay();
+    back.answers.generated = (_, reads) =>
+      reads < 3 ? outage() : Response.json(signedBy(certificate));
+    await back.run("on");
+    expect([back.on("alpha"), back.elapsed()]).toEqual([["2022"], 30_000]);
+
+    const down = fakePlay();
+    down.answers.generated = outage;
+    const message = await down.run("on").catch((error: Error) => error.message);
+    expect(message).toContain("is on the internal track only");
+    expect(message).toContain("within 15 minutes");
+    expect(message).toContain(said);
+    expect([down.on("alpha"), down.elapsed()]).toEqual([["2019"], 900_000]);
+  }
+});
+
+test("an outage that passed is not blamed when Play then answers without APKs", async () => {
+  const play = fakePlay();
+  play.answers.generated = (_, reads) =>
+    reads === 1 ? refusal(503, "Unavailable") : Response.json({});
+  const message = await play.run("on").catch((error: Error) => error.message);
+  expect(message).toContain("listed no APKs for 2022 within 15 minutes");
+  expect(message).not.toContain("503");
+});
+
+test("a refusal to read the APKs stops at once", async () => {
+  for (const status of [400, 401, 403]) {
+    const play = fakePlay();
+    play.answers.generated = () => refusal(status, "No");
+    await expect(play.run("on")).rejects.toThrow(`HTTP ${status} No`);
+    expect([play.on("alpha"), play.elapsed()]).toEqual([["2019"], 0]);
+  }
 });
 
 test("a check runs the whole edit and commits none of it", async () => {
@@ -434,6 +478,12 @@ test("a check runs the whole edit and commits none of it", async () => {
   wrong.answers.generated = () => Response.json(signedBy("cd".repeat(32)));
   await expect(wrong.run("check")).rejects.toThrow("Google Play signs 2019");
   expect([wrong.commits(), wrong.edits.size]).toEqual([[], 0]);
+
+  // Nothing was committed, so a check can stop at an outage and be run again.
+  const down = fakePlay();
+  down.answers.generated = () => refusal(503, "Unavailable");
+  await expect(down.run("check")).rejects.toThrow("HTTP 503");
+  expect([down.commits(), down.edits.size, down.elapsed()]).toEqual([[], 0, 0]);
 
   const first = fakePlay();
   first.hold([{ track: "alpha" }, { track: "internal" }]);

@@ -82,8 +82,8 @@ The job
 2. stops if Play already holds that version code, or a higher one, on any track,
 3. uploads the bundle, sets the internal track to it with the
    [release notes](releasing.md#app-store-updates) both stores share, and commits,
-4. waits up to 15 minutes for the APKs Play generates and stops unless every
-   one is signed with `ANDROID_CERT_SHA256`,
+4. waits up to 15 minutes for the APKs Play generates, through any outage in that
+   time, and stops unless every one is signed with `ANDROID_CERT_SHA256`,
 5. puts the same release on Alpha, the closed test
    [eligible testers can opt in to](https://play.google.com/apps/testing/dev.tend.window).
 

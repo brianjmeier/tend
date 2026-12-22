@@ -37,6 +37,9 @@ class Refused extends Error {
     super(message);
   }
 }
+// No answer at all counts too, such as a request that timed out.
+const isOutage = (error: unknown) =>
+  !(error instanceof Refused) || error.status === 429 || error.status >= 500;
 
 const read = (secret: string) => {
   try {
@@ -255,6 +258,26 @@ export async function deliver(
       edit + ":commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW",
     );
 
+  // By now the release is on the internal track and a rerun would be refused,
+  // so an outage is waited out like APKs that are not there yet.
+  const generated = async () => {
+    const end = now() + GENERATION_LIMIT;
+    while (true) {
+      let outage = "";
+      const found = await api.certificates(number).catch((error: unknown) => {
+        if (!isOutage(error)) throw error;
+        outage = `, and last failed with: ${error instanceof Error ? error.message : error}`;
+        return [];
+      });
+      if (found.length > 0) return found;
+      if (now() >= end)
+        throw new Error(
+          `Google Play listed no APKs for ${number} within ${GENERATION_LIMIT / 60000} minutes${outage}`,
+        );
+      await pause(15000);
+    }
+  };
+
   const checked = await inEdit(api, async (edit) => {
     const { tracks = [] } = await api.request("GET", edit + "/tracks");
     const { internal, newest } = planFor(tracks, number, name);
@@ -282,17 +305,7 @@ export async function deliver(
     return `Checked ${name} with Google Play. ${checked} Nothing was committed.`;
 
   try {
-    const end = now() + GENERATION_LIMIT;
-    let found = await api.certificates(number);
-    while (found.length === 0) {
-      if (now() >= end)
-        throw new Error(
-          `Google Play generated no APKs for ${number} within ${GENERATION_LIMIT / 60000} minutes`,
-        );
-      await pause(15000);
-      found = await api.certificates(number);
-    }
-    requireCertificate(number, found, certificate);
+    requireCertificate(number, await generated(), certificate);
     await inEdit(api, async (edit) => {
       await put(edit, "alpha");
       await commit(edit);
