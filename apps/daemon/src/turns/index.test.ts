@@ -611,19 +611,20 @@ describe("deliveries go in the way the program can take them", () => {
     ]);
   });
 
+  const sight = (title: string): Delivery => ({
+    by: TEND_HAND,
+    words: `screen ${title}`,
+    kind: "mail",
+    id: null,
+    goes: "after",
+    files: [],
+    pointed: [],
+    letter: null,
+    pressed: null,
+    seen: { app: "Terminal", title, text: "error" },
+  });
+
   test("a newer sight of the screen replaces one still waiting, so the program never works through stale sights, and the person's words waiting stay", async () => {
-    const sight = (title: string): Delivery => ({
-      by: TEND_HAND,
-      words: `screen ${title}`,
-      kind: "mail",
-      id: null,
-      goes: "after",
-      files: [],
-      pointed: [],
-      letter: null,
-      pressed: null,
-      seen: { app: "Terminal", title, text: "error" },
-    });
     const { b } = await during(NONE);
     const conversation = b.kept.of(BUILDER)!;
     await conversation.deliver(sight("one"));
@@ -650,8 +651,10 @@ describe("deliveries go in the way the program can take them", () => {
     const conversation = b.kept.of(BUILDER)!;
     const stop = new AbortController();
     const shown = following(b.kept, stop.signal);
+    await conversation.deliver(sight("before"));
     await conversation.deliver(spokenAt("say-one", "why?", "one"));
     await conversation.deliver(spokenAt("say-two", "and that?", "two"));
+    await conversation.deliver(sight("after"));
     await settle();
     stop.abort();
     expect(
@@ -666,17 +669,18 @@ describe("deliveries go in the way the program can take them", () => {
       { kind: "taken", words: "and that?" },
     );
     b.freeCalls();
-    await until(() => b.program.deliveries().length === 3);
+    await until(() => b.program.deliveries().length === 4);
     await settle();
     expect(modes(b.program)).toEqual([
       ["prompt", "first"],
       ["prompt", "and also this"],
       ["prompt", "why? beside one"],
+      ["prompt", "screen after"],
     ]);
     expect(
       (await b.rows())
         .filter((row) => row.kind === "person" || row.kind === "screen")
-        .slice(-2),
+        .slice(-3, -1),
     ).toEqual([
       expect.objectContaining({ kind: "person", words: "why?" }),
       {
