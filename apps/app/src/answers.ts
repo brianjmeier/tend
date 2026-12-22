@@ -36,7 +36,7 @@ import type {
 } from "./descriptions/acts";
 import { foldersListed } from "./kit/folder-picker";
 import { asked, FAILED } from "./asked";
-import { noticeOf, outcomeOf, savedNoticeOf } from "./outcome";
+import { outcomeOf, savedNoticeOf } from "./outcome";
 import {
   DELETE_REFUSED,
   noticeOr,
