@@ -3549,6 +3549,48 @@ describe("the flow lands what it approved, from the head's look", () => {
     ]).toEqual([[1, []], 1, [adrAskKey("o", "r", 1, at)], 1, []] as never);
   });
 
+  test("a draft ADR still in the merge queue is not readied, and its one ask names the queue; a plain one that waits for a review is not readied either, and asks nothing", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    const queued = { mergeQueueEntry: { position: 1 } };
+    const adr = adrOf({ ...LANDABLE, isDraft: true, more: queued });
+    await lookedAs(loop, built, adr, 3);
+    await lookedAs(loop, built, adr, 3);
+    const waiting = loopGarden();
+    const waits = await fixerOf(waiting);
+    const asked: Shown = {
+      ...LANDABLE,
+      isDraft: true,
+      more: {
+        reviewRequests: { nodes: [{ requestedReviewer: { login: "kim" } }] },
+      },
+    };
+    Array.from({ length: 2 }).forEach(() => waiting.shows(waits, asked));
+    commented(waiting, 1);
+    doneOf(
+      await pressed(waiting, "pr.block", {
+        owner: "o",
+        repo: "r",
+        number: 1,
+        by: "review: kim",
+      }),
+    );
+    await lookedAs(
+      waiting,
+      waits,
+      { ...asked, more: { ...asked.more, ...queued } },
+      3,
+    );
+    const told = landsAsked(loop);
+    expect([
+      loop.readies(),
+      told.length,
+      told[0]?.includes("it is still in the merge queue"),
+      waiting.readies(),
+      landsAsked(waiting),
+    ]).toEqual([0, 1, true, 0, []] as never);
+  });
+
   test("a draft that pr.ready refuses because CI started again since the look read it is a wait: nobody is asked", async () => {
     const loop = loopGarden();
     const built = await fixerOf(loop);

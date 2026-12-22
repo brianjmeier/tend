@@ -19,6 +19,7 @@ import type { PrFacts } from "../../github/facts";
 import { gates, landingOf, type Landing } from "../gates";
 import { opinions } from "../hands";
 import { blockedNow } from "../landing";
+import { mergesByItself } from "../owed";
 import { owedFindings, type Sorted } from "../owes";
 import {
   forLook,
@@ -306,7 +307,7 @@ export const readTools = {
       ),
   }),
   gates: defineTool({
-    says: "Whether a pull request may land, judged at the head GitHub shows now: each gate, whether it passes, and one sentence why (lands and each gate's passes are true or false); reviewers, the logins whose change request still stands (changes) and the people a review is still asked of (waiting); and blocked: each thing that blocks it at its head, with who set it, when, what ends it, byThePerson, true when only the person's own act ends it, and keepsDraft, false when it stays open while it waits. autoMerge says whether GitHub merges it by itself once it may.",
+    says: "Whether a pull request may land, judged at the head GitHub shows now: each gate, whether it passes, and one sentence why (lands and each gate's passes are true or false); reviewers, the logins whose change request still stands (changes) and the people a review is still asked of (waiting); and blocked: each thing that blocks it at its head, with who set it, when, what ends it, byThePerson, true when only the person's own act ends it, and keepsDraft, false when it stays open while it waits. mergesByItself says why GitHub could merge it without another press, its auto-merge or its place in the merge queue, or is null.",
     input: PR,
     onlyReads: true,
     calledBy: "anyone",
@@ -329,7 +330,10 @@ export const readTools = {
             gates: report.gates,
             reviewers: report.reviewers,
             blocked: blockedNow(tend, record, found.facts.head),
-            autoMerge: found.facts.autoMerge,
+            mergesByItself: mergesByItself({
+              autoMerge: found.facts.autoMerge,
+              queued: found.facts.queuePosition !== null,
+            }),
           });
         },
         "all",

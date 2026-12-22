@@ -63,11 +63,21 @@ export const STACKED_WORDS =
 export const ADR_WORDS =
   "an ADR: auto-merge stays off until the person turns it on again";
 
-export const ADR_MERGES_WORDS =
-  "ready: it is an ADR whose auto-merge is still on, so GitHub could merge it without the person: they turn auto-merge off or mark it ready";
+export const mergesByItself = ({
+  autoMerge,
+  queued,
+}: Pick<Shown, "autoMerge" | "queued">): string | null => {
+  if (autoMerge && queued)
+    return "its auto-merge is still on and it is still in the merge queue";
+  if (autoMerge) return "its auto-merge is still on";
+  return queued ? "it is still in the merge queue" : null;
+};
 
-export const CHANGES_MERGES_WORDS =
-  "ready: its auto-merge is still on, so GitHub could merge it over the change request that stands";
+export const adrMergesWords = (why: string): string =>
+  `ready: it is an ADR and ${why}, so GitHub could merge it without the person: they end that on GitHub or mark it ready`;
+
+export const changesMergeWords = (why: string): string =>
+  `ready: ${why}, so GitHub could merge it over the change request that stands`;
 
 export const CHANGES_WORDS =
   "auto-merge stays off while a change request stands";
@@ -113,7 +123,7 @@ const readyMayGo = (
   shown.draft &&
   book.drafted &&
   !unmet.some(keepsDraft) &&
-  !(shown.autoMerge && standsInWay(unmet, stops)) &&
+  !(mergesByItself(shown) !== null && standsInWay(unmet, stops)) &&
   stops.draftBlocks.length === 0 &&
   allowedAt(book, shown.head)("ready");
 
@@ -193,6 +203,7 @@ const waitOwed = (
 };
 
 const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
+  const itself = mergesByItself(shown);
   const readyOwed = shown.draft && book.drafted;
   const onOwed = book.requeue && !shown.autoMerge;
   const unkept = onOwed && book.requeueMethod === null;
@@ -212,9 +223,11 @@ const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
     ...(readyOwed && !readyGoes && stops.draftBlocks.length > 0
       ? [`ready: its gates keep it a draft: ${stops.draftBlocks.join("; ")}`]
       : []),
-    ...(readyOwed && shown.autoMerge && stops.adr ? [ADR_MERGES_WORDS] : []),
-    ...(readyOwed && shown.autoMerge && stops.changes
-      ? [CHANGES_MERGES_WORDS]
+    ...(readyOwed && itself !== null && stops.adr
+      ? [adrMergesWords(itself)]
+      : []),
+    ...(readyOwed && itself !== null && stops.changes
+      ? [changesMergeWords(itself)]
       : []),
     ...(onOwed && !unkept && stops.stacked ? [STACKED_WORDS] : []),
     ...(onOwed && !unkept && stops.adr ? [ADR_WORDS] : []),

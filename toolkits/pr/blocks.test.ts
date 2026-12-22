@@ -30,7 +30,7 @@ import {
   answeredWords,
   NOTHING_DONE,
   owedOf,
-  ADR_MERGES_WORDS,
+  adrMergesWords,
   ADR_WORDS,
   CHANGES_WORDS,
   STACKED_WORDS,
@@ -705,7 +705,10 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
       shown({ draft: true, autoMerge: true }),
       { ...OPEN, adr: true },
     );
-    expect([owes.writes, owes.waits]).toEqual([[], [ADR_MERGES_WORDS]]);
+    expect([owes.writes, owes.waits]).toEqual([
+      [],
+      [adrMergesWords("its auto-merge is still on")],
+    ]);
   });
 
   test("an ADR it made a draft is readied, and its auto-merge stays off for the person", () => {

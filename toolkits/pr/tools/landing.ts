@@ -131,7 +131,7 @@ export const landingTools = {
       ),
   }),
   ready: defineTool({
-    says: "Mark a draft pull request ready for review. Refused while CI is not green, it is stacked, or anything but a review blocks it at its head, the person included. While auto-merge is on it is also refused to one that waits for a review and, unless the person marks it ready, to an ADR or one whose change request stands.",
+    says: "Mark a draft pull request ready for review. Refused while CI is not green, it is stacked, or anything but a review blocks it at its head, the person included. While its auto-merge is on or it is still in the merge queue it is also refused to one that waits for a review and, unless the person marks it ready, to an ADR or one whose change request stands.",
     input: PR,
     onlyReads: false,
     calledBy: "anyone",
