@@ -15,9 +15,20 @@ a build of Tend.app with the helper and a live desktop. macOS controls
 [screen recording](https://support.apple.com/guide/mac-help/mchld6aa7d23/mac)
 and [Accessibility](https://support.apple.com/guide/mac-help/mh43185/mac)
 separately under System Settings → Privacy & Security. On first use the
-helper requests the missing grant. Only the person can approve it. Check
-the identity macOS displays for Tend or its daemon. A local ad hoc build
-may need fresh approval after an update.
+helper requests the missing grant. Only the person can approve it.
+
+Turn on **Tend** (`/Applications/Tend.app`) in both lists. `tend-daemon`
+needs no entry of its own: it asks, and macOS files the grant under the app
+that holds it. macOS then checks the daemon against the signing requirement
+it copied from Tend when the person approved it. Mac releases through 0.0.22
+named only the window in that requirement, so the daemon was refused with
+the switch on. If the refusal stays after updating from one of those, remove
+Tend from the list with the minus button and add it again, so macOS copies
+the new requirement. Every try asks macOS afresh. An ad hoc build names one
+exact binary in its requirement, so its daemon cannot use Tend's grant, and
+the refusal says so. The mismatch was read in macOS's log for Screen
+Recording and Microphone. A grant on a release signed the new way has not
+been tried yet.
 
 **Treat these as Mac permissions for the whole process tree.** macOS can
 attribute [child processes to their launcher](https://developer.apple.com/documentation/security/applying-launch-environment-and-library-constraints).

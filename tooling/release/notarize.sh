@@ -11,6 +11,8 @@ umask 077
 : "${APPLE_API_KEY_ID:?Missing App Store Connect key ID}"
 : "${RUNNER_TEMP:?This step runs on a disposable release runner}"
 [[ "$APPLE_SIGNING_IDENTITY" == "Developer ID Application: "* ]] || exit 1
+[[ "$APPLE_SIGNING_IDENTITY" =~ \(([A-Z0-9]{10})\)$ ]] || exit 1
+team=${BASH_REMATCH[1]}
 [[ "$APPLE_API_KEY_ID" =~ ^[A-Z0-9]+$ ]] || exit 1
 
 build=$(jq -er --arg sha "$SOURCE" --arg version "$VERSION" --arg repo "$DISTRIBUTION" \
@@ -51,8 +53,12 @@ sign=(codesign --force --options runtime --timestamp --keychain "$keychain" --si
 "${sign[@]}" --entitlements tooling/release/daemon.plist "$app/Contents/MacOS/tend-runtime"
 "${sign[@]}" --entitlements tooling/release/computer.plist "$app/Contents/MacOS/tend-computer"
 bash tooling/release/mac-peer.sh "$app"
-"${sign[@]}" "$app"
+# macOS files the daemon's privacy grants under Tend.app and checks the daemon against the app's requirement.
+"${sign[@]}" --requirements "=designated => (identifier \"dev.tend.window\" or identifier \"tend-daemon\") and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = \"$team\"" "$app"
 codesign --verify --strict --deep "$app"
+granted=$(codesign --display --requirements - "$app" 2>/dev/null | sed -n 's/^designated => //p')
+[[ -n "$granted" ]] || exit 1
+codesign --verify --test-requirement="=$granted" "$app/Contents/MacOS/tend-daemon"
 ditto -c -k --keepParent "$app" "$tmp/submission.zip"
 xcrun notarytool submit "$tmp/submission.zip" --key "$key" --key-id "$APPLE_API_KEY_ID" \
   --issuer "$APPLE_API_ISSUER" --wait --timeout 30m --output-format json > "$tmp/submission.json"

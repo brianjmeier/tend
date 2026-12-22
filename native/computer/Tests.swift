@@ -179,6 +179,15 @@ enum Tests {
     static func main() throws {
         let helper = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
         let daemon = helper.deletingLastPathComponent().appendingPathComponent("tend-daemon")
+        let installed = URL(fileURLWithPath: "/Applications/Tend.app/Contents/MacOS/tend-daemon")
+        let unseen = Failure("Refused.", missing: .screen).words(daemon: installed, covers: { _, _ in true })
+        precondition(unseen.contains("Screen & System Audio Recording, turn on /Applications/Tend.app. If it is already on, remove it"), unseen)
+        precondition(!unseen.contains("tend-daemon") && unseen.contains("every try asks macOS afresh"), unseen)
+        let unhelpful = Failure("Refused.", missing: .screen).words(daemon: installed, covers: { _, _ in false })
+        precondition(unhelpful.contains("Install a signed release") && !unhelpful.contains("turn on"), unhelpful)
+        let bare = Failure("Refused.", missing: .accessibility).words(daemon: URL(fileURLWithPath: "/opt/tend/tend-daemon"), covers: Grant.covers)
+        precondition(bare.contains("Accessibility, turn on /opt/tend/tend-daemon."), bare)
+        precondition(Failure("Refused.").words(daemon: installed, covers: { _, _ in preconditionFailure() }) == "Refused.")
         precondition((try? claim(helper: helper, parent: URL(fileURLWithPath: "/bin/sh"))) == nil)
         precondition((try? claim(helper: helper, parent: URL(fileURLWithPath: "/elsewhere/tend-daemon"))) == nil)
         let lock = try claim(helper: helper, parent: daemon)

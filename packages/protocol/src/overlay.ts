@@ -242,7 +242,7 @@ export const ASKED_IN_SETUP: readonly (keyof Allowed)[] = [
   "accessibility",
 ];
 
-const SENSE_NAMES: Readonly<Record<keyof Allowed, string>> = {
+export const SENSE_NAMES: Readonly<Record<keyof Allowed, string>> = {
   microphone: "Microphone",
   speech: "Speech Recognition",
   screen: "Screen Recording",

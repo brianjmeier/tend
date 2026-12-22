@@ -739,6 +739,12 @@ test("Mac notarization signs only from its isolated temporary keychain on a disp
   ).toBeGreaterThan(0);
   expect(script).not.toMatch(/\s-A(\s|$)/);
   expect(script).not.toMatch(/default-keychain|login\.keychain/);
+  const sealed = at(
+    '(identifier \\"dev.tend.window\\" or identifier \\"tend-daemon\\")',
+  );
+  expect(sealed).toBeLessThan(
+    at('--test-requirement="=$granted" "$app/Contents/MacOS/tend-daemon"'),
+  );
   const failure = script.slice(identity, script.indexOf("\nfi\n", identity));
   expect(failure).toContain(">&2");
   expect(failure).toContain("exit 1");

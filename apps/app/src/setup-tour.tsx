@@ -34,6 +34,7 @@ import { FolderPicker, foldersOfGarden } from "./kit/folder-picker";
 import { Loader } from "./kit/loader";
 import { Press } from "./kit/primitives";
 import { noticeOf, outcomeOf } from "./outcome";
+import { allowSteps } from "./overlay/senses";
 import { GATE_SAFETY } from "./use-set-up";
 
 type At =
@@ -438,7 +439,7 @@ export function SetupTour({
         <p className="mt-2 mb-0 text-body text-muted">
           {notAllowed.length === 0
             ? SENSES_KEPT_OFF
-            : `Not allowed: ${notAllowed.join(", ")}. Allow Tend in System Settings under Privacy & Security. ${SENSES_KEPT_OFF}`}
+            : `Not allowed: ${notAllowed.join(", ")}. ${allowSteps(notAllowed)} ${SENSES_KEPT_OFF}`}
         </p>
       ) : null}
       {at.kind === "starting" && at.started === null ? (
