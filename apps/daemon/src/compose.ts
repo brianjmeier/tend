@@ -247,6 +247,7 @@ import { openHere } from "./machines/take-over";
 import { openWaits } from "./machines/waiting";
 import { mail } from "./mail/index";
 import { overlayOn } from "./overlay/index";
+import { LOOKING, lookingOn } from "./overlay/look";
 import { listedWords } from "../../../packages/protocol/src/overlay";
 import {
   accountOf,
@@ -372,7 +373,9 @@ import {
   appearanceOf,
   AUTOMATIONS,
   AUTOMATIONS_SETTING,
+  OVERLAY_EXCLUDED,
   OVERLAY_HERE,
+  OVERLAY_ON,
   OVERLAY_SETTINGS,
   OVERLAY_WAKE_WORDS,
   automationsOf,
@@ -1083,6 +1086,10 @@ const composeIn = async (
     again: async (input) =>
       linkWaited(outcomeIn(await asked("models.askAgain", input, PERSON))),
     views: () => viewing,
+    look: (tend) =>
+      asItsTendy(tend, LOOKING, null, async (by) =>
+        linkWaited(outcomeIn(await asked("overlay.look", {}, by))),
+      ),
   });
   const [ownFolder] = here.kind === "dialing" ? named() : [];
   const brought =
@@ -1373,6 +1380,12 @@ const composeIn = async (
     program: world.program,
     clock: world.clock,
     wakeWords: () => listedWords(valueOf(settings.here(OVERLAY_WAKE_WORDS))),
+  });
+  const lookAtScreen = lookingOn({
+    root: () => roster.root(),
+    on: () => valueOf(settings.here(OVERLAY_ON)),
+    excluded: () => valueOf(settings.here(OVERLAY_EXCLUDED)),
+    overlay,
   });
   const zones = zonesTold({
     stored,
@@ -3709,6 +3722,9 @@ const composeIn = async (
       if (answer.kind !== "refused") await handed.mark(entry.id, files, "sent");
       return answer;
     }),
+    procedure("overlay.look", "runtime", (_input, as, signal) =>
+      lookAtScreen(handOf(as), signal),
+    ),
     procedure("overlay.say", "app", async ({ seen, ...spoken }) => {
       const entry = homeEntry();
       return entry === null

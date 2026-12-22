@@ -1,22 +1,42 @@
 import { afterEach, expect, test } from "bun:test";
+import { cp, readFile, writeFile } from "node:fs/promises";
 import { NONE } from "../../../packages/programs/src/index";
 import { fakeProcesses } from "../../../packages/world/src/fake";
 import { realWorld } from "../../../packages/world/src/real";
 import type { World } from "../../../packages/world/src/index";
-import { SPOKEN_SIGHT } from "../../../packages/protocol/src/index";
+import { SPOKEN_SIGHT, type Json } from "../../../packages/protocol/src/index";
+import { TEND_BUNDLE } from "../../../packages/protocol/src/overlay";
 import { NEEDS_MAC } from "./overlay/index";
+import { LOOKED, OVERLAY_OFF } from "./overlay/look";
 import {
   ACCEPTANCE,
   cleanupScratch,
+  FAKE_REPO,
   helperStandIn,
   homeOf,
   imported,
+  launched,
+  leapedUntil,
+  leaping,
+  linkedPairOn,
+  mcpListed,
+  realBuild,
   rowsOf,
   rpc,
+  rpcAnswer,
   said,
+  sayOf,
+  scratch,
+  SDK,
+  send,
+  shaping,
   started,
+  startUnder,
   startedOn,
+  tendyToken,
+  unshaped,
   until,
+  type Daemon,
 } from "./test-support/compose-harness";
 
 afterEach(cleanupScratch);
@@ -220,5 +240,161 @@ test("the person's spoken words reach Home with what the screen showed: the word
     expect(SPOKEN_SIGHT).toContain("not the person's");
   } finally {
     await daemon.stop();
+  }
+});
+
+const homeLooks = async (): Promise<string> => {
+  const code = await scratch();
+  await cp(ACCEPTANCE, code, { recursive: true });
+  const role = `${code}/roles/gardener.ts`;
+  const gardener = await readFile(role, "utf8");
+  await writeFile(
+    role,
+    gardener.replace(`"pantry.take"`, `"pantry.take", "overlay.look"`),
+  );
+  return code;
+};
+
+type Pictured = {
+  readonly content: readonly {
+    readonly type: string;
+    readonly text?: string;
+    readonly mimeType?: string;
+    readonly data?: string;
+  }[];
+};
+
+const looked = async (daemon: Daemon, token: string): Promise<Pictured> => {
+  const response = await send(daemon, "POST", "/v1/mcp", token, {
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tools/call",
+    params: { name: "overlay_look", arguments: {} },
+  });
+  return (response.body as { result: Pictured }).result;
+};
+
+test("Home's Tendy on another machine looks at the Mac's screen without the excluded apps; no garden inside it holds the call, and with the overlay off, the permission missing or the Mac gone it is told so in words", async () => {
+  const code = await homeLooks();
+  const ran: [string, Json][] = [];
+  let screen = true;
+  shaping.world = (world, machine) => ({
+    ...world,
+    program: "/test/tend-daemon",
+    processes: {
+      ...world.processes,
+      run: async (cmd, signal) => {
+        if (cmd.program !== "/test/tend-computer")
+          return world.processes.run(cmd, signal);
+        const input = JSON.parse(new TextDecoder().decode(cmd.stdin));
+        ran.push([machine.kind, input]);
+        return input.action === "shot"
+          ? { ...said(""), stdout: JPEG }
+          : said(
+              JSON.stringify({
+                screen,
+                accessibility: true,
+                microphone: false,
+                speech: false,
+              }),
+            );
+      },
+    },
+  });
+  const pair = await linkedPairOn(
+    code,
+    (under) => realBuild(`${under}/builds`, SDK),
+    FAKE_REPO,
+    "yolo",
+    "devbox",
+  ).finally(unshaped);
+  try {
+    const write = (id: string, value: string) =>
+      rpc(pair.home, "settings.writeHere", pair.home.app, {
+        id,
+        path: [],
+        value,
+      });
+    const home = await homeOf(pair.home);
+    const inner = await startUnder(pair.home, "gardener", home);
+    const spoken = await rpc(pair.home, "overlay.say", pair.home.app, {
+      words: "What do you see?",
+      id: sayOf("What do you see?"),
+      pointed: [],
+      seen,
+    });
+    const told = await rpc(pair.home, "tendies.say", pair.home.app, {
+      tendy: inner,
+      words: "hello",
+      id: sayOf("hello"),
+      goes: "now",
+      files: [],
+      pointed: [],
+    });
+    expect([spoken.body, told.body]).toEqual([
+      expect.objectContaining({ kind: "done" }),
+      expect.objectContaining({ kind: "done" }),
+    ]);
+    await launched(pair.far(), 1);
+    await launched(pair.home, 1);
+    const homes = tendyToken(pair.far(), 0);
+    const inners = tendyToken(pair.home, 0);
+    const holds = async (daemon: Daemon, token: string): Promise<boolean> =>
+      (await mcpListed(daemon, token)).some(
+        (tool) => tool.name === "overlay_look",
+      );
+    expect([
+      await holds(pair.far(), homes),
+      await holds(pair.home, inners),
+      JSON.stringify(await looked(pair.home, inners)),
+      ran,
+    ]).toEqual([true, false, expect.not.stringContaining("image/jpeg"), []]);
+
+    const words = async (): Promise<string | undefined> =>
+      (await looked(pair.far(), homes)).content[0]?.text;
+    const off = await words();
+    expect([off, ran.splice(0)]).toEqual([
+      expect.stringContaining(OVERLAY_OFF),
+      [["dialing", { action: "allow", senses: [] }]],
+    ]);
+
+    await write("overlay.on", "on");
+    await write("overlay.excluded", "com.example.bank");
+    const picture = await looked(pair.far(), homes);
+    expect([picture.content, ran.splice(0)]).toEqual([
+      [
+        { type: "text", text: LOOKED },
+        {
+          type: "image",
+          mimeType: "image/jpeg",
+          data: Buffer.from(JPEG).toString("base64"),
+        },
+      ],
+      [
+        ["dialing", { action: "allow", senses: [] }],
+        [
+          "dialing",
+          { action: "shot", exclude: ["com.example.bank", TEND_BUNDLE] },
+        ],
+      ],
+    ]);
+
+    screen = false;
+    expect(await words()).toContain("Screen Recording");
+    expect(
+      ran.some(([, input]) => (input as { action: string }).action === "shot"),
+    ).toBe(false);
+
+    await pair.cut();
+    await leapedUntil(
+      pair.clock,
+      () => rpcAnswer(pair.far(), "machines.links", pair.far().app, {}),
+      (seen) => seen.every((one) => one.link.kind !== "connected"),
+    );
+    expect(await leaping(pair.clock, words())).toContain(
+      "the link to the machine you sit at is down",
+    );
+  } finally {
+    await pair.stop();
   }
 });

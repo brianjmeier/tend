@@ -435,6 +435,8 @@ export const OVERLAY_ON = SettingId.spelled(OVERLAY_ON_SETTING);
 
 export const OVERLAY_KEYS = SettingId.spelled(OVERLAY_KEYS_SETTING);
 
+export const OVERLAY_EXCLUDED = SettingId.spelled(OVERLAY_EXCLUDED_SETTING);
+
 export const OVERLAY_WAKE_WORDS = SettingId.spelled(OVERLAY_WAKE_WORDS_SETTING);
 
 export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
@@ -497,7 +499,7 @@ export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
   {
     shownOn: "page",
     job: tendJobId("look"),
-    id: SettingId.spelled(OVERLAY_EXCLUDED_SETTING),
+    id: OVERLAY_EXCLUDED,
     label: "Apps Home's Tendy never watches, as bundle ids joined by commas",
     default: "",
     control: { kind: "text", trims: true },

@@ -4854,6 +4854,14 @@
         "#": "answer"
       }
     },
+    "overlay.look": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
     "overlay.say": {
       "input": {
         "struct": {

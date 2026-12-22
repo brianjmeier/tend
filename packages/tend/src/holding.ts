@@ -13,7 +13,7 @@ import {
 } from "../../protocol/src/index";
 import { refused } from "./answers";
 import type { Listener } from "./declare";
-import { carriedByOf } from "./derived";
+import { carriedByOf, type CarriedBy } from "./derived";
 import {
   callName,
   toolkitOf,
@@ -197,6 +197,23 @@ export const roleHeld = (
     : heldOf(code, worn, carriedBy(code, role, kept));
 };
 
+export const heldAway = (code: Toolkits, held: Held): Held => {
+  const homes = new Set(
+    held.toolkits.filter((id) => {
+      const toolkit = code.toolkit(id);
+      return toolkit !== null && carriedByOf(toolkit) === "home";
+    }),
+  );
+  return homes.size === 0
+    ? held
+    : {
+        ...held,
+        toolkits: held.toolkits.filter((id) => !homes.has(id)),
+        why: held.why.filter((one) => !homes.has(one.toolkit)),
+        tools: held.tools.filter((one) => !homes.has(toolkitOf(one.call))),
+      };
+};
+
 const firstBy = <T>(
   items: readonly T[],
   key: (item: T) => string,
@@ -213,6 +230,12 @@ const firstBy = <T>(
 export type Carried = { readonly role: RoleId; readonly toolkit: ToolkitId };
 
 export const ROLES_CARRY_TITLE = "Each role's toolkits here";
+
+const ONLY_CARRIED_BY: Readonly<Record<CarriedBy, string | null>> = {
+  anyRole: null,
+  gardenHead: "the head of a garden",
+  home: "Home's Tendy",
+};
 
 export const carriedRefusal = (
   roles: readonly Role[],
@@ -235,9 +258,10 @@ export const carriedRefusal = (
     ).join(", ")}`;
   if (toolkit.base)
     return `every role has ${toolkit.name} already, so a garden does not add it to ${pair.role}`;
-  return carriedByOf(toolkit) === "gardenHead"
-    ? `${toolkit.name} is carried only by the head of a garden, as its declaration says, so a garden does not add it to ${pair.role}`
-    : null;
+  const only = ONLY_CARRIED_BY[carriedByOf(toolkit)];
+  return only === null
+    ? null
+    : `${toolkit.name} is carried only by ${only}, as its declaration says, so a garden does not add it to ${pair.role}`;
 };
 
 export const carriable = (toolkit: Toolkit): boolean =>
@@ -295,9 +319,17 @@ export const holding = (
   code: () => Code,
   carried: (entry: RosterEntry) => readonly KeptCarry[],
 ): Holding => ({
-  holds: (entry) => roleHeld(code(), entry.role, carried(entry)),
-  starting: (role, under) =>
-    roleHeld(code(), role, under === null ? [] : carried({ ...under, role })),
+  holds: (entry) => {
+    const now = code();
+    const held = roleHeld(now, entry.role, carried(entry));
+    return entry.parent === null ? held : heldAway(now, held);
+  },
+  starting: (role, under) => {
+    const now = code();
+    return under === null
+      ? roleHeld(now, role)
+      : heldAway(now, roleHeld(now, role, carried({ ...under, role })));
+  },
   everyRoleReads: (call) => {
     const now = code();
     return (

@@ -655,6 +655,7 @@
     "id": "say-screen-1",
     "files": []
   },
+  "overlay.look": {},
   "overlay.say": {
     "words": "Why does this fail?",
     "id": "say-spoken-1",

@@ -245,6 +245,7 @@ import {
   phoneOn,
   phoneShown,
 } from "./phone";
+import { DIALING_MACHINE } from "./garden-home";
 import {
   allowAsked,
   allowed,
@@ -253,6 +254,7 @@ import {
   heardAfter,
   hearing,
   listening,
+  LOOK_SAYS,
   screenSaying,
   shot,
   spokenSaying,
@@ -886,6 +888,11 @@ const daemon = (): Address => ({ kind: "daemon" });
 
 const caller = (): Address => ({ kind: "caller" });
 
+const whereThePersonSits = (): Address => ({
+  kind: "machine",
+  machine: DIALING_MACHINE,
+});
+
 const itsTendy = (input: { readonly tendy: TendyId }): Address => ({
   kind: "tendy",
   tendy: input.tendy,
@@ -1100,6 +1107,11 @@ export const PROCEDURES = {
   "overlay.listen": procedure(listening, answer, daemon, unkept),
   "overlay.heard": procedure(heardAfter, hearing, daemon, unkept),
   "overlay.screen": procedure(screenSaying, answer, theRoot, unkept),
+  "overlay.look": withTool(heldInput, answer, whereThePersonSits, unkept, {
+    calls: ["overlay.look"],
+    says: LOOK_SAYS,
+    onlyReads: true,
+  }),
   "overlay.say": procedure(spokenSaying, answer, theRoot, "kept"),
   "code.draft": procedure(saveFrom, answer, itsTendy, unkept),
   "code.review": procedure(saveAsked, answer, daemon, unkept),

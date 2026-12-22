@@ -1555,6 +1555,15 @@
     "level": 0.4
   },
   "overlay.screen": { "kind": "done", "done": { "said": "t-home" } },
+  "overlay.look": {
+    "kind": "done",
+    "done": {
+      "mcpProxyResult": {
+        "content": [{ "type": "text", "text": "The person's screen" }],
+        "isError": false
+      }
+    }
+  },
   "overlay.say": { "kind": "done", "done": { "said": "t-home" } },
   "code.draft": {
     "kind": "refused",

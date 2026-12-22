@@ -1366,6 +1366,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "overlay.listen": DAEMON,
   "overlay.heard": DAEMON,
   "overlay.screen": ROOT,
+  "overlay.look": { kind: "machine", machine: "local" },
   "overlay.say": ROOT,
   "code.draft": tendy("t-builder-1"),
   "code.review": DAEMON,
