@@ -218,6 +218,29 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     expect(pair.reports).toEqual([]);
   });
 
+  test("once a Tendy at Home's ask is answered on devbox, devbox can still tell the garden it was answered from", async () => {
+    const pair = await keptPair();
+    const { root, token } = await atHome(pair);
+    const ask = await raised(pair.home, token);
+    await dataUntil(pair.far(), (data) => data.asks.length > 0);
+    await rpc(pair.far(), "asks.answer", pair.far().app, {
+      ask,
+      version: 1,
+      replies: [{ kind: "picked", labels: ["No"], words: "" }],
+    });
+    await dataUntil(pair.far(), (data) => data.answered.length > 0);
+    const told = await rpc(pair.far(), "asks.answeredFrom", pair.far().app, {
+      ask,
+      garden: root,
+    });
+    await pair.stop();
+    expect([told.status, told.body]).toEqual([
+      200,
+      { fyi: expect.any(String) },
+    ]);
+    expect(pair.reports).toEqual([]);
+  });
+
   test("a question a Tendy at Home's program asks is in devbox's data as asked by the program; answered on devbox, the answer reaches the program at Home and never goes by mail, and a second one dismissed on devbox reaches it as a dismissal", async () => {
     const pair = await keptPair();
     const { near } = await atHome(pair);

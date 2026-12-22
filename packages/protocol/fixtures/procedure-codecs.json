@@ -2177,6 +2177,19 @@
         }
       }
     },
+    "asks.answeredFrom": {
+      "input": {
+        "struct": {
+          "ask": {
+            "id": "AskId"
+          },
+          "garden": {
+            "id": "TendyId"
+          }
+        }
+      },
+      "answer": "done"
+    },
     "asks.dismiss": {
       "input": {
         "struct": {

@@ -7,6 +7,7 @@ import {
   factWords,
   NO_NOTE_FACTS,
   type NoteFacts,
+  ABOUT_FYI,
   ABOUT_NOTHING,
   toldBy,
   BuildId,
@@ -886,6 +887,7 @@ const daemon = async (
       writer,
       lookup,
       mail: send,
+      fyi: (garden, words) => send(TEND_HAND, garden, words, null, ABOUT_FYI),
       hold: (tendy, garden, id, words) =>
         typed.hold({ tendy, garden, id }, words),
       picked: (tendy, picks, at) => talks.picked(tendy, picks, at),

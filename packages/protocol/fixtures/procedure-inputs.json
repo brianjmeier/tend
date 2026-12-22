@@ -468,6 +468,10 @@
       }
     ]
   },
+  "asks.answeredFrom": {
+    "ask": "ask-7",
+    "garden": "t-quiet-heron"
+  },
   "asks.dismiss": {
     "ask": "ask-7"
   },

@@ -910,7 +910,8 @@ export const listings = (options: ListingsOptions): Listings => {
     id: string,
   ): boolean =>
     what === "ask"
-      ? listing.asks.some((one) => one.id === id)
+      ? listing.asks.some((one) => one.id === id) ||
+        listing.answered.some((one) => one.ask.id === id)
       : listing.threads.some((one) => one.id === id);
 
   return {

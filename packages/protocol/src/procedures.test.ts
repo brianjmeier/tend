@@ -1476,6 +1476,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "reports.kept": DAEMON,
   "asks.list": DAEMON,
   "asks.answer": kept("ask", "ask-7"),
+  "asks.answeredFrom": kept("ask", "ask-7"),
   "asks.dismiss": kept("ask", "ask-7"),
   "asks.undo": kept("ask", "ask-7"),
   "refusals.list": DAEMON,
