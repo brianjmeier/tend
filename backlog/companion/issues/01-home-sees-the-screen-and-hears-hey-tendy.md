@@ -342,5 +342,6 @@ Left, on a Mac:
 
 Left elsewhere: the Settings search does not find the Haiku row.
 
-To rule: whether watching and wake-word listening pause while Tend is hidden.
-Today they go on with no mark on the screen.
+**To rule (open since 22 December, waits on the person)**: whether watching and
+wake-word listening pause while Tend is hidden. Today they go on with no mark
+on the screen. Recommended: they pause, because nothing shows they are on.

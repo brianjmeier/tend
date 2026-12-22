@@ -99,5 +99,9 @@ run, in words that name the setting; the tests show both.
 - The person's own press on a board runs a kept command without a review, as
   the gate does today for any judged call.
 
+**To rule (open since 22 December, waits on the person)**: whether the person's
+own press on a board also has a kept command reviewed. Recommended: no, because
+the person chose to run it, as with any other call they press.
+
 **Left**: one try on a real machine with a seeded
 Supabase, a dev server and a signed-in reviewer.
