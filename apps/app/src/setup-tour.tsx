@@ -64,7 +64,7 @@ export const SENSES_KEPT_OFF =
   "Listening and watching stay off until you turn them on in Settings.";
 
 export const SENSES_SKIPPED =
-  "macOS asks for them the first time you talk to me or I look at your screen.";
+  "macOS asks for them the first time you talk to me or have me watch your screen.";
 
 type Started =
   | { readonly kind: "started"; readonly tendy: TendyId }
