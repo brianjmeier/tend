@@ -27,6 +27,7 @@ import type { Broken } from "../prepare/code";
 import type { Writer } from "../state/index";
 import { broughtWords, type Told } from "./bring-up";
 import { COMMIT_WITHIN_MS } from "./git";
+import type { AgentEnded } from "./index";
 import { refused } from "../../../../packages/tend/src/answers";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import {
@@ -131,12 +132,14 @@ describe("the porting service", () => {
     left.clear();
     const silent = results.wait(AGENT, signal);
     fake.clock.advance(PORT_WITHIN_MS);
-    expect(await silent).toEqual({
+    const late: AgentEnded = {
       kind: "failed",
       why: `it left no result within ${PORT_WITHIN_MS / 60_000} minutes`,
-    });
+    };
+    expect(await silent).toEqual(late);
+    expect(await results.wait(AGENT, signal)).toEqual(late);
     const stop = new AbortController();
-    const stopped = results.wait(AGENT, stop.signal);
+    const stopped = results.wait(TendyId.spelled("t-other"), stop.signal);
     stop.abort(new Error("Tend stopped"));
     expect(await stopped.catch(String)).toBe("Error: Tend stopped");
     expect(fake.clock.pending()).toEqual([]);
@@ -444,6 +447,29 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     expect(context).toContain("it left no result within 20 minutes");
     expect(context).toContain(LANTERN_ERROR);
     expect(context).toContain("notes.md");
+  });
+
+  test("an agent that ran out its time and cannot be ended is held: nothing is checked, committed or started beside it, and the next check tries again", async () => {
+    for (const edit of [NEW_LANTERN, `${OLD_LANTERN}// half way\n`]) {
+      const bench = await portBench({ git: true });
+      bench.endRefused = "SDK port has Tendies under it that have not ended";
+      const held = refused(
+        "invalid",
+        `the agent that ports ${bench.folder} to build ${STAGED_BUILD} could not be ended (${bench.endRefused}), so nothing is checked, committed or started beside it: Tend tries again at the next check`,
+      );
+      expect(await silentFor20Minutes(bench, writes(LANTERN, edit))).toEqual(
+        held,
+      );
+      expect(await bench.service().port(STAGED_BUILD)).toEqual(held);
+      expect(bench.git(["log", "--format=%s"])).toBe("Start");
+      expect(bench.reminders.raised()).toBe(0);
+      bench.endRefused = null;
+      expect(
+        Object.keys(doneIn(await bench.service().port(STAGED_BUILD))),
+      ).toEqual([edit === NEW_LANTERN ? "ported" : "asked"]);
+      expect(bench.ended).toHaveLength(1);
+      expect(bench.started).toHaveLength(1);
+    }
   });
 
   const OTHER_BUILD = BuildId.spelled("0.0.23+0123456789ab");
@@ -813,7 +839,7 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
         expect(await bench.service().port(OTHER_BUILD)).toEqual(
           refused(
             "invalid",
-            `the agent that ports ${bench.folder} to build ${STAGED_BUILD} could not be ended (${bench.endRefused}), so nothing is ported to build ${OTHER_BUILD} beside it: Tend tries again at the next check`,
+            `the agent that ports ${bench.folder} to build ${STAGED_BUILD} could not be ended (${bench.endRefused}), so nothing is checked, committed or started beside it: Tend tries again at the next check`,
           ),
         );
       expect(bench.started).toHaveLength(1);

@@ -14,8 +14,11 @@ export type AgentEnded =
   | { readonly kind: "ended" }
   | { readonly kind: "failed"; readonly why: string };
 
+// The agent may still write and cannot be ended, so its files are left alone.
+export type Held = { readonly kind: "held"; readonly why: string };
+
 export type AgentRun =
-  AgentEnded | { readonly kind: "unstarted"; readonly why: string };
+  AgentEnded | Held | { readonly kind: "unstarted"; readonly why: string };
 
 export type Committed =
   | { readonly kind: "committed"; readonly commit: string }
@@ -86,6 +89,7 @@ export type Ported =
       readonly commit: string;
       readonly changed: readonly string[];
     }
+  | Held
   | { readonly kind: "asked"; readonly call: PortCall }
   | { readonly kind: "standing"; readonly said: string };
 
@@ -238,6 +242,7 @@ export const portFolder = async (
   const ran = await parts.port(
     briefOf(parts, still.broken, await parts.sdkChange()),
   );
+  if (ran.kind === "held") return ran;
   return ran.kind === "unstarted"
     ? asked(parts, { ...ran, still }, [], null)
     : compared(parts, ran);

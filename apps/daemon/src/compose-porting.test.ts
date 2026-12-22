@@ -288,10 +288,16 @@ test("an agent whose result Tend compared is ended, and the next round starts an
   }
 });
 
-test("a newer build ends the older build's agent and starts one of its own, once that agent has no Tendy under it", async () => {
-  const { daemon, stage } = await withStagedBuild();
+test("an agent with a Tendy under it is left at work when its time runs out and when a newer build comes, which starts its own once that Tendy has ended", async () => {
+  const { daemon, folder, stage } = await withStagedBuild();
+  const heldOver = async (build: BuildId): Promise<void> => {
+    const held = await rpc(daemon, "updates.port", daemon.app, { build });
+    expect(JSON.stringify(held.body)).toContain(
+      "could not be ended (SDK port has Tendies under it that have not ended: Helper)",
+    );
+  };
   try {
-    void port(daemon).catch(() => null);
+    const first = heldOver(STAGED);
     await waiting(daemon);
     const [older] = await porters(daemon);
     const helper = doneWith<TendyId>(
@@ -310,13 +316,14 @@ test("a newer build ends the older build's agent and starts one of its own, once
       "started",
       TendyId,
     );
+    const source = `${folder}/toolkits/lantern.ts`;
+    await writeFile(source, 'import { finished } from "tend"\n');
+    daemon.clock.advance(PORT_WITHIN_MS);
+    await first;
+    expect(git(folder, ["log", "--format=%s"])).toBe("Start");
+    git(folder, ["checkout", "--", "."]);
     await stage(NEWER);
-    const held = await rpc(daemon, "updates.port", daemon.app, {
-      build: NEWER,
-    });
-    expect(JSON.stringify(held.body)).toContain(
-      "could not be ended (SDK port has Tendies under it that have not ended: Helper)",
-    );
+    await heldOver(NEWER);
     expect((await porters(daemon)).map((one) => one.id)).toEqual([older!.id]);
     await rpcAnswer(daemon, "tendies.end", daemon.app, {
       tendy: helper,

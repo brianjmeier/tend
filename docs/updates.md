@@ -91,9 +91,11 @@ port each time. What Tend does then:
 - A call the person answered or dismissed comes back only once another agent
   has tried, or could not start for a new reason.
 - Tend ports to one build at a time. Asked for another build, it ends the
-  agent and compares any edits it left against that build's SDK. While that
-  agent cannot be ended, as when it has Tendies under it, nothing starts or is
-  committed for the other build, and the Updates row says why.
+  agent and compares any edits it left against that build's SDK.
+- While an agent that ran out its 20 minutes, or that ported to another build,
+  cannot be ended, as when it has Tendies under it, nothing is checked,
+  committed or started beside it. The Updates row says why, and Tend tries
+  again at the next check.
 - Tend stops no commit that has begun, because a commit hook may have set the
   person's other edits aside and puts them back only at its end. A newer build
   waits for the commit. After a minute, or when Tend stops, Tend leaves it

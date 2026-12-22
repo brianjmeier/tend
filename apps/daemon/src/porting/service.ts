@@ -32,6 +32,7 @@ import {
   type AgentEnded,
   type AgentRun,
   type FolderState,
+  type Held,
   type Left,
   type PortCall,
   type Ported,
@@ -190,6 +191,7 @@ const errorFactsOf = (errors: readonly Broken[]): readonly unknown[] =>
 const portedAnswer = (ported: Ported): Answer => {
   if (ported.kind === "fits")
     return done("fits", "the folder type-checks against the new SDK");
+  if (ported.kind === "held") return refused("invalid", ported.why);
   if (ported.kind === "ported")
     return done("ported", {
       commit: ported.commit,
@@ -211,6 +213,12 @@ export const awaitingResults = (
   endedOf: (tendy: TendyId) => AgentEnded | null,
 ): AwaitingResults => {
   const waiting = new Set<() => void>();
+  // Whose time ran out: they are not waited for again.
+  const late = new Set<TendyId>();
+  const LATE: AgentEnded = {
+    kind: "failed",
+    why: `it left no result within ${PORT_WITHIN_MS / 60_000} minutes`,
+  };
   return {
     wait: (tendy, signal) =>
       new Promise<AgentEnded>((resolve, reject) => {
@@ -224,17 +232,14 @@ export const awaitingResults = (
           reject(signal.reason);
         };
         const look = (): void => {
-          const ended = endedOf(tendy);
+          const ended = endedOf(tendy) ?? (late.has(tendy) ? LATE : null);
           if (ended === null) return;
           over();
           resolve(ended);
         };
         const timer = clock.setTimeout(() => {
-          over();
-          resolve({
-            kind: "failed",
-            why: `it left no result within ${PORT_WITHIN_MS / 60_000} minutes`,
-          });
+          late.add(tendy);
+          look();
         }, PORT_WITHIN_MS);
         waiting.add(look);
         signal.addEventListener("abort", stopped, { once: true });
@@ -269,8 +274,7 @@ type Staged =
     }
   | { readonly kind: "missing"; readonly why: string };
 
-type Unfinished =
-  AgentEnded | { readonly kind: "held"; readonly why: string } | null;
+type Working = Pick<Round, "folder" | "build"> & { readonly agent: TendyId };
 
 type Running = {
   readonly build: BuildId;
@@ -375,22 +379,29 @@ export const porting = (options: PortingOptions): Porting => {
     return name;
   };
 
+  const endedOrHeld = async (
+    { folder, build, agent }: Working,
+    why: string,
+  ): Promise<Held | null> => {
+    const stopped = await endedByTend(agent, why);
+    return stopped.kind !== "refused" || endedOf(agent) !== null
+      ? null
+      : {
+          kind: "held",
+          why: `the agent that ports ${folder} to build ${build} could not be ended (${stopped.refusal.why}), so nothing is checked, committed or started beside it: Tend tries again at the next check`,
+        };
+  };
+
   const finished = async (
-    tendy: TendyId,
+    at: Working,
     signal: AbortSignal,
-  ): Promise<AgentEnded> => {
-    const ended = await results.wait(tendy, signal);
-    if (ended.kind === "ended" || endedOf(tendy) !== null) return ended;
-    const stopped = await endedByTend(
-      tendy,
-      `${ended.why}, so Tend stopped waiting for it`,
+  ): Promise<AgentEnded | Held> => {
+    const ended = await results.wait(at.agent, signal);
+    if (ended.kind === "ended" || endedOf(at.agent) !== null) return ended;
+    return (
+      (await endedOrHeld(at, `${ended.why}, so Tend stopped waiting for it`)) ??
+      ended
     );
-    return stopped.kind === "refused"
-      ? {
-          kind: "failed",
-          why: `${ended.why}, and Tend could not end it (${stopped.refusal.why})`,
-        }
-      : ended;
   };
 
   const gitAt = (folder: string) => gitFolder(world, folder, options.reach);
@@ -437,21 +448,20 @@ export const porting = (options: PortingOptions): Porting => {
       const kept = rounds.last();
       return kept?.folder === folder && kept.build === build ? kept : null;
     };
-    const afterAnother = async (kept: Round): Promise<Unfinished> => {
+    const afterAnother = async (
+      kept: Round,
+    ): Promise<AgentEnded | Held | null> => {
       const now =
         kept.folder === folder
           ? `Tend now prepares build ${build}`
           : `your toolkit folder is now ${folder}`;
-      if (kept.agent !== null) {
-        const stopped = await endedByTend(
-          kept.agent,
+      const { agent } = kept;
+      if (agent !== null) {
+        const held = await endedOrHeld(
+          { ...kept, agent },
           `${now}, and it was porting ${kept.folder} to build ${kept.build}`,
         );
-        if (stopped.kind === "refused" && endedOf(kept.agent) === null)
-          return {
-            kind: "held",
-            why: `the agent that ports ${kept.folder} to build ${kept.build} could not be ended (${stopped.refusal.why}), so nothing is ported to build ${build} beside it: Tend tries again at the next check`,
-          };
+        if (held !== null) return held;
       }
       await takenBack(kept);
       if (kept.agent === null) await rounds.keep(null);
@@ -480,11 +490,12 @@ export const porting = (options: PortingOptions): Porting => {
         await takenBack(kept);
         await rounds.keep(null);
       },
-      unfinished: async (): Promise<Unfinished> => {
+      unfinished: async (): Promise<AgentEnded | Held | null> => {
         const kept = rounds.last();
         if (kept === null) return null;
         if (last() === null) return afterAnother(kept);
-        return kept.agent === null ? null : finished(kept.agent, signal);
+        const { agent } = kept;
+        return agent === null ? null : finished({ ...kept, agent }, signal);
       },
       started: async (agent: TendyId): Promise<void> =>
         rounds.keep({
@@ -587,7 +598,7 @@ export const porting = (options: PortingOptions): Porting => {
     let agent = round.agent();
     const mixed = await isMixed();
     const unfinished = await round.unfinished();
-    if (unfinished?.kind === "held") return refused("invalid", unfinished.why);
+    if (unfinished?.kind === "held") return portedAnswer(unfinished);
     const staged = await stagedOf(build);
     if (staged.kind === "missing") {
       if (unfinished !== null)
@@ -653,7 +664,7 @@ export const porting = (options: PortingOptions): Porting => {
         return { kind: "unstarted", why: "Tend was given no Tendy for it" };
       agent = tendy as TendyId;
       await round.started(agent);
-      return finished(agent, signal);
+      return finished({ folder, build, agent }, signal);
     };
     const outcome = await portFolder(
       {
@@ -673,6 +684,7 @@ export const porting = (options: PortingOptions): Porting => {
       },
       unfinished,
     );
+    if (outcome.kind === "held") return portedAnswer(outcome);
     if (outcome.kind === "fits" || outcome.kind === "ported")
       await round.forget();
     if (agent !== null && !options.hasEnded(agent))
