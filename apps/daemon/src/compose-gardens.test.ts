@@ -1177,8 +1177,8 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
         to: null,
         effect: null,
         critical: {
-          why: "it names the command run to seed each database",
-          runs: "later",
+          why: "it names the command run to seed each database. Tend runs it later, and Safety reviews it before it first runs",
+          runs: "never",
         },
       },
     ]);
