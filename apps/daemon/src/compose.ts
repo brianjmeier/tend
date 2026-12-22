@@ -1980,6 +1980,7 @@ const composeIn = async (
   const waits = openWaits({
     writer,
     clock: world.clock,
+    ids: world.ids,
     link: machines.link,
     named: tendyNamed,
     tell,
@@ -4656,6 +4657,12 @@ const composeIn = async (
         report,
         signal,
       ),
+  );
+  ownTask(
+    runtime.scope("serve"),
+    "telling starters what was not yet sent when this daemon last stopped",
+    report,
+    async () => finished.resume(),
   );
   ownTask(
     runtime.scope("serve"),

@@ -246,6 +246,7 @@ const bench = (shape: Shape) => {
   let life = new AbortController();
   let owned = open();
   let following = owned.follow(life.signal);
+  owned.resume();
   const stop = async (): Promise<void> => {
     life.abort();
     await following;
@@ -350,6 +351,7 @@ const bench = (shape: Shape) => {
       life = new AbortController();
       owned = open();
       following = owned.follow(life.signal);
+      owned.resume();
       await settle();
     },
   };

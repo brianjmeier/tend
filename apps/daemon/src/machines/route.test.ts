@@ -1966,6 +1966,7 @@ describe("with the link down, what each entry of the table says", () => {
     const waits = openWaits({
       writer: opened.writer,
       clock: w.clock,
+      ids: seqIds(),
       link: () => down,
       named: () => "Fern",
       tell: async () => {},
@@ -2583,6 +2584,7 @@ describe("with the link to Home's machine down, what the copy of Home kept here 
     const waits = openWaits({
       writer: opened.writer,
       clock: w.clock,
+      ids: seqIds(),
       link: () => down,
       named: () => "Fern",
       tell: async () => {},
