@@ -909,13 +909,20 @@ const OWNER = "u-owner";
 
 type Row = { readonly id: string; readonly [field: string]: Json };
 
-const says = (g: Garden, body: Json): void =>
+const responds = (g: Garden, status: number, body: Json): void =>
   g.world.http.respond("POST", FIREFLIES, {
     kind: "response",
-    status: 200,
+    status,
     headers: [],
     body: new TextEncoder().encode(JSON.stringify(body)),
   });
+
+const says = (g: Garden, body: Json): void => responds(g, 200, body);
+
+const NOT_IN_TEAM = {
+  message: "User is not in your team",
+  code: "not_in_team",
+};
 
 const recordedFor = (user: string | null): Json =>
   user === null ? null : { user_id: user };
@@ -1069,11 +1076,7 @@ describe("meetings, over Fireflies' HTTP API", () => {
   test("an error beside one meeting's hidden owner leaves out that meeting only, and any other error refuses the look", async () => {
     const at = await keyed();
     const own = at.row("m-1", "Kettle catch-up", OWNER);
-    const hidden = {
-      message: "User is not in your team",
-      code: "not_in_team",
-      path: ["transcripts", 0, "user"],
-    };
+    const hidden = { ...NOT_IN_TEAM, path: ["transcripts", 0, "user"] };
     at.owner();
     at.lists([at.row("m-2", "Theirs", null), own], [hidden]);
     says(at.g, at.read(own));
@@ -1319,8 +1322,6 @@ describe("meetings an earlier Tend kept without checking whose they are", () => 
     expect(await at.dropped()).toEqual(["done", "unknown"]);
   });
 
-  type Asked = Awaited<ReturnType<typeof askedAbout>>;
-
   const THEIRS_WAITS = ["Waits on you", "Recorded for a teammate", UNCHECKED];
 
   const BOTH_UNCHECKED = [
@@ -1365,14 +1366,6 @@ describe("meetings an earlier Tend kept without checking whose they are", () => 
     expect((await at.board()).slice(1)).toEqual([OWN_WAITS]);
     expect(await at.dropped()).toEqual(["done", "unknown"]);
   });
-
-  const refuses = (at: Asked, status: number, body: Json): void =>
-    at.g.world.http.respond("POST", FIREFLIES, {
-      kind: "response",
-      status,
-      headers: [],
-      body: new TextEncoder().encode(JSON.stringify(body)),
-    });
 
   const LIMITED = { message: "Too many requests", code: "too_many_requests" };
 
@@ -1431,7 +1424,7 @@ describe("meetings an earlier Tend kept without checking whose they are", () => 
     async (_, status, body) => {
       const at = await askedAbout();
       at.days(8);
-      for (const _ of [1, 2]) refuses(at, status, body);
+      for (const _ of [1, 2]) responds(at.g, status, body);
       await at.look();
       expect((await at.board()).slice(1)).toEqual(BOTH_UNCHECKED);
       expect(await at.dropped()).toEqual(["done", "done"]);
@@ -1454,13 +1447,7 @@ describe("meetings an earlier Tend kept without checking whose they are", () => 
           user: recordedFor(OWNER),
           transcript: { id: "m", user: null },
         },
-        errors: [
-          {
-            message: "User is not in your team",
-            code: "not_in_team",
-            path: ["transcript", "user"],
-          },
-        ],
+        errors: [{ ...NOT_IN_TEAM, path: ["transcript", "user"] }],
       },
     ],
   ];
@@ -1470,7 +1457,7 @@ describe("meetings an earlier Tend kept without checking whose they are", () => 
     async (_, status, body) => {
       const at = await askedAbout();
       at.days(8);
-      refuses(at, status, body);
+      responds(at.g, status, body);
       at.ownerIs(OWNER);
       await at.look();
       expect((await at.board()).slice(1)).toEqual([OWN_WAITS]);
@@ -1481,11 +1468,11 @@ describe("meetings an earlier Tend kept without checking whose they are", () => 
   test("a meeting older than 7 days whose owner Fireflies refuses to say on every look goes after a set number of refusals", async () => {
     const at = await askedAbout(REFUSALS_AT_MOST - 2);
     at.days(8);
-    for (const _ of [1, 2]) refuses(at, 200, { errors: [LIMITED] });
+    for (const _ of [1, 2]) responds(at.g, 200, { errors: [LIMITED] });
     await at.look();
     expect((await at.board()).slice(1)).toEqual(BOTH_UNCHECKED);
     at.listsNothing();
-    refuses(at, 200, { errors: [LIMITED] });
+    responds(at.g, 200, { errors: [LIMITED] });
     at.ownerIs(OWNER);
     await at.look();
     expect((await at.board()).slice(1)).toEqual([OWN_WAITS]);

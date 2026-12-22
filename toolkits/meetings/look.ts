@@ -9,7 +9,7 @@ import {
 } from "tend";
 
 import { readingState } from "../reading/index";
-import type { Fireflies, Listed, Transcript } from "./fireflies";
+import type { Fireflies, Listed, RecordedFor, Transcript } from "./fireflies";
 import {
   changed,
   keptRead,
@@ -42,7 +42,6 @@ import {
 
 export const LOOK_MS = 10 * 60_000;
 
-// A week of looks.
 export const REFUSALS_AT_MOST = WINDOW_MS / LOOK_MS;
 
 const UNREADY_AGAIN_MS = 60 * 60_000;
@@ -230,6 +229,11 @@ const NOBODYS =
 const refusedWords = (why: string): string =>
   `Fireflies would not say whom it recorded this meeting for in ${REFUSALS_AT_MOST} looks, so meetings no longer keeps it: ${why}`;
 
+const whyDropped = (said: Got<RecordedFor>): string => {
+  if (said.kind !== "value") return refusedWords(refusalOf(said).why);
+  return said.value === "another" ? NOT_THEIRS : NOBODYS;
+};
+
 const ownedNow = async (
   reach: Reach,
   tend: Tend,
@@ -254,9 +258,7 @@ const ownedNow = async (
   }
   if ((await removed(tend, garden, one.id, (now) => !now.owned)) === "unkept")
     return false;
-  const unsaid =
-    said.kind === "value" ? NOBODYS : refusedWords(refusalOf(said).why);
-  const why = another ? NOT_THEIRS : unsaid;
+  const why = whyDropped(said);
   for (const ask of asksOn(one))
     await (tend.caller.kind === "person"
       ? tend.withdraw(ask, why)
