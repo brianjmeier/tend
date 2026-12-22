@@ -18,6 +18,12 @@ on:
       apk:
         description: Artifact ID of the signed Android build
         value: ${{ jobs.phone-android.outputs.artifact }}
+      bundle:
+        description: Artifact ID of the signed Google Play bundle
+        value: ${{ jobs.phone-android.outputs.bundle }}
+      bundle_digest:
+        description: SHA-256 digest of the signed Google Play bundle
+        value: ${{ jobs.phone-android.outputs.bundle_digest }}
       ipa:
         description: Artifact ID of the signed iOS build
         value: ${{ jobs.phone-ios.outputs.artifact }}
@@ -177,6 +183,8 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       artifact: ${{ steps.signed.outputs.artifact-id }}
+      bundle: ${{ steps.play.outputs.artifact-id }}
+      bundle_digest: ${{ steps.checked.outputs.bundle_digest }}
     environment: phone-android
     env:
       VERSION: ${{ needs.android.outputs.version }}
@@ -222,7 +230,8 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
         run: bash tooling/release/android-sign.sh
-      - name: Check the signed APK's certificate, version and checksum
+      - id: checked
+        name: Check the signed APK's certificate, version and checksum
         env:
           ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
         run: |
@@ -234,6 +243,7 @@ jobs:
           mkdir "$RUNNER_TEMP/play-bundle"
           cp ".cache/tend/phone/android/Tend-$BUILD_NUMBER.aab" ".cache/tend/phone/android/Tend-$BUILD_NUMBER.aab.sha256" "$RUNNER_TEMP/play-bundle/"
           (cd "$RUNNER_TEMP/play-bundle" && shasum -a 256 -c "Tend-$BUILD_NUMBER.aab.sha256")
+          awk '{print "bundle_digest="$1}' "$RUNNER_TEMP/play-bundle/Tend-$BUILD_NUMBER.aab.sha256" >> "$GITHUB_OUTPUT"
       - id: signed
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -243,7 +253,8 @@ jobs:
           retention-days: 7
           compression-level: 0
 
-      - name: Retain the Play bundle separately from APK downloads
+      - id: play
+        name: Retain the Play bundle separately from APK downloads
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tend-play-${{ inputs.build_number }}

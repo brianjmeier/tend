@@ -1,5 +1,6 @@
 ID: EVAL-1
 Status: in-review
+Landed: adbedc7
 Priority: low
 Type: task
 Created: 2026-12-20
@@ -11,8 +12,9 @@ Project: evals
 
 A prompt can work when an eval hands it to the model and fail when the
 agent has to discover a skill. We want to catch that gap wherever Tend
-relies on an agent's judgment. Today the launch, isolation, recording and
-replay code lives alongside the [visual-kit eval](../../../tests/evals/visual-kit/README.md).
+relies on an agent's judgment. The launch, isolation, recording and replay
+code lived alongside the
+[visual-kit eval](../../../tests/evals/visual-kit/README.md).
 
 ## Scope
 
@@ -59,3 +61,8 @@ See [the contributor guide and frozen scores](../../../tests/evals/README.md).
 The implementation covers shared launch and replay, queue receipts,
 visual and listener checks, and an independent ask-or-proceed suite.
 New model comparisons and human calibration remain separate experiments.
+
+## Comments
+
+- 2026-12-22: The shared runner and the ask-or-proceed suite landed in #197. The prompt variations are now in visual-kit too: `explain-natural`, `explain-named` and `explain-noisy` ask one request three ways, each scored apart, and the `control-` cases are the nearby requests where the skill stays closed. They wait for review. The frozen release scenarios are unchanged.
+- Left, as an experiment of its own that needs an account: live scores for the three, with `bun tests/evals/run.ts --live --suite visual-kit --id explain- --repeat 5 --out NEW_DIRECTORY`.

@@ -4,7 +4,7 @@ import type {
   CallReply,
   Json,
   ProposedRow,
-  ProposedSettings,
+  GardenProposal,
 } from "../../../../packages/protocol/src/index";
 import {
   chose,
@@ -77,7 +77,7 @@ export type Hold = (row: ProposedRow, value: Json) => void;
 export type HeldFrame = "edge" | "boxed";
 
 export type HeldDrawing = ComponentType<{
-  readonly settings: ProposedSettings;
+  readonly settings: GardenProposal;
   readonly chosen: Chosen;
   readonly onHold: Hold;
   readonly frame: HeldFrame;
@@ -146,10 +146,16 @@ export const useDraftAnswering = (
     if (latch.current !== null || held) return;
     latch.current = key;
     setPressed(key);
-    const sending = () => Promise.resolve(act(doing)).then(done, free);
+    const sending = (sent: Act) => Promise.resolve(act(sent)).then(done, free);
     if (doing.kind !== "answer" || !saving.saves(doing.replies))
-      return void sending();
-    saving.asks(doing.replies).then((go) => (go ? sending() : free()), free);
+      return void sending(doing);
+    saving
+      .asks(doing.replies)
+      .then(
+        (replies) =>
+          replies === null ? free() : sending({ ...doing, replies }),
+        free,
+      );
   };
   const send = () => {
     if (replies !== null)

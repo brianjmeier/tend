@@ -1522,11 +1522,6 @@
     "title": "tend — bun test",
     "text": "error: expected 2, received 3"
   },
-  "overlay.shot": {
-    "name": "screen.jpg",
-    "mimeType": "image/jpeg",
-    "image": "/9j/4AAQSkZJRgABAQ=="
-  },
   "overlay.allow": {
     "screen": true,
     "accessibility": false,
@@ -1554,7 +1549,27 @@
     "ready": true,
     "level": 0.4
   },
+  "overlay.here": { "changes": 3 },
+  "overlay.there": { "there": true },
   "overlay.screen": { "kind": "done", "done": { "said": "t-home" } },
+  "overlay.look": {
+    "kind": "done",
+    "done": {
+      "mcpProxyResult": {
+        "content": [{ "type": "text", "text": "The person's screen" }],
+        "isError": false
+      }
+    }
+  },
+  "tendies.homeOnHaiku": {
+    "on": false,
+    "why": "Claude Code is not set up on devbox"
+  },
+  "tendies.putHomeOnHaiku": {
+    "kind": "done",
+    "done": { "pinned": "claude-code" }
+  },
+  "overlay.say": { "kind": "done", "done": { "said": "t-home" } },
   "code.draft": {
     "kind": "refused",
     "refusal": { "kind": { "kind": "gone" }, "why": "Draft is closed." }

@@ -58,6 +58,7 @@ test("one private MCP worker for all three toolkits, with lazy startup and recov
       launch: { workspace: under, command: "node dev.mjs" },
     };
     expect(await chrome("held", {}, ctx)).toEqual([]);
+    expect(await server("saved", {}, ctx)).toEqual([]);
     // Ending a Tendy that never leased anything must not require Node.
     expect(await server("release", { all: true }, ctx)).toEqual([]);
     expect(worker.pid()).toBeNull();
@@ -81,6 +82,18 @@ test("one private MCP worker for all three toolkits, with lazy startup and recov
       expect(existsSync(under + "/leasehold/leasehold.sock")).toBe(false);
       process.kill(first, "SIGKILL");
       await until(() => worker.pid() === null);
+      // What Leasehold wrote down says what each lease was launched with, and reading it starts nothing.
+      expect(await server("saved", {}, ctx)).toEqual([
+        {
+          id: (active as { id: string }).id,
+          state: "ready",
+          variant: "dev",
+          launch: expect.objectContaining(ctx.launch),
+        },
+      ]);
+      expect(await server("saved", {}, { owner: "other" })).toEqual([]);
+      expect(await chrome("saved", {}, ctx)).toEqual([]);
+      expect(worker.pid()).toBeNull();
       const recovered = await server("held", {}, ctx);
       expect(recovered).toMatchObject([
         { id: (active as { id: string }).id, state: "ready" },
@@ -89,6 +102,9 @@ test("one private MCP worker for all three toolkits, with lazy startup and recov
     } finally {
       await server("release", { all: true }, ctx);
     }
+    expect(await server("saved", {}, ctx)).toEqual([]);
+    writeFileSync(join(under, "leasehold", "state.json"), "{}");
+    await expect(server("saved", {}, ctx)).rejects.toThrow("cannot be read");
     await runtime.dispose();
     expect(worker.pid()).toBeNull();
     await expect(chrome("held", {}, ctx)).rejects.toThrow("stopping");

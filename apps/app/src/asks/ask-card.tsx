@@ -1,5 +1,6 @@
 import { useId } from "react";
 
+import { gardenProposal } from "../../../../packages/protocol/src/index";
 import {
   askerWords,
   heldWords,
@@ -170,13 +171,14 @@ export function QuestionInputs({
   readonly hint: string | null;
 }) {
   const chosen = answering.chosen[at] ?? NOTHING_CHOSEN;
+  const proposed = gardenProposal(question.settings);
   const detailed = isDetailed(question);
   const fields = { at, question, chosen, held, answering };
   return (
     <>
-      {question.settings === null || Rows === null ? null : (
+      {proposed === null || Rows === null ? null : (
         <Rows
-          settings={question.settings}
+          settings={proposed}
           chosen={chosen}
           onHold={(row, value) => answering.hold(at, row, value)}
           frame="boxed"

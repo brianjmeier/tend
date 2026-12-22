@@ -136,6 +136,35 @@ bun tests/evals/visual-kit/run.ts --id walkthrough- --reader haiku --replay .cac
 The command exits nonzero if a shipped trial fails. Without a filter,
 `--compare` or `--candidate`, it runs the entire visual-kit suite.
 
+## Did it miss the skill or misuse it?
+
+One request about a print shop is asked three ways. The brief and the checks
+are the same each time.
+
+| Id                | The request                                         | Group   |
+| ----------------- | --------------------------------------------------- | ------- |
+| `explain-natural` | A plain question                                    | natural |
+| `explain-named`   | The same question, then "Use the visual-kit skill." | named   |
+| `explain-noisy`   | An unrelated remark, then the same question         | noisy   |
+
+```sh
+bun tests/evals/run.ts --live --suite visual-kit --id explain- --repeat 5 --out .cache/evals/explain
+```
+
+The natural score is the one that counts, because people do not name skills.
+The other two say why it is low.
+
+- **Named passes, natural misses.** The skill works once it is open. Look at
+  its description, which is what the model chooses from.
+- **Both miss.** Compare the skill reads. If the skill was opened, look at
+  what it says.
+- **Noisy misses, natural passes.** The remark drew the model away from the
+  request.
+
+The `control-` cases are the nearby requests where a board is not wanted.
+The saved 0.0.20 trials replay from their own list, so the three `explain-`
+cases leave those scores alone.
+
 ## Interpreting results
 
 The [grader](walkthrough-grade.ts) checks four properties independently.

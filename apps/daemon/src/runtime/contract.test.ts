@@ -22,6 +22,7 @@ import {
   owningDaemon,
   pressingDaemon,
   proposingDaemon,
+  safetyDaemon,
   troublesDaemon,
   valuesDaemon,
 } from "./test-support/bench";
@@ -44,6 +45,7 @@ contract.handing(daemonBench);
 contract.programTools(owningDaemon);
 contract.fetching(fetchingDaemon);
 contract.ownActs(actingDaemon);
+contract.keptCommands(safetyDaemon);
 contract.refusedCalls(owningDaemon);
 contract.recentCalls(daemonBench);
 contract.troubles(troublesDaemon);

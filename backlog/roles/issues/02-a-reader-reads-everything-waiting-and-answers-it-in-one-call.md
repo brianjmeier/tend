@@ -1,5 +1,6 @@
 ID: ROLE-2
 Status: landed
+Landed: ca38c9069
 Type: refactor
 Created: 2026-12-18
 Project: roles
@@ -57,3 +58,8 @@ The review draft check (`draft-checks`, over `reviewers.unread` and `reviewers.j
 - `pr` tests cover one batch of verdicts kept in one record write and one pull request fetch. `follow-ups` and `meetings` tests send their answers as a list.
 - `apps/daemon/src/runtime/pr-reading.test.ts` keeps its scenario and ends with one `reading.answer` call.
 - After release, rerunning the devbox count (`tendcalls.py`, `shapes.py`) shows the show-judge pairs gone from the long runs.
+
+## Comments
+
+- 2026-12-22: Everything under What is on main (#123). ROLE-3 has since moved the review draft check onto the same Reader, and the hole under Expected effect is closed. Each receiver (`pr.judged`, `follow-ups.written`, `meetings.sorted`, `reviewers.checked`) now has a test that the same answer sent again is answered kept and changes nothing.
+- Left: the devbox count after the release, with the share of `nothing` and of refused verdicts. D3 lets that measurement decide whether batching stays, so this closes once it is read.

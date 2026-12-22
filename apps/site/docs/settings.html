@@ -92,13 +92,22 @@
           Some settings are critical, such as the programs Tendies run on. A
           critical row says why under it. When a proposal holds a critical
           setting, <b>Save</b> asks first, on every device. It names the
-          setting, where it is, the new value and why it is critical. Choose
+          setting, where it is, the new value and why it is critical. It cuts a
+          long value short, but the card shows all of it. Choose
           <b>Change</b> to write it or <b>Cancel</b> to leave it.
         </p>
         <p>
+          Letting every call through in a garden asks you to
+          <a href="safety.html#critical">type what you are doing</a>, wherever
+          you change it. Removing an account asks first too, and so does a
+          change of Fallbacks that leaves Safety’s reviewer no account. Both say
+          when Safety turns off.
+        </p>
+        <p>
           Some critical settings hold a command or code that Tend runs later.
-          For those, the question also says that Safety does not review it when
-          it runs.
+          For those, the question also says whether
+          <a href="safety.html#kept-commands">Safety reviews it</a> before it
+          first runs or does not review it.
         </p>
         <h2 id="kept">Leaving and coming back</h2>
         <p>
@@ -111,12 +120,6 @@
           Starting with Tend 0.0.18, you can speak to a Tendy on macOS 26 or
           later. Press the microphone beside Send and say one sentence. Press it
           again while listening to cancel. Your typed draft stays in the box.
-        </p>
-        <p>
-          <b>Spoken messages to Home can include a screenshot.</b> Tend tries to
-          attach one even when continuous watching is off. It leaves out Tend’s
-          own windows and the apps you exclude. Type your message if you want to
-          send just the text.
         </p>
         <p>
           Under <b>Look and keys</b>, turn on
@@ -133,12 +136,28 @@
             <b>Home’s Tendy watches your screen.</b> Home can receive the active
             app’s name, window title and accessible text as the screen changes.
             Watching stops after 30 minutes by default. You can set the duration
-            and list apps to exclude by bundle ID.
+            and list apps to exclude by name or bundle ID.
           </li>
         </ul>
         <p>
+          <b>Words you speak to Home over another app say what is in front.</b>
+          They carry the front app’s name, its window title and its accessible
+          text, even when continuous watching is off. They carry nothing from an
+          app you exclude. Type your message, or speak in Tend’s own window, to
+          send just the words. Tend 0.0.21 and earlier attach a screenshot
+          instead.
+        </p>
+        <p>
+          <b>Home can also take a picture of your screen.</b> After Tend 0.0.21,
+          Home’s Tendy can do this on its own while it is over your other
+          windows and macOS allows Screen Recording, even when continuous
+          watching is off. The picture leaves out Tend’s own windows and the
+          apps you exclude. No other Tendy can take one this way. To stop it,
+          turn off <b>Home’s Tendy over your other windows</b>.
+        </p>
+        <p>
           macOS asks for Microphone and Speech Recognition for voice, and Screen
-          Recording and Accessibility for watching. You can review these
+          Recording and Accessibility for what Home sees. You can review these
           permissions in <b>System Settings → Privacy &amp; Security</b>.
         </p>
       </main>

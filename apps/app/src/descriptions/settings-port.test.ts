@@ -20,7 +20,7 @@ import {
   SAFETY_KEEPER,
   SETTINGS_KEEPER,
 } from "../../test-support/settings-page";
-import type { AskedChange, AsksFirst } from "../settings/readers";
+import type { AskedChange, AsksFirst } from "../settings/asked-change";
 import type { UpdateSnapshot, UpdatesPort } from "../updates/updates";
 import {
   askingSections,
@@ -54,7 +54,7 @@ const daemon = () =>
 const refusing = () => {
   const said: AskedChange[] = [];
   const asks: AsksFirst = async (change) => {
-    said.push(await change());
+    said.push(typeof change === "function" ? await change() : change);
     return false;
   };
   return { said, asks };

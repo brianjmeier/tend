@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import type { Client } from "../../../packages/client/src/index";
 import {
+  GATE_SAFETY,
   SettingId,
   type Json,
   type Picked,
@@ -31,7 +32,6 @@ import { FOCUS_RING, pressClass } from "./kit/primitives";
 import { noticeOf, outcomeOf, pickerHostOf, readPicks } from "./outcome";
 import {
   FIRST_RUN,
-  GATE_SAFETY,
   LADDERS,
   PROGRAMS,
   useSetUp,

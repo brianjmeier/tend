@@ -18,7 +18,15 @@ export type ProcedurePort<N extends ToolProcedureName> = (
 
 const toolkitIdOf = (call: string): string => call.slice(0, call.indexOf("."));
 
-export type CarriedBy = "anyRole" | "gardenHead";
+export type CarriedBy = "anyRole" | "gardenHead" | "home";
+
+const NEEDS: Readonly<Record<CarriedBy, string>> = {
+  anyRole: "Needs nothing beside it.",
+  gardenHead: "Carried only by the head of a garden; needs nothing beside it.",
+  home: "Carried only by Home's Tendy; needs nothing beside it.",
+};
+
+const FEWEST: readonly CarriedBy[] = ["home", "gardenHead", "anyRole"];
 
 const DERIVED = new WeakMap<Toolkit, CarriedBy>();
 
@@ -69,10 +77,7 @@ export const derivedAsking = <N extends ToolProcedureName, A>(
     id: toolkitIdOf(tool.calls[0]),
     name: toolkitName,
     jobs: [],
-    needs:
-      carriedBy === "gardenHead"
-        ? "Carried only by the head of a garden; needs nothing beside it."
-        : "Needs nothing beside it.",
+    needs: NEEDS[carriedBy],
     settings: [],
     secrets: [],
     tools: Object.fromEntries(
@@ -106,14 +111,10 @@ export const derivedClash = (
 
 export const withDerived = (held: Toolkit, derived: Toolkit): Toolkit => {
   const whole = { ...held, tools: { ...held.tools, ...derived.tools } };
-  if (isDerived(held))
-    DERIVED.set(
-      whole,
-      carriedByOf(held) === "gardenHead" ||
-        carriedByOf(derived) === "gardenHead"
-        ? "gardenHead"
-        : "anyRole",
-    );
+  if (isDerived(held)) {
+    const both = [carriedByOf(held), carriedByOf(derived)];
+    DERIVED.set(whole, FEWEST.find((one) => both.includes(one)) ?? "anyRole");
+  }
   return whole;
 };
 

@@ -11,6 +11,7 @@ import {
 import { readingState } from "../reading/index";
 import type { Fireflies, Listed, Transcript } from "./fireflies";
 import {
+  changed,
   keptRead,
   looked,
   lookOf,
@@ -26,6 +27,7 @@ import {
   type Read,
 } from "./kept";
 import {
+  asksOn,
   closedAsk,
   itemOf,
   openAsks,
@@ -47,6 +49,7 @@ export type Seen =
       readonly kind: "listed";
       readonly fresh: readonly Listed[];
       readonly cut: boolean;
+      readonly unowned: number;
       readonly at: number;
       readonly kept: readonly Meeting[];
     }
@@ -68,6 +71,7 @@ const due = (one: Meeting, at: number): boolean =>
   one.stage.kind === "unready" && at - one.stage.at >= UNREADY_AGAIN_MS;
 
 const owes = (one: Meeting, at: number, open: Open): boolean =>
+  !one.owned ||
   stale(one, at, open) ||
   one.stage.kind === "reading" ||
   due(one, at) ||
@@ -92,10 +96,18 @@ export const looking =
       fresh.length === 0 &&
       look.why === null &&
       look.cut === listed.value.cut &&
+      look.unowned === listed.value.unowned &&
       !kept.some((one) => owes(one, at, open));
     return quiet
       ? null
-      : { kind: "listed", fresh, cut: listed.value.cut, at, kept };
+      : {
+          kind: "listed",
+          fresh,
+          cut: listed.value.cut,
+          unowned: listed.value.unowned,
+          at,
+          kept,
+        };
   };
 
 const unreadFrom = (one: Listed, why: string, at: number): Read => ({
@@ -107,6 +119,7 @@ const unreadFrom = (one: Listed, why: string, at: number): Read => ({
     overview: "",
     actions: "",
     link: null,
+    owned: true,
     stage: { kind: "unready", why, at },
   },
   sections: [],
@@ -194,11 +207,46 @@ const waitingIn = (
       ),
   );
 
+// A look that is refused checks no owner, so the Reader keeps only the meetings known to be the owner's.
+const takenFromReader = async (tend: Tend, garden: string): Promise<void> => {
+  const kept = await meetingsIn(tend, garden);
+  if (kept.every((one) => one.owned || one.stage.kind !== "reading")) return;
+  const owned = kept.filter((one) => one.owned);
+  await assigned(tend, garden, await waitingIn(tend, garden, owned, new Map()));
+};
+
+const NOT_THEIRS =
+  "Fireflies did not record this meeting for the owner of the key, so meetings no longer keeps it";
+
+const ownedNow = async (
+  reach: Reach,
+  tend: Tend,
+  garden: string,
+  one: Meeting,
+): Promise<boolean> => {
+  const own = await reach(tend).owns(one.id);
+  if (own.kind !== "value") return false;
+  if (own.value) {
+    const kept = await changed(tend, garden, one.id, (now) =>
+      now === null || now.owned ? "same" : { ...now, owned: true },
+    );
+    return kept !== "unkept";
+  }
+  if ((await removed(tend, garden, one.id, (now) => !now.owned)) === "unkept")
+    return false;
+  for (const ask of asksOn(one))
+    await (tend.caller.kind === "person"
+      ? tend.withdraw(ask, NOT_THEIRS)
+      : tend.close(ask, NOT_THEIRS, null));
+  return false;
+};
+
 export const lookThen =
   (reach: Reach) =>
   async (tend: Tend, seen: Seen): Promise<Outcome> => {
     const garden = actsFor(tend.caller);
     if (seen.kind === "failed") {
+      await takenFromReader(tend, garden);
       await looked(tend, garden, (now) => ({ ...now, why: seen.refusal.why }));
       return { kind: "failed", refusal: seen.refusal };
     }
@@ -213,16 +261,22 @@ export const lookThen =
         )) === "changed"
       )
         gone.add(one.id);
+    const kept: Meeting[] = [];
+    for (const one of seen.kept)
+      if (
+        !gone.has(one.id) &&
+        (one.owned || (await ownedNow(reach, tend, garden, one)))
+      )
+        kept.push(one);
     const reads = new Map<string, Read>();
     for (const one of seen.fresh) {
       const read = await readOf(reach, tend, one, seen.at);
-      const kept = await keptRead(tend, garden, read, (now) => now === null);
-      if (kept === "unkept") outcomes.push({ kind: "failed", refusal: UNKEPT });
-      if (kept === "changed") reads.set(one.id, read);
+      const wrote = await keptRead(tend, garden, read, (now) => now === null);
+      if (wrote === "unkept")
+        outcomes.push({ kind: "failed", refusal: UNKEPT });
+      if (wrote === "changed") reads.set(one.id, read);
     }
-    for (const one of seen.kept.filter(
-      (each) => !gone.has(each.id) && due(each, seen.at),
-    )) {
+    for (const one of kept.filter((each) => due(each, seen.at))) {
       const read = await readOf(reach, tend, one, seen.at);
       if (
         (await keptRead(
@@ -239,9 +293,10 @@ export const lookThen =
         mark: seen.at,
         why: null,
         cut: seen.cut,
+        unowned: seen.unowned,
       }));
     const meetings = [
-      ...seen.kept.filter((one) => !gone.has(one.id) && !reads.has(one.id)),
+      ...kept.filter((one) => !reads.has(one.id)),
       ...[...reads.values()].map((read) => read.meeting),
     ];
     for (const one of meetings)

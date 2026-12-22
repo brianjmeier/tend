@@ -1,4 +1,5 @@
 import {
+  callerOf,
   decodeWith,
   list,
   outcomeOf,
@@ -43,7 +44,7 @@ import { failedOf, fresh, SETTLED, type PrRef } from "./reads";
 import { keyOf } from "./record";
 import type { Rulings } from "./rulings";
 import { sentence, short } from "./send";
-import { callerOf, forTender, type Tended } from "./tender";
+import { forTender, type Tended } from "./tender";
 
 const METHOD = "method";
 

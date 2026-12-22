@@ -6,9 +6,11 @@ import {
   type CallId,
   type CheckId,
   PERSON,
+  TEND_HAND,
   type Hand,
   type Json,
   type Refusal,
+  type SettingId,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import { refusal } from "../../../../packages/tend/src/answers";
@@ -21,6 +23,7 @@ import {
 import {
   type Gated,
   type GatedCall,
+  type KeptIn,
   type RosterEntry,
 } from "../../../../packages/tend/src/ports";
 import { stampOf, type World } from "../../../../packages/world/src/index";
@@ -39,6 +42,8 @@ export const ALLOW_ONCE = "Allow once";
 export const ALWAYS_ALLOW = "Always allow";
 
 export const REFUSE = "Refuse";
+
+export const ALLOW_VALUE = "Allow this value";
 
 const ANSWERS = [ALLOW_ONCE, ALWAYS_ALLOW, REFUSE];
 const ONCE_ONLY = [ALLOW_ONCE, REFUSE];
@@ -89,8 +94,10 @@ export type RefusalAsksOptions = {
   readonly open: () => readonly Call[];
   readonly allowOnce: (check: CheckId, by: Hand) => Answer;
   readonly dismiss: (check: CheckId, by: Hand) => Answer;
+  readonly answerKept: (value: string, allows: boolean, by: Hand) => Answer;
   readonly clear: (ask: CallId, how: ClearedByCode) => Promise<void>;
   readonly alwaysAllow: (call: GatedCall) => Promise<Answer>;
+  readonly chose: (garden: TendyId, setting: SettingId) => Json | undefined;
   readonly report: Report;
 };
 
@@ -99,6 +106,8 @@ export type RefusalAsks = {
   heard(heard: Heard): void;
   answering(ask: Call, values: readonly string[]): Promise<Refusal | null>;
   cleared(ask: Call): void;
+  // Closes each ask about a kept command whose setting holds another value by now. One still needed is asked about again.
+  moved(): void;
 };
 
 const UNSEEN =
@@ -234,10 +243,10 @@ const fieldOut = (field: string, value: Json): readonly string[] => {
     : [`${field}:`, ...indented(lines)];
 };
 
-const madeOf = (gated: Gated): string => {
+const madeOf = (gated: Gated, folder: string | null = null): string => {
   const lines = writtenOut(
     gated.kind === "command"
-      ? { folder: gated.cwd, command: gated.line }
+      ? { folder: folder ?? gated.cwd, command: gated.line }
       : gated.input,
   );
   return lines.length === 0
@@ -249,6 +258,90 @@ const SAFETY_KEY = "refused-";
 
 const keyOf = (gated: Gated): string =>
   `${SAFETY_KEY}${new Bun.CryptoHasher("sha256").update(callKey(gated)).digest("hex")}`;
+
+const KEPT_KEY = "kept-";
+
+// The key of an ask about a kept command says what the ask is about: the command, by its hash, and the setting, the garden and the value it was read from. An ask an earlier build raised names only the command, so it is never found to have moved.
+type KeptAbout = {
+  readonly value: string;
+  readonly setting: SettingId;
+  readonly garden: TendyId;
+  readonly chose: string;
+};
+
+type Needed = Omit<KeptAbout, "chose"> & { readonly chose: string | null };
+
+const keptAbout = (ask: Call): KeptAbout | null => {
+  if (ask.askedBy !== "safety" || ask.key?.startsWith(KEPT_KEY) !== true)
+    return null;
+  const [value = "", setting = "", garden = "", chose = ""] = ask.key
+    .slice(KEPT_KEY.length)
+    .split(" ");
+  return {
+    value,
+    setting: setting as SettingId,
+    garden: garden as TendyId,
+    chose,
+  };
+};
+
+const keptValueOf = (ask: Call): string | null => keptAbout(ask)?.value ?? null;
+
+const choseOf = (value: Json): string =>
+  new Bun.CryptoHasher("sha256").update(JSON.stringify(value)).digest("hex");
+
+// A setting's command that Safety did not let Tend run. Tend keeps no record of who chose a value, so the ask cannot name them.
+export const keptTrouble = (
+  name: string,
+  kept: KeptIn,
+  {
+    gated,
+    key,
+    reason,
+  }: Pick<Refusing, "key" | "reason"> & {
+    readonly gated: Gated;
+  },
+  chose: Json,
+  now: number,
+): CodeRaising => {
+  const label = oneLine(kept.label);
+  const garden = oneLine(kept.gardenName);
+  const after =
+    kept.adds === null ? "" : `\n\nAfter it, Tend adds ${oneLine(kept.adds)}.`;
+  return {
+    key: `${KEPT_KEY}${key} ${kept.setting} ${kept.garden} ${choseOf(chose)}`,
+    holdsUp: `${name}'s work that needs this command`,
+    context: `${oneLine(name)} needs the command kept in ${label} (${kept.setting}), set in ${garden}, and Safety did not let Tend run it: ${oneLine(reason)}\n\nIt may have been set by you or by a Tendy: Tend keeps no record of who.\n\nThe command, as Tend would run it:\n${madeOf(gated, kept.folder)}${after}`,
+    questions: [
+      {
+        question: `Safety stopped the command kept in ${label}, set in ${garden}. Let Tend run it?`,
+        options: [
+          {
+            label: ALLOW_VALUE,
+            consequence:
+              "Tend runs this exact command whenever a Tendy or a toolkit needs it, until the setting's value changes.",
+            lean: false,
+            whole: null,
+          },
+          {
+            label: REFUSE,
+            consequence:
+              "Tend does not run this command, and you are not asked about it again, until the setting's value changes.",
+            lean: false,
+            whole: null,
+          },
+        ],
+        several: false,
+      },
+    ],
+    wait: {
+      kind: "assumption",
+      assumption:
+        "Safety stopped this command and it did not run, so go on without what needs it unless this answer allows it",
+    },
+    answerBy: stampOf(now + ANSWER_WITHIN_MS),
+  };
+};
 
 export const refusedTrouble = (
   name: string,
@@ -326,12 +419,33 @@ export const refusalAsks = ({
   open,
   allowOnce,
   dismiss,
+  answerKept,
   clear,
   alwaysAllow,
+  chose,
   report,
 }: RefusalAsksOptions): RefusalAsks => {
   const raised = new Map<CallId, Raised>();
   const raising = new Set<string>();
+  // What each setting held when a call last needed its value: the ask and the person's refusal are about that. Null while the setting could not be read.
+  const needed = new Map<string, Needed>();
+
+  const need = (value: string, setting: SettingId, garden: TendyId): void => {
+    const now = chose(garden, setting);
+    needed.set(value, {
+      value,
+      setting,
+      garden,
+      chose: now === undefined ? null : choseOf(now),
+    });
+  };
+
+  const hasMoved = (about: Needed): boolean => {
+    const now = chose(about.garden, about.setting);
+    return (
+      now !== undefined && about.chose !== null && choseOf(now) !== about.chose
+    );
+  };
 
   const waiting = (tendy: TendyId, key: string): boolean => {
     const opened = new Set(open().map((ask) => ask.id));
@@ -389,6 +503,40 @@ export const refusalAsks = ({
     }
   };
 
+  const raiseKept = async (refused: Refusing, kept: KeptIn): Promise<void> => {
+    const by = entry(refused.tendy);
+    if (
+      by === null ||
+      by.helping !== null ||
+      raising.has(refused.key) ||
+      open().some((ask) => keptValueOf(ask) === refused.key)
+    )
+      return;
+    raising.add(refused.key);
+    try {
+      const { key, reason, call } = refused;
+      const answer = await raise(
+        refused.tendy,
+        keptTrouble(
+          by.name,
+          kept,
+          { gated: call.gated, key, reason },
+          chose(kept.garden, kept.setting) ?? null,
+          world.clock.now(),
+        ),
+      );
+      if (raisedAsk(answer) !== null) return;
+      if (answer.kind === "refused" && answer.refusal.kind.kind === "gone")
+        return;
+      report(
+        `asking the person about the command kept in ${kept.setting}, which Safety refused`,
+        new Error(JSON.stringify(answer)),
+      );
+    } finally {
+      raising.delete(refused.key);
+    }
+  };
+
   const allowing = async (
     one: Raised,
     value: string,
@@ -399,16 +547,12 @@ export const refusalAsks = ({
   };
 
   const clearing = (
-    tendy: TendyId,
-    held: (key: string) => boolean,
+    stands: (ask: Call, key: string) => boolean,
     how: ClearedByCode,
   ): void => {
     const stale = open().filter(
       (ask) =>
-        ask.from === tendy &&
-        ask.askedBy === "safety" &&
-        ask.key !== null &&
-        held(ask.key),
+        ask.askedBy === "safety" && ask.key !== null && stands(ask, ask.key),
     );
     stale.forEach((ask) => {
       raised.delete(ask.id);
@@ -421,7 +565,13 @@ export const refusalAsks = ({
   return {
     refused: (refused) => {
       const by = entry(refused.tendy);
-      void raiseFor(refused).catch((error: unknown) =>
+      const { madeBy } = refused.call;
+      const about = needed.get(refused.key);
+      if (madeBy.kind === "kept" && about !== undefined && hasMoved(about))
+        return "unasked";
+      void (
+        madeBy.kind === "kept" ? raiseKept(refused, madeBy) : raiseFor(refused)
+      ).catch((error: unknown) =>
         report(
           `asking the person about ${refused.check}, which Safety refused`,
           error,
@@ -430,13 +580,35 @@ export const refusalAsks = ({
       return by === null || by.helping !== null ? "unasked" : "asked";
     },
     heard: (heard) => {
-      if (heard.kind === "ran")
+      if (heard.kind === "needed")
+        return need(heard.value, heard.setting, heard.garden);
+      if (heard.kind === "allowed")
         return clearing(
-          heard.tendy,
-          (key) => key === keyOf(heard.gated),
+          (ask) =>
+            heard.values.includes(keptValueOf(ask) ?? "") &&
+            (heard.tendy === null || heard.tendy === ask.from),
           "ran",
         );
-      return clearing(heard.tendy, () => true, "wrote");
+      if (heard.kind === "ran")
+        return clearing(
+          (ask, key) => ask.from === heard.tendy && key === keyOf(heard.gated),
+          "ran",
+        );
+      return clearing(
+        (ask) => ask.from === heard.tendy && keptValueOf(ask) === null,
+        "wrote",
+      );
+    },
+    moved: () => {
+      clearing((ask) => {
+        const about = keptAbout(ask);
+        return about !== null && hasMoved(about);
+      }, "moved");
+      for (const about of [...needed.values()]) {
+        if (about.chose === null)
+          need(about.value, about.setting, about.garden);
+        else if (hasMoved(about)) answerKept(about.value, false, TEND_HAND);
+      }
     },
     cleared: (ask) => {
       const one = raised.get(ask.id);
@@ -447,6 +619,18 @@ export const refusalAsks = ({
     answering: async (ask, values) => {
       const one = raised.get(ask.id);
       const value = values[0] ?? "";
+      const kept = keptValueOf(ask);
+      if (kept !== null) {
+        if (value !== ALLOW_VALUE && value !== REFUSE)
+          return refusal(
+            "invalid",
+            `${value} is neither ${ALLOW_VALUE} nor ${REFUSE}`,
+          );
+        const about = keptAbout(ask);
+        if (about !== null) needed.set(kept, about);
+        const answered = answerKept(kept, value === ALLOW_VALUE, PERSON);
+        return value === REFUSE ? null : refusalOf(answered);
+      }
       if (value === REFUSE) return null;
       if (one === undefined)
         return safetyRaised(ask) ? refusal("invalid", RESTARTED) : null;

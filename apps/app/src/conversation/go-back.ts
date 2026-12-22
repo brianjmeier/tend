@@ -4,6 +4,7 @@ import type {
   Goes,
   Pointed,
   Row,
+  Seen,
   WorkState,
 } from "../../../../packages/protocol/src/index";
 import type { Slot } from "../composer/attachments";
@@ -22,6 +23,7 @@ export type Waiting = {
   readonly words: string;
   readonly goes: Goes;
   readonly pointed: readonly Pointed[];
+  readonly seen: Seen | null;
   readonly slots: readonly Slot[];
 };
 

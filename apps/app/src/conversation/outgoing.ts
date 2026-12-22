@@ -16,6 +16,7 @@ import {
   type Pointed,
   type QueuedSay,
   type Row,
+  type Seen,
   type TendyId,
   type WaitingCall,
 } from "../../../../packages/protocol/src/index";
@@ -31,6 +32,7 @@ import {
   type Uploaded,
 } from "../composer/attachments";
 import { readKept, writeKept } from "../composer/stash";
+import { sayBeside } from "../composer/talk";
 import type { Place } from "../shell/tabs";
 import { outcomeOf } from "../outcome";
 
@@ -62,6 +64,7 @@ export type Send = {
   readonly words: string;
   readonly goes: Goes;
   readonly pointed: readonly Pointed[];
+  readonly seen: Seen | null;
   readonly slots: readonly Slot[];
   readonly travel: Travel;
 };
@@ -81,6 +84,7 @@ export const sent =
     words: string,
     goes: Goes,
     pointed: readonly Pointed[],
+    seen: Seen | null,
     slots: readonly Slot[],
   ): Change =>
   (sends) => [
@@ -90,6 +94,7 @@ export const sent =
       words,
       goes,
       pointed,
+      seen,
       slots,
       travel:
         readyFiles(slots) === null
@@ -208,21 +213,31 @@ const patient = async <T>(
 
 export const deliver = async (
   { call, timers, tendy, change }: Carry,
-  { id, words, goes, pointed }: Pick<Send, "id" | "words" | "goes" | "pointed">,
+  {
+    id,
+    words,
+    goes,
+    pointed,
+    seen,
+  }: Pick<Send, "id" | "words" | "goes" | "pointed" | "seen">,
   files: readonly KeptFile[],
 ): Promise<void> => {
   for (let tries = 0; ; tries += 1) {
     const outcome = outcomeOf(
       await patient(
         timers,
-        call("tendies.say", {
-          tendy,
-          words,
-          id,
-          goes,
-          files: files.map((file) => file.id),
-          pointed,
-        }),
+        sayBeside(
+          call,
+          {
+            tendy,
+            words,
+            id,
+            goes,
+            files: files.map((file) => file.id),
+            pointed,
+          },
+          seen,
+        ),
       ),
     );
     if (outcome.kind === "waits")
@@ -310,6 +325,7 @@ export const keptSendsIn = (place: Place): Sends =>
     words,
     goes,
     pointed: [],
+    seen: null,
     slots: keptSlots(files),
     travel: { kind: "failed", why },
   }));

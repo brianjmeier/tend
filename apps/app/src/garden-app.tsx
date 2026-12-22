@@ -2115,6 +2115,7 @@ function Shell(props: ShellProps) {
         stops={stops}
         onAct={onAct}
         files={files}
+        sighting={null}
       />
     );
   };

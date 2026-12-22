@@ -2,11 +2,13 @@ import {
   ROLE_LISTENERS,
   lockList,
   decodeWith,
+  unseenEscaped,
 } from "../../../../../../packages/protocol/src/index";
 import { pressClass } from "../../../kit/primitives";
 import type { ReactNode } from "react";
 
 import type {
+  Json,
   ListedSetting,
   Plain,
 } from "../../../../../../packages/protocol/src/index";
@@ -19,6 +21,7 @@ import {
   SecretRow,
   ValueRow,
 } from "../../../settings/declared";
+import { rowsSayAll } from "../../../settings/list-items";
 import type { MachinePicks } from "../../../settings/machine-picks";
 import { ProgramRows } from "../../../settings/programs";
 import type { GardenRowAt, RowAt } from "../../../settings/row-at";
@@ -26,10 +29,13 @@ import { SafetyRow } from "../../../settings/safety-row";
 import { StartRows } from "../../../settings/starting";
 import type { DeclaredState } from "../../../settings/use-declared";
 
+const holdsBans = (listed: ListedSetting): boolean =>
+  String(listed.setting.id) === "models.banned";
+
 export const routesPicks = (listed: ListedSetting): boolean =>
   listed.setting.control.kind === "programs" ||
   listed.setting.control.kind === "fallbacks" ||
-  String(listed.setting.id) === "models.banned";
+  holdsBans(listed);
 
 export const standsApart = (listed: ListedSetting): boolean =>
   listed.setting.control.kind === "fallbacks";
@@ -39,6 +45,29 @@ const DRAWN_APART: ReadonlySet<ListedSetting["setting"]["control"]["kind"]> =
 
 export const drawnAsValue = (listed: ListedSetting): boolean =>
   !DRAWN_APART.has(listed.setting.control.kind);
+
+const SAYS_ALL: ReadonlySet<ListedSetting["setting"]["control"]["kind"]> =
+  new Set(["select", "gate", "toggle", "count", "json", "fallbacks"]);
+
+// How much of a value its field is sure to show at once, on a phone too.
+const FIELD_SHOWS = 32;
+
+const readsAsIs = (text: string): boolean => unseenEscaped(text) === text;
+
+// Whether the row of a held setting shows all of the value held, so that nothing under it has to.
+export const rowSaysAll = (listed: ListedSetting, value: Json): boolean => {
+  const { control, value: now } = listed.setting;
+  if (SAYS_ALL.has(control.kind) || holdsBans(listed)) return true;
+  if (control.kind === "list")
+    return (
+      Array.isArray(now) &&
+      rowsSayAll(control, value) &&
+      readsAsIs(JSON.stringify(value))
+    );
+  return (
+    typeof value === "string" && value.length <= FIELD_SHOWS && readsAsIs(value)
+  );
+};
 
 export function PlainRow({
   listed,
@@ -82,7 +111,7 @@ export function ByKind({
   readonly at: GardenRowAt;
   readonly picks: MachinePicks;
 }): ReactNode {
-  if (listed.setting.id === ROLE_LISTENERS) {
+  if (listed.setting.id === ROLE_LISTENERS && at.drawn.kind === "live") {
     const locked = decodeWith(lockList, listed.setting.value);
     if (
       locked.kind === "refused" ||
@@ -119,7 +148,7 @@ export function ByKind({
       </div>
     );
   }
-  if (String(listed.setting.id) === "models.banned")
+  if (holdsBans(listed))
     return (
       <BannedModelsSetting
         listed={listed}

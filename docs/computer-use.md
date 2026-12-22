@@ -81,42 +81,120 @@ action starts. It takes a single JSON request on stdin, uses
 and [Core Graphics events](https://developer.apple.com/documentation/coregraphics/cgevent),
 and exits. It opens no listener and writes no screenshot file.
 
-Home's overlay uses two more actions of the same helper. `glance` returns a
-16×16 grey fingerprint of the main display, the front app, its window title
-and up to 4 KB of the focused window's accessibility text, with secure
-fields skipped and the listed apps left out. `listen` runs until stdin closes
-or SIGTERM, writes one `{"said": …, "final": true}` line per finished
-sentence from Apple's on-device
-[SpeechAnalyzer](https://developer.apple.com/documentation/speech/speechanalyzer)
-(macOS 26 and later), and takes no lock, so input actions still run while it
-listens. It asks for the Microphone and Speech Recognition.
+The helper takes eleven actions. `screen`, `move`, `click`, `drag`, `scroll`,
+`key` and `type` serve the toolkit above. The other four serve Home's
+overlay and take no lock, so input actions still run beside them.
 
-The overlay reaches both through the Mac's daemon, never the shell:
-`overlay.glance` runs one glance; `overlay.listen` starts or stops the
-listening helper; `overlay.heard` waits up to 25 s for sentences numbered
-after the last one read, or says why nothing listens. `overlay.screen` sends
-Home what the watch loop saw. It lands in Home's talk as a `screen` row,
-never as the person's words. A daemon with no helper beside it refuses to
-glance or listen.
+| Action   | Takes                                    | Answers                                                                                                                                                                                                                                                     |
+| -------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `glance` | `exclude`, app names and bundle ids      | A 16×16 grey fingerprint of the main display, the front app, its window title and up to 4 KB of the focused window's accessibility text, with secure fields skipped. `hidden` when the front app is excluded, or an excluded app opened during the capture. |
+| `shot`   | `exclude`                                | A JPEG of the main display without the excluded apps' windows, its long edge at most 1280 pixels. Refused when an excluded app opened during the capture.                                                                                                   |
+| `listen` | `hints`, the wake words the person chose | One line of JSON at a time until stdin closes or SIGTERM.                                                                                                                                                                                                   |
+| `allow`  | `senses`, any of `hearing` and `seeing`  | What macOS allows now: Screen Recording, Accessibility, Microphone and Speech Recognition.                                                                                                                                                                  |
+
+`listen` hears with Apple's on-device
+[SpeechAnalyzer](https://developer.apple.com/documentation/speech/speechanalyzer)
+(macOS 26 and later), leaning toward "Tendy", "hey Tendy" and the hints. It
+writes these lines:
+
+- `{"kind": "started"}` once it runs, and `{"kind": "ready"}` once the
+  microphone hears.
+- `{"kind": "level", "level": 0.25}` for how loud it is now.
+- `{"kind": "heard", "said": …, "final": false}` while a sentence is spoken,
+  and the same with `"final": true` once it is finished.
+
+### Who asks for permission
+
+`glance`, `shot` and `listen` never prompt. Without the grant they fail and
+name it. Only `allow` prompts: with `hearing` for Microphone and Speech
+Recognition, with `seeing` for Screen Recording and Accessibility, and with
+no sense it only reads. Tend calls it, and names what macOS refused, when
+
+- setup or a switch in Settings turns watching or listening on,
+- the person says "start watching", before that setting is written,
+- the person first presses to talk, for the microphone, and then, in the
+  overlay's chat, for Screen Recording if the window beside their words
+  cannot be read.
+
+The wake word and the watch loop try again quietly in the background and
+never prompt. Home's `overlay.look` never prompts either, because nobody may
+be at the Mac when Home looks: it reads the grants and names what is missing.
+
+### Through the daemon
+
+The overlay reaches the helper through the Mac's daemon, never the shell.
+A daemon with no helper beside it refuses in words.
+
+- `overlay.glance` and `overlay.allow` run the action of the same name once.
+- `overlay.listen` starts or stops the listening helper. `overlay.heard`
+  waits up to 25 s for sentences numbered after the last one read, or for the
+  ear to change, or says why nothing listens. Wake words changed while it
+  listens go to a fresh helper, which takes over from the first. The helper
+  also stops at once when the overlay is turned off or Tend quits, and after a
+  minute in which nobody read what it heard. What was heard is never logged.
+- `overlay.here` waits up to 25 s, and the overlay's page keeps one open for
+  as long as it lives, saying whether it is on the screen. A page hidden with
+  Tend, or not shown yet, says it is not. It is how the daemon knows Tendy is
+  on the screen, and how the page hears at once that one of the overlay's
+  settings changed. `overlay.there` says whether the page is there at all.
+- `overlay.screen` sends Home what the watch loop saw. It lands in Home's
+  talk as a `screen` row, never as the person's words.
+- `overlay.say` sends Home the person's spoken words with the front app, its
+  window title and its text. They land as two rows: the words as the
+  person's own, then a `screen` row Home reads as the screen's. When an
+  excluded app or Tend itself is in front, the words go alone.
+- `overlay.look` is the one overlay call a Tendy makes, and only Home's own
+  Tendy holds it. It returns a fresh `shot`, marked as the screen's, for when
+  the text beside the words is not enough. It runs on the Mac the person
+  sits at, wherever Home lives. It refuses while the overlay is off or Tend
+  is closed or hidden there, when the excluded apps cannot be read, without
+  Screen Recording, or when that Mac does not answer. A picture is dropped
+  when any of the first three, or the excluded list, changed while it was
+  taken. Closing or hiding Tend
+  ends it at once; a page that only falls silent counts as closed after a
+  minute.
+  `computer.screen` is separate and leaves nothing out.
 
 ### What the person sees
 
 - **Watching and listening.** Settings of this machine turn them on:
   `overlay.watch`, `overlay.listen`, `overlay.wakeWords` ("hey Tendy,
-  Tendy"), `overlay.excluded` (bundle ids, Tend's own window always left
-  out) and `overlay.watchFor` (30 min, at least 1 min). While either is on,
-  Tendy wears an accent ring; while listening, a calm Tendy stands
-  attentive. Words after a wake word go to Home as the person's own.
+  Tendy"), `overlay.excluded` (apps by bundle id, or by name as the menu bar
+  or Finder shows it, in any case and with or without ".app", along with
+  apps stored inside them, Tend's own window always left out) and
+  `overlay.watchFor` (30 min, at least 1 min, counted from when watching
+  started even when changed meanwhile).
+  Under Tendy, a small eye shows while the screen is watched. Beside it,
+  level bars move while it listens, or a crossed-out microphone shows when it
+  cannot. A calm Tendy stands attentive while it listens. Words after a wake
+  word go to Home as the person's own.
+- **Instant commands.** After a wake word, "start watching", "stop
+  watching", "stop listening" and "open the chat" are handled in code and
+  never reach Home.
 - **The talk press.** A microphone glyph beside send, in the overlay's chat
   and the main window's, listens for one sentence and sends it to that
-  chat's Tendy as the person's words. What is typed in the box stays. A
-  second press stops listening and sends nothing. When wake-word listening
-  is on, the ear stays open afterwards.
+  chat's Tendy as the person's words. From the overlay's chat the words go
+  with what is in front; from the main window they go alone, since Tend is in
+  front there. What is typed in the box stays. A second press stops
+  listening and sends nothing. While Tendy is over the other windows and
+  listens for its name, a sentence that starts with a wake word is left to
+  Home, and the ear stays open afterwards.
 - **The bubble.** With the chat closed, Home's latest reply shows beside
-  Tendy in the overlay's `line` size (360×184). It stays until read:
-  opening the chat, Escape, or its dismiss glyph. A press on it opens the
-  chat at that reply. Replies from before the overlay first read Home's
-  talk never pop up.
+  Tendy in the overlay's `line` size (400×232; the open chat is 520×660). It
+  stays until read: opening the chat, Escape, or its dismiss glyph. A press
+  on it opens the chat at that reply. Replies from before the overlay first
+  read Home's talk never pop up. The bubble also says when something said
+  aloud was refused, or went to Home without the screen, and when watching
+  ended because macOS would not allow it. It stands under the words or the
+  reply, or alone, until it is dismissed the same way, the person says the
+  next thing, or watching works again. Words refused or sent without the
+  screen say so each time.
+- **Haiku for Home.** Under the listening switch, "Home's Tendy answers on
+  Haiku" pins Home's own Tendy, and no other, to Haiku through Claude Code.
+  It is off by default. Turned off, Home has back the pin it had, or none.
+  Picking another model for Home ends it, and so does moving Home to another
+  machine. Where Claude Code cannot run Haiku on Home's machine, the row says
+  why.
 
 ## Verification
 

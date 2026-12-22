@@ -1,4 +1,4 @@
-import { stampOf as stamp, type Tend } from "tend";
+import { callerOf, stampOf as stamp, type Tend } from "tend";
 
 import type { PrRef } from "./reads";
 import { changeAt, keyOf, RECORD_PREFIX, type Claim } from "./record";
@@ -7,9 +7,6 @@ import { invalid, named, wrote, type Wrote } from "./send";
 export const MOST_MINUTES = 24 * 60;
 
 const MINUTE_MS = 60_000;
-
-const claimer = (tend: Tend): string | null =>
-  tend.caller.kind === "tendy" ? tend.caller.who.tendy : null;
 
 const notATendy = (tend: Tend, call: string): string =>
   `only a Tendy claims a pull request, and ${tend.caller.kind === "person" ? "the person" : "Tend's own code"} called ${call}`;
@@ -37,7 +34,7 @@ export const claim = async (
   ref: PrRef,
   minutes: number,
 ): Promise<Wrote> => {
-  const me = claimer(tend);
+  const me = callerOf(tend);
   if (me === null) return invalid(notATendy(tend, "pr.claim"));
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > MOST_MINUTES)
     return invalid(
@@ -59,7 +56,7 @@ export const claim = async (
 };
 
 export const release = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
-  const me = claimer(tend);
+  const me = callerOf(tend);
   if (me === null) return invalid(notATendy(tend, "pr.release"));
   const changed = await changeAt(tend, keyOf(ref), (record) =>
     record.claim?.tendy === me

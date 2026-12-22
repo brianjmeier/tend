@@ -11,6 +11,7 @@ import type {
   MachineLink,
   SayId,
   SettingChange,
+  TypedChange,
   SourceBinding,
   TendyId,
   ThreadId,
@@ -158,7 +159,7 @@ type Asks = {
   readonly readSettings: { readonly garden: SettingsOf };
   readonly changeSettings: {
     readonly garden: TendyId;
-    readonly changes: readonly SettingChange[];
+    readonly changes: readonly (SettingChange | TypedChange)[];
   };
   readonly openWord: WordAsked;
   readonly pressWord: WordPressed;

@@ -155,7 +155,9 @@ export type { LastLook, ListenerHeld, ListenerSource } from "./work";
 export {
   tendyAbove,
   actsFor,
+  alive,
   ambiguousTendy,
+  callerOf,
   FYI_SAYS_SOMETHING,
   callHash,
   coveredBy,
@@ -200,6 +202,7 @@ export type {
   Isolate,
   Isolated,
   Listed,
+  KeptIn,
   MadeBy,
   McpTools,
   Over,
@@ -429,3 +432,9 @@ export {
 } from "../../protocol/src/saving";
 
 export * as resourcePools from "./leases/hosted";
+export {
+  runFor,
+  shellLine,
+  type KeptCommand,
+  type RunFor,
+} from "./kept-command";

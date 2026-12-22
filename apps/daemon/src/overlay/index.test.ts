@@ -42,13 +42,18 @@ const seen = {
 } as const;
 const never = () => new AbortController().signal;
 
-const made = (program: string) => {
+const WAKE_WORDS = ["hey Tendy", "Tendy"];
+
+const made = (
+  program: string,
+  wakeWords: () => readonly string[] = () => WAKE_WORDS,
+) => {
   const processes = fakeProcesses();
   const clock = manualClock(FAKE_START);
   return {
     processes,
     clock,
-    overlay: overlayOn({ processes, program, clock }),
+    overlay: overlayOn({ processes, program, clock, wakeWords }),
   };
 };
 
@@ -219,16 +224,12 @@ describe("a screenshot from the Mac", () => {
       },
     }) as const;
 
-  test("asks the helper for a shot without the excluded apps, and answers its JPEG as an image named for the screen", async () => {
+  test("asks the helper for a shot without the excluded apps, and answers its JPEG", async () => {
     const { processes, overlay } = made(DAEMON);
     processes.script(HELPER, shotEnds(JPEG));
     expect(await overlay.shot(["com.1password.1password"], never())).toEqual({
       kind: "read",
-      answer: {
-        name: "screen.jpg",
-        mimeType: "image/jpeg",
-        image: Buffer.from(JPEG).toString("base64"),
-      },
+      answer: Buffer.from(JPEG).toString("base64"),
     });
     expect(
       processes
@@ -275,7 +276,9 @@ describe("listening on the Mac", () => {
     const { answer, helper, processes } = await listening();
     expect(answer).toEqual(done("listening", true));
     expect(processes.ran().map((ran) => ran.program)).toEqual([HELPER]);
-    expect(await firstLine(helper.sent)).toBe('{"action":"listen"}\n');
+    expect(await firstLine(helper.sent)).toBe(
+      '{"action":"listen","hints":["hey Tendy","Tendy"]}\n',
+    );
   });
 
   test("each finished sentence is heard once, numbered, with its time; only the newest words still being said are kept, until a sentence finishes; lines that are not sentences are dropped", async () => {
@@ -463,6 +466,77 @@ describe("listening on the Mac", () => {
     });
   });
 
+  test("each start tells the helper the wake words as they are then, so speech leans toward the ones the person chose", async () => {
+    let chosen = WAKE_WORDS;
+    const { overlay, processes } = made(DAEMON, () => chosen);
+    processes.script(HELPER, { kind: "runs" });
+    await overlay.listen(true);
+    const first = await processes.piped();
+    await overlay.listen(false);
+    chosen = ["hey Fern"];
+    await overlay.listen(true);
+    const next = await processes.piped();
+    expect([await firstLine(first.sent), await firstLine(next.sent)]).toEqual([
+      '{"action":"listen","hints":["hey Tendy","Tendy"]}\n',
+      '{"action":"listen","hints":["hey Fern"]}\n',
+    ]);
+  });
+
+  test("wake words changed while it listens reach a fresh helper that takes over: what was heard is kept, no reader is told it went deaf, and the first helper is closed", async () => {
+    let chosen = WAKE_WORDS;
+    const { overlay, processes } = made(DAEMON, () => chosen);
+    processes.script(HELPER, { kind: "runs" });
+    await overlay.listen(true);
+    const first = await processes.piped();
+    const sent = first.sent.getReader();
+    await sent.read();
+    await say(
+      first,
+      '{"kind":"ready"}\n{"kind":"heard","final":true,"said":"Hi."}\n',
+    );
+    await overlay.rehear();
+    expect(processes.ran()).toHaveLength(1);
+
+    const answered: Hearing[] = [];
+    void overlay
+      .heard(1, null, never())
+      .then((read) => answered.push(hearingOf(read)));
+    chosen = ["hey Fern"];
+    await overlay.rehear();
+    const next = await processes.piped();
+    expect([await firstLine(next.sent), (await sent.read()).done]).toEqual([
+      '{"action":"listen","hints":["hey Fern"]}\n',
+      true,
+    ]);
+    processes.end(first.group, { kind: "code", code: 0 });
+    await settle();
+    expect(answered).toEqual([]);
+    await say(next, '{"kind":"heard","final":true,"said":"Hey Fern."}\n');
+    const saidIn = (one: Hearing | undefined) =>
+      one?.kind === "heard" ? one.lines.map((line) => line.said) : one;
+    expect([
+      saidIn(answered[0]),
+      saidIn(hearingOf(await overlay.heard(0, null, never()))),
+    ]).toEqual([["Hey Fern."], ["Hi.", "Hey Fern."]]);
+  });
+
+  test("wake words changed while nothing listens start no helper, and a fresh helper that cannot start leaves the first one listening", async () => {
+    let chosen = WAKE_WORDS;
+    const { overlay, processes } = made(DAEMON, () => chosen);
+    await overlay.rehear();
+    expect(processes.ran()).toEqual([]);
+    processes.scriptOnce(HELPER, [], { kind: "runs" });
+    await overlay.listen(true);
+    const first = await processes.piped();
+    chosen = ["hey Fern"];
+    await overlay.rehear();
+    await say(first, '{"kind":"heard","final":true,"said":"Hi."}\n');
+    const hearing = hearingOf(await overlay.heard(0, null, never()));
+    expect(
+      hearing.kind === "heard" && hearing.lines.map((line) => line.said),
+    ).toEqual(["Hi."]);
+  });
+
   test("a retiring helper cannot supply audio or words to its replacement", async () => {
     const { overlay, helper, processes } = await listening();
     await overlay.listen(false);
@@ -611,5 +685,81 @@ describe("listening on the Mac", () => {
       settle().then(() => "open"),
     ]);
     expect(next).toBe("open");
+  });
+
+  test("the helper stops at once when its last reader is cut off, as when Tend quits, or when the overlay's page is and nobody reads; while another reads it goes on", async () => {
+    const reads = async () => {
+      const bench = await listening();
+      const sent = bench.helper.sent.getReader();
+      await sent.read();
+      const closed = sent.read().then(({ done }) => done);
+      return {
+        ...bench,
+        reader: () => {
+          const quits = new AbortController();
+          void bench.overlay.heard(0, null, quits.signal);
+          return quits;
+        },
+        state: async () => {
+          await settle();
+          return Promise.race([
+            closed.then((done) => (done ? "closed" : "written")),
+            settle().then(() => "open"),
+          ]);
+        },
+      };
+    };
+    const quit = await reads();
+    const first = quit.reader();
+    const other = quit.reader();
+    quit.overlay.unheard();
+    const seen = [await quit.state()];
+    first.abort();
+    seen.push(await quit.state());
+    other.abort();
+    seen.push(await quit.state());
+    const unread = await reads();
+    unread.overlay.unheard();
+    seen.push(await unread.state());
+    expect(seen).toEqual(["open", "open", "closed", "closed"]);
+  });
+
+  test("a page that goes away while the helper starts leaves no microphone open, and one that comes back meanwhile is listened to", async () => {
+    const gone = made(DAEMON);
+    gone.processes.script(HELPER, { kind: "runs" });
+    const starting = gone.overlay.listen(true);
+    gone.overlay.unheard();
+    const left = (await gone.processes.piped()).sent.getReader();
+    await starting;
+    await left.read();
+    const state = async (sent: typeof left) =>
+      Promise.race([
+        sent.read().then(({ done }) => (done ? "closed" : "written")),
+        settle().then(() => "open"),
+      ]);
+    expect(await state(left)).toBe("closed");
+    const back = made(DAEMON);
+    back.processes.script(HELPER, { kind: "runs" });
+    void back.overlay.listen(true);
+    back.overlay.unheard();
+    expect(await back.overlay.listen(true)).toEqual(done("listening", true));
+    await back.processes.piped();
+    const again = (await back.processes.piped()).sent.getReader();
+    await again.read();
+    expect(await state(again)).toBe("open");
+  });
+
+  test("a reader that comes back before the check for one keeps the helper listening", async () => {
+    const { helper, overlay } = await listening();
+    const sent = helper.sent.getReader();
+    await sent.read();
+    overlay.unheard();
+    void overlay.heard(0, null, never());
+    expect(
+      await Promise.race([
+        sent.read().then(() => "closed"),
+        settle().then(() => "open"),
+      ]),
+    ).toBe("open");
   });
 });

@@ -282,7 +282,9 @@ before moving to signed builds.
 
 4. Configure [phone signing and store access](phone-betas.md) in
    `phone-android` and, for signed Apple delivery, `phone-ios`,
-   `deliver-ios` and `deliver-app-store`. The phone build number
+   `deliver-ios` and `deliver-app-store`. Google Play delivery is separate and
+   off until you [set it up](phone-betas.md#google-play) with `deliver-android`
+   and the repository variable `TEND_PLAY_DELIVERY`. The phone build number
    is 2,000 + major × 1,000,000 + minor × 1,000 + patch. Minor and patch
    must each be below 1,000. This reserves a positive build for the test
    fixture and leaves the first public build (2001) above the development
@@ -404,6 +406,8 @@ promotes the desktop release as latest (`*.tar.gz`, `*.sig`, `latest.json`,
 and iOS on separate tracks: Android signs, verifies in-place on the emulator, and
 attaches `Tend-$BUILD_NUMBER.apk` and its checksum to the published release; iOS
 signs, validates, and uploads the IPA to TestFlight without blocking desktop or Android.
+With [Google Play delivery](phone-betas.md#google-play) on, the signed bundle also goes
+to Play's internal track, then Alpha. A person promotes production.
 
 A failure blocks subsequent steps. A late failure may leave a draft or
 an already uploaded TestFlight build. Inspect those before retrying.
@@ -434,16 +438,66 @@ Apple [carries forward the approved listing](https://developer.apple.com/help/ap
 CD adds the English (US) release notes, attaches the processed build and
 submits only that version for [automatic release after approval](https://developer.apple.com/help/app-store-connect/manage-your-apps-availability/select-an-app-store-version-release-option/).
 Add version-specific notes to [app-store-notes.json](../tooling/release/app-store-notes.json)
-for user-visible changes. Other versions get a short compatibility note with
-the matching desktop version.
+for user-visible changes. Google Play shows the same notes, so keep them true
+on both phones and within Play's 500 characters. Other versions get a short
+compatibility note with the matching desktop version.
 
-For 0.0.19, the [screenshots](../tooling/app-store/0.0.19) show sample gardens on two iPhone sizes and a 13-inch iPad.
-During a previous version’s review, signed delivery can upload these images to Tend’s App Asset Library.
-The first update submitted while the live version is older than 0.0.19 uses the processed images.
-The workflow waits up to 4 minutes for Apple to process the new placements and checks every
-device group before detaching the inherited screenshots, then checks the order before submission.
-If Apple does not confirm a placement, the run stops with each placement's image and state.
-The live images stay in the library. An unexpected draft image stops the update for inspection.
+#### The listing
+
+Each listing field is one plain text file under `native/store`. When a file is
+there, CD compares it with the draft and sends it if it differs. When it is
+missing, CD sends nothing and the text the store holds stays. None of the
+fields below has a file yet: the approved text is only in the consoles. To take
+a field over, copy the approved text into its file first and then edit it.
+
+| File                                               | Field              | Limit           |
+| -------------------------------------------------- | ------------------ | --------------- |
+| `native/store/ios/en-US/name.txt`                  | Name               | 30 characters   |
+| `native/store/ios/en-US/subtitle.txt`              | Subtitle           | 30 characters   |
+| `native/store/ios/en-US/description.txt`           | Description        | 4000 characters |
+| `native/store/ios/en-US/keywords.txt`              | Keywords           | 100 bytes       |
+| `native/store/ios/en-US/promotional-text.txt`      | Promotional text   | 170 characters  |
+| `native/store/ios/en-US/support-url.txt`           | Support URL        | one https URL   |
+| `native/store/ios/en-US/marketing-url.txt`         | Marketing URL      | one https URL   |
+| `native/store/ios/en-US/privacy-policy-url.txt`    | Privacy policy URL | one https URL   |
+| `native/store/ios/review-notes.txt`                | App Review notes   | 4000 bytes      |
+| `native/store/android/en-US/title.txt`             | App name           | 30 characters   |
+| `native/store/android/en-US/short-description.txt` | Short description  | 80 characters   |
+| `native/store/android/en-US/full-description.txt`  | Full description   | 4000 characters |
+
+A test holds every file to its limit and refuses a blank file or a name no
+field uses. CD does not send the Android files yet. Change that listing in
+Play Console.
+
+App Review cannot use Tend without a computer to pair with, so it gets the
+[recorded walk-through](https://tend.brianmeier.dev/phone/review.mp4) instead.
+Whatever else `review-notes.txt` says, it needs that link. The review contact
+is a person's name, phone and email. This repository is public, so the contact
+stays in App Store Connect. CD neither reads nor changes it. If a version has no
+App Review details to put the notes in, CD stops and leaves its draft. Fill in
+App Review Information on that draft, contact included, and the next scheduled
+run goes on with it.
+
+#### Screenshots
+
+The [screenshots](../native/store/ios/screenshots) show sample gardens, five
+each for two iPhone sizes (`iphone`, `iphone-large`) and a 13-inch iPad
+(`ipad`). Replace a file to change the listing. The next version sends it,
+because CD finds each image in Tend's App Asset Library by its checksum and
+uploads only what is missing. When the live version already shows these
+images in this order, the draft keeps the ones it inherited.
+
+During a previous version's review, signed delivery uploads the images the
+next release needs. Once that draft is editable, the workflow places them,
+waits up to four minutes for Apple to confirm every device group, and only then
+detaches the inherited screenshots and checks the order. The live images stay
+in the library. An unexpected draft image stops the update for inspection.
+
+If Apple does not confirm a group, the error lists the states and counts it
+returned, and each placement with its image and state. CD accepts only the
+[states Apple documents](https://developer.apple.com/documentation/appstoreconnectapi/appassetlibraryplacementstate)
+for a draft, and names any other. Decide what a new one means before adding it
+to `placementStates` in [screenshots.ts](../tooling/app-store/screenshots.ts).
 
 Check the workflow summary for the submission state. An interrupted run can
 resume a matching draft. A rejection, conflicting draft, unexpected locale,

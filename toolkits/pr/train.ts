@@ -1,4 +1,5 @@
 import {
+  callerOf,
   loopThrough,
   loopWords,
   tendyAbove,
@@ -42,7 +43,7 @@ import {
   type Far,
 } from "./depends";
 import { keptChecked, stillChecking } from "./far";
-import { callerOf, tenderOf, linkOf, nameOf } from "./tender";
+import { tenderOf, linkOf, nameOf } from "./tender";
 import {
   actingHand,
   namesOf,

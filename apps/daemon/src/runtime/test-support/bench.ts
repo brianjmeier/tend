@@ -220,6 +220,8 @@ import { installUnder } from "../../../../../packages/world/src/install";
 import { fakeSecretStore } from "../../settings/fake";
 import { declarationsOf, settingsOn } from "../../settings/index";
 import {
+  chosenAt,
+  choseIn,
   gardenWrite,
   keptIn,
   REPOSITORY_SETTING,
@@ -450,6 +452,7 @@ export type KeepingBench = ValuesBench & {
 };
 
 type DaemonBench = {
+  reviews(now: Safety | ((garden: TendyId) => Safety)): void;
   clone(remote: string): Promise<void>;
   readonly env: FakeEnv;
   helpers(): readonly TendyId[];
@@ -457,6 +460,7 @@ type DaemonBench = {
   write(garden: TendyId, id: string, value: Json): Promise<Answer>;
   keptAsBefore(garden: TendyId, id: string, value: Json): Promise<void>;
   refusedAsBefore(refusals: readonly KeptRefusal[]): Promise<void>;
+  storedAsBefore(toolkit: string, key: string, value: Json): Promise<void>;
   clear(ask: CallId): Promise<Answer>;
   answered(): readonly AnsweredCall[];
   journal(): readonly Check[];
@@ -498,6 +502,7 @@ const daemon = async (
   toolkits: readonly Toolkit[],
   roles: readonly Role[],
   can: Capabilities,
+  resourcePool?: (toolkit: string) => Tend["resources"],
 ): Promise<DaemonBench> => {
   const fake = fakeWorld(FAKE_START);
   const world = fake.world;
@@ -552,6 +557,7 @@ const daemon = async (
   const ownPairs = new Map<TendyId, readonly Json[]>();
   const ownStarts = new Map<TendyId, readonly Json[]>();
   const chosen = new Map<string, Json>();
+  let reviews: (garden: TendyId) => Safety = () => "reviewing";
   const cloning = fakeRepo();
   const working = fakeRepo();
   let placed: string | null = null;
@@ -816,13 +822,14 @@ const daemon = async (
       inUse: () => new Set(registry.toolkits().map((toolkit) => toolkit.id)),
       hosts: () => true,
       far: () => null,
+      safety: (garden) => safety(garden),
       touched: changes.touch,
       report,
     });
     if (settingsOpening.kind === "refused")
       throw new Error(settingsOpening.why);
     const settings = settingsOpening.settings;
-    const safety = (): Safety => "reviewing";
+    const safety = (garden: TendyId): Safety => reviews(garden);
     const agreed = movesOn({
       world,
       roster: roster.roster,
@@ -964,6 +971,7 @@ const daemon = async (
       root: roster.root,
     });
     const calls = runtime({
+      ...(resourcePool === undefined ? {} : { resourcePool }),
       world,
       folders: "/under/toolkits",
       machine,
@@ -1038,6 +1046,27 @@ const daemon = async (
           ? { chosen: chosen.get(id) ?? null, default: read?.default ?? null }
           : read;
       },
+      chosen: (garden, id) =>
+        chosenAt(
+          {
+            declared: settings.declared,
+            one: (at, wanted) => {
+              const one = settings.one(at, wanted);
+              const home = roster.root();
+              return one === null || home === null || !chosen.has(wanted)
+                ? one
+                : {
+                    ...one,
+                    setting: {
+                      ...one.setting,
+                      value: chosen.get(wanted) ?? null,
+                    },
+                    from: { kind: "chosen", at: home },
+                  };
+            },
+          },
+          () => roster.roster(),
+        )(garden, id),
       items: (garden, id) => {
         const own = chosen.get(id);
         const declared = registry
@@ -1181,14 +1210,17 @@ const daemon = async (
       open: () => asks.open(),
       allowOnce: (check, by) => calls.allowOnce(check, by),
       dismiss: (check, by) => calls.dismiss(check, by),
+      answerKept: (value, allows, by) => calls.answerKept(value, allows, by),
       clear: (ask, how) => asks.cleared(ask, how),
       alwaysAllow: alwaysAllowing(
         (garden, call, input) => calls.press(garden, call, input, null),
         (decision) =>
           settings.add({ kind: "home" }, DECISIONS_SETTING, decision),
       ),
+      chose: choseIn(settings),
       report,
     });
+    writer.watch(refusals.moved, life.signal);
     const stop = async (): Promise<void> => {
       looking.stop();
       life.abort();
@@ -1352,6 +1384,9 @@ const daemon = async (
     choose: (id, value) => {
       chosen.set(id, value);
     },
+    reviews: (now) => {
+      reviews = typeof now === "string" ? () => now : now;
+    },
     clone: async (text) => {
       const remote = parseRemote(text);
       if (typeof remote !== "string")
@@ -1450,6 +1485,9 @@ const daemon = async (
     },
     refusedAsBefore: async (refusals) => {
       await up.writer.commit(() => new Map([[KEPT_REFUSALS, refusals]]));
+    },
+    storedAsBefore: async (toolkit, key, value) => {
+      await storeOver(up.writer, ["tools", toolkit]).put(key, value);
     },
     tendOf,
     own: (tendy, gated) => up.calls.judge(tendy, gated, null),
@@ -1643,7 +1681,8 @@ export const daemonBench: MakeBench = (toolkits, roles) =>
 export const safetyDaemon = (
   toolkits: readonly Toolkit[],
   roles: readonly Role[],
-) => daemon(toolkits, roles, HOLDS_NONE);
+  resourcePool?: (toolkit: string) => Tend["resources"],
+) => daemon(toolkits, roles, HOLDS_NONE, resourcePool);
 
 export const namingDaemon: MakeNamingBench = (toolkits, roles) =>
   daemon(toolkits, roles, HOLDS_NONE);

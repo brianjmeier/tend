@@ -119,7 +119,10 @@ Keep behavior out of the launch prompt. The brief holds the assignment.
 
 - Own only the paths named in the task.
 - Never force push.
-- Do not publish, install dependencies, or mutate other external systems.
+- Do not publish or mutate other external systems.
+- Keep Tend's own dependencies few. Add a package or crate only when the task
+  needs one, and say why. Installing what the lockfiles already pin, or a tool
+  on the machine you develop on, is fine.
 - Never touch an installed Tend or its data.
 - Finish with changed paths, decisions, open questions, and the verification
   you ran.

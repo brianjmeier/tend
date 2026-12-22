@@ -14,6 +14,7 @@ import {
   askKeptOf,
   at as atCodec,
   closest,
+  gardenProposal,
   decodeWith,
   flag,
   isRecord,
@@ -187,6 +188,7 @@ const ranThenWords = (settled: string): string =>
 export type Chose = {
   readonly labels: readonly string[];
   readonly edits: readonly SettingEdit[];
+  readonly words: string;
 };
 
 type TakenWhole =
@@ -350,7 +352,7 @@ export type Asks = {
   stop(): Promise<void>;
 };
 
-export type ClearedByCode = Extract<CallClosed, "wrote" | "ran">;
+export type ClearedByCode = Extract<CallClosed, "wrote" | "ran"> | "moved";
 
 type Cleared = Exclude<CallClosed, "answered">;
 
@@ -763,6 +765,8 @@ const CLEARED_WORDS: Readonly<Record<Cleared, (part: Part, at: At) => string>> =
       `${part.ask.id} was cleared at ${at}, when the call it asked about ran`,
   };
 
+const SETTING_MOVED = "the setting it asked about holds another value now";
+
 const settledWords = (part: Part, settled: Settled): string => {
   const id = part.ask.id;
   if (settled.kind === "answered")
@@ -847,7 +851,7 @@ const editsRefusal = (
   reply: CallReply | null,
 ): string | null => {
   if (reply === null || reply.kind !== "edited") return null;
-  const rows = one.settings === null ? [] : one.settings.rows;
+  const rows = gardenProposal(one.settings)?.rows ?? [];
   const idsOf = (kind: "setting" | "secret"): readonly string[] =>
     rows.flatMap((row) => (row.kind === kind ? [String(row.id)] : []));
   const secrets = idsOf("secret");
@@ -1836,6 +1840,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         picked.map((one) => ({
           labels: one.labels,
           edits: one.kind === "edited" ? one.edits : [],
+          words: one.words,
         })),
       );
     return part.runs === null
@@ -2199,6 +2204,10 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         answering.has(id)
       )
         return;
+      if (how === "moved") {
+        await settledBy(part, SETTING_MOVED);
+        return;
+      }
       await settle(part, {
         kind: "cleared",
         at: nowAt(world.clock),

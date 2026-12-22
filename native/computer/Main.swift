@@ -17,11 +17,11 @@ enum Ear {
                            speech: SFSpeechRecognizer.authorizationStatus() == .authorized)
     }
 
-    static func listen(now: @escaping @Sendable () -> Double, tick: @escaping () async throws -> Void) async throws {
+    static func listen(hints: [String], now: @escaping @Sendable () -> Double, tick: @escaping () async throws -> Void) async throws {
         guard #available(macOS 26, *) else { throw Failure("Listening needs macOS 26 or later.") }
         try checkAccess()
         do {
-            try await hear(now: now, tick: tick)
+            try await hear(hints: hints, now: now, tick: tick)
         } catch let failure as Failure {
             throw failure
         } catch {
@@ -57,7 +57,18 @@ enum Ear {
 
     @available(macOS 26, *)
     @MainActor
-    static func hear(now: @escaping @Sendable () -> Double, tick: @escaping () async throws -> Void) async throws {
+    static func hear(hints: [String], now: @escaping @Sendable () -> Double, tick: @escaping () async throws -> Void) async throws {
+        let (input, feed) = AsyncStream.makeStream(of: AnalyzerInput.self)
+        let stopped = OSAllocatedUnfairLock(initialState: false)
+        let end: @Sendable () -> Void = {
+            stopped.withLock { $0 = true }
+            feed.finish()
+        }
+        Thread.detachNewThread {
+            var byte: UInt8 = 0
+            while read(STDIN_FILENO, &byte, 1) > 0 {}
+            end()
+        }
         guard SpeechTranscriber.isAvailable else { throw Failure("This Mac cannot transcribe speech on device.") }
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current) else {
             throw Failure("On-device speech does not support \(Locale.current.identifier).")
@@ -71,10 +82,16 @@ enum Ear {
         }
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         let context = AnalysisContext()
-        context.contextualStrings[.general] = WAKE_HINTS
+        context.contextualStrings[.general] = wakeHints(hints)
         try? await analyzer.setContext(context)
         try await analyzer.prepareToAnalyze(in: format)
-        let (input, feed) = AsyncStream.makeStream(of: AnalyzerInput.self)
+        // Until here SIGTERM ends the helper by itself.
+        let term = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
+        term.setEventHandler(handler: end)
+        term.activate()
+        signal(SIGTERM, SIG_IGN)
+        defer { term.cancel() }
+        if stopped.withLock({ $0 }) { return }
         let capture = Capture(format: format, feed: feed, now: now)
         defer { capture.stop() }
         try capture.start()
@@ -91,16 +108,6 @@ enum Ear {
             }
         }
         defer { watch.cancel() }
-        signal(SIGTERM, SIG_IGN)
-        let term = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
-        term.setEventHandler { feed.finish() }
-        term.activate()
-        defer { term.cancel() }
-        Thread.detachNewThread {
-            var byte: UInt8 = 0
-            while read(STDIN_FILENO, &byte, 1) > 0 {}
-            feed.finish()
-        }
         let said = Task {
             for try await result in transcriber.results {
                 if result.isFinal && !capture.voiced(result.range) { continue }
@@ -296,28 +303,42 @@ enum Mac {
         return readText(readable(window as! AXUIElement))
     }
 
-    static func captured(_ view: View, excluding bundles: [String], width: Int, height: Int) async throws -> CGImage {
+    static func apps(_ application: pid_t) -> [String] {
+        let running = NSRunningApplication(processIdentifier: application)
+        return (running?.bundleURL ?? running?.executableURL).map(enclosingApps) ?? []
+    }
+
+    static func left(out excluded: [String], of content: SCShareableContent) -> [SCRunningApplication] {
+        content.applications.filter { leavesOut(excluded, bundle: $0.bundleIdentifier, name: $0.applicationName, apps: apps($0.processID)) }
+    }
+
+    static func captured(_ view: View, excluding excluded: [String], width: Int, height: Int) async throws -> CGImage? {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { $0.displayID == view.display }) else {
             throw Failure("The main display is no longer available for capture.")
         }
-        let left = content.applications.filter { bundles.contains($0.bundleIdentifier) }
-        let filter = SCContentFilter(display: display, excludingApplications: left, exceptingWindows: [])
+        let without = left(out: excluded, of: content)
+        let filter = SCContentFilter(display: display, excludingApplications: without, exceptingWindows: [])
         let config = SCStreamConfiguration()
         config.width = width
         config.height = height
         config.showsCursor = false
-        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        let now = left(out: excluded, of: try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true))
+        return newlyOpened(now.map(\.processID), since: without.map(\.processID)) ? nil : image
     }
 
-    static func glance(_ view: View, excluding bundles: [String]) async throws -> Data {
-        let image = try await captured(view, excluding: bundles, width: FINGERPRINT_SIDE * 2, height: FINGERPRINT_SIDE * 2)
+    static func glance(_ view: View, excluding excluded: [String]) async throws -> Data {
+        guard let image = try await captured(view, excluding: excluded, width: FINGERPRINT_SIDE * 2, height: FINGERPRINT_SIDE * 2) else {
+            return try JSONEncoder().encode(Hidden())
+        }
         let front = NSRunningApplication(processIdentifier: view.application)
         let bundle = front?.bundleIdentifier ?? ""
-        if bundles.contains(bundle) { return try JSONEncoder().encode(Hidden()) }
+        let name = front?.localizedName ?? ""
+        if leavesOut(excluded, bundle: bundle, name: name, apps: apps(view.application)) { return try JSONEncoder().encode(Hidden()) }
         let rows = CGWindowListCopyWindowInfo([.optionIncludingWindow], view.window) as? [[String: Any]] ?? []
         return try JSONEncoder().encode(Glance(fingerprint: Data(try greys(image)).base64EncodedString(),
-                                               app: front?.localizedName ?? "",
+                                               app: name,
                                                bundle: bundle,
                                                title: rows.first?[kCGWindowName as String] as? String ?? "",
                                                text: windowText(view.application)))
@@ -335,7 +356,7 @@ enum Mac {
 
     static func perform(_ request: Request) async throws {
         if request.action == .listen {
-            try await Ear.listen(now: { ProcessInfo.processInfo.systemUptime }, tick: { try await Task.sleep(for: .milliseconds(500)) })
+            try await Ear.listen(hints: try request.hints(), now: { ProcessInfo.processInfo.systemUptime }, tick: { try await Task.sleep(for: .milliseconds(500)) })
             return
         }
         if request.action == .allow {
@@ -349,7 +370,10 @@ enum Mac {
             return
         }
         if request.action == .shot {
-            FileHandle.standardOutput.write(try jpeg(try await captured(view, excluding: request.excluded(), width: view.width, height: view.height)))
+            guard let image = try await captured(view, excluding: request.excluded(), width: view.width, height: view.height) else {
+                throw Failure("An app the person leaves out opened while the picture was taken, so it was dropped. Look again.")
+            }
+            FileHandle.standardOutput.write(try jpeg(image))
             return
         }
         if request.action == .screen {

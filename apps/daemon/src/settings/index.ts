@@ -11,6 +11,7 @@ import {
   type Control,
   type From,
   type Json,
+  type ListedCritical,
   type ListedSetting,
   type ListedJob,
   type ListItem,
@@ -34,7 +35,9 @@ import {
 } from "../../../../packages/tend/src/declare";
 import { type ToolkitId } from "../../../../packages/tend/src/ids";
 import type { SettingValue } from "../../../../packages/tend/src/tend";
+import { criticalListed } from "../../../../packages/view/src/setting-words";
 import { thrownWords } from "../../../../packages/world/src/index";
+import type { Safety } from "../gate/index";
 import { jobsHeld, type Registry } from "../registry/index";
 import { partKey } from "../runtime/stores";
 import type { Change, Doc, PartKey, Writer } from "../state/index";
@@ -116,6 +119,7 @@ export type SettingsOptions = {
   readonly inUse: () => ReadonlySet<ToolkitId>;
   readonly hosts: (garden: TendyId) => boolean;
   readonly far: (garden: TendyId) => readonly GardenValue[] | null;
+  readonly safety: (garden: TendyId) => Safety;
   readonly touched: () => void;
   readonly report: (what: string, error: unknown) => void;
 };
@@ -553,6 +557,17 @@ export const settingsOn = async (
       : null;
   };
 
+  // A garden that lets every call through runs a command Safety would review with no review.
+  const criticalIn = (
+    garden: TendyId,
+    critical: Critical,
+  ): ListedCritical | null =>
+    criticalListed(
+      critical?.runs === "reviewed" && options.safety(garden) === "yolo"
+        ? { ...critical, runs: "later" }
+        : critical,
+    );
+
   const listedOne = (
     garden: TendyId,
     id: SettingId,
@@ -595,7 +610,7 @@ export const settingsOn = async (
       aboveValue: above.value,
       default: declared.default,
       items: read.items,
-      critical: declared.critical,
+      critical: criticalIn(garden, declared.critical),
     };
   };
 
@@ -641,7 +656,7 @@ export const settingsOn = async (
       aboveValue: null,
       default: declared.default,
       items: read.items,
-      critical: declared.critical,
+      critical: criticalListed(declared.critical),
     };
   };
 

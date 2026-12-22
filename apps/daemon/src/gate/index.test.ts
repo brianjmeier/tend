@@ -196,6 +196,7 @@ const setup = (checker: Checker) => {
     () => "unasked",
     () => {},
     { before: [], keep: () => {} },
+    { before: [], keep: () => {} },
   );
   const spoke = async (tendy: TendyId): Promise<void> => {
     turns.send(tendy, { kind: "person-said", how: "typed" });
@@ -649,6 +650,7 @@ describe("gate", () => {
       new AbortController().signal,
       () => "unasked",
       () => {},
+      { before: [], keep: () => {} },
       { before: [], keep: () => {} },
     );
     for (let n = 1; n < STOP_AFTER; n += 1)

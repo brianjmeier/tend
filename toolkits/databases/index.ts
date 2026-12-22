@@ -1,5 +1,11 @@
-import { resourcePools, text, type Refuses } from "tend";
-import { NO_RECIPE, recipeRefuses, recipeDecoder, NEEDS } from "./checkout";
+import { resourcePools, shellLine, text, type Refuses } from "tend";
+import {
+  NEEDS,
+  NO_RECIPE,
+  recipeDecoder,
+  recipeRefuses,
+  seedLineOf,
+} from "./checkout";
 const CLI = "databases.cli";
 const CHECKOUT = "databases.checkout";
 const cliRefuses: Refuses = (value) =>
@@ -29,7 +35,7 @@ const pool = resourcePools.clientPool({
       refuses: cliRefuses,
       critical: {
         why: "it names the program run to build each database",
-        runs: "later",
+        runs: "reviewed",
       },
     },
     {
@@ -43,7 +49,7 @@ const pool = resourcePools.clientPool({
       refuses: recipeRefuses,
       critical: {
         why: "it names the command run to seed each database",
-        runs: "later",
+        runs: "reviewed",
       },
     },
   ],
@@ -51,6 +57,23 @@ const pool = resourcePools.clientPool({
   input: { needs: { type: "string", enum: NEEDS } },
 
   variant: (input) => input.needs,
+  commands: [
+    {
+      setting: CLI,
+      launched: "executable",
+      line: (value) => shellLine([String(value)]),
+      adds: "the words that build, start, read or stop a database, such as start",
+      cwd: "/",
+      atEachUse: true,
+    },
+    {
+      setting: CHECKOUT,
+      launched: "checkout",
+      line: seedLineOf,
+      cwd: "workspace",
+      remakes: true,
+    },
+  ],
   settingsFor: (tend) => {
     const recipe = resourcePools.settingOf(tend, CHECKOUT, recipeDecoder);
     return {

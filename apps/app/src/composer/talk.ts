@@ -1,8 +1,8 @@
 import type { Call } from "../../../../packages/client/src/index";
 import {
   SettingId,
-  type KeptFile,
-  type TendyId,
+  type Saying,
+  type Seen,
 } from "../../../../packages/protocol/src/index";
 import {
   listedWords,
@@ -13,12 +13,10 @@ import {
   type Hearing,
 } from "../../../../packages/protocol/src/overlay";
 import type { Clock } from "../../../../packages/world/src/index";
-import { uploaded } from "../conversation/upload";
 import { noticeOf, outcomeOf } from "../outcome";
-import { bytesOf } from "../terminal/port";
+import { allowingOf, type Allowing } from "../overlay/senses";
 import {
   NOT_WATCHING,
-  OVERLAY_ON,
   pressFrom,
   pressHeard,
   pressWaited,
@@ -28,6 +26,7 @@ import {
 } from "../overlay/watch";
 
 export type EarPorts = {
+  readonly allow: () => Promise<string | null>;
   readonly listen: (on: boolean) => Promise<string | null>;
   readonly heard: (
     after: number,
@@ -61,10 +60,17 @@ export const talkingOf = (
 ): Talking => {
   let run = 0;
   let listening = false;
+  let allowed = false;
   const watchers = new Set<() => void>();
   const shown = (on: boolean): void => {
     listening = on;
     watchers.forEach((changed) => changed());
+  };
+  const unallowed = async (): Promise<string | null> => {
+    if (allowed) return null;
+    const why = await ports.allow();
+    allowed = why === null;
+    return why;
   };
   const end = async (): Promise<void> => {
     if (!(await ports.wake()).listen) await ports.listen(false);
@@ -76,14 +82,10 @@ export const talkingOf = (
     return spoken;
   };
 
-  const hear = async (
-    mine: number,
-    since: number,
-    heardWith: Wake,
-  ): Promise<Spoken> => {
+  const hear = async (mine: number, since: number): Promise<Spoken> => {
     let after = 0;
     let rearmed = false;
-    let press = pressFrom(since, heardWith);
+    let press = pressFrom(since);
     for (;;) {
       if (mine !== run) return { kind: "stopped" };
       const waited = pressWaited(press, clock.now());
@@ -103,11 +105,14 @@ export const talkingOf = (
       }
       if (hearing.kind !== "heard")
         return { kind: "refused", why: hearing.why };
-      for (const line of hearing.lines) {
-        const pressing = pressHeard(press, line);
+      const { lines } = hearing;
+      after = lines.at(-1)?.n ?? after;
+      if (!lines.some((line) => line.kind === "said")) continue;
+      const wake = await ports.wake();
+      for (const line of lines) {
+        const pressing = pressHeard(press, line, wake);
         if (pressing.pressed !== null) return pressing.pressed;
         press = pressing.press;
-        after = line.n;
       }
     }
   };
@@ -128,13 +133,12 @@ export const talkingOf = (
         return { kind: "stopped" };
       }
       const mine = run;
-      const since = clock.now();
       shown(true);
-      const heardWith = await ports.wake();
+      const denied = await unallowed();
       if (mine !== run) return { kind: "stopped" };
-      const refused = await ports.listen(true);
-      if (refused === null)
-        return ended(mine, await hear(mine, since, heardWith));
+      const since = clock.now();
+      const refused = denied ?? (await ports.listen(true));
+      if (refused === null) return ended(mine, await hear(mine, since));
       if (mine !== run) return { kind: "stopped" };
       shown(false);
       return { kind: "refused", why: refused };
@@ -143,6 +147,7 @@ export const talkingOf = (
 };
 
 export const earPortsOf = (call: Call): EarPorts => ({
+  allow: () => allowingOf(call)("hearing"),
   listen: async (listening) =>
     noticeOf(await call("overlay.listen", { listening })),
   heard: async (after, seen) => {
@@ -152,51 +157,70 @@ export const earPortsOf = (call: Call): EarPorts => ({
       : { kind: "lost", why: hearing.why };
   },
   wake: async () => {
-    const listed = outcomeOf(await call("settings.listHere", {}));
+    const [listed, page] = await Promise.all([
+      call("settings.listHere", {}).then(outcomeOf),
+      call("overlay.there", {}).then(outcomeOf),
+    ]);
     if (listed.kind !== "answer") return NOT_WATCHING;
-    const valueOf = (id: SettingId) =>
-      listed.answer.find((one) => one.setting.id === id)?.setting.value;
-    const watching = watchingIn(valueOf);
-    return {
-      listen: watching.listen && valueOf(OVERLAY_ON) === "on",
-      wakeWords: watching.wakeWords,
-    };
+    const chosen = watchingIn(
+      (id) => listed.answer.find((one) => one.setting.id === id)?.setting.value,
+    );
+    const there = page.kind === "answer" && page.answer.there;
+    return { ...chosen, listen: chosen.listen && there };
   },
 });
 
 const OVERLAY_EXCLUDED = SettingId.spelled(OVERLAY_EXCLUDED_SETTING);
 
-export type Shot =
-  | { readonly kind: "kept"; readonly file: KeptFile }
+export type Beside =
+  | { readonly kind: "seen"; readonly seen: Seen }
+  | { readonly kind: "hidden" }
   | { readonly kind: "refused"; readonly why: string };
 
-export type Shooting = (tendy: TendyId) => Promise<Shot>;
+export type Sighting = () => Promise<Beside>;
 
 export const NO_EXCLUDED =
-  "Tend could not read which apps to leave out of a screenshot";
+  "Tend could not read which apps to leave out of what it sees";
 
-export const unshotWords = (why: string): string =>
-  `Sent without a screenshot: ${why}`;
+export const unseenWords = (why: string): string =>
+  `Sent without what your screen shows: ${why}`;
 
-export const shootingOf =
-  (call: Call): Shooting =>
-  async (tendy) => {
+export const sightingOf = (call: Call, allow: Allowing | null): Sighting => {
+  let asked = false;
+  const glance = (exclude: readonly string[]) =>
+    call("overlay.glance", { exclude }).then(outcomeOf);
+  return async () => {
     const listed = outcomeOf(await call("settings.listHere", {}));
     if (listed.kind !== "answer") return { kind: "refused", why: NO_EXCLUDED };
-    const excluded = listedWords(
-      listed.answer.find((one) => one.setting.id === OVERLAY_EXCLUDED)?.setting
-        .value,
-    );
-    const shot = outcomeOf(
-      await call("overlay.shot", { exclude: [...excluded, TEND_BUNDLE] }),
-    );
-    if (shot.kind !== "answer") return { kind: "refused", why: shot.why };
-    const bytes = bytesOf(shot.answer.image);
-    const kept = await uploaded(call, tendy, {
-      name: shot.answer.name,
-      mimeType: shot.answer.mimeType,
-      sizeBytes: bytes.byteLength,
-      bytes: async () => bytes,
-    });
-    return kept.kind === "kept" ? kept : { kind: "refused", why: kept.why };
+    const exclude = [
+      ...listedWords(
+        listed.answer.find((one) => one.setting.id === OVERLAY_EXCLUDED)
+          ?.setting.value,
+      ),
+      TEND_BUNDLE,
+    ];
+    let glanced = await glance(exclude);
+    if (glanced.kind !== "answer" && allow !== null && !asked) {
+      asked = true;
+      const why = await allow("seeing");
+      if (why !== null) return { kind: "refused", why };
+      glanced = await glance(exclude);
+    }
+    if (glanced.kind !== "answer") return { kind: "refused", why: glanced.why };
+    const shown = glanced.answer;
+    if (shown.kind === "hidden" || shown.app.trim() === "")
+      return { kind: "hidden" };
+    const { app, title, text } = shown;
+    return { kind: "seen", seen: { app, title, text } };
   };
+};
+
+export const sayBeside = (call: Call, saying: Saying, seen: Seen | null) =>
+  seen === null
+    ? call("tendies.say", saying)
+    : call("overlay.say", {
+        words: saying.words,
+        id: saying.id,
+        pointed: saying.pointed,
+        seen,
+      });

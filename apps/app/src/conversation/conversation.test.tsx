@@ -297,6 +297,7 @@ const drawTalk = (
           <VisibilityContext.Provider value={fakeVisibility()}>
             <OnTheMac>
               <Talk
+                sighting={null}
                 platform="other"
                 pointing={pointing}
                 asked="shown"
@@ -735,6 +736,7 @@ describe("a program's question in the conversation", () => {
               <div role="tabpanel">
                 <div data-ask={GO_ON.id} />
                 <Talk
+                  sighting={null}
                   pointing={NOT_POINTING}
                   platform="other"
                   asked="left to the garden"
@@ -890,6 +892,7 @@ describe("a program's question in the conversation", () => {
           <VisibilityContext.Provider value={fakeVisibility()}>
             <OnTheMac>
               <Talk
+                sighting={null}
                 pointing={NOT_POINTING}
                 platform="other"
                 asked="left to the garden"
@@ -995,6 +998,54 @@ describe("the conversation region", () => {
       ]),
     );
     expect(body().queryByText("Waits for the turn to end")).toBeNull();
+  });
+
+  test("a talk press in Tend's own window sends the sentence alone: Tend is in front there, so the screen is neither read nor asked for, and nothing is said about it", async () => {
+    const home = fixture().tendies.find((tendy) => tendy.parent === null)!;
+    const { client, notices } = talking(
+      {
+        "settings.listHere": () => answered([]),
+        "overlay.allow": () =>
+          answered({
+            screen: false,
+            accessibility: false,
+            microphone: true,
+            speech: true,
+          }),
+        "overlay.listen": () =>
+          answered({ kind: "done", done: { listening: true } }),
+        "overlay.heard": () =>
+          answered({
+            kind: "heard",
+            lines: [
+              {
+                kind: "said",
+                n: 1,
+                said: "Why does this fail?",
+                at: "2999-01-01T00:00:00.000Z",
+              },
+            ],
+            started: true,
+            ready: true,
+            level: 0,
+          }),
+        "overlay.glance": () =>
+          failed(400, "invalid", "The Mac needs Screen Recording."),
+        "tendies.say": () => answered({ kind: "done", done: { said: true } }),
+      },
+      home.id,
+      fixture(),
+      [],
+    );
+    fireEvent.click(await body().findByRole("button", { name: "Talk" }));
+    await waitFor(() => expect(callsOf(client.calls, "tendies.say")).toBe(1));
+    expect([
+      callsOf(client.calls, "overlay.glance"),
+      client.calls
+        .filter(({ name }) => name === "overlay.allow")
+        .map(({ input }) => input),
+      notices,
+    ]).toEqual([0, [{ senses: [] }], []]);
   });
 
   test("cards picked on the board go with the words as their own field, the words left as typed, and the row shows each card the agent was given", async () => {
@@ -3664,6 +3715,7 @@ describe("the conversation region", () => {
           <VisibilityContext.Provider value={fakeVisibility()}>
             <OnTheMac>
               <Talk
+                sighting={null}
                 platform="other"
                 pointing={NOT_POINTING}
                 asked="shown"

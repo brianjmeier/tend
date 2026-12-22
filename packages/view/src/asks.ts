@@ -5,6 +5,7 @@ import {
   questionsOf,
   waitOf,
   asidesOf,
+  gardenProposal,
   keptReplyOf,
   raisedInName,
   sameJson,
@@ -19,7 +20,7 @@ import {
   type Json,
   type KeptReply,
   type ProposedRow,
-  type ProposedSettings,
+  type GardenProposal,
   type LookAt,
   type Question,
   type SettingEdit,
@@ -159,7 +160,7 @@ const COUNTED = [
 const countedWord = (count: number): string =>
   COUNTED[count - 1] ?? String(count);
 
-const capitalised = (words: string): string =>
+export const capitalised = (words: string): string =>
   `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 
 const moreWords = (more: number): string =>
@@ -419,7 +420,9 @@ export const isLeftOut = (
 ): boolean => chosen.edits.some((edit) => edit.id === row.id);
 
 export const heldWords = (question: AskQuestionView): string =>
-  question.settings === null ? question.words : firstLine(question.words);
+  gardenProposal(question.settings) === null
+    ? question.words
+    : firstLine(question.words);
 
 export const heldOf = (chosen: Chosen, row: SettingRow): Json => {
   const edit = chosen.edits.find((one) => one.id === row.id);
@@ -427,7 +430,7 @@ export const heldOf = (chosen: Chosen, row: SettingRow): Json => {
 };
 
 const proposedIn = (
-  settings: ProposedSettings | null,
+  settings: GardenProposal | null,
   edit: SettingEdit,
 ): ProposedRow | undefined => settings?.rows.find((row) => row.id === edit.id);
 
@@ -441,12 +444,12 @@ export const editsKept = (
   before: readonly AskQuestionView[],
   now: AskQuestionView,
 ): readonly SettingEdit[] => {
-  const settings = now.settings;
+  const settings = gardenProposal(now.settings);
   if (settings === null) return [];
   const at = before.findIndex(
-    (one) => one.settings?.garden === settings.garden,
+    (one) => gardenProposal(one.settings)?.garden === settings.garden,
   );
-  const then = before[at]?.settings ?? null;
+  const then = gardenProposal(before[at]?.settings ?? null);
   return (was[at]?.edits ?? []).filter((edit) => {
     const row = proposedIn(settings, edit);
     const proposed = proposedIn(then, edit);

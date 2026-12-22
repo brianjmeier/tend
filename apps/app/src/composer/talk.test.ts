@@ -5,21 +5,27 @@ import {
   failed,
   fakeClient,
 } from "../../../../packages/client/src/fake";
-import { overlaySetting } from "../../test-support/overlay";
-import { FileId, TendyId } from "../../../../packages/protocol/src/index";
+import { overlayHome, overlaySetting } from "../../test-support/overlay";
+import { fakeVisibility } from "../../test-support/visibility";
+import { driven } from "../../../../tests/acceptance/steps";
 import {
+  NONE_READ,
   NOT_LISTENING,
   TEND_BUNDLE,
+  type Glance,
   type Hearing,
   type HeardLine,
 } from "../../../../packages/protocol/src/overlay";
-import { manualClock } from "../../../../packages/world/src/fake";
+import { manualClock, seqIds } from "../../../../packages/world/src/fake";
 import { stampOf } from "../../../../packages/world/src/index";
-import { WAKE_HOLD_MS } from "../overlay/watch";
+import { companionOf, companionPortsOf } from "../overlay/companion";
+import { stayHere } from "../overlay/here";
+import { keptOverlay, overlayKept } from "../overlay/switch";
+import { OVERLAY_LISTEN, OVERLAY_ON, WAKE_HOLD_MS } from "../overlay/watch";
 import {
   earPortsOf,
   NO_EXCLUDED,
-  shootingOf,
+  sightingOf,
   TALK_WAIT_MS,
   talkingOf,
   type EarPorts,
@@ -38,8 +44,13 @@ const turned = async (): Promise<void> => {
   for (let at = 0; at < 10; at += 1) await Promise.resolve();
 };
 
-const bench = (listen: boolean, refusal: string | null) => {
+const bench = (
+  listen: boolean,
+  refusal: string | null,
+  allow: () => Promise<string | null> = async () => null,
+) => {
   const wakeWords = ["hey Tendy", "Tendy"];
+  let homeListens = listen;
   const clock = manualClock(START);
   const asked: string[] = [];
   const polls: {
@@ -47,20 +58,27 @@ const bench = (listen: boolean, refusal: string | null) => {
     readonly answer: (hearing: Hearing) => void;
   }[] = [];
   const ports: EarPorts = {
+    allow: () => {
+      asked.push("ask macOS");
+      return allow();
+    },
     listen: async (on) => {
       asked.push(on ? "listen" : "deafen");
       return on ? refusal : null;
     },
     heard: (after) =>
       new Promise((resolve) => polls.push({ after, answer: resolve })),
-    wake: async () => ({ listen, wakeWords }),
+    wake: async () => ({ listen: homeListens, wakeWords }),
   };
   const talking = talkingOf(ports, clock);
   const heard = async (hearing: Hearing): Promise<void> => {
     polls.at(-1)?.answer(hearing);
     await turned();
   };
-  return { clock, asked, polls, talking, heard };
+  const homesEar = (listens: boolean): void => {
+    homeListens = listens;
+  };
+  return { clock, asked, polls, talking, heard, homesEar };
 };
 
 describe("talking once through the Mac's ear", () => {
@@ -94,7 +112,7 @@ describe("talking once through the Mac's ear", () => {
     ]).toEqual([
       { kind: "said", words: "Why does the build fail?" },
       [0, 4],
-      ["listen", "deafen"],
+      ["ask macOS", "listen", "deafen"],
       false,
     ]);
   });
@@ -112,7 +130,7 @@ describe("talking once through the Mac's ear", () => {
     });
     expect([await spoken, asked]).toEqual([
       { kind: "said", words: "Hello." },
-      ["listen"],
+      ["ask macOS", "listen"],
     ]);
   });
 
@@ -130,7 +148,7 @@ describe("talking once through the Mac's ear", () => {
     });
     expect([await spoken, asked, talking.listening()]).toEqual([
       { kind: "stopped" },
-      ["listen", "deafen"],
+      ["ask macOS", "listen", "deafen"],
       false,
     ]);
   });
@@ -145,8 +163,73 @@ describe("talking once through the Mac's ear", () => {
         kind: "refused",
         why: "Glancing at the screen and listening need the Mac app.",
       },
-      ["listen"],
+      ["ask macOS", "listen"],
       false,
+    ]);
+  });
+
+  test("macOS is asked before the first press listens, and what it refused is said without listening; the next press asks again until it is allowed, then no more", async () => {
+    const answers: (string | null)[] = [
+      "macOS did not allow Microphone.",
+      null,
+    ];
+    const { asked, talking, heard } = bench(
+      false,
+      null,
+      async () => answers.shift() ?? null,
+    );
+    expect([await talking.press(), talking.listening(), asked]).toEqual([
+      { kind: "refused", why: "macOS did not allow Microphone." },
+      false,
+      ["ask macOS"],
+    ]);
+    const says = async (words: string) => {
+      const spoken = talking.press();
+      await turned();
+      await heard({
+        kind: "heard",
+        lines: [line(1, words, START + 1_000)],
+        started: true,
+        ready: true,
+        level: 0,
+      });
+      return spoken;
+    };
+    expect([await says("One."), await says("Two."), asked]).toEqual([
+      { kind: "said", words: "One." },
+      { kind: "said", words: "Two." },
+      ["ask macOS", "ask macOS", "listen", "deafen", "listen", "deafen"],
+    ]);
+  });
+
+  test("the wait for a sentence starts once macOS has been answered, however long the person takes", async () => {
+    const answer = Promise.withResolvers<null>();
+    const { clock, talking, heard } = bench(false, null, () => answer.promise);
+    const spoken = talking.press();
+    await turned();
+    clock.advance(TALK_WAIT_MS);
+    answer.resolve(null);
+    await turned();
+    await heard({
+      kind: "heard",
+      lines: [line(1, "Hello.", START + TALK_WAIT_MS + 1_000)],
+      started: true,
+      ready: true,
+      level: 0,
+    });
+    expect(await spoken).toEqual({ kind: "said", words: "Hello." });
+  });
+
+  test("a second press while macOS is still asking listens to nothing", async () => {
+    const answer = Promise.withResolvers<null>();
+    const { asked, talking } = bench(false, null, () => answer.promise);
+    const spoken = talking.press();
+    await turned();
+    await talking.press();
+    answer.resolve(null);
+    expect([await spoken, asked]).toEqual([
+      { kind: "stopped" },
+      ["ask macOS", "deafen"],
     ]);
   });
 
@@ -175,7 +258,7 @@ describe("talking once through the Mac's ear", () => {
     });
     expect([await spoken, asked]).toEqual([
       { kind: "silent" },
-      ["listen", "deafen"],
+      ["ask macOS", "listen", "deafen"],
     ]);
   });
 
@@ -300,6 +383,135 @@ describe("talking once through the Mac's ear", () => {
     expect(await spoken).toEqual({ kind: "silent" });
   });
 
+  test.each([
+    {
+      then: "comes",
+      listened: false,
+      said: ["Hey Tendy, stop the deploy."],
+      ends: { kind: "home" },
+    },
+    {
+      then: "goes",
+      listened: true,
+      said: ["Hey Tendy, stop the deploy."],
+      ends: { kind: "said", words: "Hey Tendy, stop the deploy." },
+    },
+    {
+      then: "comes",
+      listened: false,
+      said: ["Hey Tendy.", "Stop the deploy."],
+      ends: { kind: "said", words: "Hey Tendy. Stop the deploy." },
+    },
+    {
+      then: "comes",
+      listened: false,
+      said: ["Hey Tendy.", "Hey Tendy, stop the deploy."],
+      ends: { kind: "home" },
+    },
+    {
+      then: "goes",
+      listened: true,
+      said: ["Hey Tendy.", "Stop the deploy."],
+      ends: { kind: "said", words: "Stop the deploy." },
+    },
+  ] as const)(
+    "when Home's ear $then before the last of $said, the sentence is Home's only if that ear heard all of it",
+    async ({ listened, said, ends }) => {
+      const { talking, heard, homesEar } = bench(listened, null);
+      const spoken = talking.press();
+      await turned();
+      for (const [at, words] of said.entries()) {
+        if (at === said.length - 1) homesEar(!listened);
+        await heard({
+          kind: "heard",
+          lines: [line(at + 1, words, START + (at + 1) * 1_000)],
+          started: true,
+          ready: true,
+          level: 0,
+        });
+      }
+      expect(await spoken).toEqual(ends);
+    },
+  );
+
+  test("Home's Tendy that a proposal turned on, and that opens once macOS has asked for the microphone, gets a wake-word sentence once: the press sends none", async () => {
+    const home = await overlayHome(OVERLAY_LISTEN);
+    const {
+      clock,
+      client: { call },
+    } = home;
+    const companion = companionOf(
+      companionPortsOf(
+        call,
+        seqIds(),
+        () => home.id,
+        earPortsOf(call),
+        sightingOf(call, null),
+        () => {},
+      ),
+      clock,
+    );
+    const leaves: (() => void)[] = [companion.stop];
+    let focused = (): void => {};
+    try {
+      home.listen();
+      await home.write(OVERLAY_ON, "off");
+      await keptOverlay({
+        ...overlayKept(call),
+        set: async ({ on }) => {
+          if (on)
+            leaves.push(
+              stayHere(
+                call,
+                clock,
+                fakeVisibility(),
+                () => void companion.reread(),
+              ),
+            );
+          return null;
+        },
+        onShown: (shown) => {
+          focused = shown;
+        },
+      });
+      await home.write(OVERLAY_ON, "on");
+      const talking = talkingOf(
+        {
+          ...earPortsOf(call),
+          allow: async () => {
+            focused();
+            await driven(
+              clock,
+              async () => companion.shown().ear,
+              (ear) => ear !== "off",
+            );
+            return null;
+          },
+        },
+        clock,
+      );
+      const spoken = talking.press();
+      const mic = await home.microphone();
+      home.show("Terminal");
+      await mic.speak("Tendy, stop the deploy.");
+      const words = await driven(
+        clock,
+        async () =>
+          (await home.rows()).flatMap((row) =>
+            row.kind === "person" ? [row.words] : [],
+          ),
+        (said) => said.length > 0,
+      );
+      expect([await spoken, words]).toEqual([
+        { kind: "home" },
+        ["stop the deploy."],
+      ]);
+    } finally {
+      leaves.forEach((leave) => leave());
+      await home.stop();
+    }
+  });
+
   test("an ear another press stopped is asked for again once, and the sentence still arrives", async () => {
     const { asked, talking, heard } = bench(false, null);
     const spoken = talking.press();
@@ -314,7 +526,7 @@ describe("talking once through the Mac's ear", () => {
     });
     expect([await spoken, asked]).toEqual([
       { kind: "said", words: "Why does the build fail?" },
-      ["listen", "listen", "deafen"],
+      ["ask macOS", "listen", "listen", "deafen"],
     ]);
   });
 
@@ -336,11 +548,27 @@ describe("talking once through the Mac's ear", () => {
   });
 });
 
+const SEEN = {
+  app: "Terminal",
+  title: "tend — bun test",
+  text: "error: expected 2, received 3",
+};
+
+const GLANCED: Glance = {
+  kind: "seen",
+  ...SEEN,
+  bundle: "com.apple.Terminal",
+  fingerprint: btoa("x".repeat(256)),
+};
+
+const NEEDS_SCREEN = "Allow Screen Recording for Tend.";
+
 const screenCall = (
-  shot: "shows" | "refuses",
-  settings: "read" | "refused",
+  glances: readonly (Glance | "refuses")[],
+  settings: "read" | "refused" = "read",
 ) => {
-  const { calls: asked, call } = fakeClient({
+  const left = [...glances];
+  const { calls, call } = fakeClient({
     reachable: true,
     stream: [],
     live: [],
@@ -356,105 +584,128 @@ const screenCall = (
                 "",
               ),
             ]),
-      "overlay.shot": () =>
-        shot === "refuses"
-          ? failed(400, "invalid", "The Mac needs Screen Recording.")
-          : answered({
-              name: "screen.jpg",
-              mimeType: "image/jpeg",
-              image: btoa("\xff\xd8\xff\xe0shot"),
-            }),
-      "files.begin": () => answered({ kind: "begun", upload: "u-1" }),
-      "files.append": () => answered({ kind: "appended", received: 8 }),
-      "files.complete": () =>
-        answered({
-          kind: "kept",
-          file: {
-            id: "f-screen.jpg",
-            name: "screen.jpg",
-            mimeType: "image/jpeg",
-            sizeBytes: 8,
-          },
-        }),
+      "overlay.glance": () => {
+        const next = left.length > 1 ? left.shift() : left[0];
+        return next === undefined || next === "refuses"
+          ? failed(400, "invalid", NEEDS_SCREEN)
+          : answered(next);
+      },
     },
   });
-  return { asked, call };
+  return { calls, call, names: () => calls.map((one) => one.name) };
 };
 
 describe("whether Home's ear takes wake-word sentences", () => {
-  const wakeWith = (on: "on" | "off", listen: boolean) => {
-    const settings = [
-      overlaySetting(
-        "overlay.on",
-        on,
-        {
-          kind: "select",
-          options: [
-            { value: "off", words: "Off" },
-            { value: "on", words: "On" },
-          ],
-        },
-        "off",
-      ),
-      overlaySetting("overlay.listen", listen, { kind: "toggle" }, false),
-    ];
-    return earPortsOf(
-      fakeClient({
-        reachable: true,
-        stream: [],
-        live: [],
-        script: { "settings.listHere": () => answered(settings) },
-      }).call,
-    ).wake();
-  };
-
-  test("only while Home's Tendy is over the other windows to hear them, not from the listening setting alone", async () => {
-    expect([
-      (await wakeWith("on", true)).listen,
-      (await wakeWith("off", true)).listen,
-      (await wakeWith("on", false)).listen,
-    ]).toEqual([true, false, false]);
+  test("only while Home's Tendy is over the other windows to hear them, not from its settings alone", async () => {
+    const home = await overlayHome(OVERLAY_LISTEN);
+    const { call } = home.client;
+    const listens = async () => (await earPortsOf(call).wake()).listen;
+    try {
+      const unseen = await listens();
+      await call("overlay.here", { changes: NONE_READ, shown: true });
+      const there = await listens();
+      await home.write(OVERLAY_LISTEN, false);
+      const deaf = await listens();
+      await home.write(OVERLAY_LISTEN, true);
+      await home.write(OVERLAY_ON, "off");
+      expect([unseen, there, deaf, await listens()]).toEqual([
+        false,
+        true,
+        false,
+        false,
+      ]);
+    } finally {
+      await home.stop();
+    }
   });
 });
 
-describe("a screenshot for the person's spoken words", () => {
-  const HOME = TendyId.spelled("t-home");
+describe("what the screen shows beside the person's spoken words", () => {
+  const quiet = (...asked: Parameters<typeof screenCall>) => {
+    const run = screenCall(...asked);
+    return { ...run, sighting: sightingOf(run.call, null) };
+  };
 
-  test("is taken without the excluded apps or Tend's own windows and kept as a file of the Tendy it goes to", async () => {
-    const { asked, call } = screenCall("shows", "read");
-    expect(await shootingOf(call)(HOME)).toEqual({
-      kind: "kept",
-      file: {
-        id: FileId.spelled("f-screen.jpg"),
-        name: "screen.jpg",
-        mimeType: "image/jpeg",
-        sizeBytes: 8,
-      },
-    });
-    expect(asked.map((one) => one.name)).toEqual([
-      "settings.listHere",
-      "overlay.shot",
-      "files.begin",
-      "files.append",
-      "files.complete",
-    ]);
-    expect([asked[1]?.input, asked[2]?.input]).toEqual([
-      { exclude: ["com.1password.1password", "com.example.bank", TEND_BUNDLE] },
-      { tendy: HOME, name: "screen.jpg", mimeType: "image/jpeg", sizeBytes: 8 },
+  test("is the front app, its window and the window's text, read without the excluded apps or Tend's own windows, and no screenshot", async () => {
+    const { calls, sighting } = quiet([GLANCED]);
+    expect([await sighting(), calls]).toEqual([
+      { kind: "seen", seen: SEEN },
+      [
+        { name: "settings.listHere", input: {} },
+        {
+          name: "overlay.glance",
+          input: {
+            exclude: [
+              "com.1password.1password",
+              "com.example.bank",
+              TEND_BUNDLE,
+            ],
+          },
+        },
+      ],
     ]);
   });
 
-  test("is not taken when the excluded apps cannot be read, and a refused shot says why", async () => {
-    const unread = screenCall("shows", "refused");
-    const unshot = screenCall("refuses", "read");
+  test("is nothing at all while an excluded app or Tend itself is in front, or no app is", async () => {
+    const glances: readonly Glance[] = [
+      { kind: "hidden" },
+      { ...GLANCED, app: " " },
+    ];
+    expect(
+      await Promise.all(glances.map((glance) => quiet([glance]).sighting())),
+    ).toEqual(glances.map(() => ({ kind: "hidden" })));
+  });
+
+  test("is not read when the excluded apps cannot be read, and a refused glance says why", async () => {
+    const unread = quiet([GLANCED], "refused");
+    const refused = quiet(["refuses"]);
     expect([
-      await shootingOf(unread.call)(HOME),
-      unread.asked.map((one) => one.name),
-      await shootingOf(unshot.call)(HOME),
+      await unread.sighting(),
+      unread.names(),
+      await refused.sighting(),
+      refused.names(),
     ]).toEqual([
       { kind: "refused", why: NO_EXCLUDED },
       ["settings.listHere"],
-      { kind: "refused", why: "The Mac needs Screen Recording." },
+      { kind: "refused", why: NEEDS_SCREEN },
+      ["settings.listHere", "overlay.glance"],
+    ]);
+  });
+
+  test("a talk press asks macOS for the screen the first time a glance is refused, reads it if allowed, and never asks again", async () => {
+    const pressed = (
+      why: string | null,
+      ...glances: readonly (Glance | "refuses")[]
+    ) => {
+      const asked: string[] = [];
+      const run = screenCall(glances);
+      return {
+        asked,
+        sighting: sightingOf(run.call, async (sense) => {
+          asked.push(sense);
+          return why;
+        }),
+      };
+    };
+    const allowed = pressed(null, "refuses", GLANCED);
+    const denied = pressed("macOS did not allow Screen Recording.", "refuses");
+    const granted = pressed(null, GLANCED);
+    expect([
+      await allowed.sighting(),
+      allowed.asked,
+      await denied.sighting(),
+      await denied.sighting(),
+      denied.asked,
+      await granted.sighting(),
+      granted.asked,
+    ]).toEqual([
+      { kind: "seen", seen: SEEN },
+      ["seeing"],
+      { kind: "refused", why: "macOS did not allow Screen Recording." },
+      { kind: "refused", why: NEEDS_SCREEN },
+      ["seeing"],
+      { kind: "seen", seen: SEEN },
+      [],
     ]);
   });
 });

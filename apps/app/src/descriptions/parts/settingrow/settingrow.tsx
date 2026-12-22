@@ -27,6 +27,7 @@ import {
 } from "../../../../../../packages/view/src/machines";
 import { programItems } from "../../../settings/declared";
 import { mapRolesOf } from "../../../settings/fallbacks";
+import type { WrittenIn } from "../../../settings/asked-change";
 import { gardensOf } from "../../../settings/gardens";
 import {
   machinesNamed,
@@ -35,6 +36,7 @@ import {
 import {
   KEPT_UNDER_SECRETS,
   useGardenSettings,
+  writtenIn,
   type SettingsReaders,
 } from "../../../settings/readers";
 import type { GardenRowAt, HeldWas } from "../../../settings/row-at";
@@ -241,25 +243,42 @@ const heldIn = (
   refuse: (setting, why) => note(setting.id, { words: why, tone: "error" }),
 });
 
-const listedIn = (state: DeclaredState, id: string): ListedSetting | null =>
-  state.listing.kind === "read"
-    ? (state.listing.listed.find((one) => one.setting.id === id) ?? null)
+const listedIn = (
+  { listing }: Pick<DeclaredState, "listing">,
+  id: string,
+): ListedSetting | null =>
+  listing.kind === "read"
+    ? (listing.listed.find((one) => one.setting.id === id) ?? null)
     : null;
+
+export type ListedHere =
+  | { readonly kind: "reading" }
+  | {
+      readonly kind: "listed";
+      readonly listed: ListedSetting;
+      readonly at: WrittenIn;
+    }
+  | { readonly kind: "unlisted"; readonly at: WrittenIn };
 
 export const useListed = (
   at: SettingsAt,
   garden: TendyId,
   id: string,
-): ListedSetting | null =>
-  listedIn(
-    useGardenSettings(
-      at.readers,
-      at.places.atOf(garden),
-      at.moved,
-      KEPT_UNDER_SECRETS,
-    ),
-    id,
+): ListedHere => {
+  const named = at.places.atOf(garden);
+  const state = useGardenSettings(
+    at.readers,
+    named,
+    at.moved,
+    KEPT_UNDER_SECRETS,
   );
+  if (state.listing.kind === "reading") return { kind: "reading" };
+  const listed = listedIn(state, id);
+  const there = writtenIn(named, state.listing);
+  return listed === null
+    ? { kind: "unlisted", at: there }
+    : { kind: "listed", listed, at: there };
+};
 
 function RowIn({
   at,

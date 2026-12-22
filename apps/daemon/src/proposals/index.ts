@@ -41,6 +41,7 @@ export type Choice = {
   readonly decide: (
     yes: boolean,
     edits: readonly SettingEdit[],
+    words: string,
   ) => Promise<Decided>;
 };
 
@@ -193,6 +194,7 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
       const decision = await choice.decide(
         yes,
         yes ? (chose[at]?.edits ?? []) : [],
+        chose[at]?.words ?? "",
       );
       if (decision.kind === "refused")
         return { done, under, refusal: decision.refusal };
@@ -239,7 +241,7 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
     const dropped: string[] = [];
     const kept: string[] = [];
     for (const choice of await choicesOf(tendy)) {
-      const decision = await choice.decide(false, []);
+      const decision = await choice.decide(false, [], "");
       if (!choice.tells) continue;
       if (decision.kind === "refused")
         kept.push(`${headOf(choice)} (${decision.refusal.why})`);

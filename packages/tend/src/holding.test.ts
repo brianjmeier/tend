@@ -11,6 +11,7 @@ import {
   holding,
   programToolRefusal,
   type Code,
+  type Held,
   type HeldWhy,
   type KeptCarry,
 } from "./holding";
@@ -401,6 +402,60 @@ describe("the refusal of a reading Tendy's own edit names it by the name it is k
     ]).toEqual([
       "Juniper reads the code and does not change it, so its Edit did not run. Start a Tendy that works in a worktree for the change.",
       "Juniper's folder becomes a checkout of its garden's repository once one is chosen, and what is written there does not stay, so its Edit did not run. Choose a repository on Juniper's board, then start a Tendy that works in a worktree for the change.",
+    ]);
+  });
+});
+
+describe("a derived toolkit only Home's Tendy carries", () => {
+  const eye = derivedToolkit("overlay.look", "Screen", "home", async () =>
+    done("looked", true),
+  );
+  const code = codeOf(
+    [eye, kit("hours", false)],
+    [role("gardener", ["hours"], ["overlay.look"])],
+  );
+  const held = holding(
+    () => code,
+    () => [],
+  );
+  const gardener = RoleId.spelled("gardener");
+  const calls = (one: Held): readonly string[] =>
+    one.tools.map(({ call }) => call);
+
+  test("is held by the Tendy with no garden above it and by no other wearing the same role, now or when it starts", () => {
+    const inner = wearing("gardener");
+    const home: RosterEntry = { ...inner, parent: null };
+    expect(
+      [
+        held.holds(home),
+        held.starting(gardener, null),
+        held.holds({ ...inner, parent: GARDEN }),
+        held.starting(gardener, home),
+      ].map((one) => [calls(one), one.toolkits]),
+    ).toEqual([
+      [
+        ["overlay.look", "hours.look"],
+        ["overlay", "hours"],
+      ],
+      [
+        ["overlay.look", "hours.look"],
+        ["overlay", "hours"],
+      ],
+      [["hours.look"], ["hours"]],
+      [["hours.look"], ["hours"]],
+    ]);
+  });
+
+  test("is offered to no garden, and one that names it is told whose it is", () => {
+    expect([
+      carriable(eye),
+      carriedRefusal([role("builder", [])], [eye], {
+        role: RoleId.spelled("builder"),
+        toolkit: ToolkitId.spelled("overlay"),
+      }),
+    ]).toEqual([
+      false,
+      "Screen is carried only by Home's Tendy, as its declaration says, so a garden does not add it to builder",
     ]);
   });
 });

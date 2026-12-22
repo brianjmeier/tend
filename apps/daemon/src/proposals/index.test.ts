@@ -74,6 +74,7 @@ type Held = {
   refusal: string | null;
   readonly set: ProposedSettings | null;
   edits: readonly SettingEdit[];
+  words: string;
 };
 
 const held = (name: string): Held => ({
@@ -82,6 +83,7 @@ const held = (name: string): Held => ({
   refusal: null,
   set: null,
   edits: [],
+  words: "",
 });
 
 type Bench = {
@@ -108,11 +110,12 @@ const choiceOf = (one: Held): Choice => ({
   generation: null,
   tells: true,
   settings: one.set,
-  decide: async (yes, edits): Promise<Decided> => {
+  decide: async (yes, edits, words): Promise<Decided> => {
     if (one.refusal !== null)
       return { kind: "refused", refusal: refusal("invalid", one.refusal) };
     one.decided = yes;
     one.edits = edits;
+    one.words = words;
     return {
       kind: "decided",
       said: edits.map(
@@ -247,9 +250,10 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     ]);
   });
 
-  test("a set's rows stand on its question; a Change that edits a row hands the set the person's edits, a Drop hands it none, and the letter says under the question what the person changed", async () => {
+  test("a set's rows stand on its question; a Change that edits a row hands the set the person's edits and their own words, a Drop hands it no edits, and the letter says under the question what the person changed", async () => {
     const b = await bench(["Clover"]);
     const set: ProposedSettings = {
+      kind: "garden",
       garden: FERN.id,
       rows: [
         {
@@ -257,6 +261,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
           id: SettingId.spelled("automations"),
           value: "on",
           now: "Off",
+          says: null,
         },
       ],
     };
@@ -271,24 +276,24 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
       version: ask!.version,
       replies: [
         pickedReply("Keep", ""),
-        { kind: "edited", labels: ["Change"], words: "", edits },
+        { kind: "edited", labels: ["Change"], words: "not at night", edits },
       ],
     });
     await settle();
     expect([
       questionsOf(ask!).map((one) => one.settings),
       answered.kind,
-      b.held.map((one) => [one.decided, one.edits]),
+      b.held.map((one) => [one.decided, one.edits, one.words]),
     ]).toEqual([
       [null, set],
       "answered",
       [
-        [false, []],
-        [true, edits],
+        [false, [], ""],
+        [true, edits, "not at night"],
       ],
     ]);
     expect(b.mailed).toEqual([
-      `[tend answer] ${ask!.id} — asked ${ask!.raisedAt.slice(11, 16)} UTC\n1. Delete Clover for good? → Keep\n2. Change Fern's garden? → Change\n   automations: they set "off"`,
+      `[tend answer] ${ask!.id} — asked ${ask!.raisedAt.slice(11, 16)} UTC\n1. Delete Clover for good? → Keep\n2. Change Fern's garden? → Change\n   automations: they set "off"\n   In their words: not at night`,
     ]);
   });
 

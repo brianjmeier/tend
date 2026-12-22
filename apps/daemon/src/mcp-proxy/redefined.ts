@@ -10,6 +10,7 @@ import {
 import { refused } from "../../../../packages/tend/src/answers";
 import {
   holding,
+  heldAway,
   roleHeld,
   type Code,
   type Held,
@@ -128,14 +129,19 @@ const configuredHolding = (
   // historical settings after those gardens leave the roster.
   let last = new Map<string, Held>();
   let activeHolds = new Map<string, Held>();
-  const resolve = (role: RoleId, extra: readonly KeptCarry[]): Held => {
+  const resolve = (
+    role: RoleId,
+    extra: readonly KeptCarry[],
+    home: boolean,
+  ): Held => {
     const pairs =
       extra.length === 0 ? extra : extra.filter((one) => one.role === role);
     const key =
-      pairs.length === 0
+      pairs.length === 0 && !home
         ? role
         : JSON.stringify([
             role,
+            home,
             ...pairs.map(({ toolkit, at }) => [toolkit, at]),
           ]);
     const current = activeHolds.get(key);
@@ -145,7 +151,8 @@ const configuredHolding = (
       activeHolds.set(key, prior);
       return prior;
     }
-    const all = roleHeld(active, role, pairs);
+    const worn = roleHeld(active, role, pairs);
+    const all = home ? worn : heldAway(active, worn);
     // Hidden proxy tools still contribute their toolkit's listeners.
     const result =
       internal.size === 0
@@ -162,9 +169,12 @@ const configuredHolding = (
       last = activeHolds;
       activeHolds = new Map();
     },
-    holds: (entry) => resolve(entry.role, carried(entry)),
+    holds: (entry) =>
+      resolve(entry.role, carried(entry), entry.parent === null),
     starting: (role, under) =>
-      resolve(role, under === null ? [] : carried({ ...under, role })),
+      under === null
+        ? resolve(role, [], true)
+        : resolve(role, carried({ ...under, role }), false),
     everyRoleReads: (call) => !internal.has(call) && held.everyRoleReads(call),
     calledBy: held.calledBy,
   };

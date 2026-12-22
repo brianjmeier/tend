@@ -198,3 +198,89 @@ test("a JobSection naming no job says so and asks the daemon nothing", async () 
     client.calls.filter((call) => call.name === "settings.list"),
   ]).toEqual([true, []]);
 });
+
+const LISTENS = listed(
+  "overlay.listen",
+  "Home's Tendy listens for its name",
+  tendJobListed("look"),
+);
+
+const HAIKU_ROW = "[data-home-on-haiku]";
+
+const lookOn = async (script: Script) => {
+  const client = daemonOf({
+    "settings.list": () =>
+      answered([
+        LISTENS,
+        listed("overlay.excluded", "Apps never watched", tendJobListed("look")),
+      ]),
+    ...script,
+  });
+  const { view } = await drawnOn(
+    'root = Stack("stack", [JobSection("look")])',
+    client.call,
+  );
+  await waitFor(() =>
+    expect(view.container.querySelector(HAIKU_ROW)).not.toBeNull(),
+  );
+  const row = () => view.container.querySelector<HTMLElement>(HAIKU_ROW)!;
+  const flip = () => within(row()).queryByRole("switch");
+  return { client, view, row, flip };
+};
+
+test("the switch that puts Home's Tendy on Haiku stands right under the one that listens, says in plain words what it does, and shows what Home is on after each press", async () => {
+  let on = false;
+  const { client, view, row, flip } = await lookOn({
+    "tendies.homeOnHaiku": () => answered({ on, why: null }),
+    "tendies.putHomeOnHaiku": () => {
+      on = !on;
+      return answered({ kind: "done", done: { pinned: "claude-code" } });
+    },
+  });
+  await waitFor(() => expect(flip()).not.toBeNull());
+  const marks = [
+    ...view.container.querySelectorAll("[data-setting], [data-home-on-haiku]"),
+  ].map((one) => one.getAttribute("data-setting") ?? "haiku");
+  expect(marks).toEqual(["overlay.listen", "haiku", "overlay.excluded"]);
+  expect(row().textContent).toContain("Home's Tendy answers on Haiku");
+  expect(row().textContent).toContain("Claude Code");
+  expect(flip()!.getAttribute("aria-checked")).toBe("false");
+  await act(async () => flip()!.click());
+  await waitFor(() =>
+    expect(flip()!.getAttribute("aria-checked")).toBe("true"),
+  );
+  await act(async () => flip()!.click());
+  await waitFor(() =>
+    expect(flip()!.getAttribute("aria-checked")).toBe("false"),
+  );
+  expect(
+    client.calls.flatMap((call) =>
+      call.name === "tendies.putHomeOnHaiku" ? [call.input] : [],
+    ),
+  ).toEqual([{ on: true }, { on: false }]);
+});
+
+test("where Home cannot run on Haiku the row says why and holds no switch, and a refused press says why and leaves the switch where it was", async () => {
+  const missing = "Claude Code is not set up on devbox, where Home runs.";
+  const cannot = await lookOn({
+    "tendies.homeOnHaiku": () => answered({ on: false, why: missing }),
+  });
+  await waitFor(() => expect(cannot.row().textContent).toContain(missing));
+  expect(cannot.flip()).toBeNull();
+  cleanup();
+
+  const refused = await lookOn({
+    "tendies.homeOnHaiku": () => answered({ on: false, why: null }),
+    "tendies.putHomeOnHaiku": () =>
+      answered({
+        kind: "refused",
+        refusal: { kind: { kind: "invalid" }, why: "Claude Code is off." },
+      }),
+  });
+  await waitFor(() => expect(refused.flip()).not.toBeNull());
+  await act(async () => refused.flip()!.click());
+  expect(
+    (await within(refused.row()).findByRole("alert")).textContent,
+  ).toContain("Claude Code is off.");
+  expect(refused.flip()!.getAttribute("aria-checked")).toBe("false");
+});

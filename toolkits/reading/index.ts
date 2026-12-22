@@ -1,6 +1,8 @@
 import {
   actsFor,
+  alive,
   atRest,
+  callerOf,
   CallName,
   decodedOr,
   decodeWith,
@@ -126,7 +128,7 @@ export const NOT_A_READER =
 const ANSWERS_WORDS =
   "answers are [{ item, answer }], at least one, each an item reading.waiting showed you and the answer in the shape its asks says, and no item twice";
 
-const KEPT_NOTHING =
+export const KEPT_NOTHING =
   "reading could not keep which items were answered, so nothing changed: answer them again";
 
 const UNKEPT_START =
@@ -271,9 +273,6 @@ const failedWhy = (state: WorkState, turns: number): string | null => {
     ? "its Reader ended its turn without answering what it was shown"
     : null;
 };
-
-const alive = (tend: Tend, tendy: string | null): tendy is TendyId =>
-  tendy !== null && getTendy(tend.roster(), tendy as TendyId) !== null;
 
 const sameItem = (one: Item, other: Item): boolean =>
   one.id === other.id && one.words === other.words && one.asks === other.asks;
@@ -681,7 +680,7 @@ type Mine = {
 };
 
 const mineOf = async (tend: Tend): Promise<Mine | null> => {
-  const me = tend.caller.kind === "tendy" ? tend.caller.who.tendy : null;
+  const me = callerOf(tend);
   const stored = me === null ? null : await keyOf(tend, me);
   const kept = stored === null ? null : await keptAt(tend, stored);
   return me === null || stored === null || kept === null || kept.reader !== me

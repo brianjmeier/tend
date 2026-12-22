@@ -1,5 +1,6 @@
 import { writtenForIn } from "./runtime/written";
 import {
+  GATE_SAFETY,
   isApproval,
   SAFETY_REVIEWER,
   SAVE_REVIEW,
@@ -247,6 +248,10 @@ import { openHere } from "./machines/take-over";
 import { openWaits } from "./machines/waiting";
 import { mail } from "./mail/index";
 import { overlayOn } from "./overlay/index";
+import { homeOnHaiku, type HomeOnHaiku } from "./models/home-haiku";
+import { LOOKING, lookingOn } from "./overlay/look";
+import { overlayPageOn } from "./overlay/page";
+import { listedWords } from "../../../packages/protocol/src/overlay";
 import {
   accountOf,
   ANYTHING,
@@ -286,7 +291,12 @@ import {
 } from "./launched-with/index";
 import released from "./launched-with/released.json";
 import { wordsHeld } from "../../../toolkits/garden/words";
-import { runtime as callRuntime, type Runtime } from "./runtime/index";
+import {
+  KEPT_COMMANDS,
+  runtime as callRuntime,
+  type Runtime,
+} from "./runtime/index";
+import { refusedValues } from "./gate/index";
 import { outageGroups } from "./gate/outage";
 import { rosterLookup } from "./runtime/ports";
 import {
@@ -360,6 +370,8 @@ import {
 import { keepAutomations } from "./settings/kept-automations";
 import { keepDroppedToolkits } from "./settings/kept-toolkits";
 import {
+  chosenAt,
+  choseIn,
   SNOOZE_AT_ONCE,
   SNOOZE_AT_ONCE_SETTING,
   atOnceOf,
@@ -371,8 +383,11 @@ import {
   appearanceOf,
   AUTOMATIONS,
   AUTOMATIONS_SETTING,
+  OVERLAY_EXCLUDED,
   OVERLAY_HERE,
+  OVERLAY_ON,
   OVERLAY_SETTINGS,
+  OVERLAY_WAKE_WORDS,
   automationsOf,
   CODE_OWN,
   CODE_OWN_SETTING,
@@ -387,7 +402,6 @@ import {
   MODELS_SPENT_SETTING,
   spentSignsIn,
   offeredIn,
-  GATE_SAFETY,
   GATE_SAFETY_SETTING,
   keptIn,
   MODELS_LADDERS,
@@ -514,7 +528,7 @@ import { loginShell } from "./terminals/login-shell";
 
 export { refusedUnder } from "./boot/folder";
 export { START_PHASES } from "./diagnostics/start-phases";
-export { GATE_SAFETY, safetyOf } from "./settings/tend";
+export { safetyOf } from "./settings/tend";
 
 export type Composition = {
   readonly resourcePool?: import("./runtime/index").RuntimeOptions["resourcePool"];
@@ -934,12 +948,14 @@ const composeIn = async (
   let catalogued: Catalogs | null = null;
   let followed: Promise<void> = Promise.resolve();
   let strayed: Promise<void> = Promise.resolve();
+  let ported: Promise<void> = Promise.resolve();
   let drainTalks: (() => Promise<void>) | null = null;
   const unrouting = new AbortController();
   runtime.scope("serve").own(async () => {
     unrouting.abort();
     await followed;
     await strayed;
+    await ported.catch(() => undefined);
     schedule?.stop();
     await catalogued?.stop();
     await calls?.stop();
@@ -1081,6 +1097,10 @@ const composeIn = async (
     again: async (input) =>
       linkWaited(outcomeIn(await asked("models.askAgain", input, PERSON))),
     views: () => viewing,
+    look: (tend) =>
+      asItsTendy(tend, LOOKING, null, async (by) =>
+        linkWaited(outcomeIn(await asked("overlay.look", {}, by))),
+      ),
   });
   const [ownFolder] = here.kind === "dialing" ? named() : [];
   const brought =
@@ -1257,19 +1277,23 @@ const composeIn = async (
     laddersIn(valueOf(settings.read(garden, MODELS_LADDERS)));
   const poolsFor = (garden: TendyId): readonly Pool[] =>
     poolsIn(valueOf(settings.read(garden, MODELS_LADDERS)));
-  const gating = gatingOf({
-    safety: (garden) => settings.read(garden, GATE_SAFETY),
-    ladders: (garden) =>
-      settings.one(standing(garden), MODELS_LADDERS)?.from ?? null,
-    served: (garden) =>
-      ["runs", "refused"].includes(
-        choices.startsOn(standing(garden), SAFETY_REVIEWER).kind,
-      ),
-  });
   const standing = (tendy: TendyId): TendyId => {
     const entry = getTendy(roster.roster(), tendy);
     return entry === null ? tendy : standsIn(entry);
   };
+  const gatingFrom = (accountsOf: (garden: TendyId) => TendyId) =>
+    gatingOf({
+      safety: (garden) => settings.read(garden, GATE_SAFETY),
+      ladders: (garden) =>
+        settings.one(accountsOf(garden), MODELS_LADDERS)?.from ?? null,
+      served: (garden) =>
+        ["runs", "refused"].includes(
+          choices.startsOn(accountsOf(garden), SAFETY_REVIEWER).kind,
+        ),
+    });
+  // A Tendy's calls are reviewed on the accounts of the garden it stands in. What a garden's settings hold runs for the Tendies in it, so that goes by its own.
+  const gating = gatingFrom(standing);
+  const gatingIn = gatingFrom((garden) => garden);
   const machineWords = (one: MachineId): string => placeWordsOf(one);
   const programsHere: ProgramsHere = {
     machine,
@@ -1370,6 +1394,15 @@ const composeIn = async (
     processes: world.processes,
     program: world.program,
     clock: world.clock,
+    wakeWords: () => listedWords(valueOf(settings.here(OVERLAY_WAKE_WORDS))),
+  });
+  const overlayPage = overlayPageOn(world.clock, overlay.unheard);
+  const lookAtScreen = lookingOn({
+    root: () => roster.root(),
+    on: () => valueOf(settings.here(OVERLAY_ON)),
+    shown: overlayPage.shown,
+    excluded: () => valueOf(settings.here(OVERLAY_EXCLUDED)),
+    overlay,
   });
   const zones = zonesTold({
     stored,
@@ -1692,6 +1725,7 @@ const composeIn = async (
       new Set(toolkitsInUse(registry(), held, roster.roster().entries)),
     hosts: (garden) => roster.known(garden),
     far: (garden) => farListings.settings(garden),
+    safety: (garden) => gatingIn.safety(garden),
     touched: () => {
       mcpSettingsChanged = true;
       changes.touch();
@@ -1961,6 +1995,7 @@ const composeIn = async (
   };
   const porter = porting({
     world,
+    writer,
     under,
     sdk,
     reach: () => gitReach(world.env),
@@ -1969,14 +2004,19 @@ const composeIn = async (
       here.kind === "dialing" && roster.homeOn() === machine
         ? roster.root()
         : null,
+    nameTaken: (name) => roster.nameTaken(name),
     start: (start) => roster.start(start, PERSON, null),
     resultOf: (tendy) => roster.resultOf(tendy),
+    hasEnded: (tendy) => roster.endedBy(tendy) !== null,
+    end: (tendy, home, why) =>
+      roster.end(tendy, { kind: "tendy", tendy: home }, why),
     asks: () => asking,
     say: (tendy, words, id) =>
       roster.say(
         { tendy, words, id, goes: "after", files: [], pointed: [] },
         [],
       ),
+    report,
   });
   const personal = personalRefusals({
     world,
@@ -2206,7 +2246,7 @@ const composeIn = async (
       const left = await roster.leaveResult(tendy, outcome, words);
       if (left.kind === "done") {
         finished.resulted(tendy);
-        porter.resulted(tendy);
+        porter.resulted();
       }
       return left;
     },
@@ -2234,6 +2274,7 @@ const composeIn = async (
         : done("result", listed.result as unknown as Json);
     },
     setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
+    chosen: chosenAt(settings, showing.roster),
     items: (garden, id) => settings.items(garden, id),
     mail: (from, to, body, code) =>
       letters.send(from, to, body, null, toldBy(code, "mail")),
@@ -2757,18 +2798,22 @@ const composeIn = async (
   const refusals = refusalAsks({
     world,
     told: (call) => toolWordsIn(registry(), call),
-    entry: (tendy) => getTendy(roster.roster(), tendy),
+    entry: (tendy) => lookup.get(tendy),
     raise: (tendy, trouble) => asks.raiseAs(tendy, trouble, "safety"),
     open: () => asks.open(),
     allowOnce: (check, by) => running.allowOnce(check, by),
     dismiss: (check, by) => running.dismiss(check, by),
+    answerKept: (value, allows, by) => running.answerKept(value, allows, by),
     clear: (ask, how) => asks.cleared(ask, how),
     alwaysAllow: alwaysAllowing(
       (garden, call, input) => running.press(garden, call, input, null),
       (decision) => atHome((home) => decidedAtHome(home, decision)),
     ),
+    chose: choseIn(settings),
     report,
   });
+  refusedValues(writer.doc().part(KEPT_COMMANDS)).forEach(refusals.heard);
+  writer.watch(refusals.moved, life.signal);
 
   const proxyRefusal = (whole: Json): string | null => {
     const servers = mcpProxyServersRead(whole);
@@ -2848,6 +2893,10 @@ const composeIn = async (
     before: readonly McpProxyServer[],
   ): Promise<Answer | null> => {
     if (ids.includes(MCP_PROXY_SERVERS)) await proxyFollowed(before);
+    if (ids.some((id) => OVERLAY_HERE.includes(id))) overlayPage.changed();
+    if (ids.includes(OVERLAY_ON) && valueOf(settings.here(OVERLAY_ON)) !== "on")
+      await overlay.listen(false);
+    if (ids.includes(OVERLAY_WAKE_WORDS)) await overlay.rehear();
     if (!ids.includes(MACHINES_LINKED)) return null;
     const followed = await machines.follow(
       valueOf(settings.here(MACHINES_LINKED)),
@@ -3157,6 +3206,12 @@ const composeIn = async (
     procedure("tendies.unpin", "app", (input, as) =>
       roster.unpin(input.tendy, handOf(as)),
     ),
+    reading("tendies.homeOnHaiku", "app", async (_input, as) =>
+      answered(haikuFor(handOf(as)).seen()),
+    ),
+    procedure("tendies.putHomeOnHaiku", "app", (input, as) =>
+      haikuFor(handOf(as)).put(input.on),
+    ),
     procedure("tendies.rename", "app", (input, as) =>
       roster.rename(input, handOf(as)),
     ),
@@ -3345,6 +3400,29 @@ const composeIn = async (
     const home = roster.root();
     return home === null ? null : getTendy(roster.roster(), home);
   };
+  const haikuFor = (by: Hand): HomeOnHaiku =>
+    homeOnHaiku({
+      home: () => homeEntry()?.id ?? null,
+      here: () => machineWords(machine),
+      programs: (home) =>
+        programsIn(standing(home)).filter((one) => one.machine === machine),
+      steps: (home) => {
+        const hosted = roster.hosting(home);
+        return hosted.kind === "hosting" ? hosted.hosting.steps : [];
+      },
+      refuses: (home, picked) => {
+        const role = homeEntry()?.role;
+        return role === undefined
+          ? HOME_AWAY
+          : (choices.pickRefusal(standing(home), role, picked, by)?.why ??
+              null);
+      },
+      models: keptCatalogs.kept,
+      laidOver: choices.laidOver,
+      layOver: (home, route) =>
+        roster.layOver({ tendy: home, on: { kind: "route", route } }, by),
+      takeOff: (home) => roster.takeOff(home, by),
+    });
   const HOME_AWAY =
     "Home is not available yet. Try sharing again when Home is connected.";
   const HOME_NOT_HERE =
@@ -3669,9 +3747,6 @@ const composeIn = async (
     reading("overlay.glance", "app", (input, _as, signal) =>
       overlay.glance(input.exclude, signal),
     ),
-    reading("overlay.shot", "app", (input, _as, signal) =>
-      overlay.shot(input.exclude, signal),
-    ),
     reading("overlay.allow", "app", (input, _as, signal) =>
       overlay.allow(input.senses, signal),
     ),
@@ -3680,6 +3755,12 @@ const composeIn = async (
     ),
     reading("overlay.heard", "app", (input, _as, signal) =>
       overlay.heard(input.after, input.seen, signal),
+    ),
+    reading("overlay.here", "app", async (input, _as, signal) =>
+      answered(await overlayPage.here(input, signal)),
+    ),
+    reading("overlay.there", "app", async () =>
+      answered({ there: overlayPage.there() }),
     ),
     procedure("overlay.screen", "app", async ({ id, files, ...seen }) => {
       const entry = homeEntry();
@@ -3705,6 +3786,24 @@ const composeIn = async (
       );
       if (answer.kind !== "refused") await handed.mark(entry.id, files, "sent");
       return answer;
+    }),
+    procedure("overlay.look", "runtime", (_input, as, signal) =>
+      lookAtScreen(handOf(as), signal),
+    ),
+    procedure("overlay.say", "app", async ({ seen, ...spoken }) => {
+      const entry = homeEntry();
+      return entry === null
+        ? refused("unreachable", HOME_NOT_HERE)
+        : roster.say(
+            {
+              ...spoken,
+              tendy: entry.id,
+              goes: "now",
+              files: [],
+              spokenAt: seen,
+            },
+            [],
+          );
     }),
     procedure("code.yours", "app", yoursHere),
     procedure("code.draft", "runtime", async (input, as) =>
@@ -4548,6 +4647,12 @@ const composeIn = async (
         report,
         signal,
       ),
+  );
+  ownTask(
+    runtime.scope("serve"),
+    "porting your toolkit folder to a new SDK",
+    report,
+    (signal) => (ported = porter.follow(changes, signal)),
   );
   ownTask(
     runtime.scope("serve"),

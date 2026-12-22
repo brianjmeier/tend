@@ -165,6 +165,32 @@ struct Glance: Encodable {
     let text: String
 }
 
+func plainApp(_ app: String) -> String {
+    let lower = String(app.unicodeScalars.filter { $0.properties.generalCategory != .format }).lowercased()
+    return lower.hasSuffix(".app") ? String(lower.dropLast(4)) : lower
+}
+
+func leavesOut(_ excluded: [String], bundle: String, name: String, apps: [String]) -> Bool {
+    !Set(excluded.map(plainApp)).isDisjoint(with: ([bundle, name] + apps).map(plainApp))
+}
+
+func enclosingApps(_ path: URL) -> [String] {
+    var names: [String] = []
+    var folder = path
+    while folder.pathComponents.count > 1 {
+        if folder.pathExtension.lowercased() == "app" {
+            names.append(folder.lastPathComponent)
+            if let bundle = Bundle(url: folder)?.bundleIdentifier { names.append(bundle) }
+        }
+        folder.deleteLastPathComponent()
+    }
+    return names
+}
+
+func newlyOpened(_ now: [pid_t], since before: [pid_t]) -> Bool {
+    !Set(now).isSubset(of: before)
+}
+
 func greys(_ image: CGImage) throws -> [UInt8] {
     var pixels = [UInt8](repeating: 0, count: FINGERPRINT_SIDE * FINGERPRINT_SIDE)
     let drawn = pixels.withUnsafeMutableBytes { bytes -> Bool in
@@ -351,6 +377,10 @@ func hearingLine(_ transcript: String) throws -> Data {
 
 let WAKE_HINTS = ["Tendy", "hey Tendy"]
 
+func wakeHints(_ chosen: [String]) -> [String] {
+    WAKE_HINTS + chosen.filter { !WAKE_HINTS.contains($0) }
+}
+
 let MIC_RESTARTS = 8
 
 let MIC_CHANGED = Failure("The microphone changed or stopped delivering audio. Check your Mac’s sound input and try listening again.")
@@ -489,7 +519,7 @@ struct Request: Decodable {
     private let fields: KeyedDecodingContainer<Field>
 
     private enum Field: CodingKey {
-        case action, target, x, y, toX, toY, button, count, direction, pixels, key, modifiers, text, exclude, senses
+        case action, target, x, y, toX, toY, button, count, direction, pixels, key, modifiers, text, exclude, senses, hints
     }
 
     init(_ data: Data) throws {
@@ -507,6 +537,10 @@ struct Request: Decodable {
 
     func senses() throws -> [Sense] {
         try fields.decode([Sense].self, forKey: .senses)
+    }
+
+    func hints() throws -> [String] {
+        try fields.decodeIfPresent([String].self, forKey: .hints) ?? []
     }
 
     func events(on view: View) throws -> [CGEvent] {

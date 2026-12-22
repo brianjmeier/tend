@@ -11,6 +11,7 @@ import {
 } from "@testing-library/react";
 
 import { connectedApp } from "../../../../test-support/connected-app";
+import { letThrough } from "../../../../test-support/typed-gate";
 import type { Call } from "../../../../../../packages/client/src/index";
 import {
   answered,
@@ -78,7 +79,7 @@ const daemon = () =>
 const asked = (client: ReturnType<typeof daemon>, name: string) =>
   client.calls.filter((call) => call.name === name).map((call) => call.input);
 
-test("the Safety row changes Home from reviewing each call to letting calls through", async () => {
+test("the Safety row changes Home from reviewing each call to letting calls through, once the words for it are typed", async () => {
   const { client, daemons } = await connectedApp();
   try {
     const data = await daemons.daemon(0).data();
@@ -96,6 +97,7 @@ test("the Safety row changes Home from reviewing each call to letting calls thro
     const allow = () =>
       view.getByRole("radio", { name: "Lets every call through" });
     await act(async () => void fireEvent.click(allow()));
+    await letThrough(await view.findByRole("alertdialog"));
     await waitFor(() =>
       expect(allow().getAttribute("aria-checked")).toBe("true"),
     );

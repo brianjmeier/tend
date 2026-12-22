@@ -30,6 +30,7 @@ export default defineRole({
     "settings.withdraw",
     "secrets.ask",
     "models.askAgain",
+    "overlay.look",
     "browsers.releaseFor",
     "browsers.using",
     "servers.releaseFor",

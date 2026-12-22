@@ -17,16 +17,17 @@ const devices = [
   ["APP_IPAD_PRO_3GEN_129", "ipad", 2064, 2752],
 ] as const;
 
-export const storeVersion = "0.0.19";
+const shipped = new URL("../../native/store/ios/screenshots/", import.meta.url);
 
 export const captures = () =>
   devices.map(([display, folder, width, height]) => ({
     display,
+    folder,
     width,
     height,
     pictures: ["01", "02", "03", "04", "05"].map((number) => {
-      const path = `${storeVersion}/${folder}/${number}.png`;
-      const bytes = readFileSync(new URL(path, import.meta.url));
+      const path = `${folder}/${number}.png`;
+      const bytes = readFileSync(new URL(path, shipped));
       if (
         bytes.readUInt32BE(0) !== 0x89504e47 ||
         bytes.readUInt32BE(16) !== width ||
@@ -34,18 +35,18 @@ export const captures = () =>
         bytes[25] !== 2
       )
         throw new Error("Expected a full-resolution RGB screenshot at " + path);
-      const reference =
-        "Tend " +
-        storeVersion +
-        " " +
-        folder +
-        " " +
-        number +
-        " " +
-        createHash("sha256").update(bytes).digest("hex").slice(0, 16);
+      const checksum = createHash("sha256")
+        .update(bytes)
+        .digest("hex")
+        .slice(0, 16);
       return {
-        name: `Tend-${storeVersion}-${folder}-${number}.png`,
-        reference,
+        name: `Tend-${folder}-${number}.png`,
+        // Apple keeps no checksum, so the library finds an image by the one in
+        // its name. The images sent for 0.0.19 carry the older name.
+        references: [
+          `Tend screenshot ${checksum}`,
+          `Tend 0.0.19 ${folder} ${number} ${checksum}`,
+        ] as const,
         bytes,
       };
     }),
@@ -90,6 +91,16 @@ const images = "appAssetLibraryImages";
 const placements = "appAssetLibraryPlacements";
 const kind = "APP_SCREENSHOT";
 type Send = (url: URL, init: RequestInit) => Promise<Response>;
+type Work = {
+  readonly send: Send;
+  readonly now: () => number;
+  readonly pause: (ms: number) => Promise<void>;
+};
+const real: Work = {
+  send: fetch,
+  now: () => Date.now(),
+  pause: (ms) => Bun.sleep(ms),
+};
 type Item = {
   id: string;
   attributes: {
@@ -105,7 +116,11 @@ type Item = {
 type Mapping = { placementGroupId: string; specs: string[] };
 type Placement = {
   id: string;
-  attributes: { placementGroup: string; state: string };
+  attributes: {
+    placementGroup: string;
+    state?: string;
+    stateDetails?: { code?: string }[] | null;
+  };
   relationships: { image: { data: { id: string } } };
 };
 const imageOf = (p: Placement) => p.relationships.image.data.id;
@@ -127,10 +142,13 @@ async function getImage(
   picture: Picture,
   send: Send,
 ) {
-  const { name, reference, bytes } = picture;
-  const found = await api.list<Item>(`appAssetLibraries/${library}/images`, {
-    "filter[referenceName]": reference,
-  });
+  const { name, references, bytes } = picture;
+  let found: Item[] = [];
+  for (const reference of references)
+    if (found.length === 0)
+      found = await api.list<Item>(`appAssetLibraries/${library}/images`, {
+        "filter[referenceName]": reference,
+      });
   if (found.length > 1) throw new Error("Ambiguous library asset for " + name);
   let image: Item =
     found[0] ??
@@ -140,7 +158,7 @@ async function getImage(
         attributes: {
           fileName: name,
           fileSize: bytes.length,
-          referenceName: reference,
+          referenceName: references[0],
           category: "APP_SCREENSHOTS_AND_PREVIEWS",
         },
         relationships: { assetLibrary: link("appAssetLibraries", library) },
@@ -148,9 +166,8 @@ async function getImage(
     ).data;
   if (
     !image?.id ||
-    image.attributes.fileName !== name ||
     image.attributes.fileSize !== bytes.length ||
-    image.attributes.referenceName !== reference
+    !references.some((one) => one === image.attributes.referenceName)
   )
     throw new Error("Unexpected upload reservation for " + name);
   const path = images + "/" + image.id;
@@ -167,7 +184,7 @@ async function getImage(
   return image.id;
 }
 
-export async function stageScreenshots(api: Api, send: Send = fetch) {
+export async function stageScreenshots(api: Api, work: Work = real) {
   const app = await api.app();
   if (app !== "6847770979") throw new Error("Expected Tend – Agent Gardens");
   const library = (await api.request("GET", `apps/${app}/assetLibrary`)).data
@@ -191,10 +208,10 @@ export async function stageScreenshots(api: Api, send: Send = fetch) {
   for (const { display, pictures, width, height } of captures()) {
     const ids: string[] = [];
     for (const picture of pictures)
-      ids.push(await getImage(api, library, picture, send));
+      ids.push(await getImage(api, library, picture, work.send));
     staged.push({ display, ids, width, height });
   }
-  const end = Date.now() + 180000;
+  const end = work.now() + 180000;
   const verified: { group: string; ids: string[] }[] = [];
   for (const { display, ids, width, height } of staged) {
     const groups = new Set<string>();
@@ -211,9 +228,9 @@ export async function stageScreenshots(api: Api, send: Send = fetch) {
           groups.add(compatible[0]!.placementGroupId);
           break;
         }
-        if (state !== "UPLOAD_COMPLETE" || Date.now() >= end)
+        if (state !== "UPLOAD_COMPLETE" || work.now() >= end)
           throw new Error("Image processing for " + display + ": " + state);
-        await Bun.sleep(3000);
+        await work.pause(3000);
       }
     }
     const [group] = groups;
@@ -235,6 +252,9 @@ export async function stageScreenshots(api: Api, send: Send = fetch) {
 
 type Batch = Awaited<ReturnType<typeof stageScreenshots>>;
 
+const shows = (rows: Placement[], ids: string[]) =>
+  rows.length === ids.length && rows.every((p, i) => imageOf(p) === ids[i]);
+
 const inGroup = (api: Api, locale: string, group: string) =>
   api.list<Placement>(`appStoreVersionLocalizations/${locale}/placements`, {
     "filter[placementType]": kind,
@@ -243,39 +263,87 @@ const inGroup = (api: Api, locale: string, group: string) =>
     sort: "placementGroupPosition",
   });
 
-export type Clock = {
-  readonly now: () => number;
-  readonly sleep: (ms: number) => Promise<void>;
+// Every state Apple documents for a placement, and what each means while the
+// version is still a draft. A placement's state follows its version's own.
+// https://developer.apple.com/documentation/appstoreconnectapi/appassetlibraryplacementstate
+const placementStates: Record<string, "placed" | "wait" | "stop"> = {
+  ASSET_PROCESSING: "wait",
+  FAILED: "stop",
+  PARENT_PREPARE_FOR_SUBMISSION: "placed",
+  PARENT_READY_FOR_REVIEW: "placed",
+  PARENT_WAITING_FOR_REVIEW: "stop",
+  PARENT_IN_REVIEW: "stop",
+  PARENT_APPROVED: "stop",
 };
+const placementLimit = 240000;
 
-const PLACED_WITHIN_MS = 240_000;
-const PLACED_POLL_MS = 5_000;
-const placedStates = [
-  "PARENT_PREPARE_FOR_SUBMISSION",
-  "PARENT_READY_FOR_REVIEW",
-];
+const tally = (words: string[]) =>
+  [...new Set(words)]
+    .map((word) => `${words.filter((one) => one === word).length} ${word}`)
+    .join(", ") || "none";
 
-const placedWords = (placed: Placement[], order: string[], kept: number) => {
-  const missing = order.filter((id) => !placed.some((p) => p.id === id));
+const stateOf = ({ attributes: { state, stateDetails } }: Placement) => {
+  const codes = (stateDetails ?? []).flatMap(({ code }) => code ?? []);
   return (
-    `expected ${kept} kept and ${order.length} new, Apple lists ${placed.length}: ` +
-    placed
-      .map(
-        (p) =>
-          `${p.id} (image ${imageOf(p)}): ${p.attributes.state}` +
-          (order.includes(p.id) ? " new" : ""),
-      )
-      .join("; ") +
-    (missing.length === 0 ? "" : `; not listed: ${missing.join(", ")}`)
+    (state ?? "with no state") + (codes.length ? ` (${codes.join(", ")})` : "")
   );
 };
+
+async function confirmPlacements(
+  read: () => Promise<Placement[]>,
+  {
+    group,
+    ids,
+    order,
+    old,
+  }: Batch[number] & { order: string[]; old: string[] },
+  end: number,
+  work: Work,
+) {
+  for (;;) {
+    const rows = await read();
+    const mine = rows.filter((p) => order.includes(p.id));
+    const moved = mine.filter((p) => imageOf(p) !== ids[order.indexOf(p.id)]);
+    const meant = mine.map((p) => placementStates[p.attributes.state ?? ""]);
+    const expected = order.length + old.length;
+    if (
+      rows.length === expected &&
+      mine.length === order.length &&
+      moved.length === 0 &&
+      meant.every((state) => state === "placed")
+    )
+      return;
+    const stopped =
+      rows.length > expected || moved.length > 0 || meant.includes("stop");
+    if (!stopped && work.now() < end) {
+      await work.pause(3000);
+      continue;
+    }
+    const unknown = new Set(
+      mine.flatMap(({ attributes: { state } }) =>
+        state && !placementStates[state] ? state : [],
+      ),
+    );
+    throw new Error(
+      `Apple has not confirmed placements for ${group}` +
+        (stopped ? "" : ` after ${placementLimit / 1000} seconds`) +
+        `. Expected ${order.length} to keep and ${old.length} to remove, Apple returned ${rows.length}` +
+        `; to keep: ${tally(mine.map((p) => (moved.includes(p) ? "with another image" : stateOf(p))))}` +
+        `; to remove: ${tally(rows.filter((p) => old.includes(p.id)).map(stateOf))}.` +
+        ` Placements: ${rows.map((p) => `${p.id} (image ${imageOf(p)}): ${stateOf(p)}`).join("; ") || "none"}.` +
+        (unknown.size
+          ? ` Apple does not document ${[...unknown].join(" or ")} as a placement state.`
+          : ""),
+    );
+  }
+}
 
 export async function placeScreenshots(
   api: Api,
   live: string,
   locale: string,
   groups: Batch,
-  clock: Clock,
+  work: Work = real,
 ) {
   if (!locale || !live || locale === live)
     throw new Error("Expected separate live and draft localizations");
@@ -284,6 +352,12 @@ export async function placeScreenshots(
   for (const { group, ids } of groups) {
     const original = await inGroup(api, live, group);
     const current = await inGroup(api, locale, group);
+    // A new version opens with the live screenshots. When those are already
+    // these images in this order, there is nothing to replace or confirm.
+    if (shows(original, ids) && shows(current, ids)) {
+      console.log("The live screenshots are already these for", group);
+      continue;
+    }
     const old = current.filter((p) => !ids.includes(imageOf(p)));
     if (
       old.length + ids.length > 10 ||
@@ -317,40 +391,21 @@ export async function placeScreenshots(
   }
   // Confirm all replacements before detaching any inherited placements. The
   // library images and the published version are never deleted or changed.
-  const ends = clock.now() + PLACED_WITHIN_MS;
-  for (const { group, order, ids, old } of staged) {
-    for (;;) {
-      const placed = await inGroup(api, locale, group);
-      const mine = order.map((id) => placed.find((p) => p.id === id));
-      if (
-        placed.length === old.length + order.length &&
-        mine.every(
-          (p, i) =>
-            p !== undefined &&
-            imageOf(p) === ids[i] &&
-            placedStates.includes(p.attributes.state),
-        )
-      )
-        break;
-      const processing = mine.some(
-        (p) => p?.attributes.state === "ASSET_PROCESSING",
-      );
-      const words = placedWords(placed, order, old.length);
-      if (!processing || clock.now() >= ends)
-        throw new Error(
-          `Apple has not confirmed placements for ${group}: ${words}`,
-        );
-      console.log(`Waiting for Apple to process ${group}: ${words}`);
-      await clock.sleep(PLACED_POLL_MS);
-    }
-  }
+  const end = work.now() + placementLimit;
+  for (const { group, ids, order, old } of staged)
+    await confirmPlacements(
+      () => inGroup(api, locale, group),
+      { group, ids, order, old: old.map((p) => p.id) },
+      end,
+      work,
+    );
   for (const { group, order, old, ids } of staged) {
     for (const p of old) await api.request("DELETE", placements + "/" + p.id);
     const check = async () => {
       const rows = await inGroup(api, locale, group);
       if (rows.length !== ids.length || rows.some((p) => !order.includes(p.id)))
         throw new Error("Unexpected placement change for " + group);
-      return rows.every((p, i) => imageOf(p) === ids[i]);
+      return shows(rows, ids);
     };
     if (!(await check())) {
       await api.request("POST", "appAssetLibraryPlacementOrderingRequests", {
@@ -374,7 +429,7 @@ export async function replaceScreenshots(
   api: Api,
   liveVersion: string,
   locale: string,
-  clock: Clock,
+  work: Work = real,
 ) {
   const originals = await api.list<{
     id: string;
@@ -386,7 +441,7 @@ export async function replaceScreenshots(
     api,
     live.id,
     locale,
-    await stageScreenshots(api),
-    clock,
+    await stageScreenshots(api, work),
+    work,
   );
 }
