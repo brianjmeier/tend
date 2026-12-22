@@ -12,61 +12,66 @@ import { fakeSecretStore } from "./settings/fake";
 
 afterEach(cleanupScratch);
 
+type Call = Awaited<ReturnType<typeof homeCallerOn>>["call"];
+type Exported = (
+  id: number,
+  input: {
+    format: "html" | "both";
+    elements: { kind: "whole" } | { kind: "some"; elements: string[] };
+  },
+) => Promise<{
+  content: { type: string; mimeType: string; text: string; data: string }[];
+}>;
+
+const withTwoCards = async (
+  check: (call: Call, exported: Exported) => Promise<void>,
+): Promise<void> => {
+  const { daemon, call } = await homeCallerOn(
+    await realRolesCode(),
+    fakeSecretStore(),
+  );
+  try {
+    const statements =
+      'Diagram("Delivery", "flow", [Node("a", "Pick", [], "", "same"), Node("b", "Pack", [], "", "same"), Edge("a", "b", "fruit", "solid", "", "same")])';
+    expect(
+      (
+        await call("board.note", {
+          name: "supply-chain",
+          title: "Orchard",
+          statements,
+        })
+      ).kind,
+    ).toBe("done");
+    expect(
+      (
+        await call("board.note", {
+          name: "aside",
+          title: "Private",
+          statements: 'Text("Do not export")',
+        })
+      ).kind,
+    ).toBe("done");
+    const token = tendyToken(daemon, daemon.program.launches().length - 1);
+    const exported: Exported = async (id, input) => {
+      const response = await send(daemon, "POST", "/v1/mcp", token, {
+        jsonrpc: "2.0",
+        id,
+        method: "tools/call",
+        params: { name: "board_export", arguments: input },
+      });
+      return (response.body as { result: Awaited<ReturnType<Exported>> })
+        .result;
+    };
+    await check(call, exported);
+  } finally {
+    await daemon.stop();
+  }
+};
+
 browserTest(
   "a Tendy exports just its chosen cards and sees each saved format rendered in the MCP result",
-  async () => {
-    const { daemon, call } = await homeCallerOn(
-      await realRolesCode(),
-      fakeSecretStore(),
-    );
-    try {
-      const statements =
-        'Diagram("Delivery", "flow", [Node("a", "Pick", [], "", "same"), Node("b", "Pack", [], "", "same"), Edge("a", "b", "fruit", "solid", "", "same")])';
-      expect(
-        (
-          await call("board.note", {
-            name: "supply-chain",
-            title: "Orchard",
-            statements,
-          })
-        ).kind,
-      ).toBe("done");
-      expect(
-        (
-          await call("board.note", {
-            name: "aside",
-            title: "Private",
-            statements: 'Text("Do not export")',
-          })
-        ).kind,
-      ).toBe("done");
-      const token = tendyToken(daemon, daemon.program.launches().length - 1);
-      const exported = async (
-        id: number,
-        input: {
-          format: "html" | "both";
-          elements: { kind: "whole" } | { kind: "some"; elements: string[] };
-        },
-      ) => {
-        const response = await send(daemon, "POST", "/v1/mcp", token, {
-          jsonrpc: "2.0",
-          id,
-          method: "tools/call",
-          params: { name: "board_export", arguments: input },
-        });
-        return (
-          response.body as {
-            result: {
-              content: {
-                type: string;
-                mimeType: string;
-                text: string;
-                data: string;
-              }[];
-            };
-          }
-        ).result;
-      };
+  () =>
+    withTwoCards(async (_call, exported) => {
       const result = await exported(1, {
         format: "both",
         elements: { kind: "some", elements: ["supply-chain"] },
@@ -96,7 +101,14 @@ browserTest(
         expect(preview.data.startsWith("/9j/")).toBe(true);
       }
       expect(result.content[1]!.data).not.toEqual(result.content[3]!.data);
-      const { content } = await exported(2, {
+    }),
+);
+
+browserTest(
+  "a Tendy exports its whole board, and a choice that names no card is refused",
+  () =>
+    withTwoCards(async (call, exported) => {
+      const { content } = await exported(1, {
         format: "html",
         elements: { kind: "whole" },
       });
@@ -130,8 +142,5 @@ browserTest(
       expect((await call("board.export", { format: "html" })).kind).toBe(
         "refused",
       );
-    } finally {
-      await daemon.stop();
-    }
-  },
+    }),
 );
