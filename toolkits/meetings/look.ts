@@ -42,6 +42,9 @@ import {
 
 export const LOOK_MS = 10 * 60_000;
 
+// A week of looks.
+export const REFUSALS_AT_MOST = WINDOW_MS / LOOK_MS;
+
 const UNREADY_AGAIN_MS = 60 * 60_000;
 
 export type Seen =
@@ -122,6 +125,7 @@ const unreadFrom = (one: Listed, why: string, at: number): Read => ({
     actions: "",
     link: null,
     owned: true,
+    refusals: 0,
     stage: { kind: "unready", why, at },
   },
   sections: [],
@@ -223,9 +227,8 @@ const NOT_THEIRS =
 const NOBODYS =
   "Fireflies did not say within 7 days whom it recorded this meeting for, so meetings no longer keeps it";
 
-// A Fireflies that cannot be reached has not said that it names nobody.
-const namesNobody = (own: Got<boolean>): boolean =>
-  own.kind !== "value" && refusalOf(own).kind.kind !== "unreachable";
+const refusedWords = (why: string): string =>
+  `Fireflies would not say whom it recorded this meeting for in ${REFUSALS_AT_MOST} looks, so meetings no longer keeps it: ${why}`;
 
 const ownedNow = async (
   reach: Reach,
@@ -234,20 +237,26 @@ const ownedNow = async (
   one: Meeting,
   at: number,
 ): Promise<boolean> => {
-  const own = await reach(tend).owns(one.id);
-  if (own.kind === "value" && own.value) {
+  const said = await reach(tend).recordedFor(one.id);
+  if (said.kind === "value" && said.value === "owner") {
     const kept = await changed(tend, garden, one.id, (now) =>
       now === null || now.owned ? "same" : { ...now, owned: true },
     );
     return kept !== "unkept";
   }
-  const unnamed = past(one, at) && namesNobody(own) ? NOBODYS : null;
-  const why = own.kind === "value" ? NOT_THEIRS : unnamed;
-  if (
-    why === null ||
-    (await removed(tend, garden, one.id, (now) => !now.owned)) === "unkept"
-  )
+  const another = said.kind === "value" && said.value === "another";
+  if (!another && !past(one, at)) return false;
+  if (said.kind !== "value" && one.refusals + 1 < REFUSALS_AT_MOST) {
+    await changed(tend, garden, one.id, (now) =>
+      now === null ? "same" : { ...now, refusals: now.refusals + 1 },
+    );
     return false;
+  }
+  if ((await removed(tend, garden, one.id, (now) => !now.owned)) === "unkept")
+    return false;
+  const unsaid =
+    said.kind === "value" ? NOBODYS : refusedWords(refusalOf(said).why);
+  const why = another ? NOT_THEIRS : unsaid;
   for (const ask of asksOn(one))
     await (tend.caller.kind === "person"
       ? tend.withdraw(ask, why)

@@ -80,6 +80,7 @@ export type Meeting = {
   readonly actions: string;
   readonly link: string | null;
   readonly owned: boolean;
+  readonly refusals: number;
   readonly stage: Stage;
 };
 
@@ -127,7 +128,7 @@ const stage = union<Stage>({
 });
 
 const meeting = filledSince(
-  { owned: false },
+  { owned: false, refusals: 0 },
   struct<Meeting>({
     id: text,
     title: text,
@@ -137,6 +138,7 @@ const meeting = filledSince(
     actions: text,
     link: nullable(text),
     owned: flag,
+    refusals: whole,
     stage,
   }),
 );
@@ -312,6 +314,7 @@ export const readFrom = (transcript: Transcript, at: number): Read => {
       actions: transcript.actions,
       link: transcript.link,
       owned: true,
+      refusals: 0,
       stage:
         sections.length === 0
           ? { kind: "unready", why: NOT_READY, at }

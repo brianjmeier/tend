@@ -59,7 +59,7 @@ test("verdicts meetings.sorted kept in a call that ended before reading saved it
       value: { meetings: held, cut: false, unowned: 0 },
     }),
     read: async () => ({ kind: "value", value: held[0]! }),
-    owns: async () => ({ kind: "value", value: true }),
+    recordedFor: async () => ({ kind: "value", value: "owner" }),
   }));
   const g = garden({
     toolkits: [meetings, reading],
