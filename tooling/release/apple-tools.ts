@@ -1,6 +1,4 @@
-import { $ } from "bun";
-
-import { onHostedRunner, Refused, runCheck } from "./gate";
+import { $, onHostedRunner, Refused, runCheck } from "./gate";
 
 /** Select the Xcode every Apple build uses, and install what Tauri would otherwise try to by itself. */
 

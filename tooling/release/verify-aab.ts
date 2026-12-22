@@ -1,9 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-import { $ } from "bun";
-
-import { Failed, hashOf, isFull, needed, Refused, runCheck } from "./gate";
+import { $, Failed, hashOf, isFull, needed, Refused, runCheck } from "./gate";
 
 /** Hold the Play bundle to this release before any key comes near it. */
 

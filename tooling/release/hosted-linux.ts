@@ -1,8 +1,6 @@
 import { existsSync } from "node:fs";
 
-import { $ } from "bun";
-
-import { Failed, onHostedRunner, Refused, runCheck } from "./gate";
+import { $, Failed, onHostedRunner, Refused, runCheck } from "./gate";
 import { retrying } from "./transient";
 
 /** Give a hosted Linux runner what a desktop has: its libraries, and a session under the user manager. */

@@ -1,8 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { $ } from "bun";
-
 import { packedHere, readShips } from "../../apps/daemon/src/machines/placer";
 import {
   archiveName,
@@ -14,7 +12,7 @@ import {
 } from "../../apps/pack/src/index";
 import { BuildId } from "../../packages/protocol/src/index";
 import { realWorld } from "../../packages/world/src/real";
-import { needed, Refused, runCheck } from "./gate";
+import { $, needed, Refused, runCheck } from "./gate";
 
 // AOT is host-only. At signing time we have the tested app from each
 // architecture, including the Mac executables with their final signatures.

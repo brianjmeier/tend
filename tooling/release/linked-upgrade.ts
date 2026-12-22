@@ -63,6 +63,7 @@ import {
   type Closers,
   Refused as RefusedCheck,
   runCheck,
+  stopSignal,
   unlessStopped,
 } from "./gate";
 import type { HomeRequest, HomeRequests } from "./requests";
@@ -1450,7 +1451,7 @@ export const gate = async (
       ),
       system: target.folder === "macos-arm64" ? "macos" : "other",
       reach,
-      cut: AbortSignal.timeout(WHOLE_MS),
+      cut: AbortSignal.any([AbortSignal.timeout(WHOLE_MS), stopSignal]),
       files,
       git,
     };

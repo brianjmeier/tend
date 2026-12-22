@@ -33,6 +33,7 @@ import {
 import { mobileCode } from "./release/mobile-code";
 import images from "./release/runtime-images.json";
 import { nextVersion, plan, setTestPins } from "./release/upgrade";
+import { otherTrust, type Target, TARGETS } from "./release/desktop-release";
 import { ensurePinnedBun, withBunOnPath } from "./toolchain";
 
 /** Rehearse the upgrade from the published release to this commit, as GitHub does before a tag. */
@@ -174,14 +175,31 @@ export const kept = async (
   return at;
 };
 
+const PASSED_ON = new Set([
+  ...["PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "TMPDIR"],
+  ...["DEVELOPER_DIR", "CARGO_HOME", "RUSTUP_HOME", "JAVA_HOME"],
+  ...["ANDROID_HOME", "ANDROID_USER_HOME", "GRADLE_USER_HOME"],
+  ...["DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG"],
+]);
+
+/** What builds and the apps under test see of the person's shell: their tools, and none of their tokens. */
+export const stepEnv = (
+  own: Readonly<Record<string, string | undefined>>,
+): Readonly<Record<string, string | undefined>> =>
+  Object.fromEntries(
+    Object.entries(own).filter(([name]) => PASSED_ON.has(name)),
+  );
+
 const COPIED = { recursive: true, verbatimSymlinks: true } as const;
 
-/** Download a published archive, check its signature and unpack it with the key it was signed for. */
+/** Download a published app, check its signature and what it updates by, and unpack it beside its key. */
 const published = async (
   { current }: Rehearsal,
-  asset: string,
+  target: Target,
   out: string,
 ): Promise<void> => {
+  const { bin, suffix } = TARGETS[target];
+  const asset = `Tend-${current}-${suffix}`;
   const encoded =
     process.env.TEND_UPDATER_PUBLIC_KEY ??
     (await said(
@@ -205,6 +223,13 @@ const published = async (
   writeFileSync(file, archive!);
   await $`tar -xzf ${file} -C ${out}`.quiet();
   rmSync(file);
+  const other = otherTrust(
+    readFileSync(join(out, bin, "tend-window")),
+    REPOSITORY,
+    encoded.trim(),
+  );
+  if (other !== null)
+    throw new Error(`the published ${current} app holds another ${other}`);
   writeFileSync(join(out, "pubkey"), `${encoded}\n`);
 };
 
@@ -261,7 +286,7 @@ const desktop = async (one: Rehearsal): Promise<void> => {
     async (out) => {
       const dir = await checkout(one, "desktop-old", baseline, null);
       shareCargo(run, "desktop", dir);
-      await published(one, `Tend-${current}-macos-arm64.app.tar.gz`, out);
+      await published(one, "macos-arm64", out);
       await step(
         `build the page of ${current}`,
         ["bun", "run", "build:page"],
@@ -344,11 +369,7 @@ const linux = async (
       for (const dir of [old, next])
         rmSync(join(dir, "node_modules"), { recursive: true, force: true });
       mkdirSync(join(out, "old"));
-      await published(
-        one,
-        `Tend-${current}-${target}.tar.gz`,
-        join(out, "old"),
-      );
+      await published(one, target, join(out, "old"));
       const builder = `tend-rehearse-builder:${target}`;
       await image(builder, BUILDER);
       const mounts = {
@@ -570,7 +591,8 @@ if (import.meta.main) {
   console.log(
     `Rehearsing ${current} to ${version} at ${head.slice(0, 12)} · ${asked.lanes.join(", ")}`,
   );
-  if ((await said($`git status --porcelain`)) !== "")
+  const isDirty = (await said($`git status --porcelain`)) !== "";
+  if (isDirty)
     console.log("  Uncommitted changes are not part of this rehearsal.");
   const run = startRun(
     join(homedir(), ".cache", "tend-rehearse"),
@@ -583,7 +605,7 @@ if (import.meta.main) {
     );
   let passed = false;
   try {
-    const env = withBunOnPath();
+    const env = stepEnv(withBunOnPath());
     const one: Rehearsal = {
       run,
       env,
@@ -608,7 +630,7 @@ if (import.meta.main) {
     run.close();
   }
   console.log(
-    `${passed ? "PASSED" : run.isStopped() ? "STOPPED" : "FAILED"} in ${tookWords(performance.now() - started)} · logs in .cache/tend/rehearse`,
+    `${passed ? (isDirty ? `PASSED at ${head.slice(0, 12)}, without your uncommitted changes,` : "PASSED") : run.isStopped() ? "STOPPED" : "FAILED"} in ${tookWords(performance.now() - started)} · logs in .cache/tend/rehearse`,
   );
   process.exitCode = passed ? 0 : 1;
 }

@@ -83,11 +83,13 @@ export type LocalRun = {
 };
 
 /** Signal a step and all it started, unless it has just ended. */
-const signalled = (pid: number, signal: "SIGTERM" | "SIGKILL"): void => {
+export const signalled = (pid: number, signal: "SIGTERM" | "SIGKILL"): void => {
   try {
     process.kill(-pid, signal);
   } catch (error) {
-    if ((error as { code?: string }).code !== "ESRCH") throw error;
+    // macOS says EPERM for a group that has ended and is not yet collected.
+    if (!["ESRCH", "EPERM"].includes((error as { code?: string }).code ?? ""))
+      throw error;
   }
 };
 

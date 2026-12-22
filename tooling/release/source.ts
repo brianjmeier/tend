@@ -1,9 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { $ } from "bun";
-
-import { needed, Refused, runCheck } from "./gate";
+import { $, needed, Refused, runCheck } from "./gate";
 
 /** Check out the release being upgraded from, and make the checkout here the one upgraded to. */
 

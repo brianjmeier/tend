@@ -16,7 +16,13 @@ import { basename, isAbsolute } from "node:path";
 
 import { sender } from "../../tests/tracer/daemon";
 import { realWorld } from "../../packages/world/src/real";
-import { type Closers, runCheck, start, unlessStopped } from "./gate";
+import {
+  type Closers,
+  runCheck,
+  start,
+  stopSignal,
+  unlessStopped,
+} from "./gate";
 import {
   editPersonal,
   loadedPersonal,
@@ -159,6 +165,7 @@ const supervised = (
   root: string,
   command: readonly string[],
   env: Readonly<Record<string, string>>,
+  closers: Closers,
 ): Service => {
   const first = running(command, root, env);
   let stopped = false;
@@ -169,6 +176,12 @@ const supervised = (
   });
   // A check that was stopped starts no second daemon, and may never ask for it.
   void next.catch(() => {});
+  const stop = async () => {
+    stopped = true;
+    await first.stop();
+    await second?.stop();
+  };
+  closers.push(stop);
   return {
     first,
     restarted: async () => {
@@ -177,11 +190,7 @@ const supervised = (
         throw new Error("The service did not retire and restart cleanly");
       return second;
     },
-    stop: async () => {
-      stopped = true;
-      await first.stop();
-      await second?.stop();
-    },
+    stop,
   };
 };
 
@@ -198,6 +207,7 @@ export const userService = async (
     readonly readlink: (path: string) => string;
     readonly wait: Wait;
   },
+  closers: Closers,
 ): Promise<Service> => {
   if (
     !/^\/tmp\/tend-upgrade-[A-Za-z0-9_]+$/.test(root) ||
@@ -256,64 +266,70 @@ export const userService = async (
       },
     };
   };
+  let isOver = false;
   const stop = async (): Promise<void> => {
+    if (isOver) return;
     await status();
     await io.execute(["systemctl", "--user", "stop", unit]);
+    isOver = true;
   };
+  // Before it starts, since an interrupt can come while it does.
+  closers.push(stop);
   // A lost SSH session must not leave a Restart=always unit running indefinitely.
-  await io.execute([
-    "systemd-run",
-    "--user",
-    "--collect",
-    `--unit=${unit}`,
-    "--service-type=exec",
-    "--property=Restart=always",
-    "--property=RestartSec=2",
-    "--property=RuntimeMaxSec=10min",
-    "--property=StartLimitIntervalSec=30min",
-    "--property=StartLimitBurst=2",
-    `--working-directory=${root}`,
-    ...Object.entries(profile).map(
-      ([key, value]) => `--setenv=${key}=${value}`,
-    ),
-    "--",
-    ...command,
-  ]);
   try {
-    const first = daemon(await status(), 0);
-    return {
-      first,
-      stop,
-      restarted: async (window) => {
-        let exited = false;
-        await io.wait(
-          async () => {
-            const state = await status();
-            if (state.SubState === "auto-restart") {
-              if (state.ExecMainCode !== "1" || state.ExecMainStatus !== "0")
-                throw new Error("The previous daemon did not exit cleanly");
-              exited = true;
-            }
-            if (state.SubState !== "running" || state.NRestarts === "0")
-              return false;
-            if (!exited || Number(state.MainPID) === first.pid)
-              throw new Error("Did not observe a clean automatic restart");
-            return true;
-          },
-          `systemd restart of ${unit}`,
-          window,
-        );
-        const second = daemon(await status(), 1);
-        console.log(
-          `${unit} restarted once from PID ${first.pid} to PID ${second.pid}.`,
-        );
-        return second;
-      },
-    };
+    await io.execute([
+      "systemd-run",
+      "--user",
+      "--collect",
+      `--unit=${unit}`,
+      "--service-type=exec",
+      "--property=Restart=always",
+      "--property=RestartSec=2",
+      "--property=RuntimeMaxSec=10min",
+      "--property=StartLimitIntervalSec=30min",
+      "--property=StartLimitBurst=2",
+      `--working-directory=${root}`,
+      ...Object.entries(profile).map(
+        ([key, value]) => `--setenv=${key}=${value}`,
+      ),
+      "--",
+      ...command,
+    ]);
   } catch (error) {
-    await stop();
+    // Only an interrupt leaves it in doubt. Otherwise nothing started that is ours.
+    if (!stopSignal.aborted) isOver = true;
     throw error;
   }
+  const first = daemon(await status(), 0);
+  return {
+    first,
+    stop,
+    restarted: async (window) => {
+      let exited = false;
+      await io.wait(
+        async () => {
+          const state = await status();
+          if (state.SubState === "auto-restart") {
+            if (state.ExecMainCode !== "1" || state.ExecMainStatus !== "0")
+              throw new Error("The previous daemon did not exit cleanly");
+            exited = true;
+          }
+          if (state.SubState !== "running" || state.NRestarts === "0")
+            return false;
+          if (!exited || Number(state.MainPID) === first.pid)
+            throw new Error("Did not observe a clean automatic restart");
+          return true;
+        },
+        `systemd restart of ${unit}`,
+        window,
+      );
+      const second = daemon(await status(), 1);
+      console.log(
+        `${unit} restarted once from PID ${first.pid} to PID ${second.pid}.`,
+      );
+      return second;
+    },
+  };
 };
 
 type Home = {
@@ -321,33 +337,39 @@ type Home = {
   readonly send: (request: HomeRequest) => Promise<unknown>;
 };
 
-const homeAt = (data: string, requests: HomeRequests): Home => {
-  const send = sender(`${data}/daemon.sock`);
-  return {
-    requests,
-    send: async ({ procedure, input }) => {
-      const answer = await send(
-        "POST",
-        `/v1/rpc/${procedure}`,
-        token(data),
-        input,
-      );
-      if (answer.status !== 200)
-        throw new Error(`${procedure} returned ${answer.status}`);
-      return answer.body;
-    },
-  };
+const ANSWER_MS = 10_000;
+
+/** Ask a daemon, which may accept a request and never answer it. */
+export const asking = async (
+  data: string,
+  method: "GET" | "POST",
+  path: string,
+  body: unknown,
+  limitMs = ANSWER_MS,
+) => {
+  const answer = await within(
+    sender(`${data}/daemon.sock`)(method, path, token(data), body),
+    limitMs,
+  );
+  if (answer === null)
+    throw new NotReady(`${path} had no answer within ${limitMs / 1000}s`);
+  return answer;
 };
+
+const homeAt = (data: string, requests: HomeRequests): Home => ({
+  requests,
+  send: async ({ procedure, input }) => {
+    const answer = await asking(data, "POST", `/v1/rpc/${procedure}`, input);
+    if (answer.status !== 200)
+      throw new Error(`${procedure} returned ${answer.status}`);
+    return answer.body;
+  },
+});
 const token = (data: string): string =>
   readFileSync(`${data}/credentials/app`, "utf8").trim();
 
 const isServing = async (data: string, build: string): Promise<boolean> => {
-  const answer = await sender(`${data}/daemon.sock`)(
-    "GET",
-    "/v1/health",
-    token(data),
-    null,
-  );
+  const answer = await asking(data, "GET", "/v1/health", null);
   return (answer.body as { readonly build?: string } | null)?.build === build;
 };
 
@@ -625,19 +647,18 @@ const exercise = async (
     `${app}/${SHARE}/ships`,
   ];
   const service = asked.systemd
-    ? await userService(root, command, profile, {
-        execute: (words) => run(words, profile, 30_000),
-        readlink: readlinkSync,
-        wait: until,
-      })
-    : supervised(root, command, profile);
-  let isOver = false;
-  const stopService = async () => {
-    if (isOver) return;
-    await service.stop();
-    isOver = true;
-  };
-  closers.push(stopService);
+    ? await userService(
+        root,
+        command,
+        profile,
+        {
+          execute: (words) => run(words, profile, 30_000),
+          readlink: readlinkSync,
+          wait: until,
+        },
+        closers,
+      )
+    : supervised(root, command, profile, closers);
   try {
     const marker = { key: "upgrade probe", value: crypto.randomUUID() };
     const files = realWorld().files;
@@ -713,7 +734,7 @@ const exercise = async (
       await window.stop();
     }
   } finally {
-    await stopService();
+    await service.stop();
   }
   if (!MAC && (await buildOf(`${app}.previous`, asked.previous)) !== before)
     throw new Error("The previous Linux app did not survive the new launch");

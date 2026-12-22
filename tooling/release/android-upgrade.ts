@@ -11,9 +11,8 @@ import {
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-import { $ } from "bun";
-
 import {
+  $,
   type Closers,
   CommandFailed,
   Failed,
