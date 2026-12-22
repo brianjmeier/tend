@@ -295,49 +295,48 @@ enum Mac {
         return readText(readable(window as! AXUIElement))
     }
 
-    static func left(out excluded: [String], of content: SCShareableContent) -> (apps: [SCRunningApplication], windows: [SCWindow]) {
-        let listed = content.applications.filter { leavesOut(excluded, bundle: $0.bundleIdentifier, name: $0.applicationName, apps: apps($0.processID)) }
+    static func row(_ window: CGWindowID) -> [String: Any]? {
+        (CGWindowListCopyWindowInfo([.optionIncludingWindow], window) as? [[String: Any]])?.first
+    }
+
+    static func left(out look: Look, of content: SCShareableContent) -> (apps: [SCRunningApplication], windows: [SCWindow]) {
+        let listed = content.applications.filter { look.hides(App(pid: $0.processID, bundle: $0.bundleIdentifier, name: $0.applicationName)) }
         // Only a window's process tells whose it is when macOS gives it no app.
         let windows = content.windows.filter { window in
             guard window.owningApplication == nil else { return false }
-            let rows = CGWindowListCopyWindowInfo([.optionIncludingWindow], window.windowID) as? [[String: Any]]
-            let owner = rows?.first?[kCGWindowOwnerPID as String] as? pid_t
-            return leavesOut(excluded, bundle: "", name: "", apps: owner.flatMap(apps))
+            return look.hides(App(running: row(window.windowID)?[kCGWindowOwnerPID as String] as? pid_t ?? -1))
         }
         return (listed, windows)
     }
 
-    static func captured(_ view: View, excluding excluded: [String], width: Int, height: Int) async throws -> CGImage? {
+    static func captured(_ view: View, _ look: Look, width: Int, height: Int) async throws -> CGImage? {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { $0.displayID == view.display }) else {
             throw Failure("The main display is no longer available for capture.")
         }
-        let without = left(out: excluded, of: content)
+        let without = left(out: look, of: content)
         let filter = SCContentFilter(display: display, excludingApplications: without.apps, exceptingWindows: without.windows)
         let config = SCStreamConfiguration()
         config.width = width
         config.height = height
         config.showsCursor = false
         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-        let now = left(out: excluded, of: try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true))
+        let now = left(out: look, of: try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true))
         let opened = newlyOpened(now.apps.map(\.processID), since: without.apps.map(\.processID))
             || newlyOpened(now.windows.map(\.windowID), since: without.windows.map(\.windowID))
         return opened ? nil : image
     }
 
-    static func glance(_ view: View, excluding excluded: [String]) async throws -> Data {
-        guard let image = try await captured(view, excluding: excluded, width: FINGERPRINT_SIDE * 2, height: FINGERPRINT_SIDE * 2) else {
-            return try JSONEncoder().encode(Hidden())
+    static func glance(_ view: View, _ look: Look) async throws -> Data {
+        let front = App(running: view.application)
+        let image = try await look.picture(behind: front) {
+            try await captured(view, look, width: FINGERPRINT_SIDE * 2, height: FINGERPRINT_SIDE * 2)
         }
-        let front = NSRunningApplication(processIdentifier: view.application)
-        let bundle = front?.bundleIdentifier ?? ""
-        let name = front?.localizedName ?? ""
-        if leavesOut(excluded, bundle: bundle, name: name, apps: apps(view.application)) { return try JSONEncoder().encode(Hidden()) }
-        let rows = CGWindowListCopyWindowInfo([.optionIncludingWindow], view.window) as? [[String: Any]] ?? []
+        guard let image else { return try JSONEncoder().encode(Hidden()) }
         return try JSONEncoder().encode(Glance(fingerprint: Data(try greys(image)).base64EncodedString(),
-                                               app: name,
-                                               bundle: bundle,
-                                               title: rows.first?[kCGWindowName as String] as? String ?? "",
+                                               app: front.name,
+                                               bundle: front.bundle,
+                                               title: row(view.window)?[kCGWindowName as String] as? String ?? "",
                                                text: windowText(view.application)))
     }
 
@@ -363,11 +362,11 @@ enum Mac {
         try request.action.checkScreen(granted: CGPreflightScreenCaptureAccess(), request: CGRequestScreenCaptureAccess)
         let view = try currentView()
         if request.action == .glance {
-            FileHandle.standardOutput.write(try await glance(view, excluding: request.excluded()))
+            FileHandle.standardOutput.write(try await glance(view, Look(leavingOut: request.excluded(), apps: apps)))
             return
         }
         if request.action == .shot {
-            guard let image = try await captured(view, excluding: request.excluded(), width: view.width, height: view.height) else {
+            guard let image = try await captured(view, Look(leavingOut: request.excluded(), apps: apps), width: view.width, height: view.height) else {
                 throw Failure("An app the person leaves out opened while the picture was taken, so it was dropped. Look again.")
             }
             FileHandle.standardOutput.write(try jpeg(image))
