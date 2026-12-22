@@ -778,7 +778,7 @@ test("Clear on a Tendy's own question states its whole message and asks first: C
   });
   fireEvent.click(clear);
   const asked = () =>
-    within(view.getByRole("alertdialog", { name: "Clear Linden's question?" }));
+    within(view.getByRole("group", { name: "Clear Linden's question?" }));
   expect(
     asked().getByText(
       "It closes without an answer, and Linden is told you cleared it.",
@@ -949,4 +949,30 @@ test("a chat question's own-words field sits right under its options, inside the
     field.previousElementSibling?.querySelector('[role="radiogroup"]') !== null,
     field.className.split(" ").some((one) => /^mt-/.test(one)),
   ]).toEqual([true, true, false]);
+});
+
+test("Clear asks first on the card itself, and Escape takes the question back without clearing it", () => {
+  const acts: Act[] = [];
+  const view = render(
+    <AskCard
+      ask={CARD}
+      onAct={(act) => void acts.push(act)}
+      opens={false}
+      rows={null}
+    />,
+  );
+  fireEvent.click(
+    view.getByRole("button", {
+      name: "Clear without answering: Linden is told you cleared it",
+    }),
+  );
+  const asked = view.getByRole("group", { name: "Clear Linden's question?" });
+  expect(view.container.contains(asked)).toBe(true);
+  fireEvent.keyDown(within(asked).getByRole("button", { name: "Cancel" }), {
+    key: "Escape",
+  });
+  expect([
+    view.queryByRole("group", { name: "Clear Linden's question?" }),
+    acts,
+  ]).toEqual([null, []]);
 });

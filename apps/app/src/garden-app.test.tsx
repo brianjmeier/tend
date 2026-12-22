@@ -2233,7 +2233,7 @@ describe("the garden shell on the daemon's data", () => {
     await act(async () => {
       fireEvent.click(
         within(
-          document.body.querySelector<HTMLElement>('[role="alertdialog"]')!,
+          document.body.querySelector<HTMLElement>("[data-clear-asked]")!,
         ).getByRole("button", { name: "Clear" }),
       );
       await frame();

@@ -587,7 +587,7 @@ describe("a program's question in the conversation", () => {
     await act(async () => {
       fireEvent.click(
         within(
-          body().getByRole("alertdialog", {
+          body().getByRole("group", {
             name: "Clear Thistle's question?",
           }),
         ).getByRole("button", { name: "Clear" }),
@@ -823,7 +823,7 @@ describe("a program's question in the conversation", () => {
     fireEvent.click(clear);
     fireEvent.click(all);
     const confirm = within(
-      body().getByRole("alertdialog", { name: "Clear these 2 Safety asks?" }),
+      body().getByRole("group", { name: "Clear these 2 Safety asks?" }),
     );
     expect(
       confirm.getByText(/the calls Safety refused stay refused/),
@@ -853,7 +853,7 @@ describe("a program's question in the conversation", () => {
       }),
     );
     const asked = within(
-      body().getByRole("alertdialog", { name: "Clear Thistle's question?" }),
+      body().getByRole("group", { name: "Clear Thistle's question?" }),
     );
     expect(acts).toEqual([]);
     fireEvent.click(asked.getByRole("button", { name: "Clear" }));

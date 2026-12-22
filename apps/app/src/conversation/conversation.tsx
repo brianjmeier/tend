@@ -1779,7 +1779,7 @@ export function Talk({
                   {asks.map((ask) => (
                     <div
                       key={ask.key}
-                      className="flex min-w-0 items-start gap-1.5"
+                      className="flex min-w-0 flex-wrap items-start gap-1.5"
                     >
                       <button
                         type="button"
