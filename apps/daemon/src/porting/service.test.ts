@@ -572,6 +572,16 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     expect(bench.started).toHaveLength(2);
   });
 
+  test("a call over a folder the agent left unchanged does not ask for a commit there is nothing to make", async () => {
+    const bench = await portBench({ git: true });
+    await bench.service().port(STAGED_BUILD);
+    const { context } = bench.reminders.open()[0]!;
+    expect(context).not.toContain("commit or discard");
+    expect(context).toEndWith(
+      "Tend starts another agent once something in the folder changes and is committed, and Ask Home can finish the port now.",
+    );
+  });
+
   test("Ask Home on the reminder still hands Home its words after Tend starts again", async () => {
     const bench = await portBench({ git: true });
     await bench.service().port(STAGED_BUILD);

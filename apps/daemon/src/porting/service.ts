@@ -121,20 +121,21 @@ const editsWords = (changed: readonly string[], stay: string): string =>
     ? ""
     : ` The edits made to ${changed.join(", ")} while the agent worked ${stay}.`;
 
-const waitsWords = (left: Left): string => {
+const waitsWords = (left: Left, changed: readonly string[]): string => {
   if (left.kind === "folder" && left.still === null)
     return "The folder type-checks against the new SDK, so the update goes on at the next check.";
   const waits =
     "The update waits until the folder type-checks against the new SDK.";
   if (left.kind === "unstarted")
     return `${waits} Tend tries again at the next check.`;
-  return left.kind === "agent" || left.kind === "broken"
+  if (left.kind !== "agent" && left.kind !== "broken") return waits;
+  return changed.length > 0
     ? `${waits} Tend starts another agent only after you commit or discard changes there.`
-    : waits;
+    : `${waits} Tend starts another agent once something in the folder changes and is committed, and Ask Home can finish the port now.`;
 };
 
 const portWords = (call: PortCall, left: string): string =>
-  `Tend could not port ${call.folder} to the SDK of build ${call.build}: ${left}.${editsWords(call.changed, "stay in the folder, not committed, for you to review")} ${waitsWords(call.left)}`;
+  `Tend could not port ${call.folder} to the SDK of build ${call.build}: ${left}.${editsWords(call.changed, "stay in the folder, not committed, for you to review")} ${waitsWords(call.left, call.changed)}`;
 
 export const callWords = (call: PortCall): string =>
   portWords(call, leftWords(call.left));
