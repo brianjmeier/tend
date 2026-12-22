@@ -325,31 +325,25 @@ describe("questions first on the phone's garden board", () => {
     }
   });
 
-  test("under a drawing on the canvas, a finger pans to the foot of the questions", () => {
+  test("on the canvas, a finger pans past the last question, and the board stays where it is let go", () => {
     const scroll = fakeScroll();
     scroll.wide = 411;
     scroll.tall = 600;
     scroll.extent = { width: 363, height: 1868 };
-    scroll.boxOf = (element) => {
-      if (element.hasAttribute("data-kit-card"))
-        return { x: 0, y: 0, width: 363, height: 300 };
-      if (element.hasAttribute("data-questions-first"))
-        return { x: 0, y: 360, width: 363, height: 1508 };
-      return { x: 0, y: 0, width: 0, height: 0 };
-    };
     const { view } = onPhone(
       fixture(),
-      'root = Stack("stack", [Conversation("Talk", [Card([Title("What needs you")]), Plots("Growing here", "cards")])])',
+      'root = Stack("stack", [Conversation("Talk", [Plots("Growing here", "cards")])])',
       scroll,
     );
     const row = view.getByRole("button", { name: /^Linden/ });
     const finger = { pointerId: 1, pointerType: "touch", button: 0 };
     fireEvent.pointerDown(row, { ...finger, clientX: 140, clientY: 200 });
     fireEvent.pointerMove(row, { ...finger, clientX: 140, clientY: -9000 });
+    fireEvent.pointerUp(row, { ...finger, clientX: 140, clientY: -9000 });
     expect(
       view.container.querySelector<HTMLElement>("[data-board-column]")!.style
         .transform,
-    ).toBe(`translate(24px, ${48 - 1868}px) scale(1)`);
+    ).toBe(`translate(24px, ${24 - 9200}px) scale(1)`);
   });
 
   test("a removed question returns focus to the remaining list without reopening on a later update", () => {

@@ -143,10 +143,10 @@ describe("placing a card", () => {
     const placed = [
       at(asks, 40, 120),
       at(plan, 0, 0),
-      at(asks, 300, 16),
+      at(asks, -300, -16),
     ].reduce((board, place) => boardOf(withPlace(board, place, NOTES)), GARDEN);
     expect([placed.places, placed.template, placed.proposals]).toEqual([
-      [at(plan, 0, 0), at(asks, 300, 16)],
+      [at(plan, 0, 0), at(asks, -300, -16)],
       GARDEN.template,
       [],
     ]);
@@ -161,12 +161,12 @@ describe("placing a card", () => {
           NOTES,
         ),
       ),
-      decodeWith(cardPlace, at(plan, -4, 0)),
+      decodeWith(cardPlace, at(plan, -4, -8)),
       decodeWith(cardPlace, at(plan, 0, 2.5)),
     ]).toEqual([
       `attic is not a region of your board: its regions are ${GARDEN.template.regions.map((one) => one.id).join(", ")}`,
-      { kind: "refused", why: "value.x must be a non-negative integer" },
-      { kind: "refused", why: "value.y must be a non-negative integer" },
+      { kind: "decoded", value: at(plan, -4, -8) },
+      { kind: "refused", why: "value.y: a board coordinate is a whole number" },
     ]);
   });
 

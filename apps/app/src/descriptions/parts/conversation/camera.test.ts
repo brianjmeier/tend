@@ -99,13 +99,13 @@ test("two fingers moving apart zoom about their middle, and moving together pan"
 });
 
 test("a canvas opens at 100 % at the top left, or at the content's width when it is wider than the pane", () => {
-  expect(firstCamera({ width: 600, height: 900 }, PANE)).toEqual({
+  expect(firstCamera({ x: 0, y: 0, width: 600, height: 900 }, PANE)).toEqual({
     x: 24,
     y: 24,
     scale: 1,
   });
   const narrow = firstCamera(
-    { width: 600, height: 900 },
+    { x: 0, y: 0, width: 600, height: 900 },
     { width: 380, height: 700 },
   );
   expect([narrow.scale, narrow.x, narrow.y]).toEqual([
@@ -188,7 +188,7 @@ test("Back to 100 % on a pane narrower than the column opens at 100 % there agai
 });
 
 test("a camera that shows none of the content is told apart from one that shows some", () => {
-  const extent = { width: 720, height: 900 };
+  const extent = { x: 0, y: 0, width: 720, height: 900 };
   expect(showsAny({ x: 24, y: 24, scale: 1 }, extent, PANE)).toBe(true);
   expect(showsAny({ x: -5000, y: 24, scale: 1 }, extent, PANE)).toBe(false);
   expect(showsAny({ x: 24, y: 700, scale: 1 }, extent, PANE)).toBe(false);
@@ -244,7 +244,11 @@ test("what the canvas fits reaches the farthest card, even one wider than the bo
     reachOf(column, []),
     reachOf(column, [{ x: 0, y: 0, width: 600, height: 300 }]),
     reachOf(column, [{ x: 0, y: 40, width: 1100, height: 1200 }]),
-  ]).toEqual([column, column, { width: 1100, height: 1240 }]);
+  ]).toEqual([
+    { x: 0, y: 0, ...column },
+    { x: 0, y: 0, ...column },
+    { x: 0, y: 0, width: 1100, height: 1240 },
+  ]);
   expect(
     firstCamera(reachOf(column, [{ x: 0, y: 40, width: 1100, height: 1200 }]), {
       width: 900,
@@ -253,9 +257,24 @@ test("what the canvas fits reaches the farthest card, even one wider than the bo
   ).toBe((900 - 48) / 1100);
 });
 
+test("a card left of and above where the board starts is content like any other: Fit opens on it, and a camera on it alone shows some of the content", () => {
+  const extent = reachOf({ width: 720, height: 900 }, [
+    { x: -400, y: -300, width: 200, height: 100 },
+  ]);
+  expect([
+    extent,
+    firstCamera(extent, { width: 1168, height: 700 }),
+    showsAny({ x: 1100, y: 800, scale: 1 }, extent, PANE),
+  ]).toEqual([
+    { x: -400, y: -300, width: 1120, height: 1200 },
+    { x: 24 + 400, y: 24 + 300, scale: 1 },
+    true,
+  ]);
+});
+
 test("Fit goes no smaller than the smallest size a zoom press reaches, so after a Fit the zoom-out press says it is at the end and zoom-in steps up from there", () => {
   const fitted = firstCamera(
-    { width: 1234, height: 400 },
+    { x: 0, y: 0, width: 1234, height: 400 },
     { width: 330, height: 700 },
   );
   expect([

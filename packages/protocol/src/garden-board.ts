@@ -23,6 +23,7 @@ import {
   type Template,
 } from "./garden-template";
 import {
+  boardCoordinate,
   isRecord,
   expectExactRecord,
   expectList,
@@ -37,7 +38,6 @@ import {
   struct,
   text,
   union,
-  whole,
   type Shaped,
   type Refuse,
 } from "./decode";
@@ -72,8 +72,8 @@ const placedCard = union<PlacedCard>({
 
 export const cardPlace = struct<CardPlace>({
   card: placedCard,
-  x: whole,
-  y: whole,
+  x: boardCoordinate,
+  y: boardCoordinate,
 });
 
 export type GardenBoard = {

@@ -619,7 +619,7 @@ export default defineToolkit({
       call: async (tend, input) => tend.erase(input.kind, input.name),
     },
     move: {
-      says: `Places a card of your own board at once, with no proposal: a note or a region, x and y whole pixels from the board's top left at full size. kind note places the note of that name, as board.note gave it; kind region places the region of that name with what is drawn in it. Placed again, a card moves; a card nobody placed stands where Tend lays it out. A name your board does not have is refused with the names it has. The person moves the same cards by dragging their bar.`,
+      says: `Places a card of your own board at once, with no proposal: a note or a region, x and y whole pixels from the board's top left at full size, negative to its left or above it. kind note places the note of that name, as board.note gave it; kind region places the region of that name with what is drawn in it. Placed again, a card moves; a card nobody placed stands where Tend lays it out. A name your board does not have is refused with the names it has. The person moves the same cards by dragging their bar.`,
       input: {
         kind: { type: "string", enum: ["note", "region"] },
         name: "string",

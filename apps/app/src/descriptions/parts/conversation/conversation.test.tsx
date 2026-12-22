@@ -218,7 +218,7 @@ test("a wheel moves what the canvas holds, and ctrl-wheel scales it about the po
   ]);
 });
 
-test("a pan stops with 48 px of what the canvas holds still in the pane on each side it leaves by, for a wheel and a drag alike", () => {
+test("a pan goes as far as it is pushed, past everything the canvas holds, for a wheel and a drag alike, and Fit brings it back", () => {
   const { view } = drawnAt(1000, fixture());
   const canvas = canvasOf(view);
   fireEvent.wheel(canvas, { deltaX: 5000, deltaY: 5000, deltaMode: 0 });
@@ -244,83 +244,18 @@ test("a pan stops with 48 px of what the canvas holds still in the pane on each 
     clientY: -9000,
     pointerType: "mouse",
   });
-  expect([leftUp, rightDown, cameraOf(view)]).toEqual([
-    { x: 48 - 600, y: 48 - 900, scale: 1 },
-    { x: 1000 - 48, y: 600 - 48, scale: 1 },
-    { x: 48 - 600, y: 48 - 900, scale: 1 },
+  const dragged = cameraOf(view);
+  fireEvent.click(
+    view.getByRole("button", {
+      name: "Fit the widest card across the canvas, from the top",
+    }),
+  );
+  expect([leftUp, rightDown, dragged, cameraOf(view)]).toEqual([
+    { x: 24 - 5000, y: 24 - 5000, scale: 1 },
+    { x: 24 + 15000, y: 24 + 15000, scale: 1 },
+    { x: 24 + 15000 - 9900, y: 24 + 15000 - 9500, scale: 1 },
+    { x: 24, y: 24, scale: 1 },
   ]);
-});
-
-test("a pan stops with 48 px of what the canvas holds in the open part: above the zoom corner and the Tendy, and beside an open bubble", () => {
-  const { view, scroll } = drawnAt(1000, fixture());
-  scroll.boxOf = (element) => {
-    if (element.hasAttribute("data-zoom"))
-      return { x: 12, y: 546, width: 170, height: 30 };
-    if (element.hasAttribute("data-tendy-press"))
-      return { x: 936, y: 536, width: 48, height: 48 };
-    if (element.hasAttribute("data-bubble"))
-      return { x: 600, y: 16, width: 384, height: 504 };
-    return { x: 0, y: 0, width: 0, height: 0 };
-  };
-  const canvas = canvasOf(view);
-  fireEvent.wheel(canvas, { deltaX: 0, deltaY: 0, deltaMode: 0 });
-  fireEvent.wheel(canvas, { deltaX: 20000, deltaY: -20000, deltaMode: 0 });
-  const downLeft = cameraOf(view);
-  opened(view);
-  fireEvent.wheel(canvas, { deltaX: -20000, deltaY: 0, deltaMode: 0 });
-  expect([downLeft, cameraOf(view)]).toEqual([
-    { x: 48 - 600, y: 536 - 48, scale: 1 },
-    { x: 600 - 48, y: 536 - 48, scale: 1 },
-  ]);
-});
-
-const NOTES = [
-  'root = Stack("stack", [Conversation("Talk", [plan, beds, shelf])])',
-  'plan = Card([Title("Fern\'s long plan"), Markdown("Sow the shelf before the frost.")])',
-  'beds = Card([Title("The beds"), Table("Beds", ["Bed", "State"], [["Moss", "Sown"]], false)])',
-  'shelf = Card([Title("The shelf")])',
-].join("\n");
-
-const NOTE_BOXES: readonly {
-  readonly words: string;
-  readonly box: {
-    readonly x: number;
-    readonly y: number;
-    readonly width: number;
-    readonly height: number;
-  };
-}[] = [
-  { words: "Fern's long plan", box: { x: 0, y: 0, width: 720, height: 1400 } },
-  { words: "The beds", box: { x: 0, y: 1424, width: 720, height: 300 } },
-  { words: "The shelf", box: { x: 0, y: 1748, width: 720, height: 120 } },
-];
-
-test("on a board of notes, a wheel up brings the top of a note taller than the pane back into the open part, and a wheel down still keeps the last note's foot 48 px in it", () => {
-  const { view, scroll } = drawnOf(1000, fixture(), NOTES);
-  scroll.extent = { width: 536, height: 1868 };
-  scroll.boxOf = (element) => {
-    if (element.hasAttribute("data-zoom"))
-      return { x: 12, y: 546, width: 170, height: 30 };
-    if (element.hasAttribute("data-tendy-press"))
-      return { x: 936, y: 536, width: 48, height: 48 };
-    if (element.hasAttribute("data-bubble"))
-      return { x: 600, y: 16, width: 384, height: 504 };
-    const note = element.hasAttribute("data-kit-card")
-      ? NOTE_BOXES.find((one) => element.textContent?.startsWith(one.words))
-      : undefined;
-    if (note !== undefined) return note.box;
-    if (element.hasAttribute("data-card"))
-      return { x: 14, y: 1470, width: 692, height: 200 };
-    return { x: 0, y: 0, width: 0, height: 0 };
-  };
-  const canvas = canvasOf(view);
-  opened(view);
-  act(() => scroll.resize());
-  fireEvent.wheel(canvas, { deltaX: 0, deltaY: 1400, deltaMode: 0 });
-  fireEvent.wheel(canvas, { deltaX: 0, deltaY: -20000, deltaMode: 0 });
-  const up = cameraOf(view).y;
-  fireEvent.wheel(canvas, { deltaX: 0, deltaY: 40000, deltaMode: 0 });
-  expect([up, cameraOf(view).y]).toEqual([546 - 48, 48 - 1868]);
 });
 
 test("Fit fits a page wider than the column across the canvas, as it fits a card of columns", () => {

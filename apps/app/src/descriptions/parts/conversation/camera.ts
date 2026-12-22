@@ -12,7 +12,6 @@ export const ZOOM_MAX = ZOOM_PERCENT.most / 100;
 export const ZOOM_PER_100PX = 1.2;
 export const WHEEL_LINE_PX = 16;
 export const CANVAS_IN_PX = 24;
-export const KEPT_IN_VIEW_PX = 48;
 const FIT_ZOOM_MAX = 1;
 
 export type Camera = {
@@ -143,16 +142,27 @@ const fitAcross = (extent: Size, pane: Size): number =>
     ? (pane.width - CANVAS_IN_PX * 2) / extent.width
     : FIT_ZOOM_MAX;
 
-export const reachOf = (world: Size, cards: readonly Box[]): Size => ({
-  width: Math.max(world.width, ...cards.map((card) => card.x + card.width)),
-  height: Math.max(world.height, ...cards.map((card) => card.y + card.height)),
-});
+export const reachOf = (world: Size, cards: readonly Box[]): Box => {
+  const x = Math.min(0, ...cards.map((card) => card.x));
+  const y = Math.min(0, ...cards.map((card) => card.y));
+  return {
+    x,
+    y,
+    width:
+      Math.max(world.width, ...cards.map((card) => card.x + card.width)) - x,
+    height:
+      Math.max(world.height, ...cards.map((card) => card.y + card.height)) - y,
+  };
+};
 
-export const firstCamera = (extent: Size, pane: Size): Camera => ({
-  scale: clamp(fitAcross(extent, pane), LADDER[0]! / 100, FIT_ZOOM_MAX),
-  x: CANVAS_IN_PX,
-  y: CANVAS_IN_PX,
-});
+export const firstCamera = (extent: Box, pane: Size): Camera => {
+  const scale = clamp(fitAcross(extent, pane), LADDER[0]! / 100, FIT_ZOOM_MAX);
+  return {
+    scale,
+    x: CANVAS_IN_PX - extent.x * scale,
+    y: CANVAS_IN_PX - extent.y * scale,
+  };
+};
 
 export const COLUMN_PX = 720;
 
@@ -193,56 +203,19 @@ const overlaps = (
   span: number,
 ): boolean => from < start + span && from + length > start;
 
-export const showsAny = (camera: Camera, extent: Size, pane: Size): boolean =>
-  overlaps(camera.x, extent.width * camera.scale, 0, pane.width) &&
-  overlaps(camera.y, extent.height * camera.scale, 0, pane.height);
-
-const keptOn = (
-  at: number,
-  start: number,
-  length: number,
-  from: number,
-  span: number,
-): number => {
-  const least = Math.min(KEPT_IN_VIEW_PX, length);
-  return clamp(at + start, from + least - length, from + span - least) - start;
-};
-
-const keptBy = (camera: Camera, held: Box, open: Box): Camera => ({
-  scale: camera.scale,
-  x: keptOn(
-    camera.x,
-    held.x * camera.scale,
-    held.width * camera.scale,
-    open.x,
-    open.width,
-  ),
-  y: keptOn(
-    camera.y,
-    held.y * camera.scale,
-    held.height * camera.scale,
-    open.y,
-    open.height,
-  ),
-});
-
-const movedBy = (one: Camera, other: Camera): number =>
-  Math.hypot(one.x - other.x, one.y - other.y);
-
-export const bounded = (
-  camera: Camera,
-  extent: Size,
-  held: readonly Box[],
-  open: Box,
-): Camera => {
-  const cards = held.filter((box) => box.width > 0 && box.height > 0);
-  const kept = (cards.length === 0 ? [{ x: 0, y: 0, ...extent }] : cards).map(
-    (box) => keptBy(camera, box, open),
+export const showsAny = (camera: Camera, extent: Box, pane: Size): boolean =>
+  overlaps(
+    camera.x + extent.x * camera.scale,
+    extent.width * camera.scale,
+    0,
+    pane.width,
+  ) &&
+  overlaps(
+    camera.y + extent.y * camera.scale,
+    extent.height * camera.scale,
+    0,
+    pane.height,
   );
-  return kept.reduce((best, one) =>
-    movedBy(one, camera) < movedBy(best, camera) ? one : best,
-  );
-};
 
 const finite = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);

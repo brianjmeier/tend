@@ -595,6 +595,10 @@ export const refined: Refined = <T>(
     return why === null ? decoded : refuse(`${where}: ${why}`);
   });
 
+export const boardCoordinate = refined(real, (value) =>
+  Number.isSafeInteger(value) ? null : "a board coordinate is a whole number",
+);
+
 type Variant<T extends { readonly kind: string }, K extends T["kind"]> = Omit<
   Extract<T, { readonly kind: K }>,
   "kind"

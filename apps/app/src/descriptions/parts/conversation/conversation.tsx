@@ -14,7 +14,6 @@ import {
 import {
   CARDS,
   HeardHolds,
-  heldOn,
   HoldsContext,
   type Holds,
 } from "../../canvas-holds";
@@ -124,7 +123,6 @@ import { DRAWN_ASK } from "../../asked-about";
 import { usePresses } from "../../presses";
 import { askView } from "../../shows";
 import {
-  bounded,
   CANVAS_IN_PX,
   reachOf,
   zoomed,
@@ -166,14 +164,13 @@ const sameSize = (one: Size, other: Size): boolean =>
 
 type Viewed = {
   readonly pane: Size;
-  readonly extent: Size;
+  readonly extent: Box;
   readonly kept: Kept | null;
   readonly moved: Camera | null;
 };
 
 type Measured = {
   readonly cards: readonly Card[];
-  readonly held: readonly Box[];
   readonly asks: readonly Card[];
   readonly covered: Box;
   readonly foot: readonly Box[];
@@ -183,7 +180,6 @@ type Measured = {
 
 const NOTHING_MEASURED_YET: Measured = {
   cards: [],
-  held: [],
   asks: [],
   covered: NO_BOX,
   foot: [],
@@ -198,7 +194,7 @@ const roomOf = (pane: Size, beside: Beside): Size => ({
   width: pane.width - beside(pane),
 });
 
-const fitOf = (extent: Size, pane: Size, beside: Beside): Camera =>
+const fitOf = (extent: Box, pane: Size, beside: Beside): Camera =>
   firstCamera(extent, roomOf(pane, beside));
 
 const shownBy = (
@@ -220,12 +216,12 @@ const movedTo = (was: Viewed, camera: Camera, beside: Beside): Viewed => ({
 const resized = (
   was: Viewed,
   pane: Size,
-  extent: Size,
+  extent: Box,
   shift: Point,
   beside: Beside,
 ): Viewed => {
   const still = (shift.x === 0 && shift.y === 0) || sameSize(was.pane, pane);
-  if (still && sameSize(was.pane, pane) && sameSize(was.extent, extent))
+  if (still && sameSize(was.pane, pane) && sameBox(was.extent, extent))
     return was;
   if (still)
     return {
@@ -287,7 +283,6 @@ const sameCardList = (
 const sameMeasured = (one: Measured, other: Measured): boolean =>
   one === other ||
   (sameCardList(one.cards, other.cards) &&
-    sameBoxList(one.held, other.held) &&
     sameCardList(one.asks, other.asks) &&
     sameBox(one.covered, other.covered) &&
     sameBoxList(one.foot, other.foot) &&
@@ -945,7 +940,7 @@ function Canvas({
   const place = useMemo(() => stashes(cameraKey(tendy)), [stashes, tendy]);
   const [viewed, setViewed] = useState<Viewed>(() => ({
     pane: NOTHING_MEASURED,
-    extent: NOTHING_MEASURED,
+    extent: NO_BOX,
     kept: readCamera(place),
     moved: null,
   }));
@@ -961,6 +956,7 @@ function Canvas({
   const saved = shownBy(viewed, talk);
   const camera =
     docked &&
+    viewed.moved === null &&
     visible.height > 0 &&
     extent.height > 0 &&
     !showsAny(saved, extent, visible)
@@ -972,22 +968,15 @@ function Canvas({
     pane,
     open: NO_BOX,
     seen: NO_BOX,
-    held: [] as readonly Box[],
     cards: [] as readonly Card[],
     talk,
   });
   const cameraOnly = useRef(false);
   const moveTo = useCallback((next: Camera): void => {
     const cur = now.current.camera;
-    const target = bounded(
-      next,
-      now.current.extent,
-      now.current.held,
-      now.current.open,
-    );
-    if (target.x !== cur.x || target.y !== cur.y || target.scale !== cur.scale)
+    if (next.x !== cur.x || next.y !== cur.y || next.scale !== cur.scale)
       cameraOnly.current = true;
-    setViewed((was) => movedTo(was, target, now.current.talk));
+    setViewed((was) => movedTo(was, next, now.current.talk));
   }, []);
   useLayoutEffect(() => {
     const element = ground.current;
@@ -1210,7 +1199,6 @@ function Canvas({
     const selected = content.querySelector<HTMLElement>("[data-selected]");
     const next: Measured = {
       cards,
-      held: heldOn(content).map((one) => scroll.box(one, content)),
       asks,
       covered: cover === null ? NO_BOX : scroll.box(cover, element),
       foot,
@@ -1276,7 +1264,6 @@ function Canvas({
     pane,
     open: covering ? { x: 0, y: 0, ...pane } : open,
     seen,
-    held: measured.held,
     cards: measured.cards,
     talk,
   };

@@ -609,7 +609,10 @@ describe("the garden's head and the regions drawn below the canvas", () => {
     expect([
       insets,
       stylesheet.match(/--spacing-canvas-in: (\d+)px;/)?.[1],
-      firstCamera({ width: 0, height: 0 }, { width: 800, height: 600 }).x,
+      firstCamera(
+        { x: 0, y: 0, width: 0, height: 0 },
+        { width: 800, height: 600 },
+      ).x,
     ]).toEqual([
       [
         "has-[[data-conversation]]:[&_[data-garden-strip]]:mx-canvas-in",
