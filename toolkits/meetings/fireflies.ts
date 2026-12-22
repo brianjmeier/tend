@@ -285,9 +285,11 @@ const owns = async (tend: Tend, id: string): Promise<Got<boolean>> => {
   const owner = ownerOf(got.value);
   if (owner === null) return no("denied", NO_OWNER);
   const found = at(got.value, "transcript");
-  return isRecord(found)
-    ? { kind: "value", value: ownerOf(found) === owner }
-    : no("gone", NOT_READY);
+  if (!isRecord(found)) return no("gone", NOT_READY);
+  const recordedFor = ownerOf(found);
+  return recordedFor === null
+    ? no("denied", NOT_YOURS)
+    : { kind: "value", value: recordedFor === owner };
 };
 
 export const firefliesOver = (tend: Tend): Fireflies => ({

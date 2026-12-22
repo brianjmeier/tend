@@ -1246,12 +1246,7 @@ describe("meetings an earlier Tend kept without checking whose they are", () => 
     ]);
     at.update();
     at.listsNothing();
-    at.ownerIs(null, [
-      {
-        message: "User is not in your team",
-        path: ["transcript", "user"],
-      },
-    ]);
+    at.ownerIs("u-other");
     at.ownerIs(OWNER);
     await at.look();
     expect(at.mails().map((mail) => mail.body)).toEqual([
@@ -1260,6 +1255,29 @@ describe("meetings an earlier Tend kept without checking whose they are", () => 
     expect((await at.board()).slice(1)).toEqual([
       ["Meetings", "Kettle catch-up", "Section 1 sent to Billing"],
     ]);
+  });
+
+  test("a meeting whose owner Fireflies hides is kept, not read or mailed, until Fireflies names one", async () => {
+    const at = await updated();
+    await at.look();
+    await at.sort([
+      toGarden(1, at.billing, "ticket", "Billing looks at the invoices."),
+    ]);
+    at.update();
+    at.listsNothing();
+    at.ownerIs("u-other");
+    at.ownerIs(null, [
+      { message: "Too many requests", path: ["transcript", "user"] },
+    ]);
+    await at.look();
+    expect([at.mails(), (await at.board()).slice(1)]).toEqual([
+      [],
+      [["Meetings", "Kettle catch-up", UNCHECKED]],
+    ]);
+    at.listsNothing();
+    at.ownerIs(OWNER);
+    await at.look();
+    expect(at.mails()).toHaveLength(1);
   });
 
   const askedAbout = async () => {
