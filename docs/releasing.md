@@ -434,8 +434,44 @@ Apple [carries forward the approved listing](https://developer.apple.com/help/ap
 CD adds the English (US) release notes, attaches the processed build and
 submits only that version for [automatic release after approval](https://developer.apple.com/help/app-store-connect/manage-your-apps-availability/select-an-app-store-version-release-option/).
 Add version-specific notes to [app-store-notes.json](../tooling/release/app-store-notes.json)
-for user-visible changes. Other versions get a short compatibility note with
-the matching desktop version.
+for user-visible changes. Google Play shows the same notes, so keep them true
+on both phones and within Play's 500 characters. Other versions get a short
+compatibility note with the matching desktop version.
+
+#### The listing
+
+Each listing field is one plain text file under `native/store`. When a file is
+there, CD compares it with the draft and sends it if it differs. When it is
+missing, CD sends nothing and the text the store holds stays. None of the
+fields below has a file yet: the approved text is only in the consoles. To take
+a field over, copy the approved text into its file first and then edit it.
+
+| File                                               | Field              | Limit           |
+| -------------------------------------------------- | ------------------ | --------------- |
+| `native/store/ios/en-US/name.txt`                  | Name               | 30 characters   |
+| `native/store/ios/en-US/subtitle.txt`              | Subtitle           | 30 characters   |
+| `native/store/ios/en-US/description.txt`           | Description        | 4000 characters |
+| `native/store/ios/en-US/keywords.txt`              | Keywords           | 100 bytes       |
+| `native/store/ios/en-US/promotional-text.txt`      | Promotional text   | 170 characters  |
+| `native/store/ios/en-US/support-url.txt`           | Support URL        | one https URL   |
+| `native/store/ios/en-US/marketing-url.txt`         | Marketing URL      | one https URL   |
+| `native/store/ios/en-US/privacy-policy-url.txt`    | Privacy policy URL | one https URL   |
+| `native/store/ios/review-notes.txt`                | App Review notes   | 4000 bytes      |
+| `native/store/android/en-US/title.txt`             | App name           | 30 characters   |
+| `native/store/android/en-US/short-description.txt` | Short description  | 80 characters   |
+| `native/store/android/en-US/full-description.txt`  | Full description   | 4000 characters |
+
+A test holds every file to its limit and refuses a blank file or a name no
+field uses. CD does not send the Android files yet. Change that listing in
+Play Console.
+
+App Review cannot use Tend without a computer to pair with, so it gets the
+[recorded walk-through](https://tend.brianmeier.dev/phone/review.mp4) instead.
+Whatever else `review-notes.txt` says, it needs that link. The review contact
+is a person's name, phone and email. This repository is public, so the contact
+stays in App Store Connect. CD neither reads nor changes it.
+
+#### Screenshots
 
 The [screenshots](../native/store/ios/screenshots) show sample gardens, five
 each for two iPhone sizes (`iphone`, `iphone-large`) and a 13-inch iPad

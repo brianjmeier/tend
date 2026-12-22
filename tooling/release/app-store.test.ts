@@ -5,8 +5,8 @@ import {
   requireSignedDelivery,
   submitUpdate,
   updatesAfter,
-  whatsNew,
 } from "./app-store";
+import { type appStoreListing, releaseNotes } from "./listing";
 
 const sha = "a".repeat(40);
 const STILL = { now: () => 0, sleep: async () => {} };
@@ -39,8 +39,6 @@ test("submit the newest signed release above the store's, never drafts, unsigned
     { version: "0.0.17", number: 2017, sha },
     { version: "0.0.100", number: 2100, sha },
   ]);
-  expect(whatsNew("0.0.17")).toContain("Wi-Fi");
-  expect(whatsNew("0.2.0")).toContain("0.2.0");
 });
 
 test("a published tag must have passed desktop promotion and TestFlight across split or combined runs", async () => {
@@ -109,13 +107,21 @@ const valid = {
 const item = { relationships: { appStoreVersion: { data: { id: "new" } } } };
 const locale = {
   id: "locale",
-  attributes: { locale: "en-US", whatsNew: whatsNew("0.0.17") },
+  attributes: { locale: "en-US", whatsNew: releaseNotes("0.0.17") },
 };
 
 function apple(version = "0.0.17", number = "2017") {
   const writes: { method: string; path: string; data?: object }[] = [];
   const pictures: string[][] = [];
-  const screenshots = {
+  const reads: string[] = [];
+  const details: object[] = [];
+  const texts: ReturnType<typeof appStoreListing> = {
+    version: {},
+    app: {},
+    review: {},
+  };
+  const store = {
+    texts,
     stage: async () => {
       pictures.push(["stage"]);
       return [{ group: "phone", ids: ["1"] }];
@@ -153,8 +159,10 @@ function apple(version = "0.0.17", number = "2017") {
         path === "appStoreVersions/new/relationships/build"
       )
         return { data: { id: "processed" } };
-      if (method === "GET" && responses[path])
-        return { data: responses[path]![0] };
+      if (method === "GET") {
+        reads.push(path);
+        return { data: draft, included: details };
+      }
       writes.push({ method, path, data });
       if (path === "reviewSubmissionItems")
         responses["reviewSubmissions/review/items"] = [item];
@@ -175,11 +183,14 @@ function apple(version = "0.0.17", number = "2017") {
     api,
     responses,
     writes,
+    reads,
+    details,
     pictures,
-    screenshots,
+    texts,
+    store,
     verify,
     run: (check = false) =>
-      submitUpdate(api, [ready], verify, check, false, screenshots),
+      submitUpdate(api, [ready], verify, check, false, store),
   };
 }
 
@@ -293,7 +304,7 @@ test("missing, duplicate or malformed ready versions cannot authorize a submissi
 });
 
 test("when an earlier submission is locked, only a verified signed delivery can stage its successor", async () => {
-  const { api, responses, writes, pictures, screenshots } = apple();
+  const { api, responses, writes, pictures, store } = apple();
   responses[`apps/${app}/appStoreVersions`]!.push({
     ...draft,
     attributes: { ...draft.attributes, appVersionState: "WAITING_FOR_REVIEW" },
@@ -306,7 +317,7 @@ test("when an earlier submission is locked, only a verified signed delivery can 
     check: boolean,
     delivery: boolean,
     verified: (version: string, commit: string) => Promise<void> = verify,
-  ) => submitUpdate(api, list, verified, check, delivery, screenshots);
+  ) => submitUpdate(api, list, verified, check, delivery, store);
   expect(await update(true, true)).toContain("Waiting");
   expect(await update(false, false)).toContain("Waiting");
   await expect(update(false, true)).rejects.toThrow("delivery unverified");
@@ -357,12 +368,146 @@ test("a read-only check makes no changes, then the exact processed build ships a
     },
   });
   expect(writes[1]?.data).toMatchObject({
-    attributes: { whatsNew: whatsNew("0.0.17") },
+    attributes: { whatsNew: releaseNotes("0.0.17") },
   });
   expect(writes[3]?.data).toMatchObject({
     relationships: { appStoreVersion: { data: { id: "new" } } },
   });
   expect(writes[4]?.data).toMatchObject({ attributes: { submitted: true } });
+});
+
+const editable = (state = "PREPARE_FOR_SUBMISSION") => ({
+  id: "info",
+  attributes: { state },
+});
+const infoTexts = {
+  id: "infoLocale",
+  attributes: { locale: "en-US", name: "A name", subtitle: "Old" },
+};
+
+test("listing text goes to the draft only where a file has it and Apple holds something else", async () => {
+  const { run, responses, writes, texts } = apple();
+  texts.version = { description: "New", keywords: "same" };
+  texts.app = { name: "A name", subtitle: "New" };
+  responses["appStoreVersions/new/appStoreVersionLocalizations"] = [
+    {
+      ...locale,
+      attributes: {
+        ...locale.attributes,
+        description: "Old",
+        keywords: "same",
+      },
+    },
+  ];
+  responses[`apps/${app}/appInfos`] = [
+    { id: "liveInfo", attributes: { state: "READY_FOR_DISTRIBUTION" } },
+    editable(),
+  ];
+  responses["appInfos/info/appInfoLocalizations"] = [infoTexts];
+  await run();
+  expect(writes.slice(1, 3)).toEqual([
+    {
+      method: "PATCH",
+      path: "appStoreVersionLocalizations/locale",
+      data: {
+        type: "appStoreVersionLocalizations",
+        id: "locale",
+        attributes: { description: "New" },
+      },
+    },
+    {
+      method: "PATCH",
+      path: "appInfoLocalizations/infoLocale",
+      data: {
+        type: "appInfoLocalizations",
+        id: "infoLocale",
+        attributes: { subtitle: "New" },
+      },
+    },
+  ]);
+  expect(writes[3]?.path).toBe("reviewSubmissions");
+});
+
+test("the name and subtitle need one editable English listing", async () => {
+  for (const [infos, rows] of [
+    [[], [infoTexts]],
+    [[editable(), editable("READY_FOR_REVIEW")], [infoTexts]],
+    [[editable()], []],
+    [[editable()], [infoTexts, infoTexts]],
+    [[editable()], [{ ...infoTexts, attributes: { locale: "fr-FR" } }]],
+  ]) {
+    const { run, responses, writes, texts } = apple();
+    texts.app = { subtitle: "New" };
+    responses[`apps/${app}/appInfos`] = infos!;
+    responses["appInfos/info/appInfoLocalizations"] = rows!;
+    await expect(run()).rejects.toThrow("listing");
+    expect(writes.some((w) => w.path === "reviewSubmissions")).toBe(false);
+  }
+});
+
+test("review notes are set from their file without reading or sending the contact", async () => {
+  const held = {
+    type: "appStoreReviewDetails",
+    id: "detail",
+    attributes: { notes: "Old" },
+  };
+  for (const [included, method, path] of [
+    [[held], "PATCH", "appStoreReviewDetails/detail"],
+    [[], "POST", "appStoreReviewDetails"],
+  ] as const) {
+    const { run, reads, writes, texts, details } = apple();
+    texts.review = { notes: "Watch the video." };
+    details.push(...included);
+    await run();
+    expect(reads).toEqual([
+      "appStoreVersions/new?include=appStoreReviewDetail&fields%5BappStoreReviewDetails%5D=notes",
+    ]);
+    const sent = writes.find((w) => w.path === path)!;
+    expect(sent.method).toBe(method);
+    expect((sent.data as { attributes: object }).attributes).toEqual({
+      notes: "Watch the video.",
+    });
+    if (method === "POST")
+      expect(sent.data).toMatchObject({
+        relationships: {
+          appStoreVersion: { data: { type: "appStoreVersions", id: "new" } },
+        },
+      });
+    expect(JSON.stringify([reads, writes])).not.toContain("contact");
+  }
+  const unchanged = apple();
+  unchanged.texts.review = { notes: "Old" };
+  unchanged.details.push(held);
+  const missing = apple();
+  for (const { run, writes } of [unchanged, missing]) {
+    await run();
+    expect(writes.some((w) => w.path.startsWith("appStoreReview"))).toBe(false);
+  }
+  expect(missing.reads).toEqual([]);
+});
+
+test("a prepared review with other text stops instead of submitting it or changing it", async () => {
+  for (const [field, texts] of [
+    ["description", { version: { description: "New" } }],
+    ["subtitle", { app: { subtitle: "New" } }],
+    ["notes", { review: { notes: "New" } }],
+  ] as const) {
+    const prepared = apple();
+    Object.assign(prepared.texts, texts);
+    prepared.responses[`apps/${app}/appStoreVersions`]!.push(draft);
+    prepared.responses[`apps/${app}/reviewSubmissions`] = [
+      { id: "review", attributes: { state: "READY_FOR_REVIEW" } },
+    ];
+    prepared.responses["appStoreVersions/new/appStoreVersionLocalizations"] = [
+      locale,
+    ];
+    prepared.responses[`apps/${app}/appInfos`] = [editable("READY_FOR_REVIEW")];
+    prepared.responses["appInfos/info/appInfoLocalizations"] = [infoTexts];
+    await expect(prepared.run()).rejects.toThrow(
+      "The prepared update has different text: " + field,
+    );
+    expect(prepared.writes).toEqual([]);
+  }
 });
 
 test("no second submission during review or distribution", async () => {
