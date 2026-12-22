@@ -666,7 +666,7 @@ describe("the composer box", () => {
     const stale = composing(false, {
       kind: "stale",
       route: on({ program: "work-pi", model: null, kind: "pi" }),
-      why: "nothing answers at the daemon's address",
+      why: "Tend is not answering",
     });
     const press = stale.view.getByRole("button", {
       name: "Choose the program and model. Runs on work-pi · Auto.",
@@ -674,9 +674,7 @@ describe("the composer box", () => {
     expect(press.getAttribute("title")).toBeNull();
     expect(
       stale.view.container.querySelector("[data-route-unread]")?.textContent,
-    ).toBe(
-      "The program was not read again: nothing answers at the daemon's address.",
-    );
+    ).toBe("The program was not read again: Tend is not answering.");
     cleanup();
     const unread = composing(false, {
       kind: "unread",

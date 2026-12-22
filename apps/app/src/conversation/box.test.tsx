@@ -663,7 +663,7 @@ describe("⌥↑ and ⌥↓ step the effort", () => {
     const daemon = daemonOf();
     const box = boxed(daemon);
     await waitFor(() => expect(routeLine()).toBe("Claude Code · opus-x · low"));
-    daemon.hostingRefused = "nothing answers at the daemon's address";
+    daemon.hostingRefused = "Tend is not answering";
     keyIn(box.field(), "ArrowUp", { altKey: true });
     await waitFor(() =>
       expect(document.querySelector("[data-route-unread]")).not.toBeNull(),

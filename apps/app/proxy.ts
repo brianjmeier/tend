@@ -83,7 +83,7 @@ export const endsWith = (upstream: Closing, answer: Answering): void => {
 export const UNREACHED = {
   error: {
     kind: "unreachable",
-    why: "nothing answers at the daemon's address",
+    why: "Tend is not answering",
   },
 };
 

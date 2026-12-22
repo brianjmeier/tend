@@ -303,12 +303,12 @@ describe("a page whose words were refused", () => {
     let now = read(1, FIRST);
     const page = board(() => now);
     await firstShown(page);
-    now = failed(503, "unreachable", "nothing answers at the daemon's address");
+    now = failed(503, "unreachable", "Tend is not answering");
     page.show({ revision: 2, regions: "canvas", threads: [] });
     const alert = await within(page.view.container).findByRole("alert");
     const line = alert.closest("[data-page-refused]")!;
     const words = page.view.container.querySelector("[data-page]")!;
-    expect(alert.textContent).toBe("nothing answers at the daemon's address");
+    expect(alert.textContent).toBe("Tend is not answering");
     expect(page.text()).toContain("The first words.");
     expect(
       line.compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -321,11 +321,7 @@ describe("a page whose words were refused", () => {
 
 describe("a page refused while Tend could not be reached", () => {
   test("is fetched again by itself when data arrives again, and the line goes", async () => {
-    let now = failed(
-      503,
-      "unreachable",
-      "nothing answers at the daemon's address",
-    );
+    let now = failed(503, "unreachable", "Tend is not answering");
     const page = board(() => now);
     page.show({ revision: 1, regions: "canvas", threads: [] });
     await within(page.view.container).findByRole("alert");
@@ -337,11 +333,7 @@ describe("a page refused while Tend could not be reached", () => {
   });
 
   test("is not asked for twice while its second try is still going", async () => {
-    let now = failed(
-      503,
-      "unreachable",
-      "nothing answers at the daemon's address",
-    );
+    let now = failed(503, "unreachable", "Tend is not answering");
     const page = board(() => now);
     page.show({ revision: 1, regions: "canvas", threads: [] });
     await within(page.view.container).findByRole("alert");

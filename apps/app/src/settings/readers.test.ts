@@ -4,7 +4,10 @@ import {
   TendyId,
   type ListedSetting,
 } from "../../../../packages/protocol/src/index";
+import { refusal } from "../../../../packages/client/src/index";
+import { UNREACHABLE } from "../../../../packages/client/src/real";
 import { settingsFixture } from "../../../../packages/view/src/fake";
+import { changeAnswerOf } from "../answers";
 import type { Answers, AnyQuestion, Ask, Question } from "../descriptions/acts";
 import { settingsReaders, settingsStore, type GardenAt } from "./readers";
 
@@ -220,4 +223,17 @@ test("a value the daemon keeps in other words than it was sent in shows as the d
   asked[2]!.answer({ kind: "read", listed: withSound(listed, true) });
   await writing;
   expect(readers.store.held(HOME.id).edits.size).toBe(0);
+});
+
+test("a save that could not reach Tend says that Tend is not answering and nothing was changed", () => {
+  expect([
+    changeAnswerOf(refusal("unreachable", UNREACHABLE)),
+    changeAnswerOf(refusal("unreachable", "the link to devbox is down")),
+  ]).toEqual([
+    {
+      kind: "refused",
+      why: "Tend is not answering, so nothing was changed.",
+    },
+    { kind: "refused", why: "the link to devbox is down" },
+  ]);
 });

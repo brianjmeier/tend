@@ -1183,7 +1183,7 @@ describe("the conversation region", () => {
       expect(body().getByText("Trying again…")).toBeDefined();
       expect(
         body().getByRole("status", { name: "Sending" }).getAttribute("title"),
-      ).toBe("nothing answers at the daemon's address");
+      ).toBe("Tend is not answering");
       act(() => clock.advance(wait));
     }
 
@@ -1525,7 +1525,7 @@ describe("the conversation region", () => {
       "[data-not-delivered]",
     )!;
     expect(failed_.textContent).toBe(
-      "Not deliverednothing answers at the daemon's addressRetryDelete",
+      "Not deliveredTend is not answeringRetryDelete",
     );
     expect(clock.pending()).toEqual([]);
     cleanup();
@@ -2665,11 +2665,7 @@ describe("the conversation region", () => {
                   effort: null,
                 },
               })
-            : failed(
-                503,
-                "unreachable",
-                "nothing answers at the daemon's address",
-              ),
+            : failed(503, "unreachable", "Tend is not answering"),
       },
       REED,
       fixture(),
@@ -2683,7 +2679,7 @@ describe("the conversation region", () => {
     show(fixture());
     await waitFor(() =>
       expect(document.querySelector("[data-route-unread]")?.textContent).toBe(
-        "The program was not read again: nothing answers at the daemon's address.",
+        "The program was not read again: Tend is not answering.",
       ),
     );
     expect([
@@ -3894,11 +3890,7 @@ describe("Tend's commands typed in the box", () => {
         "tendies.hosting": () =>
           reading.current === "answers"
             ? answered(planned)
-            : failed(
-                503,
-                "unreachable",
-                "nothing answers at the daemon's address",
-              ),
+            : failed(503, "unreachable", "Tend is not answering"),
       },
       REED,
       fixture(),

@@ -82,7 +82,7 @@ describe("a Tendy's terminal, through the daemon's procedures", () => {
     expect(reads).toEqual([
       { kind: "closed" },
       { kind: "failed", why: "The terminal viewer stopped reading." },
-      { kind: "failed", why: "nothing answers at the daemon's address" },
+      { kind: "failed", why: "Tend is not answering" },
     ]);
   });
 

@@ -52,7 +52,7 @@ import {
   useOverlayFocus,
 } from "../kit/use-overlay-focus";
 import { useAskedWhileSeen } from "../kit/asked-while-seen";
-import { noticeOf, outcomeOf } from "../outcome";
+import { savedNoticeOf, outcomeOf } from "../outcome";
 import { Markdown } from "../transcript/markdown";
 import { LeadLine, Note } from "./note";
 import { PairingCode } from "./pairing-code";
@@ -614,7 +614,7 @@ export function PhoneSection({
   const act = async (
     call: () => Promise<Answer | Refused | Waits>,
   ): Promise<void> => {
-    setWhy(noticeOf(await call()));
+    setWhy(savedNoticeOf(await call()));
     await reread();
   };
   const pair = async (): Promise<void> => {
@@ -628,7 +628,7 @@ export function PhoneSection({
     await reread();
   };
   const saveRelay = async (relay: string): Promise<string | null> => {
-    const refused = noticeOf(await calls.write(PHONE_RELAY_SETTING, relay));
+    const refused = savedNoticeOf(await calls.write(PHONE_RELAY_SETTING, relay));
     await reread();
     return refused;
   };

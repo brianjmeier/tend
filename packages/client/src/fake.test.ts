@@ -58,7 +58,7 @@ describe("the fake client's own edge", () => {
     });
     await expect(
       client.data(new AbortController().signal, () => {}),
-    ).rejects.toThrow("nothing answers at the daemon's address");
+    ).rejects.toThrow("Tend is not answering");
     client.reaches(true);
     expect(await client.call("tendies.archived", {})).toMatchObject({
       kind: "unknown",

@@ -26,7 +26,7 @@ import { cx } from "../../../kit/icons";
 import { FOCUS_RING, Press, ROW_PRESS, TYPED } from "../../../kit/primitives";
 import { ComboboxFace, type HeldPress } from "../combobox/combobox";
 import { IN_THE_WINDOW, OverlaysIn } from "../../place";
-import { noticeOf } from "../../../outcome";
+import { savedNoticeOf } from "../../../outcome";
 import { instantWords, type ViewerClock } from "../../../transcript/turn-time";
 import { LeadLine, Note } from "../../../settings/note";
 import { ROW_LINE, SUB } from "../../../settings/row";
@@ -705,7 +705,7 @@ function Program({
   const act = async (
     call: () => Promise<Answer | Refused | Waits>,
   ): Promise<string | null> => {
-    const refused = noticeOf(await call());
+    const refused = savedNoticeOf(await call());
     setWhy(refused);
     await reread();
     return refused;
@@ -767,7 +767,7 @@ function Program({
           program={shown}
           kind={CREDENTIAL_WORDS[takes]}
           onAdd={async (name) => {
-            const refused = noticeOf(await calls.add(program, name));
+            const refused = savedNoticeOf(await calls.add(program, name));
             if (refused === null) await reread();
             return refused;
           }}

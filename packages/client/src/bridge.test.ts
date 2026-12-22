@@ -99,7 +99,7 @@ describe("the client over the shell's bridge", () => {
       "the daemon ended the data stream",
     );
     await expect(said({ kind: "unreachable" })).rejects.toThrow(
-      "nothing answers at the daemon's address",
+      "Tend is not answering",
     );
     await expect(
       said({ kind: "unstarted", why: "no user session" }),
