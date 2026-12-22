@@ -27,6 +27,7 @@ import { startRelay } from "../../relay/src/program";
 import { asideFolderOf, type Copy } from "./tendies/home-copy";
 import { FAR_HOME_COPY } from "./tendies/home-move";
 import {
+  arrived,
   DEVBOX,
   FAKE_REPO,
   LEAP_BUDGET,
@@ -962,10 +963,11 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     const root = await homeOf(pair.home);
     pair.stall();
     let given = false;
-    const board = rpc(pair.home, "boards.page", pair.home.app, {
+    const asked = await arrived(pair.home, "boards.page", pair.home.app, {
       tendy: root,
       page: PageId.spelled("plan"),
-    }).then((answer) => {
+    });
+    const board = asked.answer.then((answer) => {
       given = true;
       return answer;
     });
