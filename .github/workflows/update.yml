@@ -479,9 +479,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: macos-arm64, runner: macos-15 }
-          - { target: linux-x64, runner: ubuntu-24.04 }
-          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+          - { target: macos-arm64, runner: macos-15, git: older-than-2.41 }
+          - { target: linux-x64, runner: ubuntu-24.04, git: "" }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm, git: "" }
     runs-on: ${{ matrix.runner }}
     environment: upgrade-${{ matrix.target }}
     timeout-minutes: 45
@@ -489,6 +489,7 @@ jobs:
       CURRENT: ${{ needs.plan.outputs.current }}
       VERSION: ${{ needs.plan.outputs.version }}
       TARGET: ${{ matrix.target }}
+      TEND_GATE_GIT: ${{ matrix.git }}
     steps:
       - id: require-artifacts
         name: Require the signing jobs’ artifact IDs
