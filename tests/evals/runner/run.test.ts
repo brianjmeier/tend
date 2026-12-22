@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { isolatedEnv } from "./models";
 import { validateTrace, start, type Trace } from "./trace";
 import { done } from "../../../packages/tend/src/answers";
+import { outcomeOf } from "./mcp";
 import { read, save, bytes, hash } from "./files";
 import { replay } from "./run";
 import { visual } from "../visual-kit/suite";
@@ -18,6 +19,15 @@ test("a partial, duplicated or reordered tool trace is incomplete", () => {
   validateTrace(trace, 1);
   expect(() => validateTrace([...trace, ...trace], 1)).toThrow();
   expect(() => validateTrace(trace.reverse(), 1)).toThrow();
+});
+test("a proxied server's answer is done, and one it marked an error is refused in its words", () => {
+  const content = [{ type: "text", text: "no such channel" }];
+  expect(outcomeOf({ content, isError: false }).kind).toBe("done");
+  expect(outcomeOf({ content, isError: true })).toMatchObject({
+    kind: "refused",
+    refusal: { why: "no such channel" },
+  });
+  expect(outcomeOf(undefined).kind).toBe("transport-error");
 });
 test("an image is immutable and checked before replay", () => {
   const root = mkdtempSync(join(tmpdir(), "image-"));
