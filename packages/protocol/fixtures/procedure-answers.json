@@ -1564,6 +1564,14 @@
       }
     }
   },
+  "tendies.homeOnHaiku": {
+    "on": false,
+    "why": "Claude Code is not set up on devbox"
+  },
+  "tendies.putHomeOnHaiku": {
+    "kind": "done",
+    "done": { "pinned": "claude-code" }
+  },
   "overlay.say": { "kind": "done", "done": { "said": "t-home" } },
   "code.draft": {
     "kind": "refused",

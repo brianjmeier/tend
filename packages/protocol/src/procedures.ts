@@ -614,6 +614,15 @@ const ORDER_SAYS =
 export type Pinning = { readonly tendy: TendyId; readonly on: PinnedOn };
 export const pinning = struct<Pinning>({ tendy: TendyId, on: pinnedOn });
 
+export type HomeHaiku = {
+  readonly on: boolean;
+  readonly why: string | null;
+};
+export const homeHaiku = struct<HomeHaiku>({ on: flag, why: nullable(text) });
+
+export type PuttingOnHaiku = { readonly on: boolean };
+export const puttingOnHaiku = struct<PuttingOnHaiku>({ on: flag });
+
 export type RoleWords = MessageOf<typeof roleWords>;
 export const roleWords = message({
   tools: list(text),
@@ -1296,6 +1305,8 @@ export const PROCEDURES = {
   "tendies.goBack": procedure(goingBack, answer, itsTendy, unkept),
   "tendies.pin": procedure(pinning, answer, itsTendy, "kept"),
   "tendies.unpin": procedure(tendyOf, answer, itsTendy, "kept"),
+  "tendies.homeOnHaiku": procedure(noInput, homeHaiku, theRoot, unkept),
+  "tendies.putHomeOnHaiku": procedure(puttingOnHaiku, answer, theRoot, unkept),
   "tendies.stop": procedure(tendyOf, stopping, itsTendy, unkept),
   "tendies.withdraw": procedure(sayOf, takenBack, itsTendy, unkept),
   "tendies.steer": procedure(sayOf, answer, itsTendy, unkept),

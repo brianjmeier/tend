@@ -31,6 +31,7 @@ import { machineSignInCalls, type MachineSignInCalls } from "../reach/sign-in";
 import type { Appearances } from "../settings/appearance";
 import { daemonCallsOf, type DaemonCalls } from "../settings/daemon-row";
 import { mcpProxyCalls, type McpProxyCalls } from "../settings/mcp-proxy";
+import { homeHaikuCalls, type HomeHaikuCalls } from "../settings/home-on-haiku";
 import { homeMovesOf, type HomeMoves } from "../settings/move-home";
 import { outcomeOf } from "../outcome";
 import {
@@ -152,6 +153,7 @@ export type SectionCalls = {
   readonly links: ReadLinks;
   readonly daemon: DaemonCalls;
   readonly homeMoves: HomeMoves;
+  readonly homeHaiku: HomeHaikuCalls;
   readonly settingsHere: MachineSettingsCalls;
   readonly settingsOn: (machine: string) => MachineSettingsCalls;
   readonly accounts: (machine: string) => AccountCalls;
@@ -170,6 +172,7 @@ export const sectionCallsOf = (call: Call): SectionCalls => ({
   links: linksOf(call),
   daemon: daemonCallsOf(call),
   homeMoves: homeMovesOf(call),
+  homeHaiku: homeHaikuCalls(call),
   settingsHere: {
     read: () => call("settings.listHere", {}),
     write: sensesFirst(call, (id, value) =>
@@ -326,6 +329,7 @@ export const askingSections = (
               () => sections.homeMoves.stop(choice),
             ),
     },
+    homeHaiku: sections.homeHaiku,
     settingsHere: sections.settingsHere,
     settingsOn: sections.settingsOn,
     accounts: (machine) =>

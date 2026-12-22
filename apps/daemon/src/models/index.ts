@@ -283,6 +283,14 @@ export type Models = {
   freeAt(account: Account): Free | null;
   pin(tendy: TendyId, role: RoleId, on: PinnedOn, by: Hand): Promise<Answer>;
   unpin(tendy: TendyId, role: RoleId, by: Hand): Promise<Answer>;
+  layOver(
+    tendy: TendyId,
+    role: RoleId,
+    on: PinnedOn,
+    by: Hand,
+  ): Promise<Answer>;
+  takeOff(tendy: TendyId, role: RoleId, by: Hand): Promise<Answer>;
+  laidOver(tendy: TendyId): boolean;
   pinned(tendy: TendyId): Pinned | null;
   pinnable(garden: TendyId, role: RoleId): readonly LadderName[];
   serving(garden: TendyId, role: RoleId): LadderName | null;
@@ -378,8 +386,11 @@ export type WarnedOff = { readonly account: Account; readonly at: At };
 
 const warnedOff = struct<WarnedOff>({ account, at });
 
+type LaidOver = { readonly pin: Pinned | null };
+
 type KeptTendy = {
   readonly pin: Pinned | null;
+  readonly over: LaidOver | null;
   readonly retry: RetryRecord | null;
   readonly landing: Landing | null;
   readonly warnedOff: WarnedOff | null;
@@ -394,9 +405,10 @@ const wantedCodec = struct<Wanted>({
 });
 
 const keptTendy: Decoder<KeptTendy> = filledSince(
-  { wanted: null },
+  { wanted: null, over: null },
   struct<KeptTendy>({
     pin: nullable(pinned),
+    over: nullable(struct<LaidOver>({ pin: nullable(pinned) })),
     retry: nullable(retryRecord),
     landing: nullable(landingCodec),
     warnedOff: nullable(warnedOff),
@@ -406,6 +418,7 @@ const keptTendy: Decoder<KeptTendy> = filledSince(
 
 const NOTHING_KEPT: KeptTendy = {
   pin: null,
+  over: null,
   retry: null,
   landing: null,
   warnedOff: null,
@@ -1416,11 +1429,12 @@ export const models = (options: ModelsOptions): Models => {
         ? on.model
         : on.route.program;
 
-  const pin = async (
+  const pinOver = async (
     tendy: TendyId,
     role: RoleId,
     on: PinnedOn,
     by: Hand,
+    over: (was: KeptTendy) => LaidOver | null,
   ): Promise<Answer> => {
     const refusing =
       on.kind === "ladder"
@@ -1430,9 +1444,29 @@ export const models = (options: ModelsOptions): Models => {
           : routeRefusal(tendy, role, on.route, by);
     if (refusing !== null) return refusing;
     const at = now();
-    await keep(tendy, (was) => ({ ...was, pin: { on, by, at }, wanted: null }));
+    await keep(tendy, (was) => ({
+      ...was,
+      pin: { on, by, at },
+      over: over(was),
+      wanted: null,
+    }));
     return doneAll({ pinned: pinWords(on), at });
   };
+
+  const pin = (
+    tendy: TendyId,
+    role: RoleId,
+    on: PinnedOn,
+    by: Hand,
+  ): Promise<Answer> => pinOver(tendy, role, on, by, () => null);
+
+  const layOver = (
+    tendy: TendyId,
+    role: RoleId,
+    on: PinnedOn,
+    by: Hand,
+  ): Promise<Answer> =>
+    pinOver(tendy, role, on, by, (was) => was.over ?? { pin: was.pin });
 
   const unpin = async (
     tendy: TendyId,
@@ -1453,8 +1487,26 @@ export const models = (options: ModelsOptions): Models => {
         `${tendy} stays pinned: no fallback pool in this garden serves ${words.role(role)}, so unpinned it would have no route. Apply a fallback pool to the role under Fallbacks first, or pin it on another route.`,
       );
     }
-    await keep(tendy, (kept) => ({ ...kept, pin: null, wanted: null }));
+    await keep(tendy, (kept) => ({
+      ...kept,
+      pin: null,
+      over: null,
+      wanted: null,
+    }));
     return doneAll({ unpinned: pinWords(was.on), by });
+  };
+
+  const takeOff = async (
+    tendy: TendyId,
+    role: RoleId,
+    by: Hand,
+  ): Promise<Answer> => {
+    const { over } = kept(tendy);
+    if (over === null)
+      return refused("invalid", `${tendy}'s pin was laid over nothing.`);
+    return over.pin === null
+      ? unpin(tendy, role, by)
+      : pin(tendy, role, over.pin.on, over.pin.by);
   };
 
   const pinnable = (garden: TendyId, role: RoleId): readonly LadderName[] => {
@@ -1784,6 +1836,9 @@ export const models = (options: ModelsOptions): Models => {
     freeAt: (wanted) => freeAt(ledger(), wanted),
     pin,
     unpin,
+    layOver,
+    takeOff,
+    laidOver: (tendy) => kept(tendy).over !== null,
     pinned: (tendy) => kept(tendy).pin,
     pinnable,
     serving,

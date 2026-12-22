@@ -358,6 +358,8 @@ export type TendiesOptions = {
     | "startSpawn"
     | "pin"
     | "unpin"
+    | "layOver"
+    | "takeOff"
     | "pinned"
     | "pinnable"
     | "pickRefusal"
@@ -538,6 +540,8 @@ export type Tendies = {
   told(tendy: TendyId): Promise<Telling>;
   pin(pinning: Pinning, by: Hand): Promise<Answer>;
   unpin(tendy: TendyId, by: Hand): Promise<Answer>;
+  layOver(pinning: Pinning, by: Hand): Promise<Answer>;
+  takeOff(tendy: TendyId, by: Hand): Promise<Answer>;
   hosting(tendy: TendyId): Hosted;
   boardPlace(tendy: TendyId): BoardPlace;
   template(tendy: TendyId): string | null;
@@ -5464,6 +5468,21 @@ const roster = (
     return movedNow(entry, await models.unpin(entry.id, entry.role, by));
   };
 
+  const layOver = async (pinning: Pinning, by: Hand): Promise<Answer> => {
+    const entry = live(pinning.tendy);
+    if (!isLive(entry)) return entry;
+    return movedNow(
+      entry,
+      await models.layOver(entry.id, entry.role, pinning.on, by),
+    );
+  };
+
+  const takeOff = async (tendy: TendyId, by: Hand): Promise<Answer> => {
+    const entry = live(tendy);
+    if (!isLive(entry)) return entry;
+    return movedNow(entry, await models.takeOff(entry.id, entry.role, by));
+  };
+
   const hosting = (tendy: TendyId): Hosted => {
     const entry = live(tendy);
     if (!isLive(entry)) return entry;
@@ -6367,6 +6386,8 @@ const roster = (
     told,
     pin,
     unpin,
+    layOver,
+    takeOff,
     hosting,
     boardPlace,
     template,

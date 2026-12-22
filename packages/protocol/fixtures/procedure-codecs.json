@@ -6129,6 +6129,19 @@
         }
       }
     },
+    "tendies.homeOnHaiku": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "struct": {
+          "on": "flag",
+          "why": {
+            "nullable": "text"
+          }
+        }
+      }
+    },
     "tendies.hosting": {
       "input": {
         "struct": {
@@ -7090,6 +7103,16 @@
               }
             }
           }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.putHomeOnHaiku": {
+      "input": {
+        "struct": {
+          "on": "flag"
         }
       },
       "answer": {

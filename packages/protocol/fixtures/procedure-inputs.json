@@ -656,6 +656,8 @@
     "files": []
   },
   "overlay.look": {},
+  "tendies.homeOnHaiku": {},
+  "tendies.putHomeOnHaiku": { "on": true },
   "overlay.say": {
     "words": "Why does this fail?",
     "id": "say-spoken-1",

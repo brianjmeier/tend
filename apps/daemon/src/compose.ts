@@ -247,6 +247,7 @@ import { openHere } from "./machines/take-over";
 import { openWaits } from "./machines/waiting";
 import { mail } from "./mail/index";
 import { overlayOn } from "./overlay/index";
+import { homeOnHaiku, type HomeOnHaiku } from "./models/home-haiku";
 import { LOOKING, lookingOn } from "./overlay/look";
 import { listedWords } from "../../../packages/protocol/src/overlay";
 import {
@@ -3173,6 +3174,12 @@ const composeIn = async (
     procedure("tendies.unpin", "app", (input, as) =>
       roster.unpin(input.tendy, handOf(as)),
     ),
+    reading("tendies.homeOnHaiku", "app", async (_input, as) =>
+      answered(haikuFor(handOf(as)).seen()),
+    ),
+    procedure("tendies.putHomeOnHaiku", "app", (input, as) =>
+      haikuFor(handOf(as)).put(input.on),
+    ),
     procedure("tendies.rename", "app", (input, as) =>
       roster.rename(input, handOf(as)),
     ),
@@ -3361,6 +3368,29 @@ const composeIn = async (
     const home = roster.root();
     return home === null ? null : getTendy(roster.roster(), home);
   };
+  const haikuFor = (by: Hand): HomeOnHaiku =>
+    homeOnHaiku({
+      home: () => homeEntry()?.id ?? null,
+      here: () => machineWords(machine),
+      programs: (home) =>
+        programsIn(standing(home)).filter((one) => one.machine === machine),
+      steps: (home) => {
+        const hosted = roster.hosting(home);
+        return hosted.kind === "hosting" ? hosted.hosting.steps : [];
+      },
+      refuses: (home, picked) => {
+        const role = homeEntry()?.role;
+        return role === undefined
+          ? HOME_AWAY
+          : (choices.pickRefusal(standing(home), role, picked, by)?.why ??
+              null);
+      },
+      models: keptCatalogs.kept,
+      laidOver: choices.laidOver,
+      layOver: (home, route) =>
+        roster.layOver({ tendy: home, on: { kind: "route", route } }, by),
+      takeOff: (home) => roster.takeOff(home, by),
+    });
   const HOME_AWAY =
     "Home is not available yet. Try sharing again when Home is connected.";
   const HOME_NOT_HERE =
