@@ -40,6 +40,10 @@ stop sending for good, and Google says that tunnel is not meant for bulk data.
   or pings on the control lane.
 - An older daemon on either end still works, with whole listings.
 
+**A smaller step to weigh first**: do not drop the lane while one line is still
+arriving and growing. That alone would let a slow link finish a large answer,
+though calls and pings would still wait behind it.
+
 **Also seen, to weigh here or in its own ticket**: the copy of Home goes to
 each linked machine whole, up to once a minute while Home changes. It was
 18.7 MB, most of it one conversation's pictures, which do not change.
