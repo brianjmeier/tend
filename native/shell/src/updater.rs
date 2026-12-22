@@ -577,12 +577,11 @@ impl<B: Backend> Updater<B> {
 
 impl<B: Backend> Drop for Updater<B> {
     fn drop(&mut self) {
-        if let Ok(state) = self.state.get_mut() {
-            if !state.install_entered {
-                if let Some(task) = self.task.get_mut() {
-                    task.abort();
-                }
-            }
+        if let Ok(state) = self.state.get_mut()
+            && !state.install_entered
+            && let Some(task) = self.task.get_mut()
+        {
+            task.abort();
         }
     }
 }
