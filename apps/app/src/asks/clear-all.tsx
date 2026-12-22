@@ -40,6 +40,7 @@ function ClearAsked({
       data-clear-asked=""
       className="flex w-full min-w-0 basis-full flex-col gap-2 rounded-press bg-paper p-2.5"
       onKeyDown={(event) => {
+        if (event.key === "Tab") return;
         event.stopPropagation();
         if (event.key !== "Escape") return;
         event.preventDefault();
