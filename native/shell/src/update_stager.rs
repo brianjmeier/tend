@@ -253,7 +253,7 @@ impl Stager {
             return Err(format!("The update channel named {} but its daemon is {staged}.", build.id));
         }
         let running = if self.is_behind() {
-            build_document(&self.layout.application)?.build
+            self.layout.shape.own_build(&self.layout.application)?
         } else {
             (self.io.running_build_id)().map_err(|failure| failure.to_string())?
         };
@@ -266,6 +266,10 @@ impl Stager {
                 return Err("The installed folder and the running daemon have different builds. Restart Tend first.".into());
             }
             swap::check_exchange(&self.layout, &self.io.exchange)?;
+            return Ok(bundle);
+        }
+        if self.is_behind() {
+            // This older copy wrote none of the kept state, so it never replaces the app an earlier update kept.
             return Ok(bundle);
         }
         let previous = self.layout.previous();
@@ -1288,6 +1292,27 @@ mod tests {
         stager.stage(&build(STAGED_ID), &download).unwrap();
         stager.install(&build(STAGED_ID), &download, |_| panic!("Linux never runs the plugin's installer")).unwrap();
         assert_eq!(build_document(&world.layout.application).unwrap().build, STAGED_ID);
+    }
+
+    #[test]
+    fn a_mac_copy_older_than_its_data_stages_and_installs_with_no_daemon_to_ask() {
+        let world = World::new();
+        let plist = format!("<dict>\n\t<key>TendBuild</key>\n\t<string>{RUNNING_ID}</string>\n</dict>");
+        std::fs::write(world.layout.application.join("Contents/Info.plist"), plist).unwrap();
+        let previous = world.layout.previous();
+        std::fs::create_dir_all(previous.join("Contents")).unwrap();
+        std::fs::write(previous.join("Contents/Info.plist"), "the app the newer data can go back to").unwrap();
+        let mut stager = world.stager();
+        stager.io.behind = Arc::new(|| Some("0.0.1-alpha.90+bbbbbbbbbbbb".into()));
+        stager.io.running_build_id = Arc::new(|| Err(RunningBuildFailure::Unanswered));
+        stager.check_restart().unwrap();
+        let tarball = application_tarball();
+        let download = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", &tarball).unwrap();
+        stager.stage(&build(STAGED_ID), &download).unwrap();
+        let replaced = std::cell::Cell::new(false);
+        stager.install(&build(STAGED_ID), &download, |bytes| { replaced.set(bytes == tarball.as_slice()); Ok(()) }).unwrap();
+        assert!(replaced.get());
+        assert_eq!(read(&previous.join("Contents/Info.plist")), "the app the newer data can go back to");
     }
 
     #[test]

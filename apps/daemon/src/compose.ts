@@ -468,7 +468,10 @@ import {
   importedWords,
   keptWords,
   namedLandings,
+  lastUsedWith,
   openBuildWriter,
+  openLinkedWriter,
+  writtenByNewer,
   type PartKey,
 } from "./state/index";
 import { openTendies, type Tendies } from "./tendies/index";
@@ -572,7 +575,8 @@ export type Composed =
       readonly credential: string;
       readonly swapped: Promise<void>;
     }
-  | { readonly kind: "refused"; readonly why: string };
+  | { readonly kind: "refused"; readonly why: string }
+  | { readonly kind: "outdated"; readonly why: string };
 
 const DECISIONS_SETTING = SettingId.spelled(DECISIONS);
 
@@ -850,7 +854,7 @@ const composeIn = async (
   const opened = await openHere(
     here,
     () =>
-      openBuildWriter(
+      (here.kind === "linked" ? openLinkedWriter : openBuildWriter)(
         {
           files: world.files,
           clock: world.clock,
@@ -875,9 +879,11 @@ const composeIn = async (
     };
   if (opened.kind === "newer")
     return {
-      kind: "refused",
-      why: `${state} was written by a newer daemon (state version ${opened.version})`,
+      kind: "outdated",
+      why: writtenByNewer(state, opened.version),
     };
+  if (opened.kind === "newer-build")
+    return { kind: "outdated", why: lastUsedWith(opened.build, buildId) };
   const own = opened.writer;
   let homeGate: (
     key: PartKey,

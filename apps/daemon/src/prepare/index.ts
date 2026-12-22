@@ -4,7 +4,12 @@ import { thrownWords, type World } from "../../../../packages/world/src/index";
 import { stateDir, installUnder } from "../../../../packages/world/src/install";
 import { chosenHere } from "../settings/index";
 import { CODE_OWN, ownFoldersOf } from "../settings/tend";
-import { copiedState, openWriter, writtenByNewer } from "../state/index";
+import {
+  copiedState,
+  lastUsedWith,
+  openWriter,
+  writtenByNewer,
+} from "../state/index";
 import { movesDue, movesIn, movesWords, WHY_MOVED } from "../porting/sdk-moves";
 import {
   checkedCode,
@@ -61,6 +66,11 @@ const openedCopy = async (
     return {
       kind: "refused",
       why: writtenByNewer(preparing.state, opened.version),
+    };
+  if (opened.kind === "newer-build")
+    return {
+      kind: "refused",
+      why: lastUsedWith(opened.build, preparing.build),
     };
   if (opened.kind === "held")
     return {

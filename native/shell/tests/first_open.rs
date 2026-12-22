@@ -8,6 +8,7 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use tend_window::daemon_start::Stopped;
 use tend_window::daemon_start::launchd::{Domain, start};
 use tend_window::place::Place;
 use tend_window::update_stager::{Run, run_bounded};
@@ -27,10 +28,10 @@ impl Agent {
         Command::new("/bin/launchctl").args([verb, &self.service()]).output().unwrap().status.success()
     }
 
-    fn open(&self, application: &Path) -> Result<(), String> {
+    fn open(&self, application: &Path) -> Result<(), Stopped> {
         let place = Place { data: "d".into(), socket: "s".into(), credential: "c".into(), worktrees: "w".into(), log: "l/daemon.log".into() };
         let run: Run = Arc::new(run_bounded);
-        start(&run, &Domain { label: &self.label, uid: self.uid }, application, false, &place, self.home.path())
+        start(&run, &Domain { label: &self.label, uid: self.uid }, application, false, &|| None, &place, self.home.path())
     }
 
     fn socket(&self) -> PathBuf {

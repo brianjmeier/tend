@@ -4,15 +4,13 @@ use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Builder, RunEvent, WebviewWindowBuilder, Window, Wry};
 
-use crate::daemon_start::Stopped;
+use crate::daemon_start::{Stopped, data_ahead};
 use crate::daemon_start::systemd::{self, Environment, Facts};
 use crate::place::{PLACE_FILE, Place};
 use crate::update_stager::{DAEMON_PATH, HEALTH_BOUND, Layout, Run, Shape, build_document, copy_tree, process_executable, run_bounded, running_build_id, user_install};
-use crate::updater::is_newer_build;
 use crate::updates;
 use crate::window;
 
-const DATA_BOUND: std::time::Duration = std::time::Duration::from_secs(30);
 pub const OS_OPENER: &str = "xdg-open";
 
 pub fn place_file_for(executable: &Path) -> Result<PathBuf, String> {
@@ -29,10 +27,6 @@ pub fn place_file_for(executable: &Path) -> Result<PathBuf, String> {
     prefix
         .map(|root| root.join("share").join("tend").join(PLACE_FILE))
         .ok_or_else(|| format!("{} is not inside an app folder", executable.display()))
-}
-
-pub fn own_build(application: &Path) -> Result<String, String> {
-    updates::linux_window_build(application)
 }
 
 pub fn self_updating(layout: Layout) -> Result<Layout, String> {
@@ -75,14 +69,7 @@ pub fn start_daemon(executable: &Path, place: &Place, home: &Path) -> Result<(),
     let facts = Facts {
         executable_of: &process_executable,
         running_outranks: &|| systemd::outranks(running_build_id(&data.join(&place.socket), HEALTH_BOUND).ok().as_deref(), ours.as_deref()),
-        data_ahead: &|| {
-            let asked = run_bounded(&Shape::HOST.daemon(&application), &["--data-build".into(), data.display().to_string()], DATA_BOUND)
-                .and_then(|ran| if ran.success { Ok(ran.stdout) } else { Err(ran.stderr) })
-                .inspect_err(|why| eprintln!("[tend] which build wrote {} is unknown, so the daemon starts: {}", data.display(), why.trim()))
-                .ok()?;
-            let wrote = asked.trim();
-            is_newer_build(ours.as_deref()?, wrote).then(|| wrote.to_owned())
-        },
+        data_ahead: &|| data_ahead(&run, &Shape::HOST.daemon(&application), &data, ours.as_deref()),
     };
     systemd::start(&run, &facts, &application, place, home, &environment)
 }

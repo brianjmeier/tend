@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use super::{NOT_STARTED, answers, asked, done, make_folder_of};
+use super::{NOT_STARTED, Stopped, answers, asked, done, make_folder_of};
 use crate::place::Place;
 use crate::update_stager::{Run, Shape};
 
@@ -66,9 +66,12 @@ fn runs_a_program(run: &Run, plist: &Path) -> Result<bool, String> {
     Ok(PathBuf::from(program.stdout.trim()).is_file())
 }
 
-pub fn start(run: &Run, domain: &Domain, application: &Path, translocated: bool, place: &Place, home: &Path) -> Result<(), String> {
+pub fn start(run: &Run, domain: &Domain, application: &Path, translocated: bool, data_ahead: &dyn Fn() -> Option<String>, place: &Place, home: &Path) -> Result<(), Stopped> {
     if answers(place, home) {
         return Ok(());
+    }
+    if let Some(data) = data_ahead() {
+        return Err(Stopped::Behind(data));
     }
     let launchctl = |arguments: &[&str]| asked(run, "/bin/launchctl", arguments);
     let plist = home.join("Library").join("LaunchAgents").join(format!("{}.plist", domain.label));
@@ -77,11 +80,11 @@ pub fn start(run: &Run, domain: &Domain, application: &Path, translocated: bool,
     let loaded = launchctl(&["print", &service])?.success;
     if runs_a_program(run, &plist)? {
         if loaded {
-            return done(launchctl(&["kickstart", &service])?);
+            return Ok(done(launchctl(&["kickstart", &service])?)?);
         }
     } else {
         if translocated {
-            return Err(MOVE_FIRST.to_owned());
+            return Err(MOVE_FIRST.to_owned().into());
         }
         let log = home.join(&place.log);
         make_folder_of(&log)?;
@@ -90,7 +93,7 @@ pub fn start(run: &Run, domain: &Domain, application: &Path, translocated: bool,
             done(launchctl(&["bootout", &service])?)?;
         }
     }
-    done(launchctl(&["bootstrap", &gui, &plist.display().to_string()])?)
+    Ok(done(launchctl(&["bootstrap", &gui, &plist.display().to_string()])?)?)
 }
 
 #[cfg(test)]
@@ -105,10 +108,10 @@ mod tests {
         bench.home().join("Library/LaunchAgents/dev.tend.daemon.plist")
     }
 
-    fn opened(bench: &Bench, loaded: bool, program: &str, translocated: bool) -> Result<(), String> {
+    fn opened(bench: &Bench, loaded: bool, program: &str, translocated: bool) -> Result<(), Stopped> {
         let program = program.to_owned();
         let run = bench.run(move |line| if line.contains(" print ") { says(loaded, "", "") } else if line.contains("plutil") { says(true, &program, "") } else { says(true, "", "") });
-        start(&run, &DOMAIN, Path::new("/Applications/Tend.app"), translocated, &Bench::place(), bench.home())
+        start(&run, &DOMAIN, Path::new("/Applications/Tend.app"), translocated, &|| None, &Bench::place(), bench.home())
     }
 
     #[test]
@@ -153,9 +156,22 @@ mod tests {
     }
 
     #[test]
+    fn data_a_newer_build_wrote_leaves_the_agent_as_it_is_unless_a_daemon_already_answers() {
+        let bench = Bench::new();
+        std::fs::create_dir_all(plist(&bench).parent().unwrap()).unwrap();
+        std::fs::write(plist(&bench), "installed").unwrap();
+        let open = |ahead: &dyn Fn() -> Option<String>| start(&bench.run(|_| says(true, "", "")), &DOMAIN, Path::new("/Applications/Tend.app"), false, ahead, &Bench::place(), bench.home());
+        assert_eq!(open(&|| Some("0.0.24+aaaaaaaaaaaa".into())), Err(Stopped::Behind("0.0.24+aaaaaaaaaaaa".into())));
+        assert_eq!(std::fs::read_to_string(plist(&bench)).unwrap(), "installed");
+        let _listening = bench.listening();
+        assert_eq!(open(&|| panic!("a running daemon wrote its own data")), Ok(()));
+        assert_eq!(bench.lines(), Vec::<String>::new());
+    }
+
+    #[test]
     fn a_temporary_path_macos_runs_a_download_from_is_never_written_into_an_agent() {
         let bench = Bench::new();
-        assert_eq!(opened(&bench, false, "", true), Err(MOVE_FIRST.into()));
+        assert_eq!(opened(&bench, false, "", true), Err(Stopped::Failed(MOVE_FIRST.into())));
         assert!(!plist(&bench).exists());
     }
 }
