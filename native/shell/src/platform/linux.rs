@@ -6,7 +6,7 @@ use tauri::{AppHandle, Builder, RunEvent, WebviewWindowBuilder, Window, Wry};
 
 use crate::daemon_start::systemd::{self, Environment};
 use crate::place::{PLACE_FILE, Place};
-use crate::update_stager::{DAEMON_PATH, Layout, Run, Shape, copy_tree, process_executable, run_bounded, user_install};
+use crate::update_stager::{DAEMON_PATH, HEALTH_BOUND, Layout, Run, Shape, build_document, copy_tree, process_executable, run_bounded, running_build_id, user_install};
 use crate::updates;
 use crate::window;
 
@@ -66,7 +66,13 @@ pub fn exchange(one: &Path, other: &Path) -> Result<(), String> {
 pub fn start_daemon(executable: &Path, place: &Place, home: &Path) -> Result<(), String> {
     let run: Run = std::sync::Arc::new(run_bounded);
     let environment = Environment { path: daemon_path(), shell: std::env::var("SHELL").ok() };
-    systemd::start(&run, &process_executable, &Shape::HOST.application_of(executable)?, place, home, &environment)
+    let application = Shape::HOST.application_of(executable)?;
+    let running_outranks = || {
+        let running = running_build_id(&home.join(&place.data).join(&place.socket), HEALTH_BOUND).ok();
+        let ours = build_document(&application).ok().map(|document| document.version);
+        systemd::outranks(running.as_deref(), ours.as_deref())
+    };
+    systemd::start(&run, &process_executable, &running_outranks, &application, place, home, &environment)
 }
 
 pub fn daemon_path() -> String {
