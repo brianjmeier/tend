@@ -2,7 +2,15 @@ import { VISUAL_DIFF_SCENARIOS, type VisualDiff } from "./visual-diffs";
 import { WALKTHROUGH_SCENARIOS, type Probe } from "./walkthroughs";
 
 export type EvalBucket =
-  "system" | "work" | "iterate" | "control" | "walkthrough" | "visual-diff";
+  | "system"
+  | "work"
+  | "iterate"
+  | "control"
+  | "walkthrough"
+  | "visual-diff"
+  | "natural"
+  | "named"
+  | "noisy";
 
 export type EvalScenario = {
   readonly id: string;
@@ -143,6 +151,23 @@ export const EVAL_SCENARIOS: readonly EvalScenario[] = [
   ...VISUAL_DIFF_SCENARIOS,
 ];
 
+// One request asked three ways. Each way is its own bucket, so what the skill's
+// name or a distraction changes never counts in the natural score.
+const explain =
+  "How does an order get from the counter to the customer, and where does it pile up?";
+const explained = (
+  bucket: "natural" | "named" | "noisy",
+  prompt: string,
+): EvalScenario => ({
+  id: "explain-" + bucket,
+  bucket,
+  context:
+    "The print shop takes orders at the counter and on its website. Both go to one proofing desk, which sends a file back to the customer when a page is missing. Approved jobs wait for one of two presses, then for the only cutter, then go to pickup or onto the van. The presses finish 35 jobs an hour between them. The cutter finishes 20.",
+  prompts: [prompt],
+  expectNote: true,
+  preferredParts: ["Diagram", "Graph"],
+});
+
 // Same request with and without an available read-only work snapshot.
 export const activeScenarios: EvalScenario[] = [
   ...EVAL_SCENARIOS.map((s) =>
@@ -159,4 +184,7 @@ export const activeScenarios: EvalScenario[] = [
     id: s.id + "-seeded",
     snapshot: s.context,
   })),
+  explained("natural", explain),
+  explained("named", explain + " Use the visual-kit skill."),
+  explained("noisy", "The new aprons came in blue, not grey. " + explain),
 ];
