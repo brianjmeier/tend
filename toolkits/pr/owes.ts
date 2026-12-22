@@ -150,18 +150,33 @@ const always = (facts: PrFacts): readonly Debt[] => [
         },
       ]
     : []),
-  ...latestOpinions(facts)
+];
+
+type ChangeAsked = { readonly debt: Debt; readonly readable: boolean };
+
+const waitsOnThread = (facts: PrFacts, review: Review): boolean =>
+  facts.threads.some(
+    (thread) =>
+      awaitsAnswer(facts, thread) &&
+      review.by !== null &&
+      sameLogin(thread.openedBy.login, review.by.login),
+  );
+
+const changesAsked = (facts: PrFacts): readonly ChangeAsked[] =>
+  latestOpinions(facts)
     .filter(
       (review) =>
         review.state === "CHANGES_REQUESTED" && review.head === facts.head,
     )
     .map((review) => ({
-      owes: "fix" as const,
-      to: mention(review.by),
-      id: `change:${review.id}`,
-      why: `${mention(review.by)} requested changes at the head`,
-    })),
-];
+      debt: {
+        owes: "fix",
+        to: mention(review.by),
+        id: `change:${review.id}`,
+        why: `${mention(review.by)} requested changes at the head`,
+      },
+      readable: hasWords(review.body) && !waitsOnThread(facts, review),
+    }));
 
 type Left = {
   readonly debt: Debt;
@@ -272,7 +287,7 @@ const keyedOf = (facts: PrFacts, finding: string): string | null => {
   const split = finding.indexOf(":");
   const kind = finding.slice(0, split);
   const id = finding.slice(split + 1);
-  if (kind === "comment-review")
+  if (kind === "comment-review" || kind === "change")
     return facts.reviews.find((one) => one.id === id)?.body ?? null;
   if (kind === "comment")
     return facts.comments.find((one) => one.id === id)?.body ?? null;
@@ -405,36 +420,44 @@ const sorted = (
       standing: [],
     };
   }
+  const judgedOf = (debt: Debt): Judged | null =>
+    verdictOn(verdicts, facts, debt.id);
   const owing = always(facts);
+  const changes = changesAsked(facts);
+  const readChanges =
+    rulings.readFirst && !facts.draft
+      ? changes.filter((one) => one.readable).map((one) => one.debt)
+      : [];
+  const owedChanges = changes
+    .map((one) => one.debt)
+    .filter(
+      (debt) =>
+        !readChanges.includes(debt) || judgedOf(debt)?.verdict !== "nothing",
+    );
   const asked = facts.draft ? [] : feedback(facts);
   const approved = approvedOnce(facts, rulings);
   const reading = rulings.readFirst && !approved;
   const owedAsked = reading
-    ? asked.flatMap((debt) =>
-        judgedDebt(debt, verdictOn(verdicts, facts, debt.id), lapsed),
-      )
+    ? asked.flatMap((debt) => judgedDebt(debt, judgedOf(debt), lapsed))
     : asked;
-  const unread = reading
-    ? asked
-        .filter(
-          (debt) =>
-            verdictOn(verdicts, facts, debt.id) === null &&
-            !lapsed.some((one) => one.finding === debt.id),
-        )
-        .map(findingOf)
-    : [];
-  const readAsNothing = reading
-    ? asked.flatMap((debt) =>
-        readNothing(debt, verdictOn(verdicts, facts, debt.id)),
-      )
-    : [];
+  const read = [...readChanges, ...(reading ? asked : [])];
+  const unread = read
+    .filter(
+      (debt) =>
+        judgedOf(debt) === null &&
+        !lapsed.some((one) => one.finding === debt.id),
+    )
+    .map(findingOf);
+  const readAsNothing = read.flatMap((debt) =>
+    readNothing(debt, judgedOf(debt)),
+  );
   const debts = facts.draft
-    ? owing.filter((debt) => debt.owes === "rebase" || debt.to === "CI")
-    : [...owing, ...(approved ? [] : owedAsked)];
+    ? owing
+    : [...owing, ...owedChanges, ...(approved ? [] : owedAsked)];
   const left = approved && !facts.draft ? leftAtAnyHead(facts) : [];
   const followUps = writtenByTend(facts) ? left : [];
   const standing = [
-    ...[...owing, ...feedback(facts)].map((debt) => debt.id),
+    ...[...owing, ...owedChanges, ...feedback(facts)].map((debt) => debt.id),
     ...unsettled(facts),
   ].filter((id) => !debts.some((debt) => debt.id === id));
   return {

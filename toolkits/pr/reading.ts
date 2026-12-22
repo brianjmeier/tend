@@ -62,7 +62,7 @@ export const FINDING_ASKS = `A finding is what someone left on a pull request fo
 Ask one question of it: does it ask the author for work: a code change, a reply or an answer? Answer { verdict, why }: a verdict, and why in one sentence on one line.
 - needs-change when it asks for a change to the code, however politely or indirectly it is put.
 - needs-answer when it asks a question, or asks for a reply and no change.
-- nothing when it asks for no work: a bot's note that its own run failed or is under way, a summary, thanks, a status note or an approval, or something its replies show is already done.
+- nothing when it asks for no work: a bot's note that its own run failed or is under way, a summary, thanks, a status note or an approval, a review that only holds the merge until its writer decides, or something its replies show is already done.
 
 Your sentence is read by whoever fixes the pull request: say what the finding asks, not what to do about it.`;
 
@@ -180,6 +180,7 @@ const waitingIn = (
 const AT_THE_HEAD: ReviewPlaces = {
   "comment-review": "the review it left at the head",
   approval: "the review that approved it",
+  change: "the review that requested changes at the head",
 };
 
 const givenOf = (
@@ -204,7 +205,7 @@ type Asked = {
   readonly readAsNothing: readonly string[];
 };
 
-const FINDING = /^(comment-review|comment|thread):\S{1,200}$/;
+const FINDING = /^(comment-review|comment|thread|change):\S{1,200}$/;
 
 const askedRefusal = (asked: Asked): string | null => {
   if (asked.unread.length > READ_ASKED_AT_MOST)
@@ -215,7 +216,7 @@ const askedRefusal = (asked: Asked): string | null => {
     [...asked.unread, ...asked.readAsNothing].find((id) => !FINDING.test(id)) ??
     null;
   if (wrong !== null)
-    return `a finding is named as pr.owes names it, comment-review:, comment: or thread: and its id, not ${echoed(wrong)}`;
+    return `a finding is named as pr.owes names it, comment-review:, comment:, thread: or change: and its id, not ${echoed(wrong)}`;
   return asked.head.trim() === ""
     ? "pr.read names the head pr.owes read"
     : null;

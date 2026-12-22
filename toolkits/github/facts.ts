@@ -1609,17 +1609,18 @@ type Place = {
   readonly to: string;
 };
 
-type ReviewKind = "comment-review" | "approval";
+type ReviewKind = "comment-review" | "approval" | "change";
 
 export type ReviewPlaces = { readonly [K in ReviewKind]: string };
 
 export const AT_ANY_HEAD: ReviewPlaces = {
   "comment-review": "a review",
   approval: "the review that approved it",
+  change: "a review that requested changes",
 };
 
 const isReviewKind = (kind: string): kind is ReviewKind =>
-  kind === "comment-review" || kind === "approval";
+  kind === "comment-review" || kind === "approval" || kind === "change";
 
 const placeOf = (
   facts: PrFacts,

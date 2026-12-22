@@ -18,6 +18,7 @@ import {
 import github from "../../../../toolkits/github/index";
 import messages from "../../../../toolkits/messages/index";
 import pr from "../../../../toolkits/pr/index";
+import { READ_WITHIN_MS } from "../../../../toolkits/pr/owes";
 import readingToolkit from "../../../../toolkits/reading/index";
 import { readingDaemon } from "./test-support/bench";
 
@@ -213,7 +214,7 @@ describe("on the daemon, a Fixer whose garden reads first is woken only for what
     ]);
   });
 
-  test("a review that asks for changes at the head reaches the Fixer at once and is never read", async () => {
+  test("a review that asks for changes at the head reaches the Fixer at once, and read as asking for nothing it is owed no longer", async () => {
     const changes = {
       ...QUIET,
       threads: false,
@@ -223,18 +224,72 @@ describe("on the daemon, a Fixer whose garden reads first is woken only for what
           author: { __typename: "User", login: "olive" },
           authorAssociation: "MEMBER",
           state: "CHANGES_REQUESTED",
-          body: "Thanks, all good!",
+          body: "I hold the merge until I have decided.",
           commit: { oid: head(1, 1) },
         },
       ],
     };
-    const { b, me, look } = await reading();
+    const { b, me, look, lookNew, readers, judge } = await reading();
+    await lookNew(changes);
+    const letters = await b.letters(me);
+    await judge(changes, [["change:R7", "nothing", "It only holds it."]]);
     await look(changes);
-    expect([await b.letters(me), await b.started("reader")]).toEqual([
+    answer(b.http, shown(changes));
+    const owed = await (
+      await b.tendOf(me)
+    ).call("pr.owes", { owner: "o", repo: "r", number: 1 });
+    expect([letters, (await readers()).length, owed]).toMatchObject([
       [
         `Your pull request ${LINK} at 0000000 owes:\n- fix, owed to @olive: @olive requested changes at the head`,
       ],
       0,
+      {
+        done: {
+          owed: { kind: "nothing" },
+          standing: [],
+          waits: expect.arrayContaining([
+            expect.objectContaining({
+              who: "reviewer",
+              short: "changes asked",
+            }),
+          ]),
+        },
+      },
+    ]);
+  });
+
+  test("a hold its reviewer rewrites long after it was read reaches the Fixer again and is read again", async () => {
+    const asking = (body: string) => ({
+      ...QUIET,
+      threads: false,
+      reviews: [
+        {
+          id: "R7",
+          author: { __typename: "User", login: "olive" },
+          authorAssociation: "MEMBER",
+          state: "CHANGES_REQUESTED",
+          body,
+          commit: { oid: head(1, 1) },
+        },
+      ],
+    });
+    const held = asking("I hold the merge until I have decided.");
+    const { b, me, look, lookNew, readers, judge } = await reading();
+    await lookNew(held);
+    await judge(held, [["change:R7", "nothing", "It only holds it."]]);
+    for (let past = 0; past <= READ_WITHIN_MS; past += OWED_LOOK_MS)
+      await look(held);
+    const before = [(await b.letters(me)).length, (await readers()).length];
+    const rewritten = asking("Rename the lock.");
+    await lookNew(rewritten);
+    await lookNew(rewritten);
+    const owes = (await b.letters(me)).filter((one) =>
+      one.startsWith("Your pull request"),
+    );
+    expect([before, owes.length, (await readers()).length]).toEqual([
+      [1, 0],
+      2,
+      1,
     ]);
   });
 });
