@@ -30,9 +30,9 @@ fn only_http_https_and_mailto_links_open_outside() {
 fn the_place_file_is_read_and_names_the_door_under_the_home_folder_or_the_folder_given() {
     let folder = scratch();
     let path = folder.path().join(PLACE_FILE);
-    std::fs::write(&path, r#"{"data":"Library/Application Support/dev.tend","socket":"daemon.sock","credential":"credentials/app"}"#).expect("written");
+    std::fs::write(&path, r#"{"data":"Library/Application Support/dev.tend","socket":"daemon.sock","credential":"credentials/app","worktrees":"w","log":"l"}"#).expect("written");
     let place = read_place(&path).expect("the place file is read");
-    assert_eq!(place, Place { data: "Library/Application Support/dev.tend".into(), socket: "daemon.sock".into(), credential: "credentials/app".into() });
+    assert_eq!(place, Place { data: "Library/Application Support/dev.tend".into(), socket: "daemon.sock".into(), credential: "credentials/app".into(), worktrees: "w".into(), log: "l".into() });
     assert_eq!(
         door_of(&place, &Told::Installed { home: PathBuf::from("/Users/someone") }),
         Door { socket: "/Users/someone/Library/Application Support/dev.tend/daemon.sock".into(), credential: "/Users/someone/Library/Application Support/dev.tend/credentials/app".into() }
@@ -52,9 +52,9 @@ fn a_missing_or_malformed_place_file_is_said_in_words() {
     assert!(short.starts_with(&format!("{} does not say where the daemon is: missing field `credential`", path.display())), "{short}");
     std::fs::write(&path, "not json").expect("written");
     assert!(read_place(&path).expect_err("not json is refused").contains("does not say where the daemon is"));
-    std::fs::write(&path, r#"{"data":"../elsewhere","socket":"daemon.sock","credential":"credentials/app"}"#).expect("written");
+    std::fs::write(&path, r#"{"data":"../elsewhere","socket":"daemon.sock","credential":"credentials/app","worktrees":"w","log":"l"}"#).expect("written");
     assert_eq!(read_place(&path), Err(format!("{} names its data as \"../elsewhere\", and each must be a relative path with no \"..\"", path.display())));
-    std::fs::write(&path, r#"{"data":"/abs","socket":"daemon.sock","credential":"credentials/app"}"#).expect("written");
+    std::fs::write(&path, r#"{"data":"/abs","socket":"daemon.sock","credential":"credentials/app","worktrees":"w","log":"l"}"#).expect("written");
     assert!(read_place(&path).is_err());
 }
 

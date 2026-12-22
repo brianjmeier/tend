@@ -256,35 +256,9 @@ const removed = (held: Bench, asked: Asked = ASKED): Promise<Done> =>
     50,
   );
 
-const EXPECTED_AGENT = `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key>
-  <string>dev.tend.daemon</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>/Applications/Tend.app/Contents/MacOS/tend-daemon</string>
-    <string>--under</string>
-    <string>/Users/someone/Library/Application Support/dev.tend</string>
-    <string>--code</string>
-    <string>/Applications/Tend.app/Contents/Resources/code</string>
-    <string>--ships</string>
-    <string>/Applications/Tend.app/Contents/Resources/ships</string>
-  </array>
-  <key>RunAtLoad</key>
-  <true/>
-  <key>KeepAlive</key>
-  <true/>
-  <key>ProcessType</key>
-  <string>Standard</string>
-  <key>StandardOutPath</key>
-  <string>/Users/someone/Library/Logs/dev.tend/daemon.log</string>
-  <key>StandardErrorPath</key>
-  <string>/Users/someone/Library/Logs/dev.tend/daemon.log</string>
-</dict>
-</plist>
-`;
+const EXPECTED_AGENT = await Bun.file(
+  `${import.meta.dir}/../../../packages/world/src/launch-agent.plist`,
+).text();
 
 describe("bun run install:local", () => {
   test("puts the packed app in Applications, writes the launch agent, starts it and waits for the daemon to answer as the packed build, saying each step", async () => {

@@ -195,15 +195,25 @@ fn bind_pokes(path: &Path) -> std::io::Result<tokio::net::UnixListener> {
     Ok(listener)
 }
 
+// A first open runs before the daemon has made its data folder.
+async fn bind_pokes_once_there(path: &Path, sleep: Sleep) -> std::io::Result<tokio::net::UnixListener> {
+    loop {
+        match bind_pokes(path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => sleep(TICK).await,
+            bound => return bound,
+        }
+    }
+}
+
 pub fn start_checks<B: Backend>(owner: Arc<Updater<B>>, poke_socket: PathBuf, planned: Planned) {
     let (reasons, received) = mpsc::channel(1);
     let sleep: Sleep = Arc::new(|duration| Box::pin(tokio::time::sleep(duration)));
     let clock: Clock = Arc::new(|| (Instant::now(), SystemTime::now()));
     tauri::async_runtime::spawn(every(CHECK_EVERY, sleep.clone(), clock.clone(), planned, reasons.clone()));
-    tauri::async_runtime::spawn(on_wake(sleep, clock, reasons.clone()));
+    tauri::async_runtime::spawn(on_wake(sleep.clone(), clock, reasons.clone()));
     let served = owner.clone();
     tauri::async_runtime::spawn(async move {
-        match bind_pokes(&poke_socket) {
+        match bind_pokes_once_there(&poke_socket, sleep).await {
             Ok(listener) => serve_requests(listener, reasons, served).await,
             Err(error) => eprintln!("[tend] {} could not be opened: {error}", poke_socket.display()),
         }
@@ -342,6 +352,20 @@ mod tests {
         let path = directory.path().join(UPDATE_CHECK_SOCKET);
         let _listener = bind_pokes(&path).unwrap();
         assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+
+    #[tokio::test]
+    async fn the_update_check_socket_opens_once_the_daemon_has_made_its_folder() {
+        let home = tempfile::tempdir().unwrap();
+        let folder = home.path().join("data");
+        let path = folder.join(UPDATE_CHECK_SOCKET);
+        let made = folder.clone();
+        let sleep: Sleep = Arc::new(move |_| {
+            std::fs::create_dir(&made).unwrap();
+            Box::pin(async {})
+        });
+        bind_pokes_once_there(&path, sleep).await.unwrap();
+        assert!(path.exists());
     }
 
     #[tokio::test]

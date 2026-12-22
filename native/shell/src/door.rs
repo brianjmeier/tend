@@ -42,6 +42,7 @@ pub enum Ended {
     Closed,
     Stopped,
     Unreachable,
+    Unstarted { why: String },
     Refused { status: u16, body: String },
     TooLong { bound: usize },
 }

@@ -101,6 +101,9 @@ describe("the client over the shell's bridge", () => {
     await expect(said({ kind: "unreachable" })).rejects.toThrow(
       "nothing answers at the daemon's address",
     );
+    await expect(
+      said({ kind: "unstarted", why: "no user session" }),
+    ).rejects.toThrow("no user session");
     await expect(said({ kind: "too-long", bound: 64 })).rejects.toThrow(
       "a line of the data stream was longer than 64 bytes, so the window stopped reading it",
     );
