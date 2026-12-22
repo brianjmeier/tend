@@ -282,7 +282,9 @@ before moving to signed builds.
 
 4. Configure [phone signing and store access](phone-betas.md) in
    `phone-android` and, for signed Apple delivery, `phone-ios`,
-   `deliver-ios` and `deliver-app-store`. The phone build number
+   `deliver-ios` and `deliver-app-store`. Google Play delivery is separate and
+   off until you [set it up](phone-betas.md#google-play) with `deliver-android`
+   and the repository variable `TEND_PLAY_DELIVERY`. The phone build number
    is 2,000 + major × 1,000,000 + minor × 1,000 + patch. Minor and patch
    must each be below 1,000. This reserves a positive build for the test
    fixture and leaves the first public build (2001) above the development
@@ -404,6 +406,8 @@ promotes the desktop release as latest (`*.tar.gz`, `*.sig`, `latest.json`,
 and iOS on separate tracks: Android signs, verifies in-place on the emulator, and
 attaches `Tend-$BUILD_NUMBER.apk` and its checksum to the published release; iOS
 signs, validates, and uploads the IPA to TestFlight without blocking desktop or Android.
+With [Google Play delivery](phone-betas.md#google-play) on, the signed bundle also goes
+to Play's internal track, then Alpha. A person promotes production.
 
 A failure blocks subsequent steps. A late failure may leave a draft or
 an already uploaded TestFlight build. Inspect those before retrying.

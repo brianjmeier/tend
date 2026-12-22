@@ -26,6 +26,7 @@ reviewers are configured, only the tagged route can sign.
 | `phone-android`     | Set the `ANDROID_CERT_SHA256` variable to the expected signing certificate's 64 hexadecimal digits. Secrets are the single-line base64 `ANDROID_KEYSTORE`, `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_PASSWORD`. |
 | `phone-ios`         | Set `APPLE_DEVELOPMENT_TEAM` to the signing team ID. Secrets are a base64 Apple Distribution identity in `IOS_CERTIFICATE`, its `IOS_CERTIFICATE_PASSWORD`, and a base64 App Store distribution profile in `IOS_MOBILE_PROVISION`.      |
 | `deliver-ios`       | Use the repository variable `TESTFLIGHT_API_KEY_ID` and set `TESTFLIGHT_API_ISSUER` in this environment. Keep the PEM contents in `TESTFLIGHT_API_PRIVATE_KEY`. Use a separate identity for Mac notarization.                           |
+| `deliver-android`   | Store the Google Play service account's JSON key in the `PLAY_SERVICE_ACCOUNT_JSON` environment secret. The repository variable `TEND_PLAY_DELIVERY` turns the job on. See [Google Play](#google-play).                                 |
 | `deliver-app-store` | Set `APP_STORE_API_KEY_ID` and `APP_STORE_API_ISSUER` as environment variables. Store the App Manager key’s PEM in the `APP_STORE_API_PRIVATE_KEY` environment secret. Keep this key separate from TestFlight and notarization.         |
 
 For Android push, the build reads the four public Firebase app variables.
@@ -61,14 +62,99 @@ versions. A debug install signed by a different key may require one fresh
 install and pairing. Check a second upgrade on the same phone and verify
 the old pairing still works.
 
+### Google Play
+
 The separate `tend-play-<build number>` Actions artifact holds the signed
-AAB and its checksum for seven days. To update the existing Google Play
-closed test, verify the artifact digest and bundle checksum, then upload
-the AAB to the Alpha track for `dev.tend.window`. Review the version code
-and release notes before sending the rollout to Google. Play App Signing
-uses Tend's existing signing certificate so users can update in place.
-Keep the upload key and app signing identity backed up.
-[Eligible testers can opt in here](https://play.google.com/apps/testing/dev.tend.window).
+AAB and its checksum for seven days. When delivery is on, the `play` job in
+[Mobile upgrade and release](../.github/workflows/mobile-release.yml) sends that
+bundle to Google Play after the signed APK upgrade passes.
+
+| Track      | Who puts a release there                                                                |
+| ---------- | --------------------------------------------------------------------------------------- |
+| Internal   | CD, for every tagged release.                                                           |
+| Alpha      | CD, after Play's own APKs for that release prove to carry Tend's certificate.           |
+| Production | A person, by promoting the release in Play Console. CD's account has no right to do it. |
+
+The job
+
+1. downloads the bundle by artifact ID and checks the digest the signing job
+   passed on,
+2. stops if Play already holds that version code, or a higher one, on any track,
+3. uploads the bundle, sets the internal track to it with the
+   [release notes](releasing.md#app-store-updates) both stores share, and commits,
+4. waits up to 15 minutes for the APKs Play generates and stops unless every
+   one is signed with `ANDROID_CERT_SHA256`,
+5. puts the same release on Alpha, the closed test
+   [eligible testers can opt in to](https://play.google.com/apps/testing/dev.tend.window).
+
+`TEND_PLAY_DELIVERY` is a repository variable. Unset or `off` skips the job.
+`check` runs a real edit on both tracks, asks Google to validate it, compares
+the certificate of the newest release Play already holds and then discards the
+edit, so testers get nothing. `on` delivers. Any other value fails the job.
+
+When the job fails, its log says which step stopped it.
+
+- **Changes already in review.** CD stops rather than cancel a review that is
+  under way. Nothing was committed. When Google has finished, rerun the failed
+  job while its bundle is still kept.
+- **On the internal track only.** The certificate check or the Alpha step
+  stopped. A rerun is refused, because Play now holds the version code. Look at
+  the error, then promote that release to Alpha in Play Console or wait for the
+  next version. If Play signed with another certificate, do not promote it.
+
+A Play failure does not touch the APK on GitHub or TestFlight. It does fail the
+mobile run, so the App Store update waits for its three-hourly check. The
+protections check for a tag does not ask for `deliver-android`, so a missing
+environment never stops a release. The job checks its own environment instead.
+
+#### Set it up once
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), choose or
+   create a project and enable the
+   [Google Play Developer API](https://developers.google.com/android-publisher/getting_started)
+   for it.
+2. In that project, under IAM & Admin, Service Accounts, create a service
+   account for CD. Give it no Google Cloud role. Under Keys, add a JSON key and
+   save the file.
+3. In [Play Console](https://play.google.com/console/), under Users and
+   permissions, invite the service account's email address. Add app
+   permissions for Tend only: _View app information (read-only)_ and _Release
+   apps to testing tracks_. Leave _Release to production, exclude devices, and
+   use Play App Signing_ and every account permission off.
+4. Create the environment, open only to main, and store the key in it. Then
+   delete the file.
+
+   ```sh
+   repo=brianjmeier/tend
+   gh api -X PUT "repos/$repo/environments/deliver-android" \
+     -F 'deployment_branch_policy[protected_branches]=false' \
+     -F 'deployment_branch_policy[custom_branch_policies]=true'
+   gh api -X POST "repos/$repo/environments/deliver-android/deployment-branch-policies" \
+     -f name=main -f type=branch
+   gh secret set PLAY_SERVICE_ACCOUNT_JSON --repo "$repo" --env deliver-android < key.json
+   ```
+
+5. Turn on the check, and read the `play` job's summary after the next tag.
+
+   ```sh
+   gh variable set TEND_PLAY_DELIVERY --repo "$repo" --body check
+   ```
+
+6. When it says Play signs with Tend's certificate, turn delivery on for the
+   tags after it.
+
+   ```sh
+   gh variable set TEND_PLAY_DELIVERY --repo "$repo" --body on
+   ```
+
+Until then, update the closed test by hand. Verify the artifact digest and
+bundle checksum, then upload the AAB to the Alpha track for `dev.tend.window`.
+Review the version code and release notes before sending the rollout to Google.
+Stop doing this once delivery is on: CD refuses a version code Play already
+holds.
+
+Play App Signing uses Tend's existing signing certificate so users can update
+in place. Keep the upload key and app signing identity backed up.
 Production access requires a separate [closed test and application](https://support.google.com/googleplay/android-developer/answer/14151465).
 
 ### iPhone and iPad
