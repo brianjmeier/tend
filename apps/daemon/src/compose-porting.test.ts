@@ -5,6 +5,8 @@ import { NONE } from "../../../packages/programs/src/index";
 import {
   BuildId,
   questionsOf,
+  RoleId,
+  TendyId,
   text,
   type Call,
 } from "../../../packages/protocol/src/index";
@@ -257,13 +259,40 @@ test("an agent whose result Tend compared is ended, and the next round starts an
   }
 });
 
-test("a newer build ends the older build's agent and starts one of its own", async () => {
+test("a newer build ends the older build's agent and starts one of its own, once that agent has no Tendy under it", async () => {
   const { daemon, stage } = await withStagedBuild();
   try {
     void port(daemon).catch(() => null);
     await waiting(daemon);
     const [older] = await porters(daemon);
+    const helper = doneWith<TendyId>(
+      await rpcAnswer(daemon, "tendies.start", daemon.app, {
+        role: RoleId.spelled("agent"),
+        parent: older!.id,
+        name: "Helper",
+        brief: "Port the second half.",
+        machine: null,
+        route: null,
+        works: { kind: "garden" },
+        once: null,
+        reads: { kind: "tip" },
+        tells: "nobody",
+      }),
+      "started",
+      TendyId,
+    );
     await stage(NEWER);
+    const held = await rpc(daemon, "updates.port", daemon.app, {
+      build: NEWER,
+    });
+    expect(JSON.stringify(held.body)).toContain(
+      "could not be ended (SDK port has Tendies under it that have not ended: Helper)",
+    );
+    expect((await porters(daemon)).map((one) => one.id)).toEqual([older!.id]);
+    await rpcAnswer(daemon, "tendies.end", daemon.app, {
+      tendy: helper,
+      why: "It is not needed.",
+    });
     const newer = port(daemon, NEWER);
     await until(
       async () => (await porters(daemon)).map((one) => one.id),

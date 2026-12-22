@@ -727,6 +727,33 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     expect(breaks.started).toHaveLength(1);
   });
 
+  test("while the older build's agent cannot be ended, a newer build starts and commits nothing and says why, and goes on once it can", async () => {
+    for (const edit of [NEW_LANTERN, null]) {
+      const bench = await portBench({ git: true });
+      await atWork(bench);
+      if (edit !== null) await writes(LANTERN, edit)(bench.files, bench.folder);
+      await bench.stage(OTHER_BUILD);
+      bench.endRefused = "SDK port has Tendies under it that have not ended";
+      bench.agent = writes(LANTERN, NEW_LANTERN);
+      for (const _ of [1, 2])
+        expect(await bench.service().port(OTHER_BUILD)).toEqual(
+          refused(
+            "invalid",
+            `the agent that ports ${bench.folder} to build ${STAGED_BUILD} could not be ended (${bench.endRefused}), so nothing is ported to build ${OTHER_BUILD} beside it: Tend tries again at the next check`,
+          ),
+        );
+      expect(bench.started).toHaveLength(1);
+      expect(lastSubject(bench)).toBe("Start");
+
+      bench.endRefused = null;
+      expect(
+        Object.keys(doneIn(await bench.service().port(OTHER_BUILD))),
+      ).toEqual(["ported"]);
+      expect(bench.ended[0]).toStartWith("t-port-1 by t-home");
+      expect(bench.started).toHaveLength(edit === null ? 2 : 1);
+    }
+  });
+
   test("choosing another toolkit folder ends the agent in the first, and its edits there are told on Home", async () => {
     const bench = await portBench({ git: true });
     await atWork(bench);

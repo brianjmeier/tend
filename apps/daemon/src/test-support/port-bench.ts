@@ -120,6 +120,7 @@ export type PortBench = {
   agent: Agent | "silent" | "refused";
   tsc: "works" | "stops";
   chosen: string;
+  endRefused: string | null;
   service(): Porting;
   restart(meanwhile?: () => void | Promise<void>): Promise<void>;
   stage(build: BuildId): Promise<void>;
@@ -234,6 +235,8 @@ export const portBench = async (at: {
         return done("started", tendy);
       },
       end: async (tendy, home, why) => {
+        if (bench.endRefused !== null)
+          return refused("invalid", bench.endRefused);
         ended.push(`${tendy} by ${home}: ${why}`);
         gone.add(tendy);
         return done("ended", tendy);
@@ -274,6 +277,7 @@ export const portBench = async (at: {
     agent: async () => {},
     tsc: "works",
     chosen: folder,
+    endRefused: null,
     service: () => service,
     restart: async (meanwhile = () => {}) => {
       await stop();

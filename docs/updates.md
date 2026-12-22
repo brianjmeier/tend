@@ -87,7 +87,9 @@ port each time. What Tend does then:
 - A call the person answered or dismissed comes back only once another agent
   has tried, or could not start for a new reason.
 - Tend ports to one build at a time. Asked for another build, it ends the
-  agent and compares any edits it left against that build's SDK.
+  agent and compares any edits it left against that build's SDK. While that
+  agent cannot be ended, as when it has Tendies under it, nothing starts or is
+  committed for the other build, and the Updates row says why.
 - Tend finishes a port that its own restart cut off, without the shell asking
   again. If that build is no longer staged by then, Home's call names the
   edits the agent left in the folder.

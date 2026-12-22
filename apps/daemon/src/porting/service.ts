@@ -268,6 +268,9 @@ type Staged =
     }
   | { readonly kind: "missing"; readonly why: string };
 
+type Unfinished =
+  AgentEnded | { readonly kind: "held"; readonly why: string } | null;
+
 type Running = {
   readonly build: BuildId;
   readonly stop: AbortController;
@@ -406,16 +409,22 @@ export const porting = (options: PortingOptions): Porting => {
       const kept = rounds.last();
       return kept?.folder === folder && kept.build === build ? kept : null;
     };
-    const afterAnother = async (kept: Round): Promise<AgentEnded | null> => {
+    const afterAnother = async (kept: Round): Promise<Unfinished> => {
       const now =
         kept.folder === folder
           ? `Tend now prepares build ${build}`
           : `your toolkit folder is now ${folder}`;
-      if (kept.agent !== null)
-        await endedByTend(
+      if (kept.agent !== null) {
+        const stopped = await endedByTend(
           kept.agent,
           `${now}, and it was porting ${kept.folder} to build ${kept.build}`,
         );
+        if (stopped.kind === "refused" && endedOf(kept.agent) === null)
+          return {
+            kind: "held",
+            why: `the agent that ports ${kept.folder} to build ${kept.build} could not be ended (${stopped.refusal.why}), so nothing is ported to build ${build} beside it: Tend tries again at the next check`,
+          };
+      }
       await takenBack(kept);
       if (kept.agent === null) await rounds.keep(null);
       else if (kept.folder !== folder)
@@ -441,7 +450,7 @@ export const porting = (options: PortingOptions): Porting => {
         await takenBack(kept);
         await rounds.keep(null);
       },
-      unfinished: async (): Promise<AgentEnded | null> => {
+      unfinished: async (): Promise<Unfinished> => {
         const kept = rounds.last();
         if (kept === null) return null;
         if (last() === null) return afterAnother(kept);
@@ -540,6 +549,7 @@ export const porting = (options: PortingOptions): Porting => {
     const round = roundOn(folder, build, signal);
     let agent = round.agent();
     const unfinished = await round.unfinished();
+    if (unfinished?.kind === "held") return refused("invalid", unfinished.why);
     const staged = await stagedOf(build);
     if (staged.kind === "missing") {
       if (unfinished !== null)
