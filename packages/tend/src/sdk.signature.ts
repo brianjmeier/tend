@@ -274,7 +274,7 @@ export const SHAPES: readonly (readonly [
   ["GatedCall", 23, "5f2fd483a378af8b"],
   ["Got", 23, "4b83d13341105f22"],
   ["Hand", 23, "11a44ea9c0c749c1"],
-  ["Host", 72, "09c148ea377efc65"],
+  ["Host", 73, "12cc069d3c7d8b2e"],
   ["InferToolInput", 23, "c75a8f02b245c913"],
   ["Isolate", 23, "fb8c342b15290ddd"],
   ["Isolated", 23, "ff17fb0a7926ddd0"],

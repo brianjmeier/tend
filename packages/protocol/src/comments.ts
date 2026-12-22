@@ -181,6 +181,13 @@ const threadAbout = keptBefore(
   struct<ThreadAbout>({ id: ThreadId, about: commentAbout, body: text }),
 );
 
+export type AskEnded = {
+  readonly questions: readonly string[];
+  readonly told: readonly string[];
+};
+
+const askEnded = { questions: list(text), told: list(text) };
+
 export type MailAbout =
   | { readonly kind: "shared"; readonly files: readonly FileFacts[] }
   | { readonly kind: "nothing" }
@@ -193,6 +200,8 @@ export type MailAbout =
   | { readonly kind: "page"; readonly page: PageId; readonly region: RegionId }
   | { readonly kind: "fyi" }
   | { readonly kind: "answer" }
+  | ({ readonly kind: "askCleared" } & AskEnded)
+  | ({ readonly kind: "askClosed" } & AskEnded)
   | {
       readonly kind: "code";
       readonly code: OwnCode;
@@ -207,6 +216,8 @@ export const mailAbout = union<MailAbout>({
   page: { page: PageId, region: RegionId },
   fyi: {},
   answer: {},
+  askCleared: askEnded,
+  askClosed: askEnded,
   code: { code: ownCode, told: mailOrFyi },
 });
 

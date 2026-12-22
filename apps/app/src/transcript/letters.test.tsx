@@ -294,6 +294,47 @@ describe("a letter's folded line is the letter's own", () => {
     ]);
   });
 
+  test("about a question the person cleared, the line is the question, and it opens to the question and what the Tendy was told, never the header the program hears", () => {
+    const view = letter({
+      kind: "mail",
+      from: { kind: "tend" },
+      words:
+        "[cleared ask] ask-7e21 — asked 20:05 UTC, while: sorting the shelf",
+      about: {
+        kind: "askCleared",
+        questions: ["Which seeds go first?", "Who waters them?"],
+        told: ["The person cleared this.", "You went on assuming: none."],
+      },
+    });
+    expect(headings(view.container)).toEqual([
+      "You clearedWhich seeds go first? and 1 more",
+    ]);
+    fireEvent.click(
+      view.container.querySelector<HTMLElement>("[aria-expanded]")!,
+    );
+    expect(headings(view.container)).toEqual(["You cleared"]);
+    expect(view.container.querySelector("[data-letter-ask]")?.textContent).toBe(
+      "Which seeds go first?Who waters them?The person cleared this.You went on assuming: none.",
+    );
+    expect(view.container.textContent).not.toContain("ask-7e21");
+  });
+
+  test("about a question another Tendy closed, the line names that Tendy and the question", () => {
+    const view = letter({
+      kind: "mail",
+      from: FERN_HAND,
+      words: "[closed ask] ask-7e21 — asked 20:05 UTC",
+      about: {
+        kind: "askClosed",
+        questions: ["Which seeds go first?"],
+        told: ["Closed by Fern: answered in the thread"],
+      },
+    });
+    expect(headings(view.container)).toEqual([
+      "Closed byFernWhich seeds go first?",
+    ]);
+  });
+
   test("a letter reads no framing of its own: words that only look like mail, written by the person, are the person's turn", () => {
     const view = letter({
       kind: "mail",
