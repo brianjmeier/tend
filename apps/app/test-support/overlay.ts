@@ -104,6 +104,22 @@ export const overlayHome = async (...settings: SettingId[]) => {
         },
       });
     },
+    allow: () =>
+      processes.script(helper, {
+        kind: "ends",
+        output: {
+          exit: { kind: "code", code: 0 },
+          stdout: new TextEncoder().encode(
+            JSON.stringify({
+              screen: true,
+              accessibility: true,
+              microphone: true,
+              speech: true,
+            }),
+          ),
+          stderr: new Uint8Array(),
+        },
+      }),
     refuse: (why: string) =>
       processes.script(helper, {
         kind: "ends",

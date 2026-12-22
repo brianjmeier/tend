@@ -183,6 +183,7 @@ import {
 import { RESTING, type Working } from "../transcript/work-stretch";
 import { Guard, IN_PLACE } from "../descriptions/could-not-draw";
 import { useSelection } from "../descriptions/selection";
+import { useVisibility } from "../transcript/visibility";
 import { WholesContext } from "../transcript/wholes";
 import { NotesContext, type Note, type Notes } from "../transcript/diff";
 import { PlacesContext } from "../transcript/places";
@@ -935,12 +936,19 @@ export function Talk({
     [client, timers],
   );
   const listening = useSyncExternalStore(talking.watch, talking.listening);
-  useEffect(
-    () => () => {
+  const visibility = useVisibility();
+  useEffect(() => {
+    const quiet = (): void => {
       if (talking.listening()) void talking.press();
-    },
-    [talking],
-  );
+    };
+    const unwatch = visibility.watch((seen) => {
+      if (seen === "hidden") quiet();
+    });
+    return () => {
+      unwatch();
+      quiet();
+    };
+  }, [talking, visibility]);
   const spoken = async (heard: Spoken): Promise<void> => {
     if (heard.kind === "refused") return refused(heard.why);
     if (heard.kind === "silent")
