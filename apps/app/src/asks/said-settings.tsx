@@ -3,14 +3,20 @@ import type { ReactNode } from "react";
 import {
   unseenEscaped,
   type GardenProposal,
+  type Json,
   type ProposedRow,
 } from "../../../../packages/protocol/src/index";
-import { isLeftOut, type Chosen } from "../../../../packages/view/src/asks";
+import {
+  capitalised,
+  isLeftOut,
+  type Chosen,
+} from "../../../../packages/view/src/asks";
 import { secretWords } from "../../../../packages/view/src/machines";
 import { useLive } from "../descriptions/live";
 import { GlyphPress } from "../kit/glyph-press";
 import { cx } from "../kit/icons";
 import {
+  ABOVE_UNREAD,
   NOWHERE_READ,
   savedRow,
   type WrittenIn,
@@ -33,9 +39,6 @@ export const typedSecretWords = (kept: string): string =>
 
 export const SECRET_LEFT_OUT = "Left out: nothing is kept";
 
-const capitalised = (words: string): string =>
-  `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
-
 const sentenceOf = (why: string): string =>
   `${capitalised(why)}${why.endsWith(".") ? "" : "."}`;
 
@@ -43,8 +46,6 @@ const notKeptWords = (why: string): string =>
   `Not kept last time. ${sentenceOf(why)}`;
 
 const HIDDEN = "••••••••";
-
-const ABOVE_HOLDS = "What the garden above holds";
 
 const SAID_VALUE =
   "row-inset m-0 pb-2 whitespace-pre-wrap text-ui text-ink [overflow-wrap:anywhere]";
@@ -60,19 +61,30 @@ export function CriticalWhy({ why }: { readonly why: string }) {
   );
 }
 
-function SaidValue({ row }: { readonly row: SettingRow }) {
-  const to = row.says?.to ?? null;
-  if (to === null && row.value === null)
-    return <p className={SAID_VALUE}>{ABOVE_HOLDS}</p>;
-  if (to === null && typeof row.value !== "string")
+const wholeSaid = (value: Json, said: string | null): string | null => {
+  if (said !== null) return said;
+  if (value === null) return capitalised(ABOVE_UNREAD);
+  return typeof value === "string" ? unseenEscaped(value) : null;
+};
+
+// All of a value a row would save, in its daemon's words where it gave any. With no words and no value it is what a garden above holds, which was not read here.
+export function WholeValue({
+  value,
+  said,
+}: {
+  readonly value: Json;
+  readonly said: string | null;
+}) {
+  const words = wholeSaid(value, said);
+  if (words === null)
     return (
       <div className="row-inset pb-2">
-        <JsonCode value={row.value} />
+        <JsonCode value={value} />
       </div>
     );
   return (
     <p data-held-value="" className={SAID_VALUE}>
-      {to ?? unseenEscaped(String(row.value))}
+      {words}
     </p>
   );
 }
@@ -105,7 +117,7 @@ export function SaidRow({
         />
       </div>
       {effect === null ? null : <SaidEffect effect={effect} />}
-      <SaidValue row={row} />
+      <WholeValue value={row.value} said={says?.to ?? null} />
       {why === null ? null : <CriticalWhy why={why} />}
     </div>
   );

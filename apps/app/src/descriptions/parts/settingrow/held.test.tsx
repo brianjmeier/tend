@@ -1581,6 +1581,127 @@ test("Save on a proposal that takes the gate of a garden above not heard from ta
   ]).toEqual([asks, asks]);
 });
 
+const UNREAD_ABOVE = "the garden above holds, which could not be read here";
+
+const underUnheard = (
+  id: string,
+  label: string,
+  control: ListedSetting["setting"]["control"],
+  own: Json,
+  start: Json,
+  why: string,
+): ListedSetting => ({
+  setting: { id: SettingId.spelled(id), path: [], label, control, value: own },
+  heading: "Pull requests",
+  job: tendJobListed("pullRequests"),
+  chosen: true,
+  from: { kind: "chosen", at: MOSS },
+  above: { kind: "unheard", at: FERN },
+  critical: { why, runs: "never" },
+  aboveValue: start,
+  default: start,
+  items: Array.isArray(own)
+    ? own.map((value) => ({ value, from: { kind: "chosen", at: MOSS } }))
+    : null,
+});
+
+test("a row that takes what a garden above not heard from holds says so in place of a value, never the setting's own start, and so does the cover", async () => {
+  const lands = underUnheard(
+    "pr.landNeedsApproval",
+    "Lands only with an approval",
+    { kind: "toggle" },
+    false,
+    true,
+    "it decides which pull requests may land without you",
+  );
+  const reviews = underUnheard(
+    "reviewers.autoReview",
+    "Auto Review",
+    { kind: "toggle" },
+    true,
+    false,
+    "it posts reviews of pull requests in your name",
+  );
+  const spent = underUnheard(
+    "models.spent",
+    "Errors that mean a key is spent",
+    {
+      kind: "list",
+      titledBy: "says",
+      shows: [],
+      starts: { says: "" },
+      fields: [
+        {
+          path: ["says"],
+          label: "The error holds",
+          control: { kind: "text", trims: true },
+          when: null,
+        },
+      ],
+    },
+    [{ says: "out of budget" }],
+    [{ says: "the start of it" }],
+    "it decides when a Tendy leaves its model",
+  );
+  const all = [lands, reviews, spent];
+  const drawn = async (listed: ListedSetting, now: string) => {
+    const { view } = onBoard(
+      daemon(settingsFixture("home"), [...settingsFixture(MOSS), ...all]),
+      proposalsOf(MOSS, [
+        {
+          kind: "setting",
+          id: listed.setting.id,
+          value: null,
+          now,
+          says: null,
+        },
+      ]),
+    );
+    const row = await heldRow(view, listed.setting.id);
+    const shown = [
+      row.textContent?.includes(`What ${UNREAD_ABOVE}`),
+      row.querySelector("s")?.textContent ?? null,
+      within(row).queryByRole("switch"),
+      row.textContent?.includes("the start of it"),
+      (await coverAfterSave(view))[0],
+    ];
+    cleanup();
+    return shown;
+  };
+  const covered = ({ setting }: ListedSetting) =>
+    `Change ${setting.label} in Moss to what ${UNREAD_ABOVE}?`;
+  expect([
+    await drawn(lands, "Off"),
+    await drawn(reviews, "On"),
+    await drawn(spent, "`out of budget`"),
+  ]).toEqual([
+    [true, "Off", null, false, covered(lands)],
+    [true, "On", null, false, covered(reviews)],
+    [true, "`out of budget`", null, false, covered(spent)],
+  ]);
+});
+
+test("a proposal to take what the garden above holds, where neither this page nor its daemon has read it, says so on the card and on the cover", async () => {
+  const { view } = onBoard(
+    unread(settingsFixture("home")),
+    proposalsOf(MOSS, [
+      {
+        ...COMMAND_PROPOSED,
+        value: null,
+        says: { ...COMMAND_PROPOSED.says!, to: null },
+      },
+    ]),
+  );
+  const row = await rowShown(view, COMMAND);
+  expect([
+    row.textContent?.includes(`What ${UNREAD_ABOVE}`),
+    (await coverAfterSave(view))[0],
+  ]).toEqual([
+    true,
+    `Change The command that starts a checkout's server in Moss to what ${UNREAD_ABOVE}?`,
+  ]);
+});
+
 test("Save on a proposal that has the gate review each call again is one press, and its row gives no reason to be asked", async () => {
   const open = settingsFixture(MOSS).map((one) =>
     one.setting.id === SAFETY

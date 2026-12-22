@@ -160,7 +160,7 @@ const COUNTED = [
 const countedWord = (count: number): string =>
   COUNTED[count - 1] ?? String(count);
 
-const capitalised = (words: string): string =>
+export const capitalised = (words: string): string =>
   `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 
 const moreWords = (more: number): string =>

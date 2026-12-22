@@ -219,6 +219,24 @@ test("where the garden above is not heard from, taking its gate asks for the typ
   ]);
 });
 
+test("taking a switch from a garden above not heard from is asked about as a value not known, never as Off", async () => {
+  const listed = settingsFixture("home").find(
+    (one) => one.setting.control.kind === "toggle",
+  )!;
+  const unheard: ListedSetting = {
+    ...listed,
+    chosen: true,
+    from: HERE,
+    above: { kind: "unheard", at: HOME },
+    aboveValue: false,
+    setting: { ...listed.setting, value: true },
+  };
+  const { asked } = await pressed([unheard], unheard, { kind: "default" });
+  expect(asked.map((one) => one.change.title)).toEqual([
+    `Change ${listed.setting.label} in Moss to what the garden above holds, which could not be read here?`,
+  ]);
+});
+
 test("a setting this page could not read is asked about before it is written", async () => {
   const listed = settingsFixture("home")[1]!;
   const { asked } = await pressed([], listed, { kind: "value", value: true });

@@ -21,7 +21,7 @@ import {
   criticalWords,
   inlineWords,
 } from "../../../../packages/view/src/setting-words";
-import { shownItems, type Edit } from "./edits";
+import { shownItems, takesUnheard, type Edit } from "./edits";
 
 export type AskedChange = {
   readonly title: string;
@@ -78,6 +78,9 @@ const toWords = (listed: ListedSetting, value: Json): string | null => {
   return typeof value === "string" && value !== "" ? value : null;
 };
 
+export const ABOVE_UNREAD =
+  "what the garden above holds, which could not be read here";
+
 const changeTitle = (
   label: string,
   where: string,
@@ -113,6 +116,13 @@ const letThrough = (where: string, opens: Opens): SureChange => ({
 
 const editOf = (own: Json): Edit =>
   own === null ? { kind: "default" } : { kind: "value", value: own };
+
+// What writing `own` saves, said in words, or null where the page has none for it. A null `own` takes what the garden above holds.
+const savedWords = (listed: ListedSetting, own: Json): string | null => {
+  if (takesUnheard(listed, editOf(own))) return ABOVE_UNREAD;
+  const to = own ?? heardAbove(listed);
+  return to === null ? null : toWords(listed, to);
+};
 
 // Whether a change of Fallbacks takes the last account the reviewer could run on from a garden whose calls are reviewed.
 const losesReviewer = (
@@ -188,11 +198,7 @@ export const askedIn = (
   }
   const { why, opens, endsReview } = judged(at, listed, own);
   if (opens !== null) return letThrough(at.where, opens);
-  const title = changeTitle(
-    setting.label,
-    at.where,
-    toWords(listed, own ?? heardAbove(listed)),
-  );
+  const title = changeTitle(setting.label, at.where, savedWords(listed, own));
   return why !== null && endsReview
     ? { title, why, types: null }
     : { title, why };
@@ -212,6 +218,16 @@ type SettingRow = Extract<ProposedRow, { readonly kind: "setting" }>;
 const plainWords = (value: Json): string =>
   typeof value === "string" ? value : JSON.stringify(value);
 
+const unlistedWords = (
+  row: SettingRow,
+  value: Json,
+  said: string | null,
+): string | null => {
+  if (value === null && said === null) return ABOVE_UNREAD;
+  if ((row.says?.effect ?? null) !== null) return null;
+  return said ?? plainWords(value);
+};
+
 const savedUnlisted = (
   at: WrittenIn,
   row: SettingRow,
@@ -225,10 +241,7 @@ const savedUnlisted = (
   return {
     label: row.says?.label ?? row.id,
     where: at.where,
-    to:
-      (row.says?.effect ?? null) !== null
-        ? null
-        : (said ?? (value === null ? null : plainWords(value))),
+    to: unlistedWords(row, value, said),
     why: row.id === GATE_SAFETY && opens === null ? null : why,
     opens,
   };
@@ -249,15 +262,15 @@ export const savedRow = (
       value === row.value ? (row.says?.to ?? null) : null,
     );
   const { why, opens } = judged(at, listed, value);
-  const to = value ?? heardAbove(listed);
+  const to =
+    listed.setting.control.kind === "fallbacks"
+      ? null
+      : (value ?? heardAbove(listed));
   const said = whyOf(row.says?.critical ?? null);
   return {
     label: listed.setting.label,
     where: at.where,
-    to:
-      to === null || listed.setting.control.kind === "fallbacks"
-        ? null
-        : (toWords(listed, to) ?? JSON.stringify(to)),
+    to: savedWords(listed, value) ?? (to === null ? null : JSON.stringify(to)),
     why: row.id === GATE_SAFETY && opens === null ? null : (why ?? said),
     opens,
   };

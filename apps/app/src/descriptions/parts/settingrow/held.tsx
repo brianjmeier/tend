@@ -12,12 +12,13 @@ import {
   HeldRows,
   HeldSecret,
   SaidRow,
+  WholeValue,
   type SettingRow,
 } from "../../../asks/said-settings";
 import { Fold } from "../../../kit/fold";
 import { JsonCode } from "../../../settings/json-code";
 import { Was } from "../../../settings/declared";
-import type { Edit } from "../../../settings/edits";
+import { takesUnheard, type Edit } from "../../../settings/edits";
 import { savedRow } from "../../../settings/asked-change";
 import type { HeldWas } from "../../../settings/row-at";
 import { drawnAsValue, standsApart } from "./by-kind";
@@ -136,6 +137,11 @@ function HeldRow({
             ),
         }}
       />
+      {listed !== null &&
+      !drawnAsValue(listed) &&
+      takesUnheard(listed, editOf(value)) ? (
+        <WholeValue value={null} said={null} />
+      ) : null}
       <Under listed={listed} row={row} changed={changed} stays={stays} />
       {why === null ? null : <CriticalWhy why={why} />}
     </div>
