@@ -455,6 +455,7 @@ export function JumpPalette({
   ];
   return (
     <ModalLayer
+      over="window"
       dismiss={onClose}
       className="fixed inset-0 z-[var(--z-dialog)] bg-scrim"
       data-palette=""

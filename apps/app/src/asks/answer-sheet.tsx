@@ -10,7 +10,6 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
 
 import type { CallId } from "../../../../packages/protocol/src/index";
 import {
@@ -540,8 +539,9 @@ function Sheet({
   readonly onClose: () => void;
 }) {
   const cover = useCover("textarea, input, button", onClose);
-  return createPortal(
+  return (
     <ModalLayer
+      over="window"
       dismiss={onClose}
       {...cover}
       className="fixed inset-0 z-[var(--z-dialog)] flex items-end bg-scrim"
@@ -556,8 +556,7 @@ function Sheet({
       >
         {children}
       </ModalPanel>
-    </ModalLayer>,
-    document.body,
+    </ModalLayer>
   );
 }
 

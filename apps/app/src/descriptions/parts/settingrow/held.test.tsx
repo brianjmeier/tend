@@ -232,7 +232,7 @@ type View = ReturnType<typeof onBoard>["view"];
 
 const heldRow = async (view: View, id: SettingId): Promise<HTMLElement> =>
   waitFor(() => {
-    const found = view.container.querySelector<HTMLElement>(
+    const found = view.baseElement.querySelector<HTMLElement>(
       `[data-held-row="${id}"]`,
     );
     if (found === null || found.querySelector("[data-setting]") === null)
@@ -461,7 +461,7 @@ const mapsDaemon = () =>
 
 const mapOn = (view: View): Promise<HTMLElement> =>
   waitFor(() => {
-    const found = view.container.querySelector<HTMLElement>(
+    const found = view.baseElement.querySelector<HTMLElement>(
       `[data-held-row="${LADDERS_ID}"] [data-fallback-map="Builder"][data-kind="fallbacks"]`,
     );
     if (found === null) throw new Error("the proposed pool is not drawn yet");
@@ -1194,7 +1194,7 @@ const LINEAR_TYPED: ProposedRow = {
 
 const secretRow = (view: View): Promise<HTMLElement> =>
   waitFor(() => {
-    const found = view.container.querySelector<HTMLElement>(
+    const found = view.baseElement.querySelector<HTMLElement>(
       `[data-held-row="${LINEAR}"]`,
     );
     if (found === null) throw new Error("the secret's row is not drawn yet");

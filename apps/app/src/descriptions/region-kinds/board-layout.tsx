@@ -45,6 +45,7 @@ export function BoardLayoutDialog({
       : words(data)(machine);
   return (
     <ModalLayer
+      over="window"
       dismiss={close}
       {...cover}
       className="fixed inset-0 z-[var(--z-dialog)] dims-in grid place-items-center bg-scrim"

@@ -254,6 +254,7 @@ export function FolderPicker({
   const optionId = (row: FolderRow): string => `${ids}-${row.key}`;
   return (
     <ModalLayer
+      over="window"
       dismiss={onClose}
       className="fixed inset-0 z-[var(--z-dialog)] flex items-start justify-center bg-scrim pt-[120px]"
       onClick={(event) => {

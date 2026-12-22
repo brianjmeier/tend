@@ -32,6 +32,7 @@ export function Confirm({
   const cover = useCover("input, button", onCancel);
   return (
     <ModalLayer
+      over="window"
       dismiss={onCancel}
       {...cover}
       className="fixed inset-0 z-[var(--z-dialog)] dims-in grid place-items-center bg-scrim"

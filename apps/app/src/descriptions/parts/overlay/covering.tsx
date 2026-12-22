@@ -49,6 +49,7 @@ function CoverLayer({
   return (
     <ModalLayer
       dismiss={dismiss}
+      over={garden === null ? "window" : "garden"}
       {...cover}
       data-dimmed={garden === null ? "window" : "garden"}
       className={cx(
