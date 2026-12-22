@@ -1491,6 +1491,48 @@ test("Save on a proposal that has the gate review each call again is one press, 
   ]);
 });
 
+test("Save on a proposal of Fallbacks that leaves the reviewer no account says Safety turns off there, with nothing to type", async () => {
+  const pool = {
+    kind: "fallbacks",
+    name: "Everything",
+    applies: { kind: "everything" },
+    accounts: [{ program: "pi", credential: { kind: "own" } }],
+    models: [],
+  };
+  const { view, seen } = onBoard(
+    daemon(settingsFixture("home"), [
+      ...settingsFixture(MOSS),
+      {
+        ...fallbacksFixture([pool]),
+        chosen: true,
+        from: { kind: "chosen", at: MOSS },
+        aboveValue: [],
+        items: [{ value: pool, from: { kind: "chosen", at: MOSS } }],
+      },
+    ]),
+    proposalsOf(MOSS, [
+      {
+        kind: "setting",
+        id: SettingId.spelled("models.ladders"),
+        value: [],
+        now: "a value only the settings page shows",
+        says: null,
+      },
+    ]),
+  );
+  await waitFor(() =>
+    expect(view.container.querySelector("[data-critical-why]")).not.toBeNull(),
+  );
+  await pressSave(view);
+  const cover = coverOf(view)!;
+  const said = cover.querySelector("p")?.textContent;
+  await pressChange(view);
+  expect([said, answersOf(seen).length]).toEqual([
+    "It spends your seats and names your accounts. Safety turns off in Moss, and in any garden inside it that takes this from it, because no account is left for its reviewer to run on.",
+    1,
+  ]);
+});
+
 test("a set with no critical setting saves in one press, with nothing asked", async () => {
   const { view, seen } = onBoard(mossDaemon(), proposals);
   await soundRow(view);

@@ -6,17 +6,60 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import {
   GATE_WORDS,
   TendyId,
+  type Json,
   type ListedSetting,
   type SettingChange,
 } from "../../../../packages/protocol/src/index";
-import { settingsFixture } from "../../../../packages/view/src/fake";
+import {
+  fallbacksFixture,
+  settingsFixture,
+} from "../../../../packages/view/src/fake";
 import type { Edit } from "./edits";
 import type { AskedChange, SureChange } from "./asked-change";
 import { KEPT_UNDER_SECRETS, settingsStore, useHeld } from "./readers";
 
 afterEach(cleanup);
 
+const HOME = TendyId.spelled("t-juniper");
 const MOSS = TendyId.spelled("t-moss");
+
+const ACCOUNT = { program: "pi", credential: { kind: "own" } };
+
+const pool = (name: string, applies: Json): Json => ({
+  kind: "fallbacks",
+  name,
+  applies,
+  accounts: [ACCOUNT],
+  models: [],
+});
+
+const REVIEWERS = pool("Reviewer", {
+  kind: "roles",
+  roles: ["safety-reviewer"],
+});
+
+const BUILDERS = pool("Builders", { kind: "roles", roles: ["builder"] });
+
+const EVERYTHING = pool("Everything", { kind: "everything" });
+
+const HERE = { kind: "chosen", at: MOSS } as const;
+
+const ABOVE = { kind: "chosen", at: HOME } as const;
+
+const fallbacks = (
+  own: readonly Json[],
+  above: readonly Json[],
+): ListedSetting => ({
+  ...fallbacksFixture([...own, ...above]),
+  chosen: true,
+  from: HERE,
+  above: ABOVE,
+  aboveValue: [...above],
+  items: [
+    ...own.map((value) => ({ value, from: HERE })),
+    ...above.map((value) => ({ value, from: ABOVE })),
+  ],
+});
 
 const gate = (value: string, above: string): ListedSetting => {
   const listed = settingsFixture("home").find(
@@ -45,6 +88,7 @@ const pressed = async (
   const source = {
     key: MOSS,
     name: "Moss",
+    around: [MOSS, HOME],
     read: async () => ({ kind: "read", listed }) as const,
     change: async (change: SettingChange) => {
       sent.push(change);
@@ -65,6 +109,55 @@ const pressed = async (
   await act(async () => void (await result.current.write(on.setting, edit)));
   return { asked, sent };
 };
+
+const GONE =
+  "it spends your seats and names your accounts. Safety turns off in Moss, and in any garden inside it that takes this from it, because no account is left for its reviewer to run on";
+
+test("a change of Fallbacks that leaves the reviewer no account is asked about on every screen and says Safety turns off there, with nothing to type", async () => {
+  const maps = fallbacks([REVIEWERS, BUILDERS], []);
+  const { asked, sent } = await pressed(
+    [gate("reviewing", "reviewing"), maps],
+    maps,
+    { kind: "value", value: [BUILDERS] },
+  );
+  expect([asked, sent.length]).toEqual([
+    [
+      {
+        how: "always",
+        change: {
+          title: "Change Fallbacks in Moss?",
+          why: GONE,
+          types: null,
+        },
+      },
+    ],
+    1,
+  ]);
+});
+
+test("a change of Fallbacks says nothing of Safety where the garden above still serves the reviewer, where nothing served it before, or where Safety lets every call through already", async () => {
+  const kept = fallbacks([REVIEWERS], [EVERYTHING]);
+  const never = fallbacks([BUILDERS], []);
+  const only = fallbacks([REVIEWERS], []);
+  const reviewing = gate("reviewing", "reviewing");
+  const none = { kind: "default" } as const;
+  const each = [
+    await pressed([reviewing, kept], kept, none),
+    await pressed([reviewing, never], never, none),
+    await pressed([gate("yolo", "reviewing"), only], only, none),
+  ];
+  expect(each.map((one) => one.asked)).toEqual(
+    each.map(() => [
+      {
+        how: "where a critical press asks",
+        change: {
+          title: "Change Fallbacks in Moss?",
+          why: "it spends your seats and names your accounts",
+        },
+      },
+    ]),
+  );
+});
 
 test("taking what the garden above holds asks for the typed words where that lets every call through, and for nothing where it reviews each call", async () => {
   const opens = gate("reviewing", "yolo");

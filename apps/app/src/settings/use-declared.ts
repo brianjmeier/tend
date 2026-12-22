@@ -79,6 +79,7 @@ export const useDeclared = (
   const source: SettingsSource = {
     key: `on ${name}`,
     name,
+    around: [],
     read: async () => settingsAnswerOf(await readListing()),
     change: async ({ id, value, was }) =>
       changeAnswerOf(await writeSetting(id, value, was)),

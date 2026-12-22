@@ -31,6 +31,7 @@ export type GardenAt = {
   readonly id: TendyId;
   readonly name: string;
   readonly home: boolean;
+  readonly around: readonly TendyId[];
 };
 
 export type Held = {
@@ -43,6 +44,7 @@ export type Held = {
 export type SettingsSource = {
   readonly key: string;
   readonly name: string;
+  readonly around: readonly TendyId[];
   readonly read: () => Promise<SettingsAnswer>;
   readonly change: (
     change: SettingChange | TypedChange,
@@ -55,10 +57,11 @@ export type SecretCalls = {
 };
 
 export const writtenIn = (
-  at: Pick<SettingsSource, "name">,
+  at: Pick<SettingsSource, "name" | "around">,
   listing: Listing,
 ): WrittenIn => ({
   where: `in ${at.name}`,
+  around: at.around,
   listed: listing.kind === "read" ? listing.listed : [],
 });
 
@@ -285,6 +288,7 @@ export const settingsReaders = (
   sourceOf: (at) => ({
     key: at.id,
     name: at.name,
+    around: at.around,
     read: () =>
       ask()({ kind: "readSettings", garden: at.home ? "home" : at.id }),
     change: (one) =>

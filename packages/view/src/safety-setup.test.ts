@@ -7,7 +7,7 @@ import {
   type Picked,
 } from "../../protocol/src/index";
 import { laddersFor } from "./set-up";
-import { reviewerLadders } from "./safety-setup";
+import { reviewerLadders, reviewerServed } from "./safety-setup";
 
 const PICKED: Picked = {
   program: ProgramName.spelled("pi"),
@@ -86,5 +86,50 @@ describe("what the Safety step writes so a reviewer can start", () => {
       model: ModelId.spelled("fern-small"),
     }) as readonly Json[];
     expect(reviewerLadders(earlier, PICKED)).toEqual(REVIEWER_MAPS);
+  });
+});
+
+describe("whether anything is left for the reviewer to run on", () => {
+  const HOME = "t-juniper";
+  const MOSS = "t-moss";
+  const account = { program: "pi", credential: { kind: "own" } };
+  const pool = (applies: Json, accounts: readonly Json[]): Json => ({
+    kind: "fallbacks",
+    name: "Pool",
+    applies,
+    accounts,
+    models: [],
+  });
+
+  test("an accounts pool or map serves the reviewer where it applies to everything, names the reviewer's role, or names the garden or one it grows in", () => {
+    expect([
+      reviewerServed(REVIEWER_MAPS, [HOME]),
+      reviewerServed([pool({ kind: "everything" }, [account])], [HOME]),
+      reviewerServed(
+        [pool({ kind: "roles", roles: ["safety-reviewer"] }, [account])],
+        [HOME],
+      ),
+      reviewerServed(
+        [pool({ kind: "gardens", gardens: [HOME] }, [account])],
+        [MOSS, HOME],
+      ),
+    ]).toEqual([true, true, true, true]);
+  });
+
+  test("nothing serves it from another role's or garden's pool, a pool with no account, a models map alone, or an empty list", () => {
+    expect([
+      reviewerServed(
+        [pool({ kind: "roles", roles: ["builder"] }, [account])],
+        [HOME],
+      ),
+      reviewerServed(
+        [pool({ kind: "gardens", gardens: [MOSS] }, [account])],
+        [HOME],
+      ),
+      reviewerServed([pool({ kind: "everything" }, [])], [HOME]),
+      reviewerServed(REVIEWER_MAPS.slice(1), [HOME]),
+      reviewerServed([], [HOME]),
+      reviewerServed(null, [HOME]),
+    ]).toEqual([false, false, false, false, false, false]);
   });
 });

@@ -60,6 +60,10 @@ import {
 import { derivedToolkit } from "../../../../packages/tend/src/derived";
 import { mcpProposal } from "../../../../packages/view/src/mcp-proposal";
 import {
+  reviewerGoneWords,
+  reviewerServed,
+} from "../../../../packages/view/src/safety-setup";
+import {
   criticalWords,
   settingsCounted,
   valueWords,
@@ -1576,15 +1580,34 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return value === null ? null : wholeWords(shown.control, value, names);
   };
 
-  // The gate asks for nothing where it goes on reviewing.
+  const losesReviewer = (garden: TendyId, change: SettingChange): boolean => {
+    const now = settings.one(garden, change.id);
+    const gate = settings.one(garden, GATE_SAFETY);
+    if (change.id !== MODELS_LADDERS || now === null) return false;
+    if (gate !== null && gate.setting.value !== "reviewing") return false;
+    const around = [garden, ...options.above(garden)];
+    const left = [change.value, now.aboveValue].flatMap((one) =>
+      Array.isArray(one) ? one : [],
+    );
+    return (
+      reviewerServed(now.setting.value, around) && !reviewerServed(left, around)
+    );
+  };
+
+  // Why a change here asks first: the gate asks for nothing where it goes on reviewing, and Fallbacks say when they end the review.
   const criticalOf = (
     garden: TendyId,
     shown: SettingShown,
     change: SettingChange,
-  ): ListedCritical | null =>
-    change.id === GATE_SAFETY && !opensGate(garden, change)
-      ? null
-      : shown.critical;
+  ): ListedCritical | null => {
+    if (change.id === GATE_SAFETY && !opensGate(garden, change)) return null;
+    if (shown.critical === null || !losesReviewer(garden, change))
+      return shown.critical;
+    return {
+      ...shown.critical,
+      why: `${shown.critical.why}. ${reviewerGoneWords(`in ${nameOf(garden)}`)}`,
+    };
+  };
 
   const saysOf = async (
     garden: TendyId,

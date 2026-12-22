@@ -9,13 +9,18 @@ import {
   type ProposedHere,
   type ProposedRow,
   type Setting,
+  type TendyId,
 } from "../../../../packages/protocol/src/index";
 import { machineWords } from "../../../../packages/view/src/machines";
+import {
+  reviewerGoneWords,
+  reviewerServed,
+} from "../../../../packages/view/src/safety-setup";
 import {
   criticalWords,
   inlineWords,
 } from "../../../../packages/view/src/setting-words";
-import type { Edit } from "./edits";
+import { shownItems, type Edit } from "./edits";
 
 export type AskedChange = {
   readonly title: string;
@@ -48,9 +53,10 @@ export const reaching =
         })
       : asks(change);
 
-// Where a setting is written: `where` says it as "in Moss" does, and `listed` is what could be read there.
+// Where a setting is written: `where` says it as "in Moss" does, `around` names the garden and then each it grows in, and `listed` is what could be read there.
 export type WrittenIn = {
   readonly where: string;
+  readonly around: readonly TendyId[];
   readonly listed: readonly ListedSetting[];
 };
 
@@ -86,18 +92,50 @@ const letThrough = (where: string): SureChange => ({
   types: GATE_WORDS,
 });
 
+const editOf = (own: Json): Edit =>
+  own === null ? { kind: "default" } : { kind: "value", value: own };
+
+// Whether a change of Fallbacks takes the last account the reviewer could run on from a garden whose calls are reviewed.
+const losesReviewer = (
+  at: WrittenIn,
+  listed: ListedSetting,
+  own: Json,
+): boolean => {
+  const [garden] = at.around;
+  if (listed.setting.control.kind !== "fallbacks" || garden === undefined)
+    return false;
+  const gate = at.listed.find((one) => one.setting.id === GATE_SAFETY);
+  if (gate !== undefined && gate.setting.value !== "reviewing") return false;
+  const left = shownItems(listed, editOf(own), { kind: "chosen", at: garden });
+  return (
+    reviewerServed(listed.setting.value, at.around) &&
+    !reviewerServed(
+      left.map((item) => item.value),
+      at.around,
+    )
+  );
+};
+
 type Judged = {
   readonly why: string | null;
   readonly opens: boolean;
+  readonly endsReview: boolean;
 };
 
 // What writing `own` does to a setting read here, null taking what the garden above holds. A gate left reviewing asks for nothing.
-const judged = (listed: ListedSetting, own: Json): Judged => {
+const judged = (at: WrittenIn, listed: ListedSetting, own: Json): Judged => {
   const opens = letsThrough(listed.setting.id, own, listed.aboveValue);
   const why = whyOf(listed.critical);
-  return listed.setting.id === GATE_SAFETY && !opens
-    ? { why: null, opens }
-    : { why, opens };
+  if (listed.setting.id === GATE_SAFETY)
+    return { why: opens ? why : null, opens, endsReview: false };
+  const endsReview = losesReviewer(at, listed, own);
+  const gone = endsReview ? reviewerGoneWords(at.where) : null;
+  const all = [why, gone].filter((one) => one !== null);
+  return {
+    why: all.length === 0 ? null : all.join(". "),
+    opens: false,
+    endsReview,
+  };
 };
 
 export const askedChangeOf = (
@@ -127,10 +165,16 @@ export const askedIn = (
           title: changeTitle(setting.label, at.where, null),
           why: UNREAD_SETTING,
         };
-  const { why, opens } = judged(listed, own);
+  const { why, opens, endsReview } = judged(at, listed, own);
   if (opens) return letThrough(at.where);
-  const to = toWords(listed, own ?? listed.aboveValue);
-  return { title: changeTitle(setting.label, at.where, to), why };
+  const title = changeTitle(
+    setting.label,
+    at.where,
+    toWords(listed, own ?? listed.aboveValue),
+  );
+  return why !== null && endsReview
+    ? { title, why, types: null }
+    : { title, why };
 };
 
 // One setting a Save writes. `why` is null only where it is known not to ask, and `opens` marks a gate that would let every call through.
@@ -179,7 +223,7 @@ export const savedRow = (
       value,
       value === row.value ? (row.says?.to ?? null) : null,
     );
-  const { why, opens } = judged(listed, value);
+  const { why, opens } = judged(at, listed, value);
   const to = value ?? listed.aboveValue;
   const said = whyOf(row.says?.critical ?? null);
   return {

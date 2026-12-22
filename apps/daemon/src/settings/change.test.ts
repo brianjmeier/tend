@@ -351,19 +351,20 @@ describe("a Tendy's set with a setting the question says as code or not in words
           id === "databases.checkout" ? "Databases" : null,
         one: (_garden: TendyId, id: SettingId) => {
           const shown = DECLARED.find((one) => one.id === id);
-          if (id !== "gate.safety") return null;
+          if (id !== "gate.safety" && id !== "models.ladders") return null;
+          const above = id === "gate.safety" ? gateAbove : [];
           return {
             ...listedOf(
               id,
               shown!.label,
               shown!.control,
-              kept.get(id) ?? gateAbove,
+              kept.get(id) ?? above,
               "Tend",
               "safety",
               kept.has(id),
               { kind: "default" },
             ),
-            aboveValue: gateAbove,
+            aboveValue: above,
           };
         },
         listedHere: () => [
@@ -1415,6 +1416,44 @@ describe("a Tendy's set with a setting the question says as code or not in words
       TYPED_IN("Fern"),
       [],
       [{ garden: FERN, changes: [{ ...opens, typed: GATE_WORDS }] }],
+    ]);
+  });
+
+  test("a proposal of Fallbacks that leaves the reviewer no account says Safety turns off there, and not where Safety lets every call through already", async () => {
+    const pool = {
+      kind: "fallbacks",
+      name: "Everything",
+      applies: { kind: "everything" },
+      accounts: [{ program: "pi", credential: { kind: "own" } }],
+      models: [],
+    };
+    const criticalOf = async (kept: ReadonlyMap<string, Json>) => {
+      const changing = changingOf(kept);
+      await changing.change(tendy, {
+        garden: MOSS,
+        changes: [
+          { id: SettingId.spelled("models.ladders"), value: null, was: [pool] },
+        ],
+      });
+      const [choice] = await changing.choices(HOME);
+      const row =
+        choice?.settings?.kind === "garden" ? choice.settings.rows[0] : null;
+      return row?.kind === "setting" ? row.says?.critical?.why : null;
+    };
+    const why = "it spends your seats and names your accounts";
+    expect([
+      await criticalOf(new Map([["models.ladders", [pool]]])),
+      await criticalOf(
+        new Map<string, Json>([
+          ["models.ladders", [pool]],
+          ["gate.safety", "yolo"],
+        ]),
+      ),
+      await criticalOf(new Map()),
+    ]).toEqual([
+      `${why}. Safety turns off in Moss, and in any garden inside it that takes this from it, because no account is left for its reviewer to run on`,
+      why,
+      why,
     ]);
   });
 });

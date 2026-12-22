@@ -21,7 +21,7 @@ import {
 import type { PickerHost, Picks } from "../../../kit/route-picker";
 import { outcomeOf, pickerHostOf, readPicks } from "../../../outcome";
 import type { ReadCarried } from "../../../settings/carrying";
-import type { Garden } from "../../../settings/gardens";
+import { aroundIn, type Garden } from "../../../settings/gardens";
 import type { GardenRowAt } from "../../../settings/row-at";
 import type { ReadMachinePicks } from "../../../settings/machine-picks";
 import { askedChangeOf } from "../../../settings/asked-change";
@@ -147,6 +147,7 @@ export const gardenPlaces = (
     id: garden,
     name: nameOf(garden),
     home: garden === facts.home,
+    around: aroundIn(facts.gardens, garden),
   });
   const keep = async (picked: Picked): Promise<string | null> => {
     const listing = readers.store.held(facts.home).listing;

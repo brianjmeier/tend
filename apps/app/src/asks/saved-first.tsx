@@ -27,6 +27,7 @@ import {
   type SureChange,
   type WrittenIn,
 } from "../settings/asked-change";
+import { aroundIn, gardensOf } from "../settings/gardens";
 import { writtenIn, type SettingsReaders } from "../settings/readers";
 
 type SavedSet = {
@@ -65,6 +66,7 @@ const savedIn = (
 
 const NOWHERE_READ: WrittenIn = {
   where: "in its garden",
+  around: [],
   listed: [],
 };
 
@@ -78,6 +80,7 @@ const writtenThere = async (
     id: garden,
     name: nameIn(data, garden),
     home: homeOf(data)?.id === garden,
+    around: aroundIn(gardensOf(data), garden),
   };
   if (readers === null) return writtenIn(at, { kind: "reading" });
   if (readers.store.held(garden).listing.kind !== "read")

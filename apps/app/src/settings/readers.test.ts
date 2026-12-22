@@ -37,12 +37,14 @@ const HOME: GardenAt = {
   id: TendyId.spelled("t-juniper"),
   name: "Home",
   home: true,
+  around: [TendyId.spelled("t-juniper")],
 };
 
 const MOSS: GardenAt = {
   id: TendyId.spelled("t-moss"),
   name: "Moss",
   home: false,
+  around: [TendyId.spelled("t-moss"), TendyId.spelled("t-juniper")],
 };
 
 const settled = (): Promise<void> =>
