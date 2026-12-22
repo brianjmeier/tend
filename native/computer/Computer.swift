@@ -170,8 +170,25 @@ func plainApp(_ app: String) -> String {
     return lower.hasSuffix(".app") ? String(lower.dropLast(4)) : lower
 }
 
-func leavesOut(_ excluded: [String], bundle: String, name: String, file: String) -> Bool {
-    !Set(excluded.map(plainApp)).isDisjoint(with: [bundle, name, file].map(plainApp))
+func leavesOut(_ excluded: [String], bundle: String, name: String, apps: [String]) -> Bool {
+    !Set(excluded.map(plainApp)).isDisjoint(with: ([bundle, name] + apps).map(plainApp))
+}
+
+func enclosingApps(_ path: URL) -> [String] {
+    var names: [String] = []
+    var folder = path
+    while folder.pathComponents.count > 1 {
+        if folder.pathExtension.lowercased() == "app" {
+            names.append(folder.lastPathComponent)
+            if let bundle = Bundle(url: folder)?.bundleIdentifier { names.append(bundle) }
+        }
+        folder.deleteLastPathComponent()
+    }
+    return names
+}
+
+func newlyOpened(_ now: [pid_t], since before: [pid_t]) -> Bool {
+    !Set(now).isSubset(of: before)
 }
 
 func greys(_ image: CGImage) throws -> [UInt8] {

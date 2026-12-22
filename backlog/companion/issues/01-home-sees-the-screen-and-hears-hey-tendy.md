@@ -295,8 +295,9 @@ The look check (18 Dec), in WebKit at the native sizes, light and dark:
 
 ## Built (22 Dec 2026)
 
-This waits for review. It is tested with stand-in helpers. Nothing here has
-run on a Mac, and the Swift and the shell's Mac code have not been compiled.
+This waits for review. It is tested with stand-in helpers. The macOS CI job
+compiles the Swift and the shell's Mac code and runs their synthetic tests.
+Live capture, listening and permission prompts have not been tried on a Mac.
 
 - Spoken words go to Home with a separate screen row (front app, window
   title, window text) marked as the screen's. Words spoken in Tend's main
@@ -304,10 +305,12 @@ run on a Mac, and the Swift and the shell's Mac code have not been compiled.
 - `overlay.look` gives Home a fresh picture without Tend's windows or the
   excluded apps. It refuses, saying why, while the overlay is off, while Tend
   is closed or hidden, when the excluded list cannot be read, or without
-  Screen Recording.
+  Screen Recording. A picture is dropped when one of the first three, or the
+  excluded list, changed while it was taken.
 - Excluded apps match by bundle id, running name or the name Finder shows,
-  in any case, with or without ".app". Only the helper decides this. Nothing
-  tells the person that a name matched no app.
+  in any case, with or without ".app". Apps stored inside an excluded app are
+  left out with it. Only the helper decides this. Nothing tells the person
+  that a name matched no app.
 - The app has no call for a picture of the screen. Only Home's look takes
   one.
 - A talk press leaves a sentence with the wake word to Home only when Home's
@@ -327,8 +330,7 @@ run on a Mac, and the Swift and the shell's Mac code have not been compiled.
 
 Left, on a Mac:
 
-- `bash native/computer/test.sh`, `bun run check:shell` and
-  `bun run test:shell`.
+- `bun run check:shell`, which CI does not run.
 - By eye and ear: "hey Tendy, what's on my screen" with a terminal error
   showing; each prompt and its refusal; a custom wake word; "start watching",
   "stop watching" and "open the chat"; Home's look with an excluded app open

@@ -528,6 +528,55 @@ describe("the overlay's companion", () => {
     expect(companion.shown().said).toBeNull();
   });
 
+  test("a glance under way when the person leaves another app out is dropped, and the screen is looked at again without that app", async () => {
+    const clock = manualClock(START);
+    const late = Promise.withResolvers<Glanced>();
+    const sent: string[] = [];
+    const without: (readonly string[])[] = [];
+    let excluded = CHOSEN.excluded;
+    const { companion, advance } = await watching(clock, {
+      read: async () => ({ ...CHOSEN, watch: true, excluded }),
+      glance: (exclude) => {
+        without.push(exclude);
+        if (clock.now() === START + 3_000 && exclude.length === 2)
+          return late.promise;
+        return Promise.resolve({
+          kind: "seen",
+          glance: exclude.includes("Messages")
+            ? { kind: "hidden" }
+            : clock.now() === START
+              ? glanceOf(100, "zsh")
+              : glanceOf(20, "Messages"),
+        });
+      },
+      screen: async (sight) => {
+        sent.push(sight.title);
+        return null;
+      },
+    });
+    for (let at = 0; at < 3; at += 1) {
+      await advance(1_000);
+      await turned();
+    }
+    excluded = [...CHOSEN.excluded, "Messages"];
+    await companion.reread();
+    late.resolve({ kind: "seen", glance: glanceOf(20, "Messages") });
+    await turned();
+    expect([sent, without.at(-1)]).toEqual([[], [...excluded, TEND_BUNDLE]]);
+  });
+
+  test("a time limit changed while watching counts from when watching started, longer or shorter", async () => {
+    const run = bench(CHOSEN);
+    await run.choose({ ...CHOSEN, watch: true });
+    await run.pass(30_000);
+    await run.choose({ ...CHOSEN, watch: true, watchFor: 120_000 });
+    await run.pass(80_000);
+    const longer = run.companion.shown().watching;
+    await run.choose({ ...CHOSEN, watch: true, watchFor: 111_000 });
+    await run.pass(6_000);
+    expect([longer, run.companion.shown().watching]).toEqual([true, false]);
+  });
+
   test("nothing is sent while watching is off", async () => {
     const run = bench(CHOSEN);
     await run.choose(CHOSEN);

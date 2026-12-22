@@ -62,22 +62,38 @@ enum Tests {
         let request = try Request(Data(#"{"action":"glance","exclude":["com.example.one","com.example.two"]}"#.utf8))
         let excluded = try request.excluded()
         precondition(request.action == .glance && excluded == ["com.example.one", "com.example.two"])
-        precondition(leavesOut(excluded, bundle: "com.example.two", name: "Two", file: "Two.app"))
-        precondition(leavesOut(["1Password"], bundle: "com.1password.1password", name: "1Password", file: ""), "An app is left out by its name too")
+        precondition(leavesOut(excluded, bundle: "com.example.two", name: "Two", apps: ["Two.app"]))
+        precondition(leavesOut(["1Password"], bundle: "com.1password.1password", name: "1Password", apps: []), "An app is left out by its name too")
         for typed in ["Messages", "messages", "Messages.app", "MESSAGES.APP", "com.apple.MobileSMS", "com.apple.mobilesms"] {
-            precondition(leavesOut([typed], bundle: "com.apple.MobileSMS", name: "Messages", file: "Messages.app"), "\(typed) leaves Messages out")
+            precondition(leavesOut([typed], bundle: "com.apple.MobileSMS", name: "Messages", apps: ["Messages.app"]), "\(typed) leaves Messages out")
         }
         for typed in ["Message", "Messages Helper", "com.apple", ".app", "app"] {
-            precondition(!leavesOut([typed], bundle: "com.apple.MobileSMS", name: "Messages", file: "Messages.app"), "\(typed) leaves nothing out")
+            precondition(!leavesOut([typed], bundle: "com.apple.MobileSMS", name: "Messages", apps: ["Messages.app"]), "\(typed) leaves nothing out")
         }
-        precondition(leavesOut(["COM.example.app"], bundle: "com.example.App", name: "Example", file: "Example.app"), "A bundle id that ends in .app is still matched")
+        precondition(leavesOut(["COM.example.app"], bundle: "com.example.App", name: "Example", apps: ["Example.app"]), "A bundle id that ends in .app is still matched")
         for typed in ["iTerm", "iTerm.app", "iTerm2"] {
-            precondition(leavesOut([typed], bundle: "com.googlecode.iterm2", name: "iTerm2", file: "iTerm.app"), "\(typed) leaves iTerm2 out by its running name or its file's")
+            precondition(leavesOut([typed], bundle: "com.googlecode.iterm2", name: "iTerm2", apps: ["iTerm.app"]), "\(typed) leaves iTerm2 out by its running name or its file's")
         }
         for (typed, name) in [("WhatsApp", "\u{200E}WhatsApp"), ("\u{200E}WhatsApp", "WhatsApp")] {
-            precondition(leavesOut([typed], bundle: "net.whatsapp.WhatsApp", name: name, file: ""), "A mark nobody sees keeps no app in")
+            precondition(leavesOut([typed], bundle: "net.whatsapp.WhatsApp", name: name, apps: []), "A mark nobody sees keeps no app in")
         }
-        precondition(!leavesOut(["1Password"], bundle: "com.apple.Terminal", name: "Terminal", file: "Terminal.app") && !leavesOut([], bundle: "", name: "", file: ""))
+        precondition(!leavesOut(["1Password"], bundle: "com.apple.Terminal", name: "Terminal", apps: ["Terminal.app"]) && !leavesOut([], bundle: "", name: "", apps: []))
+        let disk = FileManager.default
+        let folder = disk.temporaryDirectory.appendingPathComponent("tend-computer-tests-\(getpid())")
+        defer { try? disk.removeItem(at: folder) }
+        let steam = folder.appendingPathComponent("Steam.app")
+        let nested = steam.appendingPathComponent("Contents/Frameworks/Steam Helper.app")
+        try disk.createDirectory(at: nested, withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "com.example.steam"], format: .xml, options: 0)
+            .write(to: steam.appendingPathComponent("Contents/Info.plist"))
+        for typed in ["Steam", "steam.app", "com.example.steam", "Steam Helper", "com.example.steam.helper"] {
+            precondition(leavesOut([typed], bundle: "com.example.steam.helper", name: "Steam Helper", apps: enclosingApps(nested)), "\(typed) leaves Steam's helper out")
+        }
+        for typed in ["Stea", "Contents", "Frameworks", "com.example"] {
+            precondition(!leavesOut([typed], bundle: "com.example.steam.helper", name: "Steam Helper", apps: enclosingApps(nested)), "\(typed) keeps Steam's helper in")
+        }
+        precondition(!leavesOut(["Steam Helper"], bundle: "com.example.steam", name: "Steam", apps: enclosingApps(steam)), "A helper left out keeps its app in")
+        precondition(newlyOpened([7, 9], since: [7]) && !newlyOpened([7], since: [7, 9]) && !newlyOpened([], since: []))
         precondition((try? Request(Data(#"{"action":"glance"}"#.utf8)).excluded()) == nil)
         precondition((try? Request(Data(#"{"action":"glance","exclude":"com.example.one"}"#.utf8)).excluded()) == nil)
         precondition((try? request.events(on: View(display: 1, bounds: .zero, application: 1, window: 1, windowBounds: nil))) == nil)

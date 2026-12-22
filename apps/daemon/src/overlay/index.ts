@@ -151,9 +151,9 @@ export const overlayOn = ({
     inTurn(listening ? start : stop);
   const readNow = (): void => clock.clearTimeout(unread);
   const unheard = (): void => {
-    const was = ear;
-    if (was.kind === "on" && waiting.size === 0)
-      void listen(false).catch(() => was.piped.group.kill());
+    inTurn(async () => {
+      if (waiting.size === 0) await stop();
+    }).catch(() => (ear.kind === "on" ? ear.piped.group.kill() : null));
   };
   const readDone = (): void => {
     clock.clearTimeout(unread);

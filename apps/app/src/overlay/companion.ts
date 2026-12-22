@@ -198,8 +198,10 @@ export const companionOf = (
   const showHeard = (heard: HeardShown | null): void => show({ heard });
 
   const look = async (run: number): Promise<void> => {
-    const glanced = await ports.glance([...chosen.excluded, TEND_BUNDLE]);
+    const { excluded } = chosen;
+    const glanced = await ports.glance([...excluded, TEND_BUNDLE]);
     if (run !== watchRun || watch === null) return;
+    if (chosen.excluded.join() !== excluded.join()) return look(run);
     if (glanced.kind === "lost")
       return void (looking = clock.setTimeout(
         () => void look(run),
@@ -394,6 +396,11 @@ export const companionOf = (
   };
 
   const follow = (next: Watching): void => {
+    if (watch !== null)
+      watch = {
+        ...watch,
+        until: watch.until - chosen.watchFor + next.watchFor,
+      };
     chosen = next;
     if (next.watch) startWatch();
     else quietWatch();

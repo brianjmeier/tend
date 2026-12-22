@@ -17,6 +17,7 @@ import {
 } from "../../../../packages/protocol/src/overlay";
 import { done } from "../../../../packages/tend/src/answers";
 import {
+  EXCLUDED_CHANGED,
   EXCLUDED_UNREAD,
   HOME_ALONE_LOOKS,
   LOOKED,
@@ -39,28 +40,32 @@ const ALLOWED: Allowed = {
 
 const never = (): AbortSignal => new AbortController().signal;
 
+type Chosen = {
+  readonly on?: Json | null;
+  readonly shown?: boolean;
+  readonly excluded?: Json | null;
+};
+
 const looking = (
-  given: {
-    readonly on?: Json | null;
-    readonly shown?: boolean;
-    readonly excluded?: Json | null;
+  given: Chosen & {
+    readonly meanwhile?: Chosen;
     readonly allows?: (senses: readonly Sense[]) => Allowed | string;
     readonly shot?: string | null;
   } = {},
 ) => {
-  const {
-    on = "on",
-    shown = true,
-    excluded = "1Password, com.example.bank",
-    allows = () => ALLOWED,
-    shot = null,
-  } = given;
+  const { allows = () => ALLOWED, shot = null, meanwhile = {} } = given;
+  let chosen = {
+    on: "on",
+    shown: true,
+    excluded: "1Password, com.example.bank",
+    ...given,
+  };
   const did: string[] = [];
   const look = lookingOn({
     root: () => HOME,
-    on: () => on,
-    shown: () => shown,
-    excluded: () => excluded,
+    on: () => chosen.on,
+    shown: () => chosen.shown,
+    excluded: () => chosen.excluded,
     overlay: {
       allow: async (senses) => {
         did.push(`allow ${senses.join(" ")}`.trim());
@@ -71,6 +76,7 @@ const looking = (
       },
       shot: async (exclude) => {
         did.push(`shot without ${exclude.join(", ")}`);
+        chosen = { ...chosen, ...meanwhile };
         return shot === null
           ? { kind: "read", answer: "/9j/AA==" }
           : { kind: "refused", error: "invalid", why: shot };
@@ -131,6 +137,22 @@ describe("Home's Tendy looking at the person's screen", () => {
       unread.map(() => EXCLUDED_UNREAD),
       [off, ...unread].map(() => ["allow"]),
     ]);
+  });
+
+  test("a picture taken while the overlay went off, Tend was hidden or the excluded apps changed is dropped, and the refusal says why", async () => {
+    const changed: readonly Chosen[] = [
+      { on: "off" },
+      { shown: false },
+      { excluded: null },
+      { excluded: "1Password, com.example.bank, Messages" },
+    ];
+    expect(
+      await Promise.all(
+        changed.map(async (meanwhile) =>
+          why(await looking({ meanwhile }).look()),
+        ),
+      ),
+    ).toEqual([OVERLAY_OFF, OVERLAY_AWAY, EXCLUDED_UNREAD, EXCLUDED_CHANGED]);
   });
 
   test("Screen Recording that is missing is named each time, and Home's look never makes macOS ask for it", async () => {

@@ -85,12 +85,12 @@ The helper takes eleven actions. `screen`, `move`, `click`, `drag`, `scroll`,
 `key` and `type` serve the toolkit above. The other four serve Home's
 overlay and take no lock, so input actions still run beside them.
 
-| Action   | Takes                                    | Answers                                                                                                                                                                                                       |
-| -------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `glance` | `exclude`, app names and bundle ids      | A 16×16 grey fingerprint of the main display, the front app, its window title and up to 4 KB of the focused window's accessibility text, with secure fields skipped. `hidden` when the front app is excluded. |
-| `shot`   | `exclude`                                | A JPEG of the main display without the excluded apps' windows, its long edge at most 1280 pixels.                                                                                                             |
-| `listen` | `hints`, the wake words the person chose | One line of JSON at a time until stdin closes or SIGTERM.                                                                                                                                                     |
-| `allow`  | `senses`, any of `hearing` and `seeing`  | What macOS allows now: Screen Recording, Accessibility, Microphone and Speech Recognition.                                                                                                                    |
+| Action   | Takes                                    | Answers                                                                                                                                                                                                                                                     |
+| -------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `glance` | `exclude`, app names and bundle ids      | A 16×16 grey fingerprint of the main display, the front app, its window title and up to 4 KB of the focused window's accessibility text, with secure fields skipped. `hidden` when the front app is excluded, or an excluded app opened during the capture. |
+| `shot`   | `exclude`                                | A JPEG of the main display without the excluded apps' windows, its long edge at most 1280 pixels. Refused when an excluded app opened during the capture.                                                                                                   |
+| `listen` | `hints`, the wake words the person chose | One line of JSON at a time until stdin closes or SIGTERM.                                                                                                                                                                                                   |
+| `allow`  | `senses`, any of `hearing` and `seeing`  | What macOS allows now: Screen Recording, Accessibility, Microphone and Speech Recognition.                                                                                                                                                                  |
 
 `listen` hears with Apple's on-device
 [SpeechAnalyzer](https://developer.apple.com/documentation/speech/speechanalyzer)
@@ -148,7 +148,9 @@ A daemon with no helper beside it refuses in words.
   the text beside the words is not enough. It runs on the Mac the person
   sits at, wherever Home lives. It refuses while the overlay is off or Tend
   is closed or hidden there, when the excluded apps cannot be read, without
-  Screen Recording, or when that Mac does not answer. Closing or hiding Tend
+  Screen Recording, or when that Mac does not answer. A picture is dropped
+  when any of the first three, or the excluded list, changed while it was
+  taken. Closing or hiding Tend
   ends it at once; a page that only falls silent counts as closed after a
   minute.
   `computer.screen` is separate and leaves nothing out.
@@ -158,8 +160,10 @@ A daemon with no helper beside it refuses in words.
 - **Watching and listening.** Settings of this machine turn them on:
   `overlay.watch`, `overlay.listen`, `overlay.wakeWords` ("hey Tendy,
   Tendy"), `overlay.excluded` (apps by bundle id, or by name as the menu bar
-  or Finder shows it, in any case and with or without ".app", Tend's own
-  window always left out) and `overlay.watchFor` (30 min, at least 1 min).
+  or Finder shows it, in any case and with or without ".app", along with
+  apps stored inside them, Tend's own window always left out) and
+  `overlay.watchFor` (30 min, at least 1 min, counted from when watching
+  started even when changed meanwhile).
   Under Tendy, a small eye shows while the screen is watched. Beside it,
   level bars move while it listens, or a crossed-out microphone shows when it
   cannot. A calm Tendy stands attentive while it listens. Words after a wake

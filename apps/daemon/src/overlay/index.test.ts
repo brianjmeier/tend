@@ -723,4 +723,43 @@ describe("listening on the Mac", () => {
     seen.push(await unread.state());
     expect(seen).toEqual(["open", "open", "closed", "closed"]);
   });
+
+  test("a page that goes away while the helper starts leaves no microphone open, and one that comes back meanwhile is listened to", async () => {
+    const gone = made(DAEMON);
+    gone.processes.script(HELPER, { kind: "runs" });
+    const starting = gone.overlay.listen(true);
+    gone.overlay.unheard();
+    const left = (await gone.processes.piped()).sent.getReader();
+    await starting;
+    await left.read();
+    const state = async (sent: typeof left) =>
+      Promise.race([
+        sent.read().then(({ done }) => (done ? "closed" : "written")),
+        settle().then(() => "open"),
+      ]);
+    expect(await state(left)).toBe("closed");
+    const back = made(DAEMON);
+    back.processes.script(HELPER, { kind: "runs" });
+    void back.overlay.listen(true);
+    back.overlay.unheard();
+    expect(await back.overlay.listen(true)).toEqual(done("listening", true));
+    await back.processes.piped();
+    const again = (await back.processes.piped()).sent.getReader();
+    await again.read();
+    expect(await state(again)).toBe("open");
+  });
+
+  test("a reader that comes back before the check for one keeps the helper listening", async () => {
+    const { helper, overlay } = await listening();
+    const sent = helper.sent.getReader();
+    await sent.read();
+    overlay.unheard();
+    void overlay.heard(0, null, never());
+    expect(
+      await Promise.race([
+        sent.read().then(() => "closed"),
+        settle().then(() => "open"),
+      ]),
+    ).toBe("open");
+  });
 });
