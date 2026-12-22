@@ -339,7 +339,7 @@ describe("the wake word", () => {
     ).toEqual({ ear: AWAKE_NOT, caught: { kind: "nothing" } });
   });
 
-  test("stop watching, start watching and stop listening are commands, not words for Home", () => {
+  test("stop watching, start watching, stop listening and open the chat are commands, not words for Home", () => {
     expect(
       heard(AWAKE_NOT, "Hey Tendy, stop watching.", WAKE, NOW).caught,
     ).toEqual({ kind: "command", command: "stopWatching" });
@@ -355,6 +355,12 @@ describe("the wake word", () => {
         NOW + 1_000,
       ).caught,
     ).toEqual({ kind: "command", command: "stopListening" });
+    expect(
+      heard(AWAKE_NOT, "Hey Tendy, open the chat.", WAKE, NOW).caught,
+    ).toEqual({ kind: "command", command: "openChat" });
+    expect(
+      heard(AWAKE_NOT, "Hey Tendy, open the chat with Fern", WAKE, NOW).caught,
+    ).toEqual({ kind: "words", words: "open the chat with Fern" });
     expect(
       heard(
         AWAKE_NOT,

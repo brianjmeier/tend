@@ -554,6 +554,8 @@ export function OverlayApp({
   const home = data === null ? null : homeOf(data);
   const homeId = useRef(home?.id ?? null);
   homeId.current = home?.id ?? null;
+  const opened = useRef(false);
+  opened.current = shown.kind === "open";
   const companion = useMemo(
     () =>
       companionOf(
@@ -563,10 +565,11 @@ export function OverlayApp({
           () => homeId.current,
           earPortsOf(client.call),
           shootingOf(client.call),
+          () => (opened.current ? undefined : tray.press()),
         ),
         clock,
       ),
-    [client, ids, clock],
+    [client, ids, clock, tray],
   );
   const senses = useCompanion(companion, shown.kind);
   const sensing = sensesOf(senses.watching, senses.ear);

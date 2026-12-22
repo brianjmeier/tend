@@ -54,6 +54,7 @@ export type CompanionPorts = {
   readonly glance: (exclude: readonly string[]) => Promise<Glanced>;
   readonly screen: (sight: Sight) => Promise<string | null>;
   readonly say: (words: string) => Promise<Sent>;
+  readonly openChat: () => void;
   readonly listen: EarPorts["listen"];
   readonly heard: EarPorts["heard"];
 };
@@ -95,7 +96,7 @@ export const HEARD_AGAIN_MS = 5_000;
 
 const WATCH_OVER = "Home's Tendy stopped watching: its time ran out.";
 
-const COMMAND_SAID: Readonly<Record<Command, string>> = {
+const COMMAND_SAID: Readonly<Record<Exclude<Command, "openChat">, string>> = {
   stopWatching: "Stopped watching.",
   startWatching: "Watching your screen.",
   stopListening: "Stopped listening.",
@@ -250,6 +251,7 @@ export const companionOf = (
   };
 
   const command = async (asked: Command): Promise<void> => {
+    if (asked === "openChat") return ports.openChat();
     say(COMMAND_SAID[asked]);
     if (asked === "stopListening") {
       chosen = { ...chosen, listen: false };
@@ -430,6 +432,7 @@ export const companionPortsOf = (
   home: () => TendyId | null,
   ear: EarPorts,
   shooting: Shooting,
+  openChat: () => void,
 ): CompanionPorts => ({
   read: async () => {
     const listed = outcomeOf(await call("settings.listHere", {}));
@@ -496,6 +499,7 @@ export const companionPortsOf = (
           unshot: shot.kind === "refused" ? unshotWords(shot.why) : null,
         };
   },
+  openChat,
   listen: ear.listen,
   heard: ear.heard,
 });

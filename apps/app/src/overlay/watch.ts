@@ -196,12 +196,14 @@ export const looked = (watch: Watch, glance: Glance, now: number): Looked => {
 
 export const WAKE_HOLD_MS = 8_000;
 
-export type Command = "stopWatching" | "startWatching" | "stopListening";
+export type Command =
+  "stopWatching" | "startWatching" | "stopListening" | "openChat";
 
 const COMMANDS: Readonly<Record<string, Command>> = {
   "stop watching": "stopWatching",
   "start watching": "startWatching",
   "stop listening": "stopListening",
+  "open the chat": "openChat",
 };
 
 export type Ear = { readonly wokeAt: number | null };

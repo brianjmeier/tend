@@ -99,6 +99,7 @@ const bench = (chosen: Watching) => {
       sent.push(on ? "listen" : "deafen");
       return null;
     },
+    openChat: () => void sent.push("open the chat"),
     heard: () =>
       new Promise((resolve) =>
         waiting.push((lines) =>
@@ -185,6 +186,7 @@ describe("the overlay's companion", () => {
         listen: async () => null,
         heard: () => new Promise<never>(() => {}),
         say: async () => SENT,
+        openChat: () => {},
         glance: async () => ({
           kind: "seen",
           glance:
@@ -357,6 +359,17 @@ describe("the overlay's companion", () => {
     });
   });
 
+  test("open the chat, said after the wake word, opens it in code: Home hears nothing and nothing is written or said back", async () => {
+    const run = bench(CHOSEN);
+    await run.choose({ ...CHOSEN, listen: true });
+    await run.says("Hey Tendy, open the chat.");
+    expect([run.sent, run.written, run.companion.shown()]).toEqual([
+      ["listen", "open the chat"],
+      [],
+      { watching: false, ear: "listening", heard: null, said: null },
+    ]);
+  });
+
   test("a wake word heard alone joins the next sentence heard in time, so the request still reaches Home once", async () => {
     const run = bench(CHOSEN);
     await run.choose({ ...CHOSEN, listen: true });
@@ -382,6 +395,7 @@ describe("the overlay's companion", () => {
           sent.push(words);
           return outcome;
         },
+        openChat: () => {},
         listen: async () => null,
         heard,
       },
@@ -598,6 +612,7 @@ describe("the overlay's companion", () => {
         glance: async () => ({ kind: "refused", why: "unused" }),
         screen: async () => null,
         say: async () => SENT,
+        openChat: () => {},
         listen: async () => null,
         heard: (after) => {
           asked.push(`heard after ${after}`);
@@ -640,6 +655,7 @@ describe("the overlay's companion", () => {
         }),
         screen: async () => null,
         say: async () => SENT,
+        openChat: () => {},
         listen: async () => null,
         heard: () => new Promise(() => {}),
       },
@@ -672,7 +688,14 @@ describe("the overlay's companion", () => {
         listener.client.call(name, input),
       );
       const companion = companionOf(
-        companionPortsOf(call, seqIds(), () => home.id, ear, shootingOf(call)),
+        companionPortsOf(
+          call,
+          seqIds(),
+          () => home.id,
+          ear,
+          shootingOf(call),
+          () => {},
+        ),
         clock,
       );
       const words = async () =>
@@ -760,6 +783,7 @@ describe("the overlay's companion", () => {
           sent.push(`person: ${words}`);
           return SENT;
         },
+        openChat: () => {},
         listen: async (on) => {
           sent.push(on ? "listen" : "deafen");
           return null;
@@ -1005,6 +1029,7 @@ describe("what the overlay sends to Home", () => {
         shotFor.push(tendy);
         return shot;
       },
+      () => {},
     );
     return { asked, shotFor, ports };
   };

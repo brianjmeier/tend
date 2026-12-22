@@ -729,6 +729,28 @@ describe("Home's Tendy over your other windows", () => {
     expect(document.querySelector("[data-overlay-heard-fading]")).toBeNull();
   });
 
+  test("open the chat, said after the wake word, opens the chat, and leaves one that is open as it is", async () => {
+    const home = await connected(OVERLAY_LISTEN);
+    home.listen();
+    const { asked, told } = renderOverlay(
+      home.client,
+      home.clock,
+      () => NOWHERE,
+    );
+    await waitFor(() => expect(asked).toContain("holds talk"));
+    const mic = await home.microphone();
+    await act(() => mic.speak("Hey Tendy, open the chat."));
+    await waitFor(() => expect(asked).toContain("press"));
+    told({ kind: "open", left: false, up: false });
+    await body().findByRole("textbox", { name: "Message" });
+    await act(() =>
+      mic.speak("Hey Tendy, open the chat.", "Hey Tendy, stop listening."),
+    );
+    await body().findByText("Stopped listening.");
+    expect(asked.filter((one) => one === "press")).toEqual(["press"]);
+    expect(await home.rows()).toEqual([]);
+  });
+
   test("listening, a calm Tendy is starting until the microphone is ready, then attentive with its level bars", async () => {
     let heard = 0;
     mountedWith(calm(fixture()), () => NOWHERE, {
