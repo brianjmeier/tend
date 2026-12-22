@@ -12,14 +12,14 @@ test("telling a step to stop does nothing if it has just ended, collected or not
 });
 
 test("telling a step to stop reaches everything it started", async () => {
-  const step = Bun.spawn(["bash", "-c", "sleep 30 & echo $!; wait"], {
+  const step = Bun.spawn(["bash", "-c", "sleep 30 & echo started; wait"], {
     detached: true,
     stdout: "pipe",
   });
   const reader = step.stdout.getReader();
-  const inner = Number(new TextDecoder().decode((await reader.read()).value));
+  await reader.read();
   signalled(step.pid, "SIGTERM");
   await step.exited;
-  await reader.read();
-  expect(() => process.kill(inner, 0)).toThrow();
+  // What it started holds the same output, which closes only once both ended.
+  expect((await reader.read()).done).toBeTrue();
 });
