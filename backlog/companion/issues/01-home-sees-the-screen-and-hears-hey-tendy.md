@@ -329,7 +329,9 @@ Live capture, listening and permission prompts have not been tried on a Mac.
 - Turning Home's Tendy off, or quitting Tend, closes the microphone at once.
   With the overlay off, its page neither watches nor listens.
 - Hiding Tend pauses watching and wake-word listening, and both go on when it
-  is back. The time limit on watching runs on meanwhile.
+  is back. The time limit on watching runs on meanwhile. Hiding also ends a
+  talk press, and a wake-word sentence is left to Home only while Home's Tendy
+  is on the screen.
 - The SDK interface is 72, shared with ROLE-1.
 
 Left, on a Mac:

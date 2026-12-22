@@ -147,10 +147,11 @@ A daemon with no helper beside it refuses in words.
   as long as it lives, saying whether it is on the screen. A page hidden with
   Tend, or not shown yet, says it is not. It is how the daemon knows Tendy is
   on the screen, and how the page hears at once that one of the overlay's
-  settings changed. `overlay.there` says whether the page is there at all.
+  settings changed. `overlay.there` says whether Tendy is on
+  the screen.
   While Tend is hidden the page neither watches nor listens for the wake
   word, and it goes on with both when Tend is back. The time limit on
-  watching runs on meanwhile.
+  watching runs on meanwhile and turns watching off when it ends.
 - `overlay.screen` sends Home what the watch loop saw. It lands in Home's
   talk as a `screen` row, never as the person's words.
 - `overlay.say` sends Home the person's spoken words with the front app, its
@@ -190,7 +191,8 @@ A daemon with no helper beside it refuses in words.
   chat's Tendy as the person's words. From the overlay's chat the words go
   with what is in front; from the main window they go alone, since Tend is in
   front there. What is typed in the box stays. A second press stops
-  listening and sends nothing. While Tendy is over the other windows and
+  listening and sends nothing, and so does hiding the window it was pressed
+  in. While Tendy is over the other windows and
   listens for its name, a sentence that starts with a wake word is left to
   Home, and the ear stays open afterwards.
 - **The bubble.** With the chat closed, Home's latest reply shows beside

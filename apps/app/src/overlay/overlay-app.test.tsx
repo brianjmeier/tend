@@ -41,7 +41,10 @@ import { fakeStored } from "../stored/fake";
 import { RESTING_APPEARANCE } from "../../test-support/appearance";
 import { letThrough } from "../../test-support/typed-gate";
 
-import type { Client } from "../../../../packages/client/src/index";
+import type {
+  Call as Ask,
+  Client,
+} from "../../../../packages/client/src/index";
 import { overlayHome, overlaySetting } from "../../test-support/overlay";
 import {
   OVERLAY_LISTEN,
@@ -949,6 +952,42 @@ describe("Home's Tendy over your other windows", () => {
     expect(asked()).toEqual([true, false]);
     act(visibility.show);
     expect(asked()).toEqual([true, false, true]);
+  });
+
+  test("hiding Tend ends a talk press too, so it does not open the microphone the pause closed", async () => {
+    const home = await connected(OVERLAY_LISTEN);
+    home.listen();
+    const microphone: boolean[] = [];
+    let waits = 0;
+    const call: Ask = (name, input) => {
+      if (name === "overlay.listen")
+        microphone.push((input as { listening: boolean }).listening);
+      if (
+        name === "overlay.heard" &&
+        (input as { seen: unknown }).seen === null
+      )
+        waits += 1;
+      return home.client.call(name, input);
+    };
+    const { asked, told, visibility } = renderOverlay(
+      { ...home.client, call },
+      home.clock,
+      () => NOWHERE,
+    );
+    await waitFor(() => expect(asked).toContain("holds talk"));
+    await home.microphone();
+    home.allow();
+    told({ kind: "open", left: true, up: true });
+    fireEvent.click(await body().findByRole("button", { name: "Talk" }));
+    await waitFor(() => expect(waits).toBe(1));
+    act(visibility.hide);
+    const hidden = microphone.length;
+    await body().findByRole("button", { name: "Talk" });
+    await act(async () => home.clock.advance(HEARD_AGAIN_MS));
+    expect([
+      microphone.slice(hidden).includes(true),
+      microphone.at(-1),
+    ]).toEqual([false, false]);
   });
 
   const bubbleText = (): string | null =>

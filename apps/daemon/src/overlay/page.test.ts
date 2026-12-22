@@ -66,7 +66,6 @@ describe("the overlay's page saying it is there", () => {
     const seen = [page.shown()];
     says(1, false);
     seen.push(page.shown());
-    expect(page.there()).toBe(true);
     clock.advance(HEARD_WAIT_MS);
     await settle();
     seen.push(page.shown());
