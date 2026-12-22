@@ -19,7 +19,6 @@ import {
   take,
   worktreeOn,
 } from "../tender";
-import { linkedPeers } from "../linked";
 import { LEAVE_SAYS } from "../left";
 import { answered, PR, refOf } from "./answers";
 
@@ -54,26 +53,30 @@ export const tendingTools = {
       if (!linked) return doneAll({ why });
       if (why) return refused("denied", why);
       // A peer reports only its own records. No recursive fan-out.
-      const others = await linkedPeers(tend);
-      if (others.kind === "unread") return refused("unreachable", others.why);
       const answers = await Promise.all(
-        others.peers.flatMap((peer) =>
-          peer.kind === "silent"
-            ? []
-            : [
-                askedOn(
-                  tend,
-                  peer.machine,
-                  "pr.checkBranch",
-                  { by, repository, branch, linked: false },
-                  "branch ownership",
-                  struct<{ why: string | null }>({ why: nullable(text) }),
-                ),
-              ],
-        ),
+        tend
+          .linked()
+          .flatMap((peer) =>
+            peer.kind === "notConnected"
+              ? []
+              : [
+                  askedOn(
+                    tend,
+                    peer.machine,
+                    "pr.checkBranch",
+                    { by, repository, branch, linked: false },
+                    "branch ownership",
+                    struct<{ why: string | null }>({ why: nullable(text) }),
+                  ),
+                ],
+          ),
       );
       for (const answer of answers) {
-        if (answer.kind === "unread") return refused("unreachable", answer.why);
+        if (answer.kind === "unread")
+          return refused(
+            "unreachable",
+            `${answer.why}. Tend cannot rule out that a Tendy there works on ${branch}, so nothing was changed: call this again`,
+          );
         if (answer.there.why) return refused("denied", answer.there.why);
       }
       return doneAll({ available: true });

@@ -251,6 +251,40 @@ describe("a tool's run", () => {
     expect(fake.clock.pending()).toEqual([]);
   });
 
+  test("a call that changes things and runs past its deadline says what it was called with, in the fields short enough to name it, and what is reported leaves them out", async () => {
+    const fake = fakeWorld(0);
+    const reported: Reported[] = [];
+    const settling = settleTool(
+      openingIn(fake),
+      CALL,
+      {
+        ...toolOf(never),
+        onlyReads: false,
+        input: {
+          owner: "string",
+          number: "number",
+          head: "string",
+          quiet: "boolean",
+          body: "string",
+        },
+      },
+      {
+        owner: "o",
+        number: 7,
+        head: "a1b2c3d",
+        quiet: true,
+        body: "one\ntwo",
+      },
+      watching(new AbortController().signal, reported),
+    );
+    await drained();
+    fake.clock.advance(TOOL_DEADLINE_MS);
+    expect([shown(await settling), reported.map((one) => one.words)]).toEqual([
+      "unreachable: shelf.count did not answer within 60 s, so it was cancelled. It had started and it changes things, so look whether its change was made before calling it again. It was called with owner o, number 7, head a1b2c3d, quiet true.",
+      [deadlineWords(CALL, false)],
+    ]);
+  });
+
   test("a tool that throws answers unreachable with what it threw, and only a watched run reports the crash", async () => {
     const fake = fakeWorld(0);
     const reported: Reported[] = [];

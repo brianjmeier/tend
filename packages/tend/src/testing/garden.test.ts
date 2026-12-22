@@ -3,15 +3,19 @@ import { drawnAnswer } from "../answers";
 
 import {
   actsFor,
+  askedOn,
   defineRole,
   defineToolkit,
   done,
   doneAll,
+  FAR_READ_MS,
   getTendy,
   json,
   LANDED_BY_ITS_TENDY,
   refused,
   refusesNothing,
+  struct,
+  text,
   whole,
   type Answer,
   type Ask,
@@ -2278,13 +2282,84 @@ describe("a fake garden made with no kit, as a toolkit in a person's folder make
   });
 });
 
+describe("a call that reads a linked machine more than once", () => {
+  test("waits once for one that never answers, and says of each read that it did not answer; the next call asks it again", async () => {
+    const twice = defineToolkit({
+      id: "twice",
+      name: "Twice",
+      needs: "Needs nothing beside it.",
+      jobs: [],
+      settings: [],
+      secrets: [],
+      tools: {
+        read: {
+          says: "Reads the shelf there twice, one after the other.",
+          input: {},
+          onlyReads: true,
+          calledBy: "anyone",
+          call: async (tend) => {
+            const read = () =>
+              askedOn(
+                tend,
+                "slow",
+                "twice.here",
+                {},
+                "shelf",
+                struct({ shelf: text }),
+              );
+            const whys: string[] = [];
+            for (const one of [read, read, read]) {
+              const answer = await one();
+              whys.push(answer.kind === "unread" ? answer.why : answer.kind);
+            }
+            return done("whys", whys);
+          },
+        },
+        here: {
+          says: "The shelf here.",
+          input: {},
+          onlyReads: true,
+          calledBy: "toolkits",
+          call: async () => done("shelf", "jam"),
+        },
+      },
+      listens: [],
+      words: {},
+      publishes: {},
+      base: false,
+      supervises: null,
+      skills: [],
+      components: {},
+      results: [],
+      ended: async () => {},
+    });
+    const g = garden({
+      toolkits: [twice],
+      roles: [role("lead", ["twice.read"])],
+    });
+    g.link("slow", { kind: "hangs" });
+    const lead = g.wear("lead");
+    const reading = lead.call("twice.read", {});
+    for (let turn = 0; turn < 50; turn += 1) await Promise.resolve();
+    g.clock.advance(FAR_READ_MS);
+    const late = `slow did not answer within ${FAR_READ_MS / 1000} s, so it is not read`;
+    expect(field(await reading, "whys")).toEqual([late, late, late] as never);
+    g.link("slow", { kind: "answers", held: [], lacks: [] });
+    expect(field(await lead.call("twice.read", {}), "whys")).toEqual([
+      "read",
+      "read",
+      "read",
+    ] as never);
+  }, 500);
+});
+
 describe("a garden's repository chosen on the machine it stands on, when that is another one", () => {
   const ORCHARD = "file:///work/orchard.git";
   const BRAMBLE = "file:///work/bramblegate.git";
   const planted = () => {
     const g = garden({
       toolkits: [],
-      roles: [role("lead", []), role("keeper", [])],
+      roles: [role("lead", ["garden.machines"]), role("keeper", [])],
     });
     g.clone(BRAMBLE);
     g.link("other", { kind: "answers", held: [ORCHARD], lacks: [] });
@@ -2323,6 +2398,34 @@ describe("a garden's repository chosen on the machine it stands on, when that is
       field(await g.tendOf(garden).repositories(), "works"),
       field(await g.tendOf(garden).repositories(), "held"),
     ]).toEqual([done("chosen", ORCHARD), ORCHARD, [ORCHARD]] as never);
+  });
+
+  test("a linked machine that never answers is waited for once and no longer than a far read: garden.machines lists it silent beside the ones that answered, and a repository chosen there is refused, each naming it", async () => {
+    const g = planted();
+    const lead = g.wear("lead");
+    const there = await startedOn(lead, "slow", "Slow tickets");
+    g.link("slow", { kind: "hangs" });
+    const answers = Promise.all([
+      lead.call("garden.machines", {}),
+      lead.chooseRepository(there, ORCHARD),
+    ]);
+    for (let turn = 0; turn < 50; turn += 1) await Promise.resolve();
+    g.clock.advance(FAR_READ_MS);
+    const [machines, chose] = await answers;
+    const late = `slow did not answer within ${FAR_READ_MS / 1000} s`;
+    expect([
+      (
+        field(machines, "machines") as unknown as readonly {
+          readonly kind: string;
+          readonly machine: string;
+          readonly why: string;
+        }[]
+      )
+        .filter((row) => row.machine !== "resting")
+        .map((row) => (row.kind === "silent" ? row.why : row.kind)),
+      kindOf(chose),
+      why(chose),
+    ]).toEqual([["answers", "answers", late], "unreachable", late]);
   });
 
   test("one this machine holds but the other does not is refused in that machine's name, pointing at garden.machines; on a silent machine, why it is silent; and a garden that has its own is never chosen for again", async () => {

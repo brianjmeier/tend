@@ -17,6 +17,7 @@ import {
 } from "./outvoted";
 import { together } from "./reviewers";
 import type { Rulings } from "./rulings";
+import { sentence } from "./send";
 
 export type GateName =
   | "readWhole"
@@ -137,6 +138,14 @@ export const dismissalChoices = (facts: PrFacts): readonly Review[] =>
       });
 
 const uncountedDismissal = (facts: PrFacts, review: Review): string => {
+  const unread = dismissalOf(facts, review.id)?.unread ?? [];
+  const why = uncountedWhy(facts, review);
+  return unread.length === 0
+    ? why
+    : `${sentence(why)} A decision the person made on another machine may be missing: ${unread.join("; ")}`;
+};
+
+const uncountedWhy = (facts: PrFacts, review: Review): string => {
   const asked = mention(review.by);
   const by = dismissalOf(facts, review.id)?.by ?? null;
   if (by === null)

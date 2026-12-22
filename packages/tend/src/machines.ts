@@ -5,7 +5,9 @@ import {
   type MachineEntry,
   type MachineReach,
 } from "../../protocol/src/index";
+import { within, type Timers } from "../../world/src/index";
 import { done, refused } from "./answers";
+import { FAR_READ_MS } from "./far";
 import { choiceRefusal, heldRefusal, type Works } from "./repository";
 
 export type HeldOn = (machine: string) => Promise<Answer>;
@@ -35,6 +37,45 @@ export const reachWords = (reach: MachineReach): string => {
   return `Tend on it was stopped at ${reach.at}`;
 };
 
+export type LinkedMachine =
+  | {
+      readonly kind: "connected";
+      readonly machine: string;
+      readonly name: string;
+    }
+  | {
+      readonly kind: "notConnected";
+      readonly machine: string;
+      readonly name: string;
+      readonly why: string;
+    };
+
+export const linkedMachines = (
+  entries: readonly MachineEntry[],
+): readonly LinkedMachine[] =>
+  entries.flatMap((entry): readonly LinkedMachine[] => {
+    if (entry.kind === "here") return [];
+    const shown = {
+      machine: entry.machine,
+      name: placeWordsOf(entry.machine),
+    };
+    return entry.kind === "connected"
+      ? [{ kind: "connected", ...shown }]
+      : [{ kind: "notConnected", ...shown, why: reachWords(entry.reach) }];
+  });
+
+const heldWithin = (
+  timers: Timers,
+  heldOn: HeldOn,
+  machine: string,
+): Promise<Answer> =>
+  within(timers, FAR_READ_MS, heldOn(machine), () =>
+    refused(
+      "unreachable",
+      `${placeWordsOf(machine)} did not answer within ${FAR_READ_MS / 1000} s`,
+    ),
+  );
+
 const heldIn = (read: Answer): readonly string[] | string => {
   if (read.kind === "refused") return read.refusal.why;
   if (read.kind !== "done") return "it did not answer what it holds";
@@ -44,7 +85,11 @@ const heldIn = (read: Answer): readonly string[] | string => {
     : "it did not answer what it holds";
 };
 
-const rowOf = async (entry: MachineEntry, heldOn: HeldOn): Promise<Row> => {
+const rowOf = async (
+  timers: Timers,
+  entry: MachineEntry,
+  heldOn: HeldOn,
+): Promise<Row> => {
   const shown = {
     name: placeWordsOf(entry.machine),
     machine: entry.machine,
@@ -52,24 +97,26 @@ const rowOf = async (entry: MachineEntry, heldOn: HeldOn): Promise<Row> => {
   };
   if (entry.kind === "notConnected")
     return { kind: "silent", ...shown, why: reachWords(entry.reach) };
-  const held = heldIn(await heldOn(entry.machine));
+  const held = heldIn(await heldWithin(timers, heldOn, entry.machine));
   return typeof held === "string"
     ? { kind: "silent", ...shown, why: held }
     : { kind: "answers", ...shown, held };
 };
 
 export const machinesHeld = async (
+  timers: Timers,
   entries: readonly MachineEntry[],
   heldOn: HeldOn,
 ): Promise<Answer> =>
   done(
     "machines",
     (await Promise.all(
-      entries.map((entry) => rowOf(entry, heldOn)),
+      entries.map((entry) => rowOf(timers, entry, heldOn)),
     )) as unknown as Json,
   );
 
 export type ChoosingThere = {
+  readonly timers: Timers;
   readonly works: Works;
   readonly heldOn: HeldOn;
   readonly write: () => Promise<Answer>;
@@ -83,7 +130,7 @@ export const chooseThere = async (
 ): Promise<Answer> => {
   const chosenAlready = choiceRefusal(name, choosing.works, false);
   if (chosenAlready !== null) return refused("denied", chosenAlready);
-  const read = await choosing.heldOn(on);
+  const read = await heldWithin(choosing.timers, choosing.heldOn, on);
   if (read.kind !== "done") return read;
   const held = read.done["held"];
   const unheld = heldRefusal(

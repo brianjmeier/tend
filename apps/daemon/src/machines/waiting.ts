@@ -75,6 +75,11 @@ export type Tried =
   | { readonly kind: "answered"; readonly read: Read<unknown> }
   | { readonly kind: "silent"; readonly refusal: Refusal };
 
+export type UnderWay = {
+  readonly answer: Promise<Tried>;
+  readonly stop: AbortController;
+};
+
 export type AskAgain = (call: Waiting, signal: AbortSignal) => Promise<Tried>;
 
 export type Tell = (
@@ -85,7 +90,7 @@ export type Tell = (
 
 export type Waits = {
   holds(machine: MachineId): boolean;
-  keep(call: Asked): Promise<Keeping>;
+  keep(call: Asked, underWay: UnderWay | null): Promise<Keeping>;
   listed(): readonly WaitingCall[];
   drop(id: string): Promise<Answer>;
   follow(again: AskAgain, signal: AbortSignal): Promise<void>;
@@ -227,6 +232,7 @@ export const openWaits = (options: WaitsOptions): Waits => {
   const watched = new Map<MachineId, Link>();
   const draining = new Set<MachineId>();
   const beingAsked = new Map<string, AbortController>();
+  const stillAsked = new Set<string>();
 
   const keptWords = (call: Waiting): string =>
     KEPT_WORDS[call.procedure](aboutWords(call.about, named));
@@ -245,8 +251,12 @@ export const openWaits = (options: WaitsOptions): Waits => {
   };
 
   const firstFor = (machine: MachineId): Waiting | null =>
-    calls.find((one) => one.machine === machine && one.refused === null) ??
-    null;
+    calls.find(
+      (one) =>
+        one.machine === machine &&
+        one.refused === null &&
+        !stillAsked.has(one.id),
+    ) ?? null;
 
   const machines = (): readonly MachineId[] => [
     ...new Set(calls.map((one) => one.machine)),
@@ -338,6 +348,18 @@ export const openWaits = (options: WaitsOptions): Waits => {
     }
   };
 
+  const carried = async (
+    call: Waiting,
+    { answer, stop }: UnderWay,
+  ): Promise<void> => {
+    beingAsked.set(call.id, stop);
+    const tried = await answer.catch(() => null);
+    beingAsked.delete(call.id);
+    stillAsked.delete(call.id);
+    if (tried?.kind === "answered" && calls.some((one) => one.id === call.id))
+      await settled(call, tried.read);
+  };
+
   const drain = async (
     machine: MachineId,
     { again, signal }: Asking,
@@ -384,19 +406,28 @@ export const openWaits = (options: WaitsOptions): Waits => {
 
   return {
     holds: (machine) => firstFor(machine) !== null,
-    keep: async (call) => {
+    keep: async (call, underWay) => {
       const waiting = calls.filter(
         (one) => one.machine === call.machine,
       ).length;
       if (waiting >= WAITING_AT_MOST) return { kind: "full", waiting };
       const kept: Waiting = { ...call, at: nowAt(clock), refused: null };
+      if (underWay !== null) stillAsked.add(call.id);
       calls = [...calls, kept];
       try {
         await written();
       } catch (error) {
         calls = calls.filter((one) => one !== kept);
+        stillAsked.delete(call.id);
         throw error;
       }
+      if (underWay !== null)
+        void carried(kept, underWay).catch((error: unknown) =>
+          report(
+            `the answer to ${keptWords(kept)} on ${placeWordsOf(kept.machine)} could not be told`,
+            error,
+          ),
+        );
       watch(call.machine);
       return { kind: "kept" };
     },

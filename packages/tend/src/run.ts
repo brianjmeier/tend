@@ -1,4 +1,4 @@
-import type { Answer, Json } from "../../protocol/src/index";
+import { isRecord, type Answer, type Json } from "../../protocol/src/index";
 import { sleep, thrownWords as wordsOf, within } from "../../world/src/index";
 import { refusal, refused } from "./answers";
 import type { CallName } from "./ids";
@@ -22,6 +22,31 @@ type Watched = Extract<RunWatch, { readonly kind: "watched" }>;
 
 export const deadlineWords = (call: CallName, onlyReads: boolean): string =>
   `${call} did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it was cancelled. ${onlyReads ? "It only reads, so calling it again changes nothing." : "It had started and it changes things, so look whether its change was made before calling it again."}`;
+
+const NAMED_AT_MOST = 120;
+
+const namedIn = (value: Json, at: string): readonly string[] => {
+  if (isRecord(value))
+    return Object.entries(value).flatMap(([field, one]) =>
+      namedIn(one as Json, at === "" ? field : `${at}.${field}`),
+    );
+  const said =
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    (typeof value === "string" &&
+      value !== "" &&
+      value.length <= NAMED_AT_MOST &&
+      !value.includes("\n"));
+  return said ? [`${at} ${value}`] : [];
+};
+
+const toldLate = (call: CallName, onlyReads: boolean, input: Json): string => {
+  const words = deadlineWords(call, onlyReads);
+  const named = onlyReads ? [] : namedIn(input, "");
+  return named.length === 0
+    ? words
+    : `${words} It was called with ${named.join(", ")}.`;
+};
 
 export const UNWATCHED: RunWatch = { kind: "unwatched" };
 
@@ -52,6 +77,7 @@ const unwatchedRace = (
   on: Opening,
   call: CallName,
   tool: Tool,
+  input: Json,
   run: () => Promise<Answer>,
 ): Race => {
   const calling = (async (): Promise<Answer> => run())().then(
@@ -60,7 +86,7 @@ const unwatchedRace = (
   );
   return {
     settled: within(on.world.clock, TOOL_DEADLINE_MS, calling, (): Settled =>
-      unreached(deadlineWords(call, tool.onlyReads)),
+      unreached(toldLate(call, tool.onlyReads, input)),
     ),
     release: () => {},
   };
@@ -70,6 +96,7 @@ const watchedRace = (
   on: Opening,
   call: CallName,
   tool: Tool,
+  input: Json,
   run: () => Promise<Answer>,
   ended: AbortSignal,
   watch: Watched,
@@ -81,9 +108,11 @@ const watchedRace = (
   signal.addEventListener("abort", stop, { once: true });
   const late = sleep(on.world.clock, TOOL_DEADLINE_MS, over.signal).then(
     (): Settled => {
-      const why = deadlineWords(call, tool.onlyReads);
-      report(`${call} ran past its deadline`, new Error(why));
-      return unreached(why);
+      report(
+        `${call} ran past its deadline`,
+        new Error(deadlineWords(call, tool.onlyReads)),
+      );
+      return unreached(toldLate(call, tool.onlyReads, input));
     },
     () => new Promise<Settled>(() => {}),
   );
@@ -121,8 +150,8 @@ export const settleTool = async (
     tool.call(opened.tend, decoded.input as never);
   const race =
     watch.kind === "watched"
-      ? watchedRace(on, call, tool, run, opened.tend.signal, watch)
-      : unwatchedRace(on, call, tool, run);
+      ? watchedRace(on, call, tool, input, run, opened.tend.signal, watch)
+      : unwatchedRace(on, call, tool, input, run);
   try {
     return await race.settled;
   } finally {

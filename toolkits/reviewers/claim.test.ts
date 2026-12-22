@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
+import { TOOL_DEADLINE_MS } from "tend";
 import type { Garden } from "tend/testing";
 
 import { RegionId } from "../../packages/protocol/src/index";
-import { ok, startOf, status, TEND } from "../github/fixtures";
+import { drive, ok, startOf, status, TEND } from "../github/fixtures";
 import { GROUPS } from "./board";
 import { ADR_WHY, LOOK_MS, waitsWords } from "./index";
 import {
@@ -127,6 +128,45 @@ describe("a post's claim and the hold it posts", () => {
       pressed,
       reviewsSent(g).map(([, , body]) => body),
     ]).toEqual([2, ["done", "done"], [words[1], words[0]]] as never);
+  });
+
+  test("a linked machine that never answers keeps no review from being posted on a pull request with a dismissed review: it lands inside the tool's deadline", async () => {
+    const { g, as } = await reviewerOn();
+    g.link("devbox", { kind: "hangs" });
+    const dismissed = {
+      reviews: startOf([
+        {
+          id: "R-ana",
+          author: { __typename: "User", login: "ana" },
+          authorAssociation: "MEMBER",
+          state: "DISMISSED",
+          body: "Please revise",
+          commit: { oid: headOf(g, 7, 0) },
+        },
+      ]),
+      timelineItems: startOf([
+        {
+          actor: { __typename: "User", login: TEND },
+          previousReviewState: "CHANGES_REQUESTED",
+          review: { id: "R-ana" },
+        },
+      ]),
+    };
+    shownAtWith(g, 1, dismissed);
+    shownAtWith(g, 1, dismissed);
+    shownAtWith(g, 1, dismissed);
+    g.world.http.respond(
+      "POST",
+      REVIEWS,
+      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+    );
+    const { answer } = await drive(
+      g,
+      leave(g, as, 1, "approve", "Fine."),
+      1_000,
+      TOOL_DEADLINE_MS,
+    );
+    expect([answer.kind, reviewsSent(g).length]).toEqual(["done", 1]);
   });
 
   test("GitHub refusing the Reviewer's own post gives its claim back, and its next post goes through", async () => {

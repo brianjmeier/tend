@@ -13,6 +13,7 @@ export type Linked =
       readonly held: readonly string[];
       readonly lacks: readonly string[];
     }
+  | { readonly kind: "hangs" }
   | { readonly kind: "silent"; readonly reach: MachineReach };
 
 // home is the machine the links run from: a linked machine sees only itself and home, as a linked daemon does.
@@ -29,31 +30,37 @@ export const linkedEntries = (
   },
   ...(here === home
     ? [...links].map(([machine, linked]): MachineEntry =>
-        linked.kind === "answers"
-          ? { kind: "connected", machine }
-          : {
+        linked.kind === "silent"
+          ? {
               kind: "notConnected",
               machine,
               lastConnected: null,
               reach: linked.reach,
               redials: true,
-            },
+            }
+          : { kind: "connected", machine },
       )
     : [{ kind: "connected" as const, machine: home }]),
 ];
 
-export const linkedHeld = (
-  links: ReadonlyMap<string, Linked>,
-  machine: string,
-  chosen: readonly string[],
-): readonly string[] | string => {
-  const linked = links.get(machine);
-  if (linked === undefined)
-    return `${machine} is not a machine the person linked`;
-  return linked.kind === "answers"
-    ? [...linked.held, ...chosen]
-    : reachWords(linked.reach);
-};
+export const neverAnswers = (): Promise<Answer> =>
+  new Promise<Answer>(() => {});
 
 export const heldAnswer = (held: readonly string[] | string): Answer =>
   typeof held === "string" ? refused("unreachable", held) : done("held", held);
+
+export const linkedHeld = async (
+  links: ReadonlyMap<string, Linked>,
+  machine: string,
+  chosen: readonly string[],
+): Promise<Answer> => {
+  const linked = links.get(machine);
+  if (linked === undefined)
+    return heldAnswer(`${machine} is not a machine the person linked`);
+  if (linked.kind === "hangs") return neverAnswers();
+  return heldAnswer(
+    linked.kind === "answers"
+      ? [...linked.held, ...chosen]
+      : reachWords(linked.reach),
+  );
+};

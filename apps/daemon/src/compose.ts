@@ -1096,7 +1096,8 @@ const composeIn = async (
     snooze: (tend, input) =>
       asItsTendy(tend, SNOOZING, null, (by) => snoozing.act(input, by)),
     moves: () => agreed,
-    machines: () => machinesListed(unrouting.signal),
+    machines: (tend) =>
+      machinesListed(AbortSignal.any([unrouting.signal, tend.signal])),
     changing: () => changing,
     strays: () => unowned,
     machine,
@@ -2466,6 +2467,7 @@ const composeIn = async (
     offered: (toolkit, by) => offers.offered(toolkit, by),
     troubles: () => troubleGroups(),
     openAsks: () => asks.open(),
+    linked: () => machines.entries(),
     troubleOpen: (toolkit) => asks.troubleOpen(toolkit),
   });
   const healthGroups = (): readonly LogGroup[] => [
@@ -2719,7 +2721,7 @@ const composeIn = async (
           ),
         );
   const machinesListed = (signal: AbortSignal): Promise<Answer> =>
-    machinesHeld(machines.entries(), (on) => heldOn(on, signal));
+    machinesHeld(world.clock, machines.entries(), (on) => heldOn(on, signal));
   const chooseRepositoryFor = (
     garden: TendyId,
     repository: string,
@@ -2729,6 +2731,7 @@ const composeIn = async (
     if (entry !== null && entry.machine !== machine)
       return chooseThere(
         {
+          timers: world.clock,
           works: worksOf(garden),
           heldOn: (on) => heldOn(on, unrouting.signal),
           write: async () =>

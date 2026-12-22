@@ -172,7 +172,7 @@ import {
   tendyStartRefusal,
 } from "../starting";
 import { derivedIn, derivedToolkit } from "../derived";
-import { chooseThere, machinesHeld } from "../machines";
+import { chooseThere, linkedMachines, machinesHeld } from "../machines";
 import {
   callsOf,
   toolOfCall,
@@ -226,7 +226,13 @@ import {
   repositoryOf,
   type Works,
 } from "../repository";
-import { heldAnswer, linkedEntries, linkedHeld, type Linked } from "./machines";
+import {
+  heldAnswer,
+  linkedEntries,
+  linkedHeld,
+  neverAnswers,
+  type Linked,
+} from "./machines";
 import { alreadyAnswer, landedAnswer, movedAnswer } from "../land";
 import {
   fetchedIn,
@@ -816,8 +822,10 @@ export const gardenDescribedBy = (
     "Garden",
     "anyRole",
     async (tend) =>
-      machinesHeld(linkedEntries(tend.machine, links, HOST), async (on) =>
-        heldAnswer(heldOn(on)),
+      machinesHeld(
+        fake.world.clock,
+        linkedEntries(tend.machine, links, HOST),
+        heldOn,
       ),
   );
   const orders = derivedToolkit(
@@ -2134,9 +2142,9 @@ export const gardenDescribedBy = (
     ...chosenOn(HOST),
     ...[homeRepository()].flatMap((one) => one ?? []),
   ];
-  const heldOn = (machine: string): readonly string[] | string =>
+  const heldOn = async (machine: string): Promise<Answer> =>
     machine === HOST
-      ? heldHere()
+      ? heldAnswer(heldHere())
       : linkedHeld(links, machine, chosenOn(machine));
   const chosenFor = async (
     garden: TendyId,
@@ -2650,6 +2658,7 @@ export const gardenDescribedBy = (
     onMachine: async (tend, within, machine, call, input) => {
       if (brokeOnce("onMachine")) return BROKE;
       const linked = links.get(machine);
+      if (linked?.kind === "hangs") return neverAnswers();
       const lacks = linked?.kind === "answers" ? linked.lacks : [];
       const tool = lacks.includes(call) ? null : toolAt(call);
       if (tool === null)
@@ -2721,10 +2730,15 @@ export const gardenDescribedBy = (
     },
     rename: async (tend, tendy, name) => renameNow(tend, tendy, name),
     repositories: async (tend, by) => {
-      const held = heldOn(tend.machine);
-      return typeof held === "string"
-        ? refused("unreachable", held)
-        : doneAll(repositoriesAnswer(held, worksIn(by)));
+      const held = await heldOn(tend.machine);
+      return held.kind === "done"
+        ? doneAll(
+            repositoriesAnswer(
+              held.done["held"] as readonly string[],
+              worksIn(by),
+            ),
+          )
+        : held;
     },
     chooseRepository: async (_tend, by, garden, repository) => {
       const why = chooserRefusal(roster.roster(), by, garden);
@@ -2734,8 +2748,9 @@ export const gardenDescribedBy = (
       if (on !== HOST)
         return chooseThere(
           {
+            timers: fake.world.clock,
             works: worksIn(garden),
-            heldOn: async (machine) => heldAnswer(heldOn(machine)),
+            heldOn,
             write: () => chosenFor(garden, repository),
           },
           name,
@@ -3337,6 +3352,7 @@ export const gardenDescribedBy = (
       ];
     },
     roster: (tend) => seenBy(waitingIn(roster.roster()), tend.caller.who),
+    linked: (tend) => linkedMachines(linkedEntries(tend.machine, links, HOST)),
     startable: (tend) => startableIn(actsFor(tend.caller)),
     opensRole: (tend) => {
       const own =

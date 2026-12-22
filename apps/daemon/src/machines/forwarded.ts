@@ -15,13 +15,42 @@ import {
   type Refusal,
 } from "../../../../packages/protocol/src/index";
 import { refusal } from "../../../../packages/tend/src/answers";
-import type { Clock, MachineId } from "../../../../packages/world/src/index";
+import {
+  within,
+  type Clock,
+  type MachineId,
+} from "../../../../packages/world/src/index";
 import type { Link } from "../link/index";
 import type { Read, ReadError } from "../serve/index";
 
 export type Sent<A> =
   | { readonly kind: "answered"; readonly value: A }
   | { readonly kind: "refused"; readonly refusal: Refusal };
+
+type Patience = {
+  readonly clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">;
+  readonly limitMs: number | null;
+};
+
+const LATE = { kind: "late" } as const;
+
+const inTime = async (
+  { clock, limitMs }: Patience,
+  signal: AbortSignal,
+  ask: (signal: AbortSignal) => ReturnType<Link["request"]>,
+): Promise<Awaited<ReturnType<Link["request"]>> | typeof LATE> => {
+  if (limitMs === null) return ask(signal);
+  const letGo = new AbortController();
+  return within<Awaited<ReturnType<Link["request"]>> | typeof LATE>(
+    clock,
+    limitMs,
+    ask(AbortSignal.any([signal, letGo.signal])),
+    () => {
+      letGo.abort();
+      return LATE;
+    },
+  );
+};
 
 const reasonOf = (link: Link, why: string): MachineReason => {
   const state = link.state();
@@ -54,8 +83,9 @@ export const forwarded = async <A>(
   by: Hand,
   signal: AbortSignal,
   decoder: Decoder<A>,
-  clock: Pick<Clock, "now">,
+  patience: Patience,
 ): Promise<Sent<A>> => {
+  const { clock } = patience;
   const began = clock.now();
   if (reached === null)
     return {
@@ -67,7 +97,19 @@ export const forwarded = async <A>(
         waited: 0,
       }),
     };
-  const sent = await reached.request(id, by, name, input, signal);
+  const sent = await inTime(patience, signal, (asking) =>
+    reached.request(id, by, name, input, asking),
+  );
+  if (sent.kind === "late")
+    return {
+      kind: "refused",
+      refusal: machineRefusal({
+        id: to,
+        procedure: name,
+        reason: { kind: "deadline" },
+        waited: clock.now() - began,
+      }),
+    };
   if (sent.kind === "fault") {
     const reason = reasonOf(reached, sent.fault.reason);
     if (

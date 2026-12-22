@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import {
   actsFor,
   defineRole,
+  FAR_READ_MS,
   getTendy,
+  TOOL_DEADLINE_MS,
   type Answer,
   type Json,
   type Tend,
@@ -15,6 +17,7 @@ import github from "../github/index";
 import {
   answer,
   detailOf,
+  drive,
   head,
   kindOf,
   pull,
@@ -646,6 +649,24 @@ describe("a take records its tending first and moves only onto an open pull requ
     const moved = await there.call("branch.stand", { branch: "robin/pr-1" });
     expect(kindOf(moved)).toBe("denied");
     expect(why(moved)).toContain(nameOf(home));
+  });
+
+  test("a push names the linked machine that did not answer whether a Tendy there holds the branch, well inside the tool's deadline, and pushes nothing", async () => {
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    g.link("devbox", { kind: "hangs" });
+    const { answer: pushed, waited } = await drive(
+      g,
+      pushes(taker, idOf(taker)),
+      1_000,
+      TOOL_DEADLINE_MS,
+    );
+    expect([waited <= FAR_READ_MS, kindOf(pushed), why(pushed)]).toEqual([
+      true,
+      "denied",
+      `devbox did not answer within ${FAR_READ_MS / 1000} s, so it is not read. Tend cannot rule out that a Tendy there works on ${idOf(taker)}, so nothing was changed: call this again`,
+    ]);
+    expect(g.record().pushes).toEqual([]);
   });
 
   test("a head leaving a pull request its child tends on another machine moves the child's worktree there, and the child no longer pushes that branch", async () => {

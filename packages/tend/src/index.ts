@@ -18,6 +18,7 @@ export {
   type Unmet,
 } from "./standing";
 export { askedOn, FAR_READ_MS, type AskedFar } from "./far";
+export type { LinkedMachine } from "./machines";
 export { refusesNothing } from "./declare";
 export { defineRole, startableLines } from "./role";
 export { REPOSITORY_SETTING } from "./repository";

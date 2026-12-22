@@ -14,10 +14,12 @@ import {
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import { refusal } from "../../../../packages/tend/src/answers";
-import type {
-  Clock,
-  Ids,
-  MachineId,
+import { FAR_CALL_MS, FAR_READ_MS } from "../../../../packages/tend/src/far";
+import {
+  within,
+  type Clock,
+  type Ids,
+  type MachineId,
 } from "../../../../packages/world/src/index";
 import type { Link } from "../link/index";
 import {
@@ -32,7 +34,14 @@ import { callerOf } from "./far";
 import { endedRefusal, forwarded, readOf, refusedAs } from "./forwarded";
 import { peerRows, type JobOf } from "./settings-rows";
 import type { KeptByTendy } from "./listings";
-import type { AskAgain, Asked, Keeping, Tried, Waits } from "./waiting";
+import type {
+  AskAgain,
+  Asked,
+  Keeping,
+  Tried,
+  UnderWay,
+  Waits,
+} from "./waiting";
 
 export type Host =
   | { readonly kind: "here" }
@@ -58,7 +67,7 @@ export type RouteOptions = {
   readonly root: () => TendyId | null;
   readonly link: (machine: MachineId) => Link | null;
   readonly linked: () => readonly MachineId[];
-  readonly clock: Pick<Clock, "now">;
+  readonly clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">;
   readonly ids: Ids;
   readonly waits: Pick<Waits, "holds" | "keep">;
   readonly neverWritten: (name: KeptName, input: unknown) => string | null;
@@ -237,6 +246,13 @@ const writtenThere = (carried: Read<unknown>): boolean =>
   isRecord(carried.answer) &&
   carried.answer.kind === "done";
 
+const LIMITED: Partial<Record<ProcedureName, number>> = {
+  "tendies.picks": FAR_READ_MS,
+  "tendies.told": FAR_READ_MS,
+  "settings.change": FAR_CALL_MS,
+  "tools.run": FAR_CALL_MS,
+};
+
 const tried = async (
   handler: Handler,
   target: Target,
@@ -266,7 +282,7 @@ const tried = async (
         options.jobOf,
       ),
     ),
-    options.clock,
+    { clock: options.clock, limitMs: LIMITED[handler.name] ?? null },
   );
   if (
     sent.kind === "answered" &&
@@ -282,13 +298,33 @@ const tried = async (
 
 type KeptIn = Keeping | { readonly kind: "unwritten"; readonly why: string };
 
-const keptIn = async (call: Asked, options: RouteOptions): Promise<KeptIn> => {
+const keptIn = async (
+  call: Asked,
+  underWay: UnderWay | null,
+  options: RouteOptions,
+): Promise<KeptIn> => {
   try {
-    return await options.waits.keep(call);
+    return await options.waits.keep(call, underWay);
   } catch (error) {
     return { kind: "unwritten", why: String(error) };
   }
 };
+
+const askedOf = (
+  name: KeptName,
+  id: string,
+  input: unknown,
+  as: Caller,
+  machine: MachineId,
+  about: Address,
+): Asked => ({
+  id,
+  procedure: name,
+  about,
+  input: input as Json,
+  hand: handOf(as),
+  machine,
+});
 
 export const notWritten = (machine: MachineId, what: string): string =>
   `the link to ${machine} gave no answer, and ${what} is never written down to be sent later: send it again once ${machine} is linked`;
@@ -306,14 +342,8 @@ const kept = async (
   if (secret !== null)
     return refusedAs(name, refusal("unreachable", notWritten(machine, secret)));
   const keeping = await keptIn(
-    {
-      id,
-      procedure: name,
-      about,
-      input: input as Json,
-      hand: handOf(as),
-      machine,
-    },
+    askedOf(name, id, input, as, machine, about),
+    null,
     options,
   );
   if (keeping.kind === "unwritten")
@@ -360,7 +390,31 @@ const keptOrTried = async (
   const id = options.ids.mint();
   if (target.kind === "away" && waitsAlready(target.machine, options))
     return kept(name, id, input, as, target.machine, target.about, options);
-  const answer = await tried(handler, target, id, input, as, signal, options);
+  const stop = new AbortController();
+  const asked = tried(
+    handler,
+    target,
+    id,
+    input,
+    as,
+    AbortSignal.any([signal, stop.signal]),
+    options,
+  );
+  if (target.kind === "away" && options.neverWritten(name, input) === null) {
+    const late = await within<Tried | "late">(
+      options.clock,
+      FAR_READ_MS,
+      asked,
+      () => "late",
+    );
+    if (late === "late") {
+      const call = askedOf(name, id, input, as, target.machine, target.about);
+      const keeping = await keptIn(call, { answer: asked, stop }, options);
+      if (keeping.kind === "kept")
+        return { kind: "waits", id, machine: target.machine };
+    }
+  }
+  const answer = await asked;
   if (answer.kind === "answered") return answer.read;
   return target.kind === "away"
     ? kept(name, id, input, as, target.machine, target.about, options)

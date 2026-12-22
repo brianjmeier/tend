@@ -259,6 +259,7 @@ const hostFor = (
     calls: absent("calls"),
     troubles: absent("troubles"),
     openAsks: absent("openAsks"),
+    linked: absent("linked"),
     troubleOpen: absent("troubleOpen"),
   };
 };

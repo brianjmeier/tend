@@ -483,6 +483,7 @@ const startOn = async (
     offered: () => [],
     troubles: () => [],
     openAsks: () => [],
+    linked: () => [],
     troubleOpen: () => [],
   });
   const schedule = listeners({

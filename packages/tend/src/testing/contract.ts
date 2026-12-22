@@ -12779,6 +12779,22 @@ export const machinesRead = (make: MakeMachinesBench): void => {
         ],
       ]);
     });
+
+    test("a tool reads which machines are linked, and why one is not connected, without asking any of them, so one that never answers is listed at once", async () => {
+      const b = await make([], [plain("reader", ["garden.machines"])]);
+      b.link("other", { kind: "hangs" });
+      b.link("resting", { kind: "silent", reach: { kind: "trying" } });
+      const reader = await b.wear("reader");
+      expect(reader.linked()).toEqual([
+        { kind: "connected", machine: "other", name: "other" },
+        {
+          kind: "notConnected",
+          machine: "resting",
+          name: "resting",
+          why: "Tend is still reaching it",
+        },
+      ]);
+    });
   });
 };
 

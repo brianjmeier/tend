@@ -155,16 +155,26 @@ const readPull = (github: Client, ref: PrRef, history: History) =>
     pull(bounded, ref, ref.number, history),
   );
 
+const asRead = (ref: PrRef, read: Read<PrFacts | null>): Found => {
+  if (read.kind === "fault") return readRefusal(ref, read.fault);
+  return read.value === null
+    ? missing(ref)
+    : { kind: "found", facts: read.value };
+};
+
 const foundOf = async (
   tend: Tend,
   ref: PrRef,
   read: Read<PrFacts | null>,
 ): Promise<Found> => {
-  if (read.kind === "fault") return readRefusal(ref, read.fault);
-  return read.value === null
-    ? missing(ref)
-    : { kind: "found", facts: await withDismissals(tend, ref, read.value) };
+  const found = asRead(ref, read);
+  return found.kind === "found"
+    ? { kind: "found", facts: await withDismissals(tend, ref, found.facts) }
+    : found;
 };
+
+export const discussion = async (github: Client, ref: PrRef): Promise<Found> =>
+  asRead(ref, await readPull(github, ref, "all"));
 
 export const fresh = async (
   tend: Tend,
