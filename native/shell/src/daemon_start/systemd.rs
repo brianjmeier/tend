@@ -34,7 +34,8 @@ fn transient(run: &Run, application: &Path, place: &Place, home: &Path, environm
 
 pub fn start(run: &Run, executable_of: &ProcessExecutable, application: &Path, place: &Place, home: &Path, environment: &Environment) -> Result<(), String> {
     let no_session = |why: String| if answers(place, home) { Ok(()) } else { Err(format!("{NOT_STARTED}. {NO_SESSION}: {}", why.trim())) };
-    let unit = match asked(run, "systemctl", &["--user", "show", "--property=LoadState,Transient,MainPID", DAEMON_UNIT]) {
+    let show = || asked(run, "systemctl", &["--user", "show", "--property=LoadState,Transient,MainPID", DAEMON_UNIT]);
+    let unit = match show() {
         Ok(unit) if unit.success => unit.stdout,
         Ok(unit) => return no_session(unit.stderr),
         Err(why) => return no_session(why),
@@ -51,7 +52,9 @@ pub fn start(run: &Run, executable_of: &ProcessExecutable, application: &Path, p
     } else if !is("LoadState=not-found") {
         return done(asked(run, "systemctl", &["--user", "start", DAEMON_UNIT])?);
     }
-    transient(run, application, place, home, environment)
+    // Two windows opened at once both get here, and systemd takes the unit from the first alone.
+    let already = || show().is_ok_and(|unit| unit.stdout.lines().any(|said| said == "Transient=yes"));
+    transient(run, application, place, home, environment).or_else(|why| if already() { Ok(()) } else { Err(why) })
 }
 
 #[cfg(test)]
@@ -107,6 +110,20 @@ mod tests {
         let lines = bench.lines();
         assert_eq!(lines[1], "systemctl --user stop dev.tend.daemon.service");
         assert!(lines[2].starts_with("systemd-run "), "{}", lines[2]);
+    }
+
+    #[test]
+    fn a_window_that_lost_the_race_to_start_the_daemon_has_nothing_to_report() {
+        let bench = Bench::new();
+        let taken = std::sync::atomic::AtomicBool::new(false);
+        let opened = opened(&bench, move |line| {
+            if line.starts_with("systemd-run") {
+                taken.store(true, std::sync::atomic::Ordering::SeqCst);
+                return says(false, "", "Unit dev.tend.daemon.service was already loaded");
+            }
+            says(true, if taken.load(std::sync::atomic::Ordering::SeqCst) { STARTED } else { ABSENT }, "")
+        });
+        assert_eq!(opened, Ok(()));
     }
 
     #[test]
