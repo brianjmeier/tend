@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "guidance": "bun tooling/guidance.ts",
-    "dev": "vite --config apps/app/vite.config.ts",
+    "dev": "bun apps/app/dev.ts",
     "dev:kit": "vite --config apps/app/kit-dev/vite.config.ts --port",
     "dev:scenes": "vite --config apps/app/scenes/vite.config.ts --port",
     "site:scenes": "vite build --config apps/app/scenes/vite.config.ts && bun run tooling/check-built.ts apps/site/scenes",

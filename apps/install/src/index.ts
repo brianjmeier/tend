@@ -298,7 +298,7 @@ const onThisMac = (machine: Machine): string | null =>
     ? null
     : `Tend installs on a Mac with Apple silicon, and this machine is ${machine.platform} on ${machine.arch}.`;
 
-const notOpen = async (context: Context): Promise<string | null> => {
+export const notOpen = async (context: Context): Promise<string | null> => {
   const found = await ran(context, context.asked.tools.pgrep, [
     "-x",
     WINDOW_PROCESS,

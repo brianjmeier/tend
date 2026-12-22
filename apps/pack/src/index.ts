@@ -604,6 +604,20 @@ export const planOf = async (
   };
 };
 
+export const planHere = async (
+  world: PackWorld,
+  asked: Omit<Asked, "dirty">,
+): Promise<Planned> => {
+  const changed = await changedOf(
+    world.processes,
+    handedOn(world.env, HANDED_ON),
+    asked.repo,
+  );
+  return changed.kind === "refused"
+    ? changed
+    : planOf(world, { ...asked, dirty: changed.value.length > 0 });
+};
+
 export const shippedOf = async (
   files: Files,
   at: string,
@@ -725,7 +739,10 @@ export const builtRelease = async (
       };
 };
 
-export const pack = async (world: PackWorld, asked: Asked): Promise<Packed> => {
-  const planned = await planOf(world, asked);
+export const pack = async (
+  world: PackWorld,
+  asked: Omit<Asked, "dirty">,
+): Promise<Packed> => {
+  const planned = await planHere(world, asked);
   return planned.kind === "refused" ? planned : built(world, planned.plan);
 };

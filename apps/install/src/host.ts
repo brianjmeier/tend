@@ -1,9 +1,11 @@
 import {
   handedOn,
+  outputWords,
   succeeded,
   type World,
 } from "../../../packages/world/src/index";
 import {
+  holdsSigningKey,
   startInstall,
   testMode,
   uninstallServer,
@@ -11,8 +13,22 @@ import {
 import { channelOf } from "../../channel/src/run";
 import { packApp } from "../../pack/src/app";
 import { hostTarget, pack } from "../../pack/src/index";
-import { remove, type Say } from "./index";
-import { placeLinux, removeLinux, type LinuxAsked } from "./linux";
+import {
+  notOpen as macNotOpen,
+  place,
+  ready,
+  remove,
+  type Done,
+  type Packed,
+  type Say,
+} from "./index";
+import {
+  notOpen as linuxNotOpen,
+  placeLinux,
+  removeLinux,
+  type LinuxAsked,
+} from "./linux";
+import { needsOf, needsWords } from "./needs";
 
 export type HostContext = {
   readonly world: World;
@@ -70,6 +86,73 @@ const linuxAskedOf = (ctx: HostContext): LinuxAsked | string => {
   };
 };
 
+type Pairs = readonly (readonly [string, string])[];
+
+type Here = {
+  readonly platform: SupportedPlatform;
+  readonly env: Pairs;
+  readonly codesign: string;
+  readonly notOpen: () => Promise<string | null>;
+  readonly place: (packed: Packed) => Promise<Done>;
+};
+
+const refusedWith = (ctx: HostContext, why: string): number => {
+  ctx.err(why);
+  return 1;
+};
+
+const installHere = async (ctx: HostContext, here: Here): Promise<number> => {
+  const target = hostTarget(ctx.platform, ctx.arch);
+  if (target === null)
+    return refusedWith(
+      ctx,
+      `Tend installs on Apple silicon Macs and on Linux x64 or arm64, and this machine is ${ctx.platform} on ${ctx.arch}.`,
+    );
+  ctx.out(
+    "Checking what the build needs. The first time, this can download Rust.",
+  );
+  const needs = await needsOf(ctx.world, {
+    repo: ctx.repo,
+    platform: here.platform,
+    bunVersion: ctx.bunVersion,
+    which: ctx.which,
+    env: here.env,
+  });
+  if (needs.length > 0) return refusedWith(ctx, needsWords(needs));
+  const open = await here.notOpen();
+  if (open !== null) return refusedWith(ctx, open);
+  ctx.out("Building the page.");
+  const page = await ctx.world.processes.run(
+    {
+      program: ctx.bun,
+      args: ["run", "build:page"],
+      cwd: ctx.repo,
+      env: here.env,
+      stdin: new Uint8Array(),
+    },
+    null,
+  );
+  if (!succeeded(page))
+    return refusedWith(ctx, `The page did not build: ${outputWords(page)}`);
+  ctx.out("Building the daemon.");
+  const packed = await pack(ctx.world, {
+    repo: ctx.repo,
+    out: `${ctx.repo}/.cache/tend/build`,
+    bun: ctx.bun,
+  });
+  if (packed.kind === "refused") return refusedWith(ctx, packed.why);
+  ctx.out("Building the window. The first time takes several minutes.");
+  const app = await packApp(ctx.world, packed, {
+    repo: ctx.repo,
+    target: target.folder,
+    cargo: ctx.which("cargo"),
+    codesign: here.codesign,
+  });
+  if (app.kind === "refused") return refusedWith(ctx, app.why);
+  const done = await here.place({ app: app.app, build: app.manifest.build });
+  return done.kind === "failed" ? refusedWith(ctx, done.why) : 0;
+};
+
 export const linuxInstaller = (ctx: HostContext): LocalInstaller => ({
   remove: async () => {
     const asked = linuxAskedOf(ctx);
@@ -78,70 +161,21 @@ export const linuxInstaller = (ctx: HostContext): LocalInstaller => ({
       return 2;
     }
     const done = await removeLinux(ctx.world, asked, ctx.out);
-    if (done.kind === "failed") {
-      ctx.err(done.why);
-      return 1;
-    }
-    return 0;
+    return done.kind === "failed" ? refusedWith(ctx, done.why) : 0;
   },
-  install: async (args) => {
+  install: async () => {
     const asked = linuxAskedOf(ctx);
     if (typeof asked === "string") {
       ctx.err(asked);
       return 2;
     }
-    const target = hostTarget(ctx.platform, ctx.arch);
-    if (target === null) {
-      ctx.err(
-        `Tend Linux installs on linux x64 or arm64, and this machine is ${ctx.platform} on ${ctx.arch}.`,
-      );
-      return 2;
-    }
-    const page = await ctx.world.processes.run(
-      {
-        program: ctx.bun,
-        args: ["run", "build:page"],
-        cwd: ctx.repo,
-        env: asked.env,
-        stdin: new Uint8Array(),
-      },
-      null,
-    );
-    if (!succeeded(page)) {
-      ctx.err(
-        `The page did not build: ${new TextDecoder().decode(page.stderr).trim()}`,
-      );
-      return 1;
-    }
-    const packed = await pack(ctx.world, {
-      repo: ctx.repo,
-      out: `${ctx.repo}/.cache/tend/build`,
-      bun: ctx.bun,
-      dirty: args.includes("--dirty"),
-    });
-    if (packed.kind === "refused") {
-      ctx.err(packed.why);
-      return 1;
-    }
-    const app = await packApp(ctx.world, packed, {
-      repo: ctx.repo,
-      target: target.folder,
-      cargo: ctx.which("cargo"),
+    return installHere(ctx, {
+      platform: "linux",
+      env: asked.env,
       codesign: "",
+      notOpen: () => linuxNotOpen(ctx.world, asked),
+      place: (packed) => placeLinux(ctx.world, asked, ctx.out, packed),
     });
-    if (app.kind === "refused") {
-      ctx.err(app.why);
-      return 1;
-    }
-    const done = await placeLinux(ctx.world, asked, ctx.out, {
-      app: app.app,
-      build: app.manifest.build,
-    });
-    if (done.kind === "failed") {
-      ctx.err(done.why);
-      return 1;
-    }
-    return 0;
   },
 });
 
@@ -172,11 +206,7 @@ export const macInstaller = (ctx: HostContext): LocalInstaller => {
           env: resolved.env,
         }),
       );
-      if (done.kind === "failed") {
-        ctx.err(done.why);
-        return 1;
-      }
-      return 0;
+      return done.kind === "failed" ? refusedWith(ctx, done.why) : 0;
     },
     install: async (args) => {
       const resolved = channel();
@@ -189,11 +219,26 @@ export const macInstaller = (ctx: HostContext): LocalInstaller => {
         ctx.err(mode);
         return 2;
       }
-      const started = await startInstall(ctx.world, resolved, mode);
-      if (started.kind === "refused") {
-        ctx.err(started.why);
-        return 1;
+      const publishes =
+        args.length > 0 ||
+        (await holdsSigningKey(
+          ctx.world.files,
+          resolved.machine.home,
+          resolved.env,
+        ));
+      if (!publishes) {
+        const got = await ready(ctx.world, resolved, ctx.out);
+        if (got.kind === "refused") return refusedWith(ctx, got.why);
+        return installHere(ctx, {
+          platform: "darwin",
+          env: resolved.env,
+          codesign: "/usr/bin/codesign",
+          notOpen: () => macNotOpen(got.context),
+          place: (packed) => place(ctx.world, resolved, ctx.out, packed),
+        });
       }
+      const started = await startInstall(ctx.world, resolved, mode);
+      if (started.kind === "refused") return refusedWith(ctx, started.why);
       ctx.out(
         `Installing ${started.version} in the background; follow ${started.log}`,
       );

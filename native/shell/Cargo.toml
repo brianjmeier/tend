@@ -3,7 +3,7 @@ name = "tend-window"
 version = "0.0.22"
 description = "The window of Tend: the built page, with a bridge to the daemon on its socket on the Mac, and the same page as the phone app"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.90"
 publish = false
 
 [lib]

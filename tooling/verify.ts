@@ -403,10 +403,12 @@ if (import.meta.main) {
   const [headStart, branch, rustcOut] = await Promise.all([
     gitLine(["rev-parse", "HEAD"], env),
     gitLine(["branch", "--show-current"], env),
-    runText(["rustc", "--version"], env),
+    Bun.which("rustc", { PATH: env.PATH }) === null
+      ? null
+      : runText(["rustc", "--version"], env),
   ]);
   const rustcLabel =
-    rustcOut.code === 0
+    rustcOut?.code === 0
       ? rustcOut.output.trim().split(" ").slice(0, 2).join(" ")
       : "rustc unavailable";
   const branchSuffix = branch !== "" ? ` (${branch})` : "";
