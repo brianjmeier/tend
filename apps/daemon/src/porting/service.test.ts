@@ -364,6 +364,27 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     expect(context).toContain(LANTERN_ERROR);
   });
 
+  test("the words the shell puts before its own refusal, which names the folder's type errors, name them again only after an agent worked there", async () => {
+    const outside = await portBench({ git: false });
+    const unstarted = await portBench({ git: true });
+    unstarted.agent = "refused";
+    const worked = await portBench({ git: true });
+    const said = await Promise.all(
+      [outside, unstarted, worked].map(async (one) =>
+        String(doneIn(await one.service().port(STAGED_BUILD)).asked),
+      ),
+    );
+    expect(said.map((one) => one.includes(LANTERN_ERROR))).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    expect(said[0]).toContain("is not in a git repository");
+    expect(said[1]).toEndWith(
+      "the agent did not start: no agent program is signed in. The update waits until the folder type-checks against the new SDK. Tend tries again at the next check.",
+    );
+  });
+
   const silentFor20Minutes = async (
     bench: PortBench,
     meanwhile: Agent,

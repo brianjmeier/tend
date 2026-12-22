@@ -102,17 +102,19 @@ const stillWords = (still: Still): string =>
     ? `whether the folder works under the new SDK is unknown: ${still.why}`
     : `type errors are left in ${brokenWords(still.broken)}`;
 
-const leftWords = (left: Left): string => {
+const reasonWords = (left: Left): string => {
   if (left.kind === "broken" || left.kind === "unknown")
     return stillWords(left);
-  if (left.kind === "unstarted")
-    return `the agent did not start: ${left.why}; ${stillWords(left.still)}`;
-  const why =
-    left.kind === "agent"
-      ? `the agent could not finish: ${left.why}`
-      : left.why;
-  return left.still === null ? why : `${why}; ${stillWords(left.still)}`;
+  if (left.kind === "agent") return `the agent could not finish: ${left.why}`;
+  return left.kind === "unstarted"
+    ? `the agent did not start: ${left.why}`
+    : left.why;
 };
+
+const leftWords = (left: Left): string =>
+  left.kind === "broken" || left.kind === "unknown" || left.still === null
+    ? reasonWords(left)
+    : `${reasonWords(left)}; ${stillWords(left.still)}`;
 
 const editsWords = (changed: readonly string[], stay: string): string =>
   changed.length === 0
@@ -131,8 +133,17 @@ const waitsWords = (left: Left): string => {
     : waits;
 };
 
+const portWords = (call: PortCall, left: string): string =>
+  `Tend could not port ${call.folder} to the SDK of build ${call.build}: ${left}.${editsWords(call.changed, "stay in the folder, not committed, for you to review")} ${waitsWords(call.left)}`;
+
 export const callWords = (call: PortCall): string =>
-  `Tend could not port ${call.folder} to the SDK of build ${call.build}: ${leftWords(call.left)}.${editsWords(call.changed, "stay in the folder, not committed, for you to review")} ${waitsWords(call.left)}`;
+  portWords(call, leftWords(call.left));
+
+const shellWords = (call: PortCall): string =>
+  portWords(
+    call,
+    call.left.kind === "agent" ? leftWords(call.left) : reasonWords(call.left),
+  );
 
 export const broughtAskWords = (brought: Told): string =>
   `${broughtWords(brought)} Look over what Tend added in my toolkit folder with me: where a setting's value is never run as a command or code, its runs should say "never".`;
@@ -162,7 +173,7 @@ const portedAnswer = (ported: Ported): Answer => {
     });
   return done(
     "asked",
-    ported.kind === "standing" ? ported.said : callWords(ported.call),
+    ported.kind === "standing" ? ported.said : shellWords(ported.call),
   );
 };
 
@@ -334,7 +345,7 @@ export const porting = (options: PortingOptions): Porting => {
           : null;
       },
       ask: async (call: PortCall, problem: Problem | null): Promise<void> => {
-        const said = callWords(call);
+        const said = shellWords(call);
         const before = last()?.asked ?? null;
         const settled = before !== null && (await openFor(call)) === null;
         const newReason =
@@ -342,7 +353,7 @@ export const porting = (options: PortingOptions): Porting => {
         if (!settled || newReason) {
           const told = await remind(
             await keyOf(call),
-            said,
+            callWords(call),
             "Ask Home to finish the port?",
             askWords(call),
           );
