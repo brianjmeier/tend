@@ -105,6 +105,9 @@ export type Companion = {
 
 export const HEARD_AGAIN_MS = 5_000;
 
+// A timer set for more than 24.8 days fires at once.
+const LONGEST_WAIT_MS = 24 * 60 * 60_000;
+
 const WATCH_OVER = "Home's Tendy stopped watching: its time ran out.";
 
 const COMMAND_SAID: Readonly<Record<Exclude<Command, "openChat">, string>> = {
@@ -233,13 +236,25 @@ export const companionOf = (
   };
 
   const startWatch = (): void => {
-    if (watch !== null) return;
-    watch = watchFrom(clock.now(), chosen.watchFor);
-    if (!hidden) lookOn();
+    if (watch !== null && !hidden) return;
+    watch ??= watchFrom(clock.now(), chosen.watchFor);
+    if (hidden) waitOut(watch);
+    else lookOn();
+  };
+
+  const waitOut = (paused: Watch): void => {
+    clock.clearTimeout(looking);
+    const left = paused.until - clock.now();
+    if (left <= 0) return void endWatch(WATCH_OVER);
+    looking = clock.setTimeout(
+      () => waitOut(paused),
+      Math.min(left, LONGEST_WAIT_MS),
+    );
   };
 
   const lookOn = (): void => {
     watchRun += 1;
+    clock.clearTimeout(looking);
     show({ watching: true });
     const run = watchRun;
     looking = clock.setTimeout(() => void look(run), 0);
@@ -441,6 +456,7 @@ export const companionOf = (
       hidden = next;
       if (hidden) {
         lookAway();
+        if (watch !== null) waitOut(watch);
         stopListen();
         return;
       }

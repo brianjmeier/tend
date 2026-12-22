@@ -201,19 +201,19 @@ describe("the overlay's companion", () => {
     expect(b.companion.shown().watching).toBe(false);
   });
 
-  test("the time watching may take runs on while Tend is hidden", async () => {
+  test("watching whose time runs out while Tend is hidden is over then, not once Tend is back", async () => {
     const b = bench({ ...CHOSEN, watch: true });
     await b.companion.reread();
     await b.pass(5_000);
     b.companion.hidden(true);
-    await b.pass(60_000);
     const looks = b.excluded.length;
+    await b.pass(60_000);
+    expect(b.written).toEqual(['{"watch":false}']);
     b.companion.hidden(false);
     await b.pass(5_000);
-    expect(b.excluded.length - looks).toBeLessThanOrEqual(1);
-    expect([b.companion.shown().watching, b.written]).toEqual([
+    expect([b.excluded.length - looks, b.companion.shown().watching]).toEqual([
+      0,
       false,
-      ['{"watch":false}'],
     ]);
   });
 

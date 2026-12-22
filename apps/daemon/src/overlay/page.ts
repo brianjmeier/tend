@@ -13,7 +13,6 @@ export type OverlayPage = {
     page: OverlayHere,
     signal: AbortSignal,
   ) => Promise<OverlayChanges>;
-  readonly there: () => boolean;
   readonly shown: () => boolean;
   readonly changed: () => void;
 };
@@ -42,7 +41,6 @@ export const overlayPageOn = (
         },
       });
     },
-    there,
     shown: () => seen && there(),
     changed: () => {
       changes += 1;

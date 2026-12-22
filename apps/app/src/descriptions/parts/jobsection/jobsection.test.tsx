@@ -201,7 +201,7 @@ test("a JobSection naming no job says so and asks the daemon nothing", async () 
 
 const LISTENS = listed(
   "overlay.listen",
-  "Home's Tendy listens for its name",
+  "Home's Tendy listens for its name, unless Tend is hidden",
   tendJobListed("look"),
 );
 
