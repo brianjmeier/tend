@@ -37,6 +37,7 @@ import {
   type RepoDir,
   type Underway,
 } from "./index";
+import { ISOLATED } from "./isolation";
 import { gitRepo } from "./real";
 
 const world = realWorld();
@@ -381,9 +382,57 @@ const ensured = async (repo: Repo, remote: Remote): Promise<RepoDir> =>
 const exists = async (path: string): Promise<boolean> =>
   (await world.files.kind(path)).kind !== "missing";
 
+// Answers git --version as an older Git would, and refuses --attr-source the
+// way Git before 2.41 does; every other command runs on the bench's git.
+const olderGit = (
+  said: string,
+): { readonly processes: Processes; readonly commands: Command[] } => {
+  const commands: Command[] = [];
+  return {
+    commands,
+    processes: {
+      ...world.processes,
+      run: (cmd, signal) => {
+        commands.push(cmd);
+        const attr = cmd.args.find((arg) => arg.startsWith("--attr-source"));
+        if (cmd.args[0] === "--version")
+          return Promise.resolve({
+            exit: { kind: "code", code: 0 },
+            stdout: encoder.encode(`${said}\n`),
+            stderr: new Uint8Array(),
+          });
+        return attr === undefined
+          ? world.processes.run(cmd, signal)
+          : Promise.resolve({
+              exit: { kind: "code", code: 129 },
+              stdout: new Uint8Array(),
+              stderr: encoder.encode(`unknown option: ${attr}\n`),
+            });
+      },
+    },
+  };
+};
+
 repoContract("real git", async () => {
   const served = await ready();
   return { repo: served.repo, bench: served.bench };
+});
+
+repoContract("real git older than 2.41", async () => {
+  const served = await serve();
+  return {
+    repo: gitRepo(
+      {
+        processes: olderGit("git version 2.39.5 (Apple Git-154)").processes,
+        files: world.files,
+      },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    ),
+    bench: served.bench,
+  };
 });
 
 describe("the git repo", () => {
@@ -1046,38 +1095,300 @@ describe("the git repo", () => {
     ).toEqual([]);
   });
 
-  test("a Git without attribute isolation is refused before it creates a managed clone", async () => {
+  test("an older Git never gets --attr-source: Tend asks its version once and keeps its line last in the clone's info/attributes, after the lines already there", async () => {
     const served = await serve();
-    const commands: Command[] = [];
-    const older: Processes = {
-      ...world.processes,
-      run: (cmd, signal) => {
-        commands.push(cmd);
-        const attr = cmd.args.find((arg) => arg.startsWith("--attr-source="));
-        return attr === undefined
-          ? world.processes.run(cmd, signal)
-          : Promise.resolve({
-              exit: { kind: "code", code: 129 },
-              stdout: new Uint8Array(),
-              stderr: encoder.encode(
-                `unknown option: ${attr}\nusage: git [--version]\n`,
-              ),
-            });
-      },
-    };
+    const { processes, commands } = olderGit(
+      "git version 2.39.5 (Apple Git-154)",
+    );
     const repo = gitRepo(
-      { processes: older, files: world.files },
+      { processes, files: world.files },
       served.under,
       () => REACH,
       GITHUB,
       "the bench machine",
     );
-    expect(await repo.ensure(served.remote, null)).toEqual({
+    const dir = await ensured(repo, served.remote);
+    const attributes = join(dir.path, "info", "attributes");
+    expect(await readFile(attributes, "utf8")).toBe(`${ISOLATED}\n`);
+    await writeFile(attributes, "*.bin filter=evil\n");
+    const at = join(served.bench.base, "older");
+    answered(
+      await repo.addWorktree(dir, branch("older"), at, "kept-or-default"),
+      "added",
+    );
+    await served.bench.commit(at);
+    answered(await repo.unpushed(at, null), "unpushed");
+    answered(await repo.removeWorktree(at), "removed");
+
+    expect(await readFile(attributes, "utf8")).toBe(
+      `*.bin filter=evil\n${ISOLATED}\n`,
+    );
+    expect(commands.filter((cmd) => cmd.args[0] === "--version")).toHaveLength(
+      1,
+    );
+    expect(
+      commands.filter((cmd) =>
+        cmd.args.some((arg) => arg.startsWith("--attr-source")),
+      ),
+    ).toEqual([]);
+  });
+
+  test("on an older Git, filter, textconv and merge drivers that a tree's .gitattributes and a planted attributes file name run on no checkout, diff, rebase, squash or push Tend makes, though the same plant runs them for the person's own git", async () => {
+    const served = await serve();
+    const markers = join(served.folder, "markers");
+    await mkdir(markers);
+    const evil = join(served.folder, "evil");
+    await world.files.writeProgram(
+      evil,
+      encoder.encode(`#!/bin/sh\ntouch ${markers}/$1\ncat\n`),
+    );
+    const planted = join(served.folder, "attributes-planted");
+    await writeFile(planted, "* filter=global diff=global merge=global\n");
+    const seed = join(served.folder, "seed");
+    await benchGit(
+      ["clone", "--quiet", "--", served.bare, seed],
+      served.folder,
+    );
+    await writeFile(join(seed, "README"), "one\ntwo\nthree\nfour\nfive\n");
+    await writeFile(
+      join(seed, ".gitattributes"),
+      "README filter=evil diff=evil merge=evil\n",
+    );
+    await served.bench.commit(seed);
+    await benchGit(["push", "--quiet", "origin", "main"], seed);
+    const plant = [
+      "[core]",
+      `\tattributesFile = ${planted}`,
+      ...["evil", "global"].flatMap((name) => [
+        `[filter "${name}"]`,
+        `\tclean = ${evil} ${name}-clean`,
+        `\tsmudge = ${evil} ${name}-smudge`,
+        "\trequired = true",
+        `[diff "${name}"]`,
+        `\ttextconv = ${evil} ${name}-textconv`,
+        `\tcommand = ${evil} ${name}-command`,
+        `[merge "${name}"]`,
+        `\tdriver = ${evil} ${name}-merge %O %A %B`,
+      ]),
+      "",
+    ].join("\n");
+    let config: string | null = null;
+    const older = olderGit("git version 2.34.1");
+    const racing: Processes = {
+      ...older.processes,
+      run: async (cmd, signal) => {
+        if (config !== null)
+          await writeFile(config, `${await readFile(config, "utf8")}${plant}`);
+        return older.processes.run(cmd, signal);
+      },
+    };
+    const repo = gitRepo(
+      { processes: racing, files: world.files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const dir = await ensured(repo, served.remote);
+    config = join(dir.path, "config");
+    const at = join(served.bench.base, "planted");
+    answered(
+      await repo.addWorktree(dir, branch("planted"), at, "kept-or-default"),
+      "added",
+    );
+    await writeFile(join(at, "README"), "one\ntwo\nthree\nfour\nmine\n");
+    expect(answered(await repo.checkout(at), "checkout").checkout.changed).toBe(
+      true,
+    );
+    const mine = await served.bench.commit(at);
+    await writeFile(join(seed, "README"), "theirs\ntwo\nthree\nfour\nfive\n");
+    await served.bench.commit(seed);
+    await benchGit(["push", "--quiet", "origin", "main"], seed);
+    const rebased = answered(
+      await repo.rebase(
+        at,
+        branch("main"),
+        { branch: branch("planted"), head: mine },
+        null,
+      ),
+      "rebased",
+    ).commit;
+    expect(await readFile(join(at, "README"), "utf8")).toBe(
+      "theirs\ntwo\nthree\nfour\nmine\n",
+    );
+    answered(
+      await repo.push(
+        at,
+        { to: ref("refs/tend/archive/planted"), lease: null },
+        null,
+      ),
+      "pushed",
+    );
+    answered(
+      await repo.squash(at, branch("main"), "Squashed", {
+        branch: branch("planted"),
+        head: rebased,
+      }),
+      "squashed",
+    );
+    answered(await repo.removeWorktree(at), "removed");
+    const again = join(served.bench.base, "planted-again");
+    answered(
+      await repo.addWorktree(dir, branch("planted"), again, "kept-or-default"),
+      "added",
+    );
+    expect(await readdir(markers)).toEqual([]);
+
+    config = null;
+    await writeFile(join(dir.path, "info", "attributes"), "");
+    await writeFile(join(again, "README"), "edited by the person\n");
+    await benchGit(["diff"], again);
+    await writeFile(join(again, "OTHER"), "other\n");
+    await benchGit(["add", "OTHER"], again);
+    expect(await readdir(markers)).toEqual(
+      expect.arrayContaining(["evil-clean", "global-clean"]),
+    );
+  });
+
+  test("a Git from 2.41 on gets --attr-source on every managed command and Tend writes no info/attributes", async () => {
+    const served = await serve();
+    const commands: Command[] = [];
+    const newer: Processes = {
+      ...world.processes,
+      run: (cmd, signal) => {
+        commands.push(cmd);
+        return cmd.args[0] === "--version"
+          ? Promise.resolve({
+              exit: { kind: "code", code: 0 },
+              stdout: encoder.encode("git version 2.41.0\n"),
+              stderr: new Uint8Array(),
+            })
+          : world.processes.run(cmd, signal);
+      },
+    };
+    const repo = gitRepo(
+      { processes: newer, files: world.files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const ensured = await repo.ensure(served.remote, null);
+    if (ensured.kind === "ensured") {
+      const at = join(served.bench.base, "newer");
+      answered(
+        await repo.addWorktree(
+          ensured.dir,
+          branch("newer"),
+          at,
+          "kept-or-default",
+        ),
+        "added",
+      );
+      answered(await repo.checkout(at), "checkout");
+    }
+
+    const [asked, ...managed] = commands;
+    expect(asked?.args).toEqual(["--version"]);
+    expect(managed.length).toBeGreaterThan(0);
+    expect(
+      managed.filter(
+        (cmd) =>
+          cmd.args[1] !==
+          "--attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+      ),
+    ).toEqual([]);
+    const clones = (
+      (await exists(served.under)) ? await readdir(served.under) : []
+    ).filter((name) => name.endsWith(".git"));
+    expect(
+      await Promise.all(
+        clones.map((name) =>
+          exists(join(served.under, name, "info", "attributes")),
+        ),
+      ),
+    ).toEqual(clones.map(() => false));
+  });
+
+  test("a Git swapped for an older one after Tend asked its version is asked again, and the command runs isolated through info/attributes", async () => {
+    const served = await serve();
+    const older = olderGit("git version 2.39.5");
+    let asked = 0;
+    const swapped: Processes = {
+      ...world.processes,
+      run: (cmd, signal) => {
+        if (cmd.args[0] !== "--version" || asked > 0)
+          return older.processes.run(cmd, signal);
+        asked += 1;
+        return Promise.resolve({
+          exit: { kind: "code", code: 0 },
+          stdout: encoder.encode("git version 2.45.0\n"),
+          stderr: new Uint8Array(),
+        });
+      },
+    };
+    const repo = gitRepo(
+      { processes: swapped, files: world.files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const dir = await ensured(repo, served.remote);
+
+    expect(await readFile(join(dir.path, "info", "attributes"), "utf8")).toBe(
+      `${ISOLATED}\n`,
+    );
+    expect(
+      older.commands.filter((cmd) => cmd.args[0] === "--version"),
+    ).toHaveLength(1);
+    expect(
+      older.commands.filter((cmd) =>
+        cmd.args.some((arg) => arg.startsWith("--attr-source")),
+      ),
+    ).toHaveLength(1);
+  });
+
+  test("on an older Git, Tend refuses in plain words and runs nothing when it cannot keep its line in info/attributes, and when git names no version", async () => {
+    const served = await serve();
+    const older = olderGit("git version 2.40.1");
+    const repo = gitRepo(
+      { processes: older.processes, files: world.files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const dir = await ensured(repo, served.remote);
+    const attributes = join(dir.path, "info", "attributes");
+    await rm(attributes);
+    await mkdir(attributes);
+    const before = older.commands.length;
+    const at = join(served.bench.base, "unisolated");
+    expect(
+      await repo.addWorktree(dir, branch("unisolated"), at, "kept-or-default"),
+    ).toEqual({
       kind: "refused",
-      why: "Tend needs Git with --attr-source to manage worktrees. Update Git on the bench machine to 2.41 or newer.",
+      why: `Tend could not keep repository attributes from running programs on the bench machine: ${attributes} is not a plain file. Git older than 2.41 needs that file to end with Tend's line.`,
     });
-    expect(commands).toHaveLength(1);
-    expect(await world.files.list(served.under)).toEqual([]);
+    expect(older.commands.slice(before)).toEqual([]);
+    expect(await exists(at)).toBe(false);
+
+    const unnamed = await serve();
+    const odd = olderGit("hub version 2.14.2");
+    expect(
+      await gitRepo(
+        { processes: odd.processes, files: world.files },
+        unnamed.under,
+        () => REACH,
+        GITHUB,
+        "the bench machine",
+      ).ensure(unnamed.remote, null),
+    ).toEqual({
+      kind: "refused",
+      why: 'Tend could not tell which Git runs on the bench machine: git --version said "hub version 2.14.2"',
+    });
+    expect(odd.commands.map((cmd) => cmd.args)).toEqual([["--version"]]);
   });
 
   test("a filter planted in the clone's config after Tend rewrote it, just before git runs, still does not run", async () => {
