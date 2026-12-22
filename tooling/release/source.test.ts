@@ -90,5 +90,12 @@ test("a commit the plan did not name is refused before anything of either releas
       0,
     ]);
   }
+  for (const name of ["VERSION", "REPIN"])
+    expect(run("both", { [name]: "" })).toMatchObject({
+      code: 2,
+      said: `source refused: ${name} is required\n`,
+      old: null,
+      installs: 0,
+    });
   expect(run("all").said).toContain("source refused: usage: ");
 });

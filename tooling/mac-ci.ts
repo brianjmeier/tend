@@ -26,28 +26,72 @@ export type MacJob = {
 };
 
 type WorkflowJob = {
+  readonly needs?: string | readonly string[];
   readonly env?: Readonly<Record<string, string>>;
   readonly steps: readonly Readonly<Record<string, unknown>>[];
 };
 
 const RUST_STEP = "Rust as mise.toml names it";
-const UNDERSTOOD = new Set(["id", "if", "name", "run"]);
+
+/** What this Mac runs as GitHub does, or need not. Anything else could change what the checks mean. */
+const UNDERSTOOD = {
+  workflow: ["name", "run-name", "on", "permissions", "concurrency", "jobs"],
+  job: [
+    ...["name", "needs", "if", "runs-on", "timeout-minutes", "strategy"],
+    ...["env", "steps"],
+  ],
+  step: ["id", "if", "name", "run"],
+  /** The clone, Bun and Rust's output are already here. */
+  actions: ["actions/checkout@", "oven-sh/setup-bun@", "actions/cache@"],
+} as const;
+
+const refuseOthers = (
+  what: string,
+  held: Readonly<Record<string, unknown>>,
+  known: readonly string[],
+): void => {
+  const strange = Object.keys(held).filter((key) => !known.includes(key));
+  if (strange.length > 0)
+    throw new Error(
+      `this Mac cannot run ${what} as GitHub does (${strange.join(", ")})`,
+    );
+};
 
 /** The macOS jobs of ci.yml as commands: every shard in one, on the Rust that rust-toolchain.toml picks. */
 export const macJobs = (workflow: string): readonly MacJob[] => {
-  const { jobs } = Bun.YAML.parse(workflow) as {
+  const parsed = Bun.YAML.parse(workflow) as {
     readonly jobs: Readonly<Record<string, WorkflowJob>>;
   };
+  refuseOthers("ci.yml", parsed, UNDERSTOOD.workflow);
+  const { jobs } = parsed;
+  for (const [id, { needs = [] }] of Object.entries(jobs))
+    if ([needs].flat().includes("local-mac") && !JOBS.some((one) => one === id))
+      throw new Error(
+        `ci.yml skips its ${id} job on this Mac's word, and this Mac does not run it`,
+      );
   return JOBS.map((id) => {
     const job = jobs[id];
     if (job === undefined) throw new Error(`ci.yml has no ${id} job`);
+    refuseOthers(`ci.yml's ${id} job`, job, UNDERSTOOD.job);
     const steps = job.steps.flatMap((step) => {
-      if (typeof step.run !== "string" || step.name === RUST_STEP) return [];
+      if (typeof step.run !== "string") {
+        const action = String(step.uses);
+        if (!UNDERSTOOD.actions.some((known) => action.startsWith(known)))
+          throw new Error(
+            `this Mac cannot run ${action} in ci.yml's ${id} job`,
+          );
+        return [];
+      }
+      if (step.name === RUST_STEP) return [];
       const command = step.run.replace("${{ matrix.shard }}", "1/1").trim();
-      const strange = Object.keys(step).filter((key) => !UNDERSTOOD.has(key));
-      if (strange.length > 0 || command.includes("${{"))
+      refuseOthers(
+        `a step of ci.yml's ${id} job, ${command},`,
+        step,
+        UNDERSTOOD.step,
+      );
+      if (command.includes("${{"))
         throw new Error(
-          `this Mac cannot run a step of ci.yml's ${id} job as GitHub does${strange.length > 0 ? ` (${strange.join(", ")})` : ""}: ${command}`,
+          `this Mac cannot fill in a step of ci.yml's ${id} job: ${command}`,
         );
       return [{ name: String(step.name ?? command), run: command }];
     });

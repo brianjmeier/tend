@@ -48,10 +48,10 @@ const checkPlan = async (): Promise<void> => {
     throw new Refused(`v${current} is not in the history of ${source}`);
 };
 
-const prepareNew = async (): Promise<void> => {
+const prepareNew = async (version: string, isRepinned: boolean) => {
   await $`bun install --frozen-lockfile`;
-  if (needed("REPIN") !== "true") return;
-  await $`bun tooling/release/upgrade.ts rehearse ${needed("VERSION")}`;
+  if (!isRepinned) return;
+  await $`bun tooling/release/upgrade.ts rehearse ${version}`;
   await $`git -c user.name=${"Upgrade rehearsal"} -c user.email=ci@tend.invalid -c commit.gpgsign=false commit --quiet -m ${"CI only: exercise the next patch"} -- packages/world/src/install.ts native/shell/Cargo.toml native/shell/Cargo.lock`;
 };
 
@@ -65,7 +65,9 @@ if (import.meta.main)
       throw new Refused(
         "usage: bun tooling/release/source.ts old, new or both",
       );
+    const version = needed("VERSION");
+    const isRepinned = needed("REPIN") === "true";
     await checkPlan();
     if (verb === "both") await checkOutOld();
-    await prepareNew();
+    await prepareNew(version, isRepinned);
   });

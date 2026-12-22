@@ -48,6 +48,34 @@ describe("the local checks are the macOS jobs of ci.yml", () => {
       expect(() => macJobs(workflow)).toThrow(why);
     }
   });
+
+  test("nothing GitHub's Macs would do is passed over in silence", () => {
+    const third = CI.slice(CI.indexOf("\n  mac:\n")).replace(
+      "\n  mac:\n",
+      "\n  mac-more:\n",
+    );
+    for (const [workflow, why] of [
+      [`${CI}\nenv: { A: "1" }\n`, "ci.yml as GitHub does (env)"],
+      [
+        CI.replace(
+          "\n  mac:\n",
+          "\n  mac:\n    defaults: { run: { shell: sh } }\n",
+        ),
+        "ci.yml's mac job as GitHub does (defaults)",
+      ],
+      [
+        CI.replace(
+          /(\n {2}mac:\n[\s\S]*?\n {4}steps:\n)/,
+          "$1      - uses: ./.github/actions/warm\n",
+        ),
+        "cannot run ./.github/actions/warm in ci.yml's mac job",
+      ],
+      [CI + third, "skips its mac-more job on this Mac's word"],
+    ] as const) {
+      expect(workflow).not.toBe(CI);
+      expect(() => macJobs(workflow)).toThrow(why);
+    }
+  });
 });
 
 test("the checks get the person's tools but none of their tokens, settings or home folder", () => {

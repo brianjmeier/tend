@@ -202,6 +202,7 @@ test("a release with uncommitted changes is refused before either side is built"
           CURRENT: "0.1.77",
           VERSION: "0.1.78",
           PUBLISHED: "true",
+          DISTRIBUTION: "own/tend",
           RELEASE: "true",
         },
         stdout: "ignore",
@@ -276,7 +277,9 @@ test("a package is archived whole or not at all", async () => {
     mkdirSync(from);
     writeFileSync(join(from, "driver"), "run me", { mode: 0o755 });
     const to = join(dir, "to.tar");
+    writeFileSync(to, "an older and larger archive".repeat(1000));
     await archived(from, to);
+    expect(readFileSync(to).length).toBeLessThan(2000);
     const listed = Bun.spawnSync(["tar", "-tvzf", to]).stdout.toString();
     expect(listed).toMatch(/^-rwxr-xr-x.*\.\/driver$/m);
     expect(
