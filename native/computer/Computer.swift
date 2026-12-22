@@ -165,6 +165,10 @@ struct Glance: Encodable {
     let text: String
 }
 
+func leavesOut(_ excluded: [String], bundle: String, name: String) -> Bool {
+    excluded.contains(bundle) || excluded.contains(name)
+}
+
 func greys(_ image: CGImage) throws -> [UInt8] {
     var pixels = [UInt8](repeating: 0, count: FINGERPRINT_SIDE * FINGERPRINT_SIDE)
     let drawn = pixels.withUnsafeMutableBytes { bytes -> Bool in

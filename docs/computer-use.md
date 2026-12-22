@@ -87,7 +87,7 @@ overlay and take no lock, so input actions still run beside them.
 
 | Action   | Takes                                    | Answers                                                                                                                                                                                                       |
 | -------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `glance` | `exclude`, a list of bundle ids          | A 16×16 grey fingerprint of the main display, the front app, its window title and up to 4 KB of the focused window's accessibility text, with secure fields skipped. `hidden` when the front app is excluded. |
+| `glance` | `exclude`, app names and bundle ids      | A 16×16 grey fingerprint of the main display, the front app, its window title and up to 4 KB of the focused window's accessibility text, with secure fields skipped. `hidden` when the front app is excluded. |
 | `shot`   | `exclude`                                | A JPEG of the main display without the excluded apps' windows, its long edge at most 1280 pixels.                                                                                                             |
 | `listen` | `hints`, the wake words the person chose | One line of JSON at a time until stdin closes or SIGTERM.                                                                                                                                                     |
 | `allow`  | `senses`, any of `hearing` and `seeing`  | What macOS allows now: Screen Recording, Accessibility, Microphone and Speech Recognition.                                                                                                                    |
@@ -154,12 +154,12 @@ A daemon with no helper beside it refuses in words.
 
 - **Watching and listening.** Settings of this machine turn them on:
   `overlay.watch`, `overlay.listen`, `overlay.wakeWords` ("hey Tendy,
-  Tendy"), `overlay.excluded` (bundle ids, Tend's own window always left
-  out) and `overlay.watchFor` (30 min, at least 1 min). Under Tendy, a small
-  eye shows while the screen is watched. Beside it, level bars move while it
-  listens, or a crossed-out microphone shows when it cannot. A calm Tendy
-  stands attentive while it listens. Words after a wake word go to Home as
-  the person's own.
+  Tendy"), `overlay.excluded` (apps by their exact name or bundle id, Tend's
+  own window always left out) and `overlay.watchFor` (30 min, at least 1
+  min). Under Tendy, a small eye shows while the screen is watched. Beside
+  it, level bars move while it listens, or a crossed-out microphone shows
+  when it cannot. A calm Tendy stands attentive while it listens. Words
+  after a wake word go to Home as the person's own.
 - **Instant commands.** After a wake word, "start watching", "stop
   watching", "stop listening" and "open the chat" are handled in code and
   never reach Home.

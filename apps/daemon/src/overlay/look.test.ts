@@ -51,7 +51,7 @@ const looking = (
   const {
     on = "on",
     shown = true,
-    excluded = "com.1password.1password, com.example.bank",
+    excluded = "1Password, com.example.bank",
     allows = () => ALLOWED,
     shot = null,
   } = given;
@@ -104,7 +104,7 @@ describe("Home's Tendy looking at the person's screen", () => {
     );
     expect(did).toEqual([
       "allow",
-      `shot without com.1password.1password, com.example.bank, ${TEND_BUNDLE}`,
+      `shot without 1Password, com.example.bank, ${TEND_BUNDLE}`,
     ]);
     expect(LOOKED).toContain("not the person's");
   });

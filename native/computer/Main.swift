@@ -296,12 +296,12 @@ enum Mac {
         return readText(readable(window as! AXUIElement))
     }
 
-    static func captured(_ view: View, excluding bundles: [String], width: Int, height: Int) async throws -> CGImage {
+    static func captured(_ view: View, excluding excluded: [String], width: Int, height: Int) async throws -> CGImage {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { $0.displayID == view.display }) else {
             throw Failure("The main display is no longer available for capture.")
         }
-        let left = content.applications.filter { bundles.contains($0.bundleIdentifier) }
+        let left = content.applications.filter { leavesOut(excluded, bundle: $0.bundleIdentifier, name: $0.applicationName) }
         let filter = SCContentFilter(display: display, excludingApplications: left, exceptingWindows: [])
         let config = SCStreamConfiguration()
         config.width = width
@@ -310,14 +310,15 @@ enum Mac {
         return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     }
 
-    static func glance(_ view: View, excluding bundles: [String]) async throws -> Data {
-        let image = try await captured(view, excluding: bundles, width: FINGERPRINT_SIDE * 2, height: FINGERPRINT_SIDE * 2)
+    static func glance(_ view: View, excluding excluded: [String]) async throws -> Data {
+        let image = try await captured(view, excluding: excluded, width: FINGERPRINT_SIDE * 2, height: FINGERPRINT_SIDE * 2)
         let front = NSRunningApplication(processIdentifier: view.application)
         let bundle = front?.bundleIdentifier ?? ""
-        if bundles.contains(bundle) { return try JSONEncoder().encode(Hidden()) }
+        let name = front?.localizedName ?? ""
+        if leavesOut(excluded, bundle: bundle, name: name) { return try JSONEncoder().encode(Hidden()) }
         let rows = CGWindowListCopyWindowInfo([.optionIncludingWindow], view.window) as? [[String: Any]] ?? []
         return try JSONEncoder().encode(Glance(fingerprint: Data(try greys(image)).base64EncodedString(),
-                                               app: front?.localizedName ?? "",
+                                               app: name,
                                                bundle: bundle,
                                                title: rows.first?[kCGWindowName as String] as? String ?? "",
                                                text: windowText(view.application)))
