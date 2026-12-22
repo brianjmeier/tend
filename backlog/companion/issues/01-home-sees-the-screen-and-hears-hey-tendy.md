@@ -13,7 +13,7 @@ cannot see what the person is looking at. Debugging alongside the person
 needs Home to see the screen as it changes and to be spoken to, as OpenAI
 Skydive (voice in, marks on screen) and its open copy Freefall do.
 
-## Ruled (18 Dec 2026, points 10 to 12 on 22 Dec)
+## Ruled (18 Dec 2026, points 10 to 13 on 22 Dec)
 
 1. Talk starts from a button on the chat, and from a wake word: "hey Tendy"
    (a bare "Tendy" too, if it proves reliable).
@@ -46,6 +46,8 @@ Skydive (voice in, marks on screen) and its open copy Freefall do.
 11. Home looks at the screen with a tool of its own when it needs to. A
     spoken sentence no longer carries a screenshot.
 12. A small eye shows while the screen is watched.
+13. Watching and wake-word listening pause while Tend is hidden, because
+    nothing on the screen shows they are on, and go on when it is back.
 
 ## Shape
 
@@ -326,6 +328,8 @@ Live capture, listening and permission prompts have not been tried on a Mac.
   word or overlay setting is taken up at once.
 - Turning Home's Tendy off, or quitting Tend, closes the microphone at once.
   With the overlay off, its page neither watches nor listens.
+- Hiding Tend pauses watching and wake-word listening, and both go on when it
+  is back. The time limit on watching runs on meanwhile.
 - The SDK interface is 72, shared with ROLE-1.
 
 Left, on a Mac:
@@ -334,14 +338,11 @@ Left, on a Mac:
 - By eye and ear: "hey Tendy, what's on my screen" with a terminal error
   showing; each prompt and its refusal; a custom wake word; "start watching",
   "stop watching" and "open the chat"; Home's look with an excluded app open
-  (by its Finder name, such as iTerm), and its refusal after Cmd+H; a launch
+  (by its Finder name, such as iTerm), and its refusal after Cmd+H; the
+  microphone mark going away on Cmd+H and coming back with Tend; a launch
   while another app holds the overlay's keys; the eye over real wallpapers.
 - The speech analyser on a recorded `say -o` file, and the threshold in
   `changedEnough` (`apps/app/src/overlay/watch.ts`), which the person tunes.
 - Haiku as Home with a live Claude account.
 
 Left elsewhere: the Settings search does not find the Haiku row.
-
-**To rule (open since 22 December, waits on the person)**: whether watching and
-wake-word listening pause while Tend is hidden. Today they go on with no mark
-on the screen. Recommended: they pause, because nothing shows they are on.

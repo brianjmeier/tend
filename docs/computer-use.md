@@ -148,6 +148,9 @@ A daemon with no helper beside it refuses in words.
   Tend, or not shown yet, says it is not. It is how the daemon knows Tendy is
   on the screen, and how the page hears at once that one of the overlay's
   settings changed. `overlay.there` says whether the page is there at all.
+  While Tend is hidden the page neither watches nor listens for the wake
+  word, and it goes on with both when Tend is back. The time limit on
+  watching runs on meanwhile.
 - `overlay.screen` sends Home what the watch loop saw. It lands in Home's
   talk as a `screen` row, never as the person's words.
 - `overlay.say` sends Home the person's spoken words with the front app, its

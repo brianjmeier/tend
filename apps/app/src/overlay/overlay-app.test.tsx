@@ -932,6 +932,25 @@ describe("Home's Tendy over your other windows", () => {
     };
   };
 
+  test("hiding Tend closes the wake word's microphone at once, and showing it again opens it", async () => {
+    const { client, visibility } = mountedWith(
+      calm(fixture()),
+      () => NOWHERE,
+      heardIn(),
+    );
+    const asked = () =>
+      client.calls.flatMap(({ name, input }) =>
+        name === "overlay.listen"
+          ? [(input as { listening: boolean }).listening]
+          : [],
+      );
+    await waitFor(() => expect(asked()).toEqual([true]));
+    act(visibility.hide);
+    expect(asked()).toEqual([true, false]);
+    act(visibility.show);
+    expect(asked()).toEqual([true, false, true]);
+  });
+
   const bubbleText = (): string | null =>
     document.querySelector("[data-overlay-bubble]")?.textContent?.trim() ??
     null;
