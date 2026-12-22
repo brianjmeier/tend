@@ -31,7 +31,8 @@ const approvalsFor = ({ data, here }: Live, saves: boolean) => {
 };
 
 // The sheet reads the original requests. It never adds a question, changes
-// the board in view, or grants a garden access to another garden's asks.
+// the board in view, or grants a garden access to another garden's asks. The
+// daemon tells a garden of an answer given here only when a Tendy above it asked.
 export function Approvals({ live }: { readonly live: Live }) {
   const [open, setOpen] = useState(false);
   const offered = useOffered();

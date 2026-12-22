@@ -14,6 +14,7 @@ import {
   at as atCodec,
   closest,
   gardenProposal,
+  growsFrom,
   decodeWith,
   flag,
   isRecord,
@@ -2091,12 +2092,26 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     };
   };
 
+  const hearsOf = (garden: TendyId, ask: Call): boolean =>
+    ask.askedBy !== "reminder" &&
+    garden !== ask.from &&
+    growsFrom(
+      (id) => lookup.get(id as TendyId)?.parent ?? undefined,
+      garden,
+      ask.from,
+    );
+
   const answeredFrom = async (id: CallId, garden: TendyId): Promise<Answer> => {
     const part = found(id);
     if (!isPart(part)) return { kind: "refused", refusal: part };
-    const { state } = part;
+    const { state, ask } = part;
+    if (!hearsOf(garden, ask))
+      return refused(
+        "denied",
+        `${garden} does not grow under the Tendy that asked ${id}, so it is not told the answer`,
+      );
     return state.kind === "answered" || state.kind === "handed"
-      ? fyi(garden, answeredFromBody(part.ask, askerNow(part), state.replies))
+      ? fyi(garden, answeredFromBody(ask, askerNow(part), state.replies))
       : refused("invalid", `${id} has no answer to tell ${garden}`);
   };
 

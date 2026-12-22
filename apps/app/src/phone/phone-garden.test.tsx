@@ -1953,7 +1953,7 @@ test("a question's line under a Tendy opens the same sheet on the phone, and the
   ).toEqual(["ask-cap"]);
 });
 
-test("a parent's question answered in the sheet over its child's garden is told to the child, and a child's question answered from its parent's garden is told to no one else", async () => {
+test("a parent's question answered in the sheet over its child's garden is reported as answered from the child's, and the other way round, for the computer to decide who hears it", async () => {
   const answeredIn = async (garden: TendyId, from: TendyId, asker: string) => {
     const data = templated(fixture());
     const client = mountedAs({
@@ -1997,7 +1997,10 @@ test("a parent's question answered in the sheet over its child's garden is told 
       ["asks.answer", "ask-cap", null],
       ["asks.answeredFrom", "ask-cap", WREN],
     ],
-    [["asks.answer", "ask-cap", null]],
+    [
+      ["asks.answer", "ask-cap", null],
+      ["asks.answeredFrom", "ask-cap", MOSS],
+    ],
   ]);
 });
 
