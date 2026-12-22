@@ -56,9 +56,10 @@ test("verdicts meetings.sorted kept in a call that ended before reading saved it
   const meetings = meetingsWith(() => ({
     list: async () => ({
       kind: "value",
-      value: { meetings: held, cut: false },
+      value: { meetings: held, cut: false, unowned: 0 },
     }),
     read: async () => ({ kind: "value", value: held[0]! }),
+    owns: async () => ({ kind: "value", value: true }),
   }));
   const g = garden({
     toolkits: [meetings, reading],
