@@ -951,17 +951,44 @@ describe("mail with a key that the machine says it did not take, which can land 
     ]);
   });
 
-  test("never taken, it is given up an hour after it was first refused, and reported", async () => {
+  test("time the machine was gone after it first refused does not count either: back again and still starting, it is asked again", async () => {
     const b = await bench("up");
     b.follow();
-    b.plan.push("unread", "unread", "unread");
+    b.plan.push("unread");
     await b.mailAs({ kind: "tend" }, FAR, "one", ABOUT_NOTHING);
+    b.plan.push("unread");
     await tick(b);
-    b.w.clock.advance(GIVEN_UP_AFTER_MS);
+    b.pipe.refuse(devbox, { kind: "unreachable" });
+    b.pipe.cut(devbox);
     await settle();
+    b.w.clock.advance(GIVEN_UP_AFTER_MS);
+    b.plan.push("starting");
+    await mend(b);
     await tick(b);
+    await tick(b);
+    expect([
+      new Set(b.heard.map((one) => one.body)).size,
+      b.heard.length,
+      b.kept(),
+    ]).toEqual([1, 4, []]);
+  });
+
+  test("never taken by a machine that stays connected, it is given up an hour after it was first refused, and reported", async () => {
+    const b = await bench("up");
+    b.follow();
+    const steps = GIVEN_UP_AFTER_MS / PING_AFTER_MS;
+    b.plan.push(...Array.from({ length: 2 * steps }, () => "unread" as const));
+    await b.mailAs({ kind: "tend" }, FAR, "one", ABOUT_NOTHING);
+    const step = async (): Promise<void> => {
+      b.w.clock.advance(PING_AFTER_MS);
+      await settle();
+    };
+    for (let at = 1; at < steps; at += 1) await step();
+    const before = b.kept().length;
+    await step();
+    await step();
     const said = reported.splice(0);
-    expect([b.heard.length, said.length, b.kept()]).toEqual([3, 1, []]);
+    expect([before, said.length, b.kept()]).toEqual([1, 1, []]);
     expect(said[0]).toContain(unreadWords(devbox, home));
   });
 
