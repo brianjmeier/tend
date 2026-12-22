@@ -4499,6 +4499,55 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
       section("Machines").querySelector("[data-setting]"),
     ]).toEqual([false, 0, true, true, null, null]);
   });
+  test("a linked machine's settings are read again when its link comes back, and what was said of the lost link goes", async () => {
+    const down: Data = {
+      ...WITH_DEVBOX,
+      machines: WITH_DEVBOX.machines.map((one): Data["machines"][number] =>
+        one.machine === "devbox"
+          ? {
+              kind: "notConnected",
+              machine: "devbox",
+              lastConnected: null,
+              reach: {
+                kind: "down",
+                since: "2026-11-11T09:12:00.000Z",
+                cause: "no connection could be opened",
+                alerting: false,
+              },
+            }
+          : one,
+      ),
+    };
+    const link = { up: false };
+    const client = linked("answers").client;
+    const { view, movedTo } = await drawnIn(
+      down,
+      {
+        ...client,
+        call: (name, input) =>
+          name === "settings.listOn" && !link.up
+            ? linked("away").client.call(name, input)
+            : client.call(name, input),
+      },
+      AT_THE_TOP,
+      null,
+      () => {},
+    );
+    await waitFor(() =>
+      expect(
+        client.calls.some((call) => call.name === "settings.listHere"),
+      ).toBe(true),
+    );
+    link.up = true;
+    await act(async () => void movedTo(WITH_DEVBOX, 1_000));
+    await waitFor(() =>
+      expect([
+        client.calls.filter((call) => call.name === "settings.listOn").length,
+        view.queryByText("Its settings appear when it answers."),
+      ]).toEqual([1, null]),
+    );
+  });
+
   test("in Sign-ins a linked machine out of reach is one row saying so in the off tone, as Machines says it, and its accounts are not asked for", async () => {
     const down = {
       kind: "notConnected",
