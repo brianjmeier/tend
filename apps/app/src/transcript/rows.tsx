@@ -37,6 +37,7 @@ import {
   type Hand,
   type Json,
   type LetterFrom,
+  type AskEnded,
   type MailAbout,
   type CommentAbout,
   type On,
@@ -424,6 +425,32 @@ function PageName({ pages }: { readonly pages: readonly string[] }) {
   );
 }
 
+const questionLine = (questions: readonly string[]): string => {
+  const first = gistOf(questions[0] ?? "");
+  return questions.length > 1
+    ? `${first} and ${questions.length - 1} more`
+    : first;
+};
+
+function EndedAsk({ questions, told }: AskEnded) {
+  return (
+    <div className="my-1 flex min-w-0 flex-col gap-2" data-letter-ask="">
+      <ol className="m-0 flex list-none flex-col gap-1 p-0">
+        {questions.map((question, at) => (
+          <li key={at} className="min-w-0 font-medium">
+            <Markdown text={question} drawnIn="row" />
+          </li>
+        ))}
+      </ol>
+      <div className="flex min-w-0 flex-col gap-0.5 text-muted">
+        {told.map((line, at) => (
+          <Markdown key={at} text={line} drawnIn="row" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 const commentsOn = (count: number): string =>
   `${count} ${count === 1 ? "comment" : "comments"} on`;
 
@@ -473,6 +500,38 @@ export function Letter({
   switch (shown.kind) {
     case "answer":
       return action;
+    case "askCleared":
+      return (
+        <FoldedTurn
+          icon="comment"
+          verb="You cleared"
+          party={
+            open ? null : (
+              <span className="text-ink">{questionLine(shown.questions)}</span>
+            )
+          }
+          gist=""
+          action={action}
+          open={open}
+          onToggle={toggle}
+        >
+          <EndedAsk questions={shown.questions} told={shown.told} />
+        </FoldedTurn>
+      );
+    case "askClosed":
+      return (
+        <FoldedTurn
+          icon="comment"
+          verb="Closed by"
+          party={<Party from={letterFrom(from, shown)} nameOf={nameOf} />}
+          gist={questionLine(shown.questions)}
+          action={action}
+          open={open}
+          onToggle={toggle}
+        >
+          <EndedAsk questions={shown.questions} told={shown.told} />
+        </FoldedTurn>
+      );
     case "shared":
       return (
         <FoldedTurn

@@ -43,7 +43,8 @@ export type Naming = {
 export const aboutKept = (from: Hand, about: MailAbout): MailAbout =>
   from.kind === "tend" ||
   about.kind === "fyi" ||
-  (about.kind === "code" && from.kind === "tendy")
+  ((about.kind === "code" || about.kind === "askClosed") &&
+    from.kind === "tendy")
     ? about
     : { kind: "nothing" };
 
@@ -56,6 +57,8 @@ export const letterFrom = (from: Hand, about: MailAbout): LetterFrom => {
     kept.kind === "nothing" ||
     kept.kind === "fyi" ||
     kept.kind === "answer" ||
+    kept.kind === "askCleared" ||
+    kept.kind === "askClosed" ||
     kept.kind === "shared"
   )
     return from;

@@ -5033,7 +5033,14 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
         kind: "mail",
         from: { kind: "tendy", tendy: closer },
         words: `[closed ask] ${closed.id} — asked ${new Date(FAKE_START).toISOString().slice(11, 16)} UTC, while: shipping the shelf\nClosed by ${closerName}: answered in the thread\nAnswered elsewhere: it ships tonight`,
-        about: { kind: "nothing" },
+        about: {
+          kind: "askClosed",
+          questions: ["Ship the shelf tonight?"],
+          told: [
+            `Closed by ${closerName}: answered in the thread`,
+            "Answered elsewhere: it ships tonight",
+          ],
+        },
       },
     ]);
   });
