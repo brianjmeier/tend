@@ -399,11 +399,12 @@ const rehearse = (version: string) => {
   setTestPins(version);
 };
 
-const setTestPins = (version: string) => {
+export const setTestPins = (version: string, checkout = ".") => {
   for (const pin of PINS) {
-    const changed = repinned(pin, readFileSync(pin.path, "utf8"), version);
+    const path = `${checkout}/${pin.path}`;
+    const changed = repinned(pin, readFileSync(path, "utf8"), version);
     if (!changed) throw new Error("No version in " + pin.path);
-    writeFileSync(pin.path, changed);
+    writeFileSync(path, changed);
   }
 };
 
