@@ -500,6 +500,7 @@ const daemon = async (
   toolkits: readonly Toolkit[],
   roles: readonly Role[],
   can: Capabilities,
+  resourcePool?: (toolkit: string) => Tend["resources"],
 ): Promise<DaemonBench> => {
   const fake = fakeWorld(FAKE_START);
   const world = fake.world;
@@ -967,6 +968,7 @@ const daemon = async (
       root: roster.root,
     });
     const calls = runtime({
+      ...(resourcePool === undefined ? {} : { resourcePool }),
       world,
       folders: "/under/toolkits",
       machine,
@@ -1671,7 +1673,8 @@ export const daemonBench: MakeBench = (toolkits, roles) =>
 export const safetyDaemon = (
   toolkits: readonly Toolkit[],
   roles: readonly Role[],
-) => daemon(toolkits, roles, HOLDS_NONE);
+  resourcePool?: (toolkit: string) => Tend["resources"],
+) => daemon(toolkits, roles, HOLDS_NONE, resourcePool);
 
 export const namingDaemon: MakeNamingBench = (toolkits, roles) =>
   daemon(toolkits, roles, HOLDS_NONE);

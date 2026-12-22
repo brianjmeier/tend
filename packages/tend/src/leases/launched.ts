@@ -1,5 +1,10 @@
 // The commands a lease runs, each kept in a setting, and whether Safety allows them before Leasehold runs one.
-import { isRecord, type Answer, type Json } from "../../../protocol/src/index";
+import {
+  isRecord,
+  type Answer,
+  type Json,
+  type TendyId,
+} from "../../../protocol/src/index";
 import { refused } from "../answers";
 import type { SettingDeclaration } from "../declare";
 import type { KeptCommand } from "../kept-command";
@@ -67,6 +72,8 @@ export type Cleared =
 
 type Use = {
   readonly use: LeaseUse;
+  // Where the holder reads its settings. A lead that acts on a lease below it reads its own in another garden.
+  readonly garden: TendyId;
   // The launch a new lease would be given, as the settings stand when it is asked for.
   readonly launch: () => Launch;
   readonly asksFor?: string;
@@ -74,10 +81,13 @@ type Use = {
   readonly leases: () => Promise<readonly KeptLease[]>;
 };
 
+// What a refusal tells whoever used the lease to do: its holder, or a Tendy above it.
+export type LeaseAdvice = { readonly holder: string; readonly above: string };
+
 export const launchedCommands = (
   settings: readonly SettingDeclaration[],
   commands: readonly LaunchedCommand[],
-  giveBack: string,
+  advice: LeaseAdvice,
 ) => {
   const every = commands.map((one) => {
     const { label, default: shipped } = settings.find(
@@ -94,10 +104,11 @@ export const launchedCommands = (
     cwd: one.cwd === "workspace" ? String(launch.workspace) : one.cwd,
   });
 
+  // Whether the holder's setting still holds a command can be read only in the holder's garden. From another one it counts as former, so it runs only where Safety allowed it.
   const againOf = (
     lease: KeptLease,
     { use, asksFor }: Use,
-    launch: Launch,
+    launch: Launch | null,
   ): readonly Run[] => {
     if (asksFor !== undefined && asksFor !== lease.variant) return [];
     return every
@@ -105,7 +116,7 @@ export const launchedCommands = (
       .flatMap((one) => {
         const run = runOf(one, lease.launch);
         if (run.line === one.line(one.shipped)) return [];
-        return run.line === runOf(one, launch).line
+        return launch !== null && run.line === runOf(one, launch).line
           ? [run]
           : [{ ...run, former: true as const }];
       });
@@ -114,19 +125,24 @@ export const launchedCommands = (
   const judged = async (
     tend: Tend,
     { label, ...run }: Run,
+    garden: TendyId,
   ): Promise<Answer> => {
-    const may = await tend.keptCommand(run);
-    return run.former === true && may.kind !== "done"
-      ? refused(
-          "denied",
-          `This lease was started with a command that ${label} (${run.setting}) no longer holds, and Safety has not allowed that command, so Tend did not run it again. ${giveBack}`,
-        )
-      : may;
+    const may = await tend.keptCommand({ ...run, garden });
+    if (run.former !== true || may.kind === "done") return may;
+    const named = `${label} (${run.setting})`;
+    return refused(
+      "denied",
+      garden === tend.caller.garden
+        ? `This lease was started with a command that ${named} no longer holds, and Safety has not allowed that command, so Tend did not run it again. ${advice.holder}`
+        : `This lease was started with a command kept in ${named}, and Safety has not allowed that command, so Tend did not run it again. ${advice.above}`,
+    );
   };
 
   // Every command a call would run is judged before any of them runs, and all are asked about together, so a call waits no longer for two than for one. The leases and the settings can change while a review is open, so both are read again until nothing that would run is left to ask about, and what is launched is the last reading. The launch is read and asked about with no wait between, since a setting gone back to what Tend ships is not judged.
   const cleared = async (tend: Tend, asked: Use): Promise<Cleared> => {
     const allowed = new Set<string>();
+    const { garden } = asked;
+    const own = garden === tend.caller.garden;
     for (;;) {
       const leases = await asked.leases();
       const launch = asked.launch();
@@ -134,10 +150,14 @@ export const launchedCommands = (
         ...(asked.use === "lease"
           ? every.map((one) => runOf(one, launch))
           : []),
-        ...leases.flatMap((lease) => againOf(lease, asked, launch)),
+        ...leases.flatMap((lease) =>
+          againOf(lease, asked, own ? launch : null),
+        ),
       ].filter((run) => !allowed.has(run.setting + "\n" + run.line));
       if (runs.length === 0) return { kind: "cleared", leases, launch };
-      const answers = await Promise.all(runs.map((run) => judged(tend, run)));
+      const answers = await Promise.all(
+        runs.map((run) => judged(tend, run, garden)),
+      );
       const answer =
         answers.find((one) => one.kind === "refused") ??
         answers.find((one) => one.kind !== "done");

@@ -53,6 +53,8 @@ export type KeptCommand = {
   readonly adds?: string;
   readonly cwd: string | null;
   readonly for?: RunFor;
+  // The garden the setting is read in, where that is not the caller's own: a lead can act on what a Tendy below it started.
+  readonly garden?: TendyId;
   // This run ends what this same line started, so nobody's having judged it yet does not stop it. A refusal does.
   readonly ends?: true;
   // The setting may hold another value by now, and something started with this one still runs on it. Safety is asked only about values a setting holds, so it runs where one was allowed before.
@@ -172,7 +174,7 @@ export const keptCommand = async (
 ): Promise<Answer> => {
   if (asked.line.trim() === "") return RUNS;
   const { garden } = tend.caller;
-  const chosen = acts.chosen(garden, asked.setting);
+  const chosen = acts.chosen(asked.garden ?? garden, asked.setting);
   if (chosen === null)
     return refused("invalid", undeclaredWords(asked.setting));
   if (chosen.at === null && asked.former !== true) return RUNS;

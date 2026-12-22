@@ -1,6 +1,6 @@
 // The built-in toolkits translate Tend identities, settings and presentation
 // to the same lease tools available to other MCP clients. No local driver.
-import { getTendy, tendyAbove, treeBelow } from "../ports";
+import { getTendy, standsIn, tendyAbove, treeBelow } from "../ports";
 import { asItsTendy, type Tend } from "../tend";
 import { done, doneAll, refused, type Outcome } from "../answers";
 import {
@@ -132,11 +132,14 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     if (!Array.isArray(rows)) throw new Error("Expected a list of leases");
     return rows.map(keptLeaseOf);
   };
-  const commands = launchedCommands(
-    options.settings,
-    options.commands ?? [],
-    `Give the ${singular} back with ${id}.release, which removes its data, and ask again with ${id}.lease.`,
-  );
+  const commands = launchedCommands(options.settings, options.commands ?? [], {
+    holder: `Give the ${singular} back with ${id}.release, which removes its data, and ask again with ${id}.lease.`,
+    above: `Have the Tendy that holds it ask again with ${id}.lease, which has Safety judge the command or says what to do.`,
+  });
+  const gardenOf = (tend: Tend, owner: string): TendyId => {
+    const holder = entry(tend, owner);
+    return holder === null ? tend.caller.garden : standsIn(holder);
+  };
   const clearedToUse = (
     tend: Tend,
     owner: string,
@@ -144,6 +147,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
   ): Promise<Cleared> =>
     commands.cleared(tend, {
       use,
+      garden: gardenOf(tend, owner),
       launch: () => options.settingsFor(tend),
       leases: () => kept(tend, owner),
     });
@@ -192,6 +196,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
           ? { kind: "cleared", leases: [], launch: launchNow() }
           : await commands.cleared(tend, {
               use: "lease",
+              garden: gardenOf(tend, owner),
               launch: launchNow,
               asksFor: action.needs,
               leases: () => kept(tend, owner),
