@@ -1873,6 +1873,61 @@ test("a question tapped on Home opens the specific question even when its Tendy 
   ).toEqual(["ask-date"]);
 });
 
+test("Save on a machine's settings from a computer with an older Tend, answered in the phone's sheet, asks first over the sheet: Cancel sends nothing and keeps the question, and Change sends it", async () => {
+  const data = templated(fixture());
+  const first = data.asks[0]!;
+  const older = {
+    ...first,
+    askedBy: "proposal" as const,
+    wants: withQuestions(first.wants, [
+      {
+        ...questionsOf(first)[0]!,
+        question:
+          "Change 1 setting on this machine (devbox)\nYour folder of toolkits/ and roles/: none → `/own`",
+        options: ["Save", "Drop"].map((label) => ({
+          label,
+          consequence: "",
+          lean: false,
+          whole: null,
+        })),
+        settings: null,
+      },
+    ]),
+  };
+  const client = mountedOnPhone({ ...data, asks: [older] });
+  fireEvent.click(
+    await waitFor(() =>
+      body().getByRole("button", { name: /Change 1 setting on this machine/ }),
+    ),
+  );
+  await settled();
+  const sheet = () =>
+    within(document.querySelector<HTMLElement>("[data-question-sheet]")!);
+  const save = async () => {
+    fireEvent.click(sheet().getByRole("radio", { name: "Save" }));
+    fireEvent.click(sheet().getByRole("button", { name: "Answer Linden" }));
+    return waitFor(() => body().getByRole("alertdialog"));
+  };
+  const press = async (cover: HTMLElement, name: string) => {
+    fireEvent.click(within(cover).getByRole("button", { name }));
+    await settled();
+  };
+  const sent = () =>
+    client.calls
+      .filter((call) => call.name === "asks.answer")
+      .map((call) => (call.input as { readonly replies: unknown }).replies);
+  const cover = await save();
+  const asked = cover.textContent;
+  await press(cover, "Cancel");
+  const kept = [body().queryByRole("alertdialog"), sent()];
+  await press(await save(), "Change");
+  expect([asked, kept, sent()]).toEqual([
+    expect.stringContaining("Save this change?"),
+    [null, []],
+    [[{ kind: "picked", labels: ["Save"], words: "" }]],
+  ]);
+});
+
 test("a question's line under a Tendy opens the same sheet on the phone, and the page stays where it was", async () => {
   const client = mountedOnPhone(templated(fixture()));
   await tendiesShown();

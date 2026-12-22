@@ -37,6 +37,7 @@ import { Sprite } from "../face/sprite";
 import { WINDOW_REACH } from "../kit/offered";
 import { useDrafting } from "../comments/book";
 import type { StartNotes } from "../descriptions/starts";
+import { GARDEN_IN_VIEW, LiveData } from "../descriptions/live";
 import { windowOf, WindowGiven } from "../descriptions/window";
 import { usePageBook } from "../pages/context";
 import type { Notice } from "../kit/refusal";
@@ -821,31 +822,40 @@ export function OverlayApp({
               shown.up ? "mt-5" : "mb-5",
             )}
           >
-            <PointingTalk
-              platform={platform}
-              asked="shown"
-              transcript="shown"
-              client={client}
-              ids={ids}
-              data={talking.data}
-              tendy={talking.home}
-              now={now}
-              viewer={viewer}
-              outside={outside}
-              leaves={leaves}
-              notice={setNotice}
-              held={held}
-              onHeld={(change) => setHeld(change)}
-              onSettings={() => setNotice({ words: FROM_TEND, tone: "info" })}
-              stashAt={stashes(stashKey(talking.home.id))}
-              sendsAt={stashes(sendsKey(talking.home.id, "overlay"))}
-              readingAt={stashes(readingKey(talking.home.id))}
-              boxes={NO_BOXES}
-              stops={stops}
-              onAct={onAct}
-              files={files}
-              sighting={sighting}
-            />
+            <LiveData
+              live={{
+                data: talking.data,
+                now,
+                here: talking.home.id,
+                inView: GARDEN_IN_VIEW,
+                act: onAct,
+              }}
+            >
+              <PointingTalk
+                platform={platform}
+                asked="shown"
+                transcript="shown"
+                client={client}
+                ids={ids}
+                data={talking.data}
+                tendy={talking.home}
+                now={now}
+                viewer={viewer}
+                outside={outside}
+                leaves={leaves}
+                notice={setNotice}
+                held={held}
+                onHeld={(change) => setHeld(change)}
+                onSettings={() => setNotice({ words: FROM_TEND, tone: "info" })}
+                stashAt={stashes(stashKey(talking.home.id))}
+                sendsAt={stashes(sendsKey(talking.home.id, "overlay"))}
+                readingAt={stashes(readingKey(talking.home.id))}
+                boxes={NO_BOXES}
+                stops={stops}
+                onAct={onAct}
+                files={files}
+              />
+            </LiveData>
             {notice === null ? null : (
               <p role="status" className="m-0 text-meta text-muted">
                 {notice.words}

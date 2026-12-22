@@ -7,6 +7,7 @@ import { labelledPress, Press, TYPED } from "../kit/primitives";
 import { isSure, type AsksFirst } from "../settings/asked-change";
 import { ConfirmCover, DIALOG } from "./parts/confirm/confirm";
 import { Hides } from "./parts/overlay/covering";
+import { IN_THE_WINDOW, OverlaysIn, usePlaceHere } from "./place";
 
 export type CriticalPresses = "asks first" | "writes at once";
 
@@ -57,41 +58,49 @@ function Asking({
   readonly onAnswer: (go: boolean) => void;
 }) {
   const [typed, setTyped] = useState("");
+  // An ask also stands outside any description, on a phone's answer sheet or over other windows, and its cover is then the window's.
+  const place = usePlaceHere() ?? IN_THE_WINDOW;
   const ready = asked.types === null || typesGateWords(typed);
   return (
-    <Hides.Provider value={OWN_HIDING}>
-      <ConfirmCover
-        title={asked.title}
-        says={sentences(asked.why)}
-        into={asked.types === null ? DIALOG : "input"}
-        onClose={() => onAnswer(false)}
-      >
-        {() => (
-          <form
-            className="contents"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (ready) onAnswer(true);
-            }}
-          >
-            {asked.types === null ? null : (
-              <TypedWords types={asked.types} typed={typed} onType={setTyped} />
-            )}
-            <Press kind="quiet" icon="x" onClick={() => onAnswer(false)}>
-              Cancel
-            </Press>
-            <button
-              type="submit"
-              disabled={!ready}
-              className={labelledPress("primary")}
+    <OverlaysIn place={place}>
+      <Hides.Provider value={OWN_HIDING}>
+        <ConfirmCover
+          title={asked.title}
+          says={sentences(asked.why)}
+          into={asked.types === null ? DIALOG : "input"}
+          onClose={() => onAnswer(false)}
+        >
+          {() => (
+            <form
+              className="contents"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (ready) onAnswer(true);
+              }}
             >
-              <Icon name="check" size={14} />
-              Change
-            </button>
-          </form>
-        )}
-      </ConfirmCover>
-    </Hides.Provider>
+              {asked.types === null ? null : (
+                <TypedWords
+                  types={asked.types}
+                  typed={typed}
+                  onType={setTyped}
+                />
+              )}
+              <Press kind="quiet" icon="x" onClick={() => onAnswer(false)}>
+                Cancel
+              </Press>
+              <button
+                type="submit"
+                disabled={!ready}
+                className={labelledPress("primary")}
+              >
+                <Icon name="check" size={14} />
+                Change
+              </button>
+            </form>
+          )}
+        </ConfirmCover>
+      </Hides.Provider>
+    </OverlaysIn>
   );
 }
 

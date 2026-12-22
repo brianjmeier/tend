@@ -16,8 +16,15 @@ import {
   fakeClient,
   type Script,
 } from "../../../../packages/client/src/fake";
-import { TendyId } from "../../../../packages/protocol/src/index";
-import type { Glance } from "../../../../packages/protocol/src/overlay";
+import {
+  CallId,
+  GATE_SAFETY,
+  GATE_WORDS,
+  SettingId,
+  TendyId,
+  type Call,
+  type ProposedSettings,
+} from "../../../../packages/protocol/src/index";
 import type { Data } from "../../../../packages/view/src/index";
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake";
 import { manualClock, seqIds } from "../../../../packages/world/src/fake";
@@ -31,6 +38,7 @@ import { AT_REST, type TrayPort, type TrayShown } from "./tray";
 import { memoryNotes } from "../../test-support/starts";
 import { fakeStored } from "../stored/fake";
 import { RESTING_APPEARANCE } from "../../test-support/appearance";
+import { letThrough } from "../../test-support/typed-gate";
 
 import type { Client } from "../../../../packages/client/src/index";
 import { overlayHome, overlaySetting } from "../../test-support/overlay";
@@ -1181,5 +1189,131 @@ describe("Home's Tendy over your other windows", () => {
     );
     await waitFor(() => expect(listened).toEqual([true, false]));
     expect(field.value).toBe("half a thought");
+  });
+});
+
+const MOSS = TendyId.spelled("t-moss");
+
+const proposedByHome = (
+  question: string,
+  settings: ProposedSettings,
+): Call => ({
+  id: CallId.spelled("ask-proposed"),
+  from: JUNIPER,
+  askedBy: "proposal",
+  key: "proposals",
+  version: 1,
+  changes: [],
+  context: "",
+  raisedAt: "2026-11-11T10:50:00Z",
+  wants: {
+    kind: "answer",
+    questions: [
+      {
+        question,
+        options: ["Save", "Drop"].map((label) => ({
+          label,
+          consequence: "",
+          lean: false,
+          whole: null,
+        })),
+        several: false,
+        ownWords: "each option",
+        settings,
+      },
+    ],
+    wait: { kind: "nothing" },
+    holdsUp: null,
+    overdue: false,
+    argument: { kind: "none" },
+    answerBy: "2026-11-12T10:50:00Z",
+  },
+});
+
+describe("a set of settings Home's Tendy proposes, answered over your other windows", () => {
+  const proposed = async (question: string, settings: ProposedSettings) => {
+    const { client, told } = mountedWith(
+      { ...calm(fixture()), asks: [proposedByHome(question, settings)] },
+      () => NOWHERE,
+      { "asks.answer": () => answered({ kind: "done", done: {} }) },
+    );
+    await sprite();
+    told({ kind: "open", left: true, up: true });
+    const save = async (): Promise<HTMLElement> => {
+      fireEvent.click(await body().findByRole("radio", { name: "Save" }));
+      return body().findByRole("alertdialog");
+    };
+    const sent = () =>
+      client.calls
+        .filter((call) => call.name === "asks.answer")
+        .map((call) => (call.input as { readonly replies: unknown }).replies);
+    return { save, sent };
+  };
+
+  const pressed = (cover: HTMLElement, name: string) =>
+    act(
+      async () =>
+        void fireEvent.click(within(cover).getByRole("button", { name })),
+    );
+
+  test("Save on this machine's folder asks first over the overlay: Cancel sends nothing and leaves the card, and Change sends Save", async () => {
+    const { save, sent } = await proposed(
+      "Change 1 setting on this machine (local)\nYour folder: none → `/own`",
+      {
+        kind: "machine",
+        machine: "local",
+        rows: [
+          {
+            id: SettingId.spelled("code.own"),
+            label: "Your folder",
+            to: "/own",
+            critical: {
+              why: "it decides what code Tend loads and runs",
+              runs: "later",
+            },
+          },
+        ],
+      },
+    );
+    const cover = await save();
+    const asked = cover.getAttribute("aria-label");
+    await pressed(cover, "Cancel");
+    const kept = [body().queryByRole("alertdialog"), sent()];
+    await pressed(await save(), "Change");
+    expect([asked, kept, sent()]).toEqual([
+      "Change Your folder on the machine you sit at to /own?",
+      [null, []],
+      [[{ kind: "picked", labels: ["Save"], words: "" }]],
+    ]);
+  });
+
+  test("Save on a set that has a garden's gate let every call through names the garden and takes the typed words", async () => {
+    const { save, sent } = await proposed(
+      "Change 1 setting in Moss\nSafety: Reviews each call → Lets every call through",
+      {
+        kind: "garden",
+        garden: MOSS,
+        rows: [
+          {
+            kind: "setting",
+            id: GATE_SAFETY,
+            value: "yolo",
+            now: "Reviews each call",
+            says: {
+              label: "Safety",
+              to: "Lets every call through",
+              critical: { why: "it decides what is checked", runs: "never" },
+            },
+          },
+        ],
+      },
+    );
+    const cover = await save();
+    const asked = cover.getAttribute("aria-label");
+    await letThrough(cover);
+    expect([asked, sent()]).toEqual([
+      "Let every call through in Moss?",
+      [[{ kind: "picked", labels: ["Save"], words: GATE_WORDS }]],
+    ]);
   });
 });
