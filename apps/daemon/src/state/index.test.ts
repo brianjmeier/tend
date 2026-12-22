@@ -21,6 +21,7 @@ import {
   openBuildWriter,
   openWriter,
   parsePartKey,
+  dataBuild,
   readState,
   type Change,
   type Doc,
@@ -882,6 +883,17 @@ describe("the build that wrote the database", () => {
     await writer.commit(() => put([["notes/a", 2]]));
     await writer.close();
     expect((await readState(place, DIR))?.build).toBeNull();
+  });
+
+  test("which build wrote it is told without opening it for writing, for a later format too, and for no database is nothing", async () => {
+    const { place, fake } = bench();
+    expect(await dataBuild(place, DIR)).toBeNull();
+    await writtenBy(place, A, [1]);
+    expect(await dataBuild(place, DIR)).toBe(A);
+    const raw = fake.world.databases.open(DB);
+    raw.run({ sql: "pragma user_version = 2", parameters: [] });
+    raw.close();
+    expect(await dataBuild(place, DIR)).toBe(A);
   });
 
   test("a newer build opening an older build's database keeps a copy of it as the before-slot, once", async () => {

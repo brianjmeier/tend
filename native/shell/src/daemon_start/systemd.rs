@@ -1,14 +1,18 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use super::{ASK_BOUND, NOT_STARTED, answers, asked, done, make_folder_of, within};
+use super::{ASK_BOUND, NOT_STARTED, Stopped, answers, asked, done, make_folder_of, within};
 use crate::place::{DAEMON_UNIT, Place};
 use crate::update_stager::{Run, Shape, main_pid};
 
 const NO_SESSION: &str = "It runs in your systemd user session, and that session did not answer";
 const STOP_BOUND: Duration = Duration::from_secs(60);
 
-pub type ProcessExecutable = dyn Fn(u32) -> Result<PathBuf, String>;
+pub struct Facts<'a> {
+    pub executable_of: &'a dyn Fn(u32) -> Result<PathBuf, String>,
+    pub running_outranks: &'a dyn Fn() -> bool,
+    pub data_ahead: &'a dyn Fn() -> Option<String>,
+}
 
 pub struct Environment {
     pub path: String,
@@ -41,8 +45,8 @@ pub fn outranks(running: Option<&str>, ours: Option<&str>) -> bool {
     }
 }
 
-pub fn start(run: &Run, executable_of: &ProcessExecutable, running_outranks: &dyn Fn() -> bool, application: &Path, place: &Place, home: &Path, environment: &Environment) -> Result<(), String> {
-    let no_session = |why: String| if answers(place, home) { Ok(()) } else { Err(format!("{NOT_STARTED}. {NO_SESSION}: {}", why.trim())) };
+pub fn start(run: &Run, facts: &Facts, application: &Path, place: &Place, home: &Path, environment: &Environment) -> Result<(), Stopped> {
+    let no_session = |why: String| if answers(place, home) { Ok(()) } else { Err(Stopped::Failed(format!("{NOT_STARTED}. {NO_SESSION}: {}", why.trim()))) };
     let show = || asked(run, "systemctl", &["--user", "show", "--property=LoadState,Transient,MainPID", DAEMON_UNIT]);
     let unit = match show() {
         Ok(unit) if unit.success => unit.stdout,
@@ -50,22 +54,26 @@ pub fn start(run: &Run, executable_of: &ProcessExecutable, running_outranks: &dy
         Err(why) => return no_session(why),
     };
     let is = |line: &str| unit.lines().any(|said| said == line);
-    if is("Transient=yes") {
-        // Another copy's daemon makes way, since a window opens a garden only on a daemon of its own build.
-        if let Some(pid) = main_pid(&unit)
-            && (executable_of(pid).is_ok_and(|running| running == Shape::LinuxDirectory.daemon(application)) || running_outranks())
-        {
+    let started_by_a_window = is("Transient=yes");
+    let running = main_pid(&unit).filter(|_| started_by_a_window);
+    if let Some(pid) = running {
+        if (facts.executable_of)(pid).is_ok_and(|running| running == Shape::LinuxDirectory.daemon(application)) || (facts.running_outranks)() {
             return Ok(());
         }
-        done(within(run, STOP_BOUND, "systemctl", &["--user", "stop", DAEMON_UNIT])?)?;
     } else if answers(place, home) {
         return Ok(());
-    } else if !is("LoadState=not-found") {
-        return done(asked(run, "systemctl", &["--user", "start", DAEMON_UNIT])?);
+    } else if !started_by_a_window && !is("LoadState=not-found") {
+        return Ok(done(asked(run, "systemctl", &["--user", "start", DAEMON_UNIT])?)?);
+    } else if let Some(data) = (facts.data_ahead)() {
+        return Err(Stopped::Behind(data));
+    }
+    if started_by_a_window {
+        // Another copy's daemon makes way, since a window opens a garden only on a daemon of its own build.
+        done(within(run, STOP_BOUND, "systemctl", &["--user", "stop", DAEMON_UNIT])?)?;
     }
     // Two windows opened at once both get here, and systemd takes the unit from the first alone.
     let already = || show().is_ok_and(|unit| unit.stdout.lines().any(|said| said == "Transient=yes"));
-    transient(run, application, place, home, environment).or_else(|why| if already() { Ok(()) } else { Err(why) })
+    transient(run, application, place, home, environment).or_else(|why| if already() { Ok(()) } else { Err(why.into()) })
 }
 
 #[cfg(test)]
@@ -79,9 +87,10 @@ mod tests {
     const INSTALLED: &str = "LoadState=loaded\nTransient=no\nMainPID=0\n";
     const STARTED: &str = "LoadState=loaded\nTransient=yes\nMainPID=7\n";
 
-    fn opened(bench: &Bench, answers: impl Fn(&str) -> Result<Ran, String> + Send + Sync + 'static) -> Result<(), String> {
+    fn opened(bench: &Bench, answers: impl Fn(&str) -> Result<Ran, String> + Send + Sync + 'static) -> Result<(), Stopped> {
         let environment = Environment { path: "/bin".into(), shell: Some("/bin/fish".into()) };
-        start(&bench.run(answers), &|_| Ok("/apps/Tend/bin/tend-daemon".into()), &|| false, Path::new("/apps/Tend"), &Bench::place(), bench.home(), &environment)
+        let facts = Facts { executable_of: &|_| Ok("/apps/Tend/bin/tend-daemon".into()), running_outranks: &|| false, data_ahead: &|| None };
+        start(&bench.run(answers), &facts, Path::new("/apps/Tend"), &Bench::place(), bench.home(), &environment)
     }
 
     #[test]
@@ -118,7 +127,8 @@ mod tests {
         for newer in [false, true] {
             let bench = Bench::new();
             let _listening = bench.listening();
-            start(&bench.run(|_| says(true, STARTED, "")), &|_| Ok("/old/Tend/bin/tend-daemon".into()), &|| newer, Path::new("/apps/Tend"), &Bench::place(), bench.home(), &environment).unwrap();
+            let facts = Facts { executable_of: &|_| Ok("/old/Tend/bin/tend-daemon".into()), running_outranks: &|| newer, data_ahead: &|| panic!("a running daemon wrote its own data") };
+            start(&bench.run(|_| says(true, STARTED, "")), &facts, Path::new("/apps/Tend"), &Bench::place(), bench.home(), &environment).unwrap();
             let lines = bench.lines();
             if newer {
                 assert_eq!(lines.len(), 1, "{lines:?}");
@@ -126,6 +136,19 @@ mod tests {
                 assert_eq!(lines[1], "systemctl --user stop dev.tend.daemon.service");
                 assert!(lines[2].starts_with("systemd-run "), "{}", lines[2]);
             }
+        }
+    }
+
+    #[test]
+    fn nothing_starts_on_data_a_newer_build_wrote() {
+        const DOWN: &str = "LoadState=loaded\nTransient=yes\nMainPID=0\n";
+        let environment = Environment { path: "/bin".into(), shell: None };
+        let facts = Facts { executable_of: &|_| Err("no process".into()), running_outranks: &|| true, data_ahead: &|| Some("0.0.24+aaaaaaaaaaaa".into()) };
+        for unit in [ABSENT, DOWN] {
+            let bench = Bench::new();
+            let opened = start(&bench.run(move |_| says(true, unit, "")), &facts, Path::new("/apps/Tend"), &Bench::place(), bench.home(), &environment);
+            assert_eq!(opened, Err(Stopped::Behind("0.0.24+aaaaaaaaaaaa".into())));
+            assert_eq!(bench.lines().len(), 1, "{unit}");
         }
     }
 
@@ -167,8 +190,8 @@ mod tests {
     #[test]
     fn a_computer_without_a_user_session_and_a_service_that_fails_are_said_in_words() {
         let bench = Bench::new();
-        assert_eq!(opened(&bench, |_| says(false, "", "No medium found\n")), Err(format!("{NOT_STARTED}. {NO_SESSION}: No medium found")));
-        assert_eq!(opened(&bench, |_| Err("systemctl could not start: No such file".into())), Err(format!("{NOT_STARTED}. {NO_SESSION}: systemctl could not start: No such file")));
-        assert_eq!(opened(&bench, |line| if line.starts_with("systemd-run") { says(false, "", "Access denied\n") } else { says(true, ABSENT, "") }), Err("Tend could not start its daemon: Access denied".into()));
+        assert_eq!(opened(&bench, |_| says(false, "", "No medium found\n")), Err(Stopped::Failed(format!("{NOT_STARTED}. {NO_SESSION}: No medium found"))));
+        assert_eq!(opened(&bench, |_| Err("systemctl could not start: No such file".into())), Err(Stopped::Failed(format!("{NOT_STARTED}. {NO_SESSION}: systemctl could not start: No such file"))));
+        assert_eq!(opened(&bench, |line| if line.starts_with("systemd-run") { says(false, "", "Access denied\n") } else { says(true, ABSENT, "") }), Err(Stopped::Failed("Tend could not start its daemon: Access denied".into())));
     }
 }

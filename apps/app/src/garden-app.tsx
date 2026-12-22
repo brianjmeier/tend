@@ -3291,12 +3291,7 @@ export function GardenApp(props: GardenAppProps) {
           {props.updates === null ? (
             page()
           ) : (
-            <BuildsGate
-              builds={props.updates.builds}
-              restart={props.updates.restart}
-              clock={props.clock}
-              again={older}
-            >
+            <BuildsGate port={props.updates} clock={props.clock} again={older}>
               {page()}
             </BuildsGate>
           )}

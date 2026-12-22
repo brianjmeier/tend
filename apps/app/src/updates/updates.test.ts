@@ -493,6 +493,9 @@ describe("the window's build and the daemon's", () => {
       window: "a",
       daemon: "b",
     });
+    const behind = { kind: "behind", window: "a", data: "b" } as const;
+    expect(decodeBuilds(behind)).toEqual(behind);
+    expect(buildStandingOf(behind, 0)).toEqual(behind);
     expect(decodeBuilds({ kind: "unknown", why: "no answer" })).toEqual({
       kind: "unknown",
       why: "no answer",

@@ -24,7 +24,14 @@ import {
   databasePath,
   lockPath,
 } from "./paths";
-import { inspected, land, readied, type Readied, type Stored } from "./store";
+import {
+  buildThatWrote,
+  inspected,
+  land,
+  readied,
+  type Readied,
+  type Stored,
+} from "./store";
 
 export { isPartKey, isSegment, parsePartKey, type PartKey } from "./key";
 export { OLD_DOCUMENT } from "./old";
@@ -744,6 +751,24 @@ export const readState = async (
   if (found.kind !== "loaded") return null;
   found.live.database.close();
   return found.live.state;
+};
+
+// Also reads a database in a later format, as long as it still names its build.
+export const dataBuild = async (
+  place: Pick<World, "files" | "databases">,
+  dir: string,
+): Promise<string | null> => {
+  const path = databasePath(dir);
+  if (!(await isFile(place.files, path))) return null;
+  const database = place.databases.open(path);
+  try {
+    return buildThatWrote(database);
+  } catch (error) {
+    if (error instanceof DatabaseError) return null;
+    throw error;
+  } finally {
+    database.close();
+  }
 };
 
 export type Copied =
