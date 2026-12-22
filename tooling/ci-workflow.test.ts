@@ -377,5 +377,5 @@ test("the Linux gates check the release workflow and updater refusals before the
     "phone-workflow",
   ])
     expect(gates).toContain(`tooling/release/${name}.test.ts`);
-  expect(gates).toContain("tooling/release/personal-upgrade.test.ts");
+  expect(gates).toContain("tooling/release/desktop-check.test.ts");
 });

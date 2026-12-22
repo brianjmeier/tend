@@ -19,6 +19,7 @@ import { realWorld } from "../../packages/world/src/real";
 import {
   editPersonal,
   loadedPersonal,
+  type Personal,
   unchangedPersonal,
 } from "./linked-upgrade";
 import type { HomeRequest, HomeRequests } from "./requests";
@@ -436,6 +437,14 @@ export const toolkitFor = (version: string): string =>
         'why: "it names the wick", runs: "later" }',
       );
 
+export const broughtTo = (version: string, personal: Personal): Personal => ({
+  ...personal,
+  sources: {
+    ...personal.sources,
+    "toolkits/lantern.ts": toolkitFor(version),
+  },
+});
+
 type Manifest = {
   readonly version: string;
   readonly notes: string;
@@ -658,13 +667,7 @@ const exercise = async (root: string, asked: Asked): Promise<void> => {
         }
         if ((await window.ended()) !== null)
           throw new Error("the original window crashed during the update");
-        return {
-          ...edited,
-          sources: {
-            ...edited.sources,
-            "toolkits/lantern.ts": toolkitFor(asked.version),
-          },
-        };
+        return broughtTo(asked.version, edited);
       } finally {
         await window.stop();
       }

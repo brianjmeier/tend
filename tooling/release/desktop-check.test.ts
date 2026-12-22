@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 
 import { movedSource } from "../../apps/daemon/src/porting/sdk-moves";
-import { askedOf, toolkitFor, userService } from "./desktop-upgrade";
+import { FAKE_START, fakeWorld } from "../../packages/world/src/fake";
+import { askedOf, broughtTo, toolkitFor, userService } from "./desktop-upgrade";
+import { editPersonal, unchangedPersonal } from "./linked-upgrade";
 
 const ROOT = "/tmp/tend-upgrade-abcdefgh";
 const BINARY = `${ROOT}/Tend/bin/tend-daemon`;
@@ -179,4 +181,36 @@ test("the toolkit expected back from 0.0.20 is exactly what the new build adds t
   expect(moved.text).toBe(toolkitFor("0.0.21"));
   expect(moved.moves.map((move) => move.about)).toEqual(["jobs", "runs"]);
   expect(movedSource(toolkitFor("0.0.21")).moves).toEqual([]);
+});
+
+test("a personal toolkit must come back brought up to the new build, with nothing else changed", async () => {
+  const updated = async (
+    from: string,
+    update: (toolkit: string) => string,
+    label?: string,
+  ) => {
+    const { files } = fakeWorld(FAKE_START);
+    const edited = await editPersonal(files, "/own", "edit", toolkitFor(from));
+    const toolkit = "/own/toolkits/lantern.ts";
+    const before = new TextDecoder().decode(await files.read(toolkit));
+    await files.writeAtomic(toolkit, Buffer.from(update(before)));
+    if (label !== undefined)
+      await files.writeAtomic("/own/label.ts", Buffer.from(label));
+    return unchangedPersonal(files, broughtTo("0.0.21", edited), "/own").then(
+      () => "kept",
+      (error: Error) => error.message,
+    );
+  };
+  const brought = (toolkit: string) => movedSource(toolkit).text;
+  const left = (toolkit: string) => toolkit;
+  expect(await updated("0.0.20", brought)).toBe("kept");
+  expect(await updated("0.0.21", left)).toBe("kept");
+  const changed = "changed personal toolkit source: /own/";
+  expect(await updated("0.0.20", left)).toBe(changed + "toolkits/lantern.ts");
+  expect(await updated("0.0.21", () => "replaced")).toBe(
+    changed + "toolkits/lantern.ts",
+  );
+  expect(await updated("0.0.20", brought, "replaced")).toBe(
+    changed + "label.ts",
+  );
 });

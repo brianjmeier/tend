@@ -1,4 +1,4 @@
-// Only the host for Tauri's updater is headless. The windows and daemons run in desktop-upgrade.py.
+// Only the host for Tauri's updater is headless. The windows and daemons run in desktop-upgrade.ts.
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

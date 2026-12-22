@@ -16,7 +16,6 @@ import {
   BEFORE,
   fillIn,
   NAMES,
-  PARAMS,
   readRendered,
   render,
   rendered,
@@ -345,68 +344,9 @@ describe("filling a request from the file", () => {
       { refused: "{{a}} sits inside text, and its value 7 is no text" },
     ]);
   });
-
-  test("the Python gates check the file up front and fill exactly as the Bun gates do", async () => {
-    const folder = await scratch();
-    const made = rendered(HOME_REQUESTS, "0.0.12");
-    if (made.kind === "refused") throw new Error(made.why);
-    await Bun.write(
-      `${folder}/whole/requests.json`,
-      JSON.stringify(made.rendering),
-    );
-    const { start: _, ...lacking } = made.rendering.requests;
-    await Bun.write(
-      `${folder}/short/requests.json`,
-      JSON.stringify({ version: "0.0.12", requests: lacking }),
-    );
-    const python = Bun.spawnSync(
-      [
-        "python3",
-        "-B",
-        "-c",
-        `
-import json, pathlib, sys
-from home_requests import PARAMS, filled, requests_of
-folder = pathlib.Path(sys.argv[1])
-requests = requests_of(folder / "whole")
-samples = json.loads(sys.argv[2])
-def attempt(run):
-    try:
-        procedure, body = run()
-        return {"input": body}
-    except ValueError as error:
-        return {"refused": str(error)}
-try:
-    requests_of(folder / "short")
-    short = None
-except ValueError as error:
-    short = str(error)
-print(json.dumps({
-    "params": PARAMS,
-    "sent": {name: dict(zip(("procedure", "input"), filled(requests, name, values))) for name, values in samples.items()},
-    "fills": [attempt(lambda values=values: filled({"p": json.loads(sys.argv[3])}, "p", values)) for _, values in json.loads(sys.argv[4])],
-    "short": short,
-}))
-`,
-        folder,
-        JSON.stringify(SAMPLES),
-        JSON.stringify(ONE),
-        JSON.stringify(FILLS),
-      ],
-      { cwd: import.meta.dir, stdout: "pipe", stderr: "pipe" },
-    );
-    expect(python.stderr.toString()).toBe("");
-    const read = readBack(made);
-    expect(JSON.parse(python.stdout.toString())).toEqual({
-      params: PARAMS,
-      sent: sent(read.requests),
-      fills: FILLS.map(([, values]) => bunFilled(values)),
-      short: `${folder}/short/requests.json (Tend 0.0.12) offers no start in the words a gate asks`,
-    });
-  });
 });
 
-const GATES = new Bun.Glob("*.{ts,py,sh}");
+const GATES = new Bun.Glob("*.{ts,sh}");
 
 const REQUEST_FILES = new Set([
   "requests.ts",
