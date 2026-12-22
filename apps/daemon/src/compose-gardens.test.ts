@@ -1229,15 +1229,11 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       return row?.kind === "setting" ? row.says?.critical : proposed;
     };
 
-    test("promises a review by Safety only in a garden that reviews each call, or will once the same proposal is saved", async () => {
+    test("promises a review by Safety only in a garden that reviews each call", async () => {
       expect([
         await promised({ "gate.safety": "reviewing" }),
         await promised({ "gate.safety": "yolo" }),
-        await promised(
-          { "gate.safety": "yolo" },
-          { "gate.safety": "reviewing" },
-        ),
-      ]).toEqual([reviewed, { why, runs: "later" }, reviewed]);
+      ]).toEqual([reviewed, { why, runs: "later" }]);
     });
 
     test("promises it by the accounts of the garden it is proposed in, not by those of the garden above", async () => {
@@ -1248,6 +1244,21 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
           { "models.ladders": NO_REVIEWER_LADDERS },
         ),
       ).toEqual(reviewed);
+    });
+
+    test("says nothing of a review where the same proposal changes the gate or Fallbacks, since saving it can leave the command unreviewed", async () => {
+      const served = { "models.ladders": STAND_IN_LADDERS };
+      const unserved = { "models.ladders": NO_REVIEWER_LADDERS };
+      const gate = (value: string) => ({ "gate.safety": value });
+      expect([
+        await promised(gate("yolo"), gate("reviewing"), unserved),
+        await promised({ ...gate("reviewing"), ...served }, unserved, unserved),
+        await promised(gate("yolo"), gate("reviewing")),
+      ]).toEqual([
+        { why, runs: "never" },
+        { why, runs: "never" },
+        { why, runs: "never" },
+      ]);
     });
   });
 

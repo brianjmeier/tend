@@ -1611,7 +1611,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     );
   };
 
-  // Why a change here asks first: the gate asks for nothing where it goes on reviewing, and Fallbacks say when they end the review. A set that opens the gate holds nothing else, so where the gate changes beside another setting, Safety reviews each call after it.
+  // Why a change here asks first: the gate asks for nothing where it goes on reviewing, and Fallbacks say when they end the review. Where the set changes either, whether Safety reviews a command it sets is known only once it is saved, so that row says nothing of a review.
   const criticalOf = (
     garden: TendyId,
     shown: SettingShown,
@@ -1619,10 +1619,13 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     beside: readonly ProposedChange[],
   ): ListedCritical | null => {
     if (change.id === GATE_SAFETY && !opensGate(garden, change)) return null;
-    const now = beside.some((one) => one.id === GATE_SAFETY)
-      ? null
-      : (settings.one(garden, change.id)?.critical ?? null);
-    const critical = now ?? criticalListed(shown.critical);
+    const unknown =
+      shown.critical?.runs === "reviewed" &&
+      beside.some(({ id }) => id === GATE_SAFETY || id === MODELS_LADDERS);
+    const critical = unknown
+      ? criticalListed({ ...shown.critical, runs: "never" })
+      : (settings.one(garden, change.id)?.critical ??
+        criticalListed(shown.critical));
     if (critical === null || !losesReviewer(garden, change)) return critical;
     return {
       ...critical,
