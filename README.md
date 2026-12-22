@@ -53,7 +53,7 @@ bun run check             # types, lint, format and architecture deps in paralle
 bun run verify --changed  # gates + tests affected by your changes
 bun run verify --fast     # gates + non-tracer test suite
 bun run verify            # gates + full Bun test suite (suite + lane)
-bun run verify --auto     # gates + full suite + shell/seal/computer when touched
+bun run verify --auto     # gates + full suite + shell/seal/computer/words when touched
 bun run verify --all      # everything including shell, seal and computer tests
 ```
 

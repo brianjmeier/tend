@@ -64,11 +64,13 @@ describe("verify --auto suite inference", () => {
       shell: false,
       seal: false,
       computer: false,
+      words: false,
     });
     expect(inferredSuites(["native/shell/src/main.rs"], "darwin")).toEqual({
       shell: true,
       seal: false,
       computer: false,
+      words: false,
     });
     expect(
       inferredSuites(
@@ -79,11 +81,13 @@ describe("verify --auto suite inference", () => {
       shell: false,
       seal: true,
       computer: false,
+      words: false,
     });
     expect(inferredSuites(["native/shell/tauri.conf.json"], "darwin")).toEqual({
       shell: true,
       seal: true,
       computer: false,
+      words: false,
     });
     expect(
       inferredSuites(["native/computer/Computer.swift"], "darwin"),
@@ -91,14 +95,31 @@ describe("verify --auto suite inference", () => {
       shell: false,
       seal: false,
       computer: true,
+      words: false,
     });
     expect(inferredSuites(["native/computer/Computer.swift"], "linux")).toEqual(
       {
         shell: false,
         seal: false,
         computer: false,
+        words: false,
       },
     );
+  });
+
+  test("infers the personal-words check from a changed file of a shipped role or toolkit, and not from its tests, its fixtures or an example", () => {
+    const words = (file: string): boolean =>
+      inferredSuites([file], "linux").words;
+    expect(
+      [
+        "roles/fixer/skills.ts",
+        "toolkits/pr/tender.ts",
+        "toolkits/pr/tender.test.ts",
+        "toolkits/pr/fixtures.ts",
+        "tests/own/toolkits/greeting/index.ts",
+        "docs/agents/landing.md",
+      ].filter(words),
+    ).toEqual(["roles/fixer/skills.ts", "toolkits/pr/tender.ts"]);
   });
 });
 
