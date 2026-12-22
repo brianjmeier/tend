@@ -79,9 +79,15 @@ const ringedAs = (
   focusVisible: boolean,
 ): FocusOptions & { readonly focusVisible: boolean } => ({ focusVisible });
 
-const topLayer = (): HTMLElement | null =>
-  [...document.querySelectorAll<HTMLElement>('[aria-modal="true"]')].at(-1) ??
-  null;
+const topLayer = (): HTMLElement | null => {
+  const layer = [
+    ...document.querySelectorAll<HTMLElement>('[aria-modal="true"]'),
+  ].at(-1);
+  if (layer === undefined) return null;
+  return layer.hasAttribute("tabindex")
+    ? layer
+    : (focusablesIn(layer)[0] ?? null);
+};
 
 const landingOf = (opener: HTMLElement | null): HTMLElement | null =>
   opener !== null && opener.isConnected && !opener.matches(":disabled")
