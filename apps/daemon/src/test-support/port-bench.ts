@@ -21,6 +21,7 @@ import type { World } from "../../../../packages/world/src/index";
 import { realWorld } from "../../../../packages/world/src/real";
 import { TSC } from "../../../pack/src/index";
 import type { Asks, Stated, Taken } from "../asks/index";
+import { openWriter, type Writer } from "../state/index";
 import { inventedTsc, sdkAt } from "./invented-tsc";
 import { porting, type Porting } from "../porting/service";
 
@@ -114,6 +115,8 @@ export type PortBench = {
   agent: Agent | "silent" | "refused";
   service(): Porting;
   restart(): Promise<void>;
+  stage(build: BuildId): Promise<void>;
+  finish(): void;
   git(args: readonly string[]): string;
   press(): Promise<Taken>;
 };
@@ -141,17 +144,20 @@ export const portBench = async (at: {
           : real.processes.run(command, signal),
     },
   };
-  const staged = join(under, "installs", "staged", BUILD, "Tend");
+  const stage = async (build: BuildId): Promise<void> => {
+    const staged = join(under, "installs", "staged", build, "Tend");
+    await sdkAt(real.files, join(staged, "share", "tend", "code"), [
+      "defineToolkit",
+      "finished",
+    ]);
+    await real.files.writeProgram(
+      join(staged, "bin", "tend-daemon"),
+      new Uint8Array(),
+    );
+  };
   await isHere(folder);
   await sdkAt(real.files, running, ["defineToolkit", "done"]);
-  await sdkAt(real.files, join(staged, "share", "tend", "code"), [
-    "defineToolkit",
-    "finished",
-  ]);
-  await real.files.writeProgram(
-    join(staged, "bin", "tend-daemon"),
-    new Uint8Array(),
-  );
+  await stage(BUILD);
   await real.files.writeAtomic(
     join(folder, LANTERN),
     new TextEncoder().encode(OLD_LANTERN),
@@ -177,9 +183,16 @@ export const portBench = async (at: {
   const ended: string[] = [];
   const said: string[] = [];
   const results = new Set<TendyId>();
+  const state = join(under, "state");
+  const writerIn = async (): Promise<Writer> => {
+    const writer = await openWriter(world, state, "the port bench");
+    if (writer.kind !== "opened") throw new Error(JSON.stringify(writer));
+    return writer.writer;
+  };
   const opened = (): Porting =>
     porting({
       world,
+      writer,
       under,
       sdk: running,
       reach: () => GIT_ENV,
@@ -212,6 +225,7 @@ export const portBench = async (at: {
         return done("said", true);
       },
     });
+  let writer = await writerIn();
   let service = opened();
   const bench: PortBench = {
     folder,
@@ -224,7 +238,15 @@ export const portBench = async (at: {
     agent: async () => {},
     service: () => service,
     restart: async () => {
+      await writer.close();
+      writer = await writerIn();
       service = opened();
+    },
+    stage,
+    finish: () => {
+      const tendy = TendyId.spelled(`t-port-${started.length}`);
+      results.add(tendy);
+      service.resulted(tendy);
     },
     git,
     press: () => {

@@ -3,7 +3,11 @@ import type { Broken, CodeChecked } from "../prepare/code";
 import { LEAVE_RESULT } from "../tendies/finishing";
 
 export type FolderState =
-  | { readonly kind: "repository"; readonly changed: readonly string[] }
+  | {
+      readonly kind: "repository";
+      readonly tree: string | null;
+      readonly changed: readonly string[];
+    }
   | { readonly kind: "not-a-repository"; readonly why: string };
 
 export type AgentEnded =
@@ -27,6 +31,8 @@ export type Left =
       readonly still: Still | null;
     };
 
+export type Problem = { readonly state: FolderState; readonly still: Still };
+
 export type PortCall = {
   readonly folder: string;
   readonly build: BuildId;
@@ -43,7 +49,9 @@ export type PortParts = {
   state(): Promise<FolderState>;
   port(brief: string): Promise<AgentEnded>;
   commit(subject: string, files: readonly string[]): Promise<Committed>;
-  ask(call: PortCall): Promise<void>;
+  ask(call: PortCall, problem: Problem | null): Promise<void>;
+  standing(problem: Problem): Promise<string | null>;
+  unfinished(): Promise<AgentEnded | null>;
 };
 
 export type Ported =
@@ -53,7 +61,8 @@ export type Ported =
       readonly commit: string;
       readonly changed: readonly string[];
     }
-  | { readonly kind: "asked"; readonly call: PortCall };
+  | { readonly kind: "asked"; readonly call: PortCall }
+  | { readonly kind: "standing"; readonly said: string };
 
 const MOST_DIAGNOSTICS = 40;
 
@@ -96,9 +105,10 @@ const asked = async (
   parts: PortParts,
   left: Left,
   changed: readonly string[],
+  problem: Problem | null,
 ): Promise<Ported> => {
   const call = { folder: parts.folder, build: parts.build, left, changed };
-  await parts.ask(call);
+  await parts.ask(call, problem);
   return { kind: "asked", call };
 };
 
@@ -116,6 +126,7 @@ const compared = async (
         ? { kind: "agent", why: ended.why, still }
         : still,
       changed,
+      { state, still },
     );
   if (changed.length === 0) return { kind: "fits" };
   const committed = await parts.commit(portSubject(parts.build), changed);
@@ -124,17 +135,23 @@ const compared = async (
       parts,
       { kind: "folder", why: committed.why, still: null },
       changed,
+      null,
     );
   return { kind: "ported", commit: committed.commit, changed };
 };
 
 export const portFolder = async (parts: PortParts): Promise<Ported> => {
+  const unfinished = await parts.unfinished();
+  if (unfinished !== null) return compared(parts, unfinished);
   const still = stillOf(await parts.check());
   if (still === null) return { kind: "fits" };
-  if (still.kind === "unknown") return asked(parts, still, []);
   const state = await parts.state();
+  const problem = { state, still };
+  const said = await parts.standing(problem);
+  if (said !== null) return { kind: "standing", said };
+  if (still.kind === "unknown") return asked(parts, still, [], problem);
   if (state.kind === "not-a-repository")
-    return asked(parts, { kind: "folder", why: state.why, still }, []);
+    return asked(parts, { kind: "folder", why: state.why, still }, [], problem);
   if (state.changed.length > 0)
     return asked(
       parts,
@@ -144,6 +161,7 @@ export const portFolder = async (parts: PortParts): Promise<Ported> => {
         still,
       },
       [],
+      problem,
     );
   return compared(
     parts,

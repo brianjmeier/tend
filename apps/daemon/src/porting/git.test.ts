@@ -66,7 +66,8 @@ describe("the person's folder, through git", () => {
   test("the port lands as the person's own commit in their history, holding only the files in their folder", async () => {
     const { root, folder } = await repositoryWithFolder();
     const at = gitFolder(realWorld(), folder, reach);
-    expect(await at.state()).toEqual({ kind: "repository", changed: [] });
+    const tree = git(["rev-parse", "HEAD:setup/gardens"], root);
+    expect(await at.state()).toEqual({ kind: "repository", tree, changed: [] });
     await writeFile(
       join(folder, "toolkits", "upkeep.ts"),
       "export const moved = 1\n",
@@ -75,6 +76,7 @@ describe("the person's folder, through git", () => {
     await writeFile(join(root, "elsewhere.md"), "the person's own edit\n");
     expect(await at.state()).toEqual({
       kind: "repository",
+      tree,
       changed: ["toolkits/new.ts", "toolkits/upkeep.ts"],
     });
     const committed = await at.commit(
@@ -96,6 +98,32 @@ describe("the person's folder, through git", () => {
       "setup/gardens/toolkits/upkeep.ts",
     ]);
     expect(git(["status", "--porcelain"], root)).toBe("M elsewhere.md");
+  });
+
+  test("the folder's committed tree moves with its own files, not with the rest of the repository", async () => {
+    const { root, folder } = await repositoryWithFolder();
+    const treeNow = async () => {
+      const state = await gitFolder(realWorld(), folder, reach).state();
+      return state.kind === "repository" ? state.tree : state.why;
+    };
+    const before = await treeNow();
+    await writeFile(join(root, "elsewhere.md"), "changed\n");
+    git(["commit", "--quiet", "--all", "--message", "Elsewhere"], root);
+    expect(await treeNow()).toBe(before);
+    await writeFile(join(folder, "toolkits", "upkeep.ts"), "export {}\n");
+    expect(await treeNow()).toBe(before);
+    git(["commit", "--quiet", "--all", "--message", "Upkeep"], root);
+    expect(await treeNow()).not.toBe(before);
+  });
+
+  test("a repository with no commit yet has no tree", async () => {
+    const root = await scratch();
+    git(["init", "--quiet"], root);
+    expect(await gitFolder(realWorld(), root, reach).state()).toEqual({
+      kind: "repository",
+      tree: null,
+      changed: [],
+    });
   });
 
   test("a folder outside any repository is said to be one, so nothing is edited there", async () => {

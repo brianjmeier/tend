@@ -9,6 +9,7 @@ import {
   type FolderState,
   type PortCall,
   type PortParts,
+  type Problem,
 } from "./index";
 
 const FOLDER = "/home/someone/gardens";
@@ -40,6 +41,7 @@ const START: Broken = {
 };
 
 type Folder = {
+  tree: string;
   committed: { subject: string; files: readonly string[] }[];
   changed: string[];
   repository: boolean;
@@ -50,19 +52,35 @@ type Run = {
   readonly folder: Folder;
   readonly briefs: string[];
   readonly calls: PortCall[];
+  readonly asked: (Problem | null)[];
 };
+
+const START_TREE = "tree-1";
 
 const run = (
   checks: readonly CodeChecked[],
   agent: (folder: Folder) => AgentEnded,
-  folder: Folder = { committed: [], changed: [], repository: true },
+  given: Partial<Folder> = {},
+  before: Partial<Pick<PortParts, "standing" | "unfinished">> = {},
 ): Run => {
+  const folder: Folder = {
+    tree: START_TREE,
+    committed: [],
+    changed: [],
+    repository: true,
+    ...given,
+  };
   const left = [...checks];
   const briefs: string[] = [];
   const calls: PortCall[] = [];
+  const asked: (Problem | null)[] = [];
   const state = (): FolderState =>
     folder.repository
-      ? { kind: "repository", changed: [...folder.changed] }
+      ? {
+          kind: "repository",
+          tree: folder.tree,
+          changed: [...folder.changed],
+        }
       : { kind: "not-a-repository", why: `${FOLDER} is not a git repository` };
   const parts: PortParts = {
     folder: FOLDER,
@@ -85,11 +103,15 @@ const run = (
       folder.changed = [];
       return { kind: "committed", commit: "abc1234" };
     },
-    ask: async (call) => {
+    ask: async (call, problem) => {
       calls.push(call);
+      asked.push(problem);
     },
+    standing: async () => null,
+    unfinished: async () => null,
+    ...before,
   };
-  return { parts, folder, briefs, calls };
+  return { parts, folder, briefs, calls, asked };
 };
 
 const breaks = (broken: readonly Broken[]): CodeChecked => ({
@@ -202,7 +224,7 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
     const { parts, folder, briefs, calls } = run(
       [breaks([TROUBLE])],
       edits([TROUBLE.file]),
-      { committed: [], changed: ["notes.md"], repository: true },
+      { changed: ["notes.md"] },
     );
     const ported = await portFolder(parts);
     expect(ported.kind).toBe("asked");
@@ -219,7 +241,7 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
     const { parts, briefs, calls } = run(
       [breaks([TROUBLE, START])],
       edits([TROUBLE.file]),
-      { committed: [], changed: [], repository: false },
+      { repository: false },
     );
     expect((await portFolder(parts)).kind).toBe("asked");
     expect(briefs).toEqual([]);
@@ -228,6 +250,51 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
       why: `${FOLDER} is not a git repository`,
       still: { kind: "broken", broken: [TROUBLE, START] },
     });
+  });
+
+  test("a call that already stands for this very problem is kept, and no agent starts", async () => {
+    const { parts, briefs, calls } = run(
+      [breaks([TROUBLE])],
+      edits([TROUBLE.file]),
+      {},
+      { standing: async () => "Tend could not port it." },
+    );
+    expect(await portFolder(parts)).toEqual({
+      kind: "standing",
+      said: "Tend could not port it.",
+    });
+    expect(briefs).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  test("what a call stands for is the folder as the round leaves it: its commit, its edits and its errors", async () => {
+    const { parts, asked } = run(
+      [breaks([TROUBLE, START]), breaks([START])],
+      edits([TROUBLE.file]),
+    );
+    await portFolder(parts);
+    expect(asked).toEqual([
+      {
+        state: {
+          kind: "repository",
+          tree: START_TREE,
+          changed: [TROUBLE.file],
+        },
+        still: { kind: "broken", broken: [START] },
+      },
+    ]);
+  });
+
+  test("an agent an earlier start of Tend left at work ends its round, and no second agent starts", async () => {
+    const { parts, briefs, folder } = run(
+      [{ kind: "fits" }],
+      edits([]),
+      { changed: [TROUBLE.file] },
+      { unfinished: async () => ({ kind: "ended" }) },
+    );
+    expect((await portFolder(parts)).kind).toBe("ported");
+    expect(briefs).toEqual([]);
+    expect(folder.committed).toHaveLength(1);
   });
 
   test("the agent is told one way to end: leave its result", async () => {

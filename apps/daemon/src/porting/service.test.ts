@@ -22,6 +22,7 @@ import {
   type PortBench,
 } from "../test-support/port-bench";
 import type { Broken } from "../prepare/code";
+import type { Writer } from "../state/index";
 import { broughtWords, type Told } from "./bring-up";
 import { refused } from "../../../../packages/tend/src/answers";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
@@ -50,12 +51,17 @@ const BROKEN: Broken = {
   },
 };
 
+const NO_WRITER = {
+  doc: () => ({ part: () => null }),
+} as unknown as Writer;
+
 const NOT_HERE: Answer = refused("invalid", "not in this test");
 
 const serviceIn = (folder: string | null, started: TendyStart[] = []) => {
   const fake = fakeWorld(FAKE_START);
   const service = porting({
     world: fake.world,
+    writer: NO_WRITER,
     under: UNDER,
     sdk: "/Applications/Tend.app/Contents/Resources/code",
     reach: () => [],
@@ -184,6 +190,7 @@ describe("what Tend added to bring a folder up to its SDK is told to the person 
     const fake = fakeWorld(FAKE_START);
     const service = porting({
       world: fake.world,
+      writer: NO_WRITER,
       under: UNDER,
       sdk: "/Applications/Tend.app/Contents/Resources/code",
       reach: () => [],
@@ -245,6 +252,7 @@ describe("what Tend added to bring a folder up to its SDK is told to the person 
     const fake = fakeWorld(FAKE_START);
     const service = porting({
       world: fake.world,
+      writer: NO_WRITER,
       under: UNDER,
       sdk: "/Applications/Tend.app/Contents/Resources/code",
       reach: () => [],
@@ -265,8 +273,8 @@ const writes =
   (files, folder) =>
     files.writeAtomic(`${folder}/${rel}`, new TextEncoder().encode(text));
 
-const waitFor = async (ready: () => boolean): Promise<void> => {
-  while (!ready()) await Bun.sleep(5);
+const waitedFor = async (bench: PortBench): Promise<void> => {
+  while (!bench.clock.pending().includes(PORT_WITHIN_MS)) await Bun.sleep(5);
 };
 
 const doneIn = (answer: Answer): Record<string, unknown> => {
@@ -362,7 +370,7 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
   ): Promise<Answer> => {
     bench.agent = "silent";
     const answer = bench.service().port(STAGED_BUILD);
-    await waitFor(() => bench.started.length === 1);
+    await waitedFor(bench);
     await meanwhile(bench.files, bench.folder);
     bench.clock.advance(PORT_WITHIN_MS);
     return answer;
@@ -391,6 +399,135 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     expect(context).toContain("it left no result within 20 minutes");
     expect(context).toContain(LANTERN_ERROR);
     expect(context).toContain("notes.md");
+  });
+
+  const OTHER_BUILD = BuildId.spelled("0.0.23+0123456789ab");
+
+  const portedTwice = async (
+    bench: PortBench,
+    between: () => Promise<unknown>,
+  ): Promise<{ readonly first: Answer; readonly second: Answer }> => {
+    const first = await bench.service().port(STAGED_BUILD);
+    await between();
+    return { first, second: await bench.service().port(STAGED_BUILD) };
+  };
+
+  test("a later round over the same problem keeps the first call as it stands and starts no second agent, also after Tend starts again", async () => {
+    for (const left of [null, "notes.md"]) {
+      const bench = await portBench({ git: true });
+      if (left !== null) bench.agent = writes(left, "half way\n");
+      const { first, second } = await portedTwice(bench, async () => {
+        await bench.service().port(STAGED_BUILD);
+        await bench.restart();
+      });
+      expect(second).toEqual(first);
+      expect(bench.started).toHaveLength(1);
+      expect(bench.reminders.raised()).toBe(1);
+      expect(bench.reminders.open()[0]!.version).toBe(1);
+    }
+  });
+
+  test("a call the person dismissed does not come back for the same problem, nor while they are at work in the folder", async () => {
+    const bench = await portBench({ git: true });
+    bench.agent = writes("notes.md", "half way\n");
+    const { first, second } = await portedTwice(bench, async () => {
+      bench.reminders.dismiss();
+      await bench.restart();
+    });
+    expect(second).toEqual(first);
+    await writes("more.md", "mine\n")(bench.files, bench.folder);
+    expect(doneIn(await bench.service().port(STAGED_BUILD)).asked).toContain(
+      "more.md, notes.md",
+    );
+    expect(bench.reminders.raised()).toBe(1);
+    expect(bench.started).toHaveLength(1);
+  });
+
+  test("an open call follows the folder while the person changes it, with no agent beside them", async () => {
+    const bench = await portBench({ git: true });
+    bench.agent = writes("notes.md", "half way\n");
+    await portedTwice(bench, () =>
+      writes("more.md", "mine\n")(bench.files, bench.folder),
+    );
+    expect(bench.reminders.open()).toHaveLength(1);
+    expect(bench.reminders.open()[0]!.context).toContain("more.md, notes.md");
+    expect(bench.started).toHaveLength(1);
+  });
+
+  test("committing or discarding the edits makes a new round right: an agent starts again, and its port takes the call back", async () => {
+    for (const settled of [
+      ["commit", "--quiet", "--message", "Keep the notes"],
+      ["rm", "--quiet", "--force", "notes.md"],
+    ]) {
+      const bench = await portBench({ git: true });
+      bench.agent = writes("notes.md", "half way\n");
+      const { second } = await portedTwice(bench, async () => {
+        bench.git(["add", "--all"]);
+        bench.git(settled);
+        bench.agent = writes(LANTERN, NEW_LANTERN);
+      });
+      expect(Object.keys(doneIn(second))).toEqual(["ported"]);
+      expect(bench.started).toHaveLength(2);
+      expect(bench.reminders.open()).toEqual([]);
+    }
+  });
+
+  test("an agent that cannot start is said even when the person dismissed an earlier call about their own edits", async () => {
+    const bench = await portBench({ git: true });
+    await writes("notes.md", "mine\n")(bench.files, bench.folder);
+    await portedTwice(bench, async () => {
+      bench.reminders.dismiss();
+      bench.git(["add", "--all"]);
+      bench.git(["commit", "--quiet", "--message", "Notes"]);
+      bench.agent = "refused";
+    });
+    expect(bench.reminders.open().map((one) => one.context)).toEqual([
+      expect.stringContaining("no agent program is signed in"),
+    ]);
+  });
+
+  test("another build makes a new round right", async () => {
+    const bench = await portBench({ git: true });
+    await bench.service().port(STAGED_BUILD);
+    await bench.stage(OTHER_BUILD);
+    await bench.service().port(OTHER_BUILD);
+    expect(bench.started).toHaveLength(2);
+    expect(bench.reminders.raised()).toBe(2);
+    expect(bench.reminders.open().map((one) => one.context)).toEqual([
+      expect.stringContaining(OTHER_BUILD),
+    ]);
+  });
+
+  test("an agent still at work when Tend starts again is waited for, not joined by a second one", async () => {
+    const bench = await portBench({ git: true });
+    bench.agent = "silent";
+    void bench.service().port(STAGED_BUILD);
+    await waitedFor(bench);
+    await bench.restart();
+    await writes(LANTERN, NEW_LANTERN)(bench.files, bench.folder);
+    const before = bench.clock.pending().length;
+    const answer = bench.service().port(STAGED_BUILD);
+    while (bench.clock.pending().length === before) await Bun.sleep(5);
+    bench.finish();
+    expect(doneIn(await answer)).toEqual({
+      ported: { commit: bench.git(["rev-parse", "HEAD"]), changed: [LANTERN] },
+    });
+    expect(bench.started).toHaveLength(1);
+  });
+
+  test("an agent left at work for an older build is ended before one starts for the newer build", async () => {
+    const bench = await portBench({ git: true });
+    bench.agent = "silent";
+    void bench.service().port(STAGED_BUILD);
+    await waitedFor(bench);
+    await bench.restart();
+    await bench.stage(OTHER_BUILD);
+    bench.agent = writes(LANTERN, NEW_LANTERN);
+    await bench.service().port(OTHER_BUILD);
+    expect(bench.ended).toEqual([
+      `t-port-1 by t-home: Tend now prepares build ${OTHER_BUILD}, and it was porting to build ${STAGED_BUILD}`,
+    ]);
+    expect(bench.started).toHaveLength(2);
   });
 
   test("Ask Home on the reminder still hands Home its words after Tend starts again", async () => {

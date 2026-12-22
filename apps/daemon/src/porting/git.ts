@@ -90,8 +90,14 @@ export const gitFolder = (
           kind: "not-a-repository",
           why: `git could not read the state of ${folder}: ${outputWords(status)}`,
         };
+      const tree = await git(
+        ["rev-parse", "--verify", "--quiet", "HEAD:./"],
+        folder,
+        null,
+      );
       return {
         kind: "repository",
+        tree: succeeded(tree) ? textOf(tree.stdout).trim() : null,
         changed: changedIn(textOf(status.stdout)).map((path) =>
           relative(folder, `${root}/${path}`),
         ),

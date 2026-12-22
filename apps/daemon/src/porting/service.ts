@@ -26,10 +26,13 @@ import {
   type Left,
   type PortCall,
   type Ported,
+  type Problem,
   type Still,
 } from "./index";
 import { gitFolder, sdkChange } from "./git";
 import { broughtWords, type Told } from "./bring-up";
+import { roundsKept, type Round } from "./rounds";
+import type { Writer } from "../state/index";
 
 type Pairs = readonly (readonly [string, string])[];
 
@@ -54,6 +57,7 @@ const STAGED_DAEMONS: readonly string[] = [
 
 export type PortingOptions = {
   readonly world: Place;
+  readonly writer: Writer;
   readonly under: string;
   readonly sdk: string;
   readonly reach: () => Pairs;
@@ -112,10 +116,11 @@ const editsWords = (changed: readonly string[], stay: string): string =>
     ? ""
     : ` The edits made to ${changed.join(", ")} while the agent worked ${stay}.`;
 
-const waitsWords = (left: Left): string =>
-  left.kind === "folder" && left.still === null
-    ? "The folder type-checks against the new SDK, so the update goes on at the next check."
-    : "The update waits until the folder type-checks against the new SDK.";
+const waitsWords = (left: Left): string => {
+  if (left.kind === "folder" && left.still === null)
+    return "The folder type-checks against the new SDK, so the update goes on at the next check.";
+  return `The update waits until the folder type-checks against the new SDK.${left.kind === "agent" || left.kind === "broken" ? " Tend starts another agent only after you commit or discard changes there." : ""}`;
+};
 
 export const callWords = (call: PortCall): string =>
   `Tend could not port ${call.folder} to the SDK of build ${call.build}: ${leftWords(call.left)}.${editsWords(call.changed, "stay in the folder, not committed, for you to review")} ${waitsWords(call.left)}`;
@@ -126,6 +131,18 @@ export const broughtAskWords = (brought: Told): string =>
 export const askWords = (call: PortCall): string =>
   `Tend could not port my toolkit folder ${call.folder} to the SDK of build ${call.build}: ${leftWords(call.left)}.${editsWords(call.changed, "are in the folder, not committed")} Help me finish the port so the folder type-checks against the new SDK, then I will try the update again.`;
 
+const factsOf = ({ state, still }: Problem): readonly unknown[] => [
+  state.kind === "repository" ? [state.tree, state.changed] : state.why,
+  still.kind === "unknown"
+    ? still.why
+    : still.broken.map((one) => [
+        one.file,
+        one.count,
+        one.first.code,
+        one.first.at,
+      ]),
+];
+
 const portedAnswer = (ported: Ported): Answer => {
   if (ported.kind === "fits")
     return done("fits", "the folder type-checks against the new SDK");
@@ -134,7 +151,10 @@ const portedAnswer = (ported: Ported): Answer => {
       commit: ported.commit,
       changed: [...ported.changed],
     });
-  return done("asked", callWords(ported.call));
+  return done(
+    "asked",
+    ported.kind === "standing" ? ported.said : callWords(ported.call),
+  );
 };
 
 export type AwaitingResults = {
@@ -184,9 +204,17 @@ export const porting = (options: PortingOptions): Porting => {
   const { world } = options;
   const results = awaitingResults(world.clock);
   const running = new Map<BuildId, Promise<Answer>>();
+  const rounds = roundsKept(options.writer);
+
+  const hashed = async (facts: readonly unknown[]): Promise<string> =>
+    hexOf(
+      await world.crypto.digest(
+        new TextEncoder().encode(JSON.stringify(facts)),
+      ),
+    );
 
   const remind = async (
-    facts: readonly string[],
+    key: string,
     context: string,
     question: string,
     words: string,
@@ -194,13 +222,6 @@ export const porting = (options: PortingOptions): Porting => {
     const home = options.home();
     const asks = options.asks();
     if (home === null || asks === null) return "waiting";
-    const key =
-      PORT_PREFIX +
-      hexOf(
-        await world.crypto.digest(
-          new TextEncoder().encode(JSON.stringify(facts)),
-        ),
-      );
     const stated = reminderStated(
       key,
       context,
@@ -216,37 +237,123 @@ export const porting = (options: PortingOptions): Porting => {
     return "told";
   };
 
-  const ask = async (call: PortCall): Promise<void> => {
-    await remind(
-      [call.folder, call.build],
-      callWords(call),
-      "Ask Home to finish the port?",
-      askWords(call),
+  const keyOf = async (
+    round: Pick<Round, "folder" | "build">,
+  ): Promise<string> =>
+    PORT_PREFIX + (await hashed([round.folder, round.build]));
+
+  const openFor = async (
+    round: Pick<Round, "folder" | "build">,
+  ): Promise<Call | null> => {
+    const key = await keyOf(round);
+    return (
+      options
+        .asks()
+        ?.open()
+        .find((one) => isPort(one) && one.key === key) ?? null
     );
+  };
+
+  const takenBack = async (round: Round): Promise<void> => {
+    const open = await openFor(round);
+    if (open !== null && open.key !== null)
+      await options
+        .asks()
+        ?.stateAs(open.from, open.key, null, "reminder", "keep");
+  };
+
+  const endedByTend = async (tendy: TendyId, why: string): Promise<Answer> => {
+    const home = options.home();
+    return home === null
+      ? refused("gone", "Home is not on this machine")
+      : options.end(tendy, home, why);
   };
 
   const finished = async (tendy: TendyId): Promise<AgentEnded> => {
     const now = options.resultOf(tendy);
+    if (now.kind === "refused") return { kind: "failed", why: now.refusal.why };
     const ended = await results.wait(
       tendy,
       now.kind === "done" && "result" in now.done,
     );
     if (ended.kind === "ended") return ended;
-    const home = options.home();
-    const stopped =
-      home === null
-        ? refused("gone", "Home is not on this machine")
-        : await options.end(
-            tendy,
-            home,
-            `${ended.why}, so Tend stopped waiting for it`,
-          );
+    const stopped = await endedByTend(
+      tendy,
+      `${ended.why}, so Tend stopped waiting for it`,
+    );
     return stopped.kind === "refused"
       ? {
           kind: "failed",
           why: `${ended.why}, and Tend could not end it (${stopped.refusal.why})`,
         }
       : ended;
+  };
+
+  const roundOn = (folder: string, build: BuildId) => {
+    let agentTried = false;
+    const last = (): Round | null => {
+      const kept = rounds.last();
+      return kept?.folder === folder ? kept : null;
+    };
+    const forget = async (): Promise<void> => {
+      const kept = last();
+      if (kept === null) return;
+      await takenBack(kept);
+      await rounds.keep(null);
+    };
+    return {
+      forget,
+      begin: async (): Promise<void> => {
+        const kept = last();
+        if (kept === null || kept.build === build) return;
+        if (kept.agent !== null)
+          await endedByTend(
+            kept.agent,
+            `Tend now prepares build ${build}, and it was porting to build ${kept.build}`,
+          );
+        await forget();
+      },
+      unfinished: async (): Promise<AgentEnded | null> => {
+        const agent = last()?.agent ?? null;
+        if (agent === null) return null;
+        agentTried = true;
+        return finished(agent);
+      },
+      trying: (): void => {
+        agentTried = true;
+      },
+      started: (agent: TendyId): Promise<void> =>
+        rounds.keep({ folder, build, agent, asked: null }),
+      standing: async (problem: Problem): Promise<string | null> => {
+        const asked = last()?.asked ?? null;
+        return asked?.about === (await hashed(factsOf(problem)))
+          ? asked.said
+          : null;
+      },
+      ask: async (call: PortCall, problem: Problem | null): Promise<void> => {
+        const said = callWords(call);
+        const wasSettled =
+          (last()?.asked ?? null) !== null && (await openFor(call)) === null;
+        if (agentTried || !wasSettled) {
+          const told = await remind(
+            await keyOf(call),
+            said,
+            "Ask Home to finish the port?",
+            askWords(call),
+          );
+          if (told === "waiting") return;
+        }
+        await rounds.keep({
+          folder,
+          build,
+          agent: null,
+          asked:
+            problem === null
+              ? null
+              : { about: await hashed(factsOf(problem)), said },
+        });
+      },
+    };
   };
 
   const ported = async (build: BuildId): Promise<Answer> => {
@@ -278,6 +385,8 @@ export const porting = (options: PortingOptions): Porting => {
       env: [[BE_BUN, "1"]] as const,
     };
     const at = gitFolder(world, folder, options.reach);
+    const round = roundOn(folder, build);
+    await round.begin();
     const check = async (): Promise<CodeChecked> => {
       const work = `${options.under}/porting/${world.ids.mint()}`;
       try {
@@ -294,6 +403,7 @@ export const porting = (options: PortingOptions): Porting => {
       }
     };
     const port = async (brief: string): Promise<AgentEnded> => {
+      round.trying();
       const parent = options.home();
       if (parent === null)
         return {
@@ -320,22 +430,26 @@ export const porting = (options: PortingOptions): Porting => {
       const tendy = started.kind === "done" ? started.done.started : undefined;
       if (typeof tendy !== "string")
         return { kind: "failed", why: "it did not start" };
+      await round.started(tendy as TendyId);
       return finished(tendy as TendyId);
     };
-    return portedAnswer(
-      await portFolder({
-        folder,
-        build,
-        candidateSdk: candidate.root,
-        check,
-        sdkChange: () =>
-          sdkChange(world, options.reach, options.sdk, candidate.root),
-        state: at.state,
-        port,
-        commit: (subject, files) => at.commit(subject, files, null),
-        ask,
-      }),
-    );
+    const outcome = await portFolder({
+      folder,
+      build,
+      candidateSdk: candidate.root,
+      check,
+      sdkChange: () =>
+        sdkChange(world, options.reach, options.sdk, candidate.root),
+      state: at.state,
+      port,
+      commit: (subject, files) => at.commit(subject, files, null),
+      ask: round.ask,
+      standing: round.standing,
+      unfinished: round.unfinished,
+    });
+    if (outcome.kind === "fits" || outcome.kind === "ported")
+      await round.forget();
+    return portedAnswer(outcome);
   };
 
   return {
@@ -346,9 +460,10 @@ export const porting = (options: PortingOptions): Porting => {
       running.set(build, work);
       return work;
     },
-    told: (brought) =>
+    told: async (brought) =>
       remind(
-        [brought.folder, "brought", broughtWords(brought)],
+        PORT_PREFIX +
+          (await hashed([brought.folder, "brought", broughtWords(brought)])),
         broughtWords(brought),
         "Ask Home to look over what Tend added?",
         broughtAskWords(brought),
