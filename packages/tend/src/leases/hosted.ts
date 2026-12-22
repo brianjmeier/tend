@@ -17,6 +17,7 @@ import { ToolkitId } from "../ids";
 import { defineToolkit, type ToolkitSkillDeclaration } from "../toolkit";
 import type { InferToolInput, ToolInputSchema } from "../tool-schema";
 import { refusesNothing, type SettingDeclaration } from "../declare";
+import type { KeptCommand } from "../kept-command";
 import { isGuest, type GuestPool, type GuestAction } from "./guests";
 import { MINUTE } from "./lease";
 
@@ -58,6 +59,7 @@ type Options<I extends ToolInputSchema> = {
   requiresWorkspace?: boolean;
   memorySetting?: string;
   settingsFor: (tend: Tend) => Record<string, Json>;
+  commands?: (tend: Tend) => readonly Omit<KeptCommand, "cwd">[];
   ready: (one: View) => Json;
 };
 const caller = (tend: Tend) =>
@@ -115,6 +117,22 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       waits: one.position === null ? null : { ahead: one.position - 1 },
     };
   }
+  // Every command a lease would run is judged before any of them runs, and all are asked about together, so a call waits no longer for two than for one.
+  const refusedCommand = async (
+    tend: Tend,
+    cwd: string,
+  ): Promise<Answer | null> => {
+    const answers = await Promise.all(
+      (options.commands?.(tend) ?? []).map((one) =>
+        tend.keptCommand({ ...one, cwd }),
+      ),
+    );
+    return (
+      answers.find((one) => one.kind === "refused") ??
+      answers.find((one) => one.kind !== "done") ??
+      null
+    );
+  };
   const execute = async (
     tend: Tend,
     owner: string,
@@ -143,6 +161,13 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       if (action.kind === "lease") {
         if (!options.variants.includes(action.needs))
           return refused("invalid", "Unsupported resource variant");
+        const worktree = guestWorkspace ?? entry(tend, owner)?.worktree;
+        if (options.requiresWorkspace && !worktree)
+          return refused("invalid", "This resource needs a worktree.");
+        const stopped = temporary
+          ? null
+          : await refusedCommand(tend, worktree ?? "/");
+        if (stopped !== null) return stopped;
         if (prior && prior.variant !== action.needs) {
           if (temporary)
             return refused(
@@ -151,9 +176,6 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
             );
           await tend.resources("release", { lease: prior.id }, { owner });
         }
-        const worktree = guestWorkspace ?? entry(tend, owner)?.worktree;
-        if (options.requiresWorkspace && !worktree)
-          return refused("invalid", "This resource needs a worktree.");
         // Independent clients use Leasehold's own executable and command.
         // Share the machine limit without handing over a garden's recipe.
         const launch = {
@@ -175,6 +197,12 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         return done("lease", project(next));
       }
       if (!prior) return refused("gone", "This resource is no longer held.");
+      // Use of a stopped lease starts it again.
+      const stopped =
+        action.kind === "using" && prior.state === "stopped" && !temporary
+          ? await refusedCommand(tend, entry(tend, owner)?.worktree ?? "/")
+          : null;
+      if (stopped !== null) return stopped;
       const args: Record<string, Json> = { lease: prior.id };
       if (action.kind === "keep") args.keep = action.kept;
       const next = view(

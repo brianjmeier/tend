@@ -7,6 +7,45 @@ import { guests as guestDatabases } from "../../toolkits/databases/index";
 import databases from "../../toolkits/databases/index";
 import browsers from "../../toolkits/browsers/index";
 import servers from "../../toolkits/servers/index";
+import { commandJudge, refusing } from "../../toolkits/safety-rules/fixtures";
+
+const recipe = (seed: readonly string[], env: Json, envFile: string): Json => ({
+  envFile,
+  env,
+  seed: [...seed],
+  seedNeeds: "db",
+  seedRequires: "",
+});
+
+// The setting that holds a command, a value someone chose for it with the words that value runs, and another value.
+const KEPT = {
+  browsers: {
+    setting: "browsers.cli",
+    label: "Chrome or Chromium binary path (leave empty to auto-detect)",
+    value: "/opt/chrome",
+    line: "/opt/chrome",
+    other: "/opt/other chrome",
+    otherLine: "'/opt/other chrome'",
+  },
+  servers: {
+    setting: "servers.command",
+    label:
+      "Command to start each dev server (PORT env var and {{port}} / {{workdir}} placeholders are available)",
+    value: "npm run dev -- --port {{port}}",
+    line: "npm run dev -- --port {{port}}",
+    other: "bun dev",
+    otherLine: "bun dev",
+  },
+  databases: {
+    setting: "databases.checkout",
+    label:
+      "How a checkout is pointed at its database and seeded: the env file and its lines, and the seed command with what it needs",
+    value: recipe(["seed"], { DATABASE_URL: "{dbUrl}" }, ".env"),
+    line: "DATABASE_URL='{dbUrl}' seed",
+    other: recipe(["bun", "db:seed"], { DATABASE_URL: "{dbUrl}" }, ".env"),
+    otherLine: "DATABASE_URL='{dbUrl}' bun db:seed",
+  },
+} as const;
 
 for (const [id, toolkit, variant, input] of [
   ["browsers", browsers, "headless", { needs: "headless" }],
@@ -77,21 +116,13 @@ for (const [id, toolkit, variant, input] of [
         active = true;
         return record();
       };
+      const judge = commandJudge();
       const g = garden({
-        toolkits: [toolkit],
+        toolkits: [toolkit, judge.toolkit],
         roles: [worker],
         resources: (key) => (key === id ? client : undefined),
       });
-      if (id === "servers")
-        g.choose("servers.command", "npm run dev -- --port {{port}}");
-      if (id === "databases")
-        g.choose("databases.checkout", {
-          envFile: ".env",
-          env: { DATABASE_URL: "{dbUrl}" },
-          seed: ["seed"],
-          seedNeeds: "db",
-          seedRequires: "",
-        });
+      g.choose(KEPT[id].setting, KEPT[id].value);
       const w = g.wear("worker");
       if (w.caller.who.kind !== "tendy") throw new Error("no owner");
       const owner = w.caller.who.tendy;
@@ -103,6 +134,7 @@ for (const [id, toolkit, variant, input] of [
         w,
         owner,
         calls,
+        judge,
         setState: (next: string) => {
           state = next;
         },
@@ -170,6 +202,106 @@ for (const [id, toolkit, variant, input] of [
       expect(launch).not.toHaveProperty("executable");
       if (id !== "databases") expect(launch?.memoryMb).toBe(2048);
     });
+
+    test("a command someone chose is judged in the words that run before the first lease, and again only once it changes", async () => {
+      const { g, w, judge } = fixture();
+      const kinds = [
+        (await w.call(id + ".lease", input)).kind,
+        (await w.call(id + ".lease", input)).kind,
+      ];
+      g.choose(KEPT[id].setting, KEPT[id].other);
+      kinds.push((await w.call(id + ".lease", input)).kind);
+      expect([kinds, judge.judged]).toEqual([
+        ["done", "done", "done"],
+        [KEPT[id].line, KEPT[id].otherLine],
+      ]);
+    });
+    test("a refused command reaches Leasehold in no lease, the answer names the setting, and the lease already held stays as it is", async () => {
+      const { g, w, judge, calls } = fixture();
+      await w.call(id + ".lease", input);
+      judge.rules.now = () => refusing("it sends keys away");
+      g.choose(KEPT[id].setting, KEPT[id].other);
+      const before = calls.length;
+      const answers = [
+        await w.call(id + ".lease", input),
+        await w.call(id + ".lease", input),
+      ];
+      expect(
+        answers.map((one) => (one.kind === "refused" ? one.refusal.why : one)),
+      ).toEqual(
+        answers.map(
+          () =>
+            `Safety refused the command kept in ${KEPT[id].label} (${KEPT[id].setting}, set in Home), so Tend did not run it: it sends keys away\n\nThis stands until the setting's value changes.`,
+        ),
+      );
+      expect([
+        calls.slice(before).map((one) => one.name),
+        judge.judged,
+      ]).toEqual([
+        ["held", "held"],
+        [KEPT[id].line, KEPT[id].otherLine],
+      ]);
+    });
+    test("a stopped lease is not started again under a command Safety refused", async () => {
+      const { g, w, owner, judge, calls, lost } = fixture();
+      await w.call(id + ".lease", input);
+      judge.rules.now = () => refusing("it sends keys away");
+      g.choose(KEPT[id].setting, KEPT[id].other);
+      const running = await w.call(id + ".using", { tendy: owner });
+      lost();
+      const before = calls.length;
+      const stopped = await w.call(id + ".using", { tendy: owner });
+      expect([
+        running.kind,
+        stopped.kind,
+        calls.slice(before).map((one) => one.name),
+      ]).toEqual(["done", "refused", ["held"]]);
+    });
+    test("what Tend ships runs unjudged", async () => {
+      const { g, w, judge } = fixture();
+      const shipped = toolkit.settings.find(
+        (one) => (one.id as string) === KEPT[id].setting,
+      );
+      g.choose(KEPT[id].setting, shipped?.default ?? null);
+      expect((await w.call(id + ".lease", input)).kind).toBe("done");
+      expect(judge.judged).toEqual([]);
+    });
+    if (id === "databases") {
+      test("the Supabase program and the seed are each judged, and one refused refuses the database whole", async () => {
+        const { g, w, judge, calls } = fixture();
+        g.choose("databases.cli", "/opt/supabase");
+        judge.rules.now = (line) =>
+          line === "/opt/supabase"
+            ? { kind: "allow", reason: "fine", words: null }
+            : refusing("it drops tables");
+        const answer = await w.call("databases.lease", input);
+        expect([
+          answer.kind === "refused" ? answer.refusal.why : answer,
+          [...judge.judged].sort(),
+          calls.filter((one) => one.name === "lease"),
+        ]).toEqual([
+          expect.stringContaining("(databases.checkout, set in Home)"),
+          ["/opt/supabase", KEPT.databases.line].sort(),
+          [],
+        ]);
+      });
+      test("an edit of the recipe that leaves its seed and the lines the seed is given alone is not judged again, and a recipe with no seed runs nothing to judge", async () => {
+        const { g, w, judge } = fixture();
+        const lines = { DATABASE_URL: "{dbUrl}", DB_SSL: "false" };
+        const swapped = { DB_SSL: "false", DATABASE_URL: "{dbUrl}" };
+        g.choose("databases.checkout", recipe([], lines, ".env"));
+        await w.call("databases.lease", input);
+        const unseeded = [...judge.judged];
+        g.choose("databases.checkout", recipe(["seed"], lines, ".env"));
+        await w.call("databases.lease", input);
+        g.choose("databases.checkout", recipe(["seed"], swapped, ".env.local"));
+        await w.call("databases.lease", input);
+        expect([unseeded, judge.judged]).toEqual([
+          [],
+          ["DATABASE_URL='{dbUrl}' DB_SSL=false seed"],
+        ]);
+      });
+    }
 
     test("enforces automation and owner gates before MCP", async () => {
       const { g, w, calls } = fixture();

@@ -58,6 +58,12 @@ const pool = resourcePools.clientPool({
   variant: () => "dev",
   label: (input) => input.name || "dev",
   memorySetting: SERVER_MEMORY,
+  commands: (tend) => [
+    {
+      setting: SERVER_COMMAND,
+      line: resourcePools.settingOf(tend, SERVER_COMMAND, text),
+    },
+  ],
   settingsFor: (tend) => ({
     command: resourcePools.settingOf(tend, SERVER_COMMAND, text),
     readyPath: resourcePools.settingOf(tend, SERVER_READY_PATH, text),

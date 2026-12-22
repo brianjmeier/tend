@@ -1,4 +1,4 @@
-import { isRecord, type Decoder, type Json } from "tend";
+import { isRecord, shellLine, type Decoder, type Json } from "tend";
 
 export const NEEDS = ["db", "auth", "full"] as const;
 type Needs = (typeof NEEDS)[number];
@@ -119,6 +119,17 @@ export const recipeRefuses = (value: unknown): string | null => {
     ? null
     : `${extra} is no field of databases.checkout: its fields are ${FIELDS.join(", ")}`;
 };
+
+// The part of a recipe that runs: the seed, with the env lines it is handed. The rest only says which file to write and when to seed.
+export const seedLine = ({ env, seed }: Recipe): string =>
+  seed.length === 0
+    ? ""
+    : [
+        ...env
+          .map(({ name, value }) => `${name}=${shellLine([value])}`)
+          .sort((one, other) => (one < other ? -1 : 1)),
+        shellLine(seed),
+      ].join(" ");
 
 export const recipeDecoder: Decoder<Recipe> = {
   decode: (value, where, refuse) => {
