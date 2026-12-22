@@ -2,8 +2,23 @@ import { digest } from "./files";
 import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { mcpMessage, type McpDoor } from "../../../apps/daemon/src/serve/mcp";
-import type { TendyId } from "../../../packages/protocol/src/index";
-import { start, type Trace } from "./trace";
+import {
+  MCP_PROXY_RESULT,
+  type Answer,
+  type Json,
+  type TendyId,
+} from "../../../packages/protocol/src/index";
+import { done } from "../../../packages/tend/src/answers";
+import { start, type Reply, type Trace } from "./trace";
+
+// A proxied server's answer reaches the client as that server gave it.
+const outcomeOf = (
+  result: { structuredContent?: Answer; content?: Json } | undefined,
+): Reply["outcome"] =>
+  result?.structuredContent ??
+  (Array.isArray(result?.content)
+    ? done(MCP_PROXY_RESULT, result)
+    : { kind: "transport-error" });
 
 // Log the wire request before lookup so unknown and denied calls survive too.
 export async function serve(
@@ -46,9 +61,7 @@ export async function serve(
       if (reply.kind === "answered") {
         if (finish) {
           const message = JSON.parse(JSON.stringify(reply.message));
-          finish(
-            message.result?.structuredContent ?? { kind: "transport-error" },
-          );
+          finish(outcomeOf(message.result));
           flush();
         }
         console.log(JSON.stringify(reply.message));
