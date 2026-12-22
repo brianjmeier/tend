@@ -69,13 +69,20 @@ export type Watch = {
   readonly sentAt: number | null;
 };
 
+const plainApp = (app: string): string =>
+  app.toLowerCase().replace(/\.app$/, "");
+
 export const hiddenIn = (
   glance: Glance,
   excluded: readonly string[],
-): glance is Extract<Glance, { readonly kind: "hidden" }> =>
-  glance.kind === "hidden" ||
-  excluded.includes(glance.bundle) ||
-  excluded.includes(glance.app);
+): glance is Extract<Glance, { readonly kind: "hidden" }> => {
+  if (glance.kind === "hidden") return true;
+  const left = excluded.map(plainApp);
+  return (
+    left.includes(plainApp(glance.bundle)) ||
+    left.includes(plainApp(glance.app))
+  );
+};
 
 export const watchFrom = (now: number, forMs: number): Watch => ({
   until: now + forMs,

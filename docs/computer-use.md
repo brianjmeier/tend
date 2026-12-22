@@ -158,12 +158,13 @@ A daemon with no helper beside it refuses in words.
 
 - **Watching and listening.** Settings of this machine turn them on:
   `overlay.watch`, `overlay.listen`, `overlay.wakeWords` ("hey Tendy,
-  Tendy"), `overlay.excluded` (apps by their exact name or bundle id, Tend's
-  own window always left out) and `overlay.watchFor` (30 min, at least 1
-  min). Under Tendy, a small eye shows while the screen is watched. Beside
-  it, level bars move while it listens, or a crossed-out microphone shows
-  when it cannot. A calm Tendy stands attentive while it listens. Words
-  after a wake word go to Home as the person's own.
+  Tendy"), `overlay.excluded` (apps by name or bundle id, in any case and
+  with or without ".app", Tend's own window always left out) and
+  `overlay.watchFor` (30 min, at least 1 min). Under Tendy, a small eye shows
+  while the screen is watched. Beside it, level bars move while it listens,
+  or a crossed-out microphone shows when it cannot. A calm Tendy stands
+  attentive while it listens. Words after a wake word go to Home as the
+  person's own.
 - **Instant commands.** After a wake word, "start watching", "stop
   watching", "stop listening" and "open the chat" are handled in code and
   never reach Home.

@@ -64,6 +64,13 @@ enum Tests {
         precondition(request.action == .glance && excluded == ["com.example.one", "com.example.two"])
         precondition(leavesOut(excluded, bundle: "com.example.two", name: "Two"))
         precondition(leavesOut(["1Password"], bundle: "com.1password.1password", name: "1Password"), "An app is left out by its name too")
+        for typed in ["Messages", "messages", "Messages.app", "MESSAGES.APP", "com.apple.MobileSMS", "com.apple.mobilesms"] {
+            precondition(leavesOut([typed], bundle: "com.apple.MobileSMS", name: "Messages"), "\(typed) leaves Messages out")
+        }
+        for typed in ["Message", "Messages Helper", "com.apple", ".app", "app"] {
+            precondition(!leavesOut([typed], bundle: "com.apple.MobileSMS", name: "Messages"), "\(typed) leaves nothing out")
+        }
+        precondition(leavesOut(["COM.example.app"], bundle: "com.example.App", name: "Example"), "A bundle id that ends in .app is still matched")
         precondition(!leavesOut(["1Password"], bundle: "com.apple.Terminal", name: "Terminal") && !leavesOut([], bundle: "", name: ""))
         precondition((try? Request(Data(#"{"action":"glance"}"#.utf8)).excluded()) == nil)
         precondition((try? Request(Data(#"{"action":"glance","exclude":"com.example.one"}"#.utf8)).excluded()) == nil)

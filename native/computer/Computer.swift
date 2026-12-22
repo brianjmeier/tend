@@ -165,8 +165,14 @@ struct Glance: Encodable {
     let text: String
 }
 
+func plainApp(_ app: String) -> String {
+    let lower = app.lowercased()
+    return lower.hasSuffix(".app") ? String(lower.dropLast(4)) : lower
+}
+
 func leavesOut(_ excluded: [String], bundle: String, name: String) -> Bool {
-    excluded.contains(bundle) || excluded.contains(name)
+    let left = excluded.map(plainApp)
+    return left.contains(plainApp(bundle)) || left.contains(plainApp(name))
 }
 
 func greys(_ image: CGImage) throws -> [UInt8] {
