@@ -70,6 +70,7 @@ import {
   criticalWords,
   settingsCounted,
   uncutWords,
+  changeLines,
   valueWords,
   wholeWords,
   type Names,
@@ -1264,6 +1265,30 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     );
   };
 
+  // A garden's own items are all a change of its list writes: those of the gardens above stay beside them. This machine's list is written whole.
+  const changesOf = (
+    garden: TendyId,
+    shown: SettingShown,
+    next: Json,
+    names: Names,
+  ): readonly string[] => {
+    const read = settings.read(garden, shown.id);
+    const before =
+      listOf(shown.control) !== null && !shown.here
+        ? ownOf(garden, shown.id)
+        : read === null
+          ? null
+          : (read.chosen ?? read.default);
+    return (
+      changeLines(
+        shown.control,
+        settings.written(shown.id, before),
+        next,
+        names,
+      ) ?? []
+    );
+  };
+
   const runsLines = async (
     garden: TendyId,
     from: Json,
@@ -1333,7 +1358,9 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
           ? preview
           : [shown.label, preview].join("\n");
     }
+    const changes = changesOf(input.garden, shown, shownValue(change), names);
     const line =
+      (changes.length > 0 ? `${shown.label}: ${changes.join("; ")}` : null) ??
       lineOf(
         shown,
         change.value === null
@@ -1341,7 +1368,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
           : settings.written(change.id, change.value),
         nowOf(input.garden, shown, names),
         names,
-      ) ?? `${shown.label}: ${UNSAID_NEXT}`;
+      ) ??
+      `${shown.label}: ${UNSAID_NEXT}`;
     return shown.here && shown.critical !== null
       ? `${line}; ${criticalWords(shown.critical)}`
       : line;
@@ -1592,11 +1620,16 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     garden: TendyId,
     shown: SettingShown,
     change: SettingChange,
-  ): Promise<string | null> =>
-    shown.control.kind === "fallbacks"
-      ? ((await mapsWords(garden, shown, change.value)) ??
-        mapsChange(nameOf(garden)))
-      : null;
+    names: Names,
+  ): Promise<string | null> => {
+    if (shown.control.kind === "fallbacks")
+      return (
+        (await mapsWords(garden, shown, change.value)) ??
+        mapsChange(nameOf(garden))
+      );
+    const changes = changesOf(garden, shown, shownValue(change), names);
+    return changes.length === 0 ? null : changes.join("\n");
+  };
 
   const losesReviewer = (garden: TendyId, change: SettingChange): boolean => {
     const now = settings.one(garden, change.id);
@@ -1651,7 +1684,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       : {
           label: shown.label,
           to: toWords(garden, shown, change, names),
-          effect: await effectOf(garden, shown, change),
+          effect: await effectOf(garden, shown, change, names),
           critical: criticalOf(garden, shown, change, beside),
         };
   };

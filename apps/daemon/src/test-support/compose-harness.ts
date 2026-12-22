@@ -3064,8 +3064,8 @@ export const SHED_IDS: readonly string[] = [
 ];
 export const SHED_CARD = [
   "Change 4 settings in Shed reviews",
-  "Each role's toolkits here: none → Gardener: Reviewers, GitHub",
-  "The board each role starts from here: none → Gardener: Reviewers desk",
+  "Each role's toolkits here: Added Gardener · Toolkit: Reviewers; Added Gardener · Toolkit: GitHub",
+  "The board each role starts from here: Added Gardener · Board starts from: Reviewers desk",
   "Automations: Off → On",
   "Auto Review: Off → On",
 ];
@@ -3084,7 +3084,8 @@ export const SHED_ROWS = (garden: TendyId): Json => ({
       says: {
         label: "Each role's toolkits here",
         to: "Gardener: Reviewers, GitHub",
-        effect: null,
+        effect:
+          "Added Gardener · Toolkit: Reviewers\nAdded Gardener · Toolkit: GitHub",
         critical: {
           why: "it gives a role tools, listeners that run on a clock and sometimes a supervisor over its calls",
           runs: "never",
@@ -3099,7 +3100,7 @@ export const SHED_ROWS = (garden: TendyId): Json => ({
       says: {
         label: "The board each role starts from here",
         to: "Gardener: Reviewers desk",
-        effect: null,
+        effect: "Added Gardener · Board starts from: Reviewers desk",
         critical: null,
       },
     },

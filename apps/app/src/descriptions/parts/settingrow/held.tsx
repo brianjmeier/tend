@@ -1,11 +1,16 @@
 import {
   heardAbove,
+  listOf,
   sameJson,
   type Json,
   type ListedSetting,
   type TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import { heldOf } from "../../../../../../packages/view/src/asks";
+import {
+  changeLines,
+  type Names,
+} from "../../../../../../packages/view/src/setting-words";
 import type { HeldDrawing, Hold } from "../../../asks/answering";
 import {
   CriticalWhy,
@@ -19,7 +24,7 @@ import {
 import { Fold } from "../../../kit/fold";
 import { JsonCode } from "../../../settings/json-code";
 import { Was } from "../../../settings/declared";
-import { takesUnheard, type Edit } from "../../../settings/edits";
+import { ownOf, takesUnheard, type Edit } from "../../../settings/edits";
 import { savedRow } from "../../../settings/asked-change";
 import type { HeldWas } from "../../../settings/row-at";
 import { drawnAsValue, rowSaysAll, standsApart } from "./by-kind";
@@ -45,6 +50,30 @@ const staysAsNow = (listed: ListedSetting | null, value: Json): boolean =>
   listed !== null &&
   sameJson(value === null ? heardAbove(listed) : value, listed.setting.value);
 
+const isList = (listed: ListedSetting | null): boolean =>
+  listed !== null && listOf(listed.setting.control) !== null;
+
+// What Save changes, in its daemon's words until the person edits the row. Null where only the whole value says it.
+const changesOf = (
+  listed: ListedSetting | null,
+  row: SettingRow,
+  value: Json,
+  names: Names,
+): string | null => {
+  const said = row.says?.effect ?? null;
+  if (listed === null) return null;
+  if (listed.setting.control.kind === "fallbacks") return said;
+  if (takesUnheard(listed, editOf(value))) return null;
+  if (said !== null && sameJson(value, row.value)) return said;
+  const [before, after] = isList(listed)
+    ? [ownOf(listed), value]
+    : [listed.setting.value, value ?? heardAbove(listed)];
+  return (
+    changeLines(listed.setting.control, before, after, names)?.join("\n") ??
+    null
+  );
+};
+
 const wasOf = (
   listed: ListedSetting | null,
   row: SettingRow,
@@ -63,14 +92,20 @@ function Under({
   row,
   changed,
   stays,
+  saysChanges,
 }: {
   readonly listed: ListedSetting | null;
   readonly row: SettingRow;
   readonly changed: boolean;
   readonly stays: boolean;
+  readonly saysChanges: boolean;
 }) {
   if (listed === null || stays) return null;
-  if (standsApart(listed) || listed.setting.control.kind === "carried")
+  if (
+    standsApart(listed) ||
+    listed.setting.control.kind === "carried" ||
+    (isList(listed) && saysChanges)
+  )
     return changed ? (
       <p className="row-inset m-0 pb-2 text-meta">
         <Was was={{ words: null, changed }} />
@@ -141,7 +176,12 @@ function HeldRow({
     found.kind === "listed" ? savedRow(found.at, row, value).why : null;
   const stays = staysAsNow(listed, value);
   const changed = !stays && !sameJson(value, row.value);
-  const effect = row.says?.effect ?? null;
+  const unread = listed !== null && takesUnheard(listed, editOf(value));
+  const changes = changesOf(listed, row, value, {
+    role: (id) => at.facts.roles.find((one) => one.value === id)?.label ?? null,
+    toolkit: () => null,
+    component: () => null,
+  });
   return (
     <div
       data-held-row={row.id}
@@ -162,11 +202,24 @@ function HeldRow({
             ),
         }}
       />
-      <Under listed={listed} row={row} changed={changed} stays={stays} />
-      {listed === null || effect === null ? null : (
-        <SaidEffect effect={effect} />
+      <Under
+        listed={listed}
+        row={row}
+        changed={changed}
+        stays={stays}
+        saysChanges={changes !== null}
+      />
+      {changes === null || changes === "" ? null : (
+        <SaidEffect effect={changes} />
       )}
-      <Whole listed={listed} row={row} value={value} critical={why !== null} />
+      {isList(listed) && changes !== null && !unread ? null : (
+        <Whole
+          listed={listed}
+          row={row}
+          value={value}
+          critical={why !== null}
+        />
+      )}
       {why === null ? null : <CriticalWhy why={why} />}
     </div>
   );

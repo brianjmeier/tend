@@ -52,7 +52,7 @@ export const ownWordsCodec = words<OwnWords>([
   "each option",
 ]);
 
-// What the daemon says of a proposed setting, for a page that cannot list it. `to` is the whole value in words, null where words would leave some of it out, and `effect` is what the change does where its value does not tell, as with Fallbacks.
+// What the daemon says of a proposed setting, for a page that cannot list it. `to` is the whole value in words, null where words would leave some of it out, and `effect` is what the change does where its value does not tell, as with Fallbacks, or tells it only beside all that stays, as with a list.
 export type ProposedSays = {
   readonly label: string;
   readonly to: string | null;
