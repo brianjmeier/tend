@@ -148,9 +148,14 @@ export function BannedModelsEditor({
   );
   const [notice, setNotice] = useState<Notice | null>(null);
 
+  // Each opening of the form has its own number, so a save of one closed since says and holds up nothing.
+  const opened = useRef(0);
+  const saving = useRef<number | null>(null);
   const saveBans = async (next: readonly ModelBan[]): Promise<boolean> => {
+    const form = opened.current;
     setNotice(null);
     const err = await write(next.map(banJson));
+    if (form !== opened.current) return false;
     if (err !== null) {
       setNotice(err);
       return false;
@@ -158,8 +163,6 @@ export function BannedModelsEditor({
     return true;
   };
 
-  const saving = useRef(false);
-  const opened = useRef(0);
   const cancel = (): void => {
     opened.current += 1;
     setAdding(false);
@@ -167,7 +170,7 @@ export function BannedModelsEditor({
   };
 
   const submit = async (): Promise<void> => {
-    if (saving.current) return;
+    if (saving.current === opened.current) return;
     const trimmed = pattern.trim();
     if (trimmed === "") {
       setNotice({
@@ -221,14 +224,13 @@ export function BannedModelsEditor({
       });
       return;
     }
-    saving.current = true;
     const form = opened.current;
+    saving.current = form;
     try {
       if (!(await saveBans([...own, checked.value]))) return;
     } finally {
-      saving.current = false;
+      if (saving.current === form) saving.current = null;
     }
-    if (form !== opened.current) return;
     setPattern("");
     setAdding(false);
   };

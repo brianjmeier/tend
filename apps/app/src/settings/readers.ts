@@ -142,6 +142,10 @@ const READING: Held = {
 const valueOf = (edit: Edit): Json =>
   edit.kind === "default" ? null : edit.value;
 
+// A list or a record is changed as a whole, so each change of it is built on the one before, where a single value stands alone.
+const isWhole = (value: Json): boolean =>
+  typeof value === "object" && value !== null;
+
 const wasIn = (listing: Listing, id: SettingId): Json => {
   const listed =
     listing.kind === "read"
@@ -257,8 +261,7 @@ export const settingsStore = (): SettingsStore => {
   ): Promise<Notice | null> => {
     const told = await before.told;
     const refused = told?.tone === "error";
-    // A list is built on the one before it, where a single value stands alone.
-    const built = Array.isArray(valueOf(edit));
+    const built = isWhole(valueOf(edit)) || isWhole(valueOf(before.edit));
     if (refused && built) {
       dropped(source.key, setting.id, edit);
       return told;

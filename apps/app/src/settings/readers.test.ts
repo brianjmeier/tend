@@ -190,6 +190,8 @@ const heldNow = async () => {
     );
   return {
     asked,
+    cleared: () =>
+      readers.store.write(source, sound, { kind: "default" }, null),
     listed,
     holding,
     held: () => readers.store.held(HOME.id),
@@ -254,6 +256,39 @@ test("a list built on the one before is sent over that one, so an item added els
     garden: HOME.id,
     changes: [{ id: sound.id, value: ["a", "b"], was: ["a"] }],
   });
+});
+
+test("the last item taken from a list goes over the edit before it, so an item added elsewhere between them stays", async () => {
+  const { asked, holding, sound, pressed, cleared } = await heldNow();
+  const first = pressed(["b"]);
+  void cleared();
+  asked[1]!.answer({ kind: "done" });
+  await settled();
+  asked[2]!.answer({ kind: "read", listed: holding(["b", "elsewhere"]) });
+  await first;
+  await settled();
+  expect(asked[3]!.question).toEqual({
+    kind: "changeSettings",
+    garden: HOME.id,
+    changes: [{ id: sound.id, value: null, was: ["b"] }],
+  });
+});
+
+test.each([
+  ["the last item taken from a list", null],
+  ["a record", { devbox: "devbox", attic: "attic" }],
+] as const)("%s, built on a refused edit, is not sent", async (_name, next) => {
+  const { asked, listed, pressed, cleared } = await heldNow();
+  const first = pressed(next === null ? ["b"] : { devbox: "devbox" });
+  const second = next === null ? cleared() : pressed(next);
+  asked[1]!.answer({ kind: "refused", why: "Home is busy" });
+  await settled();
+  asked[2]!.answer({ kind: "read", listed });
+  await first;
+  expect([await second, asked.length]).toEqual([
+    { words: "Home is busy", tone: "error" },
+    3,
+  ]);
 });
 
 test("a value the daemon keeps in other words than it was sent in shows as the daemon keeps it", async () => {
