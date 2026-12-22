@@ -1,5 +1,5 @@
 {
-  "release": "0.0.22",
+  "release": "0.0.23",
   "pieces": {
     "tool board.add": "aa2fe5450f6e3126",
     "tool board.comment": "cc5f3d85f10bde0a",
@@ -10,7 +10,7 @@
     "tool board.erase": "fba96dc84907d84b",
     "tool board.export": "2c2a5769df24bdbb",
     "tool board.kit": "fd702cf696c5754c",
-    "tool board.move": "5ea2f9b623b9df23",
+    "tool board.move": "d41a035785507c99",
     "tool board.note": "b1f827aafaad3d95",
     "tool board.page": "67e22293953ecbfc",
     "tool board.reopen": "f32b365b0c3bb3a9",
@@ -72,6 +72,7 @@
     "tool messages.unfyi": "2ca219a85758ad7d",
     "tool messages.withdraw": "9414a25de58ead41",
     "tool models.askAgain": "e0311d3ffbded950",
+    "tool overlay.look": "6b65826f7a92d3b1",
     "tool pr.askBot": "0a7db17c61cfa715",
     "tool pr.assignReview": "6d57b24aac8b3ba9",
     "tool pr.attach": "7b87281e9531d4f2",
@@ -675,6 +676,7 @@
         "tool messages.unfyi",
         "tool messages.withdraw",
         "tool models.askAgain",
+        "tool overlay.look",
         "tool pr.assignReview",
         "tool pr.keepBlocks",
         "tool pr.leave",
