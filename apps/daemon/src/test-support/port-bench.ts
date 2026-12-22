@@ -109,6 +109,7 @@ export type PortBench = {
   readonly files: World["files"];
   readonly reminders: Reminders;
   readonly started: TendyStart[];
+  readonly ended: string[];
   readonly said: string[];
   agent: Agent | "silent" | "refused";
   service(): Porting;
@@ -173,6 +174,7 @@ export const portBench = async (at: {
   }
   const reminders = remindersHeld(clock);
   const started: TendyStart[] = [];
+  const ended: string[] = [];
   const said: string[] = [];
   const results = new Set<TendyId>();
   const opened = (): Porting =>
@@ -196,6 +198,10 @@ export const portBench = async (at: {
           });
         return done("started", tendy);
       },
+      end: async (tendy, home, why) => {
+        ended.push(`${tendy} by ${home}: ${why}`);
+        return done("ended", tendy);
+      },
       resultOf: (tendy) =>
         results.has(tendy)
           ? done("result", { outcome: "done" })
@@ -213,6 +219,7 @@ export const portBench = async (at: {
     files: real.files,
     reminders,
     started,
+    ended,
     said,
     agent: async () => {},
     service: () => service,

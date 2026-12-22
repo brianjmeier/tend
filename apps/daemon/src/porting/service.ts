@@ -16,6 +16,7 @@ import {
   BE_BUN,
   checkedCode,
   clipped,
+  type Broken,
   type CodeChecked,
 } from "../prepare/code";
 import { carriedBeside } from "../loader/sdk";
@@ -25,6 +26,7 @@ import {
   type Left,
   type PortCall,
   type Ported,
+  type Still,
 } from "./index";
 import { gitFolder, sdkChange } from "./git";
 import { broughtWords, type Told } from "./bring-up";
@@ -41,9 +43,9 @@ export const PORT_NAME = "SDK port";
 
 const ASK = "Ask Home";
 
-const LEAVE = "garden.leaveResult";
-
 const MOST_LEFT = 160;
+
+const MOST_NAMED = 10;
 
 const STAGED_DAEMONS: readonly string[] = [
   "Tend.app/Contents/MacOS/tend-daemon",
@@ -59,6 +61,7 @@ export type PortingOptions = {
   home(): TendyId | null;
   start(start: TendyStart): Promise<Answer>;
   resultOf(tendy: TendyId): Answer;
+  end(tendy: TendyId, home: TendyId, why: string): Promise<Answer>;
   asks(): Asks | null;
   say(tendy: TendyId, words: string, id: SayId): Promise<Answer>;
 };
@@ -76,27 +79,52 @@ const isPort = (ask: Call): boolean =>
 const wordsOf = (call: Call): string | undefined =>
   questionsOf(call)[0]?.options.find((one) => one.label === ASK)?.consequence;
 
-const leftWords = (left: Left): string => {
-  if (left.kind === "agent") return `the agent could not finish: ${left.why}`;
-  if (left.kind === "folder") return left.why;
-  if (left.kind === "unknown")
-    return `whether the folder works under the new SDK is unknown: ${left.why}`;
-  return `type errors are left in ${left.broken.map((one) => `${one.file} (${one.first.code} at ${one.first.at}: ${clipped(one.first.message, MOST_LEFT)})`).join("; ")}`;
+const brokenWords = (broken: readonly Broken[]): string => {
+  const more = broken.length - MOST_NAMED;
+  return [
+    ...broken
+      .slice(0, MOST_NAMED)
+      .map(
+        (one) =>
+          `${one.file} (${one.first.code} at ${one.first.at}: ${clipped(one.first.message, MOST_LEFT)})`,
+      ),
+    ...(more > 0 ? [`and ${more} more ${more === 1 ? "file" : "files"}`] : []),
+  ].join("; ");
 };
 
-export const callWords = (call: PortCall): string => {
-  const kept =
-    call.changed.length === 0
-      ? ""
-      : ` The agent's edits to ${call.changed.join(", ")} stay in the folder, not committed, for you to review.`;
-  return `Tend could not port ${call.folder} to the SDK of build ${call.build}: ${leftWords(call.left)}.${kept} The update waits until the folder type-checks against the new SDK.`;
+const stillWords = (still: Still): string =>
+  still.kind === "unknown"
+    ? `whether the folder works under the new SDK is unknown: ${still.why}`
+    : `type errors are left in ${brokenWords(still.broken)}`;
+
+const leftWords = (left: Left): string => {
+  if (left.kind === "broken" || left.kind === "unknown")
+    return stillWords(left);
+  const why =
+    left.kind === "agent"
+      ? `the agent could not finish: ${left.why}`
+      : left.why;
+  return left.still === null ? why : `${why}; ${stillWords(left.still)}`;
 };
+
+const editsWords = (changed: readonly string[], stay: string): string =>
+  changed.length === 0
+    ? ""
+    : ` The edits made to ${changed.join(", ")} while the agent worked ${stay}.`;
+
+const waitsWords = (left: Left): string =>
+  left.kind === "folder" && left.still === null
+    ? "The folder type-checks against the new SDK, so the update goes on at the next check."
+    : "The update waits until the folder type-checks against the new SDK.";
+
+export const callWords = (call: PortCall): string =>
+  `Tend could not port ${call.folder} to the SDK of build ${call.build}: ${leftWords(call.left)}.${editsWords(call.changed, "stay in the folder, not committed, for you to review")} ${waitsWords(call.left)}`;
 
 export const broughtAskWords = (brought: Told): string =>
   `${broughtWords(brought)} Look over what Tend added in my toolkit folder with me: where a setting's value is never run as a command or code, its runs should say "never".`;
 
 export const askWords = (call: PortCall): string =>
-  `Tend tried to port my toolkit folder ${call.folder} to the SDK of build ${call.build} with a local agent and could not finish: ${leftWords(call.left)}.${call.changed.length === 0 ? "" : ` Its edits to ${call.changed.join(", ")} are in the folder, not committed.`} Help me finish the port so the folder type-checks against the new SDK, then I will try the update again.`;
+  `Tend could not port my toolkit folder ${call.folder} to the SDK of build ${call.build}: ${leftWords(call.left)}.${editsWords(call.changed, "are in the folder, not committed")} Help me finish the port so the folder type-checks against the new SDK, then I will try the update again.`;
 
 const portedAnswer = (ported: Ported): Answer => {
   if (ported.kind === "fits")
@@ -197,6 +225,30 @@ export const porting = (options: PortingOptions): Porting => {
     );
   };
 
+  const finished = async (tendy: TendyId): Promise<AgentEnded> => {
+    const now = options.resultOf(tendy);
+    const ended = await results.wait(
+      tendy,
+      now.kind === "done" && "result" in now.done,
+    );
+    if (ended.kind === "ended") return ended;
+    const home = options.home();
+    const stopped =
+      home === null
+        ? refused("gone", "Home is not on this machine")
+        : await options.end(
+            tendy,
+            home,
+            `${ended.why}, so Tend stopped waiting for it`,
+          );
+    return stopped.kind === "refused"
+      ? {
+          kind: "failed",
+          why: `${ended.why}, and Tend could not end it (${stopped.refusal.why})`,
+        }
+      : ended;
+  };
+
   const ported = async (build: BuildId): Promise<Answer> => {
     const folder = options.folder();
     if (folder === null)
@@ -252,7 +304,7 @@ export const porting = (options: PortingOptions): Porting => {
         role: RoleId.spelled("agent"),
         parent,
         name: PORT_NAME,
-        brief: `${brief}\n\nWhen you are done, leave your result with ${LEAVE}.`,
+        brief,
         machine: null,
         route: null,
         works: { kind: "folder", at: folder },
@@ -268,11 +320,7 @@ export const porting = (options: PortingOptions): Porting => {
       const tendy = started.kind === "done" ? started.done.started : undefined;
       if (typeof tendy !== "string")
         return { kind: "failed", why: "it did not start" };
-      const now = options.resultOf(tendy as TendyId);
-      return results.wait(
-        tendy as TendyId,
-        now.kind === "done" && "result" in now.done,
-      );
+      return finished(tendy as TendyId);
     };
     return portedAnswer(
       await portFolder({

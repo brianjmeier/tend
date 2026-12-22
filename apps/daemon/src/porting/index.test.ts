@@ -150,25 +150,55 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
     expect(folder.changed).toEqual([TROUBLE.file]);
   });
 
-  test("an agent that fails asks the person once, with the agent's reason, and does not try again", async () => {
-    const { parts, briefs, calls } = run([breaks([TROUBLE])], () => ({
-      kind: "failed",
-      why: "the agent's program could not start",
-    }));
+  test("an agent that fails asks the person once, with the agent's reason and the errors left, and does not try again", async () => {
+    const { parts, briefs, calls } = run(
+      [breaks([TROUBLE, START]), breaks([START])],
+      (folder) => {
+        folder.changed.push(TROUBLE.file);
+        return {
+          kind: "failed",
+          why: "it left no result within 20 minutes",
+        };
+      },
+    );
     expect(await portFolder(parts)).toEqual({
       kind: "asked",
       call: {
         folder: FOLDER,
         build: BUILD,
-        left: { kind: "agent", why: "the agent's program could not start" },
-        changed: [],
+        left: {
+          kind: "agent",
+          why: "it left no result within 20 minutes",
+          still: { kind: "broken", broken: [START] },
+        },
+        changed: [TROUBLE.file],
       },
     });
     expect(briefs).toHaveLength(1);
     expect(calls).toHaveLength(1);
   });
 
-  test("a folder with uncommitted edits is not handed to the agent: the person is asked first", async () => {
+  test("an agent that ends without a result but leaves a folder that fits has ported it", async () => {
+    const { parts, folder, calls } = run(
+      [breaks([TROUBLE]), { kind: "fits" }],
+      (one) => {
+        one.changed.push(TROUBLE.file);
+        return {
+          kind: "failed",
+          why: "it left no result within 20 minutes",
+        };
+      },
+    );
+    expect(await portFolder(parts)).toEqual({
+      kind: "ported",
+      commit: "abc1234",
+      changed: [TROUBLE.file],
+    });
+    expect(folder.committed).toHaveLength(1);
+    expect(calls).toEqual([]);
+  });
+
+  test("a folder with uncommitted edits is not handed to the agent: the person is asked first, with the errors", async () => {
     const { parts, folder, briefs, calls } = run(
       [breaks([TROUBLE])],
       edits([TROUBLE.file]),
@@ -178,12 +208,16 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
     expect(ported.kind).toBe("asked");
     expect(briefs).toEqual([]);
     expect(folder.committed).toEqual([]);
-    expect(calls[0]!.left.kind).toBe("folder");
+    expect(calls[0]!.left).toEqual({
+      kind: "folder",
+      why: `${FOLDER} has changes that are not committed (notes.md), and a port would mix with them: commit or set them aside first`,
+      still: { kind: "broken", broken: [TROUBLE] },
+    });
   });
 
-  test("a folder that is not a repository is never edited: the person is asked with the errors' folder reason", async () => {
+  test("a folder that is not a repository is never edited: the person is asked with the errors and why it is left alone", async () => {
     const { parts, briefs, calls } = run(
-      [breaks([TROUBLE])],
+      [breaks([TROUBLE, START])],
       edits([TROUBLE.file]),
       { committed: [], changed: [], repository: false },
     );
@@ -192,7 +226,15 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
     expect(calls[0]!.left).toEqual({
       kind: "folder",
       why: `${FOLDER} is not a git repository`,
+      still: { kind: "broken", broken: [TROUBLE, START] },
     });
+  });
+
+  test("the agent is told one way to end: leave its result", async () => {
+    const { parts, briefs } = run([breaks([TROUBLE])], edits([]));
+    await portFolder(parts);
+    expect(briefs[0]).toContain("leave your result with garden.leaveResult");
+    expect(briefs[0]).not.toContain("end your turn");
   });
 
   test("a folder that already fits starts no agent and asks nothing", async () => {

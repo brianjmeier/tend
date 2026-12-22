@@ -1991,6 +1991,8 @@ const composeIn = async (
         : null,
     start: (start) => roster.start(start, PERSON, null),
     resultOf: (tendy) => roster.resultOf(tendy),
+    end: (tendy, home, why) =>
+      roster.end(tendy, { kind: "tendy", tendy: home }, why),
     asks: () => asking,
     say: (tendy, words, id) =>
       roster.say(

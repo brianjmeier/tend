@@ -19,7 +19,9 @@ import {
   NEW_LANTERN,
   portBench,
   type Agent,
+  type PortBench,
 } from "../test-support/port-bench";
+import type { Broken } from "../prepare/code";
 import { broughtWords, type Told } from "./bring-up";
 import { refused } from "../../../../packages/tend/src/answers";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
@@ -37,6 +39,17 @@ const UNDER = "/home/someone/tend";
 const BUILD = BuildId.spelled("0.0.14+0123456789ab");
 const AGENT = TendyId.spelled("t-porter");
 
+const BROKEN: Broken = {
+  file: "roles/upkeep.ts",
+  count: 1,
+  first: {
+    file: "roles/upkeep.ts",
+    at: "4:3",
+    code: "TS2353",
+    message: "'repository' does not exist in type 'StartAsked'.",
+  },
+};
+
 const NOT_HERE: Answer = refused("invalid", "not in this test");
 
 const serviceIn = (folder: string | null, started: TendyStart[] = []) => {
@@ -53,6 +66,7 @@ const serviceIn = (folder: string | null, started: TendyStart[] = []) => {
       return NOT_HERE;
     },
     resultOf: () => NOT_HERE,
+    end: async () => NOT_HERE,
     asks: () => null,
     say: async () => NOT_HERE,
   });
@@ -104,17 +118,46 @@ describe("the porting service", () => {
     });
   });
 
-  test("the call names what is left and the edits kept for review", () => {
+  test("the call names why the port stopped, the errors left and the edits kept for review", () => {
     const words = callWords({
       folder: "/home/someone/gardens",
       build: BUILD,
-      left: { kind: "agent", why: "it left no result within 20 minutes" },
+      left: {
+        kind: "agent",
+        why: "it left no result within 20 minutes",
+        still: { kind: "broken", broken: [BROKEN] },
+      },
       changed: ["roles/upkeep.ts"],
     });
     expect(words).toContain("it left no result within 20 minutes");
     expect(words).toContain(
-      "roles/upkeep.ts stay in the folder, not committed",
+      "roles/upkeep.ts (TS2353 at 4:3: 'repository' does not exist in type 'StartAsked'.)",
     );
+    expect(words).toContain(
+      "The edits made to roles/upkeep.ts while the agent worked stay in the folder, not committed",
+    );
+  });
+
+  test("a call over many broken files names the first ones and counts the rest", () => {
+    const words = callWords({
+      folder: "/home/someone/gardens",
+      build: BUILD,
+      left: {
+        kind: "folder",
+        why: "/home/someone/gardens is not in a git repository",
+        still: {
+          kind: "broken",
+          broken: Array.from({ length: 13 }, (_, at) => ({
+            ...BROKEN,
+            file: `roles/upkeep-${at}.ts`,
+          })),
+        },
+      },
+      changed: [],
+    });
+    expect(words).toContain("roles/upkeep-9.ts");
+    expect(words).not.toContain("roles/upkeep-10.ts");
+    expect(words).toContain("and 3 more files");
   });
 });
 
@@ -148,6 +191,7 @@ describe("what Tend added to bring a folder up to its SDK is told to the person 
       home: () => HOME,
       start: async () => NOT_HERE,
       resultOf: () => NOT_HERE,
+      end: async () => NOT_HERE,
       asks: () =>
         ({
           stateAs: async (_tendy: TendyId, _key: string, one: Stated) => {
@@ -208,6 +252,7 @@ describe("what Tend added to bring a folder up to its SDK is told to the person 
       home: () => null,
       start: async () => NOT_HERE,
       resultOf: () => NOT_HERE,
+      end: async () => NOT_HERE,
       asks: () => null,
       say: async () => NOT_HERE,
     });
@@ -219,6 +264,10 @@ const writes =
   (rel: string, text: string): Agent =>
   (files, folder) =>
     files.writeAtomic(`${folder}/${rel}`, new TextEncoder().encode(text));
+
+const waitFor = async (ready: () => boolean): Promise<void> => {
+  while (!ready()) await Bun.sleep(5);
+};
 
 const doneIn = (answer: Answer): Record<string, unknown> => {
   if (answer.kind !== "done") throw new Error(JSON.stringify(answer));
@@ -273,6 +322,75 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     expect(await bench.press()).toEqual({ kind: "spoken" });
     expect(bench.said).toHaveLength(1);
     expect(bench.said[0]).toContain(LANTERN_ERROR);
+  });
+
+  test("a folder outside git and one with uncommitted edits are left alone, and the call names their type errors", async () => {
+    const outside = await portBench({ git: false });
+    await outside.service().port(STAGED_BUILD);
+    const edited = await portBench({ git: true });
+    await writes("notes.md", "mine\n")(edited.files, edited.folder);
+    await edited.service().port(STAGED_BUILD);
+    expect(
+      [outside, edited].map((one) => [
+        one.started.length,
+        one.reminders.open()[0]!.context.includes(LANTERN_ERROR),
+      ]),
+    ).toEqual([
+      [0, true],
+      [0, true],
+    ]);
+    expect(outside.reminders.open()[0]!.context).toContain(
+      "is not in a git repository",
+    );
+    expect(edited.reminders.open()[0]!.context).toContain(
+      "has changes that are not committed (notes.md)",
+    );
+  });
+
+  test("an agent that does not start leaves a call with its reason and the type errors", async () => {
+    const bench = await portBench({ git: true });
+    bench.agent = "refused";
+    await bench.service().port(STAGED_BUILD);
+    const { context } = bench.reminders.open()[0]!;
+    expect(context).toContain("no agent program is signed in");
+    expect(context).toContain(LANTERN_ERROR);
+  });
+
+  const silentFor20Minutes = async (
+    bench: PortBench,
+    meanwhile: Agent,
+  ): Promise<Answer> => {
+    bench.agent = "silent";
+    const answer = bench.service().port(STAGED_BUILD);
+    await waitFor(() => bench.started.length === 1);
+    await meanwhile(bench.files, bench.folder);
+    bench.clock.advance(PORT_WITHIN_MS);
+    return answer;
+  };
+
+  test("an agent Tend stops waiting for is ended, and the folder it left clean is committed", async () => {
+    const bench = await portBench({ git: true });
+    const answer = await silentFor20Minutes(
+      bench,
+      writes(LANTERN, NEW_LANTERN),
+    );
+    expect(doneIn(answer)).toEqual({
+      ported: { commit: bench.git(["rev-parse", "HEAD"]), changed: [LANTERN] },
+    });
+    expect(bench.ended).toEqual([
+      "t-port-1 by t-home: it left no result within 20 minutes, so Tend stopped waiting for it",
+    ]);
+    expect(bench.reminders.raised()).toBe(0);
+  });
+
+  test("an agent Tend stops waiting for over a folder still broken is ended, and the call names what is left", async () => {
+    const bench = await portBench({ git: true });
+    await silentFor20Minutes(bench, writes("notes.md", "half way\n"));
+    expect(bench.ended).toHaveLength(1);
+    const { context } = bench.reminders.open()[0]!;
+    expect(context).toContain("it left no result within 20 minutes");
+    expect(context).toContain(LANTERN_ERROR);
+    expect(context).toContain("notes.md");
   });
 
   test("Ask Home on the reminder still hands Home its words after Tend starts again", async () => {
