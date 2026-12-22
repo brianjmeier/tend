@@ -31,7 +31,7 @@ impl Agent {
     fn open(&self, application: &Path) -> Result<(), Stopped> {
         let place = Place { data: "d".into(), socket: "s".into(), credential: "c".into(), worktrees: "w".into(), log: "l/daemon.log".into() };
         let run: Run = Arc::new(run_bounded);
-        start(&run, &Domain { label: &self.label, uid: self.uid }, application, false, &|| None, &place, self.home.path())
+        start(&run, &Domain { label: &self.label, uid: self.uid }, application, false, &|_| None, &place, self.home.path())
     }
 
     fn socket(&self) -> PathBuf {
