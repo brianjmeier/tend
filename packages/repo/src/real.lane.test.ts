@@ -1288,8 +1288,8 @@ describe("the git repo", () => {
       answered(await repo.checkout(at), "checkout");
     }
 
-    const [asked, ...managed] = commands;
-    expect(asked?.args).toEqual(["--version"]);
+    const managed = commands.filter((cmd) => cmd.args[0] !== "--version");
+    expect(commands[0]?.args).toEqual(["--version"]);
     expect(managed.length).toBeGreaterThan(0);
     expect(
       managed.filter(
