@@ -221,6 +221,9 @@ const changesAnswered = (
   );
 };
 
+export const changesStand = (facts: PrFacts, rulings: Rulings): boolean =>
+  !changesAnswered(facts, standingChangeRequests(facts), rulings).passes;
+
 const ciGreen = (facts: PrFacts): Gate => {
   if (facts.ci === "green")
     return gate("ciGreen", true, "CI is green at the head");

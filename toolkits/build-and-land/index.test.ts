@@ -3549,6 +3549,30 @@ describe("the flow lands what it approved, from the head's look", () => {
     ]).toEqual([[1, []], 1, [adrAskKey("o", "r", 1, at)], 1, []] as never);
   });
 
+  test("a draft ADR whose auto-merge is on is not readied: one ask tells the person why, since GitHub could merge it without them", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    const merging = adrOf({
+      ...LANDABLE,
+      isDraft: true,
+      more: {
+        autoMergeRequest: {
+          enabledAt: "2026-01-04T00:00:00Z",
+          mergeMethod: "SQUASH",
+        },
+      },
+    });
+    await lookedAs(loop, built, merging, 3);
+    await lookedAs(loop, built, merging, 3);
+    const asked = landsAsked(loop);
+    expect([
+      loop.readies(),
+      merges(loop),
+      asked.length,
+      asked[0]?.includes("auto-merge is still on"),
+    ]).toEqual([0, [], 1, true] as never);
+  });
+
   test("Leave it on the ADR's ask merges nothing and asks nothing more at that head; a new head approved again raises one ask at it", async () => {
     const loop = loopGarden();
     const built = await fixerOf(loop);

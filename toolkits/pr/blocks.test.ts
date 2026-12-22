@@ -30,7 +30,9 @@ import {
   answeredWords,
   NOTHING_DONE,
   owedOf,
+  ADR_MERGES_WORDS,
   ADR_WORDS,
+  CHANGES_WORDS,
   STACKED_WORDS,
   STILL_DRAFT_WORDS,
   UNKEPT_METHOD,
@@ -85,7 +87,12 @@ const book = (
   ...changes,
 });
 
-const OPEN: Stops = { stacked: false, adr: false, draftBlocks: [] };
+const OPEN: Stops = {
+  stacked: false,
+  adr: false,
+  changes: false,
+  draftBlocks: [],
+};
 
 const shown = (changes: Partial<Shown>): Shown => ({
   head: HEAD,
@@ -660,6 +667,45 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
       owed(stuck, unmet, shown({ autoMerge: true }), OPEN).writes,
       owed(stuck, unmet, shown({}), OPEN).writes,
     ]).toEqual([["draft"], []]);
+  });
+
+  test("waiting for a person's review it does become a draft when GitHub will not take it out of the merge queue, which could merge it before that review", () => {
+    const stuck = book([set("review: kim", "person")], {
+      answeredNo: [{ write: "dequeue", head: HEAD, why: "no" }],
+    });
+    const unmet = judge(stuck, handFacts({}), new Set());
+    expect([
+      owed(stuck, unmet, shown({ queued: true }), OPEN).writes,
+      owed(stuck, unmet, shown({}), OPEN).writes,
+    ]).toEqual([["draft"], []]);
+  });
+
+  test("a change request that stands once every wait has ended keeps auto-merge off, still owed, though the draft it made is readied", () => {
+    const ended = book([set("#4", "person")], {
+      drafted: true,
+      requeue: true,
+      requeueMethod: "SQUASH",
+    });
+    const owes = owed(ended, allMet(ended), shown({ draft: true }), {
+      ...OPEN,
+      changes: true,
+    });
+    expect([
+      owes.writes,
+      owes.waits,
+      owes.next(ended, took("ready"))?.requeue,
+    ]).toEqual([["ready"], [CHANGES_WORDS], true]);
+  });
+
+  test("an ADR it made a draft stays one while its auto-merge is on, since GitHub could merge it without the person", () => {
+    const ended = book([set("#4", "person")], { drafted: true });
+    const owes = owed(
+      ended,
+      allMet(ended),
+      shown({ draft: true, autoMerge: true }),
+      { ...OPEN, adr: true },
+    );
+    expect([owes.writes, owes.waits]).toEqual([[], [ADR_MERGES_WORDS]]);
   });
 
   test("an ADR it made a draft is readied, and its auto-merge stays off for the person", () => {

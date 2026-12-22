@@ -1411,18 +1411,20 @@ const landing = async (
     if (tender.value !== loop.tendy) return adrWithdrawn(tend, key, loop, pull);
   }
   const backToDraft = facts.draft && loop.readiedAt === facts.head;
-  if (
+  const readied =
     !taken &&
     facts.draft &&
     !backToDraft &&
     leavesDraft(gates.value, blocked.value)
-  ) {
-    const readied = await tend.call("pr.ready", refOf(pull));
-    if (readied.kind === "done")
-      return written(tend, key, { ...loop, readiedAt: facts.head });
-    if (readied.kind !== "refused" || readied.refusal.kind.kind !== "denied")
-      return readied;
-  }
+      ? await tend.call("pr.ready", refOf(pull))
+      : null;
+  if (readied?.kind === "done")
+    return written(tend, key, { ...loop, readiedAt: facts.head });
+  if (
+    readied !== null &&
+    (readied.kind !== "refused" || readied.refusal.kind.kind !== "denied")
+  )
+    return readied;
   const holds = githubHolds(gates.value);
   const now = await heldKept(
     tend,
@@ -1452,6 +1454,9 @@ const landing = async (
   );
   const reasons = [
     ...persons,
+    ...(readied !== null && blocked.value.length === 0
+      ? [readied.refusal.why]
+      : []),
     ...(backToDraft && blocked.value.every((one) => one.byThePerson)
       ? [BACK_TO_DRAFT]
       : []),

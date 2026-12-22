@@ -8,6 +8,7 @@ import {
   NAME,
 } from "../garden/voice";
 import { approvedByPerson } from "./hands";
+import { wasChangeRequest } from "./outvoted";
 import {
   setOf,
   type Block,
@@ -415,6 +416,7 @@ export const reviewedSince = (
       !review.by.bot &&
       sameLogin(review.by.login, login) &&
       review.state !== "PENDING" &&
+      (review.state !== "DISMISSED" || wasChangeRequest(facts, review)) &&
       Date.parse(review.submittedAt ?? "") >= at - CLOCKS_APART_MS,
   );
 
