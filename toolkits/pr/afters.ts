@@ -17,9 +17,17 @@ import {
 } from "tend";
 
 import { client, type Client } from "../github/client";
-import { shape } from "../github/facts";
+import { shape, type PrFacts } from "../github/facts";
 import { lookerOf } from "./tender";
-import { hasTickets, namesOf, endedBy, planned } from "./landing";
+import { commentedSince, verdictSince } from "./blocks";
+import {
+  endedBy,
+  entryOf,
+  hasTickets,
+  namesOf,
+  planned,
+  tendyHolders,
+} from "./landing";
 import { tellOnceIn } from "./orphans";
 import {
   faultRefusal,
@@ -227,10 +235,42 @@ const recordOwed = (book: Blocked, next: Blocked | null): boolean => {
   );
 };
 
-type Owing =
-  | { readonly kind: "owes" }
-  | { readonly kind: "owesNothing" }
-  | { readonly kind: "stops"; readonly troubles: readonly string[] };
+const commentTold = async (
+  tend: Tend,
+  one: Looked,
+  facts: PrFacts,
+): Promise<readonly string[]> => {
+  const troubles: string[] = [];
+  for (const set of one.book.blocks) {
+    const { block, at } = set;
+    if (
+      block.kind !== "review" ||
+      verdictSince(facts, block.login, at) ||
+      !commentedSince(facts, block.login, at)
+    )
+      continue;
+    for (const hand of tendyHolders(set)) {
+      const holder = entryOf(tend, hand);
+      const told =
+        holder === null
+          ? null
+          : await tellOnceIn(
+              tend,
+              AFTERS_TOLD,
+              holder.id,
+              `${keyOf(one.pull)}: ${block.login} commented since ${at}`,
+              `${named(one.pull)} still waits for review: ${block.login}. They commented, and have neither approved it nor asked for changes. Lift the wait with pr.unblock only if a comment was all you were told to wait for.`,
+            );
+      if (told !== null) troubles.push(told);
+    }
+  }
+  return troubles;
+};
+
+type Owing = {
+  readonly kind: "owes" | "owesNothing" | "stops";
+  readonly troubles: readonly string[];
+};
 
 const owes = async (
   tend: Tend,
@@ -245,7 +285,7 @@ const owes = async (
       kind: "stops",
       troubles: [`${named(one.pull)} could not be read: ${found.why}`],
     };
-  if (found.facts.state === "merged") return { kind: "owes" };
+  if (found.facts.state === "merged") return { kind: "owes", troubles: [] };
   if (found.facts.state === "closed") {
     const told = await tellOnceIn(
       tend,
@@ -277,7 +317,10 @@ const owes = async (
     hasTickets(one.book) ||
     recordOwed(one.book, plan.owed.next(one.book, NOTHING_DONE)) ||
     merged.length > one.book.merged.length;
-  return owesSome ? { kind: "owes" } : { kind: "owesNothing" };
+  return {
+    kind: owesSome ? "owes" : "owesNothing",
+    troubles: await commentTold(tend, one, found.facts),
+  };
 };
 
 const givenUp = async (
@@ -370,15 +413,15 @@ const lookAt = async (
 ): Promise<readonly string[]> => {
   const read = await readAfters(tend, me, seen, one);
   const owed = await owes(tend, me, github, one, read.merged);
-  if (owed.kind === "stops") return [...read.troubles, ...owed.troubles];
-  if (owed.kind === "owesNothing") return read.troubles;
+  const troubles = [...read.troubles, ...owed.troubles];
+  if (owed.kind !== "owes") return troubles;
   const kept = await tend.call("pr.keepBlocks", {
     owner: one.pull.owner,
     repo: one.pull.repo,
     number: one.pull.number,
     from: { kind: "github" },
   });
-  return [...read.troubles, ...(await keptOf(tend, me, one.pull, kept))];
+  return [...troubles, ...(await keptOf(tend, me, one.pull, kept))];
 };
 
 const keepAll = async (
