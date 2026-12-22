@@ -116,12 +116,28 @@ const groups = ["phone", "pad"].map((group) => ({
   group,
   ids: ["1", "2"].map((n) => group + n),
 }));
-const placement = (group: string, id: string, image: string) => ({
+const placement = (
+  group: string,
+  id: string,
+  image: string,
+  state = "PARENT_PREPARE_FOR_SUBMISSION",
+) => ({
   id,
-  attributes: { placementGroup: group, state: "PARENT_PREPARE_FOR_SUBMISSION" },
+  attributes: { placementGroup: group, state },
   relationships: { image: { data: { id: image } } },
 });
-const fixture = () => {
+const fixture = (fresh = "PARENT_PREPARE_FOR_SUBMISSION", settles = false) => {
+  let at = 0;
+  const clock = {
+    now: () => at,
+    sleep: async (ms: number) => {
+      at += ms;
+      if (settles)
+        for (const row of draft)
+          if (row.attributes.state === "ASSET_PROCESSING")
+            row.attributes.state = "PARENT_PREPARE_FOR_SUBMISSION";
+    },
+  };
   const live = groups.map(({ group }) =>
     placement(group, "live" + group, "original" + group),
   );
@@ -166,6 +182,7 @@ const fixture = () => {
         data.attributes.placementGroup,
         "new" + image,
         image,
+        fresh,
       );
       draft.unshift(row);
       return { data: row };
@@ -175,9 +192,10 @@ const fixture = () => {
     writes,
     draft,
     live,
+    waited: () => at,
     run: (interrupt = false) => {
       failed = interrupt;
-      return placeScreenshots(api, "live", "draft", groups);
+      return placeScreenshots(api, "live", "draft", groups, clock);
     },
   };
 };
@@ -202,4 +220,27 @@ test("leave independent changes to the draft alone", async () => {
   draft.push(placement("phone", "another", "personal"));
   await expect(run()).rejects.toThrow("Unexpected draft");
   expect(writes).toEqual([]);
+});
+
+test("a placement Apple is still processing is waited for, then confirmed", async () => {
+  const { run, waited, writes } = fixture("ASSET_PROCESSING", true);
+  await run();
+  expect(waited()).toBeGreaterThan(0);
+  expect(writes.filter((w) => w.startsWith("DELETE"))).toHaveLength(2);
+});
+
+test("a placement Apple failed stops before anything inherited is removed, naming each placement's state", async () => {
+  const { run, writes } = fixture("FAILED");
+  const failure = run();
+  await expect(failure).rejects.toThrow(
+    "Apple has not confirmed placements for phone",
+  );
+  await expect(failure).rejects.toThrow("newphone1 (image phone1): FAILED");
+  expect(writes.some((w) => w.startsWith("DELETE"))).toBeFalse();
+});
+
+test("a placement still processing when the wait ends says so", async () => {
+  const { run, waited } = fixture("ASSET_PROCESSING", false);
+  await expect(run()).rejects.toThrow("ASSET_PROCESSING");
+  expect(waited()).toBeGreaterThanOrEqual(600_000);
 });

@@ -9,6 +9,7 @@ import {
 } from "./app-store";
 
 const sha = "a".repeat(40);
+const STILL = { now: () => 0, sleep: async () => {} };
 const release = (version: string) => ({
   tag_name: "v" + version,
   draft: false,
@@ -163,7 +164,7 @@ function apple(version = "0.0.17", number = "2017") {
     responses,
     writes,
     verify,
-    run: (check = false) => submitUpdate(api, [ready], verify, check),
+    run: (check = false) => submitUpdate(api, STILL, [ready], verify, check),
   };
 }
 
@@ -183,6 +184,7 @@ test("multiple ready versions select the newest release by build number in eithe
     expect(
       await submitUpdate(
         api,
+        STILL,
         [release("0.0.20"), ready, release("0.0.19")],
         verify,
         true,
@@ -205,6 +207,7 @@ test("a release that never reached TestFlight is passed over for the next one th
   expect(
     await submitUpdate(
       api,
+      STILL,
       [release("0.0.19"), release("0.0.18")],
       verify,
       true,
@@ -214,6 +217,7 @@ test("a release that never reached TestFlight is passed over for the next one th
   await expect(
     submitUpdate(
       api,
+      STILL,
       [release("0.0.19"), release("0.0.18")],
       async () => {
         throw new Error("No successful release workflow for v0.0.18");
@@ -231,7 +235,7 @@ test("the screenshot comparison reads the highest ready version's listing", asyn
   ];
   responses["appStoreVersions/0.0.17/appStoreVersionLocalizations"] = [];
   await expect(
-    submitUpdate(api, [release("0.0.19")], verify, false),
+    submitUpdate(api, STILL, [release("0.0.19")], verify, false),
   ).rejects.toThrow("Expected the live English");
   expect(writes.some((w) => w.path === "reviewSubmissions")).toBe(false);
 });
@@ -283,15 +287,15 @@ test("when an earlier submission is locked, only a verified signed delivery can 
     throw new Error("delivery unverified");
   };
   const list = [ready, release("0.0.19")];
-  expect(await submitUpdate(api, list, verify, true, true)).toContain(
+  expect(await submitUpdate(api, STILL, list, verify, true, true)).toContain(
     "Waiting",
   );
-  expect(await submitUpdate(api, list, verify, false, false)).toContain(
+  expect(await submitUpdate(api, STILL, list, verify, false, false)).toContain(
     "Waiting",
   );
-  await expect(submitUpdate(api, list, verify, false, true)).rejects.toThrow(
-    "delivery unverified",
-  );
+  await expect(
+    submitUpdate(api, STILL, list, verify, false, true),
+  ).rejects.toThrow("delivery unverified");
   expect(writes).toEqual([]);
 });
 
@@ -365,6 +369,7 @@ test("reject missing, ambiguous, mismatched or noncompliant builds and failed ta
   await expect(
     submitUpdate(
       api,
+      STILL,
       [ready],
       async () => {
         throw new Error("wrong tag");

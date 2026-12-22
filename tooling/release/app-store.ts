@@ -6,6 +6,7 @@ import { repositoryReader, verifyDeployment } from "./protection";
 import {
   replaceScreenshots,
   stageScreenshots,
+  type Clock,
   storeVersion,
 } from "../app-store/screenshots";
 import { buildFilters } from "./testflight";
@@ -163,6 +164,7 @@ async function deliveredOf(
 
 export async function submitUpdate(
   api: Api,
+  clock: Clock,
   releases: Release[],
   verify: (version: string, sha: string) => Promise<void>,
   checkOnly: boolean,
@@ -304,7 +306,7 @@ export async function submitUpdate(
   }
 
   if (version === storeVersion)
-    await replaceScreenshots(api, live.id, locale.id);
+    await replaceScreenshots(api, live.id, locale.id, clock);
 
   const reviewId =
     existing?.id ??
@@ -371,6 +373,7 @@ if (import.meta.main) {
   );
   const summary = await submitUpdate(
     appStoreConnect(needed("ASC_PRIVATE_KEY")),
+    { now: () => Date.now(), sleep: (ms) => Bun.sleep(ms) },
     releases.flat(),
     async (version, sha) => {
       const repo = needed("GITHUB_REPOSITORY");
