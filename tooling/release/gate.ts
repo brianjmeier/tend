@@ -191,8 +191,8 @@ export const runCheck = async (
     for (const child of live) child.kill();
     setTimeout(() => overdue.reject(stopSignal.reason), SETTLE_MS);
   };
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+    process.on(signal, stop);
   let code = 0;
   try {
     await Promise.race([check(closers), overdue.promise]);
