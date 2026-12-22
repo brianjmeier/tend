@@ -72,9 +72,11 @@ const serviceIn = (folder: string | null, started: TendyStart[] = []) => {
       return NOT_HERE;
     },
     resultOf: () => NOT_HERE,
+    hasEnded: () => false,
     end: async () => NOT_HERE,
     asks: () => null,
     say: async () => NOT_HERE,
+    report: () => {},
   });
   return { fake, service };
 };
@@ -109,19 +111,31 @@ describe("the porting service", () => {
     expect(await stagedDaemon(fake.files, UNDER, BUILD)).toBe(runtime);
   });
 
-  test("the agent's result ends the wait, and an agent that leaves none fails it at the deadline", async () => {
+  test("the agent's result ends the wait, one that leaves none fails it at the deadline, and Tend may stop waiting", async () => {
     const { fake } = serviceIn(null);
-    const results = awaitingResults(fake.clock);
-    const resulted = results.wait(AGENT, false);
-    results.resulted(AGENT);
+    const left = new Set<TendyId>();
+    const results = awaitingResults(fake.clock, (tendy) =>
+      left.has(tendy) ? { kind: "ended" } : null,
+    );
+    const { signal } = new AbortController();
+    const resulted = results.wait(AGENT, signal);
+    results.look();
+    left.add(AGENT);
+    results.look();
     expect(await resulted).toEqual({ kind: "ended" });
-    expect(await results.wait(AGENT, true)).toEqual({ kind: "ended" });
-    const silent = results.wait(AGENT, false);
+    expect(await results.wait(AGENT, signal)).toEqual({ kind: "ended" });
+    left.clear();
+    const silent = results.wait(AGENT, signal);
     fake.clock.advance(PORT_WITHIN_MS);
     expect(await silent).toEqual({
       kind: "failed",
       why: `it left no result within ${PORT_WITHIN_MS / 60_000} minutes`,
     });
+    const stop = new AbortController();
+    const stopped = results.wait(AGENT, stop.signal);
+    stop.abort(new Error("Tend stopped"));
+    expect(await stopped.catch(String)).toBe("Error: Tend stopped");
+    expect(fake.clock.pending()).toEqual([]);
   });
 
   test("the call names why the port stopped, the errors left and the edits kept for review", () => {
@@ -198,6 +212,8 @@ describe("what Tend added to bring a folder up to its SDK is told to the person 
       home: () => HOME,
       start: async () => NOT_HERE,
       resultOf: () => NOT_HERE,
+      hasEnded: () => false,
+      report: () => {},
       end: async () => NOT_HERE,
       asks: () =>
         ({
@@ -260,6 +276,8 @@ describe("what Tend added to bring a folder up to its SDK is told to the person 
       home: () => null,
       start: async () => NOT_HERE,
       resultOf: () => NOT_HERE,
+      hasEnded: () => false,
+      report: () => {},
       end: async () => NOT_HERE,
       asks: () => null,
       say: async () => NOT_HERE,
@@ -540,36 +558,174 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     ]);
   });
 
-  test("an agent still at work when Tend starts again is waited for, not joined by a second one", async () => {
-    const bench = await portBench({ git: true });
+  const atWork = async (
+    bench: PortBench,
+    build = STAGED_BUILD,
+  ): Promise<{ readonly answer: Promise<Answer> }> => {
     bench.agent = "silent";
-    void bench.service().port(STAGED_BUILD);
+    const before = bench.started.length;
+    const answer = bench.service().port(build);
+    while (bench.started.length === before) await Bun.sleep(5);
     await waitedFor(bench);
-    await bench.restart();
+    return { answer };
+  };
+
+  const until = async (seen: () => boolean): Promise<void> => {
+    while (!seen()) await Bun.sleep(5);
+  };
+
+  const lastSubject = (bench: PortBench): string =>
+    bench.git(["log", "-1", "--format=%s"]);
+
+  test("a port a restart cut off is finished though nobody asks for it again, and asking joins it", async () => {
+    const bench = await portBench({ git: true });
+    await atWork(bench);
     await writes(LANTERN, NEW_LANTERN)(bench.files, bench.folder);
-    const before = bench.clock.pending().length;
-    const answer = bench.service().port(STAGED_BUILD);
-    while (bench.clock.pending().length === before) await Bun.sleep(5);
+    await bench.restart();
+    await waitedFor(bench);
     bench.finish();
-    expect(doneIn(await answer)).toEqual({
-      ported: { commit: bench.git(["rev-parse", "HEAD"]), changed: [LANTERN] },
-    });
+    await until(() => lastSubject(bench).startsWith("Port this folder"));
     expect(bench.started).toHaveLength(1);
+    expect(bench.ended).toEqual([]);
+
+    const asked = await portBench({ git: true });
+    await atWork(asked);
+    await writes(LANTERN, NEW_LANTERN)(asked.files, asked.folder);
+    await asked.restart();
+    const joined = asked.service().port(STAGED_BUILD);
+    await waitedFor(asked);
+    asked.finish();
+    expect(doneIn(await joined)).toEqual({
+      ported: { commit: asked.git(["rev-parse", "HEAD"]), changed: [LANTERN] },
+    });
+    expect(asked.started).toHaveLength(1);
   });
 
-  test("an agent left at work for an older build is ended before one starts for the newer build", async () => {
+  test("a port a restart cut off whose agent stays silent ends it and asks on Home, though nobody asks for it again", async () => {
     const bench = await portBench({ git: true });
-    bench.agent = "silent";
-    void bench.service().port(STAGED_BUILD);
-    await waitedFor(bench);
+    await atWork(bench);
+    await writes("notes.md", "half way\n")(bench.files, bench.folder);
     await bench.restart();
+    await waitedFor(bench);
+    bench.clock.advance(PORT_WITHIN_MS);
+    await until(() => bench.reminders.open().length > 0);
+    expect(bench.ended).toHaveLength(1);
+    expect(bench.reminders.open()[0]!.context).toContain(LANTERN_ERROR);
+    expect(bench.reminders.open()[0]!.context).toContain("notes.md");
+  });
+
+  test("the edits of a port whose build is no longer staged after a restart are told on Home, once its agent is done", async () => {
+    const bench = await portBench({ git: true });
+    await atWork(bench);
+    await writes(LANTERN, NEW_LANTERN)(bench.files, bench.folder);
+    await bench.unstage(STAGED_BUILD);
+    await bench.restart();
+    await waitedFor(bench);
+    bench.finish();
+    await until(() => bench.reminders.open().length > 0);
+    const { context } = bench.reminders.open()[0]!;
+    expect(context).toContain(`build ${STAGED_BUILD} is not staged`);
+    expect(context).toContain(
+      `The edits made to ${LANTERN} while the agent worked stay in the folder, not committed and not checked`,
+    );
+    expect(await bench.press()).toEqual({ kind: "spoken" });
+    expect(bench.said[0]).toContain(LANTERN);
+    expect(lastSubject(bench)).toBe("Start");
+    await bench.restart();
+    expect(bench.reminders.raised()).toBe(1);
+  });
+
+  test("an agent someone ended is not waited for: the folder is compared at once, also when it ended while Tend was away", async () => {
+    const bench = await portBench({ git: true });
+    const { answer } = await atWork(bench);
+    bench.endByHand();
+    expect(doneIn(await answer).asked).toContain("it ended without a result");
+    expect(bench.ended).toEqual([]);
+
+    const away = await portBench({ git: true });
+    await atWork(away);
+    await writes(LANTERN, NEW_LANTERN)(away.files, away.folder);
+    await away.restart(() => away.endByHand());
+    expect(
+      Object.keys(doneIn(await away.service().port(STAGED_BUILD))),
+    ).toEqual(["ported"]);
+    expect(away.ended).toEqual([]);
+  });
+
+  test("a newer build stops the port to an older one, which then neither commits nor asks, and the newer one keeps its own call", async () => {
+    const bench = await portBench({ git: true });
+    const { answer } = await atWork(bench);
+    await bench.unstage(STAGED_BUILD);
     await bench.stage(OTHER_BUILD);
-    bench.agent = writes(LANTERN, NEW_LANTERN);
-    await bench.service().port(OTHER_BUILD);
+    bench.agent = writes("notes.md", "half way\n");
+    const newer = await bench.service().port(OTHER_BUILD);
+    bench.clock.advance(PORT_WITHIN_MS);
+    expect(await answer).toEqual(
+      refused("gone", `Tend now prepares build ${OTHER_BUILD}`),
+    );
     expect(bench.ended).toEqual([
-      `t-port-1 by t-home: Tend now prepares build ${OTHER_BUILD}, and it was porting to build ${STAGED_BUILD}`,
+      `t-port-1 by t-home: Tend now prepares build ${OTHER_BUILD}, and it was porting ${bench.folder} to build ${STAGED_BUILD}`,
     ]);
-    expect(bench.started).toHaveLength(2);
+    expect(await bench.service().port(OTHER_BUILD)).toEqual(newer);
+    expect(bench.reminders.open().map((one) => one.context)).toEqual([
+      doneIn(newer).asked as string,
+    ]);
+    expect(bench.reminders.open()[0]!.context).toContain(OTHER_BUILD);
+    expect(bench.reminders.raised()).toBe(1);
+  });
+
+  test("what the agent for a newer build is still editing is not committed when the older port would have run out", async () => {
+    const bench = await portBench({ git: true });
+    await atWork(bench);
+    bench.clock.advance(PORT_WITHIN_MS / 2);
+    await bench.stage(OTHER_BUILD);
+    const { answer } = await atWork(bench, OTHER_BUILD);
+    await writes(LANTERN, NEW_LANTERN)(bench.files, bench.folder);
+    bench.clock.advance(PORT_WITHIN_MS / 2);
+    await Bun.sleep(100);
+    expect(lastSubject(bench)).toBe("Start");
+    bench.finish();
+    expect(Object.keys(doneIn(await answer))).toEqual(["ported"]);
+    expect(lastSubject(bench)).toBe(
+      `Port this folder to the SDK of Tend build ${OTHER_BUILD}`,
+    );
+  });
+
+  test("the edits an ended agent left are compared for the newer build: committed when they fit, else asked about with no second agent", async () => {
+    const fits = await portBench({ git: true });
+    await atWork(fits);
+    await writes(LANTERN, NEW_LANTERN)(fits.files, fits.folder);
+    await fits.stage(OTHER_BUILD);
+    await fits.service().port(OTHER_BUILD);
+    expect(lastSubject(fits)).toBe(
+      `Port this folder to the SDK of Tend build ${OTHER_BUILD}`,
+    );
+
+    const breaks = await portBench({ git: true });
+    await atWork(breaks);
+    await writes("notes.md", "half way\n")(breaks.files, breaks.folder);
+    await breaks.stage(OTHER_BUILD);
+    await breaks.service().port(OTHER_BUILD);
+    const { context } = breaks.reminders.open()[0]!;
+    expect(context).toContain(LANTERN_ERROR);
+    expect(context).toContain(
+      "The edits made to notes.md while the agent worked stay in the folder",
+    );
+    expect(breaks.started).toHaveLength(1);
+  });
+
+  test("choosing another toolkit folder ends the agent in the first, and its edits there are told on Home", async () => {
+    const bench = await portBench({ git: true });
+    await atWork(bench);
+    await writes("notes.md", "half way\n")(bench.files, bench.folder);
+    await bench.stage(OTHER_BUILD);
+    bench.chosen = `${bench.folder}-other`;
+    await bench.files.createDirAll(bench.chosen);
+    await bench.service().port(OTHER_BUILD);
+    expect(bench.ended).toHaveLength(1);
+    const { context } = bench.reminders.open()[0]!;
+    expect(context).toContain(`your toolkit folder is now ${bench.chosen}`);
+    expect(context).toContain("notes.md");
   });
 
   test("a check that cannot tell, between two that find the same, leaves the call as it stands and starts no second agent", async () => {

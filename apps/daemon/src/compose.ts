@@ -1992,6 +1992,7 @@ const composeIn = async (
         : null,
     start: (start) => roster.start(start, PERSON, null),
     resultOf: (tendy) => roster.resultOf(tendy),
+    hasEnded: (tendy) => roster.endedBy(tendy) !== null,
     end: (tendy, home, why) =>
       roster.end(tendy, { kind: "tendy", tendy: home }, why),
     asks: () => asking,
@@ -2000,6 +2001,7 @@ const composeIn = async (
         { tendy, words, id, goes: "after", files: [], pointed: [] },
         [],
       ),
+    report,
   });
   const personal = personalRefusals({
     world,
@@ -2229,7 +2231,7 @@ const composeIn = async (
       const left = await roster.leaveResult(tendy, outcome, words);
       if (left.kind === "done") {
         finished.resulted(tendy);
-        porter.resulted(tendy);
+        porter.resulted();
       }
       return left;
     },
@@ -4623,6 +4625,12 @@ const composeIn = async (
         report,
         signal,
       ),
+  );
+  ownTask(
+    runtime.scope("serve"),
+    "porting your toolkit folder to a new SDK",
+    report,
+    (signal) => porter.follow(changes, signal),
   );
   ownTask(
     runtime.scope("serve"),

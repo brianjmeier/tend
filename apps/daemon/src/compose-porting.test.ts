@@ -25,6 +25,7 @@ import {
   scratch,
   until,
   type Daemon,
+  type Restarting,
 } from "./test-support/compose-harness";
 
 afterEach(cleanupScratch);
@@ -78,7 +79,7 @@ const port = async (daemon: Daemon): Promise<string> =>
     text,
   );
 
-test("a port whose agent stays silent ends it, asks once on Home, stays asked across a restart and still answers Ask Home", async () => {
+const withStagedBuild = async (): Promise<Restarting> => {
   const under = await scratch();
   const folder = await scratch();
   await program(
@@ -92,7 +93,7 @@ test("a port whose agent stays silent ends it, asks once on Home, stays asked ac
   git(folder, ["init", "--quiet"]);
   git(folder, ["add", "--all"]);
   git(folder, ["commit", "--quiet", "--message", "Start"]);
-  let daemon = await postedOn(
+  const daemon = await postedOn(
     under,
     await scratch(),
     manualClock(FAKE_START),
@@ -103,18 +104,26 @@ test("a port whose agent stays silent ends it, asks once on Home, stays asked ac
   const staged = `${under}/installs/staged/${STAGED}/Tend`;
   await wholeSdk(realWorld().files, `${staged}/share/tend/code`);
   await program(`${staged}/bin/tend-daemon`, TSC);
+  await rpcAnswer(daemon, "settings.writeHere", daemon.app, {
+    id: "code.own",
+    path: [],
+    value: folder,
+  });
+  return daemon;
+};
+
+const waiting = (daemon: Restarting): Promise<readonly number[]> =>
+  until(
+    async () => daemon.clock.pending(),
+    (armed) => armed.includes(PORT_WITHIN_MS),
+  );
+
+test("a port whose agent stays silent ends it, asks once on Home, stays asked across a restart and still answers Ask Home", async () => {
+  let daemon = await withStagedBuild();
   try {
-    await rpcAnswer(daemon, "settings.writeHere", daemon.app, {
-      id: "code.own",
-      path: [],
-      value: folder,
-    });
     const home = await homeOf(daemon);
     const answering = port(daemon);
-    await until(
-      async () => daemon.clock.pending(),
-      (armed) => armed.includes(PORT_WITHIN_MS),
-    );
+    await waiting(daemon);
     daemon.clock.advance(PORT_WITHIN_MS);
     const said = await answering;
     expect(said).toContain("it left no result within 20 minutes");
@@ -165,6 +174,31 @@ test("a port whose agent stays silent ends it, asks once on Home, stays asked ac
     expect(
       (await reminders(daemon)).filter((one) => one.context === said),
     ).toEqual([]);
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("a port a restart cut off is waited for again by itself, and compared at once when the person ends its agent", async () => {
+  let daemon = await withStagedBuild();
+  try {
+    void port(daemon).catch(() => null);
+    await waiting(daemon);
+    daemon = await daemon.restart();
+    await waiting(daemon);
+    const [porter, ...more] = await porters(daemon);
+    expect(more).toEqual([]);
+    await rpcAnswer(daemon, "tendies.end", daemon.app, {
+      tendy: porter!.id,
+      why: "I will do it myself.",
+    });
+    const asked = await until(
+      async () =>
+        (await reminders(daemon)).filter((one) => one.context.includes(ERROR)),
+      (seen) => seen.length > 0,
+    );
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.context).toContain("it ended without a result");
   } finally {
     await daemon.stop();
   }

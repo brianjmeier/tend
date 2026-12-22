@@ -9,7 +9,11 @@ import {
   type TendyStart,
 } from "../../../../packages/protocol/src/index";
 import { done, refusal, refused } from "../../../../packages/tend/src/answers";
-import { hexOf, type World } from "../../../../packages/world/src/index";
+import {
+  hexOf,
+  thrownWords,
+  type World,
+} from "../../../../packages/world/src/index";
 import { runtimeBeside, sdkDigest } from "../../../pack/src/index";
 import { reminderStated, takenOf, type Asks, type InName } from "../asks/index";
 import {
@@ -18,9 +22,11 @@ import {
   clipped,
   type Broken,
   type CodeChecked,
+  type Compiler,
 } from "../prepare/code";
 import { carriedBeside } from "../loader/sdk";
 import {
+  changedIn,
   portFolder,
   type AgentEnded,
   type AgentRun,
@@ -35,6 +41,8 @@ import {
 import { gitFolder, sdkChange } from "./git";
 import { broughtWords, type Told } from "./bring-up";
 import { roundsKept, type Round } from "./rounds";
+import type { Report } from "../scope/task";
+import { eachChange, type Pulse } from "../serve/pulse";
 import type { Writer } from "../state/index";
 
 type Pairs = readonly (readonly [string, string])[];
@@ -68,15 +76,21 @@ export type PortingOptions = {
   home(): TendyId | null;
   start(start: TendyStart): Promise<Answer>;
   resultOf(tendy: TendyId): Answer;
+  hasEnded(tendy: TendyId): boolean;
   end(tendy: TendyId, home: TendyId, why: string): Promise<Answer>;
   asks(): Asks | null;
   say(tendy: TendyId, words: string, id: SayId): Promise<Answer>;
+  readonly report: Report;
 };
 
 export type Porting = {
   port(build: BuildId): Promise<Answer>;
   told(told: Told): Promise<"told" | "waiting">;
-  resulted(tendy: TendyId): void;
+  resulted(): void;
+  follow(
+    changes: Pick<Pulse, "sequence" | "after">,
+    signal: AbortSignal,
+  ): Promise<void>;
   reminders(other: InName): InName;
 };
 
@@ -154,6 +168,17 @@ export const broughtAskWords = (brought: Told): string =>
 export const askWords = (call: PortCall): string =>
   `Tend could not port my toolkit folder ${call.folder} to the SDK of build ${call.build}: ${leftWords(call.left)}.${editsWords(call.changed, "are in the folder, not committed")} Help me finish the port so the folder type-checks against the new SDK, then I will try the update again.`;
 
+type Unchecked = Pick<Round, "folder" | "build"> & {
+  readonly why: string;
+  readonly changed: readonly string[];
+};
+
+const uncheckedWords = (one: Unchecked): string =>
+  `Tend could not finish porting ${one.folder} to the SDK of build ${one.build}: ${one.why}.${editsWords(one.changed, "stay in the folder, not committed and not checked, for you to review")}`;
+
+const uncheckedAskWords = (one: Unchecked): string =>
+  `Tend could not finish porting my toolkit folder ${one.folder} to the SDK of build ${one.build}: ${one.why}.${editsWords(one.changed, "are in the folder, not committed and not checked")} Look them over with me, then commit or discard them.`;
+
 const factsOf = (state: FolderState): readonly unknown[] =>
   state.kind === "repository" ? [state.tree, state.changed] : [state.why];
 
@@ -175,31 +200,48 @@ const portedAnswer = (ported: Ported): Answer => {
 };
 
 export type AwaitingResults = {
-  wait(tendy: TendyId, already: boolean): Promise<AgentEnded>;
-  resulted(tendy: TendyId): void;
+  wait(tendy: TendyId, signal: AbortSignal): Promise<AgentEnded>;
+  look(): void;
 };
 
-export const awaitingResults = (clock: Place["clock"]): AwaitingResults => {
-  const waiting = new Map<TendyId, () => void>();
+export const awaitingResults = (
+  clock: Place["clock"],
+  endedOf: (tendy: TendyId) => AgentEnded | null,
+): AwaitingResults => {
+  const waiting = new Set<() => void>();
   return {
-    wait: (tendy, already) => {
-      if (already) return Promise.resolve({ kind: "ended" });
-      return new Promise<AgentEnded>((resolve) => {
+    wait: (tendy, signal) =>
+      new Promise<AgentEnded>((resolve, reject) => {
+        const over = (): void => {
+          clock.clearTimeout(timer);
+          waiting.delete(look);
+          signal.removeEventListener("abort", stopped);
+        };
+        const stopped = (): void => {
+          over();
+          reject(signal.reason);
+        };
+        const look = (): void => {
+          const ended = endedOf(tendy);
+          if (ended === null) return;
+          over();
+          resolve(ended);
+        };
         const timer = clock.setTimeout(() => {
-          waiting.delete(tendy);
+          over();
           resolve({
             kind: "failed",
             why: `it left no result within ${PORT_WITHIN_MS / 60_000} minutes`,
           });
         }, PORT_WITHIN_MS);
-        waiting.set(tendy, () => {
-          clock.clearTimeout(timer);
-          waiting.delete(tendy);
-          resolve({ kind: "ended" });
-        });
-      });
+        waiting.add(look);
+        signal.addEventListener("abort", stopped, { once: true });
+        if (signal.aborted) stopped();
+        else look();
+      }),
+    look: () => {
+      for (const one of [...waiting]) one();
     },
-    resulted: (tendy) => waiting.get(tendy)?.(),
   };
 };
 
@@ -217,11 +259,32 @@ export const stagedDaemon = async (
   return null;
 };
 
+type Staged =
+  | {
+      readonly kind: "staged";
+      readonly sdk: string;
+      readonly compiler: Compiler;
+    }
+  | { readonly kind: "missing"; readonly why: string };
+
+type Running = {
+  readonly build: BuildId;
+  readonly stop: AbortController;
+  readonly work: Promise<Answer>;
+};
+
 export const porting = (options: PortingOptions): Porting => {
   const { world } = options;
-  const results = awaitingResults(world.clock);
-  const running = new Map<BuildId, Promise<Answer>>();
+  const endedOf = (tendy: TendyId): AgentEnded | null => {
+    const left = options.resultOf(tendy);
+    if (left.kind === "done" && "result" in left.done) return { kind: "ended" };
+    return left.kind === "refused" || options.hasEnded(tendy)
+      ? { kind: "failed", why: "it ended without a result" }
+      : null;
+  };
+  const results = awaitingResults(world.clock, endedOf);
   const rounds = roundsKept(options.writer);
+  let running: Running | null = null;
 
   const hashed = async (facts: readonly unknown[]): Promise<string> =>
     hexOf(
@@ -286,14 +349,12 @@ export const porting = (options: PortingOptions): Porting => {
       : options.end(tendy, home, why);
   };
 
-  const finished = async (tendy: TendyId): Promise<AgentEnded> => {
-    const now = options.resultOf(tendy);
-    if (now.kind === "refused") return { kind: "failed", why: now.refusal.why };
-    const ended = await results.wait(
-      tendy,
-      now.kind === "done" && "result" in now.done,
-    );
-    if (ended.kind === "ended") return ended;
+  const finished = async (
+    tendy: TendyId,
+    signal: AbortSignal,
+  ): Promise<AgentEnded> => {
+    const ended = await results.wait(tendy, signal);
+    if (ended.kind === "ended" || endedOf(tendy) !== null) return ended;
     const stopped = await endedByTend(
       tendy,
       `${ended.why}, so Tend stopped waiting for it`,
@@ -306,32 +367,75 @@ export const porting = (options: PortingOptions): Porting => {
       : ended;
   };
 
-  const roundOn = (folder: string, build: BuildId) => {
+  const gitAt = (folder: string) => gitFolder(world, folder, options.reach);
+
+  const leftUnchecked = async (
+    at: Pick<Round, "folder" | "build">,
+    why: string,
+  ): Promise<void> => {
+    const changed = changedIn(await gitAt(at.folder).state());
+    const one: Unchecked = {
+      folder: at.folder,
+      build: at.build,
+      why,
+      changed,
+    };
+    if (
+      changed.length === 0 ||
+      (await remind(
+        await keyOf(at),
+        uncheckedWords(one),
+        "Ask Home to look over those edits?",
+        uncheckedAskWords(one),
+      )) === "told"
+    )
+      await rounds.keep(null);
+  };
+
+  const roundOn = (folder: string, build: BuildId, signal: AbortSignal) => {
     const last = (): Round | null => {
       const kept = rounds.last();
-      return kept?.folder === folder ? kept : null;
+      return kept?.folder === folder && kept.build === build ? kept : null;
     };
-    const forget = async (): Promise<void> => {
-      const kept = last();
-      if (kept === null) return;
+    const afterAnother = async (kept: Round): Promise<AgentEnded | null> => {
+      const now =
+        kept.folder === folder
+          ? `Tend now prepares build ${build}`
+          : `your toolkit folder is now ${folder}`;
+      if (kept.agent !== null)
+        await endedByTend(
+          kept.agent,
+          `${now}, and it was porting ${kept.folder} to build ${kept.build}`,
+        );
       await takenBack(kept);
-      await rounds.keep(null);
+      if (kept.agent === null) await rounds.keep(null);
+      else if (kept.folder !== folder)
+        await leftUnchecked(kept, `${now}, so Tend ended the agent`);
+      else {
+        const edited = changedIn(await gitAt(folder).state()).length > 0;
+        await rounds.keep(
+          edited ? { folder, build, agent: null, asked: null } : null,
+        );
+        if (edited)
+          return {
+            kind: "failed",
+            why: `it was porting to build ${kept.build}, and ${now}`,
+          };
+      }
+      return null;
     };
     return {
-      forget,
-      begin: async (): Promise<void> => {
+      forget: async (): Promise<void> => {
         const kept = last();
-        if (kept === null || kept.build === build) return;
-        if (kept.agent !== null)
-          await endedByTend(
-            kept.agent,
-            `Tend now prepares build ${build}, and it was porting to build ${kept.build}`,
-          );
-        await forget();
+        if (kept === null) return;
+        await takenBack(kept);
+        await rounds.keep(null);
       },
       unfinished: async (): Promise<AgentEnded | null> => {
-        const agent = last()?.agent ?? null;
-        return agent === null ? null : finished(agent);
+        const kept = rounds.last();
+        if (kept === null) return null;
+        if (last() === null) return afterAnother(kept);
+        return kept.agent === null ? null : finished(kept.agent, signal);
       },
       started: (agent: TendyId): Promise<void> =>
         rounds.keep({ folder, build, agent, asked: null }),
@@ -353,6 +457,7 @@ export const porting = (options: PortingOptions): Porting => {
         };
       },
       ask: async (call: PortCall, problem: Problem | null): Promise<void> => {
+        signal.throwIfAborted();
         const said = shellWords(call);
         const before = last()?.asked ?? null;
         const settled = before !== null && (await openFor(call)) === null;
@@ -390,53 +495,80 @@ export const porting = (options: PortingOptions): Porting => {
     };
   };
 
-  const ported = async (build: BuildId): Promise<Answer> => {
+  const stagedOf = async (build: BuildId): Promise<Staged> => {
+    const program = await stagedDaemon(world.files, options.under, build);
+    if (program === null)
+      return {
+        kind: "missing",
+        why: `build ${build} is not staged in ${options.under}/installs/staged`,
+      };
+    const sdk = carriedBeside(program, "").root;
+    const digest = await sdkDigest(world.files, sdk).catch(() => null);
+    return digest === null || digest.kind !== "digest"
+      ? {
+          kind: "missing",
+          why: `the SDK staged with build ${build} in ${sdk} does not read`,
+        }
+      : {
+          kind: "staged",
+          sdk,
+          compiler: {
+            sdk: { kind: "carried", root: sdk, digest: digest.digest },
+            program,
+            env: [[BE_BUN, "1"]],
+          },
+        };
+  };
+
+  const ported = async (
+    build: BuildId,
+    signal: AbortSignal,
+  ): Promise<Answer> => {
     const folder = options.folder();
     if (folder === null)
       return done("fits", "no toolkit folder is set on this machine");
-    const program = await stagedDaemon(world.files, options.under, build);
-    if (program === null)
+    const round = roundOn(folder, build, signal);
+    const unfinished = await round.unfinished();
+    const staged = await stagedOf(build);
+    if (staged.kind === "missing") {
+      if (unfinished !== null)
+        await leftUnchecked({ folder, build }, staged.why);
       return refused(
         "gone",
-        `build ${build} is not staged in ${options.under}/installs/staged, so there is no new SDK to port to: check for the update again`,
+        `${staged.why}, so there is no new SDK to port to: check for the update again`,
       );
-    const candidate = carriedBeside(program, "");
-    const digest = await sdkDigest(world.files, candidate.root).catch(
-      () => null,
-    );
-    if (digest === null || digest.kind !== "digest")
-      return refused(
-        "gone",
-        `the SDK staged with build ${build} in ${candidate.root} does not read: check for the update again`,
-      );
-    const compiler = {
-      sdk: {
-        kind: "carried" as const,
-        root: candidate.root,
-        digest: digest.digest,
+    }
+    const at = gitAt(folder);
+    const stoppable: Place = {
+      ...world,
+      processes: {
+        ...world.processes,
+        run: (command, within) =>
+          world.processes.run(
+            command,
+            within === null ? signal : AbortSignal.any([within, signal]),
+          ),
       },
-      program,
-      env: [[BE_BUN, "1"]] as const,
     };
-    const at = gitFolder(world, folder, options.reach);
-    const round = roundOn(folder, build);
-    await round.begin();
     const check = async (): Promise<CodeChecked> => {
       const work = `${options.under}/porting/${world.ids.mint()}`;
       try {
-        return await checkedCode(world, {
+        const checked = await checkedCode(stoppable, {
           moves: "none",
-          compiler,
+          compiler: staged.compiler,
           against: { kind: "against", code: options.sdk },
           build,
           folder,
           work,
         });
+        signal.throwIfAborted();
+        return checked;
       } finally {
         await world.files.remove(work);
       }
     };
     const port = async (brief: string): Promise<AgentRun> => {
+      signal.throwIfAborted();
       const parent = options.home();
       if (parent === null)
         return {
@@ -461,37 +593,57 @@ export const porting = (options: PortingOptions): Porting => {
       if (typeof tendy !== "string")
         return { kind: "unstarted", why: "Tend was given no Tendy for it" };
       await round.started(tendy as TendyId);
-      return finished(tendy as TendyId);
+      return finished(tendy as TendyId, signal);
     };
     const outcome = await portFolder(
       {
         folder,
         build,
-        candidateSdk: candidate.root,
+        candidateSdk: staged.sdk,
         check,
         sdkChange: () =>
-          sdkChange(world, options.reach, options.sdk, candidate.root),
+          sdkChange(world, options.reach, options.sdk, staged.sdk),
         state: at.state,
         port,
-        commit: (subject, files) => at.commit(subject, files, null),
+        commit: (subject, files) => {
+          signal.throwIfAborted();
+          return at.commit(subject, files, null);
+        },
         ask: round.ask,
         stood: round.stood,
       },
-      await round.unfinished(),
+      unfinished,
     );
     if (outcome.kind === "fits" || outcome.kind === "ported")
       await round.forget();
     return portedAnswer(outcome);
   };
 
+  // One port at a time: a port to another build is stopped, and is over before the new one looks at the folder.
+  const port = (build: BuildId): Promise<Answer> => {
+    const before = running;
+    if (before?.build === build && !before.stop.signal.aborted)
+      return before.work;
+    before?.stop.abort(new Error(`Tend now prepares build ${build}`));
+    const stop = new AbortController();
+    const work = (async (): Promise<Answer> => {
+      await before?.work.catch(() => null);
+      try {
+        stop.signal.throwIfAborted();
+        return await ported(build, stop.signal);
+      } catch (error) {
+        if (!stop.signal.aborted) throw error;
+        return refused("gone", thrownWords(stop.signal.reason));
+      } finally {
+        if (running?.stop === stop) running = null;
+      }
+    })();
+    running = { build, stop, work };
+    return work;
+  };
+
   return {
-    port: (build) => {
-      const now = running.get(build);
-      if (now !== undefined) return now;
-      const work = ported(build).finally(() => running.delete(build));
-      running.set(build, work);
-      return work;
-    },
+    port,
     told: async (brought) =>
       remind(
         PORT_PREFIX +
@@ -500,7 +652,18 @@ export const porting = (options: PortingOptions): Porting => {
         "Ask Home to look over what Tend added?",
         broughtAskWords(brought),
       ),
-    resulted: (tendy) => results.resulted(tendy),
+    resulted: results.look,
+    follow: async (changes, signal) => {
+      const kept = rounds.last();
+      if (kept !== null && kept.agent !== null)
+        void port(kept.build).catch((error: unknown) =>
+          options.report("finishing the port a restart cut off", error),
+        );
+      await eachChange(changes, async () => results.look(), signal);
+      const last = running;
+      last?.stop.abort(signal.reason);
+      await last?.work.catch(() => null);
+    },
     reminders: (other) => ({
       answering: async (call, chose) => {
         if (!isPort(call)) return other.answering(call, chose);

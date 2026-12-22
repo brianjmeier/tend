@@ -24,6 +24,7 @@ import type { Asks, Stated, Taken } from "../asks/index";
 import { openWriter, type Writer } from "../state/index";
 import { inventedTsc, sdkAt } from "./invented-tsc";
 import { porting, type Porting } from "../porting/service";
+import { pulse } from "../serve/pulse";
 
 export const HOME = TendyId.spelled("t-home");
 export const BUILD = BuildId.spelled("0.0.22+0123456789ab");
@@ -114,10 +115,13 @@ export type PortBench = {
   readonly said: string[];
   agent: Agent | "silent" | "refused";
   tsc: "works" | "stops";
+  chosen: string;
   service(): Porting;
-  restart(): Promise<void>;
+  restart(meanwhile?: () => void): Promise<void>;
   stage(build: BuildId): Promise<void>;
+  unstage(build: BuildId): Promise<void>;
   finish(): void;
+  endByHand(): void;
   git(args: readonly string[]): string;
   press(): Promise<Taken>;
 };
@@ -190,6 +194,8 @@ export const portBench = async (at: {
   const ended: string[] = [];
   const said: string[] = [];
   const results = new Set<TendyId>();
+  const gone = new Set<TendyId>();
+  const changes = pulse();
   const state = join(under, "state");
   const writerIn = async (): Promise<Writer> => {
     const writer = await openWriter(world, state, "the port bench");
@@ -203,7 +209,7 @@ export const portBench = async (at: {
       under,
       sdk: running,
       reach: () => GIT_ENV,
-      folder: () => folder,
+      folder: () => bench.chosen,
       home: () => HOME,
       start: async (start): Promise<Answer> => {
         const { agent } = bench;
@@ -214,14 +220,16 @@ export const portBench = async (at: {
         if (agent !== "silent")
           void agent(real.files, folder).then(() => {
             results.add(tendy);
-            service.resulted(tendy);
+            service.resulted();
           });
         return done("started", tendy);
       },
       end: async (tendy, home, why) => {
         ended.push(`${tendy} by ${home}: ${why}`);
+        gone.add(tendy);
         return done("ended", tendy);
       },
+      hasEnded: (tendy) => gone.has(tendy),
       resultOf: (tendy) =>
         results.has(tendy)
           ? done("result", { outcome: "done" })
@@ -231,9 +239,15 @@ export const portBench = async (at: {
         said.push(words);
         return done("said", true);
       },
+      report: (what, error) => {
+        throw new Error(what, { cause: error });
+      },
     });
   let writer = await writerIn();
   let service = opened();
+  let life = new AbortController();
+  let followed = service.follow(changes, life.signal);
+  const last = (): TendyId => TendyId.spelled(`t-port-${started.length}`);
   const bench: PortBench = {
     folder,
     clock,
@@ -244,17 +258,28 @@ export const portBench = async (at: {
     said,
     agent: async () => {},
     tsc: "works",
+    chosen: folder,
     service: () => service,
-    restart: async () => {
+    restart: async (meanwhile = () => {}) => {
+      life.abort(new Error("Tend stopped"));
+      await followed;
+      meanwhile();
       await writer.close();
       writer = await writerIn();
       service = opened();
+      life = new AbortController();
+      followed = service.follow(changes, life.signal);
     },
     stage,
+    unstage: (build) =>
+      real.files.remove(join(under, "installs", "staged", build)),
     finish: () => {
-      const tendy = TendyId.spelled(`t-port-${started.length}`);
-      results.add(tendy);
-      service.resulted(tendy);
+      results.add(last());
+      service.resulted();
+    },
+    endByHand: () => {
+      gone.add(last());
+      changes.touch();
     },
     git,
     press: () => {
