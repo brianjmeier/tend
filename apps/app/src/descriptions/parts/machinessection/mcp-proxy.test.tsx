@@ -102,7 +102,7 @@ const daemon = (
     script: {
       "settings.list": () => answered([]),
       "settings.listHere": () => answered(listedHere()),
-      "settings.writeHere": (choice) => {
+      "settings.changeHere": (choice) => {
         if (listing === "write waits") return waiting("call-1", "mac");
         const refusal = mcpProxyServersRefusal(
           mcpProxyServersRead(choice.value ?? []),
@@ -451,7 +451,7 @@ describe("MCP servers in this machine's settings", () => {
     await waitFor(() => expect(serverRow("notes")).toBeNull());
     expect(
       shown
-        .called("settings.writeHere")
+        .called("settings.changeHere")
         .map((one) => (one as { value: Json }).value),
     ).toEqual([
       [
@@ -515,7 +515,7 @@ describe("MCP servers in this machine's settings", () => {
     unread.next = true;
     await add("alpha");
     await add("beta");
-    const last = here.called("settings.writeHere").at(-1) as {
+    const last = here.called("settings.changeHere").at(-1) as {
       readonly value: readonly { readonly name: string }[];
     };
     expect(last.value.map((one) => one.name)).toEqual([
@@ -551,7 +551,7 @@ describe("MCP servers in this machine's settings", () => {
         one.textContent,
       ],
     );
-    expect([shown.called("settings.writeHere"), said]).toEqual([
+    expect([shown.called("settings.changeHere"), said]).toEqual([
       [],
       [["url", "Nothing is typed yet."]],
     ]);
@@ -596,7 +596,7 @@ describe("MCP servers in this machine's settings", () => {
     ]);
     expect(
       shown
-        .called("settings.writeHere")
+        .called("settings.changeHere")
         .map((one) => (one as { value: Json }).value),
     ).toEqual([
       [
@@ -655,7 +655,7 @@ describe("MCP servers in this machine's settings", () => {
     await waitFor(() => expect(entry()).toBeNull());
     expect(
       shown
-        .called("settings.writeHere")
+        .called("settings.changeHere")
         .map((one) => (one as { value: Json }).value),
     ).toEqual([[{ ...SHELVES, pinned: ["shelf_12", "shelf_07", "shelf_03"] }]]);
   });
@@ -728,7 +728,7 @@ describe("MCP servers in this machine's settings", () => {
     await waitFor(() => expect(entry()).toBeNull());
     expect(
       shown
-        .called("settings.writeHere")
+        .called("settings.changeHere")
         .map((one) => (one as { value: Json }).value),
     ).toEqual([[{ ...NOTES, url: "https://notes.example/mcp/v2" }]]);
     expect(serverRow("notes").dataset.mcpProxySignedIn).toBe("yes");
@@ -837,11 +837,11 @@ describe("MCP servers in this machine's settings", () => {
     ).toBe(callback);
     await typed("Client id", "sample-client");
     await typed("Client secret", CHAT_SECRET);
-    expect(shown.called("settings.writeHere")).toEqual([]);
+    expect(shown.called("settings.changeHere")).toEqual([]);
     await press(within(entry()).getByRole("button", { name: "Save" }));
     expect(
       shown
-        .called("settings.writeHere")
+        .called("settings.changeHere")
         .map((one) => (one as { value: Json }).value),
     ).toEqual([
       [
@@ -898,7 +898,7 @@ describe("MCP servers in this machine's settings", () => {
         .value,
     ).toBe(CHAT_SECRET);
     expect([
-      ...shown.called("settings.writeHere"),
+      ...shown.called("settings.changeHere"),
       ...shown.called("mcpProxy.client.keep"),
     ]).toEqual([]);
   });
@@ -916,7 +916,7 @@ describe("MCP servers in this machine's settings", () => {
     await typed("Client id", "sample-client");
     await typed("Client secret", CHAT_SECRET);
     await press(within(entry()).getByRole("button", { name: "Save" }));
-    expect(shown.called("settings.writeHere")).toHaveLength(1);
+    expect(shown.called("settings.changeHere")).toHaveLength(1);
     expect(shown.called("mcpProxy.client.keep")).toEqual([]);
   });
 
@@ -970,7 +970,7 @@ describe("MCP servers in this machine's settings", () => {
     await waitFor(() => expect(serverRow("chat")).not.toBeNull());
     expect(
       shown
-        .called("settings.writeHere")
+        .called("settings.changeHere")
         .map((one) => (one as { value: Json }).value),
     ).toEqual([[NOTES, CHAT]]);
     expect(shown.called("mcpProxy.client.keep")).toEqual([
@@ -987,7 +987,7 @@ describe("MCP servers in this machine's settings", () => {
       ).toBeDefined(),
     );
     expect([
-      JSON.stringify(shown.called("settings.writeHere")).includes(CHAT_SECRET),
+      JSON.stringify(shown.called("settings.changeHere")).includes(CHAT_SECRET),
       document.body.innerHTML.includes(CHAT_SECRET),
     ]).toEqual([false, false]);
   });
@@ -1043,7 +1043,7 @@ describe("MCP servers in this machine's settings", () => {
       ],
     );
     expect([
-      shown.called("settings.writeHere"),
+      shown.called("settings.changeHere"),
       shown.called("mcpProxy.client.keep"),
       said,
     ]).toEqual([

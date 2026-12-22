@@ -2155,7 +2155,7 @@ const linkedDaemon = async (far: Far, initial: Json) => {
   const client: Client = {
     ...boundary,
     call: (name, input) =>
-      name === "settings.listHere" || name === "settings.writeHere"
+      name === "settings.listHere" || name === "settings.changeHere"
         ? local.call(name, input, PERSON)
         : boundary.call(name, input),
   };
@@ -4098,7 +4098,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
                 listedOn(REPOSITORY, null, false),
                 listedOn(TOKEN, null, true),
               ]),
-        "settings.writeOn": () =>
+        "settings.changeOn": () =>
           refusedWrite("The mirror is read-only on devbox"),
         "mcpProxy.list": () => answered([]),
       },
@@ -4364,7 +4364,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
       ...client,
       call: (name, input) =>
         name === "settings.listOn" ||
-        name === "settings.writeOn" ||
+        name === "settings.changeOn" ||
         name === "mcpProxy.list"
           ? local.call(name, input, PERSON)
           : client.call(name, input),

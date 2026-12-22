@@ -30,6 +30,7 @@ import type { OverlaySwitch } from "../overlay/switch";
 import { machineSignInCalls, type MachineSignInCalls } from "../reach/sign-in";
 import type { Appearances } from "../settings/appearance";
 import { daemonCallsOf, type DaemonCalls } from "../settings/daemon-row";
+import { machineWrites } from "../settings/machine-writes";
 import { mcpProxyCalls, type McpProxyCalls } from "../settings/mcp-proxy";
 import { homeHaikuCalls, type HomeHaikuCalls } from "../settings/home-on-haiku";
 import { homeMovesOf, type HomeMoves } from "../settings/move-home";
@@ -177,14 +178,14 @@ export const sectionCallsOf = (call: Call): SectionCalls => ({
   homeHaiku: homeHaikuCalls(call),
   settingsHere: {
     read: () => call("settings.listHere", {}),
-    write: sensesFirst(call, (id, value) =>
-      call("settings.writeHere", { id, path: [], value }),
-    ),
+    write: (id, value, was) =>
+      sensesFirst(call, (id, value) =>
+        machineWrites(call).here(id, value, was),
+      )(id, value),
   },
   settingsOn: (machine) => ({
     read: () => call("settings.listOn", { machine }),
-    write: (id, value) =>
-      call("settings.writeOn", { machine, id, path: [], value }),
+    write: machineWrites(call).on(machine),
   }),
   accounts: (machine) => accountCalls(call, machine),
   phone: (machine, copy) => phoneCalls(call, machine, copy),

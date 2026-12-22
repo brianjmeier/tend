@@ -1,5 +1,6 @@
 import { writtenForIn } from "./runtime/written";
 import {
+  movedSinceRead,
   GATE_SAFETY,
   isApproval,
   SAFETY_REVIEWER,
@@ -2945,6 +2946,31 @@ const composeIn = async (
     return (await hereFollowed([id], before)) ?? written;
   };
 
+  // Written only over what the page read, so a change made elsewhere since is not undone.
+  const changeHere = async (
+    id: SettingId,
+    value: Json | null,
+    was: Json,
+  ): Promise<Answer> => {
+    const why =
+      id === MACHINES_LINKED || id === MCP_PROXY_SERVERS
+        ? await hereRefusal(id, writtenValue(settings.here(id), [], value))
+        : null;
+    if (why !== null) return refused("invalid", why);
+    const whole =
+      id === MCP_PROXY_SERVERS && value !== null
+        ? mcpProxyServersRead(value)
+        : value;
+    const before = mcpProxyServersHere();
+    const written = await settings.writeAll(
+      { kind: "machine" },
+      [{ id, value: whole, was }],
+      movedSinceRead,
+    );
+    if (written.kind !== "done") return written;
+    return (await hereFollowed([id], before)) ?? written;
+  };
+
   const writeAllHere = async (
     chosen: readonly SettingChosen[],
     moved: Moved,
@@ -3537,6 +3563,9 @@ const composeIn = async (
     procedure("settings.writeHere", "app", (input) =>
       writeHere(input.id, input.path, input.value),
     ),
+    procedure("settings.changeHere", "app", (input) =>
+      changeHere(input.id, input.value, input.was),
+    ),
     procedure("settings.secret", "app", (input) =>
       settings.keepSecret(input.id, input.value),
     ),
@@ -3603,6 +3632,9 @@ const composeIn = async (
     procedure("settings.listOn", "app", async () => settings.listedHere()),
     procedure("settings.writeOn", "app", (input) =>
       writeHere(input.id, input.path, input.value),
+    ),
+    procedure("settings.changeOn", "app", (input) =>
+      changeHere(input.id, input.value, input.was),
     ),
     procedure("accounts.list", "app", async () => accountsHere.list()),
     procedure("accounts.add", "app", (input) =>

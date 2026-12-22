@@ -5770,6 +5770,35 @@
         "#": "answer"
       }
     },
+    "settings.changeHere": {
+      "input": {
+        "struct": {
+          "id": {
+            "id": "SettingId"
+          },
+          "value": "json",
+          "was": "json"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "settings.changeOn": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "id": {
+            "id": "SettingId"
+          },
+          "value": "json",
+          "was": "json"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
     "settings.list": {
       "input": {
         "struct": {}
