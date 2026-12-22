@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import {
   TendyId,
+  type Json,
   type ListedSetting,
 } from "../../../../packages/protocol/src/index";
 import { refusal } from "../../../../packages/client/src/index";
@@ -173,7 +174,7 @@ test("a second press while the first is still saving waits for it, and is writte
   ]);
 });
 
-test("a press resting on one that was refused is not sent, and the row keeps saying why the first was refused", async () => {
+const heldNow = async () => {
   const { asked, readers } = asking();
   const source = readers.sourceOf(HOME);
   const listed = settingsFixture("home");
@@ -181,27 +182,78 @@ test("a press resting on one that was refused is not sent, and the row keeps say
   asked[0]!.answer({ kind: "read", listed });
   await settled();
   const sound = soundOf(listed).setting;
-  const pressed = (value: boolean) =>
-    readers.store.write(source, sound, { kind: "value", value }, null);
-  const first = pressed(true);
-  const second = pressed(false);
+  const holding = (value: Json): readonly ListedSetting[] =>
+    listed.map((one) =>
+      one.setting.id === sound.id
+        ? { ...one, chosen: true, setting: { ...one.setting, value } }
+        : one,
+    );
+  return {
+    asked,
+    listed,
+    holding,
+    held: () => readers.store.held(HOME.id),
+    sound,
+    pressed: (value: Json) =>
+      readers.store.write(source, sound, { kind: "value", value }, null),
+  };
+};
+
+test("a value typed while a refused one was still saving is sent, and the first reason goes once it is saved", async () => {
+  const { asked, listed, holding, held, sound, pressed } = await heldNow();
+  const first = pressed("bad");
+  const second = pressed("good");
+  asked[1]!.answer({ kind: "refused", why: "bad is no name" });
+  await settled();
+  asked[2]!.answer({ kind: "read", listed });
+  await first;
+  await settled();
+  const why = held().notes.get(sound.id)?.words;
+  const sent = asked[3]!.question;
+  asked[3]!.answer({ kind: "done" });
+  await settled();
+  asked[4]!.answer({ kind: "read", listed: holding("good") });
+  expect([why, sent, await second, held().notes.size]).toEqual([
+    "bad is no name",
+    {
+      kind: "changeSettings",
+      garden: HOME.id,
+      changes: [{ id: sound.id, value: "good", was: false }],
+    },
+    null,
+    0,
+  ]);
+});
+
+test("a list built on one that was refused is not sent, and says why the first was refused", async () => {
+  const { asked, listed, held, pressed } = await heldNow();
+  const first = pressed(["a"]);
+  const second = pressed(["a", "b"]);
   asked[1]!.answer({ kind: "refused", why: "Home is busy" });
   await settled();
   asked[2]!.answer({ kind: "read", listed });
   await first;
-  const told = await second;
-  const held = readers.store.held(HOME.id);
-  expect([
-    asked.length,
-    told,
-    held.edits.size,
-    held.notes.get(sound.id),
-  ]).toEqual([
+  expect([await second, asked.length, held().edits.size]).toEqual([
+    { words: "Home is busy", tone: "error" },
     3,
-    { words: "Home is busy", tone: "error" },
     0,
-    { words: "Home is busy", tone: "error" },
   ]);
+});
+
+test("a list built on the one before is sent over that one, so an item added elsewhere between them is not written over", async () => {
+  const { asked, holding, sound, pressed } = await heldNow();
+  const first = pressed(["a"]);
+  void pressed(["a", "b"]);
+  asked[1]!.answer({ kind: "done" });
+  await settled();
+  asked[2]!.answer({ kind: "read", listed: holding(["a", "elsewhere"]) });
+  await first;
+  await settled();
+  expect(asked[3]!.question).toEqual({
+    kind: "changeSettings",
+    garden: HOME.id,
+    changes: [{ id: sound.id, value: ["a", "b"], was: ["a"] }],
+  });
 });
 
 test("a value the daemon keeps in other words than it was sent in shows as the daemon keeps it", async () => {
@@ -225,14 +277,14 @@ test("a value the daemon keeps in other words than it was sent in shows as the d
   expect(readers.store.held(HOME.id).edits.size).toBe(0);
 });
 
-test("a save that could not reach Tend says that Tend is not answering and nothing was changed", () => {
+test("a save that could not reach Tend says it may not have been saved, since the answer may be what was lost", () => {
   expect([
     changeAnswerOf(refusal("unreachable", UNREACHABLE)),
     changeAnswerOf(refusal("unreachable", "the link to devbox is down")),
   ]).toEqual([
     {
       kind: "refused",
-      why: "Tend is not answering, so nothing was changed.",
+      why: "Tend is not answering, so this may not have been saved.",
     },
     { kind: "refused", why: "the link to devbox is down" },
   ]);

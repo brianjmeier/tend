@@ -10,7 +10,7 @@ afterEach(cleanup);
 
 const LABEL = "The label";
 
-const drawn = () => {
+const drawn = (refuses: (value: string) => boolean) => {
   const sent: string[] = [];
   const view = render(
     <TextField
@@ -26,7 +26,9 @@ const drawn = () => {
       onPutBack={() => {}}
       onCommit={async (value) => {
         sent.push(value);
-        return null;
+        return refuses(value)
+          ? { words: "Tend is busy", tone: "error" as const }
+          : null;
       }}
     />,
   );
@@ -35,9 +37,24 @@ const drawn = () => {
 };
 
 test("Escape puts the kept value back, and leaving the field then writes nothing", async () => {
-  const { sent, field } = drawn();
+  const { sent, field } = drawn(() => false);
   fireEvent.change(field, { target: { value: "decision" } });
   await act(async () => void fireEvent.keyDown(field, { key: "Escape" }));
   await act(async () => void fireEvent.blur(field));
   expect([field.value, sent]).toEqual(["adr", []]);
+});
+
+test("a value refused once is sent again when it is typed again later", async () => {
+  let busy = true;
+  const { sent, field } = drawn(() => busy);
+  const type = async (value: string): Promise<void> => {
+    fireEvent.change(field, { target: { value } });
+    await act(async () => void fireEvent.blur(field));
+  };
+  await type("one");
+  await act(async () => void fireEvent.blur(field));
+  busy = false;
+  await type("two");
+  await type("one");
+  expect(sent).toEqual(["one", "two", "one"]);
 });

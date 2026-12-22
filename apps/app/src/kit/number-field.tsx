@@ -28,9 +28,11 @@ export function NumberField({
   onCommit,
 }: NumberFieldProps) {
   const [draft, setDraft] = useState<number | null>(null);
+  const typing = useRef(false);
   const dropping = useRef(false);
   const committed = (next: number | null): void => {
     setDraft(null);
+    typing.current = false;
     if (dropping.current) return;
     if (next !== null && next !== value) onCommit(next);
   };
@@ -78,10 +80,11 @@ export function NumberField({
         <BaseNumberField.Input
           aria-label={label}
           size={Math.max(2, digits)}
+          onChange={() => (typing.current = true)}
           onKeyDown={(event) => {
             const ends =
               (event.key === "Enter" && !event.nativeEvent.isComposing) ||
-              (event.key === "Escape" && draft !== null);
+              (event.key === "Escape" && typing.current);
             if (!ends) return;
             event.preventDefault();
             const field = event.currentTarget;
@@ -90,6 +93,7 @@ export function NumberField({
             field.blur();
             field.focus();
             dropping.current = false;
+            typing.current = false;
           }}
           className={cx(
             "touch:min-h-11 border-0 bg-transparent font-sans text-ink tabular-nums outline-none",

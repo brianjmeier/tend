@@ -243,7 +243,7 @@ export function ListRows({
         }
         rows={items.map((item, at) =>
           at === openAt ? (
-            <RecordOpen key="open" marks={{}}>
+            <RecordOpen key={`open:${JSON.stringify(editing)}`} marks={{}}>
               {edited(item.value)}
             </RecordOpen>
           ) : (

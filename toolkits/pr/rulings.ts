@@ -131,7 +131,7 @@ const refusesLogins = (value: unknown): string | null => {
       : undefined;
   return wrong === undefined
     ? null
-    : `"${wrong}" cannot be a GitHub login: one is letters, digits and hyphens, at most 39, like octocat`;
+    : `"${wrong}" cannot be a GitHub login: one is letters, digits and hyphens, at most 39`;
 };
 
 export const SETTINGS: readonly SettingDeclaration[] = DECLARED.map(

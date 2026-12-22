@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -175,5 +176,34 @@ describe("BannedModelsEditor", () => {
     fireEvent.click(page.getByRole("button", { name: /Add banned model/i }));
     fireEvent.keyDown(field()!, { key: "Escape" });
     expect(field()).toBeNull();
+  });
+
+  test("a ban still saving when the form was cancelled leaves the form opened since alone", async () => {
+    const saving = Promise.withResolvers<null>();
+    render(
+      <BannedModelsEditor
+        items={[]}
+        pools={[]}
+        picks={PICKS}
+        readOnly={false}
+        write={() => saving.promise}
+      />,
+      { wrapper: Timed },
+    );
+    const page = within(document.body);
+    const field = () =>
+      page.queryByRole("combobox", {
+        name: "Model or pattern",
+      }) as HTMLInputElement | null;
+    const open = () =>
+      fireEvent.click(page.getByRole("button", { name: /Add banned model/i }));
+    open();
+    fireEvent.change(field()!, { target: { value: "opus" } });
+    fireEvent.keyDown(field()!, { key: "Enter" });
+    fireEvent.click(page.getByRole("button", { name: "Cancel" }));
+    open();
+    fireEvent.change(field()!, { target: { value: "glm-*" } });
+    await act(async () => saving.resolve(null));
+    expect(field()?.value).toBe("glm-*");
   });
 });

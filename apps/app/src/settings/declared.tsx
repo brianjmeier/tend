@@ -71,6 +71,7 @@ export function TextField({
   const [refused, setRefused] = useState<string | null>(null);
   const commit = async (): Promise<void> => {
     const typed = draft === null ? null : typedOf(control, draft);
+    setRefused(null);
     if (typed === null || typed === value) return setDraft(null);
     const told = await onCommit(typed);
     if (told?.tone === "error") return setRefused(draft);
