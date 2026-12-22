@@ -138,7 +138,8 @@ type Run = {
 const mayRun = async (
   tend: Tend,
   script: string,
-  { works, opened }: Run,
+  works: Run["works"],
+  former?: "ends",
 ): Promise<Answer> => {
   const answers = await Promise.all(
     works.map((work) =>
@@ -148,20 +149,23 @@ const mayRun = async (
         adds: "a port to open, `ls` to list, or `stop` and a port to close",
         cwd: "/",
         for: work,
-        ...(opened === script ? { ends: true } : {}),
+        ...(former === undefined ? {} : { former }),
       }),
     ),
   );
   return answers.find((one) => one.kind === "done") ?? answers[0]!;
 };
 
-// The script as one call read it, so each run of that call is the one that may run, whatever the setting says by then.
+// The script as one call read it, so each run of that call is the one that may run, whatever the setting says by then. A tunnel is closed with the one that opened it where the setting's own may not run.
 type Script = {
   readonly name: string;
   readonly run: (args: readonly string[]) => Promise<Output>;
 };
 
-const scriptFor = async (tend: Tend, run: Run): Promise<Read<Script>> => {
+const scriptFor = async (
+  tend: Tend,
+  { works, opened }: Run,
+): Promise<Read<Script>> => {
   const script = settingOf(tend, SCRIPT);
   if (script.kind === "refused") return script;
   const remote = remoteOf(tend);
@@ -174,18 +178,23 @@ const scriptFor = async (tend: Tend, run: Run): Promise<Read<Script>> => {
         `the tunnel script needs the remote host and user: set ${HOST} and ${USER} in Home's settings`,
       ),
     };
-  const may = await mayRun(tend, script.value, run);
-  if (may.kind !== "done") return { kind: "refused", answer: may };
+  const may = await mayRun(tend, script.value, works);
+  const closes =
+    may.kind !== "done" &&
+    opened !== undefined &&
+    (await mayRun(tend, opened, works, "ends")).kind === "done";
+  if (may.kind !== "done" && !closes) return { kind: "refused", answer: may };
+  const program = closes ? opened : script.value;
   const env = [
     ...handedOn(tend.world.env, ["PATH", "HOME"]),
     ["WORK_HOST", remote.value.host],
     ["WORK_USER", remote.value.user],
   ] as const;
   return read({
-    name: script.value,
+    name: program,
     run: (args) =>
       tend.world.processes.run(
-        { program: script.value, args, cwd: "/", env, stdin: new Uint8Array() },
+        { program, args, cwd: "/", env, stdin: new Uint8Array() },
         tend.signal,
       ),
   });

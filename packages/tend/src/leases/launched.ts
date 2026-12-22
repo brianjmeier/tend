@@ -118,7 +118,7 @@ export const launchedCommands = (
         if (run.line === one.line(one.shipped)) return [];
         return launch !== null && run.line === runOf(one, launch).line
           ? [run]
-          : [{ ...run, former: true as const }];
+          : [{ ...run, former: "again" as const }];
       });
   };
 
@@ -128,7 +128,7 @@ export const launchedCommands = (
     garden: TendyId,
   ): Promise<Answer> => {
     const may = await tend.keptCommand({ ...run, garden });
-    if (run.former !== true || may.kind === "done") return may;
+    if (run.former === undefined || may.kind === "done") return may;
     const named = `${label} (${run.setting})`;
     return refused(
       "denied",

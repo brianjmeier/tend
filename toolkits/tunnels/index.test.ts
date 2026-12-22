@@ -866,7 +866,7 @@ describe("a tunnel script someone chose", () => {
     expect([processes.ran(), judge.judged]).toEqual([[], ["reach.sh"]]);
   });
 
-  test("closing the tunnels of a Tendy that ended runs under the value that opened them, and not under a changed one nobody judged", async () => {
+  test("closing the tunnels of a Tendy that ended runs under the value that opened them, also once the setting changed to one nobody judged", async () => {
     const left = async (changed: boolean) => {
       const { g, builder, processes, judge, up } = reaching();
       up("reach.sh");
@@ -889,18 +889,16 @@ describe("a tunnel script someone chose", () => {
         processes
           .ran()
           .slice(before)
-          .map((one) => one.args.join(" ")),
+          .map((one) => [one.program, ...one.args].join(" ")),
         judge.judged,
       ];
     };
-    expect([await left(false), await left(true)]).toEqual([
-      ["closed", ["ls", "stop 3000"], ["reach.sh"]],
-      [
-        "its tunnels on :3000 stay up on the machine you sit at, because Safety has not reviewed the command kept in The tunnel script on this Mac (tunnels.script, set in Home), so Tend did not run it: Safety reviews it the first time a Tendy's own call needs it",
-        [],
-        ["reach.sh"],
-      ],
-    ]);
+    const closed = [
+      "closed",
+      ["reach.sh ls", "reach.sh stop 3000"],
+      ["reach.sh"],
+    ];
+    expect([await left(false), await left(true)]).toEqual([closed, closed]);
   });
 
   test("the watch of open tunnels runs nothing under a changed value nobody judged and wakes no reviewer, however often it looks, and looks again once a Tendy's call had it judged", async () => {

@@ -158,20 +158,20 @@ describe("closing the tunnel of a Tendy that ended", () => {
     ]);
   });
 
-  test("a garden that reviews each call runs no script changed since and judged by nobody, though Home lets every call through", async () => {
+  test("a garden that reviews each call closes it with the script that opened it, and not with one changed since that nobody judged, though Home lets every call through", async () => {
     const p = await planted();
     p.b.reviews((garden) => (p.within(garden) ? "reviewing" : "yolo"));
     const opened = await p.opens();
     p.uses("other.sh");
     expect([opened, await p.ends(), p.judge.judged]).toEqual([
       OPENED,
-      [],
+      CLOSED,
       ["reach.sh"],
     ]);
   });
 
-  test("the script that opened it closes it once review is turned on, unless Safety refused that script since", async () => {
-    const closes = async (refusedSince: boolean) => {
+  test("the script that opened it closes it once review is turned on, unless Safety refused that script since, whether or not the setting still holds it", async () => {
+    const closes = async (refusedSince: boolean, changed: boolean) => {
       const p = await planted();
       p.b.reviews("yolo");
       await p.opens();
@@ -179,28 +179,43 @@ describe("closing the tunnel of a Tendy that ended", () => {
       p.judge.rules.now = () =>
         refusedSince ? refusing("it sends keys away") : ALLOWED;
       if (refusedSince) await (await p.b.wear("lead")).call("tunnels.list", {});
+      if (changed) p.uses("other.sh");
       return [await p.ends(), p.judge.judged];
     };
-    expect([await closes(false), await closes(true)]).toEqual([
+    expect([
+      await closes(false, false),
+      await closes(false, true),
+      await closes(true, false),
+      await closes(true, true),
+    ]).toEqual([
       [CLOSED, []],
+      [CLOSED, []],
+      [[], ["reach.sh"]],
       [[], ["reach.sh"]],
     ]);
   });
 });
 
 describe("closing a tunnel when nobody asks in a call of their own", () => {
-  test("the script that opened it closes it, judged or not, and a script changed since runs only once Safety allowed it", async () => {
-    const closes = async (changed: boolean) => {
+  test("the script that opened it closes it, judged or not, and a script changed since does so only once Safety allowed it", async () => {
+    const closes = async (changed: "not" | "unjudged" | "allowed") => {
       const p = await planted();
       p.b.reviews("yolo");
       await p.opens();
       p.b.reviews("reviewing");
-      if (changed) p.uses("other.sh");
+      if (changed !== "not") p.uses("other.sh");
+      if (changed === "allowed")
+        await (await p.b.wear("lead")).call("tunnels.list", {});
       return [await p.closes(), p.judge.judged];
     };
-    expect([await closes(false), await closes(true)]).toEqual([
+    expect([
+      await closes("not"),
+      await closes("unjudged"),
+      await closes("allowed"),
+    ]).toEqual([
       [["reach.sh stop 3000"], []],
-      [[], []],
+      [["reach.sh stop 3000"], []],
+      [["other.sh stop 3000"], ["other.sh"]],
     ]);
   });
 });

@@ -55,10 +55,8 @@ export type KeptCommand = {
   readonly for?: RunFor;
   // The garden the setting is read in, where that is not the caller's own: a lead can act on what a Tendy below it started.
   readonly garden?: TendyId;
-  // This run ends what this same line started, so nobody's having judged it yet does not stop it. A refusal does.
-  readonly ends?: true;
-  // The setting may hold another value by now, and something started with this one still runs on it. Safety is asked only about values a setting holds, so it runs where one was allowed before.
-  readonly former?: true;
+  // Something was started with this line, and the setting may hold another by now. Safety is asked only about values a setting holds, so nobody is asked about this one: a run that starts that thing again needs it allowed before, and one that ends it only needs it not refused.
+  readonly former?: "again" | "ends";
 };
 
 export type KeptAsked = Omit<KeptCommand, "setting"> & {
@@ -177,7 +175,7 @@ export const keptCommand = async (
   const chosen = acts.chosen(asked.garden ?? garden, asked.setting);
   if (chosen === null)
     return refused("invalid", undeclaredWords(asked.setting));
-  if (chosen.at === null && asked.former !== true) return RUNS;
+  if (chosen.at === null && asked.former === undefined) return RUNS;
   const { by, unasked } =
     tend.caller.kind === "toolkit" && asked.for !== undefined
       ? asked.for
@@ -186,7 +184,7 @@ export const keptCommand = async (
   const caller = ((): GatedCall["caller"] => {
     if (by.kind === "person") return personCaller(garden);
     if (entry === null) return toolkitCaller(garden);
-    return unasked === true || asked.former === true
+    return unasked === true || asked.former !== undefined
       ? toolkitCaller(entry.id)
       : tendyCaller(entry);
   })();
@@ -207,16 +205,19 @@ export const keptCommand = async (
     adds: asked.adds ?? null,
     folder: asked.cwd ?? NEW_FOLDER,
   });
-  if (asked.former === true) {
-    for (const at of chosen.way)
-      if ((await judged(keptIn(at))).kind === "allowed") return RUNS;
-    return refused("denied", formerWords(asked.setting));
+  if (asked.former !== undefined) {
+    let refusedNowhere = true;
+    for (const at of chosen.way) {
+      const { kind } = await judged(keptIn(at));
+      if (kind === "allowed") return RUNS;
+      if (kind !== "unreviewed") refusedNowhere = false;
+    }
+    return refusedNowhere && asked.former === "ends"
+      ? RUNS
+      : refused("denied", formerWords(asked.setting));
   }
   const kept = keptIn(chosen.at!);
-  const answered = await judged(kept);
-  return answered.kind === "unreviewed" && asked.ends === true
-    ? RUNS
-    : answerOf(kept, answered);
+  return answerOf(kept, await judged(kept));
 };
 
 type Verdict = "allowed" | "refused" | "unjudged";
