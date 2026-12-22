@@ -31,12 +31,14 @@ import {
 } from "./companion";
 import {
   OVERLAY_LISTEN,
+  OVERLAY_WATCH,
   EAR_READY_MS,
   QUIET_FOR_MS,
   THINK_FOR_MS,
   WAKE_HOLD_MS,
   type Watching,
 } from "./watch";
+import { notAllowedWords } from "./senses";
 
 const START = 1_000_000;
 
@@ -281,6 +283,68 @@ describe("the overlay's companion", () => {
     command.resolve(sentence(1, "Hey Tendy, start watching", clock.now()));
     await advance(1000);
     expect(companion.shown().said?.words).toBe("Watching your screen.");
+  });
+
+  test("start watching claims nothing until the switch is written: while macOS asks nobody watches, and what it refused is said instead", async () => {
+    const clock = manualClock(START);
+    const asking = Promise.withResolvers<string | null>();
+    const glances: number[] = [];
+    const written: string[] = [];
+    const { companion, advance } = await watching(clock, {
+      read: async () => ({ ...CHOSEN, listen: true }),
+      write: (change) => {
+        written.push(JSON.stringify(change));
+        return asking.promise;
+      },
+      glance: async () => {
+        glances.push(clock.now());
+        return { kind: "seen", glance: glanceOf(100, "zsh") };
+      },
+      heard: (after) =>
+        after === 0
+          ? Promise.resolve(sentence(1, "Hey Tendy, start watching", START))
+          : new Promise<never>(() => {}),
+    });
+    await advance(1000);
+    expect([
+      written,
+      companion.shown().watching,
+      companion.shown().said,
+    ]).toEqual([['{"watch":true}'], false, null]);
+    asking.resolve("macOS did not allow Screen Recording.");
+    await turned();
+    await advance(1000);
+    expect([
+      companion.shown().watching,
+      companion.shown().said?.words,
+      glances,
+      written,
+    ]).toEqual([
+      false,
+      "macOS did not allow Screen Recording.",
+      [],
+      ['{"watch":true}'],
+    ]);
+  });
+
+  test("a start watching answered after listening ended starts nothing by itself", async () => {
+    const clock = manualClock(START);
+    const asking = Promise.withResolvers<string | null>();
+    const { companion } = await watching(clock, {
+      read: async () => ({ ...CHOSEN, listen: true }),
+      write: () => asking.promise,
+      heard: (after) =>
+        after === 0
+          ? Promise.resolve(sentence(1, "Hey Tendy, start watching", START))
+          : new Promise<never>(() => {}),
+    });
+    companion.stop();
+    asking.resolve(null);
+    await turned();
+    expect([companion.shown().watching, companion.shown().said]).toEqual([
+      false,
+      null,
+    ]);
   });
 
   test("a late refusal from a stopped watch does not speak in a new watch", async () => {
@@ -1002,6 +1066,7 @@ describe("what the overlay sends to Home", () => {
     sizeBytes: 8,
   };
   const NO_EAR = {
+    allow: async () => null,
     listen: async () => null,
     heard: async () => ({ kind: "deaf", why: "off" }) as const,
     wake: async () => ({ listen: false, wakeWords: [] }),
@@ -1075,6 +1140,56 @@ describe("what the overlay sends to Home", () => {
       },
       [{ name: "tendies.say", input: expect.objectContaining({ files: [] }) }],
       { kind: "refused", why: "Home is away." },
+    ]);
+  });
+
+  test("start watching asks macOS for the screen before the switch is written, and stopping asks nothing", async () => {
+    const run = (screen: boolean) => {
+      const { calls: asked, call } = fakeClient({
+        reachable: true,
+        stream: [],
+        live: [],
+        script: {
+          "overlay.allow": () =>
+            answered({
+              screen,
+              accessibility: false,
+              microphone: true,
+              speech: true,
+            }),
+          "settings.writeHere": () =>
+            answered({ kind: "done", done: { written: true } }),
+        },
+      });
+      const ports = companionPortsOf(
+        call,
+        seqIds(),
+        () => HOME,
+        NO_EAR,
+        async () => ({ kind: "refused", why: "unused" }),
+        () => {},
+      );
+      return { ports, asked };
+    };
+    const allowed = run(true);
+    const denied = run(false);
+    const written = (value: boolean) =>
+      ({
+        name: "settings.writeHere",
+        input: { id: OVERLAY_WATCH, path: [], value },
+      }) as const;
+    const asks = {
+      name: "overlay.allow",
+      input: { senses: ["seeing"] },
+    } as const;
+    expect([
+      await allowed.ports.write({ watch: true }),
+      await allowed.ports.write({ watch: false }),
+      allowed.asked,
+    ]).toEqual([null, null, [asks, written(true), written(false)]]);
+    expect([await denied.ports.write({ watch: true }), denied.asked]).toEqual([
+      notAllowedWords(["Screen Recording"]),
+      [asks],
     ]);
   });
 

@@ -16,6 +16,7 @@ import type { Clock } from "../../../../packages/world/src/index";
 import { uploaded } from "../conversation/upload";
 import { noticeOf, outcomeOf } from "../outcome";
 import { bytesOf } from "../terminal/port";
+import { allowingOf } from "../overlay/senses";
 import {
   NOT_WATCHING,
   OVERLAY_ON,
@@ -28,6 +29,7 @@ import {
 } from "../overlay/watch";
 
 export type EarPorts = {
+  readonly allow: () => Promise<string | null>;
   readonly listen: (on: boolean) => Promise<string | null>;
   readonly heard: (
     after: number,
@@ -61,10 +63,17 @@ export const talkingOf = (
 ): Talking => {
   let run = 0;
   let listening = false;
+  let allowed = false;
   const watchers = new Set<() => void>();
   const shown = (on: boolean): void => {
     listening = on;
     watchers.forEach((changed) => changed());
+  };
+  const unallowed = async (): Promise<string | null> => {
+    if (allowed) return null;
+    const why = await ports.allow();
+    allowed = why === null;
+    return why;
   };
   const end = async (): Promise<void> => {
     if (!(await ports.wake()).listen) await ports.listen(false);
@@ -128,11 +137,14 @@ export const talkingOf = (
         return { kind: "stopped" };
       }
       const mine = run;
-      const since = clock.now();
       shown(true);
-      const heardWith = await ports.wake();
+      const [heardWith, denied] = await Promise.all([
+        ports.wake(),
+        unallowed(),
+      ]);
       if (mine !== run) return { kind: "stopped" };
-      const refused = await ports.listen(true);
+      const since = clock.now();
+      const refused = denied ?? (await ports.listen(true));
       if (refused === null)
         return ended(mine, await hear(mine, since, heardWith));
       if (mine !== run) return { kind: "stopped" };
@@ -143,6 +155,7 @@ export const talkingOf = (
 };
 
 export const earPortsOf = (call: Call): EarPorts => ({
+  allow: () => allowingOf(call)("hearing"),
   listen: async (listening) =>
     noticeOf(await call("overlay.listen", { listening })),
   heard: async (after, seen) => {

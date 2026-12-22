@@ -12,6 +12,7 @@ import {
 import type { Clock, Ids } from "../../../../packages/world/src/index";
 import { unshotWords, type EarPorts, type Shooting } from "../composer/talk";
 import { noticeOf, outcomeOf } from "../outcome";
+import { sensesFirst } from "./senses";
 import {
   awake,
   AWAKE_NOT,
@@ -250,19 +251,25 @@ export const companionOf = (
     say(await ports.write({ watch: false }));
   };
 
-  const command = async (asked: Command): Promise<void> => {
+  const command = async (asked: Command, run: number): Promise<void> => {
     if (asked === "openChat") return ports.openChat();
+    if (asked === "startWatching") {
+      const refused = await ports.write({ watch: true });
+      if (run !== listenRun) return;
+      if (refused !== null) return say(refused);
+      chosen = { ...chosen, watch: true };
+      startWatch();
+      return say(COMMAND_SAID.startWatching);
+    }
     say(COMMAND_SAID[asked]);
     if (asked === "stopListening") {
       chosen = { ...chosen, listen: false };
       stopListen();
       return say(await ports.write({ listen: false }));
     }
-    const on = asked === "startWatching";
-    chosen = { ...chosen, watch: on };
-    if (on) startWatch();
-    else quietWatch();
-    say(await ports.write({ watch: on }));
+    chosen = { ...chosen, watch: false };
+    quietWatch();
+    say(await ports.write({ watch: false }));
   };
 
   const partialHeard = (said: string, at: number): void => {
@@ -284,7 +291,7 @@ export const companionOf = (
     if (caught.caught.kind !== "words") {
       showHeard(null);
       if (caught.caught.kind === "command")
-        return command(caught.caught.command);
+        return command(caught.caught.command, run);
       return;
     }
     showHeard(heardWhole(caught.caught.words));
@@ -443,22 +450,16 @@ export const companionPortsOf = (
         )
       : null;
   },
-  write: async (change) =>
-    "watch" in change
-      ? noticeOf(
-          await call("settings.writeHere", {
-            id: OVERLAY_WATCH,
-            path: [],
-            value: change.watch,
-          }),
-        )
-      : noticeOf(
-          await call("settings.writeHere", {
-            id: OVERLAY_LISTEN,
-            path: [],
-            value: change.listen,
-          }),
-        ),
+  write: async (change) => {
+    const write = sensesFirst(call, (id, value) =>
+      call("settings.writeHere", { id, path: [], value }),
+    );
+    return noticeOf(
+      "watch" in change
+        ? await write(OVERLAY_WATCH, change.watch)
+        : await write(OVERLAY_LISTEN, change.listen),
+    );
+  },
   glance: async (exclude) => {
     const glanced = outcomeOf(await call("overlay.glance", { exclude }));
     if (glanced.kind === "answer")

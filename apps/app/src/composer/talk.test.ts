@@ -38,7 +38,11 @@ const turned = async (): Promise<void> => {
   for (let at = 0; at < 10; at += 1) await Promise.resolve();
 };
 
-const bench = (listen: boolean, refusal: string | null) => {
+const bench = (
+  listen: boolean,
+  refusal: string | null,
+  allow: () => Promise<string | null> = async () => null,
+) => {
   const wakeWords = ["hey Tendy", "Tendy"];
   const clock = manualClock(START);
   const asked: string[] = [];
@@ -47,6 +51,10 @@ const bench = (listen: boolean, refusal: string | null) => {
     readonly answer: (hearing: Hearing) => void;
   }[] = [];
   const ports: EarPorts = {
+    allow: () => {
+      asked.push("ask macOS");
+      return allow();
+    },
     listen: async (on) => {
       asked.push(on ? "listen" : "deafen");
       return on ? refusal : null;
@@ -94,7 +102,7 @@ describe("talking once through the Mac's ear", () => {
     ]).toEqual([
       { kind: "said", words: "Why does the build fail?" },
       [0, 4],
-      ["listen", "deafen"],
+      ["ask macOS", "listen", "deafen"],
       false,
     ]);
   });
@@ -112,7 +120,7 @@ describe("talking once through the Mac's ear", () => {
     });
     expect([await spoken, asked]).toEqual([
       { kind: "said", words: "Hello." },
-      ["listen"],
+      ["ask macOS", "listen"],
     ]);
   });
 
@@ -130,7 +138,7 @@ describe("talking once through the Mac's ear", () => {
     });
     expect([await spoken, asked, talking.listening()]).toEqual([
       { kind: "stopped" },
-      ["listen", "deafen"],
+      ["ask macOS", "listen", "deafen"],
       false,
     ]);
   });
@@ -145,8 +153,73 @@ describe("talking once through the Mac's ear", () => {
         kind: "refused",
         why: "Glancing at the screen and listening need the Mac app.",
       },
-      ["listen"],
+      ["ask macOS", "listen"],
       false,
+    ]);
+  });
+
+  test("macOS is asked before the first press listens, and what it refused is said without listening; the next press asks again until it is allowed, then no more", async () => {
+    const answers: (string | null)[] = [
+      "macOS did not allow Microphone.",
+      null,
+    ];
+    const { asked, talking, heard } = bench(
+      false,
+      null,
+      async () => answers.shift() ?? null,
+    );
+    expect([await talking.press(), talking.listening(), asked]).toEqual([
+      { kind: "refused", why: "macOS did not allow Microphone." },
+      false,
+      ["ask macOS"],
+    ]);
+    const says = async (words: string) => {
+      const spoken = talking.press();
+      await turned();
+      await heard({
+        kind: "heard",
+        lines: [line(1, words, START + 1_000)],
+        started: true,
+        ready: true,
+        level: 0,
+      });
+      return spoken;
+    };
+    expect([await says("One."), await says("Two."), asked]).toEqual([
+      { kind: "said", words: "One." },
+      { kind: "said", words: "Two." },
+      ["ask macOS", "ask macOS", "listen", "deafen", "listen", "deafen"],
+    ]);
+  });
+
+  test("the wait for a sentence starts once macOS has been answered, however long the person takes", async () => {
+    const answer = Promise.withResolvers<null>();
+    const { clock, talking, heard } = bench(false, null, () => answer.promise);
+    const spoken = talking.press();
+    await turned();
+    clock.advance(TALK_WAIT_MS);
+    answer.resolve(null);
+    await turned();
+    await heard({
+      kind: "heard",
+      lines: [line(1, "Hello.", START + TALK_WAIT_MS + 1_000)],
+      started: true,
+      ready: true,
+      level: 0,
+    });
+    expect(await spoken).toEqual({ kind: "said", words: "Hello." });
+  });
+
+  test("a second press while macOS is still asking listens to nothing", async () => {
+    const answer = Promise.withResolvers<null>();
+    const { asked, talking } = bench(false, null, () => answer.promise);
+    const spoken = talking.press();
+    await turned();
+    await talking.press();
+    answer.resolve(null);
+    expect([await spoken, asked]).toEqual([
+      { kind: "stopped" },
+      ["ask macOS", "deafen"],
     ]);
   });
 
@@ -175,7 +248,7 @@ describe("talking once through the Mac's ear", () => {
     });
     expect([await spoken, asked]).toEqual([
       { kind: "silent" },
-      ["listen", "deafen"],
+      ["ask macOS", "listen", "deafen"],
     ]);
   });
 
@@ -314,7 +387,7 @@ describe("talking once through the Mac's ear", () => {
     });
     expect([await spoken, asked]).toEqual([
       { kind: "said", words: "Why does the build fail?" },
-      ["listen", "listen", "deafen"],
+      ["ask macOS", "listen", "listen", "deafen"],
     ]);
   });
 

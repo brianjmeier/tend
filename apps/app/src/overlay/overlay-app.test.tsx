@@ -153,6 +153,13 @@ const sprite = async (): Promise<HTMLElement> =>
       Promise.reject(new Error("no sprite")),
   );
 
+const ALLOWED = {
+  screen: true,
+  accessibility: true,
+  microphone: true,
+  speech: true,
+};
+
 describe("Home's Tendy over your other windows", () => {
   test("at rest it is Home's sprite alone, posed as Home's own corner Tendy is: presenting while anything waits on you", async () => {
     const { view } = mounted(fixture());
@@ -450,6 +457,7 @@ describe("Home's Tendy over your other windows", () => {
   test("a talk press in Home's chat sends the sentence heard with a screenshot of the screen", async () => {
     const { client, told } = mountedWith(fixture(), () => NOWHERE, {
       "settings.listHere": () => answered([]),
+      "overlay.allow": () => answered(ALLOWED),
       "overlay.listen": () =>
         answered({ kind: "done", done: { listening: true } }),
       "overlay.heard": () =>
@@ -831,6 +839,7 @@ describe("Home's Tendy over your other windows", () => {
     const listened: boolean[] = [];
     const { client, told } = mountedWith(fixture(), () => NOWHERE, {
       "settings.listHere": () => answered([]),
+      "overlay.allow": () => answered(ALLOWED),
       "overlay.listen": (input) => {
         listened.push((input as { listening: boolean }).listening);
         return answered({
