@@ -54,6 +54,7 @@ export type Transcript = Listed & {
 export type Fireflies = {
   list(since: number): Promise<Got<Listing>>;
   read(id: string): Promise<Got<Transcript>>;
+  owns(id: string): Promise<Got<boolean>>;
 };
 
 const OWNER_QUERY = `query MeetingsOwner { user { user_id } }`;
@@ -74,6 +75,11 @@ const READ_QUERY = `query MeetingRead($id: String!) {
     summary { overview action_items }
     sentences { index speaker_name text }
   }
+}`;
+
+const OWNS_QUERY = `query MeetingOwned($id: String!) {
+  user { user_id }
+  transcript(id: $id) { id user { user_id } }
 }`;
 
 const no = (kind: Refusing, why: string): Got<never> => ({
@@ -273,7 +279,19 @@ const read = async (tend: Tend, id: string): Promise<Got<Transcript>> => {
     : { kind: "value", value: transcript };
 };
 
+const owns = async (tend: Tend, id: string): Promise<Got<boolean>> => {
+  const got = await asked(tend, OWNS_QUERY, { id });
+  if (got.kind !== "value") return got;
+  const owner = ownerOf(got.value);
+  if (owner === null) return no("denied", NO_OWNER);
+  const found = at(got.value, "transcript");
+  return isRecord(found)
+    ? { kind: "value", value: ownerOf(found) === owner }
+    : no("gone", NOT_READY);
+};
+
 export const firefliesOver = (tend: Tend): Fireflies => ({
   list: (since) => listed(tend, since),
   read: (id) => read(tend, id),
+  owns: (id) => owns(tend, id),
 });

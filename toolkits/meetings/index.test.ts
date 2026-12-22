@@ -25,11 +25,12 @@ import {
   NO_KEY,
   NO_OWNER,
   NOT_YOURS,
+  firefliesOver,
   type Fireflies,
   type Said,
   type Transcript,
 } from "./fireflies";
-import { lookOf, NOT_READY, WINDOW_MS } from "./kept";
+import { lookOf, NOT_READY, UNCHECKED, WINDOW_MS } from "./kept";
 import {
   LOOK_MS,
   readerFailedWords,
@@ -146,6 +147,7 @@ const fakeOf = (): { readonly fake: Fake; readonly reach: Reach } => {
         ? { kind: "refused", refusal: refusal("gone", "no such meeting") }
         : { kind: "value", value: found };
     },
+    owns: async () => ({ kind: "value", value: true }),
   };
   return { fake, reach: () => client };
 };
@@ -670,7 +672,11 @@ describe("meetings, carried by the head of a garden of its own", () => {
     expect(
       mailOf(
         {
-          meeting: { ...one, stage: { kind: "reading", sections: 1 } },
+          meeting: {
+            ...one,
+            owned: true,
+            stage: { kind: "reading", sections: 1 },
+          },
           sections: [{ n: 2, words: "Sam: hello" }],
         },
         [
@@ -1119,5 +1125,157 @@ describe("meetings, over Fireflies' HTTP API", () => {
       cut: true,
       unowned: 0,
     });
+  });
+});
+
+const keptByAnEarlierTend = async (tend: Tend): Promise<void> => {
+  for (const key of await tend.store.keys())
+    if (key.startsWith("meeting/"))
+      await tend.store.update(key, (raw) => {
+        const { owned: _, ...before } = raw as Readonly<Record<string, Json>>;
+        return before;
+      });
+};
+
+const updated = async () => {
+  const { fake, reach } = fakeOf();
+  const now = { updated: false, rowsBefore: true };
+  const at = await plant(
+    meetingsWith((tend) => {
+      if (!now.updated) return reach(tend);
+      const real = firefliesOver(tend);
+      return {
+        ...real,
+        list: async (since) => {
+          if (now.rowsBefore) await keptByAnEarlierTend(tend);
+          now.rowsBefore = false;
+          return real.list(since);
+        },
+      };
+    }),
+  );
+  const { g } = at;
+  g.choose(KEY, "made-up-fireflies-key");
+  const minutesAgo = (count: number): number =>
+    g.world.clock.now() - count * 60_000;
+  fake.meetings.push(
+    transcript("m-theirs", "Recorded for a teammate", minutesAgo(60), KETTLE),
+    transcript("m-own", "Kettle catch-up", minutesAgo(70), KETTLE),
+  );
+  const listsNothing = (): void => {
+    says(g, { data: { user: recordedFor(OWNER) } });
+    says(g, { data: { transcripts: [] } });
+  };
+  const ownerIs = (user: string | null, errors?: Json): void =>
+    says(g, {
+      data: {
+        user: recordedFor(OWNER),
+        transcript: { id: "m", user: recordedFor(user) },
+      },
+      ...(errors === undefined ? {} : { errors }),
+    });
+  return {
+    ...at,
+    listsNothing,
+    ownerIs,
+    update: (): void => {
+      now.updated = true;
+    },
+  };
+};
+
+describe("meetings an earlier Tend kept without checking whose they are", () => {
+  test("a teammate's meeting still being read is taken from the Reader and dropped, and the owner's own is read on", async () => {
+    const at = await updated();
+    await at.look();
+    expect((await at.next()).items.map((one) => one.item)).toEqual([
+      "m-theirs",
+      "m-own",
+    ]);
+    at.update();
+    at.listsNothing();
+    at.ownerIs("u-other");
+    at.ownerIs(OWNER);
+    await at.look();
+    expect((await at.next()).items.map((one) => one.item)).toEqual(["m-own"]);
+    expect(await at.board()).toEqual([
+      ["Fireflies", "Fireflies", null],
+      ["Meetings", "Kettle catch-up", "being read"],
+    ]);
+    expect(
+      (await at.g.keys("meetings")).filter((key) => key.includes("m-theirs")),
+    ).toEqual([]);
+    at.listsNothing();
+    await at.look();
+    expect(at.g.world.http.sent()).toHaveLength(6);
+  });
+
+  test("a sorted section of a teammate's meeting is neither mailed nor asked about, and the owner's own is mailed", async () => {
+    const at = await updated();
+    await at.look();
+    await at.sort([
+      toGarden(1, at.billing, "ticket", "Billing looks at the invoices."),
+    ]);
+    at.update();
+    at.listsNothing();
+    at.ownerIs(null, [
+      {
+        message: "User is not in your team",
+        path: ["transcript", "user"],
+      },
+    ]);
+    at.ownerIs(OWNER);
+    await at.look();
+    expect(at.mails().map((mail) => mail.body)).toEqual([
+      expect.stringContaining("> Title: Kettle catch-up"),
+    ]);
+    expect((await at.board()).slice(1)).toEqual([
+      ["Meetings", "Kettle catch-up", "Section 1 sent to Billing"],
+    ]);
+  });
+
+  const askedAbout = async () => {
+    const at = await updated();
+    await at.look();
+    await at.sort([
+      { section: 1, to: { kind: "new" }, kind: "fyi", reason: "New work." },
+    ]);
+    await at.look();
+    expect(at.asks()).toHaveLength(2);
+    at.update();
+    at.listsNothing();
+    return at;
+  };
+
+  test("an open question about a teammate's meeting is closed, and the one about the owner's own stays", async () => {
+    const at = await askedAbout();
+    at.ownerIs("u-other");
+    at.ownerIs(OWNER);
+    await at.look();
+    const answers = await Promise.all(
+      at.asks().map((ask) => at.g.answer(ask.id, "Drop")),
+    );
+    expect(answers.map(kindOf).sort()).toEqual(["done", "unknown"]);
+  });
+
+  test("while Fireflies does not say whose a meeting is, nothing of it is read, mailed or started, the board says so, and the next look asks again", async () => {
+    const at = await askedAbout();
+    for (const _ of [1, 2])
+      says(at.g, { errors: [{ message: "Something broke" }] });
+    await at.look();
+    expect((await at.board()).slice(1)).toEqual([
+      ["Waits on you", "Recorded for a teammate", UNCHECKED],
+      ["Waits on you", "Kettle catch-up", UNCHECKED],
+    ]);
+    const early = await at.answered(1, "Start a new garden");
+    expect([
+      early.kind === "refused" && early.refusal.why,
+      at.g.record().starts.filter((one) => one.role === "builder"),
+    ]).toEqual([UNCHECKED, []]);
+    at.listsNothing();
+    at.ownerIs(OWNER);
+    at.ownerIs(OWNER);
+    await at.look();
+    expect(kindOf(await at.answered(1, "Start a new garden"))).toBe("done");
   });
 });

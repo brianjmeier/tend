@@ -19,6 +19,7 @@ import {
   lookOf,
   meetingsIn,
   placedIn,
+  UNCHECKED,
   type Look,
   type Meeting,
   type Placed,
@@ -72,6 +73,7 @@ const placedWords = (tend: Tend, one: Placed): string => {
 };
 
 const stageWords = (tend: Tend, one: Meeting): string => {
+  if (!one.owned) return UNCHECKED;
   if (one.stage.kind === "unready") return one.stage.why;
   if (one.stage.kind === "reading") return "being read";
   const placed = one.stage.placed;
@@ -97,7 +99,12 @@ const meetingRow = (tend: Tend, one: Meeting): Json => {
     title: one.title,
     end: stampOf(one.date),
     word: stageWords(tend, one),
-    tone: one.stage.kind === "unready" ? "warn" : waiting ? "waits" : "plain",
+    tone:
+      !one.owned || one.stage.kind === "unready"
+        ? "warn"
+        : waiting
+          ? "waits"
+          : "plain",
     address: one.link,
     opens: null,
     asks: null,
