@@ -280,7 +280,7 @@ const offered = (
       call: { tool: "pr.unblock", input: { ...ref, by: block.by } },
     });
   }
-  if (facts.draft && !blocked && draftBlocks(facts, rules, true).length === 0) {
+  if (facts.draft && !blocked && draftBlocks(facts, rules).length === 0) {
     actions.push({
       label: "Ready for review",
       confirm: `Mark ${at} ready for review?`,

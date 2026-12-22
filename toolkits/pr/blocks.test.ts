@@ -29,6 +29,7 @@ import {
   answeredWords,
   NOTHING_DONE,
   owedOf,
+  ADR_WORDS,
   STACKED_WORDS,
   STILL_DRAFT_WORDS,
   UNKEPT_METHOD,
@@ -83,7 +84,7 @@ const book = (
   ...changes,
 });
 
-const OPEN: Stops = { stacked: false, draftBlocks: [] };
+const OPEN: Stops = { stacked: false, adr: false, draftBlocks: [] };
 
 const shown = (changes: Partial<Shown>): Shown => ({
   head: HEAD,
@@ -587,6 +588,19 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
       owes.waits,
       owes.next(ended, NOTHING_DONE)?.requeue,
     ]).toEqual([[], [STACKED_WORDS], true]);
+  });
+
+  test("an ADR it made a draft is readied, and its auto-merge stays off for the person", () => {
+    const ended = book([set("#4", "person")], {
+      drafted: true,
+      requeue: true,
+      requeueMethod: "SQUASH",
+    });
+    const owes = owed(ended, allMet(ended), shown({ draft: true }), {
+      ...OPEN,
+      adr: true,
+    });
+    expect([owes.writes, owes.waits]).toEqual([["ready"], [ADR_WORDS]]);
   });
 
   test("a queued pull request that is blocked is taken out of the merge queue before anything else, and kept to go back in once nothing blocks it", () => {

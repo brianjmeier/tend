@@ -66,7 +66,7 @@ import {
   type Rewritten,
 } from "./depends";
 import { keptChecked, stillChecking } from "./far";
-import { draftBlocks, landBlocks } from "./gates";
+import { draftBlocks, isAdr, landBlocks } from "./gates";
 import {
   answeredWords,
   owedOf,
@@ -835,13 +835,14 @@ export const planned = (
 ): Planned => {
   const book = record.blocked === null ? null : { ...record.blocked, merged };
   const judged = book === null ? [] : judge(book, facts, new Set(merged));
-  const blocks = draftBlocks(facts, rulings, false);
+  const blocks = draftBlocks(facts, rulings);
   const owed = owedOf(
     book,
     judged,
     shownOf(facts),
     {
       stacked: blocks.some((one) => one.gate === "unstacked"),
+      adr: isAdr(facts, rulings),
       draftBlocks: blocks.map((one) => one.why),
     },
     names,
@@ -1880,7 +1881,7 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
     const gated = blocksRefusal(
       ref,
       "leave draft, so it stays one",
-      draftBlocks(facts, now.rulings, thePerson(tend)).map((one) => one.why),
+      draftBlocks(facts, now.rulings).map((one) => one.why),
     );
     const held = blockedRefusal(
       ref.number,

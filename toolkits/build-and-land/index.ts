@@ -79,7 +79,6 @@ import {
   type Verdict,
 } from "../review/index";
 import {
-  ADR_DRAFT,
   CI_FAILING,
   CI_WAITING,
   ADR_HELD_WHY,
@@ -158,7 +157,6 @@ import {
 } from "./words";
 
 export {
-  ADR_DRAFT,
   adrAskKey,
   BACK_TO_DRAFT,
   builderEndedKey,
@@ -1171,11 +1169,7 @@ const leavesDraft = (
 ): boolean =>
   blocked.length === 0 &&
   gates.every(
-    (one) =>
-      one.passes ||
-      (one.gate !== "unstacked" &&
-        one.gate !== "notAdr" &&
-        one.gate !== "ciGreen"),
+    (one) => one.passes || (one.gate !== "unstacked" && one.gate !== "ciGreen"),
   );
 
 const GITHUB_HOLDS = new Set(["readWhole", "approved", "changesAnswered"]);
@@ -1196,11 +1190,6 @@ const adrClear = (
   !draft &&
   blocked.length === 0 &&
   gates.every((one) => one.passes || one.gate === "notAdr");
-
-const adrDraft = (gates: readonly Gate[], draft: boolean): boolean =>
-  draft &&
-  adrIn(gates) &&
-  gates.every((one) => one.passes || one.gate !== "unstacked");
 
 const offerAdr = async (
   tend: Tend,
@@ -1451,11 +1440,7 @@ const landing = async (
     adr ? gates.value.filter((one) => one.gate !== "notAdr") : gates.value,
     blocked.value,
   );
-  const reasons = [
-    ...(!backToDraft && adrDraft(gates.value, facts.draft) ? [ADR_DRAFT] : []),
-    ...persons,
-    ...(backToDraft ? [BACK_TO_DRAFT] : []),
-  ];
+  const reasons = [...persons, ...(backToDraft ? [BACK_TO_DRAFT] : [])];
   if (reasons.length > 0) {
     const asks = await adrAskClosed(tend, now.loop, pull);
     return asks.kind === "loop"
@@ -1481,7 +1466,7 @@ const adrOffered = (
   loop.toldAt !== facts.head &&
   facts.queuePosition === null;
 
-type AdrStands = "none" | "draft" | "held" | "clear";
+type AdrStands = "none" | "held" | "clear";
 
 const adrStands = (
   gates: readonly Gate[],
@@ -1490,8 +1475,7 @@ const adrStands = (
   facts: Facts,
 ): AdrStands => {
   if (!adrIn(gates)) return "none";
-  if (adrOffered(gates, blocked, loop, facts)) return "clear";
-  return adrDraft(gates, facts.draft) ? "draft" : "held";
+  return adrOffered(gates, blocked, loop, facts) ? "clear" : "held";
 };
 
 type Reasons = {

@@ -42,7 +42,6 @@ import { FORKED_PULL } from "../pr/reviewing";
 import { graphOf } from "../../packages/kit/src/parts/graph/graph";
 import review from "../review/index";
 import buildAndLand, {
-  ADR_DRAFT,
   adrAskKey,
   BACK_TO_DRAFT,
   builderEndedKey,
@@ -1933,6 +1932,25 @@ const mutated = (loop: ReturnType<typeof loopGarden>): void =>
     graphqlOk({ done: { pullRequest: { isDraft: false } } }),
   );
 
+const HELD: Shown = { ...LANDABLE, isDraft: true };
+
+const heldByPerson = async (
+  loop: ReturnType<typeof loopGarden>,
+  built: TendyId,
+): Promise<void> => {
+  loop.shows(built, LANDABLE);
+  mutated(loop);
+  commented(loop, 2);
+  doneOf(
+    await pressed(loop, "pr.block", {
+      owner: "o",
+      repo: "r",
+      number: 1,
+      by: "person: write the release note",
+    }),
+  );
+};
+
 const drawable = (read: Json): readonly string[] => {
   const graph = graphOf(
     (read as { readonly nodes: Json }).nodes,
@@ -2134,38 +2152,6 @@ describe("the flow lands what it approved, from the head's look", () => {
     expect([waited, merges(loop).length]).toEqual([[[], []], 1] as never);
   });
 
-  test("only the person: a draft with an adr label raises one ask saying only they mark it ready, and no merge; the same head raises no second, and a new head approved again raises one", async () => {
-    const loop = loopGarden();
-    const built = await fixerOf(loop);
-    const adr: Shown = {
-      ...LANDABLE,
-      isDraft: true,
-      more: { labels: { nodes: [{ name: "adr" }] } },
-    };
-    const looked = async (): Promise<void> => {
-      Array.from({ length: 2 }).forEach(() => loop.shows(built, adr));
-      await loop.look();
-    };
-    await looked();
-    await looked();
-    const atFirst = landsAsked(loop);
-    const reviewer = loop.reviewers()[0]!;
-    loop.heads.set(built, loop.g.commitIn(built));
-    loop.shows(built, adr);
-    loop.shows(built, adr);
-    await loop.look();
-    await postedOn(loop, reviewer, built, "approve");
-    await looked();
-    const asked = landsAsked(loop);
-    expect([
-      atFirst.length,
-      atFirst[0]?.includes(ADR_DRAFT),
-      asked.length,
-      merges(loop),
-      loop.readies(),
-    ]).toEqual([1, true, 2, [], 0] as never);
-  });
-
   test("Build and land's approval is not GitHub's: an ADR that a change request holds raises no ask and no merge, the flow names it and not a review still asked, which holds nothing, and once it clears one ask names the ADR", async () => {
     const loop = loopGarden();
     const built = await fixerOf(loop);
@@ -2177,7 +2163,6 @@ describe("the flow lands what it approved, from the head's look", () => {
     const adr = { labels: { nodes: [{ name: "adr" }] } };
     const held: Shown = {
       ...LANDABLE,
-      isDraft: true,
       more: {
         ...adr,
         ...heldOnGitHub(loop.heads.get(built)!),
@@ -2197,10 +2182,12 @@ describe("the flow lands what it approved, from the head's look", () => {
       drawable(await loop.flow()),
     ];
     Array.from({ length: 2 }).forEach(() =>
-      loop.shows(built, { ...LANDABLE, isDraft: true, more: adr }),
+      loop.shows(built, { ...LANDABLE, more: adr }),
     );
     await loop.look();
-    const asked = landsAsked(loop);
+    const asked = loop
+      .asked(adrAskKey("o", "r", 1, loop.heads.get(built)!))
+      .map((one) => one.context);
     expect([
       whileHeld,
       asked.length,
@@ -2219,11 +2206,7 @@ describe("the flow lands what it approved, from the head's look", () => {
   test("an ask raised about landing that a change request on GitHub overtakes is closed, and one whose pull request closes is closed too", async () => {
     const loop = loopGarden();
     const built = await fixerOf(loop);
-    const adr: Shown = {
-      ...LANDABLE,
-      isDraft: true,
-      more: { labels: { nodes: [{ name: "adr" }] } },
-    };
+    await heldByPerson(loop, built);
     const openLands = (): readonly string[] => {
       const open = loop.lead.openAsks();
       return open.kind === "asks"
@@ -2232,21 +2215,21 @@ describe("the flow lands what it approved, from the head's look", () => {
           )
         : [];
     };
-    Array.from({ length: 2 }).forEach(() => loop.shows(built, adr));
+    Array.from({ length: 2 }).forEach(() => loop.shows(built, HELD));
     await loop.look();
     const first = openLands().length;
     Array.from({ length: 2 }).forEach(() =>
       loop.shows(built, {
-        ...adr,
-        more: { ...adr.more, ...heldOnGitHub(loop.heads.get(built)!) },
+        ...HELD,
+        more: heldOnGitHub(loop.heads.get(built)!),
       }),
     );
     await loop.look();
     const overtaken = openLands().length;
-    Array.from({ length: 2 }).forEach(() => loop.shows(built, adr));
+    Array.from({ length: 2 }).forEach(() => loop.shows(built, HELD));
     await loop.look();
     const again = openLands().length;
-    loop.shows(built, { ...adr, state: "CLOSED" });
+    loop.shows(built, { ...HELD, state: "CLOSED" });
     await loop.look();
     expect([
       first,
@@ -3039,20 +3022,16 @@ describe("the flow lands what it approved, from the head's look", () => {
   test("what only the person can clear, once its Fixer ended, is named in its one ask: the land ask raised before it ended is closed, and one ask stands", async () => {
     const loop = loopGarden();
     const built = await fixerOf(loop);
-    const adr: Shown = {
-      ...LANDABLE,
-      isDraft: true,
-      more: { labels: { nodes: [{ name: "adr" }] } },
-    };
-    await lookedAs(loop, built, adr, 2);
+    await heldByPerson(loop, built);
+    await lookedAs(loop, built, HELD, 2);
     await loop.g.leave(built, { kind: "person" });
-    const step = await lookedAs(loop, built, adr, 2);
+    const step = await lookedAs(loop, built, HELD, 2);
     const raised = loop.asked(builderEndedKey(1, loop.heads.get(built)!));
     expect([
       landsAsked(loop).length,
       openOf(loop),
       raised[0]?.context.includes(
-        "it has the adr label: an ADR lands only with the person's consent",
+        "waits for the person: write the release note",
       ),
       merges(loop),
       step,
@@ -3410,23 +3389,24 @@ describe("the flow lands what it approved, from the head's look", () => {
     });
   }
 
-  test("a draft ADR is never readied by Tend: one ask says only the person marks it ready; once they do at the same head, that ask closes and the one to merge it is raised", async () => {
+  test("a draft ADR is readied once by Tend with no ask; ready at the same head, one ask to merge it is raised and nothing merges without the person", async () => {
     const loop = loopGarden();
     const built = await fixerOf(loop);
     const draft = adrOf({ ...LANDABLE, isDraft: true });
-    await lookedAs(loop, built, draft, 2);
-    await lookedAs(loop, built, draft, 2);
-    const asked = landsAsked(loop);
+    Array.from({ length: 3 }).forEach(() => loop.shows(built, draft));
+    mutated(loop);
+    await loop.look();
+    const whileDraft = [loop.readies(), openOf(loop)];
+    await lookedAs(loop, built, ADR_READY, 2);
     await lookedAs(loop, built, ADR_READY, 2);
     const at = loop.heads.get(built)!;
     expect([
+      whileDraft,
       loop.readies(),
-      asked.length,
-      asked[0]?.includes(ADR_DRAFT),
       openOf(loop),
       adrAsked(loop, at).length,
       merges(loop),
-    ]).toEqual([0, 1, true, [adrAskKey("o", "r", 1, at)], 1, []] as never);
+    ]).toEqual([[1, []], 1, [adrAskKey("o", "r", 1, at)], 1, []] as never);
   });
 
   test("Leave it on the ADR's ask merges nothing and asks nothing more at that head; a new head approved again raises one ask at it", async () => {
@@ -5689,13 +5669,9 @@ describe("the flow on the head's board", () => {
     await loop.post(reviewer, built, "approve");
     loop.shows(built);
     await loop.look();
-    const adr: Shown = {
-      ...LANDABLE,
-      isDraft: true,
-      more: { labels: { nodes: [{ name: "adr" }] } },
-    };
+    await heldByPerson(loop, built);
     const looked = async (): Promise<readonly Json[]> => {
-      Array.from({ length: 3 }).forEach(() => loop.shows(built, adr));
+      Array.from({ length: 3 }).forEach(() => loop.shows(built, HELD));
       await loop.look();
       return [
         loop.stepOf(await flowAt(lead), "shelf"),

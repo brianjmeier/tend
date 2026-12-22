@@ -30,6 +30,7 @@ const QUEUE_IGNORES_METHOD: MergeMethod = "SQUASH";
 
 export type Stops = {
   readonly stacked: boolean;
+  readonly adr: boolean;
   readonly draftBlocks: readonly string[];
 };
 
@@ -51,6 +52,9 @@ export const UNKEPT_METHOD =
 
 export const STACKED_WORDS =
   "stacked: auto-merge stays off until its base is the default branch";
+
+export const ADR_WORDS =
+  "an ADR: auto-merge stays off until the person turns it on again";
 
 export const STILL_DRAFT_WORDS = "auto-merge stays off while it is a draft";
 
@@ -137,7 +141,8 @@ const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
   const readyGoes =
     readyOwed && stops.draftBlocks.length === 0 && allowed("ready");
   const stillDraft = shown.draft && !readyGoes;
-  const onGoes = onOwed && !stops.stacked && !unkept && !stillDraft;
+  const onGoes =
+    onOwed && !stops.stacked && !stops.adr && !unkept && !stillDraft;
   const writes: readonly Write[] = [
     ...(readyGoes ? (["ready"] as const) : []),
     ...(onGoes ? (["autoMergeOn"] as const) : []),
@@ -147,6 +152,7 @@ const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
       ? [`ready: its gates keep it a draft: ${stops.draftBlocks.join("; ")}`]
       : []),
     ...(onOwed && !unkept && stops.stacked ? [STACKED_WORDS] : []),
+    ...(onOwed && !unkept && stops.adr ? [ADR_WORDS] : []),
     ...(onOwed && !unkept && !stops.stacked && stillDraft
       ? [STILL_DRAFT_WORDS]
       : []),
