@@ -576,6 +576,17 @@ esac`;
     put(`${DIR}/unsigned.apk`, "");
     await refusesWithout("android-sign", [{}]);
   });
+
+  test("a Play bundle that is missing, or already signed, stops before it is signed", async () => {
+    put(`${DIR}/Tend-42.aab`, "earlier");
+    expect((await run("android-sign")).code).not.toBe(0);
+    rmSync(join(at, DIR, "Tend-42.aab"));
+    rmSync(join(at, DIR, "unsigned.aab"));
+    expect((await run("android-sign")).code).not.toBe(0);
+    expect(calls().join("\n")).not.toContain("jarsigner");
+    expect(has(`${DIR}/Tend-42.apk`)).toBeFalse();
+    expect(left("tend-apk")).not.toContain("release.keystore");
+  });
 });
 
 describe("loading the iPhone signing identity", () => {
