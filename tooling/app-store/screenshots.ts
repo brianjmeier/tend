@@ -243,11 +243,34 @@ const inGroup = (api: Api, locale: string, group: string) =>
     sort: "placementGroupPosition",
   });
 
+export type Clock = {
+  readonly now: () => number;
+  readonly sleep: (ms: number) => Promise<void>;
+};
+
+const PLACED_WITHIN_MS = 600_000;
+const PLACED_POLL_MS = 5_000;
+const placedStates = [
+  "PARENT_PREPARE_FOR_SUBMISSION",
+  "PARENT_READY_FOR_REVIEW",
+];
+
+const placedWords = (placed: Placement[], order: string[], kept: number) =>
+  `expected ${kept} kept and ${order.length} new, Apple lists ${placed.length}: ` +
+  placed
+    .map(
+      (p) =>
+        `${p.id} (image ${imageOf(p)}): ${p.attributes.state}` +
+        (order.includes(p.id) ? " new" : ""),
+    )
+    .join("; ");
+
 export async function placeScreenshots(
   api: Api,
   live: string,
   locale: string,
   groups: Batch,
+  clock: Clock,
 ) {
   if (!locale || !live || locale === live)
     throw new Error("Expected separate live and draft localizations");
@@ -290,22 +313,29 @@ export async function placeScreenshots(
   // Confirm all replacements before detaching any inherited placements. The
   // library images and the published version are never deleted or changed.
   for (const { group, order, ids, old } of staged) {
-    const placed = await inGroup(api, locale, group);
-    if (
-      placed.length !== old.length + order.length ||
-      !order.every((id, i) =>
-        placed.some(
-          (p) =>
-            p.id === id &&
+    const ends = clock.now() + PLACED_WITHIN_MS;
+    for (;;) {
+      const placed = await inGroup(api, locale, group);
+      const mine = order.map((id) => placed.find((p) => p.id === id));
+      if (
+        placed.length === old.length + order.length &&
+        mine.every(
+          (p, i) =>
+            p !== undefined &&
             imageOf(p) === ids[i] &&
-            [
-              "PARENT_PREPARE_FOR_SUBMISSION",
-              "PARENT_READY_FOR_REVIEW",
-            ].includes(p.attributes.state),
-        ),
+            placedStates.includes(p.attributes.state),
+        )
       )
-    )
-      throw new Error("Apple has not confirmed placements for " + group);
+        break;
+      const processing = mine.some(
+        (p) => p?.attributes.state === "ASSET_PROCESSING",
+      );
+      if (!processing || clock.now() >= ends)
+        throw new Error(
+          `Apple has not confirmed placements for ${group}: ${placedWords(placed, order, old.length)}`,
+        );
+      await clock.sleep(PLACED_POLL_MS);
+    }
   }
   for (const { group, order, old, ids } of staged) {
     for (const p of old) await api.request("DELETE", placements + "/" + p.id);
@@ -337,6 +367,7 @@ export async function replaceScreenshots(
   api: Api,
   liveVersion: string,
   locale: string,
+  clock: Clock,
 ) {
   const originals = await api.list<{
     id: string;
@@ -344,5 +375,11 @@ export async function replaceScreenshots(
   }>(`appStoreVersions/${liveVersion}/appStoreVersionLocalizations`);
   const live = originals.find((l) => l.attributes.locale === "en-US");
   if (!live) throw new Error("Expected the live English (US) listing");
-  await placeScreenshots(api, live.id, locale, await stageScreenshots(api));
+  await placeScreenshots(
+    api,
+    live.id,
+    locale,
+    await stageScreenshots(api),
+    clock,
+  );
 }
