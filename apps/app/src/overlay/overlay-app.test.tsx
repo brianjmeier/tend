@@ -937,7 +937,7 @@ describe("Home's Tendy over your other windows", () => {
     null;
 
   const NOT_ALLOWED =
-    "macOS did not allow Screen Recording, so it stays off. Allow Tend in System Settings under Privacy & Security, then turn it on again.";
+    "macOS did not allow Screen Recording, so it stays off. Allow Tend in System Settings under Privacy & Security. If Tend is already on under Screen Recording, remove it there and add it again. Then turn it on again here.";
 
   test("with the chat closed, what macOS refused after start watching is said beside Tendy until it is dismissed", async () => {
     const { client, asked, told } = mountedWith(

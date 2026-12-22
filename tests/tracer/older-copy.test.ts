@@ -92,7 +92,7 @@ describe("an older copy's daemon on data a newer Tend wrote", () => {
           plist,
           agentDocument(
             { label, plist, logs: under, log },
-            "dev.tend.test.older-copy",
+            "dev.tend.test",
             daemonOf(under, build),
           ),
         );

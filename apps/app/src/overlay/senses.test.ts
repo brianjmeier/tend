@@ -165,7 +165,7 @@ describe("asking macOS at the first use that needs a sense", () => {
       away.asked(),
     ]).toEqual([
       "macOS did not allow Microphone, Speech Recognition. Allow Tend in System Settings under Privacy & Security.",
-      "macOS did not allow Screen Recording. Allow Tend in System Settings under Privacy & Security.",
+      "macOS did not allow Screen Recording. Allow Tend in System Settings under Privacy & Security. If Tend is already on under Screen Recording, remove it there and add it again.",
       "This needs the Mac app.",
       [{ senses: [] }],
     ]);

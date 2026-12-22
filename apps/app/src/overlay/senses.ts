@@ -54,7 +54,7 @@ export const allowingOf =
       return missing.length === 0
         ? null
         : {
-            why: `macOS did not allow ${missing.join(", ")}. Allow Tend in System Settings under Privacy & Security.`,
+            why: `macOS did not allow ${missing.join(", ")}. ${allowSteps(missing)}`,
             asks: true,
           };
     };
