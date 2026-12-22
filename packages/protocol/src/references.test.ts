@@ -23,6 +23,8 @@ describe("unnamedReference", () => {
     ["Is PR no. 41 ready?", "PR no. 41"],
     ["Is PR #7 ready?", "PR #7"],
     ["Start on ticket AB-7?", "AB-7"],
+    ["Merge `#41` now?", "#41"],
+    ["Start on `SHELF-12`?", "SHELF-12"],
   ])("%s names nothing the person knows", (question, reference) => {
     expect(unnamedReference([question])).toBe(reference);
   });
@@ -40,6 +42,7 @@ describe("unnamedReference", () => {
     "Ship the refunds page nightly?",
     "Is this still your #1 priority?",
     "Take option #2, or step #12?",
+    "Option #12 or Step #13?",
     "Paint it the colour #333?",
     "Plan Q3-2026 or FY-2027?",
     "Speak HTTP-2, or target ES-2022?",

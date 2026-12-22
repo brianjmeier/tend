@@ -5,7 +5,7 @@ const SAID_PULL = String.raw`(?<![\p{L}\p{N}])(?:PR|[Pp]ull request)(?: (?:no\. 
 const REPO_PULL = String.raw`(?<![\p{L}\p{N}_./-])[\w.-]+/[\w.-]+#\d+(?![\p{L}\p{N}_])`;
 // "#1 priority", "option #12" and "the colour #333" count or colour. A pull request that low is caught when it is called one.
 const COUNTS_OR_COLOURS =
-  "option|step|item|question|choice|part|phase|round|attempt|number|colou?r|hex";
+  "[Oo]ption|[Ss]tep|[Ii]tem|[Qq]uestion|[Cc]hoice|[Pp]art|[Pp]hase|[Rr]ound|[Aa]ttempt|[Nn]umber|[Cc]olou?r|[Hh]ex";
 const BARE_PULL = String.raw`(?<![\p{L}\p{N}_/#&])(?<!\b(?:${COUNTS_OR_COLOURS}) )#[1-9]\d{1,4}(?![\p{L}\p{N}_])`;
 const NOT_TICKETS =
   "(?:UTF|SHA|MD|ISO|IEC|RFC|PEP|CVE|CWE|HTTP|TLS|SSL|IP|USB|AES|RSA|ES|TS|GPT|WCAG|SOC|FY|EU|US|UK|COVID)-";
@@ -32,9 +32,12 @@ const workOf = (reference: string): string =>
 
 const BARE = new RegExp(`${BARE_PULL}|${BARE_TICKET}`, "gu");
 
-// In code marks an error code or a step is quoted, not work given by its number.
+// Code marks quote a line that may hold an error code or a step. Marks around a reference alone still give work by its number.
 const outsideCode = (text: string): string =>
-  text.replace(/`[^`\n]*`/gu, (code) => code.replace(BARE, ""));
+  text.replace(/`[^`\n]*`/gu, (code) => {
+    const quoted = code.replace(BARE, "");
+    return /^`\s*`$/u.test(quoted) ? code : quoted;
+  });
 
 const referencesIn = (text: string): readonly string[] =>
   [...text.matchAll(REFERENCE)].map((found) => found[0]);
