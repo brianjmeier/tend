@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { packedHere } from "../../apps/daemon/src/machines/placer";
 import { BuildId } from "../../packages/protocol/src/index";
@@ -10,6 +13,8 @@ import {
   clientConfig,
   editPersonal,
   farShell,
+  FAR_PROFILES,
+  gitAheadProfile,
   laidOut,
   pairOf,
   sshdConfig,
@@ -566,6 +571,36 @@ describe("the edited toolkit on the linked Tendy", () => {
       "wrong edit",
     ] as const) {
       await expect(exercise(fault)).rejects.toThrow("personal toolkit");
+    }
+  });
+});
+
+describe("the old build's Git", () => {
+  test("the far profiles put a newer Git first for a login shell, bash or zsh", async () => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), "tl-git-")));
+    try {
+      const ahead = join(home, "git ahead");
+      await mkdir(ahead);
+      await writeFile(join(ahead, "git"), "#!/bin/sh\n", { mode: 0o755 });
+      for (const name of FAR_PROFILES)
+        await writeFile(join(home, name), gitAheadProfile(ahead));
+      const shells = ["/bin/bash", "/bin/zsh"].filter((shell) =>
+        existsSync(shell),
+      );
+      const found = shells.map((shell) =>
+        Bun.spawnSync([shell, "-ilc", "command -v git"], {
+          env: { HOME: home, PATH: "/usr/bin:/bin" },
+          stdin: "ignore",
+        })
+          .stdout.toString()
+          .trim()
+          .split("\n")
+          .at(-1),
+      );
+      expect(shells.length).toBeGreaterThan(0);
+      expect(found).toEqual(shells.map(() => join(ahead, "git")));
+    } finally {
+      await rm(home, { recursive: true, force: true });
     }
   });
 });

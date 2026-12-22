@@ -8,6 +8,7 @@ import {
   realpath,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
@@ -45,6 +46,11 @@ import {
   type System,
 } from "../../packages/world/src/install";
 import type { Files } from "../../packages/world/src/index";
+import {
+  endsIsolated,
+  isolationOf,
+  type Isolation,
+} from "../../packages/repo/src/isolation";
 import { realWorld } from "../../packages/world/src/real";
 import {
   PROGRAM as STAND_IN_PROGRAM,
@@ -486,6 +492,85 @@ const tool = (name: string): string => {
       `${name} is not on the PATH, and the loopback ssh transport needs it: install OpenSSH or pass --transport pipe`,
     );
   return found;
+};
+
+// Builds before 0.0.22 refuse Git older than 2.41, so the old build gets a
+// newer Git ahead on the far login PATH and the new build runs on the
+// machine's own Git once these profiles are gone.
+export const FAR_PROFILES = [".zprofile", ".bash_profile"] as const;
+
+export const gitAheadProfile = (folder: string): string =>
+  `PATH=${quoted(folder)}:"$PATH"\nexport PATH\n`;
+
+type Git = {
+  readonly path: string;
+  readonly said: string;
+  readonly isolation: Isolation | null;
+};
+
+const gitAt = async (
+  path: string,
+  env: Readonly<Record<string, string>>,
+): Promise<Git> => {
+  const asked = await ran([path, "--version"], env, 10_000);
+  const said = asked.out.trim();
+  return { path, said, isolation: asked.code === 0 ? isolationOf(said) : null };
+};
+
+const newerGit = async (path: string): Promise<Git | null> => {
+  const dirs = [
+    ...path.split(":"),
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+    "/home/linuxbrew/.linuxbrew/bin",
+  ].filter((dir, at, all) => isAbsolute(dir) && all.indexOf(dir) === at);
+  for (const dir of dirs) {
+    if (!(await exists(`${dir}/git`))) continue;
+    const git = await gitAt(`${dir}/git`, { PATH: SYS_PATH });
+    if (git.isolation === "attr-source") return git;
+  }
+  return null;
+};
+
+const farGit = async (bench: Bench): Promise<Git> => {
+  const shell = process.env.SHELL ?? "/bin/sh";
+  const env = { HOME: bench.farHome, PATH: bench.env.PATH ?? SYS_PATH };
+  const found = await ran([shell, "-ilc", "command -v git"], env, 30_000);
+  const path = found.out.trim().split("\n").at(-1) ?? "";
+  holds(
+    found.code === 0 && isAbsolute(path),
+    `the far login shell ${shell} found no git: ${found.err}`,
+  );
+  return gitAt(path, env);
+};
+
+const gitAhead = async (bench: Bench): Promise<Git | null> => {
+  const git = await newerGit(bench.env.PATH ?? SYS_PATH);
+  if (git === null) return null;
+  const folder = `${bench.root}/git-ahead`;
+  await mkdir(folder);
+  await symlink(git.path, `${folder}/git`);
+  for (const name of FAR_PROFILES)
+    await writeFile(`${bench.farHome}/${name}`, gitAheadProfile(folder));
+  return git;
+};
+
+const isolatedClones = async (dataDir: string): Promise<readonly string[]> => {
+  const repos = `${dataDir}/repos`;
+  const clones = (await readdir(repos)).filter((name) => name.endsWith(".git"));
+  holds(clones.length > 0, `the far home made no clone under ${repos}`);
+  const kept = await Promise.all(
+    clones.map(async (name) =>
+      endsIsolated(
+        await readFile(`${repos}/${name}/info/attributes`, "utf8").catch(
+          () => "",
+        ),
+      )
+        ? []
+        : [`${repos}/${name}`],
+    ),
+  );
+  return kept.flat();
 };
 
 export type Reach = {
@@ -1005,6 +1090,12 @@ const upgraded = async (
   if (farData.kind === "refused") throw new Gate(farData.why);
   const stamp = crypto.randomUUID().slice(0, 8);
 
+  const ahead = await gitAhead(bench);
+  progress(
+    ahead === null
+      ? "no Git 2.41 or newer here, so the old build runs on the machine's own Git"
+      : `the old build runs on ${ahead.said} at ${ahead.path}; the new build runs on the machine's own Git`,
+  );
   progress(`starting the old Home ${old.build} from its ${old.from}`);
   const first = await startHome(bench, old, "old");
   const tendyOfHome = await homeOf(first);
@@ -1120,6 +1211,22 @@ const upgraded = async (
   progress(`far Tendy ${tendy} answered on ${old.build}`);
 
   await stopHome(first, "old");
+  for (const name of FAR_PROFILES)
+    await rm(`${bench.farHome}/${name}`, { force: true });
+  const own = await farGit(bench);
+  progress(`the far machine's own Git is ${own.said} at ${own.path}`);
+  holds(
+    own.isolation !== null,
+    `the far machine's own Git at ${own.path} names no version: ${own.said}`,
+  );
+  holds(
+    !(
+      process.env.GITHUB_ACTIONS === "true" &&
+      bench.system === "macos" &&
+      own.isolation === "attr-source"
+    ),
+    `this macOS runner's own Git is ${own.said}, which takes --attr-source, so the gate no longer covers Git older than 2.41: run it on a runner whose Git is older`,
+  );
   holds(
     processes().some((one) => one.pid === before[0]!.pid),
     `the far daemon ${before[0]!.pid} ended with the old Home, before any upgrade`,
@@ -1187,6 +1294,28 @@ const upgraded = async (
     crypto.randomUUID(),
   );
   progress(`far Tendy ${tendy} kept its talk and answers on ${next.build}`);
+
+  const another = startedBy(
+    await second.waits.until(
+      `a second Tendy started on devbox on ${next.build}`,
+      async () =>
+        (await second.send(
+          second.requests.start({ parent: tendyOfHome, machine: "devbox" }),
+        )) as Answer,
+      (seen) => seen.kind === "done",
+    ),
+  );
+  holds(another !== null, `no second Tendy started on devbox on ${next.build}`);
+  if (own.isolation === "info-attributes") {
+    const open = await isolatedClones(farData.install.dataDir);
+    holds(
+      open.length === 0,
+      `${next.build} ran ${own.said} on ${open.join(", ")} without its line last in info/attributes`,
+    );
+  }
+  progress(
+    `a second far Tendy ${another} started on ${next.build} with ${own.said}${own.isolation === "info-attributes" ? ", its clone isolated through info/attributes" : ""}`,
+  );
 
   await stopHome(second, "new");
   for (const one of farDaemons(bench)) {
