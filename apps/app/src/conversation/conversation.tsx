@@ -107,10 +107,10 @@ import { kindIn, shownIn } from "../kit/program-mark";
 import {
   earPortsOf,
   HEARD_NOTHING,
-  sightingOf,
   talkingOf,
   unseenWords,
   WENT_TO_HOME,
+  type Sighting,
   type Spoken,
 } from "../composer/talk";
 import {
@@ -124,7 +124,6 @@ import {
   type Route,
   type RouteShown,
 } from "../composer/composer";
-import { allowingOf } from "../overlay/senses";
 import { skillsLineOf } from "../composer/skills";
 import { historyStep, type HistoryBrowse } from "../composer/history";
 import { useBoxCommands, type Boxes } from "./use-box-commands";
@@ -661,6 +660,7 @@ export type TalkProps = {
   readonly files: FilePorts;
   readonly platform: Platform;
   readonly pointing: Pointing;
+  readonly sighting: Sighting | null;
 };
 
 export function Talk({
@@ -687,6 +687,7 @@ export function Talk({
   files,
   platform,
   pointing,
+  sighting,
 }: TalkProps) {
   const onHeld = useCallback<TalkProps["onHeld"]>(
     (change) =>
@@ -939,10 +940,6 @@ export function Talk({
     },
     [talking],
   );
-  const sighting = useMemo(
-    () => sightingOf(client.call, allowingOf(client.call)),
-    [client],
-  );
   const spoken = async (heard: Spoken): Promise<void> => {
     if (heard.kind === "refused") return refused(heard.why);
     if (heard.kind === "silent")
@@ -950,7 +947,7 @@ export function Talk({
     if (heard.kind === "home")
       return notice({ words: WENT_TO_HOME, tone: "info" });
     if (heard.kind !== "said") return;
-    const sight = tendy.parent === null ? await sighting() : null;
+    const sight = sighting === null ? null : await sighting();
     if (sight?.kind === "refused")
       notice({ words: unseenWords(sight.why), tone: "info" });
     sendOff(

@@ -480,6 +480,44 @@ describe("Home's Tendy over your other windows", () => {
     );
   });
 
+  test("the first talk press in Home's chat whose window cannot be read asks macOS for the screen, and says the words went without it when refused", async () => {
+    const { client, told } = mountedWith(fixture(), () => NOWHERE, {
+      "settings.listHere": () => answered([]),
+      "overlay.allow": () => answered({ ...ALLOWED, screen: false }),
+      "overlay.listen": () =>
+        answered({ kind: "done", done: { listening: true } }),
+      "overlay.heard": () =>
+        answered({
+          kind: "heard",
+          lines: [
+            {
+              kind: "said",
+              n: 1,
+              said: "Why does this fail?",
+              at: "2999-01-01T00:00:00.000Z",
+            },
+          ],
+          started: true,
+          ready: true,
+          level: 0,
+        }),
+      "overlay.glance": () =>
+        failed(400, "invalid", "The Mac needs Screen Recording."),
+    });
+    await sprite();
+    told({ kind: "open", left: true, up: true });
+    fireEvent.click(await body().findByRole("button", { name: "Talk" }));
+    await body().findByText(
+      /^Sent without what your screen shows: macOS did not allow Screen Recording\./,
+    );
+    expect(
+      client.calls
+        .filter(({ name }) => name === "overlay.allow")
+        .map(({ input }) => input),
+    ).toEqual([{ senses: [] }, { senses: [] }, { senses: ["seeing"] }]);
+    expect(sendsOf(client).map(({ name }) => name)).toEqual(["tendies.say"]);
+  });
+
   test("a reply from Home while the chat is closed shows in a bubble beside Tendy until opened or dismissed, and older replies never pop up", async () => {
     const home = await connected();
     home.program.play([{ kind: "say", text: "Yesterday's answer." }]);

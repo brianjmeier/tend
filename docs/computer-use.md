@@ -112,8 +112,9 @@ no sense it only reads. Tend calls it, and names what macOS refused, when
 
 - setup or a switch in Settings turns watching or listening on,
 - the person says "start watching", before that setting is written,
-- the person first presses to talk, for the microphone, and then for Screen
-  Recording if the window beside their words cannot be read.
+- the person first presses to talk, for the microphone, and then, in the
+  overlay's chat, for Screen Recording if the window beside their words
+  cannot be read.
 
 The wake word and the watch loop try again quietly in the background and
 never prompt. Home's `overlay.look` never prompts either, because nobody may
@@ -164,9 +165,11 @@ A daemon with no helper beside it refuses in words.
   never reach Home.
 - **The talk press.** A microphone glyph beside send, in the overlay's chat
   and the main window's, listens for one sentence and sends it to that
-  chat's Tendy as the person's words. What is typed in the box stays. A
-  second press stops listening and sends nothing. When wake-word listening
-  is on, the ear stays open afterwards.
+  chat's Tendy as the person's words. From the overlay's chat the words go
+  with what is in front; from the main window they go alone, since Tend is in
+  front there. What is typed in the box stays. A second press stops
+  listening and sends nothing. When wake-word listening is on, the ear stays
+  open afterwards.
 - **The bubble.** With the chat closed, Home's latest reply shows beside
   Tendy in the overlay's `line` size (400×232; the open chat is 520×660). It
   stays until read: opening the chat, Escape, or its dismiss glyph. A press

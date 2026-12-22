@@ -52,6 +52,7 @@ import type { ViewerClock } from "../transcript/turn-time";
 import type { Visibility } from "../transcript/visibility";
 import { dataOf, useDaemon } from "../use-daemon";
 import { NOW_EVERY_MS, useNow } from "../use-now";
+import { allowingOf } from "./senses";
 import { AT_REST, type TrayPort, type TrayShown } from "./tray";
 import { companionOf, companionPortsOf, type Companion } from "./companion";
 import { SenseMarks } from "./ear-level";
@@ -581,6 +582,10 @@ export function OverlayApp({
       ),
     [client, ids, clock, tray],
   );
+  const sighting = useMemo(
+    () => sightingOf(client.call, allowingOf(client.call)),
+    [client],
+  );
   const senses = useCompanion(companion, shown.kind, client, clock);
   const sensing = sensesOf(senses.watching, senses.ear);
   const { leaving, ended } = useLeaving(shown.kind, tray, clock);
@@ -790,6 +795,7 @@ export function OverlayApp({
               stops={stops}
               onAct={onAct}
               files={files}
+              sighting={sighting}
             />
             {notice === null ? null : (
               <p role="status" className="m-0 text-meta text-muted">
