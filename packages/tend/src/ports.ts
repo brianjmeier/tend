@@ -120,6 +120,12 @@ export type TendyRef = string;
 export const getTendy = (roster: Roster, id: TendyId): RosterEntry | null =>
   roster.entries.find((entry) => entry.id === id) ?? null;
 
+export const alive = (
+  tend: Pick<Tend, "roster">,
+  tendy: string | null,
+): tendy is TendyId =>
+  tendy !== null && getTendy(tend.roster(), tendy as TendyId) !== null;
+
 export const tendyAbove = (
   entry: Pick<RosterEntry, "parent" | "snooze">,
 ): TendyId | null =>
@@ -143,6 +149,9 @@ export const actsFor = (caller: Caller): TendyId => {
   if (caller.kind === "supervisor") return caller.owner;
   return caller.garden;
 };
+
+export const callerOf = (tend: Pick<Tend, "caller">): TendyId | null =>
+  tend.caller.kind === "tendy" ? tend.caller.who.tendy : null;
 
 export const tendyCaller = (entry: RosterEntry): Caller => ({
   kind: "tendy",

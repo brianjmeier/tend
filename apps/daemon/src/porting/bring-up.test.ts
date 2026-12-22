@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { SDK_INTERFACE } from "../../../../packages/tend/src/version";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import { realWorld } from "../../../../packages/world/src/real";
 import {
@@ -258,7 +259,9 @@ describe("the first start of a build with SDK 71 brings a folder written before 
     expect(await bringUp(realWorld(), folder, reach)).toBeNull();
     expect(await entry(folder)).toBe(PORTED);
     expect(git(["status", "--porcelain"], folder)).toBe("");
-    expect(await readFile(join(folder, INTERFACE_MARK), "utf8")).toBe("71\n");
+    expect(await readFile(join(folder, INTERFACE_MARK), "utf8")).toBe(
+      `${SDK_INTERFACE}\n`,
+    );
   });
 
   test("a folder Tend never loaded before is written for this SDK, so a missing jobs stays the SDK's refusal", async () => {

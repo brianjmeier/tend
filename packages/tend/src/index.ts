@@ -155,7 +155,9 @@ export type { LastLook, ListenerHeld, ListenerSource } from "./work";
 export {
   tendyAbove,
   actsFor,
+  alive,
   ambiguousTendy,
+  callerOf,
   FYI_SAYS_SOMETHING,
   callHash,
   coveredBy,
