@@ -478,7 +478,6 @@ export type Wake = {
 
 export type Press = {
   readonly since: number;
-  readonly wake: Wake;
   readonly ear: Ear;
   readonly woke: string | null;
 };
@@ -491,9 +490,8 @@ export type Pressing = {
   readonly pressed: Pressed | null;
 };
 
-export const pressFrom = (since: number, wake: Wake): Press => ({
+export const pressFrom = (since: number): Press => ({
   since,
-  wake,
   ear: AWAKE_NOT,
   woke: null,
 });
@@ -506,22 +504,27 @@ export const pressWaited = (press: Press, now: number): Pressing =>
     ? { press, pressed: { kind: "said", words: press.woke } }
     : { press, pressed: null };
 
-export const pressHeard = (press: Press, line: HeardLine): Pressing => {
+export const pressHeard = (
+  press: Press,
+  line: HeardLine,
+  wake: Wake,
+): Pressing => {
   const at = Date.parse(line.at);
   const waited = pressWaited(press, at);
   if (waited.pressed !== null || line.kind === "hearing") return waited;
-  const caught = heard(press.ear, line.said, press.wake.wakeWords, at);
+  const homesEar = press.woke === null ? press.ear : AWAKE_NOT;
+  const caught = heard(homesEar, line.said, wake.wakeWords, at);
   const next = { ...press, ear: caught.ear };
   if (!saidAfter(line, press.since))
     return { press: { ...next, woke: null }, pressed: null };
   if (
-    press.wake.listen &&
+    wake.listen &&
     (caught.caught.kind === "words" || caught.caught.kind === "command")
   )
     return { press: next, pressed: { kind: "home" } };
   if (caught.caught.kind === "woke")
     return {
-      press: { ...next, woke: press.wake.listen ? null : line.said },
+      press: { ...next, woke: wake.listen ? null : line.said },
       pressed: null,
     };
   return {

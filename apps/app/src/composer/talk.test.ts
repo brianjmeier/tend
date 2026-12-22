@@ -6,6 +6,8 @@ import {
   fakeClient,
 } from "../../../../packages/client/src/fake";
 import { overlayHome, overlaySetting } from "../../test-support/overlay";
+import { fakeVisibility } from "../../test-support/visibility";
+import { driven } from "../../../../tests/acceptance/steps";
 import {
   NONE_READ,
   NOT_LISTENING,
@@ -14,8 +16,11 @@ import {
   type Hearing,
   type HeardLine,
 } from "../../../../packages/protocol/src/overlay";
-import { manualClock } from "../../../../packages/world/src/fake";
+import { manualClock, seqIds } from "../../../../packages/world/src/fake";
 import { stampOf } from "../../../../packages/world/src/index";
+import { companionOf, companionPortsOf } from "../overlay/companion";
+import { stayHere } from "../overlay/here";
+import { keptOverlay, overlayKept } from "../overlay/switch";
 import { OVERLAY_LISTEN, OVERLAY_ON, WAKE_HOLD_MS } from "../overlay/watch";
 import {
   earPortsOf,
@@ -45,6 +50,7 @@ const bench = (
   allow: () => Promise<string | null> = async () => null,
 ) => {
   const wakeWords = ["hey Tendy", "Tendy"];
+  let homeListens = listen;
   const clock = manualClock(START);
   const asked: string[] = [];
   const polls: {
@@ -62,14 +68,17 @@ const bench = (
     },
     heard: (after) =>
       new Promise((resolve) => polls.push({ after, answer: resolve })),
-    wake: async () => ({ listen, wakeWords }),
+    wake: async () => ({ listen: homeListens, wakeWords }),
   };
   const talking = talkingOf(ports, clock);
   const heard = async (hearing: Hearing): Promise<void> => {
     polls.at(-1)?.answer(hearing);
     await turned();
   };
-  return { clock, asked, polls, talking, heard };
+  const homesEar = (listens: boolean): void => {
+    homeListens = listens;
+  };
+  return { clock, asked, polls, talking, heard, homesEar };
 };
 
 describe("talking once through the Mac's ear", () => {
@@ -372,6 +381,135 @@ describe("talking once through the Mac's ear", () => {
       level: 0,
     });
     expect(await spoken).toEqual({ kind: "silent" });
+  });
+
+  test.each([
+    {
+      then: "comes",
+      listened: false,
+      said: ["Hey Tendy, stop the deploy."],
+      ends: { kind: "home" },
+    },
+    {
+      then: "goes",
+      listened: true,
+      said: ["Hey Tendy, stop the deploy."],
+      ends: { kind: "said", words: "Hey Tendy, stop the deploy." },
+    },
+    {
+      then: "comes",
+      listened: false,
+      said: ["Hey Tendy.", "Stop the deploy."],
+      ends: { kind: "said", words: "Hey Tendy. Stop the deploy." },
+    },
+    {
+      then: "comes",
+      listened: false,
+      said: ["Hey Tendy.", "Hey Tendy, stop the deploy."],
+      ends: { kind: "home" },
+    },
+    {
+      then: "goes",
+      listened: true,
+      said: ["Hey Tendy.", "Stop the deploy."],
+      ends: { kind: "said", words: "Stop the deploy." },
+    },
+  ] as const)(
+    "when Home's ear $then before the last of $said, the sentence is Home's only if that ear heard all of it",
+    async ({ listened, said, ends }) => {
+      const { talking, heard, homesEar } = bench(listened, null);
+      const spoken = talking.press();
+      await turned();
+      for (const [at, words] of said.entries()) {
+        if (at === said.length - 1) homesEar(!listened);
+        await heard({
+          kind: "heard",
+          lines: [line(at + 1, words, START + (at + 1) * 1_000)],
+          started: true,
+          ready: true,
+          level: 0,
+        });
+      }
+      expect(await spoken).toEqual(ends);
+    },
+  );
+
+  test("Home's Tendy that a proposal turned on, and that opens once macOS has asked for the microphone, gets a wake-word sentence once: the press sends none", async () => {
+    const home = await overlayHome(OVERLAY_LISTEN);
+    const {
+      clock,
+      client: { call },
+    } = home;
+    const companion = companionOf(
+      companionPortsOf(
+        call,
+        seqIds(),
+        () => home.id,
+        earPortsOf(call),
+        sightingOf(call, null),
+        () => {},
+      ),
+      clock,
+    );
+    const leaves: (() => void)[] = [companion.stop];
+    let focused = (): void => {};
+    try {
+      home.listen();
+      await home.write(OVERLAY_ON, "off");
+      await keptOverlay({
+        ...overlayKept(call),
+        set: async ({ on }) => {
+          if (on)
+            leaves.push(
+              stayHere(
+                call,
+                clock,
+                fakeVisibility(),
+                () => void companion.reread(),
+              ),
+            );
+          return null;
+        },
+        onShown: (shown) => {
+          focused = shown;
+        },
+      });
+      await home.write(OVERLAY_ON, "on");
+      const talking = talkingOf(
+        {
+          ...earPortsOf(call),
+          allow: async () => {
+            focused();
+            await driven(
+              clock,
+              async () => companion.shown().ear,
+              (ear) => ear !== "off",
+            );
+            return null;
+          },
+        },
+        clock,
+      );
+      const spoken = talking.press();
+      const mic = await home.microphone();
+      home.show("Terminal");
+      await mic.speak("Tendy, stop the deploy.");
+      const words = await driven(
+        clock,
+        async () =>
+          (await home.rows()).flatMap((row) =>
+            row.kind === "person" ? [row.words] : [],
+          ),
+        (said) => said.length > 0,
+      );
+      expect([await spoken, words]).toEqual([
+        { kind: "home" },
+        ["stop the deploy."],
+      ]);
+    } finally {
+      leaves.forEach((leave) => leave());
+      await home.stop();
+    }
   });
 
   test("an ear another press stopped is asked for again once, and the sentence still arrives", async () => {

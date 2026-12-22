@@ -82,14 +82,10 @@ export const talkingOf = (
     return spoken;
   };
 
-  const hear = async (
-    mine: number,
-    since: number,
-    heardWith: Wake,
-  ): Promise<Spoken> => {
+  const hear = async (mine: number, since: number): Promise<Spoken> => {
     let after = 0;
     let rearmed = false;
-    let press = pressFrom(since, heardWith);
+    let press = pressFrom(since);
     for (;;) {
       if (mine !== run) return { kind: "stopped" };
       const waited = pressWaited(press, clock.now());
@@ -109,11 +105,14 @@ export const talkingOf = (
       }
       if (hearing.kind !== "heard")
         return { kind: "refused", why: hearing.why };
-      for (const line of hearing.lines) {
-        const pressing = pressHeard(press, line);
+      const { lines } = hearing;
+      after = lines.at(-1)?.n ?? after;
+      if (!lines.some((line) => line.kind === "said")) continue;
+      const wake = await ports.wake();
+      for (const line of lines) {
+        const pressing = pressHeard(press, line, wake);
         if (pressing.pressed !== null) return pressing.pressed;
         press = pressing.press;
-        after = line.n;
       }
     }
   };
@@ -135,15 +134,11 @@ export const talkingOf = (
       }
       const mine = run;
       shown(true);
-      const [heardWith, denied] = await Promise.all([
-        ports.wake(),
-        unallowed(),
-      ]);
+      const denied = await unallowed();
       if (mine !== run) return { kind: "stopped" };
       const since = clock.now();
       const refused = denied ?? (await ports.listen(true));
-      if (refused === null)
-        return ended(mine, await hear(mine, since, heardWith));
+      if (refused === null) return ended(mine, await hear(mine, since));
       if (mine !== run) return { kind: "stopped" };
       shown(false);
       return { kind: "refused", why: refused };
