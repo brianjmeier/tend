@@ -433,7 +433,11 @@ export const openWaits = (options: WaitsOptions): Waits => {
       return;
     watched.set(machine, reached);
     reached.watch((state) => {
-      if (state.kind === "connected") askNow(machine);
+      if (state.kind !== "connected") return;
+      calls
+        .filter((one) => one.machine === machine)
+        .forEach((one) => notTakenSince.delete(one.id));
+      askNow(machine);
     }, asking.signal);
   };
 
