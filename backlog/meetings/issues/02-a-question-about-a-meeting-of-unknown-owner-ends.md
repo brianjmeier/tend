@@ -1,5 +1,5 @@
 ID: MEET-2
-Status: backlog
+Status: in-review
 Landed:
 Type: bug
 Created: 2026-12-22
@@ -28,3 +28,15 @@ Found by reading. Only meetings kept before 0.0.23 can be in this state.
   clock: after 7 days both are gone, and Fireflies is not asked again.
 - The same meeting, named as the person's on day 6, is read and its question
   stays.
+
+**What was done**: once such a meeting is older than 7 days, a look asks
+Fireflies about it one last time. If Fireflies still names nobody, or refuses
+the request, Tend drops its own copy and closes the question, saying that
+Fireflies did not say within 7 days whom it recorded the meeting for. If
+Fireflies names the person, the meeting and its question stay. If Fireflies
+cannot be reached for that check, the meeting stays and the next look asks
+again.
+
+**Not checked**: a real Fireflies key, or an installed Tend. The tests show
+that the question is closed, not the words it is closed with, because the test
+garden does not record them.

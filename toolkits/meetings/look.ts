@@ -64,8 +64,10 @@ const asksOpenOn = (one: Meeting, open: Open): boolean =>
     (placed) => placed.route.kind === "asked" && !closedAsk(placed.route, open),
   );
 
+const past = (one: Meeting, at: number): boolean => one.date < at - WINDOW_MS;
+
 const stale = (one: Meeting, at: number, open: Open): boolean =>
-  one.date < at - WINDOW_MS && !asksOpenOn(one, open);
+  past(one, at) && !asksOpenOn(one, open);
 
 const due = (one: Meeting, at: number): boolean =>
   one.stage.kind === "unready" && at - one.stage.at >= UNREADY_AGAIN_MS;
@@ -218,26 +220,45 @@ const takenFromReader = async (tend: Tend, garden: string): Promise<void> => {
 const NOT_THEIRS =
   "Fireflies did not record this meeting for the owner of the key, so meetings no longer keeps it";
 
+const NOBODYS =
+  "Fireflies did not say within 7 days whom it recorded this meeting for, so meetings no longer keeps it";
+
+// A Fireflies that cannot be reached has not said that it names nobody.
+const dropsFor = (
+  own: Got<boolean>,
+  one: Meeting,
+  at: number,
+): string | null => {
+  if (own.kind === "value") return own.value ? null : NOT_THEIRS;
+  return past(one, at) && refusalOf(own).kind.kind !== "unreachable"
+    ? NOBODYS
+    : null;
+};
+
 const ownedNow = async (
   reach: Reach,
   tend: Tend,
   garden: string,
   one: Meeting,
+  at: number,
 ): Promise<boolean> => {
   const own = await reach(tend).owns(one.id);
-  if (own.kind !== "value") return false;
-  if (own.value) {
+  if (own.kind === "value" && own.value) {
     const kept = await changed(tend, garden, one.id, (now) =>
       now === null || now.owned ? "same" : { ...now, owned: true },
     );
     return kept !== "unkept";
   }
-  if ((await removed(tend, garden, one.id, (now) => !now.owned)) === "unkept")
+  const why = dropsFor(own, one, at);
+  if (
+    why === null ||
+    (await removed(tend, garden, one.id, (now) => !now.owned)) === "unkept"
+  )
     return false;
   for (const ask of asksOn(one))
     await (tend.caller.kind === "person"
-      ? tend.withdraw(ask, NOT_THEIRS)
-      : tend.close(ask, NOT_THEIRS, null));
+      ? tend.withdraw(ask, why)
+      : tend.close(ask, why, null));
   return false;
 };
 
@@ -265,7 +286,7 @@ export const lookThen =
     for (const one of seen.kept)
       if (
         !gone.has(one.id) &&
-        (one.owned || (await ownedNow(reach, tend, garden, one)))
+        (one.owned || (await ownedNow(reach, tend, garden, one, seen.at)))
       )
         kept.push(one);
     const reads = new Map<string, Read>();
