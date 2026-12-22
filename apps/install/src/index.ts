@@ -105,6 +105,7 @@ export const daemonArguments = (
 
 export const agentDocument = (
   agent: LaunchAgent,
+  bundleId: string,
   args: readonly string[],
 ): string => {
   const values = args
@@ -117,6 +118,8 @@ export const agentDocument = (
 <dict>
   <key>Label</key>
   <string>${escaped(agent.label)}</string>
+  <key>AssociatedBundleIdentifiers</key>
+  <string>${escaped(bundleId)}</string>
   <key>ProgramArguments</key>
   <array>
 ${values}
@@ -379,7 +382,9 @@ export const place = async (
   await files.createDirAll(agent.logs);
   await files.writeAtomic(
     agent.plist,
-    encoded(agentDocument(agent, daemonArguments(dest, placed))),
+    encoded(
+      agentDocument(agent, conf.identifier, daemonArguments(dest, placed)),
+    ),
   );
   say(`Starting the daemon with launchctl bootstrap gui/${asked.machine.uid}.`);
   const booted = await launchctl(context, [

@@ -296,7 +296,11 @@ describe("bun run install:local", () => {
     expect(text(await held.bench.files.read(AGENT.plist))).toBe(EXPECTED_AGENT);
     expect(
       PLACED.kind === "placed"
-        ? agentDocument(AGENT, daemonArguments(DEST, PLACED.install))
+        ? agentDocument(
+            AGENT,
+            CONF.identifier,
+            daemonArguments(DEST, PLACED.install),
+          )
         : "",
     ).toBe(EXPECTED_AGENT);
   });

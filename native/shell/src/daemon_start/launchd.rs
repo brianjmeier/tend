@@ -5,6 +5,8 @@ use crate::place::Place;
 use crate::update_stager::{Run, Shape};
 
 pub const AGENT: &str = "dev.tend.daemon";
+const WINDOW: &str = "dev.tend.window";
+const BELONGS_TO: &str = "AssociatedBundleIdentifiers";
 const MOVE_FIRST: &str = "Move Tend to the Applications folder, then open it again.";
 
 pub struct Domain<'a> {
@@ -30,6 +32,8 @@ fn document(label: &str, application: &Path, data: &Path, log: &Path) -> String 
 <dict>
   <key>Label</key>
   <string>{label}</string>
+  <key>{BELONGS_TO}</key>
+  <string>{WINDOW}</string>
   <key>ProgramArguments</key>
   <array>
 {arguments}  </array>
@@ -55,6 +59,16 @@ fn written(plist: &Path, text: &str) -> Result<(), String> {
     std::fs::write(&next, text).and_then(|()| std::fs::rename(&next, plist)).map_err(|error| format!("{NOT_STARTED}: {} could not be written: {error}", plist.display()))
 }
 
+// Login Items shows an agent that names no app under the name on its signing certificate.
+fn name_the_app(run: &Run, plist: &Path) {
+    if std::fs::read_to_string(plist).is_ok_and(|agent| !agent.contains(BELONGS_TO)) {
+        let named = asked(run, "/usr/bin/plutil", &["-insert", BELONGS_TO, "-string", WINDOW, &plist.display().to_string()]);
+        if let Some(why) = named.map_or_else(Some, |ran| (!ran.success).then_some(ran.stderr)) {
+            eprintln!("[tend] {} could not name its app: {}", plist.display(), why.trim());
+        }
+    }
+}
+
 fn runs_a_program(run: &Run, plist: &Path) -> Result<bool, String> {
     if !plist.exists() {
         return Ok(false);
@@ -67,14 +81,15 @@ fn runs_a_program(run: &Run, plist: &Path) -> Result<bool, String> {
 }
 
 pub fn start(run: &Run, domain: &Domain, application: &Path, translocated: bool, data_ahead: &dyn Fn() -> Option<String>, place: &Place, home: &Path) -> Result<(), Stopped> {
+    let plist = home.join("Library").join("LaunchAgents").join(format!("{}.plist", domain.label));
     if answers(place, home) {
+        name_the_app(run, &plist);
         return Ok(());
     }
     if let Some(data) = data_ahead() {
         return Err(Stopped::Behind(data));
     }
     let launchctl = |arguments: &[&str]| asked(run, "/bin/launchctl", arguments);
-    let plist = home.join("Library").join("LaunchAgents").join(format!("{}.plist", domain.label));
     let gui = format!("gui/{}", domain.uid);
     let service = format!("{gui}/{}", domain.label);
     let loaded = launchctl(&["print", &service])?.success;
