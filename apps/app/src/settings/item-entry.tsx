@@ -423,9 +423,11 @@ export function ItemEntry({
     )
       return;
     saving.current = true;
-    const told = await onSave(trimmed);
-    saving.current = false;
-    setNotice(told);
+    try {
+      setNotice(await onSave(trimmed));
+    } finally {
+      saving.current = false;
+    }
   };
   const notes = fieldNotesOf(fields, trimmedOf(fields, item));
   const applying = fieldsApplyingOf(fields, item);

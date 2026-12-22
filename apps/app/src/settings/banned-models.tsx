@@ -220,12 +220,13 @@ export function BannedModelsEditor({
       return;
     }
     saving.current = true;
-    const ok = await saveBans([...own, checked.value]);
-    saving.current = false;
-    if (ok) {
-      setPattern("");
-      setAdding(false);
+    try {
+      if (!(await saveBans([...own, checked.value]))) return;
+    } finally {
+      saving.current = false;
     }
+    setPattern("");
+    setAdding(false);
   };
 
   return (

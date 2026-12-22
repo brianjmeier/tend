@@ -13,6 +13,9 @@ import {
 
 export const UNREACHABLE = "nothing answers at the daemon's address";
 
+export const CUT_OFF =
+  "the answer was cut off, so whether it was done is not known";
+
 const follow = async (
   what: string,
   body: ReadableStream<Uint8Array>,
@@ -81,7 +84,9 @@ export const realClient = (origin: string): Client => ({
       body: JSON.stringify(input),
     });
     if (response === null) return refusal("unreachable", UNREACHABLE);
-    const parsed = parsedJson(await response.text());
+    const text = await response.text().catch(() => null);
+    if (text === null) return refusal("unreachable", CUT_OFF);
+    const parsed = parsedJson(text);
     if (parsed.kind === "broken")
       return refusal("undecodable", `${name}: ${parsed.why}`);
     return answerOf(name, response.status, parsed.value);
