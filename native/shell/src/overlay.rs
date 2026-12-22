@@ -408,11 +408,24 @@ fn hold_keys(app: &AppHandle, overlay: &Overlay, keys: Shortcut) -> Result<(), S
     }
 }
 
-fn on(app: &AppHandle, shell: &Shell, overlay: &Overlay, keys: &str) -> Result<(), String> {
-    let keys = keys_of(keys)?;
+fn stood(app: &AppHandle, shell: &Shell, overlay: &Overlay, keys: Shortcut) -> Result<(), String> {
     make(app, shell, overlay)?;
     hold_keys(app, overlay, keys)?;
     app.get_webview_panel(OVERLAY).map(|panel| panel.show()).map_err(|_| "Home's Tendy's window is not there to show".to_owned())
+}
+
+fn on(app: &AppHandle, shell: &Shell, overlay: &Overlay, keys: &str) -> Result<(), String> {
+    let keys = keys_of(keys)?;
+    let there = app.get_webview_window(OVERLAY).is_some();
+    stood(app, shell, overlay, keys).map_err(|why| {
+        if there {
+            return why;
+        }
+        match gone(app) {
+            Ok(()) => why,
+            Err(left) => format!("{why}; {left}"),
+        }
+    })
 }
 
 fn turned(app: &AppHandle, tray: Tray) -> Result<(), String> {
