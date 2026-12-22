@@ -5,6 +5,7 @@ import {
   PRIMARY_PRESS,
   STANDING_OFF_RING,
 } from "./primitives";
+import { useRemoves } from "./removes";
 import { Tip } from "./tip";
 
 export type GlyphLook =
@@ -55,6 +56,7 @@ export function GlyphPress({
   readonly disabled: boolean;
   readonly onPress: () => void;
 }) {
+  const removes = useRemoves();
   return (
     <Tip detail={null} text={words} keys={keys}>
       <button
@@ -67,9 +69,9 @@ export function GlyphPress({
           "aria-disabled:cursor-default aria-disabled:opacity-40",
         )}
         onClick={(event) => {
-          // A removed row lets the next one move under the pointer, so a double click would remove that one too.
-          if (glyph === "trash" && event.detail > 1) return;
-          if (!disabled) onPress();
+          if (disabled) return;
+          if (glyph === "trash") removes(onPress)(event);
+          else onPress();
         }}
       >
         <Icon name={glyph} size={NAV_GLYPH} />

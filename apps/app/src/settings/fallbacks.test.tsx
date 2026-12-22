@@ -1,4 +1,6 @@
+import { useState } from "react";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -18,10 +20,16 @@ import {
   type Pickable,
 } from "../../../../packages/protocol/src/index";
 import { manualClock } from "../../../../packages/world/src/fake";
+import { Timed } from "../../test-support/descriptions/seen";
 import { FallbackMaps, type KeptMap, type MapOffers } from "./fallbacks";
 import type { PickerHost } from "../kit/route-picker";
 import { TimersContext } from "../kit/timers";
 import type { Measure } from "../kit/measure";
+
+type Pools = readonly {
+  readonly accounts: readonly Json[];
+  readonly models: readonly Json[];
+}[];
 
 const MEASURE: Measure = {
   size: () => ({ width: 800, height: 400 }),
@@ -192,6 +200,7 @@ describe("FallbackMaps (ordered pool editor)", () => {
           return null;
         }}
       />,
+      { wrapper: Timed },
     );
 
     const card = document.querySelector(
@@ -225,6 +234,7 @@ describe("FallbackMaps (ordered pool editor)", () => {
           return null;
         }}
       />,
+      { wrapper: Timed },
     );
 
     fireEvent.click(
@@ -281,6 +291,7 @@ describe("FallbackMaps (ordered pool editor)", () => {
           return null;
         }}
       />,
+      { wrapper: Timed },
     );
 
     const card = document.querySelector(
@@ -306,4 +317,71 @@ describe("FallbackMaps (ordered pool editor)", () => {
       ).accounts.map((a) => a.program),
     ).toEqual(["claude-code", "pi"]);
   });
+
+  const pool = (name: string, scope: Json): Json => ({
+    kind: "fallbacks",
+    name,
+    applies: scope,
+    accounts: ["work", "home", "spare"].map((account) => ({
+      program: "claude-code",
+      credential: { kind: "home", name: account },
+    })),
+    models: ["low", "medium", "high"].map((effort) => ({
+      target: { kind: "model", model: "opus" },
+      effort,
+    })),
+  });
+
+  function Kept({ onWritten }: { readonly onWritten: (own: Pools) => void }) {
+    const [own, setOwn] = useState<readonly Json[]>([
+      pool("Default", { kind: "everything" }),
+      pool("Building", { kind: "roles", roles: ["builder"] }),
+      pool("Fixing", { kind: "roles", roles: ["fixer"] }),
+    ]);
+    return (
+      <FallbackMaps
+        maps={own.map((value) => ({ keptAbove: null, value }))}
+        was={null}
+        offers={OFFERS}
+        picker={PICKER}
+        measure={MEASURE}
+        write={async (next) => {
+          setOwn(next);
+          onWritten(next as unknown as Pools);
+          return null;
+        }}
+      />
+    );
+  }
+
+  test.each([
+    ["Remove Claude Code", [3, 2, 3]],
+    ["Remove model 1", [3, 3, 2]],
+    ["Remove", [2, 3, 3]],
+  ] as const)(
+    "two presses in one place on %s remove one",
+    async (name, left) => {
+      const written: Pools[] = [];
+      render(<Kept onWritten={(own) => written.push(own)} />, {
+        wrapper: Timed,
+      });
+      const press = () =>
+        act(
+          async () =>
+            void fireEvent.click(
+              within(document.body).getAllByRole("button", { name })[0]!,
+              { detail: 1, clientX: 40, clientY: 40 },
+            ),
+        );
+      await press();
+      await press();
+      const now = written.at(-1)!;
+      expect([
+        written.length,
+        now.length,
+        now[0]!.accounts.length,
+        now[0]!.models.length,
+      ]).toEqual([1, ...left]);
+    },
+  );
 });
