@@ -47,6 +47,12 @@ import {
   type SignedOut,
   type Worktree,
 } from "./index";
+import {
+  endsIsolated,
+  isolationOf,
+  withIsolation,
+  type Isolation,
+} from "./isolation";
 
 type Kept = {
   readonly at: string;
@@ -92,6 +98,8 @@ type Found = {
   readonly kept: Kept;
   readonly origin: Remote;
 };
+
+type Unknown = { readonly why: string };
 
 type Pairs = readonly (readonly [string, string])[];
 
@@ -300,20 +308,90 @@ export const gitRepo = (
     ];
   };
 
-  const git = async (
+  const isolations = new Map<string, Promise<Isolation | Unknown>>();
+
+  const versionOf = async (): Promise<Isolation | Unknown> => {
+    const output = await processes.run(
+      {
+        program: "git",
+        args: ["--version"],
+        cwd: "/",
+        env: handedOn(reach()),
+        stdin: NOTHING,
+      },
+      null,
+    );
+    const said = decoder.decode(output.stdout).trim();
+    if (output.exit.kind === "not-started") return { why: output.exit.why };
+    return (
+      (succeeded(output) ? isolationOf(said) : null) ?? {
+        why: `Tend could not tell which Git runs on ${machine}: git --version said ${JSON.stringify(said || decoder.decode(output.stderr).trim())}`,
+      }
+    );
+  };
+
+  // Once per git on PATH: Git 2.41 and newer take --attr-source, older Git
+  // reads the isolating line Tend keeps last in the clone's info/attributes.
+  const pathOf = (): string => new Map(reach()).get("PATH") ?? "";
+
+  const isolation = async (): Promise<Isolation | Unknown> => {
+    const path = pathOf();
+    const known = isolations.get(path);
+    if (known !== undefined) return known;
+    const asked = versionOf();
+    isolations.set(path, asked);
+    const got = await asked;
+    if (typeof got !== "string") isolations.delete(path);
+    return got;
+  };
+
+  const isolated = async (clone: string): Promise<string | null> => {
+    const info = `${clone}/info`;
+    const file = `${info}/attributes`;
+    const unisolated = (why: string): string =>
+      `Tend could not keep repository attributes from running programs on ${machine}: ${file} ${why}. Git older than 2.41 needs that file to end with Tend's line.`;
+    try {
+      const folder = (await files.kind(info)).kind;
+      if (folder === "missing") await files.createDirAll(info);
+      else if (folder !== "folder") return unisolated("is not in a folder");
+      const kind = (await files.kind(file)).kind;
+      if (kind !== "missing" && kind !== "file")
+        return unisolated("is not a plain file");
+      const now =
+        kind === "missing" ? "" : decoder.decode(await files.read(file));
+      if (endsIsolated(now)) return null;
+      await files.writeAtomic(file, encoder.encode(withIsolation(now)));
+      return endsIsolated(decoder.decode(await files.read(file)))
+        ? null
+        : unisolated("did not keep Tend's line last");
+    } catch (error) {
+      return unisolated(
+        `could not be written: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  };
+
+  const gitOnce = async (
     where: Where,
     args: readonly string[],
     signal: AbortSignal | null,
     extra: Pairs,
     stdin: Uint8Array,
   ): Promise<Ran> => {
+    const by = await isolation();
+    if (typeof by !== "string")
+      return { ok: false, code: null, stdout: "", stderr: by.why };
+    if (by === "info-attributes" && where.kind !== "none") {
+      const unisolated = await isolated(where.clone);
+      if (unisolated !== null)
+        return { ok: false, code: null, stdout: "", stderr: unisolated };
+    }
     const cwd = where.kind === "worktree" ? where.kept.at : under;
     const cmd: Command = {
       program: "git",
       args: [
         "--no-pager",
-        // Older Git silently ignores GIT_ATTR_SOURCE. The command flag fails closed.
-        `--attr-source=${EMPTY_TREE}`,
+        ...(by === "attr-source" ? [`--attr-source=${EMPTY_TREE}`] : []),
         ...switches.flatMap((setting) => ["-c", setting]),
         ...args,
       ],
@@ -331,11 +409,26 @@ export const gitRepo = (
       ok: code === 0,
       code,
       stdout: decoder.decode(output.stdout).trim(),
-      stderr:
-        code === 129 && stderr.startsWith("unknown option: --attr-source=")
-          ? `Tend needs Git with --attr-source to manage worktrees. Update Git on ${machine} to 2.41 or newer.`
-          : stderr,
+      stderr,
     };
+  };
+
+  const git = async (
+    where: Where,
+    args: readonly string[],
+    signal: AbortSignal | null,
+    extra: Pairs,
+    stdin: Uint8Array,
+  ): Promise<Ran> => {
+    const path = pathOf();
+    const ran = await gitOnce(where, args, signal, extra, stdin);
+    if (
+      ran.code !== 129 ||
+      !ran.stderr.startsWith("unknown option: --attr-source=")
+    )
+      return ran;
+    isolations.delete(path);
+    return gitOnce(where, args, signal, extra, stdin);
   };
 
   const done = async (

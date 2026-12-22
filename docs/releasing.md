@@ -66,10 +66,17 @@ transfer takes place in the trusted run.
 
 ## Git for managed worktrees
 
-Check for Git 2.41 or newer on every machine where Tend manages worktrees.
-Tend uses Git’s `--attr-source` option to isolate its commands from checkout
-filters. An older Git refuses that option. Upgrade Git on that machine before
-retrying. This leaves the filters used by a person’s own Git commands intact.
+Tend keeps a repository’s attributes from running filter, diff and merge
+programs on every Git command it runs. Git 2.41 and newer take
+`--attr-source` on each command. Older Git, such as Apple’s 2.39 on macOS 15,
+Ubuntu 22.04’s 2.34 and Debian 12’s 2.39, gets a line Tend keeps last in each
+managed clone’s `info/attributes`. Tend asks `git --version` once per machine
+and refuses, in words, when it cannot read the version or keep that line. The
+person’s own lines in that file stay. The macOS 15 fresh-runner upgrade job
+runs on Apple’s Git, so older Git stays covered. On older Git that line also
+applies to a person’s own Git commands inside a worktree Tend made, so a Git
+LFS or other filter does not run there either; their own checkouts elsewhere
+keep their filters.
 
 ## Upgrading settings from 0.0.19
 
