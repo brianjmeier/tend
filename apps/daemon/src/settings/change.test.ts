@@ -206,12 +206,18 @@ describe("a Tendy's set with a setting the question says as code or not in words
       "it spends your seats and names your accounts",
     ),
     shownOf("hours.limits", "Limits", { kind: "duration", least: 0 }, null),
-    shownOf(
-      "databases.checkout",
-      "How a checkout is seeded",
-      { kind: "json" },
-      "it names the command run to seed each database",
-    ),
+    {
+      ...shownOf(
+        "databases.checkout",
+        "How a checkout is seeded",
+        { kind: "json" },
+        null,
+      ),
+      critical: {
+        why: "it names the command run to seed each database",
+        runs: "reviewed",
+      } as const,
+    },
     shownOf("agents.sound", "Sound", { kind: "toggle" }, null),
     shownOf(
       "gate.safety",
@@ -1076,7 +1082,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     ]);
   });
 
-  test("a JSON setting waits though critical, and its line and row say what it is now and what is proposed as its JSON code", async () => {
+  test("a JSON setting waits though critical, and its line and row say what it is now and what is proposed as its JSON code, and its row that Safety reviews the command in it before it first runs", async () => {
     const changing = changingOf(new Map());
     const checkout = { envFile: ".env" };
     const asked = await changing.change(tendy, {
@@ -1104,7 +1110,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
             to: null,
             effect: null,
             critical: {
-              why: "it names the command run to seed each database",
+              why: "it names the command run to seed each database. Tend runs it later, and Safety reviews it before it first runs",
               runs: "never",
             },
           },

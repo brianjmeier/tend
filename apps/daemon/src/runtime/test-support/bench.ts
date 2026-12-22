@@ -1044,6 +1044,7 @@ const daemon = async (
       chosen: (garden, id) =>
         chosenAt(
           {
+            declared: settings.declared,
             one: (at, wanted) => {
               const one = settings.one(at, wanted);
               const home = roster.root();

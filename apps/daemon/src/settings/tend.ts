@@ -229,7 +229,7 @@ const safetyMoved = (was: Safety, becomes: Safety): MovedSetting => ({
 
 // Where a setting's value was chosen, for a command kept in it. A value that reads the same as the declared default counts as not chosen.
 export const chosenAt =
-  (settings: Pick<Settings, "one">, roster: () => Roster) =>
+  (settings: Pick<Settings, "one" | "declared">, roster: () => Roster) =>
   (garden: TendyId, id: SettingId): ChosenIn => {
     const one = settings.one(garden, id);
     if (one === null) return { kind: "undeclared" };
@@ -242,7 +242,7 @@ export const chosenAt =
       in: {
         setting: id,
         label: one.setting.label,
-        why: one.critical?.why ?? null,
+        why: settings.declared(id)?.critical?.why ?? null,
         garden: at,
         gardenName: entry === null ? at : gardenCalled(entry),
       },

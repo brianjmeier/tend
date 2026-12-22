@@ -851,7 +851,7 @@ describe("what clearing a garden's own choice gives", () => {
     ]).toEqual(["outer-model", "home-model", "small", "utc", null, null]);
   });
 
-  test("a listed setting carries why it is critical, as declared: a critical one in a garden and on the machine gives its why, any other and a secret carry null", async () => {
+  test("a listed setting carries why it is critical, as declared: a critical one in a garden and on the machine gives its why, one whose command Safety reviews first says so in it, and any other and a secret carry null", async () => {
     const { settings } = await bench();
     const keyed = (decl: SettingDeclaration): SettingDeclaration => ({
       ...decl,
@@ -879,6 +879,19 @@ describe("what clearing a garden's own choice gives", () => {
             "builder",
             ["hours.now"],
             [
+              {
+                shownOn: "page",
+                job: "gardens",
+                id: "builder.lamp",
+                label: "The lamp's script",
+                default: "",
+                control: { kind: "text", trims: true },
+                critical: {
+                  why: "it names the script that lights the lamp",
+                  runs: "reviewed",
+                },
+                refuses: refusesNothing,
+              },
               keyed({
                 shownOn: "page",
                 job: "gardens",
@@ -902,11 +915,16 @@ describe("what clearing a garden's own choice gives", () => {
     );
     expect([
       listing(locked, INNER, id("hours.lock"))?.critical,
+      listing(locked, INNER, id("builder.lamp"))?.critical,
       locked.listedHere()[0]?.critical,
       listing(settings, INNER, ZONE)?.critical,
       listing(settings, HOME, TOKEN)?.critical,
     ]).toEqual([
       { why: "it unlocks the shelf", runs: "never" },
+      {
+        why: "it names the script that lights the lamp. Tend runs it later, and Safety reviews it before it first runs",
+        runs: "never",
+      },
       { why: "it unlocks the shelf", runs: "never" },
       null,
       null,

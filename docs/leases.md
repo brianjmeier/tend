@@ -75,7 +75,10 @@ CLI on the machine running Tend.
 | `lease` with `{"pool":"supabase","variant":"full"}`   | Databases | The auth stack plus Realtime   |
 | `lease` with `{"pool":"server","variant":"dev"}`      | Servers   | Local HTTP URL                 |
 
-A native server uses the trusted `servers.command` in its authorized worktree.
+A native server uses `servers.command` in its authorized worktree. Safety
+reviews a value someone chose for it, for `browsers.cli`, for `databases.cli` and
+for the seed in `databases.checkout` once, before the first lease that runs it. A
+refusal starts nothing and leaves a lease already held as it is.
 An independent client needs a command in its Leasehold configuration. A
 guest never inherits a garden’s shell command or checkout recipe.
 

@@ -34,6 +34,7 @@ import {
 } from "../../../../packages/tend/src/declare";
 import { type ToolkitId } from "../../../../packages/tend/src/ids";
 import type { SettingValue } from "../../../../packages/tend/src/tend";
+import { criticalListed } from "../../../../packages/view/src/setting-words";
 import { thrownWords } from "../../../../packages/world/src/index";
 import { jobsHeld, type Registry } from "../registry/index";
 import { partKey } from "../runtime/stores";
@@ -595,7 +596,7 @@ export const settingsOn = async (
       aboveValue: above.value,
       default: declared.default,
       items: read.items,
-      critical: declared.critical,
+      critical: criticalListed(declared.critical),
     };
   };
 
@@ -641,7 +642,7 @@ export const settingsOn = async (
       aboveValue: null,
       default: declared.default,
       items: read.items,
-      critical: declared.critical,
+      critical: criticalListed(declared.critical),
     };
   };
 

@@ -65,12 +65,51 @@
           card of its own. Going back to reviewing each call is one press.
         </p>
         <p>
-          Some critical settings hold a command or code that Tend runs later.
-          Safety does not review it when it runs, and the setting says so.
+          Some critical settings hold a command or code that Tend runs later,
+          and each says whether Safety reviews it.
         </p>
         <p data-waits="SET-06">
           Tendies never see your keys. You type a secret; a Tendy holds only a
           handle to it.
+        </p>
+        <h2 id="kept-commands">Commands kept in a setting</h2>
+        <p>
+          Safety reviews five of them once, before Tend first runs a value you
+          or a Tendy chose:
+        </p>
+        <ul>
+          <li>the tunnel script</li>
+          <li>the Supabase program</li>
+          <li>the command that seeds a database</li>
+          <li>the command that starts a dev server</li>
+          <li>the path of the browser</li>
+        </ul>
+        <p>
+          The review happens when a Tendy first needs the command, not when you
+          save it. Your safety rules apply first, and the reviewer judges what
+          they leave open. It sees the command’s own words, not what is inside a
+          script they name. An allowed value is not reviewed again until it
+          changes or is set in another garden. The value Tend ships is not
+          reviewed.
+        </p>
+        <p>
+          A refused command does not run, and neither does the tunnel, database,
+          server or browser that needed it. Tend asks you once, naming the
+          setting, the garden, the command and the reason.
+          <b>Allow this value</b>
+          lets it run the next time it is needed. Otherwise it stays refused
+          until the value changes.
+        </p>
+        <p>
+          In a garden that lets every call through, the command runs without a
+          review, and turning review back on reviews it then. A tool you press
+          on a board yourself runs it without a review too.
+        </p>
+        <p>
+          Safety does not review the folder of toolkits and roles you name, the
+          programs Tendies run on, or the locked listeners every Builder gets. A
+          setting of your own toolkit
+          <a href="own-toolkit.html#jobs">says which it is</a>.
         </p>
       </main>
     </div>

@@ -25,7 +25,7 @@ const pool = resourcePools.clientPool({
       refuses: refusesNothing,
       critical: {
         why: "it names the command run to start each dev server",
-        runs: "later",
+        runs: "reviewed",
       },
     },
     {

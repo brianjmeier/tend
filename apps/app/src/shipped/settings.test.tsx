@@ -70,6 +70,7 @@ import {
 } from "../../test-support/settings-page";
 import { THIS_PHONE } from "../descriptions/settings-port";
 import { lines } from "../../../../packages/kit/src/part";
+import { criticalListed } from "../../../../packages/view/src/setting-words";
 import { paletteHistoryOf } from "../../../../packages/view/src/palette-history";
 import {
   NO_ARRIVALS,
@@ -1278,7 +1279,7 @@ describe("Settings on the phone through the relay", () => {
     ]);
   });
 
-  test("on the phone, a proposed tunnel script says under its row and on Save's cover that Tend runs it later without Safety's review, and Safety's gate beside it does not", async () => {
+  test("on the phone, a proposed tunnel script says under its row and on Save's cover that Safety reviews it before Tend first runs it, and Safety's gate beside it does not", async () => {
     const data = keptGardensIn(fixture());
     const script = declared(
       "tunnels.script",
@@ -1312,10 +1313,10 @@ describe("Settings on the phone through the relay", () => {
             { ...GATE, critical: { why: GATE_WHY, runs: "never" } },
             {
               ...script,
-              critical: {
+              critical: criticalListed({
                 why: "it names the script run on this Mac",
-                runs: "later",
-              },
+                runs: "reviewed",
+              }),
             },
             RULES,
             DECISIONS,
@@ -1347,11 +1348,11 @@ describe("Settings on the phone through the relay", () => {
       [...cover.querySelectorAll("p")].map((one) => one.textContent),
     ]).toEqual([
       [
-        "It names the script run on this Mac. Tend runs it later, and Safety does not review it when it runs.",
+        "It names the script run on this Mac. Tend runs it later, and Safety reviews it before it first runs.",
         "Every Tendy's tool calls pass through it.",
       ],
       [
-        "The tunnel script on this Mac to /tmp/up.sh: it names the script run on this Mac. Tend runs it later, and Safety does not review it when it runs.",
+        "The tunnel script on this Mac to /tmp/up.sh: it names the script run on this Mac. Tend runs it later, and Safety reviews it before it first runs.",
         HOME_LET_THROUGH,
       ],
     ]);

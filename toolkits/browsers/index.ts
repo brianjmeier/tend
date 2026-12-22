@@ -23,7 +23,7 @@ const pool = resourcePools.clientPool({
       refuses: refusesNothing,
       critical: {
         why: "it names the browser binary launched for each lease",
-        runs: "later",
+        runs: "reviewed",
       },
     },
     {

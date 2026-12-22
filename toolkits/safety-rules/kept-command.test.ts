@@ -35,7 +35,7 @@ const keeper = defineToolkit({
       default: "script",
       control: { kind: "text", trims: true },
       refuses: () => null,
-      critical: { why: "it names the script run here", runs: "later" },
+      critical: { why: "it names the script run here", runs: "reviewed" },
     },
   ],
   secrets: [],

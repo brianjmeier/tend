@@ -65,6 +65,7 @@ import {
   reviewerServed,
 } from "../../../../packages/view/src/safety-setup";
 import {
+  criticalListed,
   criticalWords,
   settingsCounted,
   uncutWords,
@@ -1617,11 +1618,11 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     change: SettingChange,
   ): ListedCritical | null => {
     if (change.id === GATE_SAFETY && !opensGate(garden, change)) return null;
-    if (shown.critical === null || !losesReviewer(garden, change))
-      return shown.critical;
+    const critical = criticalListed(shown.critical);
+    if (critical === null || !losesReviewer(garden, change)) return critical;
     return {
-      ...shown.critical,
-      why: `${shown.critical.why}. ${reviewerGoneWords(`in ${nameOf(garden)}`)}`,
+      ...critical,
+      why: `${critical.why}. ${reviewerGoneWords(`in ${nameOf(garden)}`)}`,
     };
   };
 
@@ -1679,7 +1680,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
           shown === null || value === null || listOf(shown.control) !== null
             ? null
             : wholeWords(shown.control, value, names),
-        critical: shown === null ? UNDECLARED : shown.critical,
+        critical: shown === null ? UNDECLARED : criticalListed(shown.critical),
       };
     });
   };

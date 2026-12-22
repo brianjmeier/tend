@@ -417,17 +417,19 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(() =>
       defineToolkit(toolkit({ settings: [script as never] })),
     ).toThrow(
-      'toolkit "hours": settings[0].critical.runs hours.script does not say whether Tend runs its value later as a command or code: add runs: "later" to its critical when it does, or runs: "never" when it does not',
+      'toolkit "hours": settings[0].critical.runs hours.script does not say whether Tend runs its value later as a command or code: add runs: "later" to its critical when it does, runs: "reviewed" when its toolkit has Safety review it first with tend.keptCommand, or runs: "never" when it does not',
     );
+    const runs = (["later", "reviewed", "never"] as const).map((one) => ({
+      ...script.critical,
+      runs: one,
+    }));
     expect(
-      defineToolkit(
-        toolkit({
-          settings: [
-            { ...script, critical: { ...script.critical, runs: "later" } },
-          ],
-        }),
-      ).settings[0]!.critical,
-    ).toEqual({ why: "it names the script run each hour", runs: "later" });
+      runs.map(
+        (critical) =>
+          defineToolkit(toolkit({ settings: [{ ...script, critical }] }))
+            .settings[0]!.critical,
+      ),
+    ).toEqual(runs);
   });
 
   test("a setting says whether a press on it on a board asks the person first and a move that changes it is told to them, and one that leaves it out is refused in words that say what to write", () => {

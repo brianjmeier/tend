@@ -190,6 +190,17 @@
           Safety does not review it when it runs.
         </p>
         <pre><code>critical: { why: "it decides which command waters the plants", runs: "later" },</code></pre>
+        <p>
+          To have
+          <a href="safety.html#kept-commands">Safety review it</a> before it
+          first runs, write <code>runs: "reviewed"</code> and ask before each
+          run. <code>line</code> is the command as the setting gives it. Safety
+          judges a value once, so every later call answers at once. Run the
+          command only when the answer is <code>done</code>, and return any
+          other answer as the tool’s own.
+        </p>
+        <pre><code>const may = await tend.keptCommand({ setting: "plants.command", line, cwd: "/" });
+if (may.kind !== "done") return may;</code></pre>
 
         <h3 id="from-0-0-20">Updating a folder from 0.0.20</h3>
         <p>A folder written for 0.0.20 needs two additions:</p>
@@ -199,8 +210,9 @@
             <code>jobs: []</code>, or the jobs it owns.
           </li>
           <li>
-            <code>runs: "later"</code> or <code>runs: "never"</code> in each
-            critical setting’s <code>critical</code>.
+            <code>runs: "later"</code>, <code>runs: "reviewed"</code> or
+            <code>runs: "never"</code> in each critical setting’s
+            <code>critical</code>.
           </li>
         </ul>
         <p>

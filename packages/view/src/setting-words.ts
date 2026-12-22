@@ -16,11 +16,30 @@ import { lengthOf, lengthPartsOf } from "./setting-kinds";
 export const settingsCounted = (count: number): string =>
   `${count} setting${count === 1 ? "" : "s"}`;
 
+type DeclaredCritical = {
+  readonly why: string;
+  readonly runs: ListedCritical["runs"] | "reviewed";
+};
+
 const RUNS_LATER =
   "Tend runs it later, and Safety does not review it when it runs";
+const RUNS_REVIEWED =
+  "Tend runs it later, and Safety reviews it before it first runs";
 
-export const criticalWords = (critical: ListedCritical): string =>
-  critical.runs === "later" ? `${critical.why}. ${RUNS_LATER}` : critical.why;
+export const criticalWords = ({ why, runs }: DeclaredCritical): string => {
+  if (runs === "never") return why;
+  return `${why}. ${runs === "reviewed" ? RUNS_REVIEWED : RUNS_LATER}`;
+};
+
+// A phone paired before Safety reviewed any of these reads only later and never, so a reviewed one crosses as never with the sentence in its why.
+export const criticalListed = (
+  critical: DeclaredCritical | null,
+): ListedCritical | null => {
+  if (critical === null) return null;
+  return critical.runs === "reviewed"
+    ? { why: criticalWords(critical), runs: "never" }
+    : { why: critical.why, runs: critical.runs };
+};
 
 export type Names = {
   readonly role: (id: string) => string | null;
