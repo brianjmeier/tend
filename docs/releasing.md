@@ -421,8 +421,9 @@ changing App Store Connect. Rehearsals and manual phone betas cannot publish.
 Apple can report multiple iOS versions as ready for distribution. The
 workflow uses the highest ready version by mobile build number. It excludes
 all ready versions from the draft check. A missing ready version, a
-malformed number or a duplicate stops submission. It starts with the oldest signed
-GitHub release newer than that baseline. It checks the tag and source
+malformed number or a duplicate stops submission. It submits the newest signed
+GitHub release newer than that baseline whose TestFlight job succeeded, passing
+over a newer release that never reached TestFlight. It checks the tag and source
 commit on protected main, the main-only deployment environment, and the
 successful publish job in Upgrade and release and the successful TestFlight job
 in Mobile upgrade and release for that tag. It requires a single
@@ -438,8 +439,10 @@ the matching desktop version.
 
 For 0.0.19, the [screenshots](../tooling/app-store/0.0.19) show sample gardens on two iPhone sizes and a 13-inch iPad.
 During a previous version’s review, signed delivery can upload these images to Tend’s App Asset Library.
-The next editable 0.0.19 draft uses the processed images. The workflow checks every device group
-before detaching the inherited screenshots, then checks the order before submission.
+The first update submitted while the live version is older than 0.0.19 uses the processed images.
+The workflow waits up to 4 minutes for Apple to process the new placements and checks every
+device group before detaching the inherited screenshots, then checks the order before submission.
+If Apple does not confirm a placement, the run stops with each placement's image and state.
 The live images stay in the library. An unexpected draft image stops the update for inspection.
 
 Check the workflow summary for the submission state. An interrupted run can
