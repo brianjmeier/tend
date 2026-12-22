@@ -963,7 +963,7 @@ test("a check begun before the copy knew it was behind is made again, not shown 
 test("a copy that cannot update itself, or has nothing new enough to update to, names the way out and offers no update", async () => {
   const stays = "Tend in /nix/store/tend cannot replace itself.";
   const nix = await behind({ ...idle, phase: "unavailable", message: stays });
-  nix.view.getByText(
+  await nix.view.findByText(
     "This copy is 0.0.22, which is older. Open the copy you used last.",
   );
   expect(nix.view.getByRole("alert").textContent).toBe(stays);
@@ -973,7 +973,7 @@ test("a copy that cannot update itself, or has nothing new enough to update to, 
   const none = await behind(idle);
   await waitFor(() => expect(none.calls).toEqual(["retry"]));
   none.emit({ ...idle, revision: 20 });
-  none.view.getByText(
+  await none.view.findByText(
     "This copy is 0.0.22, which is older. No published Tend is new enough to update it to. Open the copy you used last.",
   );
   expect(none.view.queryByRole("button")).toBeNull();
