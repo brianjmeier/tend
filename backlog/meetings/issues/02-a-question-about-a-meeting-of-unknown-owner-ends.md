@@ -29,14 +29,17 @@ Found by reading. Only meetings kept before 0.0.23 can be in this state.
 - The same meeting, named as the person's on day 6, is read and its question
   stays.
 
-**What was done**: once such a meeting is older than 7 days, a look asks
-Fireflies about it one last time. If Fireflies still names nobody, or refuses
-the request, Tend drops its own copy and closes the question, saying that
-Fireflies did not say within 7 days whom it recorded the meeting for. If
-Fireflies names the person, the meeting and its question stay. If Fireflies
-cannot be reached for that check, the meeting stays and the next look asks
-again.
+**What was done**: once such a meeting is older than 7 days, a look drops
+Tend's own copy and closes the question, with words that say why, when
+Fireflies answers that it names no owner or that it does not find the meeting.
+If Fireflies names the person, the meeting and its question stay.
 
-**Not checked**: a real Fireflies key, or an installed Tend. The tests show
-that the question is closed, not the words it is closed with, because the test
-garden does not record them.
+A refusal that says nothing about the meeting (the key, the request rate, the
+server, or no connection) keeps both, and the next look asks again. Tend
+counts these refusals once the meeting is older than 7 days and drops it at
+the 1,008th, which is a week of looks.
+
+**Not checked**: a real Fireflies key, or an installed Tend. The error codes
+are the ones Fireflies' API docs list. The tests show that the question is
+closed, not the words it is closed with, because the test garden does not
+record them.
