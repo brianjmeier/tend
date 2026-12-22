@@ -442,7 +442,8 @@ function KeptBy({
     <div
       ref={setHeld}
       style={room === 0 ? undefined : { paddingRight: room }}
-      className="relative flex min-h-0 w-full flex-1 has-[[data-tendy-corner]]:[&>[data-settings]]:pb-24"
+      data-beside-tendy={room === 0 ? "face" : "bubble"}
+      className="relative flex min-h-0 w-full flex-1 has-[[data-tendy-corner]]:[&>[data-settings]]:pb-24 data-[beside-tendy=face]:has-[[data-tendy-corner]]:[&>[data-settings]]:pr-20"
     >
       {children}
       {seat === null ? null : (
