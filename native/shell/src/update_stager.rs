@@ -554,7 +554,7 @@ pub(crate) mod fixture {
         builder.into_inner().unwrap().finish().unwrap()
     }
 
-    pub const IDENTIFIER: &str = "dev.tend.window";
+    pub use crate::daemon_start::launchd::IDENTIFIER;
 
     pub enum Entry<'a> {
         Folder(&'a str),
