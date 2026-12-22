@@ -78,6 +78,7 @@ import {
   type Owed,
   type Shown,
   type Write,
+  mergesByItself,
 } from "./owed";
 import { madeSinceHead } from "./owes";
 import { atWrite, localNow, ridingWords, type Local } from "./at-write";
@@ -1924,11 +1925,13 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
     );
     const book = local.record.blocked;
     const open = openAt(book, facts.head);
+    const itself = mergesByItself(shownOf(facts));
     const held = open.some((set) => keepsDraft(set.block))
       ? blockedRefusal(ref.number, book, facts.head, namesOf(tend))
-      : facts.autoMerge
+      : itself !== null
         ? mergesTooSoon(
             ref.number,
+            itself,
             open.length > 0,
             !thePerson(tend) && isAdr(facts, now.rulings),
             !thePerson(tend) && changesStand(facts, now.rulings),
@@ -1949,15 +1952,16 @@ const OPEN_FOR_REVIEW =
 
 const mergesTooSoon = (
   number: number,
+  itself: string,
   awaitsReview: boolean,
   awaitsPerson: boolean,
   awaitsAnswer: boolean,
 ): string | null => {
-  const stays = `#${number} stays a draft: its auto-merge is still on, so GitHub could merge it`;
+  const stays = `#${number} stays a draft: ${itself}, so GitHub could merge it`;
   if (awaitsReview)
-    return `${stays} before the review it waits for; Tend turns it off at its next look`;
+    return `${stays} before the review it waits for: it is marked ready once that is over or the review is in`;
   if (awaitsPerson)
-    return `${stays} without the person, whose word an ADR needs: they turn auto-merge off or mark it ready`;
+    return `${stays} without the person, whose word an ADR needs: they end that on GitHub or mark it ready`;
   return awaitsAnswer
     ? `${stays} over the change request that stands: answer that first, or the person marks it ready`
     : null;

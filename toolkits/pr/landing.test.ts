@@ -953,6 +953,36 @@ describe("a pull request waits for one person's review", () => {
     expect(why(refused)).toContain("over the change request that stands");
   });
 
+  test("a draft that is still in the merge queue is not marked ready while it waits for a review or a change request stands, and the refusal names the queue", async () => {
+    const queued: Pull = { mergeQueueEntry: { position: 1 } };
+    const refusedWith = async (waits: boolean, more: Pull): Promise<string> => {
+      const { g } = planted();
+      const fixer = g.wear("fixer");
+      await call(fixer, "pr.take", ONE);
+      if (waits) {
+        shows(g, asked("kim"), DRAFT);
+        shows(g, asked("kim"), DRAFT);
+        comments(g, 1);
+        doneOf(await waitAs(fixer, "review: kim"));
+      }
+      shows(g, more, DRAFT, queued);
+      mutates(g, 1);
+      const answered = await call(fixer, "pr.ready", ONE);
+      expect(did(g).filter((one) => one === "ready")).toEqual([]);
+      return why(answered);
+    };
+    expect([
+      await refusedWith(true, asked("kim")),
+      await refusedWith(
+        false,
+        byKim("CHANGES_REQUESTED", "2026-01-05T09:10:00Z"),
+      ),
+    ]).toEqual([
+      "#1 stays a draft: it is still in the merge queue, so GitHub could merge it before the review it waits for: it is marked ready once that is over or the review is in",
+      "#1 stays a draft: it is still in the merge queue, so GitHub could merge it over the change request that stands: answer that first, or the person marks it ready",
+    ]);
+  });
+
   test("told again to wait once that person is asked again, it waits for their next review, not the one they left before", async () => {
     const { g } = planted();
     const fixer = g.wear("fixer");

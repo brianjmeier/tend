@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import type { PrFacts, ReviewState } from "../github/facts";
-import { handFacts, HEAD, person, reviewed } from "../github/fixtures";
+import {
+  handFacts,
+  HEAD,
+  OLD_HEAD,
+  person,
+  reviewed,
+} from "../github/fixtures";
 import { withoutLifted } from "./blocks";
 import { endedBy, planned } from "./landing";
 import {
@@ -28,24 +34,39 @@ const REVIEWS = [
 const AUTO_MERGE = ["off", "on", "on, and GitHub refuses it off"] as const;
 const QUEUE = ["out", "in", "in, and GitHub refuses it out"] as const;
 const LABELS = ["plain", "ADR"] as const;
+const DRAFTS = ["leave the queue", "keep their place in it"] as const;
+const PUSHED = ["never", "while it waits"] as const;
 
 type Row = {
   readonly review: (typeof REVIEWS)[number];
   readonly autoMerge: (typeof AUTO_MERGE)[number];
   readonly queue: (typeof QUEUE)[number];
   readonly label: (typeof LABELS)[number];
+  readonly drafts: (typeof DRAFTS)[number];
+  readonly pushed: (typeof PUSHED)[number];
 };
 
 const ROWS: readonly Row[] = REVIEWS.flatMap((review) =>
   AUTO_MERGE.flatMap((autoMerge) =>
     QUEUE.flatMap((queue) =>
-      LABELS.map((label) => ({ review, autoMerge, queue, label })),
+      LABELS.flatMap((label) =>
+        DRAFTS.flatMap((drafts) =>
+          PUSHED.map((pushed) => ({
+            review,
+            autoMerge,
+            queue,
+            label,
+            drafts,
+            pushed,
+          })),
+        ),
+      ),
     ),
   ),
 );
 
 const nameOf = (row: Row): string =>
-  `${row.label}, review ${row.review}, auto-merge ${row.autoMerge}, queue ${row.queue}`;
+  `${row.label}, review ${row.review}, auto-merge ${row.autoMerge}, queue ${row.queue}, drafts ${row.drafts}, pushed ${row.pushed}`;
 
 const GIVEN: Readonly<Record<Row["review"], ReviewState | null>> = {
   none: null,
@@ -107,15 +128,19 @@ const run = (row: Row) => {
     (write === "autoMergeOff" && row.autoMerge.includes("refuses")) ||
     (write === "dequeue" && row.queue.includes("refuses"));
   const apply = (write: Write): void => {
-    if (write === "draft") Object.assign(on, { draft: true, queued: false });
+    if (write === "draft") {
+      on.draft = true;
+      on.queued = on.queued && row.drafts === "keep their place in it";
+    }
     if (write === "ready") on.draft = false;
     if (write === "dequeue") on.queued = false;
     if (write === "autoMergeOff") on.autoMerge = false;
     if (write === "autoMergeOn") on.autoMerge = true;
   };
-  const look = (review: Row["review"]): readonly string[] => {
+  const look = (review: Row["review"], head: string): readonly string[] => {
     const held = review === row.review ? !clears(row) : true;
     const facts = handFacts({
+      head,
       ...reviewFacts(review),
       labels: row.label === "ADR" ? ["adr"] : [],
       draft: on.draft,
@@ -144,7 +169,7 @@ const run = (row: Row) => {
     const answeredNo: AnsweredNo[] = [];
     const wrong: string[] = [];
     for (const write of plan.owed.writes) {
-      if (refuses(write)) answeredNo.push({ write, head: HEAD, why: "no" });
+      if (refuses(write)) answeredNo.push({ write, head, why: "no" });
       else {
         const before = mergesByItself(on);
         apply(write);
@@ -158,9 +183,16 @@ const run = (row: Row) => {
       kept.book = plan.owed.next(plan.book, { accepted, answeredNo });
     return wrong;
   };
-  const wrong = [...look("none"), ...look("none")];
+  const first = row.pushed === "never" ? HEAD : OLD_HEAD;
+  const wrong = [...look("none", first), ...look("none", first)];
   const waiting = mergesByItself(on);
-  wrong.push(...look(row.review), ...look(row.review), ...look(row.review));
+  wrong.push(
+    ...look("none", HEAD),
+    ...look("none", HEAD),
+    ...look(row.review, HEAD),
+    ...look(row.review, HEAD),
+    ...look(row.review, HEAD),
+  );
   return { on, wrong, waiting, waits: kept.book?.blocks.length ?? 0 };
 };
 
@@ -172,18 +204,26 @@ describe("while a review, a change request or the person's word stands in the wa
       expect(mergesByItself(on)).toBe(false);
       return;
     }
-    expect([waits, on.draft, on.autoMerge]).toEqual([
+    expect([waits, on.draft, mergesByItself(on)]).toEqual([
       0,
       false,
-      row.autoMerge !== "off" || row.queue === "in",
+      row.autoMerge !== "off" ||
+        row.queue === "in" ||
+        (row.queue !== "out" && row.drafts === "keep their place in it"),
     ]);
   });
 
   test("the wait ends on a verdict alone: an approval or a change request, and no comment or dismissed approval", () => {
     const ended = REVIEWS.filter(
       (review) =>
-        run({ review, autoMerge: "off", queue: "out", label: "plain" })
-          .waits === 0,
+        run({
+          review,
+          autoMerge: "off",
+          queue: "out",
+          label: "plain",
+          drafts: "leave the queue",
+          pushed: "never",
+        }).waits === 0,
     );
     expect(ended).toEqual([
       "approved",
