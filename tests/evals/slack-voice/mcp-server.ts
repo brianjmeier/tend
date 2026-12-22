@@ -181,7 +181,7 @@ await serve(
           "board.description",
         ].includes(call)
       ) {
-        blocked.push(call);
+        if (call !== "memory.recall") blocked.push(call);
         return refused("denied", "Unavailable in this local garden");
       }
       return actor.call(call, input);
