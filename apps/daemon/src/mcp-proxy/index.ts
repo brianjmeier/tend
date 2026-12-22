@@ -536,12 +536,12 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
         (await readHeld(server)).discovery ?? undefined,
       invalidateCredentials: (scope) =>
         change((current) => {
+          if (scope === "discovery") return { ...current, discovery: null };
+          if (flow !== null) return current;
           if (scope === "all") return unheld(server);
-          if (scope === "tokens")
-            return flow === null ? { ...current, tokens: null } : current;
+          if (scope === "tokens") return { ...current, tokens: null };
           if (scope === "client")
             return { ...current, client: null, tokens: null };
-          if (scope === "discovery") return { ...current, discovery: null };
           return current;
         }),
     };
