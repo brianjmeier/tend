@@ -196,6 +196,36 @@ describe("closing the tunnel of a Tendy that ended", () => {
   });
 });
 
+describe("closing a tunnel opened before Tend kept which script opened it", () => {
+  test("the script its setting holds closes it, when its Tendy ends or another toolkit asks, unless Safety refused that script", async () => {
+    const closes = async (
+      how: "ends" | "closes",
+      refusedSince: boolean = false,
+    ) => {
+      const p = await planted();
+      p.b.reviews("yolo");
+      await p.opens();
+      await p.b.storedAsBefore("tunnels", "opener:3000", {
+        by: idOf(p.builder),
+        pid: 7,
+      });
+      p.b.reviews("reviewing");
+      p.judge.rules.now = () => refusing("it sends keys away");
+      if (refusedSince) await (await p.b.wear("lead")).call("tunnels.list", {});
+      return [await p[how](), p.judge.judged];
+    };
+    expect([
+      await closes("ends"),
+      await closes("closes"),
+      await closes("ends", true),
+    ]).toEqual([
+      [CLOSED, []],
+      [["reach.sh stop 3000"], []],
+      [[], ["reach.sh"]],
+    ]);
+  });
+});
+
 describe("closing a tunnel when nobody asks in a call of their own", () => {
   test("the script that opened it closes it, judged or not, and a script changed since does so only once Safety allowed it", async () => {
     const closes = async (changed: "not" | "unjudged" | "allowed") => {

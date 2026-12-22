@@ -129,10 +129,10 @@ const askedIn = ({ asks, garden }: Work): Run => {
   };
 };
 
-// Whose work the script runs for, where one of several is enough, and the script that opened the tunnel it closes.
+// Whose work the script runs for, where one of several is enough, and the script that opened the tunnel it closes. That is null for a tunnel an earlier Tend opened, which did not keep it, and then the setting's own counts as the one.
 type Run = {
   readonly works: readonly RunFor[];
-  readonly opened?: string;
+  readonly opened?: string | null;
 };
 
 const mayRun = async (
@@ -179,12 +179,13 @@ const scriptFor = async (
       ),
     };
   const may = await mayRun(tend, script.value, works);
+  const opener = opened ?? script.value;
   const closes =
     may.kind !== "done" &&
     opened !== undefined &&
-    (await mayRun(tend, opened, works, "ends")).kind === "done";
+    (await mayRun(tend, opener, works, "ends")).kind === "done";
   if (may.kind !== "done" && !closes) return { kind: "refused", answer: may };
-  const program = closes ? opened : script.value;
+  const program = closes ? opener : script.value;
   const env = [
     ...handedOn(tend.world.env, ["PATH", "HOME"]),
     ["WORK_HOST", remote.value.host],
@@ -505,8 +506,8 @@ const onPort = async (
 };
 
 const openedWith = (kept: Json): Pick<Run, "opened"> =>
-  isRecord(kept) && typeof kept.script === "string"
-    ? { opened: kept.script }
+  isRecord(kept)
+    ? { opened: typeof kept.script === "string" ? kept.script : null }
     : {};
 
 const closeOwned = async (

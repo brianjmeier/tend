@@ -459,6 +459,7 @@ type DaemonBench = {
   write(garden: TendyId, id: string, value: Json): Promise<Answer>;
   keptAsBefore(garden: TendyId, id: string, value: Json): Promise<void>;
   refusedAsBefore(refusals: readonly KeptRefusal[]): Promise<void>;
+  storedAsBefore(toolkit: string, key: string, value: Json): Promise<void>;
   clear(ask: CallId): Promise<Answer>;
   answered(): readonly AnsweredCall[];
   journal(): readonly Check[];
@@ -1480,6 +1481,9 @@ const daemon = async (
     },
     refusedAsBefore: async (refusals) => {
       await up.writer.commit(() => new Map([[KEPT_REFUSALS, refusals]]));
+    },
+    storedAsBefore: async (toolkit, key, value) => {
+      await storeOver(up.writer, ["tools", toolkit]).put(key, value);
     },
     tendOf,
     own: (tendy, gated) => up.calls.judge(tendy, gated, null),
