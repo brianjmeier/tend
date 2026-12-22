@@ -1279,15 +1279,15 @@ describe("Settings on the phone through the relay", () => {
     ]);
   });
 
-  test("on the phone, a proposed tunnel script says under its row and on Save's cover that Safety reviews it before Tend first runs it, and Safety's gate beside it does not", async () => {
+  test("on the phone, a proposed server command says under its row and on Save's cover that Safety reviews it before Tend first runs it, and Safety's gate beside it does not", async () => {
     const data = keptGardensIn(fixture());
     const script = declared(
-      "tunnels.script",
-      "Tunnels",
+      "servers.command",
+      "Dev servers",
       "machines",
-      "The tunnel script on this Mac",
+      "The command that starts a dev server",
       { kind: "text", trims: true },
-      "/Users/you/bin/tunnels.sh",
+      "bun run dev",
     );
     const { scroll } = pageAs(
       {
@@ -1298,7 +1298,7 @@ describe("Settings on the phone through the relay", () => {
               kind: "setting",
               id: script.setting.id,
               value: "/tmp/up.sh",
-              now: "/Users/you/bin/tunnels.sh",
+              now: "bun run dev",
               says: null,
             },
             GATE_PROPOSED,
@@ -1314,7 +1314,7 @@ describe("Settings on the phone through the relay", () => {
             {
               ...script,
               critical: criticalListed({
-                why: "it names the script run on this Mac",
+                why: "it is run for each server a Tendy leases",
                 runs: "reviewed",
               }),
             },
@@ -1340,7 +1340,7 @@ describe("Settings on the phone through the relay", () => {
           return row!;
         })
       ).querySelector("[data-critical-why]")?.textContent;
-    const rows = [await said("tunnels.script"), await said("gate.safety")];
+    const rows = [await said("servers.command"), await said("gate.safety")];
     await press(within(sheet).getByRole("button", { name: "Save" }));
     const cover = await page().findByRole("alertdialog");
     expect([
@@ -1348,11 +1348,11 @@ describe("Settings on the phone through the relay", () => {
       [...cover.querySelectorAll("p")].map((one) => one.textContent),
     ]).toEqual([
       [
-        "It names the script run on this Mac. Tend runs it later, and Safety reviews it before it first runs.",
+        "It is run for each server a Tendy leases. Tend runs it later, and Safety reviews it before it first runs.",
         "Every Tendy's tool calls pass through it.",
       ],
       [
-        "The tunnel script on this Mac to /tmp/up.sh: it names the script run on this Mac. Tend runs it later, and Safety reviews it before it first runs.",
+        "The command that starts a dev server to /tmp/up.sh: it is run for each server a Tendy leases. Tend runs it later, and Safety reviews it before it first runs.",
         HOME_LET_THROUGH,
       ],
     ]);

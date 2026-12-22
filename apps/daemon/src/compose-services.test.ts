@@ -105,7 +105,6 @@ import {
   TAKES_GOOD_CODE,
   THREE_LADDERS,
   THREE_PROGRAMS,
-  TUNNEL_SCRIPT,
   UNAVAILABLE_BODY,
   UNREAD,
   UNTOLD,
@@ -267,7 +266,6 @@ describe("a tunnel opens on the machine the person sits at, whichever machine as
     );
     const root = await homeOf(pair.home);
     const chosen: readonly (readonly [string, string])[] = [
-      ["tunnels.script", TUNNEL_SCRIPT],
       ["tunnels.host", "work.example"],
       ["tunnels.user", "builder"],
     ];
@@ -290,18 +288,21 @@ describe("a tunnel opens on the machine the person sits at, whichever machine as
     };
   };
 
+  // What ran where: each tunnel started, then each one stopped.
   const ranOn = (pair: Severable): readonly (readonly [string, string])[] =>
-    tunnelled
-      .filter(
-        (one) =>
-          one.under === pair.home.under || one.under === pair.far().under,
-      )
-      .map((one) => [
-        one.under === pair.home.under ? "local" : "devbox",
-        one.args.join(" "),
-      ]);
+    [
+      ["local", pair.home.under] as const,
+      ["devbox", pair.far().under] as const,
+    ].flatMap(([machine, under]) =>
+      tunnelled
+        .filter((one) => one.under === under)
+        .flatMap(({ ssh }) => [
+          ...ssh.started.map((one) => [machine, one] as const),
+          ...ssh.stopped.map((port) => [machine, `stop ${port}`] as const),
+        ]),
+    );
 
-  test("a Tendy on devbox opens one: the script runs in Home's world with Home's settings and never on devbox, the opener is in Home's memory for the tool, both machines list it the same, and the Tendy's end closes it at Home", async () => {
+  test("a Tendy on devbox opens one: ssh runs in Home's world with Home's settings and never on devbox, the opener is in Home's memory for the tool, both machines list it the same, and the Tendy's end closes it at Home", async () => {
     const home = await scratch();
     const homeEnv = shellEnv(home, "local", null);
     const farEnv = shellEnv(await scratch(), "devbox", null);
@@ -318,7 +319,7 @@ describe("a tunnel opens on the machine the person sits at, whichever machine as
       })
     ).body;
     const env =
-      tunnelled.find((one) => one.under === pair.home.under)?.env ?? [];
+      tunnelled.find((one) => one.under === pair.home.under)?.ssh.env ?? [];
     const fromFar = (
       await rpc(pair.far(), "tools.call", farToken, {
         call: "tunnels.list",
@@ -349,8 +350,6 @@ describe("a tunnel opens on the machine the person sits at, whichever machine as
     expect(env).toEqual([
       ["PATH", homeEnv.var("PATH") ?? ""],
       ["HOME", home],
-      ["WORK_HOST", "work.example"],
-      ["WORK_USER", "builder"],
     ]);
     expect([fromFar, fromNear]).toEqual(
       [0, 1].map(() => ({
@@ -373,13 +372,10 @@ describe("a tunnel opens on the machine the person sits at, whichever machine as
         held.some((part) => part.startsWith(partKey(["tools", "tunnels"]))),
       ),
     ).toEqual([true, false]);
-    expect(ran.filter(([on]) => on === "devbox")).toEqual([]);
-    expect(ran.slice(0, 3)).toEqual([
-      ["local", "3000"],
-      ["local", "ls"],
-      ["local", "ls"],
+    expect(ran).toEqual([
+      ["local", "3000 builder@work.example"],
+      ["local", "stop 3000"],
     ]);
-    expect(ran).toContainEqual(["local", "stop 3000"]);
   });
 
   test("a Tendy at Home opens one at Home as before; with Home's daemon gone, a Tendy on devbox is refused in the link's words naming the machine you sit at and tools.run, nothing runs on devbox, and its end leaves the tunnels up and reports why", async () => {
@@ -428,10 +424,7 @@ describe("a tunnel opens on the machine the person sits at, whichever machine as
     expect([fault?.id, fault?.procedure, ran]).toEqual([
       "local",
       "tools.run",
-      [
-        ["local", "4000"],
-        ["local", "ls"],
-      ],
+      [["local", "4000 builder@work.example"]],
     ]);
     expect(reported).toEqual([
       `What Tunnels does when ${named} ends did not finish, and Tend runs it again when a link connects: its tunnels stay up, because the link to the machine you sit at is down, so it got no answer`,

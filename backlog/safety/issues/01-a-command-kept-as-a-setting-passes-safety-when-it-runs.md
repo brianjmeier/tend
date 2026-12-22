@@ -47,7 +47,9 @@ That makes the person look. It does not judge the command.
 
 **What**:
 
-- Five settings are judged: `tunnels.script`, `databases.cli`, the seed in
+- The tunnel script is gone: Tend opens tunnels with ssh itself
+  (`toolkits/tunnels/index.ts`), so no command is kept for them.
+- Four settings are judged: `databases.cli`, the seed in
   `databases.checkout`, `servers.command` and `browsers.cli`. A value Tend
   ships is not judged. With Safety letting every call through, the command
   runs unjudged and nothing is kept.
@@ -69,18 +71,12 @@ That makes the person look. It does not judge the command.
   is told the answer; the others are told to try again later.
 - Work no Tendy asked for (a listener, an ended hook, another toolkit, a
   board) runs only a value a rule allows or Safety already allowed. It wakes
-  no reviewer and raises no ask. The watch over open tunnels waits quietly
-  while the script is only unreviewed.
-- A tunnel is closed with the script the setting holds now if that may run,
-  and otherwise with the script that opened it, unless Safety refused that
-  one. A Tendy that closes a tunnel itself waits for the review its call
-  asked for. After its Tendy ends, the tunnel is watched and closed by the
-  Safety of the garden that Tendy stood in.
+  no reviewer and raises no ask.
 - A database, server or browser does not start again on a command its
   setting no longer holds, unless Safety allowed that command. The Tendy is
   told to give it back and ask again. Every lease a Tendy holds is checked
   before a call that would run its command.
-- The critical row of these five says that Safety reviews it before it first
+- The critical row of these four says that Safety reviews it before it first
   runs, in a garden that reviews each call (`runs: "reviewed"`, SDK 72).
   Where the same proposal changes Safety or Fallbacks, a proposed row says
   nothing of a review. A toolkit of the person's can use the
@@ -91,20 +87,17 @@ That makes the person look. It does not judge the command.
 
 **Done when**: a command kept as a setting, saved while Safety reviews each
 call, is judged before it first runs; one the reviewer refuses does not
-run, in words that name the setting; the tests show both for the tunnel
-script and the seed command.
+run, in words that name the setting; the tests show both.
 
 **Known limits**:
 
 - Leasehold runs a lease's saved command by itself in three cases: when a
   ready database is given back, when it stops an idle one, and when its
   worker restarts while a lease is queued or being built.
-- A tunnel opened before this change has no record of its script, so closing
-  it counts the setting's script of that moment as the one that opened it.
 - Tend keeps no record of who last changed a setting, so neither the reviewer
   nor the ask can name them.
 - The person's own press on a board runs a kept command without a review, as
   the gate does today for any judged call.
 
-**Left**: one try on a real machine with a real tunnel script, a seeded
+**Left**: one try on a real machine with a seeded
 Supabase, a dev server and a signed-in reviewer.
