@@ -1304,6 +1304,76 @@ describe("meetings an earlier Tend kept without checking whose they are", () => 
     expect(answers.map(kindOf).sort()).toEqual(["done", "unknown"]);
   });
 
+  type Asked = Awaited<ReturnType<typeof askedAbout>>;
+
+  const days = (at: Asked, count: number): void =>
+    at.g.world.clock.advance(count * 24 * 60 * 60_000);
+
+  const dropped = async (at: Asked): Promise<readonly string[]> => {
+    const answers = await Promise.all(
+      at.asks().map((ask) => at.g.answer(ask.id, "Drop")),
+    );
+    return answers.map(kindOf).sort();
+  };
+
+  const THEIRS_WAITS = ["Waits on you", "Recorded for a teammate", UNCHECKED];
+
+  const OWN_WAITS = [
+    "Waits on you",
+    "Kettle catch-up",
+    "Section 1 waits on you",
+  ];
+
+  test("a question about a meeting Fireflies names no owner for is closed after 7 days and its meeting dropped, and one named the owner's on day 6 keeps its question", async () => {
+    const at = await askedAbout();
+    days(at, 6);
+    at.ownerIs(null);
+    at.ownerIs(OWNER);
+    await at.look();
+    expect((await at.board()).slice(1)).toEqual([THEIRS_WAITS, OWN_WAITS]);
+    days(at, 1);
+    at.listsNothing();
+    at.ownerIs(null);
+    await at.look();
+    expect((await at.board()).slice(1)).toEqual([OWN_WAITS]);
+    expect(
+      (await at.g.keys("meetings")).filter((key) => key.includes("m-theirs")),
+    ).toEqual([]);
+    const before = at.g.world.http.sent().length;
+    at.listsNothing();
+    await at.look();
+    expect(at.g.world.http.sent()).toHaveLength(before + 2);
+    expect(await dropped(at)).toEqual(["done", "unknown"]);
+  });
+
+  test("a meeting first checked after 7 days keeps its question when Fireflies names it the owner's", async () => {
+    const at = await askedAbout();
+    days(at, 8);
+    at.ownerIs(null);
+    at.ownerIs(OWNER);
+    await at.look();
+    expect((await at.board()).slice(1)).toEqual([OWN_WAITS]);
+    expect(await dropped(at)).toEqual(["done", "unknown"]);
+  });
+
+  test("a meeting older than 7 days keeps its question while Fireflies cannot be reached to say whose it is", async () => {
+    const at = await askedAbout();
+    days(at, 8);
+    for (const _ of [1, 2])
+      at.g.world.http.respond("POST", FIREFLIES, {
+        kind: "response",
+        status: 503,
+        headers: [],
+        body: new Uint8Array(),
+      });
+    await at.look();
+    expect((await at.board()).slice(1)).toEqual([
+      THEIRS_WAITS,
+      ["Waits on you", "Kettle catch-up", UNCHECKED],
+    ]);
+    expect(await dropped(at)).toEqual(["done", "done"]);
+  });
+
   test("while Fireflies does not say whose a meeting is, nothing of it is read, mailed or started, the board says so, and the next look asks again", async () => {
     const at = await askedAbout();
     for (const _ of [1, 2])
