@@ -3,6 +3,7 @@ import {
   closest,
   GATE_SAFETY,
   GATE_WORDS,
+  heardAbove,
   letsThrough,
   typedIn,
   typesGateWords,
@@ -833,12 +834,13 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     );
   };
 
+  const takenFrom = (garden: TendyId, id: SettingId): Json => {
+    const listed = settings.one(garden, id);
+    return listed === null ? null : heardAbove(listed);
+  };
+
   const opensGate = (garden: TendyId, change: SettingChange): boolean =>
-    letsThrough(
-      change.id,
-      change.value,
-      settings.one(garden, change.id)?.aboveValue ?? null,
-    );
+    letsThrough(change.id, change.value, takenFrom(garden, change.id));
 
   const gateOpened = (input: SettingsChange): ValueChange | null =>
     valuesOf(input.changes).find((change) => opensGate(input.garden, change)) ??
@@ -1575,8 +1577,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     change: SettingChange,
     names: Names,
   ): string | null => {
-    const value =
-      shownValue(change) ?? settings.one(garden, change.id)?.aboveValue ?? null;
+    const value = shownValue(change) ?? takenFrom(garden, change.id);
     return value === null ? null : wholeWords(shown.control, value, names);
   };
 

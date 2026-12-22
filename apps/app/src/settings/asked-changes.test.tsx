@@ -14,7 +14,7 @@ import {
   fallbacksFixture,
   settingsFixture,
 } from "../../../../packages/view/src/fake";
-import type { Edit } from "./edits";
+import { editOf, type Edit } from "./edits";
 import type { AskedChange, SureChange } from "./asked-change";
 import { KEPT_UNDER_SECRETS, settingsStore, useHeld } from "./readers";
 
@@ -181,6 +181,41 @@ test("taking what the garden above holds asks for the typed words where that let
     [GATE_WORDS],
     [null],
     [false],
+  ]);
+});
+
+test("where the garden above is not heard from, taking its gate asks for the typed words and says what it holds is not known, and picking Reviews each call writes that here with nothing asked", async () => {
+  const unheard: ListedSetting = {
+    ...gate("yolo", "reviewing"),
+    chosen: true,
+    from: HERE,
+    above: { kind: "unheard", at: HOME },
+  };
+  const taken = await pressed([unheard], unheard, { kind: "default" });
+  const picked = await pressed(
+    [unheard],
+    unheard,
+    editOf(unheard, "reviewing", HERE),
+  );
+  expect([
+    taken.asked,
+    taken.sent.map((one) => [one.value, "typed" in one ? one.typed : null]),
+    picked.asked.map((one) => one.change.why),
+    picked.sent.map((one) => [one.value, "typed" in one]),
+  ]).toEqual([
+    [
+      {
+        how: "always",
+        change: {
+          title: "Let every call through in Moss?",
+          why: "What the garden above holds could not be read here, and it may let every call through. If it does, Safety stops checking calls in Moss. Every command, file change and other call a Tendy makes there runs at once, and neither your rules nor the reviewer can refuse it. A garden inside it that takes this setting from it stops being checked too",
+          types: GATE_WORDS,
+        },
+      },
+    ],
+    [[null, GATE_WORDS]],
+    [null],
+    [["reviewing", false]],
   ]);
 });
 

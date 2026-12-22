@@ -669,6 +669,11 @@ export const listedSetting = shapeNamed(
   }),
 );
 
+// What a garden takes where it holds nothing of its own. Null where the garden above has not been heard from: the value listed there is the declared default, not what that garden holds.
+export const heardAbove = (
+  listed: Pick<ListedSetting, "above" | "aboveValue">,
+): Json => (listed.above.kind === "unheard" ? null : listed.aboveValue);
+
 export type SettingChoice = MessageOf<typeof settingChoice>;
 export const settingChoice = message({
   tendy: TendyId,

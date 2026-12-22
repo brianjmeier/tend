@@ -1,4 +1,5 @@
 import {
+  heardAbove,
   sameJson,
   type Json,
   type ListedSetting,
@@ -40,7 +41,7 @@ const isJson = (listed: ListedSetting | null): boolean =>
 
 const staysAsNow = (listed: ListedSetting | null, value: Json): boolean =>
   listed !== null &&
-  sameJson(value === null ? listed.aboveValue : value, listed.setting.value);
+  sameJson(value === null ? heardAbove(listed) : value, listed.setting.value);
 
 const wasOf = (
   listed: ListedSetting | null,
@@ -131,7 +132,7 @@ function HeldRow({
           onEdit: (edit) =>
             onHold(
               row,
-              valueOf(edit, row, listed === null ? null : listed.aboveValue),
+              valueOf(edit, row, listed === null ? null : heardAbove(listed)),
             ),
         }}
       />

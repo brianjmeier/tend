@@ -52,7 +52,9 @@ export const shown = (
 };
 
 export const editOf = (listed: ListedSetting, value: Json, here: From): Edit =>
-  here.kind === "chosen" && sameJson(value, listed.aboveValue)
+  here.kind === "chosen" &&
+  listed.above.kind !== "unheard" &&
+  sameJson(value, listed.aboveValue)
     ? { kind: "default" }
     : { kind: "value", value };
 

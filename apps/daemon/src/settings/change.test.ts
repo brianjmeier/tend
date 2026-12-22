@@ -236,6 +236,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
   ]);
   const wrote: (readonly [string, Json])[] = [];
   let gateAbove: Json = "reviewing";
+  let gateFrom: From = { kind: "default" };
   let farHeard = true;
   let farLate = false;
   let runReads = 0;
@@ -322,6 +323,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     sentThere.length = 0;
     wrote.length = 0;
     gateAbove = "reviewing";
+    gateFrom = { kind: "default" };
     const options: ChangeOptions = {
       settings: {
         declared: (id: SettingId) =>
@@ -371,6 +373,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
               kept.has(id),
               { kind: "default" },
             ),
+            above: id === "gate.safety" ? gateFrom : { kind: "default" },
             aboveValue: above,
           };
         },
@@ -1469,6 +1472,44 @@ describe("a Tendy's set with a setting the question says as code or not in words
       `${why}. Safety turns off in Moss, and in any garden inside it that takes this from it, because no account is left for its reviewer to run on`,
       why,
       why,
+    ]);
+  });
+
+  test("taking the gate of a garden above that is not heard from counts as letting every call through: its row says nothing of what is held there and why it asks first, and Save writes only with the typed words", async () => {
+    const changing = changingOf(new Map([["gate.safety", "reviewing"]]));
+    gateFrom = { kind: "unheard", at: FERN };
+    await changing.change(tendy, {
+      garden: MOSS,
+      changes: [{ id: GATE, value: null, was: "reviewing" }],
+    });
+    const [choice] = await changing.choices(HOME);
+    const rows =
+      choice?.settings?.kind === "garden" ? choice.settings.rows : [];
+    const bare = await choice!.decide(true, [], "");
+    const before = [...wrote];
+    const typed = await choice!.decide(true, [], GATE_WORDS);
+    expect([
+      rows.map((row) => (row.kind === "setting" ? row.says : null)),
+      whyOf(bare),
+      before,
+      typed.kind,
+      wrote,
+    ]).toEqual([
+      [
+        {
+          label: "Safety",
+          to: null,
+          effect: null,
+          critical: {
+            why: "it is the fence every call of a Tendy passes",
+            runs: "never",
+          },
+        },
+      ],
+      TYPED_IN("Moss"),
+      [],
+      "decided",
+      [[GATE, null]],
     ]);
   });
 
