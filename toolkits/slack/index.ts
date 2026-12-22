@@ -117,6 +117,20 @@ const heldBackWords = (place: Place, news: string): string =>
 const unkeptWords = (place: Place): string =>
   `The message went out, and Tend could not keep that you wait for a reply: look in ${whereWords(place)} yourself.`;
 
+const NOTHING_TO_SAY =
+  "Not sent: nothing is left to say beside the opening and the emoji Tend took out";
+
+const leftOutWords = (
+  names: readonly string[],
+  lookedUp: boolean,
+): string | null => {
+  if (names.length === 0) return null;
+  const shown = names.map((name) => `:${name}:`).join(", ");
+  return lookedUp
+    ? `this Slack workspace has no ${shown}`
+    : `Tend could not look up this Slack workspace's emoji, so it took out ${shown}`;
+};
+
 type Sending = {
   readonly channel_id: string;
   readonly message: string;
@@ -134,17 +148,20 @@ const send = async (tend: Tend, input: Sending): Promise<Answer> => {
     channel: input.channel_id,
     thread: where.value.kind === "thread" ? where.value.ts : null,
   };
+  const drawings = await drawingsIn(tend);
+  const said = saidInSlack(
+    input.message,
+    where.value.kind,
+    drawings ?? new Set(),
+  );
+  if (said === null) return refused("invalid", NOTHING_TO_SAY);
+  const left_out = leftOutWords(said.leftOut, drawings !== null);
   const before = await look(tend, me, place);
   if (before.kind === "refused") return before.answer;
   if (countOf(before.news) > 0) {
     await sawNews(tend, me, place.channel, before.news);
     return refused("gone", heldBackWords(place, newsWords(before.news)));
   }
-  const said = saidInSlack(
-    input.message,
-    where.value.kind,
-    await drawingsIn(tend),
-  );
   const sending = { channel_id: input.channel_id, message: said.words };
   const sent = await ask(
     tend,
@@ -173,14 +190,14 @@ const send = async (tend: Tend, input: Sending): Promise<Answer> => {
     return doneAll({
       sent: sent.words,
       since,
-      left_out: said.leftOut,
+      left_out,
       waiting: null,
     });
   const kept = await waitHere(tend, "reply", me, watched);
   return doneAll({
     sent: sent.words,
     since,
-    left_out: said.leftOut,
+    left_out,
     waiting:
       kept.kind === "written" ? waitingWords(watched) : unkeptWords(watched),
   });
@@ -306,7 +323,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     send_message: {
-      says: 'Sends a message to a Slack channel. where is { kind: "channel" } for the channel itself, or { kind: "thread", ts, reply_broadcast } for the thread whose first message has that ts, reply_broadcast true to show the reply in the channel too. Tend reads the thread and the channel first: when either holds something you were not shown, nothing is sent and the refusal carries it, so read it and send what still fits, or nothing. Write only what you have to say: Tend writes the opening that names you. When the news is good or light, end the sentence that carries it with one of your own emoji, such as :tendy-shipit: for what just went live, :tendy-party: for something finished, :tendy-love: for a thank you or :tendy-coffee: when there is no rush, and use none beside bad news. The speaking-as-tendy skill has them all. left_out in the answer names those the workspace lacks, which Tend took out. needs_reply is true when your message asks for something: Tend then looks at the thread and the channel every minute and mails you what is new, so end your turn instead of waiting in it. The answer\'s since is what was new when it went out, your own message included.',
+      says: 'Sends a message to a Slack channel. where is { kind: "channel" } for the channel itself, or { kind: "thread", ts, reply_broadcast } for the thread whose first message has that ts, reply_broadcast true to show the reply in the channel too. Tend reads the thread and the channel first: when either holds something you were not shown, nothing is sent and the refusal carries it, so read it and send what still fits, or nothing. Tend opens every message with your name, also one the person asked you to send word for word, so write only what follows. When the news is good or light, end the sentence that carries it with one of your own emoji, such as :tendy-shipit: for what just went live, :tendy-party: for something finished, :tendy-love: for a thank you or :tendy-coffee: when there is no rush, and use none beside bad news. The speaking-as-tendy skill has them all. left_out in the answer names any that Tend took out, and why. needs_reply is true when your message asks for something: Tend then looks at the thread and the channel every minute and mails you what is new, so end your turn instead of waiting in it. The answer\'s since is what was new when it went out, your own message included.',
       input: {
         channel_id: "string",
         message: "string",

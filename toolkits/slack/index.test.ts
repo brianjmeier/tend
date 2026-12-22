@@ -12,6 +12,7 @@ import {
 } from "tend";
 import { garden, type Garden } from "tend/testing";
 
+import { EMOJI_SEARCH_MS } from "./conversation";
 import slack from "./index";
 import { REPLY_LOOK_MS, WAIT_FOR_MS } from "./waits";
 
@@ -79,6 +80,7 @@ const pretendSlack = (g: Garden, emoji: readonly string[] | null) => {
     },
   ];
   const asked: Asked[] = [];
+  let onSearch: () => Promise<void> = async () => {};
   const stamp = (): string =>
     `1700000000.${String((messages.length + 1) * 100).padStart(6, "0")}`;
   const say = (by: string, words: string, under: string | null): string => {
@@ -98,6 +100,7 @@ const pretendSlack = (g: Garden, emoji: readonly string[] | null) => {
             one.ts === given["message_ts"] || one.under === given["message_ts"],
         ),
       );
+    if (tool === "slack_search_emojis") await onSearch();
     if (tool === "slack_search_emojis" && emoji !== null)
       return answered(
         JSON.stringify({
@@ -120,6 +123,17 @@ const pretendSlack = (g: Garden, emoji: readonly string[] | null) => {
   return {
     say,
     asked,
+    whenSearched: (then: () => void): void => {
+      onSearch = async () => then();
+    },
+    neverSearched: (): Promise<void> => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      onSearch = () => {
+        resolve();
+        return new Promise(() => {});
+      };
+      return promise;
+    },
     sent: (): readonly string[] =>
       messages.filter((one) => one.by === "moss").map((one) => one.words),
   };
@@ -273,6 +287,7 @@ describe("a Tendy sending to Slack", () => {
     const { moss, slack: pretend } = planted();
     await send(moss, inThread("Yes, Friday.", false));
     expect(pretend.asked).toEqual([
+      { tool: "slack_search_emojis", input: { query: "tendy" } },
       {
         tool: "slack_read_thread",
         input: {
@@ -395,8 +410,8 @@ describe("the opening and the emoji of a message sent to Slack", () => {
       await sending(HERE_AND_PARTY, inThread("It is live!", false)),
       await sending(HERE_AND_PARTY, atTop("It is live!", false)),
     ]).toEqual([
-      { sent: ":tendy-here: Tendy: It is live!", leftOut: [] },
-      { sent: ":tendy-here: Tendy here. It is live!", leftOut: [] },
+      { sent: ":tendy-here: Tendy: It is live!", leftOut: null },
+      { sent: ":tendy-here: Tendy here. It is live!", leftOut: null },
     ]);
   });
 
@@ -428,6 +443,37 @@ describe("the opening and the emoji of a message sent to Slack", () => {
     ]);
   });
 
+  test("an opening written another way, in bold, under another drawing or as a mark alone, never becomes two", async () => {
+    const opened = [
+      "Tendy here! Hi",
+      "🌱 Tendy here - hi",
+      "🌱 *Tendy:* Hi",
+      "**Tendy here.** Hi",
+      ":tendy-party: Tendy: Hi",
+      ":tendy-here: Hi Moss",
+      ":tendy-party: Hi Moss",
+      "Tendy here's the list",
+      "Tendy's list is up",
+    ];
+    const sent = await Promise.all(
+      opened.map(
+        async (words) =>
+          (await sending(HERE_AND_PARTY, inThread(words, false))).sent,
+      ),
+    );
+    expect(sent).toEqual([
+      ":tendy-here: Tendy here! Hi",
+      ":tendy-here: Tendy here - hi",
+      ":tendy-here: Tendy: Hi",
+      ":tendy-here: Tendy here. Hi",
+      ":tendy-here: Tendy: Hi",
+      ":tendy-here: Tendy: Hi Moss",
+      ":tendy-here: Tendy: :tendy-party: Hi Moss",
+      ":tendy-here: Tendy: Tendy here's the list",
+      ":tendy-here: Tendy: Tendy's list is up",
+    ]);
+  });
+
   test("leaves out one of Tendy's emoji the workspace lacks and says so, and keeps every other", async () => {
     expect(
       await sending(
@@ -439,7 +485,7 @@ describe("the opening and the emoji of a message sent to Slack", () => {
       ),
     ).toEqual({
       sent: ":tendy-here: Tendy: Shipped today! :tendy-party: :white_check_mark:",
-      leftOut: ["tendy-shipit"],
+      leftOut: "this Slack workspace has no :tendy-shipit:",
     });
   });
 
@@ -452,6 +498,94 @@ describe("the opening and the emoji of a message sent to Slack", () => {
       "🌱 Tendy here.\n\n- one\n- two",
       "🌱 Tendy here.\n\n> quoted\nYes.",
       "🌱 Tendy here. <@U0ANA> hi\n\nMore.",
+    ]);
+  });
+
+  test("an emoji name in code or in a link stays as written, whatever the workspace has", async () => {
+    const written = [
+      "Run `echo :tendy-foo:` once.",
+      "```\n:tendy-foo:\n```",
+      "See https://garden.example/a:tendy-foo:b today.",
+      "See <https://garden.example/a:tendy-foo:b|the page>.",
+    ];
+    const sent = await Promise.all(
+      written.map((words) => sending([], inThread(words, false))),
+    );
+    expect(sent).toEqual([
+      { sent: `🌱 Tendy: ${written[0]}`, leftOut: null },
+      { sent: `🌱 Tendy:\n\n${written[1]}`, leftOut: null },
+      { sent: `🌱 Tendy: ${written[2]}`, leftOut: null },
+      { sent: `🌱 Tendy: ${written[3]}`, leftOut: null },
+    ]);
+  });
+
+  test("when Slack cannot say which emoji it has, the answer says that, not that the workspace lacks them", async () => {
+    expect(
+      await sending(null, inThread("It is live! :tendy-party:", false)),
+    ).toEqual({
+      sent: "🌱 Tendy: It is live!",
+      leftOut:
+        "Tend could not look up this Slack workspace's emoji, so it took out :tendy-party:",
+    });
+  });
+
+  test("a message with nothing left beside its opening is refused and not sent", async () => {
+    const answers = await Promise.all(
+      [":tendy-foo:", "🌱 Tendy here.", "  "].map(async (words) => {
+        const { moss, slack: pretend } = planted([]);
+        await send(moss, inThread("Hi.", false));
+        const answer = await send(moss, inThread(words, false));
+        return [
+          answer.kind === "refused" && answer.refusal.kind.kind,
+          pretend.sent(),
+        ];
+      }),
+    );
+    expect(answers).toEqual([
+      ["invalid", []],
+      ["invalid", []],
+      ["invalid", []],
+    ]);
+  });
+
+  test("a message that arrives while Tend looks up the emoji still holds the send back", async () => {
+    const { moss, slack: pretend } = planted(HERE_AND_PARTY);
+    await send(moss, inThread("Yes, Friday.", false));
+    pretend.whenSearched(() => {
+      pretend.say("ana", "Wait, it moved to Monday.", ROOT);
+    });
+    const why = whyOf(await send(moss, inThread("Yes, Friday.", false)));
+    expect([
+      pretend.sent(),
+      why.includes("> Wait, it moved to Monday."),
+    ]).toEqual([[], true]);
+  });
+
+  test("an emoji search that never answers holds a message up for a few seconds, not for good", async () => {
+    const { g, moss, slack: pretend } = planted(HERE_AND_PARTY);
+    await send(moss, inThread("It is live!", false));
+    const searched = pretend.neverSearched();
+    const sent = send(moss, inThread("It is live!", false));
+    await searched;
+    g.clock.advance(EMOJI_SEARCH_MS);
+    expect([(await sent).kind, pretend.sent()]).toEqual([
+      "done",
+      ["🌱 Tendy: It is live!"],
+    ]);
+  });
+
+  test("a greeting, a mention or a person named beside the opening still leaves one", async () => {
+    const sent = await Promise.all(
+      [
+        "Hi Moss, Tendy here. It is live!",
+        "🌱 Tendy, on behalf of Moss: hi",
+        "<@U1> 🌱 Tendy: hi",
+      ].map(async (words) => (await sending([], inThread(words, false))).sent),
+    );
+    expect(sent).toEqual([
+      "🌱 Hi Moss, Tendy here. It is live!",
+      "🌱 Tendy, on behalf of Moss: hi",
+      "🌱 Tendy: <@U1> hi",
     ]);
   });
 });

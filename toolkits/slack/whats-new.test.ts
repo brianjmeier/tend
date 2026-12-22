@@ -435,6 +435,7 @@ test("checking read state neither clears the Tendy's send guard nor marks the ch
   const { who, read, calls } = planted(
     page([result(CHANNEL, LAST, "Hey!")]),
     transcript,
+    response({ results: "No custom emojis found." }),
     transcript,
   );
   await read({ ...NONE, check_read_state: true });
@@ -448,6 +449,7 @@ test("checking read state neither clears the Tendy's send guard nor marks the ch
   expect(calls.map((call) => call.tool)).toEqual([
     SEARCH,
     "slack_read_channel",
+    "slack_search_emojis",
     "slack_read_channel",
   ]);
 });

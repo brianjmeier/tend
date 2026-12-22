@@ -3,22 +3,29 @@ import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { mcpMessage, type McpDoor } from "../../../apps/daemon/src/serve/mcp";
 import {
+  isRecord,
   MCP_PROXY_RESULT,
   type Answer,
   type Json,
   type TendyId,
 } from "../../../packages/protocol/src/index";
-import { done } from "../../../packages/tend/src/answers";
+import { done, refused } from "../../../packages/tend/src/answers";
 import { start, type Reply, type Trace } from "./trace";
 
 // A proxied server's answer reaches the client as that server gave it.
-const outcomeOf = (
-  result: { structuredContent?: Answer; content?: Json } | undefined,
-): Reply["outcome"] =>
-  result?.structuredContent ??
-  (Array.isArray(result?.content)
-    ? done(MCP_PROXY_RESULT, result)
-    : { kind: "transport-error" });
+export const outcomeOf = (
+  result:
+    | { structuredContent?: Answer; content?: Json; isError?: boolean }
+    | undefined,
+): Reply["outcome"] => {
+  if (result?.structuredContent) return result.structuredContent;
+  if (!Array.isArray(result?.content)) return { kind: "transport-error" };
+  if (result.isError !== true) return done(MCP_PROXY_RESULT, result);
+  const words = result.content.flatMap((part) =>
+    isRecord(part) && typeof part.text === "string" ? [part.text] : [],
+  );
+  return refused("unreachable", words.join("\n"));
+};
 
 // Log the wire request before lookup so unknown and denied calls survive too.
 export async function serve(
