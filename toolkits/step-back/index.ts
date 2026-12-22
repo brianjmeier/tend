@@ -1,5 +1,7 @@
 import {
   actsFor,
+  alive,
+  callerOf,
   decodeWith,
   defineToolkit,
   done,
@@ -240,9 +242,6 @@ const NOT_A_TENDY = refused(
 const CONSIDER_SAYS =
   'Answers the letter that held your pushes because a pull request of yours drew a blocking review on as many commits as the setting names. That count cannot tell one kind of finding made again and again from findings that have nothing in common; you read the findings, so you judge. pull is the link the letter names. take is "step back": an advisor is started to propose a design that would end this kind of finding, the person is asked where that design goes, and your pushes wait until then; or "carry on": your pushes go through at once and your reason is shown on your board for the person to read. why is your reason, in terms of the findings.';
 
-const whoOf = (tend: Tend): TendyId | null =>
-  tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null;
-
 const keyOf = (fixer: TendyId, link: string): string => `${fixer} ${link}`;
 
 const decoded = <T>(decoder: Decoder<T>, raw: Json | null): T | null => {
@@ -308,9 +307,6 @@ const blockedHeads = (facts: Json): number => {
   ).size;
 };
 
-const alive = (tend: Tend, tendy: string | null): tendy is TendyId =>
-  tendy !== null && getTendy(tend.roster(), tendy as TendyId) !== null;
-
 const proposalOf = (tend: Tend, advisor: TendyId): string | null => {
   const words = getTendy(tend.roster(), advisor)?.result?.words ?? "";
   return words.trim() === "" ? null : words;
@@ -351,7 +347,7 @@ const countOf = (kept: readonly Kept[], one: Pull): readonly Work[] => {
 };
 
 const looking = async (tend: Tend): Promise<readonly Work[] | null> => {
-  const me = whoOf(tend);
+  const me = callerOf(tend);
   if (me === null) return null;
   const read = valueOf(await tend.call("pr.tended", {}), "tended", list(pull));
   const held = read.kind === "value" ? read.value : null;
@@ -543,7 +539,7 @@ const worked = (tend: Tend, me: TendyId, work: Work): Promise<Outcome> => {
 };
 
 const lookThen = async (tend: Tend, all: readonly Work[]): Promise<Outcome> => {
-  const me = whoOf(tend);
+  const me = callerOf(tend);
   if (me === null) return SETTLED;
   const outcomes: Outcome[] = [];
   for (const work of all) outcomes.push(await worked(tend, me, work));
@@ -629,7 +625,7 @@ const consider = async (
   tend: Tend,
   input: { readonly pull: string; readonly take: Take; readonly why: string },
 ): Promise<Answer> => {
-  const me = whoOf(tend);
+  const me = callerOf(tend);
   if (me === null) return NOT_A_TENDY;
   const waiting = (await keptFor(tend, me)).flatMap((one) =>
     one.kept.kind === "to consider" ? [{ key: one.key, kept: one.kept }] : [],

@@ -1,4 +1,5 @@
 import {
+  callerOf,
   isRecord,
   refusal,
   shownKey,
@@ -12,7 +13,6 @@ import {
 } from "tend";
 
 import {
-  callerOf,
   countOf,
   look,
   newsWords,

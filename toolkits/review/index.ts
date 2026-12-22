@@ -1,6 +1,8 @@
 import {
   actsFor,
+  alive,
   atRest,
+  callerOf,
   decodeWith,
   defineToolkit,
   done,
@@ -289,9 +291,6 @@ const againWords = (
     ...earlierWords(earlier),
     `Leave your review with ${POST}, naming the head ${kept.change.head}.`,
   ].join("\n\n");
-
-const alive = (tend: Tend, tendy: string | null): tendy is TendyId =>
-  tendy !== null && getTendy(tend.roster(), tendy as TendyId) !== null;
 
 const posts = (tend: Tend, role: string): boolean =>
   (tend.startable().find((one) => one.role === role)?.picks ?? [])
@@ -760,7 +759,7 @@ const post = async (
   },
 ): Promise<Answer> => {
   const started = tend.world.clock.now();
-  const me = tend.caller.kind === "tendy" ? tend.caller.who.tendy : null;
+  const me = callerOf(tend);
   const key = me === null ? null : await keyOf(tend, me);
   const kept = key === null ? null : await keptAt(tend, key);
   if (me === null || kept === null || kept.reviewer !== me)

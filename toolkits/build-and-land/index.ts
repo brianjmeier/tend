@@ -1,7 +1,9 @@
 import {
   actsFor,
+  alive,
   atRest,
   BOARD_CALL_REGIONS,
+  callerOf,
   ComponentId,
   decodeWith,
   defineToolkit,
@@ -64,7 +66,6 @@ import {
   READ_PULL,
   readingAtHead,
 } from "../pr/reviewing";
-import { alive } from "../pr/tender";
 import { clipped } from "../pr/train-graph";
 import {
   findingCodec,
@@ -481,9 +482,6 @@ const placeFlow = async (tend: Tend, head: TendyId): Promise<void> => {
   if (proposed.kind === "done")
     await tend.store.put(proposedKey(head), "proposed");
 };
-
-const whoOf = (tend: Tend): TendyId | null =>
-  tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null;
 
 const keyOf = (head: TendyId, tendy: string): string => `${head}/${tendy}`;
 
@@ -1790,7 +1788,7 @@ const loopKeysOf = async (
   (await tend.store.keys()).filter((key) => key.startsWith(`${head}/`));
 
 const recordsOf = async (tend: Tend): Promise<readonly string[] | null> => {
-  const head = whoOf(tend);
+  const head = callerOf(tend);
   const keys =
     head === null
       ? []
@@ -2360,7 +2358,7 @@ const start = async (
   brief: string,
   waitsOn: readonly string[],
 ): Promise<Answer> => {
-  const head = whoOf(tend);
+  const head = callerOf(tend);
   if (head === null) return NOT_A_TENDY;
   const [tickets, waits] = await Promise.all([
     ticketsOf(tend, head),
@@ -2388,7 +2386,7 @@ const start = async (
 };
 
 const drop = async (tend: Tend, key: string): Promise<Answer> => {
-  const head = whoOf(tend);
+  const head = callerOf(tend);
   if (head === null) return NOT_A_TENDY;
   const waits = await waitsOf(tend, head);
   if (!waits.has(key)) return refused("invalid", noWaitWords(key));
@@ -2625,7 +2623,7 @@ const take = async (
     readonly number: number;
   },
 ): Promise<Answer> => {
-  const head = whoOf(tend);
+  const head = callerOf(tend);
   if (head === null) return NOT_A_TENDY;
   if (getTendy(tend.roster(), input.tendy as TendyId)?.parent !== head)
     return refused("denied", notBelowWords(input.tendy));
@@ -3292,7 +3290,7 @@ export default defineToolkit({
       onlyReads: true,
       calledBy: "anyone",
       call: async (tend) => {
-        const head = whoOf(tend);
+        const head = callerOf(tend);
         return head === null
           ? NOT_A_TENDY
           : done("flow", await flowOf(tend, head));

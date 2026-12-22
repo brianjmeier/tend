@@ -1,5 +1,7 @@
 import {
   actsFor,
+  alive,
+  callerOf,
   decodeWith,
   defineToolkit,
   done,
@@ -219,9 +221,6 @@ const findingsWords = (round: number, findings: readonly Finding[]): string =>
 const nameOf = (key: string, n: number): string =>
   (n === 1 ? key : `${key} ${n}`).slice(0, 64);
 
-const alive = (tend: Tend, tendy: string | null): tendy is TendyId =>
-  tendy !== null && getTendy(tend.roster(), tendy as TendyId) !== null;
-
 const picksBoth = (tend: Tend, role: string): boolean => {
   const picks = (
     tend.startable().find((one) => one.role === role)?.picks ?? []
@@ -407,9 +406,6 @@ const assign = async (
     : assignFindings(tend, input.key, work.value.findings, then.value);
 };
 
-const builderOf = (tend: Tend): TendyId | null =>
-  tend.caller.kind === "tendy" ? tend.caller.who.tendy : null;
-
 const ownWork = async (tend: Tend, builder: TendyId): Promise<Kept> => {
   const key = (await builderAt(tend, builder))?.key ?? null;
   const kept = key === null ? null : await keptAt(tend, key);
@@ -590,7 +586,7 @@ const leave = async (
   tend: Tend,
   made: (round: number) => Result,
 ): Promise<Answer> => {
-  const builder = builderOf(tend);
+  const builder = callerOf(tend);
   if (builder === null) return refused("denied", BUILT_BY_A_TENDY);
   const claimed = await claimRound(tend, builder, made);
   if (claimed.kind === "answer") return claimed.answer;
@@ -628,7 +624,7 @@ const handIn = async (
     readonly summary: string;
   },
 ): Promise<Answer> => {
-  if (builderOf(tend) === null) return refused("denied", BUILT_BY_A_TENDY);
+  if (callerOf(tend) === null) return refused("denied", BUILT_BY_A_TENDY);
   const here = await tend.worktree();
   if (here.kind === "none") return refused("invalid", NO_WORKTREE);
   if (here.branch !== input.branch)

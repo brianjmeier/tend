@@ -1,6 +1,8 @@
 import {
   actsFor,
+  alive,
   atRest,
+  callerOf,
   CallName,
   decodedOr,
   decodeWith,
@@ -271,9 +273,6 @@ const failedWhy = (state: WorkState, turns: number): string | null => {
     ? "its Reader ended its turn without answering what it was shown"
     : null;
 };
-
-const alive = (tend: Tend, tendy: string | null): tendy is TendyId =>
-  tendy !== null && getTendy(tend.roster(), tendy as TendyId) !== null;
 
 const sameItem = (one: Item, other: Item): boolean =>
   one.id === other.id && one.words === other.words && one.asks === other.asks;
@@ -681,7 +680,7 @@ type Mine = {
 };
 
 const mineOf = async (tend: Tend): Promise<Mine | null> => {
-  const me = tend.caller.kind === "tendy" ? tend.caller.who.tendy : null;
+  const me = callerOf(tend);
   const stored = me === null ? null : await keyOf(tend, me);
   const kept = stored === null ? null : await keptAt(tend, stored);
   return me === null || stored === null || kept === null || kept.reader !== me

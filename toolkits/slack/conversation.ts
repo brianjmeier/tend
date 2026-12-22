@@ -39,9 +39,6 @@ export type Looked =
   | { readonly kind: "looked"; readonly news: News }
   | { readonly kind: "refused"; readonly answer: Answer };
 
-export const callerOf = (tend: Tend): TendyId | null =>
-  tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null;
-
 const textIn = (result: Json): string | null => {
   if (!isRecord(result) || !Array.isArray(result["content"])) return null;
   return result["content"]
