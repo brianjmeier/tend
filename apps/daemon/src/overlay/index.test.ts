@@ -7,6 +7,7 @@ import {
   NOT_LISTENING,
   type Hearing,
 } from "../../../../packages/protocol/src/overlay";
+import { TendyId } from "../../../../packages/protocol/src/index";
 import { FAKE_START, fakeProcesses } from "../../../../packages/world/src/fake";
 import { stampOf } from "../../../../packages/world/src/index";
 import { manualClock } from "../../../../packages/world/src/manual-clock";
@@ -18,6 +19,8 @@ import {
   READER_GONE_MS,
   STOPPED_LISTENING,
 } from "./index";
+import { lookingOn, OVERLAY_AWAY } from "./look";
+import { overlayPageOn, PAGE_GONE_MS } from "./page";
 
 const DAEMON = "/Applications/Tend.app/Contents/MacOS/tend-daemon";
 const HELPER = "/Applications/Tend.app/Contents/MacOS/tend-computer";
@@ -722,6 +725,51 @@ describe("listening on the Mac", () => {
     unread.overlay.unheard();
     seen.push(await unread.state());
     expect(seen).toEqual(["open", "open", "closed", "closed"]);
+  });
+
+  test("once the overlay's page falls silent between two calls, Home's look is refused and the microphone closes; a page that calls again in time keeps both", async () => {
+    const silentFor = async (returns: boolean) => {
+      const { clock, helper, overlay } = await listening();
+      const sent = helper.sent.getReader();
+      await sent.read();
+      const page = overlayPageOn(clock, overlay.unheard);
+      const home = TendyId.spelled("t-home");
+      const look = lookingOn({
+        root: () => home,
+        on: () => "on",
+        shown: page.shown,
+        excluded: () => "",
+        overlay: {
+          allow: async () => ({
+            kind: "read",
+            answer: {
+              screen: true,
+              accessibility: true,
+              microphone: true,
+              speech: true,
+            },
+          }),
+          shot: async () => ({ kind: "read", answer: "/9j/AA==" }),
+        },
+      });
+      await page.here({ changes: 0, shown: true }, never());
+      clock.advance(PAGE_GONE_MS - 1);
+      if (returns) void page.here({ changes: 1, shown: true }, never());
+      clock.advance(1);
+      const looked = await look({ kind: "tendy", tendy: home }, never());
+      const microphone = await Promise.race([
+        sent.read().then(({ done }) => (done ? "closed" : "written")),
+        settle().then(() => "open"),
+      ]);
+      return [
+        looked.kind === "refused" ? looked.refusal.why : looked.kind,
+        microphone,
+      ];
+    };
+    expect([await silentFor(false), await silentFor(true)]).toEqual([
+      [OVERLAY_AWAY, "closed"],
+      ["done", "open"],
+    ]);
   });
 
   test("a page that goes away while the helper starts leaves no microphone open, and one that comes back meanwhile is listened to", async () => {

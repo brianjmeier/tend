@@ -1,10 +1,11 @@
 import type { Call } from "../../../../packages/client/src/index";
-import { NONE_READ } from "../../../../packages/protocol/src/overlay";
+import {
+  HERE_AGAIN_MS,
+  NONE_READ,
+} from "../../../../packages/protocol/src/overlay";
 import type { Timers } from "../kit/timers";
 import { outcomeOf } from "../outcome";
 import type { Visibility } from "../transcript/visibility";
-
-export const HERE_AGAIN_MS = 5_000;
 
 export const stayHere = (
   call: Call,

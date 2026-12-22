@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   HEARD_WAIT_MS,
+  HERE_AGAIN_MS,
   NONE_READ,
 } from "../../../../packages/protocol/src/overlay";
 import { FAKE_START } from "../../../../packages/world/src/fake";
@@ -43,6 +44,61 @@ describe("the overlay's page saying it is there", () => {
     clock.advance(1);
     seen.push(page.shown());
     expect([seen, answers]).toEqual([[false, true, true, true, false], [1]]);
+  });
+
+  test("a page whose call ended and that never calls again is gone, and told of once, within seconds", async () => {
+    const { clock, page, says, left } = made();
+    says(1);
+    clock.advance(HEARD_WAIT_MS);
+    await settle();
+    clock.advance(PAGE_GONE_MS - 1);
+    const before = [page.there(), page.shown(), left()];
+    clock.advance(1);
+    const after = [page.there(), page.shown(), left()];
+    clock.advance(HEARD_WAIT_MS);
+    expect([before, after, left(), PAGE_GONE_MS < 10_000]).toEqual([
+      [true, true, 0],
+      [false, false, 1],
+      1,
+      true,
+    ]);
+  });
+
+  test("a page that calls again after its own wait for an error loses nothing, however long it then stays, and one answered at once starts the wait over", async () => {
+    const { clock, page, says, left } = made();
+    says(1);
+    clock.advance(HEARD_WAIT_MS);
+    await settle();
+    clock.advance(HERE_AGAIN_MS);
+    says(NONE_READ);
+    await settle();
+    clock.advance(HERE_AGAIN_MS);
+    says(1);
+    clock.advance(HEARD_WAIT_MS - 1);
+    expect([page.shown(), left()]).toEqual([true, 0]);
+  });
+
+  test("a call that ends while another waits starts no wait to be gone", async () => {
+    const { clock, page, says, left } = made();
+    says(1);
+    clock.advance(HEARD_WAIT_MS - 1);
+    says(1);
+    clock.advance(1);
+    await settle();
+    clock.advance(PAGE_GONE_MS);
+    expect([page.shown(), left()]).toEqual([true, 0]);
+  });
+
+  test("a page cut off as it calls again is gone at once, and told of once", async () => {
+    const { clock, page, says, left } = made();
+    says(1);
+    clock.advance(HEARD_WAIT_MS);
+    await settle();
+    says(1).abort();
+    await settle();
+    const cut = [page.shown(), left()];
+    clock.advance(PAGE_GONE_MS);
+    expect([cut, left()]).toEqual([[false, 1], 1]);
   });
 
   test("a page that goes away while it waits is gone at once, unless another is there, and the last to go is told of", async () => {

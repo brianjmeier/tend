@@ -148,6 +148,9 @@ A daemon with no helper beside it refuses in words.
   Tend, or not shown yet, says it is not. It is how the daemon knows Tendy is
   on the screen, and how the page hears at once that one of the overlay's
   settings changed. `overlay.there` says whether the page is there at all.
+  A page cut off during the call is gone at once. One that does not call
+  again within 8 s of an answer is gone too, and the helper stops listening
+  if nobody is reading what it hears.
 - `overlay.screen` sends Home what the watch loop saw. It lands in Home's
   talk as a `screen` row, never as the person's words.
 - `overlay.say` sends Home the person's spoken words with the front app, its
@@ -162,8 +165,7 @@ A daemon with no helper beside it refuses in words.
   Screen Recording, or when that Mac does not answer. A picture is dropped
   when any of the first three, or the excluded list, changed while it was
   taken. Closing or hiding Tend
-  ends it at once; a page that only falls silent counts as closed after a
-  minute.
+  ends it at once; a page that only falls silent counts as closed after 8 s.
   `computer.screen` is separate and leaves nothing out.
 
 ### What the person sees
