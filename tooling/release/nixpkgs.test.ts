@@ -171,7 +171,7 @@ describe("submitting a release to nixpkgs", () => {
   });
 
   test("a version nixpkgs already has, or a newer one, is not submitted", async () => {
-    for (const was of [version, "999.0.0"]) {
+    for (const was of [version, "999.0.0", `${version}-unstable-2026`]) {
       await upstreamHas(packagedAt(was));
       expect((await nixpkgs("prepare")).code).toBe(0);
       expect((await Bun.file(`${at}/out/kind`).text()).trim()).toBe("none");
