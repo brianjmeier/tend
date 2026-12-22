@@ -463,8 +463,13 @@ function Relay({
           className={INPUT}
           onChange={(event) => setDraft(event.currentTarget.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.nativeEvent.isComposing)
-              void save();
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Enter") void save();
+            if (event.key === "Escape" && draft !== written) {
+              event.preventDefault();
+              setDraft(written);
+              setRefused(null);
+            }
           }}
         />
         {draft.trim() === written ? null : (
