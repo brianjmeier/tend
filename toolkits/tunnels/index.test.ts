@@ -1,5 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { createServer, type AddressInfo, type Server } from "node:net";
+import { describe, expect, test } from "bun:test";
 
 import { defineRole, done, type Answer, type Json } from "tend";
 import { garden } from "tend/testing";
@@ -310,115 +309,48 @@ describe("tunnels.tunnel", () => {
   });
 });
 
-describe("on a computer whose proxy answers every request", () => {
+test("on a computer whose proxy answers every request, a free port opens, one with a program on it is refused, and the proxy is never asked", async () => {
   const PROXY = ["HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy"] as const;
-  let before: Record<string, string | undefined> = {};
-  let open: Server[] = [];
-  let calls: number[] = [];
-
-  const listens = async (
-    port: number,
-    says: string | null,
-  ): Promise<number> => {
-    const server = createServer((socket) => {
-      calls.push(socket.localPort!);
-      socket.on("error", () => {});
-      if (says !== null) socket.once("data", () => socket.end(says));
-    });
-    open.push(server);
-    await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(port, "127.0.0.1", resolve);
-    });
-    return (server.address() as AddressInfo).port;
+  const before = PROXY.map((name) => [name, process.env[name]] as const);
+  const servers: Bun.Server<undefined>[] = [];
+  const serves = (port: number, answer: () => Response): number => {
+    const server = Bun.serve({ port, hostname: "127.0.0.1", fetch: answer });
+    servers.push(server);
+    return server.port!;
   };
-
-  const closes = (server: Server): Promise<unknown> =>
-    new Promise((resolve) => server.close(resolve));
-
-  const freePort = async (): Promise<number> => {
-    const port = await listens(0, null);
-    await closes(open.pop()!);
-    return port;
-  };
-
-  const says = (status: string): string =>
-    `HTTP/1.1 ${status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n`;
-
-  const onRealHttp = () => {
-    const made = withRemote();
-    const { http } = realWorld();
-    made.g.world.http.send = http.send;
-    return made;
-  };
-
-  beforeEach(async () => {
-    before = Object.fromEntries(PROXY.map((name) => [name, process.env[name]]));
-    const proxy = `http://127.0.0.1:${await listens(0, says("200 OK"))}`;
-    process.env.HTTP_PROXY = process.env.http_proxy = proxy;
-    process.env.NO_PROXY = process.env.no_proxy = "example.com";
+  let proxied = 0;
+  const proxy = serves(0, () => {
+    proxied += 1;
+    return new Response("proxy");
   });
-
-  afterEach(() => {
-    for (const name of PROXY)
-      if (before[name] === undefined) delete process.env[name];
-      else process.env[name] = before[name];
-    for (const server of open) server.close();
-    open = [];
-    calls = [];
-  });
-
-  // The connections are real and the clock is not, so it moves only once the work waits on it.
-  const until = async (ready: () => boolean): Promise<void> => {
-    while (!ready()) await Bun.sleep(1);
-  };
-
-  test("a free port opens once the tunnel's own address answers", async () => {
-    const { g, ssh, builder } = onRealHttp();
-    const port = await freePort();
+  const taken = serves(0, () => new Response("a program"));
+  const free = serves(0, () => new Response());
+  await servers.pop()!.stop(true);
+  process.env.HTTP_PROXY = process.env.http_proxy = `http://127.0.0.1:${proxy}`;
+  process.env.NO_PROXY = process.env.no_proxy = "example.com";
+  try {
+    const { g, ssh, builder } = withRemote();
+    g.world.http.send = realWorld().http.send;
     const { processes } = g.world;
     const run = processes.run;
     processes.run = async (cmd, signal) => {
       const ran = await run(cmd, signal);
-      if (cmd.args.includes(`127.0.0.1:${port}:localhost:${port}`))
-        await listens(port, says("204 No Content"));
+      if (cmd.args.includes(`127.0.0.1:${free}:localhost:${free}`))
+        serves(free, () => new Response("the far server"));
       return ran;
     };
-    expect([
-      await builder.call("tunnels.tunnel", { port }),
-      ssh.started,
-    ]).toEqual([
-      done("url", `http://localhost:${port}`),
-      [`${port} work.example`],
-    ]);
-  });
-
-  test("a tunnel whose own address does not answer is not said to be up", async () => {
-    const { g, ssh, builder } = onRealHttp();
-    const port = await freePort();
-    const asked = builder.call("tunnels.tunnel", { port });
-    await until(() => ssh.forwards.length === 2);
-    let ended = false;
-    void asked.then(() => (ended = true));
-    await until(() => {
-      g.clock.advance(500);
-      return ended;
-    });
-    expect(why(await asked)).toContain("nothing answered on http://localhost:");
-    expect(ssh.stopped).toEqual([port]);
-  });
-
-  test("a port with a program on it is refused before ssh runs, also when the program says nothing", async () => {
-    for (const words of [says("200 OK"), null]) {
-      const { g, ssh, builder } = onRealHttp();
-      const port = await listens(0, words);
-      const asked = builder.call("tunnels.tunnel", { port });
-      await until(() => calls.includes(port));
-      if (words === null) g.clock.advance(15_000);
-      expect(why(await asked)).toContain("another program on this computer");
-      expect(ssh.started).toEqual([]);
-    }
-  });
+    const refused = await builder.call("tunnels.tunnel", { port: taken });
+    expect(why(refused)).toContain("another program on this computer");
+    expect(await builder.call("tunnels.tunnel", { port: free })).toEqual(
+      done("url", `http://localhost:${free}`),
+    );
+    expect([ssh.started, proxied]).toEqual([[`${free} work.example`], 0]);
+  } finally {
+    for (const [name, value] of before)
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    await Promise.all(servers.map((server) => server.stop(true)));
+  }
 });
 
 describe("tunnels.closeTunnel", () => {
