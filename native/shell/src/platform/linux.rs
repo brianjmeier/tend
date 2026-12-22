@@ -65,10 +65,11 @@ pub fn start_daemon(executable: &Path, place: &Place, home: &Path) -> Result<(),
     let environment = Environment { path: daemon_path(), shell: std::env::var("SHELL").ok() };
     let application = Shape::HOST.application_of(executable)?;
     let data = home.join(&place.data);
-    let ours = build_document(&application).ok().map(|document| document.version);
+    let ours = build_document(&application).ok().map(|document| document.build);
     let facts = Facts {
         executable_of: &process_executable,
-        running_outranks: &|| systemd::outranks(running_build_id(&data.join(&place.socket), HEALTH_BOUND).ok().as_deref(), ours.as_deref()),
+        running_build: &|| running_build_id(&data.join(&place.socket), HEALTH_BOUND).ok(),
+        our_build: ours.clone(),
         data_ahead: &|| data_ahead(&run, &Shape::HOST.daemon(&application), &data, ours.as_deref()),
     };
     systemd::start(&run, &facts, &application, place, home, &environment)

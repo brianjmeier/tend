@@ -10,7 +10,8 @@ const STOP_BOUND: Duration = Duration::from_secs(60);
 
 pub struct Facts<'a> {
     pub executable_of: &'a dyn Fn(u32) -> Result<PathBuf, String>,
-    pub running_outranks: &'a dyn Fn() -> bool,
+    pub running_build: &'a dyn Fn() -> Option<String>,
+    pub our_build: Option<String>,
     pub data_ahead: &'a dyn Fn() -> Option<String>,
 }
 
@@ -37,7 +38,7 @@ fn transient(run: &Run, application: &Path, place: &Place, home: &Path, environm
 }
 
 // An older daemon would write to the newer one's data, so a version nobody can read counts as newer.
-pub fn outranks(running: Option<&str>, ours: Option<&str>) -> bool {
+fn outranks(running: Option<&str>, ours: Option<&str>) -> bool {
     let read = |version: Option<&str>| semver::Version::parse(version?).ok();
     match (read(running), read(ours)) {
         (Some(running), Some(ours)) => running.cmp_precedence(&ours).is_gt(),
@@ -57,7 +58,14 @@ pub fn start(run: &Run, facts: &Facts, application: &Path, place: &Place, home: 
     let started_by_a_window = is("Transient=yes");
     let running = main_pid(&unit).filter(|_| started_by_a_window);
     if let Some(pid) = running {
-        if (facts.executable_of)(pid).is_ok_and(|running| running == Shape::LinuxDirectory.daemon(application)) || (facts.running_outranks)() {
+        let program = (facts.executable_of)(pid).ok();
+        if program.as_deref() == Some(&Shape::LinuxDirectory.daemon(application)) {
+            return Ok(());
+        }
+        // A window can use any daemon of its own build, and replacing one cuts its agents off, so only one whose files are gone is.
+        let build = (facts.running_build)();
+        let serves_us = build.is_some() && build == facts.our_build && program.is_some_and(|program| program.is_file());
+        if serves_us || outranks(build.as_deref(), facts.our_build.as_deref()) {
             return Ok(());
         }
     } else if answers(place, home) {
@@ -68,7 +76,7 @@ pub fn start(run: &Run, facts: &Facts, application: &Path, place: &Place, home: 
         return Ok(done(asked(run, "systemctl", &["--user", "start", DAEMON_UNIT])?)?);
     }
     if started_by_a_window {
-        // Another copy's daemon makes way, since a window opens a garden only on a daemon of its own build.
+        // Another build's daemon makes way, since a window opens a garden only on a daemon of its own build.
         done(within(run, STOP_BOUND, "systemctl", &["--user", "stop", DAEMON_UNIT])?)?;
     }
     // Two windows opened at once both get here, and systemd takes the unit from the first alone.
@@ -89,7 +97,7 @@ mod tests {
 
     fn opened(bench: &Bench, answers: impl Fn(&str) -> Result<Ran, String> + Send + Sync + 'static) -> Result<(), Stopped> {
         let environment = Environment { path: "/bin".into(), shell: Some("/bin/fish".into()) };
-        let facts = Facts { executable_of: &|_| Ok("/apps/Tend/bin/tend-daemon".into()), running_outranks: &|| false, data_ahead: &|| None };
+        let facts = Facts { executable_of: &|_| Ok("/apps/Tend/bin/tend-daemon".into()), running_build: &|| None, our_build: None, data_ahead: &|| None };
         start(&bench.run(answers), &facts, Path::new("/apps/Tend"), &Bench::place(), bench.home(), &environment)
     }
 
@@ -122,18 +130,37 @@ mod tests {
     }
 
     #[test]
-    fn a_daemon_another_copy_started_is_replaced_unless_it_is_newer() {
+    fn a_daemon_another_copy_started_is_replaced_unless_it_is_newer_or_of_this_very_build() {
+        const OURS: &str = "0.0.22+aaaaaaaaaaaa";
         let environment = Environment { path: "/bin".into(), shell: None };
-        for newer in [false, true] {
+        for (running, files_there, stays) in [
+            (Some("0.0.21+cccccccccccc"), true, false),
+            (Some("0.0.23+cccccccccccc"), true, true),
+            (Some("0.0.23+cccccccccccc"), false, true),
+            (Some("0.0.22+bbbbbbbbbbbb"), true, false),
+            (Some(OURS), true, true),
+            (Some(OURS), false, false),
+            (None, true, true),
+        ] {
             let bench = Bench::new();
             let _listening = bench.listening();
-            let facts = Facts { executable_of: &|_| Ok("/old/Tend/bin/tend-daemon".into()), running_outranks: &|| newer, data_ahead: &|| panic!("a running daemon wrote its own data") };
+            let program = bench.home().join("other/Tend/bin/tend-daemon");
+            if files_there {
+                std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+                std::fs::write(&program, "").unwrap();
+            }
+            let facts = Facts {
+                executable_of: &|_| Ok(program.clone()),
+                running_build: &|| running.map(str::to_owned),
+                our_build: Some(OURS.into()),
+                data_ahead: &|| panic!("a running daemon wrote its own data"),
+            };
             start(&bench.run(|_| says(true, STARTED, "")), &facts, Path::new("/apps/Tend"), &Bench::place(), bench.home(), &environment).unwrap();
             let lines = bench.lines();
-            if newer {
-                assert_eq!(lines.len(), 1, "{lines:?}");
+            if stays {
+                assert_eq!(lines.len(), 1, "{running:?}, files there: {files_there}");
             } else {
-                assert_eq!(lines[1], "systemctl --user stop dev.tend.daemon.service");
+                assert_eq!(lines[1], "systemctl --user stop dev.tend.daemon.service", "{running:?}, files there: {files_there}");
                 assert!(lines[2].starts_with("systemd-run "), "{}", lines[2]);
             }
         }
@@ -143,7 +170,7 @@ mod tests {
     fn nothing_starts_on_data_a_newer_build_wrote() {
         const DOWN: &str = "LoadState=loaded\nTransient=yes\nMainPID=0\n";
         let environment = Environment { path: "/bin".into(), shell: None };
-        let facts = Facts { executable_of: &|_| Err("no process".into()), running_outranks: &|| true, data_ahead: &|| Some("0.0.24+aaaaaaaaaaaa".into()) };
+        let facts = Facts { executable_of: &|_| Err("no process".into()), running_build: &|| None, our_build: None, data_ahead: &|| Some("0.0.24+aaaaaaaaaaaa".into()) };
         for unit in [ABSENT, DOWN, INSTALLED] {
             let bench = Bench::new();
             let opened = start(&bench.run(move |_| says(true, unit, "")), &facts, Path::new("/apps/Tend"), &Bench::place(), bench.home(), &environment);
@@ -157,7 +184,7 @@ mod tests {
         for (running, ours, stays) in [
             (Some("0.0.22+aaaaaaaaaaaa"), Some("0.0.20"), true),
             (Some("0.0.20+aaaaaaaaaaaa"), Some("0.0.22"), false),
-            (Some("0.0.22+aaaaaaaaaaaa"), Some("0.0.22"), false),
+            (Some("0.0.22+aaaaaaaaaaaa"), Some("0.0.22+bbbbbbbbbbbb"), false),
             (None, Some("0.0.22"), true),
             (Some("abc1234"), Some("0.0.22"), true),
             (Some("0.0.22+aaaaaaaaaaaa"), None, true),
