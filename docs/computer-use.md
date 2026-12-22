@@ -128,7 +128,9 @@ A daemon with no helper beside it refuses in words.
   same name once.
 - `overlay.listen` starts or stops the listening helper. `overlay.heard`
   waits up to 25 s for sentences numbered after the last one read, or for the
-  ear to change, or says why nothing listens. What was heard is never logged.
+  ear to change, or says why nothing listens. Wake words changed while it
+  listens go to a fresh helper, which takes over from the first. What was
+  heard is never logged.
 - `overlay.here` waits up to 25 s, and the overlay's page keeps one open for
   as long as it shows. It is how the daemon knows Tendy is on the screen, and
   how the page hears at once that one of the overlay's settings changed.

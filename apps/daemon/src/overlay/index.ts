@@ -43,6 +43,7 @@ export type Overlay = {
   shot(exclude: readonly string[], signal: AbortSignal): Promise<Read<Shot>>;
   allow(senses: readonly Sense[], signal: AbortSignal): Promise<Read<Allowed>>;
   listen(listening: boolean): Promise<Answer>;
+  rehear(): Promise<void>;
   heard(
     after: number,
     seen: EarSeen | null,
@@ -61,9 +62,14 @@ export const STOPPED_LISTENING = "This computer stopped listening.";
 
 export const READER_GONE_MS = 60_000;
 
-type Ear =
-  | { readonly kind: "off"; readonly why: string }
-  | { readonly kind: "on"; readonly piped: Piped; stopping: boolean };
+type Hears = {
+  readonly kind: "on";
+  readonly piped: Piped;
+  readonly hints: readonly string[];
+  stopping: boolean;
+};
+
+type Ear = { readonly kind: "off"; readonly why: string } | Hears;
 
 const bytes = (words: string): Uint8Array => new TextEncoder().encode(words);
 
@@ -107,6 +113,9 @@ export const helperLineOf = (line: string): HelperLine | null => {
   }
 };
 
+const sameWords = (one: readonly string[], other: readonly string[]): boolean =>
+  one.length === other.length && one.every((word, at) => word === other[at]);
+
 const sameEar = (one: EarSeen, other: EarSeen): boolean =>
   one.started === other.started &&
   one.ready === other.ready &&
@@ -135,11 +144,13 @@ export const overlayOn = ({
   const changed = (): void => {
     for (const wake of [...waiting]) wake();
   };
-  const listen = (listening: boolean): Promise<Answer> => {
-    const answer = asking.then(() => (listening ? start() : stop()));
-    asking = answer.catch(() => null);
-    return answer;
+  const inTurn = <T>(act: () => Promise<T>): Promise<T> => {
+    const acted = asking.then(act);
+    asking = acted.catch(() => null);
+    return acted;
   };
+  const listen = (listening: boolean): Promise<Answer> =>
+    inTurn(listening ? start : stop);
   const readNow = (): void => clock.clearTimeout(unread);
   const readDone = (): void => {
     clock.clearTimeout(unread);
@@ -193,10 +204,8 @@ export const overlayOn = ({
     changed();
   };
 
-  const follow = async (
-    piped: Piped,
-    on: Extract<Ear, { readonly kind: "on" }>,
-  ): Promise<void> => {
+  const follow = async (on: Hears): Promise<void> => {
+    const { piped } = on;
     try {
       for await (const line of linesOf(piped.output, HEARD_LINE_CHARACTERS)) {
         if (ear !== on) continue;
@@ -218,9 +227,8 @@ export const overlayOn = ({
     off(on.stopping ? NOT_LISTENING : said || STOPPED_LISTENING);
   };
 
-  const start = async (): Promise<Answer> => {
-    if (helper === null) return refused("unreachable", NEEDS_MAC);
-    if (ear.kind === "on" && !ear.stopping) return done("listening", true);
+  const opened = async (): Promise<Hears | string> => {
+    if (helper === null) return NEEDS_MAC;
     const started = await processes.pipe({
       program: helper,
       args: [],
@@ -228,44 +236,66 @@ export const overlayOn = ({
       env: [],
       stdin: new Uint8Array(),
     });
-    if (started.kind !== "started") {
-      off(NEEDS_MAC);
-      return refused("unreachable", NEEDS_MAC);
-    }
-    const on: Extract<Ear, { readonly kind: "on" }> = {
-      kind: "on",
-      piped: started.piped,
-      stopping: false,
-    };
-    kept = [];
-    ear = on;
-    earNow = EAR_UNSEEN;
+    if (started.kind !== "started") return NEEDS_MAC;
+    const { piped } = started;
+    const hints = wakeWords();
     try {
-      await started.piped.input.write(
-        bytes(`${JSON.stringify({ action: "listen", hints: wakeWords() })}\n`),
+      await piped.input.write(
+        bytes(`${JSON.stringify({ action: "listen", hints })}\n`),
       );
     } catch (error) {
-      await started.piped.group.kill();
-      const why = `This computer could not start listening: ${thrownWords(error)}`;
-      off(why);
-      return refused("unreachable", why);
+      await piped.group.kill();
+      return `This computer could not start listening: ${thrownWords(error)}`;
     }
-    follow(started.piped, on).catch((error: unknown) => {
+    return { kind: "on", piped, hints, stopping: false };
+  };
+
+  const hearWith = (on: Hears): void => {
+    ear = on;
+    earNow = EAR_UNSEEN;
+    follow(on).catch((error: unknown) => {
       if (ear !== on) return;
       off(`This computer stopped listening: ${thrownWords(error)}`);
     });
     readDone();
+  };
+
+  const closed = async (on: Hears): Promise<void> => {
+    on.stopping = true;
+    await on.piped.input.close().catch(() => on.piped.group.kill());
+  };
+
+  const start = async (): Promise<Answer> => {
+    if (ear.kind === "on" && !ear.stopping) return done("listening", true);
+    const on = await opened();
+    if (typeof on === "string") {
+      if (helper !== null) off(on);
+      return refused("unreachable", on);
+    }
+    kept = [];
+    hearWith(on);
     return done("listening", true);
   };
 
   const stop = async (): Promise<Answer> => {
-    if (ear.kind === "on" && !ear.stopping) {
-      ear.stopping = true;
-      const { piped } = ear;
-      await piped.input.close().catch(() => piped.group.kill());
-    }
+    if (ear.kind === "on" && !ear.stopping) await closed(ear);
     return done("listening", false);
   };
+
+  const rehear = (): Promise<void> =>
+    inTurn(async () => {
+      const was = ear;
+      if (
+        was.kind === "off" ||
+        was.stopping ||
+        sameWords(was.hints, wakeWords())
+      )
+        return;
+      const on = await opened();
+      if (typeof on === "string") return;
+      hearWith(on);
+      await closed(was);
+    });
 
   const newer = (after: number): readonly HeardLine[] =>
     kept.filter((line) => after > count || line.n > after);
@@ -391,6 +421,7 @@ export const overlayOn = ({
       };
     },
     listen,
+    rehear,
     heard,
   };
 };

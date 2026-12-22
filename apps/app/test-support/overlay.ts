@@ -55,6 +55,10 @@ export const overlayHome = async (...settings: SettingId[]) => {
   const microphone = async () => {
     const mic = await processes.piped();
     return {
+      asked: async (): Promise<string> => {
+        const line = await mic.sent.getReader().read();
+        return line.done ? "" : new TextDecoder().decode(line.value);
+      },
       speak: (...words: string[]) =>
         mic.says.write(
           new TextEncoder().encode(

@@ -558,7 +558,7 @@ export const NOT_WATCHING: Watching = {
 export const OVERLAY_ON = SettingId.spelled(OVERLAY_ON_SETTING);
 export const OVERLAY_WATCH = SettingId.spelled(OVERLAY_WATCH_SETTING);
 export const OVERLAY_LISTEN = SettingId.spelled(OVERLAY_LISTEN_SETTING);
-const OVERLAY_WAKE_WORDS = SettingId.spelled(OVERLAY_WAKE_WORDS_SETTING);
+export const OVERLAY_WAKE_WORDS = SettingId.spelled(OVERLAY_WAKE_WORDS_SETTING);
 const OVERLAY_EXCLUDED = SettingId.spelled(OVERLAY_EXCLUDED_SETTING);
 const OVERLAY_WATCH_FOR = SettingId.spelled(OVERLAY_WATCH_FOR_SETTING);
 

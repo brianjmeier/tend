@@ -34,7 +34,7 @@ import { RESTING_APPEARANCE } from "../../test-support/appearance";
 
 import type { Client } from "../../../../packages/client/src/index";
 import { overlayHome, overlaySetting } from "../../test-support/overlay";
-import { OVERLAY_LISTEN, OVERLAY_WATCH } from "./watch";
+import { OVERLAY_LISTEN, OVERLAY_WAKE_WORDS, OVERLAY_WATCH } from "./watch";
 
 const homes = new Set<Awaited<ReturnType<typeof overlayHome>>>();
 afterEach(async () => {
@@ -796,6 +796,22 @@ describe("Home's Tendy over your other windows", () => {
     const mic = await home.microphone();
     await act(() => mic.speak("Hey Tendy, open the chat."));
     await waitFor(() => expect(asked).toContain("press"));
+  });
+
+  test("wake words changed in Settings while it listens lean the microphone toward them and wake Tendy from then on", async () => {
+    const home = await connected(OVERLAY_LISTEN);
+    home.listen();
+    const { asked } = renderOverlay(home.client, home.clock, () => NOWHERE);
+    await waitFor(() => expect(asked).toContain("holds talk"));
+    const before = await home.microphone();
+    expect(await before.asked()).toContain('"hints":["hey Tendy","Tendy"]');
+    home.listen();
+    await act(() => home.write(OVERLAY_WAKE_WORDS, "hey Fern"));
+    const after = await home.microphone();
+    expect(await after.asked()).toContain('"hints":["hey Fern"]');
+    await act(() => after.speak("Hey Fern, open the chat."));
+    await waitFor(() => expect(asked).toContain("press"));
+    expect(document.querySelector('[data-ear-level="deaf"]')).toBeNull();
   });
 
   test("listening, a calm Tendy is starting until the microphone is ready, then attentive with its level bars", async () => {

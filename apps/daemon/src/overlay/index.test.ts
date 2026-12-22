@@ -486,6 +486,61 @@ describe("listening on the Mac", () => {
     ]);
   });
 
+  test("wake words changed while it listens reach a fresh helper that takes over: what was heard is kept, no reader is told it went deaf, and the first helper is closed", async () => {
+    let chosen = WAKE_WORDS;
+    const { overlay, processes } = made(DAEMON, () => chosen);
+    processes.script(HELPER, { kind: "runs" });
+    await overlay.listen(true);
+    const first = await processes.piped();
+    const sent = first.sent.getReader();
+    await sent.read();
+    await say(
+      first,
+      '{"kind":"ready"}\n{"kind":"heard","final":true,"said":"Hi."}\n',
+    );
+    await overlay.rehear();
+    expect(processes.ran()).toHaveLength(1);
+
+    const answered: Hearing[] = [];
+    void overlay
+      .heard(1, null, never())
+      .then((read) => answered.push(hearingOf(read)));
+    chosen = ["hey Fern"];
+    await overlay.rehear();
+    const next = await processes.piped();
+    expect([await firstLine(next.sent), (await sent.read()).done]).toEqual([
+      '{"action":"listen","hints":["hey Fern"]}\n',
+      true,
+    ]);
+    processes.end(first.group, { kind: "code", code: 0 });
+    await settle();
+    expect(answered).toEqual([]);
+    await say(next, '{"kind":"heard","final":true,"said":"Hey Fern."}\n');
+    const saidIn = (one: Hearing | undefined) =>
+      one?.kind === "heard" ? one.lines.map((line) => line.said) : one;
+    expect([
+      saidIn(answered[0]),
+      saidIn(hearingOf(await overlay.heard(0, null, never()))),
+    ]).toEqual([["Hey Fern."], ["Hi.", "Hey Fern."]]);
+  });
+
+  test("wake words changed while nothing listens start no helper, and a fresh helper that cannot start leaves the first one listening", async () => {
+    let chosen = WAKE_WORDS;
+    const { overlay, processes } = made(DAEMON, () => chosen);
+    await overlay.rehear();
+    expect(processes.ran()).toEqual([]);
+    processes.scriptOnce(HELPER, [], { kind: "runs" });
+    await overlay.listen(true);
+    const first = await processes.piped();
+    chosen = ["hey Fern"];
+    await overlay.rehear();
+    await say(first, '{"kind":"heard","final":true,"said":"Hi."}\n');
+    const hearing = hearingOf(await overlay.heard(0, null, never()));
+    expect(
+      hearing.kind === "heard" && hearing.lines.map((line) => line.said),
+    ).toEqual(["Hi."]);
+  });
+
   test("a retiring helper cannot supply audio or words to its replacement", async () => {
     const { overlay, helper, processes } = await listening();
     await overlay.listen(false);

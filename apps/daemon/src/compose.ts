@@ -2869,6 +2869,7 @@ const composeIn = async (
   ): Promise<Answer | null> => {
     if (ids.includes(MCP_PROXY_SERVERS)) await proxyFollowed(before);
     if (ids.some((id) => OVERLAY_HERE.includes(id))) overlayPage.changed();
+    if (ids.includes(OVERLAY_WAKE_WORDS)) await overlay.rehear();
     if (!ids.includes(MACHINES_LINKED)) return null;
     const followed = await machines.follow(
       valueOf(settings.here(MACHINES_LINKED)),
