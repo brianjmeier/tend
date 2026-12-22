@@ -89,11 +89,35 @@ export function WholeValue({
   );
 }
 
+// Tend's words with each value they quote drawn as code. A value never holds a backquote of its own, so the quotes always pair.
+const withCode = (words: string): readonly ReactNode[] =>
+  words.split("`").map((part, at) =>
+    at % 2 === 0 ? (
+      part
+    ) : (
+      <code
+        key={at}
+        className="rounded-[4px] bg-paper px-1 font-mono text-meta"
+      >
+        {part}
+      </code>
+    ),
+  );
+
 export function SaidEffect({ effect }: { readonly effect: string }) {
   return (
-    <p data-held-effect="" className={SAID_VALUE}>
-      {capitalised(effect)}
-    </p>
+    <div
+      data-held-effect=""
+      className={cx(SAID_VALUE, "flex flex-col gap-1 pt-3")}
+    >
+      {capitalised(effect)
+        .split("\n")
+        .map((line, at) => (
+          <p key={at} className="m-0">
+            {withCode(line)}
+          </p>
+        ))}
+    </div>
   );
 }
 
@@ -107,17 +131,21 @@ export function SaidRow({
 }) {
   const { says } = row;
   const effect = says?.effect ?? null;
+  const to = says?.to ?? null;
+  const saysAll = effect !== null && to !== null;
   const { why } = savedRow(at, row, row.value);
   return (
     <div data-held-row={row.id} className="flex min-w-0 flex-col">
       <div className={cx(ROW_LINE, "row-inset pb-1")}>
         <RowLabel
           label={says?.label ?? row.id}
-          sub={<Was was={{ words: row.now, changed: false }} />}
+          sub={
+            saysAll ? null : <Was was={{ words: row.now, changed: false }} />
+          }
         />
       </div>
       {effect === null ? null : <SaidEffect effect={effect} />}
-      <WholeValue value={row.value} said={says?.to ?? null} />
+      {saysAll ? null : <WholeValue value={row.value} said={to} />}
       {why === null ? null : <CriticalWhy why={why} />}
     </div>
   );

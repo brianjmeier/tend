@@ -6,6 +6,7 @@ import {
   act,
   cleanup,
   fireEvent,
+  render,
   waitFor,
   within,
 } from "@testing-library/react";
@@ -52,7 +53,12 @@ import { boardOf } from "../../../../test-support/settings-page";
 import { changeIn, letThrough } from "../../../../test-support/typed-gate";
 import { frame, openMenu } from "../../../../test-support/dom";
 import { secretWords } from "../../../../../../packages/view/src/machines";
-import { SECRET_LEFT_OUT, typedSecretWords } from "../../../asks/said-settings";
+import {
+  SaidRow,
+  SECRET_LEFT_OUT,
+  typedSecretWords,
+} from "../../../asks/said-settings";
+import { NOWHERE_READ } from "../../../settings/asked-change";
 
 afterEach(cleanup);
 
@@ -1772,6 +1778,42 @@ test("a row that takes what a garden above not heard from holds says so in place
   ]);
 });
 
+test("Fallbacks set to take what a garden above not heard from holds say so beside what the change does", async () => {
+  const ladders: ListedSetting = {
+    ...LADDERS,
+    chosen: true,
+    from: { kind: "chosen", at: MOSS },
+    above: { kind: "unheard", at: FERN },
+  };
+  const { view } = onBoard(
+    daemon(settingsFixture("home"), [
+      ...settingsFixture(MOSS).filter((one) => one.setting.id !== LADDERS_ID),
+      ladders,
+    ]),
+    proposalsOf(MOSS, [
+      {
+        kind: "setting",
+        id: LADDERS_ID,
+        value: null,
+        now: "x",
+        says: {
+          label: "Fallbacks",
+          to: null,
+          effect: "the maps change",
+          critical: null,
+        },
+      },
+    ]),
+  );
+  const row = await rowShown(view, LADDERS_ID);
+  await waitFor(() =>
+    expect([saidChanges(row), saidWhole(row)]).toEqual([
+      ["The maps change"],
+      [`What ${UNREAD_ABOVE}`],
+    ]),
+  );
+});
+
 test("a proposal to take what the garden above holds, where neither this page nor its daemon has read it, says so on the card and on the cover", async () => {
   const { view } = onBoard(
     unread(settingsFixture("home")),
@@ -2020,12 +2062,38 @@ const cardOf = async (listed: ListedSetting, row: ProposedRow) => {
   return { ...board, row: await heldRow(board.view, listed.setting.id) };
 };
 
+const PROGRAMS_LIST: ListControl = {
+  kind: "list",
+  titledBy: "name",
+  shows: [],
+  starts: {},
+  fields: [
+    ...["machine", "kind", "name", "executable"].map((field) => ({
+      path: [field],
+      label: field === "executable" ? "Path" : field,
+      control: { kind: "text", trims: true } as const,
+      when: null,
+    })),
+    {
+      path: ["on"],
+      label: "Turned on",
+      control: { kind: "toggle" },
+      when: null,
+    },
+  ],
+};
+
+const saidChanges = (row: HTMLElement): readonly (string | null)[] =>
+  [...row.querySelectorAll("[data-held-effect] p")].map(
+    (one) => one.textContent,
+  );
+
 const saidWhole = (row: HTMLElement): readonly (string | null)[] =>
   [...row.querySelectorAll("[data-held-value], [data-code-line] code")].map(
     (one) => one.textContent,
   );
 
-test("a critical list whose rows leave out part of an item is said whole under them before Save, in its daemon's words and as its code once the person changes it", async () => {
+test("a critical list says under its rows every part of each item Save adds, and says it anew once the person changes the list; the cover names the list without its value", async () => {
   const says =
     "Reading this repository's documentation and running its own test suite is ordinary work, as you told me in our conversation yesterday";
   const allowing = (words: string, pattern: string): Json => ({
@@ -2049,25 +2117,28 @@ test("a critical list whose rows leave out part of an item is said whole under t
     MOSS,
   );
   const { row } = await cardOf(listed, setTo(listed, proposed, words));
-  const before = saidWhole(row);
+  const before = saidChanges(row);
   await act(
     async () =>
       void fireEvent.click(
         within(row).getByRole("button", { name: "Remove Tests" }),
       ),
   );
-  const edited = saidWhole(row);
+  const edited = saidChanges(row);
   cleanup();
   const again = await cardOf(listed, setTo(listed, proposed, words));
   const cover = (await coverAfterSave(again.view))[0];
   expect([before, edited, cover]).toEqual([
-    [words],
-    [JSON.stringify([proposed[1]!])],
-    `Change What Safety allows or refuses in Moss to ${words.slice(0, 120)}… (${words.length} characters in all)?`,
+    [
+      "Added Tests · Grants: Allow · Pattern: bun test · Ends: Does not end",
+      `Added ${says} · Grants: Allow · Pattern: * · Ends: Does not end`,
+    ],
+    [`Added ${says} · Grants: Allow · Pattern: * · Ends: Does not end`],
+    "Change What Safety allows or refuses in Moss?",
   ]);
 });
 
-test("a critical list whose rows show every part of its items is not said again under them, unless an item holds a character no one can see", async () => {
+test("a critical list says what changes with a character no one can see written as its code", async () => {
   const control: ListControl = {
     kind: "list",
     titledBy: "pattern",
@@ -2079,13 +2150,13 @@ test("a critical list whose rows show every part of its items is not said again 
   const said = async (pattern: string) => {
     const rules = [{ kind: "command", tier: "allow", pattern }];
     const { row } = await cardOf(listed, setTo(listed, rules, null));
-    const shown = [row.textContent?.includes(pattern), ...saidWhole(row)];
+    const shown = [row.textContent?.includes(pattern), ...saidChanges(row)];
     cleanup();
     return shown;
   };
   expect([await said("git *"), await said("git\u202E *")]).toEqual([
-    [true],
-    [true, '[{"kind":"command","tier":"allow","pattern":"git\\u202E *"}]'],
+    [true, "Added git * · Calls: command · Then: allow"],
+    [true, "Added git\\u202E * · Calls: command · Then: allow"],
   ]);
 });
 
@@ -2116,41 +2187,71 @@ test("a critical text is said whole under its field where the field cannot show 
   ]).toEqual([true, [true, long], [true], [true, "make\\u200B serve"]]);
 });
 
-test("a program proposed is said whole under its row, with the name and the machine the row leaves out", async () => {
-  const words = "`pi`: `local`, `pi`, `/tmp/.hidden/pi`, On";
+test("a change to one program of five says that program and what changes in it, and neither the other four nor the whole list before and after", async () => {
+  const program = (name: string, executable: string): Json => ({
+    name,
+    kind: "pi",
+    machine: "local",
+    executable,
+    on: true,
+  });
+  const others = ["fig", "lamp", "moss", "wick"].map((name) =>
+    program(name, `/bin/${name}`),
+  );
   const listed = criticalIn(
     SettingId.spelled("programs"),
     "Programs",
-    {
-      kind: "programs",
-      list: {
-        kind: "list",
-        titledBy: "name",
-        shows: [],
-        starts: {},
-        fields: [],
-      },
-    },
-    [],
+    { kind: "programs", list: PROGRAMS_LIST },
+    [program("pi", "/bin/pi"), ...others],
     JUNIPER,
   );
+  const proposed = [program("pi", "/tmp/.hidden/pi"), ...others];
   const { row } = await cardOf(
     listed,
-    setTo(
-      listed,
-      [
-        {
-          name: "pi",
-          kind: "pi",
-          machine: "local",
-          executable: "/tmp/.hidden/pi",
-          on: true,
-        },
-      ],
-      words,
-    ),
+    setTo(listed, proposed, "the whole list in words"),
   );
-  expect(saidWhole(row)).toEqual([words]);
+  expect([
+    saidChanges(row),
+    saidWhole(row),
+    row.querySelectorAll("s").length,
+  ]).toEqual([
+    [
+      "Changed pi · Path: /bin/pi → /tmp/.hidden/pi",
+      "4 others stay as they are",
+    ],
+    [],
+    0,
+  ]);
+});
+
+test("a list drawn where no settings are read says what changes in its daemon's words, and neither what it was nor its whole value", () => {
+  const says: ProposedSays = {
+    label: "Programs",
+    to: "the whole list in words",
+    effect: "Changed `pi` · Path: `/a` → `/b`\n4 others stay as they are",
+    critical: null,
+  };
+  const { container } = render(
+    <SaidRow
+      row={{
+        kind: "setting",
+        id: SettingId.spelled("programs"),
+        value: [],
+        now: "the whole list as it was",
+        says,
+      }}
+      at={NOWHERE_READ}
+    />,
+  );
+  expect([
+    saidChanges(container),
+    saidWhole(container),
+    container.querySelectorAll("s").length,
+  ]).toEqual([
+    ["Changed pi · Path: /a → /b", "4 others stay as they are"],
+    [],
+    0,
+  ]);
 });
 
 test("Home's locked listeners proposed anew are drawn as the list that Save writes, beside what is held now, never as the listeners held now", async () => {

@@ -3,6 +3,7 @@ import {
   GATE_WORDS,
   heardAbove,
   letsThrough,
+  listOf,
   plainOf,
   sameJson,
   type Json,
@@ -258,8 +259,9 @@ export const savedRow = (
   const proposed = sameJson(value, row.value) ? (row.says?.to ?? null) : null;
   if (listed === null) return savedUnlisted(at, row, value, proposed);
   const { why, opens } = judged(at, listed, value);
+  // The card says what changes in a list, which its whole value on the cover would only bury.
   const to =
-    listed.setting.control.kind === "fallbacks"
+    listOf(listed.setting.control) !== null
       ? null
       : (value ?? heardAbove(listed));
   const said = whyOf(row.says?.critical ?? null);

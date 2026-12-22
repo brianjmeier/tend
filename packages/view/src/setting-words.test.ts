@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 
-import type { Control } from "../../protocol/src/index";
+import type { Control, Json } from "../../protocol/src/index";
 import {
+  changeLines,
   criticalListed,
   criticalWords,
   inlineWords,
@@ -167,4 +168,213 @@ test("why a setting is critical says whether Safety reviews what it holds, and a
       { why: reviewed, runs: "never" },
     ],
   ]);
+});
+
+const PROGRAM_FIELDS: Control = {
+  kind: "programs",
+  list: {
+    kind: "list",
+    titledBy: "name",
+    shows: [],
+    starts: {},
+    fields: [
+      {
+        path: ["machine"],
+        label: "Machine",
+        control: { kind: "machine" },
+        when: null,
+      },
+      {
+        path: ["name"],
+        label: "Name",
+        control: { kind: "text", trims: true },
+        when: null,
+      },
+      {
+        path: ["path"],
+        label: "Path",
+        control: { kind: "text", trims: true },
+        when: null,
+      },
+      {
+        path: ["on"],
+        label: "Turned on",
+        control: { kind: "toggle" },
+        when: null,
+      },
+    ],
+  },
+};
+
+const program = (name: string, path: string, on = true): Json => ({
+  name,
+  machine: "local",
+  path,
+  on,
+});
+
+const [LAMP, FIG, MOSS] = [
+  program("lamp", "/bin/lamp"),
+  program("fig", "/bin/fig"),
+  program("moss", "/bin/moss"),
+];
+
+const changesTo = (before: Json, after: Json) =>
+  changeLines(PROGRAM_FIELDS, before, after, NAMES);
+
+test("a change of a list says each item added, removed or changed with only the fields that change, and counts the rest", () => {
+  expect([
+    changesTo([LAMP!, FIG!, MOSS!], [LAMP!, program("fig", "/opt/fig"), MOSS!]),
+    changesTo([LAMP!, FIG!], [LAMP!, program("fig", "/bin/fig", false)]),
+    changesTo([LAMP!], [LAMP!, FIG!]),
+    changesTo([LAMP!], null),
+    changesTo([LAMP!, FIG!], [FIG!, LAMP!]),
+    changesTo([LAMP!], [LAMP!]),
+    changesTo([LAMP!], [FIG!, LAMP!]),
+  ]).toEqual([
+    [
+      "Changed `fig` · Path: `/bin/fig` → `/opt/fig`",
+      "2 others stay as they are",
+    ],
+    ["Changed `fig` · Turned on: On → Off", "1 other stays as it is"],
+    [
+      "Added `fig` · Machine: `local` · Path: `/bin/fig` · Turned on: On",
+      "1 other stays as it is",
+    ],
+    ["Removed `lamp` · Machine: `local` · Path: `/bin/lamp` · Turned on: On"],
+    ["New order: `fig`, `lamp`"],
+    [],
+    [
+      "Added `fig` · Machine: `local` · Path: `/bin/fig` · Turned on: On",
+      "New order: `fig`, `lamp`",
+    ],
+  ]);
+});
+
+test("items under one title are paired only where one of them is left on each side, and otherwise said as removed and added", () => {
+  expect(
+    changesTo(
+      [program("fig", "/a"), program("fig", "/b")],
+      [program("fig", "/a"), program("fig", "/c")],
+    ),
+  ).toEqual([
+    "Changed `fig` · Machine: `local` · Turned on: On · Path: `/b` → `/c`",
+    "1 other stays as it is",
+  ]);
+  expect(
+    changesTo(
+      [program("fig", "/a"), program("fig", "/b")],
+      [program("fig", "/c")],
+    ),
+  ).toEqual([
+    "Added `fig` · Machine: `local` · Path: `/c` · Turned on: On",
+    "Removed `fig` · Machine: `local` · Path: `/a` · Turned on: On",
+    "Removed `fig` · Machine: `local` · Path: `/b` · Turned on: On",
+  ]);
+});
+
+test("a change of a list is said whole on its own line, however long, and not at all where a part of an item has no field to say it", () => {
+  const long = `${LONG}\n\`On\``;
+  expect([
+    changesTo([], [program("fig", long)]),
+    changesTo([], [{ ...(FIG as object), runs: "sh" }]),
+  ]).toEqual([
+    [
+      `Added \`fig\` · Machine: \`local\` · Path: \`${LONG}\\u000A\\u0060On\\u0060\` · Turned on: On`,
+    ],
+    null,
+  ]);
+});
+
+test("a change of JSON says each part that changes, and a value that held no parts is left to be shown whole", () => {
+  const json: Control = { kind: "json" };
+  expect([
+    changeLines(
+      json,
+      { env: { A: "1", B: "2" }, seed: ["x"], db: {} },
+      { env: { A: "1", B: "3" }, seed: ["x", "y"], db: { C: "4" } },
+      NAMES,
+    ),
+    changeLines(json, { a: { b: 1 } }, { a: 5 }, NAMES),
+    changeLines(
+      json,
+      { a: { b: 1 }, "a.b": 2 },
+      { a: { b: 2 }, "a.b": 1 },
+      NAMES,
+    ),
+    changeLines(json, null, { a: 1 }, NAMES),
+  ]).toEqual([
+    [
+      '`env.B`: `"2"` → `"3"`',
+      '`seed`: `["x"]` → `["x","y"]`',
+      '`db.C`: none → `"4"`',
+    ],
+    ["`a.b`: `1` → none", "`a`: none → `5`"],
+    ["`a.b`: `1` → `2`", '`["a.b"]`: `2` → `1`'],
+    null,
+  ]);
+});
+
+test("a rule that changes says which calls it is for, so rules of one pattern never read the same", () => {
+  const rules: Control = {
+    kind: "list",
+    titledBy: "pattern",
+    shows: [],
+    starts: {},
+    fields: [
+      {
+        path: ["kind"],
+        label: "Calls",
+        control: {
+          kind: "select",
+          options: [
+            { value: "command", words: "Commands" },
+            { value: "tool", words: "Tools" },
+          ],
+        },
+        when: null,
+      },
+      {
+        path: ["pattern"],
+        label: "Pattern",
+        control: { kind: "text", trims: true },
+        when: null,
+      },
+      {
+        path: ["on"],
+        label: "Allows",
+        control: { kind: "toggle" },
+        when: null,
+      },
+    ],
+  };
+  const rule = (kind: string, on: boolean): Json => ({
+    kind,
+    pattern: "*",
+    on,
+  });
+  const [command, tool] = [rule("command", false), rule("tool", false)];
+  expect([
+    changeLines(rules, [command, tool], [rule("command", true), tool], NAMES),
+    changeLines(rules, [command, tool], [command, rule("tool", true)], NAMES),
+    changeLines(rules, [command], [rule("command", true)], NAMES),
+    changeLines(rules, [command, tool], [tool, command], NAMES),
+  ]).toEqual([
+    [
+      "Changed `*` · Calls: Commands · Allows: Off → On",
+      "1 other stays as it is",
+    ],
+    ["Changed `*` · Calls: Tools · Allows: Off → On", "1 other stays as it is"],
+    ["Changed `*` · Calls: Commands · Allows: Off → On"],
+    [
+      "New order: `*` (Calls: Tools · Allows: Off), `*` (Calls: Commands · Allows: Off)",
+    ],
+  ]);
+});
+
+test("a field an item did not hold is said when it comes to hold nothing", () => {
+  const { path: _, ...without } = FIG as { readonly path: string };
+  expect(
+    changesTo([without as Json], [{ ...without, path: null } as Json]),
+  ).toEqual(["Changed `fig` · Path: none → `null`"]);
 });

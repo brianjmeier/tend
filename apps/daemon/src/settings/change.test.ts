@@ -205,6 +205,26 @@ describe("a Tendy's set with a setting the question says as code or not in words
       { kind: "fallbacks", list: LADDERS_LIST },
       "it spends your seats and names your accounts",
     ),
+    shownOf(
+      "mcp.off",
+      "Connections turned off",
+      {
+        kind: "list",
+        titledBy: "host",
+        shows: [],
+        starts: {},
+        fields: [
+          {
+            path: ["host"],
+            label: "Host",
+            control: { kind: "text", trims: true },
+            when: null,
+          },
+        ],
+      },
+      "it changes what every program opens",
+      true,
+    ),
     shownOf("hours.limits", "Limits", { kind: "duration", least: 0 }, null),
     {
       ...shownOf(
@@ -244,6 +264,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
   let gateAbove: Json = "reviewing";
   let gateFrom: From = { kind: "default" };
   let farHeard = true;
+  let farRules: readonly Json[] = [];
   let farLate = false;
   let runReads = 0;
   const lookups: (string | null)[] = [];
@@ -366,6 +387,22 @@ describe("a Tendy's set with a setting the question says as code or not in words
           id === "databases.checkout" ? "Databases" : null,
         one: (_garden: TendyId, id: SettingId) => {
           const shown = DECLARED.find((one) => one.id === id);
+          if (id === "safety-rules.rules" && farRules.length > 0) {
+            const from: From = { kind: "chosen", at: FERN };
+            return {
+              ...listedOf(
+                id,
+                shown!.label,
+                shown!.control,
+                farRules,
+                "Tend",
+                "safety",
+                true,
+                from,
+              ),
+              items: farRules.map((value) => ({ value, from })),
+            };
+          }
           if (id !== "gate.safety" && id !== "models.ladders") return null;
           const above = id === "gate.safety" ? gateAbove : [];
           return {
@@ -1568,6 +1605,42 @@ describe("a Tendy's set with a setting the question says as code or not in words
       was: null,
     });
     expect(says?.to).toBe(`\`${pattern}\`: Commands, Allow`);
+  });
+
+  test("a rule taken out in a garden on another machine is said as removed, and one that stands there is not called new", async () => {
+    const [refuses, allows] = [
+      { kind: "command", tier: "deny", pattern: "rm *" },
+      { kind: "command", tier: "allow", pattern: "git *" },
+    ];
+    farRules = [refuses, allows];
+    const says = await saysIn(FERN, {
+      id: SettingId.spelled("safety-rules.rules"),
+      value: [allows],
+      was: [refuses, allows],
+    });
+    farRules = [];
+    expect(
+      says?.effect?.split("\n").map((line) => line.split(" · ")[0]),
+    ).toEqual(["Removed `rm *`", "1 other stays as it is"]);
+  });
+
+  test("a change of a critical list of this machine's own says what it adds beside what it holds, and why it is critical", async () => {
+    const id = SettingId.spelled("mcp.off");
+    const changing = changingOf(new Map([["mcp.off", [{ host: "fig" }]]]));
+    await changing.change(tendy, {
+      garden: HOME,
+      changes: [
+        {
+          id,
+          value: [{ host: "fig" }, { host: "moss" }],
+          was: [{ host: "fig" }],
+        },
+      ],
+    });
+    const [choice] = await changing.choices(HOME);
+    expect(choice?.question.split("\n").at(-1)).toBe(
+      "Connections turned off: Added `moss`; 1 other stays as it is; it changes what every program opens",
+    );
   });
 
   test("a proposal of Fallbacks says it has no whole words, and apart from that what it does in the garden named, so a pool for a garden inside it is not passed over", async () => {

@@ -1102,7 +1102,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     ]);
     expect(card.words.slice(1)).toEqual([
       "Safety: Lets every call through → Reviews each call",
-      "Programs: `stand-in`: `local`, `claude-code`, `/programs/stand-in`, On; `stand-in-devbox`: `devbox`, `claude-code`, `/programs/stand-in`, On → `lamp`: `local`, `pi`, `/programs/lamp`, Off",
+      "Programs: Added `lamp` · Machine: `local` · Kind: `pi` · Path: `/programs/lamp` · Turned on: Off",
     ]);
   });
 
@@ -1166,18 +1166,32 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     await daemon.stop();
     expect([
       asked.kind,
-      card.words.at(-1)?.endsWith(` → \`${JSON.stringify(checkout)}\``),
+      card.words.at(-1)?.split("needs: ").at(-1)?.split("; "),
       answered.kind,
       onPage,
       JSON.stringify(written).includes(JSON.stringify(set)),
-    ]).toEqual(["done", true, "done", false, true]);
+    ]).toEqual([
+      "done",
+      [
+        '`envFile`: `""` → `".env"`',
+        `\`seed\`: \`[]\` → \`${JSON.stringify(checkout.seed)}\``,
+        `\`env.DATABASE_URL\`: none → \`"${checkout.env.DATABASE_URL}"\``,
+      ],
+      "done",
+      false,
+      true,
+    ]);
     expect(says).toEqual([
       AUTOMATIONS_SAY,
       {
         label:
           "How a checkout is pointed at its database and seeded: the env file and its lines, and the seed command with what it needs",
         to: null,
-        effect: null,
+        effect: [
+          '`envFile`: `""` → `".env"`',
+          `\`seed\`: \`[]\` → \`${JSON.stringify(checkout.seed)}\``,
+          `\`env.DATABASE_URL\`: none → \`"${checkout.env.DATABASE_URL}"\``,
+        ].join("\n"),
         critical: {
           why: "it names the command run to seed each database",
           runs: "later",
