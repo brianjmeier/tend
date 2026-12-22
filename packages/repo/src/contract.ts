@@ -39,6 +39,7 @@ export type Bench = {
   ): Promise<{ readonly commit: CommitId; readonly changed: boolean }>;
   byHand(at: string, on: Branch): Promise<void>;
   detach(at: string): Promise<void>;
+  vanish(at: string): Promise<void>;
   begin(at: string, underway: Underway): Promise<void>;
   land(branch: Branch): Promise<void>;
   tip(branch: Branch): Promise<CommitId | null>;
@@ -441,6 +442,26 @@ export const repoClauses: Readonly<
       "an active rebase lost its branch",
     );
   },
+
+  "a branch is free again once the worktree that held it is gone, for a move and for a new worktree":
+    async (subject) => {
+      const { repo, bench } = subject;
+      const moved = branch(`${WORK}-moved`);
+      const added = branch(`${WORK}-added`);
+      const here = `${bench.base}/here`;
+      await bench.advance(moved);
+      await bench.advance(added);
+      const dir = await worktree(subject, `${bench.base}/first`, moved);
+      await worktree(subject, `${bench.base}/second`, added);
+      await worktree(subject, here, branch(WORK));
+      await bench.vanish(`${bench.base}/first`);
+      await bench.vanish(`${bench.base}/second`);
+      done("move", await repo.move(here, moved, "refuse", "open", null));
+      done(
+        "addWorktree",
+        await repo.addWorktree(dir, added, `${bench.base}/third`, "kept"),
+      );
+    },
 
   "a branch left by switching the detached checkout to a rescue branch stays free":
     async (subject) => {

@@ -301,6 +301,14 @@ const serve = async (): Promise<Served> => {
     detach: async (at) => {
       await benchGit(["checkout", "--quiet", "--detach"], at);
     },
+    vanish: async (at) => {
+      const clone = await benchGit(
+        ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+        at,
+      );
+      await rm(at, { recursive: true });
+      await benchGit(["--git-dir", clone, "worktree", "prune"], folder);
+    },
     begin: (at, underway) => UNDERWAY[underway](at),
     land: async (on) => {
       const main = await benchGit(
@@ -454,6 +462,34 @@ describe("the git repo", () => {
     await writeFile(join(at, "notes"), "unpublished");
     expect(await repo.removeWorktree(at)).toEqual({ kind: "dirty", path: at });
     expect(await readFile(join(at, "notes"), "utf8")).toBe("unpublished");
+  });
+
+  test("a branch stays held while its worktree's folder is only out of sight, and the worktree works once it is back", async () => {
+    const { repo, bench, remote } = await ready();
+    const at = join(bench.base, "away");
+    const here = join(bench.base, "here");
+    const dir = await ensured(repo, remote);
+    const topic = branch("topic");
+    await bench.advance(topic);
+    for (const [name, path] of [
+      [topic, at],
+      [branch("other"), here],
+    ] as const)
+      answered(
+        await repo.addWorktree(dir, name, path, "kept-or-default"),
+        "added",
+      );
+    await rename(at, `${at}.moved`);
+    const asked = [
+      await repo.move(here, topic, "refuse", "open", null),
+      await repo.addWorktree(dir, topic, join(bench.base, "new"), "kept"),
+    ];
+    await rename(`${at}.moved`, at);
+    expect([...asked, (await repo.attached(at)).kind]).toEqual([
+      { kind: "taken", branch: topic, at },
+      { kind: "taken", branch: topic, at },
+      "attached",
+    ]);
   });
 
   test("a worktree whose HEAD git cannot read says what git said", async () => {
@@ -1628,8 +1664,8 @@ describe("the git repo", () => {
     const followed = await ran("offered");
 
     expect([fresh, followed]).toEqual([
-      ["worktree", "cat-file", "worktree"],
-      ["worktree", "cat-file", "worktree"],
+      ["cat-file", "worktree", "worktree"],
+      ["cat-file", "worktree", "worktree"],
     ]);
     expect([
       (await served.bench.head(join(served.bench.base, "fresh"))).commit,
