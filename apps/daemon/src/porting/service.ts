@@ -675,6 +675,7 @@ export const porting = (options: PortingOptions): Porting => {
         sdkChange: () =>
           sdkChange(world, options.reach, options.sdk, staged.sdk),
         state: at.state,
+        contents: (files) => contentsIn(folder, files),
         port,
         commit: (subject, files) => at.commit(subject, files, stopping.signal),
         ask: round.ask,

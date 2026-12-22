@@ -46,6 +46,7 @@ type Folder = {
   committed: { subject: string; files: readonly string[] }[];
   changed: string[];
   repository: boolean;
+  held: string;
 };
 
 type Run = {
@@ -59,7 +60,7 @@ type Run = {
 const START_TREE = "tree-1";
 
 const run = (
-  checks: readonly CodeChecked[],
+  checks: readonly (CodeChecked | ((folder: Folder) => CodeChecked))[],
   agent: (folder: Folder) => AgentEnded,
   given: Partial<Folder> = {},
   stood: Stood | null = null,
@@ -69,6 +70,7 @@ const run = (
     committed: [],
     changed: [],
     repository: true,
+    held: "",
     ...given,
   };
   const left = [...checks];
@@ -87,14 +89,17 @@ const run = (
     folder: FOLDER,
     build: BUILD,
     candidateSdk: SDK,
-    check: async () =>
-      left.shift() ?? {
+    check: async () => {
+      const next = left.shift() ?? {
         kind: "unknown",
         why: "checked more often than the test expected",
-      },
+      };
+      return typeof next === "function" ? next(folder) : next;
+    },
     sdkChange: async () =>
       "-  readonly field?: string\n-  readonly repository?: string",
     state: async () => state(),
+    contents: async (files) => `${files.join()}: ${folder.held}`,
     port: async (brief) => {
       briefs.push(brief);
       return agent(folder);
@@ -151,6 +156,33 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
       "readonly repository?: string",
     ])
       expect(briefs[0]).toContain(words);
+  });
+
+  test("files that change while Tend checks what the agent left are not committed, and the call says why", async () => {
+    const { parts, folder, calls } = run(
+      [
+        breaks([TROUBLE]),
+        (one) => {
+          one.held = "my half-done idea";
+          return { kind: "fits" };
+        },
+      ],
+      edits([TROUBLE.file]),
+    );
+    expect((await portFolder(parts, null)).kind).toBe("asked");
+    expect(folder.committed).toEqual([]);
+    expect(calls).toEqual([
+      {
+        folder: FOLDER,
+        build: BUILD,
+        left: {
+          kind: "folder",
+          why: "files there changed while Tend checked them, so it cannot tell your edits from the agent's",
+          still: { kind: "unknown", why: "its files changed during the check" },
+        },
+        changed: [TROUBLE.file],
+      },
+    ]);
   });
 
   test("a break the agent cannot fix asks the person with what is left, and leaves its edits uncommitted for review", async () => {

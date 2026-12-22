@@ -118,7 +118,7 @@ export type PortBench = {
   readonly ended: string[];
   readonly said: string[];
   agent: Agent | "silent" | "refused";
-  tsc: "works" | "stops";
+  tsc: "works" | "stops" | (() => Promise<void>);
   chosen: string;
   endRefused: string | null;
   service(): Porting;
@@ -151,16 +151,18 @@ export const portBench = async (at: {
     ids: seqIds(),
     processes: {
       ...real.processes,
-      run: (command, signal) =>
-        command.args[0]?.endsWith(TSC) !== true
-          ? real.processes.run(command, signal)
-          : bench.tsc === "works"
-            ? tsc(command)
-            : Promise.resolve({
-                exit: { kind: "code", code: 3 },
-                stdout: new Uint8Array(),
-                stderr: new Uint8Array(),
-              }),
+      run: async (command, signal) => {
+        if (command.args[0]?.endsWith(TSC) !== true)
+          return real.processes.run(command, signal);
+        if (bench.tsc === "stops")
+          return {
+            exit: { kind: "code", code: 3 },
+            stdout: new Uint8Array(),
+            stderr: new Uint8Array(),
+          };
+        if (bench.tsc !== "works") await bench.tsc();
+        return tsc(command);
+      },
     },
   };
   const stage = async (build: BuildId): Promise<void> => {

@@ -1034,6 +1034,26 @@ exit "$code"
     }
   });
 
+  test("what the person saves in the agent's file while Tend checks it is not committed as its port", async () => {
+    const bench = await portBench({ git: true });
+    bench.agent = async (files, folder) => {
+      await writes(LANTERN, NEW_LANTERN)(files, folder);
+      bench.tsc = async () => {
+        bench.tsc = "works";
+        await writes(LANTERN, `${NEW_LANTERN}const x: string =\n`)(
+          files,
+          folder,
+        );
+      };
+    };
+    expect(doneIn(await bench.service().port(STAGED_BUILD)).asked).toContain(
+      "files there changed while Tend checked them, so it cannot tell your edits from the agent's",
+    );
+    expect(bench.reminders.open()[0]!.context).toContain(LANTERN);
+    expect(lastSubject(bench)).toBe("Start");
+    expect(bench.git(["status", "--porcelain"])).toBe(`M ${LANTERN}`);
+  });
+
   test("a call over a folder the agent left unchanged does not ask for a commit there is nothing to make", async () => {
     const bench = await portBench({ git: true });
     await bench.service().port(STAGED_BUILD);

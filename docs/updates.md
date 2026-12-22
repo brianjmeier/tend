@@ -85,7 +85,8 @@ port each time. What Tend does then:
   ended Tendy keeps its name.
 - When the check after an agent cannot tell the errors, Tend runs it once more
   before it asks. A later check commits nothing, because nobody can tell by
-  then whose edits are in the folder.
+  then whose edits are in the folder. For the same reason nothing is committed
+  when a file the agent changed changes again while Tend checks it.
 - An agent that could not start is tried again at every check.
 - A call the person answered or dismissed comes back only once another agent
   has tried, or could not start for a new reason.

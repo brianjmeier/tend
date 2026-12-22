@@ -75,6 +75,8 @@ export type PortParts = {
   check(): Promise<CodeChecked>;
   sdkChange(): Promise<string>;
   state(): Promise<FolderState>;
+  // A digest of what these files hold now.
+  contents(files: readonly string[]): Promise<string>;
   port(brief: string): Promise<AgentRun>;
   commit(subject: string, files: readonly string[]): Promise<Committed>;
   ask(call: PortCall, problem: Problem | null): Promise<void>;
@@ -158,6 +160,7 @@ const afterAgent = async (
 ): Promise<Ported> => {
   const state = await parts.state();
   const changed = changedIn(state);
+  const left = await parts.contents(changed);
   const once = await parts.check();
   // Later nobody can tell the agent's edits from the person's, so a check that cannot tell runs again now.
   const checked = errorsOf(once) === null ? await parts.check() : once;
@@ -183,6 +186,17 @@ const afterAgent = async (
       },
       changed,
       problem,
+    );
+  if ((await parts.contents(changed)) !== left)
+    return asked(
+      parts,
+      {
+        kind: "folder",
+        why: "files there changed while Tend checked them, so it cannot tell your edits from the agent's",
+        still: { kind: "unknown", why: "its files changed during the check" },
+      },
+      changed,
+      { ...problem, errors: null },
     );
   const committed = await parts.commit(portSubject(parts.build), changed);
   if (committed.kind === "failed")
