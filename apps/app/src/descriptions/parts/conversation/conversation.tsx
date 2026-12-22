@@ -216,6 +216,10 @@ const movedTo = (was: Viewed, camera: Camera, beside: Beside): Viewed => ({
   moved: camera,
 });
 
+// The first read finds the column with no width yet, so the view it gives is nobody's to keep.
+const laidOut = (extent: Reach): boolean =>
+  extent.parts.some((part) => part.width > 0);
+
 const resized = (
   was: Viewed,
   pane: Size,
@@ -233,7 +237,7 @@ const resized = (
       extent,
       moved: sameSize(was.pane, pane) ? was.moved : null,
     };
-  if (was.kept === null || was.pane.width === 0)
+  if (was.kept === null || !laidOut(was.extent))
     return { ...was, pane, extent, moved: null };
   const shown = shownBy(was, beside);
   const camera = {
