@@ -157,7 +157,7 @@
       var(--safe-area-inset-top)
     )
     var(--safe-area-inset-right) 0 var(--safe-area-inset-left);
-  overflow: hidden;
+  overflow: clip;
   overscroll-behavior: contain;
 }
 
