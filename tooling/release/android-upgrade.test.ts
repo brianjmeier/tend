@@ -9,6 +9,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -294,6 +295,9 @@ else echo "Signer #1 certificate SHA-256 digest: aa"; fi`,
       'echo "emulator $1" >> "$LOG"; echo "no room for it"; exit 1',
     );
     make(join(root, "sdk/platform-tools/adb"), 'echo "adb $1" >> "$LOG"');
+    mkdirSync(join(root, "no-image"));
+    for (const part of ["build-tools", "emulator", "platform-tools"])
+      symlinkSync(join(root, "sdk", part), join(root, "no-image", part));
     for (const abi of ["arm64-v8a", "x86_64"])
       make(
         join(
@@ -372,6 +376,11 @@ else echo "Signer #1 certificate SHA-256 digest: aa"; fi`,
         both,
         { ANDROID_HOME: checkout },
         `${checkout}/build-tools/35.0.0/aapt2 is missing: install build-tools;35.0.0`,
+      ],
+      [
+        both,
+        { ANDROID_HOME: join(root, "no-image") },
+        `install system-images;android-35;google_apis;${process.arch === "x64" ? "x86_64" : "arm64-v8a"}`,
       ],
     ] as const) {
       const { code, said, steps } = await run(words, env);

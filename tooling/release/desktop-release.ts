@@ -10,9 +10,8 @@ import {
 import { mkdtemp, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 
-import { $ } from "bun";
-
 import {
+  $,
   type Closers,
   Failed,
   hashOf,
@@ -40,12 +39,12 @@ const MAC = {
   suffix: "macos-arm64.app.tar.gz",
 };
 const LINUX = { app: "Tend", bin: "Tend/bin", share: "Tend/share/tend" };
-const TARGETS = {
+export const TARGETS = {
   "macos-arm64": MAC,
   "linux-x64": { ...LINUX, suffix: "linux-x64.tar.gz" },
   "linux-arm64": { ...LINUX, suffix: "linux-arm64.tar.gz" },
 };
-type Target = keyof typeof TARGETS;
+export type Target = keyof typeof TARGETS;
 
 const isTarget = (name: string): name is Target => Object.hasOwn(TARGETS, name);
 

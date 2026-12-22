@@ -21,7 +21,7 @@ const check = (source: string) => {
   writeFileSync(
     file,
     `import { appendFileSync } from "node:fs";
-import { Failed, logged, Refused, runCheck, start, untilOn, realClock } from ${JSON.stringify(join(import.meta.dir, "gate.ts"))};
+import { $, Failed, logged, Refused, runCheck, start, untilOn, realClock } from ${JSON.stringify(join(import.meta.dir, "gate.ts"))};
 const note = (words: string) => appendFileSync(${JSON.stringify(join(dir, "notes"))}, words + "\\n");
 const until = untilOn(realClock);
 await runCheck("gate", async (closers) => {
@@ -113,4 +113,52 @@ throw new Failed("because");`);
   await Bun.sleep(200);
   const { out, code } = await ended(child);
   expect([out.length, out.slice(-4), code]).toEqual([2_000_004, "end\n", 1]);
+});
+
+test("a check that is slow to notice still starts nothing once its clean-up has begun", async () => {
+  const child = check(`
+closers.push(async () => { note("undoing"); await Bun.sleep(400); note("undone"); });
+note("waiting");
+const held = start(() => Bun.spawn(["sleep", "30"]));
+void held.exited.then(async () => {
+  await Bun.sleep(200);
+  for (const [what, run] of [
+    ["command", async () => start(() => Bun.spawn(["true"]))],
+    ["shell", async () => $\`true\`],
+  ] as const)
+    await run().then(() => note(what + " ran"), () => note(what + " refused"));
+});
+await held.exited;`);
+  await noted("waiting");
+  child.kill("SIGTERM");
+  expect((await ended(child)).code).toBe(1);
+  expect(notes()).toEqual([
+    "waiting",
+    "undoing",
+    "command refused",
+    "shell refused",
+    "undone",
+  ]);
+});
+
+test("a check inside a check has the time to undo its own work", async () => {
+  const inner = join(dir, "inner.ts");
+  writeFileSync(
+    inner,
+    `import { appendFileSync } from "node:fs";
+import { runCheck, start } from ${JSON.stringify(join(import.meta.dir, "gate.ts"))};
+const note = (words: string) => appendFileSync(${JSON.stringify(join(dir, "notes"))}, words + "\\n");
+await runCheck("inner", async (closers) => {
+  closers.push(async () => { await Bun.sleep(500); note("inner undone"); });
+  note("inner waiting");
+  await start(() => Bun.spawn(["sleep", "30"])).exited;
+});`,
+  );
+  const child = check(`
+closers.push(() => note("outer undone"));
+await start(() => Bun.spawn([process.execPath, ${JSON.stringify(inner)}], { stdio: ["ignore", "ignore", "ignore"] })).exited;`);
+  await noted("inner waiting");
+  child.kill("SIGTERM");
+  expect((await ended(child)).code).toBe(1);
+  expect(notes()).toEqual(["inner waiting", "inner undone", "outer undone"]);
 });

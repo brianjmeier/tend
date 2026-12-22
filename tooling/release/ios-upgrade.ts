@@ -10,9 +10,8 @@ import {
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-import { $ } from "bun";
-
 import {
+  $,
   type Clock,
   type Closers,
   CommandFailed,
@@ -422,7 +421,7 @@ export const bootedSimulator = async (
   throw new Failed(`${family} did not boot`);
 };
 
-const simulatorsFor = async (
+export const simulatorsFor = async (
   family: Family,
   helper: string,
   scratch: string,
@@ -487,6 +486,23 @@ const appsMatch = (one: string, other: string): boolean => {
   );
 };
 
+/** One test at a time, and none of the traces and diagnostics that outlast a slow simulator. */
+export const uiTestCommand = (
+  udid: string,
+  config: string,
+  tests: readonly string[],
+  results: string,
+): readonly string[] => [
+  ...["xcodebuild", "test-without-building", "-xctestrun", config],
+  ...["-destination", `platform=iOS Simulator,id=${udid}`],
+  ...tests.map((test) => `-only-testing:PairingTests/${test}`),
+  ...["-parallel-testing-enabled", "NO"],
+  ...["-enableCodeCoverage", "NO"],
+  ...["-enablePerformanceTestsDiagnostics", "NO"],
+  ...["-collect-test-diagnostics", "never"],
+  ...["-resultBundlePath", results],
+];
+
 const upgrade = async (
   family: Family,
   apps: { readonly old: string; readonly next: string },
@@ -538,16 +554,7 @@ const upgrade = async (
       const start = realClock.now();
       say(`${family} ${phase}: starting the UI runner`);
       const ended = await bounded(
-        [
-          ...["xcodebuild", "test-without-building", "-xctestrun", config],
-          ...["-destination", `platform=iOS Simulator,id=${udid}`],
-          ...tests.map((test) => `-only-testing:PairingTests/${test}`),
-          ...["-parallel-testing-enabled", "NO"],
-          ...["-enableCodeCoverage", "NO"],
-          ...["-enablePerformanceTestsDiagnostics", "NO"],
-          ...["-collect-test-diagnostics", "never"],
-          ...["-resultBundlePath", results],
-        ],
+        uiTestCommand(udid, config, tests, results),
         UI_LIMIT_MS,
         { log: uiLog },
       );

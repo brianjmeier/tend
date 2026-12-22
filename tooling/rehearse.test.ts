@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { startRun } from "./local-run";
-import { askedOf, imagesFor, kept } from "./rehearse";
+import { askedOf, imagesFor, kept, stepEnv } from "./rehearse";
 
 let root = "";
 beforeAll(async () => {
@@ -83,4 +83,17 @@ test("a step that runs out of time cleans up, keeps its log and is named with it
   );
   run.close();
   expect(readdirSync(join(root, "run-cache"))).toEqual([]);
+});
+
+test("builds and the apps under test see the person's tools and none of their tokens", () => {
+  expect(
+    stepEnv({
+      PATH: "/bin",
+      HOME: "/me",
+      ANDROID_HOME: "/sdk",
+      GH_TOKEN: "secret",
+      ANTHROPIC_API_KEY: "secret",
+      AWS_SECRET_ACCESS_KEY: "secret",
+    }),
+  ).toEqual({ PATH: "/bin", HOME: "/me", ANDROID_HOME: "/sdk" });
 });

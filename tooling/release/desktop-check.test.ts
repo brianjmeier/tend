@@ -1,8 +1,25 @@
 import { expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { movedSource } from "../../apps/daemon/src/porting/sdk-moves";
 import { FAKE_START, fakeWorld } from "../../packages/world/src/fake";
-import { askedOf, broughtTo, toolkitFor, userService } from "./desktop-upgrade";
+import {
+  asking,
+  askedOf,
+  broughtTo,
+  toolkitFor,
+  userService,
+} from "./desktop-upgrade";
 import { editPersonal, unchangedPersonal } from "./linked-upgrade";
 
 const ROOT = "/tmp/tend-upgrade-abcdefgh";
@@ -77,8 +94,9 @@ const rehearsed = async (fault: Fault, root = ROOT) => {
   };
   let why: string | null = null;
   let pids: readonly number[] = [];
+  const closers: (() => unknown)[] = [];
   try {
-    const service = await userService(root, [BINARY], PROFILE, io);
+    const service = await userService(root, [BINARY], PROFILE, io, closers);
     try {
       expect(await service.first.ended()).toBeNull();
       if (fault === "aborted") throw new Error("update aborted");
@@ -91,6 +109,11 @@ const rehearsed = async (fault: Fault, root = ROOT) => {
   } catch (error) {
     why = (error as Error).message;
   }
+  // As a check does, which only says what could not be undone.
+  for (const close of closers)
+    try {
+      await close();
+    } catch {}
   return {
     why,
     pids,
@@ -198,4 +221,66 @@ test("a personal toolkit must come back brought up to the new build, with nothin
   expect(await updated("0.0.20", brought, "replaced")).toBe(
     changed + "label.ts",
   );
+});
+
+test("a unit that was still starting when the check was interrupted is stopped, and its folder goes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "tend-unit-"));
+  const notes = join(dir, "notes");
+  try {
+    writeFileSync(
+      join(dir, "check.ts"),
+      `import { appendFileSync } from "node:fs";
+import { runCheck, start } from ${JSON.stringify(join(import.meta.dir, "gate.ts"))};
+import { userService } from ${JSON.stringify(join(import.meta.dir, "desktop-upgrade.ts"))};
+const note = (words: string) => appendFileSync(${JSON.stringify(notes)}, words + "\\n");
+await runCheck("unit", async (closers) => {
+  closers.push(() => note("folder removed"));
+  await userService(${JSON.stringify(ROOT)}, [${JSON.stringify(BINARY)}], ${JSON.stringify(PROFILE)}, {
+    execute: async (command) => {
+      const starts = command[0] === "systemd-run";
+      note(starts ? "starting" : command[2]!);
+      const code = await start(() => Bun.spawn(starts ? ["sleep", "30"] : ["true"])).exited;
+      if (code !== 0) throw new Error("ended with " + code);
+      return "Transient=yes\\nWorkingDirectory=${ROOT}\\n";
+    },
+    readlink: () => ${JSON.stringify(BINARY)},
+    wait: async () => {},
+  }, closers);
+});`,
+    );
+    const child = Bun.spawn([process.execPath, join(dir, "check.ts")], {
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    const said = () =>
+      existsSync(notes) ? readFileSync(notes, "utf8").trim().split("\n") : [];
+    while (!said().includes("starting")) await Bun.sleep(10);
+    child.kill("SIGTERM");
+    expect(await child.exited).toBe(1);
+    expect(await new Response(child.stderr).text()).toBe(
+      "unit failed: stopped by SIGTERM\n",
+    );
+    expect(said()).toEqual(["starting", "show", "stop", "folder removed"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a daemon that takes a request and never answers is given up on", async () => {
+  const data = mkdtempSync("/tmp/tend-silent-");
+  mkdirSync(join(data, "credentials"));
+  writeFileSync(join(data, "credentials/app"), "app");
+  const silent = createServer(() => {});
+  await new Promise<void>((ready) =>
+    silent.listen(join(data, "daemon.sock"), ready),
+  );
+  try {
+    const why = await asking(data, "GET", "/v1/health", null, 200).then(
+      () => "answered",
+      (error: Error) => error.message,
+    );
+    expect(why).toBe("/v1/health had no answer within 0.2s");
+  } finally {
+    silent.close();
+    rmSync(data, { recursive: true, force: true });
+  }
 });

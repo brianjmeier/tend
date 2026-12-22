@@ -26,6 +26,7 @@ import {
   stopServices,
   type UiRun,
   uiRun,
+  uiTestCommand,
   warmUp,
 } from "./ios-upgrade";
 import type { Asked } from "./phone-upgrade";
@@ -178,6 +179,25 @@ describe("a UI test run", () => {
   });
 });
 
+test("UI tests run one at a time, without coverage, performance traces or failure diagnostics", () => {
+  const command = uiTestCommand(
+    "UDID",
+    "/plan.xctestrun",
+    ["PairingTests/testRunnerReady", "EntryTests"],
+    "/results",
+  ).join(" ");
+  for (const part of [
+    "xcodebuild test-without-building -xctestrun /plan.xctestrun",
+    "-destination platform=iOS Simulator,id=UDID",
+    "-only-testing:PairingTests/PairingTests/testRunnerReady -only-testing:PairingTests/EntryTests",
+    "-parallel-testing-enabled NO",
+    "-enableCodeCoverage NO",
+    "-enablePerformanceTestsDiagnostics NO",
+    "-collect-test-diagnostics never",
+  ])
+    expect(command).toContain(part);
+});
+
 /** A UI runner that gives these runs in turn, and what was asked of it. */
 const runnerOf = (...runs: readonly UiRun[]) => {
   const asked: string[] = [];
@@ -320,6 +340,54 @@ test("a simulator that does not boot is replaced once by a fresh one", async () 
     "iPhone did not boot",
     ["make 1", "drop 1", "make 2"],
   ]);
+});
+
+test("only the simulators a check named are deleted, even one whose making was cut short", async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "tend-sims-")));
+  try {
+    const program = (name: string, body: string) =>
+      writeFileSync(join(dir, name), `#!/bin/bash\n${body}\n`, {
+        mode: 0o700,
+      });
+    program("helper", "echo runtime type");
+    program(
+      "xcrun",
+      `case "$2 $3" in
+"list runtimes") echo '{}' ;;
+"create "*) echo "$3" >> "$DIR/made"; [[ $(wc -l < "$DIR/made") -gt 1 ]] || echo 11111111-2222-3333-4444-555555555555 ;;
+"list devices") first=$(sed -n 1p "$DIR/made") second=$(sed -n 2p "$DIR/made")
+  echo '{"devices":{"iOS":[{"name":"iPhone 16","udid":"THEIRS"},{"name":"tend-upgrade-iPhone-other","udid":"ANOTHER"},{"name":"'$first'","udid":"11111111-2222-3333-4444-555555555555"},{"name":"'$second'","udid":"CUTSHORT"}]}}' ;;
+*) echo "$2 $3" >> "$DIR/did" ;;
+esac`,
+    );
+    writeFileSync(
+      join(dir, "check.ts"),
+      `import { simulatorsFor } from ${JSON.stringify(join(import.meta.dir, "ios-upgrade.ts"))};
+import { runCheck } from ${JSON.stringify(join(import.meta.dir, "gate.ts"))};
+await runCheck("sims", async (closers) => {
+  const { make } = await simulatorsFor("iPhone", "${dir}/helper", "${dir}", closers);
+  await make();
+  await make();
+});`,
+    );
+    const done = Bun.spawnSync([process.execPath, join(dir, "check.ts")], {
+      env: { PATH: `${dir}:/usr/bin:/bin`, DIR: dir },
+      stdout: "ignore",
+      stderr: "pipe",
+    });
+    expect([done.exitCode, done.stderr.toString()]).toEqual([
+      1,
+      "sims failed: the iPhone simulator has no identifier\n",
+    ]);
+    expect(readFileSync(join(dir, "did"), "utf8").trim().split("\n")).toEqual([
+      "shutdown 11111111-2222-3333-4444-555555555555",
+      "delete 11111111-2222-3333-4444-555555555555",
+      "shutdown CUTSHORT",
+      "delete CUTSHORT",
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("each unused service is stopped even if disabling it fails, and the count says what really stopped", async () => {

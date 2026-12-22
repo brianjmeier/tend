@@ -6,9 +6,10 @@ import {
   readFileSync,
   symlinkSync,
 } from "node:fs";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { join } from "node:path";
 
-import { $ } from "bun";
+import { $ as shell } from "bun";
 
 /** What every release check needs: how it refuses, fails, waits and cleans up. */
 
@@ -104,11 +105,23 @@ export type Closers = (() => unknown)[];
 
 type Child = ReturnType<typeof Bun.spawn>;
 const live = new Set<Child>();
-let stopping: Failed | null = null;
+const stopped = new AbortController();
+/** Set only while undoing, which still runs commands after the check itself was stopped. */
+const undoing = new AsyncLocalStorage<true>();
+
+/** Fires once this check was told to stop. */
+export const stopSignal = stopped.signal;
 
 /** Throws once this check was told to stop, so that nothing more of it runs. */
 export const unlessStopped = (): void => {
-  if (stopping !== null) throw stopping;
+  if (stopSignal.aborted && undoing.getStore() === undefined)
+    throw stopSignal.reason;
+};
+
+/** Bun's shell, for as long as this check was not told to stop. */
+export const $ = (...command: Parameters<typeof shell>) => {
+  unlessStopped();
+  return shell(...command);
 };
 
 /** Start a command that ends with the check, if it has not ended by then. */
@@ -120,12 +133,15 @@ export const start = <Started extends Child>(spawn: () => Started): Started => {
   return child;
 };
 
+/** A child check may take a while to settle and undo its own work. */
+const END_MS = 45_000;
+
 const endAll = async (): Promise<void> => {
   const left = [...live];
   for (const child of left) child.kill();
   const force = setTimeout(() => {
     for (const child of left) child.kill("SIGKILL");
-  }, 10_000);
+  }, END_MS);
   await Promise.all(left.map((child) => child.exited));
   clearTimeout(force);
 };
@@ -148,7 +164,7 @@ export const logged = (
 
 /** A failed shell command's own words, since its error holds only an exit code. */
 const wordsIn = (error: unknown): string =>
-  error instanceof $.ShellError
+  error instanceof shell.ShellError
     ? `${error.message}: ${error.stderr.toString().trim().split("\n").slice(-5).join(" ")}`
     : (error as Error).message;
 
@@ -160,6 +176,7 @@ export const leave = async (code: number): Promise<never> => {
 };
 
 const SETTLE_MS = 30_000;
+const UNDO_MS = 120_000;
 
 /** Run one check, undo what it made however it ends, and exit 2 if it was refused or 1 if it failed. */
 export const runCheck = async (
@@ -169,10 +186,10 @@ export const runCheck = async (
   const closers: Closers = [];
   const overdue = Promise.withResolvers<never>();
   const stop = (signal: string) => {
-    if (stopping !== null) return;
-    stopping = new Failed(`stopped by ${signal}`);
+    if (stopSignal.aborted) return;
+    stopped.abort(new Failed(`stopped by ${signal}`));
     for (const child of live) child.kill();
-    setTimeout(() => overdue.reject(stopping), SETTLE_MS);
+    setTimeout(() => overdue.reject(stopSignal.reason), SETTLE_MS);
   };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
@@ -181,24 +198,32 @@ export const runCheck = async (
     await Promise.race([check(closers), overdue.promise]);
     unlessStopped();
   } catch (caught) {
-    const error = stopping ?? caught;
+    const error = stopSignal.aborted ? stopSignal.reason : caught;
     code = error instanceof Refused ? 2 : 1;
     console.error(
       `${name} ${code === 2 ? "refused" : "failed"}: ${wordsIn(error)}`,
     );
   }
-  // Undoing takes commands too, and by now the check itself starts no more.
-  stopping = null;
-  process.off("SIGINT", stop);
-  process.off("SIGTERM", stop);
-  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => {});
+  // From here on, being told to stop changes nothing: it is stopping.
+  if (!stopSignal.aborted) stopped.abort(new Failed("the check is over"));
   await endAll();
-  for (const close of closers.reverse())
+  for (const close of closers.reverse()) {
+    const late = Promise.withResolvers<never>();
+    const timer = setTimeout(
+      () => late.reject(new Failed("gave up on one step that did not end")),
+      UNDO_MS,
+    );
     try {
-      await close();
+      await Promise.race([
+        undoing.run(true, async () => close()),
+        late.promise,
+      ]);
     } catch (error) {
       console.error(`${name}: clean-up: ${wordsIn(error)}`);
       code ||= 1;
+    } finally {
+      clearTimeout(timer);
     }
+  }
   return leave(code);
 };

@@ -1,8 +1,6 @@
 import { join } from "node:path";
 
-import { $ } from "bun";
-
-import { isFull, needed, Refused, runCheck } from "./gate";
+import { $, isFull, needed, Refused, runCheck } from "./gate";
 
 /** Read what an APK says it is and who signed it, and hold a release to both. */
 
