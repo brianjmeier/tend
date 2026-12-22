@@ -463,23 +463,21 @@ export const porting = (options: PortingOptions): Porting => {
         if (held !== null) return held;
       }
       await takenBack(kept);
-      if (kept.agent === null) await rounds.keep(null);
-      else if (kept.folder !== folder)
+      if (agent !== null && kept.folder !== folder) {
         await leftUnchecked(kept, `${now}, so Tend ended the agent`);
-      else {
-        const edited = changedIn(await gitAt(folder).state()).length > 0;
-        await rounds.keep(
-          edited
-            ? { folder, build, agent: null, left: null, asked: null }
-            : null,
-        );
-        if (edited)
-          return {
-            kind: "failed",
-            why: `it was porting to build ${kept.build}, and ${now}`,
-          };
+        return null;
       }
-      return null;
+      if (
+        agent === null ||
+        changedIn(await gitAt(folder).state()).length === 0
+      ) {
+        await rounds.keep(null);
+        return null;
+      }
+      // Still the ended agent's: a restart or a third build compares them again.
+      const next = { ...kept, agent, build };
+      await rounds.keep(next);
+      return finished(next, signal);
     };
     return {
       agent: (): TendyId | null => last()?.agent ?? null,
@@ -595,10 +593,10 @@ export const porting = (options: PortingOptions): Porting => {
     if (folder === null)
       return done("fits", "no toolkit folder is set on this machine");
     const round = roundOn(folder, build, signal);
-    let agent = round.agent();
     const mixed = await isMixed();
     const unfinished = await round.unfinished();
     if (unfinished?.kind === "held") return portedAnswer(unfinished);
+    let agent = round.agent();
     const staged = await stagedOf(build);
     if (staged.kind === "missing") {
       if (unfinished !== null)

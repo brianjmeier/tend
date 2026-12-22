@@ -811,6 +811,49 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     expect(breaks.started).toHaveLength(1);
   });
 
+  test("a port to a newer build that compares an ended agent's edits is finished too after a restart, and by a third build", async () => {
+    const THIRD_BUILD = BuildId.spelled("0.0.24+0123456789ab");
+    const checkingForNewer = async (edit: string): Promise<PortBench> => {
+      const bench = await portBench({ git: true });
+      await atWork(bench);
+      await writes(LANTERN, edit)(bench.files, bench.folder);
+      await bench.stage(OTHER_BUILD);
+      await bench.stage(THIRD_BUILD);
+      const checking = Promise.withResolvers<void>();
+      const goOn = Promise.withResolvers<void>();
+      bench.tsc = async () => {
+        bench.tsc = "works";
+        checking.resolve();
+        await goOn.promise;
+      };
+      void bench.service().port(OTHER_BUILD);
+      await checking.promise;
+      goOn.resolve();
+      return bench;
+    };
+
+    const fits = await checkingForNewer(NEW_LANTERN);
+    await fits.restart();
+    await until(() => lastSubject(fits) !== "Start");
+    expect(lastSubject(fits)).toBe(
+      `Port this folder to the SDK of Tend build ${OTHER_BUILD}`,
+    );
+
+    const breaks = await checkingForNewer(`${OLD_LANTERN}// half way\n`);
+    await breaks.restart();
+    await until(() => breaks.reminders.open().length > 0);
+    expect(breaks.reminders.open()[0]!.context).toContain(
+      `The edits made to ${LANTERN} while the agent worked stay in the folder`,
+    );
+
+    const third = await checkingForNewer(NEW_LANTERN);
+    expect(doneIn(await third.service().port(THIRD_BUILD))).toHaveProperty(
+      "ported",
+    );
+    for (const bench of [fits, breaks, third])
+      expect(bench.started).toHaveLength(1);
+  });
+
   test("a newer build asked for before Tend takes up the port a restart cut off is not stopped by it", async () => {
     const bench = await portBench({ git: true });
     await atWork(bench);
