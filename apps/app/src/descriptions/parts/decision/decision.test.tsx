@@ -724,7 +724,7 @@ test("a program's ask is cleared through the asks call", () => {
   );
   fireEvent.click(
     within(
-      view.getByRole("alertdialog", { name: "Clear Linden's question?" }),
+      view.getByRole("group", { name: "Clear Linden's question?" }),
     ).getByRole("button", { name: "Clear" }),
   );
   expect(seen.acts).toEqual([{ kind: "dismiss", ask: CAP }]);
@@ -736,7 +736,7 @@ test("a Tendy's own ask is cleared through the same asks call, with a glyph besi
   fireEvent.click(press);
   fireEvent.click(
     within(
-      view.getByRole("alertdialog", { name: "Clear Linden's question?" }),
+      view.getByRole("group", { name: "Clear Linden's question?" }),
     ).getByRole("button", { name: "Clear" }),
   );
   expect([press.querySelectorAll("svg").length, seen.acts]).toEqual([

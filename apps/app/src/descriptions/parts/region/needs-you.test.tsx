@@ -103,7 +103,7 @@ describe("Region of a garden's Needs you", () => {
     );
     fireEvent.click(all);
     const confirm = within(
-      view.getByRole("alertdialog", { name: "Clear these 2 Safety asks?" }),
+      view.getByRole("group", { name: "Clear these 2 Safety asks?" }),
     );
     await act(async () =>
       fireEvent.click(

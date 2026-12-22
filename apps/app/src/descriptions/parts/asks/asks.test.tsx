@@ -201,7 +201,7 @@ test("a worker's template draws each of its own questions as a kit Decision, and
   );
   fireEvent.click(
     within(
-      view.getByRole("alertdialog", { name: "Clear Linden's question?" }),
+      view.getByRole("group", { name: "Clear Linden's question?" }),
     ).getByRole("button", { name: "Clear" }),
   );
   expect(seen.acts).toEqual([
@@ -237,7 +237,7 @@ test("a question waiting as a line offers Clear beside Open, and the open card, 
     card.getByRole("button", { name: "Clear the 2 Safety asks" }),
   );
   const confirm = within(
-    view.getByRole("alertdialog", { name: "Clear these 2 Safety asks?" }),
+    view.getByRole("group", { name: "Clear these 2 Safety asks?" }),
   );
   expect(confirm.getByText(/without an answer/)).toBeTruthy();
   fireEvent.click(
@@ -734,12 +734,14 @@ test("M still comments on the whole card while Shift plus an option adds words o
   expect(seen.acts).toEqual([]);
 });
 
-test("M leaves the Clear dialog in control of the keyboard", () => {
+test("M leaves the Clear confirm on the card in control of the keyboard", () => {
   const { view } = keyboardAsk([{}]);
   fireEvent.click(
     view.getByRole("button", { name: /^Clear without answering/ }),
   );
-  const cancel = within(view.getByRole("alertdialog")).getByRole("button", {
+  const cancel = within(
+    view.getByRole("group", { name: "Clear Linden's question?" }),
+  ).getByRole("button", {
     name: "Cancel",
   });
   pressKey("m");

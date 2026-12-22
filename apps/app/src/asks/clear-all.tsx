@@ -1,13 +1,71 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type {
   Act,
   ClearAll,
   ClearOne,
 } from "../../../../packages/view/src/index";
-import { Confirm } from "../kit/confirm";
 import { Icon, type IconName } from "../kit/icons";
-import { Press, pressClass } from "../kit/primitives";
+import { Press, labelledPress, pressClass } from "../kit/primitives";
+import {
+  RETURNS_WHEN_LOST,
+  focusKept,
+  useOpener,
+  useReturnsFocus,
+} from "../kit/use-overlay-focus";
+
+function ClearAsked({
+  title,
+  body,
+  verb,
+  icon,
+  onSure,
+  onCancel,
+}: {
+  readonly title: string;
+  readonly body: string;
+  readonly verb: string;
+  readonly icon: IconName;
+  readonly onSure: () => void;
+  readonly onCancel: () => void;
+}) {
+  const asked = useRef<HTMLDivElement>(null);
+  useReturnsFocus(useOpener(), RETURNS_WHEN_LOST);
+  useEffect(() => focusKept(asked.current?.querySelector("button")), []);
+  return (
+    <div
+      ref={asked}
+      role="group"
+      aria-label={title}
+      data-clear-asked=""
+      className="flex w-full min-w-0 basis-full flex-col gap-2 rounded-press bg-paper p-2.5"
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        onCancel();
+      }}
+    >
+      <p className="m-0 text-ui [overflow-wrap:anywhere]">
+        <span className="font-semibold text-ink">{title}</span>{" "}
+        <span className="text-muted">{body}</span>
+      </p>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Press kind="ghost" icon="x" onClick={onCancel}>
+          Cancel
+        </Press>
+        <button
+          type="button"
+          className={labelledPress("primary")}
+          onClick={onSure}
+        >
+          <Icon name={icon} size={14} />
+          {verb}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export type ClearSaid = "press" | "named";
 
@@ -30,16 +88,14 @@ export const useClearAll = (
   };
   const confirm =
     all === null || !asking ? null : (
-      <Confirm
+      <ClearAsked
         title={all.title}
+        body={all.body}
         verb={all[said]}
         icon="close_all"
-        press="primary"
-        onConfirm={() => clear(all)}
+        onSure={() => clear(all)}
         onCancel={() => setAsking(false)}
-      >
-        {all.body}
-      </Confirm>
+      />
     );
   return { ask: () => setAsking(true), confirm };
 };
@@ -58,16 +114,14 @@ export const useClearOne = (clear: ClearOne, run: () => void): ClearingOne => {
   };
   const confirm =
     asks === null || !asking ? null : (
-      <Confirm
+      <ClearAsked
         title={asks.title}
+        body={asks.body}
         verb="Clear"
         icon="x"
-        press="primary"
-        onConfirm={sure}
+        onSure={sure}
         onCancel={() => setAsking(false)}
-      >
-        {asks.body}
-      </Confirm>
+      />
     );
   return { press: () => (asks === null ? run() : setAsking(true)), confirm };
 };
