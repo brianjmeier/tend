@@ -4,7 +4,6 @@ use std::time::Duration;
 use super::{ASK_BOUND, NOT_STARTED, answers, asked, done, make_folder_of, within};
 use crate::place::{DAEMON_UNIT, Place};
 use crate::update_stager::{Run, Shape, main_pid};
-use crate::updater::is_newer_build;
 
 const NO_SESSION: &str = "It runs in your systemd user session, and that session did not answer";
 const STOP_BOUND: Duration = Duration::from_secs(60);
@@ -35,8 +34,9 @@ fn transient(run: &Run, application: &Path, place: &Place, home: &Path, environm
 
 // An older daemon would write to the newer one's data, so a version nobody can read counts as newer.
 pub fn outranks(running: Option<&str>, ours: Option<&str>) -> bool {
-    match (running, ours) {
-        (Some(running), Some(ours)) => is_newer_build(ours, running),
+    let read = |version: Option<&str>| semver::Version::parse(version?).ok();
+    match (read(running), read(ours)) {
+        (Some(running), Some(ours)) => running.cmp_precedence(&ours).is_gt(),
         _ => true,
     }
 }
@@ -136,6 +136,7 @@ mod tests {
             (Some("0.0.20+aaaaaaaaaaaa"), Some("0.0.22"), false),
             (Some("0.0.22+aaaaaaaaaaaa"), Some("0.0.22"), false),
             (None, Some("0.0.22"), true),
+            (Some("abc1234"), Some("0.0.22"), true),
             (Some("0.0.22+aaaaaaaaaaaa"), None, true),
         ] {
             assert_eq!(outranks(running, ours), stays, "{running:?} beside {ours:?}");
