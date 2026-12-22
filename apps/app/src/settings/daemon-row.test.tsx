@@ -661,6 +661,7 @@ describe("the daemon row on a linked machine's page", () => {
     await waitFor(() =>
       expect(view.getByText(`Stopped by you at ${time(AT)}`)).toBeTruthy(),
     );
+    await waitFor(() => expect(more(view)).not.toBeNull());
     expect(await offeredIn(view)).toEqual(["Start:glyph"]);
     await chose(view, "Start");
     expect(
