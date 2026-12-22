@@ -9,9 +9,10 @@ import { report } from "./runner/replay";
 import { save } from "./runner/files";
 import { run, replay, fresh } from "./runner/run";
 import { choice } from "./ask-or-proceed/suite";
+import { named } from "./named-work/suite";
 import { noRepeat } from "./no-repeat/suite";
 const released = [visual, listeners];
-const suites = [...released, choice, noRepeat];
+const suites = [...released, choice, named, noRepeat];
 const string = { type: "string" } as const;
 const boolean = { type: "boolean" } as const;
 export async function main(suite?: string) {

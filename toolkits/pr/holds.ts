@@ -1,6 +1,8 @@
-import { done, stampOf, type Answer, type Tend } from "tend";
+import { titled, done, stampOf, type Answer, type Tend } from "tend";
 
 import { byWords, type Hold, type Names } from "./blocks";
+import { client } from "../github/client";
+import { pullHead } from "../github/pulls";
 import type { PrRef } from "./reads";
 import { named } from "./send";
 
@@ -17,6 +19,18 @@ const openCards = (tend: Tend, ref: PrRef, hold: Hold) => {
   return read.kind === "asks" ? read.asks.filter((one) => one.key === key) : [];
 };
 
+const TITLE_WITHIN_MS = 15_000;
+
+// The card is raised even when GitHub does not answer, as nothing else tells the person that work waits for them.
+const calledBy = async (tend: Tend, ref: PrRef): Promise<string> => {
+  const read = await client(tend).within(TITLE_WITHIN_MS, (bounded) =>
+    pullHead(bounded, ref, ref.number),
+  );
+  return read.kind === "read" && read.value !== null
+    ? titled(read.value.title, named(ref))
+    : `a pull request whose title GitHub did not give (${named(ref)})`;
+};
+
 // A hold on the person is one card in their garden, where they look, whose Done lifts it; it outlives the Tendy that set it.
 export const askHold = async (
   tend: Tend,
@@ -25,17 +39,18 @@ export const askHold = async (
   names: Names,
 ): Promise<Answer> => {
   if (openCards(tend, ref, hold).length > 0) return done("asked", "already");
+  const pull = await calledBy(tend, ref);
   return tend.gardenTrouble({
     key: holdKey(ref, hold),
-    holdsUp: `${named(ref)}, which waits for you: ${hold.what}`,
-    context: `${named(ref)} stays a draft and out of the merge queue until you say this is done.`,
+    holdsUp: `${pull}, which waits for you: ${hold.what}`,
+    context: `This holds ${pull} as a draft and out of the merge queue until you say it is done.`,
     questions: [
       {
         question: `Is this done: ${hold.what}?`,
         options: [
           {
             label: DONE,
-            consequence: `${named(ref)} stops waiting for you.`,
+            consequence: "The pull request stops waiting for you.",
             lean: true,
             whole: null,
             call: {

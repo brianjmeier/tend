@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { unnamedWords } from "../../../protocol/src/references";
 import { NO_SIGNS } from "../spent";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -2006,6 +2007,20 @@ describe("Claude Code's own question, read from its control requests (from claud
       "Fruit: Which fruit do you prefer?",
       "tracker asks: Sign in.\n\nhttps://tracker.example/login",
     ]);
+  });
+
+  test("a question that gives a pull request by its number alone goes back to Claude Code to be asked by title, and never reaches the person", async () => {
+    const bench = await turnBegun();
+    await said(bench, withQuestions([{ question: "Merge #41 now?" }]));
+    expect(await nextWritten(bench)).toMatchObject({
+      response: {
+        subtype: "success",
+        response: { behavior: "deny", message: unnamedWords("#41") },
+      },
+    });
+    const titled = "Merge “Keep lids shut” (#41) now?";
+    const asked = await askedIn(bench, withQuestions([{ question: titled }]));
+    expect(asked.questions.map((one) => one.words)).toEqual([titled]);
   });
 
   test("a control request Tend does not serve is refused on the wire, and raises no question", async () => {

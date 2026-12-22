@@ -13,7 +13,7 @@ import {
   type TendyId,
   type Toolkit,
 } from "tend";
-import { RegionId } from "../../packages/protocol/src/index";
+import { answersOf, RegionId } from "../../packages/protocol/src/index";
 import { garden, type Garden } from "tend/testing";
 
 import {
@@ -2246,8 +2246,12 @@ describe("pr.unblock takes any block as pr.view shows it (fix round)", () => {
     const fixer = g.wear("fixer");
     shows(g, DRAFT);
     comments(g, 1);
+    shows(g, DRAFT);
     doneOf(await blockAs(fixer, "person: try the new page"));
     const card = g.record().asks.at(-1)!;
+    expect(answersOf(card.wants)?.holdsUp).toBe(
+      "“PR 1” (o/r#1), which waits for you: try the new page",
+    );
     shows(g, DRAFT);
     const panel = await g.wordDetail(g.home, "#1");
     shows(g, DRAFT);
@@ -2270,6 +2274,12 @@ describe("pr.unblock takes any block as pr.view shows it (fix round)", () => {
       "done",
       "invalid",
     ]);
+  });
+
+  test("a Tendy's hold on the person that gives work by its number alone is refused, as it is the question on their card", async () => {
+    const { g } = planted();
+    const refused = await blockAs(g.wear("fixer"), "person: merge #41 first");
+    expect([kindOf(refused), g.record().asks]).toEqual(["invalid", []]);
   });
 
   test("a hold set twice raises one card, and its setter lifting it once the person says so closes it, so the person is never asked about a hold that is gone", async () => {

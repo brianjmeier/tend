@@ -1,4 +1,5 @@
 import {
+  titled,
   actsFor,
   alive,
   callerOf,
@@ -94,28 +95,28 @@ const quoted = (words: string): string =>
 
 export const proposalTrouble = (
   name: string,
-  link: string,
+  pull: { readonly link: string; readonly title: string },
   rounds: number,
   proposal: string,
   now: number,
 ): Trouble => ({
   key: "step-back-proposal",
-  holdsUp: `${link}, which waits on where the design goes`,
-  context: `${link}, which ${name} holds, drew a blocking review at ${rounds} commits. An advisor read it and proposes:\n\n${quoted(proposal)}`,
+  holdsUp: `“${pull.title}”, which waits on where the design goes`,
+  context: `${titled(pull.title, pull.link)}, which ${name} holds, drew a blocking review at ${rounds} commits. An advisor read it and proposes:\n\n${quoted(proposal)}`,
   questions: [
     {
-      question: `Where should ${name} take the advisor's design?`,
+      question: `Where should ${name} take the advisor's design for ${titled(pull.title, pull.link)}?`,
       options: [
         {
           label: "Here",
-          consequence: `${name} builds the design on ${link} before it fixes anything more.`,
+          consequence: `${name} builds the design on this pull request before it fixes anything more.`,
           lean: true,
           whole: null,
           call: null,
         },
         {
           label: "Later",
-          consequence: `${name} lands ${link} as it is, and the design is work of its own after it.`,
+          consequence: `${name} lands this pull request as it is, and the design is work of its own after it.`,
           lean: false,
           whole: null,
           call: null,
@@ -494,11 +495,20 @@ const asked = async (
   at: KeptAs<Advising>,
   proposal: string,
 ): Promise<Outcome> => {
+  const { owner, repo, number, link } = at.kept.pull;
+  const viewed = valueOf(
+    await tend.call("pr.view", { owner, repo, number, reading: "head" }),
+    "facts",
+    json,
+  );
+  if (viewed.kind !== "value") return outcomeOf(viewed);
+  const title = isRecord(viewed.value) ? viewed.value["title"] : null;
+  if (typeof title !== "string") return UNKEPT;
   const name = getTendy(tend.roster(), me)?.name ?? me;
   const raised = await tend.trouble(
     proposalTrouble(
       name,
-      at.kept.pull.link,
+      { link, title },
       at.kept.rounds,
       proposal,
       tend.world.clock.now(),

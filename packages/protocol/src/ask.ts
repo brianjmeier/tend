@@ -21,6 +21,7 @@ import type { Hand } from "./answer";
 import { CallId, RegionId, SettingId, TendyId } from "./ids";
 import type { WaitingCall } from "./procedures";
 import { listedCritical, type ListedCritical } from "./settings";
+import { unnamedReference, unnamedWords } from "./references";
 import type { WorkState } from "./state";
 
 export const askerOf = (by: Hand): TendyId | null =>
@@ -422,6 +423,38 @@ export const questionsRefusal = (
   if (questions.length === 0) return NO_QUESTIONS;
   return lacksOptions(questions) ? NO_OPTIONS : null;
 };
+
+// In the order the card shows them, so what the question names is known in all that stands under it.
+const readOnCard = (raising: Raising): readonly string[] => {
+  const options = raising.questions.flatMap((one) => one.options);
+  return [
+    ...raising.questions.map((one) => one.question),
+    raising.context,
+    raising.holdsUp ?? "",
+    ...options.map((one) => one.label),
+    ...options.map((one) => one.consequence),
+    ...options.flatMap((one) =>
+      one.whole === null ? [] : [one.whole.label, one.whole.consequence],
+    ),
+    raising.wait.kind === "assumption" ? raising.wait.assumption : "",
+  ];
+};
+
+const unnamedIn = (texts: readonly string[]): string | null => {
+  const reference = unnamedReference(texts);
+  return reference === null ? null : unnamedWords(reference);
+};
+
+// What a Tendy asks in its own words. Tend's code and toolkits are not refused here, as a refused ask of theirs would reach nobody.
+export const askRefusal = (raising: Raising): string | null =>
+  questionsRefusal(raising.questions) ?? unnamedIn(readOnCard(raising));
+
+export const revisionRefusal = (revision: Revision): string | null =>
+  questionsRefusal(revision.questions) ??
+  unnamedIn([...readOnCard(revision), revision.change]);
+
+export const lookRefusal = (look: Showing): string | null =>
+  unnamedIn([look.what, look.context]);
 
 export type AnsweredBy = "person" | "tendy";
 

@@ -375,6 +375,7 @@ type Hand = Handed & { readonly round: number };
 const handedInCodec = nullable(resultCodec);
 
 type Facts = {
+  readonly title: string;
   readonly decision: string | null;
   readonly state: Shown;
   readonly head: string;
@@ -390,6 +391,7 @@ type Facts = {
 };
 
 const factsCodec = shape<Facts>({
+  title: text,
   decision: nullable(text),
   state: oneOf<Shown>(SHOWN),
   head: text,
@@ -1101,12 +1103,11 @@ const asking = async (
   key: string,
   loop: Loop,
   pull: Pull,
-  at: string,
+  { head: at, title }: Facts,
   reasons: readonly string[],
 ): Promise<Answer> => {
   const trouble = landsByYouTrouble(
-    pull.url,
-    pull.number,
+    { ...pull, title },
     at,
     reasons,
     tend.world.clock.now(),
@@ -1121,10 +1122,12 @@ const askedOnce = async (
   key: string,
   loop: Loop,
   pull: Pull,
-  at: string,
+  facts: Facts,
   reasons: readonly string[],
 ): Promise<Answer> =>
-  loop.askedAt === at ? LOOKED : asking(tend, key, loop, pull, at, reasons);
+  loop.askedAt === facts.head
+    ? LOOKED
+    : asking(tend, key, loop, pull, facts, reasons);
 
 const refusedMerge = async (
   tend: Tend,
@@ -1144,7 +1147,7 @@ const refusedMerge = async (
     key,
     { ...loop, pull, toldAt: facts.head, toldWhy: why, adr: null },
     pull,
-    facts.head,
+    facts,
     [githubNoReason(why)],
   );
 };
@@ -1206,7 +1209,7 @@ const offerAdr = async (
   key: string,
   loop: Loop,
   pull: Pull,
-  at: string,
+  { head: at, title }: Facts,
   ended: boolean,
 ): Promise<Answer> => {
   const marked: Loop = ended ? { ...loop, handedBackAt: at } : loop;
@@ -1215,10 +1218,7 @@ const offerAdr = async (
       ? LOOKED
       : written(tend, key, marked);
   const trouble = adrMergeTrouble(
-    pull.url,
-    pull.owner,
-    pull.repo,
-    pull.number,
+    { ...pull, title },
     at,
     tend.world.clock.now(),
   );
@@ -1470,12 +1470,12 @@ const landing = async (
   if (reasons.length > 0) {
     const asks = await adrAskClosed(tend, now.loop, pull);
     return asks.kind === "loop"
-      ? askedOnce(tend, key, asks.loop, pull, facts.head, reasons)
+      ? askedOnce(tend, key, asks.loop, pull, facts, reasons)
       : asks;
   }
   if (adr)
     return adrOffered(gates.value, blocked.value, loop, facts)
-      ? offerAdr(tend, key, now.loop, pull, facts.head, false)
+      ? offerAdr(tend, key, now.loop, pull, facts, false)
       : adrWithdrawn(tend, key, now.loop, pull);
   return lands.value && blocked.value.length === 0 && loop.toldAt !== facts.head
     ? merging(tend, head, key, now.loop, pull, facts)
@@ -1595,10 +1595,9 @@ const handingBack = async (
     return adrWithdrawn(tend, key, loop, pull);
   if (asksAdr(loop.asking, pull) && answered(tend, loop.asking!)) return LOOKED;
   if (reasons.adr === "clear")
-    return offerAdr(tend, key, loop, pull, facts.head, true);
+    return offerAdr(tend, key, loop, pull, facts, true);
   const trouble = builderEndedTrouble(
-    pull.url,
-    pull.number,
+    { ...pull, title: facts.title },
     facts.head,
     approvedAt,
     reasons.reasons,
@@ -1910,21 +1909,35 @@ const ticketsFrom = async (
     ),
   );
 
+const loopsOf = async (tend: Tend, head: TendyId): Promise<readonly Loop[]> =>
+  currentOf(
+    tend,
+    (
+      await Promise.all(
+        (await loopKeysOf(tend, head)).map((key) => loopAt(tend, key)),
+      )
+    ).flatMap((loop) => (loop === null ? [] : [loop])),
+  );
+
 const ticketsOf = async (
   tend: Tend,
   head: TendyId,
 ): Promise<ReadonlyMap<string, Ticket>> =>
-  ticketsFrom(
-    tend,
-    currentOf(
-      tend,
-      (
-        await Promise.all(
-          (await loopKeysOf(tend, head)).map((key) => loopAt(tend, key)),
-        )
-      ).flatMap((loop) => (loop === null ? [] : [loop])),
-    ),
+  ticketsFrom(tend, await loopsOf(tend, head));
+
+const briefOf = async (
+  tend: Tend,
+  head: TendyId,
+  waits: ReadonlyMap<string, Waiting>,
+  key: string,
+): Promise<string | null> => {
+  const waiting = waits.get(key);
+  if (waiting !== undefined) return waiting.brief;
+  const loop = (await loopsOf(tend, head)).find(
+    (one) => ticketKeyOf(one) === key,
   );
+  return loop?.assigned.kind === "ticket" ? loop.assigned.brief : null;
+};
 
 const approvedAtOf = (loop: Loop, pull: Pull): string | null =>
   loop.verdict === "approve" &&
@@ -2246,7 +2259,12 @@ const waitedOut = async (
   if (closed !== null) {
     const up = await raised(
       tend,
-      waitClosedTrouble(key, closed.on, closed.how, tend.world.clock.now()),
+      waitClosedTrouble(
+        waiting,
+        { key: closed.on, brief: await briefOf(tend, head, waits, closed.on) },
+        closed.how,
+        tend.world.clock.now(),
+      ),
     );
     if (up.kind === "refused") return up;
     const kept = await waitChanged(
