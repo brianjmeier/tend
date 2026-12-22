@@ -243,11 +243,7 @@ describe("what a finished process said", () => {
     exit: Output["exit"],
     stdout: string,
     stderr: string,
-  ): Output => ({
-    exit,
-    stdout: bytes(stdout),
-    stderr: bytes(stderr),
-  });
+  ): Output => ({ exit, stdout: bytes(stdout), stderr: bytes(stderr) });
 
   test("its trimmed errors first, then its trimmed output, then how it ended; a program that never started says why", () => {
     expect([

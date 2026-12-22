@@ -949,7 +949,7 @@ export type HttpSubject = {
   readonly unreachable: string;
 };
 
-const get = (url: string) => ({
+export const get = (url: string) => ({
   method: "GET" as const,
   url,
   redirects: "follow" as const,

@@ -21,6 +21,7 @@ import {
   envContract,
   filesContract,
   gaugesContract,
+  get,
   httpContract,
   idsContract,
   linesContract,
@@ -287,17 +288,7 @@ test("with a proxy set, a request to this computer goes around it, and one that 
   delete process.env.NO_PROXY;
   delete process.env.no_proxy;
   const saidAt = async (url: string) => {
-    const answer = await real.http.send(
-      {
-        method: "GET",
-        url,
-        socket: null,
-        headers: [],
-        body: new Uint8Array(),
-        redirects: "answer",
-      },
-      null,
-    );
+    const answer = await real.http.send(get(url), null);
     return answer.kind === "response"
       ? new TextDecoder().decode(answer.body)
       : answer.kind;
