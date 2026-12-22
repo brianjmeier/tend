@@ -255,6 +255,7 @@ import {
   listening,
   screenSaying,
   shot,
+  spokenSaying,
 } from "./overlay";
 import {
   storedChange,
@@ -1099,6 +1100,7 @@ export const PROCEDURES = {
   "overlay.listen": procedure(listening, answer, daemon, unkept),
   "overlay.heard": procedure(heardAfter, hearing, daemon, unkept),
   "overlay.screen": procedure(screenSaying, answer, theRoot, unkept),
+  "overlay.say": procedure(spokenSaying, answer, theRoot, "kept"),
   "code.draft": procedure(saveFrom, answer, itsTendy, unkept),
   "code.review": procedure(saveAsked, answer, daemon, unkept),
   "code.decide": procedure(saveDecided, answer, daemon, unkept),

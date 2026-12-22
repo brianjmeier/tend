@@ -1366,6 +1366,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "overlay.listen": DAEMON,
   "overlay.heard": DAEMON,
   "overlay.screen": ROOT,
+  "overlay.say": ROOT,
   "code.draft": tendy("t-builder-1"),
   "code.review": DAEMON,
   "code.decide": DAEMON,
@@ -1619,6 +1620,7 @@ describe("what a link that gives no answer means", () => {
   const names = Object.keys(PROCEDURES) as ProcedureName[];
   const KEPT: readonly KeptName[] = [
     "settings.write",
+    "overlay.say",
     "boards.propose",
     "boards.drop",
     "boards.keep",

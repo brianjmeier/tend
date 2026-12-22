@@ -12,6 +12,7 @@ import {
   words,
   type At,
 } from "./decode";
+import { pointed, type Pointed } from "./comments";
 import { FileId } from "./files";
 import { SayId } from "./ids";
 import { seenFields, type Seen } from "./transcript";
@@ -303,6 +304,20 @@ export type Hearing =
 export const hearing = union<Hearing>({
   heard: { lines: list(heardLine), started: flag, ready: flag, level: real },
   deaf: { why: text },
+});
+
+export type SpokenSaying = {
+  readonly words: string;
+  readonly id: SayId;
+  readonly pointed: readonly Pointed[];
+  readonly seen: Seen;
+};
+
+export const spokenSaying = struct<SpokenSaying>({
+  words: text,
+  id: SayId,
+  pointed: list(pointed),
+  seen: struct(seenFields),
 });
 
 export type ScreenSaying = Seen & {

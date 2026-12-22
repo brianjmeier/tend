@@ -550,7 +550,7 @@ const saysWaiting = (
 ): readonly WaitingCall[] =>
   waiting.filter(
     (call) =>
-      call.procedure === "tendies.say" &&
+      (call.procedure === "tendies.say" || call.procedure === "overlay.say") &&
       isWaiting(call) &&
       isAboutTendy(call, tendy),
   );

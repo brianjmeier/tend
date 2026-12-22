@@ -3709,6 +3709,21 @@ const composeIn = async (
       if (answer.kind !== "refused") await handed.mark(entry.id, files, "sent");
       return answer;
     }),
+    procedure("overlay.say", "app", async ({ seen, ...spoken }) => {
+      const entry = homeEntry();
+      return entry === null
+        ? refused("unreachable", HOME_NOT_HERE)
+        : roster.say(
+            {
+              ...spoken,
+              tendy: entry.id,
+              goes: "now",
+              files: [],
+              spokenAt: seen,
+            },
+            [],
+          );
+    }),
     procedure("code.yours", "app", yoursHere),
     procedure("code.draft", "runtime", async (input, as) =>
       inTendsHand(as)

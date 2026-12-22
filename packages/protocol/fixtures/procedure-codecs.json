@@ -4854,6 +4854,38 @@
         "#": "answer"
       }
     },
+    "overlay.say": {
+      "input": {
+        "struct": {
+          "words": "text",
+          "id": {
+            "id": "SayId"
+          },
+          "pointed": {
+            "list": {
+              "struct": {
+                "tendy": {
+                  "id": "TendyId"
+                },
+                "about": {
+                  "#": "commentAbout"
+                }
+              }
+            }
+          },
+          "seen": {
+            "struct": {
+              "app": "text",
+              "title": "text",
+              "text": "text"
+            }
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
     "overlay.screen": {
       "input": {
         "struct": {

@@ -104,6 +104,8 @@ import {
   orJoined,
   A_FREE_TURN,
   type Seen,
+  ABOUT_NOTHING,
+  spokenWords,
 } from "../../../../packages/protocol/src/index";
 import type { KnownByOf } from "./known-by";
 import {
@@ -339,7 +341,8 @@ import {
 type Spoken =
   | Saying
   | (Saying & { readonly shared: true })
-  | (Saying & { readonly seen: Seen });
+  | (Saying & { readonly seen: Seen })
+  | (Saying & { readonly spokenAt: Seen });
 
 export type { HomeRefusal } from "./home-rule";
 
@@ -3663,18 +3666,23 @@ const roster = (
       );
     if (saying.goes === "now") await dismissAsks(entry.id);
     const run = runs.live(entry.id);
+    const spokenAt = "spokenAt" in saying ? saying.spokenAt : null;
+    const watched = "seen" in saying ? saying.seen : null;
+    const shared = "shared" in saying;
     const letter =
-      "shared" in saying
+      shared || spokenAt !== null
         ? {
             words: saying.words,
-            about: { kind: "shared" as const, files: files.map(factsOf) },
+            about: shared
+              ? { kind: "shared" as const, files: files.map(factsOf) }
+              : ABOUT_NOTHING,
           }
         : null;
-    const seen = "seen" in saying ? saying.seen : null;
-    const fromPerson = letter === null && seen === null;
+    const fromPerson = !shared && watched === null;
     const delivered = await conversation.deliver({
       by: fromPerson ? PERSON : TEND_HAND,
-      words: saying.words,
+      words:
+        spokenAt === null ? saying.words : spokenWords(saying.words, spokenAt),
       kind: fromPerson ? "words" : "mail",
       id: saying.id,
       goes: saying.goes,
@@ -3682,7 +3690,7 @@ const roster = (
       pointed,
       letter,
       pressed,
-      seen,
+      seen: watched ?? spokenAt,
     });
     const gone =
       delivered.kind === "refused" && delivered.refusal.kind.kind === "gone";

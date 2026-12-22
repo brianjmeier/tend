@@ -1555,6 +1555,7 @@
     "level": 0.4
   },
   "overlay.screen": { "kind": "done", "done": { "said": "t-home" } },
+  "overlay.say": { "kind": "done", "done": { "said": "t-home" } },
   "code.draft": {
     "kind": "refused",
     "refusal": { "kind": { "kind": "gone" }, "why": "Draft is closed." }

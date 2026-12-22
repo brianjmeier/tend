@@ -655,6 +655,16 @@
     "id": "say-screen-1",
     "files": []
   },
+  "overlay.say": {
+    "words": "Why does this fail?",
+    "id": "say-spoken-1",
+    "pointed": [],
+    "seen": {
+      "app": "Terminal",
+      "title": "tend — bun test",
+      "text": "error: expected 2, received 3"
+    }
+  },
   "code.draft": { "ask": "ask-draft", "version": 1, "tendy": "t-builder-1" },
   "code.review": { "ask": "ask-draft", "version": 1 },
   "code.decide": { "ask": "ask-draft", "version": 1, "approval": null },
