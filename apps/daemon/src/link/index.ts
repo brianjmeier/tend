@@ -498,6 +498,8 @@ export const link = (
     life,
   );
 
+type SentPing = { readonly at: number; readonly asked: boolean };
+
 export const linkServing = (
   machine: MachineId,
   pipe: Pipe,
@@ -519,9 +521,8 @@ export const linkServing = (
   let dialing = false;
   let heardAt = clock.now();
   let pongAt = clock.now();
-  let pingSent: number | null = null;
-  // A dial or the person asks for an answer now; any byte settles it.
-  let probing = false;
+  // Pongs come back in the order the pings went out.
+  let unanswered: readonly SentPing[] = [];
   let retryAt: number | null = null;
   let tick: unknown = null;
   let awayTimer: unknown = null;
@@ -607,24 +608,27 @@ export const linkServing = (
     void dial().catch(owned(report, `dialing ${machine} failed`));
   };
 
-  const schedule = (): void => {
-    if (wire === null) return;
-    if (pingSent === null) arm(pongAt + PING_AFTER_MS, ping);
-    else
-      arm(
-        Math.min(
-          probing
-            ? pingSent + PING_WAIT_MS
-            : Math.max(heardAt + PING_LIMIT_MS, pingSent + PING_WAIT_MS),
-          pingSent + PONG_LIMIT_MS,
-        ),
-        silent,
-      );
+  const waitsUntil = (on: Wire, oldest: SentPing): number => {
+    if (!on.spoke) return oldest.at + PING_WAIT_MS;
+    const asked = unanswered.find((one) => one.asked);
+    return Math.min(
+      Math.max(heardAt + PING_LIMIT_MS, oldest.at + PING_WAIT_MS),
+      oldest.at + PONG_LIMIT_MS,
+      asked === undefined ? Infinity : asked.at + PING_WAIT_MS,
+    );
   };
 
-  const ping = (): void => {
+  const schedule = (): void => {
     if (wire === null) return;
-    pingSent = clock.now();
+    const oldest = unanswered[0];
+    if (oldest === undefined)
+      arm(pongAt + PING_AFTER_MS, () => ping({ asked: false }));
+    else arm(waitsUntil(wire, oldest), silent);
+  };
+
+  const ping = ({ asked }: Pick<SentPing, "asked">): void => {
+    if (wire === null) return;
+    unanswered = [...unanswered, { at: clock.now(), asked }];
     sendOn(wire, PING);
     schedule();
   };
@@ -638,7 +642,7 @@ export const linkServing = (
     wire = null;
     was?.ended.abort();
     if (was !== null) letGo(was.channel, was.reader, report, lane);
-    pingSent = null;
+    unanswered = [];
     disarm();
     const now = clock.now();
     lostSince ??= now;
@@ -673,31 +677,33 @@ export const linkServing = (
 
   const silent = (): void => {
     if (wire === null) return;
-    const seconds = PING_WAIT_MS / 1000;
-    if (
-      wire.spoke &&
-      pingSent !== null &&
-      clock.now() - pingSent >= PONG_LIMIT_MS
-    ) {
+    const now = clock.now();
+    const late = unanswered.find(
+      (one) => now - one.at >= (one.asked ? PING_WAIT_MS : PONG_LIMIT_MS),
+    );
+    if (wire.spoke && late !== undefined && heardAt > late.at) {
       const was = wire;
       report(
         `${machine} went on talking but answered no ping, so it is dialed again`,
-        new Error(`no answer to a ping for ${PONG_LIMIT_MS / 1000} s`),
+        new Error(
+          `no answer to a ping for ${Math.round((now - late.at) / 1000)} s`,
+        ),
       );
       lost(was);
       letGo(was.channel, was.reader, report, lane);
       return;
     }
+    const quiet = Math.round((now - heardAt) / 1000);
     if (wire.spoke)
       failed(
-        `${machine} went silent: nothing came back within ${seconds} s of a ping`,
-        `it went silent: nothing came back within ${seconds} s of a ping`,
+        `${machine} went silent: nothing came back for ${quiet} s, though it was pinged`,
+        `it went silent: nothing came back for ${quiet} s, though it was pinged`,
         null,
       );
     else
       failed(
-        `${machine} took the connection but its daemon did not answer within ${seconds} s`,
-        `its daemon did not answer within ${seconds} s`,
+        `${machine} took the connection but its daemon did not answer within ${quiet} s`,
+        `its daemon did not answer within ${quiet} s`,
         null,
       );
   };
@@ -886,14 +892,13 @@ export const linkServing = (
   const heard = (on: Wire, bytes: Uint8Array): void => {
     if (on !== wire) return;
     heardAt = clock.now();
-    probing = false;
     if (!on.spoke) connected(on);
     for (const line of on.said.push(bytes)) {
       const message = parsed(fromFar, line);
       // The far end can go on talking after it stops hearing, so only its answer to a ping shows both ways work.
       if (message?.kind === "pong") {
         pongAt = clock.now();
-        pingSent = null;
+        unanswered = unanswered.slice(1);
       }
       if (message !== null) heardOne(message);
     }
@@ -912,7 +917,7 @@ export const linkServing = (
       return;
     }
     wire = null;
-    pingSent = null;
+    unanswered = [];
     disarm();
     lostSince ??= clock.now();
     redialNow();
@@ -961,8 +966,7 @@ export const linkServing = (
     };
     wire = fresh;
     heardAt = clock.now();
-    pingSent = clock.now();
-    probing = true;
+    unanswered = [{ at: clock.now(), asked: false }];
     schedule();
     void listen(fresh).catch(owned(report, `listening on ${lane} failed`));
     sendOn(fresh, proof);
@@ -1166,10 +1170,8 @@ export const linkServing = (
         tries = 0;
         redialNow();
       }
-      if (wire !== null && wire.spoke && pingSent === null) {
-        probing = true;
-        ping();
-      }
+      if (wire !== null && wire.spoke && !unanswered.some((one) => one.asked))
+        ping({ asked: true });
     },
     request,
     frames,
