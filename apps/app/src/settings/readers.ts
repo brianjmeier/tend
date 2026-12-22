@@ -131,7 +131,7 @@ export const savedChangeOf = (saved: readonly Saved[]): AskedChange => {
     };
   return {
     title: `Change ${critical.length} settings${sharedWhere(critical)}?`,
-    why: critical.map((one) => `${savedTo(one)}: ${one.why}`).join(". "),
+    why: critical.map((one) => `${savedTo(one)}: ${one.why}`).join("\n"),
   };
 };
 

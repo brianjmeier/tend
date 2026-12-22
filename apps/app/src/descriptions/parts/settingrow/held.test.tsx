@@ -1456,10 +1456,13 @@ test("a set of two critical settings asks once, naming each with its value and w
   expect([
     view.queryAllByRole("alertdialog").length,
     cover.getAttribute("aria-label"),
-    cover.querySelector("p")?.textContent,
+    [...cover.querySelectorAll("p")].map((one) => one.textContent),
   ]).toEqual([
     1,
     "Change 2 settings in Moss?",
-    "The tunnel script on this Mac to /tmp/up.sh: it names the script run on this Mac. Tend runs it later, and Safety does not review it when it runs. Safety to Lets every call through: it is the fence every call of a Tendy passes.",
+    [
+      "The tunnel script on this Mac to /tmp/up.sh: it names the script run on this Mac. Tend runs it later, and Safety does not review it when it runs.",
+      "Safety to Lets every call through: it is the fence every call of a Tendy passes.",
+    ],
   ]);
 });

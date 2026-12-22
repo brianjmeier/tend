@@ -18,6 +18,9 @@ const OWN_HIDING = { hidden: false, hide: () => {} };
 const sentence = (why: string): string =>
   `${why.charAt(0).toUpperCase()}${why.slice(1)}.`;
 
+const sentences = (why: string): string =>
+  why.split("\n").map(sentence).join("\n");
+
 function Asking({
   change,
   why,
@@ -31,7 +34,7 @@ function Asking({
     <Hides.Provider value={OWN_HIDING}>
       <ConfirmCover
         title={change.title}
-        says={sentence(why)}
+        says={sentences(why)}
         onClose={() => onAnswer(false)}
       >
         {() => (

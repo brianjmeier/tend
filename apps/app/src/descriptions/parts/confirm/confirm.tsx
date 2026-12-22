@@ -26,10 +26,16 @@ export function ConfirmCover({
       surface="m-auto w-[360px] max-w-[calc(100vw-32px)] gap-1 p-4"
       onClose={onClose}
     >
-      <h2 className="m-0 text-pane-title font-semibold text-ink">{title}</h2>
-      <p id={said} className="m-0 text-ui text-muted">
-        {says}
-      </p>
+      <h2 className="m-0 text-pane-title font-semibold wrap-anywhere text-ink">
+        {title}
+      </h2>
+      <div id={said} className="flex flex-col gap-2 text-ui text-muted">
+        {says.split("\n").map((line, at) => (
+          <p key={at} className="m-0 wrap-anywhere">
+            {line}
+          </p>
+        ))}
+      </div>
       <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
         {children(said)}
       </div>
