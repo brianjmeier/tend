@@ -27,6 +27,7 @@ import {
 import { carriedBeside } from "../loader/sdk";
 import {
   changedIn,
+  MIXED,
   portFolder,
   type AgentEnded,
   type AgentRun,
@@ -288,6 +289,8 @@ export const porting = (options: PortingOptions): Porting => {
   };
   const results = awaitingResults(world.clock, endedOf);
   const rounds = roundsKept(options.writer);
+  const cutOff = rounds.last();
+  let mixedWhileOff: Promise<boolean> | null = null;
   let running: Running | null = null;
 
   const hashed = async (facts: readonly unknown[]): Promise<string> =>
@@ -391,6 +394,20 @@ export const porting = (options: PortingOptions): Porting => {
 
   const gitAt = (folder: string) => gitFolder(world, folder, options.reach);
 
+  const contentsNow = async (folder: string): Promise<string> =>
+    contentsIn(folder, changedIn(await gitAt(folder).state()));
+
+  // Looked at once, before the agent a restart cut off is at work again.
+  const isMixed = async (): Promise<boolean> => {
+    if (cutOff === null || cutOff.agent === null) return false;
+    if (rounds.last()?.agent !== cutOff.agent) return false;
+    mixedWhileOff ??= contentsNow(cutOff.folder).then(
+      (now) => now !== cutOff.left,
+      () => true,
+    );
+    return mixedWhileOff;
+  };
+
   const leftUnchecked = async (
     at: Pick<Round, "folder" | "build">,
     why: string,
@@ -468,8 +485,14 @@ export const porting = (options: PortingOptions): Porting => {
         if (last() === null) return afterAnother(kept);
         return kept.agent === null ? null : finished(kept.agent, signal);
       },
-      started: (agent: TendyId): Promise<void> =>
-        rounds.keep({ folder, build, agent, left: null, asked: null }),
+      started: async (agent: TendyId): Promise<void> =>
+        rounds.keep({
+          folder,
+          build,
+          agent,
+          left: await contentsIn(folder, []),
+          asked: null,
+        }),
       stood: async (
         state: FolderState,
         errors: readonly Broken[] | null,
@@ -561,6 +584,7 @@ export const porting = (options: PortingOptions): Porting => {
       return done("fits", "no toolkit folder is set on this machine");
     const round = roundOn(folder, build, signal);
     let agent = round.agent();
+    const mixed = await isMixed();
     const unfinished = await round.unfinished();
     if (unfinished?.kind === "held") return refused("invalid", unfinished.why);
     const staged = await stagedOf(build);
@@ -639,7 +663,8 @@ export const porting = (options: PortingOptions): Porting => {
         sdkChange: () =>
           sdkChange(world, options.reach, options.sdk, staged.sdk),
         state: at.state,
-        contents: (files) => contentsIn(folder, files),
+        contents: async (files) =>
+          mixed && unfinished !== null ? MIXED : contentsIn(folder, files),
         port,
         commit: (subject, files) => at.commit(subject, files, signal),
         ask: round.ask,
@@ -699,8 +724,12 @@ export const porting = (options: PortingOptions): Porting => {
         );
       await eachChange(changes, async () => results.look(), signal);
       const last = running;
-      last?.stop.abort(signal.reason);
-      await last?.work.catch(() => null);
+      if (last === null) return;
+      last.stop.abort(signal.reason);
+      await last.work.catch(() => null);
+      const cut = rounds.last();
+      if (cut !== null && cut.agent !== null && !(await isMixed()))
+        await rounds.keep({ ...cut, left: await contentsNow(cut.folder) });
     },
     reminders: (other) => ({
       answering: async (call, chose) => {

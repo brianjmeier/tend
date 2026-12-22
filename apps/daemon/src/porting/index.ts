@@ -38,6 +38,9 @@ export type Left =
       readonly still: Still | null;
     };
 
+// In place of what an agent left: the person may have changed the files too, and nobody can tell whose edit is whose.
+export const MIXED = "mixed";
+
 // What a call was raised over. No errors means the check could not tell; left is what the changed files held when an agent left them, null when none worked there.
 export type Problem = {
   readonly state: FolderState;
@@ -163,6 +166,17 @@ const afterAgent = async (
       problem,
     );
   if (changed.length === 0) return { kind: "fits" };
+  if (left === MIXED)
+    return asked(
+      parts,
+      {
+        kind: "folder",
+        why: "Tend stopped while its agent worked, and files there have changed since it last looked, so it cannot tell your edits from the agent's",
+        still: null,
+      },
+      changed,
+      problem,
+    );
   const committed = await parts.commit(portSubject(parts.build), changed);
   if (committed.kind === "failed")
     return asked(

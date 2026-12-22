@@ -40,8 +40,9 @@ const NEWER = BuildId.spelled("9.9.10+0123456789ab");
 const ERROR =
   "toolkits/lantern.ts (TS2305 at 1:10: Module '\"tend\"' has no exported member 'done'.)";
 
-const TSC = `#!/bin/sh
+const tscOver = (folder: string): string => `#!/bin/sh
 case "$3" in *running.tsconfig.json) exit 0 ;; esac
+grep -q done "${folder}/toolkits/lantern.ts" || exit 0
 echo "toolkits/lantern.ts(1,10): error TS2305: Module '\\"tend\\"' has no exported member 'done'."
 exit 2
 `;
@@ -52,7 +53,7 @@ const program = async (path: string, text: string): Promise<void> => {
   await chmod(path, 0o755);
 };
 
-const git = (folder: string, args: readonly string[]): void => {
+const git = (folder: string, args: readonly string[]): string => {
   const ran = Bun.spawnSync(
     [
       "git",
@@ -62,9 +63,10 @@ const git = (folder: string, args: readonly string[]): void => {
       "user.email=someone@example.com",
       ...args,
     ],
-    { cwd: folder, stdout: "ignore", stderr: "pipe" },
+    { cwd: folder, stdout: "pipe", stderr: "pipe" },
   );
   if (ran.exitCode !== 0) throw new Error(ran.stderr.toString());
+  return ran.stdout.toString().trim();
 };
 
 const reminders = async (daemon: Daemon): Promise<readonly Call[]> =>
@@ -115,7 +117,7 @@ const withStagedBuild = async (): Promise<Staged> => {
   const stage = async (build: BuildId): Promise<void> => {
     const staged = `${under}/installs/staged/${build}/Tend`;
     await wholeSdk(realWorld().files, `${staged}/share/tend/code`);
-    await program(`${staged}/bin/tend-daemon`, TSC);
+    await program(`${staged}/bin/tend-daemon`, tscOver(folder));
   };
   await stage(STAGED);
   await rpcAnswer(daemon, "settings.writeHere", daemon.app, {
@@ -213,6 +215,33 @@ test("a port a restart cut off is waited for again by itself, and compared at on
     );
     expect(asked).toHaveLength(1);
     expect(asked[0]!.context).toContain("it ended without a result");
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("a stop keeps what the agent had changed, so its port is committed after a restart", async () => {
+  let { daemon, folder } = await withStagedBuild();
+  git(folder, ["config", "user.name", "Someone"]);
+  git(folder, ["config", "user.email", "someone@example.com"]);
+  try {
+    void port(daemon).catch(() => null);
+    await waiting(daemon);
+    await writeFile(
+      `${folder}/toolkits/lantern.ts`,
+      'import { finished } from "tend"\n',
+    );
+    daemon = await daemon.restart();
+    await waiting(daemon);
+    const [porter] = await porters(daemon);
+    await rpcAnswer(daemon, "tendies.end", daemon.app, {
+      tendy: porter!.id,
+      why: "It is done.",
+    });
+    await until(
+      async () => git(folder, ["log", "-1", "--format=%s"]),
+      (subject) => subject.startsWith("Port this folder"),
+    );
   } finally {
     await daemon.stop();
   }

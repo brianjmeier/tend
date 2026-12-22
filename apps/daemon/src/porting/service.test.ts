@@ -648,6 +648,63 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     expect(bench.reminders.raised()).toBe(1);
   });
 
+  const MIXED_WORDS =
+    "Tend stopped while its agent worked, and files there have changed since it last looked, so it cannot tell your edits from the agent's";
+
+  test("what the person wrote while Tend was off is never committed as the port of an agent that was at work", async () => {
+    const theirs =
+      (bench: PortBench, more: () => void = () => {}) =>
+      async (): Promise<void> => {
+        await writes(LANTERN, NEW_LANTERN)(bench.files, bench.folder);
+        await writes("draft.md", "my draft\n")(bench.files, bench.folder);
+        more();
+      };
+    const askedIn = async (bench: PortBench): Promise<string> => {
+      await until(
+        () =>
+          bench.reminders.open().length > 0 || lastSubject(bench) !== "Start",
+      );
+      expect(lastSubject(bench)).toBe("Start");
+      return bench.reminders.open()[0]!.context;
+    };
+
+    const ended = await portBench({ git: true });
+    await atWork(ended);
+    await ended.restart(theirs(ended, ended.endByHand));
+    expect(await askedIn(ended)).toContain(
+      `${MIXED_WORDS}. The edits made to draft.md, ${LANTERN} while the agent worked stay in the folder, not committed`,
+    );
+    expect(await ended.service().port(STAGED_BUILD)).toEqual(
+      done("fits", "the folder type-checks against the new SDK"),
+    );
+    expect(lastSubject(ended)).toBe("Start");
+
+    const twice = await portBench({ git: true });
+    await atWork(twice);
+    await twice.restart(theirs(twice));
+    await waitedFor(twice);
+    await twice.restart();
+    await waitedFor(twice);
+    twice.finish();
+    expect(await askedIn(twice)).toContain(MIXED_WORDS);
+
+    const newer = await portBench({ git: true });
+    await atWork(newer);
+    await newer.stage(OTHER_BUILD);
+    await newer.restart(theirs(newer));
+    await newer.service().port(OTHER_BUILD);
+    expect(await askedIn(newer)).toContain(MIXED_WORDS);
+
+    const unsure = await portBench({ git: true });
+    await atWork(unsure);
+    unsure.tsc = "stops";
+    await unsure.restart(theirs(unsure, unsure.endByHand));
+    expect(await askedIn(unsure)).toContain("is unknown");
+    unsure.tsc = "works";
+    await unsure.service().port(STAGED_BUILD);
+    expect(lastSubject(unsure)).toBe("Start");
+  });
+
   test("an agent someone ended is not waited for: the folder is compared at once, also when it ended while Tend was away", async () => {
     const bench = await portBench({ git: true });
     const { answer } = await atWork(bench);

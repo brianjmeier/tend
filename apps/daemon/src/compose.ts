@@ -941,12 +941,14 @@ const composeIn = async (
   let catalogued: Catalogs | null = null;
   let followed: Promise<void> = Promise.resolve();
   let strayed: Promise<void> = Promise.resolve();
+  let ported: Promise<void> = Promise.resolve();
   let drainTalks: (() => Promise<void>) | null = null;
   const unrouting = new AbortController();
   runtime.scope("serve").own(async () => {
     unrouting.abort();
     await followed;
     await strayed;
+    await ported.catch(() => undefined);
     schedule?.stop();
     await catalogued?.stop();
     await calls?.stop();
@@ -4631,7 +4633,7 @@ const composeIn = async (
     runtime.scope("serve"),
     "porting your toolkit folder to a new SDK",
     report,
-    (signal) => porter.follow(changes, signal),
+    (signal) => (ported = porter.follow(changes, signal)),
   );
   ownTask(
     runtime.scope("serve"),

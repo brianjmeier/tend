@@ -96,7 +96,9 @@ port each time. What Tend does then:
   committed for the other build, and the Updates row says why.
 - Tend finishes a port that its own restart cut off, without the shell asking
   again. If that build is no longer staged by then, Home's call names the
-  edits the agent left in the folder.
+  edits the agent left in the folder. If files there changed while Tend was
+  off, or Tend did not stop cleanly, Tend commits nothing, because it cannot
+  tell the person's edits from the agent's: Home's call names the files.
 
 ### What the new build adds itself
 

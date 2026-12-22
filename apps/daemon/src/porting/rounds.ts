@@ -12,7 +12,7 @@ import type { PartKey, Writer } from "../state/index";
 
 const ROUND = partKey(["porting"]);
 
-// left is a digest of what the changed files held when an agent left them, null when none worked there.
+// left is a digest of what the changed files held when an agent left them, or MIXED, and null when none worked there. While one works, it is what they held when it started or Tend last stopped.
 export type Round = {
   readonly folder: string;
   readonly build: BuildId;
