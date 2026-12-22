@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   captures,
   placeScreenshots,
+  replaceScreenshots,
   stageScreenshots,
   uploadParts,
 } from "./screenshots";
@@ -18,7 +19,7 @@ test("all three display sizes have five RGB screenshots with distinct contents",
   const images = captures();
   expect(images.map((s) => s.pictures.length)).toEqual([5, 5, 5]);
   expect(
-    new Set(images.flatMap((s) => s.pictures.map((p) => p.reference))).size,
+    new Set(images.flatMap((s) => s.pictures.map((p) => p.references[0]))).size,
   ).toBe(15);
 });
 
@@ -40,13 +41,30 @@ test("send only the specified ranges and upload headers, in order", async () => 
   );
 });
 
-test("the library accepts three sizes and reuses the exact uploads", async () => {
-  const saved = new Map<
-    string,
-    { id: string; attributes: Record<string, unknown> }
-  >();
+type File = { id: string; attributes: Record<string, unknown> };
+const library = () => {
+  const saved = new Map<string, File>();
   const pictures = captures();
   let sent = 0;
+  const keep = (referenceName: string, state: string, fileSize: number) => {
+    const set = pictures.find((s) =>
+      s.pictures.some((p) => p.references.some((one) => one === referenceName)),
+    )!;
+    const file = {
+      id: referenceName,
+      attributes: {
+        referenceName,
+        fileSize,
+        fileName: "any.png",
+        state,
+        uploadOperations: [part(0, fileSize)],
+        specId: set.display,
+        imageAsset: { width: set.width, height: set.height },
+      },
+    };
+    saved.set(file.id, file);
+    return file;
+  };
   const api = {
     app: async () => "6847770979",
     async list<T>(path: string, fields?: Record<string, string>) {
@@ -75,42 +93,56 @@ test("the library accepts three sizes and reuses the exact uploads", async () =>
           ],
         };
       if (method === "POST") {
-        const { attributes } = payload as {
-          attributes: { referenceName: string; fileSize: number };
-        };
-        const set = pictures.find((s) =>
-          s.pictures.some((p) => p.reference === attributes.referenceName),
-        )!;
-        const file = {
-          id: attributes.referenceName,
-          attributes: {
-            ...attributes,
-            state: "AWAITING_UPLOAD",
-            uploadOperations: [part(0, attributes.fileSize)],
-            specId: set.display,
-            imageAsset: { width: set.width, height: set.height },
-          },
-        };
-        saved.set(file.id, file);
-        return { data: file };
+        const { referenceName, fileSize } = (
+          payload as {
+            attributes: { referenceName: string; fileSize: number };
+          }
+        ).attributes;
+        return { data: keep(referenceName, "AWAITING_UPLOAD", fileSize) };
       }
       const file = saved.get(path.split("/")[1]!)!;
       if (method === "PATCH") file.attributes.state = "COMPLETE";
       return { data: file };
     },
   };
-  const send = async () => {
-    sent++;
-    return new Response(null, { status: 200 });
+  const work = {
+    send: async () => {
+      sent++;
+      return new Response(null, { status: 200 });
+    },
+    now: () => 0,
+    pause: async () => {},
   };
-  const work = { send, now: () => 0, pause: async () => {} };
+  return { api, work, saved, keep, pictures, sent: () => sent };
+};
+// How the images on the open 0.0.19 draft are named in Tend's library.
+const olderNames = () =>
+  captures().flatMap(({ folder, pictures }) =>
+    pictures.map(({ bytes }, i) => ({
+      name: `Tend 0.0.19 ${folder} 0${i + 1} ${new Bun.CryptoHasher("sha256").update(bytes).digest("hex").slice(0, 16)}`,
+      bytes: bytes.length,
+    })),
+  );
+
+test("the library accepts three sizes and reuses the exact uploads", async () => {
+  const { api, work, sent } = library();
   const first = await stageScreenshots(api, work);
   expect(first.map((s) => s.ids.length)).toEqual([5, 5, 5]);
   expect(await stageScreenshots(api, work)).toEqual(first);
-  expect(sent).toBe(15);
+  expect(sent()).toBe(15);
   await expect(
     stageScreenshots({ ...api, app: async () => "other" }, work),
   ).rejects.toThrow("Expected Tend");
+});
+
+test("images are found by checksum, so the ones sent for 0.0.19 are used again under their old names", async () => {
+  const { api, work, keep, saved, sent } = library();
+  const older = olderNames();
+  for (const { name, bytes } of older) keep(name, "COMPLETE", bytes);
+  const staged = await stageScreenshots(api, work);
+  expect(staged.flatMap((s) => s.ids)).toEqual(older.map(({ name }) => name));
+  expect(sent()).toBe(0);
+  expect(saved.size).toBe(15);
 });
 
 const groups = ["phone", "pad"].map((group) => ({
@@ -158,7 +190,12 @@ const fixture = (told: Told = (rows) => rows) => {
     async request(method: string, path: string, payload?: object) {
       writes.push(method + " " + path);
       if (method === "DELETE") {
-        expect(draft.filter((p) => p.id.startsWith("new"))).toHaveLength(4);
+        for (const { group, ids } of groups)
+          expect(
+            draft
+              .filter((p) => p.attributes.placementGroup === group)
+              .map((p) => p.relationships.image.data.id),
+          ).toEqual(expect.arrayContaining(ids));
         const index = draft.findIndex((p) => p.id === path.split("/")[1]);
         if (index < 0) throw new Error("Never remove a live image");
         draft.splice(index, 1);
@@ -319,4 +356,119 @@ test("a placement showing another image, or one nobody made, is never confirmed"
   expect(extra.pauses).toEqual([]);
   for (const { writes } of [other, extra])
     expect(writes.some((w) => w.startsWith("DELETE"))).toBeFalse();
+});
+
+test("a draft that opens with the live version's own screenshots changes only when the checked-in ones differ", async () => {
+  const same = fixture();
+  same.live.splice(
+    0,
+    2,
+    ...groups.flatMap(({ group, ids }) =>
+      ids.map((image) => placement(group, "live" + image, image)),
+    ),
+  );
+  same.draft.splice(
+    0,
+    2,
+    ...same.live.map((p) => ({
+      ...p,
+      id: "copy" + p.id,
+      attributes: { ...p.attributes, state: "ACTIVE" },
+    })),
+  );
+  await same.run();
+  expect([same.writes, same.pauses]).toEqual([[], []]);
+
+  // The same images in the other order are a change, and so is one new image.
+  for (const [at, image] of [
+    [0, "phone2"],
+    [1, "originalphone"],
+  ] as const) {
+    const changed = fixture();
+    const rows = groups.flatMap(({ group, ids }) =>
+      ids.map((id) => placement(group, "live" + id, id)),
+    );
+    if (at === 0) rows.splice(0, 2, rows[1]!, rows[0]!);
+    else rows[1] = placement("phone", "live" + image, image);
+    changed.live.splice(0, 2, ...rows);
+    changed.draft.splice(
+      0,
+      2,
+      ...rows.map((p) => ({ ...p, id: "copy" + p.id })),
+    );
+    await changed.run();
+    expect(changed.writes.length).toBeGreaterThan(0);
+    expect(
+      changed.draft
+        .filter((p) => p.attributes.placementGroup === "phone")
+        .map((p) => p.relationships.image.data.id),
+    ).toEqual(["phone1", "phone2"]);
+  }
+});
+
+test("replacements on the draft are confirmed again on a retry, even when nothing is left to move", async () => {
+  const { run, draft, writes } = fixture(inState("ACTIVE"));
+  draft.splice(
+    0,
+    2,
+    ...groups.flatMap(({ group, ids }) =>
+      ids.map((image) => placement(group, "new" + image, image)),
+    ),
+  );
+  expect(await problem(run())).toContain("Apple does not document ACTIVE");
+  expect(writes).toEqual([]);
+});
+
+test("the open 0.0.19 draft resumes with the images it already holds: only the inherited ones go", async () => {
+  const { api, work, keep, sent } = library();
+  const older = olderNames();
+  for (const { name, bytes } of older) keep(name, "COMPLETE", bytes);
+  const displays = captures().map((s) => s.display);
+  const live = displays.map((group) =>
+    placement(group, "live" + group, "original" + group),
+  );
+  // The run that stopped had placed every image and detached nothing.
+  const draft = [
+    ...live.map((p) => ({ ...p, id: "copy" + p.id })),
+    ...older.map(({ name }, i) =>
+      placement(displays[Math.floor(i / 5)]!, "placed" + i, name),
+    ),
+  ];
+  const writes: string[] = [];
+  await replaceScreenshots(
+    {
+      ...api,
+      async list<T>(path: string, fields?: Record<string, string>) {
+        if (path === "appStoreVersions/version/appStoreVersionLocalizations")
+          return [{ id: "live", attributes: { locale: "en-US" } }] as T[];
+        if (!path.startsWith("appStoreVersionLocalizations/"))
+          return api.list<T>(path, fields);
+        return (path.includes("/live/") ? live : draft).filter(
+          (p) =>
+            p.attributes.placementGroup === fields?.["filter[placementGroup]"],
+        ) as T[];
+      },
+      async request(method: string, path: string, payload?: object) {
+        if (method === "GET") return api.request(method, path, payload);
+        writes.push(method + " " + path);
+        draft.splice(
+          draft.findIndex((p) => path.endsWith("/" + p.id)),
+          1,
+        );
+        return {};
+      },
+    },
+    "version",
+    "draft",
+    work,
+  );
+  expect(writes).toEqual(
+    displays.map(
+      (group) => `DELETE appAssetLibraryPlacements/copylive${group}`,
+    ),
+  );
+  expect(sent()).toBe(0);
+  expect(draft.map((p) => p.relationships.image.data.id)).toEqual(
+    older.map(({ name }) => name),
+  );
 });

@@ -3,12 +3,7 @@ import { appStoreConnect, needed } from "./app-store-connect";
 import notes from "./app-store-notes.json";
 import { mobileCode } from "./mobile-code";
 import { repositoryReader, verifyDeployment } from "./protection";
-import {
-  replaceScreenshots,
-  stageScreenshots,
-  type Clock,
-  storeVersion,
-} from "../app-store/screenshots";
+import { replaceScreenshots, stageScreenshots } from "../app-store/screenshots";
 import { buildFilters } from "./testflight";
 
 type Release = {
@@ -26,15 +21,7 @@ export class NotOnTestFlight extends Error {
 
 // The desktop publish job writes this exact body for a signed release.
 // Unsigned releases have a different body, even if they have the same APK.
-export const refreshesScreenshots = (version: string, live: string) =>
-  mobileCode(version) >= mobileCode(storeVersion) &&
-  mobileCode(live) < mobileCode(storeVersion);
-
-export function nextUpdate(releases: Release[], live: string) {
-  return updatesAfter(releases, live)[0];
-}
-
-function updatesAfter(releases: Release[], live: string) {
+export function updatesAfter(releases: Release[], live: string) {
   const current = mobileCode(live);
   const candidates = releases.flatMap((release) => {
     const source = /^Source commit ([a-f0-9]{40})$/.exec(release.body ?? "");
@@ -173,6 +160,7 @@ export async function submitUpdate(
   verify: (version: string, sha: string) => Promise<void>,
   checkOnly: boolean,
   delivery = false,
+  screenshots = { stage: stageScreenshots, replace: replaceScreenshots },
 ) {
   const app = await api.app();
   if (app !== "6847770979") throw new Error("Expected Tend – Agent Gardens");
@@ -186,18 +174,14 @@ export async function submitUpdate(
   if (waiting) {
     const pendingVersion = waiting.attributes.versionString;
     const status = `Waiting for Apple on ${pendingVersion} (${waiting.attributes.appVersionState}).`;
-    const queued =
-      !checkOnly && delivery
-        ? await deliveredOf(updatesAfter(releases, pendingVersion), verify)
-        : undefined;
-    if (
-      queued !== undefined &&
-      refreshesScreenshots(queued.version, pendingVersion)
-    ) {
-      const groups = await stageScreenshots(api);
-      return `${status} Verified ${groups.length} screenshot groups for ${storeVersion} in Tend’s asset library. No submission changed.`;
-    }
-    return status;
+    if (checkOnly || !delivery) return status;
+    const queued = await deliveredOf(
+      updatesAfter(releases, pendingVersion),
+      verify,
+    );
+    if (!queued) return status;
+    const groups = await screenshots.stage(api);
+    return `${status} Verified ${groups.length} screenshot groups for ${queued.version} in Tend’s asset library. No submission changed.`;
   }
   const ready = new Map<number, Version>();
   const drafts: Version[] = [];
@@ -349,8 +333,7 @@ export async function submitUpdate(
     });
   }
 
-  if (refreshesScreenshots(version, current))
-    await replaceScreenshots(api, live.id, locale.id, clock);
+  await screenshots.replace(api, live.id, locale.id);
 
   const reviewId =
     existing?.id ??

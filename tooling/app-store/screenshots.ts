@@ -17,16 +17,17 @@ const devices = [
   ["APP_IPAD_PRO_3GEN_129", "ipad", 2064, 2752],
 ] as const;
 
-export const storeVersion = "0.0.19";
+const shipped = new URL("../../native/store/ios/screenshots/", import.meta.url);
 
 export const captures = () =>
   devices.map(([display, folder, width, height]) => ({
     display,
+    folder,
     width,
     height,
     pictures: ["01", "02", "03", "04", "05"].map((number) => {
-      const path = `${storeVersion}/${folder}/${number}.png`;
-      const bytes = readFileSync(new URL(path, import.meta.url));
+      const path = `${folder}/${number}.png`;
+      const bytes = readFileSync(new URL(path, shipped));
       if (
         bytes.readUInt32BE(0) !== 0x89504e47 ||
         bytes.readUInt32BE(16) !== width ||
@@ -34,18 +35,18 @@ export const captures = () =>
         bytes[25] !== 2
       )
         throw new Error("Expected a full-resolution RGB screenshot at " + path);
-      const reference =
-        "Tend " +
-        storeVersion +
-        " " +
-        folder +
-        " " +
-        number +
-        " " +
-        createHash("sha256").update(bytes).digest("hex").slice(0, 16);
+      const checksum = createHash("sha256")
+        .update(bytes)
+        .digest("hex")
+        .slice(0, 16);
       return {
-        name: `Tend-${storeVersion}-${folder}-${number}.png`,
-        reference,
+        name: `Tend-${folder}-${number}.png`,
+        // Apple keeps no checksum, so the library finds an image by the one in
+        // its name. The images sent for 0.0.19 carry the older name.
+        references: [
+          `Tend screenshot ${checksum}`,
+          `Tend 0.0.19 ${folder} ${number} ${checksum}`,
+        ] as const,
         bytes,
       };
     }),
@@ -141,10 +142,13 @@ async function getImage(
   picture: Picture,
   send: Send,
 ) {
-  const { name, reference, bytes } = picture;
-  const found = await api.list<Item>(`appAssetLibraries/${library}/images`, {
-    "filter[referenceName]": reference,
-  });
+  const { name, references, bytes } = picture;
+  let found: Item[] = [];
+  for (const reference of references)
+    if (found.length === 0)
+      found = await api.list<Item>(`appAssetLibraries/${library}/images`, {
+        "filter[referenceName]": reference,
+      });
   if (found.length > 1) throw new Error("Ambiguous library asset for " + name);
   let image: Item =
     found[0] ??
@@ -154,7 +158,7 @@ async function getImage(
         attributes: {
           fileName: name,
           fileSize: bytes.length,
-          referenceName: reference,
+          referenceName: references[0],
           category: "APP_SCREENSHOTS_AND_PREVIEWS",
         },
         relationships: { assetLibrary: link("appAssetLibraries", library) },
@@ -162,9 +166,8 @@ async function getImage(
     ).data;
   if (
     !image?.id ||
-    image.attributes.fileName !== name ||
     image.attributes.fileSize !== bytes.length ||
-    image.attributes.referenceName !== reference
+    !references.some((one) => one === image.attributes.referenceName)
   )
     throw new Error("Unexpected upload reservation for " + name);
   const path = images + "/" + image.id;
@@ -248,6 +251,9 @@ export async function stageScreenshots(api: Api, work: Work = real) {
 }
 
 type Batch = Awaited<ReturnType<typeof stageScreenshots>>;
+
+const shows = (rows: Placement[], ids: string[]) =>
+  rows.length === ids.length && rows.every((p, i) => imageOf(p) === ids[i]);
 
 const inGroup = (api: Api, locale: string, group: string) =>
   api.list<Placement>(`appStoreVersionLocalizations/${locale}/placements`, {
@@ -345,6 +351,12 @@ export async function placeScreenshots(
   for (const { group, ids } of groups) {
     const original = await inGroup(api, live, group);
     const current = await inGroup(api, locale, group);
+    // A new version opens with the live screenshots. When those are already
+    // these images in this order, there is nothing to replace or confirm.
+    if (shows(original, ids) && shows(current, ids)) {
+      console.log("The live screenshots are already these for", group);
+      continue;
+    }
     const old = current.filter((p) => !ids.includes(imageOf(p)));
     if (
       old.length + ids.length > 10 ||
@@ -392,7 +404,7 @@ export async function placeScreenshots(
       const rows = await inGroup(api, locale, group);
       if (rows.length !== ids.length || rows.some((p) => !order.includes(p.id)))
         throw new Error("Unexpected placement change for " + group);
-      return rows.every((p, i) => imageOf(p) === ids[i]);
+      return shows(rows, ids);
     };
     if (!(await check())) {
       await api.request("POST", "appAssetLibraryPlacementOrderingRequests", {

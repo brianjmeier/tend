@@ -1,11 +1,10 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
-  nextUpdate,
-  refreshesScreenshots,
   NotOnTestFlight,
   requireSignedDelivery,
   submitUpdate,
+  updatesAfter,
   whatsNew,
 } from "./app-store";
 
@@ -33,12 +32,13 @@ test("submit the newest signed release above the store's, never drafts, unsigned
     { ...ready, tag_name: "local/v0.0.17" },
     { ...ready, body: "Source commit abc" },
   ];
-  expect(nextUpdate(ignored, "0.0.16")).toBeUndefined();
-  expect(nextUpdate([ready, ...ignored, release("0.0.18")], "0.0.16")).toEqual({
-    version: "0.0.18",
-    number: 2018,
-    sha,
-  });
+  expect(updatesAfter(ignored, "0.0.16")).toEqual([]);
+  expect(
+    updatesAfter([release("0.0.100"), ...ignored, ready], "0.0.16"),
+  ).toEqual([
+    { version: "0.0.17", number: 2017, sha },
+    { version: "0.0.100", number: 2100, sha },
+  ]);
   expect(whatsNew("0.0.17")).toContain("Wi-Fi");
   expect(whatsNew("0.2.0")).toContain("0.2.0");
 });
@@ -114,6 +114,17 @@ const locale = {
 
 function apple(version = "0.0.17", number = "2017") {
   const writes: { method: string; path: string; data?: object }[] = [];
+  const pictures: string[][] = [];
+  const screenshots = {
+    stage: async () => {
+      pictures.push(["stage"]);
+      return [{ group: "phone", ids: ["1"] }];
+    },
+    replace: async (_: unknown, liveVersion: string, locale: string) => {
+      expect(writes.some((w) => w.path === "reviewSubmissions")).toBe(false);
+      pictures.push(["replace", liveVersion, locale]);
+    },
+  };
   const responses: Record<string, unknown[]> = {
     [`apps/${app}/appStoreVersions`]: [live],
     [`apps/${app}/reviewSubmissions`]: [],
@@ -164,8 +175,11 @@ function apple(version = "0.0.17", number = "2017") {
     api,
     responses,
     writes,
+    pictures,
+    screenshots,
     verify,
-    run: (check = false) => submitUpdate(api, STILL, [ready], verify, check),
+    run: (check = false) =>
+      submitUpdate(api, [ready], verify, check, false, screenshots),
   };
 }
 
@@ -279,7 +293,7 @@ test("missing, duplicate or malformed ready versions cannot authorize a submissi
 });
 
 test("when an earlier submission is locked, only a verified signed delivery can stage its successor", async () => {
-  const { api, responses, writes } = apple();
+  const { api, responses, writes, pictures, screenshots } = apple();
   responses[`apps/${app}/appStoreVersions`]!.push({
     ...draft,
     attributes: { ...draft.attributes, appVersionState: "WAITING_FOR_REVIEW" },
@@ -288,16 +302,35 @@ test("when an earlier submission is locked, only a verified signed delivery can 
     throw new Error("delivery unverified");
   };
   const list = [ready, release("0.0.19")];
-  expect(await submitUpdate(api, STILL, list, verify, true, true)).toContain(
-    "Waiting",
+  const update = (
+    check: boolean,
+    delivery: boolean,
+    verified: (version: string, commit: string) => Promise<void> = verify,
+  ) => submitUpdate(api, list, verified, check, delivery, screenshots);
+  expect(await update(true, true)).toContain("Waiting");
+  expect(await update(false, false)).toContain("Waiting");
+  await expect(update(false, true)).rejects.toThrow("delivery unverified");
+  expect(pictures).toEqual([]);
+  expect(await update(false, true, async () => {})).toContain(
+    "Verified 1 screenshot groups for 0.0.19",
   );
-  expect(await submitUpdate(api, STILL, list, verify, false, false)).toContain(
-    "Waiting",
-  );
-  await expect(
-    submitUpdate(api, STILL, list, verify, false, true),
-  ).rejects.toThrow("delivery unverified");
-  expect(writes).toEqual([]);
+  expect(pictures).toEqual([["stage"]]);
+
+  // A release that never reached TestFlight has no successor to prepare.
+  expect(
+    await update(false, true, async () => {
+      throw new NotOnTestFlight("v0.0.19");
+    }),
+  ).toBe("Waiting for Apple on 0.0.17 (WAITING_FOR_REVIEW).");
+  expect([pictures.length, writes]).toEqual([1, []]);
+});
+
+test("every version compares its screenshots with the live ones before it is submitted", async () => {
+  const { run, pictures } = apple();
+  await run(true);
+  expect(pictures).toEqual([]);
+  await run();
+  expect(pictures).toEqual([["replace", "live", "locale"]]);
 });
 
 test("a read-only check makes no changes, then the exact processed build ships automatically after approval", async () => {
