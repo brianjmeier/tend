@@ -177,10 +177,11 @@ mod tests {
     fn data_a_newer_build_wrote_leaves_the_agent_as_it_is_unless_a_daemon_already_answers() {
         let bench = Bench::new();
         std::fs::create_dir_all(plist(&bench).parent().unwrap()).unwrap();
-        std::fs::write(plist(&bench), "installed").unwrap();
+        let installed = format!("installed for {BELONGS_TO}");
+        std::fs::write(plist(&bench), &installed).unwrap();
         let open = |ahead: &dyn Fn() -> Option<String>| start(&bench.run(|_| says(true, "", "")), &DOMAIN, Path::new("/Applications/Tend.app"), false, ahead, &Bench::place(), bench.home());
         assert_eq!(open(&|| Some("0.0.24+aaaaaaaaaaaa".into())), Err(Stopped::Behind("0.0.24+aaaaaaaaaaaa".into())));
-        assert_eq!(std::fs::read_to_string(plist(&bench)).unwrap(), "installed");
+        assert_eq!(std::fs::read_to_string(plist(&bench)).unwrap(), installed);
         let _listening = bench.listening();
         assert_eq!(open(&|| panic!("a running daemon wrote its own data")), Ok(()));
         assert_eq!(bench.lines(), Vec::<String>::new());
