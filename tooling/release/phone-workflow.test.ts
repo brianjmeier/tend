@@ -234,6 +234,21 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
     );
   });
 
+  test("the signed APK is held to its certificate before it is uploaded, by a step without the keys", () => {
+    const signs = at("phone-android", (one) => one.id === "sign");
+    const checks = at("phone-android", ran("verify-apk.ts"));
+    expect(checks).toBeGreaterThan(signs);
+    expect(checks).toBeLessThan(
+      at("phone-android", (one) => one.id === "signed"),
+    );
+    expect(JSON.stringify(stepsOf("phone-android")[checks])).not.toContain(
+      "secrets.",
+    );
+    expect(stepsOf("phone-android")[checks]?.env).toHaveProperty(
+      "ANDROID_CERT_SHA256",
+    );
+  });
+
   test("every action is pinned to the same commit its sibling workflows use", () => {
     const allowed = new Set(
       [...siblings.matchAll(/uses: (\S+@[0-9a-f]{40}) # v/g)].map(

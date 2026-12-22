@@ -222,8 +222,11 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
         run: bash tooling/release/android-sign.sh
-      - name: Check the signed APK against its checksum
+      - name: Check the signed APK's certificate, version and checksum
+        env:
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
         run: |
+          bun tooling/release/verify-apk.ts ".cache/tend/phone/android/Tend-$BUILD_NUMBER.apk" "$VERSION" "$BUILD_NUMBER"
           out="$RUNNER_TEMP/phone-android"
           mkdir "$out"
           cp ".cache/tend/phone/android/Tend-$BUILD_NUMBER.apk" ".cache/tend/phone/android/Tend-$BUILD_NUMBER.apk.sha256" "$out/"
