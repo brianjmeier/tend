@@ -42,17 +42,17 @@ const keeper = defineToolkit({
   tools: {
     run: {
       says: "Runs the script.",
-      input: {},
+      input: { cwd: "string" },
       onlyReads: false,
       calledBy: "anyone",
-      call: async (tend) => {
+      call: async (tend, { cwd }) => {
         const script = tend.setting(SCRIPT, text);
         if (script.kind === "refused") throw new Error(script.refusal.why);
         const may = await tend.keptCommand({
           setting: SCRIPT,
           line: script.value,
           adds: "a port",
-          cwd: script.value.startsWith("browse") ? null : "/work",
+          cwd: script.value.startsWith("browse") ? null : cwd,
         });
         return may.kind === "done" ? done("ran", script.value) : may;
       },
@@ -69,7 +69,7 @@ const keeper = defineToolkit({
   ended: async () => {},
 });
 
-const builder = defineRole({
+const BUILDER = {
   id: "builder",
   tools: [RUN],
   listens: [],
@@ -83,7 +83,9 @@ const builder = defineRole({
   programTools: "all",
   palette: "role-1",
   offeredFirst: false,
-});
+} as const;
+
+const builder = defineRole(BUILDER);
 
 const planted = (rules: Json) => {
   const g = garden({
@@ -154,7 +156,14 @@ const landed = async (
 const whyOf = (answer: Answer): string =>
   answer.kind === "refused" ? answer.refusal.why : answer.kind;
 
-const run = (tend: Tend): Promise<Answer> => tend.call(RUN, {});
+const run = (tend: Tend, cwd = "/work"): Promise<Answer> =>
+  tend.call(RUN, { cwd });
+
+const allowedBy = async (g: Garden, tend: Tend): Promise<void> => {
+  const first = await checked(g, () => run(tend));
+  await judged(g, first.reviewer, first.check, "allow", "it reaches a port");
+  await landed(g, first.answer, 4);
+};
 
 describe("what Safety makes of a command kept in a setting", () => {
   test("the reviewer is told it is kept in a setting, which one, what it is for, where it was set, that nobody is known to have chosen it, and the exact words that run and what is put after them", async () => {
@@ -238,7 +247,7 @@ describe("what Safety makes of a command kept in a setting", () => {
     g.choose(SCRIPT, `cat ~/${daemonPlace("other").data}/credentials/app`);
     const answers = [
       whyOf(await run(tend)),
-      whyOf(await g.press(g.home).call(RUN, {})),
+      whyOf(await g.press(g.home).call(RUN, { cwd: "/work" })),
     ];
     expect(answers).toEqual([
       expect.stringContaining("Safety refused the command kept in The script"),
@@ -265,5 +274,145 @@ describe("what Safety makes of a command kept in a setting", () => {
     expect(whyOf(await run(tend))).toContain(
       "a reviewer is shown a command only whole, at most 8,192 bytes, so it is refused without review: only a shorter value or the person can let it run.",
     );
+  });
+
+  test("a rule or a role's decision that refuses it, added after the reviewer allowed it, refuses the next run, and taking it away lets it run with no second review", async () => {
+    const refusals: readonly (readonly [string, Json])[] = [
+      ...["deny", "denyAbsolute"].map(
+        (tier) =>
+          [
+            "safety-rules.rules",
+            [RUNS_KEEPER, { kind: "command", tier, pattern: "reach" }],
+          ] as const,
+      ),
+      [
+        "safety-rules.decisions",
+        [
+          {
+            says: "No reaching",
+            grants: { kind: "refuse", on: "command", pattern: "reach" },
+            role: "builder",
+            until: { kind: "never" },
+          },
+        ],
+      ],
+    ];
+    const seen = await Promise.all(
+      refusals.map(async ([setting, value]) => {
+        const { g, tend } = planted([RUNS_KEEPER]);
+        g.choose(SCRIPT, "reach");
+        await allowedBy(g, tend);
+        const before = (await run(tend)).kind;
+        g.choose(setting, value);
+        const under = whyOf(await run(tend));
+        g.choose(
+          setting,
+          setting === "safety-rules.rules" ? [RUNS_KEEPER] : [],
+        );
+        const after = (await run(tend)).kind;
+        return [before, under, after, g.record().mails.length];
+      }),
+    );
+    expect(seen).toEqual(
+      seen.map(() => [
+        "done",
+        expect.stringContaining("Safety refused the command kept in"),
+        "done",
+        1,
+      ]),
+    );
+  });
+
+  test("a refusal a rule made ends with the rule, and the reviewer then judges it", async () => {
+    const { g, tend } = planted([
+      RUNS_KEEPER,
+      { kind: "command", tier: "deny", pattern: "reach" },
+    ]);
+    g.choose(SCRIPT, "reach");
+    const under = (await run(tend)).kind;
+    g.choose("safety-rules.rules", [RUNS_KEEPER]);
+    await allowedBy(g, tend);
+    expect([under, (await run(tend)).kind]).toEqual(["refused", "done"]);
+  });
+
+  test("an allow a rule made ends with the rule too", async () => {
+    const { g, tend } = planted([
+      RUNS_KEEPER,
+      { kind: "command", tier: "allow", pattern: "reach" },
+    ]);
+    g.choose(SCRIPT, "reach");
+    const under = (await run(tend)).kind;
+    g.choose("safety-rules.rules", [RUNS_KEEPER]);
+    const next = await checked(g, () => run(tend));
+    await judged(g, next.reviewer, next.check, "refuse", "it reaches out");
+    expect([under, whyOf(await landed(g, next.answer, 4))]).toEqual([
+      "done",
+      expect.stringContaining("it reaches out"),
+    ]);
+  });
+
+  test("each run goes by the rules of the folder it runs in: one worktree's refusal is not another's", async () => {
+    const { g, tend } = planted([RUNS_KEEPER]);
+    g.choose(SCRIPT, "reach");
+    const refuses = new TextEncoder().encode(
+      JSON.stringify({ bash: { deny: ["reach"] } }),
+    );
+    await tend.world.files.writeAtomic("/a/.pi/permissions.json", refuses);
+    const inA = (await run(tend, "/a")).kind;
+    await allowedBy(g, tend);
+    expect([
+      inA,
+      (await run(tend, "/b")).kind,
+      (await run(tend, "/a")).kind,
+    ]).toEqual(["refused", "done", "refused"]);
+  });
+
+  test("a call nobody asked for goes by the rules too, those for its Tendy's role included: it runs what a rule allows, and stops at a rule added since", async () => {
+    const answers: Answer[] = [];
+    const watcher = defineRole({
+      ...BUILDER,
+      id: "watcher",
+      listens: [
+        {
+          id: "again",
+          every: 60_000,
+          when: async () => true,
+          then: async (tend: Tend) => {
+            answers.push(await run(tend));
+            return { kind: "settled" };
+          },
+        },
+      ],
+    });
+    const g = garden({
+      toolkits: [safetyRules, keeper],
+      roles: [reviewer, watcher],
+    });
+    g.world.env.set("HOME", "/Users/person");
+    g.choose("safety-rules.rules", [
+      RUNS_KEEPER,
+      { kind: "command", tier: "allow", pattern: "reach" },
+    ]);
+    g.choose(SCRIPT, "reach");
+    g.wear("watcher");
+    g.automate(g.home, "on");
+    const looks = async (): Promise<void> => {
+      await g.advance(60_000);
+      await g.acted();
+    };
+    await looks();
+    g.choose("safety-rules.decisions", [
+      {
+        says: "No reaching",
+        grants: { kind: "refuse", on: "command", pattern: "reach" },
+        role: "watcher",
+        until: { kind: "never" },
+      },
+    ]);
+    await looks();
+    expect([answers.map(whyOf), g.record().mails.length]).toEqual([
+      ["done", expect.stringContaining('Decision "No reaching"')],
+      0,
+    ]);
   });
 });

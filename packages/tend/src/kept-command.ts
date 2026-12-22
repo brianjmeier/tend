@@ -63,13 +63,18 @@ export type KeptAsked = Omit<KeptCommand, "setting"> & {
   readonly setting: SettingId;
 };
 
+type KeptMade = Extract<MadeBy, { readonly kind: "kept" }>;
+
 export type KeptCall = GatedCall & {
   readonly gated: Extract<Gated, { readonly kind: "command" }>;
-  readonly madeBy: Extract<MadeBy, { readonly kind: "kept" }>;
+  readonly madeBy: KeptMade;
+  // Whose rules and decisions a run goes by, also where nobody asked for it.
+  readonly ruledAs: GatedCall["caller"];
 };
 
+// `safety` is its rules, which speak at every run, and `reviewer` the one verdict its reviewer gave.
 export type KeptRefusal = {
-  readonly by: "safety" | "person";
+  readonly by: "safety" | "reviewer" | "person";
   readonly reason: string;
   readonly asked: boolean;
 };
@@ -126,6 +131,9 @@ const PERSON_ASKED =
 
 const STANDS = "This stands until the setting's value changes.";
 
+const RULE_STANDS =
+  "This stands until Safety's rules or the setting's value change.";
+
 const NEW_FOLDER = "a new folder made for each run";
 
 export const undeclaredWords = (setting: string): string =>
@@ -134,8 +142,10 @@ export const undeclaredWords = (setting: string): string =>
 export const keptRefusedWords = (
   kept: KeptIn,
   { by, reason, asked }: KeptRefusal,
-): string =>
-  `${by === "safety" ? "Safety" : "The person"} refused the command kept in ${namedIn(kept)}, so Tend did not run it: ${reason}\n\n${asked ? PERSON_ASKED : STANDS}`;
+): string => {
+  const stands = by === "safety" ? RULE_STANDS : STANDS;
+  return `${by === "person" ? "The person" : "Safety"} refused the command kept in ${namedIn(kept)}, so Tend did not run it: ${reason}\n\n${asked ? PERSON_ASKED : stands}`;
+};
 
 export const keptUnjudgedWords = (
   kept: KeptIn,
@@ -188,6 +198,7 @@ export const keptCommand = async (
       ? toolkitCaller(entry.id)
       : tendyCaller(entry);
   })();
+  const ruler = entry ?? acts.entry(garden);
   const signal = AbortSignal.any([acts.stopped, tend.signal]);
   const judged = (kept: KeptIn): Promise<KeptJudged> =>
     acts.judged(
@@ -197,6 +208,7 @@ export const keptCommand = async (
         gated: gatedRun(asked.line, asked.cwd ?? "/") as KeptCall["gated"],
         at: acts.at(),
         madeBy: { kind: "kept", toolkit, ...kept },
+        ruledAs: ruler === null ? toolkitCaller(garden) : tendyCaller(ruler),
       },
       signal,
     );
@@ -239,7 +251,7 @@ export const keptVerdictsCodec = list<KeptVerdict>(
     garden: TendyId,
     line: text,
     verdict: words<Verdict>(["allowed", "refused", "unjudged"]),
-    by: words<KeptRefusal["by"]>(["safety", "person"]),
+    by: words<KeptRefusal["by"]>(["safety", "reviewer", "person"]),
     reason: text,
     allowable: flag,
     at: text,
@@ -247,6 +259,8 @@ export const keptVerdictsCodec = list<KeptVerdict>(
 );
 
 export const VERDICTS_KEPT = 300;
+
+const NOBODY_RULED = "nothing that supervises here looked at it";
 
 export const PERSON_ALLOWED = "The person allowed it.";
 export const PERSON_REFUSED = "The person said no when asked.";
@@ -256,8 +270,7 @@ export type KeptVerdictsOptions = {
   readonly keep: (verdicts: readonly KeptVerdict[]) => void;
   readonly at: () => At;
   readonly review: (
-    call: KeptCall,
-    tendy: TendyId,
+    call: GatedCall,
   ) => Promise<Checked | { readonly kind: "failed"; readonly reason: string }>;
   // Asks the person about a value that does not run, as the Tendy whose call needed it. False when nobody is asked.
   readonly ask: (
@@ -266,15 +279,26 @@ export type KeptVerdictsOptions = {
     id: string,
     reason: string,
   ) => boolean;
-  readonly allowed: (ids: readonly string[]) => void;
+  // These values may run: for everyone after a verdict, else only for the Tendy whose own rules let it.
+  readonly allowed: (ids: readonly string[], tendy: TendyId | null) => void;
 };
 
 export type KeptVerdicts = {
   judge(call: KeptCall): Promise<KeptJudged>;
   answer(id: string, allows: boolean): boolean;
+  // The setting holds another value by now, so a refusal of the person's ends.
+  moved(id: string): void;
 };
 
-// One verdict per value: a value is judged when a Tendy's own call first needs it, and what was decided holds until the value changes or the person answers the ask.
+const rulesCall = ({ ruledAs, ...call }: KeptCall): GatedCall => ({
+  ...call,
+  caller: ruledAs,
+  madeBy: { ...call.madeBy, rulesOnly: true },
+});
+
+const reviewedCall = ({ ruledAs: _, ...call }: KeptCall): GatedCall => call;
+
+// The rules speak at every run. What they leave open has one verdict per value: a reviewer gives it when a Tendy's own call first needs it, and it holds until the value changes or the person answers the ask.
 export const keptVerdicts = ({
   before,
   keep,
@@ -291,12 +315,38 @@ export const keptVerdicts = ({
   const found = (id: string): KeptVerdict | undefined =>
     verdicts.find((one) => idOf(one) === id);
 
+  // The person's answer goes before the verdict they were asked about, which is there again once their refusal ends.
   const put = (id: string, verdict: KeptVerdict): void => {
-    verdicts = [verdict, ...verdicts.filter((one) => idOf(one) !== id)].slice(
+    const replaced = (one: KeptVerdict): boolean =>
+      idOf(one) === id && (one.by === "person") === (verdict.by === "person");
+    verdicts = [verdict, ...verdicts.filter((one) => !replaced(one))].slice(
       0,
       VERDICTS_KEPT,
     );
     keep(verdicts);
+  };
+
+  const runs = ({ caller: { who } }: KeptCall, id: string): KeptJudged => {
+    if (who.kind === "tendy") allowed([id], who.tendy);
+    return { kind: "allowed" };
+  };
+
+  const drop = (gone: KeptVerdict): void => {
+    verdicts = verdicts.filter((one) => one !== gone);
+    keep(verdicts);
+  };
+
+  // The person refused it, and the setting held another value since. A Tendy's own call means the setting holds it again, so that is judged anew. Until then nothing it once started runs it.
+  const standing = (call: KeptCall, id: string): KeptVerdict | undefined => {
+    const kept = found(id);
+    if (
+      kept?.by !== "person" ||
+      kept.verdict !== "unjudged" ||
+      call.caller.kind !== "tendy"
+    )
+      return kept;
+    drop(kept);
+    return found(id);
   };
 
   const settled = (
@@ -304,22 +354,41 @@ export const keptVerdicts = ({
     call: KeptCall,
     id: string,
   ): KeptJudged => {
-    if (verdict === "allowed") return { kind: "allowed" };
+    if (verdict === "allowed") return runs(call, id);
     const { who } = call.caller;
     const asked =
-      by === "safety" &&
+      by !== "person" &&
       allowable &&
       who.kind === "tendy" &&
       ask(call, who.tendy, id, reason);
     return { kind: verdict, by, reason, asked };
   };
 
-  const reviewed = async (
+  const refusedByRules = (
     call: KeptCall,
-    tendy: TendyId,
     id: string,
-  ): Promise<KeptJudged> => {
-    const made = await review(call, tendy);
+    { reason, remember }: Extract<Checked, { readonly kind: "refused" }>,
+  ): KeptJudged => {
+    const { setting, garden } = call.madeBy;
+    const refusal: KeptVerdict = {
+      setting,
+      garden,
+      line: call.gated.line,
+      verdict: "refused",
+      by: "safety",
+      reason: reason === "" ? "a toolkit that supervises refused it" : reason,
+      allowable: remember !== false,
+      at: at(),
+    };
+    const judged = settled(refusal, call, id);
+    // The answer to the ask finds the value by this, and it is no verdict.
+    if (judged.kind === "refused" && judged.asked && found(id) === undefined)
+      put(id, { ...refusal, verdict: "unjudged" });
+    return judged;
+  };
+
+  const reviewed = async (call: KeptCall, id: string): Promise<KeptJudged> => {
+    const made = await review(reviewedCall(call));
     // The person can answer an earlier ask while a review is under way, and their word stands.
     const answered = found(id);
     if (answered?.by === "person") return settled(answered, call, id);
@@ -329,7 +398,7 @@ export const keptVerdicts = ({
       put(id, {
         ...base,
         verdict: "allowed",
-        by: "safety",
+        by: "reviewer",
         reason: made.allowed[0]?.reason ?? "",
         allowable: true,
       });
@@ -337,6 +406,7 @@ export const keptVerdicts = ({
         verdicts
           .filter((one) => one.setting === setting && one.garden === garden)
           .map(idOf),
+        null,
       );
       return { kind: "allowed" };
     }
@@ -347,7 +417,7 @@ export const keptVerdicts = ({
     const verdict: KeptVerdict = {
       ...base,
       verdict: judged ? "refused" : "unjudged",
-      by: "safety",
+      by: "reviewer",
       reason: made.reason,
       // A rule no decision of the person changes is not asked about.
       allowable: made.kind === "failed" || made.remember !== false,
@@ -356,22 +426,55 @@ export const keptVerdicts = ({
     return settled(verdict, call, id);
   };
 
+  const judge = async (call: KeptCall): Promise<KeptJudged> => {
+    const id = keptId(call.madeBy, call.gated.line);
+    const ruled = await review(rulesCall(call));
+    if (ruled.kind === "allowed" && ruled.allowed.length === 0)
+      return {
+        kind: "unjudged",
+        by: "safety",
+        reason: NOBODY_RULED,
+        asked: false,
+      };
+    // No one's refusal: no supervisor looked, so not even the rules did.
+    if (
+      ruled.kind === "failed" ||
+      (ruled.kind === "refused" && ruled.unjudged === true && ruled.by === null)
+    )
+      return {
+        kind: "unjudged",
+        by: "safety",
+        reason: ruled.reason,
+        asked: false,
+      };
+    const open = ruled.kind === "refused" && ruled.unjudged === true;
+    const refusal = ruled.kind === "refused" && !open ? ruled : null;
+    const kept = standing(call, id);
+    if (
+      kept?.by === "person" &&
+      (kept.verdict !== "allowed" || refusal?.remember !== false)
+    )
+      return settled(kept, call, id);
+    if (refusal !== null) return refusedByRules(call, id, refusal);
+    if (!open) return runs(call, id);
+    // An earlier Tend kept what a rule refused as Safety's own verdict.
+    if (
+      kept?.verdict === "allowed" ||
+      (kept?.verdict === "refused" && kept.by === "reviewer")
+    )
+      return settled(kept, call, id);
+    if (call.caller.kind !== "tendy") return { kind: "unreviewed" };
+    const under =
+      reviewing.get(id) ??
+      reviewed(call, id).finally(() => reviewing.delete(id));
+    reviewing.set(id, under);
+    const judged = await under;
+    // The rules may have changed during the review.
+    return judged.kind === "allowed" ? judge(call) : judged;
+  };
+
   return {
-    judge: async (call) => {
-      const id = keptId(call.madeBy, call.gated.line);
-      const who = call.caller.who;
-      const kept = found(id);
-      if (kept !== undefined && kept.verdict !== "unjudged")
-        return settled(kept, call, id);
-      if (who.kind !== "tendy") return { kind: "unreviewed" };
-      const shared = reviewing.get(id);
-      if (shared !== undefined) return shared;
-      const review = reviewed(call, who.tendy, id).finally(() =>
-        reviewing.delete(id),
-      );
-      reviewing.set(id, review);
-      return review;
-    },
+    judge,
     answer: (id, allows) => {
       const kept = found(id);
       if (kept === undefined) return false;
@@ -383,6 +486,11 @@ export const keptVerdicts = ({
         at: at(),
       });
       return true;
+    },
+    moved: (id) => {
+      const kept = found(id);
+      if (kept?.by !== "person" || kept.verdict !== "refused") return;
+      put(id, { ...kept, verdict: "unjudged" });
     },
   };
 };

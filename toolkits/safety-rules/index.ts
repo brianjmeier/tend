@@ -280,7 +280,11 @@ const answered = async (
 ): Promise<Answered> => {
   const loaded = await load(tend, cwdOf(call));
   if (loaded.kind === "refused")
-    return { kind: "ruled", ruling: { kind: "refuse", reason: loaded.why } };
+    return {
+      kind: "ruled",
+      ruling: { kind: "refuse", reason: loaded.why },
+      remember: false,
+    };
   return ruleOn(call, {
     rules: loaded.rules,
     narrow: loaded.narrow,
@@ -365,14 +369,21 @@ const settled = async (
   tend: Tend,
   call: GatedCall,
   judged: Judged,
-): Promise<Ruling> =>
-  judged.kind === "ruled"
-    ? standing(judged.ruling)
-    : safetyRules.review(tend, call, {
-        reason: judged.reason,
-        helper: REVIEWER,
-        needsWords: judged.needsWords,
-      });
+): Promise<Ruling> => {
+  const { madeBy } = call;
+  if (judged.kind === "ruled")
+    return standing(
+      judged.ruling,
+      madeBy.kind !== "kept" || judged.remember !== false,
+    );
+  if (madeBy.kind === "kept" && madeBy.rulesOnly)
+    return { kind: "review", answer: { kind: "unjudged", reason: "" } };
+  return safetyRules.review(tend, call, {
+    reason: judged.reason,
+    helper: REVIEWER,
+    needsWords: judged.needsWords,
+  });
+};
 
 export default defineToolkit({
   id: "safety-rules",
@@ -576,6 +587,7 @@ export const safetyRules = {
           kind: "refuse",
           reason: `The person's decisions could not be read, so the rules judge nothing: ${read}`,
         },
+        remember: false,
       };
     return answered(tend, call, read.decisions);
   },

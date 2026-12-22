@@ -35,7 +35,12 @@ export type Tier = "allow" | "check" | "deny";
 export type Classified = { readonly tier: Tier; readonly reason: string };
 
 export type Answered =
-  | { readonly kind: "ruled"; readonly ruling: Settle }
+  | {
+      readonly kind: "ruled";
+      readonly ruling: Settle;
+      // No decision of the person changes it.
+      readonly remember?: false;
+    }
   | { readonly kind: "review"; readonly reason: string };
 
 export type Given = {
@@ -623,6 +628,29 @@ export const classify = (
   home: string,
 ): Classified => judge(call, [rules], narrow, home, NOTHING_GRANTED);
 
+const onlyAbsolute = (rules: Rules): Rules => {
+  const only = ({ denyAbsolute }: Tiers): Tiers => ({
+    ...NO_TIERS,
+    denyAbsolute,
+  });
+  return {
+    commands: only(rules.commands),
+    program: Object.fromEntries(
+      PROGRAM_KINDS.map((kind) => [kind, only(rules.program[kind])]),
+    ) as Record<CallKind, Tiers>,
+    tools: only(rules.tools),
+  };
+};
+
+const alwaysRefused = (call: GatedCall, given: Given): boolean =>
+  judge(
+    call,
+    given.rules.map(onlyAbsolute),
+    given.narrow === null ? null : onlyAbsolute(given.narrow),
+    given.home,
+    NOTHING_GRANTED,
+  ).tier === "deny";
+
 export const ruleOn = (call: GatedCall, given: Given): Answered => {
   const granted = grantedBy(standing(given.decisions, call), onOf(call.gated));
   const verdict = judge(call, given.rules, given.narrow, given.home, granted);
@@ -635,6 +663,7 @@ export const ruleOn = (call: GatedCall, given: Given): Answered => {
     return {
       kind: "ruled",
       ruling: { kind: "refuse", reason: verdict.reason },
+      ...(alwaysRefused(call, given) ? { remember: false as const } : {}),
     };
   return { kind: "review", reason: verdict.reason };
 };

@@ -50,8 +50,20 @@ const planted = (
   also: Also = NONE_BESIDE,
 ) => {
   const judge = commandJudge();
+  const watched: string[] = [];
+  const heardWatch: Toolkit = {
+    ...tunnels,
+    listens: tunnels.listens.map((one) => ({
+      ...one,
+      then: async (tend, seen) => {
+        const outcome = await one.then(tend, seen);
+        watched.push(outcome.kind);
+        return outcome;
+      },
+    })),
+  };
   const g = garden({
-    toolkits: [tunnels, judge.toolkit, ...also.toolkits],
+    toolkits: [heardWatch, judge.toolkit, ...also.toolkits],
     roles: [role("builder", CALLS), role("gardener", []), ...also.roles],
   });
   if (remote !== null) {
@@ -61,7 +73,7 @@ const planted = (
   const home = g.roster.roster().entries.find((one) => one.id === g.home)!;
   g.roster.put({ ...home, machine: "local" as never });
   const builder = g.wear("builder");
-  return { g, builder, processes: g.world.processes, judge };
+  return { g, builder, processes: g.world.processes, judge, watched };
 };
 
 const withRemote = (also: Also = NONE_BESIDE) =>
@@ -923,6 +935,27 @@ describe("a tunnel script someone chose", () => {
       [0, ["reach.sh"]],
       true,
       ["reach.sh", "other.sh"],
+    ]);
+  });
+
+  test("the watch settles while nobody reviewed the script, and fails once Safety refused it", async () => {
+    const looks = async (refusedSince: boolean) => {
+      const { g, builder, judge, up, root, watched } = reaching();
+      if (builder.caller.kind !== "tendy") throw new Error("no opener");
+      g.roster.put({ ...root, role: builder.caller.role });
+      g.automate(g.home, "on");
+      up("reach.sh");
+      await builder.call("tunnels.tunnel", opens);
+      up("other.sh");
+      judge.rules.now = () => refusing("it sends keys away");
+      if (refusedSince) await builder.call("tunnels.list", {});
+      await g.advance(60_000);
+      await g.acted();
+      return watched;
+    };
+    expect([await looks(false), await looks(true)]).toEqual([
+      ["settled"],
+      ["failed"],
     ]);
   });
 

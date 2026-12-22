@@ -298,7 +298,7 @@ export const SHAPES: readonly (readonly [
   ["LiveWords", 59, "66b3216586d007dc"],
   ["LookAt", 55, "ba9231ded5560d2b"],
   ["Look", 23, "5179a9ebb4467eba"],
-  ["MadeBy", 72, "bb25edcdccd46b99"],
+  ["MadeBy", 72, "e4952d3615f7abdf"],
   ["McpTools", 23, "45141b1801ed1e41"],
   ["NameRefusal", 23, "7e7e44f4a4ffb469"],
   ["Need", 48, "cd6d7a85bc16ec4a"],

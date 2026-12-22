@@ -219,6 +219,17 @@ const scriptFor = async (
   });
 };
 
+const onlyUnreviewed = async (
+  tend: Tend,
+  works: Run["works"],
+): Promise<boolean> => {
+  const script = settingOf(tend, SCRIPT);
+  return (
+    script.kind !== "refused" &&
+    (await mayRun(tend, script.value, works, "ends")).kind === "done"
+  );
+};
+
 const keptOrRefused = (
   written: { readonly kind: string },
   answer: Answer,
@@ -417,7 +428,10 @@ const list = async (
   if (mode === "watch" && owned.size === 0) return done("tunnels", []);
   // No one asks for the watch, so it runs the script for those whose tunnels it looks at.
   const script = await scriptFor(tend, mode === "watch" ? { works } : run);
-  if (script.kind === "refused") return script.answer;
+  if (script.kind === "refused")
+    return mode === "watch" && (await onlyUnreviewed(tend, works))
+      ? done("unreviewed", SCRIPT)
+      : script.answer;
   const up = await processes(script.value);
   if (up.kind === "refused") return up.answer;
   const ports = mode === "watch" ? owned.keys() : up.value.keys();
@@ -469,7 +483,8 @@ const namesItsMachine = (answer: Answer): boolean =>
 
 const watch = async (tend: Tend): Promise<Outcome> => {
   const answer = await onComputer(tend, LIST_HERE, { mode: "watch" });
-  if (answer.kind !== "done") return outcomeOf(answer);
+  if (answer.kind !== "done" || "unreviewed" in answer.done)
+    return outcomeOf(answer);
   const previous = await tend.store.get("unreachable");
   const told = new Set(Array.isArray(previous) ? previous : []);
   const down: string[] = [];

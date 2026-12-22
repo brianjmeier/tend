@@ -86,19 +86,22 @@
         </ul>
         <p>
           The review happens when a Tendy first needs the command, not when you
-          save it. Your safety rules apply first, and the reviewer judges what
-          they leave open. It sees the command’s own words, not what is inside a
-          script they name. An allowed value is not reviewed again until it
-          changes or is set in another garden. The value Tend ships is not
-          reviewed.
+          save it. Your safety rules and decisions apply at every run, so one
+          you add later stops a command that was allowed. The reviewer judges
+          what they leave open. It sees the command’s own words, not what is
+          inside a script they name. A value it allowed is not reviewed again
+          until it changes or is set in another garden. The value Tend ships is
+          not reviewed.
         </p>
         <p>
           A refused command does not run, and neither does the tunnel, database,
           server or browser that needed it. Tend asks you once, naming the
           setting, the garden, the command and the reason.
           <b>Allow this value</b>
-          lets it run the next time it is needed. Otherwise it stays refused
-          until the value changes.
+          lets it run the next time it is needed, unless a rule set to
+          <b>Always refuse</b> stops it. <b>Refuse</b> keeps it from running
+          until the value changes. What a rule refused can run again once the
+          rule is gone.
         </p>
         <p>
           Only a call a Tendy makes itself starts a review. A listener, another

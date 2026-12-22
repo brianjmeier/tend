@@ -13748,7 +13748,12 @@ export const keptCommands = (make: MakeKeptCommandsBench): void => {
             id: "kept",
             when: async (_tend, call) =>
               call.gated.kind === "command" ? true : null,
-            then: async (_tend, call) => {
+            then: async (_tend, call): Promise<Ruling> => {
+              if (call.madeBy.kind === "kept" && call.madeBy.rulesOnly)
+                return {
+                  kind: "review",
+                  answer: { kind: "unjudged", reason: "" },
+                };
               const line = call.gated.kind === "command" ? call.gated.line : "";
               heard.push({ line, madeBy: call.madeBy as Json });
               return rules(line);

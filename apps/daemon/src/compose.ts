@@ -291,7 +291,12 @@ import {
 } from "./launched-with/index";
 import released from "./launched-with/released.json";
 import { wordsHeld } from "../../../toolkits/garden/words";
-import { runtime as callRuntime, type Runtime } from "./runtime/index";
+import {
+  KEPT_COMMANDS,
+  runtime as callRuntime,
+  type Runtime,
+} from "./runtime/index";
+import { refusedValues } from "./gate/index";
 import { outageGroups } from "./gate/outage";
 import { rosterLookup } from "./runtime/ports";
 import {
@@ -2807,6 +2812,7 @@ const composeIn = async (
     chose: choseIn(settings),
     report,
   });
+  refusedValues(writer.doc().part(KEPT_COMMANDS)).forEach(refusals.heard);
   writer.watch(refusals.moved, life.signal);
 
   const proxyRefusal = (whole: Json): string | null => {

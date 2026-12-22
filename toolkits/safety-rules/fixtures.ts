@@ -8,7 +8,7 @@ export const refusing = (reason: string): Ruling => ({
   stands: "until the person speaks",
 });
 
-// A supervisor of every command, for tests of the toolkits that run one. It keeps each command it was asked about, and the folder it was told a kept one runs in.
+// A reviewer of every command, with no rules, for tests of the toolkits that run one. It keeps each command it was asked about, and the folder it was told a kept one runs in.
 export const commandJudge = () => {
   const judged: string[] = [];
   const folders: { [line: string]: string } = {};
@@ -36,7 +36,12 @@ export const commandJudge = () => {
             gated.kind === "command" && caller.kind !== "person"
               ? gated.line
               : null,
-          then: async (_tend, { madeBy }, line: string) => {
+          then: async (_tend, { madeBy }, line: string): Promise<Ruling> => {
+            if (madeBy.kind === "kept" && madeBy.rulesOnly)
+              return {
+                kind: "review",
+                answer: { kind: "unjudged", reason: "" },
+              };
             judged.push(line);
             if (madeBy.kind === "kept") folders[line] = madeBy.folder;
             return rules.now(line);

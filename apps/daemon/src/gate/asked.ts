@@ -6,6 +6,7 @@ import {
   type CallId,
   type CheckId,
   PERSON,
+  TEND_HAND,
   type Hand,
   type Json,
   type Refusal,
@@ -268,6 +269,8 @@ type KeptAbout = {
   readonly chose: string;
 };
 
+type Needed = Omit<KeptAbout, "chose"> & { readonly chose: string | null };
+
 const keptAbout = (ask: Call): KeptAbout | null => {
   if (ask.askedBy !== "safety" || ask.key?.startsWith(KEPT_KEY) !== true)
     return null;
@@ -424,6 +427,25 @@ export const refusalAsks = ({
 }: RefusalAsksOptions): RefusalAsks => {
   const raised = new Map<CallId, Raised>();
   const raising = new Set<string>();
+  // What each setting held when a call last needed its value: the ask and the person's refusal are about that. Null while the setting could not be read.
+  const needed = new Map<string, Needed>();
+
+  const need = (value: string, setting: SettingId, garden: TendyId): void => {
+    const now = chose(garden, setting);
+    needed.set(value, {
+      value,
+      setting,
+      garden,
+      chose: now === undefined ? null : choseOf(now),
+    });
+  };
+
+  const hasMoved = (about: Needed): boolean => {
+    const now = chose(about.garden, about.setting);
+    return (
+      now !== undefined && about.chose !== null && choseOf(now) !== about.chose
+    );
+  };
 
   const waiting = (tendy: TendyId, key: string): boolean => {
     const opened = new Set(open().map((ask) => ask.id));
@@ -544,6 +566,9 @@ export const refusalAsks = ({
     refused: (refused) => {
       const by = entry(refused.tendy);
       const { madeBy } = refused.call;
+      const about = needed.get(refused.key);
+      if (madeBy.kind === "kept" && about !== undefined && hasMoved(about))
+        return "unasked";
       void (
         madeBy.kind === "kept" ? raiseKept(refused, madeBy) : raiseFor(refused)
       ).catch((error: unknown) =>
@@ -555,9 +580,13 @@ export const refusalAsks = ({
       return by === null || by.helping !== null ? "unasked" : "asked";
     },
     heard: (heard) => {
+      if (heard.kind === "needed")
+        return need(heard.value, heard.setting, heard.garden);
       if (heard.kind === "allowed")
         return clearing(
-          (ask) => heard.values.includes(keptValueOf(ask) ?? ""),
+          (ask) =>
+            heard.values.includes(keptValueOf(ask) ?? "") &&
+            (heard.tendy === null || heard.tendy === ask.from),
           "ran",
         );
       if (heard.kind === "ran")
@@ -570,13 +599,17 @@ export const refusalAsks = ({
         "wrote",
       );
     },
-    moved: () =>
+    moved: () => {
       clearing((ask) => {
         const about = keptAbout(ask);
-        if (about === null) return false;
-        const now = chose(about.garden, about.setting);
-        return now !== undefined && choseOf(now) !== about.chose;
-      }, "moved"),
+        return about !== null && hasMoved(about);
+      }, "moved");
+      for (const about of [...needed.values()]) {
+        if (about.chose === null)
+          need(about.value, about.setting, about.garden);
+        else if (hasMoved(about)) answerKept(about.value, false, TEND_HAND);
+      }
+    },
     cleared: (ask) => {
       const one = raised.get(ask.id);
       if (one === undefined) return;
@@ -593,6 +626,8 @@ export const refusalAsks = ({
             "invalid",
             `${value} is neither ${ALLOW_VALUE} nor ${REFUSE}`,
           );
+        const about = keptAbout(ask);
+        if (about !== null) needed.set(kept, about);
         const answered = answerKept(kept, value === ALLOW_VALUE, PERSON);
         return value === REFUSE ? null : refusalOf(answered);
       }

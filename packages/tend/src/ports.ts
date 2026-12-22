@@ -471,7 +471,12 @@ export type MadeBy =
       readonly by: TendyId;
     }
   | { readonly kind: "toolkit"; readonly toolkit: ToolkitId }
-  | (KeptIn & { readonly kind: "kept"; readonly toolkit: ToolkitId });
+  | (KeptIn & {
+      readonly kind: "kept";
+      readonly toolkit: ToolkitId;
+      // A look by the rules alone, at every run. A supervisor that would hand the command to a reviewer answers that it is unjudged, with no reason, and wakes nobody.
+      readonly rulesOnly?: true;
+    });
 
 // Where a command Tend is about to run is kept: the setting, what it is for, what the toolkit puts after its words on a run, the folder it runs in, in words, and the garden its value was set in.
 export type KeptIn = {

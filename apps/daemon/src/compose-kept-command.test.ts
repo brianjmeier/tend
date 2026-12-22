@@ -9,6 +9,7 @@ import {
   type TendyId,
 } from "../../../packages/protocol/src/index";
 import type { Safety } from "./gate/index";
+import { KEPT_COMMANDS } from "./runtime/index";
 import {
   cleanupScratch,
   FAKE_REPO,
@@ -24,6 +25,7 @@ import {
   ROOT,
   RULES_CHECK,
   sayOf,
+  stateValuesOf,
   rpc,
   rulesCode,
   SDK,
@@ -256,5 +258,48 @@ describe("a tunnel script someone chose at Home, needed by a Tendy on devbox", (
     const left = await asksAtHome(pair, (asks) => asks.length === 0);
     await pair.stop();
     expect([asked.length, left]).toEqual([1, []]);
+  });
+
+  test("refused by the person, and restarted since, Home ends that refusal once its setting holds another script, and Safety's own stands", async () => {
+    const { pair, home, open } = await planted();
+    const opening = open();
+    await answers(pair, await checkAtHome(pair), "refuse");
+    await opening;
+    const ask = (await asksAtHome(pair, (asks) => asks.length > 0))[0]!;
+    await rpc(pair.home, "asks.answer", pair.home.app, {
+      ask: ask.id,
+      version: ask.version,
+      replies: [{ kind: "picked", labels: ["Refuse"], words: "" }],
+    });
+    const stands = whyOfBody((await open()) as Json);
+    const again = await pair.restartHome();
+    const verdicts = async (): Promise<readonly string[]> => {
+      const kept = (await stateValuesOf(again)).get(KEPT_COMMANDS);
+      return Array.isArray(kept)
+        ? (
+            kept as readonly {
+              readonly by: string;
+              readonly verdict: string;
+            }[]
+          ).map((one) => `${one.by}: ${one.verdict}`)
+        : [];
+    };
+    const before = await verdicts();
+    await rpc(again, "settings.write", again.app, {
+      tendy: home,
+      id: "tunnels.script",
+      path: [],
+      value: "other-script",
+    });
+    const after = await until(
+      verdicts,
+      (now) => !now.includes("person: refused"),
+    );
+    await pair.stop();
+    expect([stands, before, after]).toEqual([
+      expect.stringContaining("The person refused the command kept in"),
+      ["person: refused", "reviewer: refused"],
+      ["person: unjudged", "reviewer: refused"],
+    ]);
   });
 });

@@ -1,5 +1,6 @@
 import {
   canonical,
+  decodeWith,
   TEND_HAND,
   CheckId as CheckIdCodec,
   list,
@@ -12,7 +13,9 @@ import {
   type At,
   type CheckId,
   type Hand,
+  type Json,
   type Refusal,
+  type SettingId,
   type TendyId,
   type ToolkitId,
 } from "../../../../packages/protocol/src/index";
@@ -33,7 +36,9 @@ import {
   type TendyLookup,
 } from "../../../../packages/tend/src/ports";
 import {
+  keptId,
   keptVerdicts,
+  keptVerdictsCodec,
   type KeptCall,
   type KeptJudged,
   type KeptVerdictsOptions,
@@ -198,11 +203,42 @@ export type Asking = "asked" | "unasked";
 export type Heard =
   | { readonly kind: "ran"; readonly tendy: TendyId; readonly gated: Gated }
   | { readonly kind: "spoke"; readonly tendy: TendyId }
-  | { readonly kind: "allowed"; readonly values: readonly string[] };
+  | {
+      readonly kind: "allowed";
+      readonly values: readonly string[];
+      readonly tendy: TendyId | null;
+    }
+  // The value a setting holds now, by its verdict's id, where that verdict may have to end with it.
+  | {
+      readonly kind: "needed";
+      readonly value: string;
+      readonly setting: SettingId;
+      readonly garden: TendyId;
+    };
+
+// The values the person refused before this daemon started, so that each refusal still ends with its value.
+export const refusedValues = (kept: Json | null): readonly Heard[] => {
+  const read = decodeWith(keptVerdictsCodec, kept ?? []);
+  return read.kind !== "decoded"
+    ? []
+    : read.value.flatMap((one): Heard[] =>
+        one.by === "person" && one.verdict === "refused"
+          ? [
+              {
+                kind: "needed",
+                value: keptId(one, one.line),
+                setting: one.setting,
+                garden: one.garden,
+              },
+            ]
+          : [],
+      );
+};
 
 export type Gate = {
   judge(call: GatedCall, signal: AbortSignal | null): Promise<Judgment>;
   kept(call: KeptCall, signal: AbortSignal): Promise<KeptJudged>;
+  // The person's answer about a value. Tend's own hand only ends a refusal of theirs, once the setting holds another value.
   answerKept(value: string, allows: boolean, by: Hand): Answer;
   late(check: CheckId, signal: AbortSignal | null): Promise<Judgment | null>;
   allowOnce(check: CheckId, by: Hand): Answer;
@@ -784,8 +820,14 @@ export const gate = (
   const commands = keptVerdicts({
     ...verdicts,
     at: () => nowAt(clock),
-    review: async (call, tendy) => {
-      const outcome = await askedInTurn(call, tendy);
+    review: async (call) => {
+      const { who } = call.caller;
+      if (
+        who.kind !== "tendy" ||
+        (call.madeBy.kind === "kept" && call.madeBy.rulesOnly)
+      )
+        return asked(call);
+      const outcome = await askedInTurn(call, who.tendy);
       put(call, decidedOf(outcome));
       return outcome;
     },
@@ -793,7 +835,7 @@ export const gate = (
       !life.aborted &&
       refusing({ check: call.check, tendy, call, key: value, reason }) ===
         "asked",
-    allowed: (values) => heard({ kind: "allowed", values }),
+    allowed: (values, tendy) => heard({ kind: "allowed", values, tendy }),
   });
 
   const pressedKept = async (
@@ -821,8 +863,21 @@ export const gate = (
     }
     const deadline = clock.now() + CHECK_WAIT_MS;
     if (who.kind === "person") return pressedKept(call, deadline, signal);
+    if (who.kind === "tendy") {
+      const { setting, garden } = call.madeBy;
+      const value = keptId(call.madeBy, call.gated.line);
+      heard({ kind: "needed", value, setting, garden });
+    }
     const waited = await until(commands.judge(call), deadline, signal);
-    return waited.kind === "late" ? { kind: "pending" } : waited.value;
+    if (waited.kind === "late") return { kind: "pending" };
+    const judged = waited.value;
+    if (
+      who.kind === "tendy" &&
+      judged.kind === "refused" &&
+      judged.by === "safety"
+    )
+      put(call, { kind: "refused", reason: judged.reason, by: null });
+    return judged;
   };
 
   const deciding = (check: CheckId): Deciding | null =>
@@ -852,6 +907,10 @@ export const gate = (
         throw error;
       }),
     answerKept: (value, allows, by) => {
+      if (by.kind === "tend" && !allows) {
+        commands.moved(value);
+        return done("moved", value);
+      }
       if (by.kind !== "person")
         return refused(
           "denied",

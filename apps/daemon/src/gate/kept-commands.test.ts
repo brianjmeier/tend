@@ -118,7 +118,12 @@ const planted = async () => {
           id: "commands",
           when: async (_tend, call) =>
             call.gated.kind === "command" ? call.gated.line : null,
-          then: async (tend, _call, line: string) => {
+          then: async (tend, call, line: string): Promise<Ruling> => {
+            if ("rulesOnly" in call.madeBy)
+              return {
+                kind: "review",
+                answer: { kind: "unjudged", reason: "" },
+              };
             judged.push(line);
             const read = tend.refused();
             if (read.kind === "refused") throw new Error(read.why);
@@ -483,5 +488,39 @@ describe("a command kept in a setting, once Safety has judged it", () => {
     await p.b.tell(idOf(builder), "go on");
     await p.b.acted();
     expect([before, p.b.asks().map((ask) => ask.id)]).toEqual([2, [kept.id]]);
+  });
+
+  test("the person's refusal ends once the setting holds another value, though nothing ran meanwhile: the first value saved again asks them again, with no second review", async () => {
+    const p = await planted();
+    p.rules.now = () => REFUSE_IT;
+    await chooseAtHome(p, "wipe-everything");
+    const builder = await p.b.wear("builder");
+    await builder.call(RUN, {});
+    await p.b.answer((await onlyAsk(p)).id, REFUSE);
+    await chooseAtHome(p, "tidy-up");
+    await chooseAtHome(p, "wipe-everything");
+    const again = (await builder.call(RUN, {})).kind;
+    const ask = await onlyAsk(p);
+    await p.b.answer(ask.id, ALLOW_VALUE);
+    expect([again, (await builder.call(RUN, {})).kind, p.judged]).toEqual([
+      "refused",
+      "done",
+      ["wipe-everything"],
+    ]);
+  });
+
+  test("a setting changed while its value is under review leaves no ask about the value it no longer holds", async () => {
+    const p = await planted();
+    const lands = Promise.withResolvers<Ruling>();
+    p.rules.now = () => lands.promise;
+    await chooseAtHome(p, "wipe-everything");
+    const builder = await p.b.wear("builder");
+    const under = builder.call(RUN, {});
+    await p.b.acted();
+    await chooseAtHome(p, "tidy-up");
+    lands.resolve(REFUSE_IT);
+    const said = saidIn(await under);
+    await p.b.acted();
+    expect([said.includes("has been asked"), p.b.asks()]).toEqual([false, []]);
   });
 });

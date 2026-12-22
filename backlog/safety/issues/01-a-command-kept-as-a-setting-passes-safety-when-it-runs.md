@@ -54,7 +54,13 @@ That makes the person look. It does not judge the command.
 - The verdict belongs to the setting, the garden the value was set in and the
   exact value. It survives a restart, on the machine that made it
   (`apps/daemon/src/gate/index.ts`, `packages/tend/src/kept-command.ts`).
-- The shared rules come first, then the reviewer. The reviewer is told that
+- The shared rules and the person's decisions speak at every run, for the
+  Tendy and the folder of that run. Only what a reviewer or the person
+  answered is kept, so a rule added later refuses an allowed value, and a
+  rule taken away takes its refusal with it. "Allow this value" lifts a
+  refusal by a rule, but not one by an "Always refuse" rule, or by rules that
+  cannot be read. "Refuse" ends once the setting holds another value.
+- The reviewer judges what the rules leave open. The reviewer is told that
   this is a command kept in a setting, which one, the garden, the exact words
   and the folder it runs in. It sees a script's path, not its contents.
 - A refusal asks the person once, with "Allow this value" or "Refuse". A
@@ -62,8 +68,9 @@ That makes the person look. It does not judge the command.
   itself when the setting holds another value. Only the Tendy refused first
   is told the answer; the others are told to try again later.
 - Work no Tendy asked for (a listener, an ended hook, another toolkit, a
-  board) runs only a value Safety already allowed. It wakes no reviewer and
-  raises no ask.
+  board) runs only a value a rule allows or Safety already allowed. It wakes
+  no reviewer and raises no ask. The watch over open tunnels waits quietly
+  while the script is only unreviewed.
 - A tunnel is closed with the script the setting holds now if that may run,
   and otherwise with the script that opened it, unless Safety refused that
   one. A Tendy that closes a tunnel itself waits for the review its call
