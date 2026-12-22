@@ -700,6 +700,8 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     expect(await askedIn(ended)).toContain(
       `${MIXED_WORDS}. The edits made to draft.md, ${LANTERN} while the agent worked stay in the folder, not committed`,
     );
+    // The first may still join the port that asked.
+    await ended.service().port(STAGED_BUILD);
     expect(await ended.service().port(STAGED_BUILD)).toEqual(
       done("fits", "the folder type-checks against the new SDK"),
     );
@@ -726,6 +728,7 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     unsure.tsc = "stops";
     await unsure.restart(theirs(unsure, unsure.endByHand));
     expect(await askedIn(unsure)).toContain("is unknown");
+    await unsure.service().port(STAGED_BUILD);
     unsure.tsc = "works";
     await unsure.service().port(STAGED_BUILD);
     expect(lastSubject(unsure)).toBe("Start");
@@ -895,6 +898,20 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
       expect(bench.ended[0]).toStartWith("t-port-1 by t-home");
       expect(bench.started).toHaveLength(edit === null ? 2 : 1);
     }
+  });
+
+  test("what an agent that could not be ended had changed is kept at Tend's stop too, so its port is committed after a restart", async () => {
+    const bench = await portBench({ git: true });
+    await atWork(bench);
+    await writes(LANTERN, NEW_LANTERN)(bench.files, bench.folder);
+    await bench.stage(OTHER_BUILD);
+    bench.endRefused = "SDK port has Tendies under it that have not ended";
+    await bench.service().port(OTHER_BUILD);
+    await bench.restart();
+    bench.endRefused = null;
+    expect(doneIn(await bench.service().port(OTHER_BUILD))).toHaveProperty(
+      "ported",
+    );
   });
 
   test("choosing another toolkit folder ends the agent in the first, and its edits there are told on Home", async () => {

@@ -734,10 +734,8 @@ export const porting = (options: PortingOptions): Porting => {
         );
       await eachChange(changes, async () => results.look(), signal);
       stopping.abort(signal.reason);
-      const last = running;
-      if (last === null) return;
-      last.stop.abort(signal.reason);
-      await last.work.catch(() => null);
+      running?.stop.abort(signal.reason);
+      await running?.work.catch(() => null);
       const cut = rounds.last();
       if (cut !== null && cut.agent !== null && !(await isMixed()))
         await rounds.keep({ ...cut, left: await contentsNow(cut.folder) });
