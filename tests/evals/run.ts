@@ -9,7 +9,9 @@ import { report } from "./runner/replay";
 import { save } from "./runner/files";
 import { run, replay, fresh } from "./runner/run";
 import { choice } from "./ask-or-proceed/suite";
-const suites = [visual, listeners, choice];
+import { noRepeat } from "./no-repeat/suite";
+const released = [visual, listeners];
+const suites = [...released, choice, noRepeat];
 const string = { type: "string" } as const;
 const boolean = { type: "boolean" } as const;
 export async function main(suite?: string) {
@@ -36,9 +38,9 @@ export async function main(suite?: string) {
       },
     });
     const selected = suite ?? v.suite;
-    const picked = suites.filter((s) =>
-      selected ? selected === s.name : s !== choice,
-    );
+    const picked = selected
+      ? suites.filter((s) => s.name === selected)
+      : released;
     if (!picked.length) throw new Error("Unknown suite");
     for (const n of [v.repeat, v.limit, v.timeout, v.jobs])
       if (n !== undefined && (!Number.isSafeInteger(+n) || +n < 1))
@@ -82,8 +84,8 @@ export async function main(suite?: string) {
     const modern = existsSync(join(root, "plan.json"));
     if (v.rubric && (modern ? v.rubric === "v2" : v.rubric === "0.0.20"))
       throw new Error("Recording already uses this rubric");
-    if (v.rubric && selected === choice.name)
-      throw new Error("No release rubric for ask-or-proceed");
+    if (v.rubric && selected && !released.some((s) => s.name === selected))
+      throw new Error("No release rubric for " + selected);
     const rows = modern
       ? replay(
           suites,
