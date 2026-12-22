@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
 import {
   BuildId,
@@ -10,6 +10,16 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { done } from "../../../../packages/tend/src/answers";
 import type { Asks, InName, Stated } from "../asks/index";
+import {
+  BUILD as STAGED_BUILD,
+  cleanupBenches,
+  HOME as BENCH_HOME,
+  LANTERN,
+  LANTERN_ERROR,
+  NEW_LANTERN,
+  portBench,
+  type Agent,
+} from "../test-support/port-bench";
 import { broughtWords, type Told } from "./bring-up";
 import { refused } from "../../../../packages/tend/src/answers";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
@@ -18,6 +28,7 @@ import {
   broughtAskWords,
   callWords,
   porting,
+  PORT_NAME,
   PORT_WITHIN_MS,
   stagedDaemon,
 } from "./service";
@@ -198,5 +209,66 @@ describe("what Tend added to bring a folder up to its SDK is told to the person 
       say: async () => NOT_HERE,
     });
     expect(await service.told(BROUGHT)).toBe("waiting");
+  });
+});
+
+const writes =
+  (rel: string, text: string): Agent =>
+  (files, folder) =>
+    files.writeAtomic(`${folder}/${rel}`, new TextEncoder().encode(text));
+
+const doneIn = (answer: Answer): Record<string, unknown> => {
+  if (answer.kind !== "done") throw new Error(JSON.stringify(answer));
+  return answer.done as Record<string, unknown>;
+};
+
+describe("the parts bound together: a staged SDK, tsc, git and a started agent that leaves a result", () => {
+  afterEach(cleanupBenches);
+
+  test("what the agent ported is committed as the person's own change, after one agent under Home works in the folder", async () => {
+    const bench = await portBench({ git: true });
+    bench.agent = writes(LANTERN, NEW_LANTERN);
+    const answer = doneIn(await bench.service().port(STAGED_BUILD));
+    expect(answer).toEqual({
+      ported: { commit: bench.git(["rev-parse", "HEAD"]), changed: [LANTERN] },
+    });
+    expect(bench.git(["log", "-1", "--format=%an %s"])).toBe(
+      `Someone Port this folder to the SDK of Tend build ${STAGED_BUILD}`,
+    );
+    expect(bench.git(["status", "--porcelain"])).toBe("");
+    expect(bench.reminders.raised()).toBe(0);
+    expect(bench.started).toHaveLength(1);
+    expect(bench.started[0]).toMatchObject({
+      parent: BENCH_HOME,
+      name: PORT_NAME,
+      works: { kind: "folder", at: bench.folder },
+    });
+    for (const words of [
+      `installs/staged/${STAGED_BUILD}/Tend/share/tend/code`,
+      `${LANTERN}: 1 error, first TS2305 at 1:10`,
+      "-export const done = null",
+      "+export const finished = null",
+    ])
+      expect(bench.started[0]!.brief).toContain(words);
+    expect(await bench.service().port(STAGED_BUILD)).toEqual(
+      done("fits", "the folder type-checks against the new SDK"),
+    );
+    expect(bench.started).toHaveLength(1);
+  });
+
+  test("a break the agent leaves becomes one reminder on Home, and Ask Home hands Home the same words", async () => {
+    const bench = await portBench({ git: true });
+    bench.agent = writes("notes.md", "I could not tell what replaced done.\n");
+    const said = doneIn(await bench.service().port(STAGED_BUILD)).asked;
+    const [call] = bench.reminders.open();
+    expect(call?.from).toBe(BENCH_HOME);
+    expect(call?.context).toBe(said as string);
+    expect(call?.context).toContain(LANTERN_ERROR);
+    expect(call?.context).toContain("notes.md");
+    expect(bench.git(["status", "--porcelain"])).toBe("?? notes.md");
+    expect(bench.git(["log", "--format=%s"])).toBe("Start");
+    expect(await bench.press()).toEqual({ kind: "spoken" });
+    expect(bench.said).toHaveLength(1);
+    expect(bench.said[0]).toContain(LANTERN_ERROR);
   });
 });
