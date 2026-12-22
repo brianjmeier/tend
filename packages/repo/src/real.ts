@@ -678,6 +678,20 @@ export const gitRepo = (
     (await files.kind(`${gitdir}/BISECT_START`)).kind !== "missing" ||
     (await files.kind(`${gitdir}/locked`)).kind !== "missing";
 
+  // Git before 2.36 has no -z for worktree list.
+  const listedWorktrees = async (
+    clone: string,
+  ): Promise<readonly (readonly string[])[]> => {
+    const where: Where = { kind: "clone", clone };
+    const nul = await done(where, ["worktree", "list", "--porcelain", "-z"]);
+    if (typeof nul === "string")
+      return nul.split("\0\0").map((block) => block.split("\0"));
+    const lines = await done(where, ["worktree", "list", "--porcelain"]);
+    return typeof lines === "string"
+      ? lines.split("\n\n").map((block) => block.split("\n"))
+      : [];
+  };
+
   // The ledger remembers what Tend assigned. Only Git can say whether
   // that checkout still occupies the branch. A rebase temporarily detaches it.
   const holder = async (
@@ -693,26 +707,17 @@ export const gitRepo = (
       exists &&
       trees.some((tree) => tree.at !== at && tree.branch !== target)
     ) {
-      const listing = await done({ kind: "clone", clone }, [
-        "worktree",
-        "list",
-        "--porcelain",
-        "-z",
-      ]);
-      if (typeof listing === "string") {
-        for (const block of listing.split("\0\0")) {
-          const [path, ...fields] = block.split("\0");
-          if (
-            !path?.startsWith("worktree ") ||
-            !fields.includes(`branch ${branchRef(target)}`)
-          )
-            continue;
-          const actual = trees.find(
-            (tree) =>
-              tree.at === path.slice("worktree ".length) && tree.at !== at,
-          );
-          if (actual) return actual;
-        }
+      for (const [path, ...fields] of await listedWorktrees(clone)) {
+        if (
+          !path?.startsWith("worktree ") ||
+          !fields.includes(`branch ${branchRef(target)}`)
+        )
+          continue;
+        const actual = trees.find(
+          (tree) =>
+            tree.at === path.slice("worktree ".length) && tree.at !== at,
+        );
+        if (actual) return actual;
       }
     }
     for (const tree of trees) {
