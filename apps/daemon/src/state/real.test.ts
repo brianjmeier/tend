@@ -163,7 +163,7 @@ describe("the state writer on real files", () => {
     await answer.writer.close();
   });
 
-  test("a newer build keeps an older build's database once as a private before-slot that opens on its own; an older build keeps nothing", async () => {
+  test("a newer build keeps an older build's database once as a private before-slot that opens on its own, and the older build is refused", async () => {
     const dir = await temporary();
     const world = realWorld();
     const older = BuildId.spelled("0.1.0+aaaaaaa");
@@ -183,7 +183,9 @@ describe("the state writer on real files", () => {
       slot: beforeSlotOf(dir, older),
     });
     expect(await asBuild(newer, [])).toBeNull();
-    expect(await asBuild(older, [])).toBeNull();
+    expect(await openBuildWriter(world, dir, "the older build", older)).toEqual(
+      { kind: "newer-build", build: newer },
+    );
     expect(
       (await readdir(dir)).filter((name) => name.startsWith("before-")),
     ).toEqual([`before-${older}`]);

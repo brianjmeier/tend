@@ -1,6 +1,7 @@
 import {
   BuildId,
   newerBuild,
+  versionOfBuild,
   type Json,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
@@ -88,7 +89,8 @@ export type Opened =
       readonly imported: Imported | null;
     }
   | { readonly kind: "held"; readonly holder: string }
-  | { readonly kind: "newer"; readonly version: number };
+  | { readonly kind: "newer"; readonly version: number }
+  | { readonly kind: "newer-build"; readonly build: BuildId };
 
 export type State = {
   readonly revision: number;
@@ -120,7 +122,11 @@ type Pending = {
 
 type Writing =
   | { readonly kind: "unnamed" }
-  | { readonly kind: "build"; readonly build: BuildId };
+  | {
+      readonly kind: "build";
+      readonly build: BuildId;
+      readonly over: "older" | "any";
+    };
 
 const UNNAMED = "a writer that has not named itself yet";
 
@@ -680,12 +686,55 @@ const begun = async (
   };
 };
 
+type Recorded =
+  | { readonly kind: "read"; readonly build: string | null }
+  | { readonly kind: "unread" };
+
+const recordedBuild = async (
+  place: Pick<World, "files" | "databases">,
+  dir: string,
+): Promise<Recorded> => {
+  const path = databasePath(dir);
+  if (!(await isFile(place.files, path))) return { kind: "unread" };
+  const database = place.databases.open(path);
+  try {
+    return { kind: "read", build: buildThatWrote(database) };
+  } catch (error) {
+    if (error instanceof DatabaseError) return { kind: "unread" };
+    throw error;
+  } finally {
+    database.close();
+  }
+};
+
+const newerBuildIn = async (
+  place: Place,
+  dir: string,
+  writing: Writing,
+): Promise<BuildId | null> => {
+  if (writing.kind !== "build" || writing.over === "any") return null;
+  const recorded = await recordedBuild(place, dir);
+  if (recorded.kind === "unread") {
+    const [newest] = await keptCopies(place.files, dir);
+    return newest !== undefined && newerBuild(newest.build, writing.build)
+      ? newest.build
+      : null;
+  }
+  const wrote = BuildId.parse(recorded.build ?? "");
+  return wrote.kind === "id" && newerBuild(wrote.id, writing.build)
+    ? wrote.id
+    : null;
+};
+
 const opening = async (
   place: Place,
   dir: string,
   lock: Lock,
   writing: Writing,
 ): Promise<Opened> => {
+  // Recovery sets aside what this build cannot read, so a newer build's data is refused before it.
+  const ahead = await newerBuildIn(place, dir, writing);
+  if (ahead !== null) return { kind: "newer-build", build: ahead };
   const start = await begun(place, dir, writing);
   if (start.kind === "newer") return start;
   let live = start.live;
@@ -710,6 +759,9 @@ const opening = async (
 
 export const writtenByNewer = (state: string, version: number): string =>
   `${state} was written by a newer daemon (state version ${version})`;
+
+export const lastUsedWith = (data: BuildId, ours: BuildId): string =>
+  `your gardens were last used with Tend ${versionOfBuild(data)}, and this copy is the older ${versionOfBuild(ours)}. Update Tend to open them`;
 
 const openAs = async (
   place: Place,
@@ -740,7 +792,17 @@ export const openBuildWriter = (
   dir: string,
   holder: string,
   build: BuildId,
-): Promise<Opened> => openAs(place, dir, holder, { kind: "build", build });
+): Promise<Opened> =>
+  openAs(place, dir, holder, { kind: "build", build, over: "older" });
+
+// The machine you sit at chooses a linked daemon's build, so there an older one may follow a newer one.
+export const openLinkedWriter = (
+  place: Place,
+  dir: string,
+  holder: string,
+  build: BuildId,
+): Promise<Opened> =>
+  openAs(place, dir, holder, { kind: "build", build, over: "any" });
 
 export const readState = async (
   place: Pick<World, "files" | "databases">,
@@ -758,17 +820,8 @@ export const dataBuild = async (
   place: Pick<World, "files" | "databases">,
   dir: string,
 ): Promise<string | null> => {
-  const path = databasePath(dir);
-  if (!(await isFile(place.files, path))) return null;
-  const database = place.databases.open(path);
-  try {
-    return buildThatWrote(database);
-  } catch (error) {
-    if (error instanceof DatabaseError) return null;
-    throw error;
-  } finally {
-    database.close();
-  }
+  const recorded = await recordedBuild(place, dir);
+  return recorded.kind === "read" ? recorded.build : null;
 };
 
 export type Copied =

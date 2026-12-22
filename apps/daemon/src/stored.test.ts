@@ -145,7 +145,7 @@ const openedOn = async (under: string): Promise<Daemon> => {
       write: () => {},
     }),
   });
-  if (composed.kind === "refused") throw new Error(composed.why);
+  if (composed.kind !== "running") throw new Error(composed.why);
   const app = new TextDecoder().decode(
     await world.files.read(composed.credential),
   );

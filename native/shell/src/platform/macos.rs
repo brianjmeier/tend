@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Builder, LogicalPosition, RunEvent, TitleBarStyle, WebviewWindowBuilder, Window, Wry};
 
-use crate::daemon_start::Stopped;
+use crate::daemon_start::{Stopped, data_ahead};
 use crate::daemon_start::launchd::{self, AGENT, Domain};
 use crate::overlay;
 use crate::place::{PLACE_FILE, Place};
@@ -18,10 +18,6 @@ pub fn place_file_for(executable: &Path) -> Result<PathBuf, String> {
     let bin = executable.parent().ok_or_else(|| format!("{} is not inside an app folder", executable.display()))?;
     let contents = bin.parent().ok_or_else(|| format!("{} is not inside an app's Contents folder", executable.display()))?;
     Ok(contents.join("Resources").join(PLACE_FILE))
-}
-
-pub fn own_build(application: &Path) -> Result<String, String> {
-    updates::window_build(application)
 }
 
 pub fn self_updating(layout: Layout) -> Result<Layout, String> {
@@ -59,7 +55,10 @@ pub fn exchange(one: &Path, other: &Path) -> Result<(), String> {
 pub fn start_daemon(executable: &Path, place: &Place, home: &Path) -> Result<(), Stopped> {
     let run: Run = std::sync::Arc::new(run_bounded);
     let domain = Domain { label: AGENT, uid: unsafe { libc::getuid() } };
-    Ok(launchd::start(&run, &domain, &Shape::HOST.application_of(executable)?, is_translocated(executable), place, home)?)
+    let application = Shape::HOST.application_of(executable)?;
+    let ours = Shape::HOST.own_build(&application).ok();
+    let ahead = || data_ahead(&run, &Shape::HOST.daemon(&application), &home.join(&place.data), ours.as_deref());
+    launchd::start(&run, &domain, &application, is_translocated(executable), &ahead, place, home)
 }
 
 pub fn daemon_path() -> String {

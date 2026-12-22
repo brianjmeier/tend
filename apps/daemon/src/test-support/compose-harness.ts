@@ -475,7 +475,7 @@ export const programmed = async (
 export const running = (
   composed: Composed,
 ): Extract<Composed, { readonly kind: "running" }> => {
-  if (composed.kind === "refused") throw new Error(composed.why);
+  if (composed.kind !== "running") throw new Error(composed.why);
   return composed;
 };
 export const chosen = async (

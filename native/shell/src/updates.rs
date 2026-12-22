@@ -281,7 +281,7 @@ pub fn unavailable_reason(config: &tauri::Config, executable: &std::path::Path) 
 
 pub fn install_updates(app: &AppHandle, door: Door, data: &Path, behind: Behind) {
     let layout = layout_of(data, std::env::current_exe());
-    let running = layout.as_ref().map_err(String::clone).and_then(|layout| crate::platform::own_build(&layout.application));
+    let running = layout.as_ref().map_err(String::clone).and_then(|layout| layout.shape.own_build(&layout.application));
     app.manage(BuildsState { behind: behind.clone(), window: running.clone(), socket: door.socket.clone() });
     let stager = layout.and_then(crate::platform::self_updating).map(|layout| Stager::new(layout, StageIo { behind, ..system_stage_io(door.socket.clone()) }));
     let planned = Planned::default();

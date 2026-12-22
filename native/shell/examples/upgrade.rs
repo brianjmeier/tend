@@ -48,7 +48,7 @@ pub mod host {
         if let Some(reason) = unavailable_reason(app.config(), &stager.layout.executable) {
             return Err(reason);
         }
-        let running_build_id = crate::platform::own_build(&stager.layout.application)?;
+        let running_build_id = stager.layout.shape.own_build(&stager.layout.application)?;
         if running_build_id.split('+').next() != Some(app.package_info().version.to_string().as_str()) {
             return Err("The installed window has the wrong version".into());
         }

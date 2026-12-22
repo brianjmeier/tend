@@ -63,6 +63,7 @@ import {
 } from "./scope/daemon-runtime";
 import { daemonHolder } from "./state/holder";
 import { daemonStop, type Ending } from "./scope/stop";
+import { leaveSupervisor } from "./supervisor/index";
 import { WORKTREES_FLAG } from "./worktrees/index";
 
 const VALUED = [
@@ -232,8 +233,9 @@ export const runDaemon = async (
   process.on("SIGINT", () => {
     stopFor("SIGINT");
   });
+  let leaving = false;
   process.on("SIGTERM", () => {
-    stopFor("SIGTERM");
+    stopFor(leaving ? "failed" : "SIGTERM");
   });
 
   const asking = runtime.scope("programs");
@@ -426,13 +428,28 @@ export const runDaemon = async (
         builtFrom: builtFromOf(itself),
         diagnostics: diagnosing,
       });
-      if (result.kind !== "refused") leases.recover();
+      if (result.kind === "running") leases.recover();
       return result;
     })
     .catch(interrupted);
 
-  if (composed.kind === "refused") {
+  if (composed.kind !== "running") {
     report("the daemon did not start", new Error(composed.why));
+    if (composed.kind === "outdated") {
+      leaving = true;
+      const why = await leaveSupervisor({
+        platform: process.platform,
+        pid: process.pid,
+        uid: process.getuid!(),
+        env: world.env,
+        processes: world.processes,
+      });
+      if (why !== null)
+        report(
+          "the daemon did not start",
+          new Error(`${composed.why}. It will be started again: ${why}`),
+        );
+    }
     await stop("failed");
     return;
   }

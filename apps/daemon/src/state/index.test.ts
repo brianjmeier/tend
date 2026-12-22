@@ -19,6 +19,7 @@ import {
   importedWords,
   namedLandings,
   openBuildWriter,
+  openLinkedWriter,
   openWriter,
   parsePartKey,
   dataBuild,
@@ -144,6 +145,23 @@ const writtenBy = async (
     ]),
   );
   await writer.close();
+};
+
+const keptAs = async (
+  place: Place,
+  build: BuildId,
+  value: number,
+): Promise<void> => {
+  const answer = openedOf(
+    await openBuildWriter(
+      place,
+      beforeSlotOf(DIR, build),
+      `the keeper of ${build}`,
+      build,
+    ),
+  );
+  await answer.writer.commit(() => put([["notes/a", value]]));
+  await answer.writer.close();
 };
 
 const named = async (files: Files, under: string): Promise<readonly string[]> =>
@@ -730,23 +748,6 @@ describe("a database the writer cannot read", () => {
     await answer.writer.close();
   });
 
-  const keptAs = async (
-    place: Place,
-    build: BuildId,
-    value: number,
-  ): Promise<void> => {
-    const answer = openedOf(
-      await openBuildWriter(
-        place,
-        beforeSlotOf(DIR, build),
-        `the keeper of ${build}`,
-        build,
-      ),
-    );
-    await answer.writer.commit(() => put([["notes/a", value]]));
-    await answer.writer.close();
-  };
-
   test("with the database missing, a kept copy is newer than the document before SQLite, so the copy boots and nothing is imported", async () => {
     const { place, fake } = bench();
     await keptAs(place, A, 1);
@@ -925,7 +926,7 @@ describe("the build that wrote the database", () => {
     ]).toEqual([A, { "notes/a": 2, "notes/by-1": 1, "notes/by-2": 2 }]);
   });
 
-  test("an older build, the same build, or a writer that named none keeps nothing", async () => {
+  test("the same build, or a writer that named none, keeps nothing", async () => {
     const { place, fake } = bench();
     await writtenBy(place, B, [1]);
     const keptBy = async (answer: Promise<Open>): Promise<Open["kept"]> => {
@@ -933,7 +934,6 @@ describe("the build that wrote the database", () => {
       await writer.close();
       return kept;
     };
-    expect(await keptBy(asBuild(place, A))).toBeNull();
     expect(await keptBy(asBuild(place, B))).toBeNull();
     expect(await keptBy(opened(place, "a writer with no build"))).toBeNull();
     expect(
@@ -941,6 +941,80 @@ describe("the build that wrote the database", () => {
         name.startsWith("before-"),
       ),
     ).toEqual([]);
+  });
+
+  test("a build older than the one that wrote the database is refused, writes nothing and lets go of the folder", async () => {
+    const { place, fake } = bench();
+    await writtenBy(place, B, [1]);
+    const before = await fake.files.read(DB);
+    const names = await named(fake.files, DIR);
+    for (const _ of [1, 2])
+      expect(await openBuildWriter(place, DIR, "build A", A)).toEqual({
+        kind: "newer-build",
+        build: B,
+      });
+    expect(await fake.files.read(DB)).toEqual(before);
+    expect(await named(fake.files, DIR)).toEqual(names);
+    await (await asBuild(place, B)).writer.close();
+  });
+
+  test("an older build that cannot read what a newer one wrote is refused before anything is set aside or an older copy put back", async () => {
+    const { place, fake } = bench();
+    await writtenBy(place, A, [1]);
+    await writtenBy(place, B, [2]);
+    const raw = fake.world.databases.open(DB);
+    raw.run({
+      sql: "update part set key = 'A key only later builds know' where key = 'notes/a'",
+      parameters: [],
+    });
+    raw.close();
+    const before = await fake.files.read(DB);
+    const names = await named(fake.files, DIR);
+    expect(await openBuildWriter(place, DIR, "build A", A)).toEqual({
+      kind: "newer-build",
+      build: B,
+    });
+    expect(await fake.files.read(DB)).toEqual(before);
+    expect(await named(fake.files, DIR)).toEqual(names);
+  });
+
+  test("with the database lost or broken, an older build leaves a newer build's kept copy for that build to put back", async () => {
+    for (const broken of [false, true]) {
+      const { place, fake } = bench();
+      await keptAs(place, B, 1);
+      if (broken)
+        await fake.files.writePrivate(DB, bytesOf("no page of this reads"));
+      expect(await openBuildWriter(place, DIR, "build A", A)).toEqual({
+        kind: "newer-build",
+        build: B,
+      });
+      const again = await asBuild(place, B);
+      expect(again.fellBack?.lost.kind).toBe(broken ? "unreadable" : "missing");
+      await again.writer.close();
+    }
+  });
+
+  test("another commit of the same version, a database that names no build and a build that is no version all open", async () => {
+    const { place } = bench();
+    await writtenBy(place, B, [1]);
+    await (
+      await asBuild(place, BuildId.spelled("0.1.1+ccccccc"))
+    ).writer.close();
+    await (await asBuild(place, BuildId.spelled("tracer"))).writer.close();
+    const { writer } = await opened(place, "a writer with no build");
+    await writer.commit(() => put([["notes/a", 2]]));
+    await writer.close();
+    await (await asBuild(place, A)).writer.close();
+  });
+
+  test("a linked machine's daemon opens a newer build's database, as the machine you sit at chooses its build", async () => {
+    const { place } = bench();
+    await writtenBy(place, B, [1]);
+    const { writer, kept } = openedOf(
+      await openLinkedWriter(place, DIR, "build A", A),
+    );
+    expect([kept, writer.doc().part(key("notes/a"))]).toEqual([null, 1]);
+    await writer.close();
   });
 
   test("keeping a later build's database lets go of the slot an earlier one kept, so one slot stands", async () => {

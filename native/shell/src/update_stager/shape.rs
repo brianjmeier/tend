@@ -89,6 +89,13 @@ impl Shape {
         }
     }
 
+    pub fn own_build(self, application: &Path) -> Result<String, String> {
+        match self {
+            Shape::MacBundle => crate::updates::window_build(application),
+            Shape::LinuxDirectory => crate::updates::linux_window_build(application),
+        }
+    }
+
     pub fn kept_version(self, previous: &Path) -> Option<String> {
         match self {
             Shape::MacBundle => {

@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use crate::place::{Place, Told};
 use crate::update_stager::{Ran, Run};
+use crate::updater::is_newer_build;
 
 pub mod launchd;
 pub mod systemd;
@@ -14,6 +15,7 @@ const NOT_STARTED: &str = "Tend could not start its daemon";
 const REFUSED: &str = "[tend] the daemon did not start: ";
 const LOG_END: u64 = 8 * 1024;
 const ASK_BOUND: Duration = Duration::from_secs(3);
+const DATA_BOUND: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Stopped {
@@ -79,6 +81,15 @@ fn refusal(log: &Path) -> Option<String> {
 
 fn answers(place: &Place, home: &Path) -> bool {
     UnixStream::connect(home.join(&place.data).join(&place.socket)).is_ok()
+}
+
+pub fn data_ahead(run: &Run, daemon: &Path, data: &Path, ours: Option<&str>) -> Option<String> {
+    let asked = run(daemon, &["--data-build".into(), data.display().to_string()], DATA_BOUND)
+        .and_then(|ran| if ran.success { Ok(ran.stdout) } else { Err(ran.stderr) })
+        .inspect_err(|why| eprintln!("[tend] which build wrote {} is unknown, so the daemon decides: {}", data.display(), why.trim()))
+        .ok()?;
+    let wrote = asked.trim();
+    is_newer_build(ours?, wrote).then(|| wrote.to_owned())
 }
 
 fn within(run: &Run, bound: Duration, program: &str, arguments: &[&str]) -> Result<Ran, String> {
@@ -174,6 +185,25 @@ mod tests {
         assert_eq!(start.behind().as_deref(), Some("0.0.24+aaaaaaaaaaaa"));
         let _listening = bench.listening();
         assert_eq!(start.behind(), None);
+    }
+
+    #[test]
+    fn only_data_a_newer_version_is_known_to_have_written_is_ahead() {
+        let bench = Bench::new();
+        for (wrote, ours, ahead) in [
+            (says(true, "0.0.24+bbbbbbbbbbbb\n", ""), Some("0.0.23+aaaaaaaaaaaa"), true),
+            (says(true, "0.0.23+bbbbbbbbbbbb\n", ""), Some("0.0.23+aaaaaaaaaaaa"), false),
+            (says(true, "0.0.22+bbbbbbbbbbbb\n", ""), Some("0.0.23+aaaaaaaaaaaa"), false),
+            (says(true, "\n", ""), Some("0.0.23+aaaaaaaaaaaa"), false),
+            (says(false, "0.0.24+bbbbbbbbbbbb\n", "unreadable"), Some("0.0.23+aaaaaaaaaaaa"), false),
+            (says(true, "0.0.24+bbbbbbbbbbbb\n", ""), None, false),
+        ] {
+            let said = format!("{wrote:?} beside {ours:?}");
+            let wrote = Mutex::new(Some(wrote));
+            let run = bench.run(move |_| wrote.lock().unwrap().take().unwrap());
+            assert_eq!(data_ahead(&run, Path::new("/apps/tend-daemon"), Path::new("/data"), ours).is_some(), ahead, "{said}");
+        }
+        assert_eq!(bench.lines()[0], "/apps/tend-daemon --data-build /data");
     }
 
     #[test]

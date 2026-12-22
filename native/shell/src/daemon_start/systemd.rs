@@ -62,10 +62,10 @@ pub fn start(run: &Run, facts: &Facts, application: &Path, place: &Place, home: 
         }
     } else if answers(place, home) {
         return Ok(());
-    } else if !started_by_a_window && !is("LoadState=not-found") {
-        return Ok(done(asked(run, "systemctl", &["--user", "start", DAEMON_UNIT])?)?);
     } else if let Some(data) = (facts.data_ahead)() {
         return Err(Stopped::Behind(data));
+    } else if !started_by_a_window && !is("LoadState=not-found") {
+        return Ok(done(asked(run, "systemctl", &["--user", "start", DAEMON_UNIT])?)?);
     }
     if started_by_a_window {
         // Another copy's daemon makes way, since a window opens a garden only on a daemon of its own build.
@@ -144,7 +144,7 @@ mod tests {
         const DOWN: &str = "LoadState=loaded\nTransient=yes\nMainPID=0\n";
         let environment = Environment { path: "/bin".into(), shell: None };
         let facts = Facts { executable_of: &|_| Err("no process".into()), running_outranks: &|| true, data_ahead: &|| Some("0.0.24+aaaaaaaaaaaa".into()) };
-        for unit in [ABSENT, DOWN] {
+        for unit in [ABSENT, DOWN, INSTALLED] {
             let bench = Bench::new();
             let opened = start(&bench.run(move |_| says(true, unit, "")), &facts, Path::new("/apps/Tend"), &Bench::place(), bench.home(), &environment);
             assert_eq!(opened, Err(Stopped::Behind("0.0.24+aaaaaaaaaaaa".into())));

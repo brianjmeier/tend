@@ -206,7 +206,7 @@ const composedOn = async (
       write: () => {},
     }),
   });
-  if (composed.kind === "refused") {
+  if (composed.kind !== "running") {
     await runtime.dispose();
     throw new Error(
       `the daemon on ${fakes.machine} did not start: ${composed.why}`,
