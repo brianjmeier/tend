@@ -51,7 +51,7 @@ jobs:
           tooling/release/upgrade.test.ts tooling/release/protection.test.ts
           tooling/release/signed-artifacts.test.ts tooling/release/verify-apk.test.ts
           tooling/release/beta-delivery.test.ts tooling/release/phone-workflow.test.ts
-          tooling/release/personal-upgrade.test.ts tooling/release/desktop-upgrade.test.ts
+          tooling/release/desktop-check.test.ts tooling/release/desktop-upgrade.test.ts
           tooling/release/linux-runtime.test.ts tooling/release/runtime-images.test.ts
 
   suite:
