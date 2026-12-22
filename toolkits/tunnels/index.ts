@@ -115,6 +115,20 @@ const unaskedFor = (garden: string | undefined): RunFor => ({
   unasked: true,
 });
 
+// Whose work a run for a tunnel is when nobody asks: its opener's, or once that has ended, the garden's it stood in.
+const openersWork = (
+  tend: Tend,
+  by: string,
+  garden: Json | undefined,
+): RunFor =>
+  unaskedFor(
+    getTendy(tend.roster(), by as TendyId) !== null
+      ? by
+      : typeof garden === "string"
+        ? garden
+        : undefined,
+  );
+
 const askedIn = ({ asks, garden }: Work): Run => {
   if (asks === undefined) return { works: [unaskedFor(garden)] };
   return {
@@ -376,6 +390,7 @@ const list = async (
     key.startsWith(OPENER),
   );
   const owned = new Map<number, { pid: number; by: string }>();
+  const works: RunFor[] = [];
   for (const key of keys) {
     const held = await tend.store.get(key);
     const port = Number(key.slice(OPENER.length));
@@ -384,8 +399,10 @@ const list = async (
       typeof held.by === "string" &&
       typeof held.pid === "number" &&
       portRefusal(port) === null
-    )
+    ) {
       owned.set(port, { by: held.by, pid: held.pid });
+      works.push(openersWork(tend, held.by, held.garden));
+    }
   }
   // What a Tendy opened is kept here, so its ending reads it without the script, which closeOwned runs to see that the process is still the one it opened.
   if (mode === "cleanup")
@@ -395,12 +412,7 @@ const list = async (
     );
   if (mode === "watch" && owned.size === 0) return done("tunnels", []);
   // No one asks for the watch, so it runs the script for those whose tunnels it looks at.
-  const script = await scriptFor(
-    tend,
-    mode === "watch"
-      ? { works: [...owned.values()].map((one) => unaskedFor(one.by)) }
-      : run,
-  );
+  const script = await scriptFor(tend, mode === "watch" ? { works } : run);
   if (script.kind === "refused") return script.answer;
   const up = await processes(script.value);
   if (up.kind === "refused") return up.answer;
@@ -512,15 +524,13 @@ const openedWith = (kept: Json): Pick<Run, "opened"> =>
 
 const closeOwned = async (
   tend: Tend,
-  { port, pid, by }: Listed,
+  { port, pid, by }: Tunnel & { readonly by: string },
 ): Promise<Answer> => {
   const kept = await tend.store.get(openerKey(port));
   if (!isRecord(kept) || kept.by !== by || kept.pid !== pid)
     return done("unchanged", port);
   const script = await scriptFor(tend, {
-    works: [
-      unaskedFor(typeof kept.garden === "string" ? kept.garden : undefined),
-    ],
+    works: [openersWork(tend, by, kept.garden)],
     ...openedWith(kept),
   });
   return script.kind === "refused"

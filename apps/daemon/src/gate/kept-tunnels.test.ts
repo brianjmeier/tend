@@ -273,4 +273,22 @@ describe("Home's watch over the tunnels Tendies opened", () => {
       [[], []],
     ]);
   });
+
+  test("a tunnel left up by a Tendy that ended is looked at by the rules of the garden it stood in, not by Home's", async () => {
+    const p = await planted();
+    p.b.reviews("yolo");
+    await p.opens();
+    p.b.reviews((garden) => (p.within(garden) ? "reviewing" : "yolo"));
+    p.judge.rules.now = () => refusing("it sends keys away");
+    await p.builder.call("tunnels.list", {});
+    const ended = await p.ends();
+    const before = p.b.processes.ran().length;
+    await p.b.advance(60_000);
+    await p.b.acted();
+    expect([ended, p.b.processes.ran().slice(before), p.judge.judged]).toEqual([
+      [],
+      [],
+      ["reach.sh"],
+    ]);
+  });
 });
