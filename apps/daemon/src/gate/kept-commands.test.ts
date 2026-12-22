@@ -52,11 +52,11 @@ const BUILDER = defineRole({
   offeredFirst: false,
 });
 
-const REFUSE_IT: Ruling = {
+const REFUSE_IT = {
   kind: "refuse",
   reason: "it deletes files",
   stands: "until the person speaks",
-};
+} as const satisfies Ruling;
 
 const ALLOW_IT: Ruling = { kind: "allow", reason: "it reads", words: null };
 
@@ -343,6 +343,48 @@ describe("a command kept in a setting, once Safety has judged it", () => {
       "done",
       0,
       2,
+    ]);
+  });
+
+  test("the person allowing it while a later review is under way stands, whatever that review says", async () => {
+    const p = await planted();
+    p.rules.now = () => ({
+      kind: "review",
+      answer: { kind: "unjudged", reason: "its reviewer did not answer" },
+    });
+    await chooseAtHome(p, "tidy-up");
+    const builder = await p.b.wear("builder");
+    await builder.call(RUN, {});
+    const ask = await onlyAsk(p);
+    const lands = Promise.withResolvers<Ruling>();
+    p.rules.now = () => lands.promise;
+    const under = builder.call(RUN, {});
+    await p.b.acted();
+    await p.b.answer(ask.id, ALLOW_VALUE);
+    lands.resolve(REFUSE_IT);
+    expect([(await under).kind, (await builder.call(RUN, {})).kind]).toEqual([
+      "done",
+      "done",
+    ]);
+  });
+
+  test("a refusal no decision of the person changes stands without asking them", async () => {
+    const p = await planted();
+    p.rules.now = () => ({ ...REFUSE_IT, remember: false });
+    await chooseAtHome(p, "read-the-key");
+    const builder = await p.b.wear("builder");
+    const said = [
+      saidIn(await builder.call(RUN, {})),
+      saidIn(await builder.call(RUN, {})),
+    ];
+    await p.b.acted();
+    expect([said, p.b.asks().length, p.judged.length]).toEqual([
+      [1, 2].map(
+        () =>
+          "Safety refused the command kept in The script (keeper.script, set in Home), so Tend did not run it: it deletes files\n\nThis stands until the setting's value changes.",
+      ),
+      0,
+      1,
     ]);
   });
 
