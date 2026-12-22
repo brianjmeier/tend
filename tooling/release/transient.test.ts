@@ -1,47 +1,21 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 
-const attempt = async (cause: string, succeedsOn: number) => {
-  const folder = await mkdtemp(join(tmpdir(), "tend-transient-"));
-  try {
-    await Promise.all([
-      writeFile(
-        join(folder, "download"),
-        `#!/bin/bash
-[[ "$*" == 'one two' ]] || exit 2
-echo attempt >> attempts
-if [[ $(grep -c "^attempt$" attempts) -eq ${succeedsOn} ]]; then exit 0; fi
-echo "$CAUSE" >&2
-exit 7
-`,
-        { mode: 0o700 },
-      ),
-      writeFile(
-        join(folder, "sleep"),
-        '#!/bin/bash\necho "sleep $1" >> attempts\n',
-        { mode: 0o700 },
-      ),
-      writeFile(join(folder, "attempts"), ""),
-    ]);
-    const proc = Bun.spawn(
-      ["bash", join(import.meta.dir, "transient.sh"), "download", "one", "two"],
-      {
-        cwd: folder,
-        env: { CAUSE: cause, PATH: `${folder}:/usr/bin:/bin`, TMPDIR: folder },
-        stdout: "ignore",
-        stderr: "ignore",
-      },
-    );
-    const exitCode = await proc.exited;
-    return [
-      exitCode,
-      (await readFile(join(folder, "attempts"), "utf8")).trim().split("\n"),
-    ];
-  } finally {
-    await rm(folder, { recursive: true, force: true });
-  }
+import { attempted } from "./transient";
+
+/** What was tried and waited for, when a command says `cause` and fails until it works. */
+const attempt = async (said: string, succeedsOn: number) => {
+  const did: (string | number)[] = [];
+  let tried = 0;
+  const code = await attempted(
+    async () => {
+      did.push("attempt");
+      return { code: ++tried === succeedsOn ? 0 : 7, said };
+    },
+    async (ms) => did.push(ms / 1000),
+    () => {},
+  );
+  return [code, did];
 };
 
 const passing = {
@@ -60,6 +34,8 @@ const passing = {
   mirror:
     "E: Failed to fetch http://security.ubuntu.com/ubuntu/dists/noble-security/universe/binary-amd64/Packages.gz  File has unexpected size (1637333 != 1639187). Mirror sync in progress? [IP: 91.189.91.83 80]",
   hash: "E: Failed to fetch http://archive.ubuntu.com/ubuntu/dists/jammy-updates/main/binary-arm64/by-hash/SHA256/abc  Hash Sum mismatch",
+  maven:
+    "Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/a.pom'. Received status code 429 from server: Too Many Requests",
   sdk: "Warning: An error occurred while preparing SDK package Android Emulator: Error reading Zip content from a SeekableByteChannel.",
 };
 
@@ -70,11 +46,8 @@ test.concurrent.each(Object.entries(passing))(
       attempt(cause, 2),
       attempt(cause, 4),
     ]);
-    expect(ok).toEqual([0, ["attempt", "sleep 20", "attempt"]]);
-    expect(gaveUp).toEqual([
-      7,
-      ["attempt", "sleep 20", "attempt", "sleep 60", "attempt"],
-    ]);
+    expect(ok).toEqual([0, ["attempt", 20, "attempt"]]);
+    expect(gaveUp).toEqual([7, ["attempt", 20, "attempt", 60, "attempt"]]);
   },
 );
 
@@ -84,8 +57,28 @@ test.concurrent("a failure of the work itself never retries", async () => {
       "E: Unable to locate package libwebkit2gtk-4.1-0",
       "Error: Failed to find package 'emulator-nightly'",
       "ERROR: failed to solve: public.ecr.aws/docker/library/ubuntu:99.04: public.ecr.aws/docker/library/ubuntu:99.04: not found",
+      "Compilation failed",
       passing.docker.replace("429 Too Many Requests", "401 Unauthorized"),
+      passing.maven.replace("429", "403"),
+      passing.maven.replace("repo.maven.apache.org", "other.invalid"),
     ].map((cause) => attempt(cause, 2)),
   );
   for (const result of results) expect(result).toEqual([7, ["attempt"]]);
+});
+
+test("a command run through it keeps its words, both ways, and its exit code", async () => {
+  const child = Bun.spawn(
+    [
+      ...[process.execPath, join(import.meta.dir, "transient.ts")],
+      ...["bash", "-c", 'echo "$1"; echo "$2" >&2; exit 5', "it", "out", "a b"],
+    ],
+    { stdio: ["ignore", "pipe", "pipe"] },
+  );
+  expect(
+    await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]),
+  ).toEqual(["out\n", "a b\n", 5]);
 });

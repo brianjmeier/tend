@@ -3,14 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  boardStays,
-  CommandFailed,
-  homes,
-  realClock,
-  safeLines,
-  untilOn,
-} from "./phone-upgrade";
+import { CommandFailed, realClock, untilOn } from "./gate";
+import { boardStays, homes, safeLines } from "./phone-upgrade";
 
 const quick = () => {
   let now = 0;

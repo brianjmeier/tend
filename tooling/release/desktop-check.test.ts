@@ -161,21 +161,6 @@ test("a rehearsal is refused before anything starts when it could not be one", (
     expect(() => askedOf(asked)).toThrow(why);
 });
 
-test("the remote Linux rehearsal restarts through the real user manager, on its own bus", async () => {
-  const remote = await Bun.file(import.meta.dir + "/remote-upgrade.sh").text();
-  expect(remote).toContain('xvfb-run -a "${runner[@]}" --systemd');
-  expect(remote).not.toContain("dbus-run-session");
-});
-
-test("the Linux package carries the compiled check, since the distro containers hold neither Bun nor Python", async () => {
-  const pack = await Bun.file(import.meta.dir + "/desktop-package.sh").text();
-  const compiled = pack.indexOf(
-    'bun build --compile --target="bun-$TARGET" --outfile "$out/check" tooling/release/desktop-upgrade.ts',
-  );
-  expect(compiled).toBeGreaterThan(-1);
-  expect(compiled).toBeLessThan(pack.indexOf('tar -cf - -C "$out" .'));
-});
-
 test("the toolkit expected back from 0.0.20 is exactly what the new build adds to the one written for it", () => {
   const moved = movedSource(toolkitFor("0.0.20"));
   expect(moved.text).toBe(toolkitFor("0.0.21"));

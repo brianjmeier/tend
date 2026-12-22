@@ -2,8 +2,9 @@ import { expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { z } from "zod";
 
+import { builtFrom, dockerfileFor } from "./runtime-image";
+
 const workflows = resolve(import.meta.dir, "../../.github/workflows");
-const script = resolve(import.meta.dir, "runtime-image.sh");
 const matrix = z.looseObject({
   distro: z.array(z.string()),
   target: z.array(z.string()),
@@ -54,18 +55,6 @@ const pairs = (
     )
     .sort();
 
-const dockerfile = (distro: string) => {
-  const done = Bun.spawnSync(["bash", script, distro], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  return {
-    code: done.exitCode,
-    out: done.stdout.toString(),
-    err: done.stderr.toString(),
-  };
-};
-
 test("an image is built for every distro and architecture the release installs on, except Nix, which brings its own store", () => {
   const built = pairs(images.jobs.image.strategy!.matrix, []);
   const releasePairs = [
@@ -83,7 +72,7 @@ test("an image is built for every distro and architecture the release installs o
   ).toContain(`== ${built.length} ]]`);
   expect(
     images.jobs.pins.steps.map((one) => one.run ?? "").join("\n"),
-  ).toContain("shasum -a 256 tooling/release/runtime-image.sh");
+  ).toContain("bun tooling/release/runtime-image.ts built-from");
 });
 
 test("images are built only by hand from main, and only the build job may write packages", () => {
@@ -103,10 +92,7 @@ test("the pinned images were built from today's Dockerfile, so editing it withou
     .parse(
       await Bun.file(resolve(import.meta.dir, "runtime-images.json")).json(),
     );
-  const script = new Bun.CryptoHasher("sha256")
-    .update(await Bun.file(resolve(import.meta.dir, "runtime-image.sh")).text())
-    .digest("hex");
-  expect(pinned.builtFrom).toBe(script);
+  expect(pinned.builtFrom).toBe(builtFrom());
   expect(Object.keys(pinned.images).sort()).toEqual(
     pairs(images.jobs.image.strategy!.matrix, []),
   );
@@ -116,9 +102,7 @@ test("each image is recorded by its digest, never by a tag that can move", () =>
   const run = images.jobs.image.steps.map((one) => one.run ?? "").join("\n");
   expect(run).toContain("{{index .RepoDigests 0}}");
   expect(run).toContain("@sha256:[a-f0-9]{64}$");
-  expect(run).toContain(
-    "bash tooling/release/transient.sh docker build --pull",
-  );
+  expect(run).toContain("bun tooling/release/transient.ts docker build --pull");
 });
 
 test("each distro's image starts from its official base and installs the desktop's runtime with its own package manager", () => {
@@ -145,24 +129,14 @@ test("each distro's image starts from its official base and installs the desktop
     ],
   ] as const;
   for (const [distro, from, installs] of cases) {
-    const made = dockerfile(distro);
-    expect(made.code).toBe(0);
-    expect(made.out).toStartWith(from);
-    expect(made.out).toContain(installs);
-    expect(made.out).not.toContain("/etc/passwd");
+    const made = dockerfileFor(distro)!;
+    expect(made).toStartWith(from);
+    expect(made).toContain(installs);
+    expect(made).not.toContain("/etc/passwd");
   }
 });
 
 test("Nix, an unknown distro or no distro is refused", () => {
-  for (const args of ["nix", "gentoo"])
-    expect(dockerfile(args)).toEqual({
-      code: 2,
-      out: "",
-      err: expect.stringContaining("runtime-image refused: usage:"),
-    });
-  const none = Bun.spawnSync(["bash", script], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  expect(none.exitCode).toBe(2);
+  for (const distro of ["nix", "gentoo", "", "constructor"])
+    expect(dockerfileFor(distro)).toBeNull();
 });

@@ -305,9 +305,9 @@ before moving to signed builds.
 7. The Linux install checks run each distro in an image pinned by digest
    in `tooling/release/runtime-images.json`, pulled from GHCR with the run's
    own token, so a release never downloads from a distro registry or
-   mirror. After changing `tooling/release/runtime-image.sh`, run _Runtime
+   mirror. After changing `tooling/release/runtime-image.ts`, run _Runtime
    images_ on main and commit the `runtime-images.json` it uploads. CI
-   fails while the pins were built from a different `runtime-image.sh`.
+   fails while the pins were built from a different `runtime-image.ts`.
 
 ## Confirm the artifact handoff
 

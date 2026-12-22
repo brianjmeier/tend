@@ -1,12 +1,10 @@
 import {
   copyFileSync,
   existsSync,
-  lstatSync,
   mkdirSync,
   readFileSync,
   renameSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -15,29 +13,32 @@ import { join } from "node:path";
 import { $ } from "bun";
 
 import {
-  type Asked,
-  askedFor,
-  boardStays,
   type Clock,
   type Closers,
   CommandFailed,
   Failed,
-  homes,
-  type Homes,
   isFull,
   logged,
   needed,
+  realClock,
+  Refused,
+  runCheck,
+  untilOn,
+  writeChecksum,
+  shareCargo,
+} from "./gate";
+import {
+  type Asked,
+  askedFor,
+  boardStays,
+  homes,
+  type Homes,
   NEW_BOARD,
   OLD_BOARD,
   oldSourceFor,
   PACKAGE,
-  realClock,
-  Refused,
   type Release,
-  runCheck,
   safeLines,
-  untilOn,
-  writeChecksum,
 } from "./phone-upgrade";
 
 /**
@@ -725,6 +726,70 @@ const packed = async (
 };
 
 /**
+ * Tauri can insist on an exact matching runtime even when Xcode supports a
+ * generic simulator build for an installed earlier one, so this builds without it.
+ */
+export const buildForAnyRuntime = async (
+  source: string,
+  { version, number }: Release,
+): Promise<void> => {
+  const project = join(source, "native/shell/gen/apple");
+  const env = {
+    ...process.env,
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0",
+    TAURI_IOS_PROJECT_PATH: project,
+    TAURI_IOS_APP_NAME: "tend-window_iOS",
+    TAURI_CONFIG: JSON.stringify({
+      version,
+      bundle: { iOS: { bundleVersion: number } },
+    }),
+  };
+  await $`cargo build --locked --manifest-path native/shell/Cargo.toml --lib --target aarch64-apple-ios-sim`
+    .cwd(source)
+    .env(env);
+  mkdirSync(join(project, "Externals/arm64/debug"), { recursive: true });
+  copyFileSync(
+    join(source, ".cache/cargo/aarch64-apple-ios-sim/debug/libtend_window.a"),
+    join(project, "Externals/arm64/debug/libapp.a"),
+  );
+  const read = (name: string) => readFileSync(join(project, name), "utf8");
+  const spec = Bun.YAML.parse(read("project.yml")) as {
+    include?: string[];
+    targets: Record<string, { preBuildScripts?: { name: string }[] }>;
+  };
+  const app = spec.targets["tend-window_iOS"]!;
+  if (
+    app.preBuildScripts?.length !== 1 ||
+    app.preBuildScripts[0]!.name !== "Build Rust Code"
+  )
+    throw new Failed("Tauri's project has other build phases than expected");
+  delete app.preBuildScripts;
+  if (spec.include?.includes("surfaces.yml")) {
+    const surfaces = JSON.parse(read("surfaces.yml"));
+    for (const target of ["TendWidget", "TendShare"])
+      Object.assign(surfaces.targets[target].info.properties, {
+        CFBundleShortVersionString: version,
+        CFBundleVersion: number,
+      });
+    writeFileSync(
+      join(project, "proof-surfaces.yml"),
+      JSON.stringify(surfaces),
+    );
+    spec.include = spec.include.map((path) =>
+      path === "surfaces.yml" ? "proof-surfaces.yml" : path,
+    );
+  }
+  writeFileSync(join(project, "proof.yml"), JSON.stringify(spec));
+  await $`xcodegen generate --spec proof.yml`.cwd(project).env(env);
+  await $`/usr/libexec/PlistBuddy -c ${"Merge ../../Info.ios.plist"} tend-window_iOS/Info.plist`.cwd(
+    project,
+  );
+  await $`xcodebuild -quiet -project tend-window.xcodeproj -scheme tend-window_iOS -configuration debug -sdk iphonesimulator -destination ${"generic/platform=iOS Simulator"} -derivedDataPath ${join(project, ".proof")} ${"ARCHS=arm64"} ${"IPHONEOS_DEPLOYMENT_TARGET=16.0"} ${`CONFIGURATION_BUILD_DIR=${join(project, "build/arm64-sim")}`} build`
+    .cwd(project)
+    .env(env);
+};
+
+/**
  * One side's simulator app. The simulator CLI otherwise calls both apps 1.0.0,
  * so the version goes into the config before Xcode generates the project.
  */
@@ -733,11 +798,7 @@ const buildApp = async (side: "old" | "new", asked: Asked): Promise<void> => {
   const from = side === "old" ? needed("BASE_DIR") : here;
   const { version, number } = side === "old" ? asked.old : asked.next;
   if (side === "old") {
-    const cargo = join(from, ".cache/cargo");
-    mkdirSync(join(here, ".cache/cargo"), { recursive: true });
-    mkdirSync(join(from, ".cache"), { recursive: true });
-    if (!lstatSync(cargo, { throwIfNoEntry: false }))
-      symlinkSync(join(here, ".cache/cargo"), cargo);
+    shareCargo(from);
   }
   const config = join(from, "native/shell/tauri.ios.conf.json");
   const saved = readFileSync(config, "utf8");
@@ -762,9 +823,7 @@ const buildApp = async (side: "old" | "new", asked: Asked): Promise<void> => {
         )
       )
         throw new Failed(`the ${side} app did not build`);
-      await $`bash ${join(import.meta.dir, "ios-simulator.sh")} ${version} ${number}`.cwd(
-        from,
-      );
+      await buildForAnyRuntime(from, { version, number });
     }
   } finally {
     writeFileSync(config, saved);

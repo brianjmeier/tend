@@ -3,11 +3,9 @@ import {
   constants,
   cpSync,
   existsSync,
-  lstatSync,
   mkdirSync,
   readFileSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -16,27 +14,31 @@ import { join } from "node:path";
 import { $ } from "bun";
 
 import {
-  type Asked,
-  askedFor,
-  boardStays,
   type Closers,
   CommandFailed,
   Failed,
   hashOf,
-  homes,
   isFull,
   logged,
   needed,
-  NEW_BOARD,
-  oldSourceFor,
-  PACKAGE,
   realClock,
   Refused,
-  type Release,
   runCheck,
   untilOn,
   writeChecksum,
+  shareCargo,
+} from "./gate";
+import {
+  type Asked,
+  askedFor,
+  boardStays,
+  homes,
+  NEW_BOARD,
+  oldSourceFor,
+  PACKAGE,
+  type Release,
 } from "./phone-upgrade";
+import { type Apk, apkAt, apkTools, inBadging, verifyApk } from "./verify-apk";
 
 /**
  * Build the old and new Android apps, sign them alike, and install the new one
@@ -47,14 +49,6 @@ const ACTIVITY = `${PACKAGE}.MainActivity`;
 const DATA = `/data/user/0/${PACKAGE}`;
 const until = untilOn(realClock);
 const say = (words: string) => console.log(`android-upgrade: ${words}`);
-
-export type Apk = {
-  readonly badging: string;
-  readonly certificates: readonly string[];
-};
-
-const inBadging = (badging: string, field: string): string =>
-  new RegExp(`^package:.* ${field}='([^']*)'`, "m").exec(badging)?.[1] ?? "";
 
 /** Why this pair of APKs is not the asked upgrade of one app, or null. */
 export const refusedApks = (old: Apk, next: Apk, asked: Asked) => {
@@ -177,11 +171,8 @@ const sdkTools = () => {
   const sdk = process.env["ANDROID_HOME"];
   if (!sdk || !existsSync(sdk))
     throw new Refused("ANDROID_HOME must name the Android SDK");
-  const build = join(sdk, "build-tools/35.0.0");
   const tools = {
-    aapt2: join(build, "aapt2"),
-    apksigner: join(build, "apksigner"),
-    zipalign: join(build, "zipalign"),
+    ...apkTools(sdk),
     emulator: join(sdk, "emulator/emulator"),
     adb: join(sdk, "platform-tools/adb"),
   };
@@ -207,28 +198,6 @@ const sdkTools = () => {
   return { sdk, ...tools, abi, image };
 };
 type Sdk = ReturnType<typeof sdkTools>;
-
-const apkAt = async (sdk: Sdk, path: string): Promise<Apk> => {
-  const badging = await $`${sdk.aapt2} dump badging ${path}`.nothrow().quiet();
-  if (badging.exitCode !== 0)
-    throw new Refused(`${path} is not an APK aapt2 can read`);
-  const signed = await $`${sdk.apksigner} verify --print-certs ${path}`
-    .nothrow()
-    .quiet();
-  return {
-    badging: badging.stdout.toString(),
-    certificates:
-      signed.exitCode === 0
-        ? [
-            ...signed.stdout
-              .toString()
-              .matchAll(/^Signer #\d+ certificate SHA-256 digest: (.+)$/gm),
-          ]
-            .map(([, digest]) => digest!)
-            .sort()
-        : [],
-  };
-};
 
 const startEmulator = async (sdk: Sdk, scratch: string, closers: Closers) => {
   const env: Record<string, string | undefined> = {
@@ -571,16 +540,11 @@ const build = async (side: "old" | "new", asked: Asked): Promise<void> => {
   const from = side === "old" ? needed("BASE_DIR") : here;
   const temp = needed("RUNNER_TEMP");
   if (side === "old") {
-    const shared = join(here, ".cache/cargo");
-    const cargo = join(from, ".cache/cargo");
-    mkdirSync(shared, { recursive: true });
-    mkdirSync(join(from, ".cache"), { recursive: true });
-    if (!lstatSync(cargo, { throwIfNoEntry: false }))
-      symlinkSync(shared, cargo);
+    shareCargo(from);
   }
   await $`bun run build:page`.cwd(from);
-  const builder = join(here, "tooling/release/build-apk.sh");
-  await $`bash ${builder} ${side === "old" ? asked.old.number : asked.next.number}`.cwd(
+  const { number } = side === "old" ? asked.old : asked.next;
+  await $`bun ${join(import.meta.dir, "transient.ts")} bun apps/phone/src/android-beta.ts ${number}`.cwd(
     from,
   );
   const built = join(from, ".cache/tend/phone/android/unsigned.apk");
@@ -629,7 +593,7 @@ const releaseSigned = async (scratch: string, asked: Asked) => {
     [old, asked.old],
     [next, asked.next],
   ] as const)
-    await $`bash tooling/release/verify-apk.sh ${apk} ${version} ${number}`;
+    await verifyApk(apk, { version, number });
   return { old, next };
 };
 

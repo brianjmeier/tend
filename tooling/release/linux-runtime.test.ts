@@ -1,365 +1,203 @@
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  test,
-} from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
-const script = resolve(import.meta.dir, "linux-runtime.sh");
-let sharedBin = "";
-let root = "";
-let calls = "";
+import {
+  type Asked,
+  type Machine,
+  refusedRun,
+  upgradeIn,
+} from "./linux-runtime";
+import pins from "./runtime-images.json" with { type: "json" };
 
-type Machine = {
-  readonly kernel: string;
-  readonly arch: string;
-  readonly uid: string;
+const RUNNER: Machine = {
+  platform: "linux",
+  arch: "x64",
+  uid: 1001,
+  gid: 118,
 };
-const runner: Machine = { kernel: "Linux", arch: "x86_64", uid: "1001" };
+const ARM: Machine = { ...RUNNER, arch: "arm64" };
+const DISTROS = [
+  ...["ubuntu-22.04", "ubuntu-24.04", "ubuntu-26.04"],
+  ...["debian-12", "debian-13", "fedora-43", "arch"],
+];
 
-let currentMachine: Machine = runner;
-let dockerMode = "ok";
-let nixMode = "missing";
-
-const writeStub = (dir: string, name: string, body: string) => {
-  const path = join(dir, name);
-  writeFileSync(path, `#!/bin/bash\n${body}\n`);
-  chmodSync(path, 0o755);
-};
-
-const machine = (made: Machine) => {
-  currentMachine = made;
-};
-
-const fixture = (target: string) => {
-  mkdirSync(join(root, "temp", target, "old"), { recursive: true });
-  mkdirSync(join(root, "temp", target, "new"), { recursive: true });
-  for (const program of ["driver", "check"]) {
-    writeFileSync(join(root, "temp", target, program), "#!/bin/sh\n");
-    chmodSync(join(root, "temp", target, program), 0o755);
-  }
-};
-
-const ci = {
-  GITHUB_ACTIONS: "true",
-  RUNNER_ENVIRONMENT: "github-hosted",
-  RUNNER_TEMP: "",
-  TARGET: "linux-x64",
-  CURRENT: "0.1.77",
-  VERSION: "0.1.78",
-};
-
-const run = (args: readonly string[], env: Partial<typeof ci> = {}) => {
-  const binPath =
-    nixMode === "missing"
-      ? `${sharedBin}/base`
-      : `${sharedBin}/with-nix:${sharedBin}/base`;
-  const done = Bun.spawnSync(["bash", script, ...args], {
-    env: {
-      PATH: `${binPath}:/usr/bin:/bin`,
-      HOME: join(root, "home"),
-      STUB_KERNEL: currentMachine.kernel,
-      STUB_ARCH: currentMachine.arch,
-      STUB_UID: currentMachine.uid,
-      STUB_CALLS: calls,
-      STUB_DOCKERFILE: join(root, "dockerfile"),
-      STUB_DOCKER: dockerMode,
-      STUB_NIX: nixMode,
-      ...ci,
-      RUNNER_TEMP: join(root, "temp"),
-      ...env,
-    },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  return {
-    code: done.exitCode,
-    said: `${done.stdout.toString()}${done.stderr.toString()}`,
-    ran: readFileSync(calls, "utf8"),
-  };
-};
-
-const fixtureAt = (target: string) => join(root, "temp", target);
-
-beforeAll(() => {
-  sharedBin = mkdtempSync(join(tmpdir(), "linux-runtime-stubs-"));
-  mkdirSync(join(sharedBin, "base"));
-  mkdirSync(join(sharedBin, "with-nix"));
-  writeStub(
-    join(sharedBin, "base"),
-    "uname",
-    `[[ "$1" == -m ]] && echo "$STUB_ARCH" || echo "$STUB_KERNEL"`,
-  );
-  writeStub(
-    join(sharedBin, "base"),
-    "id",
-    `[[ "$1" == -un ]] && echo runner || { [[ "$1" == -g ]] && echo 118 || echo "$STUB_UID"; }`,
-  );
-  writeStub(
-    join(sharedBin, "base"),
-    "docker",
-    `printf 'docker %s\\n' "$*" >> "$STUB_CALLS"\ncase "$STUB_DOCKER" in\n  fail7) exit 7 ;;\n  fail3) [[ "$1" == run ]] && exit 3; [[ "$1" == build ]] && cat > "$STUB_DOCKERFILE"; exit 0 ;;\n  *) [[ "$1" == build ]] && if [[ " $* " == *" -f - "* ]]; then cat > "$STUB_DOCKERFILE"; else cp "\${*: -1}/Dockerfile" "$STUB_DOCKERFILE"; fi; exit 0 ;;\nesac`,
-  );
-  writeStub(
-    join(sharedBin, "with-nix"),
-    "nix",
-    `printf 'nix %s\\n' "$*" >> "$STUB_CALLS"\n[[ "$STUB_NIX" == fail5 ]] && exit 5\necho /nix/store/abc-tend-nix-runtime`,
-  );
+let fixture = "";
+const asking = (distro: string, change: Partial<Asked> = {}): Asked => ({
+  distro,
+  target: "linux-x64",
+  old: "0.1.77",
+  next: "0.1.78",
+  fixture,
+  ...change,
 });
-
-afterAll(() => rmSync(sharedBin, { recursive: true, force: true }));
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "linux-runtime-test-"));
-  calls = join(root, "calls.log");
-  writeFileSync(calls, "");
-  mkdirSync(join(root, "home"));
-  currentMachine = runner;
-  dockerMode = "ok";
-  nixMode = "missing";
-  fixture("linux-x64");
+  fixture = mkdtempSync(join(tmpdir(), "linux-runtime-"));
+  for (const build of ["old", "new"]) mkdirSync(join(fixture, build));
+  for (const program of ["driver", "check"])
+    writeFileSync(join(fixture, program), "", { mode: 0o755 });
 });
+afterEach(() => rmSync(fixture, { recursive: true, force: true }));
 
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+/** Everything one run asked of the machine, with `failing` naming the command that fails. */
+const run = async (asked: Asked, machine = RUNNER, failing = "") => {
+  const ran: string[] = [];
+  const files: string[] = [];
+  const execute = async (command: readonly string[], stdin = "") => {
+    const line = command.join(" ");
+    ran.push(line);
+    if (stdin !== "") files.push(stdin);
+    if (failing !== "" && line.startsWith(failing))
+      throw new Error(`${failing} ended with 7`);
+    return command[0] === "nix" ? "/nix/store/abc-tend-nix-runtime\n" : "";
+  };
+  const why = await upgradeIn(asked, machine, execute, execute).then(
+    () => null,
+    (error: Error) => error.message,
+  );
+  return { why, ran, files };
+};
 
 describe("nothing runs until the request, the runner and the fixture are right", () => {
-  test("an unknown distro, or none, is refused with the usage", () => {
-    for (const args of [[], ["unknown"], ["ubuntu-24.04", "nix"]]) {
-      const { code, said, ran } = run(args);
-      expect([
-        code,
-        said.startsWith(
-          "linux-runtime refused: usage: bash tooling/release/linux-runtime.sh ubuntu-22.04|",
-        ),
-        ran,
-      ]).toEqual([2, true, ""]);
-    }
+  test("an unknown distro, another machine, a root caller or versions that do not advance are refused", () => {
+    const refusal = (
+      distro: string,
+      change: Partial<Asked> = {},
+      machine: Partial<Machine> = {},
+    ) => refusedRun(asking(distro, change), { ...RUNNER, ...machine });
+    expect(refusal("debian-12")).toBeNull();
+    expect(refusal("nix")).toBeNull();
+    expect(refusal("gentoo")).toStartWith(
+      "usage: bun tooling/release/linux-runtime.ts ubuntu-22.04|",
+    );
+    expect(refusal("nix", {}, { platform: "darwin" })).toBe(
+      "the runner is darwin, not linux",
+    );
+    expect(refusal("nix", {}, { uid: 0 })).toBe(
+      "run this as the runner user, not root",
+    );
+    expect(refusal("nix", {}, { arch: "arm64" })).toBe(
+      "TARGET linux-x64 is not this runner's linux-arm64",
+    );
+    expect(refusal("arch", { target: "linux-arm64" }, { arch: "arm64" })).toBe(
+      "the Arch Linux base image requires x86_64",
+    );
+    expect(refusal("nix", { old: "v0.1.77" })).toBe(
+      "v0.1.77 is not a version like 0.1.77",
+    );
+    expect(refusal("nix", { old: "0.2.0", next: "0.1.99" })).toBe(
+      "0.1.99 is not newer than 0.2.0",
+    );
   });
 
-  test("outside a GitHub-hosted runner it refuses", () => {
-    for (const env of [
-      { GITHUB_ACTIONS: "" },
-      { RUNNER_ENVIRONMENT: "self-hosted" },
-    ]) {
-      const { code, said, ran } = run(["debian-12"], env);
-      expect([code, said, ran.includes("docker")]).toEqual([
-        2,
-        "linux-runtime refused: only a GitHub-hosted runner runs this lane\n",
-        false,
-      ]);
-    }
+  test("a missing build or a check that is not executable is refused", async () => {
+    chmodSync(join(fixture, "check"), 0o644);
+    expect(await run(asking("debian-12"))).toMatchObject({
+      why: `${fixture}/check is not an executable check`,
+      ran: [],
+    });
+    rmSync(join(fixture, "new"), { recursive: true });
+    expect(await run(asking("debian-12"))).toMatchObject({
+      why: `${fixture}/new is not a build folder`,
+      ran: [],
+    });
   });
 
-  test("a Mac, a root caller, or a target that is not the runner's own architecture is refused", () => {
-    const cases: readonly [Machine, Partial<typeof ci>, string][] = [
-      [{ ...runner, kernel: "Darwin" }, {}, "the runner is Darwin, not Linux"],
-      [{ ...runner, uid: "0" }, {}, "run this as the runner user, not root"],
-      [
-        { ...runner, arch: "aarch64" },
-        {},
-        "TARGET linux-x64 is not this runner's linux-arm64",
-      ],
-      [
-        runner,
-        { TARGET: "linux-riscv64" },
-        "TARGET linux-riscv64 is not this runner's linux-x64",
-      ],
-    ];
-    for (const [made, env, why] of cases) {
-      machine(made);
-      const { code, said, ran } = run(["fedora-43"], env);
-      expect([code, said, ran.includes("docker")]).toEqual([
-        2,
-        `linux-runtime refused: ${why}\n`,
-        false,
-      ]);
-    }
-  });
-
-  test("versions that are malformed or do not advance are refused", () => {
-    expect(run(["debian-13"], { CURRENT: "v0.1.77" }).said).toBe(
-      "linux-runtime refused: CURRENT v0.1.77 is not a version like 0.1.77\n",
+  test("outside a GitHub-hosted runner the command refuses", () => {
+    const done = Bun.spawnSync(
+      [process.execPath, join(import.meta.dir, "linux-runtime.ts"), "nix"],
+      { env: { GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "self-hosted" } },
     );
-    expect(run(["debian-13"], { VERSION: "" }).said).toBe(
-      "linux-runtime refused: VERSION  is not a version like 0.1.77\n",
-    );
-    expect(run(["debian-13"], { VERSION: "0.1.77" }).said).toBe(
-      "linux-runtime refused: 0.1.77 is not newer than 0.1.77\n",
-    );
-    expect(
-      run(["debian-13"], { CURRENT: "0.2.0", VERSION: "0.1.99" }).said,
-    ).toBe("linux-runtime refused: 0.1.99 is not newer than 0.2.0\n");
-  });
-
-  test("a missing old build, new build or executable driver is refused", () => {
-    rmSync(join(fixtureAt("linux-x64"), "new"), { recursive: true });
-    expect(run(["ubuntu-22.04"]).said).toBe(
-      `linux-runtime refused: ${fixtureAt("linux-x64")}/new is not a build folder\n`,
-    );
-    mkdirSync(join(fixtureAt("linux-x64"), "new"));
-    chmodSync(join(fixtureAt("linux-x64"), "driver"), 0o644);
-    const { code, said, ran } = run(["ubuntu-22.04"]);
-    expect([code, said, ran]).toEqual([
+    expect([done.exitCode, done.stderr.toString()]).toEqual([
       2,
-      `linux-runtime refused: ${fixtureAt("linux-x64")}/driver is not an executable driver\n`,
-      "",
+      "linux-runtime refused: a disposable GitHub-hosted runner is required\n",
     ]);
   });
 });
 
-describe("a distro runs the real probe in its own non-root container", () => {
-  const pins = (
-    JSON.parse(
-      readFileSync(resolve(import.meta.dir, "runtime-images.json"), "utf8"),
-    ) as { readonly images: Record<string, string> }
-  ).images;
-  const distros = [
-    "ubuntu-22.04",
-    "ubuntu-24.04",
-    "ubuntu-26.04",
-    "debian-12",
-    "debian-13",
-    "fedora-43",
-    "arch",
-  ] as const;
-
-  test("each distro pulls only its pinned GHCR image, then adds the runner's user offline", () => {
-    for (const distro of distros) {
-      writeFileSync(calls, "");
-      const { code, ran } = run([distro]);
-      const [pull, build] = ran.split("\n");
-      const pinned = pins[`${distro} linux-x64`]!;
-      expect(code).toBe(0);
-      expect(pinned).toMatch(
-        /^ghcr[.]io\/[a-z0-9-]+\/tend-runtime@sha256:[a-f0-9]{64}$/,
-      );
-      expect(pull).toBe(`docker pull --platform linux/amd64 ${pinned}`);
-      expect(build).toMatch(
-        new RegExp(
-          `^docker build --network none --platform linux/amd64 --tag tend-linux-runtime:${distro} -f - /\\S+/tend-linux-image[.]\\w+$`,
-        ),
-      );
-      expect(readFileSync(join(root, "dockerfile"), "utf8")).toBe(
-        `FROM ${pinned}\nRUN echo "tend:x:1001:118:Tend:/tmp:/bin/sh" >> /etc/passwd\n`,
-      );
-      expect(ran).not.toMatch(/public[.]ecr[.]aws|apt-get|dnf|pacman/);
-    }
+describe("a distro runs the real check in its own non-root container", () => {
+  test("each distro pulls only its pinned image, adds the runner's user offline, and gets the fixture read-only", async () => {
+    for (const [machine, platform, distros] of [
+      [RUNNER, "linux/amd64", DISTROS],
+      [ARM, "linux/arm64", DISTROS.filter((distro) => distro !== "arch")],
+    ] as const)
+      for (const distro of distros) {
+        const target = `linux-${machine.arch}`;
+        const pinned = (pins.images as Record<string, string>)[
+          `${distro} ${target}`
+        ];
+        const tag = `tend-linux-runtime:${distro}`;
+        expect(pinned).toMatch(
+          /^ghcr[.]io\/[a-z0-9-]+\/tend-runtime@sha256:[a-f0-9]{64}$/,
+        );
+        expect(await run(asking(distro, { target }), machine)).toEqual({
+          why: null,
+          ran: [
+            `docker pull --platform ${platform} ${pinned}`,
+            `docker build --network none --platform ${platform} --tag ${tag} -`,
+            `docker run --rm --pull never --platform ${platform} --user 1001:118 --read-only --tmpfs /tmp:exec,mode=1777 --shm-size 512m --cap-drop ALL --security-opt no-new-privileges --network none --volume ${fixture}:/fixture:ro ${tag} dbus-run-session -- xvfb-run -a /fixture/check /fixture/old /fixture/new 0.1.77 0.1.78 /fixture/driver`,
+          ],
+          files: [
+            `FROM ${pinned}\nRUN echo "tend:x:1001:118:Tend:/tmp:/bin/sh" >> /etc/passwd\n`,
+          ],
+        });
+      }
   });
 
   test("every image distro is pinned for each architecture the release runs it on", () => {
-    const expected = distros
-      .flatMap((distro) =>
+    expect(Object.keys(pins.images).sort()).toEqual(
+      DISTROS.flatMap((distro) =>
         (distro === "arch" ? ["linux-x64"] : ["linux-x64", "linux-arm64"]).map(
           (target) => `${distro} ${target}`,
         ),
-      )
-      .sort();
-    expect(Object.keys(pins).sort()).toEqual(expected);
+      ).sort(),
+    );
   });
 
-  test("Arch uses its native x86_64 userland for the same desktop upgrade, never a substituted ARM image", () => {
-    const { code, ran } = run(["arch"]);
-    expect(code).toBe(0);
-    expect(ran).toContain(
-      `docker pull --platform linux/amd64 ${pins["arch linux-x64"]}`,
-    );
-    expect(ran).toContain(
-      "tend-linux-runtime:arch dbus-run-session -- xvfb-run -a /fixture/check /fixture/old /fixture/new 0.1.77 0.1.78 /fixture/driver",
-    );
-    writeFileSync(calls, "");
-    machine({ ...runner, arch: "aarch64" });
-    fixture("linux-arm64");
-    const unsupported = run(["arch"], { TARGET: "linux-arm64" });
-    expect(unsupported.code).toBe(2);
-    expect(unsupported.ran).toBe("");
-  });
-
-  test("the run is the runner's uid with only the fixture, read-only, and the exact probe command", () => {
-    const { code, ran } = run(["debian-12"]);
-    const line = ran.split("\n")[2]!;
-    expect(code).toBe(0);
-    expect(line).toStartWith(
-      "docker run --rm --pull never --platform linux/amd64 --user 1001:118 --read-only --tmpfs /tmp:exec,mode=1777 --shm-size 512m --cap-drop ALL --security-opt no-new-privileges --network none",
-    );
-    expect(line).toContain(`--volume ${fixtureAt("linux-x64")}:/fixture:ro`);
-    expect(line.match(/--volume/g)).toHaveLength(1);
-    expect(line).toEndWith(
-      " tend-linux-runtime:debian-12 dbus-run-session -- xvfb-run -a /fixture/check /fixture/old /fixture/new 0.1.77 0.1.78 /fixture/driver",
-    );
-    expect([
-      line.includes("--privileged"),
-      line.includes(":rw"),
-      line.includes("--user 0"),
-      ran.includes("sudo"),
-      ran.includes("nix"),
-    ]).toEqual([false, false, false, false, false]);
-  });
-
-  test("an arm64 runner pulls the arm64 image and uses the arm64 fixture and platform", () => {
-    machine({ ...runner, arch: "aarch64" });
-    fixture("linux-arm64");
-    const { code, ran } = run(["ubuntu-24.04"], { TARGET: "linux-arm64" });
-    expect(code).toBe(0);
-    expect(ran).toContain(
-      `docker pull --platform linux/arm64 ${pins["ubuntu-24.04 linux-arm64"]}`,
-    );
-    expect(ran).toContain(
-      "docker build --network none --platform linux/arm64 ",
-    );
-    expect(ran).toContain(`--volume ${fixtureAt("linux-arm64")}:/fixture:ro`);
-  });
-
-  test("a failed pull or probe fails the lane", () => {
-    dockerMode = "fail7";
-    const refused = run(["ubuntu-26.04"]);
-    expect([refused.code, refused.ran.includes("docker run")]).toEqual([
-      7,
-      false,
+  test("a failed pull stops before the container, and a failed check fails the lane", async () => {
+    const pull = await run(asking("ubuntu-26.04"), RUNNER, "docker pull");
+    expect([pull.why, pull.ran.length]).toEqual([
+      "docker pull ended with 7",
+      1,
     ]);
-    writeFileSync(calls, "");
-    dockerMode = "fail3";
-    const { code, ran } = run(["ubuntu-26.04"]);
-    expect([code, ran.split("\n").filter(Boolean).length]).toEqual([3, 3]);
+    const check = await run(asking("ubuntu-26.04"), RUNNER, "docker run");
+    expect([check.why, check.ran.length]).toEqual([
+      "docker run ended with 7",
+      3,
+    ]);
   });
 });
 
 describe("the Nix runtime has its own loader, WebKit and libraries", () => {
-  test("it builds a pinned Nix root and mounts only the read-only store into the scratch image", () => {
-    nixMode = "ok";
-    const { code, ran } = run(["nix"]);
-    expect(code).toBe(0);
-    expect(ran).toContain(
-      "nix build --no-write-lock-file --no-link --print-out-paths --impure --expr",
+  test("it builds a pinned Nix root and mounts only the read-only store beside the fixture", async () => {
+    const { why, ran, files } = await run(asking("nix"));
+    expect(why).toBeNull();
+    expect(ran).toHaveLength(3);
+    expect(ran[0]).toMatch(
+      /^nix build --no-write-lock-file --no-link --print-out-paths --impure --expr import \S+\/nix-runtime[.]nix [{][}]$/,
     );
-    expect(ran).toContain("nix-runtime.nix");
-    expect(ran).toContain(
+    expect(ran[1]).toBe(
       "docker build --platform linux/amd64 --tag tend-linux-runtime:nix -f - /nix/store/abc-tend-nix-runtime",
     );
-    expect(readFileSync(join(root, "dockerfile"), "utf8")).toStartWith(
-      "FROM scratch",
+    expect(files[0]).toStartWith("FROM scratch\n");
+    expect(files[0]).toContain("runner:x:1001:118:runner:/tmp:/bin/sh");
+    expect(ran[2]).toContain(
+      ` --volume ${fixture}:/fixture:ro --volume /nix/store:/nix/store:ro tend-linux-runtime:nix dbus-run-session `,
     );
-    expect(ran).toContain("--volume /nix/store:/nix/store:ro");
-    expect(ran).toContain("dbus-run-session -- xvfb-run -a /fixture/check");
+    expect(ran[2]!.match(/--volume/g)).toHaveLength(2);
   });
 
-  test("an unavailable Nix closure blocks the check", () => {
-    nixMode = "fail5";
-    const result = run(["nix"]);
-    expect(result.code).toBe(5);
-    expect(result.ran).not.toContain("docker");
+  test("an unavailable Nix closure blocks the check", async () => {
+    const { why, ran } = await run(asking("nix"), RUNNER, "nix build");
+    expect([why, ran.length]).toEqual(["nix build ended with 7", 1]);
   });
 });
 
