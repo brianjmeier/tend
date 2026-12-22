@@ -26,6 +26,8 @@ default the root sits beside Tend's own state.
 - A person who deleted the root on purpose can say so in one step, and Tend
   makes it again. Decide where that is asked before building this.
 - A first start, with no worktree kept, makes the root as today.
+- An empty root, as an unmounted disk can leave behind, counts as away too: the
+  first worktree placed in it would make the absent ones look deleted.
 
 **How to verify**:
 
