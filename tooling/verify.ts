@@ -299,6 +299,37 @@ const gitLine = async (
   return res.code === 0 ? res.output.trim() : "";
 };
 
+type Git = (
+  args: readonly string[],
+) => Promise<{ readonly code: number; readonly output: string }>;
+
+// A base git cannot compare with stops the run: counted as nothing changed, it
+// would leave out the checks --auto is trusted to add.
+export const changedFiles = async (
+  base: string,
+  git: Git,
+): Promise<readonly string[]> => {
+  const listed = async (
+    args: readonly string[],
+  ): Promise<readonly string[]> => {
+    const { code, output } = await git(args);
+    if (code !== 0)
+      throw new Error(
+        `--auto cannot tell what changed since ${base}: ${output.trim()}`,
+      );
+    return output
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "");
+  };
+  const chunks = await Promise.all([
+    listed(["diff", "--name-only", `${base}...HEAD`]),
+    listed(["diff", "--name-only", "HEAD"]),
+    listed(["ls-files", "--others", "--exclude-standard"]),
+  ]);
+  return [...new Set(chunks.flat())];
+};
+
 const detectChangedFiles = async (
   base: string | null,
   env: Record<string, string | undefined>,
@@ -310,19 +341,9 @@ const detectChangedFiles = async (
       : (await gitLine(["rev-parse", "--verify", "main"], env)) !== ""
         ? "main"
         : "HEAD");
-  const [committed, working, untracked] = await Promise.all([
-    gitLine(["diff", "--name-only", `${resolvedBase}...HEAD`], env),
-    gitLine(["diff", "--name-only", "HEAD"], env),
-    gitLine(["ls-files", "--others", "--exclude-standard"], env),
-  ]);
-  return [
-    ...new Set(
-      [committed, working, untracked]
-        .flatMap((chunk) => chunk.split("\n"))
-        .map((line) => line.trim())
-        .filter((line) => line !== ""),
-    ),
-  ];
+  return await changedFiles(resolvedBase, (args) =>
+    runText(["git", ...args], env),
+  );
 };
 
 const recordStep = async (
@@ -398,7 +419,12 @@ if (import.meta.main) {
   let needComputer = options.computer;
   let needWords = options.words;
   if (options.auto) {
-    const changed = await detectChangedFiles(options.autoBase, env);
+    const changed = await detectChangedFiles(options.autoBase, env).catch(
+      (error: unknown) => {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exit(2);
+      },
+    );
     const inferred = inferredSuites(changed);
     needShell ||= inferred.shell;
     needSeal ||= inferred.seal;

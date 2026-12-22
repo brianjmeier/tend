@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  changedFiles,
   failureExcerpt,
   formatDuration,
   inferredSuites,
@@ -120,6 +121,41 @@ describe("verify --auto suite inference", () => {
         "docs/agents/landing.md",
       ].filter(words),
     ).toEqual(["roles/fixer/skills.ts", "toolkits/pr/tender.ts"]);
+  });
+});
+
+describe("the files verify --auto counts as changed", () => {
+  const git =
+    (answers: Record<string, string>) => async (args: readonly string[]) => {
+      const output = answers[args.join(" ")];
+      return output === undefined
+        ? { code: 128, output: `fatal: bad revision in ${args.join(" ")}` }
+        : { code: 0, output };
+    };
+
+  test("they are what was committed since the base, what is edited and what is new, each once", async () => {
+    expect(
+      await changedFiles(
+        "main",
+        git({
+          "diff --name-only main...HEAD": "roles/fixer/skills.ts\nREADME.md\n",
+          "diff --name-only HEAD": "README.md\n",
+          "ls-files --others --exclude-standard": "notes.md\n",
+        }),
+      ),
+    ).toEqual(["roles/fixer/skills.ts", "README.md", "notes.md"]);
+  });
+
+  test("a base git cannot compare with stops the run by name, and never counts as nothing changed", async () => {
+    await expect(
+      changedFiles(
+        "origin/mian",
+        git({
+          "diff --name-only HEAD": "",
+          "ls-files --others --exclude-standard": "",
+        }),
+      ),
+    ).rejects.toThrow("origin/mian");
   });
 });
 
