@@ -449,7 +449,8 @@ const UNDECLARED: ListedCritical = {
   runs: "never",
 };
 
-const MAPS_CHANGE = "the maps change, and every role runs as now";
+const mapsChange = (garden: string): string =>
+  `the maps change, and every role in ${garden} runs as now`;
 
 const UNSAID = "a value only the settings page shows";
 
@@ -1295,7 +1296,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     shown: SettingShown,
     value: Json,
   ): Promise<string> =>
-    (await mapsWords(garden, shown, value)) ?? `${shown.label}: ${MAPS_CHANGE}`;
+    (await mapsWords(garden, shown, value)) ??
+    `${shown.label}: ${mapsChange(nameOf(garden))}`;
 
   const lineFor = async (
     input: SettingsChange,
@@ -1567,18 +1569,26 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     };
   };
 
-  const toWords = async (
+  const toWords = (
     garden: TendyId,
     shown: SettingShown,
     change: SettingChange,
     names: Names,
-  ): Promise<string | null> => {
-    if (shown.control.kind === "fallbacks")
-      return (await mapsWords(garden, shown, change.value)) ?? MAPS_CHANGE;
+  ): string | null => {
     const value =
       shownValue(change) ?? settings.one(garden, change.id)?.aboveValue ?? null;
     return value === null ? null : wholeWords(shown.control, value, names);
   };
+
+  const effectOf = async (
+    garden: TendyId,
+    shown: SettingShown,
+    change: SettingChange,
+  ): Promise<string | null> =>
+    shown.control.kind === "fallbacks"
+      ? ((await mapsWords(garden, shown, change.value)) ??
+        mapsChange(nameOf(garden)))
+      : null;
 
   const losesReviewer = (garden: TendyId, change: SettingChange): boolean => {
     const now = settings.one(garden, change.id);
@@ -1619,7 +1629,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       ? null
       : {
           label: shown.label,
-          to: await toWords(garden, shown, change, names),
+          to: toWords(garden, shown, change, names),
+          effect: await effectOf(garden, shown, change),
           critical: criticalOf(garden, shown, change),
         };
   };

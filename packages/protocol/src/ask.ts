@@ -51,18 +51,21 @@ export const ownWordsCodec = words<OwnWords>([
   "each option",
 ]);
 
-// What the daemon says of a proposed setting, for a page that cannot list it. `to` is null where words cannot say the value.
+// What the daemon says of a proposed setting, for a page that cannot list it. `to` is the whole value in words, null where words would leave some of it out, and `effect` is what the change does where its value does not tell, as with Fallbacks.
 export type ProposedSays = {
   readonly label: string;
   readonly to: string | null;
+  readonly effect: string | null;
   readonly critical: ListedCritical | null;
 };
 
-const PROPOSED_SAYS = {
+const PROPOSED_HERE = {
   label: text,
   to: nullable(text),
   critical: nullable(listedCritical),
 } as const;
+
+const PROPOSED_SAYS = { ...PROPOSED_HERE, effect: nullable(text) } as const;
 
 export type ProposedRow =
   | {
@@ -82,7 +85,9 @@ export type ProposedRow =
 // What the person presses to write a set of settings a Tendy proposed.
 export const SETTINGS_SAVE = "Save";
 
-export type ProposedHere = ProposedSays & { readonly id: SettingId };
+export type ProposedHere = Omit<ProposedSays, "effect"> & {
+  readonly id: SettingId;
+};
 
 export type ProposedSettings =
   | {
@@ -125,7 +130,7 @@ export const proposedSettings = filledSince(
     },
     machine: {
       machine: text,
-      rows: list(struct<ProposedHere>({ id: SettingId, ...PROPOSED_SAYS })),
+      rows: list(struct<ProposedHere>({ id: SettingId, ...PROPOSED_HERE })),
     },
   }),
 );

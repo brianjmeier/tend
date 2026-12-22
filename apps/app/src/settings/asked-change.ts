@@ -60,6 +60,12 @@ export type WrittenIn = {
   readonly listed: readonly ListedSetting[];
 };
 
+export const NOWHERE_READ: WrittenIn = {
+  where: "in its garden",
+  around: [],
+  listed: [],
+};
+
 export const UNREAD_SETTING =
   "what it does could not be read here, so check it before you save";
 
@@ -203,7 +209,10 @@ const savedUnlisted = (
   return {
     label: row.says?.label ?? row.id,
     where: at.where,
-    to: said ?? (value === null ? null : plainWords(value)),
+    to:
+      (row.says?.effect ?? null) !== null
+        ? null
+        : (said ?? (value === null ? null : plainWords(value))),
     why: row.id === GATE_SAFETY && !opens ? null : why,
     opens,
   };
@@ -229,7 +238,10 @@ export const savedRow = (
   return {
     label: listed.setting.label,
     where: at.where,
-    to: toWords(listed, to) ?? JSON.stringify(to),
+    to:
+      listed.setting.control.kind === "fallbacks"
+        ? null
+        : (toWords(listed, to) ?? JSON.stringify(to)),
     why: row.id === GATE_SAFETY && !opens ? null : (why ?? said),
     opens,
   };

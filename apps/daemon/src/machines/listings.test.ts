@@ -1003,7 +1003,7 @@ describe("Home keeps the last listing of each linked machine", () => {
     const garden = proposing({
       kind: "garden",
       garden: TendyId.spelled("t-a"),
-      rows: [{ ...row, says }],
+      rows: [{ ...row, says: { ...says, effect: null } }],
     });
     const machine = proposing({
       kind: "machine",

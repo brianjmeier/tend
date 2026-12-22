@@ -1175,6 +1175,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
         label:
           "How a checkout is pointed at its database and seeded: the env file and its lines, and the seed command with what it needs",
         to: null,
+        effect: null,
         critical: {
           why: "it names the command run to seed each database",
           runs: "later",
@@ -1437,15 +1438,17 @@ const secretSet = (garden: TendyId, handle: string): Json => ({
 const AUTOMATIONS_SAY: ProposedSays = {
   label: "Automations",
   to: "On",
+  effect: null,
   critical: {
     why: "it starts work on a clock and hands pull requests on to be fixed",
     runs: "never",
   },
 };
 
-const fallbacksSay = (to: string): ProposedSays => ({
+const fallbacksSay = (effect: string): ProposedSays => ({
   label: "Fallbacks",
-  to,
+  to: null,
+  effect,
   critical: {
     why: "it spends your seats and names your accounts",
     runs: "never",

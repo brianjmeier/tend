@@ -18,6 +18,7 @@ import { useLiveHere } from "../descriptions/live";
 import { useReadersHere } from "../descriptions/settings-port";
 import {
   isSure,
+  NOWHERE_READ,
   savedChangeOf,
   savedHere,
   savedRow,
@@ -63,12 +64,6 @@ const savedIn = (
       },
     ];
   });
-
-const NOWHERE_READ: WrittenIn = {
-  where: "in its garden",
-  around: [],
-  listed: [],
-};
 
 const writtenThere = async (
   readers: SettingsReaders | null,

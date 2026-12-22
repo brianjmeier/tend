@@ -109,7 +109,12 @@ describe("the settings a question holds", () => {
       rows: [
         {
           ...GATE_ROW,
-          says: { label: "Safety", to: "Lets every call through", critical },
+          says: {
+            label: "Safety",
+            to: "Lets every call through",
+            effect: null,
+            critical,
+          },
         },
         TYPED_ROW,
       ],

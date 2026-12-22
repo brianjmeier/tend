@@ -255,6 +255,7 @@ import { Banner } from "../kit/banner";
 import { MachineAwayBanner, retryOf, useMachineAway } from "../reach/away";
 import { machineSignInCalls } from "../reach/sign-in";
 import { CallCard } from "../asks/call-card";
+import { SaidSettings } from "../asks/said-settings";
 import { ClearPress, ClearTogether } from "../asks/clear-all";
 
 export type Held = {
@@ -1823,7 +1824,7 @@ export function Talk({
                       call={ask}
                       onAct={onAct}
                       opens={false}
-                      rows={null}
+                      rows={SaidSettings}
                     />
                   ))}
                 </div>

@@ -3049,6 +3049,7 @@ export const SHED_ROWS = (garden: TendyId): Json => ({
       says: {
         label: "Each role's toolkits here",
         to: "Gardener: Reviewers, GitHub",
+        effect: null,
         critical: {
           why: "it gives a role tools, listeners that run on a clock and sometimes a supervisor over its calls",
           runs: "never",
@@ -3063,6 +3064,7 @@ export const SHED_ROWS = (garden: TendyId): Json => ({
       says: {
         label: "The board each role starts from here",
         to: "Gardener: Reviewers desk",
+        effect: null,
         critical: null,
       },
     },
@@ -3074,6 +3076,7 @@ export const SHED_ROWS = (garden: TendyId): Json => ({
       says: {
         label: "Automations",
         to: "On",
+        effect: null,
         critical: {
           why: "it starts work on a clock and hands pull requests on to be fixed",
           runs: "never",
@@ -3088,6 +3091,7 @@ export const SHED_ROWS = (garden: TendyId): Json => ({
       says: {
         label: "Auto Review",
         to: "On",
+        effect: null,
         critical: {
           why: "it posts reviews of pull requests in your name",
           runs: "never",

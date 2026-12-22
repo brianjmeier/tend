@@ -1576,7 +1576,7 @@ const SOUND_PROPOSED: ProposedRow = {
   id: SettingId.spelled("agents.sound"),
   value: true,
   now: "Off",
-  says: { label: "Sound", to: "On", critical: null },
+  says: { label: "Sound", to: "On", effect: null, critical: null },
 };
 
 const SAVE_TYPED = {

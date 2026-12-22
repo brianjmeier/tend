@@ -2279,6 +2279,9 @@
                                                           }
                                                         }
                                                       }
+                                                    },
+                                                    "effect": {
+                                                      "nullable": "text"
                                                     }
                                                   }
                                                 }
@@ -2433,6 +2436,9 @@
                                                           }
                                                         }
                                                       }
+                                                    },
+                                                    "effect": {
+                                                      "nullable": "text"
                                                     }
                                                   }
                                                 }
@@ -2585,6 +2591,9 @@
                                                           }
                                                         }
                                                       }
+                                                    },
+                                                    "effect": {
+                                                      "nullable": "text"
                                                     }
                                                   }
                                                 }
