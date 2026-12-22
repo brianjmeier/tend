@@ -1,6 +1,7 @@
 import "../../test-support/dom";
 
 import { afterEach, expect, test } from "bun:test";
+import { useRef, useState } from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 
 import { SettingId } from "../../../../packages/protocol/src/index";
@@ -57,4 +58,69 @@ test("a value refused once is sent again when it is typed again later", async ()
   await type("two");
   await type("one");
   expect(sent).toEqual(["one", "two", "one"]);
+});
+
+// The field as its row draws it: a value on its way shows as the value until it is refused, and saves finish in order.
+function Row({ refuse }: { readonly refuse: Promise<boolean> }) {
+  const [value, setValue] = useState("adr");
+  const before = useRef(refuse);
+  return (
+    <TextField
+      setting={{
+        path: [],
+        id: SettingId.spelled("pr.adrLabel"),
+        label: LABEL,
+        control: { kind: "text", trims: true },
+        value,
+      }}
+      control={{ kind: "text", trims: true }}
+      value={value}
+      onPutBack={() => {}}
+      onCommit={async (next) => {
+        SENT.push(next);
+        setValue(next);
+        const mine = before.current;
+        before.current = Promise.resolve(false);
+        if (!(await mine)) return null;
+        setValue((now) => (now === next ? "adr" : now));
+        return { words: "Tend is busy", tone: "error" };
+      }}
+    />
+  );
+}
+
+const SENT: string[] = [];
+
+const inRow = (refuse: Promise<boolean>) => {
+  SENT.length = 0;
+  const field = render(<Row refuse={refuse} />).getByRole("textbox", {
+    name: LABEL,
+  }) as HTMLInputElement;
+  return {
+    field,
+    type: (value: string) => fireEvent.change(field, { target: { value } }),
+    enter: () =>
+      act(async () => void fireEvent.keyDown(field, { key: "Enter" })),
+    leave: () => act(async () => void fireEvent.blur(field)),
+  };
+};
+
+test("a value refused after its field was left comes back to the field", async () => {
+  const answer = Promise.withResolvers<boolean>();
+  const { field, type, enter, leave } = inRow(answer.promise);
+  type("bad");
+  await enter();
+  await leave();
+  await act(async () => answer.resolve(true));
+  expect([field.value, SENT]).toEqual(["bad", ["bad"]]);
+});
+
+test("a save that ends while more is being typed leaves the typing alone", async () => {
+  const answer = Promise.withResolvers<boolean>();
+  const { field, type, enter } = inRow(answer.promise);
+  type("one");
+  await enter();
+  type("one more");
+  await act(async () => answer.resolve(false));
+  expect(field.value).toBe("one more");
 });

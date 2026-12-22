@@ -18,6 +18,7 @@ import {
   type Pickable,
 } from "../../../../packages/protocol/src/index";
 import { Timed } from "../../test-support/descriptions/seen";
+import type { Notice } from "../kit/refusal";
 import { BannedModelsEditor } from "./banned-models";
 
 afterEach(cleanup);
@@ -178,15 +179,19 @@ describe("BannedModelsEditor", () => {
     expect(field()).toBeNull();
   });
 
-  test("a ban still saving when the form was cancelled leaves the form opened since alone", async () => {
-    const saving = Promise.withResolvers<null>();
+  test("a ban still saving when the form was cancelled leaves the form opened since alone, and does not hold it up", async () => {
+    const saving = Promise.withResolvers<Notice | null>();
+    const written: (readonly Json[])[] = [];
     render(
       <BannedModelsEditor
         items={[]}
         pools={[]}
         picks={PICKS}
         readOnly={false}
-        write={() => saving.promise}
+        write={(next) => {
+          written.push(next);
+          return written.length === 1 ? saving.promise : new Promise(() => {});
+        }}
       />,
       { wrapper: Timed },
     );
@@ -203,7 +208,14 @@ describe("BannedModelsEditor", () => {
     fireEvent.click(page.getByRole("button", { name: "Cancel" }));
     open();
     fireEvent.change(field()!, { target: { value: "glm-*" } });
-    await act(async () => saving.resolve(null));
-    expect(field()?.value).toBe("glm-*");
+    fireEvent.keyDown(field()!, { key: "Enter" });
+    expect(written.length).toBe(2);
+    await act(async () =>
+      saving.resolve({ words: "The first was refused", tone: "error" }),
+    );
+    expect([field()?.value, page.queryByRole("alert")]).toEqual([
+      "glm-*",
+      null,
+    ]);
   });
 });

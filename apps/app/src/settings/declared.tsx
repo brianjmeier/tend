@@ -74,8 +74,12 @@ export function TextField({
     setRefused(null);
     if (typed === null || typed === value) return setDraft(null);
     const told = await onCommit(typed);
-    if (told?.tone === "error") return setRefused(draft);
-    setDraft(null);
+    if (told?.tone === "error") {
+      setRefused(draft);
+      return setDraft((now) => now ?? draft);
+    }
+    setRefused(null);
+    setDraft((now) => (now === draft ? null : now));
   };
   const left = (): void => {
     if (draft === null || draft !== refused) void commit();
