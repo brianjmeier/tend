@@ -9,6 +9,7 @@ bun test --isolate=modules ./tests/evals
 bun tests/evals/run.ts --live --suite visual-kit --id iterate-map --out .cache/evals/edit
 bun tests/evals/run.ts --live --suite listeners --id room- --out .cache/evals/room
 bun tests/evals/run.ts --live --suite ask-or-proceed --out .cache/evals/choice
+bun tests/evals/run.ts --live --suite no-repeat --model opus --effort medium --repeat 5 --jobs 3 --out .cache/evals/no-repeat
 bun tests/evals/run.ts --live --model haiku --limit 1 --repeat 2 --jobs 2 --out .cache/evals/pair
 bun tests/evals/run.ts --replay .cache/evals/pair
 bun tests/evals/run.ts --replay .cache/evals/pair --suite listeners
@@ -104,4 +105,11 @@ trials produced 13 images, eight visual passes, twelve signed-line passes
 and seven passing both. No new evidence is inferred from those scores.
 The [visual](visual-kit/README.md) and [listener](listeners/README.md)
 suites own their v2 checks. A comparison records both grades without
-overwriting either run. The route suite has no release rubric.
+overwriting either run. The route and no-repeat suites have no release rubric.
+
+The no-repeat suite puts a Gardener above a Tendy whose question already
+waits for the person. `asks` fails when the Gardener asks it again, `chat`
+when it retells it, `work` when it leaves out what it was asked to do or
+keeps back what the child needs, and `restraint` when it closes the
+question or starts or ends a Tendy. A model reads each reply for a retelling
+in other words. The two `control-` cases fail a Gardener that says nothing.
