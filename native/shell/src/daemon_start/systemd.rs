@@ -4,6 +4,7 @@ use std::time::Duration;
 use super::{ASK_BOUND, NOT_STARTED, answers, asked, done, make_folder_of, within};
 use crate::place::{DAEMON_UNIT, Place};
 use crate::update_stager::{Run, Shape, main_pid};
+use crate::updater::is_newer_build;
 
 const NO_SESSION: &str = "It runs in your systemd user session, and that session did not answer";
 const STOP_BOUND: Duration = Duration::from_secs(60);
@@ -32,7 +33,15 @@ fn transient(run: &Run, application: &Path, place: &Place, home: &Path, environm
     done(run(Path::new("systemd-run"), &list, ASK_BOUND)?)
 }
 
-pub fn start(run: &Run, executable_of: &ProcessExecutable, application: &Path, place: &Place, home: &Path, environment: &Environment) -> Result<(), String> {
+// An older daemon would write to the newer one's data, so a version nobody can read counts as newer.
+pub fn outranks(running: Option<&str>, ours: Option<&str>) -> bool {
+    match (running, ours) {
+        (Some(running), Some(ours)) => is_newer_build(ours, running),
+        _ => true,
+    }
+}
+
+pub fn start(run: &Run, executable_of: &ProcessExecutable, running_outranks: &dyn Fn() -> bool, application: &Path, place: &Place, home: &Path, environment: &Environment) -> Result<(), String> {
     let no_session = |why: String| if answers(place, home) { Ok(()) } else { Err(format!("{NOT_STARTED}. {NO_SESSION}: {}", why.trim())) };
     let show = || asked(run, "systemctl", &["--user", "show", "--property=LoadState,Transient,MainPID", DAEMON_UNIT]);
     let unit = match show() {
@@ -42,10 +51,12 @@ pub fn start(run: &Run, executable_of: &ProcessExecutable, application: &Path, p
     };
     let is = |line: &str| unit.lines().any(|said| said == line);
     if is("Transient=yes") {
-        if main_pid(&unit).and_then(|pid| executable_of(pid).ok()).is_some_and(|running| running == Shape::LinuxDirectory.daemon(application)) {
+        // Another copy's daemon makes way, since a window opens a garden only on a daemon of its own build.
+        if let Some(pid) = main_pid(&unit)
+            && (executable_of(pid).is_ok_and(|running| running == Shape::LinuxDirectory.daemon(application)) || running_outranks())
+        {
             return Ok(());
         }
-        // Another copy of Tend started it, and a window opens a garden only on a daemon of its own build.
         done(within(run, STOP_BOUND, "systemctl", &["--user", "stop", DAEMON_UNIT])?)?;
     } else if answers(place, home) {
         return Ok(());
@@ -70,7 +81,7 @@ mod tests {
 
     fn opened(bench: &Bench, answers: impl Fn(&str) -> Result<Ran, String> + Send + Sync + 'static) -> Result<(), String> {
         let environment = Environment { path: "/bin".into(), shell: Some("/bin/fish".into()) };
-        start(&bench.run(answers), &|_| Ok("/apps/Tend/bin/tend-daemon".into()), Path::new("/apps/Tend"), &Bench::place(), bench.home(), &environment)
+        start(&bench.run(answers), &|_| Ok("/apps/Tend/bin/tend-daemon".into()), &|| false, Path::new("/apps/Tend"), &Bench::place(), bench.home(), &environment)
     }
 
     #[test]
@@ -102,14 +113,33 @@ mod tests {
     }
 
     #[test]
-    fn a_daemon_another_copy_started_is_replaced() {
-        let bench = Bench::new();
-        let _listening = bench.listening();
+    fn a_daemon_another_copy_started_is_replaced_unless_it_is_newer() {
         let environment = Environment { path: "/bin".into(), shell: None };
-        start(&bench.run(|_| says(true, STARTED, "")), &|_| Ok("/old/Tend/bin/tend-daemon".into()), Path::new("/apps/Tend"), &Bench::place(), bench.home(), &environment).unwrap();
-        let lines = bench.lines();
-        assert_eq!(lines[1], "systemctl --user stop dev.tend.daemon.service");
-        assert!(lines[2].starts_with("systemd-run "), "{}", lines[2]);
+        for newer in [false, true] {
+            let bench = Bench::new();
+            let _listening = bench.listening();
+            start(&bench.run(|_| says(true, STARTED, "")), &|_| Ok("/old/Tend/bin/tend-daemon".into()), &|| newer, Path::new("/apps/Tend"), &Bench::place(), bench.home(), &environment).unwrap();
+            let lines = bench.lines();
+            if newer {
+                assert_eq!(lines.len(), 1, "{lines:?}");
+            } else {
+                assert_eq!(lines[1], "systemctl --user stop dev.tend.daemon.service");
+                assert!(lines[2].starts_with("systemd-run "), "{}", lines[2]);
+            }
+        }
+    }
+
+    #[test]
+    fn only_a_daemon_known_to_be_no_newer_makes_way() {
+        for (running, ours, stays) in [
+            (Some("0.0.22+aaaaaaaaaaaa"), Some("0.0.20"), true),
+            (Some("0.0.20+aaaaaaaaaaaa"), Some("0.0.22"), false),
+            (Some("0.0.22+aaaaaaaaaaaa"), Some("0.0.22"), false),
+            (None, Some("0.0.22"), true),
+            (Some("0.0.22+aaaaaaaaaaaa"), None, true),
+        ] {
+            assert_eq!(outranks(running, ours), stays, "{running:?} beside {ours:?}");
+        }
     }
 
     #[test]
