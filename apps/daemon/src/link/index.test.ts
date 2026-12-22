@@ -1267,7 +1267,7 @@ describe("a far end that talks but hears nothing", () => {
     ]);
     expect([await down, await up]).toEqual([answered("down"), answered("up")]);
     expect(reported.splice(0)).toEqual([
-      "devbox went on talking but answered no ping, so it is dialed again",
+      "devbox answered no ping, so it is dialed again",
     ]);
     life.abort();
   });
@@ -1321,7 +1321,7 @@ describe("a far end that talks but hears nothing", () => {
     ]);
     expect(await waiting).toEqual(answered("down"));
     expect(reported.splice(0)).toEqual([
-      "devbox went on talking but answered no ping, so it is dialed again",
+      "devbox answered no ping, so it is dialed again",
     ]);
     await pass(clock, PING_LIMIT_MS);
     expect(pipe.opens("control")).toBe(2);
@@ -1373,6 +1373,27 @@ describe("a far end that talks but hears nothing", () => {
       "connected",
       "down",
       "devbox went silent: nothing came back for 17 s, though it was pinged",
+    ]);
+    life.abort();
+  });
+
+  test("is dialed again when this machine wakes with a ping out, and a call that waited through the sleep is answered", async () => {
+    const { clock, deafen, near, pipe, states, talk, life } =
+      await talkingOneWay();
+    await talk(PING_AFTER_MS - 1_000);
+    deafen();
+    const waiting = near.request(nextId(), person, "echo", "down", null);
+    await pass(clock, 2_000);
+    clock.stepWall(10 * PONG_LIMIT_MS);
+    await pass(clock, PING_LIMIT_MS);
+    expect(await waiting).toEqual(answered("down"));
+    expect([near.state().kind, pipe.opens("control"), states]).toEqual([
+      "connected",
+      2,
+      ["dialing", "connected"],
+    ]);
+    expect(reported.splice(0)).toEqual([
+      "devbox answered no ping, so it is dialed again",
     ]);
     life.abort();
   });
@@ -1818,7 +1839,11 @@ describe("a call from the far side to Home", () => {
   });
 });
 
-type RawFar = { send(message: Json): Promise<void>; readonly heard: Json[] };
+type RawFar = {
+  send(message: Json): Promise<void>;
+  say(words: string): Promise<void>;
+  readonly heard: Json[];
+};
 
 const rawFar = (fake: FakePipe): RawFar => {
   const heard: Json[] = [];
@@ -1845,14 +1870,72 @@ const rawFar = (fake: FakePipe): RawFar => {
       bytes = await reader.read();
     }
   })();
+  const say = async (words: string): Promise<void> => {
+    await ready.promise;
+    await control?.send(encoder.encode(words));
+    await settle();
+  };
   return {
-    send: async (message) => {
-      await ready.promise;
-      await control?.send(encoder.encode(`${JSON.stringify(message)}\n`));
-    },
+    say,
+    send: (message) => say(`${JSON.stringify(message)}\n`),
     heard,
   };
 };
+
+describe("the person asks for a link while one long answer still arrives on it", () => {
+  const answering = async () => {
+    const clock = manualClock(FAKE_START);
+    const fake = fakePipe();
+    const pipe = counted(fake);
+    const stub = rawFar(fake);
+    const life = new AbortController();
+    const near = link(
+      devbox,
+      pipe,
+      mintLinkCredential({ random: seededRandom(16n) }),
+      { clock },
+      report,
+      life.signal,
+    );
+    await stub.send({ kind: "pong" });
+    const asked = near.request("big-1", person, "big", null, null);
+    await stub.say('{"kind":"answer","id":"big-1","value":"');
+    near.redial();
+    const arrives = async (seconds: number): Promise<void> => {
+      for (let gone = 0; gone < seconds; gone += 1) {
+        await stub.say("x");
+        await pass(clock, 1_000);
+      }
+    };
+    return { arrives, asked, clock, life, near, pipe, stub };
+  };
+
+  test("the link is kept while the answer grows, and the answer is given", async () => {
+    const { arrives, asked, life, near, pipe, stub } = await answering();
+    await arrives(40);
+    await stub.say('"}\n');
+    await stub.send({ kind: "pong" });
+    expect(await asked).toEqual(answered("x".repeat(40)));
+    expect([near.state().kind, pipe.opens("control")]).toEqual([
+      "connected",
+      1,
+    ]);
+    life.abort();
+  });
+
+  test("the link is replaced a ping's wait after the answer stops growing", async () => {
+    const { arrives, clock, life, pipe } = await answering();
+    await arrives(20);
+    await pass(clock, PING_WAIT_MS - 2_000);
+    const before = pipe.opens("control");
+    await pass(clock, 2_000);
+    expect([before, pipe.opens("control")]).toEqual([1, 2]);
+    expect(reported.splice(0)).toEqual([
+      "devbox answered no ping, so it is dialed again",
+    ]);
+    life.abort();
+  });
+});
 
 describe("who Home hears a far call from", () => {
   test("a frame cannot name another machine: Home gives the procedure the link's machine, and a frame with a field of its own is not run", async () => {
