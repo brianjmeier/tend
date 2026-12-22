@@ -852,6 +852,158 @@ describe("Home's Tendy over your other windows", () => {
     expect(document.querySelector('[data-ear-level="deaf"]')).toBeNull();
   });
 
+  const heardIn = (...batches: readonly (readonly string[])[]): Script => {
+    let read = 0;
+    let n = 0;
+    return {
+      "overlay.listen": () =>
+        answered({ kind: "done", done: { listening: true } }),
+      "overlay.heard": () => {
+        const batch = batches[read];
+        read += 1;
+        return batch === undefined
+          ? failed(503, "unreachable", "Tend's daemon is not answering")
+          : answered({
+              kind: "heard",
+              lines: batch.map((said) => ({
+                kind: "said",
+                n: (n += 1),
+                said,
+                at: new Date(FIXTURE_NOW + n * 1_000).toISOString(),
+              })),
+              started: true,
+              ready: true,
+              level: 0,
+            });
+      },
+      "settings.listHere": () =>
+        answered([
+          overlaySetting("overlay.listen", true, { kind: "toggle" }, false),
+        ]),
+    };
+  };
+
+  const bubbleText = (): string | null =>
+    document.querySelector("[data-overlay-bubble]")?.textContent?.trim() ??
+    null;
+
+  const NOT_ALLOWED =
+    "macOS did not allow Screen Recording, so it stays off. Allow Tend in System Settings under Privacy & Security, then turn it on again.";
+
+  test("with the chat closed, what macOS refused after start watching is said beside Tendy until it is dismissed", async () => {
+    const { client, asked, told } = mountedWith(
+      calm(fixture()),
+      () => NOWHERE,
+      {
+        ...heardIn(["Hey Tendy, start watching."]),
+        "overlay.allow": () => answered({ ...ALLOWED, screen: false }),
+      },
+    );
+    await waitFor(() => expect(asked.at(-1)).toBe("tell true"));
+    told({ kind: "told", left: true, up: true });
+    expect(bubbleText()).toBe(NOT_ALLOWED);
+    expect(client.calls.map(({ name }) => name)).not.toContain(
+      "settings.writeHere",
+    );
+    fireEvent.click(body().getByRole("button", { name: "Dismiss this note" }));
+    await waitFor(() => expect(asked.at(-1)).toBe("tell false"));
+    expect(asked).not.toContain("put away");
+  });
+
+  test("a refusal said beside Tendy goes with Escape, and one read in the open chat does not come back when the chat closes", async () => {
+    const refusing = () =>
+      mountedWith(calm(fixture()), () => NOWHERE, {
+        ...heardIn(["Hey Tendy, start watching."]),
+        "overlay.allow": () => answered({ ...ALLOWED, screen: false }),
+      });
+    const escaped = refusing();
+    await waitFor(() => expect(escaped.asked.at(-1)).toBe("tell true"));
+    escaped.told({ kind: "told", left: true, up: true });
+    fireEvent.keyDown(body().getByText(NOT_ALLOWED), {
+      key: "Escape",
+      code: "Escape",
+    });
+    await waitFor(() => expect(escaped.asked.at(-1)).toBe("tell false"));
+    expect(escaped.asked).not.toContain("put away");
+    cleanup();
+
+    const opened = refusing();
+    await waitFor(() => expect(opened.asked.at(-1)).toBe("tell true"));
+    opened.told({ kind: "open", left: true, up: true });
+    await body().findByText(NOT_ALLOWED);
+    await act(async () => opened.told({ kind: "away", left: true, up: true }));
+    expect(opened.asked.filter((one) => one.startsWith("tell"))).toEqual([
+      "tell true",
+    ]);
+  });
+
+  test("a wake-word sentence whose window cannot be read goes alone, asks macOS nothing, and says so beneath the words, then beneath Home's reply", async () => {
+    const home = await connected(OVERLAY_LISTEN);
+    home.listen();
+    home.program.play([
+      { kind: "pause" },
+      { kind: "say", text: "The lockfile is stale." },
+    ]);
+    const names: string[] = [];
+    const call: Client["call"] = (name, ...input) => {
+      names.push(name);
+      return home.client.call(name, ...input);
+    };
+    const { asked, told } = renderOverlay(
+      { ...home.client, call },
+      home.clock,
+      () => NOWHERE,
+    );
+    await waitFor(() => expect(asked).toContain("holds talk"));
+    const mic = await home.microphone();
+    home.refuse("The Mac needs Screen Recording.");
+    await act(() => mic.speak("Hey Tendy, why is it red?"));
+    await waitFor(() => expect(asked).toContain("tell true"));
+    told({ kind: "told", left: true, up: true });
+    const unseen =
+      "Sent without what your screen shows: The Mac needs Screen Recording.";
+    await waitFor(() => expect(bubbleText()).toBe(`why is it red? ${unseen}`));
+    expect((await home.rows()).filter((row) => row.kind !== "turn")).toEqual([
+      expect.objectContaining({ kind: "person", words: "why is it red?" }),
+    ]);
+    expect(names).not.toContain("overlay.allow");
+    await act(async () => home.program.carryOn());
+    await body().findByRole("button", {
+      name: "Open Home's reply: The lockfile is stale.",
+    });
+    expect(body().getByText(unseen)).toBeDefined();
+    fireEvent.click(
+      body().getByRole("button", { name: "Dismiss Home's reply" }),
+    );
+    await waitFor(() => expect(asked.at(-1)).toBe("tell false"));
+  });
+
+  test("what happens on its own, or went as asked, opens no bubble: a microphone that stops, and a command that was done", async () => {
+    const { asked } = mountedWith(calm(fixture()), () => NOWHERE, {
+      ...heardIn(["Hey Tendy, stop watching."]),
+      "settings.writeHere": () =>
+        answered({ kind: "done", done: { written: true } }),
+    });
+    await waitFor(() =>
+      expect(
+        body().getByRole("button", { name: "Talk to Home, listening" }),
+      ).toBeDefined(),
+    );
+    cleanup();
+    const deaf = mountedWith(calm(fixture()), () => NOWHERE, {
+      ...heardIn(),
+      "overlay.listen": () =>
+        answered({
+          kind: "refused",
+          refusal: { kind: { kind: "unreachable" }, why: "No microphone" },
+        }),
+    });
+    await body().findByRole("button", {
+      name: "Talk to Home, cannot hear the microphone",
+    });
+    expect([...asked, ...deaf.asked]).not.toContain("tell true");
+  });
+
   test("listening, a calm Tendy is starting until the microphone is ready, then attentive with its level bars", async () => {
     let heard = 0;
     mountedWith(calm(fixture()), () => NOWHERE, {

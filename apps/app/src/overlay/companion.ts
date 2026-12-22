@@ -67,7 +67,10 @@ export type CompanionPorts = {
   readonly heard: EarPorts["heard"];
 };
 
-export type Said = { readonly words: string };
+export type Said = {
+  readonly words: string;
+  readonly beside: boolean;
+};
 
 export type Sent =
   | { readonly kind: "sent"; readonly unseen: string | null }
@@ -144,24 +147,25 @@ export const companionOf = (
     watchers.forEach((changed) => changed());
   };
   const say = (said: string | null): void => {
-    if (said !== null) show({ said: { words: said } });
+    if (said !== null) show({ said: { words: said, beside: false } });
   };
-  const trouble = () => {
+  const trouble = (beside: boolean) => {
     let notice: Said | null = null;
     return (why: string | null): void => {
       if (why === null) {
         if (notice !== null && shown.said === notice) show({ said: null });
         notice = null;
       } else if (notice?.words !== why) {
-        notice = { words: why };
+        notice = { words: why, beside };
         show({ said: notice });
       }
     };
   };
-  const microphone = trouble();
-  const seeing = trouble();
-  const screen = trouble();
-  const beside = trouble();
+  const microphone = trouble(false);
+  const screen = trouble(false);
+  const seeing = trouble(true);
+  const unseen = trouble(true);
+  const undone = trouble(true);
   const leveled = (next: number): void => {
     if (next === level) return;
     level = next;
@@ -260,7 +264,7 @@ export const companionOf = (
     if (asked === "startWatching") {
       const refused = await ports.write({ watch: true });
       if (run !== listenRun) return;
-      if (refused !== null) return say(refused);
+      if (refused !== null) return undone(refused);
       chosen = { ...chosen, watch: true };
       startWatch();
       return say(COMMAND_SAID.startWatching);
@@ -269,11 +273,11 @@ export const companionOf = (
     if (asked === "stopListening") {
       chosen = { ...chosen, listen: false };
       stopListen();
-      return say(await ports.write({ listen: false }));
+      return undone(await ports.write({ listen: false }));
     }
     chosen = { ...chosen, watch: false };
     quietWatch();
-    say(await ports.write({ watch: false }));
+    undone(await ports.write({ watch: false }));
   };
 
   const partialHeard = (said: string, at: number): void => {
@@ -292,6 +296,7 @@ export const companionOf = (
     const caught = heard(ear, line.said, chosen.wakeWords, Date.parse(line.at));
     ear = caught.ear;
     if (caught.caught.kind === "woke") return;
+    if (caught.caught.kind !== "nothing") undone(null);
     if (caught.caught.kind !== "words") {
       showHeard(null);
       if (caught.caught.kind === "command")
@@ -304,11 +309,11 @@ export const companionOf = (
       const sent = await ports.say(caught.caught.words);
       if (run !== listenRun) return;
       if (sent.kind === "sent") {
-        beside(sent.unseen);
+        unseen(sent.unseen);
         return felt({ kind: "sent" });
       }
       showHeard(null);
-      say(sent.why);
+      undone(sent.why);
     } finally {
       telling -= 1;
     }

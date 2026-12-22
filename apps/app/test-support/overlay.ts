@@ -100,6 +100,15 @@ export const overlayHome = async (...settings: SettingId[]) => {
         },
       });
     },
+    refuse: (why: string) =>
+      processes.script(helper, {
+        kind: "ends",
+        output: {
+          exit: { kind: "code", code: 1 },
+          stdout: new Uint8Array(),
+          stderr: new TextEncoder().encode(why),
+        },
+      }),
     ask: async (words: string) => {
       const answer = await daemon.call(
         "tendies.say",

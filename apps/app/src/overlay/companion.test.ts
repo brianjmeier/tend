@@ -168,7 +168,10 @@ describe("the overlay's companion", () => {
         watching: false,
         ear: "off",
         heard: null,
-        said: { words: "Home's Tendy stopped watching: its time ran out." },
+        said: {
+          words: "Home's Tendy stopped watching: its time ran out.",
+          beside: false,
+        },
       },
       ['{"watch":false}'],
     ]);
@@ -390,15 +393,44 @@ describe("the overlay's companion", () => {
     await advance(1000);
     expect([
       companion.shown().watching,
-      companion.shown().said?.words,
+      companion.shown().said,
       glances,
       written,
     ]).toEqual([
       false,
-      "macOS did not allow Screen Recording.",
+      { words: "macOS did not allow Screen Recording.", beside: true },
       [],
       ['{"watch":true}'],
     ]);
+  });
+
+  test("a refusal of what the person said stands until they say the next thing, and is said again if it is refused again", async () => {
+    const clock = manualClock(START);
+    const lines = [
+      "Hey Tendy, start watching",
+      "So it goes.",
+      "Hey Tendy, why is it red?",
+      "Hey Tendy, start watching",
+    ];
+    const heard: (() => void)[] = [];
+    const { companion } = await watching(clock, {
+      read: async () => ({ ...CHOSEN, listen: true }),
+      write: async () => "macOS did not allow Screen Recording.",
+      heard: (after) =>
+        new Promise((resolve) => {
+          const said = lines[after];
+          if (said !== undefined)
+            heard.push(() => resolve(sentence(after + 1, said, START)));
+        }),
+    });
+    const seen: (string | null)[] = [];
+    for (let at = 0; at < lines.length; at += 1) {
+      heard.shift()?.();
+      await turned();
+      seen.push(companion.shown().said?.words ?? null);
+    }
+    const refused = "macOS did not allow Screen Recording.";
+    expect(seen).toEqual([refused, refused, null, refused]);
   });
 
   test("a start watching answered after listening ended starts nothing by itself", async () => {
@@ -493,7 +525,7 @@ describe("the overlay's companion", () => {
       watching: false,
       ear: "off",
       heard: null,
-      said: { words: "Stopped listening." },
+      said: { words: "Stopped listening.", beside: false },
     });
   });
 
@@ -670,6 +702,7 @@ describe("the overlay's companion", () => {
       {
         words:
           "Sent without what your screen shows: The Mac needs Screen Recording.",
+        beside: true,
       },
     ]);
   });
@@ -695,7 +728,7 @@ describe("the overlay's companion", () => {
     clock.advance(EAR_READY_MS);
     expect([companion.shown().ear, companion.shown().said]).toEqual([
       "deaf",
-      { words: DEAF_TO_MIC },
+      { words: DEAF_TO_MIC, beside: false },
     ]);
     const level = Promise.withResolvers<number>();
     const unsubscribe = companion.level.subscribe(() =>
@@ -776,7 +809,7 @@ describe("the overlay's companion", () => {
         watching: false,
         ear: "deaf",
         heard: null,
-        said: { words: "Tend needs the Microphone." },
+        said: { words: "Tend needs the Microphone.", beside: false },
       },
     ]);
   });
@@ -811,7 +844,7 @@ describe("the overlay's companion", () => {
         watching: false,
         ear: "off",
         heard: null,
-        said: { words: "The Mac needs Screen Recording." },
+        said: { words: "The Mac needs Screen Recording.", beside: true },
       },
       ['{"watch":false}'],
     ]);

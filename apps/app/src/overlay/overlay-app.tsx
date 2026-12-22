@@ -54,7 +54,12 @@ import { dataOf, useDaemon } from "../use-daemon";
 import { NOW_EVERY_MS, useNow } from "../use-now";
 import { allowingOf } from "./senses";
 import { AT_REST, type TrayPort, type TrayShown } from "./tray";
-import { companionOf, companionPortsOf, type Companion } from "./companion";
+import {
+  companionOf,
+  companionPortsOf,
+  type Companion,
+  type Said,
+} from "./companion";
 import { SenseMarks } from "./ear-level";
 import { stayHere } from "./here";
 import type { EarState, HeardShown } from "./watch";
@@ -214,11 +219,40 @@ const useBubble = (replies: Replies, open: boolean) => {
   };
 };
 
+const useNote = (said: Said | null, open: boolean) => {
+  const [read, setRead] = useState<Said | null>(null);
+  useEffect(() => {
+    if (open) setRead(said);
+  }, [said, open]);
+  return {
+    note: said?.beside === true && said !== read && !open ? said.words : null,
+    dismiss: () => setRead(said),
+  };
+};
+
 const DISMISS = "Dismiss Home's reply";
 
+const DISMISS_NOTE = "Dismiss this note";
+
 export type Spoken =
-  | { readonly look: "heard"; readonly heard: HeardShown }
-  | { readonly look: "reply"; readonly reply: Reply };
+  | {
+      readonly look: "heard";
+      readonly heard: HeardShown;
+      readonly note: string | null;
+    }
+  | {
+      readonly look: "reply";
+      readonly reply: Reply;
+      readonly note: string | null;
+    }
+  | { readonly look: "note"; readonly note: string };
+
+const wordsOf = (spoken: Spoken): string =>
+  spoken.look === "reply"
+    ? spoken.reply.words
+    : spoken.look === "heard"
+      ? `${spoken.heard.committed} ${spoken.heard.tentative}`
+      : "";
 
 export const PRESENTING_MS = 1_300;
 
@@ -306,10 +340,7 @@ function Bubble({
   const was = useRef<Spoken>(spoken);
   const [fading, setFading] = useState<HeardShown | null>(null);
   const [overflows, setOverflows] = useState(false);
-  const words =
-    spoken.look === "reply"
-      ? spoken.reply.words
-      : `${spoken.heard.committed} ${spoken.heard.tentative}`;
+  const words = `${wordsOf(spoken)} ${spoken.note ?? ""}`;
   useLayoutEffect(() => {
     const before = was.current;
     was.current = spoken;
@@ -319,7 +350,7 @@ function Bubble({
   }, [spoken]);
   useEasedWidth(
     card,
-    `${spoken.look === "reply" ? spoken.reply.n : "heard"} ${fading === null ? "alone" : "fading"}`,
+    `${spoken.look === "reply" ? spoken.reply.n : spoken.look} ${fading === null ? "alone" : "fading"} ${spoken.note ?? ""}`,
   );
   useLayoutEffect(() => {
     const at = body.current;
@@ -395,14 +426,22 @@ function Bubble({
                     {spoken.reply.words}
                   </span>
                 </button>
-              ) : (
+              ) : spoken.look === "heard" ? (
                 <HeardWords heard={spoken.heard} live />
-              )}
+              ) : null}
             </div>
           </div>
+          {spoken.note === null ? null : (
+            <p
+              role="status"
+              className="m-0 px-3.5 text-meta leading-[1lh] text-muted"
+            >
+              {spoken.note}
+            </p>
+          )}
         </div>
       </div>
-      {spoken.look === "reply" ? (
+      {spoken.look === "reply" || spoken.note !== null ? (
         <span
           className={cx(
             "absolute -top-2 rounded-full bg-card opacity-0 shadow-pop transition-opacity duration-(--duration-fade) group-focus-within:opacity-100 group-hover:opacity-100",
@@ -411,7 +450,7 @@ function Bubble({
         >
           <GlyphPress
             glyph="x"
-            words={DISMISS}
+            words={spoken.look === "reply" ? DISMISS : DISMISS_NOTE}
             keys={null}
             look="row"
             current={false}
@@ -603,15 +642,20 @@ export function OverlayApp({
     () => companion.holdScreen(holdScreen),
     [companion, holdScreen],
   );
-  const telling = bubble.told !== null || senses.heard !== null;
+  const noted = useNote(senses.said, shown.kind === "open");
+  const { note } = noted;
+  const telling =
+    bubble.told !== null || senses.heard !== null || note !== null;
   const spokenNow: Spoken | null =
     shown.kind !== "told"
       ? null
       : senses.heard !== null
-        ? { look: "heard", heard: senses.heard }
+        ? { look: "heard", heard: senses.heard, note }
         : bubble.told !== null
-          ? { look: "reply", reply: bubble.told }
-          : null;
+          ? { look: "reply", reply: bubble.told, note }
+          : note !== null
+            ? { look: "note", note }
+            : null;
   const keptSpoken = useRef<Spoken | null>(null);
   if (spokenNow !== null) keptSpoken.current = spokenNow;
   const spoken = spokenNow ?? (stage === "told" ? keptSpoken.current : null);
@@ -711,8 +755,13 @@ export function OverlayApp({
       return;
     event.preventDefault();
     event.stopPropagation();
-    if (told !== null) bubble.dismiss(told);
+    if (told !== null || (shown.kind === "told" && note !== null)) dismiss();
     else tray.putAway();
+  };
+
+  const dismiss = (): void => {
+    if (told !== null) bubble.dismiss(told);
+    noted.dismiss();
   };
 
   const laid =
@@ -810,7 +859,7 @@ export function OverlayApp({
             toward={shown}
             leaving={leaving === "told"}
             onOpen={tray.press}
-            onDismiss={() => (told === null ? undefined : bubble.dismiss(told))}
+            onDismiss={dismiss}
             onLeft={ended}
           />
         )}
