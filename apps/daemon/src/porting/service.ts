@@ -24,11 +24,13 @@ import {
   portFolder,
   type AgentEnded,
   type AgentRun,
+  type FolderState,
   type Left,
   type PortCall,
   type Ported,
   type Problem,
   type Still,
+  type Stood,
 } from "./index";
 import { gitFolder, sdkChange } from "./git";
 import { broughtWords, type Told } from "./bring-up";
@@ -152,17 +154,11 @@ export const broughtAskWords = (brought: Told): string =>
 export const askWords = (call: PortCall): string =>
   `Tend could not port my toolkit folder ${call.folder} to the SDK of build ${call.build}: ${leftWords(call.left)}.${editsWords(call.changed, "are in the folder, not committed")} Help me finish the port so the folder type-checks against the new SDK, then I will try the update again.`;
 
-const factsOf = ({ state, still }: Problem): readonly unknown[] => [
-  state.kind === "repository" ? [state.tree, state.changed] : state.why,
-  still.kind === "unknown"
-    ? still.why
-    : still.broken.map((one) => [
-        one.file,
-        one.count,
-        one.first.code,
-        one.first.at,
-      ]),
-];
+const factsOf = (state: FolderState): readonly unknown[] =>
+  state.kind === "repository" ? [state.tree, state.changed] : [state.why];
+
+const errorFactsOf = (errors: readonly Broken[]): readonly unknown[] =>
+  errors.map((one) => [one.file, one.count, one.first.code, one.first.at]);
 
 const portedAnswer = (ported: Ported): Answer => {
   if (ported.kind === "fits")
@@ -339,11 +335,22 @@ export const porting = (options: PortingOptions): Porting => {
       },
       started: (agent: TendyId): Promise<void> =>
         rounds.keep({ folder, build, agent, asked: null }),
-      standing: async (problem: Problem): Promise<string | null> => {
+      stood: async (
+        state: FolderState,
+        errors: readonly Broken[] | null,
+      ): Promise<Stood | null> => {
         const asked = last()?.asked ?? null;
-        return asked?.about === (await hashed(factsOf(problem)))
-          ? asked.said
-          : null;
+        if (asked === null || asked.about === null) return null;
+        const { about, said } = asked;
+        if (about.state !== (await hashed(factsOf(state)))) return null;
+        const same =
+          errors === null ||
+          about.errors === (await hashed(errorFactsOf(errors)));
+        return {
+          said,
+          worked: about.worked,
+          errors: same ? "same" : about.errors === null ? "first" : "other",
+        };
       },
       ask: async (call: PortCall, problem: Problem | null): Promise<void> => {
         const said = shellWords(call);
@@ -365,8 +372,18 @@ export const porting = (options: PortingOptions): Porting => {
           build,
           agent: null,
           asked: {
-            about: problem === null ? null : await hashed(factsOf(problem)),
             said,
+            about:
+              problem === null
+                ? null
+                : {
+                    state: await hashed(factsOf(problem.state)),
+                    errors:
+                      problem.errors === null
+                        ? null
+                        : await hashed(errorFactsOf(problem.errors)),
+                    worked: problem.worked,
+                  },
           },
         });
       },
@@ -446,20 +463,22 @@ export const porting = (options: PortingOptions): Porting => {
       await round.started(tendy as TendyId);
       return finished(tendy as TendyId);
     };
-    const outcome = await portFolder({
-      folder,
-      build,
-      candidateSdk: candidate.root,
-      check,
-      sdkChange: () =>
-        sdkChange(world, options.reach, options.sdk, candidate.root),
-      state: at.state,
-      port,
-      commit: (subject, files) => at.commit(subject, files, null),
-      ask: round.ask,
-      standing: round.standing,
-      unfinished: round.unfinished,
-    });
+    const outcome = await portFolder(
+      {
+        folder,
+        build,
+        candidateSdk: candidate.root,
+        check,
+        sdkChange: () =>
+          sdkChange(world, options.reach, options.sdk, candidate.root),
+        state: at.state,
+        port,
+        commit: (subject, files) => at.commit(subject, files, null),
+        ask: round.ask,
+        stood: round.stood,
+      },
+      await round.unfinished(),
+    );
     if (outcome.kind === "fits" || outcome.kind === "ported")
       await round.forget();
     return portedAnswer(outcome);

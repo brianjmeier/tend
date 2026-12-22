@@ -38,7 +38,19 @@ export type Left =
       readonly still: Still | null;
     };
 
-export type Problem = { readonly state: FolderState; readonly still: Still };
+// What a call was raised over. No errors means the check could not tell; worked means an agent left the folder this way.
+export type Problem = {
+  readonly state: FolderState;
+  readonly errors: readonly Broken[] | null;
+  readonly worked: boolean;
+};
+
+// The last call over a folder nobody changed since: its errors are the same, known for the first time, or others.
+export type Stood = {
+  readonly said: string;
+  readonly worked: boolean;
+  readonly errors: "same" | "first" | "other";
+};
 
 export type PortCall = {
   readonly folder: string;
@@ -57,8 +69,10 @@ export type PortParts = {
   port(brief: string): Promise<AgentRun>;
   commit(subject: string, files: readonly string[]): Promise<Committed>;
   ask(call: PortCall, problem: Problem | null): Promise<void>;
-  standing(problem: Problem): Promise<string | null>;
-  unfinished(): Promise<AgentEnded | null>;
+  stood(
+    state: FolderState,
+    errors: readonly Broken[] | null,
+  ): Promise<Stood | null>;
 };
 
 export type Ported =
@@ -80,6 +94,15 @@ const stillOf = (checked: CodeChecked): Still | null => {
     ? { kind: "unknown", why: checked.why }
     : null;
 };
+
+const errorsOf = (checked: CodeChecked): readonly Broken[] | null => {
+  if (checked.kind === "unknown") return null;
+  if (checked.kind !== "breaks") return [];
+  return checked.under.kind === "compared" ? checked.broken : null;
+};
+
+export const changedIn = (state: FolderState): readonly string[] =>
+  state.kind === "repository" ? state.changed : [];
 
 const diagnosticLine = (broken: Broken): string =>
   `- ${broken.file}: ${broken.count} ${broken.count === 1 ? "error" : "errors"}, first ${broken.first.code} at ${broken.first.at}: ${broken.first.message}`;
@@ -119,13 +142,15 @@ const asked = async (
   return { kind: "asked", call };
 };
 
-const compared = async (
+const afterAgent = async (
   parts: PortParts,
   ended: AgentEnded,
+  state: FolderState,
+  checked: CodeChecked,
 ): Promise<Ported> => {
-  const state = await parts.state();
-  const changed = state.kind === "repository" ? state.changed : [];
-  const still = stillOf(await parts.check());
+  const changed = changedIn(state);
+  const still = stillOf(checked);
+  const problem = { state, errors: errorsOf(checked), worked: true };
   if (still !== null)
     return asked(
       parts,
@@ -133,7 +158,7 @@ const compared = async (
         ? { kind: "agent", why: ended.why, still }
         : still,
       changed,
-      { state, still },
+      problem,
     );
   if (changed.length === 0) return { kind: "fits" };
   const committed = await parts.commit(portSubject(parts.build), changed);
@@ -142,29 +167,48 @@ const compared = async (
       parts,
       { kind: "folder", why: committed.why, still: null },
       changed,
-      null,
+      problem,
     );
   return { kind: "ported", commit: committed.commit, changed };
 };
 
-export const portFolder = async (parts: PortParts): Promise<Ported> => {
-  const unfinished = await parts.unfinished();
-  if (unfinished !== null) return compared(parts, unfinished);
-  const still = stillOf(await parts.check());
-  if (still === null) return { kind: "fits" };
+const compared = async (
+  parts: PortParts,
+  ended: AgentEnded,
+): Promise<Ported> => {
   const state = await parts.state();
-  const problem = { state, still };
-  const said = await parts.standing(problem);
-  if (said !== null) return { kind: "standing", said };
+  return afterAgent(parts, ended, state, await parts.check());
+};
+
+export const portFolder = async (
+  parts: PortParts,
+  unfinished: AgentEnded | null,
+): Promise<Ported> => {
+  if (unfinished !== null) return compared(parts, unfinished);
+  const state = await parts.state();
+  const changed = changedIn(state);
+  const checked = await parts.check();
+  const errors = errorsOf(checked);
+  const still = stillOf(checked);
+  const stood = await parts.stood(state, errors);
+  if (stood !== null && stood.errors === "same" && still !== null)
+    return { kind: "standing", said: stood.said };
+  if (
+    stood?.worked === true &&
+    (changed.length > 0 || (stood.errors === "first" && still !== null))
+  )
+    return afterAgent(parts, { kind: "ended" }, state, checked);
+  if (still === null) return { kind: "fits" };
+  const problem = { state, errors, worked: false };
   if (still.kind === "unknown") return asked(parts, still, [], problem);
   if (state.kind === "not-a-repository")
     return asked(parts, { kind: "folder", why: state.why, still }, [], problem);
-  if (state.changed.length > 0)
+  if (changed.length > 0)
     return asked(
       parts,
       {
         kind: "folder",
-        why: `${parts.folder} has changes that are not committed (${state.changed.join(", ")}), and a port would mix with them: commit or set them aside first`,
+        why: `${parts.folder} has changes that are not committed (${changed.join(", ")}), and a port would mix with them: commit or set them aside first`,
         still,
       },
       [],

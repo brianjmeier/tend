@@ -572,6 +572,34 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     expect(bench.started).toHaveLength(2);
   });
 
+  test("a check that cannot tell, between two that find the same, leaves the call as it stands and starts no second agent", async () => {
+    const bench = await portBench({ git: true });
+    const first = await bench.service().port(STAGED_BUILD);
+    bench.tsc = "stops";
+    expect(await bench.service().port(STAGED_BUILD)).toEqual(first);
+    bench.tsc = "works";
+    expect(await bench.service().port(STAGED_BUILD)).toEqual(first);
+    expect(bench.started).toHaveLength(1);
+    expect(bench.reminders.open()[0]!.version).toBe(1);
+  });
+
+  test("when the check after the agent cannot tell, the errors a later one finds are added to the call and no second agent starts", async () => {
+    const bench = await portBench({ git: true });
+    bench.agent = async () => {
+      bench.tsc = "stops";
+    };
+    expect(doneIn(await bench.service().port(STAGED_BUILD)).asked).toContain(
+      "is unknown",
+    );
+    bench.tsc = "works";
+    await bench.service().port(STAGED_BUILD);
+    await bench.service().port(STAGED_BUILD);
+    expect(bench.started).toHaveLength(1);
+    const [call] = bench.reminders.open();
+    expect(call!.context).toContain(LANTERN_ERROR);
+    expect(call!.version).toBe(2);
+  });
+
   test("a call over a folder the agent left unchanged does not ask for a commit there is nothing to make", async () => {
     const bench = await portBench({ git: true });
     await bench.service().port(STAGED_BUILD);

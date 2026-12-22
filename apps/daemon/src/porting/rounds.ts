@@ -1,6 +1,7 @@
 import {
   BuildId,
   decodedOr,
+  flag,
   nullable,
   struct,
   TendyId,
@@ -17,10 +18,16 @@ export type Round = {
   readonly build: BuildId;
   readonly agent: TendyId | null;
   readonly asked: {
-    readonly about: string | null;
     readonly said: string;
+    readonly about: {
+      readonly state: string;
+      readonly errors: string | null;
+      readonly worked: boolean;
+    } | null;
   } | null;
 };
+
+type Asked = NonNullable<Round["asked"]>;
 
 const round = nullable(
   struct<Round>({
@@ -28,9 +35,15 @@ const round = nullable(
     build: BuildId,
     agent: nullable(TendyId),
     asked: nullable(
-      struct<NonNullable<Round["asked"]>>({
-        about: nullable(text),
+      struct<Asked>({
         said: text,
+        about: nullable(
+          struct<NonNullable<Asked["about"]>>({
+            state: text,
+            errors: nullable(text),
+            worked: flag,
+          }),
+        ),
       }),
     ),
   }),
