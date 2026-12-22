@@ -82,6 +82,15 @@ export type LocalRun = {
   readonly close: () => void;
 };
 
+/** Signal a step and all it started, unless it has just ended. */
+const signalled = (pid: number, signal: "SIGTERM" | "SIGKILL"): void => {
+  try {
+    process.kill(-pid, signal);
+  } catch (error) {
+    if ((error as { code?: string }).code !== "ESRCH") throw error;
+  }
+};
+
 /** A stopped or overdue step gets this long to clean up; the phone scripts delete their device. */
 const CLEAN_UP_MS = 90_000;
 
@@ -100,7 +109,7 @@ export const startRun = (cache: string, logs: string): LocalRun => {
   const stop = (): void => {
     const signal = stopped ? "SIGKILL" : "SIGTERM";
     stopped = true;
-    for (const pid of running) process.kill(-pid, signal);
+    for (const pid of running) signalled(pid, signal);
   };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
@@ -125,10 +134,10 @@ export const startRun = (cache: string, logs: string): LocalRun => {
     const timers = [
       setTimeout(() => {
         isLate = true;
-        process.kill(-child.pid, "SIGTERM");
+        signalled(child.pid, "SIGTERM");
       }, options.limitMs),
       setTimeout(
-        () => process.kill(-child.pid, "SIGKILL"),
+        () => signalled(child.pid, "SIGKILL"),
         options.limitMs + CLEAN_UP_MS,
       ),
     ];

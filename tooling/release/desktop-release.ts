@@ -24,6 +24,7 @@ import {
   refusedVersions,
   runCheck,
   shareCargo,
+  start,
   writeChecksum,
 } from "./gate";
 
@@ -95,11 +96,41 @@ const packed = (archive: string, folder: string, app: string) =>
     COPYFILE_DISABLE: "1",
   });
 
+/** One compressed archive. Bun's shell answers only for the last command of a pipe, and would pass half of one. */
+export const archived = async (folder: string, to: string): Promise<void> => {
+  const tar = start(() =>
+    Bun.spawn(["tar", "-cf", "-", "-C", folder, "."], {
+      env: { ...process.env, COPYFILE_DISABLE: "1" },
+      stdio: ["ignore", "pipe", "inherit"],
+    }),
+  );
+  const gzip = start(() =>
+    Bun.spawn(["gzip", "-1"], {
+      env: process.env,
+      stdio: [tar.stdout, Bun.file(to), "inherit"],
+    }),
+  );
+  const codes = await Promise.all([tar.exited, gzip.exited]);
+  if (codes.some((code) => code !== 0))
+    throw new Failed(`${folder} was not archived whole`);
+};
+
 const buildDriver = async (source: string, to: string) => {
   await $`cargo build --release --locked --manifest-path native/shell/Cargo.toml --example upgrade --target-dir .cache/cargo`.cwd(
     source,
   );
   copyFileSync(join(source, ".cache/cargo/release/examples/upgrade"), to);
+};
+
+/** What an app updates by that is not this repository's, or null. */
+export const otherTrust = (
+  program: Buffer,
+  distribution: string,
+  key: string,
+): "update address" | "update key" | null => {
+  const feed = `https://github.com/${distribution}/releases/latest/download/latest.json`;
+  if (!program.includes(feed)) return "update address";
+  return key !== "" && program.includes(key) ? null : "update key";
 };
 
 /** The published app, held to the key and the address its own updater trusts. */
@@ -119,16 +150,13 @@ const fetchPublished = async (
   await $`bun tooling/release/desktop.ts verify ${archive}`;
   await $`tar -xzf ${archive} -C ${out}`;
   for (const ext of ["", ".sig"]) rmSync(archive + ext);
-  const program = readFileSync(join(out, bin, "tend-window"));
-  for (const [what, text] of [
-    [
-      "update address",
-      `https://github.com/${distribution}/releases/latest/download/latest.json`,
-    ],
-    ["update key", key],
-  ] as const)
-    if (!program.includes(text))
-      throw new Failed(`the published ${version} app holds another ${what}`);
+  const other = otherTrust(
+    readFileSync(join(out, bin, "tend-window")),
+    distribution,
+    key,
+  );
+  if (other !== null)
+    throw new Failed(`the published ${version} app holds another ${other}`);
 };
 
 /** What a repository that has released nothing yet upgrades from: a snapshot, built here. */
@@ -252,12 +280,7 @@ const pack = async (): Promise<void> => {
   if (target !== "macos-arm64")
     await $`bun build --compile --target=${`bun-${target}`} --outfile ${join(out, "check")} tooling/release/desktop-upgrade.ts`;
   // One archive keeps both versions, their executable bits and the check together.
-  await $`tar -cf - -C ${out} . | gzip -1 > ${join(temp, `${target}.tar`)}`.env(
-    {
-      ...process.env,
-      COPYFILE_DISABLE: "1",
-    },
-  );
+  await archived(out, join(temp, `${target}.tar`));
   await writeChecksum(temp, `${target}.tar`);
 };
 
@@ -283,41 +306,50 @@ export type Upgrade = {
   readonly driver: string;
 };
 
-/** How the desktop check runs here: on a display, and for a signed app under the real user manager. */
+/** The user manager's own session, where a signed app is checked. On a Mac, or before signing, there is none. */
+type Session = Readonly<Record<string, string>> | null;
+
+/** How the desktop check runs here: on a display, and in a session of its own if it was given none. */
 export const desktopCheck = (
   target: string,
   { from, to, old, next, driver }: Upgrade,
-  isSigned: boolean,
+  session: Session,
 ): readonly string[] => {
   const check = [
     ...["bun", "tooling/release/desktop-upgrade.ts"],
     ...[from, to, old, next, driver],
   ];
   if (target === "macos-arm64") return check;
-  return isSigned
-    ? ["xvfb-run", "-a", ...check, "--systemd"]
-    : ["dbus-run-session", "--", "xvfb-run", "-a", ...check];
+  return session === null
+    ? ["dbus-run-session", "--", "xvfb-run", "-a", ...check]
+    : ["xvfb-run", "-a", ...check, "--systemd"];
 };
 
 /** Upgrade the app alone and with a linked machine, side by side. Both always finish. */
-const upgradeBoth = async (
+export const upgradeBoth = async (
+  target: string,
   upgrade: Upgrade,
-  isSigned: boolean,
+  session: Session,
   closers: Closers,
 ): Promise<void> => {
   const scratch = await mkdtemp(join(needed("RUNNER_TEMP"), "tend-linked-"));
   closers.push(() => rm(scratch, { recursive: true, force: true }));
   const log = join(scratch, "linked.log");
+  const env = { ...process.env, ...session };
   const linked = logged(
     [
       ...["bun", "tooling/release/linked-upgrade.ts", upgrade.from, upgrade.to],
       ...["--transport", "ssh"],
     ],
     log,
+    env,
   );
-  const desktop = Bun.spawn([...desktopCheck(targetFor(), upgrade, isSigned)], {
-    stdio: ["ignore", "inherit", "inherit"],
-  });
+  const desktop = start(() =>
+    Bun.spawn([...desktopCheck(target, upgrade, session)], {
+      env,
+      stdio: ["ignore", "inherit", "inherit"],
+    }),
+  );
   const [alone, withLinked] = await Promise.all([
     desktop.exited,
     linked.exited,
@@ -337,6 +369,7 @@ const probe = async (closers: Closers): Promise<void> => {
   await $`bun tooling/release/check-transport.ts`;
   const root = join(needed("RUNNER_TEMP"), targetFor());
   await upgradeBoth(
+    targetFor(),
     {
       from: join(root, "old"),
       to: join(root, "new"),
@@ -344,7 +377,7 @@ const probe = async (closers: Closers): Promise<void> => {
       next,
       driver: join(root, "driver"),
     },
-    false,
+    null,
     closers,
   );
 };
@@ -380,8 +413,9 @@ const forward = async (closers: Closers): Promise<void> => {
   await requestsBeside(here, after);
   await packed(join(after, "update.tar.gz"), after, app);
   await upgradeBoth(
+    target,
     { from: candidate, to: after, old: version, next, driver },
-    false,
+    null,
     closers,
   );
 };
@@ -446,16 +480,20 @@ const signed = async (closers: Closers): Promise<void> => {
   await $`diff -qr ${join(unpacked, "code")} ${join(to, share, "code")}`;
   await requestsBeside(process.cwd(), to);
 
-  if (target !== "macos-arm64") {
-    const runtime = `/run/user/${process.getuid!()}`;
-    if (!existsSync(join(runtime, "bus")))
-      throw new Failed("this runner has no user session bus");
-    process.env["XDG_RUNTIME_DIR"] = runtime;
-    process.env["DBUS_SESSION_BUS_ADDRESS"] = `unix:path=${runtime}/bus`;
-  }
+  const runtime = `/run/user/${process.getuid!()}`;
+  const session =
+    target === "macos-arm64"
+      ? null
+      : {
+          XDG_RUNTIME_DIR: runtime,
+          DBUS_SESSION_BUS_ADDRESS: `unix:path=${runtime}/bus`,
+        };
+  if (session !== null && !existsSync(join(runtime, "bus")))
+    throw new Failed("this runner has no user session bus");
   await upgradeBoth(
+    target,
     { from: join(root, "old"), to, old, next, driver: join(root, "driver") },
-    true,
+    session,
     closers,
   );
 };

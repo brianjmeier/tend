@@ -82,3 +82,20 @@ test("a command run through it keeps its words, both ways, and its exit code", a
     ]),
   ).toEqual(["out\n", "a b\n", 5]);
 });
+
+test("a long answer arrives whole, however slowly it is read", async () => {
+  const child = Bun.spawn(
+    [
+      ...[process.execPath, join(import.meta.dir, "transient.ts")],
+      ...["bash", "-c", "head -c 3000000 /dev/zero; echo end; exit 4"],
+    ],
+    { stdio: ["ignore", "pipe", "ignore"] },
+  );
+  await Bun.sleep(200);
+  const said = await new Response(child.stdout).text();
+  expect([said.length, said.slice(-4), await child.exited]).toEqual([
+    3_000_004,
+    "end\n",
+    4,
+  ]);
+});

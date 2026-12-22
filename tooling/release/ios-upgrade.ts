@@ -26,6 +26,7 @@ import {
   untilOn,
   writeChecksum,
   shareCargo,
+  start,
 } from "./gate";
 import {
   type Asked,
@@ -37,6 +38,7 @@ import {
   OLD_BOARD,
   oldSourceFor,
   PACKAGE,
+  pairingStays,
   type Release,
   safeLines,
 } from "./phone-upgrade";
@@ -62,21 +64,29 @@ type Ran = {
   readonly expired: boolean;
 };
 
-const bounded = async (
+export const bounded = async (
   command: readonly string[],
   limitMs: number,
-  log: string | null = null,
+  {
+    log = null,
+    graceMs = 10_000,
+  }: { readonly log?: string | null; readonly graceMs?: number } = {},
 ): Promise<Ran> => {
   const child =
     log === null
-      ? Bun.spawn([...command], { stdio: ["ignore", "pipe", "ignore"] })
+      ? start(() =>
+          Bun.spawn([...command], {
+            env: process.env,
+            stdio: ["ignore", "pipe", "ignore"],
+          }),
+        )
       : logged(command, log);
   let expired = false;
   const late = setTimeout(() => {
     expired = true;
     child.kill();
   }, limitMs);
-  const stuck = setTimeout(() => child.kill("SIGKILL"), limitMs + 10_000);
+  const stuck = setTimeout(() => child.kill("SIGKILL"), limitMs + graceMs);
   try {
     const [said, code] = await Promise.all([
       child.stdout instanceof ReadableStream
@@ -432,12 +442,23 @@ const simulatorsFor = async (
       throw new Failed(`the ${family} simulator ${udid} was not deleted`);
     made.delete(udid);
   };
+  // Named before it is made, so one whose making was cut short is found too.
+  const names = new Set<string>();
   closers.push(async () => {
-    for (const udid of made) await drop(udid);
+    if (names.size === 0) return;
+    const { devices } = JSON.parse(await sim("list", "devices", "--json")) as {
+      devices: Record<string, { name: string; udid: string }[]>;
+    };
+    for (const { name, udid } of Object.values(devices).flat())
+      if (names.has(name)) {
+        made.add(udid);
+        await drop(udid);
+      }
   });
   return {
     make: async () => {
       const name = `tend-upgrade-${family}-${crypto.randomUUID().slice(0, 12)}`;
+      names.add(name);
       const udid = await sim("create", name, type, runtime);
       if (!/^[A-F0-9-]{36}$/i.test(udid))
         throw new Failed(`the ${family} simulator has no identifier`);
@@ -528,7 +549,7 @@ const upgrade = async (
           ...["-resultBundlePath", results],
         ],
         UI_LIMIT_MS,
-        uiLog,
+        { log: uiLog },
       );
       const ran = uiRun(readFileSync(uiLog, "utf8"), ended, start);
       for (const line of ran.report) say(`${family} ${phase}: ${line}`);
@@ -578,7 +599,9 @@ const upgrade = async (
   const screen = async (): Promise<string> => {
     const picture = join(scratch, "screen.png");
     await sim("io", udid, "screenshot", "--type=png", picture);
-    const read = await bounded([helper, "read", picture], 10_000);
+    const read = await bounded([helper, "read", picture], 10_000, {
+      graceMs: 0,
+    });
     if (read.code !== 0) throw new CommandFailed("the screen was not read");
     return read.said;
   };
@@ -591,10 +614,8 @@ const upgrade = async (
     );
     await install("old", apps.old);
     const oldPid = await launch("old");
-    await until(
-      180_000,
-      `the old app never showed its pairing page on ${family}`,
-      async () => readsPairing(await screen()),
+    await pairingStays(realClock, 180_000, async () =>
+      readsPairing(await screen()),
     );
     const oldHome = await home.start("old");
     const offer = join(products, "pair.xctestrun");
@@ -801,16 +822,19 @@ export const buildForAnyRuntime = async (
  * One side's simulator app. The simulator CLI otherwise calls both apps 1.0.0,
  * so the version goes into the config before Xcode generates the project.
  */
-const buildApp = async (side: "old" | "new", asked: Asked): Promise<void> => {
+const buildApp = async (
+  side: "old" | "new",
+  asked: Asked,
+  closers: Closers,
+): Promise<void> => {
   const here = process.cwd();
   const from = side === "old" ? needed("BASE_DIR") : here;
   const { version, number } = side === "old" ? asked.old : asked.next;
-  if (side === "old") {
-    shareCargo(from);
-  }
+  if (side === "old") shareCargo(from);
   const config = join(from, "native/shell/tauri.ios.conf.json");
   const saved = readFileSync(config, "utf8");
   const settings = JSON.parse(saved);
+  closers.push(() => writeFileSync(config, saved));
   writeFileSync(
     config,
     JSON.stringify({
@@ -822,19 +846,15 @@ const buildApp = async (side: "old" | "new", asked: Asked): Promise<void> => {
       },
     }),
   );
-  try {
-    const built = await $`bun run build:phone-sim 2>&1`.cwd(from).nothrow();
-    if (built.exitCode !== 0) {
-      if (
-        !/Xcode Simulator SDK [0-9.]+ is not installed/.test(
-          built.stdout.toString(),
-        )
+  const built = await $`bun run build:phone-sim 2>&1`.cwd(from).nothrow();
+  if (built.exitCode !== 0) {
+    if (
+      !/Xcode Simulator SDK [0-9.]+ is not installed/.test(
+        built.stdout.toString(),
       )
-        throw new Failed(`the ${side} app did not build`);
-      await buildForAnyRuntime(from, { version, number });
-    }
-  } finally {
-    writeFileSync(config, saved);
+    )
+      throw new Failed(`the ${side} app did not build`);
+    await buildForAnyRuntime(from, { version, number });
   }
   await packed(`sim-${side}`, join(from, APP), ["Tend.app"]);
 };
@@ -849,7 +869,8 @@ const main = async (words: readonly string[], closers: Closers) => {
     return buildRunner(needed("TEND_IOS_UI_CACHE"), closers);
   }
   if (verb === "build" && words.length === 2)
-    if (first === "old" || first === "new") return buildApp(first, askedFor());
+    if (first === "old" || first === "new")
+      return buildApp(first, askedFor(), closers);
   if (verb === "upgrade" && apps.length === 2)
     if (first === "iPhone" || first === "iPad") {
       process.umask(0o077);

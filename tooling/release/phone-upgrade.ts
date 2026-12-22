@@ -58,20 +58,48 @@ export const oldSourceFor = ({ old }: Asked): string => {
   return source;
 };
 
-/** The new Home's board has to stay, not only flash past. */
-export const boardStays = async (
+/** A page has to stay, not only flash past. */
+export const stays = async (
   clock: Clock,
-  board: () => Promise<boolean>,
+  limitMs: number,
+  words: { readonly never: string; readonly lost: string },
+  shown: () => Promise<boolean>,
 ): Promise<void> => {
-  await untilOn(clock)(
-    60_000,
-    `the upgraded app never displayed ${NEW_BOARD}`,
-    board,
-  );
+  await untilOn(clock)(limitMs, words.never, shown);
   await clock.sleep(1000);
-  if (!(await board()))
-    throw new Failed(`${NEW_BOARD} disappeared after the first frame`);
+  if (!(await shown())) throw new Failed(words.lost);
 };
+
+/** The old app starts where it can be paired. */
+export const pairingStays = (
+  clock: Clock,
+  limitMs: number,
+  shown: () => Promise<boolean>,
+): Promise<void> =>
+  stays(
+    clock,
+    limitMs,
+    {
+      never: "the old app never showed its pairing page",
+      lost: "the old app lost its pairing page",
+    },
+    shown,
+  );
+
+/** The upgraded app shows what only the new Home has. */
+export const boardStays = (
+  clock: Clock,
+  shown: () => Promise<boolean>,
+): Promise<void> =>
+  stays(
+    clock,
+    60_000,
+    {
+      never: `the upgraded app never displayed ${NEW_BOARD}`,
+      lost: `${NEW_BOARD} disappeared after the first frame`,
+    },
+    shown,
+  );
 
 /** Log lines with a link in them could hold the one-time pairing code. */
 export const safeLines = (log: string, wanted: RegExp, most: number) =>
@@ -115,7 +143,7 @@ export const homes = (
       return wrote(`${step}.${name}`);
     };
     await until(
-      45_000,
+      150_000,
       `the ${step} pairing fixture did not become ready`,
       reaches("ready"),
     );

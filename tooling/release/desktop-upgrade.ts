@@ -16,6 +16,7 @@ import { basename, isAbsolute } from "node:path";
 
 import { sender } from "../../tests/tracer/daemon";
 import { realWorld } from "../../packages/world/src/real";
+import { type Closers, runCheck, start, unlessStopped } from "./gate";
 import {
   editPersonal,
   loadedPersonal,
@@ -61,6 +62,7 @@ export const until: Wait = async (check, what, beside) => {
   const end = performance.now() + WAIT_MS;
   let last: unknown = null;
   while (performance.now() < end) {
+    unlessStopped();
     const ended = await beside.ended();
     if (ended !== null) throw new Error(`${what} exited early (${ended})`);
     try {
@@ -87,14 +89,16 @@ const run = async (
   env: Readonly<Record<string, string>>,
   limitMs: number,
 ): Promise<string> => {
-  const child = Bun.spawn([...command], {
-    env: { ...process.env, ...env },
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "inherit",
-    timeout: limitMs,
-    killSignal: "SIGKILL",
-  });
+  const child = start(() =>
+    Bun.spawn([...command], {
+      env: { ...process.env, ...env },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "inherit",
+      timeout: limitMs,
+      killSignal: "SIGKILL",
+    }),
+  );
   const [said, code] = await Promise.all([
     new Response(child.stdout).text(),
     child.exited,
@@ -127,11 +131,13 @@ const running = (
   root: string,
   env: Readonly<Record<string, string>>,
 ): Running & { readonly exited: Promise<number> } => {
-  const child = Bun.spawn([...command], {
-    cwd: root,
-    env: { ...process.env, ...env },
-    stdio: ["ignore", "inherit", "inherit"],
-  });
+  const child = start(() =>
+    Bun.spawn([...command], {
+      cwd: root,
+      env: { ...process.env, ...env },
+      stdio: ["ignore", "inherit", "inherit"],
+    }),
+  );
   return {
     pid: child.pid,
     exited: child.exited,
@@ -161,6 +167,8 @@ const supervised = (
     if (!stopped) second = running(command, root, env);
     return code;
   });
+  // A check that was stopped starts no second daemon, and may never ask for it.
+  void next.catch(() => {});
   return {
     first,
     restarted: async () => {
@@ -574,7 +582,11 @@ const updateOf = async (
   return { key: readFileSync(`${asked.old}/pubkey`, "utf8").trim(), manifest };
 };
 
-const exercise = async (root: string, asked: Asked): Promise<void> => {
+const exercise = async (
+  root: string,
+  asked: Asked,
+  closers: Closers,
+): Promise<void> => {
   const requests = {
     old: await requestsAt(asked.old),
     next: await requestsAt(asked.next),
@@ -619,6 +631,13 @@ const exercise = async (root: string, asked: Asked): Promise<void> => {
         wait: until,
       })
     : supervised(root, command, profile);
+  let isOver = false;
+  const stopService = async () => {
+    if (isOver) return;
+    await service.stop();
+    isOver = true;
+  };
+  closers.push(stopService);
   try {
     const marker = { key: "upgrade probe", value: crypto.randomUUID() };
     const files = realWorld().files;
@@ -694,7 +713,7 @@ const exercise = async (root: string, asked: Asked): Promise<void> => {
       await window.stop();
     }
   } finally {
-    await service.stop();
+    await stopService();
   }
   if (!MAC && (await buildOf(`${app}.previous`, asked.previous)) !== before)
     throw new Error("The previous Linux app did not survive the new launch");
@@ -703,13 +722,13 @@ const exercise = async (root: string, asked: Asked): Promise<void> => {
   );
 };
 
-if (import.meta.main) {
-  const asked = askedOf(process.argv.slice(2));
-  const folder = realpathSync(await mkdtemp("/tmp/tend-upgrade-"));
-  chmodSync(folder, 0o700);
-  try {
-    await exercise(folder, asked);
-  } finally {
-    await rm(folder, { recursive: true, force: true, maxRetries: 5 });
-  }
-}
+if (import.meta.main)
+  await runCheck("desktop-upgrade", async (closers) => {
+    const asked = askedOf(process.argv.slice(2));
+    const folder = realpathSync(await mkdtemp("/tmp/tend-upgrade-"));
+    chmodSync(folder, 0o700);
+    closers.push(() =>
+      rm(folder, { recursive: true, force: true, maxRetries: 5 }),
+    );
+    await exercise(folder, asked, closers);
+  });

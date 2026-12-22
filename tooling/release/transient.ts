@@ -1,3 +1,5 @@
+import { leave, start } from "./gate";
+
 /** Shared runners meet throttled registries and mirrors caught mid-sync. Retry only those. */
 const TRANSIENT: readonly (readonly [string, RegExp])[] = [
   [
@@ -42,9 +44,12 @@ export const attempted = async (
 
 /** Run a command as if it ran by itself, keeping what it says to tell why it failed. */
 const running = async (command: readonly string[]): Promise<Attempt> => {
-  const child = Bun.spawn([...command], {
-    stdio: ["inherit", "pipe", "pipe"],
-  });
+  const child = start(() =>
+    Bun.spawn([...command], {
+      env: process.env,
+      stdio: ["inherit", "pipe", "pipe"],
+    }),
+  );
   let said = "";
   const pass = async (
     from: ReadableStream<Uint8Array>,
@@ -78,5 +83,5 @@ if (import.meta.main) {
     console.error("usage: bun tooling/release/transient.ts <command>...");
     process.exit(2);
   }
-  process.exit(await retried(command));
+  await leave(await retried(command));
 }

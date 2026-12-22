@@ -1,0 +1,116 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+let dir = "";
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "tend-gate-"));
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+/** Start a check whose body is `source`. It can `note` what it does in a file. */
+const check = (source: string) => {
+  const file = join(dir, "check.ts");
+  writeFileSync(
+    file,
+    `import { appendFileSync } from "node:fs";
+import { Failed, logged, Refused, runCheck, start, untilOn, realClock } from ${JSON.stringify(join(import.meta.dir, "gate.ts"))};
+const note = (words: string) => appendFileSync(${JSON.stringify(join(dir, "notes"))}, words + "\\n");
+const until = untilOn(realClock);
+await runCheck("gate", async (closers) => {
+${source}
+});`,
+  );
+  return Bun.spawn([process.execPath, file], {
+    env: { PATH: "/usr/bin:/bin" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+};
+const notes = () =>
+  existsSync(join(dir, "notes"))
+    ? readFileSync(join(dir, "notes"), "utf8").trim().split("\n")
+    : [];
+const noted = async (words: string) => {
+  while (!notes().includes(words)) await Bun.sleep(10);
+};
+const ended = async (child: ReturnType<typeof check>) => {
+  const [out, err, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  return { out, err, code };
+};
+
+test("a check that is refused exits 2 and one that fails exits 1, after undoing what it made, latest first", async () => {
+  const run = (kind: string) =>
+    ended(
+      check(`closers.push(() => note("first"), () => { note("second"); throw new Error("stuck"); });
+throw new ${kind}("because");`),
+    );
+  expect(await run("Refused")).toEqual({
+    out: "",
+    err: "gate refused: because\ngate: clean-up: stuck\n",
+    code: 2,
+  });
+  expect(await run("Failed")).toMatchObject({ code: 1 });
+  expect(notes()).toEqual(["second", "first", "second", "first"]);
+});
+
+test("once interrupted, a check starts nothing more and ends what it started, before anything is undone", async () => {
+  const child = check(`
+const held = start(() => Bun.spawn(["sleep", "30"]));
+closers.push(() => note("undone, held is " + (held.signalCode ?? "running")));
+closers.push(async () => {
+  const undo = start(() => Bun.spawn(["true"]));
+  note("undoing can run commands: " + (await undo.exited));
+});
+note("waiting");
+let looks = 0;
+await until(20_000, "never", async () => {
+  await start(() => Bun.spawn(["true"])).exited;
+  looks++;
+  return false;
+}).finally(() => note("check over"));
+note("carried on");`);
+  await noted("waiting");
+  child.kill("SIGTERM");
+  expect(await ended(child)).toMatchObject({
+    err: "gate failed: stopped by SIGTERM\n",
+    code: 1,
+  });
+  expect(notes()).toEqual([
+    "waiting",
+    "check over",
+    "undoing can run commands: 0",
+    "undone, held is SIGTERM",
+  ]);
+});
+
+test("a second interrupt does not cut the clean-up short", async () => {
+  const child = check(`
+closers.push(async () => { note("undoing"); await Bun.sleep(300); note("undone"); });
+note("waiting");
+await until(20_000, "never", () => false);`);
+  await noted("waiting");
+  child.kill("SIGINT");
+  await noted("undoing");
+  child.kill("SIGINT");
+  expect((await ended(child)).code).toBe(1);
+  expect(notes()).toEqual(["waiting", "undoing", "undone"]);
+});
+
+test("everything a check says arrives, however much and however slowly it is read", async () => {
+  const child = check(`process.stdout.write("x".repeat(2_000_000) + "end\\n");
+throw new Failed("because");`);
+  await Bun.sleep(200);
+  const { out, code } = await ended(child);
+  expect([out.length, out.slice(-4), code]).toEqual([2_000_004, "end\n", 1]);
+});
