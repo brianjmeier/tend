@@ -11,6 +11,7 @@ import {
   builtFromOf,
   itselfOf,
   modeOf,
+  peerProgramOf,
   runsAgain,
   versionOf,
   type Itself,
@@ -35,6 +36,19 @@ const SOURCE: Itself = {
   runtime: "/usr/local/bin/bun",
   entry: "/checkout/apps/daemon/src/tend-daemon.ts",
 };
+
+describe("which program a linked machine can be handed from here", () => {
+  test("a compiled file is handed on; one from the Nix store starts only where that store is, and a run from source has none", () => {
+    expect([
+      peerProgramOf(COMPILED),
+      peerProgramOf({
+        ...COMPILED,
+        file: "/nix/store/abc-tend-0.0.20/lib/tend/bin/tend-daemon",
+      }),
+      peerProgramOf(SOURCE),
+    ]).toEqual(["/opt/tend/builds/abc1234/tend-daemon", null, null]);
+  });
+});
 
 describe("how this program runs itself again", () => {
   test("a compiled file runs itself with the mode word, and nothing else in front", () => {

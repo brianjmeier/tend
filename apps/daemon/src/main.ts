@@ -31,6 +31,7 @@ import {
   builtFromOf,
   HELPER_MODE,
   FETCH_PEER,
+  peerProgramOf,
   runsAgain,
   type Itself,
 } from "./itself";
@@ -274,11 +275,10 @@ export const runDaemon = async (
     const { told } = here;
     if (told.kind === "not-told")
       return { kind: "dialing", far: { kind: "not-told" } };
-    const flag = told.kind === "far" ? FAR_FLAG : SHIPS_FLAG;
     const ssh = Bun.which("ssh", { PATH: launchWorld.env.var("PATH") ?? "" });
     if (ssh === null)
       return ended(
-        `${flag} was given, but no ssh is on the PATH to reach a linked machine with`,
+        "Tend uses ssh to reach linked machines, and there is none on the PATH. Install the OpenSSH client",
       );
     if (told.kind === "ships") {
       const folder = resolve(told.folder);
@@ -293,13 +293,14 @@ export const runDaemon = async (
       if (read.kind === "refused") return ended(read.why);
       const host = hostTarget(process.platform, process.arch);
       const cache = `${resolve(flags.under)}/ships`;
+      const peerProgram = peerProgramOf(itself);
       // One verified local archive per platform, replaced atomically on upgrade.
       const local =
-        itself.kind === "compiled" && host !== null
+        peerProgram !== null && host !== null
           ? localArchive(
               world.processes,
               host.folder,
-              itself.file,
+              peerProgram,
               resolve(flags.code),
               `${cache}/local/${archiveName(host.folder)}`,
             )
