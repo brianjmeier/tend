@@ -467,40 +467,64 @@ describe("raising an ask", () => {
     ]).toEqual([[[id, FERN.id, "reminder"]], "gone", [[TEND_HAND, FERN.id]]]);
   });
 
-  test("the garden the person answered from hears whose question it was, what was asked and what they said, without a letter or a turn of its own; an ask still open tells it nothing", async () => {
+  test("a garden the person answered from hears a question from a Tendy above it, with what was asked and what they said, without a letter or a turn of its own; one beside the asker, above it or its own hears nothing, nor does any garden while the ask is open or for a reminder", async () => {
     const mailer = recording();
-    const b = await bench(mailer.send);
+    const child: RosterEntry = {
+      ...entry("t-leaf", "new leaf"),
+      parent: FERN.id,
+    };
+    const grandchild: RosterEntry = {
+      ...entry("t-bud", "late bud"),
+      parent: child.id,
+    };
+    const b = await opened(
+      fakeWorld(FAKE_START),
+      fakeRoster([FERN, MOSS, child, grandchild]),
+      mailer.send,
+    );
+    const answeredOnce = (id: CallId) =>
+      b.asks.answer({
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Nightly", "after the backup")],
+      });
     const id = await raised(b, FERN, BLOCKS);
-    const early = await b.asks.answeredFrom(id, MOSS.id);
-    await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Nightly", "after the backup")],
-    });
+    const early = await b.asks.answeredFrom(id, child.id);
+    await answeredOnce(id);
+    const reminder = idOf(
+      await b.asks.raiseAs(FERN.id, askOf(FERN, BLOCKS), "reminder"),
+    );
+    await answeredOnce(reminder);
     await settle();
-    const told = await b.asks.answeredFrom(id, MOSS.id);
+    const refusals = [
+      early,
+      await b.asks.answeredFrom(id, MOSS.id),
+      await b.asks.answeredFrom(id, HOME_ID),
+      await b.asks.answeredFrom(id, FERN.id),
+      await b.asks.answeredFrom(reminder, child.id),
+    ].map(kindOf);
+    const silent = [...b.informed];
+    await b.asks.answeredFrom(id, child.id);
+    await b.asks.answeredFrom(id, grandchild.id);
     expect([
-      kindOf(early),
-      kindOf(told),
-      b.informed,
+      refusals,
+      silent,
+      b.informed.map((one) => one.garden),
+      b.informed[0]?.words,
       mailer.sent.map((one) => one.to),
       b.resumed,
     ]).toEqual([
-      "invalid",
-      "done",
+      ["invalid", "denied", "denied", "denied", "denied"],
+      [],
+      [child.id, grandchild.id],
       [
-        {
-          garden: MOSS.id,
-          words: [
-            "The person answered a question from quiet fern while in your garden. It was not yours, and quiet fern has the answer.",
-            "Asked while: choosing when refunds go out",
-            "1. Ship the refunds page nightly? → Nightly",
-            "   In their words: after the backup",
-          ].join("\n"),
-        },
-      ],
-      [FERN.id],
-      [FERN.id],
+        "The person answered a question from quiet fern while in your garden. It was not yours, and quiet fern has the answer.",
+        "Asked while: choosing when refunds go out",
+        "1. Ship the refunds page nightly? → Nightly",
+        "   In their words: after the backup",
+      ].join("\n"),
+      [FERN.id, FERN.id],
+      [FERN.id, FERN.id],
     ]);
   });
 

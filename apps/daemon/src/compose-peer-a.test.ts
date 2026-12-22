@@ -218,9 +218,11 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     expect(pair.reports).toEqual([]);
   });
 
-  test("once a Tendy at Home's ask is answered on devbox, devbox can still tell the garden it was answered from", async () => {
+  test("a parent at Home answered on devbox from its child's garden there is told to that child, across the link, and to no garden above the parent", async () => {
     const pair = await keptPair();
-    const { root, token } = await atHome(pair);
+    const { root, near, token } = await atHome(pair);
+    const child = await startOn(pair.home, near, "devbox", "yolo");
+    await listedOn(pair.far(), child);
     const ask = await raised(pair.home, token);
     await dataUntil(pair.far(), (data) => data.asks.length > 0);
     await rpc(pair.far(), "asks.answer", pair.far().app, {
@@ -229,12 +231,13 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       replies: [{ kind: "picked", labels: ["No"], words: "" }],
     });
     await dataUntil(pair.far(), (data) => data.answered.length > 0);
-    const told = await rpc(pair.far(), "asks.answeredFrom", pair.far().app, {
-      ask,
-      garden: root,
-    });
+    const answeredIn = (garden: TendyId) =>
+      rpc(pair.far(), "asks.answeredFrom", pair.far().app, { ask, garden });
+    const above = await answeredIn(root);
+    const told = await answeredIn(child);
     await pair.stop();
-    expect([told.status, told.body]).toEqual([
+    expect([above.status, told.status, told.body]).toEqual([
+      404,
       200,
       { fyi: expect.any(String) },
     ]);
