@@ -1637,6 +1637,56 @@ describe("Claude Code's commands and compaction (from claude-code-transport.ts)"
     });
   });
 
+  test("a compaction that fails says so inside the turn it ran, so its end is no turn of work", async () => {
+    const bench = await launched();
+    expect(await bench.running.compact(null)).toEqual({ kind: "taken" });
+    for (const frame of [
+      { type: "system", subtype: "status", status: "compacting" },
+      {
+        type: "system",
+        subtype: "status",
+        status: null,
+        compact_result: "failed",
+      },
+      {
+        type: "assistant",
+        message: {
+          id: "msg-1",
+          role: "assistant",
+          content: [{ type: "text", text: "Error during compaction" }],
+        },
+      },
+      { type: "result", subtype: "success", is_error: false, result: "" },
+    ])
+      await said(bench, frame);
+    const seen: string[] = [];
+    let got = await nextEvent(bench);
+    while (got.kind !== "turn-ended") {
+      seen.push(got.kind);
+      got = await nextEvent(bench);
+    }
+    expect(
+      seen.filter((kind) =>
+        ["compacting", "turn-started", "compaction-failed"].includes(kind),
+      ),
+    ).toEqual(["compacting", "turn-started", "compaction-failed"]);
+  });
+
+  test("a compaction's own turn takes no steer, so words said while it fails wait for a turn of work", async () => {
+    const bench = await launched();
+    await bench.running.compact(null);
+    await said(bench, {
+      type: "system",
+      subtype: "status",
+      status: null,
+      compact_result: "failed",
+    });
+    await untilKind(bench, "compaction-failed");
+    expect(await bench.running.deliver(steer("go on"))).toEqual({
+      kind: "busy",
+    });
+  });
+
   test("a compaction asked of a program that has ended is gone", async () => {
     const bench = await launched();
     await bench.program.says.close();

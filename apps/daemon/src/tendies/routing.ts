@@ -444,6 +444,8 @@ export const routing = (options: RoutingOptions): Routing => {
       return settle(tendy);
     if (event.kind !== "ended") return;
     if (refusedTurn.delete(tendy) || handingOff.has(tendy)) return;
+    if (event.of === "compaction" && (pending.has(tendy) || holds.has(tendy)))
+      return;
     settle(tendy);
     if (event.of === "work" && event.how === "itself") {
       await models.answered(accountOf(event.on));

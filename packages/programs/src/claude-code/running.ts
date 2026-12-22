@@ -46,6 +46,7 @@ export const runningOver = (
   let folding = false;
   let stopAnswered = false;
   let known = false;
+  let compacting = false;
   let requests = 0;
 
   const push = (event: ProgramEvent): void => queue.push(event);
@@ -79,6 +80,7 @@ export const runningOver = (
     open = false;
     busy = false;
     between = false;
+    compacting = false;
     takenBack("turn-ended");
     return [{ kind: "turn-ended" }];
   };
@@ -128,6 +130,15 @@ export const runningOver = (
   ): readonly ProgramEvent[] => {
     if (event.kind === "turn-started") return started(line);
     if (event.kind === "turn-ended") return ended();
+    if (
+      event.kind === "compaction-failed" &&
+      compacting &&
+      !open &&
+      !stopping
+    ) {
+      open = true;
+      return [{ kind: "turn-started" }, event];
+    }
     return [event];
   };
 
@@ -179,7 +190,7 @@ export const runningOver = (
   void send(commandsAsked());
 
   const steer = async (delivery: Delivery): Promise<Delivered> => {
-    if (!busy || stopping) return { kind: "busy" };
+    if (!busy || stopping || compacting) return { kind: "busy" };
     const framed = promptFrame(delivery);
     if (framed.kind === "refused") return framed;
     unread += 1;
@@ -228,8 +239,10 @@ export const runningOver = (
       if (gone) return { kind: "gone" };
       if (busy) return { kind: "busy" };
       busy = true;
+      compacting = true;
       if (await send(compactFrame(keep))) return { kind: "taken" };
       busy = false;
+      compacting = false;
       return { kind: "gone" };
     },
     answer: (id, answer) =>

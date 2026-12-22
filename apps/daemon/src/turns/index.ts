@@ -1090,7 +1090,9 @@ const owned = ({
         )
           return;
         compactingIdle = (await compactNow()) === null;
-        if (compactingIdle) touched();
+        if (!compactingIdle) return;
+        cacheUntil = null;
+        touched();
       }).catch(noted);
     }, at - clock.now());
   };
