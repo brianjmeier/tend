@@ -1034,21 +1034,6 @@ exit "$code"
     }
   });
 
-  test("an agent's edits a check could not tell about are committed by a later one that finds them as the agent left them", async () => {
-    const bench = await portBench({ git: true });
-    bench.agent = async (files, folder) => {
-      await writes(LANTERN, NEW_LANTERN)(files, folder);
-      bench.tsc = "stops";
-    };
-    await bench.service().port(STAGED_BUILD);
-    await bench.restart();
-    bench.tsc = "works";
-    expect(doneIn(await bench.service().port(STAGED_BUILD))).toEqual({
-      ported: { commit: bench.git(["rev-parse", "HEAD"]), changed: [LANTERN] },
-    });
-    expect(bench.started).toHaveLength(1);
-  });
-
   test("a call over a folder the agent left unchanged does not ask for a commit there is nothing to make", async () => {
     const bench = await portBench({ git: true });
     await bench.service().port(STAGED_BUILD);

@@ -27,7 +27,6 @@ import {
 import { carriedBeside } from "../loader/sdk";
 import {
   changedIn,
-  MIXED,
   portFolder,
   type AgentEnded,
   type AgentRun,
@@ -519,7 +518,7 @@ export const porting = (options: PortingOptions): Porting => {
           about.errors === (await hashed(errorFactsOf(errors)));
         return {
           said,
-          left: kept.left,
+          worked: about.worked,
           errors: same ? "same" : about.errors === null ? "first" : "other",
         };
       },
@@ -543,7 +542,7 @@ export const porting = (options: PortingOptions): Porting => {
           folder,
           build,
           agent: null,
-          left: problem?.left ?? null,
+          left: null,
           asked: {
             said,
             about:
@@ -555,6 +554,7 @@ export const porting = (options: PortingOptions): Porting => {
                       problem.errors === null
                         ? null
                         : await hashed(errorFactsOf(problem.errors)),
+                    worked: problem.worked,
                   },
           },
         });
@@ -675,14 +675,12 @@ export const porting = (options: PortingOptions): Porting => {
         sdkChange: () =>
           sdkChange(world, options.reach, options.sdk, staged.sdk),
         state: at.state,
-        contents: async (files) =>
-          mixed && unfinished !== null ? MIXED : contentsIn(folder, files),
         port,
         commit: (subject, files) => at.commit(subject, files, stopping.signal),
         ask: round.ask,
         stood: round.stood,
       },
-      unfinished,
+      unfinished === null ? null : { ended: unfinished, mixed },
     );
     if (outcome.kind === "held") return portedAnswer(outcome);
     if (outcome.kind === "fits" || outcome.kind === "ported")

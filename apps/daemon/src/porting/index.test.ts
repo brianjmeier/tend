@@ -8,7 +8,6 @@ import {
   type AgentEnded,
   type FolderState,
   type PortCall,
-  type Ported,
   type PortParts,
   type Problem,
   type Stood,
@@ -59,9 +58,6 @@ type Run = {
 
 const START_TREE = "tree-1";
 
-const contentsOf = (files: readonly string[]): string =>
-  `the agent's ${files.join(", ")}`;
-
 const run = (
   checks: readonly CodeChecked[],
   agent: (folder: Folder) => AgentEnded,
@@ -99,7 +95,6 @@ const run = (
     sdkChange: async () =>
       "-  readonly field?: string\n-  readonly repository?: string",
     state: async () => state(),
-    contents: async (files) => contentsOf(files),
     port: async (brief) => {
       briefs.push(brief);
       return agent(folder);
@@ -263,7 +258,7 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
       {},
       {
         said: "Tend could not port it.",
-        left: contentsOf([]),
+        worked: true,
         errors: "same",
       },
     );
@@ -289,7 +284,7 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
           changed: [TROUBLE.file],
         },
         errors: [START],
-        left: contentsOf([TROUBLE.file]),
+        worked: true,
       },
     ]);
   });
@@ -301,12 +296,27 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
   };
 
   test("a check that cannot tell what is new under this SDK keeps no errors to compare a later one with", async () => {
-    const { parts, asked } = run([breaks([TROUBLE]), UNSURE], edits([]));
+    const { parts, asked } = run(
+      [breaks([TROUBLE]), UNSURE, UNSURE],
+      edits([]),
+    );
     await portFolder(parts, null);
-    expect(asked[0]).toMatchObject({
-      errors: null,
-      left: contentsOf([]),
-    });
+    expect(asked[0]).toMatchObject({ errors: null, worked: true });
+  });
+
+  test("a check after the agent that cannot tell is run once more before anyone is asked, and its edits are committed when they fit", async () => {
+    for (const unsure of [
+      UNSURE,
+      { kind: "unknown", why: "tsc did not finish within 3 minutes" } as const,
+    ]) {
+      const { parts, folder, calls } = run(
+        [breaks([TROUBLE]), unsure, { kind: "fits" }],
+        edits([TROUBLE.file]),
+      );
+      expect((await portFolder(parts, null)).kind).toBe("ported");
+      expect(folder.committed).toHaveLength(1);
+      expect(calls).toEqual([]);
+    }
   });
 
   test("errors first known after an agent worked there are asked about with its edits, and no second agent starts", async () => {
@@ -317,7 +327,7 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
         { changed },
         {
           said: "It is unknown.",
-          left: contentsOf(changed),
+          worked: true,
           errors: "first",
         },
       );
@@ -336,8 +346,8 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
 
   test("errors first known where no agent worked yet, or others than the agent left, start an agent", async () => {
     const stoods: readonly Stood[] = [
-      { said: "It is unknown.", left: null, errors: "first" },
-      { said: "START is left.", left: contentsOf([]), errors: "other" },
+      { said: "It is unknown.", worked: false, errors: "first" },
+      { said: "START is left.", worked: true, errors: "other" },
     ];
     for (const stood of stoods) {
       const { parts, briefs } = run(
@@ -351,23 +361,16 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
     }
   });
 
-  test("a later check that fits commits only edits no check could tell about, and only as the agent left them", async () => {
-    const left = contentsOf([TROUBLE.file]);
-    const stoods: readonly (readonly [Stood, Ported["kind"]])[] = [
-      [{ said: "It is unknown.", left, errors: "first" }, "ported"],
-      [{ said: "It is unknown.", left: "others", errors: "first" }, "fits"],
-      [{ said: "START is left.", left, errors: "other" }, "fits"],
-      [{ said: "git could not commit.", left, errors: "same" }, "fits"],
-    ];
-    for (const [stood, kind] of stoods) {
+  test("a later check that fits commits nothing: whose edits they are by then is not known", async () => {
+    for (const errors of ["first", "other", "same"] as const) {
       const { parts, folder } = run(
         [{ kind: "fits" }],
         edits([]),
         { changed: [TROUBLE.file] },
-        stood,
+        { said: "It was asked about.", worked: true, errors },
       );
-      expect((await portFolder(parts, null)).kind).toBe(kind);
-      expect(folder.committed).toHaveLength(kind === "ported" ? 1 : 0);
+      expect((await portFolder(parts, null)).kind).toBe("fits");
+      expect(folder.committed).toEqual([]);
     }
   });
 
@@ -375,7 +378,10 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
     const { parts, briefs, folder } = run([{ kind: "fits" }], edits([]), {
       changed: [TROUBLE.file],
     });
-    expect((await portFolder(parts, { kind: "ended" })).kind).toBe("ported");
+    expect(
+      (await portFolder(parts, { ended: { kind: "ended" }, mixed: false }))
+        .kind,
+    ).toBe("ported");
     expect(briefs).toEqual([]);
     expect(folder.committed).toHaveLength(1);
   });

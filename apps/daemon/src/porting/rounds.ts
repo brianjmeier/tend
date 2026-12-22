@@ -1,6 +1,7 @@
 import {
   BuildId,
   decodedOr,
+  flag,
   nullable,
   struct,
   TendyId,
@@ -12,7 +13,7 @@ import type { PartKey, Writer } from "../state/index";
 
 const ROUND = partKey(["porting"]);
 
-// left is a digest of what the changed files held when an agent left them, or MIXED, and null when none worked there. While one works, it is what they held when it started or Tend last stopped.
+// left is a digest of what the changed files held when the agent started or Tend last stopped, and null when none is at work.
 export type Round = {
   readonly folder: string;
   readonly build: BuildId;
@@ -23,6 +24,7 @@ export type Round = {
     readonly about: {
       readonly state: string;
       readonly errors: string | null;
+      readonly worked: boolean;
     } | null;
   } | null;
 };
@@ -42,6 +44,7 @@ const round = nullable(
           struct<NonNullable<Asked["about"]>>({
             state: text,
             errors: nullable(text),
+            worked: flag,
           }),
         ),
       }),
