@@ -208,6 +208,7 @@ export function DownloadsDialog({
   const title = `Downloads from ${name}`;
   return (
     <ModalLayer
+      over="window"
       dismiss={onClose}
       ref={root}
       className="fixed inset-0 z-[var(--z-dialog)] grid place-items-center bg-scrim"

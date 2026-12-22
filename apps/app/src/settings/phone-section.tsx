@@ -355,6 +355,7 @@ function Instructions({ onClose }: { readonly onClose: () => void }) {
   const trap = useOverlayFocus(root, "button", ALWAYS_RETURNS_FOCUS);
   return (
     <ModalLayer
+      over="window"
       dismiss={onClose}
       ref={root}
       tabIndex={-1}

@@ -102,6 +102,7 @@ export function GardenPicker({
   });
   return (
     <ModalLayer
+      over="window"
       dismiss={onCancel}
       className="fixed inset-0 z-[var(--z-dialog)] dims-in bg-scrim"
       onPointerDown={(event) => {

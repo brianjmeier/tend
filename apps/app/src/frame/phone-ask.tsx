@@ -213,6 +213,7 @@ function PhoneAskDialog({
   const trap = useOverlayFocus(ref, "[data-phone-ask]", ALWAYS_RETURNS_FOCUS);
   return (
     <ModalLayer
+      over="window"
       dismiss={KEEPS_OPEN}
       ref={ref}
       onKeyDown={closesOnEscape(KEEPS_OPEN, trap)}

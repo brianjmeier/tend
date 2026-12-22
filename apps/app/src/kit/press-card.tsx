@@ -5,7 +5,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
 
 import type {
   InputField,
@@ -292,24 +291,21 @@ function useConfirmation(pressing: Pressing, asks: RowAsks | null) {
   const proceed = () =>
     asks === null ? void pressing.send() : setAsking(true);
   const confirm =
-    asking && asks !== null
-      ? createPortal(
-          <Confirm
-            title={asks.question}
-            verb={press.label}
-            icon={glyph}
-            press="danger"
-            onCancel={() => setAsking(false)}
-            onConfirm={() => {
-              setAsking(false);
-              void pressing.send();
-            }}
-          >
-            {asks.says}
-          </Confirm>,
-          document.body,
-        )
-      : null;
+    asking && asks !== null ? (
+      <Confirm
+        title={asks.question}
+        verb={press.label}
+        icon={glyph}
+        press="danger"
+        onCancel={() => setAsking(false)}
+        onConfirm={() => {
+          setAsking(false);
+          void pressing.send();
+        }}
+      >
+        {asks.says}
+      </Confirm>
+    ) : null;
   return { proceed, confirm };
 }
 

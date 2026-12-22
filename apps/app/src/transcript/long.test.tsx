@@ -998,9 +998,9 @@ describe("the full content", () => {
       </WholesContext.Provider>,
     );
     const textNow = () =>
-      shown.container.querySelector("[data-detail-text]")?.textContent;
+      shown.baseElement.querySelector("[data-detail-text]")?.textContent;
     const span = () =>
-      shown.container.querySelector("[data-detail-span]")!.textContent;
+      shown.baseElement.querySelector("[data-detail-span]")!.textContent;
     await waitFor(() => expect(textNow()).toBe("x".repeat(10)));
     expect([
       span(),

@@ -30,6 +30,7 @@ export function NextDialog({
   const cover = useCover("button", onStay);
   return (
     <ModalLayer
+      over="window"
       dismiss={onStay}
       {...cover}
       className="fixed inset-0 z-[var(--z-dialog)] grid place-items-center bg-scrim"

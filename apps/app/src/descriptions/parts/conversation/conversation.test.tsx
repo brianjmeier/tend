@@ -394,7 +394,7 @@ test("a press on a row that is no button, inside a card on the canvas, still pic
   ]);
 });
 
-test("a drag of 10px that starts on a row in a card pans the canvas and does not pick the row", () => {
+test("a drag of 10px that starts on a row in a card's cover leaves the canvas where it was and picks the row, since the cover sits above the window and not on the canvas", () => {
   const { view, said } = drawnOf(1000, fixture(), PICKING);
   expect([
     pressedAfter(
@@ -403,7 +403,7 @@ test("a drag of 10px that starts on a row in a card pans the canvas and does not
       10,
     ),
     said,
-  ]).toEqual([{ x: 34, y: 24, scale: 1 }, []]);
+  ]).toEqual([{ x: 24, y: 24, scale: 1 }, ["billing"]]);
 });
 
 test("a drag whose pointer capture is lost ends there, so the next single press drags and is not read as a pinch", () => {

@@ -87,6 +87,7 @@ export function ConversationDetail({
   const next = read.kind === "read" ? read.segment.next : null;
   return (
     <ModalLayer
+      over="window"
       dismiss={onClose}
       ref={root}
       tabIndex={-1}

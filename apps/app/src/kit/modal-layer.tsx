@@ -6,6 +6,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 
 import { useSheetBack } from "../screen/back";
 import { cx } from "./icons";
@@ -101,17 +102,23 @@ export function ModalForm({
 
 export function ModalLayer({
   dismiss,
+  over,
   className,
   children,
   ...props
-}: ComponentPropsWithRef<"div"> & { readonly dismiss: () => void }) {
+}: ComponentPropsWithRef<"div"> & {
+  readonly dismiss: () => void;
+  readonly over: "window" | "garden";
+}) {
   const sheet = useSheetBack(dismiss);
-  if (!sheet)
-    return (
+  if (!sheet) {
+    const layer = (
       <div {...props} className={cx(className, "touch:sheet-viewport")}>
         {children}
       </div>
     );
+    return over === "window" ? createPortal(layer, document.body) : layer;
+  }
   return (
     <Drawer.Root
       open
