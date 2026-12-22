@@ -1,5 +1,6 @@
 ID: ROLE-3
-Status: in-review
+Status: done
+Landed: 9f59e9bf6
 Type: refactor
 Created: 2026-12-18
 Project: roles
@@ -36,3 +37,7 @@ The 15-minute limit (`CHECKED_WITHIN_MS`) counts from when the check started, no
 - **D2. How `reading` learns the start rule.** (a) The two required `assign` fields above. (b) Reviewers keeps starting its own checker and hands its id to `reading.assign`. Lean (a). With (b), two toolkits would each own part of who reads, which is the split ROLE-1 removed.
 
 **How it is proved**: the `toolkits/reviewers` tests (`tandem`, `guarding`, `hold`, `index`) keep their scenarios through `reading`, with the same holds, posts and drops. That includes the Reader the Reviewer started itself being left alone, and a second start for the same draft head being held. `toolkits/reading/index.test.ts` covers `adopt: "none"`, `once` refusing a second start, and `reading.reader`. `toolkits/draft-checks` is gone. `roles/openings.test.ts` and `roles/texts.test.ts` show one pair of Reader tools.
+
+## Comments
+
+- 2026-12-22: Checked against main and closed. Why, and its line numbers, describe the code before this change: `toolkits/draft-checks` and the reviewers' own reading are gone, and `reading` does all four things.

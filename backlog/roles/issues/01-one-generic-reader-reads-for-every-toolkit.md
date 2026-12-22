@@ -1,5 +1,6 @@
 ID: ROLE-1
 Status: in-review
+Landed: df4dc4689
 Type: refactor
 Created: 2026-12-17
 Project: roles
@@ -23,6 +24,10 @@ Tend already solved this for review. One Reviewer reviews an internal change and
 - **Behaviour stays the same**: one Reader per pull request a Fixer tends, one per garden for follow-ups, the same limits and reports to the person. Two differences: a Reader ended by pr gives one fixed reason, and a push whose findings' words did not change mails the Reader nothing new.
 - The finding renderer (`foundOf`, `findingWords`, `mention`) moved to `toolkits/github/facts.ts`, shared by pr and follow-ups.
 
-**Left for later**: `review`, `build` and `reading` each keep a near-copy of the assignment store and receipt code, and `alive` / `callerOf` are copied across four toolkits. One shared helper in `tend` would remove them; that touches toolkits outside this change.
+**Ruled 22 December**: the SDK exports `alive` and `callerOf` (interface 72), and the toolkits use those in place of their own copies. One shared assignment store for `review`, `build` and `reading` is not planned: only about 40 lines match, `reading` keeps no receipt, and the other two follow different receipt rules.
 
 **How it is proved**: `toolkits/reading/index.test.ts` covers assign, start, adopt, the "more wait" mail, next, answer, a refusal from `then`, a Reader that stopped, a `gone` answer, an empty assign ending the Reader, and the crash-recovery claims. `toolkits/pr` and `toolkits/follow-ups` tests and `apps/daemon/src/runtime/pr-reading.test.ts` keep their scenarios, with only the tools the Reader calls renamed. `roles/openings.test.ts` and `roles/texts.test.ts` show one Reader and no Scribe.
+
+## Comments
+
+- 2026-12-22: What landed on 17 December, in #61. ROLE-2 and ROLE-3 then changed the tools it describes: `reading.next` is `reading.waiting`, `reading.answer` takes a batch, `then` receives `{ key, answers }`, and `reading.assign` also requires `adopt` and `once`. The two exports are built and wait for review. Nothing else is left.

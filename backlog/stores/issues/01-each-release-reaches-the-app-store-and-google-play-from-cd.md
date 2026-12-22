@@ -1,12 +1,12 @@
 ID: STORE-1
-Status: needs-decision
+Status: in-review
 Type: feature
 Created: 2026-12-17
 Project: stores
 
 # Each tagged release reaches the App Store and Google Play from CD, with every store answer kept in the repository
 
-**Why**: CD already signs and notarizes the Mac app, and uploads each iPhone build to TestFlight and waits for it to be processed. Everything after that was done by hand in the two consoles on 17 Dec: the encryption answer, the TestFlight group, the Play app record and its signing key. No workflow sends the signed Android bundle (`tend-play-<build>`) anywhere, and nothing prepares or submits an App Store version. The listing text, screenshots and review notes live only in the consoles, so they cannot be reviewed or versioned like code.
+**Why**: CD already signs and notarizes the Mac app, and uploads each iPhone build to TestFlight and waits for it to be processed. Everything after that was done by hand in the two consoles on 17 Dec: the encryption answer, the TestFlight group, the Play app record and its signing key. At that point no workflow sent the signed Android bundle (`tend-play-<build>`) anywhere, nothing prepared or submitted an App Store version, and the listing text, screenshots and review notes lived only in the consoles, where they cannot be reviewed or versioned like code.
 
 **Done by hand once (not repeated by CD)**:
 
@@ -14,33 +14,29 @@ Project: stores
 - Play Console: app `dev.tend.window` (4973547782624761638), English (US), free. On 17 Dec its app signing key was replaced with ours (`75:79:EA:76…`), using the manual `play-signing-key.yml` workflow and an upload in Play's "Change key". Play registered the same key as the upload key, so the bundle CD already signs is the one Play accepts.
 - Still by hand, since neither store offers an API for it: Apple's App Privacy answers and EU trader status, and Play's app content forms (privacy policy, data safety, content rating, target audience, ads).
 
-**What**:
+**Ruled on 22 December**:
 
-- **Shared App Store Connect client.** `tooling/release/testflight.ts` builds the JWT and calls the API inline. Move that into one module that `testflight.ts` and the new App Store step both use. No second copy of the token code.
-- **Listing as files.** `native/store/ios/en-US/` holds name, subtitle, description, keywords, promotional text, what's new, and support, marketing and privacy URLs. Review notes and contact go beside them, and screenshots under `native/store/ios/screenshots/<display>/`. Android gets the same layout under `native/store/android/en-US/`. A test checks each field against the store's length limits.
-- **`app-store` job** in `update.yml`, after `testflight`, in a new `deliver-app-store` environment. It uses a separate key with the App Manager role, because a Developer key cannot submit for review. Steps:
-  - find or create the App Store version named after the tag (the 1.0 placeholder is renamed on the first run)
-  - set the localizations, and replace screenshots only when their checksums change
-  - answer each build's encryption question (standard algorithms beyond iOS, no France) so it leaves "Missing Compliance"; until this step exists, someone answers it in App Store Connect for every release
-  - set review details and attach the build TestFlight just processed
-  - submit for review only when the decision below allows
-  - stop and report if a submission is already in review, never stacking a second one
-- **`play` job** in `update.yml`, after `signed-android`, in a new `deliver-android` environment. It holds `PLAY_SERVICE_ACCOUNT_JSON`, a service account granted Release manager on this one app only. Steps:
-  - download `tend-play-<build>` by artifact ID and check its digest
-  - refuse if the version code already exists on any track
-  - open an edit, upload the bundle, and set the internal track to this release with its notes, then commit
-  - read the APKs Play generates and fail unless their certificate is `ANDROID_CERT_SHA256`, which proves Play signs with our key
-  - the token is signed RS256 with `node:crypto`, the same way `testflight.ts` signs ES256, with no new dependency
-- **Docs.** `docs/releasing.md` and `docs/phone-betas.md` get the new environments, keys and decisions. Their "No workflow sends it to Google Play" line goes away.
+1. Every signed release goes to App Review by itself, one at a time.
+2. CD sends each Play build to the internal track, then to Alpha. Production is promoted by hand.
+3. App Review gets the existing video, <https://tend.brianmeier.dev/phone/review.mp4>, not a demo pairing. The review contact stays out of the repository.
 
-**Decisions for Brian**:
+**On main**: the shared App Store Connect client, and `app-store.yml`, which takes one release at a time to App Review every three hours. The encryption answer needs no step (see `Info.ios.plist` above), and there was no 1.0 placeholder to rename.
 
-1. App Store submission: every tagged release (daily cut, daily review), or CD prepares the version and a manual `workflow_dispatch` submits it.
-2. Play track: internal only from CD, with closed and production promoted by hand, or CD also promotes to closed testing once the 12-tester requirement is under way.
-3. The review notes for Apple: the app does nothing until paired with a Mac or devbox running Tend. Do we give App Review a demo pairing (a devbox they can reach) or a video?
+**Built, waiting for review**:
 
-**Verify**:
+- **Screenshot placement.** CD waits up to two minutes for Apple to confirm where the screenshots stand, then stops with every state Apple returned and its count. The run of 0.0.19 (50957590900) stopped here without saying what Apple answered.
+- **Screenshots by checksum.** They live in `native/store/ios/screenshots/<display>/` and are sent only when their checksums change.
+- **Listing as files.** `native/store/ios/en-US/` and `native/store/android/en-US/`, each field held to the store's limit. A missing file sends nothing. CD sets the App Store's fields that differ; it does not send Play's texts. Release notes stay in `tooling/release/app-store-notes.json`, shared by both stores and held to Play's 500 characters.
+- **Review notes** come from `native/store/ios/review-notes.txt`. CD never reads or sends the contact, and stops when a version has no App Review details.
+- **The `play` job** in `mobile-release.yml`, after `signed-android`, in the `deliver-android` environment. It stays off until the variable `TEND_PLAY_DELIVERY` is `check` or `on`. It refuses a version code Play already holds, commits to the internal track, checks that Play's own APKs carry `ANDROID_CERT_SHA256`, then commits to Alpha. It never cancels a review that is under way. The service account needs two permissions, View app information and Release apps to testing tracks, so production cannot be promoted with it.
+- **Docs.** `docs/releasing.md` and `docs/phone-betas.md`.
 
-- `bun test tooling/release/`, including new tests for the field limits, the version-name rule and the refusal of a reused version code.
-- A rehearsal run with `workflow_dispatch` on the branch, as for every release gate (`update.yml`). It stops before submitting and before committing the Play edit.
-- The next tag delivers the build to Play internal testing and to TestFlight's `Tend team` without a hand step. If decision 1 allows, the App Store version reaches "Waiting for Review".
+**Left for the person**:
+
+1. Read the first `app-store.yml` run on main after this lands. Either 0.0.19 is submitted, or the error names the state Apple returned. A state Apple does not document needs a decision, then a line in `placementStates` (`tooling/app-store/screenshots.ts`). Later releases wait behind 0.0.19.
+2. Copy the approved listing text and review notes, with the video's link, from the consoles into the files named in `docs/releasing.md`.
+3. Set up Play as `docs/phone-betas.md` says: the service account, the environment and its secret, then `TEND_PLAY_DELIVERY` as `check` for one tag, then `on`.
+
+**Landing**: a tag cut before this lands can no longer be released from main, so land it between cuts and cut a new version. Pull request #190 also edits `phone-beta.yml`, and in its Candidate mode encrypts the bundle, which the `play` job could not read.
+
+**Verify**: one tag reaches Play's internal track and Alpha, and TestFlight's `Tend team`, with no hand step, and its App Store version reaches "Waiting for Review". `bun test tooling/release tooling/app-store` covers the rest against invented stores.
