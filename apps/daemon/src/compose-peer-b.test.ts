@@ -786,6 +786,15 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
           })
         ).body,
       );
+      const cleared = refusalOfBody(
+        (
+          await rpc(never.home, "settings.changeHere", never.home.app, {
+            id: "machines.linked",
+            value: null,
+            was: { devbox: "devbox" },
+          })
+        ).body,
+      );
       const shown = JSON.stringify(
         (await linesOf(never.home)).find((one) => one.id === root)?.state,
       );
@@ -800,6 +809,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
         again: refusalOfBody(await stopped(never.home, "ask")),
       };
       await never.stop();
+      expect(cleared).toEqual(unlinked);
       expect([waits, unlinked, shown]).toEqual([
         "queued",
         [

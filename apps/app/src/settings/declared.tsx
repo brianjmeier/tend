@@ -40,6 +40,7 @@ import { Fold } from "../kit/fold";
 import { GlyphPress } from "../kit/glyph-press";
 import { MarkedLabel, RowLabel, subLine } from "./row-label";
 import { JsonCode } from "./json-code";
+import { HeldNumber } from "./held-number";
 import { pickedField } from "./kind-fields";
 import type { DeclaredState, Listing } from "./use-declared";
 import { ROW_LINE, SETTING, WIDE_FIELD } from "./row";
@@ -165,6 +166,28 @@ const fieldOf = ({
             <JsonCode value={now.value} />
           </div>
         </Fold>
+      ),
+    };
+  if (control.kind === "count" || control.kind === "duration")
+    return {
+      wide: false,
+      drawn: (
+        <HeldNumber
+          value={now.value}
+          pending={state.edits.has(setting.id)}
+          onChoose={choose}
+          onPutBack={() => state.unsay(setting)}
+        >
+          {(value, onChoose) =>
+            pickedField({
+              label: setting.label,
+              control,
+              value,
+              place: fieldPlaceOf(at),
+              onChoose,
+            })
+          }
+        </HeldNumber>
       ),
     };
   const picked = pickedField({

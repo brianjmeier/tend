@@ -811,7 +811,7 @@ describe("covers in Settings hand focus back to the press that opened them", () 
       heldWhileAsked,
       page().queryByRole("alertdialog", { name: "Remove oakbank?" }),
       document.activeElement === remove,
-      callsTo("settings.writeHere"),
+      callsTo("settings.changeHere"),
     ]).toEqual([true, null, true, []]);
   });
 });
@@ -2537,7 +2537,7 @@ const NO_SERVERS: ListedSetting = {
 const WITH_MCP: Script = {
   ...SETTINGS,
   "settings.listHere": () => answered([NO_SERVERS]),
-  "settings.writeHere": (choice) =>
+  "settings.changeHere": (choice) =>
     answered({ kind: "done", done: { written: choice.id } }),
   "mcpProxy.list": () => answered([]),
 };
@@ -2690,7 +2690,7 @@ describe("Settings left for another tab and shown again", () => {
     await typedIn(serverForm()!, "Name", "notes");
     await typedIn(serverForm()!, "Address", "https://notes.example/mcp");
     await press(within(serverForm()!).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(callsTo("settings.writeHere")).toHaveLength(1));
+    await waitFor(() => expect(callsTo("settings.changeHere")).toHaveLength(1));
     await leaveSettings();
     await settingsFromTheFoot();
     await waitFor(() =>

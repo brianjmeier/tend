@@ -139,7 +139,7 @@ const daemon = () =>
             "it lets Tend reach and run on another machine",
           ),
         ]),
-      "settings.writeHere": (choice) =>
+      "settings.changeHere": (choice) =>
         answered({ kind: "done", done: { written: choice.id } }),
       "settings.listOn": () => answered([]),
       "accounts.list": () => answered([PI]),
@@ -395,11 +395,11 @@ test("on a board, a machine's setting that is not critical asks first, naming th
   const { view } = await onBoard(client, "MachinesSection", null);
   await typedEditor(view.container);
   const asking = await askedTitle(view);
-  const before = asked(client, "settings.writeHere");
+  const before = asked(client, "settings.changeHere");
   await press(within(asking).getByRole("button", { name: "Change" }));
   await waitFor(() =>
-    expect(asked(client, "settings.writeHere")).toEqual([
-      { id: "files.editor", path: [], value: "zed" },
+    expect(asked(client, "settings.changeHere")).toEqual([
+      { id: "files.editor", value: "zed", was: null },
     ]),
   );
   expect([
@@ -434,11 +434,11 @@ test("on a board, removing a linked machine confirms once, in its own words, and
   expect([
     asking,
     view.queryAllByRole("alertdialog"),
-    asked(client, "settings.writeHere"),
+    asked(client, "settings.changeHere"),
   ]).toEqual([
     ["Remove devbox?"],
     [],
-    [{ id: "machines.linked", path: [], value: {} }],
+    [{ id: "machines.linked", value: {}, was: null }],
   ]);
 });
 
@@ -472,7 +472,7 @@ test("on the Settings page, Replace, a machine's setting and Refresh each write 
   await waitFor(() =>
     expect([
       asked(client, "settings.secret").length,
-      asked(client, "settings.writeHere").length,
+      asked(client, "settings.changeHere").length,
       installed,
     ]).toEqual([1, 1, ["staged-86"]]),
   );

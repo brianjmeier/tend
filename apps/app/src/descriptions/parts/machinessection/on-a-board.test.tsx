@@ -85,9 +85,9 @@ const daemon = () =>
           ),
         ]),
       "accounts.list": () => answered([]),
-      "settings.writeHere": (choice) =>
+      "settings.changeHere": (choice) =>
         answered({ kind: "done", done: { written: choice.id } }),
-      "settings.writeOn": (choice) =>
+      "settings.changeOn": (choice) =>
         answered({ kind: "done", done: { written: choice.id } }),
       "code.yours": () => answered({ kind: "unnamed", from: "here" }),
       "phone.state": () =>
@@ -138,7 +138,7 @@ test("on a board, naming your folder asks first in words naming the setting, thi
   );
   await namedFolder(view.container);
   const asking = await waitFor(() => view.getByRole("alertdialog"));
-  const before = asked(client, "settings.writeHere");
+  const before = asked(client, "settings.changeHere");
   await act(
     async () =>
       void fireEvent.click(
@@ -146,8 +146,8 @@ test("on a board, naming your folder asks first in words naming the setting, thi
       ),
   );
   await waitFor(() =>
-    expect(asked(client, "settings.writeHere")).toEqual([
-      { id: "code.own", path: [], value: FOLDER },
+    expect(asked(client, "settings.changeHere")).toEqual([
+      { id: "code.own", value: FOLDER, was: null },
     ]),
   );
   expect([
@@ -176,8 +176,8 @@ test("on the Settings page, naming your folder writes it at once, with no ask", 
   );
   await namedFolder(view.container);
   await waitFor(() =>
-    expect(asked(client, "settings.writeHere")).toEqual([
-      { id: "code.own", path: [], value: FOLDER },
+    expect(asked(client, "settings.changeHere")).toEqual([
+      { id: "code.own", value: FOLDER, was: null },
     ]),
   );
   expect(view.queryByRole("alertdialog")).toBeNull();
@@ -210,7 +210,7 @@ test("on a board, saving the phone's relay asks first naming the relay, this mac
   expect([
     title,
     view.queryByRole("alertdialog"),
-    asked(client, "settings.writeOn"),
+    asked(client, "settings.changeOn"),
   ]).toEqual([
     `Change The relay's address in this machine to ${RELAY}?`,
     null,

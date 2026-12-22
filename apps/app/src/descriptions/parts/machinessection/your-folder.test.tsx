@@ -85,7 +85,7 @@ const daemonWith = (
       "accounts.list": () => answered([]),
       "tendies.say": () =>
         answered({ kind: "done", done: { delivered: true } }),
-      "settings.writeHere": (choice) => {
+      "settings.changeHere": (choice) => {
         own = typeof choice.value === "string" ? choice.value : "";
         return answered({ kind: "done", done: { written: choice.id } });
       },

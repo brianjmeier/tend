@@ -162,3 +162,6 @@ export const SETTINGS_WITHDRAW_SAYS =
 
 export const SECRETS_ASK_SAYS =
   'Asks the person for secrets a garden needs, such as an API key, before you propose using them. Name each by its id, as settings.read lists it under secrets. The person types each one hidden on your board, and you never see it: the letter that answers you says each was typed and gives a handle, held for an hour and until Tend starts again. Pass it in settings.change as {"id":"<the secret\'s id>","secret":"<handle>"} beside the rest of the set; nothing is kept until the person picks Save on your proposals card, and then it is kept for every garden.';
+
+export const movedSinceRead = (label: string): string =>
+  `${label} changed since it was read, so nothing was changed`;

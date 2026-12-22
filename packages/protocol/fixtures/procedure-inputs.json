@@ -30,6 +30,13 @@
       "devbox": "devbox-host"
     }
   },
+  "settings.changeHere": {
+    "id": "machines.linked",
+    "value": {
+      "devbox": "devbox-host"
+    },
+    "was": null
+  },
   "settings.secret": {
     "id": "calendar.token",
     "value": "made-up-words"
@@ -777,6 +784,12 @@
     "id": "machines.linked",
     "path": [],
     "value": {}
+  },
+  "settings.changeOn": {
+    "machine": "devbox",
+    "id": "machines.linked",
+    "value": {},
+    "was": null
   },
   "accounts.list": {
     "machine": "mac"
