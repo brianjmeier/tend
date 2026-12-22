@@ -25,6 +25,7 @@ use tauri::{
     },
 };
 use tend_window::{
+    daemon_start::Start,
     page::MAIN,
     place::{Place, Told},
     window::{self, Shell},
@@ -195,11 +196,11 @@ fn step(scratch: &Path, step: &str, probe: bool) -> ExitCode {
     };
     std::fs::create_dir_all(scratch.join("credentials")).expect("the credential's folder");
     std::fs::write(scratch.join("credentials/app"), "kept-credential").expect("the credential");
-    let place = Place { data: "data".into(), socket: "daemon.sock".into(), credential: "credentials/app".into() };
+    let place = Place { data: "data".into(), socket: "daemon.sock".into(), credential: "credentials/app".into(), worktrees: "worktrees".into(), log: "daemon.log".into() };
     let told = Told::Under { folder: scratch.to_owned() };
     let app_handle: Arc<OnceLock<AppHandle>> = Arc::default();
     daemon(&scratch.join(&place.socket), scratch.to_owned(), Arc::clone(&app_handle), probe);
-    let shell = Arc::new(Shell::placed(&place, &told, Some(scratch.join("home"))));
+    let shell = Arc::new(Shell::placed(&place, &told, Some(scratch.join("home")), Start::default()));
     let mut context = tauri::generate_context!();
     context.config_mut().app.security.csp = Some(Csp::Policy(window_policy()));
     let built = context.set_assets(Box::new(Nothing));

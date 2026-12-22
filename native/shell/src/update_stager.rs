@@ -1,4 +1,5 @@
 use crate::http_head::{header_end, parse_response_head};
+use crate::place::DAEMON_UNIT;
 use crate::updater::{Build, Download, InstallFailure, StageFailure, is_newer_build};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -35,6 +36,10 @@ pub struct Layout {
     pub executable: PathBuf,
 }
 
+pub fn main_pid(shown: &str) -> Option<u32> {
+    shown.lines().find_map(|line| line.strip_prefix("MainPID=")?.parse().ok()).filter(|pid| *pid > 0)
+}
+
 fn supervised_pid(unit: &Ran) -> Result<u32, String> {
     if !unit.success {
         return Err(format!("systemctl could not find the Tend user service: {}", said(&unit.stderr, &unit.stdout)));
@@ -42,8 +47,7 @@ fn supervised_pid(unit: &Ran) -> Result<u32, String> {
     if !unit.stdout.lines().any(|line| line == "Restart=always") {
         return Err("The Tend user service needs Restart=always to start the new daemon.".into());
     }
-    unit.stdout.lines().find_map(|line| line.strip_prefix("MainPID=")?.parse().ok()).filter(|pid| *pid > 0)
-        .ok_or_else(|| "The Tend user service has no running daemon.".to_string())
+    main_pid(&unit.stdout).ok_or_else(|| "The Tend user service has no running daemon.".to_string())
 }
 
 impl Layout {
@@ -157,7 +161,7 @@ impl Stager {
         if self.layout.shape == Shape::MacBundle {
             return Ok(());
         }
-        let args = ["--user", "show", "--no-pager", "--property=MainPID,Restart", "dev.tend.daemon.service"].map(String::from);
+        let args = ["--user", "show", "--no-pager", "--property=MainPID,Restart", DAEMON_UNIT].map(String::from);
         let status = (self.io.run)(Path::new("systemctl"), &args, HEALTH_BOUND)?;
         let pid = supervised_pid(&status)?;
         let supervised = (self.io.process_executable)(pid)?;
@@ -372,7 +376,7 @@ fn daemon_path() -> String {
     crate::platform::daemon_path()
 }
 
-fn run_bounded(program: &Path, arguments: &[String], bound: Duration) -> Result<Ran, String> {
+pub fn run_bounded(program: &Path, arguments: &[String], bound: Duration) -> Result<Ran, String> {
     let mut child = Command::new(program)
         .args(arguments)
         .env("PATH", daemon_path())
@@ -469,13 +473,17 @@ pub fn running_build_id(socket_path: &Path, bound: Duration) -> Result<String, R
     Ok(build)
 }
 
+pub fn process_executable(pid: u32) -> Result<PathBuf, String> {
+    std::fs::read_link(format!("/proc/{pid}/exe")).map_err(|e| format!("Could not verify daemon {pid}: {e}"))
+}
+
 pub fn system_stage_io(socket_path: PathBuf) -> StageIo {
     StageIo {
         free_bytes: Arc::new(free_bytes),
         clone_bundle: Arc::new(clone_bundle),
         run: Arc::new(run_bounded),
         running_build_id: Arc::new(move || running_build_id(&socket_path, HEALTH_BOUND)),
-        process_executable: Arc::new(|pid| std::fs::read_link(format!("/proc/{pid}/exe")).map_err(|e| format!("Could not verify daemon {pid}: {e}"))),
+        process_executable: Arc::new(process_executable),
         exchange: Arc::new(crate::platform::exchange),
     }
 }

@@ -28,6 +28,7 @@ use tauri_nspanel::ManagerExt;
 #[cfg(target_os = "macos")]
 use tend_window::overlay::{self, Overlay};
 use tend_window::{
+    daemon_start::Start,
     page::MAIN,
     place::{Place, Told},
     window::{self, Shell},
@@ -541,7 +542,7 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     let seen: Shared = Arc::default();
     std::fs::create_dir_all(scratch.join("credentials")).expect("the credential's folder");
     std::fs::write(scratch.join("credentials/app"), "seal-credential").expect("the credential");
-    let place = Place { data: "data".into(), socket: "daemon.sock".into(), credential: "credentials/app".into() };
+    let place = Place { data: "data".into(), socket: "daemon.sock".into(), credential: "credentials/app".into(), worktrees: "worktrees".into(), log: "daemon.log".into() };
     let told = Told::Under { folder: scratch.to_owned() };
     let (reported, report) = mpsc::channel();
     let sizing: Arc<OnceLock<AppHandle<Wry>>> = Arc::default();
@@ -549,7 +550,7 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     let net = network(Arc::clone(&seen));
     let udp = datagrams(Arc::clone(&seen));
     let framing: Arc<OnceLock<Framing>> = Arc::default();
-    let shell = Arc::new(Shell::placed(&place, &told, Some(scratch.join("home"))));
+    let shell = Arc::new(Shell::placed(&place, &told, Some(scratch.join("home")), Start::default()));
     let mut context = tauri::generate_context!();
     context.config_mut().app.security.csp = Some(Csp::Policy(window_policy(base_window)));
     let built = context.set_assets(Box::new(Nothing));

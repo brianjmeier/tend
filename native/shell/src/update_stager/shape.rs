@@ -43,6 +43,10 @@ impl Shape {
         }
     }
 
+    pub fn ships(self, application: &Path) -> PathBuf {
+        self.sdk(application).with_file_name("ships")
+    }
+
     pub fn tarball(self, version: &str) -> String {
         match self {
             Shape::MacBundle => format!("Tend-{version}.app.tar.gz"),

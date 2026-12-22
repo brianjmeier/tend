@@ -31,6 +31,7 @@ export type Ended =
   | { readonly kind: "closed" }
   | { readonly kind: "stopped" }
   | { readonly kind: "unreachable" }
+  | { readonly kind: "unstarted"; readonly why: string }
   | { readonly kind: "refused"; readonly status: number; readonly body: string }
   | { readonly kind: "too-long"; readonly bound: number };
 
@@ -47,6 +48,7 @@ export const endedWords = (what: string, ended: Ended): string => {
   if (ended.kind === "closed") return `the daemon ended ${what}`;
   if (ended.kind === "stopped") return `the window stopped reading ${what}`;
   if (ended.kind === "unreachable") return UNREACHABLE;
+  if (ended.kind === "unstarted") return ended.why;
   if (ended.kind === "refused")
     return refusedWords(what, ended.status, ended.body);
   return `a line of ${what} was longer than ${ended.bound} bytes, so the window stopped reading it`;

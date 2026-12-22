@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { userInfo } from "node:os";
 import { resolve } from "node:path";
 
 import {
@@ -13,7 +14,12 @@ import {
 } from "../../apps/pack/src/app";
 import { built, hostTarget, planOf, PROGRAM } from "../../apps/pack/src/index";
 import { lines } from "../../packages/programs/src/lines";
-import { daemonPlace, installUnder } from "../../packages/world/src/install";
+import {
+  daemonPlace,
+  installForHome,
+  installUnder,
+  launchAgentOf,
+} from "../../packages/world/src/install";
 import { realWorld } from "../../packages/world/src/real";
 import { DAEMON_ENV } from "./daemon";
 
@@ -276,3 +282,46 @@ describe("the packed app's daemon, reached by the shell's bridge with no window"
     expect(await settled(root)).toEqual([]);
   }, 120_000);
 });
+
+// A first open uses the person's own home folder and launch agent.
+const CLEAN_MAC =
+  IS_MAC && process.env["RUNNER_ENVIRONMENT"] === "github-hosted";
+
+test.if(CLEAN_MAC)(
+  "on a Mac that never ran Tend, opening the app starts the daemon packed in it",
+  async () => {
+    const { homedir, uid } = userInfo();
+    const placed = installForHome(homedir, "macos");
+    if (placed.kind === "refused") throw new Error(placed.why);
+    const { socket } = placed.install;
+    const agent = launchAgentOf(homedir);
+    expect(await Bun.file(agent.plist).exists()).toBe(false);
+    const window = Bun.spawn([`${app}/Contents/MacOS/tend-window`], {
+      env: { ...process.env, HOME: homedir },
+      stdin: "ignore",
+      stdout: "inherit",
+      stderr: "inherit",
+    });
+    try {
+      let build: unknown = null;
+      for (let reads = 0; reads < READS && build === null; reads += 1) {
+        build = await fetch("http://tend.local/v1/health", { unix: socket })
+          .then(async (answer) => (await answer.json()) as { build: string })
+          .then((health) => health.build)
+          .catch(() => null);
+        if (build === null) await Bun.sleep(100);
+      }
+      const plist = await readFile(`${app}/Contents/Info.plist`, "utf8");
+      expect(typeof build === "string" && plist.includes(build)).toBe(true);
+      expect(await readFile(agent.plist, "utf8")).toContain(
+        `<string>${app}/Contents/MacOS/${PROGRAM}</string>`,
+      );
+    } finally {
+      window.kill("SIGKILL");
+      await window.exited;
+      Bun.spawnSync(["launchctl", "bootout", `gui/${uid}/${agent.label}`]);
+      await rm(agent.plist, { force: true });
+    }
+  },
+  90_000,
+);

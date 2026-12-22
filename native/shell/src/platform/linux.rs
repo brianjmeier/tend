@@ -4,8 +4,9 @@ use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Builder, RunEvent, WebviewWindowBuilder, Window, Wry};
 
-use crate::place::PLACE_FILE;
-use crate::update_stager::{DAEMON_PATH, Layout, copy_tree, user_install};
+use crate::daemon_start::systemd::{self, Environment};
+use crate::place::{PLACE_FILE, Place};
+use crate::update_stager::{DAEMON_PATH, Layout, Run, Shape, copy_tree, process_executable, run_bounded, user_install};
 use crate::updates;
 use crate::window;
 
@@ -60,6 +61,12 @@ pub fn exchange(one: &Path, other: &Path) -> Result<(), String> {
         Some(libc::EINVAL | libc::ENOSYS) => Err(refused("this file system cannot swap two folders in one step, so Tend was left as it is.".into())),
         _ => Err(refused(error.to_string())),
     }
+}
+
+pub fn start_daemon(executable: &Path, place: &Place, home: &Path) -> Result<(), String> {
+    let run: Run = std::sync::Arc::new(run_bounded);
+    let environment = Environment { path: daemon_path(), shell: std::env::var("SHELL").ok() };
+    systemd::start(&run, &process_executable, &Shape::HOST.application_of(executable)?, place, home, &environment)
 }
 
 pub fn daemon_path() -> String {

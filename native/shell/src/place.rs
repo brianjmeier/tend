@@ -5,6 +5,7 @@ use serde::Deserialize;
 use crate::door::Door;
 
 pub const PLACE_FILE: &str = "place.json";
+pub const DAEMON_UNIT: &str = "dev.tend.daemon.service";
 
 pub fn place_file_for(executable: &Path) -> Result<PathBuf, String> {
     crate::platform::place_file_for(executable)
@@ -16,6 +17,8 @@ pub struct Place {
     pub data: String,
     pub socket: String,
     pub credential: String,
+    pub worktrees: String,
+    pub log: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -33,7 +36,7 @@ fn inside(path: &str) -> bool {
 pub fn read_place(path: &Path) -> Result<Place, String> {
     let bytes = std::fs::read(path).map_err(|error| format!("Tend has no file saying where its daemon is at {}: {error}. Build the app with bun run build.", path.display()))?;
     let place: Place = serde_json::from_slice(&bytes).map_err(|error| format!("{} does not say where the daemon is: {error}", path.display()))?;
-    if let Some((what, value)) = [("data", &place.data), ("socket", &place.socket), ("credential", &place.credential)]
+    if let Some((what, value)) = [("data", &place.data), ("socket", &place.socket), ("credential", &place.credential), ("worktrees", &place.worktrees), ("log", &place.log)]
         .into_iter()
         .find(|(_, value)| !inside(value))
     {

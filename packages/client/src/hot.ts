@@ -73,6 +73,7 @@ const endedFrame: Decoder<EndedFrame> = struct<EndedFrame>({
     closed: {},
     stopped: {},
     unreachable: {},
+    unstarted: { why: text },
     refused: { status: whole, body: text },
     "too-long": { bound: whole },
   }),

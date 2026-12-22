@@ -253,6 +253,8 @@ describe("the app the build command makes", () => {
       data: "Library/Application Support/dev.tend",
       socket: "daemon.sock",
       credential: "credentials/app",
+      worktrees: "Library/Application Support/dev.tend/worktrees",
+      log: "Library/Logs/dev.tend/daemon.log",
     });
     expect(await read(bench, `${contents}/Resources/icon.icns`)).toBe(
       "an icon",
@@ -507,6 +509,8 @@ describe("the app the build command makes", () => {
       data: ".local/share/dev.tend",
       socket: "daemon.sock",
       credential: "credentials/app",
+      worktrees: "tend-worktrees/dev.tend",
+      log: ".local/state/dev.tend/daemon.log",
     });
     expect(await appBuildMetadata(bench.files, linuxApp)).toEqual({
       name: "Tend",
