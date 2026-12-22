@@ -1191,7 +1191,9 @@ const buffered = async (
 };
 
 const talkingOneWay = async () => {
-  const kept: (() => Promise<unknown>)[] = [];
+  type Kept = { readonly line: string; send(): Promise<unknown> };
+  const kept: Kept[] = [];
+  let opens = 0;
   let deaf = false;
   let pings = 0;
   const made = await upBench((fake) => ({
@@ -1200,7 +1202,8 @@ const talkingOneWay = async () => {
       const opened = await fake.open(machine, lane, signal);
       if (lane !== "control" || opened.kind !== "opened") return opened;
       const { incoming, outgoing } = opened.channel;
-      const goesDeaf = kept.length === 0;
+      opens += 1;
+      const goesDeaf = opens === 1;
       return {
         kind: "opened",
         channel: {
@@ -1208,10 +1211,10 @@ const talkingOneWay = async () => {
           outgoing: {
             close: () => outgoing.close(),
             send: async (bytes) => {
-              if (new TextDecoder().decode(bytes) === '{"kind":"ping"}\n')
-                pings += 1;
+              const line = new TextDecoder().decode(bytes);
+              if (line === '{"kind":"ping"}\n') pings += 1;
               if (!deaf || !goesDeaf) return outgoing.send(bytes);
-              kept.push(() => outgoing.send(bytes));
+              kept.push({ line, send: () => outgoing.send(bytes) });
               return { kind: "sent" };
             },
           },
@@ -1235,9 +1238,14 @@ const talkingOneWay = async () => {
     deafen: () => {
       deaf = true;
     },
+    hearsOne: async (line: string) => {
+      const at = kept.findIndex((one) => one.line === line);
+      await kept.splice(at, 1)[0]?.send();
+      await settle();
+    },
     hears: async () => {
       deaf = false;
-      for (const send of kept.splice(0)) await send();
+      for (const { send } of kept.splice(0)) await send();
       await settle();
     },
   };
@@ -1292,6 +1300,79 @@ describe("a far end that talks but hears nothing", () => {
       "connected",
       1,
       [],
+    ]);
+    life.abort();
+  });
+
+  test("is dialed again a ping's wait after the person asks, though it talks on and an earlier ping is still out", async () => {
+    const { clock, deafen, near, pipe, talk, life } = await talkingOneWay();
+    deafen();
+    const waiting = near.request(nextId(), person, "echo", "down", null);
+    await talk(PING_AFTER_MS + 5_000);
+    near.redial();
+    await talk(PING_WAIT_MS - 1_000);
+    near.redial();
+    const before = pipe.opens("control");
+    await talk(1_000);
+    expect([before, pipe.opens("control"), near.state().kind]).toEqual([
+      1,
+      2,
+      "connected",
+    ]);
+    expect(await waiting).toEqual(answered("down"));
+    expect(reported.splice(0)).toEqual([
+      "devbox went on talking but answered no ping, so it is dialed again",
+    ]);
+    await pass(clock, PING_LIMIT_MS);
+    expect(pipe.opens("control")).toBe(2);
+    life.abort();
+  });
+
+  test("answers the person only by the ping they asked for, not by its answer to an earlier one", async () => {
+    const { clock, deafen, hearsOne, near, pipe, talk, life } =
+      await talkingOneWay();
+    deafen();
+    await talk(PING_AFTER_MS + 1_000);
+    near.redial();
+    await hearsOne('{"kind":"ping"}\n');
+    await talk(PING_WAIT_MS - 1_000);
+    const before = pipe.opens("control");
+    await talk(1_000);
+    expect([before, pipe.opens("control")]).toEqual([1, 2]);
+    reported.splice(0);
+    await pass(clock, PING_LIMIT_MS);
+    life.abort();
+  });
+
+  test("keeps its link when it answers the ping the person asked for in time", async () => {
+    const { deafen, hears, near, pipe, talk, life } = await talkingOneWay();
+    deafen();
+    await talk(PING_AFTER_MS + 1_000);
+    near.redial();
+    await talk(PING_WAIT_MS - 1_000);
+    await hears();
+    await talk(2 * PONG_LIMIT_MS);
+    expect([near.state().kind, pipe.opens("control")]).toEqual([
+      "connected",
+      1,
+    ]);
+    life.abort();
+  });
+
+  test("that then falls quiet is down a ping's wait after the person asks, though a ping is already out, saying how long it was quiet", async () => {
+    const { clock, deafen, near, talk, life } = await talkingOneWay();
+    await talk(PING_AFTER_MS - 1_000);
+    deafen();
+    await pass(clock, 2_000);
+    near.redial();
+    await pass(clock, PING_WAIT_MS - 1_000);
+    const before = near.state().kind;
+    await pass(clock, 1_000);
+    const state = near.state();
+    expect([before, state.kind, state.kind === "down" && state.why]).toEqual([
+      "connected",
+      "down",
+      "devbox went silent: nothing came back for 17 s, though it was pinged",
     ]);
     life.abort();
   });
