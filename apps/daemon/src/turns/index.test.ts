@@ -4764,6 +4764,15 @@ describe("which turns end as work and which as a compaction", () => {
       "a compaction that fails",
       [{ kind: "compacting" }, { kind: "compaction-failed" }],
     ],
+    [
+      "Claude Code, whose compaction fails inside a turn of its own",
+      [
+        { kind: "compacting" },
+        { kind: "turn-started" },
+        { kind: "compaction-failed" },
+        { kind: "turn-ended" },
+      ],
+    ],
   ];
 
   const endsOf = (told: readonly TurnEvent[]): readonly TurnEvent[] =>
@@ -5004,6 +5013,21 @@ describe("a conversation left idle compacts before its prompt cache expires (fro
       { kind: "working", verb: "compacting", silentFor: null },
       ["compacted"],
     ]);
+  });
+
+  test("a compaction that fails is not tried again on the same cache, though the program then runs a turn of its own", async () => {
+    const { fed, conversation, after } = await afterIdleTurn(LARGE_HOUR());
+    expect(await after(HOUR - 2 * 60_000)).toBe(1);
+    for (const event of [
+      { kind: "compacting" },
+      { kind: "compaction-failed" },
+      { kind: "turn-started" },
+      { kind: "turn-ended" },
+    ] as const)
+      fed.feed(event);
+    await until(() => conversation.settled());
+    await settle();
+    expect(await after(60_000)).toBe(1);
   });
 
   test("a five-minute cache compacts at three minutes", async () => {

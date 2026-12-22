@@ -64,6 +64,7 @@ import {
   type Conversations,
   type TurnRow,
 } from "../turns/index";
+import type { TurnEvent } from "../../../../packages/programs/src/index";
 import { routing } from "./routing";
 import { installUnder } from "../../../../packages/world/src/install";
 
@@ -1140,6 +1141,55 @@ describe("a Tendy held with every rung spent", () => {
       { kind: "at", at: stampOf(FAKE_START + HOUR_MS) },
       null,
     ]);
+    await b.stop();
+  });
+
+  test("the end of a compaction leaves it held and its turn owed", async () => {
+    const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE));
+    const turns = fakeTurnEvents();
+    const life = new AbortController();
+    const routed = routing({
+      world: b.fake.world,
+      models: b.choices,
+      turns,
+      runs: b.ran,
+      conversations: b.talks,
+      roleOf: () => BUILDER,
+      touched: () => {},
+      report: () => {},
+      names: () =>
+        routeNamesOf(
+          (program) => program,
+          () => null,
+        ),
+    });
+    const following = routed.follow(life.signal);
+    const ended = (of: "work" | "compaction"): TurnEvent => ({
+      kind: "ended",
+      of,
+      how: "itself",
+      on: ONE,
+      begun: { kind: "tend" },
+      after: "nothing",
+    });
+    turns.send(TENDY, {
+      kind: "model-refused",
+      refusal: spent,
+      said: null,
+      on: ONE,
+    });
+    turns.send(TENDY, ended("work"));
+    await settle();
+    const standing = () => [routed.held(TENDY), routed.owes(TENDY)];
+    const refused = standing();
+    turns.send(TENDY, ended("compaction"));
+    await settle();
+    expect([refused, standing()]).toEqual([
+      [{ kind: "at", at: stampOf(FAKE_START + HOUR_MS) }, true],
+      [{ kind: "at", at: stampOf(FAKE_START + HOUR_MS) }, true],
+    ]);
+    life.abort();
+    await following;
     await b.stop();
   });
 
