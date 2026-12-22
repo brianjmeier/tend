@@ -185,13 +185,16 @@ const endsOf = (value: Json, path: Path): readonly Path[] =>
 const leadsTo = (path: Path, end: Path): boolean =>
   path.length <= end.length && path.every((key, at) => key === end[at]);
 
-// Whether the fields of a list say every part of its item.
 const saysAllOf = (control: ListControl, item: Json): boolean => {
   const fields = control.fields.filter((field) => appliesTo(field, item));
   return endsOf(item, []).every((end) =>
     fields.some((field) => leadsTo(field.path, end)),
   );
 };
+
+// Whether the fields of a list say every part of each of its items.
+export const fieldsSayAll = (control: ListControl, value: Json): boolean =>
+  Array.isArray(value) && value.every((item) => saysAllOf(control, item));
 
 const onItsLines: Written = (text) =>
   text.split("\n").map(unseenEscaped).join("\n");
@@ -205,8 +208,7 @@ export const wholeWords = (
   if (declared.kind === "json" || declared.kind === "secret") return null;
   const control = plainOf(declared);
   if (control.kind === "list")
-    return Array.isArray(value) &&
-      value.every((item) => saysAllOf(control, item))
+    return fieldsSayAll(control, value)
       ? wordsOf(declared, value, names, quoted)
       : null;
   if (control.kind === "duration" && lengthOf(lengthPartsOf(value)) !== value)

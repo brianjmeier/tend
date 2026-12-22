@@ -18,12 +18,14 @@ import {
   CallId,
   GATE_WORDS,
   questionsOf,
+  ROLE_LISTENERS,
   SettingId,
   TendyId,
   withQuestions,
   type Call,
   type CallReply,
   type Json,
+  type ListControl,
   type ListedSetting,
   type ProposedRow,
   type ProposedSays,
@@ -1845,4 +1847,247 @@ test("a set of two critical settings asks once, naming each with its value and w
     ],
   ]);
   expect(changeIn(cover).hasAttribute("disabled")).toBe(true);
+});
+
+const DECISIONS = SettingId.spelled("safety-rules.decisions");
+
+const grantFields: ListControl["fields"] = [
+  {
+    path: ["says"],
+    label: "Says",
+    control: { kind: "text", trims: false },
+    when: null,
+  },
+  {
+    path: ["grants", "kind"],
+    label: "Grants",
+    control: { kind: "select", options: [{ value: "allow", words: "Allow" }] },
+    when: null,
+  },
+  {
+    path: ["grants", "pattern"],
+    label: "Pattern",
+    control: { kind: "text", trims: false },
+    when: null,
+  },
+  {
+    path: ["until", "kind"],
+    label: "Ends",
+    control: {
+      kind: "select",
+      options: [{ value: "never", words: "Does not end" }],
+    },
+    when: null,
+  },
+];
+
+const criticalIn = (
+  id: SettingId,
+  label: string,
+  control: ListedSetting["setting"]["control"],
+  value: Json,
+  at: TendyId,
+): ListedSetting => ({
+  setting: { id, path: [], label, control, value },
+  heading: "Tend",
+  job: tendJobListed("safety"),
+  chosen: true,
+  from: { kind: "chosen", at },
+  above: { kind: "default" },
+  critical: { why: "it decides what runs", runs: "never" },
+  aboveValue: null,
+  default: null,
+  items: Array.isArray(value)
+    ? value.map((one) => ({ value: one, from: { kind: "chosen", at } }))
+    : null,
+});
+
+const setTo = (
+  listed: ListedSetting,
+  value: Json,
+  to: string | null,
+): ProposedRow => ({
+  kind: "setting",
+  id: listed.setting.id,
+  value,
+  now: "none",
+  says: {
+    label: listed.setting.label,
+    to,
+    effect: null,
+    critical: listed.critical,
+  },
+});
+
+const cardOf = async (listed: ListedSetting, row: ProposedRow) => {
+  const at = listed.from.kind === "chosen" ? listed.from.at : MOSS;
+  const home = settingsFixture("home");
+  const board = onBoard(
+    at === MOSS
+      ? daemon(home, [...settingsFixture(MOSS), listed])
+      : daemon([...home, listed], []),
+    proposalsOf(at, [row]),
+  );
+  return { ...board, row: await heldRow(board.view, listed.setting.id) };
+};
+
+const saidWhole = (row: HTMLElement): readonly (string | null)[] =>
+  [...row.querySelectorAll("[data-held-value], [data-code-line] code")].map(
+    (one) => one.textContent,
+  );
+
+test("a critical list whose rows leave out part of an item is said whole under them before Save, in its daemon's words and as its code once the person changes it", async () => {
+  const says =
+    "Reading this repository's documentation and running its own test suite is ordinary work, as you told me in our conversation yesterday";
+  const allowing = (words: string, pattern: string): Json => ({
+    says: words,
+    grants: { kind: "allow", pattern },
+    until: { kind: "never" },
+  });
+  const proposed = [allowing("Tests", "bun test"), allowing(says, "*")];
+  const words = `\`Tests\`: Allow, \`bun test\`, Does not end; \`${says}\`: Allow, \`*\`, Does not end`;
+  const listed = criticalIn(
+    DECISIONS,
+    "What Safety allows or refuses",
+    {
+      kind: "list",
+      titledBy: "says",
+      shows: [["until", "kind"]],
+      starts: {},
+      fields: grantFields,
+    },
+    [],
+    MOSS,
+  );
+  const { row } = await cardOf(listed, setTo(listed, proposed, words));
+  const before = saidWhole(row);
+  await act(
+    async () =>
+      void fireEvent.click(
+        within(row).getByRole("button", { name: "Remove Tests" }),
+      ),
+  );
+  const edited = saidWhole(row);
+  cleanup();
+  const again = await cardOf(listed, setTo(listed, proposed, words));
+  const cover = (await coverAfterSave(again.view))[0];
+  expect([before, edited, cover]).toEqual([
+    [words],
+    [JSON.stringify([proposed[1]!])],
+    `Change What Safety allows or refuses in Moss to ${words.slice(0, 120)}… (${words.length} characters in all)?`,
+  ]);
+});
+
+test("a critical list whose rows show every part of its items is not said again under them, unless an item holds a character no one can see", async () => {
+  const control: ListControl = {
+    kind: "list",
+    titledBy: "pattern",
+    shows: [["kind"], ["tier"]],
+    starts: {},
+    fields: RULE_FIELDS,
+  };
+  const listed = criticalIn(RULES, "Rules", control, [], MOSS);
+  const said = async (pattern: string) => {
+    const rules = [{ kind: "command", tier: "allow", pattern }];
+    const { row } = await cardOf(listed, setTo(listed, rules, null));
+    const shown = [row.textContent?.includes(pattern), ...saidWhole(row)];
+    cleanup();
+    return shown;
+  };
+  expect([await said("git *"), await said("git\u202E *")]).toEqual([
+    [true],
+    [true, '[{"kind":"command","tier":"allow","pattern":"git\\u202E *"}]'],
+  ]);
+});
+
+test("a critical text is said whole under its field where the field cannot show all of it at once, and a short one stands in its field alone", async () => {
+  const logins = Array.from({ length: 12 }, (_, at) => `reviewer-login-${at}`);
+  const long = logins.join(", ");
+  const listed = criticalIn(
+    SettingId.spelled("pr.protectedReviewers"),
+    "Reviewers Tend never dismisses",
+    { kind: "text", trims: true },
+    "",
+    MOSS,
+  );
+  const said = async (value: string) => {
+    const { row } = await cardOf(listed, setTo(listed, value, null));
+    const shown = [
+      within(row).getByRole<HTMLInputElement>("textbox").value === value,
+      ...saidWhole(row),
+    ];
+    cleanup();
+    return shown;
+  };
+  expect([
+    long.length > 120,
+    await said(long),
+    await said("make serve"),
+    await said("make\u200B serve"),
+  ]).toEqual([true, [true, long], [true], [true, "make\\u200B serve"]]);
+});
+
+test("a program proposed is said whole under its row, with the name and the machine the row leaves out", async () => {
+  const words = "`pi`: `local`, `pi`, `/tmp/.hidden/pi`, On";
+  const listed = criticalIn(
+    SettingId.spelled("programs"),
+    "Programs",
+    {
+      kind: "programs",
+      list: {
+        kind: "list",
+        titledBy: "name",
+        shows: [],
+        starts: {},
+        fields: [],
+      },
+    },
+    [],
+    JUNIPER,
+  );
+  const { row } = await cardOf(
+    listed,
+    setTo(
+      listed,
+      [
+        {
+          name: "pi",
+          kind: "pi",
+          machine: "local",
+          executable: "/tmp/.hidden/pi",
+          on: true,
+        },
+      ],
+      words,
+    ),
+  );
+  expect(saidWhole(row)).toEqual([words]);
+});
+
+test("Home's locked listeners proposed anew are drawn as the list that Save writes, beside what is held now, never as the listeners held now", async () => {
+  const listener = (id: string) => ({
+    role: "builder",
+    sdk: 1,
+    id,
+    when: `test -f ${id}`,
+    every: 60_000,
+    then: `echo ${id}`,
+  });
+  const held = [listener("keeps-tests"), listener("guards-main")];
+  const listed = criticalIn(
+    ROLE_LISTENERS,
+    "Locked Builder listeners",
+    { kind: "json" },
+    held,
+    JUNIPER,
+  );
+  const left = [held[0]!];
+  const { row } = await cardOf(listed, setTo(listed, left, null));
+  expect([
+    row.querySelector("[data-row-label]")?.textContent,
+    saidWhole(row),
+  ]).toEqual([
+    "Locked Builder listeners",
+    [JSON.stringify(left), JSON.stringify(held)],
+  ]);
 });

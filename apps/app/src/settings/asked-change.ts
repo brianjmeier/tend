@@ -4,6 +4,7 @@ import {
   heardAbove,
   letsThrough,
   plainOf,
+  sameJson,
   type Json,
   type ListedCritical,
   type ListedSetting,
@@ -254,13 +255,8 @@ export const savedRow = (
   value: Json,
 ): Saved => {
   const listed = at.listed.find((one) => one.setting.id === row.id) ?? null;
-  if (listed === null)
-    return savedUnlisted(
-      at,
-      row,
-      value,
-      value === row.value ? (row.says?.to ?? null) : null,
-    );
+  const proposed = sameJson(value, row.value) ? (row.says?.to ?? null) : null;
+  if (listed === null) return savedUnlisted(at, row, value, proposed);
   const { why, opens } = judged(at, listed, value);
   const to =
     listed.setting.control.kind === "fallbacks"
@@ -270,7 +266,9 @@ export const savedRow = (
   return {
     label: listed.setting.label,
     where: at.where,
-    to: savedWords(listed, value) ?? (to === null ? null : JSON.stringify(to)),
+    to:
+      savedWords(listed, value) ??
+      (to === null ? null : (proposed ?? JSON.stringify(to))),
     why: row.id === GATE_SAFETY && opens === null ? null : (why ?? said),
     opens,
   };

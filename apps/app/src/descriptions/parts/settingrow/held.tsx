@@ -21,7 +21,7 @@ import { Was } from "../../../settings/declared";
 import { takesUnheard, type Edit } from "../../../settings/edits";
 import { savedRow } from "../../../settings/asked-change";
 import type { HeldWas } from "../../../settings/row-at";
-import { drawnAsValue, standsApart } from "./by-kind";
+import { drawnAsValue, rowSaysAll, standsApart } from "./by-kind";
 import {
   FromLive,
   HeldSettingRow,
@@ -97,6 +97,29 @@ function Under({
   );
 }
 
+// All of the value Save writes, under a row whose own part leaves some of it out: a critical one is never saved without being seen whole.
+function Whole({
+  listed,
+  row,
+  value,
+  critical,
+}: {
+  readonly listed: ListedSetting | null;
+  readonly row: SettingRow;
+  readonly value: Json;
+  readonly critical: boolean;
+}) {
+  if (listed === null) return null;
+  if (takesUnheard(listed, editOf(value)))
+    return drawnAsValue(listed) ? null : (
+      <WholeValue value={null} said={null} />
+    );
+  const saved = value ?? heardAbove(listed);
+  if (!critical || rowSaysAll(listed, saved)) return null;
+  const said = sameJson(value, row.value) ? (row.says?.to ?? null) : null;
+  return <WholeValue value={saved} said={said} />;
+}
+
 function HeldRow({
   at,
   garden,
@@ -137,12 +160,8 @@ function HeldRow({
             ),
         }}
       />
-      {listed !== null &&
-      !drawnAsValue(listed) &&
-      takesUnheard(listed, editOf(value)) ? (
-        <WholeValue value={null} said={null} />
-      ) : null}
       <Under listed={listed} row={row} changed={changed} stays={stays} />
+      <Whole listed={listed} row={row} value={value} critical={why !== null} />
       {why === null ? null : <CriticalWhy why={why} />}
     </div>
   );
