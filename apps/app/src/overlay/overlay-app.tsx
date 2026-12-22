@@ -166,12 +166,14 @@ const useCompanion = (
   shown: TrayShown["kind"],
   client: Client,
   clock: Timers,
+  visibility: Visibility,
 ) => {
   useEffect(() => companion.stop, [companion]);
   useEffect(() => void companion.reread(), [companion, shown]);
   useEffect(
-    () => stayHere(client.call, clock, () => void companion.reread()),
-    [client, clock, companion],
+    () =>
+      stayHere(client.call, clock, visibility, () => void companion.reread()),
+    [client, clock, visibility, companion],
   );
   return useSyncExternalStore(companion.watch, companion.shown);
 };
@@ -626,7 +628,7 @@ export function OverlayApp({
     () => sightingOf(client.call, allowingOf(client.call)),
     [client],
   );
-  const senses = useCompanion(companion, shown.kind, client, clock);
+  const senses = useCompanion(companion, shown.kind, client, clock, visibility);
   const sensing = sensesOf(senses.watching, senses.ear);
   const { leaving, ended } = useLeaving(shown.kind, tray, clock);
   const stage = leaving ?? shown.kind;

@@ -5048,7 +5048,8 @@
     "overlay.here": {
       "input": {
         "struct": {
-          "changes": "whole"
+          "changes": "whole",
+          "shown": "flag"
         }
       },
       "answer": {

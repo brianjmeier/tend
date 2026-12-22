@@ -3741,7 +3741,7 @@ const composeIn = async (
       overlay.heard(input.after, input.seen, signal),
     ),
     reading("overlay.here", "app", async (input, _as, signal) =>
-      answered(await overlayPage.here(input.changes, signal)),
+      answered(await overlayPage.here(input, signal)),
     ),
     procedure("overlay.screen", "app", async ({ id, files, ...seen }) => {
       const entry = homeEntry();

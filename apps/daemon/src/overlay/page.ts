@@ -1,4 +1,7 @@
-import type { OverlayChanges } from "../../../../packages/protocol/src/overlay";
+import type {
+  OverlayChanges,
+  OverlayHere,
+} from "../../../../packages/protocol/src/overlay";
 import type { Clock } from "../../../../packages/world/src/index";
 import { waitedFor } from "./wait";
 
@@ -6,7 +9,7 @@ export const PAGE_GONE_MS = 60_000;
 
 export type OverlayPage = {
   readonly here: (
-    changes: number,
+    page: OverlayHere,
     signal: AbortSignal,
   ) => Promise<OverlayChanges>;
   readonly shown: () => boolean;
@@ -18,20 +21,23 @@ export const overlayPageOn = (
 ): OverlayPage => {
   const waiting = new Set<() => void>();
   let changes = 0;
+  let seen = false;
   let goneAt = 0;
   return {
-    here: (seen, signal) =>
-      waitedFor({
+    here: (page, signal) => {
+      seen = page.shown;
+      return waitedFor({
         clock,
         waiting,
-        due: () => seen !== changes,
+        due: () => page.changes !== changes,
         signal,
         answer: () => {
           goneAt = signal.aborted ? 0 : clock.now() + PAGE_GONE_MS;
           return { changes };
         },
-      }),
-    shown: () => waiting.size > 0 || clock.now() < goneAt,
+      });
+    },
+    shown: () => seen && (waiting.size > 0 || clock.now() < goneAt),
     changed: () => {
       changes += 1;
       for (const wake of [...waiting]) wake();

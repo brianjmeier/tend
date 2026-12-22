@@ -119,7 +119,7 @@ describe("Home's Tendy looking at the person's screen", () => {
     ]).toEqual([HOME_ALONE_LOOKS, HOME_ALONE_LOOKS, HOME_ALONE_LOOKS, []]);
   });
 
-  test("with the overlay turned on but Tend closed, nothing is taken, since nobody sees Tendy there", async () => {
+  test("with the overlay turned on but Tend closed or hidden, nothing is taken, since nobody sees Tendy there", async () => {
     const { did, look } = looking({ shown: false });
     expect([why(await look()), did]).toEqual([OVERLAY_AWAY, ["allow"]]);
   });

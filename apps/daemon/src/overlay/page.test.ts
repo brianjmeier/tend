@@ -13,10 +13,10 @@ const made = () => {
   const clock = manualClock(FAKE_START);
   const page = overlayPageOn(clock);
   const answers: number[] = [];
-  const says = (changes: number) => {
+  const says = (changes: number, shown = true) => {
     const quits = new AbortController();
     void page
-      .here(changes, quits.signal)
+      .here({ changes, shown }, quits.signal)
       .then((told) => answers.push(told.changes));
     return quits;
   };
@@ -49,6 +49,27 @@ describe("the overlay's page saying it is there", () => {
     next.abort();
     await settle();
     expect([other, page.shown()]).toEqual([true, false]);
+  });
+
+  test("a page that says it is hidden is gone at once, though the wait it opened while shown goes on, still hears a setting change, and is there again the moment it says it shows", async () => {
+    const { clock, page, answers, says } = made();
+    says(0);
+    const seen = [page.shown()];
+    says(0, false);
+    seen.push(page.shown());
+    clock.advance(HEARD_WAIT_MS);
+    await settle();
+    seen.push(page.shown());
+    says(0, false);
+    page.changed();
+    await settle();
+    seen.push(page.shown());
+    says(1);
+    seen.push(page.shown());
+    expect([seen, answers]).toEqual([
+      [true, false, false, false, true],
+      [0, 0, 1],
+    ]);
   });
 
   test("a wait answers the moment a setting of the overlay changes, and at once to a page that has not read the last change", async () => {

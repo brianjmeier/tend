@@ -133,8 +133,10 @@ A daemon with no helper beside it refuses in words.
   listens go to a fresh helper, which takes over from the first. What was
   heard is never logged.
 - `overlay.here` waits up to 25 s, and the overlay's page keeps one open for
-  as long as it shows. It is how the daemon knows Tendy is on the screen, and
-  how the page hears at once that one of the overlay's settings changed.
+  as long as it lives, saying whether it is on the screen. A page hidden with
+  Tend, or not shown yet, says it is not. It is how the daemon knows Tendy is
+  on the screen, and how the page hears at once that one of the overlay's
+  settings changed.
 - `overlay.screen` sends Home what the watch loop saw. It lands in Home's
   talk as a `screen` row, never as the person's words.
 - `overlay.say` sends Home the person's spoken words with the front app, its
@@ -145,9 +147,10 @@ A daemon with no helper beside it refuses in words.
   Tendy holds it. It returns a fresh `shot`, marked as the screen's, for when
   the text beside the words is not enough. It runs on the Mac the person
   sits at, wherever Home lives. It refuses while the overlay is off or Tend
-  is closed there, when the excluded apps cannot be read, without Screen
-  Recording, or when that Mac does not answer. Closing Tend ends it at once;
-  a page that only falls silent counts as closed after a minute.
+  is closed or hidden there, when the excluded apps cannot be read, without
+  Screen Recording, or when that Mac does not answer. Closing or hiding Tend
+  ends it at once; a page that only falls silent counts as closed after a
+  minute.
   `computer.screen` is separate and leaves nothing out.
 
 ### What the person sees

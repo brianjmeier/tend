@@ -134,6 +134,7 @@ const renderOverlay = (
   stashes: Stashes,
 ) => {
   const { tray, asked, told } = fakeTray();
+  const visibility = fakeVisibility();
   const view = render(
     <OverlayApp
       client={client}
@@ -144,7 +145,7 @@ const renderOverlay = (
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       leaves={{ random: () => 0, still: () => true }}
       scroll={fakeScroll()}
-      visibility={fakeVisibility()}
+      visibility={visibility}
       files={pickingNothing}
       stashes={stashes}
       tray={tray}
@@ -152,7 +153,7 @@ const renderOverlay = (
       platform="other"
     />,
   );
-  return { view, asked, told, clock };
+  return { view, asked, told, clock, visibility };
 };
 
 const sprite = async (): Promise<HTMLElement> =>
@@ -842,6 +843,20 @@ describe("Home's Tendy over your other windows", () => {
     const mic = await home.microphone();
     await act(() => mic.speak("Hey Tendy, open the chat."));
     await waitFor(() => expect(asked).toContain("press"));
+  });
+
+  test("the daemon hears that Tendy is on the screen, at once that Tend hid it while its page lives on, and at once that it shows again", async () => {
+    const { client, visibility } = mounted(calm(fixture()));
+    await sprite();
+    const told = () =>
+      client.calls.flatMap(({ name, input }) =>
+        name === "overlay.here" ? [(input as { shown: boolean }).shown] : [],
+      );
+    expect(told()).toEqual([true]);
+    act(visibility.hide);
+    expect(told()).toEqual([true, false]);
+    act(visibility.show);
+    expect(told()).toEqual([true, false, true]);
   });
 
   test("wake words changed in Settings while it listens lean the microphone toward them and wake Tendy from then on", async () => {

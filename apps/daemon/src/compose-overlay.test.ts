@@ -380,14 +380,14 @@ const looked = async (daemon: Daemon, token: string): Promise<Pictured> => {
   return (response.body as { result: Pictured }).result;
 };
 
-const overlayOpened = (daemon: Daemon): (() => void) => {
+const overlayOpened = (daemon: Daemon, shown = true): (() => void) => {
   const quits = new AbortController();
   const staying = async (changes: number): Promise<void> => {
     const answer = await fetch("http://tend/v1/rpc/overlay.here", {
       unix: daemon.socket,
       method: "POST",
       headers: { authorization: `Bearer ${daemon.app}` },
-      body: JSON.stringify({ changes }),
+      body: JSON.stringify({ changes, shown }),
       signal: quits.signal,
     });
     return staying(((await answer.json()) as { changes: number }).changes);
@@ -396,7 +396,7 @@ const overlayOpened = (daemon: Daemon): (() => void) => {
   return () => quits.abort();
 };
 
-test("Home's Tendy on another machine looks at the Mac's screen without the excluded apps; no garden inside it holds the call, and with the overlay off, Tend closed, the permission missing or the Mac gone it is told so in words", async () => {
+test("Home's Tendy on another machine looks at the Mac's screen without the excluded apps; no garden inside it holds the call, and with the overlay off, Tend closed or hidden, the permission missing or the Mac gone it is told so in words", async () => {
   const code = await homeLooks();
   const ran: [string, Json][] = [];
   let screen = true;
@@ -510,7 +510,12 @@ test("Home's Tendy on another machine looks at the Mac's screen without the excl
       ],
     ]);
 
-    closed();
+    const hidden = overlayOpened(pair.home, false);
+    await until(words, (said) => said?.includes(OVERLAY_AWAY) ?? false);
+    const back = overlayOpened(pair.home);
+    await until(words, (said) => said === LOOKED);
+
+    for (const page of [closed, hidden, back]) page();
     await until(words, (said) => said?.includes(OVERLAY_AWAY) ?? false);
     overlayOpened(pair.home);
     ran.splice(0);

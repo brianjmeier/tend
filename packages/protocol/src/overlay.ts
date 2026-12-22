@@ -306,6 +306,13 @@ export const hearing = union<Hearing>({
   deaf: { why: text },
 });
 
+export type OverlayHere = {
+  readonly changes: number;
+  readonly shown: boolean;
+};
+
+export const overlayHere = struct<OverlayHere>({ changes: whole, shown: flag });
+
 export type OverlayChanges = { readonly changes: number };
 
 export const overlayChanges = struct<OverlayChanges>({ changes: whole });
