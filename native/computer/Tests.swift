@@ -87,14 +87,13 @@ enum Tests {
         defer { try? disk.removeItem(at: folder) }
         let steam = folder.appendingPathComponent("Steam.app")
         let nested = steam.appendingPathComponent("Contents/Frameworks/Steam Helper.app")
-        try disk.createDirectory(at: nested, withIntermediateDirectories: true)
-        try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "com.example.steam"], format: .xml, options: 0)
-            .write(to: steam.appendingPathComponent("Contents/Info.plist"))
+        try madeUpApp(steam, holding: nested, info: ["CFBundleIdentifier": "com.example.steam"])
+        let around = enclosingApps(nested, running: { _ in [] })
         for typed in ["Steam", "steam.app", "com.example.steam", "Steam Helper", "com.example.steam.helper"] {
-            precondition(leavesOut([typed], bundle: "com.example.steam.helper", name: "Steam Helper", apps: enclosingApps(nested, running: { _ in [] })), "\(typed) leaves Steam's helper out")
+            precondition(leavesOut([typed], bundle: "com.example.steam.helper", name: "Steam Helper", apps: around), "\(typed) leaves Steam's helper out")
         }
         for typed in ["Stea", "Contents", "Frameworks", "com.example"] {
-            precondition(!leavesOut([typed], bundle: "com.example.steam.helper", name: "Steam Helper", apps: enclosingApps(nested, running: { _ in [] })), "\(typed) keeps Steam's helper in")
+            precondition(!leavesOut([typed], bundle: "com.example.steam.helper", name: "Steam Helper", apps: around), "\(typed) keeps Steam's helper in")
         }
         precondition(!leavesOut(["Steam Helper"], bundle: "com.example.steam", name: "Steam", apps: enclosingApps(steam, running: { _ in [] })), "A helper left out keeps its app in")
         try insideAnExcludedApp(folder)
@@ -104,14 +103,17 @@ enum Tests {
         precondition((try? request.events(on: View(display: 1, bounds: .zero, application: 1, window: 1, windowBounds: nil))) == nil)
     }
 
+    static func madeUpApp(_ app: URL, holding folder: URL, info: [String: String]) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            .write(to: app.appendingPathComponent("Contents/Info.plist"))
+    }
+
     static func insideAnExcludedApp(_ folder: URL) throws {
         let disk = FileManager.default
         let app = folder.appendingPathComponent("Vault.app")
         let programs = app.appendingPathComponent("Contents/MacOS")
-        try disk.createDirectory(at: programs, withIntermediateDirectories: true)
-        try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "com.example.vault", "CFBundleName": "Vault Pro", "CFBundleDisplayName": "My Vault"],
-                                           format: .xml, options: 0)
-            .write(to: app.appendingPathComponent("Contents/Info.plist"))
+        try madeUpApp(app, holding: programs, info: ["CFBundleIdentifier": "com.example.vault", "CFBundleName": "Vault Pro", "CFBundleDisplayName": "My Vault"])
         let helper = programs.appendingPathComponent("vault-helper")
         try disk.copyItem(at: executable(getpid()), to: helper)
         let process = Process()
@@ -132,6 +134,9 @@ enum Tests {
         precondition(!leavesOut(["vault-helper", "Contents", "Other"], bundle: "", name: "", apps: around), "Only the apps around a process are matched")
         let named = enclosingApps(helper, running: { $0 == "com.example.vault" ? ["Tresor"] : [] })
         precondition(leavesOut(["Tresor"], bundle: "", name: "", apps: named), "The name the app around it runs under counts")
+        var asked: [String] = []
+        _ = enclosingApps(app, running: { asked.append($0); return [] })
+        precondition(asked.isEmpty, "A listed app is not looked up again by its bundle id")
 
         precondition(apps(-1) == nil, "Nothing tells whose process this is")
         precondition(leavesOut(["Vault"], bundle: "", name: "", apps: nil), "A process nobody can place is left out while any app is")
@@ -139,6 +144,39 @@ enum Tests {
         for blank in ["", ".app", ".APP", "\u{200E}.app"] {
             precondition(!leavesOut([blank], bundle: "", name: "", apps: []), "An entry that names nothing matches no app")
         }
+    }
+
+    @MainActor
+    static func oneLook() async throws {
+        var read: [pid_t] = []
+        let around: [pid_t: [String]] = [1: ["Notes.app"], 2: ["Vault.app"], 3: ["Vault.app"]]
+        let look = Look(leavingOut: ["Vault"], apps: { pid in
+            read.append(pid)
+            return around[pid]
+        })
+        let notes = App(pid: 1, bundle: "com.example.notes", name: "Notes")
+        let vault = App(pid: 2, bundle: "com.example.helper", name: "Helper")
+        let before = [notes, vault].filter(look.hides).map(\.pid)
+        let after = [notes, vault, App(pid: 3, bundle: "com.example.helper", name: "Helper")].filter(look.hides).map(\.pid)
+        precondition(before == [2] && after == [2, 3] && newlyOpened(after, since: before), "An excluded app that opens during a look is still seen")
+        precondition(read == [1, 2, 3], "Each app is read once for each look, not \(read)")
+        precondition(look.hides(App(pid: 1, bundle: "com.example.notes", name: "Vault")), "What macOS calls an app now still counts")
+
+        var pictures = 0
+        let picture = { (front: App, opened: Bool) async throws -> Int? in
+            try await look.picture(behind: front) {
+                pictures += 1
+                return opened ? nil : 1
+            }
+        }
+        let behind = try await picture(vault, false)
+        precondition(behind == nil && pictures == 0, "No picture is taken while an excluded app is in front")
+        let unknown = try await picture(App(pid: 9, bundle: "", name: ""), false)
+        precondition(unknown == nil && pictures == 0, "No picture is taken while nobody can tell what is in front")
+        let shown = try await picture(notes, false)
+        precondition(shown == 1 && pictures == 1)
+        let dropped = try await picture(notes, true)
+        precondition(dropped == nil && pictures == 2, "A picture an excluded app opened during is dropped")
     }
 
     static func listen() throws {
@@ -254,7 +292,7 @@ enum Tests {
         try refused("only runs from the Tend daemon") { try fromDaemon(helper: helper, parent: URL(fileURLWithPath: "/bin/sh")) }
     }
 
-    static func main() throws {
+    static func main() async throws {
         if CommandLine.arguments.dropFirst().first == WAIT {
             _ = readLine()
             return
@@ -432,6 +470,7 @@ enum Tests {
         precondition(shooting.action == .shot && shotExcluded == ["com.example.one"])
         precondition((try? shooting.events(on: view)) == nil)
         try glance()
+        try await oneLook()
         try listen()
         print("Computer use passed with synthetic pixels and unposted events.")
     }

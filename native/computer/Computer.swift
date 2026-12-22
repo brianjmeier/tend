@@ -231,20 +231,59 @@ func apps(_ pid: pid_t) -> [String]? {
     return enclosingApps(path) { NSRunningApplication.runningApplications(withBundleIdentifier: $0).compactMap(\.localizedName) }
 }
 
+// The caller has the names of an app macOS lists, so only the apps around it are opened.
 func enclosingApps(_ path: URL, running: (String) -> [String]) -> [String] {
     var names: [String] = []
     var folder = path
     while folder.pathComponents.count > 1 {
         if folder.pathExtension.lowercased() == "app" {
-            names += [folder.lastPathComponent, FileManager.default.displayName(atPath: folder.path)]
-            if let bundle = Bundle(url: folder) {
-                names += ["CFBundleName", "CFBundleDisplayName"].compactMap { bundle.infoDictionary?[$0] as? String }
-                if let id = bundle.bundleIdentifier { names += [id] + running(id) }
+            names.append(folder.lastPathComponent)
+            if folder != path {
+                names.append(FileManager.default.displayName(atPath: folder.path))
+                let bundle = Bundle(url: folder)
+                names += ["CFBundleName", "CFBundleDisplayName"].compactMap { bundle?.infoDictionary?[$0] as? String }
+                if let id = bundle?.bundleIdentifier { names += [id] + running(id) }
             }
         }
         folder.deleteLastPathComponent()
     }
     return names
+}
+
+struct App {
+    let pid: pid_t
+    let bundle: String
+    let name: String
+}
+
+extension App {
+    init(running pid: pid_t) {
+        let app = NSRunningApplication(processIdentifier: pid)
+        self.init(pid: pid, bundle: app?.bundleIdentifier ?? "", name: app?.localizedName ?? "")
+    }
+}
+
+// Reading the apps around a process is slow, so one look reads each process once.
+@MainActor
+final class Look {
+    private let excluded: [String]
+    private let apps: (pid_t) -> [String]?
+    private var read: [pid_t: [String]?] = [:]
+
+    init(leavingOut excluded: [String], apps: @escaping (pid_t) -> [String]?) {
+        self.excluded = excluded
+        self.apps = apps
+    }
+
+    func hides(_ app: App) -> Bool {
+        let around = read[app.pid] ?? apps(app.pid)
+        read[app.pid] = .some(around)
+        return leavesOut(excluded, bundle: app.bundle, name: app.name, apps: around)
+    }
+
+    func picture<Picture>(behind front: App, take: () async throws -> Picture?) async throws -> Picture? {
+        hides(front) ? nil : try await take()
+    }
 }
 
 func newlyOpened<Shown: Hashable>(_ now: [Shown], since before: [Shown]) -> Bool {
