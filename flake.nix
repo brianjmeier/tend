@@ -11,6 +11,14 @@
       forAllSystems = nixpkgs.lib.genAttrs systems;
     in
     {
+      packages = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (system: {
+        default = nixpkgs.legacyPackages.${system}.callPackage ./nix/package.nix {
+          lib = nixpkgs.lib.extend (_: lib: {
+            maintainers = { brianjmeier = import ./nix/maintainer.nix; } // lib.maintainers;
+          });
+        };
+      });
+
       devShells = forAllSystems (system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
