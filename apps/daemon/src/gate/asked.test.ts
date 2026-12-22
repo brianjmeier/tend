@@ -876,6 +876,7 @@ describe("only that exact call, by that Tendy, closes its Safety ask", () => {
       allowOnce: () => doneAll({}),
       dismiss: () => doneAll({}),
       answerKept: () => doneAll({}),
+      chose: () => null,
       clear: async (ask, how) => {
         closed.push([ask, how]);
       },

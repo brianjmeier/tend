@@ -9,6 +9,7 @@ import {
   type Hand,
   type Json,
   type Refusal,
+  type SettingId,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import { refusal } from "../../../../packages/tend/src/answers";
@@ -95,6 +96,7 @@ export type RefusalAsksOptions = {
   readonly answerKept: (value: string, allows: boolean, by: Hand) => Answer;
   readonly clear: (ask: CallId, how: ClearedByCode) => Promise<void>;
   readonly alwaysAllow: (call: GatedCall) => Promise<Answer>;
+  readonly chose: (garden: TendyId, setting: SettingId) => Json | undefined;
   readonly report: Report;
 };
 
@@ -103,6 +105,8 @@ export type RefusalAsks = {
   heard(heard: Heard): void;
   answering(ask: Call, values: readonly string[]): Promise<Refusal | null>;
   cleared(ask: Call): void;
+  // Closes each ask about a kept command whose setting holds another value by now. One still needed is asked about again.
+  moved(): void;
 };
 
 const UNSEEN =
@@ -256,10 +260,32 @@ const keyOf = (gated: Gated): string =>
 
 const KEPT_KEY = "kept-";
 
-const keptValueOf = (ask: Call): string | null =>
-  ask.askedBy === "safety" && ask.key?.startsWith(KEPT_KEY) === true
-    ? ask.key.slice(KEPT_KEY.length)
-    : null;
+// The key of an ask about a kept command says what the ask is about: the command, by its hash, and the setting, the garden and the value it was read from. An ask an earlier build raised names only the command, so it is never found to have moved.
+type KeptAbout = {
+  readonly value: string;
+  readonly setting: SettingId;
+  readonly garden: TendyId;
+  readonly chose: string;
+};
+
+const keptAbout = (ask: Call): KeptAbout | null => {
+  if (ask.askedBy !== "safety" || ask.key?.startsWith(KEPT_KEY) !== true)
+    return null;
+  const [value = "", setting = "", garden = "", chose = ""] = ask.key
+    .slice(KEPT_KEY.length)
+    .split(" ");
+  return {
+    value,
+    setting: setting as SettingId,
+    garden: garden as TendyId,
+    chose,
+  };
+};
+
+const keptValueOf = (ask: Call): string | null => keptAbout(ask)?.value ?? null;
+
+const choseOf = (value: Json): string =>
+  new Bun.CryptoHasher("sha256").update(JSON.stringify(value)).digest("hex");
 
 // A setting's command that Safety did not let Tend run. Tend keeps no record of who chose a value, so the ask cannot name them.
 export const keptTrouble = (
@@ -272,6 +298,7 @@ export const keptTrouble = (
   }: Pick<Refusing, "key" | "reason"> & {
     readonly gated: Gated;
   },
+  chose: Json,
   now: number,
 ): CodeRaising => {
   const label = oneLine(kept.label);
@@ -279,7 +306,7 @@ export const keptTrouble = (
   const after =
     kept.adds === null ? "" : `\n\nAfter it, Tend adds ${oneLine(kept.adds)}.`;
   return {
-    key: `${KEPT_KEY}${key}`,
+    key: `${KEPT_KEY}${key} ${kept.setting} ${kept.garden} ${choseOf(chose)}`,
     holdsUp: `${name}'s work that needs this command`,
     context: `${oneLine(name)} needs the command kept in ${label} (${kept.setting}), set in ${garden}, and Safety did not let Tend run it: ${oneLine(reason)}\n\nIt may have been set by you or by a Tendy: Tend keeps no record of who.\n\nThe command, as Tend would run it:\n${madeOf(gated, kept.folder)}${after}`,
     questions: [
@@ -392,6 +419,7 @@ export const refusalAsks = ({
   answerKept,
   clear,
   alwaysAllow,
+  chose,
   report,
 }: RefusalAsksOptions): RefusalAsks => {
   const raised = new Map<CallId, Raised>();
@@ -471,6 +499,7 @@ export const refusalAsks = ({
           by.name,
           kept,
           { gated: call.gated, key, reason },
+          chose(kept.garden, kept.setting) ?? null,
           world.clock.now(),
         ),
       );
@@ -541,6 +570,13 @@ export const refusalAsks = ({
         "wrote",
       );
     },
+    moved: () =>
+      clearing((ask) => {
+        const about = keptAbout(ask);
+        if (about === null) return false;
+        const now = chose(about.garden, about.setting);
+        return now !== undefined && choseOf(now) !== about.chose;
+      }, "moved"),
     cleared: (ask) => {
       const one = raised.get(ask.id);
       if (one === undefined) return;

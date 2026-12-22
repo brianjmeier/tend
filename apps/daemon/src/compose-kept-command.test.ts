@@ -128,6 +128,15 @@ describe("a tunnel script someone chose at Home, needed by a Tendy on devbox", (
       .filter((one) => one.under === pair.home.under)
       .map((one) => one.args.join(" "));
 
+  const asksAtHome = (
+    pair: Severable,
+    enough: (asks: readonly Call[]) => boolean,
+  ): Promise<readonly Call[]> =>
+    until(
+      async () => (await firstData(pair.home)).data.asks as readonly Call[],
+      enough,
+    );
+
   const reviewerOf = (
     lines: Awaited<ReturnType<typeof linesOf>>,
     tendy: TendyId,
@@ -207,12 +216,7 @@ describe("a tunnel script someone chose at Home, needed by a Tendy on devbox", (
     const opening = open();
     await answers(pair, await checkAtHome(pair), "refuse");
     const said = whyOfBody((await opening) as Json);
-    const ask = (
-      await until(
-        async () => (await firstData(pair.home)).data.asks as readonly Call[],
-        (asks) => asks.length > 0,
-      )
-    )[0]!;
+    const ask = (await asksAtHome(pair, (asks) => asks.length > 0))[0]!;
     const before = ranAt(pair);
     const answered = await rpc(pair.home, "asks.answer", pair.home.app, {
       ask: ask.id,
@@ -235,5 +239,22 @@ describe("a tunnel script someone chose at Home, needed by a Tendy on devbox", (
       200,
       "done",
     ]);
+  });
+
+  test("refused, the ask at Home closes once Home's setting no longer holds that script", async () => {
+    const { pair, home, open } = await planted();
+    const opening = open();
+    await answers(pair, await checkAtHome(pair), "refuse");
+    await opening;
+    const asked = await asksAtHome(pair, (asks) => asks.length > 0);
+    await rpc(pair.home, "settings.write", pair.home.app, {
+      tendy: home,
+      id: "tunnels.script",
+      path: [],
+      value: null,
+    });
+    const left = await asksAtHome(pair, (asks) => asks.length === 0);
+    await pair.stop();
+    expect([asked.length, left]).toEqual([1, []]);
   });
 });

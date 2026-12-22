@@ -352,7 +352,7 @@ export type Asks = {
   stop(): Promise<void>;
 };
 
-export type ClearedByCode = Extract<CallClosed, "wrote" | "ran">;
+export type ClearedByCode = Extract<CallClosed, "wrote" | "ran"> | "moved";
 
 type Cleared = Exclude<CallClosed, "answered">;
 
@@ -764,6 +764,8 @@ const CLEARED_WORDS: Readonly<Record<Cleared, (part: Part, at: At) => string>> =
     ran: (part, at) =>
       `${part.ask.id} was cleared at ${at}, when the call it asked about ran`,
   };
+
+const SETTING_MOVED = "the setting it asked about holds another value now";
 
 const settledWords = (part: Part, settled: Settled): string => {
   const id = part.ask.id;
@@ -2202,6 +2204,10 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         answering.has(id)
       )
         return;
+      if (how === "moved") {
+        await settledBy(part, SETTING_MOVED);
+        return;
+      }
       await settle(part, {
         kind: "cleared",
         at: nowAt(world.clock),

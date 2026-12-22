@@ -221,6 +221,7 @@ import { fakeSecretStore } from "../../settings/fake";
 import { declarationsOf, settingsOn } from "../../settings/index";
 import {
   chosenAt,
+  choseIn,
   gardenWrite,
   keptIn,
   REPOSITORY_SETTING,
@@ -1216,8 +1217,10 @@ const daemon = async (
         (decision) =>
           settings.add({ kind: "home" }, DECISIONS_SETTING, decision),
       ),
+      chose: choseIn(settings),
       report,
     });
+    writer.watch(refusals.moved, life.signal);
     const stop = async (): Promise<void> => {
       looking.stop();
       life.abort();

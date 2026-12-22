@@ -366,6 +366,7 @@ import { keepAutomations } from "./settings/kept-automations";
 import { keepDroppedToolkits } from "./settings/kept-toolkits";
 import {
   chosenAt,
+  choseIn,
   SNOOZE_AT_ONCE,
   SNOOZE_AT_ONCE_SETTING,
   atOnceOf,
@@ -2799,8 +2800,10 @@ const composeIn = async (
       (garden, call, input) => running.press(garden, call, input, null),
       (decision) => atHome((home) => decidedAtHome(home, decision)),
     ),
+    chose: choseIn(settings),
     report,
   });
+  writer.watch(refusals.moved, life.signal);
 
   const proxyRefusal = (whole: Json): string | null => {
     const servers = mcpProxyServersRead(whole);

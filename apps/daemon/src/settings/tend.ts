@@ -257,6 +257,17 @@ export const chosenAt =
     };
   };
 
+// What a garden chose for a setting itself, or null where it chose nothing. Nothing is known of a setting no toolkit declares now, or of a garden whose machine was not heard.
+export const choseIn =
+  (settings: Pick<Settings, "one">) =>
+  (garden: TendyId, id: SettingId): Json | undefined => {
+    const one = settings.one(garden, id);
+    if (one === null || one.from.kind === "unheard") return undefined;
+    return one.from.kind === "chosen" && one.from.at === garden
+      ? one.setting.value
+      : null;
+  };
+
 export const moveChanges =
   (
     settings: Pick<Settings, "listed" | "declared">,

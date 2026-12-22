@@ -297,6 +297,32 @@ describe("a command kept in a setting, once Safety has judged it", () => {
     ]);
   });
 
+  test("the ask closes by itself once the setting holds another value in the garden it was set in, also after a restart, and not when it changes elsewhere", async () => {
+    const left = async (
+      moves: (p: Planted, garden: TendyId) => Promise<unknown>,
+      restarts = false,
+    ): Promise<number> => {
+      const p = await planted();
+      p.rules.now = () => REFUSE_IT;
+      await chooseAtHome(p, "wipe-everything");
+      const outer = idOf(await p.b.wear("builder"));
+      await (await p.b.wear("builder")).call(RUN, {});
+      await onlyAsk(p);
+      if (restarts) await p.b.restart();
+      await moves(p, outer);
+      await p.b.acted();
+      return p.b.asks().length;
+    };
+    const cleared = ({ b }: Planted) => b.write(b.home, SCRIPT, null);
+    expect([
+      await left(cleared),
+      await left(cleared, true),
+      await left((p) => chooseAtHome(p, "tidy-up")),
+      await left((p) => chooseAtHome(p, "wipe-everything")),
+      await left(({ b }, garden) => b.write(garden, SCRIPT, "tidy-up")),
+    ]).toEqual([0, 0, 0, 1, 1]);
+  });
+
   test("an allowed value is not judged again after a restart, and a refused one is not either", async () => {
     const p = await planted();
     p.rules.now = (line) => (line === "wipe-everything" ? REFUSE_IT : ALLOW_IT);
