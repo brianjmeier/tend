@@ -99,6 +99,7 @@ for (const [id, toolkit, variant, input] of [
       let active = false;
       let state = "ready";
       let launch: Json = {};
+      let reading = (): void => {};
       const record = () => ({
         id: "l-11223344",
         owner,
@@ -121,8 +122,10 @@ for (const [id, toolkit, variant, input] of [
       });
       const client: Call = async (name, args, context) => {
         // Leasehold's own record, which runs nothing.
-        if (name === "saved")
+        if (name === "saved") {
+          reading();
           return active ? [{ id: "l-11223344", state, variant, launch }] : [];
+        }
         calls.push({ name, args, context });
         if (name === "held") return active ? [record()] : [];
         if (name === "release") {
@@ -157,6 +160,9 @@ for (const [id, toolkit, variant, input] of [
         },
         lost: () => {
           state = "stopped";
+        },
+        meanwhile: (work: () => void) => {
+          reading = work;
         },
         // A lease started before Safety judged what it runs.
         started: (fields: Record<string, Json>) => {
@@ -243,16 +249,36 @@ for (const [id, toolkit, variant, input] of [
         [KEPT[id].line, KEPT[id].otherLine],
       ]);
     });
-    test("a value changed while its review is open is not what runs: the lease carries the command that was judged", async () => {
-      const { g, w, judge, calls } = fixture();
-      judge.rules.now = () => {
+    test("a value changed while its review is open is judged too before it is launched, and one refused then launches nothing", async () => {
+      const leases = async (allows: boolean) => {
+        const { g, w, judge, calls } = fixture();
         g.choose(KEPT[id].setting, KEPT[id].other);
-        return ALLOWED;
+        judge.rules.now = (line) => {
+          g.choose(KEPT[id].setting, KEPT[id].value);
+          return allows || line === KEPT[id].otherLine
+            ? ALLOWED
+            : refusing("it sends keys away");
+        };
+        await w.call(id + ".lease", input);
+        return [judge.judged, calls.map((one) => one.context.launch)];
       };
+      const judged = [KEPT[id].otherLine, KEPT[id].line];
+      expect([await leases(true), await leases(false)]).toEqual([
+        [judged, [expect.objectContaining(KEPT[id].started)]],
+        [judged, []],
+      ]);
+    });
+    test("a value that goes back to what Tend ships while Leasehold's record is read is never launched unjudged", async () => {
+      const { g, w, judge, calls, meanwhile } = fixture();
+      const { setting, launched } = KEPT[id];
+      const { default: shipped } = toolkit.settings.find(
+        (one) => (one.id as string) === setting,
+      )!;
+      meanwhile(() => g.choose(setting, shipped));
       await w.call(id + ".lease", input);
-      const launch = calls.at(-1)?.context.launch;
-      expect(judge.judged).toEqual([KEPT[id].line]);
-      expect(launch).toMatchObject(KEPT[id].launched);
+      expect(judge.judged).toEqual([]);
+      expect(calls.at(-1)?.name).toBe("lease");
+      expect(calls.at(-1)?.context.launch).not.toMatchObject(launched);
     });
     test("a refused command reaches Leasehold in no lease, the answer names the setting, and the lease already held stays as it is", async () => {
       const { g, w, judge, calls } = fixture();
@@ -417,6 +443,28 @@ for (const [id, toolkit, variant, input] of [
             [],
           ],
         ]);
+      });
+      test("one still being built is treated as ready, since it can be by the time Leasehold answers", async () => {
+        const { g, w, calls, started, setState, ranSince } = fixture();
+        g.choose("databases.cli", "supabase");
+        started({ executable: OLD });
+        const before = calls.length;
+        const kinds: string[] = [];
+        for (const state of ["queued", "starting"]) {
+          setState(state);
+          kinds.push((await w.call("databases.held", {})).kind);
+        }
+        expect([kinds, ranSince(before)]).toEqual([["refused", "refused"], []]);
+      });
+      test("one that failed runs nothing again, so asking for another starts it on what the setting holds now", async () => {
+        const { g, w, calls, started, setState, ranSince } = fixture();
+        g.choose("databases.cli", "supabase");
+        started({ executable: OLD });
+        setState("failed");
+        const before = calls.length;
+        await w.call("databases.lease", input);
+        expect(ranSince(before)).toEqual(["lease"]);
+        expect(calls.at(-1)?.context.launch?.executable).toBe("supabase");
       });
       test("a ready database started with the program the setting still holds, which Safety never judged, has it judged at its Tendy's first call and before that program runs", async () => {
         const { g, w, calls, started, judge, ranSince } = fixture();

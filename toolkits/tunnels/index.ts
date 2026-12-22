@@ -140,20 +140,19 @@ const mayRun = async (
   script: string,
   { works, opened }: Run,
 ): Promise<Answer> => {
-  const answers: Answer[] = [];
-  for (const work of works) {
-    const may = await tend.keptCommand({
-      setting: SCRIPT,
-      line: shellLine([script]),
-      adds: "a port to open, `ls` to list, or `stop` and a port to close",
-      cwd: "/",
-      for: work,
-      ...(opened === script ? { ends: true } : {}),
-    });
-    if (may.kind === "done") return may;
-    answers.push(may);
-  }
-  return answers[0]!;
+  const answers = await Promise.all(
+    works.map((work) =>
+      tend.keptCommand({
+        setting: SCRIPT,
+        line: shellLine([script]),
+        adds: "a port to open, `ls` to list, or `stop` and a port to close",
+        cwd: "/",
+        for: work,
+        ...(opened === script ? { ends: true } : {}),
+      }),
+    ),
+  );
+  return answers.find((one) => one.kind === "done") ?? answers[0]!;
 };
 
 // The script as one call read it, so each run of that call is the one that may run, whatever the setting says by then.

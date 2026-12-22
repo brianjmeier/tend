@@ -23,6 +23,7 @@ import {
   launchedCommands,
   type Cleared,
   type KeptLease,
+  type Launch,
   type LaunchedCommand,
 } from "./launched";
 import { MINUTE } from "./lease";
@@ -140,7 +141,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
   ): Promise<Cleared> =>
     commands.cleared(tend, {
       use,
-      launch: options.settingsFor(tend),
+      launch: () => options.settingsFor(tend),
       lease: () => kept(tend, owner),
     });
   const execute = async (
@@ -175,8 +176,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
           return refused("invalid", "This resource needs a worktree.");
         // Independent clients use Leasehold's own executable and command.
         // Share the machine limit without handing over a garden's recipe.
-        // Read once, so that what is judged is what is launched.
-        const launch = {
+        const launchNow = (): Launch => ({
           ...(temporary ? { checkout: null } : options.settingsFor(tend)),
           ...(options.memorySetting
             ? { memoryMb: settingOf(tend, options.memorySetting, whole) }
@@ -184,12 +184,12 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
           workspace: worktree ?? "/",
           idleMs: settingOf(tend, id + ".idleLimit", whole),
           ...(label ? { label } : {}),
-        };
+        });
         const may: Cleared = temporary
-          ? { kind: "cleared", lease: null }
+          ? { kind: "cleared", lease: null, launch: launchNow() }
           : await commands.cleared(tend, {
               use: "lease",
-              launch,
+              launch: launchNow,
               asksFor: action.needs,
               lease: () => kept(tend, owner),
             });
@@ -207,13 +207,13 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
           await tend.resources(
             "lease",
             { variant: action.needs, waitMs: 0 },
-            { owner, temporary, launch, limit: limit(tend) },
+            { owner, temporary, launch: may.launch, limit: limit(tend) },
           ),
         );
         return done("lease", project(next));
       }
       const may: Cleared = temporary
-        ? { kind: "cleared", lease: null }
+        ? { kind: "cleared", lease: null, launch: {} }
         : await clearedToUse(tend, owner, action.kind);
       if (may.kind === "held") return may.answer;
       if (action.kind === "held")

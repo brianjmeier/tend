@@ -46,7 +46,7 @@ export const runFor = ({
     : { by, unasked: true };
 };
 
-// A command a setting names, in the exact words Tend is about to run. `line` holds only what the setting says, since the verdict is on that; `adds` says what the toolkit puts after it on a run. `cwd` is null where each run gets a new folder of its own. `for` says whose work it is where a toolkit's own hand runs it, as on another machine.
+// A command a setting names, in the exact words Tend is about to run. Ask with no wait after reading the setting: one that went back to what Tend ships in between is not judged. `line` holds only what the setting says, since the verdict is on that; `adds` says what the toolkit puts after it on a run. `cwd` is null where each run gets a new folder of its own. `for` says whose work it is where a toolkit's own hand runs it, as on another machine.
 export type KeptCommand = {
   readonly setting: string;
   readonly line: string;
