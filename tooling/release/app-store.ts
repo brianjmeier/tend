@@ -142,14 +142,13 @@ const onlyEnglish = (localizations: Localization[]) => {
 async function setTexts(
   api: Api,
   type: string,
-  held: { id: string; attributes: Texts } | undefined,
+  held: { id: string; attributes: Texts },
   wanted: Texts,
   prepared: boolean,
-  relationships?: object,
 ) {
   const attributes = Object.fromEntries(
     Object.entries(wanted).filter(
-      ([field, text]) => held?.attributes[field] !== text,
+      ([field, text]) => held.attributes[field] !== text,
     ),
   );
   const fields = Object.keys(attributes);
@@ -158,13 +157,11 @@ async function setTexts(
     throw new Error(
       "The prepared update has different text: " + fields.join(", "),
     );
-  if (held)
-    await api.request("PATCH", `${type}/${held.id}`, {
-      type,
-      id: held.id,
-      attributes,
-    });
-  else await api.request("POST", type, { type, attributes, relationships });
+  await api.request("PATCH", `${type}/${held.id}`, {
+    type,
+    id: held.id,
+    attributes,
+  });
 }
 
 async function setListing(
@@ -216,17 +213,21 @@ async function setListing(
       "GET",
       `appStoreVersions/${versionId}?${query}`,
     );
+    const detail = included.find(
+      (one: { type: string }) => one.type === "appStoreReviewDetails",
+    );
+    // Apple requires a contact in these details, so CD never creates them.
+    // https://developer.apple.com/documentation/appstoreconnectapi/app-store-review-details
+    if (!detail)
+      throw new Error(
+        "Apple has no App Review details for this version. Add the review contact to it in App Store Connect. The next scheduled run goes on from there.",
+      );
     await setTexts(
       api,
       "appStoreReviewDetails",
-      included.find(
-        (one: { type: string }) => one.type === "appStoreReviewDetails",
-      ),
+      detail,
       texts.review,
       prepared,
-      {
-        appStoreVersion: { data: { type: "appStoreVersions", id: versionId } },
-      },
     );
   }
 }

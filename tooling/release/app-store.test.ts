@@ -451,30 +451,25 @@ test("review notes are set from their file without reading or sending the contac
     id: "detail",
     attributes: { notes: "Old" },
   };
-  for (const [included, method, path] of [
-    [[held], "PATCH", "appStoreReviewDetails/detail"],
-    [[], "POST", "appStoreReviewDetails"],
-  ] as const) {
-    const { run, reads, writes, texts, details } = apple();
-    texts.review = { notes: "Watch the video." };
-    details.push(...included);
-    await run();
-    expect(reads).toEqual([
-      "appStoreVersions/new?include=appStoreReviewDetail&fields%5BappStoreReviewDetails%5D=notes",
-    ]);
-    const sent = writes.find((w) => w.path === path)!;
-    expect(sent.method).toBe(method);
-    expect((sent.data as { attributes: object }).attributes).toEqual({
-      notes: "Watch the video.",
-    });
-    if (method === "POST")
-      expect(sent.data).toMatchObject({
-        relationships: {
-          appStoreVersion: { data: { type: "appStoreVersions", id: "new" } },
-        },
-      });
-    expect(JSON.stringify([reads, writes])).not.toContain("contact");
-  }
+  const { run, reads, writes, texts, details } = apple();
+  texts.review = { notes: "Watch the video." };
+  details.push(held);
+  await run();
+  expect(reads).toEqual([
+    "appStoreVersions/new?include=appStoreReviewDetail&fields%5BappStoreReviewDetails%5D=notes",
+  ]);
+  expect(writes.filter((w) => w.path.startsWith("appStoreReview"))).toEqual([
+    {
+      method: "PATCH",
+      path: "appStoreReviewDetails/detail",
+      data: {
+        type: "appStoreReviewDetails",
+        id: "detail",
+        attributes: { notes: "Watch the video." },
+      },
+    },
+  ]);
+  expect(JSON.stringify([reads, writes])).not.toContain("contact");
   const unchanged = apple();
   unchanged.texts.review = { notes: "Old" };
   unchanged.details.push(held);
@@ -486,6 +481,30 @@ test("review notes are set from their file without reading or sending the contac
   expect(missing.reads).toEqual([]);
 });
 
+test("a version without review details stops until a person adds the contact, then the same draft goes on", async () => {
+  const { run, responses, writes, texts, details } = apple();
+  texts.review = { notes: "Watch the video." };
+  await expect(run()).rejects.toThrow(
+    "Apple has no App Review details for this version. Add the review contact to it in App Store Connect. The next scheduled run goes on from there.",
+  );
+  expect(writes.map((w) => w.path)).toEqual([
+    "appStoreVersions",
+    "appStoreVersionLocalizations/locale",
+  ]);
+
+  writes.length = 0;
+  responses[`apps/${app}/appStoreVersions`]!.push(draft);
+  details.push({
+    type: "appStoreReviewDetails",
+    id: "detail",
+    attributes: { notes: null },
+  });
+  expect(await run()).toContain("Submitted Tend 0.0.17 (2017)");
+  const paths = writes.map((w) => w.path);
+  expect(paths).toContain("appStoreReviewDetails/detail");
+  expect(paths).not.toContain("appStoreVersions");
+});
+
 test("a prepared review with other text stops instead of submitting it or changing it", async () => {
   for (const [field, texts] of [
     ["description", { version: { description: "New" } }],
@@ -494,6 +513,11 @@ test("a prepared review with other text stops instead of submitting it or changi
   ] as const) {
     const prepared = apple();
     Object.assign(prepared.texts, texts);
+    prepared.details.push({
+      type: "appStoreReviewDetails",
+      id: "detail",
+      attributes: { notes: "Old" },
+    });
     prepared.responses[`apps/${app}/appStoreVersions`]!.push(draft);
     prepared.responses[`apps/${app}/reviewSubmissions`] = [
       { id: "review", attributes: { state: "READY_FOR_REVIEW" } },

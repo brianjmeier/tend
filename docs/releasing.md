@@ -473,7 +473,10 @@ App Review cannot use Tend without a computer to pair with, so it gets the
 [recorded walk-through](https://tend.brianmeier.dev/phone/review.mp4) instead.
 Whatever else `review-notes.txt` says, it needs that link. The review contact
 is a person's name, phone and email. This repository is public, so the contact
-stays in App Store Connect. CD neither reads nor changes it.
+stays in App Store Connect. CD neither reads nor changes it. If a version has no
+App Review details to put the notes in, CD stops and leaves its draft. Fill in
+App Review Information on that draft, contact included, and the next scheduled
+run goes on with it.
 
 #### Screenshots
 
