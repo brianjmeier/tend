@@ -1225,8 +1225,11 @@ const talkingOneWay = async () => {
       await pass(made.clock, 1_000);
     }
   };
+  const states: string[] = [];
+  made.near.watch((state) => void states.push(state.kind), made.life.signal);
   return {
     ...made,
+    states,
     talk,
     pings: () => pings,
     deafen: () => {
@@ -1271,6 +1274,24 @@ describe("a far end that talks but hears nothing", () => {
     expect([near.state().kind, pipe.opens("control")]).toEqual([
       "connected",
       1,
+    ]);
+    life.abort();
+  });
+
+  test("keeps its link through a pause that starts just as a ping goes out, for as long as one that starts before it", async () => {
+    const { clock, deafen, hears, near, pipe, states, talk, life } =
+      await talkingOneWay();
+    await talk(PING_AFTER_MS - 1_000);
+    deafen();
+    await pass(clock, PING_LIMIT_MS - 1_000);
+    const before = near.state().kind;
+    await hears();
+    await pass(clock, PING_LIMIT_MS);
+    expect([before, near.state().kind, pipe.opens("control"), states]).toEqual([
+      "connected",
+      "connected",
+      1,
+      [],
     ]);
     life.abort();
   });
