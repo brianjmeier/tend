@@ -122,7 +122,10 @@ export type PortBench = {
   chosen: string;
   endRefused: string | null;
   service(): Porting;
-  restart(meanwhile?: () => void | Promise<void>): Promise<void>;
+  restart(
+    meanwhile?: () => void | Promise<void>,
+    beforeFollowing?: (service: Porting) => void,
+  ): Promise<void>;
   stage(build: BuildId): Promise<void>;
   unstage(build: BuildId): Promise<void>;
   finish(): void;
@@ -279,11 +282,12 @@ export const portBench = async (at: {
     chosen: folder,
     endRefused: null,
     service: () => service,
-    restart: async (meanwhile = () => {}) => {
+    restart: async (meanwhile = () => {}, beforeFollowing = () => {}) => {
       await stop();
       await meanwhile();
       writer = await writerIn();
       service = opened();
+      beforeFollowing(service);
       life = new AbortController();
       followed = service.follow(changes, life.signal);
     },

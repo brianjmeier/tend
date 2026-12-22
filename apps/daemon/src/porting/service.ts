@@ -679,7 +679,7 @@ export const porting = (options: PortingOptions): Porting => {
     resulted: results.look,
     follow: async (changes, signal) => {
       const kept = rounds.last();
-      if (kept !== null && kept.agent !== null)
+      if (running === null && kept !== null && kept.agent !== null)
         void port(kept.build).catch((error: unknown) =>
           options.report("finishing the port a restart cut off", error),
         );
