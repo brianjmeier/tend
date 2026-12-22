@@ -4,6 +4,8 @@
 <dict>
   <key>Label</key>
   <string>dev.tend.daemon</string>
+  <key>AssociatedBundleIdentifiers</key>
+  <string>dev.tend.window</string>
   <key>ProgramArguments</key>
   <array>
     <string>/Applications/Tend.app/Contents/MacOS/tend-daemon</string>

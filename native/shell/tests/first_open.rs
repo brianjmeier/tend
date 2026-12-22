@@ -83,6 +83,12 @@ fn launchd_runs_the_daemon_on_a_first_open_again_after_a_stop_and_from_where_the
     let plist = agent.home.path().join(format!("Library/LaunchAgents/{}.plist", agent.label));
     let first = std::fs::read_to_string(&plist).unwrap();
 
+    let plutil = |arguments: &[&str]| assert!(Command::new("/usr/bin/plutil").args(arguments).arg(&plist).status().unwrap().success());
+    plutil(&["-remove", "AssociatedBundleIdentifiers"]);
+    agent.open(&downloads.join("Tend.app")).unwrap();
+    plutil(&["-extract", "AssociatedBundleIdentifiers", "raw", "-expect", "string", "-o", "-"]);
+    std::fs::write(&plist, &first).unwrap();
+
     agent.stop();
     agent.open(&downloads.join("Tend.app")).unwrap();
     assert!(agent.answers(), "an open after a stop");
