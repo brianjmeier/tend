@@ -1,10 +1,10 @@
 {
-  "release": "0.0.20",
+  "release": "0.0.21",
   "pieces": {
     "tool board.add": "aa2fe5450f6e3126",
     "tool board.comment": "cc5f3d85f10bde0a",
     "tool board.component": "d7f46b25c13ad23c",
-    "tool board.describe": "285363892d52ef4f",
+    "tool board.describe": "3cebb009cc59d607",
     "tool board.description": "6e3706e4cd74b796",
     "tool board.draw": "a4903b41788c560c",
     "tool board.erase": "fba96dc84907d84b",
@@ -21,6 +21,10 @@
     "tool board.show": "0a8fc08ec408c4a0",
     "tool board.sources": "3b1f684c60d39ef1",
     "tool board.threads": "381dd3c31f400f86",
+    "tool branch.push": "3f5a24cd112c3b6d",
+    "tool branch.rebase": "f115ca674b28c6ff",
+    "tool branch.squash": "8af3ed7f8b64e2c7",
+    "tool branch.stand": "b60c242f6db14d35",
     "tool browsers.held": "e8ca20dfe147e6f3",
     "tool browsers.keep": "65eda2cdd8e4c962",
     "tool browsers.lease": "1d17b8a2901a8daa",
@@ -71,7 +75,7 @@
     "tool pr.askBot": "0a7db17c61cfa715",
     "tool pr.assignReview": "6d57b24aac8b3ba9",
     "tool pr.attach": "7b87281e9531d4f2",
-    "tool pr.block": "78bed6c0a9dd1b85",
+    "tool pr.block": "ce4ca7049ed92977",
     "tool pr.close": "e6ab9c07b5845d0a",
     "tool pr.diff": "099d39b7c066a05d",
     "tool pr.edit": "cfe71d41fc131598",
@@ -80,8 +84,8 @@
     "tool pr.keepBlocks": "ab370cd6140a9616",
     "tool pr.leave": "9b35b3230bb9845a",
     "tool pr.logs": "8098b5e65457314c",
-    "tool pr.merge": "5f3b8394b29c523c",
-    "tool pr.owes": "e51ede72c043c5fa",
+    "tool pr.merge": "6688f074703f519d",
+    "tool pr.owes": "6bdaed8bb0c19958",
     "tool pr.progress": "352aeb0bf5c57b11",
     "tool pr.proved": "f00329f62e09abc9",
     "tool pr.read": "413526d504a464de",
@@ -90,18 +94,16 @@
     "tool pr.requestDismissal": "2706702d463cf78a",
     "tool pr.requestReview": "ea5d782ce654f439",
     "tool pr.resolveBot": "25770e12f57db37c",
-    "tool pr.take": "4c79af632b484f72",
+    "tool pr.take": "abe47e058e9b98b2",
     "tool pr.tended": "ada30a0e9545fab4",
     "tool pr.train": "faeb5a58f1a96500",
     "tool pr.trainAdd": "cbf2b82bc1e4f0c3",
     "tool pr.trainEdge": "cc9baa1499c3e6ed",
     "tool pr.trainOff": "3a1cab0a57283cab",
     "tool pr.trainUnedge": "26341d17a2fe888d",
-    "tool pr.unblock": "1911643ce96b7779",
+    "tool pr.unblock": "60029b844c470e62",
     "tool pr.view": "4018f6a88ad43709",
-    "tool push.push": "3f5a24cd112c3b6d",
-    "tool push.squash": "8b394906b776a479",
-    "tool push.stand": "870514d29cd2a940",
+    "tool pr.waitFor": "2813f3beb3b3725b",
     "tool reading.answer": "3ff03407d81a9200",
     "tool reading.waiting": "7b0578cd8d2e2e64",
     "tool review.post": "2fc9109df4bca2d8",
@@ -278,7 +280,7 @@
         "skill role": "cd9332b1e21d2eef",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
         "skill visual-kit": "7357919846e8d445",
-        "skill work-and-dependencies": "dbf58938bd6e9cfe"
+        "skill work-and-dependencies": "692b8ec34330b7f8"
       }
     },
     "builder": {
@@ -303,6 +305,10 @@
         "tool board.show",
         "tool board.sources",
         "tool board.threads",
+        "tool branch.push",
+        "tool branch.rebase",
+        "tool branch.squash",
+        "tool branch.stand",
         "tool browsers.held",
         "tool browsers.keep",
         "tool browsers.lease",
@@ -369,9 +375,7 @@
         "tool pr.trainUnedge",
         "tool pr.unblock",
         "tool pr.view",
-        "tool push.push",
-        "tool push.squash",
-        "tool push.stand",
+        "tool pr.waitFor",
         "tool saving.draft",
         "tool saving.lock",
         "tool saving.propose",
@@ -438,13 +442,13 @@
         "launch": "a763d44054e2eee7",
         "skill advising": "2606f928dddc3104",
         "skill fixing": "bd212d098970551b",
-        "skill pull-requests": "deb0ee1ab053bcff",
+        "skill pull-requests": "5fe2e5c806cfc574",
         "skill relay-on-cloudflare": "47e9683482e3aa5f",
-        "skill role": "d5c4d72f561fa730",
+        "skill role": "aa3b57b51646b2ab",
         "skill saving": "149bf8d6d0ee22df",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
         "skill visual-kit": "7357919846e8d445",
-        "skill work-and-dependencies": "dbf58938bd6e9cfe"
+        "skill work-and-dependencies": "692b8ec34330b7f8"
       }
     },
     "fixer": {
@@ -469,6 +473,10 @@
         "tool board.show",
         "tool board.sources",
         "tool board.threads",
+        "tool branch.push",
+        "tool branch.rebase",
+        "tool branch.squash",
+        "tool branch.stand",
         "tool browsers.held",
         "tool browsers.keep",
         "tool browsers.lease",
@@ -539,9 +547,7 @@
         "tool pr.trainUnedge",
         "tool pr.unblock",
         "tool pr.view",
-        "tool push.push",
-        "tool push.squash",
-        "tool push.stand",
+        "tool pr.waitFor",
         "tool servers.held",
         "tool servers.keep",
         "tool servers.lease",
@@ -601,10 +607,10 @@
       "own": {
         "launch": "a763d44054e2eee7",
         "skill advising": "2606f928dddc3104",
-        "skill role": "ba077f5bda9a99fb",
+        "skill role": "420a9d11cb74021c",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
         "skill visual-kit": "7357919846e8d445",
-        "skill work-and-dependencies": "dbf58938bd6e9cfe"
+        "skill work-and-dependencies": "692b8ec34330b7f8"
       }
     },
     "gardener": {
@@ -734,10 +740,10 @@
         "launch": "a763d44054e2eee7",
         "skill advising": "2606f928dddc3104",
         "skill mcp-servers": "91cd2e508de65162",
-        "skill role": "c4e5300ca6105a82",
+        "skill role": "c862c399a76f860d",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
         "skill visual-kit": "7357919846e8d445",
-        "skill work-and-dependencies": "dbf58938bd6e9cfe"
+        "skill work-and-dependencies": "692b8ec34330b7f8"
       }
     },
     "reader": {
@@ -828,7 +834,7 @@
         "word work"
       ],
       "own": {
-        "launch": "aa3509a275a3b6c3"
+        "launch": "024d203ffae0ff8b"
       }
     },
     "reviewer": {
@@ -946,7 +952,7 @@
         "skill role": "e9e9bc30229d14e6",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
         "skill visual-kit": "7357919846e8d445",
-        "skill work-and-dependencies": "dbf58938bd6e9cfe"
+        "skill work-and-dependencies": "692b8ec34330b7f8"
       }
     },
     "safety-reviewer": {
@@ -1027,7 +1033,7 @@
       "own": {
         "skill advising": "2606f928dddc3104",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
-        "skill work-and-dependencies": "dbf58938bd6e9cfe"
+        "skill work-and-dependencies": "692b8ec34330b7f8"
       }
     },
     "settings-keeper": {
@@ -1140,10 +1146,10 @@
       "own": {
         "launch": "a763d44054e2eee7",
         "skill advising": "2606f928dddc3104",
-        "skill role": "a3a58a5573e18e07",
+        "skill role": "d82904cb55715856",
         "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
         "skill visual-kit": "7357919846e8d445",
-        "skill work-and-dependencies": "dbf58938bd6e9cfe"
+        "skill work-and-dependencies": "692b8ec34330b7f8"
       }
     }
   }
