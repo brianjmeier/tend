@@ -214,9 +214,17 @@ export const keptCommand = async (
     folder: asked.cwd ?? NEW_FOLDER,
   });
   if (asked.former !== undefined) {
-    for (const at of chosen.way)
-      if ((await judged(keptIn(at))).kind === "allowed") return RUNS;
-    return refused("denied", formerWords(asked.setting));
+    const answers: KeptJudged[] = [];
+    for (const at of chosen.way) answers.push(await judged(keptIn(at)));
+    if (answers.some((one) => one.kind === "cancelled"))
+      return refused("gone", ENDED_UNJUDGED);
+    // What the person refused in one garden no other garden's rules or reviewer starts again.
+    const refusedByThem = answers.some(
+      (one) => "by" in one && one.by === "person",
+    );
+    return !refusedByThem && answers.some((one) => one.kind === "allowed")
+      ? RUNS
+      : refused("denied", formerWords(asked.setting));
   }
   const kept = keptIn(chosen.at!);
   return answerOf(kept, await judged(kept));

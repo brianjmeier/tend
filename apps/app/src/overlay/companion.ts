@@ -368,7 +368,11 @@ export const companionOf = (
 
   const earAgain = async (run: number): Promise<void> => {
     const refused = await ports.listen(true);
-    if (run !== listenRun) return;
+    if (run !== listenRun) {
+      // The stop can have reached the daemon before this start did.
+      if (!listening) void ports.listen(false);
+      return;
+    }
     if (refused !== null) return deafened(run, refused);
     void listenOn(run);
   };

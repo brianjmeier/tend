@@ -78,6 +78,10 @@ const breaks = (g: G, port: number): void =>
     why: "ECONNRESET",
   });
 
+// The calls to the address the person is given, not the look at what has the port before.
+const probes = (g: G) =>
+  g.world.http.sent().filter((one) => one.url.startsWith("http://localhost:"));
+
 const waitedOut = async (g: G, asked: Promise<Answer>): Promise<Answer> =>
   (await drive(g, asked, 1_000, 20_000)).answer;
 
@@ -139,51 +143,77 @@ describe("tunnels.tunnel", () => {
     expect((await opens(g, builder, 3000)).kind).toBe("done");
   });
 
-  test("a port another program has on either address of localhost is refused, because the link could open that program", async () => {
+  test("a port another program answers on, at either address of localhost, is refused before ssh runs, because the tunnel would hide it", async () => {
     for (const address of ["127.0.0.1", "[::1]"]) {
       const { g, ssh, builder } = withRemote();
-      ssh.taken(address);
-      g.world.http.respond("GET", "http://[::1]:3000/", {
+      g.world.http.respond("GET", `http://${address}:3000/`, {
         kind: "broken",
         why: "not HTTP",
       });
       const answer = await builder.call("tunnels.tunnel", { port: 3000 });
-      expect([kindOf(answer), why(answer), ssh.stopped]).toEqual([
+      expect([kindOf(answer), why(answer), ssh.started]).toEqual([
         "unreachable",
         "The tunnel on :3000 did not come up: another program on this computer already has port 3000",
-        [3000],
+        [],
       ]);
-      expect(tunnelsOf(await builder.call("tunnels.list", {}))).toEqual([]);
     }
   });
 
-  test("a computer without IPv6 opens a tunnel on its one address", async () => {
-    const { g, ssh, builder } = withRemote();
-    ssh.taken("[::1]");
-    g.world.http.respond("GET", "http://[::1]:3000/", {
-      kind: "unreachable",
-      why: "EADDRNOTAVAIL",
-    });
-    expect((await opens(g, builder, 3000)).kind).toBe("done");
+  test("a port ssh cannot listen on is refused and its ssh stopped, and a computer without IPv6 opens on its one address", async () => {
+    const first = withRemote();
+    first.ssh.taken("127.0.0.1");
+    const answer = await first.builder.call("tunnels.tunnel", { port: 3000 });
+    expect([kindOf(answer), first.ssh.stopped]).toEqual([
+      "unreachable",
+      [3000],
+    ]);
+    const second = withRemote();
+    second.ssh.taken("[::1]");
+    expect((await opens(second.g, second.builder, 3000)).kind).toBe("done");
   });
 
-  test("a tunnel left up by a call that was cut off has its opener, and one kept for nobody gets the next that asks", async () => {
-    const { g, ssh, builder } = withRemote();
+  test("a tunnel still opening is its opener's, and the watch does not say it stopped answering", async () => {
+    const { g, builder } = withRemote();
+    const root = g.roster.roster().entries.find((one) => one.id === g.home)!;
+    if (builder.caller.kind !== "tendy") throw new Error("no opener");
+    g.roster.put({ ...root, role: builder.caller.role });
+    g.automate(g.home, "on");
+    g.world.http.respondNever("GET", "http://localhost:3000/");
     const asked = builder.call("tunnels.tunnel", { port: 3000 });
-    while (g.world.http.sent().length === 0) await Bun.sleep(0);
+    while (probes(g).length === 0) await Bun.sleep(0);
+    breaks(g, 3000);
     const during = tunnelsOf(await g.press(g.home).call("tunnels.list", {}));
-    responds(g, 3000);
+    await g.advance(60_000);
+    await g.acted();
     await waitedOut(g, asked);
+    expect(during).toEqual([
+      expect.objectContaining({ pid: 1, by: idOf(builder) }),
+    ]);
+    expect(g.record().mails).toEqual([]);
+  });
+
+  test("an ssh a cut off call left with nobody kept for it is stopped, and the port opens anew for the next that asks", async () => {
+    const { g, ssh, builder } = withRemote();
+    await opens(g, builder, 3000);
     ssh.killed(3000, 9);
     const other = g.wear("builder");
-    await opens(g, other, 3000);
+    expect((await opens(g, other, 3000)).kind).toBe("done");
     responds(g, 3000);
-    expect([during, tunnelsOf(await builder.call("tunnels.list", {}))]).toEqual(
-      [
-        [expect.objectContaining({ pid: 1, by: idOf(builder) })],
-        [row(3000, 9, idOf(other))],
-      ],
+    expect([
+      ssh.stopped,
+      tunnelsOf(await builder.call("tunnels.list", {})),
+    ]).toEqual([[3000], [row(3000, 2, idOf(other))]]);
+  });
+
+  test("a program that takes the call on this port and says nothing is not waited on for ever", async () => {
+    const { g, ssh, builder } = withRemote();
+    g.world.http.respondNever("GET", "http://[::1]:3000/");
+    const answer = await waitedOut(
+      g,
+      builder.call("tunnels.tunnel", { port: 3000 }),
     );
+    expect(why(answer)).toContain("another program on this computer");
+    expect(ssh.started).toEqual([]);
   });
 
   test("a tunnel already up is not started again, and one that is silent is left running", async () => {
@@ -237,13 +267,13 @@ describe("tunnels.tunnel", () => {
     );
     expect(kindOf(answer)).toBe("unreachable");
     expect(why(answer)).toContain("did not answer in time");
-    expect(g.world.http.sent()).toHaveLength(1);
+    expect(probes(g)).toHaveLength(1);
   });
 
   test("an HTTP failure does not stop another ssh that took the port during the check", async () => {
     const { g, ssh, builder } = withRemote();
     const asked = builder.call("tunnels.tunnel", { port: 3000 });
-    while (g.world.http.sent().length === 0) await Bun.sleep(0);
+    while (probes(g).length === 0) await Bun.sleep(0);
     ssh.killed(3000, 77);
     const answer = await waitedOut(g, asked);
     expect(kindOf(answer)).toBe("unreachable");
@@ -257,7 +287,7 @@ describe("tunnels.tunnel", () => {
     expect(
       await waitedOut(g, builder.call("tunnels.tunnel", { port: 3000 })),
     ).toEqual(done("url", "http://localhost:3000"));
-    expect(g.world.http.sent()).toHaveLength(2);
+    expect(probes(g)).toHaveLength(2);
   });
 
   test("a port outside 1024 to 65535, or not a whole number, is refused before anything runs", async () => {
@@ -322,12 +352,12 @@ describe("tunnels.list", () => {
     await opens(g, builder, 3000);
     await opens(g, g.wear("builder"), 3000);
     responds(g, 3000);
-    const before = g.world.http.sent().length;
+    const before = probes(g).length;
     expect(tunnelsOf(await person.call("tunnels.list", {}))).toEqual([
       row(3000, 2, idOf(builder)),
       row(4000, 1, null),
     ]);
-    expect(g.world.http.sent()).toHaveLength(before + 1);
+    expect(probes(g)).toHaveLength(before + 1);
   });
 
   test("a Builder promoted to Gardener can recheck its own tunnel through the garden's carry", async () => {

@@ -788,7 +788,8 @@ const realFiles = (): Files => {
         const found = await kind(path);
         if (found.kind === "folder")
           await rm(path, { recursive: true, force: true });
-        else if (found.kind !== "missing") await unlink(path);
+        // Something else can have removed it since.
+        else if (found.kind !== "missing") await rm(path, { force: true });
       }),
     kind,
     stamp: (path) =>

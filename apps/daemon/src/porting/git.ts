@@ -31,6 +31,10 @@ ended=$?
 cat <&4 >&2
 exit "$ended"`;
 
+// A file named [id].ts is that file, not a pattern that finds i.ts. This is said for each file, because the person's hooks would inherit a setting for all of git.
+const exactly = (files: readonly string[]): readonly string[] =>
+  files.map((file) => `:(literal)${file}`);
+
 const textOf = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 
 const gitIn =
@@ -82,7 +86,13 @@ export const gitFolder = (
     files: readonly string[],
   ): Promise<string | null> => {
     const left = await git(
-      ["status", "--porcelain", "--untracked-files=all", "--", ...files],
+      [
+        "status",
+        "--porcelain",
+        "--untracked-files=all",
+        "--",
+        ...exactly(files),
+      ],
       folder,
     );
     if (!succeeded(left) || left.stdout.length > 0) return null;
@@ -94,7 +104,7 @@ export const gitFolder = (
         `--grep=${subject}`,
         "HEAD",
         "--",
-        ...files,
+        ...exactly(files),
       ],
       folder,
     );
@@ -111,7 +121,7 @@ export const gitFolder = (
         kind: "failed",
         why: `${folder} is on no branch, so a commit there could be lost`,
       };
-    const added = await git(["add", "--all", "--", ...files], folder);
+    const added = await git(["add", "--all", "--", ...exactly(files)], folder);
     if (!succeeded(added))
       return {
         kind: "failed",
@@ -121,7 +131,16 @@ export const gitFolder = (
       {
         ...command(
           "/bin/sh",
-          ["-c", COMMIT, "sh", "--quiet", "--message", subject, "--", ...files],
+          [
+            "-c",
+            COMMIT,
+            "sh",
+            "--quiet",
+            "--message",
+            subject,
+            "--",
+            ...exactly(files),
+          ],
           folder,
         ),
         env: [...reach(), ...OWN],

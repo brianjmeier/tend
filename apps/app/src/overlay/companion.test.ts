@@ -79,6 +79,7 @@ const bench = (chosen: Watching) => {
   let screen = glanceOf(100, "zsh");
   let read = chosen;
   let n = 0;
+  let starts: Promise<void> = Promise.resolve();
   const waiting: ((lines: readonly HeardLine[]) => void)[] = [];
   const ports: CompanionPorts = {
     read: async () => read,
@@ -99,6 +100,7 @@ const bench = (chosen: Watching) => {
       return SENT;
     },
     listen: async (on) => {
+      if (on) await starts;
       sent.push(on ? "listen" : "deafen");
       return null;
     },
@@ -130,6 +132,10 @@ const bench = (chosen: Watching) => {
     written,
     excluded,
     pass,
+    // The daemon hears of each start only once this ends.
+    startsAfter: (held: Promise<void>) => {
+      starts = held;
+    },
     shows: (to: Glance) => {
       screen = to;
     },
@@ -154,6 +160,17 @@ const bench = (chosen: Watching) => {
 };
 
 describe("the overlay's companion", () => {
+  test("a stop that reaches the daemon before the start it follows is said again, so the microphone does not stay open", async () => {
+    const b = bench(CHOSEN);
+    const start = Promise.withResolvers<void>();
+    b.startsAfter(start.promise);
+    await b.choose({ ...CHOSEN, listen: true });
+    await b.choose(CHOSEN);
+    start.resolve();
+    await turned();
+    expect(b.sent).toEqual(["deafen", "listen", "deafen"]);
+  });
+
   test("watching sends the screen's own message once a change settles, leaves Tend's own windows out, and stops at its time limit", async () => {
     const run = bench(CHOSEN);
     await run.choose({ ...CHOSEN, watch: true });

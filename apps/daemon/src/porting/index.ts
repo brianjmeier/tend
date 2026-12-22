@@ -173,6 +173,13 @@ const afterAgent = async (
       changed,
       problem,
     );
+  if (state.kind === "not-a-repository")
+    return asked(
+      parts,
+      { kind: "folder", why: state.why, still: null },
+      [],
+      problem,
+    );
   if (changed.length === 0) return { kind: "fits" };
   const now = await parts.contents(changed);
   if (now !== parts.left()) {

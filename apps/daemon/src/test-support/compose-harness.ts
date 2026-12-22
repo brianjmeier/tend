@@ -1728,7 +1728,9 @@ export const tunnelStandIn = (world: World, under: string): World => {
     request: HttpRequest,
     signal: AbortSignal | null,
   ): Promise<HttpAnswer> => {
-    const port = /^http:\/\/localhost:(\d+)\//.exec(request.url)?.[1];
+    const port = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):(\d+)\/$/.exec(
+      request.url,
+    )?.[1];
     if (port === undefined) return world.http.send(request, signal);
     return ssh.isUp(Number(port))
       ? { kind: "response", status: 200, headers: [], body: new Uint8Array() }
