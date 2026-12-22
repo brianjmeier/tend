@@ -79,7 +79,7 @@ const READ_QUERY = `query MeetingRead($id: String!) {
   }
 }`;
 
-const OWNS_QUERY = `query MeetingOwned($id: String!) {
+const RECORDED_FOR_QUERY = `query MeetingRecordedFor($id: String!) {
   user { user_id }
   transcript(id: $id) { id user { user_id } }
 }`;
@@ -240,15 +240,15 @@ const asked = async (
       "denied",
       `Fireflies refused the API key in ${KEY}: ${errors ?? `HTTP ${sent.status}`}. Set ${KEY} to a working key`,
     );
-  if (refused.length > 0 && refused.every(meetingNotFound))
-    return no("gone", `Fireflies refused the request: ${errors}`);
+  const refusedRequest = `Fireflies refused the request: ${errors}`;
+  if (errors !== null && refused.every(meetingNotFound))
+    return no("gone", refusedRequest);
   if (sent.status < 200 || sent.status >= 300)
     return no(
       "unreachable",
       `Fireflies answered HTTP ${sent.status}${errors === null ? "" : `: ${errors}`}`,
     );
-  if (errors !== null)
-    return no("invalid", `Fireflies refused the request: ${errors}`);
+  if (errors !== null) return no("invalid", refusedRequest);
   return { kind: "value", value: at(body, "data") };
 };
 
@@ -299,7 +299,7 @@ const recordedFor = async (
   tend: Tend,
   id: string,
 ): Promise<Got<RecordedFor>> => {
-  const got = await asked(tend, OWNS_QUERY, { id }, saysNoOwner);
+  const got = await asked(tend, RECORDED_FOR_QUERY, { id }, saysNoOwner);
   if (got.kind === "refused" && got.refusal.kind.kind === "gone")
     return { kind: "value", value: "nobody" };
   if (got.kind !== "value") return got;
