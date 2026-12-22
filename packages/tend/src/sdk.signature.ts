@@ -448,6 +448,6 @@ export const SHAPES: readonly (readonly [
   ["Swept", 53, "b9c95fc2181ec480"],
   ["VerifyResult", 53, "3ff8f55303b16a59"],
   ["BranchAt", 71, "869281cabc94f2ad"],
-  ["KeptCommand", 72, "64c8fd1218d0a153"],
-  ["KeptIn", 72, "133b50679056727a"],
+  ["KeptCommand", 72, "87ce2033050ec3ea"],
+  ["KeptIn", 72, "d29cf53fe4d77420"],
 ];

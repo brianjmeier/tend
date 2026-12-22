@@ -228,6 +228,14 @@ const callParts = ({ gated, madeBy }: GatedCall): Parts => {
         "The exact words Tend will run. Where they name a script or a program, you see its path and not what the file holds:",
         gated.line,
       ],
+      ...(madeBy.adds === null
+        ? []
+        : [
+            [
+              "What the toolkit puts after them on a run:",
+              madeBy.adds,
+            ] as const,
+          ]),
       ["The folder it runs in:", gated.cwd],
     ];
   if (gated.kind === "command")

@@ -29,10 +29,11 @@ import {
 } from "./ports";
 import type { Tend } from "./tend";
 
-// A command a setting names, in the exact words Tend is about to run. `by` says whose work it is where a toolkit's own hand runs it, as on another machine.
+// A command a setting names, in the exact words Tend is about to run. `line` holds only what the setting says, since the verdict is on that; `adds` says what the toolkit puts after it on a run. `by` says whose work it is where a toolkit's own hand runs it, as on another machine.
 export type KeptCommand = {
   readonly setting: string;
   readonly line: string;
+  readonly adds?: string;
   readonly cwd: string;
   readonly by?: Hand;
 };
@@ -61,7 +62,7 @@ export type KeptJudged =
   | { readonly kind: "cancelled" };
 
 export type ChosenIn =
-  | { readonly kind: "chosen"; readonly in: KeptIn }
+  | { readonly kind: "chosen"; readonly in: Omit<KeptIn, "adds"> }
   | { readonly kind: "default" }
   | { readonly kind: "undeclared" };
 
@@ -152,11 +153,12 @@ export const keptCommand = async (
   asked: KeptAsked,
 ): Promise<Answer> => {
   if (asked.line.trim() === "") return RUNS;
-  const garden = tend.caller.garden;
+  const { garden } = tend.caller;
   const chosen = acts.chosen(garden, asked.setting);
   if (chosen.kind === "default") return RUNS;
   if (chosen.kind === "undeclared")
     return refused("invalid", undeclaredWords(asked.setting));
+  const kept: KeptIn = { ...chosen.in, adds: asked.adds ?? null };
   const hand = handOf(tend, asked.by);
   const entry = hand.kind === "tendy" ? acts.entry(hand.tendy) : null;
   const caller = ((): GatedCall["caller"] => {
@@ -172,11 +174,11 @@ export const keptCommand = async (
       caller,
       gated: gatedRun(asked.line, asked.cwd) as KeptCall["gated"],
       at: acts.at(),
-      madeBy: { kind: "kept", toolkit, ...chosen.in },
+      madeBy: { kind: "kept", toolkit, ...kept },
     },
     signal,
   );
-  return answerOf(chosen.in, judged);
+  return answerOf(kept, judged);
 };
 
 type Verdict = "allowed" | "refused" | "unjudged";

@@ -13677,6 +13677,7 @@ export const keptCommands = (make: MakeKeptCommandsBench): void => {
         const may = await tend.keptCommand({
           setting: SCRIPT,
           line: script.value,
+          adds: "a port",
           cwd: "/",
         });
         if (may.kind !== "done") return may;
@@ -13792,6 +13793,7 @@ export const keptCommands = (make: MakeKeptCommandsBench): void => {
             setting: SCRIPT,
             label: "The script",
             why: "it names the script run here",
+            adds: "a port",
             garden: expect.any(String),
             gardenName: "Home",
           },

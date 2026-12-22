@@ -4,6 +4,7 @@ import { defineRole, done, type Answer, type Json } from "tend";
 import { garden } from "tend/testing";
 
 import { drive } from "../github/fixtures";
+import { commandJudge, refusing } from "../safety-rules/fixtures";
 import tunnels from "./index";
 
 const role = (id: string, tools: readonly string[]) =>
@@ -28,8 +29,9 @@ const CALLS = ["tunnels.tunnel", "tunnels.closeTunnel", "tunnels.list"];
 const planted = (
   remote: { readonly host: string; readonly user: string } | null,
 ) => {
+  const judge = commandJudge();
   const g = garden({
-    toolkits: [tunnels],
+    toolkits: [tunnels, judge.toolkit],
     roles: [role("builder", CALLS), role("gardener", [])],
   });
   if (remote !== null) {
@@ -39,7 +41,7 @@ const planted = (
   const home = g.roster.roster().entries.find((one) => one.id === g.home)!;
   g.roster.put({ ...home, machine: "local" as never });
   const builder = g.wear("builder");
-  return { g, builder, processes: g.world.processes };
+  return { g, builder, processes: g.world.processes, judge };
 };
 
 const withRemote = () => planted({ host: "work.example", user: "builder" });
@@ -587,8 +589,16 @@ describe("where a tunnel opens", () => {
         call: "tunnels.openHere",
         input: { port: 3000, by: opener },
       },
-      { machine: "local", call: "tunnels.listHere", input: { mode: "list" } },
-      { machine: "local", call: "tunnels.closeHere", input: { port: 3000 } },
+      {
+        machine: "local",
+        call: "tunnels.listHere",
+        input: { mode: "list", by: opener },
+      },
+      {
+        machine: "local",
+        call: "tunnels.closeHere",
+        input: { port: 3000, by: opener },
+      },
     ] as never);
   });
 
@@ -687,7 +697,7 @@ describe("when the Tendy that opened a tunnel ends", () => {
         .ran()
         .slice(before)
         .map((one) => one.args),
-    ).toEqual([["ls"], ["ls"], ["ls"], ["stop", "3000"], ["stop", "5000"]]);
+    ).toEqual([["ls"], ["ls"], ["stop", "3000"], ["stop", "5000"]]);
     expect(
       g
         .record()
@@ -700,14 +710,13 @@ describe("when the Tendy that opened a tunnel ends", () => {
     ]);
   });
 
-  test("an ending whose tunnel was replaced between its list and its close leaves the new tunnel alone", async () => {
+  test("an ending whose tunnel was replaced since it was opened leaves the new tunnel alone", async () => {
     const { g, builder, processes } = withRemote();
     if (builder.caller.who.kind !== "tendy")
       throw new Error("expected a builder");
     comesUp(g, processes, 3000, 7);
     processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 7\n", ""));
     await builder.call("tunnels.tunnel", { port: 3000 });
-    processes.scriptOnce("tunnel", ["ls"], ends(0, ":3000 PID 7\n", ""));
     processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 8\n", ""));
     const before = processes.ran().length;
     await g.leave(builder.caller.who.tendy, { kind: "person" });
@@ -738,18 +747,20 @@ describe("when the Tendy that opened a tunnel ends", () => {
     expect(processes.ran().some((one) => one.args[0] === "stop")).toBe(false);
   });
 
-  test("a Tendy that opened none closes nothing", async () => {
+  test("a Tendy that opened none closes nothing and runs nothing", async () => {
     const { g, builder, processes } = withRemote();
-    processes.scriptArgs("tunnel", ["ls"], ends(0, ":4000 PID 2\n", ""));
     await g.leave(
       builder.caller.who.kind === "tendy" ? builder.caller.who.tendy : g.home,
       { kind: "person" },
     );
-    expect(processes.ran().map((one) => one.args)).toEqual([["ls"]]);
+    expect(processes.ran()).toEqual([]);
   });
 
   test("a list the person's computer cannot give leaves the tunnels up and says why, naming the machine once and not the Tendy, which the line it is told in names", async () => {
     const { g, builder, processes } = withRemote();
+    comesUp(g, processes, 3000, 1);
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 1\n", ""));
+    await builder.call("tunnels.tunnel", { port: 3000 });
     processes.scriptArgs(
       "tunnel",
       ["ls"],
@@ -763,7 +774,7 @@ describe("when the Tendy that opened a tunnel ends", () => {
         error instanceof Error ? error.message : String(error),
     );
     expect(left).toBe(
-      `its tunnels stay up on the machine you sit at, because tunnel ls failed: ssh: connect to host work.example: Connection refused`,
+      `its tunnels on :3000 stay up on the machine you sit at, because tunnel ls failed: ssh: connect to host work.example: Connection refused`,
     );
   });
 });
@@ -776,5 +787,140 @@ describe("its words", () => {
     expect(
       Object.values(tunnels.tools).filter((tool) => tool.says.includes("Mac")),
     ).toEqual([]);
+  });
+});
+
+describe("a tunnel script someone chose", () => {
+  const SCRIPT = "tunnels.script";
+  const reaching = () => {
+    const planting = withRemote();
+    const { g, processes } = planting;
+    const up = (script: string) => {
+      processes.scriptArgs(
+        script,
+        ["3000"],
+        ends(0, "Tunnel :3000 up (PID 7)\n", ""),
+      );
+      processes.scriptArgs(script, ["ls"], ends(0, ":3000 PID 7\n", ""));
+      processes.scriptArgs(script, ["stop"], ends(0, "", ""));
+      g.choose(SCRIPT, script);
+      responds(g, 3000);
+    };
+    const root = g.roster.roster().entries.find((one) => one.id === g.home)!;
+    return { ...planting, up, root };
+  };
+  const opens = { port: 3000 };
+
+  test("is judged before its first run, as the script alone, and not again for a list, a close or another Tendy", async () => {
+    const { g, builder, judge, up } = reaching();
+    up("reach.sh");
+    const other = g.wear("builder");
+    const answers = [
+      await builder.call("tunnels.tunnel", opens),
+      await other.call("tunnels.list", {}),
+      await builder.call("tunnels.closeTunnel", opens),
+    ];
+    expect([answers.map(kindOf), judge.judged]).toEqual([
+      ["done", "done", "done"],
+      ["reach.sh"],
+    ]);
+  });
+
+  test("runs nothing once refused, and the refusal names the setting", async () => {
+    const { builder, judge, up, processes } = reaching();
+    judge.rules.now = () => refusing("it sends keys away");
+    up("reach.sh");
+    const answers = [
+      await builder.call("tunnels.tunnel", opens),
+      await builder.call("tunnels.closeTunnel", opens),
+      await builder.call("tunnels.list", {}),
+    ];
+    expect(answers.map(why)).toEqual(
+      answers.map(() =>
+        expect.stringMatching(
+          /^Safety refused the command kept in The tunnel script on this Mac \(tunnels\.script, set in Home\), so Tend did not run it: it sends keys away/,
+        ),
+      ),
+    );
+    expect([processes.ran(), judge.judged]).toEqual([[], ["reach.sh"]]);
+  });
+
+  test("closing the tunnels of a Tendy that ended runs under the value that opened them, and not under a changed one nobody judged", async () => {
+    const left = async (changed: boolean) => {
+      const { g, builder, processes, judge, up } = reaching();
+      up("reach.sh");
+      await builder.call("tunnels.tunnel", opens);
+      if (changed) up("other.sh");
+      const before = processes.ran().length;
+      const said = await g
+        .leave(
+          builder.caller.who.kind === "tendy"
+            ? builder.caller.who.tendy
+            : g.home,
+          { kind: "person" },
+        )
+        .then(
+          () => "closed",
+          (error: unknown) => (error as Error).message,
+        );
+      return [
+        said,
+        processes
+          .ran()
+          .slice(before)
+          .map((one) => one.args.join(" ")),
+        judge.judged,
+      ];
+    };
+    expect([await left(false), await left(true)]).toEqual([
+      ["closed", ["ls", "stop 3000"], ["reach.sh"]],
+      [
+        "its tunnels on :3000 stay up on the machine you sit at, because Safety has not reviewed the command kept in The tunnel script on this Mac (tunnels.script, set in Home), so Tend did not run it: Safety reviews it the first time a Tendy's own call needs it",
+        [],
+        ["reach.sh"],
+      ],
+    ]);
+  });
+
+  test("the watch of open tunnels runs nothing under a changed value nobody judged and wakes no reviewer, however often it looks, and looks again once a Tendy's call had it judged", async () => {
+    const { g, builder, processes, judge, up, root } = reaching();
+    if (builder.caller.kind !== "tendy") throw new Error("no opener");
+    g.roster.put({ ...root, role: builder.caller.role });
+    g.automate(g.home, "on");
+    up("reach.sh");
+    await builder.call("tunnels.tunnel", opens);
+    up("other.sh");
+    const before = processes.ran().length;
+    for (const _ of [1, 2, 3]) {
+      await g.advance(60_000);
+      await g.acted();
+    }
+    const watched = [processes.ran().length - before, [...judge.judged]];
+    await builder.call("tunnels.list", {});
+    const listed = processes.ran().length;
+    await g.advance(60_000);
+    await g.acted();
+    expect([watched, processes.ran().length > listed, judge.judged]).toEqual([
+      [0, ["reach.sh"]],
+      true,
+      ["reach.sh", "other.sh"],
+    ]);
+  });
+
+  test("the person's own press runs it unreviewed", async () => {
+    const { g, judge, up } = reaching();
+    up("reach.sh");
+    expect(kindOf(await g.press(g.home).call("tunnels.tunnel", opens))).toBe(
+      "done",
+    );
+    expect(judge.judged).toEqual([]);
+  });
+
+  test("the script Tend ships runs unjudged", async () => {
+    const { g, builder, processes, judge } = reaching();
+    comesUp(g, processes, 3000, 7);
+    processes.scriptArgs("tunnel", ["ls"], ends(0, ":3000 PID 7\n", ""));
+    await builder.call("tunnels.tunnel", opens);
+    expect([processes.ran().length, judge.judged]).toEqual([2, []]);
   });
 });

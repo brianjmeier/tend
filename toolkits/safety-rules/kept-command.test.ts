@@ -50,7 +50,8 @@ const keeper = defineToolkit({
         if (script.kind === "refused") throw new Error(script.refusal.why);
         const may = await tend.keptCommand({
           setting: SCRIPT,
-          line: `${script.value} 5173`,
+          line: script.value,
+          adds: "a port",
           cwd: "/work",
         });
         return may.kind === "done" ? done("ran", script.value) : may;
@@ -156,7 +157,7 @@ const whyOf = (answer: Answer): string =>
 const run = (tend: Tend): Promise<Answer> => tend.call(RUN, {});
 
 describe("what Safety makes of a command kept in a setting", () => {
-  test("the reviewer is told it is kept in a setting, which one, what it is for, where it was set, that nobody is known to have chosen it, and the exact words that run", async () => {
+  test("the reviewer is told it is kept in a setting, which one, what it is for, where it was set, that nobody is known to have chosen it, and the exact words that run and what is put after them", async () => {
     const { g, tend } = planted([RUNS_KEEPER]);
     g.choose(SCRIPT, "~/bin/reach.sh");
     const {
@@ -170,11 +171,12 @@ describe("what Safety makes of a command kept in a setting", () => {
         run.startsWith("\n") && run.endsWith("\n") ? "\n" : "",
       )
       .split("\n\n");
-    expect(parts.slice(3, 9)).toEqual([
+    expect(parts.slice(3, 10)).toEqual([
       "This is a command kept in a setting, which Tend runs itself whenever a Tendy or a toolkit needs it. An allow holds for every later run, until the setting's value changes. The setting:\nThe script (keeper.script)",
       "What the setting's toolkit says of it:\nit names the script run here",
       "The garden its value was set in. Tend keeps no record of who last changed it, so it is nobody's word:\nHome",
-      "The exact words Tend will run. Where they name a script or a program, you see its path and not what the file holds:\n~/bin/reach.sh 5173",
+      "The exact words Tend will run. Where they name a script or a program, you see its path and not what the file holds:\n~/bin/reach.sh",
+      "What the toolkit puts after them on a run:\na port",
       "The folder it runs in:\n/work",
       "Why the rules left it open:\nNo allow, deny or check rule matched.",
     ]);
@@ -200,7 +202,7 @@ describe("what Safety makes of a command kept in a setting", () => {
   test("the rules speak first: an allow rule runs it and a deny rule refuses it, and neither wakes a reviewer", async () => {
     const rule = (tier: string): Json => [
       RUNS_KEEPER,
-      { kind: "command", tier, pattern: "reach 5173" },
+      { kind: "command", tier, pattern: "reach" },
     ];
     const answers = await Promise.all(
       ["allow", "deny"].map(async (tier) => {

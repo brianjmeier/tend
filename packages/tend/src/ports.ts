@@ -473,11 +473,12 @@ export type MadeBy =
   | { readonly kind: "toolkit"; readonly toolkit: ToolkitId }
   | (KeptIn & { readonly kind: "kept"; readonly toolkit: ToolkitId });
 
-// Where a command Tend is about to run is kept: the setting, what it is for, and the garden its value was set in.
+// Where a command Tend is about to run is kept: the setting, what it is for, what the toolkit puts after its words on a run, and the garden its value was set in.
 export type KeptIn = {
   readonly setting: SettingId;
   readonly label: string;
   readonly why: string | null;
+  readonly adds: string | null;
   readonly garden: TendyId;
   readonly gardenName: string;
 };

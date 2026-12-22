@@ -8,16 +8,19 @@ import {
   placeWordsOf,
   refused,
   refusesNothing,
+  shellLine,
   sleep,
   succeeded,
   text,
   thrownWords,
   type Answer,
   type Ending,
+  type Hand,
   type Json,
   type Output,
   type Outcome,
   type Tend,
+  type TendyId,
 } from "tend";
 
 const PERSON_MACHINE = "local";
@@ -29,6 +32,7 @@ const CLOSE_HERE = "tunnels.closeHere";
 const CLOSE_OWNED_HERE = "tunnels.closeOwnedHere";
 const LIST_HERE = "tunnels.listHere";
 const NOBODY = "";
+const UNASKED: Hand = { kind: "tend" };
 const LOWEST = 1024;
 const HIGHEST = 65535;
 const PROBE_EVERY_MS = 500;
@@ -93,9 +97,18 @@ const said = (output: Output): string => {
     : words;
 };
 
+// Whose work a run of the script is, as the tool beside the asker was handed it: a Tendy, the person, or no one when a listener or an ended hook asks.
+const handOf = (by: string | undefined): Hand => {
+  if (by === undefined) return UNASKED;
+  return by === NOBODY
+    ? { kind: "person" }
+    : { kind: "tendy", tendy: by as TendyId };
+};
+
 const runScript = async (
   tend: Tend,
   args: readonly string[],
+  by: Hand,
 ): Promise<Read<Output>> => {
   const script = settingOf(tend, SCRIPT);
   if (script.kind === "refused") return script;
@@ -109,6 +122,14 @@ const runScript = async (
         `the tunnel script needs the remote host and user: set ${HOST} and ${USER} in Home's settings`,
       ),
     };
+  const may = await tend.keptCommand({
+    setting: SCRIPT,
+    line: shellLine([script.value]),
+    adds: "a port to open, `ls` to list, or `stop` and a port to close",
+    cwd: "/",
+    by,
+  });
+  if (may.kind !== "done") return { kind: "refused", answer: may };
   const env = [
     ...handedOn(tend.world.env, ["PATH", "HOME"]),
     ["WORK_HOST", remote.value.host],
@@ -159,8 +180,9 @@ const tunnelsIn = (stdout: string): Tunnel[] =>
 
 const processes = async (
   tend: Tend,
+  by: Hand,
 ): Promise<Read<ReadonlyMap<number, number>>> => {
-  const ran = await runScript(tend, ["ls"]);
+  const ran = await runScript(tend, ["ls"], by);
   if (ran.kind === "refused") return ran;
   if (!succeeded(ran.value))
     return {
@@ -213,7 +235,8 @@ const lastSilence = async (
 };
 
 const open = async (tend: Tend, port: number, by: string): Promise<Answer> => {
-  const ran = await runScript(tend, [String(port)]);
+  const hand = handOf(by);
+  const ran = await runScript(tend, [String(port)], hand);
   if (ran.kind === "refused") return ran.answer;
   const opening = /\b(already )?up \(PID (\d+)\)/.exec(
     new TextDecoder().decode(ran.value.stdout),
@@ -223,7 +246,7 @@ const open = async (tend: Tend, port: number, by: string): Promise<Answer> => {
       "unreachable",
       `The tunnel on :${port} did not come up: ${said(ran.value)}`,
     );
-  const listed = await processes(tend);
+  const listed = await processes(tend, hand);
   if (listed.kind === "refused") return listed.answer;
   const reused = opening[1] !== undefined;
   const pid = Number(opening[2]);
@@ -237,7 +260,7 @@ const open = async (tend: Tend, port: number, by: string): Promise<Answer> => {
       "unreachable",
       `The existing tunnel on :${port} is still running, but ${urlOf(port)} did not answer (${silent}). Check the remote server.`,
     );
-  const stopped = await stopMatching(tend, port, pid);
+  const stopped = await stopMatching(tend, port, pid, hand);
   const left =
     stopped.kind !== "done"
       ? `it could not be stopped: ${refusalWords(stopped)}`
@@ -250,8 +273,8 @@ const open = async (tend: Tend, port: number, by: string): Promise<Answer> => {
   );
 };
 
-const close = async (tend: Tend, port: number): Promise<Answer> => {
-  const ran = await runScript(tend, ["stop", String(port)]);
+const close = async (tend: Tend, port: number, by: Hand): Promise<Answer> => {
+  const ran = await runScript(tend, ["stop", String(port)], by);
   if (ran.kind === "refused") return ran.answer;
   const closed =
     succeeded(ran.value) || said(ran.value).startsWith("No tunnel on ");
@@ -271,6 +294,7 @@ const MODES = ["list", "watch", "cleanup"] as const;
 const list = async (
   tend: Tend,
   mode: (typeof MODES)[number],
+  by: Hand,
 ): Promise<Answer> => {
   const remote = remoteOf(tend);
   if (remote.kind === "refused") return remote.answer;
@@ -278,9 +302,6 @@ const list = async (
   const keys = (await tend.store.keys()).filter((key) =>
     key.startsWith(OPENER),
   );
-  if (mode === "watch" && keys.length === 0) return done("tunnels", []);
-  const up = await processes(tend);
-  if (up.kind === "refused") return up.answer;
   const owned = new Map<number, { pid: number; by: string }>();
   for (const key of keys) {
     const held = await tend.store.get(key);
@@ -293,14 +314,23 @@ const list = async (
     )
       owned.set(port, { by: held.by, pid: held.pid });
   }
+  // What a Tendy opened is kept here, so its ending reads it without the script, which closeOwned runs to see that the process is still the one it opened.
+  if (mode === "cleanup")
+    return done(
+      "tunnels",
+      [...owned].map(([port, held]) => ({ port, url: urlOf(port), ...held })),
+    );
+  if (mode === "watch" && owned.size === 0) return done("tunnels", []);
+  const up = await processes(tend, by);
+  if (up.kind === "refused") return up.answer;
   const ports = mode === "watch" ? owned.keys() : up.value.keys();
   const listed = await Promise.all(
     [...ports].map(async (port): Promise<Json> => {
       const pid = mode === "watch" ? owned.get(port)!.pid : up.value.get(port)!;
       const held = owned.get(port);
-      const by = held?.pid === pid ? held.by : null;
-      const link = { port, pid, url: urlOf(port), by };
-      if (mode === "cleanup" || by === null) return link;
+      const opener = held?.pid === pid ? held.by : null;
+      const link = { port, pid, url: urlOf(port), by: opener };
+      if (opener === null) return link;
       const running = up.value.get(port) === pid;
       return {
         ...link,
@@ -401,18 +431,19 @@ const closeOwned = async (
   const kept = await tend.store.get(openerKey(port));
   if (!isRecord(kept) || kept.by !== by || kept.pid !== pid)
     return done("unchanged", port);
-  return stopMatching(tend, port, pid);
+  return stopMatching(tend, port, pid, UNASKED);
 };
 
 const stopMatching = async (
   tend: Tend,
   port: number,
   pid: number,
+  by: Hand,
 ): Promise<Answer> => {
-  const up = await processes(tend);
+  const up = await processes(tend, by);
   if (up.kind === "refused") return up.answer;
   return up.value.get(port) === pid
-    ? close(tend, port)
+    ? close(tend, port, by)
     : done("unchanged", port);
 };
 
@@ -450,6 +481,13 @@ const portInput = {
     type: "number",
     description: `The remote machine's port to forward, from ${LOWEST} to ${HIGHEST}.`,
   },
+} as const;
+
+const ASKER = {
+  type: "string",
+  optional: true,
+  description:
+    "The Tendy that asks, or an empty string when the person does. Left out when no one asked, as for a listener.",
 } as const;
 
 export default defineToolkit({
@@ -513,14 +551,15 @@ export default defineToolkit({
       calledBy: "anyone",
       call: async (tend, input) =>
         portRefusal(input.port) ??
-        onComputer(tend, CLOSE_HERE, { port: input.port }),
+        onComputer(tend, CLOSE_HERE, { port: input.port, by: openerOf(tend) }),
     },
     list: {
       says: "Lists tunnel processes by port and opener (by). For tunnels opened by a Tendy, answering says whether the local URL returned HTTP now. Other processes are listed without probing them.",
       input: {},
       onlyReads: true,
       calledBy: "anyone",
-      call: (tend) => onComputer(tend, LIST_HERE, { mode: "list" }),
+      call: (tend) =>
+        onComputer(tend, LIST_HERE, { mode: "list", by: openerOf(tend) }),
     },
     openHere: {
       says: "Opens the tunnel on this machine and keeps who opened it; tunnels.tunnel runs it on the person's computer.",
@@ -539,11 +578,13 @@ export default defineToolkit({
     },
     closeHere: {
       says: "Stops the tunnel on a port on this machine; tunnels.closeTunnel runs it on the person's computer.",
-      input: portInput,
+      input: { ...portInput, by: ASKER },
       onlyReads: false,
       calledBy: "toolkits",
       call: (tend, input) =>
-        onPort(tend, input.port, () => close(tend, input.port)),
+        onPort(tend, input.port, () =>
+          close(tend, input.port, handOf(input.by)),
+        ),
     },
     closeOwnedHere: {
       says: "Closes a tunnel only if the same Tendy still owns the process on this port.",
@@ -555,10 +596,10 @@ export default defineToolkit({
     },
     listHere: {
       says: "Every tunnel up on this machine, with who opened it; tunnels.list runs it on the person's computer.",
-      input: { mode: { type: "string", enum: MODES } },
+      input: { mode: { type: "string", enum: MODES }, by: ASKER },
       onlyReads: true,
       calledBy: "toolkits",
-      call: (tend, input) => list(tend, input.mode),
+      call: (tend, input) => list(tend, input.mode, handOf(input.by)),
     },
   },
   listens: [
