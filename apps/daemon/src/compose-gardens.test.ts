@@ -214,6 +214,7 @@ import {
   type Severable,
   type Shed,
 } from "./test-support/compose-harness";
+import { homeIdle } from "./test-support/compose-peer-harness";
 import { SHOWN_CHANGED } from "./proposals/index";
 import { NO_SET_WAITS, SETTINGS_WITHDRAWN } from "./settings/change";
 
@@ -5118,7 +5119,7 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
       () => mailRows(second, asker),
       (rows) => rows.length > 0,
     );
-    await settleFor(50);
+    await homeIdle(second, asker);
     const once = await mailRows(second, asker);
     const third = await second.restart();
     await settleFor(50);
