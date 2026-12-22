@@ -962,8 +962,8 @@ export const editPersonal = async (
   return { folder, label, sources };
 };
 
-const loadedPersonal = async (
-  home: Calls,
+export const loadedPersonal = async (
+  home: Pick<Home, "send" | "requests">,
   personal: Personal,
   machine: "local" | "devbox",
 ): Promise<void> => {
@@ -985,6 +985,21 @@ const loadedPersonal = async (
       current.toolkits.includes(personal.label),
     `personal toolkit ${personal.label} did not load on ${machine}: ${JSON.stringify(current)}`,
   );
+};
+
+export const unchangedPersonal = async (
+  files: Readable,
+  personal: Personal,
+  folder: string,
+): Promise<void> => {
+  for (const [name, text] of Object.entries(personal.sources)) {
+    const path = `${folder}/${name}`;
+    holds(
+      (await files.kind(path)).kind === "file" &&
+        Buffer.from(text).equals(await files.read(path)),
+      `changed personal toolkit source: ${path}`,
+    );
+  }
 };
 
 export const checkPersonal = async (
@@ -1031,16 +1046,8 @@ export const checkPersonal = async (
       return true;
     },
   );
-  for (const folder of [personal.folder, handed.at]) {
-    for (const [name, text] of Object.entries(personal.sources)) {
-      const path = `${folder}/${name}`;
-      holds(
-        (await files.kind(path)).kind === "file" &&
-          Buffer.from(text).equals(await files.read(path)),
-        `changed personal toolkit source: ${path}`,
-      );
-    }
-  }
+  for (const folder of [personal.folder, handed.at])
+    await unchangedPersonal(files, personal, folder);
   progress(
     `personal toolkit ${personal.label} answered for ${tendy} on devbox ${build}, both copies unchanged`,
   );
