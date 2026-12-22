@@ -47,6 +47,7 @@ export type Seen =
       readonly kind: "listed";
       readonly fresh: readonly Listed[];
       readonly cut: boolean;
+      readonly unowned: number;
       readonly at: number;
       readonly kept: readonly Meeting[];
     }
@@ -92,10 +93,18 @@ export const looking =
       fresh.length === 0 &&
       look.why === null &&
       look.cut === listed.value.cut &&
+      look.unowned === listed.value.unowned &&
       !kept.some((one) => owes(one, at, open));
     return quiet
       ? null
-      : { kind: "listed", fresh, cut: listed.value.cut, at, kept };
+      : {
+          kind: "listed",
+          fresh,
+          cut: listed.value.cut,
+          unowned: listed.value.unowned,
+          at,
+          kept,
+        };
   };
 
 const unreadFrom = (one: Listed, why: string, at: number): Read => ({
@@ -239,6 +248,7 @@ export const lookThen =
         mark: seen.at,
         why: null,
         cut: seen.cut,
+        unowned: seen.unowned,
       }));
     const meetings = [
       ...seen.kept.filter((one) => !gone.has(one.id) && !reads.has(one.id)),

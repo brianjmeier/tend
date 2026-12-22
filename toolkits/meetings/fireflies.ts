@@ -24,13 +24,22 @@ export const LISTED_AT_MOST = PAGE * PAGES_AT_MOST;
 
 export const NO_KEY = `Fireflies needs an API key: set the secret ${KEY}`;
 
+export const NO_OWNER = `Fireflies does not say who owns the API key in ${KEY}, so no meeting is read`;
+
+export const NOT_YOURS =
+  "Fireflies does not say it recorded this meeting for the owner of the key, so it is not read";
+
 export type Listed = {
   readonly id: string;
   readonly title: string;
   readonly date: number;
 };
 
-type Listing = { readonly meetings: readonly Listed[]; readonly cut: boolean };
+type Listing = {
+  readonly meetings: readonly Listed[];
+  readonly cut: boolean;
+  readonly unowned: number;
+};
 
 export type Said = { readonly speaker: string; readonly words: string };
 
@@ -47,13 +56,20 @@ export type Fireflies = {
   read(id: string): Promise<Got<Transcript>>;
 };
 
-const LIST_QUERY = `query MeetingsSince($fromDate: DateTime, $limit: Int, $skip: Int) {
-  transcripts(fromDate: $fromDate, limit: $limit, skip: $skip) { id title date dateString }
+const OWNER_QUERY = `query MeetingsOwner { user { user_id } }`;
+
+const LIST_QUERY = `query MeetingsSince($owner: String, $fromDate: DateTime, $limit: Int, $skip: Int) {
+  transcripts(user_id: $owner, fromDate: $fromDate, limit: $limit, skip: $skip) {
+    id title date dateString
+    user { user_id }
+  }
 }`;
 
 const READ_QUERY = `query MeetingRead($id: String!) {
+  user { user_id }
   transcript(id: $id) {
     id title date dateString transcript_url participants
+    user { user_id }
     meeting_attendees { displayName email name }
     summary { overview action_items }
     sentences { index speaker_name text }
@@ -77,6 +93,9 @@ const listAt = (value: unknown, field: string): readonly unknown[] => {
   const found = at(value, field);
   return Array.isArray(found) ? found : [];
 };
+
+const ownerOf = (value: unknown): string | null =>
+  textAt(at(value, "user"), "user_id");
 
 const dateOf = (value: unknown): number | null => {
   const ms = at(value, "date");
@@ -154,8 +173,13 @@ const parsed = (body: Uint8Array): unknown => {
   }
 };
 
+const hidesOneOwner = (error: unknown): boolean => {
+  const path = listAt(error, "path");
+  return path.length > 1 && path.at(-1) === "user";
+};
+
 const errorsIn = (body: unknown): string | null => {
-  const errors = listAt(body, "errors");
+  const errors = listAt(body, "errors").filter((one) => !hidesOneOwner(one));
   return errors.length === 0
     ? null
     : errors
@@ -207,28 +231,45 @@ const asked = async (
 };
 
 const listed = async (tend: Tend, since: number): Promise<Got<Listing>> => {
-  const found: Listed[] = [];
+  const asker = await asked(tend, OWNER_QUERY, {});
+  if (asker.kind !== "value") return asker;
+  const owner = ownerOf(asker.value);
+  if (owner === null) return no("denied", NO_OWNER);
+  const own: Listed[] = [];
+  let unowned = 0;
+  const listing = (cut: boolean): Got<Listing> => ({
+    kind: "value",
+    value: { meetings: own, cut, unowned: own.length === 0 ? unowned : 0 },
+  });
   for (const page of Array.from({ length: PAGES_AT_MOST }, (_, n) => n)) {
     const read = await asked(tend, LIST_QUERY, {
+      owner,
       fromDate: stampOf(since),
       limit: PAGE,
       skip: page * PAGE,
     });
     if (read.kind !== "value") return read;
     const rows = listAt(read.value, "transcripts");
-    found.push(...rows.flatMap((one) => listedOf(one) ?? []));
-    if (rows.length < PAGE)
-      return { kind: "value", value: { meetings: found, cut: false } };
+    own.push(
+      ...rows.flatMap((one) =>
+        ownerOf(one) === owner ? (listedOf(one) ?? []) : [],
+      ),
+    );
+    unowned += rows.filter((one) => ownerOf(one) === null).length;
+    if (rows.length < PAGE) return listing(false);
   }
-  return { kind: "value", value: { meetings: found, cut: true } };
+  return listing(true);
 };
 
 const read = async (tend: Tend, id: string): Promise<Got<Transcript>> => {
   const got = await asked(tend, READ_QUERY, { id });
   if (got.kind !== "value") return got;
-  const transcript = transcriptOf(at(got.value, "transcript"));
-  return transcript === null
-    ? no("gone", NOT_READY)
+  const found = at(got.value, "transcript");
+  const transcript = transcriptOf(found);
+  if (transcript === null) return no("gone", NOT_READY);
+  const owner = ownerOf(got.value);
+  return owner === null || ownerOf(found) !== owner
+    ? no("denied", NOT_YOURS)
     : { kind: "value", value: transcript };
 };
 

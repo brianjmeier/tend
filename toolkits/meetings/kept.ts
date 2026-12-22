@@ -1,5 +1,6 @@
 import {
   decodedOr,
+  filledSince,
   flag,
   list,
   nullable,
@@ -331,15 +332,20 @@ export type Look = {
   readonly mark: number | null;
   readonly why: string | null;
   readonly cut: boolean;
+  readonly unowned: number;
 };
 
-const lookCodec = struct<Look>({
-  mark: nullable(whole),
-  why: nullable(text),
-  cut: flag,
-});
+const lookCodec = filledSince(
+  { unowned: 0 },
+  struct<Look>({
+    mark: nullable(whole),
+    why: nullable(text),
+    cut: flag,
+    unowned: whole,
+  }),
+);
 
-const UNLOOKED: Look = { mark: null, why: null, cut: false };
+const UNLOOKED: Look = { mark: null, why: null, cut: false, unowned: 0 };
 
 const LOOK = "look/";
 
@@ -358,7 +364,8 @@ export const looked = async (
     const next = change(now);
     return next.mark === now.mark &&
       next.why === now.why &&
-      next.cut === now.cut
+      next.cut === now.cut &&
+      next.unowned === now.unowned
       ? raw
       : (next as unknown as Json);
   });

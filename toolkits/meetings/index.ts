@@ -45,6 +45,9 @@ const CHECK = "Check my meetings";
 
 export const CUT = `Fireflies listed more than ${LISTED_AT_MOST} meetings in the last 7 days, so a look reads only the ${LISTED_AT_MOST} it lists first`;
 
+export const unownedWords = (count: number): string =>
+  `Fireflies listed ${count === 1 ? "1 meeting" : `${count} meetings`} without saying whom it recorded ${count === 1 ? "it" : "them"} for, so ${count === 1 ? "it is" : "they are"} not read: a look reads only the meetings recorded for the owner of the key in ${KEY}`;
+
 const GROUPS: readonly Json[] = [
   { name: WAITS_GROUP, waits: true },
   { name: MEETINGS_GROUP, waits: false },
@@ -106,8 +109,11 @@ const meetingRow = (tend: Tend, one: Meeting): Json => {
   };
 };
 
-const lookWords = (look: Look): string | null =>
-  look.why ?? (look.cut ? CUT : null);
+const lookWords = (look: Look): string | null => {
+  if (look.why !== null) return look.why;
+  if (look.unowned > 0) return unownedWords(look.unowned);
+  return look.cut ? CUT : null;
+};
 
 const fireflyRow = (look: Look): Json => {
   const word = lookWords(look);
@@ -168,7 +174,7 @@ export const meetingsWith = (reach: Reach) =>
     secrets: [{ id: KEY, label: "Fireflies API key" }],
     tools: {
       look: {
-        says: "Looks now for meetings Fireflies transcribed, as the look every 10 minutes does: keeps each new one, gives it to the Reader to sort, and sends, asks the person about or notes what the Reader sorted. Answers { meetings }, how many are kept.",
+        says: "Looks now for meetings Fireflies recorded for the owner of its API key, as the look every 10 minutes does: keeps each new one, gives it to the Reader to sort, and sends, asks the person about or notes what the Reader sorted. Answers { meetings }, how many are kept.",
         input: {},
         onlyReads: false,
         calledBy: "anyone",
