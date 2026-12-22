@@ -296,7 +296,10 @@ export const companionOf = (
     const caught = heard(ear, line.said, chosen.wakeWords, Date.parse(line.at));
     ear = caught.ear;
     if (caught.caught.kind === "woke") return;
-    if (caught.caught.kind !== "nothing") undone(null);
+    if (caught.caught.kind !== "nothing") {
+      undone(null);
+      unseen(null);
+    }
     if (caught.caught.kind !== "words") {
       showHeard(null);
       if (caught.caught.kind === "command")

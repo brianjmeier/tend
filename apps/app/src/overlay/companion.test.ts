@@ -26,6 +26,7 @@ import {
   HEARD_AGAIN_MS,
   SENT,
   type CompanionPorts,
+  type Said,
   type Sent,
   type Glanced,
 } from "./companion";
@@ -431,6 +432,42 @@ describe("the overlay's companion", () => {
     }
     const refused = "macOS did not allow Screen Recording.";
     expect(seen).toEqual([refused, refused, null, refused]);
+  });
+
+  test("each sentence that goes to Home without what the screen shows says so anew, after another message took its place or while it still stands", async () => {
+    const clock = manualClock(START);
+    const lines = [
+      "Hey Tendy, why is it red?",
+      "Hey Tendy, stop watching.",
+      "Hey Tendy, and this one?",
+      "Hey Tendy, and that one?",
+    ];
+    const unseen =
+      "Sent without what your screen shows: The Mac needs Screen Recording.";
+    const heard: (() => void)[] = [];
+    const { companion } = await watching(clock, {
+      read: async () => ({ ...CHOSEN, listen: true }),
+      say: async () => ({ kind: "sent", unseen }),
+      heard: (after) =>
+        new Promise((resolve) => {
+          const said = lines[after];
+          if (said !== undefined)
+            heard.push(() => resolve(sentence(after + 1, said, START)));
+        }),
+    });
+    const seen: (Said | null)[] = [];
+    for (let at = 0; at < lines.length; at += 1) {
+      heard.shift()?.();
+      await turned();
+      seen.push(companion.shown().said);
+    }
+    expect(seen.map((said) => said?.words)).toEqual([
+      unseen,
+      "Stopped watching.",
+      unseen,
+      unseen,
+    ]);
+    expect(seen[3]).not.toBe(seen[2]);
   });
 
   test("a start watching answered after listening ended starts nothing by itself", async () => {

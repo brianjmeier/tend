@@ -182,8 +182,9 @@ A daemon with no helper beside it refuses in words.
   read Home's talk never pop up. The bubble also says when something said
   aloud was refused, or went to Home without the screen, and when watching
   ended because macOS would not allow it. It stands under the words or the
-  reply, or alone, until it is dismissed the same way or the next thing goes
-  through.
+  reply, or alone, until it is dismissed the same way, the person says the
+  next thing, or watching works again. Words refused or sent without the
+  screen say so each time.
 - **Haiku for Home.** Under the listening switch, "Home's Tendy answers on
   Haiku" pins Home's own Tendy, and no other, to Haiku through Claude Code.
   It is off by default. Turned off, Home has back the pin it had, or none.

@@ -987,7 +987,7 @@ describe("Home's Tendy over your other windows", () => {
     ]);
   });
 
-  test("a wake-word sentence whose window cannot be read goes alone, asks macOS nothing, and says so beneath the words, then beneath Home's reply", async () => {
+  test("a wake-word sentence whose window cannot be read goes alone, asks macOS nothing, and says so beneath the words, then beneath Home's reply, and again with the next sentence once dismissed", async () => {
     const home = await connected(OVERLAY_LISTEN);
     home.listen();
     home.program.play([
@@ -1026,6 +1026,11 @@ describe("Home's Tendy over your other windows", () => {
       body().getByRole("button", { name: "Dismiss Home's reply" }),
     );
     await waitFor(() => expect(asked.at(-1)).toBe("tell false"));
+    told({ kind: "away", left: true, up: true });
+    await act(() => mic.speak("Hey Tendy, and this one?"));
+    await waitFor(() => expect(asked.at(-1)).toBe("tell true"));
+    told({ kind: "told", left: true, up: true });
+    await waitFor(() => expect(bubbleText()).toBe(`and this one? ${unseen}`));
   });
 
   test("what happens on its own, or went as asked, opens no bubble: a microphone that stops, and a command that was done", async () => {
