@@ -67,6 +67,7 @@ import {
 import {
   criticalWords,
   settingsCounted,
+  uncutWords,
   valueWords,
   wholeWords,
   type Names,
@@ -461,12 +462,16 @@ const fromTo = (now: string, next: string): string => `${now} → ${next}`;
 
 const ABOVE = "as the garden above holds it";
 
+// No row of the page draws a value of this machine's own, so the line of a critical one says all of it.
 const proposedWords = (
   shown: SettingShown,
   value: Json,
   names: Names,
-): string | null =>
-  value === null ? ABOVE : valueWords(shown.control, value, names);
+): string | null => {
+  if (value === null) return ABOVE;
+  const words = shown.here && shown.critical !== null ? uncutWords : valueWords;
+  return words(shown.control, value, names);
+};
 
 const lineOf = (
   shown: SettingShown,

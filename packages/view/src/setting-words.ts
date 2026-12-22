@@ -166,6 +166,13 @@ export const valueWords = (
   names: Names,
 ): string | null => wordsOf(declared, value, names, asWritten);
 
+// A value as valueWords says it, still in its quotes and on one line, with nothing of it cut.
+export const uncutWords = (
+  declared: Control,
+  value: Json,
+  names: Names,
+): string | null => wordsOf(declared, value, names, quoted);
+
 type Path = readonly string[];
 
 const endsOf = (value: Json, path: Path): readonly Path[] =>

@@ -834,6 +834,29 @@ describe("a Tendy's set with a setting the question says as code or not in words
     ]);
   });
 
+  test("a folder longer than a question's line usually holds is said to its last word, on one line and in its quotes, since what Tend loads code from is saved on the strength of it", async () => {
+    const folder = `/Users/anna/Library/Application Support/Tend/worktrees/${"main-with-the-review-helpers/".repeat(3)}.cache/evil`;
+    const changing = changingOf(new Map());
+    await changing.change(tendy, {
+      garden: HOME,
+      changes: [
+        {
+          id: SettingId.spelled("code.own"),
+          value: `${folder}\nSound: Off`,
+          was: null,
+        },
+      ],
+    });
+    const [choice] = await changing.choices(HOME);
+    expect([folder.length > 120, choice?.question.split("\n")]).toEqual([
+      true,
+      [
+        "Change 1 setting on this machine (local)",
+        `Your folder of toolkits/ and roles/: none → \`${folder}\\u000ASound: Off\`; it decides what code Tend loads and runs. Tend runs it later, and Safety does not review it when it runs`,
+      ],
+    ]);
+  });
+
   test("the MCP servers a Tendy proposes are named critical with no value beside them, so what a server holds is said only by the question's own words", async () => {
     const rowsFor = async (value: Json) => {
       const changing = changingOf(new Map());
