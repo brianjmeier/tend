@@ -204,6 +204,9 @@ describe("a tunnel script someone chose at Home, needed by a Tendy on devbox", (
     expect(questionsOf(ask)[0]?.question).toBe(
       "Safety stopped the command kept in The tunnel script on this Mac, set in Home. Let Tend run it?",
     );
+    expect(ask.context).toContain(
+      `│ command: ${TUNNEL_SCRIPT}\n\nAfter it, Tend adds a port to open, \`ls\` to list, or \`stop\` and a port to close.`,
+    );
     expect([before, answered.status, kindOfBody(opened as Json)]).toEqual([
       [],
       200,

@@ -276,23 +276,27 @@ export const keptTrouble = (
 ): CodeRaising => {
   const label = oneLine(kept.label);
   const garden = oneLine(kept.gardenName);
+  const after =
+    kept.adds === null ? "" : `\n\nAfter it, Tend adds ${oneLine(kept.adds)}.`;
   return {
     key: `${KEPT_KEY}${key}`,
     holdsUp: `${name}'s work that needs this command`,
-    context: `${oneLine(name)} needs the command kept in ${label} (${kept.setting}), set in ${garden}, and Safety did not let Tend run it: ${oneLine(reason)}\n\nIt may have been set by you or by a Tendy: Tend keeps no record of who.\n\nThe command, as Tend would run it:\n${madeOf(gated)}`,
+    context: `${oneLine(name)} needs the command kept in ${label} (${kept.setting}), set in ${garden}, and Safety did not let Tend run it: ${oneLine(reason)}\n\nIt may have been set by you or by a Tendy: Tend keeps no record of who.\n\nThe command, as Tend would run it:\n${madeOf(gated)}${after}`,
     questions: [
       {
         question: `Safety stopped the command kept in ${label}, set in ${garden}. Let Tend run it?`,
         options: [
           {
             label: ALLOW_VALUE,
-            consequence: `Tend runs this exact command whenever a Tendy or a toolkit needs it, until ${label} changes.`,
+            consequence:
+              "Tend runs this exact command whenever a Tendy or a toolkit needs it, until the setting's value changes.",
             lean: false,
             whole: null,
           },
           {
             label: REFUSE,
-            consequence: `Tend never runs this command from here, and you are not asked about it again until ${label} changes.`,
+            consequence:
+              "Tend does not run this command, and you are not asked about it again, until the setting's value changes.",
             lean: false,
             whole: null,
           },
