@@ -158,7 +158,7 @@ test("a second press while the first is still saving waits for it, and is writte
   asked[3]!.answer({ kind: "done" });
   await settled();
   asked[4]!.answer({ kind: "read", listed: withSound(listed, false) });
-  const change = (value: boolean, was: boolean) => ({
+  const change = (value: boolean, was: boolean): AnyQuestion => ({
     kind: "changeSettings",
     garden: HOME.id,
     changes: [{ id: sound.id, value, was }],
@@ -188,10 +188,36 @@ test("a press resting on one that was refused is not sent, and the row keeps say
   await first;
   const told = await second;
   const held = readers.store.held(HOME.id);
-  expect([asked.length, told, held.edits.size, held.notes.get(sound.id)]).toEqual([
+  expect([
+    asked.length,
+    told,
+    held.edits.size,
+    held.notes.get(sound.id),
+  ]).toEqual([
     3,
     { words: "Home is busy", tone: "error" },
     0,
     { words: "Home is busy", tone: "error" },
   ]);
+});
+
+test("a value the daemon keeps in other words than it was sent in shows as the daemon keeps it", async () => {
+  const { asked, readers } = asking();
+  const source = readers.sourceOf(HOME);
+  const listed = settingsFixture("home");
+  void readers.store.read(source);
+  asked[0]!.answer({ kind: "read", listed });
+  await settled();
+  const sound = soundOf(listed).setting;
+  const writing = readers.store.write(
+    source,
+    sound,
+    { kind: "value", value: " true " },
+    null,
+  );
+  asked[1]!.answer({ kind: "done" });
+  await settled();
+  asked[2]!.answer({ kind: "read", listed: withSound(listed, true) });
+  await writing;
+  expect(readers.store.held(HOME.id).edits.size).toBe(0);
 });
