@@ -1123,6 +1123,9 @@ describe("the git repo", () => {
     expect(await readFile(attributes, "utf8")).toBe(
       `*.bin filter=evil\n${ISOLATED}\n`,
     );
+    expect(await repo.olderGit(new AbortController().signal)).toBe(
+      "git version 2.39.5 (Apple Git-154)",
+    );
     expect(commands.filter((cmd) => cmd.args[0] === "--version")).toHaveLength(
       1,
     );
@@ -1308,6 +1311,60 @@ describe("the git repo", () => {
         ),
       ),
     ).toEqual(clones.map(() => false));
+  });
+
+  test("once Git is 2.41 or newer, Tend takes its own line out of a clone's info/attributes and leaves the person's lines, so their filters run again in Tend's worktrees", async () => {
+    const served = await serve();
+    const older = gitRepo(
+      {
+        processes: olderGit("git version 2.39.5").processes,
+        files: world.files,
+      },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const dir = await ensured(older, served.remote);
+    const attributes = join(dir.path, "info", "attributes");
+    await writeFile(
+      attributes,
+      `*.psd filter=lfs diff=lfs merge=lfs -text\n${ISOLATED}\n`,
+    );
+    const commands: Command[] = [];
+    const upgraded: Processes = {
+      ...world.processes,
+      run: (cmd) => {
+        commands.push(cmd);
+        return Promise.resolve({
+          exit: { kind: "code", code: 0 },
+          stdout: encoder.encode(
+            cmd.args[0] === "--version" ? "git version 2.45.0\n" : "",
+          ),
+          stderr: new Uint8Array(),
+        });
+      },
+    };
+    const newer = gitRepo(
+      { processes: upgraded, files: world.files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    await newer.ensure(served.remote, null);
+    await newer.ensure(served.remote, null);
+
+    expect(await readFile(attributes, "utf8")).toBe(
+      "*.psd filter=lfs diff=lfs merge=lfs -text\n",
+    );
+    expect(
+      commands.filter((cmd) => cmd.args[0] !== "--version").length,
+    ).toBeGreaterThan(0);
+    const stop = new AbortController();
+    const heard = newer.olderGit(stop.signal);
+    stop.abort();
+    expect(await heard).toBeNull();
   });
 
   test("a Git swapped for an older one after Tend asked its version is asked again, and the command runs isolated through info/attributes", async () => {

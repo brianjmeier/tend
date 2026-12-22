@@ -24,5 +24,10 @@ const linesOf = (text: string): string[] => {
 export const endsIsolated = (text: string): boolean =>
   linesOf(text).at(-1) === ISOLATED;
 
+export const withoutIsolation = (text: string): string => {
+  const kept = linesOf(text).filter((line) => line !== ISOLATED);
+  return kept.length === 0 ? "" : `${kept.join("\n")}\n`;
+};
+
 export const withIsolation = (text: string): string =>
   `${[...linesOf(text).filter((line) => line !== ISOLATED), ISOLATED].join("\n")}\n`;
