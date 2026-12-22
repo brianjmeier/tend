@@ -1922,10 +1922,44 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     }
   };
 
-  const tracked = (one: Unfinished): void => {
-    const ran = endOnce(one);
+  const trackedEnd = (ran: Promise<void>): void => {
     endings.add(ran);
     void ran.finally(() => endings.delete(ran)).catch(() => undefined);
+  };
+
+  const tracked = (one: Unfinished): void => trackedEnd(endOnce(one));
+
+  // A helper this machine runs for a Tendy on another one, such as the reviewer of a command that runs here, leaves the roster with that Tendy and would go on running with nothing above it.
+  const endStranded = (left: readonly Known[]): void => {
+    const far = new Set(
+      left
+        .filter((one) => one.entry.machine !== machine)
+        .map((one) => one.entry.id),
+    );
+    left
+      .map((one) => one.entry)
+      .filter(
+        ({ machine: on, helping, parent }) =>
+          on === machine &&
+          helping !== null &&
+          parent !== null &&
+          far.has(parent),
+      )
+      .forEach((helper) => {
+        const what = `ending ${helper.name}, whose Tendy ended on another machine`;
+        trackedEnd(
+          options.end(TEND_HAND, helper.id, "The Tendy it helped ended").then(
+            (answer) => {
+              if (
+                answer.kind === "refused" &&
+                answer.refusal.kind.kind !== "gone"
+              )
+                report(what, new Error(answer.refusal.why));
+            },
+            (error: unknown) => report(what, error),
+          ),
+        );
+      });
   };
 
   const ending = (left: Known): void => {
@@ -1960,6 +1994,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     );
     const left = [...before.values()].filter((one) => !known.has(one.entry.id));
     left.filter((one) => one.entry.machine === machine).forEach(ending);
+    endStranded(left);
   }, life.signal);
 
   return {

@@ -1,0 +1,213 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import {
+  questionsOf,
+  type Call,
+  type Json,
+  type TendyId,
+} from "../../../packages/protocol/src/index";
+import {
+  cleanupScratch,
+  FAKE_REPO,
+  firstData,
+  homeOf,
+  kindOfBody,
+  LEAP_BUDGET,
+  LEAP_MS,
+  linesOf,
+  linkedPairOn,
+  listedOn,
+  realBuild,
+  ROOT,
+  RULES_CHECK,
+  sayOf,
+  rpc,
+  rulesCode,
+  SDK,
+  startOn,
+  tendyToken,
+  TUNNEL_SCRIPT,
+  tunnelled,
+  until,
+  whyOfBody,
+  type Severable,
+} from "./test-support/compose-harness";
+
+afterEach(cleanupScratch);
+
+describe("a tunnel script someone chose at Home, needed by a Tendy on devbox", () => {
+  const code = async (): Promise<string> => {
+    const at = await rulesCode();
+    await writeFile(
+      `${at}/toolkits/tunnels.ts`,
+      await readFile(join(ROOT, "toolkits/tunnels/index.ts"), "utf8"),
+    );
+    const builder = await readFile(`${at}/roles/builder.ts`, "utf8");
+    await writeFile(
+      `${at}/roles/builder.ts`,
+      builder.replace(`"shelf.put"`, `"shelf.put", "tunnels.tunnel"`),
+    );
+    return at;
+  };
+
+  const planted = async () => {
+    const pair = await linkedPairOn(
+      await code(),
+      (under) => realBuild(`${under}/builds`, SDK),
+      FAKE_REPO,
+      "reviewing",
+      "dialing",
+    );
+    const home = await homeOf(pair.home);
+    const chosen: readonly (readonly [string, Json])[] = [
+      ["tunnels.script", TUNNEL_SCRIPT],
+      ["tunnels.host", "work.example"],
+      ["tunnels.user", "builder"],
+      [
+        "safety-rules.rules",
+        ["tunnels.tunnel *", "tunnels.openHere *"].map((pattern) => ({
+          kind: "tool",
+          tier: "allow",
+          pattern,
+        })),
+      ],
+    ];
+    for (const [id, value] of chosen)
+      await rpc(pair.home, "settings.write", pair.home.app, {
+        tendy: home,
+        id,
+        path: [],
+        value,
+      });
+    const far = await startOn(pair.home, home, "devbox", "reviewing");
+    await listedOn(pair.home, far);
+    const open = async (): Promise<unknown> =>
+      (
+        await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 0), {
+          call: "tunnels.tunnel",
+          input: { port: 3000 },
+        })
+      ).body;
+    return { pair, home, far, open };
+  };
+
+  const checkAtHome = async (pair: Severable): Promise<string> => {
+    const [text] = await until(
+      async () =>
+        pair.home.program
+          .deliveries()
+          .map((one) => one.text)
+          .filter((one) => RULES_CHECK.test(one)),
+      (seen) => seen.length > 0,
+    );
+    return text ?? "";
+  };
+
+  const answers = async (
+    pair: Severable,
+    text: string,
+    verdict: "allow" | "refuse",
+  ): Promise<void> => {
+    await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), {
+      call: "safety-rules.verdict",
+      input: {
+        check: RULES_CHECK.exec(text)?.[1] ?? "",
+        verdict,
+        reason: "It reaches the person's own box.",
+        words: [],
+        presses: [],
+      },
+    });
+  };
+
+  const ranAt = (pair: Severable): readonly string[] =>
+    tunnelled
+      .filter((one) => one.under === pair.home.under)
+      .map((one) => one.args.join(" "));
+
+  const reviewerOf = (
+    lines: Awaited<ReturnType<typeof linesOf>>,
+    tendy: TendyId,
+  ) =>
+    lines.find(
+      (one) => one.parent === tendy && String(one.role) === "safety-reviewer",
+    );
+
+  test("Home's reviewer judges it before its first run, and once the Tendy ends, its tunnel closes under the kept allow and Home's reviewer of it ends", async () => {
+    const { pair, far, open } = await planted();
+    const opening = open();
+    const text = await checkAtHome(pair);
+    const before = ranAt(pair);
+    const reviewer = reviewerOf(await linesOf(pair.home), far);
+    await answers(pair, text, "allow");
+    const opened = await opening;
+    await rpc(pair.far(), "tendies.end", pair.far().app, {
+      tendy: far,
+      why: "shipped",
+    });
+    await until(
+      async () => ranAt(pair),
+      (ran) => ran.includes("stop 3000"),
+    );
+    const toReviewer = await pair.clock.until(
+      LEAP_BUDGET * LEAP_MS,
+      async () =>
+        kindOfBody(
+          (
+            await rpc(pair.home, "tendies.say", pair.home.app, {
+              tendy: reviewer!.id,
+              words: "still there?",
+              id: sayOf("still there?"),
+              goes: "now",
+              files: [],
+              pointed: [],
+            })
+          ).body,
+        ),
+      (seen) => seen === "refused gone",
+    );
+    await pair.stop();
+    expect([
+      before,
+      reviewer?.machine,
+      kindOfBody(opened as Json),
+      toReviewer,
+    ]).toEqual([[], "local", "done", "refused gone"]);
+    expect(text).toContain("The tunnel script on this Mac (tunnels.script)");
+    expect(text).toContain(TUNNEL_SCRIPT);
+  });
+
+  test("refused, it does not run, the Tendy on devbox hears which setting and why, and the person is asked at Home, where allowing it lets the next call run", async () => {
+    const { pair, open } = await planted();
+    const opening = open();
+    await answers(pair, await checkAtHome(pair), "refuse");
+    const said = whyOfBody((await opening) as Json);
+    const ask = (
+      await until(
+        async () => (await firstData(pair.home)).data.asks as readonly Call[],
+        (asks) => asks.length > 0,
+      )
+    )[0]!;
+    const before = ranAt(pair);
+    const answered = await rpc(pair.home, "asks.answer", pair.home.app, {
+      ask: ask.id,
+      version: ask.version,
+      replies: [{ kind: "picked", labels: ["Allow this value"], words: "" }],
+    });
+    const opened = await open();
+    await pair.stop();
+    expect(said).toContain(
+      "Safety refused the command kept in The tunnel script on this Mac (tunnels.script, set in Home), so Tend did not run it: It reaches the person's own box.",
+    );
+    expect(questionsOf(ask)[0]?.question).toBe(
+      "Safety stopped the command kept in The tunnel script on this Mac, set in Home. Let Tend run it?",
+    );
+    expect([before, answered.status, kindOfBody(opened as Json)]).toEqual([
+      [],
+      200,
+      "done",
+    ]);
+  });
+});
