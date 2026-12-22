@@ -98,6 +98,8 @@ When the job fails, its log says which step stopped it.
   under way, such as a promotion to production. Nothing was committed, unless
   the log also says the release is on the internal track. When Google has
   finished, rerun the failed job while its bundle is still kept.
+- **Google Play did not say.** The answer to a commit was lost, so the release
+  may or may not be on the track the log names. Look in Play Console first.
 - **On the internal track only.** The certificate check or the Alpha step
   stopped, or a review started while CD waited for Play's APKs. A rerun is
   refused, because Play now holds the version code. Look at the error, then

@@ -421,6 +421,28 @@ const outages = [
   ],
 ] as const;
 
+test("a commit Play does not answer is never told as done or undone", async () => {
+  for (const [track, before] of [
+    ["internal", 0],
+    ["alpha", 1],
+  ] as const)
+    for (const [outage, said] of outages) {
+      const play = fakePlay();
+      play.answers.refuse = ({ path }) =>
+        path.includes(":commit") && play.commits().length > before
+          ? outage()
+          : undefined;
+      const message = await play
+        .run("on")
+        .catch((error: Error) => error.message);
+      expect(message).toContain(
+        `did not say whether it put Tend 0.0.22 (2022) on ${track}: `,
+      );
+      expect(message).toContain(said);
+      expect(message).not.toContain("internal track only");
+    }
+});
+
 test("an outage while Play makes the APKs is waited out, since a rerun could not resume", async () => {
   for (const [outage, said] of outages) {
     const back = fakePlay();

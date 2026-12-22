@@ -41,6 +41,8 @@ class Refused extends Error {
 const isOutage = (error: unknown) =>
   !(error instanceof Refused) || error.status === 429 || error.status >= 500;
 
+class Unclear extends Error {}
+
 const read = (secret: string) => {
   try {
     const account: Record<string, string | undefined> = JSON.parse(secret);
@@ -252,11 +254,19 @@ export async function deliver(
   // release is not in the way: Google reviews an internal test only when it is
   // the app's first release or follows a rejection.
   // https://support.google.com/googleplay/android-developer/answer/9859654
-  const commit = (edit: string) =>
-    api.request(
-      "POST",
-      edit + ":commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW",
-    );
+  const commit = (edit: string, track: string) =>
+    api
+      .request(
+        "POST",
+        edit + ":commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW",
+      )
+      .catch((error: unknown) => {
+        if (!isOutage(error)) throw error;
+        throw new Unclear(
+          `Google Play did not say whether it put ${name} on ${track}: ${error instanceof Error ? error.message : error}. Look at that track in Play Console before you rerun or promote anything.`,
+          { cause: error },
+        );
+      });
 
   // By now the release is on the internal track and a rerun would be refused,
   // so an outage is waited out like APKs that are not there yet.
@@ -289,7 +299,7 @@ export async function deliver(
       );
     await put(edit, internal);
     if (mode === "on") {
-      await commit(edit);
+      await commit(edit, internal);
       return;
     }
     await put(edit, "alpha");
@@ -308,9 +318,10 @@ export async function deliver(
     requireCertificate(number, await generated(), certificate);
     await inEdit(api, async (edit) => {
       await put(edit, "alpha");
-      await commit(edit);
+      await commit(edit, "alpha");
     });
   } catch (error) {
+    if (error instanceof Unclear) throw error;
     throw new Error(
       `${name} is on the internal track only. ${error instanceof Error ? error.message : error}. Promote it in Play Console once that is settled, or deliver a higher version.`,
       { cause: error },
