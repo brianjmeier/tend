@@ -1,7 +1,11 @@
 import { createContext, useContext, useId, type ReactNode } from "react";
 
 import { cx } from "../../../kit/icons";
-import { FindingContext, useFindingScope } from "../../../settings/finding";
+import {
+  FindingContext,
+  useFindingScope,
+  useNamedHere,
+} from "../../../settings/finding";
 import { Eyebrow, GROUP, GROUPS } from "../../../settings/group";
 import type { SectionKey } from "../../settings-port";
 
@@ -58,15 +62,19 @@ export function SettingsSection({
 
 export function SectionGroup({
   name,
+  finds,
   note,
   children,
 }: {
   readonly name: string | null;
+  // The words that find this group whole, for what it draws that is no listed setting.
+  readonly finds: readonly string[];
   readonly note: string | null;
   readonly children: ReactNode;
 }) {
   const heading = useId();
   const scope = useFindingScope();
+  const hidden = !useNamedHere(finds) && scope.hidden;
   const within = (
     <FindingContext.Provider value={scope.within}>
       {children}
@@ -74,12 +82,12 @@ export function SectionGroup({
   );
   if (name === null)
     return (
-      <div hidden={scope.hidden} className={GROUP}>
+      <div hidden={hidden} className={GROUP}>
         {within}
       </div>
     );
   return (
-    <section aria-labelledby={heading} hidden={scope.hidden} className={GROUP}>
+    <section aria-labelledby={heading} hidden={hidden} className={GROUP}>
       <Eyebrow level="h3" id={heading} name={name} note={note} press={null} />
       {within}
     </section>
