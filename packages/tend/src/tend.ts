@@ -47,6 +47,7 @@ import {
   factWords,
   type NoteFacts,
 } from "../../protocol/src/index";
+import type { WrittenBy } from "./drawn-asks";
 import {
   inReach,
   reaches,
@@ -598,7 +599,11 @@ export type Host = {
     body: PageBody,
   ): Promise<Answer>;
   propose(tend: Tend, by: TendyId, edit: BoardEdit): Promise<Answer>;
-  describe(tendy: TendyId, describing: Describing): Promise<Answer>;
+  describe(
+    tendy: TendyId,
+    describing: Describing,
+    writtenBy: WrittenBy,
+  ): Promise<Answer>;
   erase(tendy: TendyId, card: Erased): Promise<Answer>;
   place(tendy: TendyId, place: CardPlace): Promise<Answer>;
   exportBoard(
@@ -955,7 +960,7 @@ export const openTend = (opening: Opening): Opened => {
     });
   const describing = (change: Describing): Promise<Answer> =>
     byItsOwn(DESCRIBED_BY_ITS_TENDY, (by) =>
-      act(() => host.describe(by, change)),
+      act(() => host.describe(by, change, isOwnCall ? "its Tendy" : "code")),
     );
   const inItsOwnName = (verb: () => Promise<Answer>): Promise<Answer> => {
     const why = inItsOwnNameRefusal(caller);

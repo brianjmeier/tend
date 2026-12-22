@@ -68,11 +68,8 @@ import {
   ToolkitId,
   answersOf,
   arguedPage,
-  askRefusal,
-  lookRefusal,
   questionsOf,
   questionsRefusal,
-  revisionRefusal,
   waitOf,
   type Wait,
   type Wants,
@@ -1701,8 +1698,6 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     const same = keyed(tendy, asked.key);
     if (same !== null)
       return refused("invalid", REVISE_THE_ASK(asked.key, same.ask.id));
-    const unasked = askRefusal(asked);
-    if (unasked !== null) return refused("invalid", unasked);
     const pageless = argumentRefusal(tendy, asked.argument);
     if (pageless !== null) return pageless;
     const raised = raisedOf(asked);
@@ -1778,8 +1773,6 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     serial(async () => {
       if (by.kind !== "tendy")
         return refused("denied", LOOK_SHOWN_BY_ITS_TENDY);
-      const unnamed = lookRefusal(look);
-      if (unnamed !== null) return refused("invalid", unnamed);
       return (
         (look.at.kind === "page"
           ? argumentRefusal(by.tendy, { kind: "page", region: look.at.region })
@@ -1799,7 +1792,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         return refused("denied", ASK_REVISED_BY_ITS_TENDY);
       const part = keyed(by.tendy, revision.key);
       if (part === null) return noneOpen(by.tendy, revision.key);
-      const unasked = revisionRefusal(revision);
+      const unasked = questionsRefusal(revision.questions);
       if (unasked !== null) return refused("invalid", unasked);
       const pageless = argumentRefusal(by.tendy, revision.argument);
       if (pageless !== null) return pageless;

@@ -6,6 +6,7 @@ import {
   writtenAnswer,
   type AsksHere,
   type KnownAsk,
+  type WrittenBy,
 } from "../drawn-asks";
 import {
   atRest,
@@ -23,10 +24,7 @@ import {
   arguedPage,
   NO_ASK_KEYED,
   questionsOf,
-  askRefusal,
-  lookRefusal,
   questionsRefusal,
-  revisionRefusal,
   waitOf,
   type AskedBy,
   REVISE_THE_ASK,
@@ -2439,7 +2437,7 @@ export const gardenDescribedBy = (
     const same = openKeyed(tendy, raising.key);
     if (same !== undefined)
       return refused("invalid", REVISE_THE_ASK(raising.key, same.id));
-    const unasked = askRefusal(raising);
+    const unasked = questionsRefusal(raising.questions);
     if (unasked !== null) return refused("invalid", unasked);
     const unpaged = pageless(tendy, raising.argument);
     if (unpaged !== null) return unpaged;
@@ -2474,6 +2472,7 @@ export const gardenDescribedBy = (
   const describeOn = async (
     tendy: TendyId,
     asked: Describing,
+    writtenBy: WrittenBy,
   ): Promise<Answer> => {
     const tendies = { standingOf, kept: () => roster.roster().entries };
     const takes = (name: string) => takesIn(toolSources(), name);
@@ -2494,6 +2493,7 @@ export const gardenDescribedBy = (
       keptText(gardenShows(tendy)),
       asksHere,
       wouldWrite,
+      writtenBy,
     );
     if (read.kind === "refused") return read.answer;
     const written = describedBy(
@@ -2802,8 +2802,6 @@ export const gardenDescribedBy = (
       const who = tend.caller.who;
       if (who.kind !== "tendy")
         return refused("denied", LOOK_SHOWN_BY_ITS_TENDY);
-      const unnamed = lookRefusal(look);
-      if (unnamed !== null) return refused("invalid", unnamed);
       return (
         (look.at.kind === "page"
           ? pageless(who.tendy, { kind: "page", region: look.at.region })
@@ -2817,7 +2815,7 @@ export const gardenDescribedBy = (
       const was = openKeyed(who.tendy, revision.key);
       if (was === undefined)
         return refused("invalid", NO_ASK_KEYED(revision.key));
-      const unasked = revisionRefusal(revision);
+      const unasked = questionsRefusal(revision.questions);
       if (unasked !== null) return refused("invalid", unasked);
       const unpaged = pageless(who.tendy, revision.argument);
       if (unpaged !== null) return unpaged;

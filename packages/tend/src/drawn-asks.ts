@@ -1,5 +1,6 @@
 import { stampOf } from "../../world/src/index";
 import {
+  askUnnamed,
   questionsOf,
   CallId,
   type Answer,
@@ -171,6 +172,8 @@ export type Asked =
     }
   | { readonly kind: "refused"; readonly answer: Answer };
 
+export type WrittenBy = "its Tendy" | "code";
+
 export type WouldWrite = (describing: Describing) => Answer | null;
 
 export const askedFor = async (
@@ -180,6 +183,7 @@ export const askedFor = async (
   shownText: string,
   here: AsksHere,
   wouldWrite: WouldWrite,
+  writtenBy: WrittenBy,
 ): Promise<Asked> => {
   if (describing.kind === "unnote")
     return { kind: "written", describing, raised: [] };
@@ -212,6 +216,15 @@ export const askedFor = async (
   const shown = describer
     .askedIn(shownText)
     .flatMap((id) => here.known(tendy, CallId.spelled(id)) ?? []);
+  const unnamed =
+    writtenBy === "code"
+      ? null
+      : (drawn.asks
+          .filter((one) => !shown.some((known) => known.key === one.key))
+          .map((one) => askUnnamed(raisingOf(one, describing.title, 0)))
+          .find((why) => why !== null) ?? null);
+  if (unnamed !== null)
+    return { kind: "refused", answer: refused("invalid", unnamed) };
   const asked = await here.draw(tendy, drawn.asks, shown, describing.title);
   return asked.kind === "refused"
     ? asked

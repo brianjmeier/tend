@@ -4,7 +4,9 @@ import {
   defineRole,
   done,
   doneAll,
+  defineToolkit,
   queued,
+  unnamedWords,
   type Answer,
   type AskId,
   type Json,
@@ -12,7 +14,9 @@ import {
   type Tend,
   type TendyId,
 } from "tend";
-import { garden } from "tend/testing";
+import { garden, gardenDescribedBy } from "tend/testing";
+
+import { KIT_DESCRIBER } from "../../packages/kit/src/index";
 
 import board from "../board/index";
 import messages from "./index";
@@ -1288,6 +1292,151 @@ describe("a garden sleeping in the Backyard", () => {
       [yard.caller.who, "the frost lifts Friday"],
       [yard.caller.who, "the shed is swept"],
       [m.caller.who, "the release is cut"],
+    ]);
+  });
+});
+
+describe("work given by its number alone", () => {
+  const asking = (question: string) => ({
+    ...ASKING,
+    questions: [{ ...QUESTION, question }],
+  });
+  const look = (what: string) => ({ key: "ci", what, at: { kind: "none" } });
+  const why = (answer: Answer): string =>
+    answer.kind === "refused" ? answer.refusal.why : answer.kind;
+
+  test("a Tendy's ask, its change and its look are refused, saying how to name it, and raise nothing; by its title each stands", async () => {
+    const g = planted();
+    const talker = g.wear("talker");
+    const refusals = [
+      await talker.call("messages.ask", asking("Should #41 land?")),
+      await talker.call("messages.show", look("The demo of SHELF-12")),
+    ].map(why);
+    const none = g.record().asks.length;
+    const titled = asking("Should “Keep lids shut” (#41) land?");
+    const asked = await talker.call("messages.ask", titled);
+    const changed = await talker.call("messages.revise", {
+      ...titled,
+      change: "SHELF-12 landed",
+    });
+    const shown = await talker.call(
+      "messages.show",
+      look("The demo of “Shut lids” (SHELF-12)"),
+    );
+    expect([refusals, none, asked.kind, why(changed), shown.kind]).toEqual([
+      [unnamedWords("#41"), unnamedWords("SHELF-12")],
+      0,
+      "queued",
+      unnamedWords("SHELF-12"),
+      "done",
+    ]);
+  });
+
+  test("a listener's alert reaches the person as it is written, as nobody is there to write it again", async () => {
+    const answers: string[] = [];
+    const g = garden({
+      toolkits: [messages, board],
+      roles: [
+        defineRole({
+          id: "watcher",
+          tools: ["messages.show"],
+          listens: [
+            {
+              id: "ci",
+              every: 60_000,
+              when: async () => true,
+              then: async (tend: Tend) => {
+                const shown = await tend.call(
+                  "messages.show",
+                  look("PR 41 is green"),
+                );
+                answers.push(shown.kind);
+                return { kind: "settled" };
+              },
+            },
+          ],
+          skills: [],
+          settings: [],
+          secrets: [],
+          board: "board.garden",
+          helpers: [],
+          carries: [],
+          worksIn: { kind: "folder" },
+          programTools: "all",
+          palette: "role-1",
+          offeredFirst: false,
+        }),
+      ],
+    });
+    g.wear("watcher");
+    await g.advance(60_000);
+    await g.acted();
+    expect([answers, g.record().asks.map((one) => one.wants)]).toEqual([
+      ["done"],
+      [{ kind: "look", what: "PR 41 is green", at: { kind: "none" } }],
+    ] as never);
+  });
+
+  test("a toolkit's own look reaches the person as it is written", async () => {
+    const toolkit = defineToolkit({
+      id: "watch",
+      name: "Watch",
+      needs: "Needs nothing beside it.",
+      jobs: [],
+      settings: [],
+      secrets: [],
+      tools: {
+        tell: {
+          says: "Shows a look.",
+          input: {},
+          onlyReads: false,
+          calledBy: "anyone",
+          call: async (tend) =>
+            tend.show({
+              key: "ci",
+              what: "PR 41 is green",
+              context: "",
+              at: { kind: "none" },
+            }),
+        },
+      },
+      listens: [],
+      base: false,
+      supervises: null,
+      words: {},
+      publishes: {},
+      skills: [],
+      components: {},
+      results: [],
+      ended: async () => {},
+    });
+    const g = garden({
+      toolkits: [toolkit, board],
+      roles: [role("teller", ["watch.tell"])],
+    });
+    expect((await g.wear("teller").call("watch.tell", {})).kind).toBe("done");
+  });
+
+  test("a question a Tendy draws on its board is refused too, and by its title it is raised", async () => {
+    const g = gardenDescribedBy(
+      { toolkits: [board], roles: [role("drawer", ["board.note"])] },
+      KIT_DESCRIBER,
+    );
+    const drawer = g.wear("drawer");
+    const drawn = (question: string) =>
+      drawer.call("board.note", {
+        name: "plan",
+        title: "Lids",
+        statements: `root = Stack("stack", [q1])\nq1 = Ask("land", ${JSON.stringify(question)}, [["Yes", "It lands.", "lean"]], "the release", "", 60, [])`,
+      });
+    const refused = why(await drawn("Should #41 land?"));
+    const none = g.record().asks.length;
+    const raised = await drawn("Should “Keep lids shut” (#41) land?");
+    expect([refused, none, raised.kind, g.record().asks.length]).toEqual([
+      unnamedWords("#41"),
+      0,
+      "queued",
+      1,
     ]);
   });
 });
