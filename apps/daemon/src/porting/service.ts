@@ -296,7 +296,7 @@ export const porting = (options: PortingOptions): Porting => {
   const results = awaitingResults(world.clock, endedOf);
   const rounds = roundsKept(options.writer);
   const cutOff = rounds.last();
-  let mixedWhileOff: Promise<boolean> | null = null;
+  let compared: Promise<void> | null = null;
   let running: Running | null = null;
   const stopping = new AbortController();
 
@@ -399,11 +399,21 @@ export const porting = (options: PortingOptions): Porting => {
     signal: AbortSignal,
   ): Promise<AgentEnded | Held> => {
     const ended = await results.wait(at.agent, signal);
-    if (ended.kind === "ended" || endedOf(at.agent) !== null) return ended;
-    return (
-      (await endedOrHeld(at, `${ended.why}, so Tend stopped waiting for it`)) ??
-      ended
-    );
+    if (ended.kind === "failed" && endedOf(at.agent) === null) {
+      const held = await endedOrHeld(
+        at,
+        `${ended.why}, so Tend stopped waiting for it`,
+      );
+      if (held !== null) return held;
+    }
+    const kept = rounds.last();
+    if (kept !== null && !kept.ended)
+      await rounds.keep({
+        ...kept,
+        ended: true,
+        left: kept.left === null ? null : await contentsNow(kept.folder),
+      });
+    return ended;
   };
 
   const gitAt = (folder: string) => gitFolder(world, folder, options.reach);
@@ -411,15 +421,14 @@ export const porting = (options: PortingOptions): Porting => {
   const contentsNow = async (folder: string): Promise<string> =>
     contentsIn(folder, changedIn(await gitAt(folder).state()));
 
-  // Looked at once, before the agent a restart cut off is at work again.
-  const isMixed = async (): Promise<boolean> => {
-    if (cutOff === null || cutOff.agent === null) return false;
-    if (rounds.last()?.agent !== cutOff.agent) return false;
-    mixedWhileOff ??= contentsNow(cutOff.folder).then(
-      (now) => now !== cutOff.left,
-      () => true,
-    );
-    return mixedWhileOff;
+  // Once, before the agent a restart cut off is at work again: what changed while Tend was off may be the person's.
+  const comparedAfterOff = (): Promise<void> => {
+    compared ??= (async () => {
+      if (cutOff === null || cutOff.agent === null || cutOff.ended) return;
+      const now = await contentsNow(cutOff.folder).catch(() => null);
+      if (now !== cutOff.left) await rounds.keep({ ...cutOff, left: null });
+    })();
+    return compared;
   };
 
   const leftUnchecked = async (
@@ -502,6 +511,7 @@ export const porting = (options: PortingOptions): Porting => {
           folder,
           build,
           agent,
+          ended: false,
           left: await contentsIn(folder, []),
           asked: null,
         }),
@@ -543,6 +553,7 @@ export const porting = (options: PortingOptions): Porting => {
           folder,
           build,
           agent: null,
+          ended: false,
           left: null,
           asked: {
             said,
@@ -596,7 +607,7 @@ export const porting = (options: PortingOptions): Porting => {
     if (folder === null)
       return done("fits", "no toolkit folder is set on this machine");
     const round = roundOn(folder, build, signal);
-    const mixed = await isMixed();
+    await comparedAfterOff();
     const unfinished = await round.unfinished();
     if (unfinished?.kind === "held") return portedAnswer(unfinished);
     let agent = round.agent();
@@ -677,12 +688,13 @@ export const porting = (options: PortingOptions): Porting => {
           sdkChange(world, options.reach, options.sdk, staged.sdk),
         state: at.state,
         contents: (files) => contentsIn(folder, files),
+        left: () => rounds.last()?.left ?? null,
         port,
         commit: (subject, files) => at.commit(subject, files, stopping.signal),
         ask: round.ask,
         stood: round.stood,
       },
-      unfinished === null ? null : { ended: unfinished, mixed },
+      unfinished,
     );
     if (outcome.kind === "held") return portedAnswer(outcome);
     if (outcome.kind === "fits" || outcome.kind === "ported")
@@ -753,8 +765,9 @@ export const porting = (options: PortingOptions): Porting => {
       running?.stop.abort(signal.reason);
       await running?.work.catch(() => null);
       await taken;
+      await comparedAfterOff();
       const cut = rounds.last();
-      if (cut !== null && cut.agent !== null && !(await isMixed()))
+      if (cut !== null && !cut.ended && cut.left !== null)
         await rounds.keep({ ...cut, left: await contentsNow(cut.folder) });
     },
     reminders: (other) => ({

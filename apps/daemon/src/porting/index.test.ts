@@ -85,6 +85,9 @@ const run = (
           changed: [...folder.changed],
         }
       : { kind: "not-a-repository", why: `${FOLDER} is not a git repository` };
+  const contents = (files: readonly string[]): string =>
+    `${files.join()}: ${folder.held}`;
+  let agentLeft = contents(folder.changed);
   const parts: PortParts = {
     folder: FOLDER,
     build: BUILD,
@@ -99,10 +102,13 @@ const run = (
     sdkChange: async () =>
       "-  readonly field?: string\n-  readonly repository?: string",
     state: async () => state(),
-    contents: async (files) => `${files.join()}: ${folder.held}`,
+    contents: async (files) => contents(files),
+    left: () => agentLeft,
     port: async (brief) => {
       briefs.push(brief);
-      return agent(folder);
+      const ended = agent(folder);
+      agentLeft = contents(folder.changed);
+      return ended;
     },
     commit: async (subject, files) => {
       folder.committed.push({ subject, files });
@@ -177,12 +183,26 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
         build: BUILD,
         left: {
           kind: "folder",
-          why: "files there changed while Tend checked them, so it cannot tell your edits from the agent's",
+          why: "files there have changed since Tend last looked, so it cannot tell your edits from the agent's",
           still: { kind: "unknown", why: "its files changed during the check" },
         },
         changed: [TROUBLE.file],
       },
     ]);
+  });
+
+  test("files that changed between the agent's end and the check are not committed either, and the call says that they fit", async () => {
+    const { parts, folder, calls } = run([{ kind: "fits" }], edits([]), {
+      changed: [TROUBLE.file],
+    });
+    folder.held = "my half-done idea";
+    expect((await portFolder(parts, { kind: "ended" })).kind).toBe("asked");
+    expect(folder.committed).toEqual([]);
+    expect(calls[0]!.left).toEqual({
+      kind: "folder",
+      why: "files there have changed since Tend last looked, so it cannot tell your edits from the agent's",
+      still: null,
+    });
   });
 
   test("a break the agent cannot fix asks the person with what is left, and leaves its edits uncommitted for review", async () => {
@@ -410,10 +430,7 @@ describe("a local agent ports the person's folder to the candidate SDK", () => {
     const { parts, briefs, folder } = run([{ kind: "fits" }], edits([]), {
       changed: [TROUBLE.file],
     });
-    expect(
-      (await portFolder(parts, { ended: { kind: "ended" }, mixed: false }))
-        .kind,
-    ).toBe("ported");
+    expect((await portFolder(parts, { kind: "ended" })).kind).toBe("ported");
     expect(briefs).toEqual([]);
     expect(folder.committed).toHaveLength(1);
   });

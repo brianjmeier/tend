@@ -86,7 +86,8 @@ port each time. What Tend does then:
 - When the check after an agent cannot tell the errors, Tend runs it once more
   before it asks. A later check commits nothing, because nobody can tell by
   then whose edits are in the folder. For the same reason nothing is committed
-  when a file the agent changed changes again while Tend checks it.
+  when the files changed again after the agent ended, also when Tend's stop or a
+  newer build cut the check off in between.
 - An agent that could not start is tried again at every check.
 - A call the person answered or dismissed comes back only once another agent
   has tried, or could not start for a new reason.
@@ -107,8 +108,9 @@ port each time. What Tend does then:
 - Tend finishes a port that its own restart cut off, without the shell asking
   again. If that build is no longer staged by then, Home's call names the
   edits the agent left in the folder. If files there changed while Tend was
-  off, or Tend did not stop cleanly, Tend commits nothing, because it cannot
-  tell the person's edits from the agent's: Home's call names the files.
+  off, or Tend did not stop cleanly while the agent worked, Tend commits
+  nothing, because it cannot tell the person's edits from the agent's: Home's
+  call names the files.
 
 ### What the new build adds itself
 

@@ -41,12 +41,6 @@ export type Left =
       readonly still: Still | null;
     };
 
-// An agent of an earlier port whose files were not looked at yet. Mixed: the person may have changed them too, and nobody can tell whose edit is whose.
-export type Unfinished = {
-  readonly ended: AgentEnded;
-  readonly mixed: boolean;
-};
-
 // What a call was raised over. No errors means the check could not tell; worked means an agent had tried.
 export type Problem = {
   readonly state: FolderState;
@@ -77,6 +71,8 @@ export type PortParts = {
   state(): Promise<FolderState>;
   // A digest of what these files hold now.
   contents(files: readonly string[]): Promise<string>;
+  // The same digest from when the agent had ended, or null once nobody can tell its edits from the person's.
+  left(): string | null;
   port(brief: string): Promise<AgentRun>;
   commit(subject: string, files: readonly string[]): Promise<Committed>;
   ask(call: PortCall, problem: Problem | null): Promise<void>;
@@ -156,11 +152,11 @@ const asked = async (
 
 const afterAgent = async (
   parts: PortParts,
-  { ended, mixed }: Unfinished,
+  ended: AgentEnded,
 ): Promise<Ported> => {
   const state = await parts.state();
   const changed = changedIn(state);
-  const left = await parts.contents(changed);
+  const before = await parts.contents(changed);
   const once = await parts.check();
   // Later nobody can tell the agent's edits from the person's, so a check that cannot tell runs again now.
   const checked = errorsOf(once) === null ? await parts.check() : once;
@@ -176,28 +172,22 @@ const afterAgent = async (
       problem,
     );
   if (changed.length === 0) return { kind: "fits" };
-  if (mixed)
+  const now = await parts.contents(changed);
+  if (now !== parts.left()) {
+    const meanwhile = now !== before;
     return asked(
       parts,
       {
         kind: "folder",
-        why: "Tend stopped while its agent worked, and files there have changed since it last looked, so it cannot tell your edits from the agent's",
-        still: null,
+        why: "files there have changed since Tend last looked, so it cannot tell your edits from the agent's",
+        still: meanwhile
+          ? { kind: "unknown", why: "its files changed during the check" }
+          : null,
       },
       changed,
-      problem,
+      meanwhile ? { ...problem, errors: null } : problem,
     );
-  if ((await parts.contents(changed)) !== left)
-    return asked(
-      parts,
-      {
-        kind: "folder",
-        why: "files there changed while Tend checked them, so it cannot tell your edits from the agent's",
-        still: { kind: "unknown", why: "its files changed during the check" },
-      },
-      changed,
-      { ...problem, errors: null },
-    );
+  }
   const committed = await parts.commit(portSubject(parts.build), changed);
   if (committed.kind === "failed")
     return asked(
@@ -211,7 +201,8 @@ const afterAgent = async (
 
 export const portFolder = async (
   parts: PortParts,
-  unfinished: Unfinished | null,
+  // How the agent of an earlier port ended, whose files were not looked at yet.
+  unfinished: AgentEnded | null,
 ): Promise<Ported> => {
   if (unfinished !== null) return afterAgent(parts, unfinished);
   const state = await parts.state();
@@ -245,5 +236,5 @@ export const portFolder = async (
   if (ran.kind === "held") return ran;
   return ran.kind === "unstarted"
     ? asked(parts, { ...ran, still }, [], null)
-    : afterAgent(parts, { ended: ran, mixed: false });
+    : afterAgent(parts, ran);
 };

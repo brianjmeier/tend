@@ -13,11 +13,12 @@ import type { PartKey, Writer } from "../state/index";
 
 const ROUND = partKey(["porting"]);
 
-// left is a digest of what the changed files held when the agent started or Tend last stopped, and null when none is at work.
+// left is a digest of what the changed files held when Tend last looked: as the agent started, at each stop of Tend while it worked, and last once it had ended. It is null without an agent, and once nobody can tell its edits from the person's.
 export type Round = {
   readonly folder: string;
   readonly build: BuildId;
   readonly agent: TendyId | null;
+  readonly ended: boolean;
   readonly left: string | null;
   readonly asked: {
     readonly said: string;
@@ -36,6 +37,7 @@ const round = nullable(
     folder: text,
     build: BuildId,
     agent: nullable(TendyId),
+    ended: flag,
     left: nullable(text),
     asked: nullable(
       struct<Asked>({

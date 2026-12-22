@@ -675,7 +675,7 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
   });
 
   const MIXED_WORDS =
-    "Tend stopped while its agent worked, and files there have changed since it last looked, so it cannot tell your edits from the agent's";
+    "files there have changed since Tend last looked, so it cannot tell your edits from the agent's";
 
   test("what the person wrote while Tend was off is never committed as the port of an agent that was at work", async () => {
     const theirs =
@@ -1134,11 +1134,45 @@ exit "$code"
       };
     };
     expect(doneIn(await bench.service().port(STAGED_BUILD)).asked).toContain(
-      "files there changed while Tend checked them, so it cannot tell your edits from the agent's",
+      MIXED_WORDS,
     );
     expect(bench.reminders.open()[0]!.context).toContain(LANTERN);
     expect(lastSubject(bench)).toBe("Start");
     expect(bench.git(["status", "--porcelain"])).toBe(`M ${LANTERN}`);
+  });
+
+  test("what the person saves in the agent's file is not committed either when Tend's stop or a newer build cuts that check off", async () => {
+    for (const cut of ["stop", "newer"] as const) {
+      const bench = await portBench({ git: true });
+      await bench.stage(OTHER_BUILD);
+      const checking = Promise.withResolvers<void>();
+      const goOn = Promise.withResolvers<void>();
+      bench.agent = async (files, folder) => {
+        await writes(LANTERN, NEW_LANTERN)(files, folder);
+        bench.tsc = async () => {
+          bench.tsc = "works";
+          await writes(LANTERN, `${NEW_LANTERN}// my half-done idea\n`)(
+            files,
+            folder,
+          );
+          checking.resolve();
+          await goOn.promise;
+        };
+      };
+      void bench.service().port(STAGED_BUILD);
+      await checking.promise;
+      const next =
+        cut === "stop" ? bench.restart() : bench.service().port(OTHER_BUILD);
+      goOn.resolve();
+      await next;
+      await until(
+        () =>
+          bench.reminders.open().length > 0 || lastSubject(bench) !== "Start",
+      );
+      expect(lastSubject(bench)).toBe("Start");
+      expect(bench.reminders.open()[0]!.context).toContain(MIXED_WORDS);
+      expect(bench.started).toHaveLength(1);
+    }
   });
 
   test("a call over a folder the agent left unchanged does not ask for a commit there is nothing to make", async () => {
