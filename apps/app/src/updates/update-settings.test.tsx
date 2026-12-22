@@ -885,12 +885,8 @@ test("a copy older than its data shows no garden, and one press downloads, prepa
     "This copy is 0.0.22, which is older. Update it to open them again.",
   );
   expect(calls).toEqual([]);
-  await act(
-    async () =>
-      void fireEvent.click(
-        await view.findByRole("button", { name: "Update Tend" }),
-      ),
-  );
+  const press = await view.findByRole("button", { name: "Update Tend" });
+  await act(async () => void fireEvent.click(press));
   expect(calls).toEqual(["download:offered-25"]);
   emit({
     ...offered,
@@ -920,12 +916,8 @@ test("a copy older than its data shows no garden, and one press downloads, prepa
 
 test("an update that stops says why and is tried again only when asked", async () => {
   const { view, calls, emit } = await behind(offered);
-  await act(
-    async () =>
-      void fireEvent.click(
-        await view.findByRole("button", { name: "Update Tend" }),
-      ),
-  );
+  const press = await view.findByRole("button", { name: "Update Tend" });
+  await act(async () => void fireEvent.click(press));
   emit({
     ...offered,
     revision: 11,
