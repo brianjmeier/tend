@@ -55,3 +55,34 @@ test("Tab in a confirm over another dialog stays in the confirm, not the dialog 
   fireEvent.keyDown(cancel, { key: "Tab" });
   expect(document.activeElement === cancel).toBe(true);
 });
+
+test("a confirm closing with no press to go back to hands focus to the dialog beneath, on a press it can hold", () => {
+  const beneath = (inner: boolean) => (
+    <Confirm
+      title="Move Rowan into Home?"
+      verb="Move"
+      icon="check"
+      press="primary"
+      onConfirm={() => {}}
+      onCancel={() => {}}
+    >
+      {inner ? (
+        <Confirm
+          title="Clear Linden's question?"
+          verb="Clear"
+          icon="x"
+          press="primary"
+          onConfirm={() => {}}
+          onCancel={() => {}}
+        >
+          It closes without an answer.
+        </Confirm>
+      ) : null}
+    </Confirm>
+  );
+  const view = render(beneath(false));
+  (document.activeElement as HTMLElement).blur();
+  view.rerender(beneath(true));
+  view.rerender(beneath(false));
+  expect(document.activeElement?.textContent).toBe("Cancel");
+});
