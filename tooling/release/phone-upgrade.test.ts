@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { CommandFailed, realClock, untilOn } from "./gate";
-import { boardStays, homes, safeLines } from "./phone-upgrade";
+import { boardStays, homes, safeLines, pairingStays } from "./phone-upgrade";
 
 const quick = () => {
   let now = 0;
@@ -31,6 +31,18 @@ test("the new Home's board has to stay on screen, not only flash past", async ()
     "Blue Orchard disappeared after the first frame",
   );
   expect(await frames()).toBe("the upgraded app never displayed Blue Orchard");
+});
+
+test("the old app has to stay where it can be paired", async () => {
+  const pages = (...shown: readonly boolean[]) => {
+    const left = [...shown];
+    return outcome(
+      pairingStays(quick(), 5000, async () => left.shift() ?? false),
+    );
+  };
+  expect(await pages(false, true, true)).toBe("passed");
+  expect(await pages(true, false)).toBe("the old app lost its pairing page");
+  expect(await pages()).toBe("the old app never showed its pairing page");
 });
 
 test("a command that fails while waiting means not yet, and any other fault ends the wait", async () => {

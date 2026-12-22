@@ -27,6 +27,7 @@ import {
   untilOn,
   writeChecksum,
   shareCargo,
+  start,
 } from "./gate";
 import {
   type Asked,
@@ -36,6 +37,7 @@ import {
   NEW_BOARD,
   oldSourceFor,
   PACKAGE,
+  pairingStays,
   type Release,
 } from "./phone-upgrade";
 import { type Apk, apkAt, apkTools, inBadging, verifyApk } from "./verify-apk";
@@ -261,11 +263,13 @@ PlayStore.enabled=false
 
   /** Its errors never quote the whole command or its output: one of them carries the pairing link. */
   const adb = async (...words: readonly string[]): Promise<string> => {
-    const child = Bun.spawn([sdk.adb, "-s", serial, ...words], {
-      env,
-      stdio: ["ignore", "pipe", "ignore"],
-      timeout: 120_000,
-    });
+    const child = start(() =>
+      Bun.spawn([sdk.adb, "-s", serial, ...words], {
+        env,
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 120_000,
+      }),
+    );
     const [said, code] = await Promise.all([
       new Response(child.stdout).text(),
       child.exited,
@@ -484,9 +488,10 @@ const upgrade = async (
   try {
     await install(old, asked.old);
     await launch("old", () =>
-      until(120_000, "the old app never showed its pairing page", async () =>
-        showsPairing(await screen()),
-      ),
+      pairingStays(realClock, 120_000, async () => {
+        await owned();
+        return showsPairing(await screen());
+      }),
     );
     const oldHome = await home.start("old");
     const port = home.read("port").trim();

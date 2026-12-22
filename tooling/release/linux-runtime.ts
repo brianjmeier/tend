@@ -7,6 +7,7 @@ import {
   Refused,
   refusedVersions,
   runCheck,
+  start,
 } from "./gate";
 import images from "./runtime-images.json" with { type: "json" };
 import { retrying } from "./transient";
@@ -136,11 +137,14 @@ ENTRYPOINT ["/bin/run"]
 };
 
 const execute: Execute = async (command, stdin = "") => {
-  const child = Bun.spawn([...command], {
-    stdin: new Blob([stdin]),
-    stdout: "pipe",
-    stderr: "inherit",
-  });
+  const child = start(() =>
+    Bun.spawn([...command], {
+      env: process.env,
+      stdin: new Blob([stdin]),
+      stdout: "pipe",
+      stderr: "inherit",
+    }),
+  );
   let said = "";
   const words = new TextDecoder();
   for await (const part of child.stdout) {

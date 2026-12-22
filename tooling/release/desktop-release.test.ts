@@ -3,6 +3,8 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -10,7 +12,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { desktopCheck, shipsPeer } from "./desktop-release";
+import {
+  archived,
+  desktopCheck,
+  otherTrust,
+  shipsPeer,
+} from "./desktop-release";
 
 const pack = (failAt: "fixture" | "candidate") => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "tend-pack-output-")));
@@ -96,8 +103,9 @@ test("the app is checked on a display of its own, and once signed under the real
   };
   const check =
     "bun tooling/release/desktop-upgrade.ts /old /new 0.1.77 0.1.78 /driver";
+  const session = { XDG_RUNTIME_DIR: "/run/user/7" };
   const asked = (target: string, isSigned: boolean) =>
-    desktopCheck(target, upgrade, isSigned).join(" ");
+    desktopCheck(target, upgrade, isSigned ? session : null).join(" ");
   expect(asked("macos-arm64", false)).toBe(check);
   expect(asked("macos-arm64", true)).toBe(check);
   expect(asked("linux-x64", false)).toBe(
@@ -208,4 +216,90 @@ test("a release with uncommitted changes is refused before either side is built"
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("both signed upgrades run in the session they were given, and one that fails is named once both ended", async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "tend-both-")));
+  try {
+    const log = join(dir, "log");
+    const program = (name: string, body: string) =>
+      writeFileSync(join(dir, name), `#!/bin/bash\n${body}\n`, {
+        mode: 0o700,
+      });
+    program(
+      "xvfb-run",
+      'echo "desktop $XDG_RUNTIME_DIR $DBUS_SESSION_BUS_ADDRESS ${!#}" >> "$LOG"; exit 3',
+    );
+    program(
+      "bun",
+      'sleep 0.3; echo "linked $XDG_RUNTIME_DIR $DBUS_SESSION_BUS_ADDRESS" >> "$LOG"; echo linked words',
+    );
+    writeFileSync(
+      join(dir, "both.ts"),
+      `import { upgradeBoth } from ${JSON.stringify(join(import.meta.dir, "desktop-release.ts"))};
+import { runCheck } from ${JSON.stringify(join(import.meta.dir, "gate.ts"))};
+await runCheck("both", (closers) =>
+  upgradeBoth(
+    "linux-x64",
+    { from: "/old", to: "/new", old: "0.1.77", next: "0.1.78", driver: "/d" },
+    { XDG_RUNTIME_DIR: "/run/user/7", DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/7/bus" },
+    closers,
+  ),
+);`,
+    );
+    const done = Bun.spawnSync([process.execPath, join(dir, "both.ts")], {
+      env: { PATH: `${dir}:/usr/bin:/bin`, LOG: log, RUNNER_TEMP: dir },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect([done.exitCode, done.stderr.toString()]).toEqual([
+      1,
+      "both failed: the desktop upgrade did not pass\n",
+    ]);
+    expect(done.stdout.toString()).toBe("linked words\n");
+    expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([
+      "desktop /run/user/7 unix:path=/run/user/7/bus --systemd",
+      "linked /run/user/7 unix:path=/run/user/7/bus",
+    ]);
+    expect(readdirSync(dir).filter((name) => name.startsWith("tend-"))).toEqual(
+      [],
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a package is archived whole or not at all", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "tend-archive-"));
+  try {
+    const from = join(dir, "from");
+    mkdirSync(from);
+    writeFileSync(join(from, "driver"), "run me", { mode: 0o755 });
+    const to = join(dir, "to.tar");
+    await archived(from, to);
+    const listed = Bun.spawnSync(["tar", "-tvzf", to]).stdout.toString();
+    expect(listed).toMatch(/^-rwxr-xr-x.*\.\/driver$/m);
+    expect(
+      await archived(join(dir, "missing"), to).catch(
+        (error: Error) => error.message,
+      ),
+    ).toBe(`${join(dir, "missing")} was not archived whole`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a published app is upgraded only if it updates by this repository's address and key", () => {
+  const holds = (...words: readonly string[]) =>
+    otherTrust(
+      Buffer.from(["\0", ...words, "\0"].join("\0")),
+      "own/tend",
+      "KEY",
+    );
+  const feed =
+    "https://github.com/own/tend/releases/latest/download/latest.json";
+  expect(holds(feed, "KEY")).toBeNull();
+  expect(holds(feed.replace("own", "other"), "KEY")).toBe("update address");
+  expect(holds(feed, "ANOTHER")).toBe("update key");
+  expect(otherTrust(Buffer.from(feed), "own/tend", "")).toBe("update key");
 });

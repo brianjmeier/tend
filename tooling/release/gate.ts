@@ -88,6 +88,7 @@ export const untilOn =
   async (limitMs, otherwise, check) => {
     const end = now() + limitMs;
     for (;;) {
+      unlessStopped();
       try {
         if (await check()) return;
       } catch (error) {
@@ -101,6 +102,34 @@ export const untilOn =
 /** Things to undo when the check ends, latest first. */
 export type Closers = (() => unknown)[];
 
+type Child = ReturnType<typeof Bun.spawn>;
+const live = new Set<Child>();
+let stopping: Failed | null = null;
+
+/** Throws once this check was told to stop, so that nothing more of it runs. */
+export const unlessStopped = (): void => {
+  if (stopping !== null) throw stopping;
+};
+
+/** Start a command that ends with the check, if it has not ended by then. */
+export const start = <Started extends Child>(spawn: () => Started): Started => {
+  unlessStopped();
+  const child = spawn();
+  live.add(child);
+  void child.exited.finally(() => live.delete(child));
+  return child;
+};
+
+const endAll = async (): Promise<void> => {
+  const left = [...live];
+  for (const child of left) child.kill();
+  const force = setTimeout(() => {
+    for (const child of left) child.kill("SIGKILL");
+  }, 10_000);
+  await Promise.all(left.map((child) => child.exited));
+  clearTimeout(force);
+};
+
 /** Start a command whose whole output goes to one file, in the order it was said. */
 export const logged = (
   command: readonly string[],
@@ -109,7 +138,9 @@ export const logged = (
 ) => {
   const file = openSync(log, "w", 0o600);
   try {
-    return Bun.spawn([...command], { env, stdio: ["ignore", file, file] });
+    return start(() =>
+      Bun.spawn([...command], { env, stdio: ["ignore", file, file] }),
+    );
   } finally {
     closeSync(file);
   }
@@ -121,26 +152,47 @@ const wordsIn = (error: unknown): string =>
     ? `${error.message}: ${error.stderr.toString().trim().split("\n").slice(-5).join(" ")}`
     : (error as Error).message;
 
+/** Leave only once everything said has been written, since leaving drops the rest. */
+export const leave = async (code: number): Promise<never> => {
+  for (const stream of [process.stdout, process.stderr])
+    await new Promise<void>((written) => stream.end(() => written()));
+  process.exit(code);
+};
+
+const SETTLE_MS = 30_000;
+
 /** Run one check, undo what it made however it ends, and exit 2 if it was refused or 1 if it failed. */
 export const runCheck = async (
   name: string,
   check: (closers: Closers) => Promise<void>,
 ): Promise<never> => {
   const closers: Closers = [];
-  const stopped = Promise.withResolvers<never>();
-  for (const signal of ["SIGINT", "SIGTERM"] as const)
-    process.once(signal, () =>
-      stopped.reject(new Failed(`stopped by ${signal}`)),
-    );
+  const overdue = Promise.withResolvers<never>();
+  const stop = (signal: string) => {
+    if (stopping !== null) return;
+    stopping = new Failed(`stopped by ${signal}`);
+    for (const child of live) child.kill();
+    setTimeout(() => overdue.reject(stopping), SETTLE_MS);
+  };
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
   let code = 0;
   try {
-    await Promise.race([check(closers), stopped.promise]);
-  } catch (error) {
+    await Promise.race([check(closers), overdue.promise]);
+    unlessStopped();
+  } catch (caught) {
+    const error = stopping ?? caught;
     code = error instanceof Refused ? 2 : 1;
     console.error(
       `${name} ${code === 2 ? "refused" : "failed"}: ${wordsIn(error)}`,
     );
   }
+  // Undoing takes commands too, and by now the check itself starts no more.
+  stopping = null;
+  process.off("SIGINT", stop);
+  process.off("SIGTERM", stop);
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => {});
+  await endAll();
   for (const close of closers.reverse())
     try {
       await close();
@@ -148,5 +200,5 @@ export const runCheck = async (
       console.error(`${name}: clean-up: ${wordsIn(error)}`);
       code ||= 1;
     }
-  process.exit(code);
+  return leave(code);
 };

@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 import {
   type App,
   bootedSimulator,
+  bounded,
   cpuOf,
   hasSettled,
   pair,
@@ -282,6 +283,17 @@ describe("the one pairing", () => {
       1,
     ]);
   });
+});
+
+test("a stuck screen reader cannot outlive its limit, even when it ignores being asked to stop", async () => {
+  const start = performance.now();
+  const { expired, code } = await bounded(
+    ["bash", "-c", 'trap "" TERM; while :; do :; done'],
+    200,
+    { graceMs: 0 },
+  );
+  expect([expired, code]).toEqual([true, 137]);
+  expect(performance.now() - start).toBeLessThan(1500);
 });
 
 test("a simulator that does not boot is replaced once by a fresh one", async () => {
