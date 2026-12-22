@@ -38,6 +38,7 @@ import {
 import pr from "../pr/index";
 import { PULL_HEAD_QUERY } from "../github/facts";
 import { allSent, graphqlOk } from "../pr/fixtures";
+import { answersOf } from "../../packages/protocol/src/index";
 import { FORKED_PULL } from "../pr/reviewing";
 import { graphOf } from "../../packages/kit/src/parts/graph/graph";
 import review from "../review/index";
@@ -90,6 +91,16 @@ const REMOTE = "https://github.com/o/r.git";
 const PULLS = "https://api.github.com/repos/o/r/pulls";
 
 const LINK = "https://github.com/o/r/pull/1";
+
+const PULL_ONE = {
+  owner: "o",
+  repo: "r",
+  number: 1,
+  url: LINK,
+  title: "PR 1",
+};
+
+const ticket = (key: string) => ({ key, brief: null });
 
 const BASE = pullHead(0, 1);
 
@@ -2815,8 +2826,7 @@ describe("the flow lands what it approved, from the head's look", () => {
       1,
     );
     const words = builderEndedTrouble(
-      LINK,
-      1,
+      PULL_ONE,
       loop.heads.get(built)!,
       loop.heads.get(built)!,
       [],
@@ -3207,7 +3217,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     ]).toEqual([
       "waits on you",
       [builderEndedKey(1, reviewed)],
-      [builderEndedTrouble(LINK, 1, pushed, reviewed, [], 0).context],
+      [builderEndedTrouble(PULL_ONE, pushed, reviewed, [], 0).context],
       ["waits on you", "waits on you", "stopped"],
       [],
       [],
@@ -3784,6 +3794,24 @@ describe("the flow lands what it approved, from the head's look", () => {
       2,
       [],
     ] as never);
+  });
+
+  test("the ADR's ask names it by its title, in its question and what it holds up", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    const titled = {
+      ...ADR_READY,
+      more: { ...ADR_READY.more, title: "Keep lids in one place" },
+    };
+    await lookedAs(loop, built, titled, 2);
+    const ask = adrAsked(loop, loop.heads.get(built)!)[0]!;
+    expect([
+      questionsOf(ask)[0]!.question,
+      answersOf(ask.wants)?.holdsUp,
+    ]).toEqual([
+      "Should Tend merge the ADR “Keep lids in one place” (o/r#1)?",
+      "“Keep lids in one place” (o/r#1), an ADR that merges only on your word",
+    ]);
   });
 
   test("Merge it on an ADR's ask at a head it moved from merges nothing, and the look that sees the new head closes that ask", async () => {
@@ -4624,7 +4652,13 @@ describe("the plan says what waits on what", () => {
     expect([
       asked("waits-on-closed-jars").map((one) => one.context),
       g.record().starts.filter((one) => String(one.role) === "builder").length,
-    ]).toEqual([[waitClosedTrouble("jars", "shelf", "stopped", 0).context], 1]);
+    ]).toEqual([
+      [
+        waitClosedTrouble(ticket("jars"), ticket("shelf"), "stopped", 0)
+          .context,
+      ],
+      1,
+    ]);
   });
 
   test("a ticket waited on whose Builder ends after its hand-in opened a pull request, before any look, starts the ticket waiting once that pull request merges", async () => {
@@ -4692,7 +4726,7 @@ describe("the plan says what waits on what", () => {
       .filter((one) => one.length === 6 && one[1] === "jars")
       .map((one) => (one[3] as readonly Json[])[0]);
     expect([lids, jars]).toEqual([
-      [waitClosedTrouble("lids", "jars", "held", 0).context],
+      [waitClosedTrouble(ticket("lids"), ticket("jars"), "held", 0).context],
       ["assigned"],
     ] as never);
   });
@@ -4735,7 +4769,10 @@ describe("the plan says what waits on what", () => {
     expect([
       asked("waits-on-closed-jars").map((one) => one.context),
       g.record().starts.filter((one) => String(one.role) === "builder").length,
-    ]).toEqual([[waitClosedTrouble("jars", "shelf", "ended", 0).context], 1]);
+    ]).toEqual([
+      [waitClosedTrouble(ticket("jars"), ticket("shelf"), "ended", 0).context],
+      1,
+    ]);
   });
 
   test("a ticket that waits, dropped by the head, leaves the board and never starts, even once what it waited on lands", async () => {
@@ -5142,7 +5179,7 @@ describe("the plan says what waits on what", () => {
       g.record().starts.filter((one) => String(one.role) === "builder").length,
     ]).toEqual([
       [done("waits", { key: "lids", on: ["jars"] }), done("dropped", "jars")],
-      [waitClosedTrouble("lids", "jars", "dropped", 0).context],
+      [waitClosedTrouble(ticket("lids"), ticket("jars"), "dropped", 0).context],
       1,
     ] as never);
   });

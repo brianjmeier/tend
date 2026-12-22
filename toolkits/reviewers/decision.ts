@@ -3,6 +3,7 @@ import {
   isRecord,
   refused,
   stampOf,
+  titled,
   type Answer,
   type AskId,
   type Tend,
@@ -19,7 +20,7 @@ export const decisionFor = (
   round: number,
   now: number,
 ): Trouble => {
-  const pr = `#${pull.number}`;
+  const pr = titled(pull.title, `#${pull.number}`);
   const commit = held.head.slice(0, 7);
   return {
     key: `${PREFIX}${pull.number}-${held.head}-${round}`,
@@ -32,7 +33,7 @@ export const decisionFor = (
     ].join("\n\n"),
     questions: [
       {
-        question: `Approve ${pr} on GitHub? ${pull.title}`,
+        question: `Approve ${pr} on GitHub?`,
         options: [
           {
             label: "Keep on hold",
@@ -44,7 +45,7 @@ export const decisionFor = (
           },
           {
             label: "Approve on GitHub",
-            consequence: `Post this approval under your name for ${pr} at ${commit}.`,
+            consequence: `Post this approval under your name for #${pull.number} at ${commit}.`,
             lean: false,
             whole: null,
             call: {

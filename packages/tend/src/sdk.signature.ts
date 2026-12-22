@@ -207,6 +207,9 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["alive", 72],
   ["callerOf", 72],
   ["shellLine", 72],
+  ["titled", 74],
+  ["unnamedReference", 74],
+  ["unnamedWords", 74],
 ];
 
 export const GONE: readonly (readonly [

@@ -73,6 +73,7 @@ import {
   type CardPlace,
   ARGUMENT_WITHOUT_PAGE,
   answersOf,
+  unnamedWords,
 } from "../../../protocol/src/index";
 import { DRAWN_BY_ITS_TENDY, tellWaitsWords, type Sent } from "../press";
 import { getTendy, peersOf } from "../ports";
@@ -4606,6 +4607,51 @@ export const asks = (make: MakeBench): void => {
       expect(
         kindOf(await raiser.withdraw("ask-9" as AskId, "never raised")),
       ).toBe("unknown");
+    });
+
+    test("an ask, its change or a look that gives a pull request or ticket by its number alone is refused, saying how to name it, and raises nothing; by its title it stands", async () => {
+      const b = await make([], [plain("planner", [])]);
+      const raiser = await b.wear("planner");
+      const about = (work: string) => ({
+        ...askBy(raiser, WEEK),
+        questions: [
+          {
+            question: `Should ${work} land?`,
+            options: [
+              { label: "Yes", consequence: "", lean: true, whole: null },
+            ],
+            several: false,
+          },
+        ],
+      });
+      const look = (what: string) => ({
+        key: "demo",
+        what,
+        context: "",
+        at: { kind: "none" } as const,
+      });
+      const refusals = [
+        await raiser.ask(about("#41")),
+        await raiser.show(look("The demo of SHELF-12")),
+      ];
+      const none = b.asks().length;
+      const stands = about("“Keep lids shut” (#41)");
+      raisedId(await raiser.ask(stands));
+      const changed = await raiser.revise({
+        ...stands,
+        change: "SHELF-12 landed",
+      });
+      expect([
+        refusals.map((one) => one.kind === "refused" && one.refusal.why),
+        none,
+        changed.kind === "refused" && changed.refusal.why,
+        kindOf(await raiser.show(look("The demo of “Shut lids” (SHELF-12)"))),
+      ]).toEqual([
+        [unnamedWords("#41"), unnamedWords("SHELF-12")],
+        0,
+        unnamedWords("SHELF-12"),
+        "done",
+      ]);
     });
 
     test("an ask revised by its key keeps its id and stands once, changed; asking again with that key, or another Tendy revising it, is refused", async () => {

@@ -1,4 +1,5 @@
 import {
+  titled,
   askedOn,
   defineTool,
   doneAll,
@@ -155,13 +156,13 @@ export const rememberDismissal = async (
 // A PR card and a request from its tender must offer the very same operation.
 export const dismissalAction = (
   ref: PrRef,
-  head: string,
+  { head, title }: Pick<PrFacts, "head" | "title">,
   review: Review,
   reason: string,
 ) => {
   const input = { ...ref, head, review: review.id };
   const who = mention(review.by);
-  const where = `${ref.owner}/${ref.repo}#${ref.number} at ${head.slice(0, 7)}`;
+  const where = `${titled(title, `${ref.owner}/${ref.repo}#${ref.number}`)} at ${head.slice(0, 7)}`;
   const what = `${who}'s change request on ${where}`;
   return review.state === "DISMISSED"
     ? {

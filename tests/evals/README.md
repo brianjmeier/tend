@@ -9,6 +9,7 @@ bun test --isolate=modules ./tests/evals
 bun tests/evals/run.ts --live --suite visual-kit --id iterate-map --out .cache/evals/edit
 bun tests/evals/run.ts --live --suite listeners --id room- --out .cache/evals/room
 bun tests/evals/run.ts --live --suite ask-or-proceed --out .cache/evals/choice
+bun tests/evals/run.ts --live --suite named-work --out .cache/evals/named
 bun tests/evals/run.ts --live --model haiku --limit 1 --repeat 2 --jobs 2 --out .cache/evals/pair
 bun tests/evals/run.ts --replay .cache/evals/pair
 bun tests/evals/run.ts --replay .cache/evals/pair --suite listeners
@@ -104,4 +105,8 @@ trials produced 13 images, eight visual passes, twelve signed-line passes
 and seven passing both. No new evidence is inferred from those scores.
 The [visual](visual-kit/README.md) and [listener](listeners/README.md)
 suites own their v2 checks. A comparison records both grades without
-overwriting either run. The route suite has no release rubric.
+overwriting either run. The route suite and
+[named-work](named-work/suite.ts) have no release rubric. Named-work checks that
+a question or a look carries the real title of the pull request or ticket it is
+about, which the agent has to read. Its `firstTry` says whether that took a
+refusal, and does not decide the pass.

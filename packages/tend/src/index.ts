@@ -285,6 +285,9 @@ export {
   atRest,
   workWords,
   questionsOf,
+  titled,
+  unnamedReference,
+  unnamedWords,
 } from "../../protocol/src/index";
 export type {
   Answer,

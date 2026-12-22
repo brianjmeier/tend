@@ -1,3 +1,4 @@
+import { unnamedReference, unnamedWords } from "../../../protocol/src/index";
 import type { Held, Spoken } from "../asking";
 import { wordsOf } from "../asking";
 import {
@@ -178,6 +179,15 @@ const toolAsked = (id: AskedId, request: string, fields: Fields): Control => {
         spelling: { kind: "unreadable", request, why: read.why },
       };
     }
+    const unnamed = unnamedReference([
+      ...read.words,
+      read.header ?? "",
+      ...read.questions.flatMap((one) =>
+        one.options.flatMap((option) => [option.label, option.description]),
+      ),
+    ]);
+    if (unnamed !== null)
+      return { kind: "refuse", frame: deny(request, unnamedWords(unnamed)) };
     const asked: Asked = {
       id,
       title: read.header ?? "Claude Code asks",

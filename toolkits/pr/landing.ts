@@ -1,4 +1,6 @@
 import {
+  unnamedWords,
+  unnamedReference,
   callerOf,
   decodeWith,
   flag,
@@ -1451,11 +1453,19 @@ const reviewRefusal = async (
     : invalid(notAskedWords(ref, block.login));
 };
 
+// What a Tendy holds on the person for is the question on their card.
+const holdRefusal = (tend: Tend, block: Block): Refused | null => {
+  if (!isHold(block) || tend.caller.kind !== "tendy") return null;
+  const unnamed = unnamedReference([block.what]);
+  return unnamed === null ? null : invalid(unnamedWords(unnamed));
+};
+
 const blockRefusal = async (
   tend: Tend,
   ref: PrRef,
   block: Block,
 ): Promise<Refused | null> =>
+  holdRefusal(tend, block) ??
   (await ticketRefusal(tend, ref, block)) ??
   (await pullRefusal(tend, ref, block)) ??
   (await reviewRefusal(tend, ref, block));
