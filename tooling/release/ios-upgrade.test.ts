@@ -464,7 +464,7 @@ test("iOS waits for the original fixture garden, even if another text field rema
   expect(testCase).not.toContain("field.waitForNonExistence");
 });
 
-test("the initialized app must receive the system link and show its exact code before the only tap", () => {
+test("the initialized app must receive the system link and show its exact code before every tap", () => {
   const swift = readFileSync(
     join(import.meta.dir, "pairing/Pairing.swift"),
     "utf8",
@@ -481,7 +481,8 @@ test("the initialized app must receive the system link and show its exact code b
     'stage("code-confirmed")',
     "pair.tap()",
     'stage("confirmed")',
-    "XCTAssertTrue(pair.waitForNonExistence(timeout: 30))",
+    "isTaken = pair.waitForNonExistence(timeout: 10)",
+    "XCTAssertTrue(isTaken)",
     'stage("offer-dismissed")',
     'stage("original-board")',
   ].map((item) => swift.indexOf(item));

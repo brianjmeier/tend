@@ -120,19 +120,26 @@ final class PairingTests: XCTestCase {
     XCTAssertTrue(remaining > 0 && pair.waitForExistence(timeout: remaining))
     XCTAssertTrue(ProcessInfo.processInfo.systemUptime <= deadline)
     stage("offer-visible")
-    guard app.state == .runningForeground,
-      offer.matches(page.staticTexts.allElementsBoundByAccessibilityElement.map { $0.label })
-    else {
-      stage("code-mismatch")
-      XCTFail("Tend did not display the expected pairing code")
-      return
+    // iOS drops a tap while the offer still slides in, and leaves the offer as it
+    // was. One that was taken removes the button at once, so it is never repeated.
+    var isTaken = false
+    for attempt in 1...3 where !isTaken {
+      guard app.state == .runningForeground,
+        offer.matches(page.staticTexts.allElementsBoundByAccessibilityElement.map { $0.label })
+      else {
+        stage("code-mismatch")
+        XCTFail("Tend did not display the expected pairing code")
+        return
+      }
+      stage("code-confirmed")
+      assertNoAlerts()
+      XCTAssertTrue(pair.isHittable)
+      if attempt > 1 { stage("tap-repeated") }
+      pair.tap()
+      stage("confirmed")
+      isTaken = pair.waitForNonExistence(timeout: 10)
     }
-    stage("code-confirmed")
-    assertNoAlerts()
-    XCTAssertTrue(pair.isHittable)
-    pair.tap()
-    stage("confirmed")
-    XCTAssertTrue(pair.waitForNonExistence(timeout: 30))
+    XCTAssertTrue(isTaken)
     stage("offer-dismissed")
     let title = NSPredicate(format: "label CONTAINS[c] %@", "Amber Grove")
     let originalGarden = page.descendants(matching: .any).matching(title).firstMatch
