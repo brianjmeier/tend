@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { join } from "node:path";
 
 import {
   BuildId,
@@ -24,6 +25,7 @@ import {
 import type { Broken } from "../prepare/code";
 import type { Writer } from "../state/index";
 import { broughtWords, type Told } from "./bring-up";
+import { COMMIT_WITHIN_MS } from "./git";
 import { refused } from "../../../../packages/tend/src/answers";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import {
@@ -726,6 +728,69 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     const { context } = bench.reminders.open()[0]!;
     expect(context).toContain(`your toolkit folder is now ${bench.chosen}`);
     expect(context).toContain("notes.md");
+  });
+
+  const hangingCommit = async (
+    bench: PortBench,
+  ): Promise<{ begun(): Promise<void>; unhook(): Promise<void> }> => {
+    const started = join(bench.folder, ".git", "hook-started");
+    const hook = join(bench.folder, ".git", "hooks", "pre-commit");
+    await bench.files.writeProgram(
+      hook,
+      new TextEncoder().encode(
+        `#!/bin/sh\ntouch "${started}"\nexec sleep 30\n`,
+      ),
+    );
+    return {
+      begun: async () => {
+        while ((await bench.files.kind(started)).kind !== "file")
+          await Bun.sleep(5);
+      },
+      unhook: () => bench.files.remove(hook),
+    };
+  };
+
+  test("a commit that hangs on a hook is stopped after a minute, and the call says so and names the edits", async () => {
+    const bench = await portBench({ git: true });
+    bench.agent = writes(LANTERN, NEW_LANTERN);
+    const hanging = await hangingCommit(bench);
+    const answer = bench.service().port(STAGED_BUILD);
+    await hanging.begun();
+    bench.clock.advance(COMMIT_WITHIN_MS);
+    expect(doneIn(await answer).asked).toContain(
+      `git commit did not finish within 1 minute, perhaps waiting on a commit hook or a signing prompt. The edits made to ${LANTERN} while the agent worked stay in the folder, not committed`,
+    );
+    expect(bench.reminders.open()).toHaveLength(1);
+    expect(lastSubject(bench)).toBe("Start");
+  });
+
+  test("Tend's stop and a newer build do not wait for a commit that hangs, and the port commits when it runs again", async () => {
+    const bench = await portBench({ git: true });
+    bench.agent = writes(LANTERN, NEW_LANTERN);
+    const hanging = await hangingCommit(bench);
+    const answer = bench.service().port(STAGED_BUILD);
+    await hanging.begun();
+    await bench.restart(hanging.unhook);
+    expect(await answer).toEqual(refused("gone", "Tend stopped"));
+    expect(
+      Object.keys(doneIn(await bench.service().port(STAGED_BUILD))),
+    ).toEqual(["ported"]);
+    expect(bench.started).toHaveLength(1);
+
+    const newer = await portBench({ git: true });
+    newer.agent = writes(LANTERN, NEW_LANTERN);
+    const held = await hangingCommit(newer);
+    const older = newer.service().port(STAGED_BUILD);
+    await held.begun();
+    await held.unhook();
+    await newer.stage(OTHER_BUILD);
+    await newer.service().port(OTHER_BUILD);
+    expect(await older).toEqual(
+      refused("gone", `Tend now prepares build ${OTHER_BUILD}`),
+    );
+    expect(lastSubject(newer)).toBe(
+      `Port this folder to the SDK of Tend build ${OTHER_BUILD}`,
+    );
   });
 
   test("a check that cannot tell, between two that find the same, leaves the call as it stands and starts no second agent", async () => {

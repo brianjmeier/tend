@@ -605,10 +605,7 @@ export const porting = (options: PortingOptions): Porting => {
           sdkChange(world, options.reach, options.sdk, staged.sdk),
         state: at.state,
         port,
-        commit: (subject, files) => {
-          signal.throwIfAborted();
-          return at.commit(subject, files, null);
-        },
+        commit: (subject, files) => at.commit(subject, files, signal),
         ask: round.ask,
         stood: round.stood,
       },

@@ -4,6 +4,7 @@ import {
   command,
   outputWords,
   succeeded,
+  thrownWords,
   type Output,
   type World,
 } from "../../../../packages/world/src/index";
@@ -13,6 +14,8 @@ import type { Committed, FolderState } from "./index";
 type Pairs = readonly (readonly [string, string])[];
 
 type Place = Pick<World, "processes">;
+
+export const COMMIT_WITHIN_MS = 60_000;
 
 const OWN: Pairs = [
   ["LC_ALL", "C"],
@@ -54,7 +57,7 @@ export type GitFolder = {
 };
 
 export const gitFolder = (
-  world: Place,
+  world: Pick<World, "processes" | "clock">,
   folder: string,
   reach: () => Pairs,
 ): GitFolder => {
@@ -65,6 +68,35 @@ export const gitFolder = (
       ? textOf(top.stdout).trim()
       : {
           why: `${folder} is not in a git repository, so an edit there could not be told apart from yours or undone`,
+        };
+  };
+  const committed = async (
+    subject: string,
+    files: readonly string[],
+    signal: AbortSignal,
+  ): Promise<Committed> => {
+    const added = await git(["add", "--all", "--", ...files], folder, signal);
+    if (!succeeded(added))
+      return {
+        kind: "failed",
+        why: `git could not stage the port in ${folder}: ${outputWords(added)}`,
+      };
+    const made = await git(
+      ["commit", "--quiet", "--message", subject, "--", ...files],
+      folder,
+      signal,
+    );
+    if (!succeeded(made))
+      return {
+        kind: "failed",
+        why: `git could not commit the port in ${folder}: ${outputWords(made)}`,
+      };
+    const head = await git(["rev-parse", "HEAD"], folder, signal);
+    return succeeded(head)
+      ? { kind: "committed", commit: textOf(head.stdout).trim() }
+      : {
+          kind: "failed",
+          why: `git committed the port in ${folder} but could not name the commit: ${outputWords(head)}`,
         };
   };
   return {
@@ -104,29 +136,30 @@ export const gitFolder = (
       };
     },
     commit: async (subject, files, signal) => {
-      const added = await git(["add", "--all", "--", ...files], folder, signal);
-      if (!succeeded(added))
-        return {
-          kind: "failed",
-          why: `git could not stage the port in ${folder}: ${outputWords(added)}`,
-        };
-      const committed = await git(
-        ["commit", "--quiet", "--message", subject, "--", ...files],
-        folder,
-        signal,
+      const spent = new AbortController();
+      const timer = world.clock.setTimeout(
+        () => spent.abort(),
+        COMMIT_WITHIN_MS,
       );
-      if (!succeeded(committed))
+      try {
+        return await committed(
+          subject,
+          files,
+          signal === null
+            ? spent.signal
+            : AbortSignal.any([signal, spent.signal]),
+        );
+      } catch (error) {
+        signal?.throwIfAborted();
         return {
           kind: "failed",
-          why: `git could not commit the port in ${folder}: ${outputWords(committed)}`,
+          why: spent.signal.aborted
+            ? `git commit did not finish within ${COMMIT_WITHIN_MS / 60_000} minute, perhaps waiting on a commit hook or a signing prompt`
+            : `git commit failed: ${thrownWords(error)}`,
         };
-      const head = await git(["rev-parse", "HEAD"], folder, signal);
-      return succeeded(head)
-        ? { kind: "committed", commit: textOf(head.stdout).trim() }
-        : {
-            kind: "failed",
-            why: `git committed the port in ${folder} but could not name the commit: ${outputWords(head)}`,
-          };
+      } finally {
+        world.clock.clearTimeout(timer);
+      }
     },
   };
 };

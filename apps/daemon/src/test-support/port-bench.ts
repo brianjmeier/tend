@@ -121,7 +121,7 @@ export type PortBench = {
   tsc: "works" | "stops";
   chosen: string;
   service(): Porting;
-  restart(meanwhile?: () => void): Promise<void>;
+  restart(meanwhile?: () => void | Promise<void>): Promise<void>;
   stage(build: BuildId): Promise<void>;
   unstage(build: BuildId): Promise<void>;
   finish(): void;
@@ -272,7 +272,7 @@ export const portBench = async (at: {
     service: () => service,
     restart: async (meanwhile = () => {}) => {
       await stop();
-      meanwhile();
+      await meanwhile();
       writer = await writerIn();
       service = opened();
       life = new AbortController();

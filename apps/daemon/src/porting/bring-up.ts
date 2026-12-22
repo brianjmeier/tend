@@ -1,8 +1,4 @@
-import {
-  hexOf,
-  thrownWords,
-  type World,
-} from "../../../../packages/world/src/index";
+import { hexOf, type World } from "../../../../packages/world/src/index";
 import { MACHINE_PART } from "../loader/sdk";
 import { reachedFrom } from "../prepare/code";
 import { gitFolder } from "./git";
@@ -37,11 +33,9 @@ export type Brought = {
 
 export type Told = Brought & { readonly kept: Kept };
 
-type Place = Pick<World, "files" | "processes" | "crypto">;
+type Place = Pick<World, "files" | "processes" | "clock" | "crypto">;
 
 type Pairs = readonly (readonly [string, string])[];
-
-export const COMMIT_WITHIN_MS = 60_000;
 
 export const BROUGHT_RECORD = `${MACHINE_PART}/brought.json`;
 
@@ -150,10 +144,8 @@ export const bringUp = async (
   return brought;
 };
 
-type Settling = Pick<World, "files" | "processes" | "clock" | "crypto">;
-
 const changedSince = async (
-  world: Settling,
+  world: Place,
   brought: Brought,
 ): Promise<readonly string[]> => {
   const changed: string[] = [];
@@ -169,7 +161,7 @@ const changedSince = async (
 };
 
 const committedIn = async (
-  world: Settling,
+  world: Place,
   brought: Brought,
   reach: () => Pairs,
 ): Promise<Kept> => {
@@ -179,33 +171,20 @@ const committedIn = async (
     .map((one) => one.file)
     .filter((file) => !changed.includes(file));
   if (kept.length === 0) return { kind: "changed", commit: null, changed };
-  const stop = new AbortController();
-  const timer = world.clock.setTimeout(() => stop.abort(), COMMIT_WITHIN_MS);
-  try {
-    const committed = await gitFolder(world, brought.folder, reach).commit(
-      broughtSubject,
-      kept,
-      stop.signal,
-    );
-    if (committed.kind === "failed")
-      return { kind: "beside", why: committed.why };
-    return changed.length === 0
-      ? { kind: "committed", commit: committed.commit }
-      : { kind: "changed", commit: committed.commit, changed };
-  } catch (error) {
-    return {
-      kind: "beside",
-      why: stop.signal.aborted
-        ? `git commit did not finish within ${COMMIT_WITHIN_MS / 60_000} minute, perhaps waiting on a commit hook or a signing prompt`
-        : `git commit failed: ${thrownWords(error)}`,
-    };
-  } finally {
-    world.clock.clearTimeout(timer);
-  }
+  const committed = await gitFolder(world, brought.folder, reach).commit(
+    broughtSubject,
+    kept,
+    null,
+  );
+  if (committed.kind === "failed")
+    return { kind: "beside", why: committed.why };
+  return changed.length === 0
+    ? { kind: "committed", commit: committed.commit }
+    : { kind: "changed", commit: committed.commit, changed };
 };
 
 export const settle = async (
-  world: Settling,
+  world: Place,
   brought: Brought,
   reach: () => Pairs,
   log: (words: string) => void,
