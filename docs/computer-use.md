@@ -148,17 +148,15 @@ A daemon with no helper beside it refuses in words.
   waits up to 25 s for sentences numbered after the last one read, or for the
   ear to change, or says why nothing listens. Wake words changed while it
   listens go to a fresh helper, which takes over from the first. The helper
-  also stops at once when the overlay is turned off or Tend quits, and after a
-  minute in which nobody read what it heard. What was heard is never logged.
+  also stops at once when the overlay is turned off or Tend quits, 8 s after
+  the overlay's page falls silent if nobody is reading, and after a minute in
+  which nobody read what it heard. What was heard is never logged.
 - `overlay.here` waits up to 25 s, and the overlay's page keeps one open for
   as long as it lives, saying whether it is on the screen. A page hidden with
   Tend, or not shown yet, says it is not. It is how the daemon knows Tendy is
   on the screen, and how the page hears at once that one of the overlay's
   settings changed. `overlay.there` says whether Tendy is on
   the screen.
-  A page cut off during the call is gone at once. One that does not call
-  again within 8 s of an answer is gone too, and the helper stops listening
-  if nobody is reading what it hears.
   While Tend is hidden the page neither watches nor listens for the wake
   word, and it goes on with both when Tend is back. The time limit on
   watching runs on meanwhile and turns watching off when it ends.
