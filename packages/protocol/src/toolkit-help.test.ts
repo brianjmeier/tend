@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { displaySource, toolkitHelp } from "./toolkit-help";
+import {
+  displaySource,
+  needsSdkReview,
+  SDK_REVIEW,
+  toolkitHelp,
+} from "./toolkit-help";
 
 test("a broken entry gives Home a specific diagnostic and a request for a proposed fix", () => {
   const words = toolkitHelp({
@@ -65,4 +70,20 @@ test("the local source label retains the repository and revision without URL cre
   expect(displaySource("the folder /mine/lanterns")).toBe(
     "the folder /mine/lanterns",
   );
+});
+
+test("a refused preparation asks for a review with or without the time the shell tries again", () => {
+  const breaks = `Could not prepare 0.0.21: the code in /mine/garden has type errors. ${SDK_REVIEW}`;
+  const unknown =
+    "Could not prepare 0.0.21: whether the code in /mine/garden works under build 0.0.21+0123456789ab is unknown: tsc did not finish within 3 minutes. The current build keeps running; ask Home to look at /mine/garden with you, then try the update again.";
+  for (const words of [breaks, unknown]) {
+    expect(needsSdkReview(words)).toBe(true);
+    expect(needsSdkReview(`${words} Trying again at 14:45.`)).toBe(true);
+  }
+  expect(
+    needsSdkReview(
+      "Could not prepare 0.0.21: It needs 1 MiB of free disk space and 0 MiB are free. Trying again at 14:45.",
+    ),
+  ).toBe(false);
+  expect(needsSdkReview(`${breaks} Kept 0.0.20.`)).toBe(false);
 });

@@ -557,7 +557,7 @@ export function UpdateSettings({
             words={updateStatusOf(snapshot).words}
           />
         )}
-        {snapshot?.phase === "failed" && needsSdkReview(snapshot.message) ? (
+        {snapshot?.phase === "ready" && needsSdkReview(snapshot.message) ? (
           <SdkHelp />
         ) : null}
         {snapshot && (
