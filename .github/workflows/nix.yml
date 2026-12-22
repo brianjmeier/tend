@@ -1,0 +1,150 @@
+name: Nix package
+
+on:
+  pull_request:
+    paths: ["nix/**", flake.nix, flake.lock, .github/workflows/nix.yml]
+  workflow_run:
+    workflows: [Upgrade and release]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tend-nix-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release:
+    name: Read the latest release
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.ref == 'refs/heads/main' &&
+       (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.event == 'workflow_run' &&
+         github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.path == '.github/workflows/update.yml' &&
+         github.event.workflow_run.head_repository.full_name == github.repository)))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      changed: ${{ steps.read.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - if: github.event_name != 'pull_request'
+        run: bash nix/update.sh
+      - id: read
+        run: |
+          echo "version=$(jq -er .version nix/release.json)" >> "$GITHUB_OUTPUT"
+          if git diff --quiet -- nix/release.json; then changed=false; else changed=true; fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nix-release
+          path: nix/release.json
+          if-no-files-found: error
+
+  build:
+    name: Build on ${{ matrix.runner }}
+    needs: [release]
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: nix-release, path: nix }
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - run: nix build --print-build-logs path:.
+
+  flake:
+    name: Open the flake's update here
+    needs: [release, build]
+    if: github.event_name != 'pull_request' && needs.release.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { token: "${{ secrets.RELEASE_TOKEN }}" }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: nix-release, path: nix }
+      - env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          branch=tend/nix/release
+          title="Point the Nix package at Tend $VERSION"
+          git config user.name "Brian Meier"
+          git config user.email 129860790+brianjmeier@users.noreply.github.com
+          held=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
+          git switch --create "$branch"
+          git commit --message "$title" -- nix/release.json
+          git push --force-with-lease="refs/heads/$branch:$held" origin "$branch"
+          open=$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')
+          if [[ -n "$open" ]]; then
+            gh pr edit "$open" --title "$title"
+          else
+            gh pr create --base main --head "$branch" --title "$title" \
+              --body "https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION"
+          fi
+
+  prepare:
+    name: Prepare the nixpkgs change
+    needs: [release, build]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      kind: ${{ steps.prepare.outputs.kind }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: nix-release, path: nix }
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - id: prepare
+        env:
+          OUT: ${{ runner.temp }}/nixpkgs
+          FORK: ${{ github.repository_owner }}/nixpkgs
+        run: |
+          bash tooling/release/nixpkgs.sh prepare
+          echo "kind=$(<"$OUT/kind")" >> "$GITHUB_OUTPUT"
+          if [[ -f "$OUT/nixpkgs.patch" ]]; then
+            { echo '```diff'; cat "$OUT/nixpkgs.patch"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nixpkgs-change
+          path: ${{ runner.temp }}/nixpkgs
+          if-no-files-found: error
+
+  submit:
+    name: Submit to nixpkgs once a person approves the change
+    needs: [prepare]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.prepare.outputs.kind != 'none'
+    environment: nixpkgs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: nixpkgs-change, path: "${{ runner.temp }}/nixpkgs" }
+      - env:
+          OUT: ${{ runner.temp }}/nixpkgs
+          FORK: ${{ github.repository_owner }}/nixpkgs
+          GH_TOKEN: ${{ secrets.NIXPKGS_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash tooling/release/nixpkgs.sh submit | tee -a "$GITHUB_STEP_SUMMARY"

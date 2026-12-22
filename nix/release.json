@@ -1,0 +1,7 @@
+{
+  "version": "0.0.20",
+  "hashes": {
+    "linux-x64": "sha256-6IGTgrRPChSCUZeIYkq2JGCKTcRLznoP5BrWEaZ1MTc=",
+    "linux-arm64": "sha256-3VpuTkwQtxzbyfDDhXgrw/1jFumT4B3fYaYRAK/B5G0="
+  }
+}
