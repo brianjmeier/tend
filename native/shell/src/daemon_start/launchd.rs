@@ -5,7 +5,7 @@ use crate::place::Place;
 use crate::update_stager::{Run, Shape};
 
 pub const AGENT: &str = "dev.tend.daemon";
-const WINDOW: &str = "dev.tend.window";
+pub const IDENTIFIER: &str = "dev.tend.window";
 const BELONGS_TO: &str = "AssociatedBundleIdentifiers";
 const MOVE_FIRST: &str = "Move Tend to the Applications folder, then open it again.";
 
@@ -33,7 +33,7 @@ fn document(label: &str, application: &Path, data: &Path, log: &Path) -> String 
   <key>Label</key>
   <string>{label}</string>
   <key>{BELONGS_TO}</key>
-  <string>{WINDOW}</string>
+  <string>{IDENTIFIER}</string>
   <key>ProgramArguments</key>
   <array>
 {arguments}  </array>
@@ -61,12 +61,15 @@ fn written(plist: &Path, text: &str) -> Result<(), String> {
 
 // Login Items shows an agent that names no app under the name on its signing certificate.
 fn name_the_app(run: &Run, plist: &Path) {
-    if std::fs::read_to_string(plist).is_ok_and(|agent| !agent.contains(BELONGS_TO)) {
-        let named = asked(run, "/usr/bin/plutil", &["-insert", BELONGS_TO, "-string", WINDOW, &plist.display().to_string()]);
-        if let Some(why) = named.map_or_else(Some, |ran| (!ran.success).then_some(ran.stderr)) {
-            eprintln!("[tend] {} could not name its app: {}", plist.display(), why.trim());
-        }
+    if !std::fs::read_to_string(plist).is_ok_and(|agent| !agent.contains(BELONGS_TO)) {
+        return;
     }
+    let why = match asked(run, "/usr/bin/plutil", &["-insert", BELONGS_TO, "-string", IDENTIFIER, &plist.display().to_string()]) {
+        Ok(ran) if ran.success => return,
+        Ok(ran) => ran.stderr,
+        Err(why) => why,
+    };
+    eprintln!("[tend] {} could not name its app: {}", plist.display(), why.trim());
 }
 
 fn runs_a_program(run: &Run, plist: &Path) -> Result<bool, String> {
@@ -82,8 +85,8 @@ fn runs_a_program(run: &Run, plist: &Path) -> Result<bool, String> {
 
 pub fn start(run: &Run, domain: &Domain, application: &Path, translocated: bool, data_ahead: &dyn Fn() -> Option<String>, place: &Place, home: &Path) -> Result<(), Stopped> {
     let plist = home.join("Library").join("LaunchAgents").join(format!("{}.plist", domain.label));
+    name_the_app(run, &plist);
     if answers(place, home) {
-        name_the_app(run, &plist);
         return Ok(());
     }
     if let Some(data) = data_ahead() {
@@ -156,7 +159,7 @@ mod tests {
             std::fs::write(plist(&bench), "installed").unwrap();
             opened(&bench, loaded, &program.display().to_string(), true).unwrap();
             assert_eq!(std::fs::read_to_string(plist(&bench)).unwrap(), "installed");
-            assert!(bench.lines()[2].starts_with(&format!("/bin/launchctl {verb} gui/501")), "{:?}", bench.lines());
+            assert!(bench.lines()[3].starts_with(&format!("/bin/launchctl {verb} gui/501")), "{:?}", bench.lines());
         }
     }
 
@@ -167,7 +170,7 @@ mod tests {
         std::fs::write(plist(&bench), "installed").unwrap();
         opened(&bench, true, "/nowhere/tend-daemon", false).unwrap();
         assert!(std::fs::read_to_string(plist(&bench)).unwrap().contains("/Applications/Tend.app/"));
-        assert_eq!(bench.lines()[2..], ["/bin/launchctl bootout gui/501/dev.tend.daemon".to_owned(), format!("/bin/launchctl bootstrap gui/501 {}", plist(&bench).display())]);
+        assert_eq!(bench.lines()[3..], ["/bin/launchctl bootout gui/501/dev.tend.daemon".to_owned(), format!("/bin/launchctl bootstrap gui/501 {}", plist(&bench).display())]);
     }
 
     #[test]
