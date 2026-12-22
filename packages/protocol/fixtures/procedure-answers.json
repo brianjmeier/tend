@@ -91,6 +91,12 @@
       "written": "machines.linked"
     }
   },
+  "settings.changeHere": {
+    "kind": "done",
+    "done": {
+      "written": "machines.linked"
+    }
+  },
   "settings.secret": {
     "kind": "done",
     "done": {
@@ -1776,6 +1782,12 @@
     }
   ],
   "settings.writeOn": {
+    "kind": "done",
+    "done": {
+      "written": "machines.linked"
+    }
+  },
+  "settings.changeOn": {
     "kind": "done",
     "done": {
       "written": "machines.linked"

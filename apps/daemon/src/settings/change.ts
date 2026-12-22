@@ -17,6 +17,7 @@ import {
   listOf,
   plainOf,
   modelOfTarget,
+  movedSinceRead,
   REPOSITORY,
   sameJson,
   holdsPicks,
@@ -579,7 +580,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       return `${label} changed since it was proposed, so nothing was changed: pick Drop for it`;
     if (changer.kind === "tendy")
       return `${label} changed since it was read, so nothing was changed: read it again with settings.read`;
-    return `${label} changed since it was read, so nothing was changed`;
+    return movedSinceRead(label);
   };
 
   const secretWords = (changer: Changer, label: string): string =>

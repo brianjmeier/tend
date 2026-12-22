@@ -703,6 +703,22 @@ export const settingHere = message({
   value: json,
 });
 
+// A setting of a machine's own, changed over what the page read of it.
+export type SettingChangedHere = MessageOf<typeof settingChangedHere>;
+export const settingChangedHere = message({
+  id: SettingId,
+  value: json,
+  was: json,
+});
+
+export type SettingChangedOn = MessageOf<typeof settingChangedOn>;
+export const settingChangedOn = message({
+  machine: text,
+  id: SettingId,
+  value: json,
+  was: json,
+});
+
 export type SecretGiving = { readonly id: SettingId; readonly value: string };
 
 export const secretGiving = struct<SecretGiving>({

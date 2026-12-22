@@ -120,6 +120,8 @@ import {
   secretNamed,
   settingAdded,
   settingChoice,
+  settingChangedHere,
+  settingChangedOn,
   settingHere,
 } from "./settings";
 import {
@@ -1004,6 +1006,7 @@ export const PROCEDURES = {
   "settings.add": procedure(settingAdded, answer, itsTendy, "refused"),
   "settings.listHere": procedure(noInput, list(listedSetting), daemon, unkept),
   "settings.writeHere": procedure(settingHere, answer, daemon, unkept),
+  "settings.changeHere": procedure(settingChangedHere, answer, daemon, unkept),
   "settings.secret": procedure(secretGiving, answer, daemon, unkept),
   "settings.removeSecret": procedure(secretNamed, answer, daemon, unkept),
   "palette.history": procedure(noInput, paletteHistory, daemon, unkept),
@@ -1057,6 +1060,7 @@ export const PROCEDURES = {
     unkept,
   ),
   "settings.writeOn": procedure(settingOn, answer, itsMachine, unkept),
+  "settings.changeOn": procedure(settingChangedOn, answer, itsMachine, unkept),
   "accounts.list": procedure(
     accountsOn,
     list(programAccounts),

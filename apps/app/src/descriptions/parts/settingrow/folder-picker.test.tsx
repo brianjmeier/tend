@@ -137,8 +137,8 @@ const page = (
       "accounts.list": () => answered([]),
       "code.yours": () => answered({ kind: "unnamed" }),
       "folders.list": folders,
-      "settings.writeHere": (choice) => write(choice.id, choice.value),
-      "settings.writeOn": (choice) => write(choice.id, choice.value),
+      "settings.changeHere": (choice) => write(choice.id, choice.value),
+      "settings.changeOn": (choice) => write(choice.id, choice.value),
       "settings.change": changedThrough((choice) =>
         write(choice.id, choice.value),
       ),
