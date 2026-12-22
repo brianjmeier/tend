@@ -66,7 +66,11 @@ export const askedOf = (words: readonly string[]): Asked => {
     },
   });
   const named = LANES.filter((lane) => values.all || values[lane]);
+  if (values.distros !== undefined && !named.includes("linux"))
+    throw new Error("--distros is for --linux");
   const distros = values.distros?.split(",") ?? DISTROS;
+  if (distros.includes("all") && distros.length > 1)
+    throw new Error("--distros is all, or the names of some");
   return {
     lanes: named.length === 0 ? ["desktop"] : named,
     distros: distros.includes("all") ? "all" : distros,
@@ -569,9 +573,31 @@ const android = async (one: Rehearsal): Promise<void> => {
   ]);
 };
 
+/** What was asked, once every distro it names is known. */
+const askedHere = (): Asked => {
+  try {
+    const asked = askedOf(process.argv.slice(2));
+    if (asked.lanes.includes("linux"))
+      for (const target of asked.targets)
+        imagesFor(images.images, target, asked.distros);
+    return asked;
+  } catch (error) {
+    console.error(
+      `rehearse refused: ${(error as Error).message}\nusage: bun run rehearse [--desktop] [--linux [--distros a,b|all] [--x64]] [--ios] [--android] [--all]`,
+    );
+    return process.exit(2);
+  }
+};
+
+/** What builds the kept apps besides their own source. */
+const BUILDERS = [
+  ...["tooling/rehearse.ts", "tooling/rehearse-linux.ts"],
+  ...["tooling/release/android-upgrade.ts", "tooling/release/ios-upgrade.ts"],
+];
+
 if (import.meta.main) {
   await ensurePinnedBun();
-  const asked = askedOf(process.argv.slice(2));
+  const asked = askedHere();
   const started = performance.now();
   const head = await said($`git rev-parse HEAD`);
   const tag = await said(
@@ -621,7 +647,7 @@ if (import.meta.main) {
       current,
       version,
       made: Bun.hash(
-        `${Bun.version} ${await said($`rustc --version`)}`,
+        `${Bun.version} ${await said($`rustc --version`)} ${await said($`git rev-parse ${BUILDERS.map((path) => `${head}:${path}`)}`)}`,
       ).toString(16),
     };
     const lanes: Readonly<Record<Lane, () => readonly Promise<void>[]>> = {

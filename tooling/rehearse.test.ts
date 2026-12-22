@@ -27,6 +27,24 @@ test("the words choose the lanes, and an unknown one is refused", () => {
     targets: ["linux-arm64", "linux-x64"],
   });
   expect(() => askedOf(["--dekstop"])).toThrow("dekstop");
+  expect(() => askedOf(["--distros", "arch"])).toThrow("is for --linux");
+  expect(() => askedOf(["--linux", "--distros", "all,arch"])).toThrow(
+    "all, or the names of some",
+  );
+});
+
+test("a rehearsal that names an unknown distro is refused in words before anything is built", () => {
+  const done = Bun.spawnSync(
+    [
+      ...[process.execPath, join(import.meta.dir, "rehearse.ts")],
+      ...["--desktop", "--linux", "--distros", "nope"],
+    ],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+  expect([done.exitCode, done.stdout.toString()]).toEqual([2, ""]);
+  expect(done.stderr.toString()).toStartWith(
+    "rehearse refused: no image is pinned for nope on linux-arm64\nusage: ",
+  );
 });
 
 test("a distro runs only on an image pinned for that machine", () => {

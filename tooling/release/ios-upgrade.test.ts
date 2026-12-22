@@ -28,6 +28,7 @@ import {
   uiRun,
   uiTestCommand,
   warmUp,
+  warningOf,
 } from "./ios-upgrade";
 import type { Asked } from "./phone-upgrade";
 
@@ -177,6 +178,14 @@ describe("a UI test run", () => {
     ]);
     expect(ran([entered], 70).report[0]).toBe("a test case started");
   });
+});
+
+test("a dropped tap that was repeated is shown as a warning, though the run passed", () => {
+  const passed = [stage("confirmed"), stage("case-passed")];
+  expect(warningOf("iPhone", ran(passed))).toBeNull();
+  expect(
+    warningOf("iPhone", ran([stage("tap-repeated"), ...passed])),
+  ).toStartWith("::warning title=iPhone dropped a tap on Pair::");
 });
 
 test("UI tests run one at a time, without coverage, performance traces or failure diagnostics", () => {

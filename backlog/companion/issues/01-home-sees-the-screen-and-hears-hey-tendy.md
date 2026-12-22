@@ -146,7 +146,7 @@ what the layer below it cannot:
 - Overlay tests with an injected clock and a fake shell: no message below
   the gate, inside the cool-down, after the time limit, or without the
   wake word; the person's words arrive verbatim with the screenshot.
-- `native/computer/test.sh` covers `glance` and `listen`.
+- `bun run test:computer` covers `glance` and `listen`.
 - By eye on the Mac: say "hey Tendy, what's on my screen" with a terminal
   error showing; the bubble beside Tendy answers about that error.
 
@@ -228,7 +228,7 @@ and Home answered each watch-loop row with "nothing changed".
   without replying and is told never to report "nothing changed".
 
 Checked 19 Dec: 148 tests passed across the overlay, composer talk, daemon
-(including compose) and protocol; `bash native/computer/test.sh` and
+(including compose) and protocol; `bun run test:computer` and
 `bun run check-types` passed. Replaying two synthetic clips through conversion
 and activity detection admitted both and rejected trailing silence. This was
 not a recognition test: the en_US speech asset was supported but not installed.

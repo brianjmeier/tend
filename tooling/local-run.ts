@@ -94,7 +94,10 @@ export const signalled = (pid: number, signal: "SIGTERM" | "SIGKILL"): void => {
 };
 
 /** A stopped or overdue step gets this long to clean up; the phone scripts delete their device. */
-const CLEAN_UP_MS = 90_000;
+const CLEAN_UP_MS = 240_000;
+
+/** Ctrl-C, being told to end, and the terminal closing. */
+const STOPS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 /** Start a run. Ctrl-C asks its steps to stop, and a second one kills them. */
 export const startRun = (cache: string, logs: string): LocalRun => {
@@ -113,8 +116,7 @@ export const startRun = (cache: string, logs: string): LocalRun => {
     stopped = true;
     for (const pid of running) signalled(pid, signal);
   };
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
+  for (const signal of STOPS) process.on(signal, stop);
   let count = 0;
   const step: LocalRun["step"] = async (lane, name, command, options) => {
     if (stopped) throw new Error("stopped");
@@ -166,8 +168,7 @@ export const startRun = (cache: string, logs: string): LocalRun => {
     close: () => {
       rmSync(scratch, { recursive: true, force: true });
       release();
-      process.off("SIGINT", stop);
-      process.off("SIGTERM", stop);
+      for (const signal of STOPS) process.off(signal, stop);
     },
   };
 };

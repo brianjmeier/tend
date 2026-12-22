@@ -1,7 +1,9 @@
 import {
+  closeSync,
   copyFileSync,
   existsSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -103,12 +105,15 @@ export const archived = async (folder: string, to: string): Promise<void> => {
       stdio: ["ignore", "pipe", "inherit"],
     }),
   );
+  // Emptied first: Bun writes over an older file and leaves the rest of it.
+  const file = openSync(to, "w");
   const gzip = start(() =>
     Bun.spawn(["gzip", "-1"], {
       env: process.env,
-      stdio: [tar.stdout, Bun.file(to), "inherit"],
+      stdio: [tar.stdout, file, "inherit"],
     }),
   );
+  closeSync(file);
   const codes = await Promise.all([tar.exited, gzip.exited]);
   if (codes.some((code) => code !== 0))
     throw new Failed(`${folder} was not archived whole`);
@@ -240,6 +245,7 @@ const pack = async (): Promise<void> => {
   const isPublished = needed("PUBLISHED") === "true";
   if (!isPublished && old !== BEFORE_RELEASES)
     throw new Refused(`${old} is not published`);
+  if (isPublished) needed("DISTRIBUTION");
   if (
     needed("RELEASE") === "true" &&
     (await $`git status --porcelain`.text()) !== ""
@@ -365,10 +371,11 @@ export const upgradeBoth = async (
 /** The published app updates itself to the candidate. */
 const probe = async (closers: Closers): Promise<void> => {
   const { old, next } = versionsFor();
+  const target = targetFor();
+  const root = join(needed("RUNNER_TEMP"), target);
   await $`bun tooling/release/check-transport.ts`;
-  const root = join(needed("RUNNER_TEMP"), targetFor());
   await upgradeBoth(
-    targetFor(),
+    target,
     {
       from: join(root, "old"),
       to: join(root, "new"),

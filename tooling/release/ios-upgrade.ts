@@ -331,6 +331,15 @@ export const uiRun = (
   };
 };
 
+/** What a run that passed should still show on its GitHub page, or null. */
+export const warningOf = (
+  family: Family,
+  { stages }: Pick<UiRun, "stages">,
+): string | null =>
+  stages.includes("tap-repeated")
+    ? `::warning title=${family} dropped a tap on Pair::The test tapped again. The simulator does this while the offer slides in; if it happens often, see whether the app ignores the tap.`
+    : null;
+
 export type RunUi = () => Promise<UiRun>;
 
 /** Prove the runner starts before anything depends on it. */
@@ -560,6 +569,8 @@ const upgrade = async (
       );
       const ran = uiRun(readFileSync(uiLog, "utf8"), ended, start);
       for (const line of ran.report) say(`${family} ${phase}: ${line}`);
+      const warning = warningOf(family, ran);
+      if (warning !== null) console.log(warning);
       return ran;
     };
   };
@@ -834,8 +845,8 @@ const buildApp = async (
   asked: Asked,
   closers: Closers,
 ): Promise<void> => {
-  const here = process.cwd();
-  const from = side === "old" ? needed("BASE_DIR") : here;
+  needed("RUNNER_TEMP");
+  const from = side === "old" ? needed("BASE_DIR") : process.cwd();
   const { version, number } = side === "old" ? asked.old : asked.next;
   if (side === "old") shareCargo(from);
   const config = join(from, "native/shell/tauri.ios.conf.json");
