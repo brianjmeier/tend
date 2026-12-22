@@ -44,6 +44,18 @@ export const useFoundHere = (found: Found): void => {
   }, [find, report, key, found]);
 };
 
+export const useNamedHere = (words: readonly string[]): boolean => {
+  const { find } = useContext(FindingContext);
+  const scored = findScorer(find);
+  const named =
+    find !== "" &&
+    words.some(
+      (one) => scored({ id: one, label: one, section: "", words: [] }) !== null,
+    );
+  useFoundHere(named ? 1 : 0);
+  return named;
+};
+
 const tallied = (
   was: ReadonlyMap<string, Found>,
   key: string,

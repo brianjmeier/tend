@@ -344,6 +344,24 @@ test("a word no setting holds says so in plain words, and Esc in the field bring
   ]);
 });
 
+test("a word that names what a job draws beside its settings, such as Phone or Dark, shows that group and does not say nothing matches", async () => {
+  const { view, field, status, shownSections } = await searched();
+  const groups = (find: string): readonly (string | null)[] => {
+    fireEvent.change(field, { target: { value: find } });
+    return [...view.container.querySelectorAll("h3")]
+      .filter((one) => one.closest("[hidden]") === null)
+      .map((one) => one.textContent);
+  };
+  const phone = [groups("phone"), shownSections(), status()];
+  const signIns = [groups("sign-ins"), shownSections(), status()];
+  const dark = [groups("dark"), shownSections(), status()];
+  expect([phone, signIns, dark]).toEqual([
+    [["Phone"], ["machines"], null],
+    [["Sign-ins"], ["models"], null],
+    [[], ["look"], null],
+  ]);
+});
+
 test("a word typed before a garden's settings arrive says nothing matches only once that garden has answered", async () => {
   const client = daemonOf({
     "settings.list": () => answered([...settingsFixture("home"), SPENT]),

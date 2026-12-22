@@ -47,6 +47,18 @@ const rowsThen =
     </>
   );
 
+const SIGN_INS = ["Sign-ins", "Accounts"];
+
+const LOOKS = [
+  "Appearance",
+  "Light",
+  "Dark",
+  "System",
+  "Take the tour",
+  "Keyboard shortcuts",
+  "The kit",
+];
+
 type Holds = "rows only" | "rows and more";
 
 const haikuUnder = ({ port, at }: Opened): Under => ({
@@ -65,7 +77,7 @@ export const TEND_JOB_PLACES: Readonly<Record<TendJob, TendJobPlace>> = {
     icon: "users",
     holds: "rows and more",
     placed: rowsThen((opened) => (
-      <SectionGroup name="Sign-ins" note={null}>
+      <SectionGroup name="Sign-ins" finds={SIGN_INS} note={null}>
         <SignIns {...opened} />
       </SectionGroup>
     )),
@@ -86,7 +98,7 @@ export const TEND_JOB_PLACES: Readonly<Record<TendJob, TendJobPlace>> = {
     placed: rowsThen((opened) => (
       <>
         <GardensOwn {...opened} between={null} />
-        <SectionGroup name="Secrets" note={ONLY_KEPT}>
+        <SectionGroup name="Secrets" finds={["Secrets"]} note={ONLY_KEPT}>
           <Secrets secrets={opened.port.sections.secrets} at={opened.at} />
         </SectionGroup>
       </>
@@ -97,10 +109,14 @@ export const TEND_JOB_PLACES: Readonly<Record<TendJob, TendJobPlace>> = {
     holds: "rows and more",
     placed: rowsThen((opened) => (
       <>
-        <SectionGroup name="Machines" note={null}>
+        <SectionGroup name="Machines" finds={[]} note={null}>
           <MachineLinks port={opened.port} />
         </SectionGroup>
-        <SectionGroup name="Phone" note={null}>
+        <SectionGroup
+          name="Phone"
+          finds={["Phone", "The relay's address"]}
+          note={null}
+        >
           <Phones {...opened} />
         </SectionGroup>
       </>
@@ -111,14 +127,14 @@ export const TEND_JOB_PLACES: Readonly<Record<TendJob, TendJobPlace>> = {
     holds: "rows and more",
     placed: rowsThen((opened) => (
       <>
-        <SectionGroup name={null} note={null}>
+        <SectionGroup name={null} finds={LOOKS} note={null}>
           <Look
             appearance={opened.port.appearance}
             overlay={opened.port.overlay}
           />
         </SectionGroup>
         {opened.port.updates === null ? null : (
-          <SectionGroup name="Updates" note={null}>
+          <SectionGroup name="Updates" finds={["Updates"]} note={null}>
             <UpdatesOf {...opened} updates={opened.port.updates} />
           </SectionGroup>
         )}
