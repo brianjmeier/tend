@@ -835,41 +835,47 @@ describe("a Tendy's set with a setting the question says as code or not in words
   });
 
   test("the MCP servers a Tendy proposes are named critical with no value beside them, so what a server holds is said only by the question's own words", async () => {
-    const changing = changingOf(new Map());
-    await changing.change(tendy, {
-      garden: HOME,
-      changes: [
+    const rowsFor = async (value: Json) => {
+      const changing = changingOf(new Map());
+      await changing.change(tendy, {
+        garden: HOME,
+        changes: [
+          { id: SettingId.spelled("mcpProxy.servers"), value, was: null },
+        ],
+      });
+      const [choice] = await changing.choices(HOME);
+      return [
+        choice?.settings as unknown,
+        JSON.stringify(choice?.settings).includes("shelf-client"),
+        choice?.question.includes("shelf-client"),
+      ];
+    };
+    const named = {
+      kind: "machine",
+      machine: "local",
+      rows: [
         {
           id: SettingId.spelled("mcpProxy.servers"),
-          value: [
-            {
-              name: "shelf",
-              url: "https://shelf.example/mcp",
-              headers: { authorization: "Bearer hush" },
-            },
-          ],
-          was: null,
+          label: "MCP servers",
+          to: null,
+          critical: { why: "Applies to every garden", runs: "never" },
         },
       ],
-    });
-    const [choice] = await changing.choices(HOME);
-    expect([
-      choice?.settings as unknown,
-      JSON.stringify(choice).includes("hush"),
-    ]).toEqual([
-      {
-        kind: "machine",
-        machine: "local",
-        rows: [
-          {
-            id: SettingId.spelled("mcpProxy.servers"),
-            label: "MCP servers",
-            to: null,
-            critical: { why: "Applies to every garden", runs: "never" },
-          },
-        ],
+    };
+    const server = { name: "shelf", url: "https://shelf.example/mcp" };
+    const wellFormed = {
+      ...server,
+      signIn: {
+        kind: "brought",
+        clientId: "shelf-client",
+        callback: "http://127.0.0.1:4100/callback",
       },
-      false,
+      pinned: [],
+    };
+    const keyed = { ...server, headers: { authorization: "shelf-client" } };
+    expect([await rowsFor([wellFormed]), await rowsFor([keyed])]).toEqual([
+      [named, false, true],
+      [named, false, false],
     ]);
   });
 
