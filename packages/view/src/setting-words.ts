@@ -2,10 +2,12 @@ import {
   appliesTo,
   isRecord,
   plainOf,
+  sameJson,
   unseenEscaped,
   valueAt,
   type Control,
   type FieldControl,
+  type ItemField,
   type Json,
   type ListControl,
   type ListedCritical,
@@ -156,6 +158,14 @@ const itemsWords = (
 const listed = (value: Json): readonly Json[] =>
   Array.isArray(value) ? value : [];
 
+const carriedNames = (declared: Control, names: Names): Names =>
+  declared.kind === "carried"
+    ? {
+        ...names,
+        role: (id) => (id === "*" ? "Every role" : names.role(id)),
+      }
+    : names;
+
 const wordsOf = (
   declared: Control,
   value: Json,
@@ -167,16 +177,9 @@ const wordsOf = (
   if (control.kind !== "list")
     return controlWords(control, value, names, written);
   const items = listed(value);
-  const shown =
-    declared.kind === "carried"
-      ? {
-          ...names,
-          role: (id: string) => (id === "*" ? "Every role" : names.role(id)),
-        }
-      : names;
   return items.length === 0
     ? "none"
-    : itemsWords(control, items, shown, written);
+    : itemsWords(control, items, carriedNames(declared, names), written);
 };
 
 export const valueWords = (
@@ -233,4 +236,201 @@ export const wholeWords = (
   if (control.kind === "duration" && lengthOf(lengthPartsOf(value)) !== value)
     return null;
   return wordsOf(declared, value, names, onItsLines);
+};
+
+type Say = (value: Json) => string;
+
+const codeOf = (value: Json): string => quoted(JSON.stringify(value));
+
+const fromTo = (was: string, next: string): string => `${was} → ${next}`;
+
+const moved = (
+  was: Json | undefined,
+  next: Json | undefined,
+  say: Say,
+): string => {
+  const sayHeld = (value: Json | undefined): string => say(value ?? null);
+  const coded = (value: Json | undefined): string =>
+    value === undefined ? "none" : codeOf(value);
+  return sayHeld(was) === sayHeld(next)
+    ? fromTo(coded(was), coded(next))
+    : fromTo(sayHeld(was), sayHeld(next));
+};
+
+// Where each item after a change stood before it, null for a new one: the same item, or else the one left under its title. Two left under one title cannot be told apart, so neither is taken.
+const pairedWith = (
+  before: readonly Json[],
+  after: readonly Json[],
+  titled: ItemField,
+): readonly (number | null)[] => {
+  const left = new Set(before.keys());
+  const same = after.map((item) => {
+    const at = [...left].find((one) => sameJson(before[one]!, item)) ?? null;
+    if (at !== null) left.delete(at);
+    return at;
+  });
+  const titleOf = (item: Json): string =>
+    JSON.stringify(valueAt(item, titled.path) ?? null);
+  return after.map((item, at) => {
+    if (same[at] !== null) return same[at]!;
+    const olds = [...left].filter(
+      (one) => titleOf(before[one]!) === titleOf(item),
+    );
+    const news = after.filter(
+      (one, nth) => same[nth] === null && titleOf(one) === titleOf(item),
+    );
+    return olds.length === 1 && news.length === 1 ? olds[0]! : null;
+  });
+};
+
+const itemChanges = (
+  control: ListControl,
+  titled: ItemField,
+  before: readonly Json[],
+  after: readonly Json[],
+  names: Names,
+): readonly string[] => {
+  const sayAs =
+    (field: ItemField): Say =>
+    (value) =>
+      controlWords(field.control, value, names, quoted) ?? codeOf(value);
+  const held = (item: Json, field: ItemField): Json =>
+    valueAt(item, field.path) ?? null;
+  const titleOf = (item: Json): string => sayAs(titled)(held(item, titled));
+  const rest = control.fields.filter((field) => field !== titled);
+  const partsOf = (item: Json): string =>
+    rest
+      .filter((field) => appliesTo(field, item))
+      .map((field) => `${field.label}: ${sayAs(field)(held(item, field))}`)
+      .join(" · ");
+  const whole = (did: string, item: Json): string =>
+    [`${did} ${titleOf(item)}`, partsOf(item)]
+      .filter((part) => part !== "")
+      .join(" · ");
+  const titles = [before, after].map((items) => items.map(titleOf));
+  const isShared = (title: string): boolean =>
+    titles.some((all) => all.filter((one) => one === title).length > 1);
+  // What stays the same is said where it tells the item from another: a choice, such as which calls a rule is for, and every field where two share a title.
+  const changed = (was: Json, next: Json): string => {
+    const title = titleOf(next);
+    const fields = rest
+      .filter((field) => appliesTo(field, was) || appliesTo(field, next))
+      .map((field) => ({
+        field,
+        old: valueAt(was, field.path),
+        now: valueAt(next, field.path),
+      }));
+    const isSame = ({ old, now }: (typeof fields)[number]): boolean =>
+      old === undefined || now === undefined ? old === now : sameJson(old, now);
+    return [
+      `Changed ${title}`,
+      ...fields
+        .filter(isSame)
+        .filter(
+          ({ field }) => field.control.kind === "select" || isShared(title),
+        )
+        .map(
+          ({ field, now }) => `${field.label}: ${sayAs(field)(now ?? null)}`,
+        ),
+      ...fields
+        .filter((one) => !isSame(one))
+        .map(
+          ({ field, old, now }) =>
+            `${field.label}: ${moved(old, now, sayAs(field))}`,
+        ),
+    ].join(" · ");
+  };
+
+  const from = pairedWith(before, after, titled);
+  const kept = after.filter((item, at) => {
+    const was = from[at]!;
+    return was !== null && sameJson(before[was]!, item);
+  }).length;
+  const lines = [
+    ...after.flatMap((item, at) => {
+      const was = from[at]!;
+      if (was === null) return [whole("Added", item)];
+      return sameJson(before[was]!, item) ? [] : [changed(before[was]!, item)];
+    }),
+    ...before
+      .filter((_, at) => !from.includes(at))
+      .map((item) => whole("Removed", item)),
+  ];
+  const isMoved = from.some(
+    (at, nth) =>
+      nth > 0 && (at ?? before.length) < (from[nth - 1] ?? before.length),
+  );
+  if (isMoved)
+    return [
+      ...lines,
+      `New order: ${after
+        .map((item) => {
+          const title = titleOf(item);
+          return isShared(title) ? `${title} (${partsOf(item)})` : title;
+        })
+        .join(", ")}`,
+    ];
+  if (lines.length > 0 && kept > 0)
+    lines.push(
+      kept === 1 ? "1 other stays as it is" : `${kept} others stay as they are`,
+    );
+  return lines;
+};
+
+// A key with a dot of its own would read as a path, so its path is said as the list it is.
+const pathWords = (path: Path): string =>
+  quoted(
+    path.some((key) => key.includes("."))
+      ? JSON.stringify(path)
+      : path.join("."),
+  );
+
+const partChanges = (before: Json, after: Json): readonly string[] => {
+  const ends = [...endsOf(before, []), ...endsOf(after, [])];
+  const paths = new Map(ends.map((path) => [JSON.stringify(path), path]));
+  // What holds parts is said by each of them, on lines of their own.
+  const say = (value: Json | undefined): string =>
+    value === undefined || (isRecord(value) && Object.keys(value).length > 0)
+      ? "none"
+      : codeOf(value);
+  return [...paths.values()].flatMap((path) => {
+    const [was, next] = [valueAt(before, path), valueAt(after, path)];
+    const bothHold = isRecord(was) && isRecord(next);
+    return bothHold || say(was) === say(next)
+      ? []
+      : [`${pathWords(path)}: ${fromTo(say(was), say(next))}`];
+  });
+};
+
+// What a change does to a list, item by item, or to JSON, part by part: every part that changes, whole, and nothing that stays. Null where that would leave some of the change out, so only the whole value says it.
+export const changeLines = (
+  declared: Control,
+  before: Json,
+  after: Json,
+  names: Names,
+): readonly string[] | null => {
+  if (declared.kind === "fallbacks") return null;
+  const control = plainOf(declared);
+  if (control.kind === "json")
+    return isRecord(before) && isRecord(after)
+      ? partChanges(before, after)
+      : null;
+  if (control.kind !== "list") return null;
+  const titled = control.fields.find(
+    (field) => field.path.join(".") === control.titledBy,
+  );
+  const [was, next] = [before ?? [], after ?? []];
+  if (
+    titled === undefined ||
+    !fieldsSayAll(control, was) ||
+    !fieldsSayAll(control, next)
+  )
+    return null;
+  return itemChanges(
+    control,
+    titled,
+    listed(was),
+    listed(next),
+    carriedNames(declared, names),
+  );
 };
