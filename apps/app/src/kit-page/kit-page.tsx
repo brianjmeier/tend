@@ -396,7 +396,7 @@ const KIT_PROPOSES: Call = {
       ),
       {
         ...yesOrNo(
-          "Change 3 settings in Moss\nSafety: Reviews each call → Lets every call through\nSound: Off → On\nBuilder's models: Lamp large · default effort → Lamp small · default effort",
+          "Change 1 setting in Moss\nSafety: Reviews each call → Lets every call through",
           "Save",
           "Each is written as its row stands.",
           "Drop",
@@ -413,6 +413,21 @@ const KIT_PROPOSES: Call = {
               now: "Reviews each call",
               says: null,
             },
+          ],
+        },
+      },
+      {
+        ...yesOrNo(
+          "Change 2 settings in Moss\nSound: Off → On\nBuilder's models: Lamp large · default effort → Lamp small · default effort",
+          "Save",
+          "Each is written as its row stands.",
+          "Drop",
+          "Nothing is written.",
+        ),
+        settings: {
+          kind: "garden",
+          garden: KIT_MOSS,
+          rows: [
             {
               kind: "setting",
               id: SettingId.spelled("agents.sound"),

@@ -41,7 +41,7 @@ import { drawnOnThePage } from "../../../settings/on-the-page";
 import { shownApart } from "../../../settings/shown-apart";
 import type { MachineRowAt } from "../../../settings/row-at";
 import { ROW } from "../../../settings/row";
-import { reaching, type AsksFirst } from "../../../settings/readers";
+import { reaching, type AsksFirst } from "../../../settings/asked-change";
 import {
   useDeclared,
   type DeclaredState,

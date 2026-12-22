@@ -14,10 +14,10 @@ import { changeAnswerOf, settingsAnswerOf } from "../answers";
 import type { Confirmed } from "../kit/confirm";
 import type { Notice } from "../kit/refusal";
 import { noticeOf } from "../outcome";
+import type { AsksFirst } from "./asked-change";
 import type { Edit, Edits } from "./edits";
 import {
   useHeld,
-  type AsksFirst,
   type SecretCalls,
   type SettingsSource,
   type SettingsStore,

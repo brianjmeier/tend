@@ -10,6 +10,7 @@ import {
 import type { Client } from "../../../packages/client/src/index";
 import {
   GARDENER,
+  GATE_SAFETY,
   REPOSITORY,
   startedBy,
   type TendyId,
@@ -34,7 +35,6 @@ import { FolderPicker, foldersOfGarden } from "./kit/folder-picker";
 import { Loader } from "./kit/loader";
 import { Press } from "./kit/primitives";
 import { noticeOf, outcomeOf } from "./outcome";
-import { GATE_SAFETY } from "./use-set-up";
 
 type At =
   | { readonly kind: "home" }

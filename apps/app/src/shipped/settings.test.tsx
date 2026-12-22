@@ -24,6 +24,7 @@ import {
 } from "../../../../packages/protocol/src/procedures";
 import {
   CallId,
+  GATE_WORDS,
   ProgramName,
   REPOSITORY,
   SettingId,
@@ -57,6 +58,7 @@ import {
   pageOn,
 } from "../../test-support/page";
 import { revealedSections } from "../../test-support/scrolled-sections";
+import { changeIn, letThrough } from "../../test-support/typed-gate";
 import { describedAs } from "../../test-support/garden-app-harness";
 import {
   JOB_KEEPERS,
@@ -187,6 +189,21 @@ const STILL: UpdatesPort = {
   builds: () => NEVER,
   restart: () => NEVER,
 };
+
+const GATE_OPENED = {
+  id: SettingId.spelled("gate.safety"),
+  value: "yolo",
+  was: null,
+  typed: GATE_WORDS,
+};
+
+const HOME_LET_THROUGH =
+  "Safety stops checking calls in Home. Every command, file change and other call a Tendy makes there runs at once, and neither your rules nor the reviewer can refuse it. A garden inside it that takes this setting from it stops being checked too.";
+
+const openingHome = (): Promise<HTMLElement> =>
+  page().findByRole("alertdialog", {
+    name: "Let every call through in Home?",
+  });
 
 const SETTINGS: Script = {
   "settings.list": () => answered([SAFETY, DECISIONS, TOKEN, ...HOME_RUNS]),
@@ -511,11 +528,12 @@ describe("Settings opened from the frame", () => {
         name: "Lets every call through",
       }),
     );
+    await letThrough(await openingHome());
     await waitFor(() =>
       expect(callsTo("settings.change")).toEqual([
         {
           garden: JUNIPER,
-          changes: [{ id: "gate.safety", value: "yolo", was: null }],
+          changes: [GATE_OPENED],
         },
       ]),
     );
@@ -816,6 +834,21 @@ const RULES: ListedSetting = {
 
 const GATE_WHY = "every Tendy's tool calls pass through it";
 
+const RULES_MODE = declared(
+  "safety-rules.mode",
+  "Safety rules",
+  "safety",
+  "How firm the rules are",
+  {
+    kind: "select",
+    options: [
+      { value: "gentle", words: "Gentle" },
+      { value: "firm", words: "Firm" },
+    ],
+  },
+  "gentle",
+);
+
 const GATE: ListedSetting = {
   ...SAFETY,
   setting: {
@@ -964,7 +997,7 @@ describe("Settings on the phone through the relay", () => {
     ]).toEqual([THIS_PHONE, "This phone"]);
   });
 
-  test("a change to Home's Safety from the phone asks first in words, writes nothing on Cancel, and reaches the daemon after Change", async () => {
+  test("a change to Home's Safety from the phone asks the person to type what they are doing, writes nothing on Cancel or before the words are typed, and reaches the daemon with them after Change", async () => {
     const { callsTo } = pageAs(fixture(), AT_THE_DOOR, IPHONE, null);
     await settingsFromTheFoot();
     const choose = async (): Promise<HTMLElement> => {
@@ -975,12 +1008,11 @@ describe("Settings on the phone through the relay", () => {
           }),
         ),
       );
-      return page().findByRole("alertdialog", {
-        name: "Change Safety in Home to Lets every call through?",
-      });
+      return openingHome();
     };
     const asked = await choose();
-    const says = asked.textContent;
+    const says = asked.querySelector("p")?.textContent;
+    const ready = !changeIn(asked).hasAttribute("disabled");
     await press(within(asked).getByRole("button", { name: "Cancel" }));
     const cancelled = callsTo("settings.change");
     const stillReviewing =
@@ -988,26 +1020,40 @@ describe("Settings on the phone through the relay", () => {
         name: "Reviews each call",
         checked: true,
       }) !== null;
-    await press(within(await choose()).getByRole("button", { name: "Change" }));
-    expect([
-      says?.includes("Every Tendy's tool calls pass through it."),
-      cancelled,
-      stillReviewing,
-    ]).toEqual([true, [], true]);
+    await letThrough(await choose());
+    expect([says, ready, cancelled, stillReviewing]).toEqual([
+      HOME_LET_THROUGH,
+      false,
+      [],
+      true,
+    ]);
     await waitFor(() =>
       expect(callsTo("settings.change")).toEqual([
         {
           garden: JUNIPER,
-          changes: [{ id: "gate.safety", value: "yolo", was: null }],
+          changes: [GATE_OPENED],
         },
       ]),
     );
   });
 
-  test("a setting of Home's that is not critical writes at once from the phone, with nothing asked", async () => {
+  test("Home's Safety goes back to reviewing each call in one press from the phone, critical or not, with nothing asked", async () => {
     const { callsTo } = pageAs(
       fixture(),
-      { ...AT_THE_DOOR, "settings.list": () => answered([GATE, ...HOME_RUNS]) },
+      {
+        ...AT_THE_DOOR,
+        "settings.list": () =>
+          answered([
+            {
+              ...GATE,
+              critical: { why: GATE_WHY, runs: "never" },
+              chosen: true,
+              from: { kind: "chosen", at: JUNIPER },
+              setting: { ...GATE.setting, value: "yolo" },
+            },
+            ...HOME_RUNS,
+          ]),
+      },
       IPHONE,
       null,
     );
@@ -1015,7 +1061,7 @@ describe("Settings on the phone through the relay", () => {
     await press(
       await waitFor(() =>
         within(row("gate.safety")).getByRole("radio", {
-          name: "Lets every call through",
+          name: "Reviews each call",
         }),
       ),
     );
@@ -1023,7 +1069,36 @@ describe("Settings on the phone through the relay", () => {
       expect(callsTo("settings.change")).toEqual([
         {
           garden: JUNIPER,
-          changes: [{ id: "gate.safety", value: "yolo", was: null }],
+          changes: [{ id: "gate.safety", value: null, was: "yolo" }],
+        },
+      ]),
+    );
+    expect(page().queryByRole("alertdialog")).toBeNull();
+  });
+
+  test("a setting of Home's that is not critical writes at once from the phone, with nothing asked", async () => {
+    const { callsTo } = pageAs(
+      fixture(),
+      {
+        ...AT_THE_DOOR,
+        "settings.list": () => answered([RULES_MODE, ...HOME_RUNS]),
+      },
+      IPHONE,
+      null,
+    );
+    await settingsFromTheFoot();
+    await press(
+      await waitFor(() =>
+        within(row("safety-rules.mode")).getByRole("radio", {
+          name: "Firm",
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(callsTo("settings.change")).toEqual([
+        {
+          garden: JUNIPER,
+          changes: [{ id: "safety-rules.mode", value: "firm", was: null }],
         },
       ]),
     );
@@ -1156,7 +1231,7 @@ describe("Settings on the phone through the relay", () => {
     expect(folded).toBe(true);
   });
 
-  test("on the phone, Save on a proposed set holding a critical setting asks first, naming it, where, the value and why; Cancel sends nothing and the cover's own press sends Save", async () => {
+  test("on the phone, Save on a proposed set that has Home let every call through asks the person to type it, saying what stops being checked; Cancel sends nothing, and the cover's own press sends Save with the words", async () => {
     const data = keptGardensIn(fixture());
     const { scroll, callsTo } = pageAs(
       { ...data, asks: [proposedBy(SAFETY_KEEPER), ...data.asks] },
@@ -1187,23 +1262,20 @@ describe("Settings on the phone through the relay", () => {
     );
     await press(save);
     const cover = await page().findByRole("alertdialog");
-    const asked = [cover.getAttribute("aria-label"), cover.textContent];
+    const asked = [
+      cover.getAttribute("aria-label"),
+      cover.querySelector("p")?.textContent,
+      changeIn(cover).hasAttribute("disabled"),
+    ];
     await press(within(cover).getByRole("button", { name: "Cancel" }));
     const cancelled = callsTo("asks.answer");
     await press(within(sheet).getByRole("button", { name: "Save" }));
-    await press(
-      within(await page().findByRole("alertdialog")).getByRole("button", {
-        name: "Change",
-      }),
-    );
-    await waitFor(() => expect(callsTo("asks.answer")).toHaveLength(1));
-    expect([
-      asked[0],
-      asked[1]?.includes(
-        `${GATE_WHY.charAt(0).toUpperCase()}${GATE_WHY.slice(1)}.`,
-      ),
-      cancelled,
-    ]).toEqual(["Change Safety in Home to Lets every call through?", true, []]);
+    await letThrough(await openingHome());
+    await waitFor(() => expect(callsTo("asks.answer")).toEqual([SAVE_TYPED]));
+    expect([asked, cancelled]).toEqual([
+      ["Let every call through in Home?", HOME_LET_THROUGH, true],
+      [],
+    ]);
   });
 
   test("on the phone, a proposed tunnel script says under its row and on Save's cover that Tend runs it later without Safety's review, and Safety's gate beside it does not", async () => {
@@ -1270,12 +1342,18 @@ describe("Settings on the phone through the relay", () => {
     const rows = [await said("tunnels.script"), await said("gate.safety")];
     await press(within(sheet).getByRole("button", { name: "Save" }));
     const cover = await page().findByRole("alertdialog");
-    expect([rows, cover.querySelector("p")?.textContent]).toEqual([
+    expect([
+      rows,
+      [...cover.querySelectorAll("p")].map((one) => one.textContent),
+    ]).toEqual([
       [
         "It names the script run on this Mac. Tend runs it later, and Safety does not review it when it runs.",
         "Every Tendy's tool calls pass through it.",
       ],
-      "The tunnel script on this Mac to /tmp/up.sh: it names the script run on this Mac. Tend runs it later, and Safety does not review it when it runs. Safety to Lets every call through: every Tendy's tool calls pass through it.",
+      [
+        "The tunnel script on this Mac to /tmp/up.sh: it names the script run on this Mac. Tend runs it later, and Safety does not review it when it runs.",
+        HOME_LET_THROUGH,
+      ],
     ]);
   });
 
@@ -1492,6 +1570,20 @@ const GATE_PROPOSED: ProposedRow = {
   now: "Reviews each call",
   says: null,
 };
+
+const SOUND_PROPOSED: ProposedRow = {
+  kind: "setting",
+  id: SettingId.spelled("agents.sound"),
+  value: true,
+  now: "Off",
+  says: { label: "Sound", to: "On", critical: null },
+};
+
+const SAVE_TYPED = {
+  ask: PROPOSAL,
+  version: 1,
+  replies: [{ kind: "picked", labels: ["Save"], words: GATE_WORDS }],
+} as const;
 
 const proposedBy = (from: TendyId): Call => proposalOf(from, [GATE_PROPOSED]);
 
@@ -1821,7 +1913,7 @@ describe("Settings with the Tendy that keeps each job in the garden's corner", (
     ]);
   });
 
-  test("Save on a critical set Safety's Tendy proposes, drawn at the head of Safety's section, asks first", async () => {
+  test("Save on a set Safety's Tendy proposes that has Home let every call through, drawn at the head of Safety's section, takes typed words", async () => {
     const data = keptGardensIn(fixture());
     pageOn(
       { ...data, asks: [proposedBy(SAFETY_KEEPER), ...data.asks] },
@@ -1847,9 +1939,7 @@ describe("Settings with the Tendy that keeps each job in the garden's corner", (
       ).not.toBeNull(),
     );
     await press(save);
-    expect(
-      (await page().findByRole("alertdialog")).getAttribute("aria-label"),
-    ).toBe("Change Safety in Home to Lets every call through?");
+    expect(changeIn(await openingHome()).hasAttribute("disabled")).toBe(true);
   });
 
   test("clearing the Safety warning keeps its heading in view above the rows", async () => {
@@ -1886,6 +1976,7 @@ describe("Settings with the Tendy that keeps each job in the garden's corner", (
     });
     fireEvent.pointerDown(gate);
     await press(gate);
+    await letThrough(await openingHome());
     expect(
       section("Safety").querySelector("[data-reviewer-missing]"),
     ).toBeNull();
@@ -1924,15 +2015,8 @@ describe("Settings with the Tendy that keeps each job in the garden's corner", (
       "Change 1 setting in Home",
     ).length;
     await press(save);
-    await waitFor(() =>
-      expect(callsTo("asks.answer")).toEqual([
-        {
-          ask: PROPOSAL,
-          version: 1,
-          replies: [{ kind: "picked", labels: ["Save"], words: "" }],
-        },
-      ]),
-    );
+    await letThrough(await openingHome());
+    await waitFor(() => expect(callsTo("asks.answer")).toEqual([SAVE_TYPED]));
     await act(async () => client.show(data));
     expect([
       marked.filter(([, told]) => told !== null),
@@ -2002,7 +2086,7 @@ describe("Settings with the Tendy that keeps each job in the garden's corner", (
     ]);
   });
 
-  test("opening Settings and pressing its rows writes them at once and sends nothing to any Tendy, with the Tendy in the corner drawn", async () => {
+  test("opening Settings and pressing its rows writes them and sends nothing to any Tendy, with the Tendy in the corner drawn", async () => {
     const { client, callsTo } = pageOn(keptGardensIn(fixture()), SETTINGS);
     await settingsFromTheFoot();
     await waitFor(() => expect(row("gate.safety")).toBeDefined());
@@ -2012,13 +2096,14 @@ describe("Settings with the Tendy that keeps each job in the garden's corner", (
         name: "Lets every call through",
       }),
     );
+    await letThrough(await openingHome());
     await rail("Safety");
     await talkOpened("Safety");
     await waitFor(() =>
       expect(callsTo("settings.change")).toEqual([
         {
           garden: JUNIPER,
-          changes: [{ id: "gate.safety", value: "yolo", was: null }],
+          changes: [GATE_OPENED],
         },
       ]),
     );
@@ -2289,10 +2374,10 @@ const optionIn = (card: HTMLElement, label: string): HTMLElement =>
   within(card).getByRole("radio", { name: label });
 
 describe("Save on a held set of settings asks first wherever it is answered", () => {
-  const homeAsks = (answers: Script) => {
+  const homeAsks = (answers: Script, row: ProposedRow = GATE_PROPOSED) => {
     const data = fixture();
     const opened = pageOn(
-      { ...data, asks: [proposedBy(JUNIPER), ...data.asks] },
+      { ...data, asks: [proposalOf(JUNIPER, [row]), ...data.asks] },
       answeredWith(answers),
     );
     opened.scroll.wide = 500;
@@ -2331,11 +2416,7 @@ describe("Save on a held set of settings asks first wherever it is answered", ()
       asked,
       page().queryByRole("alertdialog"),
       callsTo("asks.answer"),
-    ]).toEqual([
-      ["Change Safety in Home to Lets every call through?", []],
-      null,
-      [],
-    ]);
+    ]).toEqual([["Let every call through in Home?", []], null, []]);
   });
 
   test("in a garden on the computer, Save picked on the conversation's ask card asks first by its press and by its letter and Enter, and only the cover's own press sends it", async () => {
@@ -2358,29 +2439,19 @@ describe("Save on a held set of settings asks first wherever it is answered", ()
       (await page().findByRole("alertdialog")).getAttribute("aria-label"),
       callsTo("asks.answer"),
     ];
-    await press(
-      within(page().getByRole("alertdialog")).getByRole("button", {
-        name: "Change",
-      }),
-    );
+    await letThrough(await openingHome());
     await waitFor(() => expect(callsTo("asks.answer")).toHaveLength(1));
     expect([pressed, cancelled, byLetter, callsTo("asks.answer")]).toEqual([
-      ["Change Safety in Home to Lets every call through?", []],
+      ["Let every call through in Home?", []],
       [],
-      ["Change Safety in Home to Lets every call through?", []],
-      [
-        {
-          ask: PROPOSAL,
-          version: 1,
-          replies: [{ kind: "picked", labels: ["Save"], words: "" }],
-        },
-      ],
+      ["Let every call through in Home?", []],
+      [SAVE_TYPED],
     ]);
   });
 
   test("a held set with nothing critical answers in one press from the conversation's ask card, by its press and by its letter and Enter, and Drop is one press", async () => {
     const sent = async (key: "press" | "letter" | "drop") => {
-      const { callsTo } = homeAsks(SETTINGS);
+      const { callsTo } = homeAsks(SETTINGS, SOUND_PROPOSED);
       await bubbleOpened();
       const card = await askIn();
       if (key === "press") await press(optionIn(card, "Save"));

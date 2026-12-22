@@ -41,11 +41,13 @@ import {
 } from "../settings/phone-section";
 import {
   askedChangeOf,
+  type AskedChange,
+  type AsksFirst,
+} from "../settings/asked-change";
+import {
   settingsReaders,
   settingsStore,
   type SettingsStore,
-  type AskedChange,
-  type AsksFirst,
   type SecretCalls,
   type SettingsReaders,
 } from "../settings/readers";

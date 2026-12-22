@@ -16,14 +16,17 @@ import {
 } from "../../../../../../packages/client/src/fake";
 import {
   CallId,
+  GATE_WORDS,
   questionsOf,
   SettingId,
   TendyId,
   withQuestions,
   type Call,
+  type CallReply,
   type Json,
   type ListedSetting,
   type ProposedRow,
+  type ProposedSays,
   type ProposedSettings,
   tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
@@ -43,6 +46,7 @@ import {
 } from "../../../../test-support/drawn-style";
 import { drawnOnBoard } from "../../../../test-support/descriptions/seen-live";
 import { boardOf } from "../../../../test-support/settings-page";
+import { changeIn, letThrough } from "../../../../test-support/typed-gate";
 import { frame, openMenu } from "../../../../test-support/dom";
 import { secretWords } from "../../../../../../packages/view/src/machines";
 import { SECRET_LEFT_OUT, typedSecretWords } from "./held";
@@ -1388,24 +1392,103 @@ test("Save on a set holding a critical setting asks first, naming the setting, w
   ]);
 });
 
-test("Save on Safety's gate asks first with its reason alone, never saying Tend runs it later", async () => {
-  const { view } = onBoard(
-    withScript(),
-    proposalsOf(MOSS, [
-      {
-        kind: "setting",
-        id: SAFETY,
-        value: "yolo",
-        now: "Reviews each call",
-        says: null,
-      },
-    ]),
+const LET_THROUGH_SAYS =
+  "Safety stops checking calls in Moss. Every command, file change and other call a Tendy makes there runs at once, and neither your rules nor the reviewer can refuse it. A garden inside it that takes this setting from it stops being checked too.";
+
+const gateProposed = (value: Json, says: ProposedSays | null): Call =>
+  proposalsOf(MOSS, [
+    {
+      kind: "setting",
+      id: SAFETY,
+      value,
+      now: "Reviews each call",
+      says,
+    },
+  ]);
+
+const FENCED = {
+  why: "it is the fence every call of a Tendy passes",
+  runs: "never",
+} as const;
+
+const LETS = "Lets every call through";
+
+const REVIEWS = "Reviews each call";
+
+test("Save on a proposal that has the gate let every call through takes typed words, wherever its settings can be read, and the answer carries them under any words of the person's own", async () => {
+  const drawn = async (client: ReturnType<typeof daemon>, ask: Call) => {
+    const { view, seen } = onBoard(client, ask);
+    await rowShown(view, SAFETY);
+    await pressSave(view);
+    const cover = coverOf(view)!;
+    const asked = [
+      cover.getAttribute("aria-label"),
+      cover.querySelector("p")?.textContent,
+      changeIn(cover).hasAttribute("disabled"),
+      answersOf(seen),
+    ];
+    await letThrough(cover);
+    const sent = answersOf(seen).map((one) =>
+      one.kind === "answer" ? [...one.replies] : [],
+    );
+    cleanup();
+    return [asked, sent];
+  };
+  const save: CallReply = {
+    kind: "picked",
+    labels: ["Save"],
+    words: GATE_WORDS,
+  };
+  const asks = [
+    ["Let every call through in Moss?", LET_THROUGH_SAYS, true, []],
+    [[save]],
+  ];
+  const says = { label: "Safety", to: LETS, critical: FENCED };
+  expect([
+    await drawn(mossDaemon(), gateProposed("yolo", says)),
+    await drawn(mossDaemon(), gateProposed("yolo", null)),
+    await drawn(unread(settingsFixture("home")), gateProposed("yolo", says)),
+    await drawn(unread(settingsFixture("home")), gateProposed("yolo", null)),
+  ]).toEqual([asks, asks, asks, asks]);
+});
+
+test("Save on a proposal that has the gate review each call again is one press, and its row gives no reason to be asked", async () => {
+  const open = settingsFixture(MOSS).map((one) =>
+    one.setting.id === SAFETY
+      ? { ...one, chosen: true, setting: { ...one.setting, value: "yolo" } }
+      : one,
   );
-  await heldRow(view, SAFETY);
-  await pressSave(view);
-  expect(coverOf(view)?.querySelector("p")?.textContent).toBe(
-    "It is the fence every call of a Tendy passes.",
-  );
+  const drawn = async (client: ReturnType<typeof daemon>, ask: Call) => {
+    const { view, seen } = onBoard(client, ask);
+    const row = await rowShown(view, SAFETY);
+    const why = row.querySelector("[data-critical-why]");
+    await pressSave(view);
+    await waitFor(() => expect(answersOf(seen)).toHaveLength(1));
+    const cover = coverOf(view);
+    cleanup();
+    return [why, cover];
+  };
+  const says = { label: "Safety", to: REVIEWS, critical: null };
+  expect([
+    await drawn(
+      daemon(settingsFixture("home"), open),
+      gateProposed("reviewing", says),
+    ),
+    await drawn(
+      daemon(settingsFixture("home"), open),
+      gateProposed(null, says),
+    ),
+    await drawn(
+      unread(settingsFixture("home")),
+      gateProposed("reviewing", null),
+    ),
+    await drawn(unread(settingsFixture("home")), gateProposed(null, says)),
+  ]).toEqual([
+    [null, null],
+    [null, null],
+    [null, null],
+    [null, null],
+  ]);
 });
 
 test("a set with no critical setting saves in one press, with nothing asked", async () => {
@@ -1429,7 +1512,7 @@ test("a critical row the person edits on the card is named on the cover as they 
   );
 });
 
-test("a set of two critical settings asks once, naming each with its value and why", async () => {
+test("a set of two critical settings asks once, naming each with its value and why, and takes typed words where an older Tend let one of them have the gate let every call through", async () => {
   const { view } = onBoard(
     withScript(),
     proposalsOf(MOSS, [
@@ -1462,7 +1545,8 @@ test("a set of two critical settings asks once, naming each with its value and w
     "Change 2 settings in Moss?",
     [
       "The tunnel script on this Mac to /tmp/up.sh: it names the script run on this Mac. Tend runs it later, and Safety does not review it when it runs.",
-      "Safety to Lets every call through: it is the fence every call of a Tendy passes.",
+      LET_THROUGH_SAYS,
     ],
   ]);
+  expect(changeIn(cover).hasAttribute("disabled")).toBe(true);
 });

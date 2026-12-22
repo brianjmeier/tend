@@ -61,6 +61,7 @@ import {
   DAEMON_HOLDS_NOTHING,
   fakeAppearanceEdge,
 } from "../../../../test-support/appearance";
+import { letThrough } from "../../../../test-support/typed-gate";
 import { pressClass } from "../../../kit/primitives";
 import type { FakeScroll } from "../../../../test-support/scroll";
 import { revealedSections as revealed } from "../../../../test-support/scrolled-sections";
@@ -1822,6 +1823,13 @@ describe("Safety, said for each machine in reach", () => {
   });
 });
 
+const letAllThrough = async (where: string): Promise<void> =>
+  letThrough(
+    await within(document.body).findByRole("alertdialog", {
+      name: `Let every call through in ${where}?`,
+    }),
+  );
+
 describe("writing, per control", () => {
   test("a select of four options or fewer is a Segmented of the words it declares; choosing writes its value to Home", async () => {
     const home = await connected([]);
@@ -1831,6 +1839,7 @@ describe("writing, per control", () => {
         name: "Lets every call through",
       });
     await press(allow());
+    await letAllThrough("Home");
     await waitFor(async () =>
       expect((await home.read(SAFETY.id)).setting.value).toBe("yolo"),
     );
@@ -1961,6 +1970,7 @@ describe("writing, per control", () => {
         name: "Lets every call through",
       }),
     );
+    await letAllThrough("Home");
     await waitFor(async () =>
       expect((await home.read(SAFETY.id)).setting.value).toBe("yolo"),
     );
@@ -1995,6 +2005,7 @@ describe("writing, per control", () => {
         name: "Lets every call through",
       }),
     );
+    await letAllThrough("Home");
     await waitFor(() =>
       expect(within(row("gate.safety")).getByRole("alert").textContent).toBe(
         "gate.safety cannot take that value",
@@ -2016,6 +2027,7 @@ describe("writing, per control", () => {
         name: "Lets every call through",
       }),
     );
+    await letAllThrough("Home");
     await waitFor(() =>
       expect(within(row("gate.safety")).getByRole("status").textContent).toBe(
         "A setting for Home waits for the link to devbox.",
@@ -2733,6 +2745,7 @@ describe("a garden's settings", () => {
         name: "Lets every call through",
       }),
     );
+    await letAllThrough("builder 1");
     await waitFor(() =>
       expect(rowsOf(shown.builder)).toEqual([["Safety", "as Home"]]),
     );
@@ -3085,6 +3098,7 @@ describe("saving (ledger 240 #4)", () => {
         name: "Lets every call through",
       }),
     );
+    await letAllThrough("Home");
     const field = within(row(REPOSITORY.id)).getByRole("textbox");
     fireEvent.change(field, { target: { value: "/srv/shelf.git" } });
     await act(async () => void fireEvent.blur(field));
@@ -3111,6 +3125,7 @@ describe("saving (ledger 240 #4)", () => {
         name: "Lets every call through",
       }),
     );
+    await letAllThrough("Home");
     expect(
       within(row("gate.safety"))
         .getByRole("radio", { name: "Lets every call through" })

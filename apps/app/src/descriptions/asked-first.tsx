@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { Press } from "../kit/primitives";
-import type { AskedChange, AsksFirst } from "../settings/readers";
-import { ConfirmCover } from "./parts/confirm/confirm";
+import { typesGateWords } from "../../../../packages/protocol/src/index";
+import { FIELD } from "../kit/field";
+import { cx, Icon } from "../kit/icons";
+import { labelledPress, Press, TYPED } from "../kit/primitives";
+import { isSure, type AsksFirst } from "../settings/asked-change";
+import { ConfirmCover, DIALOG } from "./parts/confirm/confirm";
 import { Hides } from "./parts/overlay/covering";
 
 export type CriticalPresses = "asks first" | "writes at once";
 
 type Pending = {
-  readonly change: AskedChange;
+  readonly title: string;
   readonly why: string;
+  readonly types: string | null;
   readonly settle: (go: boolean) => void;
 };
 
@@ -21,31 +25,70 @@ const sentence = (why: string): string =>
 const sentences = (why: string): string =>
   why.split("\n").map(sentence).join("\n");
 
+function TypedWords({
+  types,
+  typed,
+  onType,
+}: {
+  readonly types: string;
+  readonly typed: string;
+  readonly onType: (typed: string) => void;
+}) {
+  return (
+    <label className="flex w-full flex-col gap-1.5 text-ui text-muted">
+      <span>
+        Type <span className="font-medium text-ink">{types}</span> to go on
+      </span>
+      <input
+        {...TYPED}
+        value={typed}
+        className={cx(FIELD, "w-full")}
+        onChange={(event) => onType(event.target.value)}
+      />
+    </label>
+  );
+}
+
 function Asking({
-  change,
-  why,
+  asked,
   onAnswer,
 }: {
-  readonly change: AskedChange;
-  readonly why: string;
+  readonly asked: Pending;
   readonly onAnswer: (go: boolean) => void;
 }) {
+  const [typed, setTyped] = useState("");
+  const ready = asked.types === null || typesGateWords(typed);
   return (
     <Hides.Provider value={OWN_HIDING}>
       <ConfirmCover
-        title={change.title}
-        says={sentences(why)}
+        title={asked.title}
+        says={sentences(asked.why)}
+        into={asked.types === null ? DIALOG : "input"}
         onClose={() => onAnswer(false)}
       >
         {() => (
-          <>
+          <form
+            className="contents"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (ready) onAnswer(true);
+            }}
+          >
+            {asked.types === null ? null : (
+              <TypedWords types={asked.types} typed={typed} onType={setTyped} />
+            )}
             <Press kind="quiet" icon="x" onClick={() => onAnswer(false)}>
               Cancel
             </Press>
-            <Press kind="primary" icon="check" onClick={() => onAnswer(true)}>
+            <button
+              type="submit"
+              disabled={!ready}
+              className={labelledPress("primary")}
+            >
+              <Icon name="check" size={14} />
               Change
-            </Press>
-          </>
+            </button>
+          </form>
         )}
       </ConfirmCover>
     </Hides.Provider>
@@ -66,14 +109,16 @@ export const useAskedFirst = (
     was?.settle(go);
   };
   const [asks] = useState(() => {
-    const made: AsksFirst = async (changeOf) => {
-      if (rule.current === "writes at once") return true;
-      const change = await changeOf();
-      const why = change.why;
+    const made: AsksFirst = async (asked) => {
+      if (typeof asked === "function" && rule.current === "writes at once")
+        return true;
+      const change = typeof asked === "function" ? await asked() : asked;
+      const { title, why } = change;
       if (why === null) return true;
+      const types = isSure(change) ? change.types : null;
       return new Promise<boolean>((settle) => {
         held.current?.settle(false);
-        const next = { change, why, settle };
+        const next = { title, why, types, settle };
         held.current = next;
         setPending(next);
       });
@@ -84,8 +129,6 @@ export const useAskedFirst = (
   return {
     asks,
     asking:
-      pending === null ? null : (
-        <Asking change={pending.change} why={pending.why} onAnswer={answered} />
-      ),
+      pending === null ? null : <Asking asked={pending} onAnswer={answered} />,
   };
 };

@@ -5697,6 +5697,16 @@
                     "value": "json",
                     "was": "json"
                   }
+                },
+                {
+                  "struct": {
+                    "id": {
+                      "id": "SettingId"
+                    },
+                    "value": "json",
+                    "was": "json",
+                    "typed": "text"
+                  }
                 }
               ]
             }

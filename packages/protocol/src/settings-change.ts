@@ -18,13 +18,19 @@ export type SettingChange = {
   readonly was: Json;
 };
 
+// A change of the gate that lets every call through holds the words the person typed for it.
+export type TypedChange = SettingChange & { readonly typed: string };
+
 export type SecretChange = { readonly id: SettingId; readonly secret: string };
 
-export type ProposedChange = SettingChange | SecretChange;
+export type ProposedChange = SettingChange | TypedChange | SecretChange;
 
 export const isSecretChange = (
   change: ProposedChange,
 ): change is SecretChange => "secret" in change;
+
+export const typedIn = (change: SettingChange | TypedChange): string =>
+  "typed" in change ? change.typed : "";
 
 export type SettingsChange = {
   readonly garden: TendyId;
@@ -60,7 +66,7 @@ const anyValue = (description: string): Schemed<Json> => ({
 const GARDEN =
   "The garden, by its id or its name, as Home: your own, or one inside it.";
 
-const settingChange = struct<SettingChange>({
+const settingFields = {
   id: said(SettingId, "The setting's id, as settings.read gives it."),
   value: anyValue(
     "Its new value, of the shape settings.read says it takes; null to take what the garden above holds again. A list is the whole list this garden holds itself.",
@@ -68,7 +74,11 @@ const settingChange = struct<SettingChange>({
   was: anyValue(
     "What settings.read gave as here for it: what this garden holds itself, null when it takes the garden above's. For a role's models or accounts, the now settings.read gave.",
   ),
-});
+};
+
+const settingChange = struct<SettingChange>(settingFields);
+
+const typedChange = struct<TypedChange>({ ...settingFields, typed: text });
 
 const secretChange = struct<SecretChange>({
   id: said(
@@ -81,12 +91,17 @@ const secretChange = struct<SecretChange>({
   ),
 });
 
+const kindOfChange = (value: unknown): Schemed<ProposedChange> => {
+  if (!isRecord(value)) return settingChange;
+  if (Object.hasOwn(value, "secret")) return secretChange;
+  return Object.hasOwn(value, "typed") ? typedChange : settingChange;
+};
+
+// The typed words are the person's alone, so what a Tendy is shown leaves that kind of change out.
 const proposedChange: Schemed<ProposedChange> = {
-  shape: eitherShape([secretChange, settingChange]),
+  shape: eitherShape([secretChange, settingChange, typedChange]),
   decode: (value, where, refuse) =>
-    isRecord(value) && Object.hasOwn(value, "secret")
-      ? secretChange.decode(value, where, refuse)
-      : settingChange.decode(value, where, refuse),
+    kindOfChange(value).decode(value, where, refuse),
   schema: { anyOf: [settingChange.schema, secretChange.schema] },
 };
 

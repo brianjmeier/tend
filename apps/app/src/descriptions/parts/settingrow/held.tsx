@@ -17,9 +17,8 @@ import { GlyphPress } from "../../../kit/glyph-press";
 import { Fold } from "../../../kit/fold";
 import { JsonCode } from "../../../settings/json-code";
 import { Was } from "../../../settings/declared";
-import { criticalWords } from "../../../../../../packages/view/src/setting-words";
 import type { Edit } from "../../../settings/edits";
-import { UNREAD_SETTING } from "../../../settings/readers";
+import { savedRow, type WrittenIn } from "../../../settings/asked-change";
 import { RowLabel } from "../../../settings/row-label";
 import type { HeldWas } from "../../../settings/row-at";
 import { ROW_LINE } from "../../../settings/row";
@@ -157,14 +156,15 @@ function SaidValue({ row }: { readonly row: SettingRow }) {
 }
 
 // A row this page cannot list, drawn from what the daemon says of it, with nothing on it to change.
-function SaidRow({ row }: { readonly row: SettingRow }) {
+function SaidRow({
+  row,
+  at,
+}: {
+  readonly row: SettingRow;
+  readonly at: WrittenIn;
+}) {
   const { says } = row;
-  const why =
-    says === null
-      ? UNREAD_SETTING
-      : says.critical === null
-        ? null
-        : criticalWords(says.critical);
+  const { why } = savedRow(at, row, row.value);
   return (
     <div data-held-row={row.id} className="flex min-w-0 flex-col">
       <div className={cx(ROW_LINE, "row-inset pb-1")}>
@@ -193,8 +193,10 @@ function HeldRow({
   readonly onHold: Hold;
 }) {
   const found = useListed(at, garden, row.id);
-  if (found.kind === "unlisted") return <SaidRow row={row} />;
+  if (found.kind === "unlisted") return <SaidRow row={row} at={found.at} />;
   const listed = found.kind === "listed" ? found.listed : null;
+  const why =
+    found.kind === "listed" ? savedRow(found.at, row, value).why : null;
   const stays = staysAsNow(listed, value);
   const changed = !stays && !sameJson(value, row.value);
   return (
@@ -218,9 +220,7 @@ function HeldRow({
         }}
       />
       <Under listed={listed} row={row} changed={changed} stays={stays} />
-      {listed === null || listed.critical === null ? null : (
-        <CriticalWhy why={criticalWords(listed.critical)} />
-      )}
+      {why === null ? null : <CriticalWhy why={why} />}
     </div>
   );
 }

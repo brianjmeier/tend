@@ -6,14 +6,18 @@ import { drawn, type Acting } from "../drawing";
 import { PressButton } from "../press/press";
 import { Cover } from "../../place";
 
+export const DIALOG = "[role=alertdialog]";
+
 export function ConfirmCover({
   title,
   says,
+  into,
   onClose,
   children,
 }: {
   readonly title: string;
   readonly says: string;
+  readonly into: string;
   readonly onClose: () => void;
   readonly children: (said: string) => ReactNode;
 }) {
@@ -22,7 +26,7 @@ export function ConfirmCover({
     <Cover
       name={title}
       role="alertdialog"
-      into="[role=alertdialog]"
+      into={into}
       surface="m-auto w-[360px] max-w-[calc(100vw-32px)] gap-1 p-4"
       onClose={onClose}
     >
@@ -61,7 +65,12 @@ export const DrawnConfirm = drawn(
   ({ props: { question, says, glyph }, press }) => {
     const close = press("closes");
     return (
-      <ConfirmCover title={question} says={says} onClose={close.act}>
+      <ConfirmCover
+        title={question}
+        says={says}
+        into={DIALOG}
+        onClose={close.act}
+      >
         {(said) => (
           <>
             <Cancel close={close} />
