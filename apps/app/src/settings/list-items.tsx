@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useRef, type ReactNode } from "react";
 
 import {
   dropKept,
@@ -170,7 +170,9 @@ export function ListRows({
   const editing = opened.kind === "editing" ? opened.at : null;
   const isOpen = (item: ListItem): boolean =>
     editing !== null && isOwn(item.from) && sameJson(item.value, editing);
-  const openAt = items.findIndex(isOpen);
+  // While it saves, the open item's row already holds what was typed, so its place is kept.
+  const savingAt = useRef<number | null>(null);
+  const openAt = savingAt.current ?? items.findIndex(isOpen);
   const close = (): void => {
     backTo(openAt < 0 ? "add" : `item:${openAt}`);
     dropKept(entryKept(opened));
@@ -183,9 +185,13 @@ export function ListRows({
   };
   const saveEdited = async (value: Json): Promise<Notice | null> => {
     const at = own.findIndex((one) => sameJson(one, editing));
-    return at < 0
-      ? MOVED_WHILE_OPEN
-      : saved(own.map((one, index) => (index === at ? value : one)));
+    if (at < 0) return MOVED_WHILE_OPEN;
+    savingAt.current = openAt;
+    try {
+      return await saved(own.map((one, index) => (index === at ? value : one)));
+    } finally {
+      savingAt.current = null;
+    }
   };
   const edited = (item: Json): ReactNode => (
     <ItemEntry
