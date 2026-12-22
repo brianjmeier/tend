@@ -1,4 +1,4 @@
-import { Fragment, useRef, type ReactNode } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 
 import {
   dropKept,
@@ -168,29 +168,43 @@ export function ListRows({
     .filter((item) => isOwn(item.from))
     .map((item) => item.value);
   const editing = opened.kind === "editing" ? opened.at : null;
-  const isOpen = (item: ListItem): boolean =>
-    editing !== null && isOwn(item.from) && sameJson(item.value, editing);
-  // While it saves, the open item's row already holds what was typed, so its place is kept.
-  const savingAt = useRef<number | null>(null);
-  const openAt = savingAt.current ?? items.findIndex(isOpen);
+  // While it saves, the open item's row already holds what was sent.
+  const [sent, setSent] = useState<Json | null>(null);
+  const [refused, setRefused] = useState<Notice | null>(null);
+  const openedNow = useRef(opened);
+  openedNow.current = opened;
+  const rowOf = (value: Json | null): number =>
+    editing === null || value === null
+      ? -1
+      : items.findIndex(
+          (item) => isOwn(item.from) && sameJson(item.value, value),
+        );
+  const heldAt = rowOf(editing);
+  const openAt = heldAt < 0 ? rowOf(sent) : heldAt;
   const close = (): void => {
     backTo(openAt < 0 ? "add" : `item:${openAt}`);
     dropKept(entryKept(opened));
     openedKept.drop(CLOSED);
+    setRefused(null);
   };
   const saved = async (next: readonly Json[]): Promise<Notice | null> => {
     const told = await save(next);
-    if (told === null) close();
+    if (told === null && openedNow.current === opened) close();
     return told;
   };
   const saveEdited = async (value: Json): Promise<Notice | null> => {
     const at = own.findIndex((one) => sameJson(one, editing));
     if (at < 0) return MOVED_WHILE_OPEN;
-    savingAt.current = openAt;
+    setSent(value);
+    setRefused(null);
     try {
-      return await saved(own.map((one, index) => (index === at ? value : one)));
+      const told = await saved(
+        own.map((one, index) => (index === at ? value : one)),
+      );
+      setRefused(told);
+      return told;
     } finally {
-      savingAt.current = null;
+      setSent(null);
     }
   };
   const edited = (item: Json): ReactNode => (
@@ -229,7 +243,7 @@ export function ListRows({
         }
         rows={items.map((item, at) =>
           at === openAt ? (
-            <RecordOpen key={at} marks={{}}>
+            <RecordOpen key="open" marks={{}}>
               {edited(item.value)}
             </RecordOpen>
           ) : (
@@ -284,7 +298,12 @@ export function ListRows({
         )}
         empty={NOTHING_LISTED}
       />
-      {editing !== null && openAt < 0 ? edited(editing) : null}
+      {editing !== null && openAt < 0 ? (
+        <>
+          {edited(editing)}
+          <Note notice={refused} />
+        </>
+      ) : null}
       {opened.kind === "adding" ? (
         <ItemEntry
           label={`New item for ${label}`}
