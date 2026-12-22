@@ -160,6 +160,63 @@ const bench = (chosen: Watching) => {
 };
 
 describe("the overlay's companion", () => {
+  test("while Tend is hidden nothing is watched or heard, whatever the settings say then, and both go on when it is back", async () => {
+    const b = bench({ ...CHOSEN, watch: true, listen: true });
+    await b.companion.reread();
+    await b.pass(5_000);
+    b.companion.hidden(true);
+    await turned();
+    const looks = b.excluded.length;
+    const heard = b.sent.length;
+    await b.choose({ ...CHOSEN, watch: true, listen: true });
+    await b.pass(20_000);
+    const during = b.companion.shown();
+    expect([
+      b.excluded.length - looks,
+      b.sent.slice(heard),
+      b.sent.at(heard - 1),
+      during.watching,
+      during.ear,
+      b.written,
+    ]).toEqual([0, [], "deafen", false, "off", []]);
+    b.companion.hidden(false);
+    await b.pass(5_000);
+    expect(b.excluded.length).toBeGreaterThan(looks);
+    expect([b.sent.includes("listen"), b.sent.at(heard)]).toEqual([
+      true,
+      "listen",
+    ]);
+    expect(b.companion.shown().watching).toBe(true);
+  });
+
+  test("what was turned off while Tend was hidden stays off when it is back", async () => {
+    const b = bench({ ...CHOSEN, watch: true, listen: true });
+    await b.companion.reread();
+    b.companion.hidden(true);
+    await b.choose(CHOSEN);
+    const before = [b.excluded.length, b.sent.length];
+    b.companion.hidden(false);
+    await b.pass(5_000);
+    expect([b.excluded.length, b.sent.length]).toEqual(before);
+    expect(b.companion.shown().watching).toBe(false);
+  });
+
+  test("the time watching may take runs on while Tend is hidden", async () => {
+    const b = bench({ ...CHOSEN, watch: true });
+    await b.companion.reread();
+    await b.pass(5_000);
+    b.companion.hidden(true);
+    await b.pass(60_000);
+    const looks = b.excluded.length;
+    b.companion.hidden(false);
+    await b.pass(5_000);
+    expect(b.excluded.length - looks).toBeLessThanOrEqual(1);
+    expect([b.companion.shown().watching, b.written]).toEqual([
+      false,
+      ['{"watch":false}'],
+    ]);
+  });
+
   test("a stop that reaches the daemon before the start it follows is said again, so the microphone does not stay open", async () => {
     const b = bench(CHOSEN);
     const start = Promise.withResolvers<void>();

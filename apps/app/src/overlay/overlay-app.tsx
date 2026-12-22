@@ -169,6 +169,10 @@ const useCompanion = (
   visibility: Visibility,
 ) => {
   useEffect(() => companion.stop, [companion]);
+  useEffect(
+    () => visibility.watch((seen) => companion.hidden(seen === "hidden")),
+    [visibility, companion],
+  );
   useEffect(() => void companion.reread(), [companion, shown]);
   useEffect(
     () =>

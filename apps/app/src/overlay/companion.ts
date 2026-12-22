@@ -96,6 +96,7 @@ export type Companion = {
   readonly shown: () => CompanionShown;
   readonly level: Level;
   readonly holdScreen: (held: boolean) => void;
+  readonly hidden: (hidden: boolean) => void;
   readonly replied: () => void;
   readonly watch: (changed: () => void) => () => void;
   readonly reread: () => Promise<void>;
@@ -124,6 +125,7 @@ export const companionOf = (
     said: null,
   };
   let held = false;
+  let hidden = false;
   let telling = 0;
   let watch: Watch | null = null;
   let looking: unknown = null;
@@ -232,18 +234,26 @@ export const companionOf = (
 
   const startWatch = (): void => {
     if (watch !== null) return;
-    watchRun += 1;
     watch = watchFrom(clock.now(), chosen.watchFor);
+    if (!hidden) lookOn();
+  };
+
+  const lookOn = (): void => {
+    watchRun += 1;
     show({ watching: true });
     const run = watchRun;
     looking = clock.setTimeout(() => void look(run), 0);
   };
 
-  const quietWatch = (): void => {
+  const lookAway = (): void => {
     watchRun += 1;
-    watch = null;
     clock.clearTimeout(looking);
     show({ watching: false });
+  };
+
+  const quietWatch = (): void => {
+    watch = null;
+    lookAway();
   };
 
   const endWatch = async (why: string): Promise<void> => {
@@ -378,7 +388,7 @@ export const companionOf = (
   };
 
   const startListen = async (): Promise<void> => {
-    if (listening) return;
+    if (listening || hidden) return;
     listening = true;
     listenRun += 1;
     const run = listenRun;
@@ -425,6 +435,17 @@ export const companionOf = (
     },
     holdScreen: (next) => {
       held = next;
+    },
+    hidden: (next) => {
+      if (next === hidden) return;
+      hidden = next;
+      if (hidden) {
+        lookAway();
+        stopListen();
+        return;
+      }
+      if (watch !== null) lookOn();
+      if (chosen.listen) void startListen();
     },
     replied: () => felt({ kind: "replied" }),
     watch: (changed) => {
