@@ -67,12 +67,13 @@ it starts ([below](#what-the-new-build-adds-itself)).
    The shell prepares a refused build again at every check. While the build,
    the folder's committed files, the list of its uncommitted ones and its type
    errors are the same, the first call stands and no second agent starts, also
-   after Tend restarts. A call the person answered or dismissed comes back
-   only once another agent has tried. Other gardens remain usable. After a
-   fix, retry the same candidate. If activation still fails, return to the
-   previous bundle and its matching state before admitting work. Retain the
-   failed copy for diagnosis. Never roll an older reader over the newer
-   database.
+   after Tend restarts. An agent that could not start is tried again at every
+   check. A call the person answered or dismissed comes back only once another
+   agent has tried, or could not start for a new reason. Other gardens remain
+   usable. After a fix, retry the same candidate. If activation still fails,
+   return to the previous bundle and its matching state before admitting work.
+   Retain the failed copy for diagnosis. Never roll an older reader over the
+   newer database.
 
 ### What the new build adds itself
 

@@ -23,6 +23,7 @@ import { carriedBeside } from "../loader/sdk";
 import {
   portFolder,
   type AgentEnded,
+  type AgentRun,
   type Left,
   type PortCall,
   type Ported,
@@ -104,6 +105,8 @@ const stillWords = (still: Still): string =>
 const leftWords = (left: Left): string => {
   if (left.kind === "broken" || left.kind === "unknown")
     return stillWords(left);
+  if (left.kind === "unstarted")
+    return `the agent did not start: ${left.why}; ${stillWords(left.still)}`;
   const why =
     left.kind === "agent"
       ? `the agent could not finish: ${left.why}`
@@ -119,7 +122,13 @@ const editsWords = (changed: readonly string[], stay: string): string =>
 const waitsWords = (left: Left): string => {
   if (left.kind === "folder" && left.still === null)
     return "The folder type-checks against the new SDK, so the update goes on at the next check.";
-  return `The update waits until the folder type-checks against the new SDK.${left.kind === "agent" || left.kind === "broken" ? " Tend starts another agent only after you commit or discard changes there." : ""}`;
+  const waits =
+    "The update waits until the folder type-checks against the new SDK.";
+  if (left.kind === "unstarted")
+    return `${waits} Tend tries again at the next check.`;
+  return left.kind === "agent" || left.kind === "broken"
+    ? `${waits} Tend starts another agent only after you commit or discard changes there.`
+    : waits;
 };
 
 export const callWords = (call: PortCall): string =>
@@ -290,7 +299,6 @@ export const porting = (options: PortingOptions): Porting => {
   };
 
   const roundOn = (folder: string, build: BuildId) => {
-    let agentTried = false;
     const last = (): Round | null => {
       const kept = rounds.last();
       return kept?.folder === folder ? kept : null;
@@ -315,12 +323,7 @@ export const porting = (options: PortingOptions): Porting => {
       },
       unfinished: async (): Promise<AgentEnded | null> => {
         const agent = last()?.agent ?? null;
-        if (agent === null) return null;
-        agentTried = true;
-        return finished(agent);
-      },
-      trying: (): void => {
-        agentTried = true;
+        return agent === null ? null : finished(agent);
       },
       started: (agent: TendyId): Promise<void> =>
         rounds.keep({ folder, build, agent, asked: null }),
@@ -332,9 +335,11 @@ export const porting = (options: PortingOptions): Porting => {
       },
       ask: async (call: PortCall, problem: Problem | null): Promise<void> => {
         const said = callWords(call);
-        const wasSettled =
-          (last()?.asked ?? null) !== null && (await openFor(call)) === null;
-        if (agentTried || !wasSettled) {
+        const before = last()?.asked ?? null;
+        const settled = before !== null && (await openFor(call)) === null;
+        const newReason =
+          call.left.kind === "unstarted" && before?.said !== said;
+        if (!settled || newReason) {
           const told = await remind(
             await keyOf(call),
             said,
@@ -347,10 +352,10 @@ export const porting = (options: PortingOptions): Porting => {
           folder,
           build,
           agent: null,
-          asked:
-            problem === null
-              ? null
-              : { about: await hashed(factsOf(problem)), said },
+          asked: {
+            about: problem === null ? null : await hashed(factsOf(problem)),
+            said,
+          },
         });
       },
     };
@@ -402,12 +407,11 @@ export const porting = (options: PortingOptions): Porting => {
         await world.files.remove(work);
       }
     };
-    const port = async (brief: string): Promise<AgentEnded> => {
-      round.trying();
+    const port = async (brief: string): Promise<AgentRun> => {
       const parent = options.home();
       if (parent === null)
         return {
-          kind: "failed",
+          kind: "unstarted",
           why: "Home is not on this machine to start it under",
         };
       const started = await options.start({
@@ -423,13 +427,10 @@ export const porting = (options: PortingOptions): Porting => {
         tells: "nobody",
       });
       if (started.kind === "refused")
-        return {
-          kind: "failed",
-          why: `it did not start: ${started.refusal.why}`,
-        };
+        return { kind: "unstarted", why: started.refusal.why };
       const tendy = started.kind === "done" ? started.done.started : undefined;
       if (typeof tendy !== "string")
-        return { kind: "failed", why: "it did not start" };
+        return { kind: "unstarted", why: "Tend was given no Tendy for it" };
       await round.started(tendy as TendyId);
       return finished(tendy as TendyId);
     };

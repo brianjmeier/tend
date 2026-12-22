@@ -486,6 +486,27 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     ]);
   });
 
+  test("an agent that could not start is tried again at the next check, though nothing in the folder changed", async () => {
+    const bench = await portBench({ git: true });
+    bench.agent = "refused";
+    const { second } = await portedTwice(bench, async () => {
+      expect(bench.reminders.open()[0]!.context).toEndWith(
+        "Tend tries again at the next check.",
+      );
+      bench.agent = writes(LANTERN, NEW_LANTERN);
+    });
+    expect(Object.keys(doneIn(second))).toEqual(["ported"]);
+    expect(bench.reminders.open()).toEqual([]);
+  });
+
+  test("a dismissed call that no agent could start stays dismissed while the reason is the same", async () => {
+    const bench = await portBench({ git: true });
+    bench.agent = "refused";
+    await portedTwice(bench, async () => bench.reminders.dismiss());
+    expect(bench.reminders.open()).toEqual([]);
+    expect(bench.reminders.raised()).toBe(1);
+  });
+
   test("another build makes a new round right", async () => {
     const bench = await portBench({ git: true });
     await bench.service().port(STAGED_BUILD);

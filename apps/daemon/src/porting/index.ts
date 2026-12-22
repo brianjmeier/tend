@@ -14,6 +14,9 @@ export type AgentEnded =
   | { readonly kind: "ended" }
   | { readonly kind: "failed"; readonly why: string };
 
+export type AgentRun =
+  AgentEnded | { readonly kind: "unstarted"; readonly why: string };
+
 export type Committed =
   | { readonly kind: "committed"; readonly commit: string }
   | { readonly kind: "failed"; readonly why: string };
@@ -24,7 +27,11 @@ export type Still =
 
 export type Left =
   | Still
-  | { readonly kind: "agent"; readonly why: string; readonly still: Still }
+  | {
+      readonly kind: "agent" | "unstarted";
+      readonly why: string;
+      readonly still: Still;
+    }
   | {
       readonly kind: "folder";
       readonly why: string;
@@ -47,7 +54,7 @@ export type PortParts = {
   check(): Promise<CodeChecked>;
   sdkChange(): Promise<string>;
   state(): Promise<FolderState>;
-  port(brief: string): Promise<AgentEnded>;
+  port(brief: string): Promise<AgentRun>;
   commit(subject: string, files: readonly string[]): Promise<Committed>;
   ask(call: PortCall, problem: Problem | null): Promise<void>;
   standing(problem: Problem): Promise<string | null>;
@@ -163,8 +170,10 @@ export const portFolder = async (parts: PortParts): Promise<Ported> => {
       [],
       problem,
     );
-  return compared(
-    parts,
-    await parts.port(briefOf(parts, still.broken, await parts.sdkChange())),
+  const ran = await parts.port(
+    briefOf(parts, still.broken, await parts.sdkChange()),
   );
+  return ran.kind === "unstarted"
+    ? asked(parts, { ...ran, still }, [], null)
+    : compared(parts, ran);
 };

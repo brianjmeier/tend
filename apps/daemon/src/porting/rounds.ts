@@ -16,7 +16,10 @@ export type Round = {
   readonly folder: string;
   readonly build: BuildId;
   readonly agent: TendyId | null;
-  readonly asked: { readonly about: string; readonly said: string } | null;
+  readonly asked: {
+    readonly about: string | null;
+    readonly said: string;
+  } | null;
 };
 
 const round = nullable(
@@ -25,7 +28,10 @@ const round = nullable(
     build: BuildId,
     agent: nullable(TendyId),
     asked: nullable(
-      struct<NonNullable<Round["asked"]>>({ about: text, said: text }),
+      struct<NonNullable<Round["asked"]>>({
+        about: nullable(text),
+        said: text,
+      }),
     ),
   }),
 );
