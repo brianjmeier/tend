@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import CoreGraphics
 import Foundation
@@ -209,24 +210,44 @@ func plainApp(_ app: String) -> String {
     return lower.hasSuffix(".app") ? String(lower.dropLast(4)) : lower
 }
 
-func leavesOut(_ excluded: [String], bundle: String, name: String, apps: [String]) -> Bool {
-    !Set(excluded.map(plainApp)).isDisjoint(with: ([bundle, name] + apps).map(plainApp))
+// No `apps` means nobody can tell which app the process is in.
+func leavesOut(_ excluded: [String], bundle: String, name: String, apps: [String]?) -> Bool {
+    let left = Set(excluded.map(plainApp)).subtracting([""])
+    guard let apps else { return !left.isEmpty }
+    return !left.isDisjoint(with: ([bundle, name] + apps).map(plainApp))
 }
 
-func enclosingApps(_ path: URL) -> [String] {
+func executable(_ pid: pid_t) throws -> URL {
+    var path = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+    guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else {
+        throw Failure("The Mac could not identify the process requesting computer use.")
+    }
+    return URL(fileURLWithPath: String(cString: path))
+}
+
+func apps(_ pid: pid_t) -> [String]? {
+    let running = NSRunningApplication(processIdentifier: pid)
+    guard let path = running?.bundleURL ?? running?.executableURL ?? (try? executable(pid)) else { return nil }
+    return enclosingApps(path) { NSRunningApplication.runningApplications(withBundleIdentifier: $0).compactMap(\.localizedName) }
+}
+
+func enclosingApps(_ path: URL, running: (String) -> [String]) -> [String] {
     var names: [String] = []
     var folder = path
     while folder.pathComponents.count > 1 {
         if folder.pathExtension.lowercased() == "app" {
-            names.append(folder.lastPathComponent)
-            if let bundle = Bundle(url: folder)?.bundleIdentifier { names.append(bundle) }
+            names += [folder.lastPathComponent, FileManager.default.displayName(atPath: folder.path)]
+            if let bundle = Bundle(url: folder) {
+                names += ["CFBundleName", "CFBundleDisplayName"].compactMap { bundle.infoDictionary?[$0] as? String }
+                if let id = bundle.bundleIdentifier { names += [id] + running(id) }
+            }
         }
         folder.deleteLastPathComponent()
     }
     return names
 }
 
-func newlyOpened(_ now: [pid_t], since before: [pid_t]) -> Bool {
+func newlyOpened<Shown: Hashable>(_ now: [Shown], since before: [Shown]) -> Bool {
     !Set(now).isSubset(of: before)
 }
 
