@@ -112,6 +112,7 @@ export type PortBench = {
   readonly said: string[];
   agent: Agent | "silent" | "refused";
   service(): Porting;
+  restart(): Promise<void>;
   git(args: readonly string[]): string;
   press(): Promise<Taken>;
 };
@@ -174,36 +175,38 @@ export const portBench = async (at: {
   const started: TendyStart[] = [];
   const said: string[] = [];
   const results = new Set<TendyId>();
-  const service = porting({
-    world,
-    under,
-    sdk: running,
-    reach: () => GIT_ENV,
-    folder: () => folder,
-    home: () => HOME,
-    start: async (start): Promise<Answer> => {
-      const { agent } = bench;
-      if (agent === "refused")
-        return refused("invalid", "no agent program is signed in");
-      started.push(start);
-      const tendy = TendyId.spelled(`t-port-${started.length}`);
-      if (agent !== "silent")
-        void agent(real.files, folder).then(() => {
-          results.add(tendy);
-          service.resulted(tendy);
-        });
-      return done("started", tendy);
-    },
-    resultOf: (tendy) =>
-      results.has(tendy)
-        ? done("result", { outcome: "done" })
-        : done("none", "it has left no result"),
-    asks: () => reminders.asks,
-    say: async (_tendy, words) => {
-      said.push(words);
-      return done("said", true);
-    },
-  });
+  const opened = (): Porting =>
+    porting({
+      world,
+      under,
+      sdk: running,
+      reach: () => GIT_ENV,
+      folder: () => folder,
+      home: () => HOME,
+      start: async (start): Promise<Answer> => {
+        const { agent } = bench;
+        if (agent === "refused")
+          return refused("invalid", "no agent program is signed in");
+        started.push(start);
+        const tendy = TendyId.spelled(`t-port-${started.length}`);
+        if (agent !== "silent")
+          void agent(real.files, folder).then(() => {
+            results.add(tendy);
+            service.resulted(tendy);
+          });
+        return done("started", tendy);
+      },
+      resultOf: (tendy) =>
+        results.has(tendy)
+          ? done("result", { outcome: "done" })
+          : done("none", "it has left no result"),
+      asks: () => reminders.asks,
+      say: async (_tendy, words) => {
+        said.push(words);
+        return done("said", true);
+      },
+    });
+  let service = opened();
   const bench: PortBench = {
     folder,
     clock,
@@ -213,6 +216,9 @@ export const portBench = async (at: {
     said,
     agent: async () => {},
     service: () => service,
+    restart: async () => {
+      service = opened();
+    },
     git,
     press: () => {
       const call = reminders.open()[0];

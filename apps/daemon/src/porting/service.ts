@@ -1,4 +1,5 @@
 import {
+  questionsOf,
   RoleId,
   SayId,
   type Answer,
@@ -71,6 +72,9 @@ export type Porting = {
 
 const isPort = (ask: Call): boolean =>
   ask.askedBy === "reminder" && ask.key?.startsWith(PORT_PREFIX) === true;
+
+const wordsOf = (call: Call): string | undefined =>
+  questionsOf(call)[0]?.options.find((one) => one.label === ASK)?.consequence;
 
 const leftWords = (left: Left): string => {
   if (left.kind === "agent") return `the agent could not finish: ${left.why}`;
@@ -152,7 +156,6 @@ export const porting = (options: PortingOptions): Porting => {
   const { world } = options;
   const results = awaitingResults(world.clock);
   const running = new Map<BuildId, Promise<Answer>>();
-  const asked = new Map<string, string>();
 
   const remind = async (
     facts: readonly string[],
@@ -181,7 +184,6 @@ export const porting = (options: PortingOptions): Porting => {
       },
       world.clock.now(),
     );
-    asked.set(key, words);
     await asks.stateAs(home, key, stated, "reminder", "keep");
     return "told";
   };
@@ -311,7 +313,7 @@ export const porting = (options: PortingOptions): Porting => {
           return takenOf(
             refusal("invalid", "Choose Ask Home or dismiss this call."),
           );
-        const words = call.key === null ? undefined : asked.get(call.key);
+        const words = wordsOf(call);
         if (words === undefined)
           return takenOf(
             refusal("gone", "This call no longer says what to ask Home."),

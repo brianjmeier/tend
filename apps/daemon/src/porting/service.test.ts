@@ -184,7 +184,10 @@ describe("what Tend added to bring a folder up to its SDK is told to the person 
       changes: [],
       context: stated[0]!.context,
       raisedAt: stated[0]!.answerBy,
-      wants: { kind: "nothing" } as unknown as Call["wants"],
+      wants: {
+        kind: "answer",
+        questions: stated[0]!.questions,
+      } as unknown as Call["wants"],
     };
     expect(
       await service
@@ -267,6 +270,15 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     expect(call?.context).toContain("notes.md");
     expect(bench.git(["status", "--porcelain"])).toBe("?? notes.md");
     expect(bench.git(["log", "--format=%s"])).toBe("Start");
+    expect(await bench.press()).toEqual({ kind: "spoken" });
+    expect(bench.said).toHaveLength(1);
+    expect(bench.said[0]).toContain(LANTERN_ERROR);
+  });
+
+  test("Ask Home on the reminder still hands Home its words after Tend starts again", async () => {
+    const bench = await portBench({ git: true });
+    await bench.service().port(STAGED_BUILD);
+    await bench.restart();
     expect(await bench.press()).toEqual({ kind: "spoken" });
     expect(bench.said).toHaveLength(1);
     expect(bench.said[0]).toContain(LANTERN_ERROR);
