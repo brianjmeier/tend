@@ -3,6 +3,7 @@ import {
   MCP_PROXY_RESULT,
   refused,
   shownKey,
+  sleep,
   type Answer,
   type Json,
   type Tend,
@@ -13,6 +14,8 @@ import {
 export const HOST = "mcp.slack.com";
 
 export const CHANNEL_WINDOW = 15;
+
+export const EMOJI_SEARCH_MS = 5_000;
 
 const SEEN_AT_MOST = 600;
 
@@ -89,13 +92,28 @@ export const ask = async (
 
 const DRAWN = /:(tendy-[a-z0-9_-]+):/g;
 
-export const drawingsIn = async (tend: Tend): Promise<ReadonlySet<string>> => {
-  const said = await ask(tend, "slack_search_emojis", { query: "tendy" });
-  return new Set(
-    said.kind === "refused"
-      ? []
-      : [...said.words.matchAll(DRAWN)].map((match) => match[1]!),
+export const drawingsIn = async (
+  tend: Tend,
+): Promise<ReadonlySet<string> | null> => {
+  const answered = new AbortController();
+  const late = sleep(
+    tend.world.clock,
+    EMOJI_SEARCH_MS,
+    AbortSignal.any([tend.signal, answered.signal]),
+  ).then(
+    () => null,
+    () => null,
   );
+  try {
+    const said = await Promise.race([
+      ask(tend, "slack_search_emojis", { query: "tendy" }),
+      late,
+    ]);
+    if (said === null || said.kind === "refused") return null;
+    return new Set([...said.words.matchAll(DRAWN)].map((match) => match[1]!));
+  } finally {
+    answered.abort();
+  }
 };
 
 export const blocksOf = (words: string): readonly string[] =>
