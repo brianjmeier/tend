@@ -95,12 +95,14 @@ edit, so testers get nothing. `on` delivers. Any other value fails the job.
 When the job fails, its log says which step stopped it.
 
 - **Changes already in review.** CD stops rather than cancel a review that is
-  under way. Nothing was committed. When Google has finished, rerun the failed
-  job while its bundle is still kept.
+  under way, such as a promotion to production. Nothing was committed, unless
+  the log also says the release is on the internal track. When Google has
+  finished, rerun the failed job while its bundle is still kept.
 - **On the internal track only.** The certificate check or the Alpha step
-  stopped. A rerun is refused, because Play now holds the version code. Look at
-  the error, then promote that release to Alpha in Play Console or wait for the
-  next version. If Play signed with another certificate, do not promote it.
+  stopped, or a review started while CD waited for Play's APKs. A rerun is
+  refused, because Play now holds the version code. Look at the error, then
+  promote that release to Alpha in Play Console or wait for the next version. If
+  Play signed with another certificate, do not promote it.
 
 A Play failure does not touch the APK on GitHub or TestFlight. It does fail the
 mobile run, so the App Store update waits for its three-hourly check. The

@@ -244,6 +244,17 @@ export async function deliver(
       ],
     });
 
+  // A change already in review keeps its place, whoever sent it. By default a
+  // commit would cancel that review and send everything again. CD's own internal
+  // release is not in the way: Google reviews an internal test only when it is
+  // the app's first release or follows a rejection.
+  // https://support.google.com/googleplay/android-developer/answer/9859654
+  const commit = (edit: string) =>
+    api.request(
+      "POST",
+      edit + ":commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW",
+    );
+
   const checked = await inEdit(api, async (edit) => {
     const { tracks = [] } = await api.request("GET", edit + "/tracks");
     const { internal, newest } = planFor(tracks, number, name);
@@ -255,12 +266,7 @@ export async function deliver(
       );
     await put(edit, internal);
     if (mode === "on") {
-      // A change already in review keeps its place. By default a commit would
-      // cancel that review and send everything again.
-      await api.request(
-        "POST",
-        edit + ":commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW",
-      );
+      await commit(edit);
       return;
     }
     await put(edit, "alpha");
@@ -289,12 +295,7 @@ export async function deliver(
     requireCertificate(number, found, certificate);
     await inEdit(api, async (edit) => {
       await put(edit, "alpha");
-      // Nothing was in review a moment ago, so all this can take over is the
-      // internal release above.
-      await api.request(
-        "POST",
-        edit + ":commit?changesInReviewBehavior=CANCEL_IN_REVIEW_AND_SUBMIT",
-      );
+      await commit(edit);
     });
   } catch (error) {
     throw new Error(

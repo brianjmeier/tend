@@ -41,7 +41,8 @@ const refusal = (status: number, message: string, reason?: string) =>
   );
 
 // A stand-in for Google's token endpoint and the androidpublisher v3 API: an
-// edit is a copy of the tracks, and only a commit makes it theirs.
+// edit is a copy of the tracks, and only a commit makes it theirs. A commit
+// cancels the review under way unless it asks for an error instead.
 const fakePlay = () => {
   let tracks: Track[] = [
     { track: "production" },
@@ -57,6 +58,7 @@ const fakePlay = () => {
     upload: object;
     generated: (number: number, reads: number) => Response;
     refuse?: (call: Call) => Response | undefined;
+    inReview?: string;
   } = {
     upload: { versionCode: 2022, sha256: digest },
     generated: () => Response.json(signedBy(asPlayWritesIt)),
@@ -116,6 +118,13 @@ const fakePlay = () => {
         return Response.json(track);
       }
       if (path.includes(":commit")) {
+        if (answers.inReview && path.endsWith("=ERROR_IF_IN_REVIEW"))
+          return refusal(
+            400,
+            "You already have changes in review.",
+            "CHANGES_ALREADY_IN_REVIEW",
+          );
+        delete answers.inReview;
         tracks = edit;
         edits.clear();
       }
@@ -238,7 +247,7 @@ test("the release reaches internal testing, and Alpha only once Play's own APKs 
     },
     {
       method: "POST",
-      path: "edits/edit9:commit?changesInReviewBehavior=CANCEL_IN_REVIEW_AND_SUBMIT",
+      path: "edits/edit9:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW",
     },
   ]);
   expect([
@@ -322,22 +331,45 @@ test("nothing is committed when Play received another bundle or refuses a step, 
     const play = fakePlay();
     play.answers.refuse = (call) =>
       call.method === step && call.path.includes(path)
-        ? refusal(
-            400,
-            "You already have changes in review.",
-            "CHANGES_ALREADY_IN_REVIEW",
-          )
+        ? refusal(400, "Not like this.", "REASON")
         : undefined;
-    const message = await play.run("on").catch((error: Error) => error.message);
-    expect(message).toContain("HTTP 400");
-    expect(message).toContain("CHANGES_ALREADY_IN_REVIEW");
-    expect(message).toContain("You already have changes in review.");
+    await expect(play.run("on")).rejects.toThrow(
+      "returned HTTP 400 REASON: Not like this.",
+    );
     expect([play.on("internal"), play.on("alpha"), play.edits.size]).toEqual([
       ["2018"],
       ["2019"],
       0,
     ]);
   }
+});
+
+test("a review under way is left alone, also one that starts while Play makes the APKs", async () => {
+  const refused =
+    "returned HTTP 400 CHANGES_ALREADY_IN_REVIEW: You already have changes in review.";
+  const before = fakePlay();
+  before.answers.inReview = "production";
+  await expect(before.run("on")).rejects.toThrow(refused);
+  expect([before.on("internal"), before.on("alpha")]).toEqual([
+    ["2018"],
+    ["2019"],
+  ]);
+
+  const during = fakePlay();
+  during.answers.generated = (_, reads) => {
+    if (reads === 1) return refusal(404, "Not found");
+    during.answers.inReview = "production";
+    return Response.json(signedBy(certificate));
+  };
+  const message = await during.run("on").catch((error: Error) => error.message);
+  expect(message).toContain("is on the internal track only");
+  expect(message).toContain(refused);
+  expect([during.on("internal"), during.on("alpha")]).toEqual([
+    ["2022"],
+    ["2019"],
+  ]);
+  for (const play of [before, during])
+    expect([play.answers.inReview, play.edits.size]).toEqual(["production", 0]);
 });
 
 test("another certificate, a mix or an unreadable one keeps the release off Alpha", async () => {
