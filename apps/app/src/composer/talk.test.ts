@@ -521,8 +521,6 @@ describe("what the screen shows beside the person's spoken words", () => {
   test("is nothing at all while an excluded app or Tend itself is in front, or no app is", async () => {
     const glances: readonly Glance[] = [
       { kind: "hidden" },
-      { ...GLANCED, bundle: "com.example.bank" },
-      { ...GLANCED, bundle: TEND_BUNDLE },
       { ...GLANCED, app: " " },
     ];
     expect(

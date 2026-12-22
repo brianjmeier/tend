@@ -10,7 +10,6 @@ import {
   earOf,
   earWakesIn,
   heard,
-  hiddenIn,
   LOUD,
   LOUD_FOR_MS,
   QUIET,
@@ -68,36 +67,6 @@ describe("changedEnough", () => {
     const broken = glanceOf("not base64!");
     expect(changedEnough(broken, broken)).toBe(false);
     expect(changedEnough(broken, glanceOf(greys(1)))).toBe(true);
-  });
-});
-
-describe("hiddenIn", () => {
-  const messages = {
-    ...glanceOf(greys(100)),
-    app: "Messages",
-    bundle: "com.apple.MobileSMS",
-  };
-
-  test("an app is left out by its name or bundle id in any case, with or without .app, and by nothing less", () => {
-    const hides = (typed: string): boolean => hiddenIn(messages, [typed]);
-    expect(
-      [
-        "Messages",
-        "messages",
-        "Messages.app",
-        "MESSAGES.APP",
-        "com.apple.MobileSMS",
-        "com.apple.mobilesms",
-      ].filter((typed) => !hides(typed)),
-    ).toEqual([]);
-    expect(
-      ["Message", "Messages Helper", "com.apple", ".app", "app"].filter(hides),
-    ).toEqual([]);
-    expect([
-      hiddenIn(messages, []),
-      hiddenIn({ ...messages, bundle: "com.example.App" }, ["COM.example.app"]),
-      hiddenIn({ kind: "hidden" }, []),
-    ]).toEqual([false, true, true]);
   });
 });
 

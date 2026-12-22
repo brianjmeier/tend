@@ -16,7 +16,6 @@ import type { Clock } from "../../../../packages/world/src/index";
 import { noticeOf, outcomeOf } from "../outcome";
 import { allowingOf, type Allowing } from "../overlay/senses";
 import {
-  hiddenIn,
   NOT_WATCHING,
   pressFrom,
   pressHeard,
@@ -211,7 +210,7 @@ export const sightingOf = (call: Call, allow: Allowing | null): Sighting => {
     }
     if (glanced.kind !== "answer") return { kind: "refused", why: glanced.why };
     const shown = glanced.answer;
-    if (hiddenIn(shown, exclude) || shown.app.trim() === "")
+    if (shown.kind === "hidden" || shown.app.trim() === "")
       return { kind: "hidden" };
     const { app, title, text } = shown;
     return { kind: "seen", seen: { app, title, text } };

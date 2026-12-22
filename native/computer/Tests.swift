@@ -62,16 +62,22 @@ enum Tests {
         let request = try Request(Data(#"{"action":"glance","exclude":["com.example.one","com.example.two"]}"#.utf8))
         let excluded = try request.excluded()
         precondition(request.action == .glance && excluded == ["com.example.one", "com.example.two"])
-        precondition(leavesOut(excluded, bundle: "com.example.two", name: "Two"))
-        precondition(leavesOut(["1Password"], bundle: "com.1password.1password", name: "1Password"), "An app is left out by its name too")
+        precondition(leavesOut(excluded, bundle: "com.example.two", name: "Two", file: "Two.app"))
+        precondition(leavesOut(["1Password"], bundle: "com.1password.1password", name: "1Password", file: ""), "An app is left out by its name too")
         for typed in ["Messages", "messages", "Messages.app", "MESSAGES.APP", "com.apple.MobileSMS", "com.apple.mobilesms"] {
-            precondition(leavesOut([typed], bundle: "com.apple.MobileSMS", name: "Messages"), "\(typed) leaves Messages out")
+            precondition(leavesOut([typed], bundle: "com.apple.MobileSMS", name: "Messages", file: "Messages.app"), "\(typed) leaves Messages out")
         }
         for typed in ["Message", "Messages Helper", "com.apple", ".app", "app"] {
-            precondition(!leavesOut([typed], bundle: "com.apple.MobileSMS", name: "Messages"), "\(typed) leaves nothing out")
+            precondition(!leavesOut([typed], bundle: "com.apple.MobileSMS", name: "Messages", file: "Messages.app"), "\(typed) leaves nothing out")
         }
-        precondition(leavesOut(["COM.example.app"], bundle: "com.example.App", name: "Example"), "A bundle id that ends in .app is still matched")
-        precondition(!leavesOut(["1Password"], bundle: "com.apple.Terminal", name: "Terminal") && !leavesOut([], bundle: "", name: ""))
+        precondition(leavesOut(["COM.example.app"], bundle: "com.example.App", name: "Example", file: "Example.app"), "A bundle id that ends in .app is still matched")
+        for typed in ["iTerm", "iTerm.app", "iTerm2"] {
+            precondition(leavesOut([typed], bundle: "com.googlecode.iterm2", name: "iTerm2", file: "iTerm.app"), "\(typed) leaves iTerm2 out by its running name or its file's")
+        }
+        for (typed, name) in [("WhatsApp", "\u{200E}WhatsApp"), ("\u{200E}WhatsApp", "WhatsApp")] {
+            precondition(leavesOut([typed], bundle: "net.whatsapp.WhatsApp", name: name, file: ""), "A mark nobody sees keeps no app in")
+        }
+        precondition(!leavesOut(["1Password"], bundle: "com.apple.Terminal", name: "Terminal", file: "Terminal.app") && !leavesOut([], bundle: "", name: "", file: ""))
         precondition((try? Request(Data(#"{"action":"glance"}"#.utf8)).excluded()) == nil)
         precondition((try? Request(Data(#"{"action":"glance","exclude":"com.example.one"}"#.utf8)).excluded()) == nil)
         precondition((try? request.events(on: View(display: 1, bounds: .zero, application: 1, window: 1, windowBounds: nil))) == nil)

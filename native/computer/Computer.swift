@@ -166,13 +166,12 @@ struct Glance: Encodable {
 }
 
 func plainApp(_ app: String) -> String {
-    let lower = app.lowercased()
+    let lower = String(app.unicodeScalars.filter { $0.properties.generalCategory != .format }).lowercased()
     return lower.hasSuffix(".app") ? String(lower.dropLast(4)) : lower
 }
 
-func leavesOut(_ excluded: [String], bundle: String, name: String) -> Bool {
-    let left = excluded.map(plainApp)
-    return left.contains(plainApp(bundle)) || left.contains(plainApp(name))
+func leavesOut(_ excluded: [String], bundle: String, name: String, file: String) -> Bool {
+    !Set(excluded.map(plainApp)).isDisjoint(with: [bundle, name, file].map(plainApp))
 }
 
 func greys(_ image: CGImage) throws -> [UInt8] {

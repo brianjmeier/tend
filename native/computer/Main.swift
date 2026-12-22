@@ -296,12 +296,16 @@ enum Mac {
         return readText(readable(window as! AXUIElement))
     }
 
+    static func fileName(_ application: pid_t) -> String {
+        NSRunningApplication(processIdentifier: application)?.bundleURL?.lastPathComponent ?? ""
+    }
+
     static func captured(_ view: View, excluding excluded: [String], width: Int, height: Int) async throws -> CGImage {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { $0.displayID == view.display }) else {
             throw Failure("The main display is no longer available for capture.")
         }
-        let left = content.applications.filter { leavesOut(excluded, bundle: $0.bundleIdentifier, name: $0.applicationName) }
+        let left = content.applications.filter { leavesOut(excluded, bundle: $0.bundleIdentifier, name: $0.applicationName, file: fileName($0.processID)) }
         let filter = SCContentFilter(display: display, excludingApplications: left, exceptingWindows: [])
         let config = SCStreamConfiguration()
         config.width = width
@@ -315,7 +319,7 @@ enum Mac {
         let front = NSRunningApplication(processIdentifier: view.application)
         let bundle = front?.bundleIdentifier ?? ""
         let name = front?.localizedName ?? ""
-        if leavesOut(excluded, bundle: bundle, name: name) { return try JSONEncoder().encode(Hidden()) }
+        if leavesOut(excluded, bundle: bundle, name: name, file: fileName(view.application)) { return try JSONEncoder().encode(Hidden()) }
         let rows = CGWindowListCopyWindowInfo([.optionIncludingWindow], view.window) as? [[String: Any]] ?? []
         return try JSONEncoder().encode(Glance(fingerprint: Data(try greys(image)).base64EncodedString(),
                                                app: name,

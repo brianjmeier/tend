@@ -28,7 +28,6 @@ import {
   earWakesIn,
   heard,
   heardWhole,
-  hiddenIn,
   looked,
   NOT_WATCHING,
   OVERLAY_LISTEN,
@@ -199,8 +198,7 @@ export const companionOf = (
   const showHeard = (heard: HeardShown | null): void => show({ heard });
 
   const look = async (run: number): Promise<void> => {
-    const excluded = [...chosen.excluded, TEND_BUNDLE];
-    const glanced = await ports.glance(excluded);
+    const glanced = await ports.glance([...chosen.excluded, TEND_BUNDLE]);
     if (run !== watchRun || watch === null) return;
     if (glanced.kind === "lost")
       return void (looking = clock.setTimeout(
@@ -209,12 +207,7 @@ export const companionOf = (
       ));
     if (glanced.kind === "refused") return endWatch(glanced.why);
     seeing(null);
-    const glance = glanced.glance;
-    const next = looked(
-      watch,
-      hiddenIn(glance, excluded) ? { kind: "hidden" } : glance,
-      clock.now(),
-    );
+    const next = looked(watch, glanced.glance, clock.now());
     if (next.kind === "over") return endWatch(WATCH_OVER);
     watch = next.watch;
     if (caughtUp(watch)) screen(null);

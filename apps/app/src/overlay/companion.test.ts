@@ -516,11 +516,7 @@ describe("the overlay's companion", () => {
             ? glanceOf(100, "zsh")
             : clock.now() < START + 4000
               ? glanceOf(20, "first")
-              : {
-                  kind: "seen",
-                  ...sightOf(90, "private"),
-                  bundle: CHOSEN.excluded[0]!,
-                },
+              : { kind: "hidden" },
       }),
     });
     companion.holdScreen(true);
