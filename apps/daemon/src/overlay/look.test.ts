@@ -4,6 +4,7 @@ import {
   MCP_PROXY_RESULT,
   PERSON,
   TEND_HAND,
+  TEND_JOBS,
   TendyId,
   type Answer,
   type Hand,
@@ -130,7 +131,7 @@ describe("Home's Tendy looking at the person's screen", () => {
     ]);
   });
 
-  test("Screen Recording that is missing is asked for at the first look alone, named each time it is still missing, and never worked around", async () => {
+  test("Screen Recording that is missing is named each time, and Home's look never makes macOS ask for it", async () => {
     const { did, look } = looking({
       allows: () => ({ ...ALLOWED, screen: false }),
     });
@@ -139,16 +140,12 @@ describe("Home's Tendy looking at the person's screen", () => {
     expect([first, second, did]).toEqual([
       "macOS does not allow Tend Screen Recording on the person's computer, so there is no picture. They allow Tend in System Settings under Privacy & Security.",
       first,
-      ["allow", "allow seeing", "allow"],
+      ["allow", "allow"],
     ]);
   });
 
-  test("allowed at that first ask, the picture is taken at once", async () => {
-    const { did, look } = looking({
-      allows: (senses) => ({ ...ALLOWED, screen: senses.length > 0 }),
-    });
-    expect((await look()).kind).toBe("done");
-    expect(did.slice(0, 2)).toEqual(["allow", "allow seeing"]);
+  test("the words for an overlay that is off name the section of Settings that turns it on", () => {
+    expect(OVERLAY_OFF).toContain(`in Settings, under ${TEND_JOBS.look.name}.`);
   });
 
   test("a machine with no overlay to look with, and a picture that failed, refuse in their own words", async () => {

@@ -113,12 +113,11 @@ no sense it only reads. Tend calls it, and names what macOS refused, when
 - setup or a switch in Settings turns watching or listening on,
 - the person says "start watching", before that setting is written,
 - the person first presses to talk, for the microphone, and then for Screen
-  Recording if the window beside their words cannot be read,
-- Home first calls `overlay.look` without Screen Recording. It asks once each
-  time the daemon starts.
+  Recording if the window beside their words cannot be read.
 
 The wake word and the watch loop try again quietly in the background and
-never prompt.
+never prompt. Home's `overlay.look` never prompts either, because nobody may
+be at the Mac when Home looks: it reads the grants and names what is missing.
 
 ### Through the daemon
 

@@ -1,5 +1,6 @@
 import {
   MCP_PROXY_RESULT,
+  TEND_JOBS,
   type Answer,
   type Hand,
   type Json,
@@ -29,8 +30,7 @@ export const LOOKING: ItsTendyWords = {
 export const lookToolkit = (look: (tend: Tend) => Promise<Answer>): Toolkit =>
   derivedToolkit("overlay.look", "Screen", "home", look);
 
-export const OVERLAY_OFF =
-  "Home's Tendy is not over the person's other windows, so there is no overlay to look with. The person turns it on in Settings, under Keyboard.";
+export const OVERLAY_OFF = `Home's Tendy is not over the person's other windows, so there is no overlay to look with. The person turns it on in Settings, under ${TEND_JOBS.look.name}.`;
 
 export const EXCLUDED_UNREAD =
   "Tend could not read which apps the person leaves out of what it sees, so it took no picture.";
@@ -53,31 +53,26 @@ const unread = (
 
 export type Looking = (by: Hand, signal: AbortSignal) => Promise<Answer>;
 
-export const lookingOn = ({
-  root,
-  on,
-  excluded,
-  overlay,
-}: {
-  readonly root: () => TendyId | null;
-  readonly on: () => Json | null;
-  readonly excluded: () => Json | null;
-  readonly overlay: Pick<Overlay, "allow" | "shot">;
-}): Looking => {
-  let asked = false;
-  return async (by, signal) => {
+export const lookingOn =
+  ({
+    root,
+    on,
+    excluded,
+    overlay,
+  }: {
+    readonly root: () => TendyId | null;
+    readonly on: () => Json | null;
+    readonly excluded: () => Json | null;
+    readonly overlay: Pick<Overlay, "allow" | "shot">;
+  }): Looking =>
+  async (by, signal) => {
     if (by.kind !== "tendy" || by.tendy !== root())
       return refused("denied", HOME_ALONE_LOOKS);
-    let allowed = await overlay.allow([], signal);
+    const allowed = await overlay.allow([], signal);
     if (allowed.kind !== "read") return unread(allowed);
     if (on() !== "on") return refused("unreachable", OVERLAY_OFF);
     const left = excluded();
     if (typeof left !== "string") return refused("invalid", EXCLUDED_UNREAD);
-    if (!allowed.answer.screen && !asked) {
-      asked = true;
-      allowed = await overlay.allow(["seeing"], signal);
-      if (allowed.kind !== "read") return unread(allowed);
-    }
     const missing = notAllowedOf(allowed.answer, NEEDED_BY.seeing);
     if (missing.length > 0) return refused("denied", notAllowedWords(missing));
     const shot = await overlay.shot(
@@ -98,4 +93,3 @@ export const lookingOn = ({
           isError: false,
         });
   };
-};
