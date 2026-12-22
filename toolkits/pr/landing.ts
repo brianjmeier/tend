@@ -69,7 +69,7 @@ import {
   type Rewritten,
 } from "./depends";
 import { keptChecked, stillChecking } from "./far";
-import { draftBlocks, isAdr, landBlocks } from "./gates";
+import { changesStand, draftBlocks, isAdr, landBlocks } from "./gates";
 import {
   answeredWords,
   owedOf,
@@ -846,6 +846,7 @@ export const planned = (
     {
       stacked: blocks.some((one) => one.gate === "unstacked"),
       adr: isAdr(facts, rulings),
+      changes: changesStand(facts, rulings),
       draftBlocks: blocks.map((one) => one.why),
     },
     names,
@@ -1105,6 +1106,9 @@ const keepOnce = async (
     answer: kept,
     again:
       sent.changed ||
+      sent.answeredNo.some(
+        (no) => no.write === "autoMergeOff" || no.write === "dequeue",
+      ) ||
       (stored !== null && stored.kind === "changed" && !stored.value),
   };
 };
@@ -1922,8 +1926,12 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
     const open = openAt(book, facts.head);
     const held = open.some((set) => keepsDraft(set.block))
       ? blockedRefusal(ref.number, book, facts.head, namesOf(tend))
-      : open.length > 0 && facts.autoMerge
-        ? autoMergeStillOn(ref.number)
+      : facts.autoMerge
+        ? mergesTooSoon(
+            ref.number,
+            open.length > 0,
+            isAdr(facts, now.rulings) && !thePerson(tend),
+          )
         : null;
     const refusal = gated ?? held;
     return refusal === null ? unedited(null) : denied(refusal);
@@ -1938,8 +1946,18 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
 const OPEN_FOR_REVIEW =
   "reviewers pass over a draft, so a pull request waits for a review open: block it with pr.block instead; nothing was changed";
 
-const autoMergeStillOn = (number: number): string =>
-  `#${number} stays a draft: its auto-merge is still on, so GitHub could merge it before the review it waits for; turn it off, or Tend does at its next look`;
+const mergesTooSoon = (
+  number: number,
+  awaitsReview: boolean,
+  awaitsPerson: boolean,
+): string | null => {
+  const stays = `#${number} stays a draft: its auto-merge is still on, so GitHub could merge it`;
+  if (awaitsReview)
+    return `${stays} before the review it waits for; Tend turns it off at its next look`;
+  return awaitsPerson
+    ? `${stays} without the person, whose word an ADR needs: they turn auto-merge off or mark it ready`
+    : null;
+};
 
 type Drafting =
   | {

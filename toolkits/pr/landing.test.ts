@@ -873,6 +873,69 @@ describe("a pull request waits for one person's review", () => {
     expect(why(readied)).toContain("auto-merge is still on");
   });
 
+  test("a review that asks for changes ends the wait and leaves auto-merge off until the change request is answered; a comment turns it on again", async () => {
+    const turnedOn = async (state: string): Promise<readonly string[]> => {
+      const { g } = planted();
+      const fixer = g.wear("fixer");
+      await call(fixer, "pr.take", ONE);
+      shows(g, asked("kim"), AUTO);
+      shows(g, asked("kim"), AUTO);
+      mutates(g, 1);
+      comments(g, 1);
+      doneOf(await waitAs(fixer, "review: kim"));
+      shows(g, byKim(state, "2026-01-05T09:10:00Z"));
+      mutates(g, 1);
+      comments(g, 1);
+      const kept = doneOf(await keepAs(fixer));
+      return [String(kept.blockedBy), ...(kept.wrote as readonly string[])];
+    };
+    expect([
+      await turnedOn("CHANGES_REQUESTED"),
+      await turnedOn("COMMENTED"),
+    ]).toEqual([[""], ["", "auto-merge on"]]);
+  });
+
+  test("when GitHub will not turn auto-merge off, the same call makes it a draft, so nothing merges it before the review", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    shows(g, asked("kim"), AUTO);
+    shows(g, asked("kim"), AUTO);
+    answer(
+      g.world.http,
+      ok({
+        data: null,
+        errors: [
+          {
+            type: "UNPROCESSABLE",
+            path: ["disablePullRequestAutoMerge"],
+            message: "Auto merge cannot be disabled",
+          },
+        ],
+      }),
+    );
+    comments(g, 2);
+    shows(g, asked("kim"), AUTO);
+    mutates(g, 1);
+    const waited = doneOf(await waitAs(fixer, "review: kim"));
+    expect([waited.wrote, waited.blockedBy]).toEqual([
+      ["draft"],
+      ["review: kim"],
+    ]);
+  });
+
+  test("an approval that was dismissed before Tend saw it is no review: the wait goes on", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    shows(g, asked("kim"));
+    shows(g, asked("kim"));
+    comments(g, 1);
+    doneOf(await waitAs(fixer, "review: kim"));
+    shows(g, byKim("DISMISSED", "2026-01-05T09:10:00Z"));
+    expect(doneOf(await keepAs(fixer)).blockedBy).toEqual(["review: kim"]);
+  });
+
   test("told again to wait once that person is asked again, it waits for their next review, not the one they left before", async () => {
     const { g } = planted();
     const fixer = g.wear("fixer");
@@ -3042,6 +3105,24 @@ describe("the person's Merge it pick on build-and-land's ask lets Tend merge an 
       ["ready"],
     ]);
     expect(why(merging)).toContain(NOT_ADR);
+  });
+
+  test("a Tendy does not mark a draft ADR ready while its auto-merge is on, since GitHub could merge it without the person; the person does", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    shows(g, DRAFT, ADR, AUTO);
+    const refused = await call(fixer, "pr.ready", ONE);
+    const before = did(g);
+    shows(g, DRAFT, ADR, AUTO);
+    mutates(g, 1);
+    const pressed = await call(g.press(g.home), "pr.ready", ONE);
+    expect([kindOf(refused), before, doneOf(pressed)]).toEqual([
+      "denied",
+      [],
+      { ready: 1, sent: true },
+    ]);
+    expect(why(refused)).toContain("auto-merge is still on");
   });
 
   test("a keep readies the ADR it made a draft and leaves its auto-merge off, so a head the person never saw does not merge", async () => {

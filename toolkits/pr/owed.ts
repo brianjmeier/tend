@@ -37,6 +37,7 @@ const QUEUE_IGNORES_METHOD: MergeMethod = "SQUASH";
 export type Stops = {
   readonly stacked: boolean;
   readonly adr: boolean;
+  readonly changes: boolean;
   readonly draftBlocks: readonly string[];
 };
 
@@ -61,6 +62,12 @@ export const STACKED_WORDS =
 
 export const ADR_WORDS =
   "an ADR: auto-merge stays off until the person turns it on again";
+
+export const ADR_MERGES_WORDS =
+  "ready: it is an ADR whose auto-merge is still on, so GitHub could merge it without the person: they turn auto-merge off or mark it ready";
+
+export const CHANGES_WORDS =
+  "auto-merge stays off while a change request stands";
 
 export const STILL_DRAFT_WORDS = "auto-merge stays off while it is a draft";
 
@@ -97,9 +104,11 @@ const draftWrites = (
   shown: Shown,
   stops: Stops,
 ): readonly Write[] => {
-  const autoMergeStays =
-    shown.autoMerge && !allowedAt(book, shown.head)("autoMergeOff");
-  if (unmet.some(keepsDraft) || autoMergeStays)
+  const allowed = allowedAt(book, shown.head);
+  const couldMerge =
+    (shown.autoMerge && !allowed("autoMergeOff")) ||
+    (shown.queued && !allowed("dequeue"));
+  if (unmet.some(keepsDraft) || couldMerge)
     return shown.draft || book.drafted ? [] : ["draft"];
   return shown.draft &&
     book.drafted &&
@@ -174,11 +183,20 @@ const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
   const readyOwed = shown.draft && book.drafted;
   const onOwed = book.requeue && !shown.autoMerge;
   const unkept = onOwed && book.requeueMethod === null;
+  const adrMerges = stops.adr && shown.autoMerge;
   const readyGoes =
-    readyOwed && stops.draftBlocks.length === 0 && allowed("ready");
+    readyOwed &&
+    stops.draftBlocks.length === 0 &&
+    !adrMerges &&
+    allowed("ready");
   const stillDraft = shown.draft && !readyGoes;
   const onGoes =
-    onOwed && !stops.stacked && !stops.adr && !unkept && !stillDraft;
+    onOwed &&
+    !stops.stacked &&
+    !stops.adr &&
+    !stops.changes &&
+    !unkept &&
+    !stillDraft;
   const writes: readonly Write[] = [
     ...(readyGoes ? (["ready"] as const) : []),
     ...(onGoes ? (["autoMergeOn"] as const) : []),
@@ -187,8 +205,10 @@ const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
     ...(readyOwed && !readyGoes && stops.draftBlocks.length > 0
       ? [`ready: its gates keep it a draft: ${stops.draftBlocks.join("; ")}`]
       : []),
+    ...(readyOwed && adrMerges ? [ADR_MERGES_WORDS] : []),
     ...(onOwed && !unkept && stops.stacked ? [STACKED_WORDS] : []),
     ...(onOwed && !unkept && stops.adr ? [ADR_WORDS] : []),
+    ...(onOwed && !unkept && stops.changes ? [CHANGES_WORDS] : []),
     ...(onOwed && !unkept && !stops.stacked && stillDraft
       ? [STILL_DRAFT_WORDS]
       : []),
