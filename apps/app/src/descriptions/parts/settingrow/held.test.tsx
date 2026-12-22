@@ -480,6 +480,60 @@ test("a change to Fallbacks or a role's models stands on the card holding the pr
   ]).toEqual([true, true, null]);
 });
 
+const poolOf = (name: string, role: string): Json => ({
+  kind: "fallbacks",
+  name,
+  applies: { kind: "roles", roles: [role] },
+  accounts: [{ program: "pi", credential: { kind: "own" } }],
+  models: [],
+});
+
+test("a change to Fallbacks that takes a pool out names the pool on the card and says what the change does to the roles", async () => {
+  const [builders, reviewers] = [
+    poolOf("Builders", "builder"),
+    poolOf("Reviewers", "reviewer"),
+  ];
+  const held = {
+    ...fallbacksFixture([builders, reviewers]),
+    chosen: true,
+    from: { kind: "chosen", at: MOSS } as const,
+    aboveValue: [],
+    items: [builders, reviewers].map((value) => ({
+      value,
+      from: { kind: "chosen", at: MOSS } as const,
+    })),
+  };
+  const { view } = onBoard(
+    daemon(settingsFixture("home"), [...settingsFixture(MOSS), held]),
+    proposalsOf(MOSS, [
+      {
+        kind: "setting",
+        id: LADDERS_ID,
+        value: [builders],
+        now: "a value only the settings page shows",
+        says: {
+          label: "Fallbacks",
+          to: null,
+          effect: "Reviewer: pi → nothing",
+          critical: { why: "it spends your seats", runs: "never" },
+        },
+      },
+    ]),
+  );
+  const row = await waitFor(() => {
+    const found = view.container.querySelector<HTMLElement>(
+      `[data-held-row="${LADDERS_ID}"]`,
+    );
+    if (found?.querySelector("[data-critical-why]") == null)
+      throw new Error("the held Fallbacks are not drawn yet");
+    return found;
+  });
+  expect([
+    row.querySelector("[data-pools-removed]")?.textContent,
+    row.querySelector("[data-held-effect]")?.textContent,
+  ]).toEqual(["Removed: Reviewers", "Reviewer: pi → nothing"]);
+});
+
 test("a held row says what it is now in the question's own words, so a value this window cannot name is said all the same", async () => {
   const client = daemon(settingsFixture("home"), [
     ...settingsFixture(MOSS),

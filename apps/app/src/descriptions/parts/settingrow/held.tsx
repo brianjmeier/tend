@@ -11,6 +11,7 @@ import {
   CriticalWhy,
   HeldRows,
   HeldSecret,
+  SaidEffect,
   SaidRow,
   WholeValue,
   type SettingRow,
@@ -140,6 +141,7 @@ function HeldRow({
     found.kind === "listed" ? savedRow(found.at, row, value).why : null;
   const stays = staysAsNow(listed, value);
   const changed = !stays && !sameJson(value, row.value);
+  const effect = row.says?.effect ?? null;
   return (
     <div
       data-held-row={row.id}
@@ -161,6 +163,9 @@ function HeldRow({
         }}
       />
       <Under listed={listed} row={row} changed={changed} stays={stays} />
+      {listed === null || effect === null ? null : (
+        <SaidEffect effect={effect} />
+      )}
       <Whole listed={listed} row={row} value={value} critical={why !== null} />
       {why === null ? null : <CriticalWhy why={why} />}
     </div>

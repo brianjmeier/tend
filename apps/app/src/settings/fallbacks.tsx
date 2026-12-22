@@ -882,15 +882,17 @@ export function FallbackMaps({
     (row) => row.pool.applies.kind === "everything",
   );
 
-  const shown =
-    was === null
-      ? rows
-      : rows.filter((row) => {
-          const before = readPoolsFrom(was, named).own;
-          return !before.some((prev) =>
-            sameJson(prev as unknown as Json, row.pool as unknown as Json),
-          );
-        });
+  const before = was === null ? [] : readPoolsFrom(was, named).own;
+  const shown = rows.filter(
+    (row) =>
+      !before.some((prev) =>
+        sameJson(prev as unknown as Json, row.pool as unknown as Json),
+      ),
+  );
+  const removed =
+    unread.length > 0
+      ? []
+      : before.filter((prev) => !own.some((pool) => pool.name === prev.name));
 
   return (
     <div className="contents">
@@ -931,6 +933,14 @@ export function FallbackMaps({
           />
         ))}
       </ul>
+      {removed.length === 0 ? null : (
+        <p
+          data-pools-removed=""
+          className="row-inset m-0 py-2 text-ui text-ink [overflow-wrap:anywhere]"
+        >
+          {`Removed: ${removed.map((pool) => pool.name).join(", ")}`}
+        </p>
+      )}
       {was === null ? (
         <AddPool
           offers={offers}

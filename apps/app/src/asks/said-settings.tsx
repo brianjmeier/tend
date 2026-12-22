@@ -89,7 +89,7 @@ export function WholeValue({
   );
 }
 
-function SaidEffect({ effect }: { readonly effect: string }) {
+export function SaidEffect({ effect }: { readonly effect: string }) {
   return (
     <p data-held-effect="" className={SAID_VALUE}>
       {capitalised(effect)}
