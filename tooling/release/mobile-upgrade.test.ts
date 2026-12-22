@@ -933,6 +933,35 @@ test("a second simulator that does not boot fails the gate and leaves neither be
   ]);
 });
 
+test("each unused service is stopped even if disabling it fails, and the log counts what really stopped", () => {
+  const result = probe(`
+    family=iPhone
+    udid=fixture
+    unused_services=(one two three four five six seven eight)
+    sim() {
+      echo "$4 $5" >>"$TMPDIR/asked"
+      [[ "$4" == bootout ]] || return 1
+      case "$5" in
+        */com.apple.two) return 3 ;;
+        */com.apple.seven) return 5 ;;
+      esac
+    }
+    /bin/sleep 5 &
+    beside=$!
+    stop_unused_services
+    kill -0 "$beside" && echo "did not wait for the other job"
+    kill "$beside"
+  `);
+  expect(result.code).toBe(0);
+  expect(result.log).toMatch(
+    /iPhone unused services: 6 of 8 stopped, 1 not loaded, 1 failed in \ds: seven \(5\)/,
+  );
+  expect(result.log).toContain("did not wait for the other job");
+  const asked = readFileSync(join(root, "asked"), "utf8").trim().split("\n");
+  expect(asked).toHaveLength(16);
+  expect(asked).toContain("bootout system/com.apple.eight");
+});
+
 const settled = (cpu: readonly (number | "gone")[]) =>
   probe(`
   family=iPhone

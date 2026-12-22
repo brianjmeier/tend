@@ -731,21 +731,36 @@ unused_services=(
   triald weatherd
 )
 
-stop_unused_services() {
-  local started=$SECONDS name running=0
-  for name in "${unused_services[@]}"; do
-    (
-      sim spawn "$udid" launchctl disable "system/com.apple.$name"
-      sim spawn "$udid" launchctl bootout "system/com.apple.$name"
-    ) >/dev/null 2>&1 &
-    running=$((running + 1))
-    if (( running % 6 == 0 )); then wait; fi
-  done
-  wait
-  say "$family unused services stopped in $((SECONDS - started))s"
+# Ends as launchctl bootout does: 0 once stopped, 3 when no such service is loaded.
+stop_service() {
+  sim spawn "$udid" launchctl disable "system/com.apple.$1" || true
+  sim spawn "$udid" launchctl bootout "system/com.apple.$1"
 }
 
-busiest() { ps -axo pcpu=,comm= | sort -rn | sed -n '1,8p' | awk '{ cpu = $1; $1 = ""; sub(/.*\//, ""); printf "%s%s %d%%", sep, $0, cpu; sep = ", " }'; }
+stop_unused_services() {
+  local started=$SECONDS total=${#unused_services[@]} at=0 stopped=0 absent=0 name status one
+  local -a failed=() batch=() pids=()
+  while (( at < total )); do
+    batch=("${unused_services[@]:at:6}") pids=()
+    for name in "${batch[@]}"; do
+      stop_service "$name" >/dev/null 2>&1 &
+      pids+=("$!")
+    done
+    for one in "${!pids[@]}"; do
+      status=0
+      wait "${pids[one]}" || status=$?
+      case "$status" in
+        0) stopped=$((stopped + 1)) ;;
+        3) absent=$((absent + 1)) ;;
+        *) failed+=("${batch[one]} ($status)") ;;
+      esac
+    done
+    at=$((at + 6))
+  done
+  say "$family unused services: $stopped of $total stopped, $absent not loaded, ${#failed[@]} failed in $((SECONDS - started))s${failed[*]:+: ${failed[*]}}"
+}
+
+busiest() { ps -axo pcpu=,comm= | sort -rn | sed -n '1,8p' | awk '{ cpu = $1; $1 = ""; sub(/^ *(.*\/)?/, ""); printf "%s%s %d%%", sep, $0, cpu; sep = ", " }'; }
 
 # A new simulator reports that it booted, then keeps several cores busy with its
 # first-boot work. UI tests started in the middle of that time out. A hosted Mac
