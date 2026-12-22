@@ -53,11 +53,24 @@ export const ALWAYS_RETURNS_FOCUS = (): boolean => true;
 export const RETURNS_WHEN_LOST = (): boolean =>
   document.activeElement === null || document.activeElement === document.body;
 
+// Tend's window is WebKit, where a press with the pointer focuses no button, so the button pressed last is kept here.
+let pressed: HTMLElement | null = null;
+
+document.addEventListener(
+  "pointerdown",
+  ({ target }) => {
+    pressed =
+      target instanceof Element ? target.closest<HTMLElement>("button") : null;
+  },
+  true,
+);
+
+document.addEventListener("keydown", () => void (pressed = null), true);
+
 const focusedNow = (): HTMLElement | null => {
   const active = document.activeElement;
-  return active instanceof HTMLElement && active !== document.body
-    ? active
-    : null;
+  if (active instanceof HTMLElement && active !== document.body) return active;
+  return pressed?.isConnected ? pressed : null;
 };
 
 export const useOpener = (): HTMLElement | null => useState(focusedNow)[0];
