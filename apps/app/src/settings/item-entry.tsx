@@ -411,7 +411,9 @@ export function ItemEntry({
   }, []);
   const programs = useReadings(machinesAsked(fields, item), offers.programsOn);
   const tools = useReadings(serversAsked(fields, item), offers.toolsOf);
+  const saving = useRef(false);
   const save = async (): Promise<void> => {
+    if (saving.current) return;
     const trimmed = trimmedOf(fields, item);
     setTried(true);
     setNotice(null);
@@ -420,7 +422,10 @@ export function ItemEntry({
       extra.refusal(trimmed) !== null
     )
       return;
-    setNotice(await onSave(trimmed));
+    saving.current = true;
+    const told = await onSave(trimmed);
+    saving.current = false;
+    setNotice(told);
   };
   const notes = fieldNotesOf(fields, trimmedOf(fields, item));
   const applying = fieldsApplyingOf(fields, item);
