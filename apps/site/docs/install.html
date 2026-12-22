@@ -70,15 +70,27 @@
             <b>Mac:</b> download
             <code>Tend-&lt;version&gt;-macos-arm64.app.tar.gz</code>, unpack it,
             move <b>Tend</b> to Applications and start it. The app is signed and
-            notarized.
+            notarized. It starts Tend's daemon in the background, now and
+            whenever you log in.
           </li>
           <li>
             <b>Linux:</b> download the <code>linux-x64</code> or
             <code>linux-arm64</code> archive, unpack it and run
-            <code>Tend/bin/tend-window</code>.
+            <code>Tend/bin/tend-window</code>. It starts Tend's daemon in your
+            systemd user session, so keep the folder where you unpacked it. It
+            needs the OpenSSH client.
+          </li>
+          <li>
+            <b>Nix:</b> run <code>nix run github:brianjmeier/tend</code> on
+            Linux, or add the flake's default package to your configuration and
+            open <code>tend</code>.
           </li>
         </ul>
-        <p>Tend updates itself after that.</p>
+        <p>
+          Tend updates itself after that. With Nix, update the flake instead. On
+          Linux, opening a newer copy you downloaded or installed with Nix
+          restarts the daemon, so let running work finish first.
+        </p>
         <h3 id="build">Working from source</h3>
         <p>
           For development requirements and the commands supported by the public

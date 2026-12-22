@@ -113,6 +113,34 @@ Include these steps in the release notes before distributing the first
    Leasehold leaves the old records in place and cannot reclaim them.
    Preserve the data before arranging cleanup with the previous version.
 
+## The Nix package and nixpkgs
+
+[`nix/`](../nix/package.nix) packages the published Linux archives for the
+flake and for nixpkgs. After a release is published, the
+[Nix workflow](../.github/workflows/nix.yml) reads its checksums, builds the
+package on both architectures and opens a pull request here with the new
+`nix/release.json`. It then prepares the nixpkgs change, builds it on
+nixpkgs' master and shows the patch in the run's summary.
+
+The _submit_ job waits in the `nixpkgs` environment until a person approves
+that patch. nixpkgs [does not accept](https://github.com/NixOS/nixpkgs/blob/master/CONTRIBUTING.md#automationai-policy)
+automated submissions nobody reviewed. An approved update opens a pull
+request from the maintainer's fork, or replaces the one still open.
+
+The first submission stops at a pushed branch, because nixpkgs asks for the
+description of a new package in its author's own words. The run's summary
+links to the page that opens it. Later releases leave that branch alone, so
+review changes made there are kept.
+
+Set this up once:
+
+1. Fork `NixOS/nixpkgs` to the account that owns this repository.
+2. Create the environment `nixpkgs`, limit it to `main` and make the
+   maintainer a required reviewer.
+3. Add the environment secret `NIXPKGS_TOKEN`, a classic personal access
+   token with `public_repo` and `workflow`. A fine-grained token cannot open
+   a pull request in a repository its owner does not control.
+
 ## Using a desktop update
 
 In the desktop app, **Updates** is the fourth button in the sidebar footer.
