@@ -119,12 +119,11 @@ export const commented = (words: string): string =>
 const MARKS = `(?:(?:${SPROUT}|:seedling:|:tendy-[a-z0-9_-]+:)\\s*)`;
 
 const OPENED_IN_SLACK = new RegExp(
-  `^((?:<@[^>\\n]+>\\s*)*)${MARKS}*([*_]*${NAME}[*_]*(?:, (?:for|on behalf of) [^:.\\n]{1,60}:|:| here(?![\\w'’]))[.,!]?[*_]*)`,
+  `^(?<to>(?:<@[^>\\n]+>\\s*)*)(?<bold>[*_]*)${MARKS}*(?<inner>[*_]*)(?<opening>${NAME}[*_]*(?:, (?:for|on behalf of) [^:.\\n]{1,60}:|:| here(?![\\w'’]))[.,!:]?)(?<closed>[*_]*)(?<gap>\\s*)`,
 );
 
 const GREETED = new RegExp(
-  `^(?:${SPROUT}\\s*)?(?=(?:hi|hello|hey)\\b[^.!?:\\n]{0,60}, ${NAME} here(?![\\w'’]))`,
-  "i",
+  `^(?:${SPROUT}\\s*)?(?=(?:[Hh]i|[Hh]ello|[Hh]ey)\\b[^.!?:\\n]{0,60}[,!] ${NAME} here(?![\\w'’]))`,
 );
 
 const MARK_ALONE = new RegExp(
@@ -146,11 +145,18 @@ const openedInSlack = (
   where: "channel" | "thread",
 ): { readonly opening: string; readonly rest: string } => {
   const own = OPENED_IN_SLACK.exec(start);
-  if (own !== null)
-    return {
-      opening: own[2]!.replace(/[*_]/g, ""),
-      rest: ` ${own[1]!}${start.slice(own[0].length).trimStart()}`,
+  if (own !== null) {
+    const { to, bold, inner, opening, closed, gap } = own.groups as {
+      readonly [part: string]: string;
     };
+    const closes = closed !== "" || /[*_]/.test(opening!);
+    const after = start.slice(own[0].length);
+    const rest = `${to}${closes ? "" : `${bold}${inner}`}${after}`;
+    return {
+      opening: opening!.replace(/[*_]/g, ""),
+      rest: `${gap === "" ? " " : gap}${rest}`,
+    };
+  }
   if (GREETED.test(start))
     return { opening: "", rest: start.replace(GREETED, "") };
   const rest = start.replace(MARK_ALONE, "");
