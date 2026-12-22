@@ -31,7 +31,7 @@
     "test:lane": "bun tooling/test-parallel.ts lane --isolate=modules .lane.test.ts",
     "test:landed": "bun tooling/bun-exec.ts run apps/channel/src/main.ts landed",
     "build:seal": "bun tooling/bun-exec.ts run native/shell/tests/seal/build.ts && bun tooling/bun-exec.ts build native/shell/tests/kept/starts.ts --format=iife --target=browser --outfile=.cache/seal/kept.js",
-    "test:computer": "bash native/computer/test.sh",
+    "test:computer": "bun native/computer/check.ts",
     "test:shell": "bun tooling/test-shell.ts",
     "test:seal": "bun tooling/test-seal.ts",
     "check:shell": "bun run build:page && cargo clippy --manifest-path native/shell/Cargo.toml --all-targets -- -D warnings",

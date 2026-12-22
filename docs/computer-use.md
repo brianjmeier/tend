@@ -123,7 +123,7 @@ glance or listen.
 - `bun test toolkits/computer apps/daemon/src/compose-computer.test.ts`
   exercises access, failure handling and two daemons exchanging a large
   image and input over a link with controlled Mac operations.
-- `bash native/computer/test.sh` on Apple silicon checks synthetic pixels,
+- `bun run test:computer` on Apple silicon checks synthetic pixels,
   Retina coordinates, Unicode, event ordering, changed focus, interruption
   and rejection of direct shell launches without capturing the desktop or
   posting events.

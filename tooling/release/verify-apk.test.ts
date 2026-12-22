@@ -1,66 +1,78 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+
+import { refusedBundle } from "./verify-aab";
+import { refusedReleaseApk } from "./verify-apk";
+
+const TRUSTED = "ac".repeat(32);
+const RELEASE = { version: "0.0.1", number: "2001" };
 
 test("only one verified production signer and the requested release package can pass the APK gate", () => {
-  const sdk = mkdtempSync(join(tmpdir(), "apk-check-"));
-  const tools = join(sdk, "build-tools/35.0.0");
-  const fingerprint = "ac".repeat(32);
-  const signer = "Signer #1 certificate SHA-256 digest: " + fingerprint;
   const badging =
     "package: name='dev.tend.window' versionCode='2001' versionName='0.0.1' platformBuildVersionCode='36'";
-  try {
-    mkdirSync(tools, { recursive: true });
-    writeFileSync(join(sdk, "fixture.apk"), "fixture");
-    writeFileSync(
-      join(tools, "apksigner"),
-      '#!/bin/bash\n[[ "$*" == "verify --print-certs fixture.apk" ]] || exit 1\necho "$SIGNERS"\nexit "$CODE"\n',
-      { mode: 0o700 },
+  const check = ({
+    signers = [TRUSTED],
+    said = badging,
+    trusted = TRUSTED.toUpperCase(),
+  }) =>
+    refusedReleaseApk(
+      { badging: said, certificates: signers },
+      RELEASE,
+      trusted,
     );
-    writeFileSync(
-      join(tools, "aapt2"),
-      '#!/bin/bash\n[[ "$*" == "dump badging fixture.apk" ]] || exit 1\necho "$BADGING"\n',
-      { mode: 0o700 },
+  expect(check({})).toBeNull();
+  for (const signers of [[], [TRUSTED, TRUSTED], ["de".repeat(32)]])
+    expect(check({ signers })).toBe("expected exactly one trusted APK signer");
+  expect(check({ trusted: "" })).toContain("not a SHA-256 fingerprint");
+  expect(check({ signers: [], trusted: "" })).toContain("fingerprint");
+  for (const said of [
+    badging.replace("window", "other"),
+    badging.replace("2001", "2000"),
+    badging.replace("0.0.1", "0.0.2"),
+    badging + "\napplication-debuggable",
+    "",
+  ])
+    expect(check({ said })).toBe(
+      "expected a non-debug Tend APK at 0.0.1 (2001)",
     );
-    const check = (change: Record<string, string>) =>
-      Bun.spawnSync(
-        [
-          "/bin/bash",
-          join(import.meta.dir, "verify-apk.sh"),
-          "fixture.apk",
-          "0.0.1",
-          "2001",
-        ],
-        {
-          cwd: sdk,
-          env: {
-            PATH: "/bin:/usr/bin",
-            ANDROID_HOME: sdk,
-            ANDROID_CERT_SHA256: fingerprint.toUpperCase(),
-            SIGNERS: signer,
-            BADGING: badging,
-            CODE: "0",
-            ...change,
-          },
-        },
-      ).exitCode;
-    expect(check({})).toBe(0);
-    expect(check({ CODE: "1" })).not.toBe(0);
-    expect(
-      check({ SIGNERS: signer + "\n" + signer.replace("#1", "#2") }),
-    ).not.toBe(0);
-    expect(check({ SIGNERS: "" })).not.toBe(0);
-    expect(check({ ANDROID_CERT_SHA256: "de".repeat(32) })).not.toBe(0);
-    for (const BADGING of [
-      badging.replace("window", "other"),
-      badging.replace("2001", "2000"),
-      badging.replace("0.0.1", "0.0.2"),
-      badging + "\napplication-debuggable",
-    ]) {
-      expect(check({ BADGING })).not.toBe(0);
-    }
-  } finally {
-    rmSync(sdk, { recursive: true, force: true });
-  }
+});
+
+test("only the unsigned bundle of the requested release can pass the Play gate", () => {
+  const manifest = `<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:versionCode="2001" android:versionName="0.0.1" package="dev.tend.window">
+  <uses-sdk android:minSdkVersion="24"/>
+  <application android:label="@string/app_name" android:icon="@mipmap/icon">
+    <activity android:name="dev.tend.window.MainActivity"/>
+  </application>
+</manifest>`;
+  const files = ["BundleConfig.pb", "base/manifest/AndroidManifest.xml"];
+  const check = (said: string, held: readonly string[] = files) =>
+    refusedBundle(said, held, RELEASE);
+  expect(check(manifest)).toBeNull();
+  expect(
+    check(
+      manifest.replace(
+        "<application",
+        '<application android:debuggable="false"',
+      ),
+    ),
+  ).toBeNull();
+  for (const said of [
+    manifest.replace("dev.tend.window", "dev.tend.other"),
+    manifest.replace("2001", "2000"),
+    manifest.replace("0.0.1", "0.0.2"),
+    manifest.replace("<application", '<application android:debuggable="true"'),
+    manifest.replace("<application", "<other"),
+    "",
+  ])
+    expect(check(said)).toBe(
+      "expected a non-debug Tend bundle at 0.0.1 (2001)",
+    );
+  for (const name of [
+    "META-INF/TEND.SF",
+    "META-INF/tend.rsa",
+    "META-INF/CERT.EC",
+  ])
+    expect(check(manifest, [...files, name])).toBe(
+      "expected an unsigned bundle",
+    );
+  expect(check(manifest, [...files, "META-INF/MANIFEST.MF"])).toBeNull();
 });

@@ -560,7 +560,7 @@ if (import.meta.main) {
     tailRuns.push(
       runStep(
         "test:computer",
-        ["bash", "native/computer/test.sh"],
+        ["bun", "native/computer/check.ts"],
         env,
         logDirAbs,
       ).then((outcome) => {

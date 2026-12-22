@@ -207,7 +207,7 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
 
   test("the page is built before each phone build, and signing follows a checked transfer", () => {
     for (const [name, command] of [
-      ["android", 'bash tooling/release/build-apk.sh "$BUILD_NUMBER"'],
+      ["android", 'bun apps/phone/src/android-beta.ts "$BUILD_NUMBER"'],
       ["phone-ios", 'bun apps/phone/src/ios-beta.ts "$BUILD_NUMBER"'],
     ] as const) {
       const built = at(name, ran(command));
@@ -329,11 +329,13 @@ test("the iOS runner has Tauri's tools before it starts the disposable simulator
     [source, "bash tooling/release/ios-identity.sh"],
     [siblings, "bun tooling/release/ios-upgrade.ts"],
   ] as const) {
-    const setup = text.indexOf("bash tooling/release/ios-tools.sh");
+    const setup = text.indexOf("bun tooling/release/apple-tools.ts all");
     expect(setup).toBeGreaterThan(0);
     expect(setup).toBeLessThan(text.indexOf(step));
   }
-  const tools = await Bun.file(resolve(import.meta.dir, "ios-tools.sh")).text();
+  const tools = await Bun.file(
+    resolve(import.meta.dir, "apple-tools.ts"),
+  ).text();
   for (const dependency of [
     "xcodegen",
     "libimobiledevice",
@@ -345,7 +347,7 @@ test("the iOS runner has Tauri's tools before it starts the disposable simulator
 
 test("the Play bundle is verified before the keys are used and kept separate from direct updates", async () => {
   const step = stepsOf("phone-android");
-  const check = step.findIndex(ran("verify-aab.sh"));
+  const check = step.findIndex(ran("verify-aab.ts"));
   expect(check).toBeGreaterThan(-1);
   expect(check).toBeLessThan(step.findIndex((one) => one.id === "sign"));
   expect(step[check]!.run).toContain("$BUNDLE_DIGEST");
@@ -368,6 +370,6 @@ test("the Play bundle is verified before the keys are used and kept separate fro
   expect(sign).toContain("jarsigner -sigfile TEND");
   expect(sign).toContain("-keypass:env ANDROID_KEY_PASSWORD");
   expect(sign).toContain("Tend-$BUILD_NUMBER.aab");
-  expect(siblings).toContain("bash tooling/release/verify-aab.sh");
+  expect(siblings).toContain("bun tooling/release/verify-aab.ts");
   expect(siblings).not.toContain(".aab");
 });

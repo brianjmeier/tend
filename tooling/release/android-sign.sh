@@ -38,6 +38,6 @@ if [[ "${TEND_SIGN_PLAY_BUNDLE:-false}" == true ]]; then
 fi
 unset ANDROID_KEY_PASSWORD ANDROID_KEYSTORE_PASSWORD
 "$tools/zipalign" -c -P 16 4 "$tmp/signed.apk"
-bash tooling/release/verify-apk.sh "$tmp/signed.apk" "$VERSION" "$BUILD_NUMBER"
+bun tooling/release/verify-apk.ts "$tmp/signed.apk" "$VERSION" "$BUILD_NUMBER"
 cp "$tmp/signed.apk" "$dest"
 (cd "$dir" && shasum -a 256 "Tend-$BUILD_NUMBER.apk" > "Tend-$BUILD_NUMBER.apk.sha256")

@@ -1,5 +1,15 @@
 import { join } from "node:path";
-import { existsSync, lstatSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
+
+import { $ } from "bun";
+
 import {
   GENERATED,
   preparedProject,
@@ -14,6 +24,7 @@ import {
 import { VERSION_PIN } from "../../packages/world/src/install";
 import { realWorld } from "../../packages/world/src/real";
 import { outputWords, succeeded } from "../../packages/world/src/index";
+import { writeChecksum } from "./gate";
 
 const appId = "dev.tend.window";
 export const requestOf = (version: string, number: string, pinned: string) => {
@@ -191,14 +202,54 @@ const build = async (version: Request) => {
   return app;
 };
 
+/** Build where no signing key or token is in reach, and hold the archive to what it was made from. */
+const archive = async (request: Request): Promise<void> => {
+  process.umask(0o077);
+  const kept = [
+    ...["HOME", "PATH", "USER", "TMPDIR", "VERSION", "BUILD_NUMBER"],
+    ...["CARGO_BUILD_JOBS", "CARGO_INCREMENTAL"],
+    "CARGO_PROFILE_RELEASE_DEBUG",
+  ];
+  const env = Object.fromEntries(
+    kept.flatMap((name) => {
+      const value = process.env[name];
+      return value ? [[name, value]] : [];
+    }),
+  );
+  const out = join(process.cwd(), ".cache/tend/phone/ios-unsigned");
+  const name = `Tend-${request.build}-unsigned.ipa`;
+  mkdirSync(out, { recursive: true });
+  for (const file of [name, `${name}.sha256`])
+    rmSync(join(out, file), { force: true });
+  const temp = mkdtempSync(join(out, "staging."));
+  try {
+    await $`bun run build:page`.env(env);
+    const app = (await $`bun ${import.meta.path} build`.env(env).text())
+      .trimEnd()
+      .split("\n")
+      .at(-1)!;
+    mkdirSync(join(temp, "Payload"));
+    await $`ditto --noextattr --noqtn ${app} ${join(temp, "Payload/Tend.app")}`;
+    await $`zip -qyr ${name} Payload && unzip -q ${name} -d check`
+      .cwd(temp)
+      .env({ ...env, COPYFILE_DISABLE: "1" });
+    validate(join(temp, "check/Payload/Tend.app"), request);
+    await writeChecksum(temp, name);
+    for (const file of [name, `${name}.sha256`])
+      renameSync(join(temp, file), join(out, file));
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+  console.log(`Unsigned iOS device build: ${join(out, name)}`);
+};
+
 if (import.meta.main) {
   const version = requestOf(
     process.env.VERSION ?? "",
     process.env.BUILD_NUMBER ?? "",
     VERSION_PIN,
   );
-  if (process.argv[2] === "verify" && process.argv[3])
-    validate(process.argv[3], version);
-  else if (process.argv[2] === "build") console.log(await build(version));
-  else throw new Error("Expected build or verify APP");
+  if (process.argv[2] === "build") console.log(await build(version));
+  else if (process.argv.length === 2) await archive(version);
+  else throw new Error("Expected build, or nothing for the whole archive");
 }

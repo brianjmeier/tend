@@ -265,15 +265,18 @@ describe("the command", () => {
     log = join(root, "steps");
     mkdirSync(temp);
     make(join(base, "tooling/release/mobile-peer.ts"), "");
-    make(join(root, "bin/bun"), '[[ "$*" == "run build:page" ]]');
     make(
-      join(checkout, "tooling/release/build-apk.sh"),
-      `echo "build $1" >> "$LOG"
+      join(root, "bin/bun"),
+      `if [[ "$*" == "run build:page" ]]; then exit 0; fi
+if [[ "$1" == */transient.ts ]]; then shift; exec "$@"; fi
+[[ "$1" == apps/phone/src/android-beta.ts ]]
+echo "build $2" >> "$LOG"
 [[ -z "\${BROKEN:-}" ]] || exit 17
 mkdir -p .cache/cargo .cache/tend/phone/android
-echo "$1" > .cache/cargo/built-"$1"
-echo "$1" > .cache/tend/phone/android/unsigned.apk`,
+echo "$2" > .cache/cargo/built-"$2"
+echo "$2" > .cache/tend/phone/android/unsigned.apk`,
     );
+    mkdirSync(checkout);
     make(join(root, "bin/keytool"), 'echo key > "$3"');
     const tools = join(root, "sdk/build-tools/35.0.0");
     make(join(tools, "zipalign"), 'cp "$4" "$5"');

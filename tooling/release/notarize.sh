@@ -50,7 +50,7 @@ sign=(codesign --force --options runtime --timestamp --keychain "$keychain" --si
 "${sign[@]}" --entitlements tooling/release/daemon.plist "$app/Contents/MacOS/tend-daemon"
 "${sign[@]}" --entitlements tooling/release/daemon.plist "$app/Contents/MacOS/tend-runtime"
 "${sign[@]}" --entitlements tooling/release/computer.plist "$app/Contents/MacOS/tend-computer"
-bash tooling/release/mac-peer.sh "$app"
+bun tooling/release/native-peers.ts "$app"
 "${sign[@]}" "$app"
 codesign --verify --strict --deep "$app"
 ditto -c -k --keepParent "$app" "$tmp/submission.zip"

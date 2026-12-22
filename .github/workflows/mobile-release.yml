@@ -147,16 +147,16 @@ jobs:
             gradle-android-${{ matrix.revision }}-${{ runner.os }}-${{ runner.arch }}-
       - run: |
           df -h "$RUNNER_TEMP"
-          bash tooling/release/transient.sh sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018"
+          bun tooling/release/transient.ts sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018"
           export NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
           rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
-          SKIP_OLD_SOURCE="${{ matrix.revision == 'new' && 'true' || 'false' }}" bash tooling/release/prepare-source.sh
+          bun tooling/release/source.ts "${{ matrix.revision == 'new' && 'new' || 'both' }}"
           BASE_DIR="$RUNNER_TEMP/current" bun tooling/release/android-upgrade.ts build "${{ matrix.revision }}"
       - name: Validate the candidate Google Play bundle without signing or uploading it
         if: matrix.revision == 'new'
-        run: bash tooling/release/verify-aab.sh
+        run: bun tooling/release/verify-aab.ts
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -229,9 +229,9 @@ jobs:
             (cd "$RUNNER_TEMP/$rev" && shasum -a 256 -c "android-$rev.apk.sha256")
           done
           bun install --frozen-lockfile --ignore-scripts
-          bash tooling/release/old-source.sh
+          bun tooling/release/source.ts old
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          bash tooling/release/transient.sh sdkmanager "build-tools;35.0.0" emulator "system-images;android-35;google_apis;x86_64"
+          bun tooling/release/transient.ts sdkmanager "build-tools;35.0.0" emulator "system-images;android-35;google_apis;x86_64"
           BASE_DIR="$RUNNER_TEMP/current" bun tooling/release/android-upgrade.ts rehearse-apks "$RUNNER_TEMP/old/android-old.apk" "$RUNNER_TEMP/new/android-new.apk"
 
   android-ready:
@@ -318,7 +318,7 @@ jobs:
         run: |
           [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
           echo "$DIGEST  .cache/tend/phone/android/unsigned.apk" | shasum -a 256 -c -
-      - run: bash tooling/release/transient.sh sdkmanager "build-tools;35.0.0"
+      - run: bun tooling/release/transient.ts sdkmanager "build-tools;35.0.0"
       - name: Sign the bootstrap APK for the emulator only
         if: needs.plan.outputs.android_published == 'false'
         env:
@@ -335,9 +335,9 @@ jobs:
           PUBLISHED: ${{ needs.plan.outputs.android_published }}
         run: |
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          bash tooling/release/transient.sh sdkmanager "build-tools;35.0.0" emulator "system-images;android-35;google_apis;x86_64"
+          bun tooling/release/transient.ts sdkmanager "build-tools;35.0.0" emulator "system-images;android-35;google_apis;x86_64"
           (cd "$RUNNER_TEMP/phone-android" && shasum -a 256 -c "Tend-$BUILD_NUMBER.apk.sha256")
-          bash tooling/release/old-source.sh
+          bun tooling/release/source.ts old
           BASE_DIR="$RUNNER_TEMP/current" bun tooling/release/android-upgrade.ts signed
 
   publish-android:
@@ -433,15 +433,15 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             .cache/cargo
-          key: cargo-ios-sim-${{ matrix.revision }}-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
+          key: cargo-ios-sim-${{ matrix.revision }}-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/apple-tools.ts') }}-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
           restore-keys: |
-            cargo-ios-sim-new-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-
-            cargo-ios-sim-old-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-
+            cargo-ios-sim-new-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/apple-tools.ts') }}-
+            cargo-ios-sim-old-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/apple-tools.ts') }}-
       - id: ui-tools
         if: matrix.revision == 'new'
         name: Select Xcode and identify the simulator SDK
         run: |
-          bash tooling/release/xcode.sh
+          bun tooling/release/apple-tools.ts xcode
           xcode=$(xcodebuild -version | awk '/^Build version / {print $3}')
           sdk=$(xcrun --sdk iphonesimulator --show-sdk-build-version)
           [[ "$xcode" =~ ^[A-Za-z0-9]+$ && "$sdk" =~ ^[A-Za-z0-9]+$ ]] || exit 1
@@ -452,13 +452,13 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/tend/ios-ui-runner
-          key: ios-ui-runner-${{ runner.os }}-${{ runner.arch }}-${{ steps.ui-tools.outputs.build }}-${{ hashFiles('tooling/release/xcode.sh', 'tooling/release/ios-upgrade.ts', 'tooling/release/mobile-ios.swift', 'tooling/release/pairing/**') }}
+          key: ios-ui-runner-${{ runner.os }}-${{ runner.arch }}-${{ steps.ui-tools.outputs.build }}-${{ hashFiles('tooling/release/apple-tools.ts', 'tooling/release/ios-upgrade.ts', 'tooling/release/mobile-ios.swift', 'tooling/release/pairing/**') }}
       - run: |
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
           rustup target add aarch64-apple-ios-sim
-          bash tooling/release/ios-tools.sh
-          SKIP_OLD_SOURCE="${{ matrix.revision == 'new' && 'true' || 'false' }}" bash tooling/release/prepare-source.sh
+          bun tooling/release/apple-tools.ts all
+          bun tooling/release/source.ts "${{ matrix.revision == 'new' && 'new' || 'both' }}"
       - name: Build or reuse the iOS UI test runner once for both simulator families
         if: matrix.revision == 'new'
         env:
@@ -511,17 +511,17 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             .cache/cargo
-          key: cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
+          key: cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/apple-tools.ts') }}-${{ hashFiles('native/shell/Cargo.lock', 'native/shell/Cargo.toml') }}
           restore-keys: |
-            cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/xcode.sh') }}-
+            cargo-ios-device-${{ runner.os }}-${{ runner.arch }}-1.99.1-xcode-${{ hashFiles('tooling/release/apple-tools.ts') }}-
       - run: |
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
           rustup target add aarch64-apple-ios
-          bash tooling/release/ios-tools.sh
-          SKIP_OLD_SOURCE=true bash tooling/release/prepare-source.sh
+          bun tooling/release/apple-tools.ts all
+          bun tooling/release/source.ts new
       - name: Verify the unsigned universal device build once
-        run: bash tooling/release/ios-unsigned.sh
+        run: bun tooling/release/ios-unsigned.ts
       - name: Show what Xcode refused
         if: failure()
         run: |
@@ -575,7 +575,7 @@ jobs:
           path: ${{ runner.temp }}/new
       - name: Select Xcode and verify the tested inputs and prebuilt UI runner
         run: |
-          bash tooling/release/xcode.sh
+          bun tooling/release/apple-tools.ts xcode
           for rev in old new; do
             (
               cd "$RUNNER_TEMP/$rev"
@@ -591,7 +591,7 @@ jobs:
             tar -xzf ios-ui-runner.tar.gz -C "$ui_cache"
           )
           bun install --frozen-lockfile
-          bash tooling/release/old-source.sh
+          bun tooling/release/source.ts old
       - name: Exercise the installed pairing in a single simulator
         env:
           TEND_IOS_UI_CACHE: ${{ github.workspace }}/.cache/tend/ios-ui-runner

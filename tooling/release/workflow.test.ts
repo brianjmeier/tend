@@ -149,12 +149,12 @@ test("desktop and mobile releases are split: desktop promotion never blocks on m
   ])
     expect(source).toContain(target);
   expect(jobs["package-mac"]?.["runs-on"]).toBe("macos-26");
-  expect(runs("package-mac")).toContain("probe-desktop.sh");
-  expect(runs("package-linux-x64")).toContain("probe-desktop.sh");
-  expect(runs("package-linux-arm64")).toContain("probe-desktop.sh");
-  expect(runs("linux-x64")).toContain("linux-runtime.sh");
-  expect(runs("linux-arm64")).toContain("linux-runtime.sh");
-  expect(runs("remote")).toContain("remote-upgrade.sh");
+  expect(runs("package-mac")).toContain("desktop-release.ts probe");
+  expect(runs("package-linux-x64")).toContain("desktop-release.ts probe");
+  expect(runs("package-linux-arm64")).toContain("desktop-release.ts probe");
+  expect(runs("linux-x64")).toContain("linux-runtime.ts");
+  expect(runs("linux-arm64")).toContain("linux-runtime.ts");
+  expect(runs("remote")).toContain("desktop-release.ts signed");
   expect(mobileRuns("android-build")).toContain("android-upgrade.ts build");
   expect(mobileRuns("android-build")).not.toContain("system-images;");
   expect(mobileRuns("android")).toContain("android-upgrade.ts rehearse-apks");
@@ -298,12 +298,7 @@ test("credentials are scoped to protected jobs, signing and final promotion are 
 });
 
 test("the Mac Bash exits on failed release conditions", async () => {
-  for (const file of [
-    "notarize.sh",
-    "sign-desktop.sh",
-    "desktop-package.sh",
-    "mac-peer.sh",
-  ]) {
+  for (const file of ["notarize.sh", "sign-desktop.sh"]) {
     const guards = (await Bun.file(resolve(import.meta.dir, file)).text())
       .split("\n")
       .filter((line) => line.trimStart().startsWith("[["));
@@ -312,21 +307,11 @@ test("the Mac Bash exits on failed release conditions", async () => {
   }
 });
 
-test("the current desktop supplies the verification key and installer except for pre-updater Linux", async () => {
+test("notarizing signs each program with its own entitlements and ships the peers they end up as", async () => {
   const script = (name: string) =>
     Bun.file(resolve(import.meta.dir, name)).text();
-  const pack = await script("desktop-package.sh");
-  expect(pack).toContain('desktop.ts key > "$out/old/pubkey"');
-  expect(pack).toContain('grep -Fa -q -f "$out/old/pubkey"');
-  expect(await script("probe-desktop.sh")).toContain("check-transport.ts");
-  expect(pack).toContain("source_dir=$previous");
-  expect(pack).toContain(
-    'if [[ "$TARGET" == linux-* && "$CURRENT" == 0.0.0 && "$PUBLISHED" == false ]]',
-  );
-  expect(pack).toContain('(cd "$source_dir" && cargo build');
-  expect(await script("remote-upgrade.sh")).toContain('cp "$out/latest.json"');
   expect(await script("notarize.sh")).toContain(
-    "bash tooling/release/mac-peer.sh",
+    'bun tooling/release/native-peers.ts "$app"',
   );
   expect(await script("notarize.sh")).toContain(
     '--entitlements tooling/release/computer.plist "$app/Contents/MacOS/tend-computer"',
@@ -336,24 +321,6 @@ test("the current desktop supplies the verification key and installer except for
   );
   expect(await script("daemon.plist")).toContain(
     "<key>com.apple.security.device.audio-input</key>",
-  );
-});
-
-test("every gate asks each Home in the words of that Home's own source, rendered beside its build", async () => {
-  const script = (name: string) =>
-    Bun.file(resolve(import.meta.dir, name)).text();
-  const pack = await script("desktop-package.sh");
-  expect(pack).toContain(
-    'bun tooling/release/requests-beside.ts "$previous" "$out/old"',
-  );
-  expect(pack).toContain(
-    'bun tooling/release/requests-beside.ts "$PWD" "$out/new"',
-  );
-  expect(await script("remote-upgrade.sh")).toContain(
-    'bun tooling/release/requests-beside.ts "$PWD" "$dir/signed"',
-  );
-  expect(await script("probe-forward.sh")).toContain(
-    'bun tooling/release/requests-beside.ts "$PWD" "$after"',
   );
 });
 
@@ -391,16 +358,16 @@ test("the Linux matrices require Arch x64 alongside all dual-architecture distri
     "nix",
   ]);
   expect(runs("linux-x64")).toContain(
-    'linux-runtime.sh "${{ matrix.distro }}"',
+    'linux-runtime.ts "${{ matrix.distro }}"',
   );
   expect(runs("linux-arm64")).toContain(
-    'linux-runtime.sh "${{ matrix.distro }}"',
+    'linux-runtime.ts "${{ matrix.distro }}"',
   );
 });
 
 test("unsigned Apple builds stay distinct from OTA signing and TestFlight, including a failed delivery", async () => {
   expect(mobileRuns("ios-device")).toContain(
-    "bash tooling/release/ios-unsigned.sh",
+    "bun tooling/release/ios-unsigned.ts",
   );
   expect(mobileRuns("ios-device")).toContain("aarch64-apple-ios");
   expect(runs("plan")).toContain("${TEND_APPLE_DISTRIBUTION:?}");
@@ -437,12 +404,6 @@ test("the hosted upgrade checks exercise personal edits and exact release inputs
   const script = (name: string) =>
     Bun.file(root + "/tooling/release/" + name).text();
   expect(await script("desktop-upgrade.ts")).toContain("editPersonal(");
-  expect(await script("desktop-package.sh")).toContain(
-    "https://github.com/$DISTRIBUTION/releases/latest/download/latest.json",
-  );
-  expect(await script("remote-upgrade.sh")).toContain(
-    "bun tooling/release/desktop-upgrade.ts",
-  );
 });
 
 test("before accepting a candidate, launch it and prove it can itself install the next patch", async () => {
@@ -452,17 +413,14 @@ test("before accepting a candidate, launch it and prove it can itself install th
     "package-linux-arm64",
   ]) {
     const packageSteps = runs(name);
-    expect(packageSteps.indexOf("probe-desktop.sh")).toBeGreaterThan(0);
-    expect(packageSteps.indexOf("probe-forward.sh")).toBeGreaterThan(
-      packageSteps.indexOf("probe-desktop.sh"),
+    expect(packageSteps.indexOf("desktop-release.ts probe")).toBeGreaterThan(0);
+    expect(packageSteps.indexOf("desktop-release.ts forward")).toBeGreaterThan(
+      packageSteps.indexOf("desktop-release.ts probe"),
     );
   }
   const forward = await Bun.file(
-    root + "/tooling/release/probe-forward.sh",
+    root + "/tooling/release/desktop-release.ts",
   ).text();
-  expect(forward).toContain("git clone --quiet --local");
-  expect(forward).toContain('desktop-upgrade.ts "$fixture/new"');
-  expect(forward).toContain('linked-upgrade.ts "$fixture/new"');
   expect(forward).not.toMatch(
     /install:local|git push|TAURI_SIGNING|--untested/,
   );
@@ -477,13 +435,6 @@ test("release jobs select their Apple mode explicitly and compare build IDs befo
   );
   expect(prepare.indexOf("Tend/share/tend/build.json")).toBeLessThan(
     prepare.indexOf("sign-desktop.sh"),
-  );
-  const launch = await Bun.file(
-    root + "/tooling/release/desktop-package.sh",
-  ).text();
-  expect(launch).toContain("git status --porcelain");
-  expect(launch.indexOf("git status --porcelain")).toBeLessThan(
-    launch.indexOf("desktop.ts linux"),
   );
 });
 
@@ -511,7 +462,7 @@ test("the UI cache matches the actual Xcode build, simulator SDK and pairing sou
   const xcode = steps.findIndex((step) => step.id === "ui-tools");
   expect(xcode).toBeGreaterThan(-1);
   const setup = steps[xcode]!.run!;
-  expect(setup.indexOf("bash tooling/release/xcode.sh")).toBe(0);
+  expect(setup.indexOf("bun tooling/release/apple-tools.ts xcode")).toBe(0);
   expect(setup).toContain("xcodebuild -version");
   expect(setup).toContain(
     "xcrun --sdk iphonesimulator --show-sdk-build-version",
@@ -542,11 +493,11 @@ test("both simulators consume the same two checked builds by artifact ID without
   const build = mobileJobs["ios-build"]!;
   expect(build.strategy?.matrix).toEqual({ revision: ["old", "new"] });
   expect(build.needs).toEqual(["plan"]);
-  expect(mobileRuns("ios-build")).toContain("prepare-source.sh");
+  expect(mobileRuns("ios-build")).toContain("source.ts");
   expect(mobileRuns("ios-build")).toContain("ios-upgrade.ts build");
   expect(mobileJobs.ios!.needs).toEqual(["plan", "ios-build"]);
   expect(mobileRuns("ios")).not.toMatch(
-    /rustup|build:phone-sim|prepare-source/,
+    /rustup|build:phone-sim|source\.ts (new|both)/,
   );
   const pulls = mobileJobs.ios!.steps!.filter((step) =>
     step.uses?.includes("actions/download-artifact"),
@@ -573,10 +524,12 @@ test("Android builds old and new in parallel, caches Cargo dependencies, and tes
     String(step.with?.key).startsWith("gradle-android-"),
   );
   expect(String(gradle?.with?.key)).toContain("matrix.revision");
-  expect(mobileRuns("android-build")).toContain("prepare-source.sh");
+  expect(mobileRuns("android-build")).toContain("source.ts");
   expect(mobileRuns("android-build")).toContain("android-upgrade.ts build");
   expect(mobileJobs.android!.needs).toEqual(["plan", "android-build"]);
-  expect(mobileRuns("android")).not.toMatch(/rustup|ndk;|prepare-source/);
+  expect(mobileRuns("android")).not.toMatch(
+    /rustup|ndk;|source\.ts (new|both)/,
+  );
   const pulls = mobileJobs.android!.steps!.filter((step) =>
     step.uses?.includes("actions/download-artifact"),
   );
@@ -601,8 +554,8 @@ test("every phone upgrade pairs the old app with a peer from the old release's o
       step.uses?.startsWith("actions/checkout@"),
     );
     expect(checkout?.with?.["fetch-depth"]).toBe(0);
-    expect(run).toContain("bash tooling/release/old-source.sh");
-    expect(run.indexOf("old-source.sh")).toBeLessThan(
+    expect(run).toContain("bun tooling/release/source.ts old");
+    expect(run.indexOf("source.ts old")).toBeLessThan(
       run.search(
         /BASE_DIR="\$RUNNER_TEMP\/current" bun tooling\/release\/(android|ios)-upgrade\.ts/,
       ),
@@ -675,34 +628,57 @@ test("signed upgrades run on fresh native runners and exercise real SSH without 
   expect(JSON.stringify(remote)).not.toMatch(
     /secrets\.|TEND_UPGRADE_|REMOTE_HOST/,
   );
-  const preflight = "bash tooling/release/hosted-linux.sh";
+  const preflight = "bun tooling/release/hosted-linux.ts";
   expect(runs("package-linux-x64")).toContain(preflight);
   expect(runs("package-linux-arm64")).toContain(preflight);
   expect(runs("remote")).toContain(preflight);
-  const script = await Bun.file(import.meta.dir + "/remote-upgrade.sh").text();
-  expect(script).toContain("RUNNER_ENVIRONMENT");
-  expect(script).toContain("desktop.ts verify");
-  expect(script).toContain("linked-upgrade.ts");
-  expect(script).toContain("--transport ssh");
-  expect(script).not.toMatch(/ssh_remote|REMOTE_KEY|REMOTE_HOST/);
-  const setup = await Bun.file(import.meta.dir + "/hosted-linux.sh").text();
-  expect(setup).toContain("systemctl start");
-  expect(setup).toContain("systemd-run --user");
-  expect(setup.indexOf("RUNNER_ENVIRONMENT")).toBeLessThan(
-    setup.indexOf("sudo"),
-  );
-  for (const file of ["hosted-linux.sh", "remote-upgrade.sh"]) {
-    const result = Bun.spawnSync(["bash", "tooling/release/" + file], {
-      cwd: root,
-      env: {
-        PATH: "/bin:/usr/bin",
-        GITHUB_ACTIONS: "true",
-        RUNNER_ENVIRONMENT: "self-hosted",
+  for (const words of [["hosted-linux.ts"], ["desktop-release.ts", "signed"]]) {
+    const result = Bun.spawnSync(
+      [process.execPath, `${import.meta.dir}/${words[0]}`, ...words.slice(1)],
+      {
+        cwd: root,
+        env: {
+          PATH: "/bin:/usr/bin",
+          GITHUB_ACTIONS: "true",
+          RUNNER_ENVIRONMENT: "self-hosted",
+        },
+        stderr: "pipe",
       },
-    });
-    expect(result.exitCode).not.toBe(0);
+    );
+    expect(result.exitCode).toBe(2);
     expect(result.stderr.toString()).toContain("GitHub-hosted");
   }
+});
+
+test("every job that runs Bun sets it up first, at the version this repository pins", async () => {
+  const folder = `${root}/.github/workflows`;
+  const pinned = /bun = "([\d.]+)"/.exec(
+    await Bun.file(`${root}/mise.toml`).text(),
+  )![1];
+  const missing: string[] = [];
+  for (const file of new Bun.Glob("*.yml").scanSync(folder)) {
+    const parsed = z
+      .looseObject({
+        jobs: z.record(
+          z.string(),
+          z.looseObject({ steps: z.array(step).optional() }),
+        ),
+      })
+      .parse(Bun.YAML.parse(await Bun.file(`${folder}/${file}`).text()));
+    for (const [name, { steps = [] }] of Object.entries(parsed.jobs)) {
+      const uses = steps.findIndex((one) =>
+        /(^|[\s(])bunx? /.test(one.run ?? ""),
+      );
+      const setup = steps.findIndex((one) =>
+        one.uses?.startsWith("oven-sh/setup-bun@"),
+      );
+      if (uses >= 0 && (setup < 0 || setup > uses))
+        missing.push(`${file} ${name}`);
+      if (setup >= 0)
+        expect(String(steps[setup]!.with?.["bun-version"])).toBe(pinned!);
+    }
+  }
+  expect(missing).toEqual([]);
 });
 
 test("Mac notarization signs only from its isolated temporary keychain on a disposable hosted runner", async () => {

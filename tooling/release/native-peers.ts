@@ -1,5 +1,7 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+
+import { $ } from "bun";
 
 import { packedHere, readShips } from "../../apps/daemon/src/machines/placer";
 import {
@@ -12,6 +14,7 @@ import {
 } from "../../apps/pack/src/index";
 import { BuildId } from "../../packages/protocol/src/index";
 import { realWorld } from "../../packages/world/src/real";
+import { needed, Refused, runCheck } from "./gate";
 
 // AOT is host-only. At signing time we have the tested app from each
 // architecture, including the Mac executables with their final signatures.
@@ -63,11 +66,35 @@ export const nativePeers = async (
   for (const path of manifests) await writeFile(path, manifest);
 };
 
-if (import.meta.main) {
-  const [app, temp, id] = process.argv.slice(2);
-  if (!app || !temp || !id)
-    throw new Error("Expected the Mac app, runner folder and build");
-  const build = BuildId.parse(id);
-  if (build.kind === "refused") throw new Error(build.refusal.text);
-  await nativePeers(app, temp, build.id);
-}
+/** Runs once the Mac's own programs have their final signatures, and before its app is sealed. */
+if (import.meta.main)
+  await runCheck("native-peers", async () => {
+    const [app, ...rest] = process.argv.slice(2);
+    if (!app || rest.length > 0)
+      throw new Refused(
+        "usage: bun tooling/release/native-peers.ts <Tend.app>",
+      );
+    const temp = needed("RUNNER_TEMP");
+    const { build: id } = await Bun.file(
+      ".cache/tend/release/built.json",
+    ).json();
+    const build = BuildId.parse(id);
+    if (build.kind === "refused") throw new Refused(build.refusal.text);
+    const linux = ["linux-x64", "linux-arm64"].map((target) =>
+      join(temp, target),
+    );
+    for (const folder of linux) {
+      const native = join(folder, "native");
+      await mkdir(native);
+      await $`tar -xzf ${join(folder, "new/update.tar.gz")} -C ${native}`;
+      await $`diff -qr ${join(folder, "new/Tend")} ${join(native, "Tend")}`;
+    }
+    await nativePeers(app, temp, build.id);
+    for (const folder of linux) {
+      const native = join(folder, "native");
+      await $`tar -czf ${join(native, "update.tar.gz")} -C ${native} Tend`.env({
+        ...process.env,
+        COPYFILE_DISABLE: "1",
+      });
+    }
+  });
