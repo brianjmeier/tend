@@ -11,12 +11,13 @@ import {
   type ReactNode,
 } from "react";
 
-import type { CallId } from "../../../../packages/protocol/src/index";
+import type { CallId, TendyId } from "../../../../packages/protocol/src/index";
 import {
   NOTHING_CHOSEN,
   wordsUnder,
   type Chosen,
 } from "../../../../packages/view/src/asks";
+import { pathTo } from "../../../../packages/view/src/fill";
 import type {
   Act,
   AskOptionView,
@@ -60,6 +61,19 @@ const WORDS = {
 } as const;
 
 const draftKey = (view: AskView): string => `${view.who.id}\u0000${view.key}`;
+
+export const answeredFromOutside = (
+  data: Data,
+  ask: CallId,
+  garden: TendyId,
+): boolean => {
+  const found = data.asks.find((one) => one.id === ask);
+  return (
+    found !== undefined &&
+    found.askedBy !== "reminder" &&
+    !pathTo(data, found.from).some((one) => one.id === garden)
+  );
+};
 
 export const answersHere = (data: Data, view: AskView): boolean => {
   const ask = data.asks.find((one) => one.id === view.key);

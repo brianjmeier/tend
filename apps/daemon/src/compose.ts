@@ -2045,6 +2045,7 @@ const composeIn = async (
     lookup,
     mail: (from, to, body, key, about) =>
       letters.send(from, to, body, key, about),
+    fyi: (garden, words) => letters.fyi(TEND_HAND, garden, words, null),
     hold: (tendy, garden, id, words) =>
       typedSecrets.hold({ tendy, garden, id }, words),
     picked: (tendy, picks, at) => talks.picked(tendy, picks, at),
@@ -3955,6 +3956,9 @@ const composeIn = async (
         ? answered(read.answered)
         : unread(read.refusal);
     }),
+    reading("asks.answeredFrom", "app", async (input) =>
+      doneRead(await asks.answeredFrom(input.ask, input.garden)),
+    ),
     reading("asks.undo", "app", async (input) =>
       unread(await asks.undo(input.ask)),
     ),

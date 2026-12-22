@@ -5046,6 +5046,48 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
     ]);
   });
 
+  test("a garden the person answered another Tendy's question from reads that question and its answer at the head of its next turn, and is not woken for it", async () => {
+    const daemon = await asking();
+    const home = await homeOf(daemon);
+    const asker = await startUnder(daemon, "asker", home);
+    const beside = await startUnder(daemon, "builder", home);
+    const askerName = await nameOn(daemon, asker);
+    const raised = await raiseAsk(daemon, tendyToken(daemon, 0));
+    await rpc(daemon, "asks.answer", daemon.app, {
+      ask: raised.id,
+      version: 1,
+      replies: [{ kind: "picked", labels: ["No"], words: "" }],
+    });
+    const told = await rpc(daemon, "asks.answeredFrom", daemon.app, {
+      ask: raised.id,
+      garden: beside,
+    });
+    const heard = () =>
+      daemon.program
+        .deliveries()
+        .filter((one) => one.text.includes("while in your garden"));
+    await settleFor(50);
+    const woken = heard().length;
+    await rpc(daemon, "tendies.say", daemon.app, {
+      tendy: beside,
+      words: "as I said",
+      id: sayOf("as-i-said"),
+      goes: "now",
+      files: [],
+      pointed: [],
+    });
+    const [turn] = await until(
+      async () => heard(),
+      (seen) => seen.length > 0,
+    );
+    await daemon.stop();
+    expect([told.status, woken]).toEqual([200, 0]);
+    expect(turn!.text).toContain(`answered a question from ${askerName}`);
+    expect(turn!.text.indexOf("→ No")).toBeLessThan(
+      turn!.text.indexOf("as I said"),
+    );
+  });
+
   test("ending the asker empties the list, and an answer to its ask is refused naming the Tendy that ended", async () => {
     const daemon = await asking();
     const asker = await startUnder(daemon, "asker", await homeOf(daemon));

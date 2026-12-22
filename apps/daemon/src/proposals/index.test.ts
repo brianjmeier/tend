@@ -165,6 +165,7 @@ const bench = async (names: readonly string[]): Promise<Bench> => {
       mailed.push(body);
       return done("mailed", body);
     },
+    fyi: async (garden) => done("fyi", garden),
     hold: () => {
       throw new Error("no secret is asked on a proposals card");
     },

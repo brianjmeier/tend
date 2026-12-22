@@ -88,6 +88,7 @@ const BEFORE_HOME_SETTINGS = [
   "tendies.steer",
   "tendies.keepDraft",
   "asks.answer",
+  "asks.answeredFrom",
   "asks.dismiss",
   "comments.send",
   "comments.reply",

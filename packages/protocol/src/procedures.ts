@@ -333,6 +333,15 @@ export const roleOf = struct<RoleOf>({ role: RoleId });
 export type CheckOf = { readonly check: CheckId };
 export const checkOf = struct<CheckOf>({ check: CheckId });
 
+export type AnsweredFrom = {
+  readonly ask: CallId;
+  readonly garden: TendyId;
+};
+export const answeredFrom = struct<AnsweredFrom>({
+  ask: CallId,
+  garden: TendyId,
+});
+
 export type UndoOf = { readonly ask: CallId };
 export const undoOf = struct<UndoOf>({ ask: CallId });
 
@@ -1347,6 +1356,12 @@ export const PROCEDURES = {
     answered,
     keptBy("ask", (input: Answering) => input.ask),
     "kept",
+  ),
+  "asks.answeredFrom": procedure(
+    answeredFrom,
+    doneCodec,
+    keptBy("ask", (input: AnsweredFrom) => input.ask),
+    unkept,
   ),
   "asks.dismiss": procedure(
     dismissing,
