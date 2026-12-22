@@ -38,6 +38,7 @@ import {
 import { FIELD } from "../kit/field";
 import { fromPress } from "../kit/dropdown";
 import type { Measure } from "../kit/measure";
+import { GlyphPress } from "../kit/glyph-press";
 import { Press } from "../kit/primitives";
 import { useRemoves } from "../kit/removes";
 import {
@@ -222,6 +223,17 @@ const readPoolsFrom = (
   return { rows, own, unread };
 };
 
+const offeredWith = <T,>(
+  offers: readonly Choice<T>[],
+  held: readonly T[],
+  named: (value: T) => string,
+): readonly Choice<T>[] => [
+  ...offers,
+  ...held
+    .filter((one) => !offers.some((offer) => offer.value === one))
+    .map((value) => ({ value, label: named(value) })),
+];
+
 function ScopeFields({
   offers,
   scope,
@@ -239,6 +251,9 @@ function ScopeFields({
   readonly onRoles: (roles: readonly RoleId[]) => void;
   readonly onGardens: (gardens: readonly TendyId[]) => void;
 }) {
+  const namer = namerOf(offers);
+  // What the pool held when Edit opened, so one no longer here stays a press after it is taken out.
+  const [seen] = useState({ roles, gardens });
   return (
     <div className="flex flex-col gap-2">
       <Segmented
@@ -253,14 +268,14 @@ function ScopeFields({
       />
       {scope === "roles" ? (
         <div className="flex flex-wrap gap-1.5">
-          {offers.roles.map((role) => {
+          {offeredWith(offers.roles, seen.roles, namer.role).map((role) => {
             const on = roles.includes(role.value);
             return (
               <button
                 key={role.value}
                 type="button"
                 aria-pressed={on}
-                className={`rounded-chip border px-2.5 py-1 text-meta ${on ? "border-ink bg-ink text-surface" : "border-line bg-surface text-ink"}`}
+                className={`rounded-chip border px-2.5 py-1 text-meta touch:min-h-11 ${on ? "border-ink bg-ink text-surface" : "border-line bg-surface text-ink"}`}
                 onClick={() =>
                   onRoles(
                     on
@@ -277,26 +292,28 @@ function ScopeFields({
       ) : null}
       {scope === "gardens" ? (
         <div className="flex flex-wrap gap-1.5">
-          {offers.gardens.map((garden) => {
-            const on = gardens.includes(garden.value);
-            return (
-              <button
-                key={garden.value}
-                type="button"
-                aria-pressed={on}
-                className={`rounded-chip border px-2.5 py-1 text-meta ${on ? "border-ink bg-ink text-surface" : "border-line bg-surface text-ink"}`}
-                onClick={() =>
-                  onGardens(
-                    on
-                      ? gardens.filter((g) => g !== garden.value)
-                      : [...gardens, garden.value],
-                  )
-                }
-              >
-                {garden.label}
-              </button>
-            );
-          })}
+          {offeredWith(offers.gardens, seen.gardens, namer.garden).map(
+            (garden) => {
+              const on = gardens.includes(garden.value);
+              return (
+                <button
+                  key={garden.value}
+                  type="button"
+                  aria-pressed={on}
+                  className={`rounded-chip border px-2.5 py-1 text-meta touch:min-h-11 ${on ? "border-ink bg-ink text-surface" : "border-line bg-surface text-ink"}`}
+                  onClick={() =>
+                    onGardens(
+                      on
+                        ? gardens.filter((g) => g !== garden.value)
+                        : [...gardens, garden.value],
+                    )
+                  }
+                >
+                  {garden.label}
+                </button>
+              );
+            },
+          )}
         </div>
       ) : null}
     </div>
@@ -528,7 +545,7 @@ function PoolCard({
                       type="button"
                       aria-label={`Move ${named(step.program)} up`}
                       disabled={index === 0}
-                      className="rounded px-1.5 py-0.5 text-meta text-muted hover:bg-hover disabled:opacity-30"
+                      className="rounded px-1.5 py-0.5 text-meta text-muted hover:bg-hover disabled:opacity-30 touch:min-h-11 touch:min-w-11"
                       onClick={() =>
                         void apply({
                           ...pool,
@@ -542,7 +559,7 @@ function PoolCard({
                       type="button"
                       aria-label={`Move ${named(step.program)} down`}
                       disabled={index === pool.accounts.length - 1}
-                      className="rounded px-1.5 py-0.5 text-meta text-muted hover:bg-hover disabled:opacity-30"
+                      className="rounded px-1.5 py-0.5 text-meta text-muted hover:bg-hover disabled:opacity-30 touch:min-h-11 touch:min-w-11"
                       onClick={() =>
                         void apply({
                           ...pool,
@@ -552,22 +569,20 @@ function PoolCard({
                     >
                       ↓
                     </button>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${named(step.program)}`}
-                      className="rounded px-1.5 py-0.5 text-meta text-muted hover:bg-hover hover:text-red"
-                      onClick={removes(
-                        () =>
-                          void apply({
-                            ...pool,
-                            accounts: pool.accounts.filter(
-                              (_, i) => i !== index,
-                            ),
-                          }),
-                      )}
-                    >
-                      ×
-                    </button>
+                    <GlyphPress
+                      glyph="trash"
+                      words={`Remove ${named(step.program)}`}
+                      keys={null}
+                      look="row"
+                      current={false}
+                      disabled={false}
+                      onPress={() =>
+                        void apply({
+                          ...pool,
+                          accounts: pool.accounts.filter((_, i) => i !== index),
+                        })
+                      }
+                    />
                   </div>
                 )}
               </li>
@@ -590,7 +605,7 @@ function PoolCard({
                   <button
                     key={`${candidate.program}-${credentialWords(candidate.credential)}`}
                     type="button"
-                    className="inline-flex items-center gap-1.5 rounded-chip border border-line bg-surface px-2.5 py-1 text-meta text-ink hover:bg-hover"
+                    className="inline-flex items-center gap-1.5 rounded-chip border border-line bg-surface px-2.5 py-1 text-meta text-ink touch:min-h-11 hover:bg-hover"
                     onClick={() =>
                       addAccount({
                         program: candidate.program,
@@ -658,7 +673,7 @@ function PoolCard({
                       type="button"
                       aria-label={`Move model ${index + 1} up`}
                       disabled={index === 0}
-                      className="rounded px-1.5 py-0.5 text-meta text-muted hover:bg-hover disabled:opacity-30"
+                      className="rounded px-1.5 py-0.5 text-meta text-muted hover:bg-hover disabled:opacity-30 touch:min-h-11 touch:min-w-11"
                       onClick={() =>
                         void apply({
                           ...pool,
@@ -672,7 +687,7 @@ function PoolCard({
                       type="button"
                       aria-label={`Move model ${index + 1} down`}
                       disabled={index === pool.models.length - 1}
-                      className="rounded px-1.5 py-0.5 text-meta text-muted hover:bg-hover disabled:opacity-30"
+                      className="rounded px-1.5 py-0.5 text-meta text-muted hover:bg-hover disabled:opacity-30 touch:min-h-11 touch:min-w-11"
                       onClick={() =>
                         void apply({
                           ...pool,
@@ -682,20 +697,20 @@ function PoolCard({
                     >
                       ↓
                     </button>
-                    <button
-                      type="button"
-                      aria-label={`Remove model ${index + 1}`}
-                      className="rounded px-1.5 py-0.5 text-meta text-muted hover:bg-hover hover:text-red"
-                      onClick={removes(
-                        () =>
-                          void apply({
-                            ...pool,
-                            models: pool.models.filter((_, i) => i !== index),
-                          }),
-                      )}
-                    >
-                      ×
-                    </button>
+                    <GlyphPress
+                      glyph="trash"
+                      words={`Remove model ${index + 1}`}
+                      keys={null}
+                      look="row"
+                      current={false}
+                      disabled={false}
+                      onPress={() =>
+                        void apply({
+                          ...pool,
+                          models: pool.models.filter((_, i) => i !== index),
+                        })
+                      }
+                    />
                   </div>
                 )}
               </li>

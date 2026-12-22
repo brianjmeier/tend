@@ -15,6 +15,7 @@ import {
   ModelId,
   ProgramName,
   RoleId,
+  TendyId,
   type Json,
   type ModelOffer,
   type Pickable,
@@ -26,7 +27,10 @@ import type { PickerHost } from "../kit/route-picker";
 import { TimersContext } from "../kit/timers";
 import type { Measure } from "../kit/measure";
 
+const HERE = TendyId.spelled("t-fern");
+
 type Pools = readonly {
+  readonly applies: Json;
   readonly accounts: readonly Json[];
   readonly models: readonly Json[];
 }[];
@@ -384,4 +388,49 @@ describe("FallbackMaps (ordered pool editor)", () => {
       ]).toEqual([1, ...left]);
     },
   );
+
+  test("a garden and a role no longer here are each a press in Edit, and pressing one takes it out of the pool", async () => {
+    const written: Pools[] = [];
+    const scoped = async (applies: Json, gone: string | RegExp) => {
+      const view = render(
+        <FallbackMaps
+          maps={[{ keptAbove: null, value: pool("Old", applies) }]}
+          was={null}
+          offers={{ ...OFFERS, gardens: [{ value: HERE, label: "Fern" }] }}
+          picker={PICKER}
+          measure={MEASURE}
+          write={async (next) => {
+            written.push(next as unknown as Pools);
+            return null;
+          }}
+        />,
+        { wrapper: Timed },
+      );
+      const page = within(view.container);
+      fireEvent.click(page.getByRole("button", { name: "Edit" }));
+      const press = page.getByRole("button", { name: gone });
+      const on = press.getAttribute("aria-pressed");
+      fireEvent.click(press);
+      await act(async () =>
+        fireEvent.click(page.getByRole("button", { name: "Save" })),
+      );
+      view.unmount();
+      return on;
+    };
+    expect([
+      await scoped(
+        { kind: "gardens", gardens: [HERE, "t-gone"] },
+        "a garden no longer here",
+      ),
+      await scoped({ kind: "roles", roles: ["builder", "gone-role"] }, /gone/i),
+      written.map((own) => own[0]!.applies),
+    ]).toEqual([
+      "true",
+      "true",
+      [
+        { kind: "gardens", gardens: [HERE] },
+        { kind: "roles", roles: ["builder"] },
+      ],
+    ]);
+  });
 });
