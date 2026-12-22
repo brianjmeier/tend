@@ -24,6 +24,7 @@ import {
 import {
   answering,
   logEnd,
+  olderThanData,
   QUIT_FIRST,
   WINDOW_PROCESS,
   type Done,
@@ -208,6 +209,14 @@ export const placeLinux = async (
     return failed(
       `${unit.appDir} is not ${conf.name} (${conf.identifier}), so it was left as it is and nothing was installed.`,
     );
+  const older = await olderThanData(
+    world,
+    asked.env,
+    `${packed.app}/bin/${PROGRAM}`,
+    install.dataDir,
+    packed.build,
+  );
+  if (older !== null) return failed(older);
   say(`Installing ${conf.name} ${packed.build} from ${packed.app}.`);
   const parent = folderOf(unit.appDir);
   if (

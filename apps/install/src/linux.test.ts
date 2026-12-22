@@ -150,6 +150,28 @@ exit 0
     await rm(unit.appDir, { recursive: true, force: true });
   });
 
+  test("leaves the installed Tend alone when the checkout is older than the data", async () => {
+    const unit = systemdUnitOf(home);
+    const newer = "0.1.54+aaaaaaaaaaaa";
+    const installed = `${unit.appDir}/share/tend/build.json`;
+    await mkdir(`${unit.appDir}/share/tend`, { recursive: true });
+    const document = buildDocument(
+      { name: "Tend", identifier: "dev.tend.window" },
+      newer,
+    );
+    await writeFile(installed, document);
+    const daemon = `${app}/bin/tend-daemon`;
+    await script(daemon, `[ "$1" = --data-build ] && echo "${newer}"\n`);
+    const done = await placeLinux(realWorld(), asked, () => {}, { app, build });
+    expect(done.kind === "failed" && done.why).toContain(
+      "last used with Tend 0.1.54, and this checkout is the older 0.1.53",
+    );
+    expect(await readFile(installed, "utf8")).toBe(document);
+    expect(await exists(`${root}/systemctl.log`)).toBe(false);
+    await script(daemon, "exit 0\n");
+    await rm(unit.appDir, { recursive: true, force: true });
+  });
+
   test("installs the Linux app, bin symlink, desktop entry and systemd user unit, and remove cleans them while keeping data", async () => {
     const said: string[] = [];
     const unit = systemdUnitOf(home);

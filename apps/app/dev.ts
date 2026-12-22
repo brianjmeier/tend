@@ -63,6 +63,23 @@ const answers = (socket: string): Promise<boolean> =>
     () => false,
   );
 
+/** Null once it answers, or the code to exit with when it ended first, by itself or by a signal. */
+export const endedBeforeAnswering = async (
+  exited: Promise<number>,
+  answered: () => Promise<boolean>,
+  pause: () => Promise<void>,
+): Promise<number | null> => {
+  let ended: number | null = null;
+  void exited.then((code) => {
+    ended = code === 0 ? 1 : code;
+  });
+  while (ended === null) {
+    if (await answered()) return null;
+    await pause();
+  }
+  return ended;
+};
+
 if (import.meta.main) {
   const checkout = resolve(import.meta.dir, "../..");
   const dev = devOf({
@@ -91,9 +108,12 @@ if (import.meta.main) {
     console.log(`Starting a daemon of this checkout's own in ${dev.dataDir}`);
     const daemon = spawned([process.execPath, ...dev.daemon]);
     children.push(daemon);
-    while (daemon.exitCode === null && !(await answers(dev.socket)))
-      await Bun.sleep(100);
-    if (daemon.exitCode !== null) process.exit(daemon.exitCode);
+    const ended = await endedBeforeAnswering(
+      daemon.exited,
+      () => answers(dev.socket),
+      () => Bun.sleep(100),
+    );
+    if (ended !== null) process.exit(ended);
   }
   children.push(
     spawned([

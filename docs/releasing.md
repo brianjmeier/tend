@@ -422,7 +422,8 @@ the upgrade was tested from. Publishing then checks the draft once more and
 makes that same draft the latest release.
 
 To approve the iPhone build, use the comment in the summary of the mobile run
-and choose `candidate-ios`.
+and choose `candidate-ios`. Approve it within 7 days: the signed build is kept
+no longer, although GitHub leaves the approval open for 30.
 
 ### Reject or recover
 
