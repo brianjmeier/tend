@@ -835,7 +835,6 @@ export function KitPage() {
       whoOf: () => "",
       naming: NO_NAMING,
       now: FIXTURE_NOW,
-      says: null,
       viewer: given.viewer,
       aim: null,
       aimAt: NOOP,
@@ -890,7 +889,6 @@ export function KitPage() {
             live: {
               data: dataOf(part.name),
               now: FIXTURE_NOW,
-              says: null,
               here: kitHere(part.name),
               inView: GARDEN_IN_VIEW,
             },
