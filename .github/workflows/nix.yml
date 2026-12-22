@@ -85,7 +85,7 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           VERSION: ${{ needs.release.outputs.version }}
         run: |
-          branch=tend/nix/release
+          branch=codex/public/nix-release
           title="Point the Nix package at Tend $VERSION"
           git config user.name "Brian Meier"
           git config user.email 129860790+brianjmeier@users.noreply.github.com
