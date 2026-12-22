@@ -159,7 +159,9 @@ export function BannedModelsEditor({
   };
 
   const saving = useRef(false);
+  const opened = useRef(0);
   const cancel = (): void => {
+    opened.current += 1;
     setAdding(false);
     setNotice(null);
   };
@@ -220,11 +222,13 @@ export function BannedModelsEditor({
       return;
     }
     saving.current = true;
+    const form = opened.current;
     try {
       if (!(await saveBans([...own, checked.value]))) return;
     } finally {
       saving.current = false;
     }
+    if (form !== opened.current) return;
     setPattern("");
     setAdding(false);
   };

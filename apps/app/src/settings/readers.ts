@@ -256,13 +256,16 @@ export const settingsStore = (): SettingsStore => {
     typed: string | null,
   ): Promise<Notice | null> => {
     const told = await before.told;
-    if (told?.tone === "error") {
+    const refused = told?.tone === "error";
+    // A list is built on the one before it, where a single value stands alone.
+    const built = Array.isArray(valueOf(edit));
+    if (refused && built) {
       dropped(source.key, setting.id, edit);
       return told;
     }
     const { listing, again } = readerOf(source.key).held;
     const was =
-      told === null && again === null
+      refused || (told === null && again === null && !built)
         ? wasIn(listing, setting.id)
         : valueOf(before.edit);
     return sentOver(source, setting, edit, typed, was);
@@ -330,12 +333,12 @@ export const settingsStore = (): SettingsStore => {
     note,
     write: async (source, setting, edit, typed) => {
       const told = await sent(source, setting, edit, typed);
-      if (told !== null) note(source.key, setting.id, told);
+      note(source.key, setting.id, told);
       return told;
     },
     save: async (source, setting, value, typed) => {
       const told = await sent(source, setting, { kind: "value", value }, typed);
-      if (told === null || told.tone === "error") return told;
+      if (told?.tone === "error") return told;
       note(source.key, setting.id, told);
       return null;
     },

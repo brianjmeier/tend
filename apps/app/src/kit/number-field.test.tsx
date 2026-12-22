@@ -7,7 +7,7 @@ import { NumberField } from "./number-field";
 
 afterEach(cleanup);
 
-const typedThen = async (key: string) => {
+const typedThen = async (key: string, typed: string) => {
   const committed: number[] = [];
   const view = render(
     <NumberField
@@ -25,19 +25,24 @@ const typedThen = async (key: string) => {
     name: "Hours",
   }) as HTMLInputElement;
   await act(async () => field.focus());
-  fireEvent.change(field, { target: { value: "7" } });
+  fireEvent.change(field, { target: { value: typed } });
   await act(async () => void fireEvent.keyDown(field, { key }));
   return { committed, field };
 };
 
 test("Enter writes the number typed and leaves the field in hand", async () => {
-  const { committed, field } = await typedThen("Enter");
+  const { committed, field } = await typedThen("Enter", "7");
   expect([committed, document.activeElement === field]).toEqual([[7], true]);
 });
 
 test("Escape puts the kept number back, and leaving the field then writes nothing", async () => {
-  const { committed, field } = await typedThen("Escape");
+  const { committed, field } = await typedThen("Escape", "7");
   const shown = field.value;
   await act(async () => field.blur());
   expect([shown, committed]).toEqual(["2", []]);
+});
+
+test("Escape puts the kept number back in a field that was emptied", async () => {
+  const { committed, field } = await typedThen("Escape", "");
+  expect([field.value, committed]).toEqual(["2", []]);
 });

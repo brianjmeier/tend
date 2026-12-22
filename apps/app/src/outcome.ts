@@ -63,9 +63,11 @@ export const noticeOf = (called: Answer | Refused | Waits): string | null => {
   return waitsFor === null ? null : `It waits for ${waitsFor}.`;
 };
 
-export const NOT_SAVED = "Tend is not answering, so nothing was changed.";
+// The answer may be all that was lost, so this cannot say that nothing was changed.
+export const NOT_SAVED =
+  "Tend is not answering, so this may not have been saved.";
 
-// What a save says: the same as any call, except that a Tend which cannot be reached changed nothing.
+// What a save says: the same as any call, but for a Tend that cannot be reached.
 export const savedNoticeOf = (
   called: Answer | Refused | Waits,
 ): string | null =>

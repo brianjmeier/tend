@@ -969,3 +969,27 @@ describe("a list item while its save is still running", () => {
     ]);
   });
 });
+
+test("opening a second item while the first is still open shows the second one's own words, and Save writes only it", async () => {
+  const saved: (readonly Json[])[] = [];
+  const save = async (own: readonly Json[]): Promise<Notice | null> => {
+    saved.push(own);
+    return null;
+  };
+  render(drawnWith(["dawn", "noon", "dusk"].map(says), memoryStashes(), save), {
+    wrapper: Timed,
+  });
+  const page = within(document.body);
+  const name = () =>
+    within(entry()).getByRole("textbox", { name: "Name" }) as HTMLInputElement;
+  await press(page.getByRole("button", { name: "dawn" }));
+  fireEvent.change(name(), { target: { value: "DAWN" } });
+  await press(page.getByRole("button", { name: "dusk" }));
+  const shown = name().value;
+  fireEvent.change(name(), { target: { value: "night" } });
+  await press(within(entry()).getByRole("button", { name: "Save" }));
+  expect([shown, saved]).toEqual([
+    "dusk",
+    [[says("dawn"), says("noon"), says("night")]],
+  ]);
+});

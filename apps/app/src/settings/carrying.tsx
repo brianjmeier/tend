@@ -22,6 +22,7 @@ import {
 import { cx, Icon } from "../kit/icons";
 import { PressMenu, type MenuItem } from "../kit/menu";
 import { pressClass } from "../kit/primitives";
+import { useRemoves } from "../kit/removes";
 import type { GardenRowAt } from "./row-at";
 import { isHere, shownItems } from "./edits";
 import {
@@ -63,6 +64,7 @@ function Line({
   readonly onRemove: (pair: Pair) => void;
 }) {
   const removes = line.removes;
+  const removing = useRemoves();
   return (
     <div data-carried={line.toolkit}>
       <div className={cx(UNDER_ROW, "flex-wrap")}>
@@ -75,7 +77,7 @@ function Line({
             type="button"
             aria-label={`Remove ${line.name} from ${role}`}
             className={pressClass("ghost")}
-            onClick={() => onRemove(removes)}
+            onClick={removing(() => onRemove(removes))}
           >
             <Icon name="x" size={14} />
             Remove
@@ -346,6 +348,7 @@ export function CarryRows({
     )
       setAdding(null);
   }, [adding, view]);
+  const removing = useRemoves();
   const add = (pair: Pair): void => {
     mark({ kind: "added", pair });
     state.write(setting, { kind: "value", value: [...carryAdded(own, pair)] });
@@ -418,17 +421,18 @@ export function CarryRows({
                       type="button"
                       className={pressClass("ghost")}
                       aria-label={"Remove " + toolkit + " from every role"}
-                      onClick={() =>
-                        state.write(setting, {
-                          kind: "value",
-                          value: own.filter(
-                            (one) =>
-                              !assignment(one) ||
-                              one.role !== "*" ||
-                              one.toolkit !== toolkit,
-                          ),
-                        })
-                      }
+                      onClick={removing(
+                        () =>
+                          void state.write(setting, {
+                            kind: "value",
+                            value: own.filter(
+                              (one) =>
+                                !assignment(one) ||
+                                one.role !== "*" ||
+                                one.toolkit !== toolkit,
+                            ),
+                          }),
+                      )}
                     >
                       Remove
                     </button>

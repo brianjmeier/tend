@@ -10,11 +10,11 @@ test("protected reviewers takes GitHub logins, with an @ or not, and refuses by 
   expect(
     [
       "",
-      "octocat, @hub-cat",
+      "moss-tends, @hub-cat",
       "review-app[bot]",
       "octo_corp",
-      "not a login!!, octocat",
-      "-octocat",
+      "not a login!!, moss-tends",
+      "-moss-tends",
       "a".repeat(40),
     ].map((said) => refuses(said)),
   ).toEqual([
@@ -22,8 +22,8 @@ test("protected reviewers takes GitHub logins, with an @ or not, and refuses by 
     null,
     null,
     null,
-    '"login!!" cannot be a GitHub login: one is letters, digits and hyphens, at most 39, like octocat',
-    '"-octocat" cannot be a GitHub login: one is letters, digits and hyphens, at most 39, like octocat',
-    `"${"a".repeat(40)}" cannot be a GitHub login: one is letters, digits and hyphens, at most 39, like octocat`,
+    '"login!!" cannot be a GitHub login: one is letters, digits and hyphens, at most 39',
+    '"-moss-tends" cannot be a GitHub login: one is letters, digits and hyphens, at most 39',
+    `"${"a".repeat(40)}" cannot be a GitHub login: one is letters, digits and hyphens, at most 39`,
   ]);
 });

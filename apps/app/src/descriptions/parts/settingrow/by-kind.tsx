@@ -5,6 +5,7 @@ import {
   unseenEscaped,
 } from "../../../../../../packages/protocol/src/index";
 import { pressClass } from "../../../kit/primitives";
+import { useRemoves } from "../../../kit/removes";
 import type { ReactNode } from "react";
 
 import type {
@@ -111,6 +112,7 @@ export function ByKind({
   readonly at: GardenRowAt;
   readonly picks: MachinePicks;
 }): ReactNode {
+  const removing = useRemoves();
   if (listed.setting.id === ROLE_LISTENERS && at.drawn.kind === "live") {
     const locked = decodeWith(lockList, listed.setting.value);
     if (
@@ -134,12 +136,13 @@ export function ByKind({
               type="button"
               className={pressClass("quiet")}
               aria-label={"Remove " + one.id + " from all Builders"}
-              onClick={() =>
-                void state.save(
-                  listed.setting,
-                  locked.value.filter((_, j) => j !== i),
-                )
-              }
+              onClick={removing(
+                () =>
+                  void state.save(
+                    listed.setting,
+                    locked.value.filter((_, j) => j !== i),
+                  ),
+              )}
             >
               Remove
             </button>
