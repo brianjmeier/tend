@@ -138,7 +138,10 @@ const nextRound = (finishing: Finishing, cause: Cause): Finishing => ({
 });
 
 const obligationKey = (tendy: TendyId, one: Obligation): string =>
-  `finishing/${tendy}/${one.toolkit}/${one.key}/${one.round.n}/reminder`;
+  `finishing/${tendy}/${one.toolkit}/${one.key}/${one.round.n}`;
+
+const reminderKey = (tendy: TendyId, one: Obligation): string =>
+  `${obligationKey(tendy, one)}/reminder`;
 
 const stamp = (ms: number): At => new Date(ms).toISOString();
 
@@ -342,7 +345,7 @@ export const finishing = ({
               obligationLead(held.words),
               failure,
             ),
-            key: `finishing/${tendy}/${held.toolkit}/${held.key}/${held.round.n}/idle`,
+            key: `${obligationKey(tendy, held)}/idle/${now()}`,
             kind: "told",
           };
     return {
@@ -421,7 +424,7 @@ export const finishing = ({
         ? kept.obligations.find(
             (one) =>
               one.round.state === "reminded" &&
-              obligationKey(tendy, one) === mail.key,
+              mail.key.startsWith(reminderKey(tendy, one)),
           )
         : undefined;
     const stall =
@@ -676,7 +679,7 @@ export const finishing = ({
         {
           to: tendy,
           words: stillOwedWords(held.words),
-          key: obligationKey(tendy, reminded),
+          key: `${reminderKey(tendy, reminded)}/${now()}`,
           kind: "reminder",
         },
       ],
@@ -731,7 +734,7 @@ export const finishing = ({
         mails.push({
           to: tendy,
           words: stillOwedWords(one.words),
-          key: obligationKey(tendy, one),
+          key: `${reminderKey(tendy, one)}/${now()}`,
           kind: "reminder",
         });
     });

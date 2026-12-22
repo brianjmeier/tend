@@ -341,6 +341,9 @@ const bench = (shape: Shape) => {
       parts.delete(tendy);
       owned.forget(tendy);
     },
+    restored: (back: RosterEntry): void => {
+      entries.set(back.id, back);
+    },
     stop,
     restart: async (): Promise<void> => {
       await stop();
@@ -1540,7 +1543,7 @@ describe("work a toolkit assigns under its own key is owed on its own, beside th
   const LID = "Tighten the lid.";
   const LABEL = "Write the label.";
   const keyed = (tendy: Tendy, key: string, n: number): string =>
-    `finishing/${tendy}/chores/${key}/${n}/reminder`;
+    `finishing/${tendy}/chores/${key}/${n}/reminder/${AT}`;
   const lone = () =>
     bench({
       parts: new Map(),
@@ -1643,7 +1646,7 @@ describe("work a toolkit assigns under its own key is owed on its own, beside th
       {
         to: LEAD,
         words: stalledOwingWords("moss", "Tighten the lid.", IDLE_AGAIN),
-        key: `finishing/${CHILD}/chores/lid/1/idle`,
+        key: `finishing/${CHILD}/chores/lid/1/idle/${AT}`,
       },
     ]);
   });
@@ -1718,6 +1721,25 @@ describe("work a toolkit assigns under its own key is owed on its own, beside th
       keyed(LONE, "lid", 1),
       keyed(LONE, "lid", 2),
     ]);
+  });
+
+  test("a Tendy ended and restored, which counts its rounds from one again, is reminded of the same work under a key no earlier reminder used", async () => {
+    const b = lone();
+    const remindedOnce = async () => {
+      await b.oblige(LONE, "lid", "h1", LID);
+      await b.turn(LONE, IDLE);
+      await b.oblige(LONE, "lid", "h1", LID);
+    };
+    await remindedOnce();
+    b.forget(LONE);
+    b.restored(entry(LONE, null, null, { kind: "idle" }));
+    b.advance(60_000);
+    await remindedOnce();
+    await b.stop();
+    expect([
+      b.sent.map((one) => one.words),
+      new Set(b.sent.map((one) => one.key)).size,
+    ]).toEqual([[stillOwedWords(LID), stillOwedWords(LID)], 2]);
   });
 
   test("the starter mailing a Tendy whose work stalled reminds it in a new round, as the person's Remind it would", async () => {
@@ -1868,6 +1890,39 @@ describe("work a toolkit assigns under its own key is owed on its own, beside th
       "assigned",
       [{ key: "lid", generation: "h2", n: 2, state: "open", idle: false }],
       [],
+    ]);
+  });
+
+  test("a reminder of owed work that cannot be delivered is told to the live Tendy that started its holder, once, with the refusal", async () => {
+    const b = bench({
+      parts: new Map([[CHILD, started(LEAD)]]),
+      entries: [
+        entry(LEAD, null, null, { kind: "idle" }),
+        entry(CHILD, LEAD, null, {
+          kind: "working",
+          verb: "working",
+          silentFor: null,
+        }),
+      ],
+    });
+    b.answers.set(CHILD, async () =>
+      refused("denied", "the conversation is closed"),
+    );
+    await b.oblige(CHILD, "lid", "h1", LID);
+    await b.turn(CHILD, IDLE);
+    await b.oblige(CHILD, "lid", "h1", LID);
+    await b.oblige(CHILD, "lid", "h1", LID);
+    await b.stop();
+    expect(b.sent.filter((one) => one.key.includes("/chores/"))).toEqual([
+      {
+        to: LEAD,
+        words: stalledOwingWords(
+          "moss",
+          "Tighten the lid.",
+          unremindedFailure("the conversation is closed"),
+        ),
+        key: `finishing/${CHILD}/chores/lid/1/idle/${AT}`,
+      },
     ]);
   });
 
@@ -2127,7 +2182,7 @@ describe("a tended pull request, as pr's watch records it and the judge holds it
         {
           to: LONE,
           words: stillOwedWords(failing),
-          key: `finishing/${LONE}/pr/${KEY}/1/reminder`,
+          key: expect.stringContaining(`finishing/${LONE}/pr/${KEY}/1/`),
         },
       ],
       { toolkit: PR, key: KEY },

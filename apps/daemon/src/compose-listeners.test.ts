@@ -1282,12 +1282,12 @@ export default defineRole({
     ]).toEqual([[], [], true]);
   });
 
-  test("a look that fails is told to the breaker on devbox once, in its conversation there", async () => {
+  test("three looks in a row that fail are told to the breaker on devbox once, in its conversation there", async () => {
     const clock = restingManual(FAKE_START);
     const pair = await clockedPair(await farCode(), clock);
     const breaker = await startFar(pair, "breaker");
     const name = await nameOn(pair.home, breaker);
-    await clock.passes(150_000);
+    await clock.passes(4 * MINUTE_MS + LOOK_LATE_MS);
     const told = await until(
       async () =>
         pair
@@ -1302,10 +1302,11 @@ export default defineRole({
       `Mail from Tend:\n\n${BROKEN}`,
     ]);
     expect(rows.filter((row) => row.kind === "mail")).toHaveLength(1);
-    expect(pair.reports).toEqual([
-      `the listener breaker.break looking as ${name} crashed: the shelf is gone`,
-      `the listener breaker.break looking as ${name} crashed: the shelf is gone`,
-    ]);
+    expect(pair.reports).toEqual(
+      Array(4).fill(
+        `the listener breaker.break looking as ${name} crashed: the shelf is gone`,
+      ),
+    );
   });
 
   test("a lister on devbox writes a listener through devbox's daemon; devbox keeps it and looks, and its then wakes the lister there with a letter", async () => {
@@ -6608,6 +6609,124 @@ describe("the daemon's start, measured, through its socket", () => {
       true,
       true,
     ]);
+  });
+
+  const WORKER = `import { defineToolkit, done } from "tend"
+
+export default defineToolkit({
+  id: "worker",
+  name: "Worker",
+  needs: "Needs nothing beside it.",
+  jobs: [],
+  settings: [],
+  secrets: [],
+  tools: {
+    held: {
+      says: "What the worker holds.",
+      input: {},
+      onlyReads: true,
+      calledBy: "anyone",
+      call: async () => done("held", []),
+    },
+  },
+  listens: [
+    {
+      id: "status",
+      every: 60000,
+      when: async (tend) => { await tend.resources!("held", {}, { owner: "leaser" }); return null },
+      then: async () => ({ kind: "settled" }),
+    },
+  ],
+  words: {},
+  publishes: {},
+  base: false,
+  supervises: null,
+  skills: [],
+  components: {},
+  results: [],
+  ended: async () => {},
+})
+`;
+
+  const LEASER = LOOKER.replace('id: "looker"', 'id: "leaser"')
+    .replace("tools: []", 'tools: ["worker.held"]')
+    .replace(/listens: .*,\n/, "listens: [],\n");
+
+  test("a look cut off because the daemon is stopping is no crash of its listener: nothing is reported and its Tendy is not mailed", async () => {
+    const code = await scratch();
+    await cp(ACCEPTANCE, code, { recursive: true });
+    await writeFile(`${code}/toolkits/worker.ts`, WORKER);
+    await writeFile(`${code}/roles/leaser.ts`, LEASER);
+    const clock = restingManual(FAKE_START);
+    const world: World = { ...helperStandIn(realWorld()), clock };
+    const under = await scratch();
+    const reports: string[] = [];
+    const runtime = createDaemonRuntime();
+    const looking = Promise.withResolvers<void>();
+    const connection = Promise.withResolvers<never>();
+    connection.promise.catch(() => undefined);
+    runtime
+      .scope("serve")
+      .own(() => connection.reject(new Error("Connection closed")));
+    const program = fakeProgram(
+      "claude-code",
+      ProgramName.spelled("stand-in"),
+      NONE,
+      world,
+    );
+    const composed = running(
+      await compose({
+        world,
+        resourcePool: () => () => {
+          looking.resolve();
+          return connection.promise;
+        },
+        mcpSecretCarrier: fetchOver(world.http),
+        runtime,
+        adapters: fakeAdapters(() => program),
+        helper: HELPER,
+        isolate: ISOLATE,
+        build: realBuild(`${under}/builds`, SDK),
+        report: (what, error) => {
+          reports.push(`${what}: ${String(error)}`);
+        },
+        repo: fakeRepo(),
+        worktrees: `${under}/worktrees`,
+        holder: HOLDER,
+        machine: UNTOLD,
+        under,
+        code,
+        home: await scratch(),
+        models: NO_MODEL_SETTINGS,
+        secrets: fakeSecretStore(),
+        sdk: ROOT,
+        buildId: BUILD,
+        builtFrom: BUILT_FROM,
+        diagnostics: diagnosed(world).diagnostics,
+      }),
+    );
+    const opened: Daemon = {
+      under,
+      socket: composed.socket,
+      app: new TextDecoder().decode(
+        await world.files.read(composed.credential),
+      ),
+      program,
+      stop: () => runtime.dispose(),
+    };
+    await programmed(opened);
+    const daemon = await automationsOn(opened);
+    await startUnder(daemon, "leaser", await homeOf(daemon));
+    await clock.passes(60_000 + LOOK_LATE_MS);
+    await looking.promise;
+    await daemon.stop();
+    expect([
+      reports.filter((line) => line.includes("worker.status")),
+      program
+        .deliveries()
+        .map((one) => one.text)
+        .filter((words) => words.includes("worker.status")),
+    ]).toEqual([[], []]);
   });
 
   test("a stop during a code build that never settles ends at its deadline naming the start, and a second daemon on the same folder then runs", async () => {

@@ -958,11 +958,11 @@ const composeIn = async (
   let drainTalks: (() => Promise<void>) | null = null;
   const unrouting = new AbortController();
   runtime.scope("serve").own(async () => {
+    schedule?.stop();
     unrouting.abort();
     await followed;
     await strayed;
     await ported.catch(() => undefined);
-    schedule?.stop();
     await catalogued?.stop();
     await calls?.stop();
     await asking?.stop();

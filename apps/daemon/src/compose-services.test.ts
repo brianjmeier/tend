@@ -1778,7 +1778,35 @@ describe("a call across the link is judged after the receiver has read what its 
     ]);
   });
 
-  test("with devbox's read held past ten seconds the start is refused in one sentence naming both machines and that nothing was done, and sent again once the listing is let through it is accepted", async () => {
+  test("with devbox's read held for twenty seconds the start waits for it and is accepted, once", async () => {
+    const pair = await narrowed();
+    const root = await homeOf(pair.home);
+    pair.holdListings();
+    await widened(pair);
+    const asked = startAsked(pair.home, root, "devbox");
+    const began = pair.clock.now();
+    let settled = false;
+    void asked.then(() => {
+      settled = true;
+    });
+    await leapedUntil(
+      pair.clock,
+      async () => pair.clock.now() - began,
+      (waited) => waited >= 2 * LISTED_WAIT_MS,
+    );
+    const meanwhile = [settled, pair.far().program.launches().length];
+    pair.letListingsGo();
+    const answer = await leaping(pair.clock, asked);
+    const launched = pair.far().program.launches().length;
+    await pair.stop();
+    expect([meanwhile, kindOfBody(answer), launched]).toEqual([
+      [false, 0],
+      "done",
+      1,
+    ]);
+  });
+
+  test("with devbox's read held past thirty seconds the start is refused in one sentence naming both machines and that nothing was done, and sent again once the listing is let through it is accepted", async () => {
     const pair = await narrowed();
     const root = await homeOf(pair.home);
     pair.holdListings();
@@ -1796,7 +1824,7 @@ describe("a call across the link is judged after the receiver has read what its 
     expect([
       kindOfBody(refusedAnswer),
       whyOfBody(refusedAnswer),
-      waited >= LISTED_WAIT_MS,
+      waited >= 3 * LISTED_WAIT_MS,
       launched,
     ]).toEqual([
       "refused machine",
