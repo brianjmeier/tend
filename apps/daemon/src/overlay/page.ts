@@ -7,8 +7,9 @@ import {
 import type { Clock } from "../../../../packages/world/src/index";
 import { waitedFor } from "./wait";
 
-// The page tries again HERE_AGAIN_MS after an error; the rest is for that call to arrive.
-export const PAGE_GONE_MS = HERE_AGAIN_MS + 3_000;
+const CALL_ARRIVES_MS = 3_000;
+
+export const PAGE_GONE_MS = HERE_AGAIN_MS + CALL_ARRIVES_MS;
 
 export type OverlayPage = {
   readonly here: (
@@ -26,29 +27,26 @@ export const overlayPageOn = (
   const waiting = new Set<() => void>();
   let changes = NONE_READ + 1;
   let seen = false;
-  let between = false;
   let going: unknown = null;
   const gone = (): void => {
-    between = false;
+    going = null;
     left();
   };
-  const there = (): boolean => waiting.size > 0 || between;
+  const there = (): boolean => waiting.size > 0 || going !== null;
   return {
     here: (page, signal) => {
       seen = page.shown;
-      between = false;
       clock.clearTimeout(going);
+      going = null;
       return waitedFor({
         clock,
         waiting,
         due: () => page.changes !== changes,
         signal,
         answer: () => {
-          if (waiting.size > 0) return { changes };
-          if (signal.aborted) gone();
-          else {
-            between = true;
-            going = clock.setTimeout(gone, PAGE_GONE_MS);
+          if (waiting.size === 0) {
+            if (signal.aborted) left();
+            else going = clock.setTimeout(gone, PAGE_GONE_MS);
           }
           return { changes };
         },
