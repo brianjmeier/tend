@@ -1246,15 +1246,26 @@ export const kindOfBody = (body: Json): string => {
     ? `refused ${answer.refusal.kind.kind}`
     : answer.kind;
 };
+/** What every file holds. A running daemon may replace one between the listing and the reading, and then all are read again. */
 export const filesUnder = async (
   folder: string,
 ): Promise<readonly string[]> => {
-  const names = await readdir(folder, { recursive: true, withFileTypes: true });
-  return Promise.all(
-    names
-      .filter((one) => one.isFile())
-      .map((one) => readFile(join(one.parentPath, one.name), "utf8")),
-  );
+  for (;;)
+    try {
+      const names = await readdir(folder, {
+        recursive: true,
+        withFileTypes: true,
+      });
+      return await Promise.all(
+        names
+          .filter((one) => one.isFile())
+          .map((one) => readFile(join(one.parentPath, one.name), "utf8")),
+      );
+    } catch (error) {
+      const gone = (error as { code?: string; path?: string }).path;
+      if ((error as { code?: string }).code !== "ENOENT" || gone === folder)
+        throw error;
+    }
 };
 export const WORDS = "made-up-secret-words-7c1";
 export const readingTool = (
