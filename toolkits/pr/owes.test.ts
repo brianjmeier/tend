@@ -644,6 +644,68 @@ describe("what a pull request owes when its findings are read first", () => {
     ]);
   });
 
+  const HELD = {
+    ...reviewed("R2", person("olive"), "CHANGES_REQUESTED", HEAD),
+    body: "I hold the merge until I have decided. The review follows.",
+  };
+
+  const heldBy = (more: Partial<PrFacts>): PrFacts =>
+    handFacts({ ...unapproved, reviews: [HELD], ...more });
+
+  test("a change request at the head is owed at once and is read too: only read as asking for nothing is it owed no longer, approved by someone else or not", () => {
+    const approved = {
+      reviews: [reviewed("R1", person("kim"), "APPROVED", HEAD), HELD],
+    };
+    expect(
+      [heldBy({}), heldBy(approved)].map((facts) => {
+        const read = judgedOn(facts);
+        const asks = [read("change:R2", "needs-change")];
+        const nothing = [read("change:R2", "nothing")];
+        return [
+          owing(owes(facts, READING, [], [])),
+          unreadIds(facts, []),
+          owing(owes(facts, READING, asks, [])),
+          owing(owes(facts, READING, nothing, [])),
+          unreadIds(facts, nothing),
+          owing(owes(facts, DEFAULT_RULINGS, nothing, [])),
+        ];
+      }),
+    ).toEqual(
+      Array.from({ length: 2 }, () => [
+        [["fix", "change:R2"]],
+        ["change:R2"],
+        [["fix", "change:R2"]],
+        [],
+        [],
+        [["fix", "change:R2"]],
+      ]),
+    );
+  });
+
+  test("a change request with no words of its own is owed and never read", () => {
+    const facts = heldBy({ reviews: [{ ...HELD, body: "" }] });
+    expect([owing(owes(facts, READING, [], [])), unreadIds(facts, [])]).toEqual(
+      [[["fix", "change:R2"]], []],
+    );
+  });
+
+  test("a change request whose reviewer still waits on a thread is owed whatever its words are read as, approved by someone else or not", () => {
+    const threads = [threadOf("T1", person("olive"), {})];
+    const approved = [reviewed("R1", person("kim"), "APPROVED", HEAD), HELD];
+    expect(
+      [heldBy({ threads }), heldBy({ threads, reviews: approved })].map(
+        (facts) => {
+          const read = judgedOn(facts);
+          const verdicts = [
+            read("change:R2", "nothing"),
+            read("thread:T1", "nothing"),
+          ];
+          return owing(owes(facts, READING, verdicts, []));
+        },
+      ),
+    ).toEqual([[["fix", "change:R2"]], [["fix", "change:R2"]]]);
+  });
+
   test("needs-change makes a finding a fix, needs-answer an answer, each quoting the reading's words on a line of their own, and nothing moves it aside", () => {
     const verdicts = [
       judged("comment-review:R2", "needs-answer"),

@@ -177,11 +177,11 @@ describe("a verdict on a finding, kept on its pull request's record", () => {
       ["invalid", "a verdict says why in one sentence on one line"],
       [
         "invalid",
-        'a verdict judges one finding as pr.owes names it, comment-review:, comment: or thread: and its id, not "ci:abc"',
+        'a verdict judges one finding as pr.owes names it, comment-review:, comment:, thread: or change: and its id, not "ci:abc"',
       ],
       [
         "invalid",
-        'a verdict judges one finding as pr.owes names it, comment-review:, comment: or thread: and its id, not "thread:"',
+        'a verdict judges one finding as pr.owes names it, comment-review:, comment:, thread: or change: and its id, not "thread:"',
       ],
       ["invalid", "a verdict names the words it read"],
     ]);

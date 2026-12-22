@@ -118,10 +118,7 @@ const owesOf = (
   const sorted = owedFindings(facts, rulings, record, now);
   const debts = sorted.owed.kind === "owed" ? sorted.owed.debts : [];
   if (debts.length === 0 && sorted.unread.length === 0) return null;
-  const owing = [
-    ...debts.map((debt) => debt.id),
-    ...sorted.unread.map((one) => one.id),
-  ]
+  const owing = [...new Set([...debts, ...sorted.unread].map((one) => one.id))]
     .sort()
     .join(" ");
   return {

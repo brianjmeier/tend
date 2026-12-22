@@ -21,7 +21,7 @@ export type Judging = {
 
 export const VERDICTS_KEPT_AT_MOST = 200;
 
-const FINDING = /^(comment-review|comment|thread):\S+$/;
+const FINDING = /^(comment-review|comment|thread|change):\S+$/;
 const BREAK = /[\r\n\v\f\u0085\u2028\u2029]/;
 const ECHO_AT_MOST = 60;
 
@@ -46,7 +46,7 @@ const refusal = (judging: Judging): string | null => {
   const wrong = wrongReason(judging.why);
   if (wrong !== null) return wrong;
   if (!FINDING.test(judging.finding))
-    return `a verdict judges one finding as pr.owes names it, comment-review:, comment: or thread: and its id, not ${echoed(judging.finding)}`;
+    return `a verdict judges one finding as pr.owes names it, comment-review:, comment:, thread: or change: and its id, not ${echoed(judging.finding)}`;
   if (blank(judging.read)) return "a verdict names the words it read";
   return null;
 };
@@ -93,6 +93,9 @@ export const keepVerdicts = async (
       : await change(tend, ref, (record) => ({
           record: {
             ...record,
+            waits: record.waits.filter(
+              (one) => !judged.some((each) => each.finding === one.finding),
+            ),
             verdicts: [
               ...record.verdicts.filter(
                 (one) => !judged.some((each) => each.finding === one.finding),
