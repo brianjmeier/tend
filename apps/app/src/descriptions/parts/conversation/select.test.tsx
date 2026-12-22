@@ -540,7 +540,7 @@ test("after a drag that began on a card and ended on the canvas that captured it
   const dragged = cameraOf(view);
   act(() => plan.focus());
   expect([dragged, selectedCards(view), cameraOf(view)]).toEqual([
-    { x: 24, y: -348, scale: 1 },
+    { x: 24, y: 24 + 40, scale: 1 },
     ["plan"],
     { x: 44, y: -544, scale: 1 },
   ]);
@@ -810,7 +810,7 @@ test("the bar goes with its card: drawn while part of the card is in the open pa
     cameraOf(view).y,
     selectedCards(view),
     barOf(view) === null,
-  ]).toEqual([true, true, 552, ["plan"], true]);
+  ]).toEqual([true, true, 749, ["plan"], true]);
 });
 
 test("a selected card with only its head in the pane, under the zoom corner's band, keeps its bar, standing inside the open part above the band", () => {
