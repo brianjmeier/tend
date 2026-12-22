@@ -45,8 +45,8 @@ first.`
 - Before it builds, it names everything missing in one answer, each with the
   command that fixes it, and asks for an open Tend to be quit.
 - `bun run verify --changed main` runs with only Bun and Git.
-- On a Mac that holds the update signing key, it still publishes to the local
-  update channel, as before.
+- Publishing to the Mac's local update channel is its own command,
+  `bun run publish:local`. `install:local` never commits, tags or pushes.
 - The README goes from clone to a running change to a pull request. What only
   a maintainer needs is in `docs/maintaining.md`.
 
@@ -65,7 +65,7 @@ README's commands alone go from a clone to a running Tend, both with
 `bun run dev` and with `bun run install:local`; a bare container gets one
 answer that names everything missing, and running the commands it prints is
 enough; an edited checkout installs; tests cover the missing pieces, the open
-app and the Mac without the signing key.
+app, and a Mac install that leaves git alone.
 
 **Ref**: `README.md`; `docs/maintaining.md`; `apps/install/src`;
 `apps/app/dev.ts`.

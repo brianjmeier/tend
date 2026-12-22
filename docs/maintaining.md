@@ -29,13 +29,14 @@ graphical login. The Computer Use tests need macOS.
 
 ## The Mac's local update channel
 
-On a Mac that holds the update signing key (`~/.tauri/tend.key`, or
-`TAURI_SIGNING_PRIVATE_KEY` and its password), `bun run install:local`
-publishes instead of only installing. It raises the version in a commit,
-runs the tests, signs the build, serves it to the installed Tend as an
-update, then pushes the commit and a `local/v` tag to `origin`. `--full` runs
-every test and `--untested` runs none. Without the key it builds and installs
-the checkout, and leaves its commits and remote alone.
+`bun run publish:local` publishes the checkout to the Tend installed on this
+Mac. It needs the update signing key: `~/.tauri/tend.key`, or
+`TAURI_SIGNING_PRIVATE_KEY` and its password. It raises the version in a
+commit, runs the tests, signs the build, serves it to the installed Tend as
+an update, then pushes the commit and a `local/v` tag to `origin`. `--full`
+runs every test and `--untested` runs none.
+
+`bun run install:local` only builds and installs. It never commits or pushes.
 
 Keep development builds and public builds on separate OS accounts, and use a
 separate account for installation and recovery tests.

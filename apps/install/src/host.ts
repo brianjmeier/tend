@@ -4,12 +4,7 @@ import {
   succeeded,
   type World,
 } from "../../../packages/world/src/index";
-import {
-  holdsSigningKey,
-  startInstall,
-  testMode,
-  uninstallServer,
-} from "../../channel/src/index";
+import { uninstallServer } from "../../channel/src/index";
 import { channelOf } from "../../channel/src/run";
 import { packApp } from "../../pack/src/app";
 import { hostTarget, pack } from "../../pack/src/index";
@@ -214,35 +209,21 @@ export const macInstaller = (ctx: HostContext): LocalInstaller => {
         ctx.err(resolved);
         return 2;
       }
-      const mode = testMode(args);
-      if (mode !== "changed" && mode !== "full" && mode !== "untested") {
-        ctx.err(mode);
+      if (args.length > 0) {
+        ctx.err(
+          "usage: bun run install:local, or bun run install:local remove. To publish to the local update channel, run bun run publish:local.",
+        );
         return 2;
       }
-      const publishes =
-        args.length > 0 ||
-        (await holdsSigningKey(
-          ctx.world.files,
-          resolved.machine.home,
-          resolved.env,
-        ));
-      if (!publishes) {
-        const got = await ready(ctx.world, resolved, ctx.out);
-        if (got.kind === "refused") return refusedWith(ctx, got.why);
-        return installHere(ctx, {
-          platform: "darwin",
-          env: resolved.env,
-          codesign: "/usr/bin/codesign",
-          notOpen: () => macNotOpen(got.context),
-          place: (packed) => place(ctx.world, resolved, ctx.out, packed),
-        });
-      }
-      const started = await startInstall(ctx.world, resolved, mode);
-      if (started.kind === "refused") return refusedWith(ctx, started.why);
-      ctx.out(
-        `Installing ${started.version} in the background; follow ${started.log}`,
-      );
-      return 0;
+      const got = await ready(ctx.world, resolved, ctx.out);
+      if (got.kind === "refused") return refusedWith(ctx, got.why);
+      return installHere(ctx, {
+        platform: "darwin",
+        env: resolved.env,
+        codesign: "/usr/bin/codesign",
+        notOpen: () => macNotOpen(got.context),
+        place: (packed) => place(ctx.world, resolved, ctx.out, packed),
+      });
     },
   };
 };

@@ -273,7 +273,7 @@ export const testMode = (args: readonly string[]): TestMode | string => {
     unknown.length > 0 ||
     (args.includes("--full") && args.includes("--untested"))
   )
-    return "usage: bun run install:local [--full | --untested], or bun run install:local remove";
+    return "usage: bun run publish:local [--full | --untested]";
   if (args.includes("--full")) return "full";
   return args.includes("--untested") ? "untested" : "changed";
 };
@@ -304,7 +304,7 @@ const tracked = async (context: Context): Promise<Tracked> => {
   const name = textOf(upstream.stdout);
   if (!succeeded(upstream) || !name.startsWith("origin/"))
     throw new Refusal(
-      `install:local publishes a branch that tracks one on origin, and ${branch} tracks none; push it with git push -u origin ${branch} first`,
+      `publish:local publishes a branch that tracks one on origin, and ${branch} tracks none; push it with git push -u origin ${branch} first`,
     );
   return { branch, upstream: name, remoteBranch: name.slice("origin/".length) };
 };
@@ -314,7 +314,7 @@ export const guards = async (context: Context): Promise<Tracked> => {
   const machine = `${channel.machine.platform}-${channel.machine.arch}`;
   if (machine !== "darwin-arm64")
     throw new Refusal(
-      `install:local publishes darwin-aarch64 only, and this is ${machine}`,
+      `publish:local publishes darwin-aarch64 only, and this is ${machine}`,
     );
   if (Bun.semver.order(releaseOf(channel.bunVersion), MINIMUM_BUN_VERSION) < 0)
     throw new Refusal(
@@ -373,16 +373,6 @@ export const signingIn = (env: Pairs): Pairs | null => {
   ];
 };
 
-const signingKey = (home: string): string => `${home}/.tauri/tend.key`;
-
-export const holdsSigningKey = async (
-  files: Files,
-  home: string,
-  env: Pairs,
-): Promise<boolean> =>
-  signingIn(env) !== null ||
-  (await files.kind(signingKey(home))).kind !== "missing";
-
 export const signingOf = async (
   files: Files,
   home: string,
@@ -394,15 +384,15 @@ export const signingOf = async (
     const text = await readText(files, path);
     if (text === null)
       throw new Refusal(
-        `${path} is missing; install:local signs the update with it`,
+        `${path} is missing; publish:local signs the update with it`,
       );
     return text;
   };
   return [
-    [SIGNING_VARIABLES[0], await read(signingKey(home))],
+    [SIGNING_VARIABLES[0], await read(`${home}/.tauri/tend.key`)],
     [
       SIGNING_VARIABLES[1],
-      (await read(`${signingKey(home)}.password`)).replace(/\r?\n$/, ""),
+      (await read(`${home}/.tauri/tend.key.password`)).replace(/\r?\n$/, ""),
     ],
   ];
 };
@@ -1009,7 +999,7 @@ const finish = async (
     const carried = built.build.slice(built.build.indexOf("+") + 1);
     if (carried !== before.digest)
       throw new Refusal(
-        `The build carries ${carried} but the tests ran on ${before.digest}; the tree changed while install:local ran, so nothing was published`,
+        `The build carries ${carried} but the tests ran on ${before.digest}; the tree changed while publish:local ran, so nothing was published`,
       );
     if (versionOfBuild(built.build) !== version)
       throw new Refusal(
@@ -1091,7 +1081,7 @@ const finish = async (
   } catch (error) {
     return {
       installed: false,
-      line: `${version} was not published: ${thrownWords(error)}. The commit ${subject} stays local; bun run install:local tries it again.`,
+      line: `${version} was not published: ${thrownWords(error)}. The commit ${subject} stays local; bun run publish:local tries it again.`,
     };
   }
 };

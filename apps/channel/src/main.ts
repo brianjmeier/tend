@@ -8,6 +8,7 @@ import {
   madeApp,
   publish,
   recordLanded,
+  startInstall,
   testMode,
   uninstallServer,
   type Built,
@@ -15,7 +16,7 @@ import {
 import { listenLoopback, updatesServed } from "./server";
 
 const USAGE =
-  "usage: bun run apps/channel/src/main.ts publish <version> [--full | --untested] | landed | serve --directory <folder> | serve --uninstall";
+  "usage: bun run apps/channel/src/main.ts start [--full | --untested] | publish <version> [--full | --untested] | landed | serve --directory <folder> | serve --uninstall";
 
 const world = realWorld();
 const repo = resolve(import.meta.dir, "../../..");
@@ -55,7 +56,19 @@ const build = async (): Promise<Built> => {
     : { kind: "built", build: made.build, app: made.app };
 };
 
-if (verb === "publish" && args[0] !== undefined) {
+if (verb === "start") {
+  const mode = testMode(args);
+  if (mode !== "changed" && mode !== "full" && mode !== "untested") {
+    process.stderr.write(`${mode}\n`);
+    process.exit(2);
+  }
+  const started = await startInstall(world, channel, mode);
+  if (started.kind === "refused") {
+    process.stderr.write(`${started.why}\n`);
+    process.exit(1);
+  }
+  say(`Publishing ${started.version} in the background; follow ${started.log}`);
+} else if (verb === "publish" && args[0] !== undefined) {
   const mode = testMode(args.slice(1));
   if (mode !== "changed" && mode !== "full" && mode !== "untested") {
     process.stderr.write(`${mode}\n`);

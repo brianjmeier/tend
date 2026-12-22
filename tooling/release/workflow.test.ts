@@ -69,7 +69,7 @@ test("upgrade jobs run for delivery or an explicit rehearsal, never on pull requ
     expect(runsIn(table, "plan")).toContain("upgrade.ts plan");
     expect(text).not.toContain("secrets.TAURI_SIGNING_PRIVATE_KEY");
     expect(text).not.toMatch(
-      /continue-on-error|--untested|install:local|git push|secrets: inherit|pull_request_target|--clobber/,
+      /continue-on-error|--untested|install:local|publish:local|git push|secrets: inherit|pull_request_target|--clobber/,
     );
     for (const [, uses] of text.matchAll(/uses: (\S+)/g))
       if (!uses!.startsWith("./")) expect(uses).toMatch(/@[a-f0-9]{40}$/);
@@ -471,7 +471,7 @@ test("before accepting a candidate, launch it and prove it can itself install th
     root + "/tooling/release/desktop-release.ts",
   ).text();
   expect(forward).not.toMatch(
-    /install:local|git push|TAURI_SIGNING|--untested/,
+    /install:local|publish:local|git push|TAURI_SIGNING|--untested/,
   );
 });
 

@@ -157,28 +157,24 @@ describe("bun run install:local before it builds", () => {
 });
 
 describe("bun run install:local on a Mac", () => {
-  test("without the update signing key, builds this checkout and leaves its commits, tags and remote alone", async () => {
-    const { errors, ran } = await installedOn(
-      { ...READY, platform: "darwin" },
-      [],
-    );
-    expect(errors).toEqual(["The page did not build: vite: boom"]);
-    expect(ran.filter((one) => one.startsWith("git"))).toEqual([]);
-  });
-
-  test("with the key, or asked for a publish's tests, publishes to the local update channel as before", async () => {
-    for (const [signingKey, args] of [
-      [true, []],
-      [false, ["--untested"]],
-    ] as const) {
+  test("only builds this checkout, with or without the update signing key, and leaves its commits, tags and remote alone", async () => {
+    for (const signingKey of [false, true]) {
       const { errors, ran } = await installedOn(
         { ...READY, platform: "darwin", signingKey },
-        args,
+        [],
       );
-      expect(errors).toEqual([
-        "/repo has uncommitted changes to tracked files; commit or stash them first",
-      ]);
-      expect(ran).not.toContain("bun run build:page");
+      expect(errors).toEqual(["The page did not build: vite: boom"]);
+      expect(ran.filter((one) => one.startsWith("git"))).toEqual([]);
     }
+  });
+
+  test("points at publish:local when asked for a publish's tests, and runs nothing", async () => {
+    const { code, errors, ran } = await installedOn(
+      { ...READY, platform: "darwin", signingKey: true },
+      ["--untested"],
+    );
+    expect(code).toBe(2);
+    expect(errors[0]).toContain("bun run publish:local");
+    expect(ran).toEqual([]);
   });
 });

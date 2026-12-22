@@ -169,7 +169,7 @@ const made = async (
   return { ...held, made: await madeApp(held.world, MAKING, updates) };
 };
 
-describe("the app install:local and a release both make", () => {
+describe("the app publish:local and a release both make", () => {
   test("a release builds the page, the daemons told the commit, then the window told only the release feed, sharing the cargo cache", async () => {
     const {
       made: answer,
@@ -230,7 +230,7 @@ describe("the app install:local and a release both make", () => {
     ).toEqual([]);
   });
 
-  test("install:local's window takes no TAURI_CONFIG and keeps its cargo folder", async () => {
+  test("publish:local's window takes no TAURI_CONFIG and keeps its cargo folder", async () => {
     const { made: answer, ran } = await made(NONE, { kind: "local" });
     expect(answer.kind).toBe("made");
     const cargo = ran.find((cmd) => cmd.program === CARGO)!;
