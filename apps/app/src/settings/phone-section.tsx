@@ -628,7 +628,9 @@ export function PhoneSection({
     await reread();
   };
   const saveRelay = async (relay: string): Promise<string | null> => {
-    const refused = savedNoticeOf(await calls.write(PHONE_RELAY_SETTING, relay));
+    const refused = savedNoticeOf(
+      await calls.write(PHONE_RELAY_SETTING, relay),
+    );
     await reread();
     return refused;
   };
