@@ -1715,6 +1715,7 @@ const composeIn = async (
       new Set(toolkitsInUse(registry(), held, roster.roster().entries)),
     hosts: (garden) => roster.known(garden),
     far: (garden) => farListings.settings(garden),
+    safety: (garden) => gating.safety(garden),
     touched: () => {
       mcpSettingsChanged = true;
       changes.touch();

@@ -1177,8 +1177,8 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
         to: null,
         effect: null,
         critical: {
-          why: "it names the command run to seed each database. Tend runs it later, and Safety reviews it before it first runs",
-          runs: "never",
+          why: "it names the command run to seed each database",
+          runs: "later",
         },
       },
     ]);
@@ -1187,6 +1187,49 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
         `you proposed \`${JSON.stringify(checkout)}\`, they set \`${JSON.stringify(set)}\``,
       ).slice(1, -1),
     );
+  });
+
+  test("the row of a proposed command promises a review by Safety only in a garden that reviews each call, or will once the same proposal is saved", async () => {
+    const promised = async (
+      gate: "reviewing" | "yolo",
+      becomes: "reviewing" | null = null,
+    ) => {
+      const { daemon, call, shed } = await homeTendyIn();
+      await rpcAnswer(daemon, "settings.write", daemon.app, {
+        tendy: shed,
+        id: "gate.safety",
+        path: [],
+        value: gate,
+      });
+      await call("settings.change", {
+        garden: shed,
+        changes: [
+          { id: "databases.cli", value: "/opt/supabase", was: null },
+          ...(becomes === null
+            ? []
+            : [{ id: "gate.safety", value: becomes, was: gate }]),
+        ],
+      });
+      const row = (await heldOn(daemon, daemon.home))?.rows[0];
+      await daemon.stop();
+      return row?.kind === "setting" ? row.says?.critical : row;
+    };
+    const reviewed = {
+      why: "it names the program run to build each database. Tend runs it later, and Safety reviews it before it first runs",
+      runs: "never" as const,
+    };
+    expect([
+      await promised("reviewing"),
+      await promised("yolo"),
+      await promised("yolo", "reviewing"),
+    ]).toEqual([
+      reviewed,
+      {
+        why: "it names the program run to build each database",
+        runs: "later" as const,
+      },
+      reviewed,
+    ]);
   });
 
   test("an edit holding the proposed JSON with its fields in another order is no change: the letter says nothing of what the person changed", async () => {

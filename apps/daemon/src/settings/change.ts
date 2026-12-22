@@ -1611,14 +1611,18 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     );
   };
 
-  // Why a change here asks first: the gate asks for nothing where it goes on reviewing, and Fallbacks say when they end the review.
+  // Why a change here asks first: the gate asks for nothing where it goes on reviewing, and Fallbacks say when they end the review. A set that opens the gate holds nothing else, so where the gate changes beside another setting, Safety reviews each call after it.
   const criticalOf = (
     garden: TendyId,
     shown: SettingShown,
     change: SettingChange,
+    beside: readonly ProposedChange[],
   ): ListedCritical | null => {
     if (change.id === GATE_SAFETY && !opensGate(garden, change)) return null;
-    const critical = criticalListed(shown.critical);
+    const now = beside.some((one) => one.id === GATE_SAFETY)
+      ? null
+      : (settings.one(garden, change.id)?.critical ?? null);
+    const critical = now ?? criticalListed(shown.critical);
     if (critical === null || !losesReviewer(garden, change)) return critical;
     return {
       ...critical,
@@ -1629,6 +1633,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   const saysOf = async (
     garden: TendyId,
     change: SettingChange,
+    beside: readonly ProposedChange[],
     names: Names,
   ): Promise<ProposedSays | null> => {
     const shown = settings.declared(change.id);
@@ -1638,7 +1643,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
           label: shown.label,
           to: toWords(garden, shown, change, names),
           effect: await effectOf(garden, shown, change),
-          critical: criticalOf(garden, shown, change),
+          critical: criticalOf(garden, shown, change, beside),
         };
   };
 
@@ -1661,7 +1666,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
               id: change.id,
               value: shownValue(change),
               now: rowNow(garden, change, names),
-              says: await saysOf(garden, change, names),
+              says: await saysOf(garden, change, changes, names),
             },
       ),
     );

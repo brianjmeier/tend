@@ -821,6 +821,7 @@ const daemon = async (
       inUse: () => new Set(registry.toolkits().map((toolkit) => toolkit.id)),
       hosts: () => true,
       far: () => null,
+      safety: (garden) => safety(garden),
       touched: changes.touch,
       report,
     });
