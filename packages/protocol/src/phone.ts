@@ -86,6 +86,7 @@ export const PHONE_CALLS: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
   "tendies.steer",
   "tendies.keepDraft",
   "asks.answer",
+  "asks.answeredFrom",
   "asks.dismiss",
   "comments.send",
   "comments.reply",

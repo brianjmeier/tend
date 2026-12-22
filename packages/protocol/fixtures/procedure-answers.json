@@ -1232,6 +1232,9 @@
     ],
     "undoUntil": "2026-10-28T10:20:30Z"
   },
+  "asks.answeredFrom": {
+    "dismissed": "ask-7"
+  },
   "asks.dismiss": {
     "dismissed": "ask-7"
   },

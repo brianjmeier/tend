@@ -235,6 +235,7 @@ export type AsksOptions = {
     key: string,
     about: MailAbout,
   ) => Promise<Answer>;
+  readonly fyi: (garden: TendyId, words: string) => Promise<Answer>;
   readonly hold: (
     tendy: TendyId,
     garden: TendyId,
@@ -323,6 +324,7 @@ export type Asks = {
     title: string,
   ): Promise<Drawn>;
   answer(answering: Answering): Promise<AnswerRead>;
+  answeredFrom(ask: CallId, garden: TendyId): Promise<Answer>;
   undo(ask: CallId): Promise<Refusal>;
   dismiss(ask: CallId): Promise<Answer>;
   dismissAll(tendy: TendyId, why: string): Promise<void>;
@@ -662,11 +664,40 @@ export const SKIPPED =
 export const OWN_ANSWER =
   "none of its options: the person answered in their own words";
 
-const answeredAs = (reply: CallReply): string => {
+export const HIDDEN_ANSWER = "a hidden answer";
+
+const answeredAs = (reply: KeptReply): string => {
+  if (reply.kind === "withheld") return HIDDEN_ANSWER;
   if (reply.kind === "skipped") return SKIPPED;
   if (reply.kind === "words") return OWN_ANSWER;
   return reply.labels.join(", ");
 };
+
+const repliedLines = (
+  ask: Call,
+  replies: readonly KeptReply[],
+  said: readonly (readonly string[])[],
+): readonly string[] =>
+  questionsOf(ask).flatMap((one, index) => {
+    const [head, ...under] = one.question.split("\n");
+    const reply = replies[index]!;
+    return [
+      `${index + 1}. ${head} → ${answeredAs(reply)}`,
+      ...[...under, ...(said[index] ?? [])].map((line) => `   ${line}`),
+      ...(reply.kind === "withheld" ? [] : theirWords(reply.words)),
+    ];
+  });
+
+const answeredFromBody = (
+  ask: Call,
+  asker: string,
+  replies: readonly KeptReply[],
+): string =>
+  [
+    `The person answered a question from ${asker} while in your garden. It was not yours, and ${asker} has the answer.`,
+    ...(ask.context === "" ? [] : [`Asked while: ${ask.context}`]),
+    ...repliedLines(ask, replies, []),
+  ].join("\n");
 
 const answerBody = (
   ask: Call,
@@ -675,15 +706,7 @@ const answerBody = (
 ): string =>
   [
     header("tend answer", ask),
-    ...questionsOf(ask).flatMap((one, index) => {
-      const [head, ...under] = one.question.split("\n");
-      const reply = replies[index]!;
-      return [
-        `${index + 1}. ${head} → ${answeredAs(reply)}`,
-        ...[...under, ...(said[index] ?? [])].map((line) => `   ${line}`),
-        ...theirWords(reply.words),
-      ];
-    }),
+    ...repliedLines(ask, replies, said),
     ...changeLines(ask),
     ...assumed(ask),
     ...(waitOf(ask).kind === "assumption"
@@ -840,8 +863,6 @@ const keptOf = (
   ask: Call,
   replies: readonly CallReply[],
 ): readonly KeptReply[] => replies.map((reply, at) => keptAt(ask, reply, at));
-
-export const HIDDEN_ANSWER = "a hidden answer";
 
 export const hiddenAnswer = (
   asks: readonly Call[],
@@ -1003,6 +1024,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     writer,
     lookup,
     mail,
+    fyi,
     hold,
     picked,
     resume,
@@ -2069,6 +2091,15 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     };
   };
 
+  const answeredFrom = async (id: CallId, garden: TendyId): Promise<Answer> => {
+    const part = found(id);
+    if (!isPart(part)) return { kind: "refused", refusal: part };
+    const { state } = part;
+    return state.kind === "answered" || state.kind === "handed"
+      ? fyi(garden, answeredFromBody(part.ask, askerNow(part), state.replies))
+      : refused("invalid", `${id} has no answer to tell ${garden}`);
+  };
+
   const undo = (id: CallId): Promise<Refusal> =>
     serial(async () => {
       const seen = found(id);
@@ -2331,6 +2362,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     known,
     draw,
     answer,
+    answeredFrom,
     undo,
     dismiss,
     dismissAll,

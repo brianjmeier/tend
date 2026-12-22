@@ -231,6 +231,7 @@ type Bench = {
     readonly call: OfferedCall;
   }[];
   readonly runs: (() => Promise<Answer>)[];
+  readonly informed: { readonly garden: TendyId; readonly words: string }[];
 };
 
 const UNHELD: InName = {
@@ -256,11 +257,16 @@ const opened = async (
   const held: Bench["held"] = [];
   const picked: Bench["picked"] = [];
   const runs: (() => Promise<Answer>)[] = [];
+  const informed: Bench["informed"] = [];
   const made = await openAsks({
     world: fake.world,
     writer: writing.writer,
     lookup: fakeLookup(roster),
     mail,
+    fyi: async (garden, words) => {
+      informed.push({ garden, words });
+      return done("fyi", garden);
+    },
     hold: (tendy, garden, id, words) => {
       held.push({ tendy, garden, id, words });
       return `secret-${held.length}`;
@@ -302,6 +308,7 @@ const opened = async (
     held,
     picked,
     runs,
+    informed,
   };
 };
 
@@ -458,6 +465,43 @@ describe("raising an ask", () => {
       kindOf(gone),
       mailer.sent.map((one) => [one.from, one.to]),
     ]).toEqual([[[id, FERN.id, "reminder"]], "gone", [[TEND_HAND, FERN.id]]]);
+  });
+
+  test("the garden the person answered from hears whose question it was, what was asked and what they said, without a letter or a turn of its own; an ask still open tells it nothing", async () => {
+    const mailer = recording();
+    const b = await bench(mailer.send);
+    const id = await raised(b, FERN, BLOCKS);
+    const early = await b.asks.answeredFrom(id, MOSS.id);
+    await b.asks.answer({
+      ask: id,
+      version: 1,
+      replies: [pickedReply("Nightly", "after the backup")],
+    });
+    await settle();
+    const told = await b.asks.answeredFrom(id, MOSS.id);
+    expect([
+      kindOf(early),
+      kindOf(told),
+      b.informed,
+      mailer.sent.map((one) => one.to),
+      b.resumed,
+    ]).toEqual([
+      "invalid",
+      "done",
+      [
+        {
+          garden: MOSS.id,
+          words: [
+            "The person answered a question from quiet fern while in your garden. It was not yours, and quiet fern has the answer.",
+            "Asked while: choosing when refunds go out",
+            "1. Ship the refunds page nightly? → Nightly",
+            "   In their words: after the backup",
+          ].join("\n"),
+        },
+      ],
+      [FERN.id],
+      [FERN.id],
+    ]);
   });
 
   test("a notice Tend raises in a Tendy's name, which waits on nothing, is answered without a letter or a turn for that Tendy, and is never overdue", async () => {

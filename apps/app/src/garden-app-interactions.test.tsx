@@ -6568,3 +6568,61 @@ describe("the top strip of every page the desktop window shows", () => {
     ).toEqual(["bg-chrome"]);
   });
 });
+
+test("a parent's proposal answered from Approvals in its child's garden on the computer is told to the child", async () => {
+  const data = fixture();
+  const parent = TendyId.spelled("t-moss");
+  const child = TendyId.spelled("t-tidal-wren");
+  const first = data.asks[0]!;
+  const proposal = {
+    ...first,
+    from: parent,
+    askedBy: "proposal" as const,
+    wants: withQuestions(first.wants, [
+      {
+        ...questionsOf(first)[0]!,
+        question: "Add the plan to the board?",
+        options: ["Add", "Drop"].map((label) => ({
+          label,
+          consequence: "",
+          lean: false,
+          whole: null,
+        })),
+      },
+    ]),
+  };
+  const { client } = mountedIn(child, {
+    stream: [{ ...data, waiting: [], asks: [proposal] }],
+    script: {
+      ...NO_TRANSCRIPT,
+      "asks.answer": (input) =>
+        answered({
+          ask: input.ask,
+          by: "person",
+          at: "2026-11-11T11:00:00.000Z",
+          replies: input.replies,
+          undoUntil: "2026-11-11T11:00:10.000Z",
+        }),
+      "asks.answeredFrom": () =>
+        answered({ kind: "done", done: { fyi: "fyi-1" } }),
+    },
+  });
+  fireEvent.click(
+    await waitFor(() =>
+      within(document.body).getByRole("button", {
+        name: "Approvals, 1 waiting",
+      }),
+    ),
+  );
+  const sheet = within(
+    within(document.body).getByRole("dialog", { name: "Approvals" }),
+  );
+  await act(async () => {
+    fireEvent.click(sheet.getByText("Add"));
+    await frame();
+  });
+  await waitFor(() => expect(callsTo(client, "asks.answer")).toHaveLength(1));
+  expect(callsTo(client, "asks.answeredFrom")).toEqual([
+    { ask: proposal.id, garden: child },
+  ]);
+});

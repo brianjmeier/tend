@@ -1953,6 +1953,54 @@ test("a question's line under a Tendy opens the same sheet on the phone, and the
   ).toEqual(["ask-cap"]);
 });
 
+test("a parent's question answered in the sheet over its child's garden is told to the child, and a child's question answered from its parent's garden is told to no one else", async () => {
+  const answeredIn = async (garden: TendyId, from: TendyId, asker: string) => {
+    const data = templated(fixture());
+    const client = mountedAs({
+      ...ON_A_PHONE,
+      data: { ...data, waiting: [], asks: [{ ...data.asks[0]!, from }] },
+      script: {
+        ...PHONE_SCRIPT,
+        "asks.answeredFrom": () =>
+          answered({ kind: "done", done: { fyi: "fyi-1" } }),
+      },
+    });
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
+    await settled();
+    fireEvent.click(gardenLine(garden)!);
+    await settled();
+    const bar = document.querySelector<HTMLElement>("[data-shell-top]")!;
+    fireEvent.click(
+      within(bar).getByRole("button", {
+        name: "Tend: go to what waits on you",
+      }),
+    );
+    await settled();
+    const sheet = within(body().getByRole("dialog"));
+    fireEvent.click(sheet.getByRole("radio", { name: "Per plan" }));
+    fireEvent.click(sheet.getByRole("button", { name: `Answer ${asker}` }));
+    await settled();
+    cleanup();
+    return client.calls
+      .filter((call) => call.name.startsWith("asks."))
+      .map((call) => [
+        call.name,
+        (call.input as { readonly ask: string }).ask,
+        (call.input as { readonly garden?: string }).garden ?? null,
+      ]);
+  };
+  expect([
+    await answeredIn(WREN, MOSS, "Moss"),
+    await answeredIn(MOSS, WREN, "Linden"),
+  ]).toEqual([
+    [
+      ["asks.answer", "ask-cap", null],
+      ["asks.answeredFrom", "ask-cap", WREN],
+    ],
+    [["asks.answer", "ask-cap", null]],
+  ]);
+});
+
 test("a Tendy's message button opens an inline reply and never navigates to its board", async () => {
   const client = mountedOnPhone(templated(fixture()));
   await tendiesShown();

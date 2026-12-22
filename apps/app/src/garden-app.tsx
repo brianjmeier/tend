@@ -22,6 +22,7 @@ import { TouchSheets, useTouchBack } from "./screen/back";
 import { askIn } from "./descriptions/live";
 import {
   AnswerSheetHost,
+  answeredFromOutside,
   answersHere,
   useAnswerSheet,
   useWide,
@@ -1418,7 +1419,8 @@ function Shell(props: ShellProps) {
     if (act.kind === "restart") return startOver(act.tendy);
     if (act.kind === "archive")
       return archive(act.tendy, "Archived from its row's menu.");
-    if (act.kind === "answer")
+    if (act.kind === "answer") {
+      const outside = answeredFromOutside(data, act.ask, onScreen);
       return client
         .call("asks.answer", {
           ask: act.ask,
@@ -1427,9 +1429,15 @@ function Shell(props: ShellProps) {
         })
         .then((called) => {
           answeredWithUndo(act.ask, called);
-          if (outcomeOf(called).kind === "answer")
-            drafting.sendOn({ kind: "ask", ask: act.ask });
+          if (outcomeOf(called).kind !== "answer") return;
+          drafting.sendOn({ kind: "ask", ask: act.ask });
+          if (outside)
+            void client.call("asks.answeredFrom", {
+              ask: act.ask,
+              garden: onScreen,
+            });
         });
+    }
     if (act.kind === "dismiss")
       return client
         .call("asks.dismiss", { ask: act.ask })
