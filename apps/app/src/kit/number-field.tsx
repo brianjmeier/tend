@@ -1,5 +1,5 @@
 import { NumberField as BaseNumberField } from "@base-ui/react/number-field";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { cx, Icon } from "./icons";
 import { BOX_FOCUS_RING, NAV_GLYPH } from "./primitives";
@@ -28,8 +28,10 @@ export function NumberField({
   onCommit,
 }: NumberFieldProps) {
   const [draft, setDraft] = useState<number | null>(null);
+  const dropping = useRef(false);
   const committed = (next: number | null): void => {
     setDraft(null);
+    if (dropping.current) return;
     if (next !== null && next !== value) onCommit(next);
   };
   const step = (look: "less" | "more") => (
@@ -76,6 +78,19 @@ export function NumberField({
         <BaseNumberField.Input
           aria-label={label}
           size={Math.max(2, digits)}
+          onKeyDown={(event) => {
+            const ends =
+              (event.key === "Enter" && !event.nativeEvent.isComposing) ||
+              (event.key === "Escape" && draft !== null);
+            if (!ends) return;
+            event.preventDefault();
+            const field = event.currentTarget;
+            dropping.current = event.key === "Escape";
+            // Leaving the field is what reads the number typed in it.
+            field.blur();
+            field.focus();
+            dropping.current = false;
+          }}
           className={cx(
             "touch:min-h-11 border-0 bg-transparent font-sans text-ink tabular-nums outline-none",
             steppers
