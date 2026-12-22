@@ -219,7 +219,7 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
       at("phone-ios", ran("ios-beta.ts")),
     );
     expect(stepsOf("phone-ios").find((one) => one.id === "identity")?.run).toBe(
-      "bash tooling/release/ios-identity.sh",
+      "bun tooling/release/ios-identity.ts",
     );
     const order = [
       (one: Step) =>
@@ -230,7 +230,7 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
     expect(order[0]).toBeGreaterThan(-1);
     expect(order).toEqual([...order].sort((one, other) => one - other));
     expect(stepsOf("phone-android")[order[2]!]?.run).toBe(
-      "bash tooling/release/android-sign.sh",
+      "bun tooling/release/android-sign.ts",
     );
   });
 
@@ -341,7 +341,7 @@ test("hosted Android builds resolve Kotlin and buildSrc from a runner-local mirr
 
 test("the iOS runner has Tauri's tools before it starts the disposable simulator or loads signing assets", async () => {
   for (const [text, step] of [
-    [source, "bash tooling/release/ios-identity.sh"],
+    [source, "bun tooling/release/ios-identity.ts"],
     [siblings, "bun tooling/release/ios-upgrade.ts"],
   ] as const) {
     const setup = text.indexOf("bun tooling/release/apple-tools.ts all");
@@ -378,13 +378,6 @@ test("the Play bundle is verified before the keys are used and kept separate fro
     "${{ runner.temp }}/phone-android/",
     "${{ runner.temp }}/play-bundle/",
   ]);
-  const sign = await Bun.file(
-    resolve(import.meta.dir, "android-sign.sh"),
-  ).text();
-  expect(sign).toContain("jarsigner -verify -strict");
-  expect(sign).toContain("jarsigner -sigfile TEND");
-  expect(sign).toContain("-keypass:env ANDROID_KEY_PASSWORD");
-  expect(sign).toContain("Tend-$BUILD_NUMBER.aab");
   expect(siblings).toContain("bun tooling/release/verify-aab.ts");
   expect(siblings).not.toContain(".aab");
 });

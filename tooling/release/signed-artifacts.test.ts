@@ -177,10 +177,10 @@ test("only a first release can use its own unsigned bootstrap APK, verified befo
   expect(check.env?.DIGEST).toBe("${{ needs.android-build.outputs.digest }}");
   expect(check.run).toContain("shasum -a 256 -c -");
   expect(sign.steps.indexOf(check)).toBeLessThan(
-    sign.steps.findIndex((s) => s.run?.includes("android-sign.sh")),
+    sign.steps.findIndex((s) => s.run?.includes("android-sign.ts")),
   );
   expect(
-    sign.steps.find((s) => s.run?.includes("android-sign.sh"))?.env?.VERSION,
+    sign.steps.find((s) => s.run?.includes("android-sign.ts"))?.env?.VERSION,
   ).toBe("${{ needs.plan.outputs.android_current }}");
   expect(job.parse(phones.jobs["phone-android"]).env).toMatchObject({
     VERSION: "${{ needs.android.outputs.version }}",
