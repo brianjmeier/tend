@@ -93,7 +93,11 @@ const prepare = async ({ out, fork }: Place): Promise<void> => {
   const packaged = join(PACKAGE, "release.json");
   if (existsSync(packaged)) {
     const was = versionIn(packaged);
-    if (Bun.semver.order(was, version) >= 0) {
+    // nixpkgs may hold a version that is not semver, such as 0.0.1-unstable-2026-01-01.
+    const sorted = await textOf(["sort", "-V"], {
+      input: `${was}\n${version}\n`,
+    });
+    if (sorted.split("\n").at(-1) === was) {
       decide("none");
       console.log(`nixpkgs already has Tend ${was}.`);
       return;
