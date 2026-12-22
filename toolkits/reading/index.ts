@@ -128,7 +128,7 @@ export const NOT_A_READER =
 const ANSWERS_WORDS =
   "answers are [{ item, answer }], at least one, each an item reading.waiting showed you and the answer in the shape its asks says, and no item twice";
 
-const KEPT_NOTHING =
+export const KEPT_NOTHING =
   "reading could not keep which items were answered, so nothing changed: answer them again";
 
 const UNKEPT_START =

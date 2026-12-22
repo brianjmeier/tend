@@ -7,8 +7,9 @@ import { RegionId } from "../../packages/protocol/src/index";
 import { ok } from "../github/fixtures";
 import { CHANGES_NEED_FINDINGS, otherReviewWords } from "../review/index";
 import { commented } from "../garden/voice";
-import { ENDED_WHY } from "../reading/index";
-import { CHECKED_MS, CHECKER_ROLE, waitsWords } from "./index";
+import { answeredTwice } from "../reading/fixtures";
+import { ENDED_WHY, KEPT_NOTHING } from "../reading/index";
+import reviewers, { CHECKED_MS, CHECKER_ROLE, waitsWords } from "./index";
 import { STEPS } from "./progress";
 import { CHECKED_WITHIN_MS } from "./checking";
 import {
@@ -270,6 +271,45 @@ describe("a review with findings is kept, and a checker its Reviewer starts chec
       "kept",
       "kept",
     ]);
+  });
+
+  test("verdicts reviewers.checked kept in a call that ended before reading saved it are answered again the same way: it answers each kept, changing nothing, and the review posts once", async () => {
+    const { g, as } = await ready();
+    await drafting(g, as, "changes", `abc1234\n${FINDING}\n${OTHER}`);
+    const reader = g.tendOf(lastReader(g));
+    await reader.call("reading.waiting", {});
+    const { first, again, received } = await answeredTwice(
+      g,
+      reviewers,
+      "checked",
+      () =>
+        reader.call("reading.answer", {
+          answers: [
+            {
+              item: "finding:1",
+              answer: { verdict: "needs-change", why: "It stays hot." },
+            },
+            {
+              item: "finding:2",
+              answer: { verdict: "nothing", why: "The old value is kept." },
+            },
+          ],
+        }),
+    );
+    await checkedPosts(g);
+    const outcomes = ["finding:1", "finding:2"].map((item) => ({
+      kind: "kept",
+      item,
+    }));
+    expect([refusal(first), received, again, reviewsSent(g)]).toEqual([
+      `unreachable: ${KEPT_NOTHING}`,
+      [
+        { outcomes, changed: true },
+        { outcomes, changed: false },
+      ],
+      { kind: "done", done: { answered: outcomes, waiting: 0 } },
+      [["REQUEST_CHANGES", headOf(g, 7, 1), `abc1234\n${FINDING}`]],
+    ] as never);
   });
 
   test("the Reviewer is told each finding is checked first; one checker starts inside its garden, telling nobody, and nothing posts yet", async () => {
