@@ -18,6 +18,7 @@ import {
   type PickEntry,
 } from "../../../../packages/protocol/src/index";
 import { FIELD } from "../kit/field";
+import { GlyphPress } from "../kit/glyph-press";
 import { Press } from "../kit/primitives";
 import type { Notice } from "../kit/refusal";
 import { entriesOf } from "../kit/route-picker";
@@ -254,16 +255,17 @@ export function BannedModelsEditor({
                 <SourceChip mark={row.keptAbove} />
               )}
               {readOnly || row.ownIndex === null ? null : (
-                <button
-                  type="button"
-                  aria-label={`Remove ban ${row.ban.model}`}
-                  className="rounded px-1.5 py-0.5 text-meta text-muted hover:bg-hover hover:text-red"
-                  onClick={() =>
+                <GlyphPress
+                  glyph="trash"
+                  words={`Remove ban ${row.ban.model}`}
+                  keys={null}
+                  look="row"
+                  current={false}
+                  disabled={false}
+                  onPress={() =>
                     void saveBans(own.filter((_, i) => i !== row.ownIndex))
                   }
-                >
-                  ×
-                </button>
+                />
               )}
             </li>
           ))}

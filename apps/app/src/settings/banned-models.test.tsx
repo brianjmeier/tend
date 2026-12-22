@@ -16,6 +16,7 @@ import {
   type ModelOffer,
   type Pickable,
 } from "../../../../packages/protocol/src/index";
+import { Timed } from "../../test-support/descriptions/seen";
 import { BannedModelsEditor } from "./banned-models";
 
 afterEach(cleanup);
@@ -92,6 +93,7 @@ describe("BannedModelsEditor", () => {
           return null;
         }}
       />,
+      { wrapper: Timed },
     );
 
     expect(within(document.body).getByText("glm-3.5.3")).toBeTruthy();
@@ -130,6 +132,7 @@ describe("BannedModelsEditor", () => {
           return null;
         }}
       />,
+      { wrapper: Timed },
     );
 
     fireEvent.click(
@@ -153,6 +156,7 @@ describe("BannedModelsEditor", () => {
           return new Promise((resolve) => (finish = () => resolve(null)));
         }}
       />,
+      { wrapper: Timed },
     );
     const page = within(document.body);
     const field = () =>
