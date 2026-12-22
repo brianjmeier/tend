@@ -1290,7 +1290,17 @@ describe("meetings an earlier Tend kept without checking whose they are", () => 
     expect(at.asks()).toHaveLength(2);
     at.update();
     at.listsNothing();
-    return at;
+    return {
+      ...at,
+      days: (count: number): void =>
+        at.g.world.clock.advance(count * 24 * 60 * 60_000),
+      dropped: async (): Promise<readonly string[]> => {
+        const answers = await Promise.all(
+          at.asks().map((ask) => at.g.answer(ask.id, "Drop")),
+        );
+        return answers.map(kindOf).sort();
+      },
+    };
   };
 
   test("an open question about a teammate's meeting is closed, and the one about the owner's own stays", async () => {
@@ -1298,25 +1308,15 @@ describe("meetings an earlier Tend kept without checking whose they are", () => 
     at.ownerIs("u-other");
     at.ownerIs(OWNER);
     await at.look();
-    const answers = await Promise.all(
-      at.asks().map((ask) => at.g.answer(ask.id, "Drop")),
-    );
-    expect(answers.map(kindOf).sort()).toEqual(["done", "unknown"]);
+    expect(await at.dropped()).toEqual(["done", "unknown"]);
   });
 
-  type Asked = Awaited<ReturnType<typeof askedAbout>>;
-
-  const days = (at: Asked, count: number): void =>
-    at.g.world.clock.advance(count * 24 * 60 * 60_000);
-
-  const dropped = async (at: Asked): Promise<readonly string[]> => {
-    const answers = await Promise.all(
-      at.asks().map((ask) => at.g.answer(ask.id, "Drop")),
-    );
-    return answers.map(kindOf).sort();
-  };
-
   const THEIRS_WAITS = ["Waits on you", "Recorded for a teammate", UNCHECKED];
+
+  const BOTH_UNCHECKED = [
+    THEIRS_WAITS,
+    ["Waits on you", "Kettle catch-up", UNCHECKED],
+  ];
 
   const OWN_WAITS = [
     "Waits on you",
@@ -1326,12 +1326,12 @@ describe("meetings an earlier Tend kept without checking whose they are", () => 
 
   test("a question about a meeting Fireflies names no owner for is closed after 7 days and its meeting dropped, and one named the owner's on day 6 keeps its question", async () => {
     const at = await askedAbout();
-    days(at, 6);
+    at.days(6);
     at.ownerIs(null);
     at.ownerIs(OWNER);
     await at.look();
     expect((await at.board()).slice(1)).toEqual([THEIRS_WAITS, OWN_WAITS]);
-    days(at, 1);
+    at.days(1);
     at.listsNothing();
     at.ownerIs(null);
     await at.look();
@@ -1343,22 +1343,22 @@ describe("meetings an earlier Tend kept without checking whose they are", () => 
     at.listsNothing();
     await at.look();
     expect(at.g.world.http.sent()).toHaveLength(before + 2);
-    expect(await dropped(at)).toEqual(["done", "unknown"]);
+    expect(await at.dropped()).toEqual(["done", "unknown"]);
   });
 
   test("a meeting first checked after 7 days keeps its question when Fireflies names it the owner's", async () => {
     const at = await askedAbout();
-    days(at, 8);
+    at.days(8);
     at.ownerIs(null);
     at.ownerIs(OWNER);
     await at.look();
     expect((await at.board()).slice(1)).toEqual([OWN_WAITS]);
-    expect(await dropped(at)).toEqual(["done", "unknown"]);
+    expect(await at.dropped()).toEqual(["done", "unknown"]);
   });
 
   test("a meeting older than 7 days keeps its question while Fireflies cannot be reached to say whose it is", async () => {
     const at = await askedAbout();
-    days(at, 8);
+    at.days(8);
     for (const _ of [1, 2])
       at.g.world.http.respond("POST", FIREFLIES, {
         kind: "response",
@@ -1367,11 +1367,8 @@ describe("meetings an earlier Tend kept without checking whose they are", () => 
         body: new Uint8Array(),
       });
     await at.look();
-    expect((await at.board()).slice(1)).toEqual([
-      THEIRS_WAITS,
-      ["Waits on you", "Kettle catch-up", UNCHECKED],
-    ]);
-    expect(await dropped(at)).toEqual(["done", "done"]);
+    expect((await at.board()).slice(1)).toEqual(BOTH_UNCHECKED);
+    expect(await at.dropped()).toEqual(["done", "done"]);
   });
 
   test("while Fireflies does not say whose a meeting is, nothing of it is read, mailed or started, the board says so, and the next look asks again", async () => {
@@ -1379,10 +1376,7 @@ describe("meetings an earlier Tend kept without checking whose they are", () => 
     for (const _ of [1, 2])
       says(at.g, { errors: [{ message: "Something broke" }] });
     await at.look();
-    expect((await at.board()).slice(1)).toEqual([
-      ["Waits on you", "Recorded for a teammate", UNCHECKED],
-      ["Waits on you", "Kettle catch-up", UNCHECKED],
-    ]);
+    expect((await at.board()).slice(1)).toEqual(BOTH_UNCHECKED);
     const early = await at.answered(1, "Start a new garden");
     expect([
       early.kind === "refused" && early.refusal.why,

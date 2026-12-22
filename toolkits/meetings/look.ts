@@ -224,16 +224,8 @@ const NOBODYS =
   "Fireflies did not say within 7 days whom it recorded this meeting for, so meetings no longer keeps it";
 
 // A Fireflies that cannot be reached has not said that it names nobody.
-const dropsFor = (
-  own: Got<boolean>,
-  one: Meeting,
-  at: number,
-): string | null => {
-  if (own.kind === "value") return own.value ? null : NOT_THEIRS;
-  return past(one, at) && refusalOf(own).kind.kind !== "unreachable"
-    ? NOBODYS
-    : null;
-};
+const namesNobody = (own: Got<boolean>): boolean =>
+  own.kind !== "value" && refusalOf(own).kind.kind !== "unreachable";
 
 const ownedNow = async (
   reach: Reach,
@@ -249,7 +241,8 @@ const ownedNow = async (
     );
     return kept !== "unkept";
   }
-  const why = dropsFor(own, one, at);
+  const unnamed = past(one, at) && namesNobody(own) ? NOBODYS : null;
+  const why = own.kind === "value" ? NOT_THEIRS : unnamed;
   if (
     why === null ||
     (await removed(tend, garden, one.id, (now) => !now.owned)) === "unkept"
