@@ -142,6 +142,8 @@ function apple(version = "0.0.17", number = "2017") {
         path === "appStoreVersions/new/relationships/build"
       )
         return { data: { id: "processed" } };
+      if (method === "GET" && responses[path])
+        return { data: responses[path]![0] };
       writes.push({ method, path, data });
       if (path === "reviewSubmissionItems")
         responses["reviewSubmissions/review/items"] = [item];
@@ -468,4 +470,28 @@ test("an older draft already ready for review is left for a person", async () =>
     submitUpdate(api, STILL, [release("0.0.18")], verify, false),
   ).rejects.toThrow("Resolve the existing iOS version");
   expect(writes).toEqual([]);
+});
+
+test("a moved draft still linked to its older build is linked to the new one", async () => {
+  const { api, responses, writes, verify } = apple("0.0.18", "2018");
+  responses[`apps/${app}/appStoreVersions`]!.push({
+    ...draft,
+    attributes: { ...draft.attributes, versionString: "0.0.18" },
+  });
+  responses.builds = [
+    {
+      ...valid,
+      id: "newer",
+      attributes: { ...valid.attributes, version: "2018" },
+    },
+  ];
+  responses["builds/processed"] = [
+    { ...valid, attributes: { ...valid.attributes, version: "2017" } },
+  ];
+  await submitUpdate(api, STILL, [release("0.0.18")], verify, false);
+  expect(writes[0]).toEqual({
+    method: "PATCH",
+    path: "appStoreVersions/new/relationships/build",
+    data: { type: "builds", id: "newer" },
+  });
 });

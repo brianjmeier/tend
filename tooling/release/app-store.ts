@@ -274,33 +274,41 @@ export async function submitUpdate(
     );
 
   const text = whatsNew(version);
+  let relinks = moves;
   if (draft && !moves) {
     const linked = await api.request(
       "GET",
       `appStoreVersions/${draft.id}/relationships/build`,
     );
-    if (linked.data?.id !== build.id)
-      throw new Error("Refusing to replace a different App Store build");
+    if (linked.data?.id !== build.id) {
+      const older: Build | null = linked.data?.id
+        ? (await api.request("GET", `builds/${linked.data.id}`)).data
+        : null;
+      relinks =
+        draft.attributes.appVersionState === "PREPARE_FOR_SUBMISSION" &&
+        !existing &&
+        older !== null &&
+        Number(older.attributes.version) < number;
+      if (!relinks)
+        throw new Error("Refusing to replace a different App Store build");
+    }
   }
   if (checkOnly)
     return moves
       ? `Checked Tend ${version} (${number}): would move the ${draft.attributes.versionString} draft to ${version}. No changes made.`
       : `Checked Tend ${version} (${number}). No changes made.`;
-  if (moves) {
+  if (moves)
     await api.request("PATCH", `appStoreVersions/${draft.id}`, {
       type: "appStoreVersions",
       id: draft.id,
       attributes: { versionString: version },
     });
+  if (relinks && draft)
     await api.request(
       "PATCH",
       `appStoreVersions/${draft.id}/relationships/build`,
-      {
-        type: "builds",
-        id: build.id,
-      },
+      { type: "builds", id: build.id },
     );
-  }
 
   const appLink = { data: { type: "apps", id: app } };
   const versionId =
