@@ -273,17 +273,18 @@ test("a refresh answered that the client is unknown drops the kept client, regis
   expect(remote.counts.registrations).toBe(2);
 });
 
-test("a token exchange answered that the client is unknown is refused in the server's words, drops the kept client, and the next Sign in registers again", async () => {
+test("a token exchange answered that the client is unknown is refused in the server's words, leaves the working sign-in to its own refresh, and the next Sign in registers again", async () => {
   const { proxying, signIn, remote, secrets } = world();
   await signIn();
+  const kept = keptClientOf(secrets);
   const started = answered(await proxying.beginSignIn("notes"));
   const landing = remote.approve(started.url);
   remote.forgetClients();
   expect(why(await proxying.completeSignIn(started.key, landing))).toBe(
     'The MCP server "notes" refused the sign-in (The chat server does not know that client and secret.): press Sign in again.',
   );
-  expect(keptClientOf(secrets)).toBeNull();
-  expect(answered(await proxying.rows())[0]!.signedIn).toBe(false);
+  expect(keptClientOf(secrets)).toEqual(kept);
+  expect(answered(await proxying.rows())[0]!.signedIn).toBe(true);
   const registered = remote.counts.registrations;
   expect((await signIn()).signedIn).toBe(true);
   expect(remote.counts.registrations).toBe(registered + 1);
