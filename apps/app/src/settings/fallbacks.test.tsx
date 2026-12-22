@@ -23,6 +23,7 @@ import {
 import { manualClock } from "../../../../packages/world/src/fake";
 import { Timed } from "../../test-support/descriptions/seen";
 import { FallbackMaps, type KeptMap, type MapOffers } from "./fallbacks";
+import type { Notice } from "../kit/refusal";
 import type { PickerHost } from "../kit/route-picker";
 import { TimersContext } from "../kit/timers";
 import type { Measure } from "../kit/measure";
@@ -431,6 +432,77 @@ describe("FallbackMaps (ordered pool editor)", () => {
         { kind: "gardens", gardens: [HERE] },
         { kind: "roles", roles: ["builder"] },
       ],
+    ]);
+  });
+
+  test("a pool whose removal is refused comes back and the list says why, though its card was gone while it saved", async () => {
+    const answer = Promise.withResolvers<Notice | null>();
+    function Refusing() {
+      const all = [pool("Default", { kind: "everything" })];
+      const [own, setOwn] = useState<readonly Json[]>(all);
+      return (
+        <FallbackMaps
+          maps={own.map((value) => ({ keptAbove: null, value }))}
+          was={null}
+          offers={OFFERS}
+          picker={PICKER}
+          measure={MEASURE}
+          write={async (next) => {
+            setOwn(next);
+            const told = await answer.promise;
+            setOwn(all);
+            return told;
+          }}
+        />
+      );
+    }
+    const view = render(<Refusing />, { wrapper: Timed });
+    await act(
+      async () =>
+        void fireEvent.click(view.getByRole("button", { name: "Remove" })),
+    );
+    const gone = view.queryByText("Default");
+    await act(async () => answer.resolve({ words: "It moved", tone: "error" }));
+    expect([
+      gone,
+      view.queryByText("Default") !== null,
+      view.getByRole("alert").textContent,
+    ]).toEqual([null, true, "It moved"]);
+  });
+
+  test("why a removal was refused goes at the next change that is saved, and a cancelled one says nothing", async () => {
+    const answers: (Notice | null)[] = [
+      { words: "It moved", tone: "error" },
+      null,
+      { words: "Nothing was changed.", tone: "info" },
+    ];
+    const view = render(
+      <FallbackMaps
+        maps={[
+          { keptAbove: null, value: pool("Default", { kind: "everything" }) },
+        ]}
+        was={null}
+        offers={OFFERS}
+        picker={PICKER}
+        measure={MEASURE}
+        write={async () => answers.shift()!}
+      />,
+      { wrapper: Timed },
+    );
+    const press = (name: string) =>
+      act(
+        async () =>
+          void fireEvent.click(view.getAllByRole("button", { name })[0]!),
+      );
+    await press("Remove");
+    const first = view.queryByText("It moved") !== null;
+    await press("Move model 1 down");
+    const then = view.queryByText("It moved") !== null;
+    await press("Remove");
+    expect([first, then, view.queryByText("Nothing was changed.")]).toEqual([
+      true,
+      false,
+      null,
     ]);
   });
 });

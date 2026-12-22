@@ -10,6 +10,7 @@ import {
   within,
 } from "@testing-library/react";
 
+import { refusal } from "../../../../../../packages/client/src/index";
 import {
   answered,
   failed,
@@ -479,6 +480,48 @@ describe("MCP servers in this machine's settings", () => {
           signIn: REGISTERS,
         },
       ],
+    ]);
+  });
+
+  test("a server added after one whose list could not be read again is written beside it, not over it", async () => {
+    const here = daemon([NOTES], "answers");
+    const unread = { next: false };
+    await opened({
+      ...here.client,
+      call: async (name, input) => {
+        if (name === "settings.listHere" && unread.next) {
+          unread.next = false;
+          return refusal("unreachable", "Tend is busy");
+        }
+        return here.client.call(name, input);
+      },
+    });
+    await waitFor(() => expect(serverRow("notes")).not.toBeNull());
+    const add = async (name: string): Promise<void> => {
+      await press(
+        within(document.body).getByRole("button", { name: "Add a server" }),
+      );
+      const form = within(
+        document.querySelector("[data-list-entry]") as HTMLElement,
+      );
+      const type = (label: string, value: string) =>
+        fireEvent.change(form.getByRole("textbox", { name: label }), {
+          target: { value },
+        });
+      type("Name", name);
+      type("Address", `https://${name}.example/mcp`);
+      await press(form.getByRole("button", { name: "Save" }));
+    };
+    unread.next = true;
+    await add("alpha");
+    await add("beta");
+    const last = here.called("settings.writeHere").at(-1) as {
+      readonly value: readonly { readonly name: string }[];
+    };
+    expect(last.value.map((one) => one.name)).toEqual([
+      "notes",
+      "alpha",
+      "beta",
     ]);
   });
 

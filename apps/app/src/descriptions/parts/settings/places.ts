@@ -25,6 +25,7 @@ import { aroundIn, type Garden } from "../../../settings/gardens";
 import type { GardenRowAt } from "../../../settings/row-at";
 import type { ReadMachinePicks } from "../../../settings/machine-picks";
 import { askedChangeOf } from "../../../settings/asked-change";
+import { ownOf } from "../../../settings/edits";
 import type { GardenAt, SettingsReaders } from "../../../settings/readers";
 import type { StartsRead } from "../../../settings/safety-row";
 import type { ReadStarts } from "../../../settings/starting";
@@ -166,6 +167,7 @@ export const gardenPlaces = (
       ladders.setting,
       next,
       null,
+      { value: ownOf(ladders), edit: null },
     );
     return told?.words ?? null;
   };

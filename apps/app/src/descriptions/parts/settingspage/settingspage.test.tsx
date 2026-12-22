@@ -217,10 +217,20 @@ test("drawn where Tend's settings do not open, the page says once where they do,
 });
 
 test("the Gardens section and a SettingRow of Home in one description read Home once, and a press on the row shows on the page", async () => {
+  let sound = false;
   const client = daemonOf({
-    "settings.list": () => answered(settingsFixture("home")),
-    "settings.change": () =>
-      answered({ kind: "done", done: { changed: true } }),
+    "settings.list": () =>
+      answered(
+        settingsFixture("home").map((one) =>
+          one.setting.id === "agents.sound"
+            ? { ...one, setting: { ...one.setting, value: sound } }
+            : one,
+        ),
+      ),
+    "settings.change": () => {
+      sound = true;
+      return answered({ kind: "done", done: { changed: true } });
+    },
   });
   const text =
     'root = Stack("stack", [page, row])\npage = SettingsPage([GardensSection()])\nrow = SettingRow("home", "agents.sound")';

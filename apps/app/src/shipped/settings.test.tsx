@@ -1944,9 +1944,22 @@ describe("Settings with the Tendy that keeps each job in the garden's corner", (
   });
 
   test("clearing the Safety warning keeps its heading in view above the rows", async () => {
+    let gateHolds = GATE.setting.value;
     const { scroll } = pageOn(keptGardensIn(fixture()), {
       ...SETTINGS,
-      "settings.list": () => answered([GATE, ...HOME_RUNS]),
+      "settings.list": () =>
+        answered([
+          {
+            ...GATE,
+            chosen: true,
+            setting: { ...GATE.setting, value: gateHolds },
+          },
+          ...HOME_RUNS,
+        ]),
+      "settings.change": () => {
+        gateHolds = "yolo";
+        return answered({ kind: "done", done: { changed: true } });
+      },
       "tendies.picks": () => answered({ entries: [], ladders: [] }),
     });
     await settingsFromTheFoot();

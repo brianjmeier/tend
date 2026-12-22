@@ -87,6 +87,7 @@ export function NumberField({
               (event.key === "Escape" && typing.current);
             if (!ends) return;
             event.preventDefault();
+            if (event.key === "Escape") event.stopPropagation();
             const field = event.currentTarget;
             dropping.current = event.key === "Escape";
             // Leaving the field is what reads the number typed in it.

@@ -1,4 +1,4 @@
-import "../../../../test-support/dom";
+import { openMenu } from "../../../../test-support/dom";
 
 import { afterEach, expect, test } from "bun:test";
 import {
@@ -24,6 +24,8 @@ import {
   SettingId,
   TendyId,
   type Control,
+  ROLE_LISTENERS,
+  sameJson,
   type Json,
   type ListedSetting,
   tendJobListed,
@@ -450,6 +452,39 @@ test("a refused write to the programs list says why once, without the list's lab
   ]);
 });
 
+test("a program whose removal is refused stays in the list, which says why", async () => {
+  const client = holding(() => failed(400, "invalid", "Fern is still in use."));
+  const view = await drawnOpen(
+    'root = Stack("stack", [SettingRow("home", "programs")])',
+    client.call,
+    { window: 900, row: 900 },
+  );
+  const programs = () =>
+    within(
+      view.container.querySelector('[data-setting="programs"]') as HTMLElement,
+    );
+  const fern = () =>
+    view.container.querySelector<HTMLElement>(
+      '[data-setting="programs"] [data-program="fern"]',
+    );
+  const more = await waitFor(() =>
+    within(fern()!).getByRole("button", { name: /^Change/ }),
+  );
+  await act(async () => openMenu(more));
+  const remove = await waitFor(() =>
+    within(document.body).getByRole("menuitem", { name: "Remove" }),
+  );
+  await act(async () => void fireEvent.click(remove));
+  await waitFor(() =>
+    expect([
+      programs()
+        .getAllByRole("alert")
+        .map((one) => one.textContent),
+      fern() !== null,
+    ]).toEqual([["Fern is still in use."], true]),
+  );
+});
+
 test("leaving a text field while its Enter is still being written writes it once", async () => {
   const client = holding(() => answered({ kind: "done", done: {} }));
   const { view } = drawnLiveCalling(
@@ -526,4 +561,64 @@ test("the Fallbacks pool in a SettingRow on a board is titled by its label and r
       .querySelector('[data-fallback-map="room"]')
       ?.getAttribute("data-kind"),
   ).toBe("fallbacks");
+});
+
+test("two listeners removed one after the other while the first is still saving both go", async () => {
+  const listener = (id: string) => ({
+    role: "builder",
+    sdk: 1,
+    id,
+    when: `test -f ${id}`,
+    every: 60_000,
+    then: `echo ${id}`,
+  });
+  let kept: Json = ["one", "two", "three"].map(listener);
+  const listed = HELD.find((one) => one.setting.id === "agents.name")!;
+  const client = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "settings.list": () =>
+        answered([
+          {
+            ...listed,
+            chosen: true,
+            setting: {
+              ...listed.setting,
+              id: ROLE_LISTENERS,
+              control: { kind: "json" },
+              value: kept,
+            },
+          },
+        ]),
+      "settings.change": ({ changes }) => {
+        const [change] = changes as readonly { value: Json; was: Json }[];
+        if (!sameJson(change!.was, kept))
+          return failed(400, "invalid", "It changed since it was read");
+        kept = change!.value;
+        return answered({ kind: "done", done: { changed: true } });
+      },
+    },
+  });
+  const { view } = drawnLiveCalling(
+    `root = Stack("stack", [SettingRow("home", "${ROLE_LISTENERS}")])`,
+    fixture(),
+    client.call,
+  );
+  const remove = (id: string) =>
+    act(
+      async () =>
+        void fireEvent.click(
+          view.getByRole("button", { name: `Remove ${id} from all Builders` }),
+        ),
+    );
+  await waitFor(() => view.getByRole("button", { name: /^Remove one/ }));
+  const release = client.holds();
+  await remove("one");
+  await remove("two");
+  await act(async () => release());
+  await waitFor(() =>
+    expect((kept as { id: string }[]).map((one) => one.id)).toEqual(["three"]),
+  );
 });

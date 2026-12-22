@@ -339,7 +339,7 @@ function PoolCard({
   readonly named: (program: string) => string;
   readonly readOnly: boolean;
   readonly onSave: (next: Pool) => Promise<Notice | null>;
-  readonly onRemove: (() => Promise<Notice | null>) | null;
+  readonly onRemove: (() => void) | null;
 }) {
   const { pool } = row;
   const removes = useRemoves();
@@ -499,11 +499,7 @@ function PoolCard({
                 Edit
               </Press>
               {onRemove === null ? null : (
-                <Press
-                  kind="quiet"
-                  icon="trash"
-                  onClick={removes(() => void onRemove())}
-                >
+                <Press kind="quiet" icon="trash" onClick={removes(onRemove)}>
                   Remove
                 </Press>
               )}
@@ -867,9 +863,12 @@ export function FallbackMaps({
   const appliesNamer = namerOf(offers);
   const { rows, own, unread } = readPoolsFrom(maps, named);
 
+  // Said by the list: a removed pool's card is gone while it saves.
+  const [refusal, setRefusal] = useState<Notice | null>(null);
   const validateAndWrite = async (
     next: readonly Pool[],
   ): Promise<Notice | null> => {
+    setRefusal(null);
     const codec = fallbackPoolCodec(pickedCredential, sameRoute, (step) =>
       accountCardWords(step, named(step.program)),
     );
@@ -890,6 +889,10 @@ export function FallbackMaps({
     validateAndWrite(own.map((one, i) => (i === at ? next : one)));
   const removeAt = (at: number): Promise<Notice | null> =>
     validateAndWrite(own.filter((_, i) => i !== at));
+  const removePool = async (at: number): Promise<void> => {
+    const told = await removeAt(at);
+    if (told?.tone === "error") setRefusal(told);
+  };
   const addPool = (pool: Pool): Promise<Notice | null> =>
     validateAndWrite([...own, pool]);
   const everythingTaken = rows.some(
@@ -942,11 +945,14 @@ export function FallbackMaps({
                 : saveAt(row.ownIndex, next)
             }
             onRemove={
-              row.ownIndex === null ? null : () => removeAt(row.ownIndex!)
+              row.ownIndex === null
+                ? null
+                : () => void removePool(row.ownIndex!)
             }
           />
         ))}
       </ul>
+      <Note notice={refusal} />
       {removed.length === 0 ? null : (
         <p
           data-pools-removed=""

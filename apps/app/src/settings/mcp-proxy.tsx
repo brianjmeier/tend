@@ -39,6 +39,7 @@ import { Press, pressClass } from "../kit/primitives";
 import { Status } from "../kit/status";
 import type { Notice } from "../kit/refusal";
 import { noticeOf, outcomeOf } from "../outcome";
+import { shown } from "./edits";
 import type { DeclaredState } from "./use-declared";
 import { offersOf, type RowAt } from "./row-at";
 import {
@@ -132,8 +133,16 @@ const nameOf = (server: Json): string =>
 const asList = (value: Json): readonly Json[] =>
   Array.isArray(value) ? value : [];
 
-const ownServers = (listed: ListedSetting): readonly Json[] =>
-  asList(mcpProxyServersRead(listed.setting.value));
+const ownServers = (
+  listed: ListedSetting,
+  state: DeclaredState,
+  at: RowAt,
+): readonly Json[] =>
+  asList(
+    mcpProxyServersRead(
+      shown(listed, state.edits.get(listed.setting.id), at.here).value,
+    ),
+  );
 
 const onEnter =
   (go: () => void, cancel: () => void) =>
@@ -579,7 +588,7 @@ export function McpProxyRows({
   const [busy, setBusy] = useState<string | null>(null);
   const setting = listed.setting;
   const control = setting.control;
-  const own = ownServers(listed);
+  const own = ownServers(listed, state, at);
   const { rows, read } = useMcpProxyRows(calls, setting.value);
   const offers = {
     ...offersOf(at),

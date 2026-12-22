@@ -10,7 +10,12 @@ import { UNREACHABLE } from "../../../../packages/client/src/real";
 import { settingsFixture } from "../../../../packages/view/src/fake";
 import { changeAnswerOf } from "../answers";
 import type { Answers, AnyQuestion, Ask, Question } from "../descriptions/acts";
-import { settingsReaders, settingsStore, type GardenAt } from "./readers";
+import {
+  settingsReaders,
+  settingsStore,
+  type GardenAt,
+  seenIn,
+} from "./readers";
 
 type Asked = {
   readonly question: AnyQuestion;
@@ -113,6 +118,7 @@ test("a refused change takes back the value pressed, and the row says why", asyn
     sound,
     { kind: "value", value: true },
     null,
+    seenIn(readers.store.held(HOME.id), sound.id),
   );
   const pressed = readers.store.held(HOME.id).edits.get(sound.id);
   asked[1]!.answer({ kind: "refused", why: "Home is busy" });
@@ -148,7 +154,13 @@ test("a second press while the first is still saving waits for it, and is writte
   await settled();
   const sound = soundOf(listed).setting;
   const pressed = (value: boolean) =>
-    readers.store.write(source, sound, { kind: "value", value }, null);
+    readers.store.write(
+      source,
+      sound,
+      { kind: "value", value },
+      null,
+      seenIn(readers.store.held(HOME.id), sound.id),
+    );
   const first = pressed(true);
   const second = pressed(false);
   await settled();
@@ -191,13 +203,25 @@ const heldNow = async () => {
   return {
     asked,
     cleared: () =>
-      readers.store.write(source, sound, { kind: "default" }, null),
+      readers.store.write(
+        source,
+        sound,
+        { kind: "default" },
+        null,
+        seenIn(readers.store.held(HOME.id), sound.id),
+      ),
     listed,
     holding,
     held: () => readers.store.held(HOME.id),
     sound,
     pressed: (value: Json) =>
-      readers.store.write(source, sound, { kind: "value", value }, null),
+      readers.store.write(
+        source,
+        sound,
+        { kind: "value", value },
+        null,
+        seenIn(readers.store.held(HOME.id), sound.id),
+      ),
   };
 };
 
@@ -304,6 +328,7 @@ test("a value the daemon keeps in other words than it was sent in shows as the d
     sound,
     { kind: "value", value: " true " },
     null,
+    seenIn(readers.store.held(HOME.id), sound.id),
   );
   asked[1]!.answer({ kind: "done" });
   await settled();
