@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import {
   branchRef,
   elsewhereWords,
+  folderOf as parentOf,
   standsAt,
   parseBranch,
   parseCommitId,
@@ -717,6 +718,38 @@ export const gitRepo = (
     (await files.kind(`${gitdir}/BISECT_START`)).kind !== "missing" ||
     (await files.kind(`${gitdir}/locked`)).kind !== "missing";
 
+  const lost = async (
+    kept: Reading,
+    parent: "folder" | "missing",
+  ): Promise<boolean> =>
+    (await files.kind(kept.at)).kind === "missing" &&
+    (await files.kind(parentOf(kept.at))).kind === parent;
+
+  // Git prunes every worktree it cannot see, so one on a disk that is away
+  // would come back unknown to it. Then only the deleted ones go.
+  const prune = async (
+    clone: string,
+    at: string,
+  ): Promise<RepoFault | null> => {
+    const record = await readRecord(clone);
+    if (record === null || "kind" in record) return record;
+    const kept = [...record.worktrees, ...record.readings];
+    let away = false;
+    for (const each of kept)
+      if (each.at !== at && (await lost(each, "missing"))) away = true;
+    if (!away) {
+      const ran = await done({ kind: "clone", clone }, ["worktree", "prune"]);
+      return typeof ran === "string" ? null : ran;
+    }
+    for (const each of kept)
+      if (
+        (each.at === at || (await lost(each, "folder"))) &&
+        (await files.kind(`${each.gitdir}/locked`)).kind === "missing"
+      )
+        await files.remove(each.gitdir);
+    return null;
+  };
+
   // Git before 2.36 has no -z for worktree list.
   const listedWorktrees = async (
     clone: string,
@@ -991,8 +1024,8 @@ export const gitRepo = (
       );
       const held = await holder(clone, others, branch, at, local !== null);
       if (held !== null) return { kind: "taken", branch, at: held.at };
-      const pruned = await done(where, ["worktree", "prune"]);
-      if (typeof pruned !== "string") return pruned;
+      const unpruned = await prune(clone, at);
+      if (unpruned !== null) return unpruned;
       if (local === null && from === "kept")
         return { kind: "no-branch", branch };
       const start = local === null ? (theirs ?? main) : null;
@@ -1089,9 +1122,8 @@ export const gitRepo = (
     serially(async () => {
       const found = await find(at, "local");
       if ("kind" in found) return found;
-      const where: Where = { kind: "clone", clone: found.clone };
       if (!(await present(found.kept))) {
-        await done(where, ["worktree", "prune"]);
+        await prune(found.clone, at);
         await forget(found);
         return { kind: "missing", path: at };
       }
@@ -1101,8 +1133,8 @@ export const gitRepo = (
       if (typeof dirty !== "boolean") return dirty;
       if (dirty) return { kind: "dirty", path: at };
       await files.remove(at);
-      const pruned = await done(where, ["worktree", "prune"]);
-      if (typeof pruned !== "string") return pruned;
+      const unpruned = await prune(found.clone, at);
+      if (unpruned !== null) return unpruned;
       await forget(found);
       return { kind: "removed" };
     });
@@ -1363,8 +1395,8 @@ export const gitRepo = (
 
   const left = async (clone: string, at: string): Promise<RepoFault | null> => {
     await emptied(at);
-    const pruned = await done({ kind: "clone", clone }, ["worktree", "prune"]);
-    if (typeof pruned !== "string") return pruned;
+    const unpruned = await prune(clone, at);
+    if (unpruned !== null) return unpruned;
     const record = await readRecord(clone);
     if (record === null || "kind" in record) return record;
     await save(clone, {
@@ -1447,8 +1479,8 @@ export const gitRepo = (
     tip: CommitId,
   ): Promise<Extract<Read, { readonly kind: "placed" }> | RepoFault> => {
     await emptied(at);
-    const pruned = await done({ kind: "clone", clone }, ["worktree", "prune"]);
-    if (typeof pruned !== "string") return pruned;
+    const unpruned = await prune(clone, at);
+    if (unpruned !== null) return unpruned;
     const added = await done({ kind: "clone", clone }, [
       "worktree",
       "add",
