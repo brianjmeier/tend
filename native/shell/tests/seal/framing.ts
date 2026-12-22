@@ -663,6 +663,7 @@ const talking = (key: string, above: Crowd, transcript: "shown" | "hidden") => {
   });
   const talk = createElement(Talk, {
     key,
+    sighting: null,
     pointing: NOT_POINTING,
     platform: "mac",
     asked: "shown",

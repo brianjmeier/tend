@@ -641,19 +641,33 @@
     "secret": "test-secret-not-real"
   },
   "overlay.glance": { "exclude": ["com.1password.1password"] },
-  "overlay.shot": { "exclude": ["com.1password.1password"] },
   "overlay.allow": { "senses": ["hearing", "seeing"] },
   "overlay.listen": { "listening": true },
   "overlay.heard": {
     "after": 3,
     "seen": { "started": true, "ready": true, "level": 0.25 }
   },
+  "overlay.here": { "changes": 2, "shown": true },
+  "overlay.there": {},
   "overlay.screen": {
     "app": "Terminal",
     "title": "tend — bun test",
     "text": "error: expected 2, received 3",
     "id": "say-screen-1",
     "files": []
+  },
+  "overlay.look": {},
+  "tendies.homeOnHaiku": {},
+  "tendies.putHomeOnHaiku": { "on": true },
+  "overlay.say": {
+    "words": "Why does this fail?",
+    "id": "say-spoken-1",
+    "pointed": [],
+    "seen": {
+      "app": "Terminal",
+      "title": "tend — bun test",
+      "text": "error: expected 2, received 3"
+    }
   },
   "code.draft": { "ask": "ask-draft", "version": 1, "tendy": "t-builder-1" },
   "code.review": { "ask": "ask-draft", "version": 1 },

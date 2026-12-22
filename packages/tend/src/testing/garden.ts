@@ -11,6 +11,7 @@ import {
   atRest,
   AUTOMATIONS_DEFAULT,
   AUTOMATIONS_OPTIONS,
+  sameJson,
   type TendyStart,
   type Tells,
   pageToldRefusal,
@@ -203,6 +204,7 @@ import {
   FYI_NOT_WAITING,
   FYI_SAYS_SOMETHING,
   gardenCalled,
+  HOME_NAME,
   tendyAbove,
 } from "../ports";
 import {
@@ -279,6 +281,7 @@ import {
   type Settled,
   type RefusedCall,
   type Caller,
+  type Checked,
   type Gated,
   type GatedCall,
   type MadeBy,
@@ -330,6 +333,7 @@ import {
   type WorktreeLeaving,
 } from "../tend";
 import { runTool, settleTool, UNWATCHED } from "../run";
+import { keptCommand, keptVerdicts, type KeptActs } from "../kept-command";
 import {
   ownCommand,
   ownFetch,
@@ -853,6 +857,7 @@ export const gardenDescribedBy = (
       readonly control: Control;
       readonly refuses: Refuses;
       readonly older: OlderItems | null;
+      readonly why: string | null;
     }
   > =>
     new Map([
@@ -864,6 +869,7 @@ export const gardenDescribedBy = (
           control: { kind: "select", options: AUTOMATIONS_OPTIONS },
           refuses: refusesNothing,
           older: null,
+          why: null,
         },
       ] as const,
       [
@@ -874,6 +880,7 @@ export const gardenDescribedBy = (
           control: REPOSITORY_SETTING.control,
           refuses: REPOSITORY_SETTING.refuses,
           older: null,
+          why: null,
         },
       ] as const,
       ...[...toolkits.values(), ...roles.values()].flatMap((owner) => [
@@ -887,6 +894,7 @@ export const gardenDescribedBy = (
                 control: setting.control,
                 refuses: setting.refuses,
                 older: olderOf(setting),
+                why: setting.critical?.why ?? null,
               },
             ] as const,
         ),
@@ -900,6 +908,7 @@ export const gardenDescribedBy = (
                 control: { kind: "secret" } as Control,
                 refuses: refusesNothing,
                 older: null,
+                why: null,
               },
             ] as const,
         ),
@@ -2212,6 +2221,74 @@ export const gardenDescribedBy = (
     judged: ownJudged,
   };
 
+  const heardKept = async (call: GatedCall): Promise<Checked> => {
+    const over = overOf(call.caller, call.madeBy);
+    const heard = await heardOver(over, call, HOST);
+    const who = call.caller.who;
+    if (heard.length > 0 || who.kind !== "tendy") return weigh(heard);
+    return {
+      kind: "refused",
+      reason: nobodyRuled(
+        over,
+        getTendy(roster.roster(), who.tendy)?.name ?? who.tendy,
+      ),
+      by: null,
+      stands: "until the person speaks",
+      unjudged: true,
+    };
+  };
+
+  const verdicts = keptVerdicts({
+    before: [],
+    keep: () => {},
+    at,
+    review: async (call) => {
+      const weighed = await heardKept(call);
+      if (weighed.kind === "refused") refusedAt(call, weighed.reason);
+      return weighed;
+    },
+    ask: () => false,
+    allowed: () => {},
+  });
+
+  const keptActs: KeptActs = {
+    stopped: ownActs.stopped,
+    mint: () => String(mint()),
+    at,
+    entry: ownActs.entry,
+    chosen: (_garden, setting) => {
+      const declared = settings.get(setting);
+      if (declared === undefined) return null;
+      const value = chosen.get(setting);
+      const home = {
+        setting,
+        label: declared.label,
+        why: declared.why,
+        garden: HOME,
+        gardenName: HOME_NAME,
+      };
+      return {
+        at:
+          value === undefined || sameJson(value, declared.default)
+            ? null
+            : home,
+        way: [home],
+      };
+    },
+    judged: async (call) => {
+      if (call.caller.kind !== "person") return verdicts.judge(call);
+      const weighed = await heardKept(call);
+      return weighed.kind === "allowed"
+        ? { kind: "allowed" }
+        : {
+            kind: "refused",
+            by: "safety",
+            reason: weighed.reason,
+            asked: false,
+          };
+    },
+  };
+
   const supervisorOf = (tend: Tend, to: TendyId): ToolkitId | null => {
     if (tend.caller.kind !== "supervisor") return null;
     const toolkit = tend.caller.toolkit;
@@ -3216,6 +3293,8 @@ export const gardenDescribedBy = (
       });
     },
     run: (tend, by, line) => ownCommand(ownActs, tend, by, line),
+    keptCommand: (tend, toolkit, kept) =>
+      keptCommand(keptActs, tend, toolkit, kept),
     fetch: (tend, by, url) => ownFetch(ownActs, tend, by, url),
     step: (_tend, _name, work) => work(),
     setting: (tend, setting) => {

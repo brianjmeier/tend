@@ -6,7 +6,28 @@ import type { EarState } from "./watch";
 
 export const BAR_WEIGHTS = [0.55, 0.8, 1, 0.8, 0.55] as const;
 
-export function EarLevel({
+export function SenseMarks({
+  watching,
+  ear,
+  level,
+}: {
+  readonly watching: boolean;
+  readonly ear: EarState;
+  readonly level: Level;
+}) {
+  return (
+    <span className="pointer-events-none absolute bottom-1.5 left-1/2 flex -translate-x-1/2 items-end gap-1.5">
+      {watching ? (
+        <span data-watch-mark="" aria-hidden="true" className="text-accent">
+          <Icon name="eye" size={12} />
+        </span>
+      ) : null}
+      <EarLevel ear={ear} level={level} />
+    </span>
+  );
+}
+
+function EarLevel({
   ear,
   level,
 }: {
@@ -26,7 +47,7 @@ export function EarLevel({
       <span
         data-ear-level="deaf"
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 text-waits-text"
+        className="text-waits-text"
       >
         <Icon name="mic-off" size={12} />
       </span>
@@ -37,7 +58,7 @@ export function EarLevel({
       data-ear-level={ear}
       data-ear={ear}
       aria-hidden="true"
-      className="ear-level pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2"
+      className="ear-level"
     >
       {BAR_WEIGHTS.map((weight, at) => (
         <span key={at} style={{ "--weight": weight } as CSSProperties} />

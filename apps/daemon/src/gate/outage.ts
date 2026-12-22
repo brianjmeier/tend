@@ -31,9 +31,12 @@ export const outages = (
 ): Outages => {
   const held = new Map<TendyId, Kept>();
   const answersOf = (ruled: readonly Ruled[]): readonly Reviewed[] =>
-    ruled.flatMap(({ by, ruling }) =>
-      reads.isSafety(by) && ruling.kind === "review" ? [ruling.answer] : [],
-    );
+    ruled
+      .flatMap(({ by, ruling }) =>
+        reads.isSafety(by) && ruling.kind === "review" ? [ruling.answer] : [],
+      )
+      // No reason means no reviewer was asked: the rules alone looked at it.
+      .filter((answer) => answer.kind !== "unjudged" || answer.reason !== "");
   return {
     heard: (subject, ruled) => {
       const garden = reads.gardenOf(subject);

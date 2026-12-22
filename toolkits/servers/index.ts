@@ -25,7 +25,7 @@ const pool = resourcePools.clientPool({
       refuses: refusesNothing,
       critical: {
         why: "it names the command run to start each dev server",
-        runs: "later",
+        runs: "reviewed",
       },
     },
     {
@@ -58,6 +58,15 @@ const pool = resourcePools.clientPool({
   variant: () => "dev",
   label: (input) => input.name || "dev",
   memorySetting: SERVER_MEMORY,
+  commands: [
+    {
+      setting: SERVER_COMMAND,
+      launched: "command",
+      line: String,
+      cwd: "workspace",
+      remakes: true,
+    },
+  ],
   settingsFor: (tend) => ({
     command: resourcePools.settingOf(tend, SERVER_COMMAND, text),
     readyPath: resourcePools.settingOf(tend, SERVER_READY_PATH, text),

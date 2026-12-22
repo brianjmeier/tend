@@ -14,10 +14,10 @@ import { changeAnswerOf, settingsAnswerOf } from "../answers";
 import type { Confirmed } from "../kit/confirm";
 import type { Notice } from "../kit/refusal";
 import { noticeOf } from "../outcome";
+import type { AsksFirst } from "./asked-change";
 import type { Edit, Edits } from "./edits";
 import {
   useHeld,
-  type AsksFirst,
   type SecretCalls,
   type SettingsSource,
   type SettingsStore,
@@ -79,6 +79,7 @@ export const useDeclared = (
   const source: SettingsSource = {
     key: `on ${name}`,
     name,
+    around: [],
     read: async () => settingsAnswerOf(await readListing()),
     change: async ({ id, value, was }) =>
       changeAnswerOf(await writeSetting(id, value, was)),

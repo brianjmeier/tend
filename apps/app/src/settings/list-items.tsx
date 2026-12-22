@@ -20,6 +20,7 @@ import {
   type ListedSetting,
   type ListItem,
 } from "../../../../packages/protocol/src/index";
+import { fieldsSayAll } from "../../../../packages/view/src/setting-words";
 import { cx } from "../kit/icons";
 import { FOCUS_RING, Press } from "../kit/primitives";
 import type { Notice } from "../kit/refusal";
@@ -83,6 +84,22 @@ const shownWords = (
         ? control.options.find((one) => one.value === value)
         : undefined;
     return option === undefined ? [] : [option.words];
+  });
+
+const sayable = ({ control }: ItemField): boolean =>
+  control.kind === "moment" ||
+  control.kind === "text" ||
+  control.kind === "select";
+
+// Whether the rows of a list, each its item's title and the fields under it, say every part of what it holds.
+export const rowsSayAll = (control: ListControl, value: Json): boolean =>
+  fieldsSayAll(control, value) &&
+  control.fields.every((field) => {
+    const path = field.path.join(".");
+    return (
+      path === control.titledBy ||
+      (sayable(field) && control.shows.some((one) => one.join(".") === path))
+    );
   });
 
 function Shown({ words }: { readonly words: readonly string[] }) {

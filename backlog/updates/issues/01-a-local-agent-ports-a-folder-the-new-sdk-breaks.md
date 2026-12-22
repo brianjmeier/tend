@@ -1,5 +1,6 @@
 ID: UPD-1
 Status: in-review
+Landed: d5d0c0b1f
 Type: feature
 Created: 2026-12-18
 Project: updates
@@ -31,7 +32,9 @@ agent's work with the same comparison that refused the update.
   and reverts like any commit. The update can be tried again.
 - Not clean: the person gets a needs-you call that names what is left, the
   files the agent changed, and that those edits stay in the folder
-  uncommitted for review. No second silent round.
+  uncommitted for review. No second silent round on the same folder: an
+  agent starts again only for another build, or after the folder's files or
+  its known type errors change.
 - A folder that is not a git repository is never edited by the agent: the
   person gets the same call, with the diagnostics, instead.
 
@@ -49,9 +52,9 @@ agent's work with the same comparison that refused the update.
 - `apps/daemon/src/porting/service.ts` binds the parts: the candidate SDK
   carried by the staged bundle the shell leaves in `installs/staged/<build>/`
   after a refused prepare, `checkedCode` against this build's SDK, an
-  `agent` Tendy under Home working in the folder, its result through the
-  leave-result hook in compose (20-minute deadline on the injected clock),
-  and a reminder on Home whose answer asks Home to finish the port.
+  `agent` Tendy under Home working in the folder, named "SDK port" and then
+  "SDK port 2", its result through the leave-result hook in compose
+  (20-minute deadline on the injected clock), and a reminder on Home whose answer asks Home to finish the port.
 - `apps/daemon/src/porting/git.ts` reads the folder's changes, commits only
   the agent's files with the person's own git identity, and reads the SDK
   change as `git diff --no-index` of the two SDKs' `packages/tend/src`.
@@ -61,8 +64,46 @@ agent's work with the same comparison that refused the update.
 
 **Done when**: tests cover a break the agent fixes (the update may go on),
 a break it cannot fix (the person is asked, with what is left), and the
-folder's change being visible as the person's own commit; CI is green.
+folder's change being visible as the person's own commit; CI is green; one
+real update between two staged builds has been ported by a signed-in agent.
 
 **Ref**: `docs/updates.md` (Personal code stays personal, step 5);
 `apps/daemon/src/prepare/index.ts`; `packages/protocol/src/toolkit-help.ts`
 (`SDK_REVIEW`).
+
+**After it landed** (22 Dec 2026, waiting for review):
+
+- A refused build is prepared again at every check. An agent that could not
+  start is tried again at every check.
+- Tend compares the folder after 20 minutes, or as soon as the agent has
+  ended, and then ends the agent. A comparison that cannot tell the errors
+  runs once more before the person is asked. No later check commits.
+- While the agent cannot be ended, for example because it has a Tendy under
+  it, nothing is checked, committed or started beside it. The Updates row
+  says why, and the next check tries again.
+- Tend ports to one build at a time. A newer build ends the older agent
+  first and compares the edits it left.
+- Tend commits only when every changed file is one whose type errors the agent
+  was given. When another file changed too, or a file changed after the agent
+  ended or while Tend was off, nothing is committed and the call on Home names
+  the files. An edit the person makes in one of the agent's own files while it
+  works cannot be told apart.
+- A folder reached through a link is ported like any other. One the repository
+  around it ignores is not edited, and nothing is committed on a detached HEAD.
+- Tend never stops a `git commit` that has begun, because a hook may have
+  set the person's other edits aside. After one minute, or when Tend stops,
+  only the wait for it ends. A commit that lands later counts as Tend's own.
+- Tend finishes a port that a restart cut off. When that build is no longer
+  staged, it takes the call on Home back at its next start, unless the folder
+  still holds uncommitted edits.
+
+**Left**:
+
+- One real update between two staged builds with a signed-in agent, checking
+  the commit, the call on Home and the Updates row in Settings.
+- An open port call stays when the person fixes the folder themselves, until
+  that build is no longer staged.
+- On Linux, systemd still ends a running commit and its hook together with
+  the daemon, so edits a hook set aside can be lost there. The unit
+  (`apps/install/src/linux.ts`) sets no `KillMode`. Changing it affects every
+  program Tend starts.

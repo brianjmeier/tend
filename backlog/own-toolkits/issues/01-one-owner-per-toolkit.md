@@ -1,5 +1,6 @@
 ID: OWN-1
-Status: ready-for-agent
+Status: in-review
+Landed: 468f2162e
 Type: task
 Created: 2026-12-16
 Project: own-toolkits
@@ -22,18 +23,23 @@ code, and each has one source of truth.
   what is theirs and changes shipped code through settings and skills,
   never by copying it. `tests/own` keeps only demos that test the SDK.
 - The split:
-  - Ships in Tend: `reviewers`, `review-approval` and `draft-checks`
-    (reviewing other people's pull requests), `step-back`, `slack`, the
-    `agent` role, and `follow-ups` (built on 16 Dec).
+  - Ships in Tend: `reviewers` and `review-approval` (reviewing other
+    people's pull requests), `step-back`, `slack`, the `agent` role, and
+    `follow-ups` (built on 16 Dec). `draft-checks` shipped too, until
+    ROLE-3 gave its work to `reading`.
   - Stays in a person's folder: a flow for their own backlog, such as
     `upkeep` and its roles, plus their settings, skill text and repository
     names.
 - Three guards, all of them:
-  - **No copies.** A check in a person's folder fails when a toolkit or
-    role id matches one Tend ships, or a file matches a Tend file.
+  - **No copies.** Tend refuses a toolkit or role in a person's folder whose
+    id matches one it ships, or whose file matches a Tend file, when it
+    loads the folder (`apps/daemon/src/registry/index.ts`). Ruled on 22
+    December that this is enough: the folder needs no test of its own.
   - **No personal words.** `check-tree` fails when shipped roles, toolkits
-    or skills name a person, a login, a private repository, or a Slack or
-    Linear id, the way it already bans the word station.
+    or skills hold a Slack id or a Linear workspace link. `check-words`
+    asks a model about people, logins and private repositories. Ruled on 22
+    December that `bun run verify --auto` runs it when a shipped role or
+    toolkit changed.
   - **Examples are never copied.** The `tests/own` README stops telling
     anyone to copy a folder. Every useful example ships, and the rest are
     marked as SDK demos.
@@ -48,8 +54,8 @@ code, and each has one source of truth.
   same change.
 - `tests/own` holds only SDK demos. Its README says so and names the shipped
   toolkit for each situation it used to show.
-- The two checks above run in `bun run check-tree` and in the folder's own
-  test.
+- The checks above run at load, in `bun run check-tree` and in
+  `bun run verify --auto`.
 - The three-way merge that moved a person's folder forward at each install
   is retired.
 
@@ -57,3 +63,8 @@ code, and each has one source of truth.
 configuration; every other toolkit or role they use loads from Tend by
 name; both checks fail on a planted copy and a planted personal word;
 `bun run test:landed` is green.
+
+## Comments
+
+- 2026-12-22: The moves and guards landed on 17 and 18 December, in #52, #76, #77, #78 and #83. No example is copied any more, and the merge at each install is gone. Two gaps are closed and wait for review: `verify --auto` runs `check-words`, and the site's page on writing your own toolkit no longer says to copy an example.
+- Left for the person: check that their own folder holds only their flows and configuration, and run `bun run test:landed`, which needs an installed Tend.

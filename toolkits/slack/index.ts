@@ -1,4 +1,5 @@
 import {
+  callerOf,
   decodeWith,
   defineToolkit,
   doneAll,
@@ -17,7 +18,6 @@ import {
 import {
   ask,
   blocksOf,
-  callerOf,
   countOf,
   forgetSeen,
   HOST,

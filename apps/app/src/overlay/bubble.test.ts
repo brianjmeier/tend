@@ -56,7 +56,8 @@ describe("Home's reply beside Tendy", () => {
     ).toBeNull();
     expect(
       latestReply([question, reply, screen, agent(4, "The build failed.")]),
-    ).toBeNull();
+    ).toEqual({ n: 2, words: "The build failed." });
+    expect(latestReply([screen, agent(4, "The build failed.")])).toBeNull();
     expect(
       latestReply([
         question,
@@ -74,6 +75,59 @@ describe("Home's reply beside Tendy", () => {
         rowOf(7, { kind: "turn", edge: "ended" }),
       ]),
     ).toEqual({ n: 6, words: "More" });
+  });
+
+  test("a screen change that reaches Home straight after its reply does not take the reply away unread", () => {
+    const opened = (n: number) => rowOf(n, { kind: "turn", edge: "opened" });
+    const ended = (n: number) => rowOf(n, { kind: "turn", edge: "ended" });
+    const screen = (n: number) =>
+      rowOf(n, {
+        kind: "screen",
+        app: "Terminal",
+        title: "build",
+        text: "error",
+        files: [],
+      });
+    const answered = [
+      opened(0),
+      person(1, "why?"),
+      agent(2, "The build failed."),
+      ended(3),
+    ];
+    const reply = { n: 2, words: "The build failed." };
+    expect([
+      latestReply([...answered, opened(4), screen(5)]),
+      latestReply([
+        ...answered,
+        opened(4),
+        screen(5),
+        agent(6, "It is red."),
+        ended(7),
+        opened(8),
+        screen(9),
+        ended(10),
+      ]),
+      latestReply([...answered, opened(4), agent(5, "Mail."), ended(6)]),
+    ]).toEqual([reply, reply, null]);
+  });
+
+  test("what the screen showed beside the person's own words leaves the answer to them the reply", () => {
+    const screen = rowOf(2, {
+      kind: "screen",
+      app: "Terminal",
+      title: "build",
+      text: "error",
+      files: [],
+    });
+    expect(
+      latestReply([
+        rowOf(0, { kind: "turn", edge: "opened" }),
+        person(1, "why?"),
+        screen,
+        agent(3, "The build failed."),
+        rowOf(4, { kind: "turn", edge: "ended" }),
+      ]),
+    ).toEqual({ n: 3, words: "The build failed." });
   });
 
   test("what Home said before the overlay first read its talk is taken as read, so nothing old pops up", () => {

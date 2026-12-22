@@ -224,6 +224,7 @@ const composed = async (
     resultOf: async () =>
       refused("unreachable", "no result is read on this bench"),
     setting: () => null,
+    chosen: () => null,
     items: () => [],
     mail: async (from, to) => done("mailed", { from: from.kind, to }),
     assign: async (from, to) => done("mailed", { from: from.kind, to }),

@@ -16,6 +16,7 @@ import { modelsToolkit } from "../catalogs/again";
 import type { McpProxy } from "../mcp-proxy/index";
 import type { Route } from "../mcp-proxy/redefined";
 import { mcpProxyToolkit } from "../mcp-proxy/toolkit";
+import { lookToolkit } from "../overlay/look";
 import type { Plugins } from "../plugins/index";
 import { pluginsToolkit } from "../plugins/toolkit";
 import { settingsToolkits, type Changing } from "../settings/change";
@@ -36,6 +37,7 @@ type Ports = {
   readonly machine: string;
   readonly again: (input: ModelsAskedAgain) => Promise<Answer>;
   readonly views: () => Views;
+  readonly look: (tend: Tend) => Promise<Answer>;
 };
 
 export const providedToolkits = (ports: Ports): readonly Toolkit[] => [
@@ -50,6 +52,7 @@ export const providedToolkits = (ports: Ports): readonly Toolkit[] => [
   worktreesToolkit(ports.strays, ports.machine),
   modelsToolkit(ports.again),
   viewsToolkit(ports.views),
+  lookToolkit(ports.look),
 ];
 
 const cannotCall = (): never => {
@@ -71,4 +74,5 @@ export const forInspection = (): readonly Toolkit[] =>
     machine: "inspection",
     again: cannotCall,
     views: cannotCall,
+    look: cannotCall,
   });

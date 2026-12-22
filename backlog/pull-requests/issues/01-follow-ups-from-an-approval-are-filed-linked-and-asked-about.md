@@ -1,5 +1,6 @@
 ID: PULL-1
-Status: in-review
+Status: done
+Landed: 768277589
 Type: feature
 Created: 2026-12-16
 Project: pull-requests
@@ -26,3 +27,9 @@ Project: pull-requests
 
 - 2026-12-17: Follow-up state is one record per pull request; whoever tends it moves it, one mover at a time by a claim in that record. The question is raised in the garden's name (`gardenTrouble`, `asksOpen`, SDK_INTERFACE 46), and only the person's answer starts a Builder. The ended hook tries once inside a time budget and says on the board why a pull request waits. The example toolkit and its README section are gone. Off until a person adds Follow-ups to the Fixer in a garden's settings.
 - 2026-12-17: The Scribe role was folded into the Reader by ROLE-1: follow-ups assigns each source through `reading.assign`, and `follow-ups.written` keeps the tickets.
+- 2026-12-22: Checked against main and closed. Later changes moved some of What:
+  - Only pull requests Tend's own login wrote are read, never drafts, and only while `pr.followUpsOnceApproved` is on, which is the default (#60).
+  - The garden's one Reader reads the sources, not a Scribe (#61). `findingWords` in `toolkits/github/facts.ts` renders them; `pr.unread` is gone.
+  - A merged pull request is read for a day after its merge, so its record is kept that long (#115).
+  - When a Tendy's end leaves a pull request untended and the ended hook cannot finish it, the board says it waits for a Fixer, and the next Fixer carries it on. Tend runs the hook again only when it could not hand the records to the garden above.
+  - `tickets.comments` answers the latest 100 comments the API key's own user wrote.

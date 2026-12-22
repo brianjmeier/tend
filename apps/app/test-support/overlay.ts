@@ -1,11 +1,15 @@
 import {
   SayId,
   SettingId,
+  type Json,
   type ListedSetting,
   type Control,
   tendJobListed,
 } from "../../../packages/protocol/src/index";
-import type { Glance } from "../../../packages/protocol/src/overlay";
+import {
+  OVERLAY_ON_SETTING,
+  type Glance,
+} from "../../../packages/protocol/src/overlay";
 import { macHelperOf } from "../../../packages/world/src/index";
 import { connectedApp } from "./connected-app";
 import {
@@ -42,17 +46,23 @@ export const overlayHome = async (...settings: SettingId[]) => {
   if (helper === null)
     throw new Error("The test daemon needs a computer helper");
   const program = daemons.program(0);
-  for (const id of settings) {
+  const write = async (id: SettingId, value: Json): Promise<void> => {
     const answer = await daemon.call(
       "settings.writeHere",
-      { id, path: [], value: true },
+      { id, path: [], value },
       PERSON,
     );
     if (answer.kind !== "done") throw new Error(JSON.stringify(answer));
-  }
+  };
+  await write(SettingId.spelled(OVERLAY_ON_SETTING), "on");
+  for (const id of settings) await write(id, true);
   const microphone = async () => {
     const mic = await processes.piped();
     return {
+      asked: async (): Promise<string> => {
+        const line = await mic.sent.getReader().read();
+        return line.done ? "" : new TextDecoder().decode(line.value);
+      },
       speak: (...words: string[]) =>
         mic.says.write(
           new TextEncoder().encode(
@@ -72,6 +82,7 @@ export const overlayHome = async (...settings: SettingId[]) => {
     clock,
     id: home,
     program,
+    write,
     microphone,
     stop: daemons.stop,
     listen: () => processes.scriptOnce(helper, [], { kind: "runs" }),
@@ -93,6 +104,15 @@ export const overlayHome = async (...settings: SettingId[]) => {
         },
       });
     },
+    refuse: (why: string) =>
+      processes.script(helper, {
+        kind: "ends",
+        output: {
+          exit: { kind: "code", code: 1 },
+          stdout: new Uint8Array(),
+          stderr: new TextEncoder().encode(why),
+        },
+      }),
     ask: async (words: string) => {
       const answer = await daemon.call(
         "tendies.say",

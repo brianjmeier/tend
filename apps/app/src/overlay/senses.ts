@@ -26,6 +26,29 @@ export const senseTurnedOn = (
 export const notAllowedWords = (missing: readonly string[]): string =>
   `macOS did not allow ${missing.join(", ")}, so it stays off. Allow Tend in System Settings under Privacy & Security, then turn it on again.`;
 
+export type Allowing = (sense: Sense) => Promise<string | null>;
+
+export const allowingOf =
+  (call: Call): Allowing =>
+  async (sense) => {
+    const unallowed = async (
+      senses: readonly Sense[],
+    ): Promise<{ readonly why: string; readonly asks: boolean } | null> => {
+      const asked = outcomeOf(await call("overlay.allow", { senses }));
+      if (asked.kind !== "answer") return { why: asked.why, asks: false };
+      const missing = notAllowedOf(asked.answer, NEEDED_BY[sense]);
+      return missing.length === 0
+        ? null
+        : {
+            why: `macOS did not allow ${missing.join(", ")}. Allow Tend in System Settings under Privacy & Security.`,
+            asks: true,
+          };
+    };
+    const already = await unallowed([]);
+    if (already === null || !already.asks) return already?.why ?? null;
+    return (await unallowed([sense]))?.why ?? null;
+  };
+
 export const sensesFirst =
   <T>(call: Call, write: (id: SettingId, value: Json | null) => Promise<T>) =>
   async (id: SettingId, value: Json | null): Promise<T | Refused> => {

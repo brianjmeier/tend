@@ -57,8 +57,10 @@ export const displaySource = (source: string): string => {
 export const SDK_REVIEW =
   "Ask Home to review these files against the new SDK, then try the update again.";
 
+const TRIED_AGAIN_AT = / Trying again at \d{2}:\d{2}\.$/;
+
 export const needsSdkReview = (message: string): boolean => {
-  const why = message.trimEnd();
+  const why = message.trimEnd().replace(TRIED_AGAIN_AT, "");
   return (
     why.endsWith(SDK_REVIEW) ||
     (why.includes("works under build ") &&

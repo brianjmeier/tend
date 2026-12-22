@@ -13,17 +13,29 @@ export const UNKNOWN: ReadUpTo = { kind: "unknown" };
 
 export const latestReply = (rows: readonly Row[]): Reply | null => {
   let reply: Reply | null = null;
+  let screened = false;
   for (let at = rows.length - 1; at >= 0; at -= 1) {
     const { n, row } = rows[at]!;
     if (row.kind === "agent" && reply === null && row.words.trim() !== "")
       reply = { n, words: row.words.trim() };
     if (row.kind === "person")
       return row.how.kind === "typed" && row.words.trim() !== "" ? reply : null;
-    if (row.kind === "turn" && row.edge !== "opened" && reply === null)
+    if (row.kind === "screen") {
+      if (rows[at - 1]?.row.kind === "person") continue;
+      reply = null;
+      screened = true;
       continue;
+    }
+    if (
+      row.kind === "turn" &&
+      (row.edge !== "opened" || screened) &&
+      reply === null
+    ) {
+      screened = false;
+      continue;
+    }
     if (
       row.kind === "turn" ||
-      row.kind === "screen" ||
       row.kind === "mail" ||
       row.kind === "answer" ||
       row.kind === "startedOver" ||

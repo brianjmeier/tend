@@ -1,4 +1,4 @@
-import { resourcePools, refusesNothing, text } from "tend";
+import { resourcePools, refusesNothing, shellLine, text } from "tend";
 const BROWSER_CLI = "browsers.cli";
 const BROWSER_MEMORY = "browsers.maxMemoryMb";
 const BROWSER_NEEDS = ["headless", "headed"] as const;
@@ -23,7 +23,7 @@ const pool = resourcePools.clientPool({
       refuses: refusesNothing,
       critical: {
         why: "it names the browser binary launched for each lease",
-        runs: "later",
+        runs: "reviewed",
       },
     },
     {
@@ -45,6 +45,15 @@ const pool = resourcePools.clientPool({
 
   variant: (input) => input.needs,
   memorySetting: BROWSER_MEMORY,
+  commands: [
+    {
+      setting: BROWSER_CLI,
+      launched: "executable",
+      line: (value) => shellLine([String(value)]),
+      adds: "the switches that open a browser with its own profile and port",
+      cwd: null,
+    },
+  ],
   settingsFor: (tend) => ({
     executable: resourcePools.settingOf(tend, BROWSER_CLI, text),
   }),

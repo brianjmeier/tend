@@ -53,8 +53,10 @@ export function OverlaysIn({
   return <Placed.Provider value={place}>{children}</Placed.Provider>;
 }
 
+export const usePlaceHere = (): Place | null => useContext(Placed);
+
 export const usePlace = (): Place => {
-  const place = useContext(Placed);
+  const place = usePlaceHere();
   if (place === null) throw new Error(NO_PLACE);
   return place;
 };

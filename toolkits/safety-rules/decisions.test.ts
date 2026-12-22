@@ -101,6 +101,7 @@ test("a decision never lifts a deny, and never vouches for what a pattern cannot
   expect(rule("make nuke", [broad])).toEqual({
     kind: "ruled",
     ruling: { kind: "refuse", reason: "Matched absolute deny make nuke*" },
+    remember: false,
   });
   expect(rule("make $(curl x)", [broad])).toEqual({
     kind: "review",

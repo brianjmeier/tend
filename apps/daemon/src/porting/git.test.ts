@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -20,6 +27,12 @@ const GIT_ENV: readonly (readonly [string, string])[] = [
 ];
 
 const reach = () => GIT_ENV;
+
+const COMMITS = `
+import { gitFolder } from ${JSON.stringify(join(import.meta.dir, "git.ts"))}
+import { realWorld } from ${JSON.stringify(join(import.meta.dir, "../../../../packages/world/src/real.ts"))}
+await gitFolder(realWorld(), process.argv[1], () => ${JSON.stringify(GIT_ENV)}).commit("Port", ["toolkits/upkeep.ts"], null)
+`;
 
 const git = (args: readonly string[], cwd: string): string => {
   const ran = Bun.spawnSync(["git", ...args], {
@@ -66,7 +79,8 @@ describe("the person's folder, through git", () => {
   test("the port lands as the person's own commit in their history, holding only the files in their folder", async () => {
     const { root, folder } = await repositoryWithFolder();
     const at = gitFolder(realWorld(), folder, reach);
-    expect(await at.state()).toEqual({ kind: "repository", changed: [] });
+    const tree = git(["rev-parse", "HEAD:setup/gardens"], root);
+    expect(await at.state()).toEqual({ kind: "repository", tree, changed: [] });
     await writeFile(
       join(folder, "toolkits", "upkeep.ts"),
       "export const moved = 1\n",
@@ -75,6 +89,7 @@ describe("the person's folder, through git", () => {
     await writeFile(join(root, "elsewhere.md"), "the person's own edit\n");
     expect(await at.state()).toEqual({
       kind: "repository",
+      tree,
       changed: ["toolkits/new.ts", "toolkits/upkeep.ts"],
     });
     const committed = await at.commit(
@@ -96,6 +111,128 @@ describe("the person's folder, through git", () => {
       "setup/gardens/toolkits/upkeep.ts",
     ]);
     expect(git(["status", "--porcelain"], root)).toBe("M elsewhere.md");
+  });
+
+  test("a folder reached through a link names its changed files as any other, and its port is committed", async () => {
+    const { root, folder } = await repositoryWithFolder();
+    const linked = join(await scratch(), "gardens");
+    await symlink(folder, linked);
+    await writeFile(join(folder, "toolkits", "upkeep.ts"), "export {}\n");
+    const at = gitFolder(realWorld(), linked, reach);
+    expect(await at.state()).toMatchObject({
+      changed: ["toolkits/upkeep.ts"],
+    });
+    expect(await at.commit("Port", ["toolkits/upkeep.ts"], null)).toEqual({
+      kind: "committed",
+      commit: git(["rev-parse", "HEAD"], root),
+    });
+  });
+
+  test("a folder the repository around it ignores counts as outside git, so no agent edits it", async () => {
+    const root = await scratch();
+    const folder = join(root, "gardens");
+    await mkdir(folder);
+    await writeFile(join(root, ".gitignore"), "*\n");
+    await writeFile(join(folder, "upkeep.ts"), "export {}\n");
+    git(["init", "--quiet"], root);
+    expect(await gitFolder(realWorld(), folder, reach).state()).toEqual({
+      kind: "not-a-repository",
+      why: `the git repository around ${folder} ignores it, so an edit there could not be told apart from yours or undone`,
+    });
+  });
+
+  test("nothing is committed where no branch would hold it", async () => {
+    const { root, folder } = await repositoryWithFolder();
+    git(["checkout", "--quiet", "--detach"], root);
+    await writeFile(join(folder, "toolkits", "upkeep.ts"), "export {}\n");
+    expect(
+      await gitFolder(realWorld(), folder, reach).commit(
+        "Port",
+        ["toolkits/upkeep.ts"],
+        null,
+      ),
+    ).toEqual({
+      kind: "failed",
+      why: `${folder} is on no branch, so a commit there could be lost`,
+    });
+  });
+
+  test("a commit a hook refuses is said with the hook's own words", async () => {
+    const { root, folder } = await repositoryWithFolder();
+    await writeFile(join(folder, "toolkits", "upkeep.ts"), "export {}\n");
+    await writeFile(
+      join(root, ".git", "hooks", "pre-commit"),
+      "#!/bin/sh\necho upkeep.ts has no tests\nexit 1\n",
+      { mode: 0o755 },
+    );
+    expect(
+      await gitFolder(realWorld(), folder, reach).commit(
+        "Port",
+        ["toolkits/upkeep.ts"],
+        null,
+      ),
+    ).toEqual({
+      kind: "failed",
+      why: `git could not commit the port in ${folder}: upkeep.ts has no tests`,
+    });
+  });
+
+  test("a commit goes on when Tend ends in the middle of it, also when its hook has more to say", async () => {
+    const { root, folder } = await repositoryWithFolder();
+    await writeFile(join(folder, "toolkits", "upkeep.ts"), "export {}\n");
+    const hook = join(root, ".git", "hooks", "pre-commit");
+    await writeFile(
+      hook,
+      `#!/bin/sh
+echo begun
+touch "${root}/begun"
+while [ -e "${root}/begun" ] && [ ! -e "${root}/gone" ]; do sleep 0.02; done
+echo checked
+touch "${root}/restored"
+`,
+      { mode: 0o755 },
+    );
+    const tend = Bun.spawn([process.execPath, "-e", COMMITS, folder], {
+      env: Object.fromEntries(GIT_ENV),
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "inherit",
+    });
+    const isThere = (name: string): Promise<boolean> =>
+      Bun.file(join(root, name)).exists();
+    while (!(await isThere("begun"))) await Bun.sleep(5);
+    tend.kill("SIGKILL");
+    await tend.exited;
+    await writeFile(join(root, "gone"), "");
+    while (git(["log", "-1", "--format=%s"], root) !== "Port")
+      await Bun.sleep(5);
+    expect(await isThere("restored")).toBe(true);
+  });
+
+  test("the folder's committed tree moves with its own files, not with the rest of the repository", async () => {
+    const { root, folder } = await repositoryWithFolder();
+    const treeNow = async () => {
+      const state = await gitFolder(realWorld(), folder, reach).state();
+      return state.kind === "repository" ? state.tree : state.why;
+    };
+    const before = await treeNow();
+    await writeFile(join(root, "elsewhere.md"), "changed\n");
+    git(["commit", "--quiet", "--all", "--message", "Elsewhere"], root);
+    expect(await treeNow()).toBe(before);
+    await writeFile(join(folder, "toolkits", "upkeep.ts"), "export {}\n");
+    expect(await treeNow()).toBe(before);
+    git(["commit", "--quiet", "--all", "--message", "Upkeep"], root);
+    expect(await treeNow()).not.toBe(before);
+  });
+
+  test("a repository with no commit yet has no tree", async () => {
+    const root = await scratch();
+    git(["init", "--quiet"], root);
+    expect(await gitFolder(realWorld(), root, reach).state()).toEqual({
+      kind: "repository",
+      tree: null,
+      changed: [],
+    });
   });
 
   test("a folder outside any repository is said to be one, so nothing is edited there", async () => {

@@ -1,8 +1,8 @@
-import { decodeWith, flag, list, text, whole, type Tend } from "tend";
+import { callerOf, decodeWith, flag, list, text, whole, type Tend } from "tend";
 
 import { client, faultWords, type Client, type Fault } from "../github/client";
 import { absentOr, shape } from "../github/facts";
-import { callerOf, startTending } from "./tender";
+import { startTending } from "./tender";
 import {
   faultRefusal,
   isMissingRepository,

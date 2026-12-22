@@ -1,5 +1,6 @@
 import {
   decodedOr,
+  filledSince,
   flag,
   list,
   nullable,
@@ -78,6 +79,7 @@ export type Meeting = {
   readonly overview: string;
   readonly actions: string;
   readonly link: string | null;
+  readonly owned: boolean;
   readonly stage: Stage;
 };
 
@@ -124,16 +126,20 @@ const stage = union<Stage>({
   },
 });
 
-const meeting = struct<Meeting>({
-  id: text,
-  title: text,
-  date: whole,
-  attendees: list(text),
-  overview: text,
-  actions: text,
-  link: nullable(text),
-  stage,
-});
+const meeting = filledSince(
+  { owned: false },
+  struct<Meeting>({
+    id: text,
+    title: text,
+    date: whole,
+    attendees: list(text),
+    overview: text,
+    actions: text,
+    link: nullable(text),
+    owned: flag,
+    stage,
+  }),
+);
 
 const sectionsCodec = list(struct<Section>({ n: whole, words: text }));
 
@@ -291,6 +297,9 @@ const sectionsOf = (said: readonly Said[]): readonly Section[] =>
 export const NOT_READY =
   "Fireflies has no transcript for it yet, so it is read again each hour until one comes";
 
+export const UNCHECKED =
+  "Fireflies has not said yet whether it recorded this meeting for the owner of the key, so nothing of it is read or sent: each look asks again";
+
 export const readFrom = (transcript: Transcript, at: number): Read => {
   const sections = sectionsOf(transcript.said);
   return {
@@ -302,6 +311,7 @@ export const readFrom = (transcript: Transcript, at: number): Read => {
       overview: transcript.overview,
       actions: transcript.actions,
       link: transcript.link,
+      owned: true,
       stage:
         sections.length === 0
           ? { kind: "unready", why: NOT_READY, at }
@@ -331,15 +341,20 @@ export type Look = {
   readonly mark: number | null;
   readonly why: string | null;
   readonly cut: boolean;
+  readonly unowned: number;
 };
 
-const lookCodec = struct<Look>({
-  mark: nullable(whole),
-  why: nullable(text),
-  cut: flag,
-});
+const lookCodec = filledSince(
+  { unowned: 0 },
+  struct<Look>({
+    mark: nullable(whole),
+    why: nullable(text),
+    cut: flag,
+    unowned: whole,
+  }),
+);
 
-const UNLOOKED: Look = { mark: null, why: null, cut: false };
+const UNLOOKED: Look = { mark: null, why: null, cut: false, unowned: 0 };
 
 const LOOK = "look/";
 
@@ -358,7 +373,8 @@ export const looked = async (
     const next = change(now);
     return next.mark === now.mark &&
       next.why === now.why &&
-      next.cut === now.cut
+      next.cut === now.cut &&
+      next.unowned === now.unowned
       ? raw
       : (next as unknown as Json);
   });

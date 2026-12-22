@@ -35,9 +35,11 @@ export const cannotTake = (
 
 export type OlderItems = (kept: Json) => readonly Json[];
 
+type Runs = "later" | "reviewed" | "never";
+
 export type Critical = {
   readonly why: string;
-  readonly runs: "later" | "never";
+  readonly runs: Runs;
 } | null;
 
 export type ShownOn = "page" | "agent";
@@ -257,19 +259,19 @@ const UNCRITICAL =
 const MISSHAPEN_CRITICAL =
   'must be null when a press on it on a board is written at once and a move that changes it is told to no one, or why that press asks the person first and such a move is told to them, and whether Tend runs its value later as a command or code, like critical: { why: "it posts reviews in your name", runs: "never" }';
 
-const RUNS: readonly ("later" | "never")[] = ["later", "never"];
+const RUNS: readonly Runs[] = ["later", "reviewed", "never"];
 
 const unrun = (id: SettingId): string =>
-  `${id} does not say whether Tend runs its value later as a command or code: add runs: "later" to its critical when it does, or runs: "never" when it does not`;
+  `${id} does not say whether Tend runs its value later as a command or code: add runs: "later" to its critical when it does, runs: "reviewed" when its toolkit has Safety review it first with tend.keptCommand, or runs: "never" when it does not`;
 
 const runsOf = (
   id: SettingId,
   runs: unknown,
   field: string,
   fault: Fault,
-): "later" | "never" =>
+): Runs =>
   (RUNS as readonly unknown[]).includes(runs)
-    ? (runs as "later" | "never")
+    ? (runs as Runs)
     : fault(field, unrun(id));
 
 const criticalOf = (

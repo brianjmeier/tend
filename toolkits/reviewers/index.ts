@@ -8,7 +8,9 @@ import {
 } from "../reading/index";
 import { wrongReason } from "../pr/verdicts";
 import {
+  alive,
   BOARD_CALL_REGIONS,
+  callerOf,
   decodedOr,
   decodeWith,
   defineToolkit,
@@ -378,11 +380,8 @@ const drawnHere = (tend: Tend): boolean =>
   tend.madeBy.pressed.drawnBy.kind === "toolkit" &&
   String(tend.madeBy.pressed.drawnBy.toolkit) === "reviewers";
 
-const whoOf = (tend: Tend): TendyId | null =>
-  tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null;
-
 const watcherOf = (tend: Tend): TendyId | null => {
-  const me = whoOf(tend);
+  const me = callerOf(tend);
   const role = me === null ? null : (getTendy(tend.roster(), me)?.role ?? null);
   return role === null || STARTED_HERE.includes(String(role)) ? null : me;
 };
@@ -394,9 +393,6 @@ const keyOf = (
   lookout: TendyId,
   pull: Repository & { readonly number: number },
 ): string => `${prefixOf(lookout, pull)}${pull.number}`;
-
-const alive = (tend: Tend, tendy: string): boolean =>
-  getTendy(tend.roster(), tendy as TendyId) !== null;
 
 const isStartedBy = (tend: Tend, tendy: string, parent: string): boolean => {
   const entry = getTendy(tend.roster(), tendy as TendyId);
@@ -1422,7 +1418,7 @@ const answered = async (
 ): Promise<Answer> => {
   if (was.told.includes(told)) return done("told", told);
   const owner = lookoutOfKey(key);
-  if (whoOf(tend) === owner) {
+  if (callerOf(tend) === owner) {
     const current = await looking(tend);
     if (
       !current?.automatic ||
@@ -2024,7 +2020,7 @@ const takeThen = async (tend: Tend, me: TendyId): Promise<Outcome> => {
 type Mine = Reviewed & { readonly me: TendyId; readonly lookout: TendyId };
 
 const mineOf = async (tend: Tend): Promise<Mine | Answer> => {
-  const me = whoOf(tend);
+  const me = callerOf(tend);
   if (me === null) return refused("denied", NOT_A_TENDY);
   const mine = (await recordsOfReviewer(tend, me))[0] ?? null;
   return mine === null
@@ -3122,7 +3118,7 @@ const finishCheck = async (tend: Tend): Promise<Answer> => {
       "Only the assigned reviewer's listener finishes a draft check.",
     );
   const mine = (await draftsOf(tend)).find(
-    ({ draft }) => draft.reviewer === whoOf(tend),
+    ({ draft }) => draft.reviewer === callerOf(tend),
   );
   const outcome = mine === undefined ? null : await checkedThen(tend, mine);
   if (outcome === null) {
@@ -3583,7 +3579,7 @@ const startOf = async (
 
 const listOwner = async (tend: Tend): Promise<string | null> => {
   if (tend.caller.kind === "person") return tend.caller.garden;
-  const me = whoOf(tend);
+  const me = callerOf(tend);
   return me !== null && (await snapshotOf(tend, me)) !== null ? me : null;
 };
 

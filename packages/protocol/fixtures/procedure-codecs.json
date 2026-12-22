@@ -2235,27 +2235,94 @@
                           },
                           "settings": {
                             "nullable": {
-                              "struct": {
-                                "garden": {
-                                  "id": "TendyId"
-                                },
-                                "rows": {
-                                  "list": {
-                                    "union": {
-                                      "setting": {
-                                        "id": {
-                                          "id": "SettingId"
+                              "filledSince": {
+                                "kind": "garden"
+                              },
+                              "of": {
+                                "union": {
+                                  "garden": {
+                                    "garden": {
+                                      "id": "TendyId"
+                                    },
+                                    "rows": {
+                                      "list": {
+                                        "kindFilledSince": {
+                                          "kind": "setting",
+                                          "since": {
+                                            "says": null
+                                          }
                                         },
-                                        "value": "json",
-                                        "now": "text"
-                                      },
-                                      "secret": {
-                                        "id": {
-                                          "id": "SettingId"
-                                        },
-                                        "label": "text",
-                                        "why": {
-                                          "nullable": "text"
+                                        "of": {
+                                          "union": {
+                                            "setting": {
+                                              "id": {
+                                                "id": "SettingId"
+                                              },
+                                              "value": "json",
+                                              "now": "text",
+                                              "says": {
+                                                "nullable": {
+                                                  "struct": {
+                                                    "label": "text",
+                                                    "to": {
+                                                      "nullable": "text"
+                                                    },
+                                                    "critical": {
+                                                      "nullable": {
+                                                        "struct": {
+                                                          "why": "text",
+                                                          "runs": {
+                                                            "words": [
+                                                              "later",
+                                                              "never"
+                                                            ]
+                                                          }
+                                                        }
+                                                      }
+                                                    },
+                                                    "effect": {
+                                                      "nullable": "text"
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            "secret": {
+                                              "id": {
+                                                "id": "SettingId"
+                                              },
+                                              "label": "text",
+                                              "why": {
+                                                "nullable": "text"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "machine": {
+                                    "machine": "text",
+                                    "rows": {
+                                      "list": {
+                                        "struct": {
+                                          "id": {
+                                            "id": "SettingId"
+                                          },
+                                          "label": "text",
+                                          "to": {
+                                            "nullable": "text"
+                                          },
+                                          "critical": {
+                                            "nullable": {
+                                              "struct": {
+                                                "why": "text",
+                                                "runs": {
+                                                  "words": ["later", "never"]
+                                                }
+                                              }
+                                            }
+                                          }
                                         }
                                       }
                                     }
@@ -2325,27 +2392,94 @@
                           },
                           "settings": {
                             "nullable": {
-                              "struct": {
-                                "garden": {
-                                  "id": "TendyId"
-                                },
-                                "rows": {
-                                  "list": {
-                                    "union": {
-                                      "setting": {
-                                        "id": {
-                                          "id": "SettingId"
+                              "filledSince": {
+                                "kind": "garden"
+                              },
+                              "of": {
+                                "union": {
+                                  "garden": {
+                                    "garden": {
+                                      "id": "TendyId"
+                                    },
+                                    "rows": {
+                                      "list": {
+                                        "kindFilledSince": {
+                                          "kind": "setting",
+                                          "since": {
+                                            "says": null
+                                          }
                                         },
-                                        "value": "json",
-                                        "now": "text"
-                                      },
-                                      "secret": {
-                                        "id": {
-                                          "id": "SettingId"
-                                        },
-                                        "label": "text",
-                                        "why": {
-                                          "nullable": "text"
+                                        "of": {
+                                          "union": {
+                                            "setting": {
+                                              "id": {
+                                                "id": "SettingId"
+                                              },
+                                              "value": "json",
+                                              "now": "text",
+                                              "says": {
+                                                "nullable": {
+                                                  "struct": {
+                                                    "label": "text",
+                                                    "to": {
+                                                      "nullable": "text"
+                                                    },
+                                                    "critical": {
+                                                      "nullable": {
+                                                        "struct": {
+                                                          "why": "text",
+                                                          "runs": {
+                                                            "words": [
+                                                              "later",
+                                                              "never"
+                                                            ]
+                                                          }
+                                                        }
+                                                      }
+                                                    },
+                                                    "effect": {
+                                                      "nullable": "text"
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            "secret": {
+                                              "id": {
+                                                "id": "SettingId"
+                                              },
+                                              "label": "text",
+                                              "why": {
+                                                "nullable": "text"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "machine": {
+                                    "machine": "text",
+                                    "rows": {
+                                      "list": {
+                                        "struct": {
+                                          "id": {
+                                            "id": "SettingId"
+                                          },
+                                          "label": "text",
+                                          "to": {
+                                            "nullable": "text"
+                                          },
+                                          "critical": {
+                                            "nullable": {
+                                              "struct": {
+                                                "why": "text",
+                                                "runs": {
+                                                  "words": ["later", "never"]
+                                                }
+                                              }
+                                            }
+                                          }
                                         }
                                       }
                                     }
@@ -2413,27 +2547,94 @@
                           },
                           "settings": {
                             "nullable": {
-                              "struct": {
-                                "garden": {
-                                  "id": "TendyId"
-                                },
-                                "rows": {
-                                  "list": {
-                                    "union": {
-                                      "setting": {
-                                        "id": {
-                                          "id": "SettingId"
+                              "filledSince": {
+                                "kind": "garden"
+                              },
+                              "of": {
+                                "union": {
+                                  "garden": {
+                                    "garden": {
+                                      "id": "TendyId"
+                                    },
+                                    "rows": {
+                                      "list": {
+                                        "kindFilledSince": {
+                                          "kind": "setting",
+                                          "since": {
+                                            "says": null
+                                          }
                                         },
-                                        "value": "json",
-                                        "now": "text"
-                                      },
-                                      "secret": {
-                                        "id": {
-                                          "id": "SettingId"
-                                        },
-                                        "label": "text",
-                                        "why": {
-                                          "nullable": "text"
+                                        "of": {
+                                          "union": {
+                                            "setting": {
+                                              "id": {
+                                                "id": "SettingId"
+                                              },
+                                              "value": "json",
+                                              "now": "text",
+                                              "says": {
+                                                "nullable": {
+                                                  "struct": {
+                                                    "label": "text",
+                                                    "to": {
+                                                      "nullable": "text"
+                                                    },
+                                                    "critical": {
+                                                      "nullable": {
+                                                        "struct": {
+                                                          "why": "text",
+                                                          "runs": {
+                                                            "words": [
+                                                              "later",
+                                                              "never"
+                                                            ]
+                                                          }
+                                                        }
+                                                      }
+                                                    },
+                                                    "effect": {
+                                                      "nullable": "text"
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            "secret": {
+                                              "id": {
+                                                "id": "SettingId"
+                                              },
+                                              "label": "text",
+                                              "why": {
+                                                "nullable": "text"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "machine": {
+                                    "machine": "text",
+                                    "rows": {
+                                      "list": {
+                                        "struct": {
+                                          "id": {
+                                            "id": "SettingId"
+                                          },
+                                          "label": "text",
+                                          "to": {
+                                            "nullable": "text"
+                                          },
+                                          "critical": {
+                                            "nullable": {
+                                              "struct": {
+                                                "why": "text",
+                                                "runs": {
+                                                  "words": ["later", "never"]
+                                                }
+                                              }
+                                            }
+                                          }
                                         }
                                       }
                                     }
@@ -4848,10 +5049,63 @@
         }
       }
     },
+    "overlay.here": {
+      "input": {
+        "struct": {
+          "changes": "whole",
+          "shown": "flag"
+        }
+      },
+      "answer": {
+        "struct": {
+          "changes": "whole"
+        }
+      }
+    },
     "overlay.listen": {
       "input": {
         "struct": {
           "listening": "flag"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "overlay.look": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "overlay.say": {
+      "input": {
+        "struct": {
+          "words": "text",
+          "id": {
+            "id": "SayId"
+          },
+          "pointed": {
+            "list": {
+              "struct": {
+                "tendy": {
+                  "id": "TendyId"
+                },
+                "about": {
+                  "#": "commentAbout"
+                }
+              }
+            }
+          },
+          "seen": {
+            "struct": {
+              "app": "text",
+              "title": "text",
+              "text": "text"
+            }
+          }
         }
       },
       "answer": {
@@ -4878,19 +5132,13 @@
         "#": "answer"
       }
     },
-    "overlay.shot": {
+    "overlay.there": {
       "input": {
-        "struct": {
-          "exclude": {
-            "list": "text"
-          }
-        }
+        "struct": {}
       },
       "answer": {
         "struct": {
-          "name": "text",
-          "mimeType": "text",
-          "image": "text"
+          "there": "flag"
         }
       }
     },
@@ -5456,6 +5704,16 @@
                     },
                     "value": "json",
                     "was": "json"
+                  }
+                },
+                {
+                  "struct": {
+                    "id": {
+                      "id": "SettingId"
+                    },
+                    "value": "json",
+                    "was": "json",
+                    "typed": "text"
                   }
                 }
               ]
@@ -6090,6 +6348,19 @@
         "struct": {
           "fills": "whole",
           "files": "whole"
+        }
+      }
+    },
+    "tendies.homeOnHaiku": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "struct": {
+          "on": "flag",
+          "why": {
+            "nullable": "text"
+          }
         }
       }
     },
@@ -7054,6 +7325,16 @@
               }
             }
           }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendies.putHomeOnHaiku": {
+      "input": {
+        "struct": {
+          "on": "flag"
         }
       },
       "answer": {

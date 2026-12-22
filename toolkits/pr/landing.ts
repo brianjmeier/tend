@@ -1,4 +1,5 @@
 import {
+  callerOf,
   decodeWith,
   flag,
   list,
@@ -120,13 +121,7 @@ import {
   wroteRefusal,
   type Wrote,
 } from "./send";
-import {
-  actorRefusal,
-  actRefusal,
-  callerOf,
-  forTender,
-  lookerOf,
-} from "./tender";
+import { actorRefusal, actRefusal, forTender, lookerOf } from "./tender";
 import { askHold, closeHold } from "./holds";
 import { closedOf, howOf, type Closed } from "./tickets";
 

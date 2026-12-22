@@ -70,6 +70,7 @@ import {
 import { done, doneAll, refusal, refused, type Outcome } from "./answers";
 import { CallName, ListenerId, toolkitOf, type ToolkitId } from "./ids";
 import { inItsOwnNameRefusal } from "./press";
+import type { KeptAsked, KeptCommand } from "./kept-command";
 import { procedureInput } from "./procedure-input";
 import type { Supervisor } from "./toolkit";
 import type { Startable } from "./role";
@@ -344,8 +345,11 @@ export type Assignment = {
 
 // Authenticated resource access is bound to the calling toolkit by the daemon.
 // Tool inputs cannot select the supervisor, pool or caller identity.
+// `saved` answers from Leasehold's record of its leases, with the launch each
+// was given, and runs nothing. Every other name can run a lease's program.
 export type ResourceClient = (
-  name: "lease" | "held" | "lease_wait" | "using" | "keep" | "release",
+  name:
+    "lease" | "held" | "saved" | "lease_wait" | "using" | "keep" | "release",
   args: Record<string, Json>,
   context: {
     owner: string;
@@ -454,6 +458,7 @@ export type Tend = {
   readingOf(tendy: TendyId): ReadingHere;
   give(path: string, label: string | null): Promise<Answer>;
   run(line: string): Promise<Answer>;
+  keptCommand(kept: KeptCommand): Promise<Answer>;
   fetch(url: string): Promise<Answer>;
   roster(): Roster;
   startable(): readonly Startable[];
@@ -644,6 +649,7 @@ export type Host = {
     label: string | null,
   ): Promise<Answer>;
   run(tend: Tend, by: TendyId, line: string): Promise<Answer>;
+  keptCommand(tend: Tend, toolkit: ToolkitId, kept: KeptAsked): Promise<Answer>;
   fetch(tend: Tend, by: TendyId, url: string): Promise<Answer>;
   step<T>(tend: Tend, name: string, work: () => Promise<T>): Promise<T>;
   setting(tend: Tend, id: SettingId): SettingValue | null;
@@ -812,6 +818,9 @@ export const RUN_BY_ITS_TENDY =
 
 export const FETCHED_BY_ITS_TENDY =
   "a web address is fetched by a Tendy, in its own call, its own listener, or the person's press of a card it drew: the person's own call, a press of a card no Tendy drew, a supervisor and a toolkit's own hand fetch none";
+
+export const KEPT_COMMAND_BY_A_TOOLKIT =
+  "a command kept in a setting is run by a toolkit's code, which asks before it runs it: a Tendy, a role and the person run commands of their own";
 
 export const BLANK_COMMAND =
   "a command is one line of shell to run, so it cannot be blank";
@@ -1384,6 +1393,12 @@ export const openTend = (opening: Opening): Opened => {
         line.trim() === ""
           ? Promise.resolve(refused("invalid", BLANK_COMMAND))
           : act(() => host.run(tend, by, line)),
+      ),
+    keptCommand: (kept) =>
+      spelled(SettingId, kept.setting, (setting) =>
+        toolkit === null
+          ? Promise.resolve(refused("denied", KEPT_COMMAND_BY_A_TOOLKIT))
+          : host.keptCommand(tend, toolkit, { ...kept, setting }),
       ),
     fetch: (url) =>
       byItsOwn(FETCHED_BY_ITS_TENDY, (by) =>

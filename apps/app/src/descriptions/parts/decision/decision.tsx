@@ -4,6 +4,7 @@ import { QuestionDetails } from "../../../asks/question-details";
 import { Decision } from "../../../../../../packages/kit/src/parts/decision/decision";
 import {
   askPage,
+  gardenProposal,
   type CallReply,
 } from "../../../../../../packages/protocol/src/index";
 import {
@@ -257,7 +258,7 @@ const proposesSettings = (view: AskView): boolean => {
     view.sendsOnPick &&
     view.questions.length === 1 &&
     only !== undefined &&
-    only.settings !== null &&
+    gardenProposal(only.settings) !== null &&
     only.options.length === 2
   );
 };
@@ -300,6 +301,7 @@ function Proposal({
 }: ProposalProps) {
   const [words, setWords] = useState<string | null>(null);
   const question = view.questions[0]!;
+  const proposed = gardenProposal(question.settings);
   const [change, drop] = question.options;
   const { chosen, pressed, held } = answering;
   const busy = held || pressed !== null;
@@ -340,9 +342,9 @@ function Proposal({
           <AskStanding view={view} />
         </div>
         <div data-question={0} className="min-w-0 self-stretch">
-          {question.settings === null ? null : (
+          {proposed === null ? null : (
             <HeldSettings
-              settings={question.settings}
+              settings={proposed}
               chosen={chosen[0] ?? NOTHING_CHOSEN}
               onHold={(row, value) => answering.hold(0, row, value)}
               frame="edge"

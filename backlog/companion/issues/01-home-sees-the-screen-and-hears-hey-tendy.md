@@ -1,8 +1,10 @@
-# COMP-1 — Home sees the screen and hears "hey Tendy", and answers in a bubble beside the overlay's Tendy
+ID: COMP-1
+Status: in-review
+Type: feature
+Created: 2026-12-18
+Project: companion
 
-- **Type:** feature
-- **Status:** in-review
-- **Project:** companion
+# Home sees the screen and hears "hey Tendy", and answers in a bubble beside the overlay's Tendy
 
 ## Why
 
@@ -11,7 +13,7 @@ cannot see what the person is looking at. Debugging alongside the person
 needs Home to see the screen as it changes and to be spoken to, as OpenAI
 Skydive (voice in, marks on screen) and its open copy Freefall do.
 
-## Ruled (18 Dec 2026)
+## Ruled (18 Dec 2026, points 10 to 12 on 22 Dec)
 
 1. Talk starts from a button on the chat, and from a wake word: "hey Tendy"
    (a bare "Tendy" too, if it proves reliable).
@@ -39,6 +41,11 @@ Skydive (voice in, marks on screen) and its open copy Freefall do.
    the open chat window is 520x660 and the bubble's 400x232; no audio within
    2 s shows a mic-off mark; the bubble's dismiss shows only on hover or
    keyboard focus.
+10. Haiku for Home is a choice beside the listening switch, off by default.
+    This replaces the route in point 7.
+11. Home looks at the screen with a tool of its own when it needs to. A
+    spoken sentence no longer carries a screenshot.
+12. A small eye shows while the screen is watched.
 
 ## Shape
 
@@ -130,7 +137,7 @@ what the layer below it cannot:
 - How long the bubble stays, and whether a click on it opens the composer.
 - Whether the computer toolkit keeps its own `screen` capture or calls the
   same `glance` path.
-- Drawing on the screen (Skydive's circles and arrows) is a later ticket.
+- Drawing on the screen (Skydive's circles and arrows) is COMP-2.
 - Shell scope in AGENTS.md and any "no UI outside a board" wording need
   the same edit the overlay lane made.
 
@@ -228,7 +235,7 @@ not a recognition test: the en_US speech asset was supported but not installed.
 Standalone `tsc --noEmit` still reports the gardens button fixture and missing
 Temporal types in the Slack toolkit.
 
-Still open:
+Still open on 19 Dec (what is left now is under 22 Dec, below):
 
 - By eye on the Mac: "hey Tendy, what's on my screen" with a terminal error
   showing; not yet run. Live permission prompts, device switches, stalled
@@ -285,3 +292,55 @@ The look check (18 Dec), in WebKit at the native sizes, light and dark:
 - A long reply's fade cut the bubble's own bottom edge; it now fades only
   the scrolled words inside the padded card. The hover dismiss sits on a
   small card disc so it reads on any desktop.
+
+## Built (22 Dec 2026)
+
+This waits for review. It is tested with stand-in helpers. The macOS CI job
+compiles the Swift and the shell's Mac code and runs their synthetic tests.
+Live capture, listening and permission prompts have not been tried on a Mac.
+
+- Spoken words go to Home with a separate screen row (front app, window
+  title, window text) marked as the screen's. Words spoken in Tend's main
+  window go alone. When the screen cannot be read, a note says so each time.
+- `overlay.look` gives Home a fresh picture without Tend's windows or the
+  excluded apps. It refuses, saying why, while the overlay is off, while Tend
+  is closed or hidden, when the excluded list cannot be read, or without
+  Screen Recording. A picture is dropped when one of the first three, or the
+  excluded list, changed while it was taken.
+- Excluded apps match by bundle id, running name or the name Finder shows,
+  in any case, with or without ".app". Apps stored inside an excluded app are
+  left out with it. Only the helper decides this. Nothing tells the person
+  that a name matched no app.
+- The app has no call for a picture of the screen. Only Home's look takes
+  one.
+- A talk press leaves a sentence with the wake word to Home only when Home's
+  Tendy is there and listening as the sentence is heard. Otherwise the
+  sentence goes to the chat in front. One case can still reach both: the
+  daemon restarts under a running overlay in the middle of a split sentence.
+- When macOS refuses the overlay's keys, Tendy still stands over the other
+  windows and Settings says why.
+- The first talk press asks for the Microphone and Speech Recognition, and
+  "Start watching" asks before it is turned on. Background retries, wake-word
+  sentences and Home's look never ask.
+- The person's wake words reach the speech recogniser, and a changed wake
+  word or overlay setting is taken up at once.
+- Turning Home's Tendy off, or quitting Tend, closes the microphone at once.
+  With the overlay off, its page neither watches nor listens.
+- The SDK interface is 72, shared with ROLE-1.
+
+Left, on a Mac:
+
+- `bun run check:shell`, which CI does not run.
+- By eye and ear: "hey Tendy, what's on my screen" with a terminal error
+  showing; each prompt and its refusal; a custom wake word; "start watching",
+  "stop watching" and "open the chat"; Home's look with an excluded app open
+  (by its Finder name, such as iTerm), and its refusal after Cmd+H; a launch
+  while another app holds the overlay's keys; the eye over real wallpapers.
+- The speech analyser on a recorded `say -o` file, and the threshold in
+  `changedEnough` (`apps/app/src/overlay/watch.ts`), which the person tunes.
+- Haiku as Home with a live Claude account.
+
+Left elsewhere: the Settings search does not find the Haiku row.
+
+To rule: whether watching and wake-word listening pause while Tend is hidden.
+Today they go on with no mark on the screen.

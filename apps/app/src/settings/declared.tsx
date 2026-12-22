@@ -11,6 +11,7 @@ import {
   type ListItem,
   type Setting,
 } from "../../../../packages/protocol/src/index";
+import { capitalised } from "../../../../packages/view/src/asks";
 import { typedOf } from "../../../../packages/view/src/item-fields";
 import { HOME_NAME } from "../../../../packages/view/src/index";
 import { Press, TYPED } from "../kit/primitives";
@@ -24,8 +25,10 @@ import {
   ownEdit,
   shown,
   shownItems,
+  takesUnheard,
   type Shown,
 } from "./edits";
+import { ABOVE_UNREAD } from "./asked-change";
 import { FallbackMaps, type KeptMap } from "./fallbacks";
 import { BannedModelsEditor, type KeptBan } from "./banned-models";
 import { ListRows } from "./list-items";
@@ -111,6 +114,18 @@ const fieldOf = ({
   const { setting } = listed;
   const choose = (value: Json): Promise<Notice | null> =>
     state.write(setting, editOf(listed, value, at.here));
+  if (takesUnheard(listed, state.edits.get(setting.id)))
+    return {
+      wide: true,
+      drawn: (
+        <p
+          data-held-value=""
+          className="m-0 min-w-0 basis-full text-ui text-ink"
+        >
+          {capitalised(ABOVE_UNREAD)}
+        </p>
+      ),
+    };
   if (
     control.kind === "json" &&
     at.marks !== "machine" &&

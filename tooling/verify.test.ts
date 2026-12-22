@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  changedFiles,
   failureExcerpt,
   formatDuration,
   inferredSuites,
@@ -64,11 +65,13 @@ describe("verify --auto suite inference", () => {
       shell: false,
       seal: false,
       computer: false,
+      words: false,
     });
     expect(inferredSuites(["native/shell/src/main.rs"], "darwin")).toEqual({
       shell: true,
       seal: false,
       computer: false,
+      words: false,
     });
     expect(
       inferredSuites(
@@ -79,11 +82,13 @@ describe("verify --auto suite inference", () => {
       shell: false,
       seal: true,
       computer: false,
+      words: false,
     });
     expect(inferredSuites(["native/shell/tauri.conf.json"], "darwin")).toEqual({
       shell: true,
       seal: true,
       computer: false,
+      words: false,
     });
     expect(
       inferredSuites(["native/computer/Computer.swift"], "darwin"),
@@ -91,14 +96,66 @@ describe("verify --auto suite inference", () => {
       shell: false,
       seal: false,
       computer: true,
+      words: false,
     });
     expect(inferredSuites(["native/computer/Computer.swift"], "linux")).toEqual(
       {
         shell: false,
         seal: false,
         computer: false,
+        words: false,
       },
     );
+  });
+
+  test("infers the personal-words check from a changed file of a shipped role or toolkit, and not from its tests, its fixtures or an example", () => {
+    const words = (file: string): boolean =>
+      inferredSuites([file], "linux").words;
+    expect(
+      [
+        "roles/fixer/skills.ts",
+        "toolkits/pr/tender.ts",
+        "toolkits/pr/tender.test.ts",
+        "toolkits/pr/fixtures.ts",
+        "tests/own/toolkits/greeting/index.ts",
+        "docs/agents/landing.md",
+      ].filter(words),
+    ).toEqual(["roles/fixer/skills.ts", "toolkits/pr/tender.ts"]);
+  });
+});
+
+describe("the files verify --auto counts as changed", () => {
+  const git =
+    (answers: Record<string, string>) => async (args: readonly string[]) => {
+      const output = answers[args.join(" ")];
+      return output === undefined
+        ? { code: 128, output: `fatal: bad revision in ${args.join(" ")}` }
+        : { code: 0, output };
+    };
+
+  test("they are what was committed since the base, what is edited and what is new, each once", async () => {
+    expect(
+      await changedFiles(
+        "main",
+        git({
+          "diff --name-only main...HEAD": "roles/fixer/skills.ts\nREADME.md\n",
+          "diff --name-only HEAD": "README.md\n",
+          "ls-files --others --exclude-standard": "notes.md\n",
+        }),
+      ),
+    ).toEqual(["roles/fixer/skills.ts", "README.md", "notes.md"]);
+  });
+
+  test("a base git cannot compare with stops the run by name, and never counts as nothing changed", async () => {
+    await expect(
+      changedFiles(
+        "origin/mian",
+        git({
+          "diff --name-only HEAD": "",
+          "ls-files --others --exclude-standard": "",
+        }),
+      ),
+    ).rejects.toThrow("origin/mian");
   });
 });
 

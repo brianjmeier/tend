@@ -5,6 +5,7 @@ import { NONE } from "../../../packages/programs/src/index";
 import {
   isListed,
   sameJson,
+  SETTINGS_SAVE,
   tendJobId,
   TEND_JOB_IDS,
   TEND_JOBS,
@@ -26,7 +27,7 @@ import {
 } from "./tendies/kept";
 import { JOB_SKILLS } from "./settings/job-skills";
 import { fakeSecretStore } from "./settings/fake";
-import { NO_SET_WAITS, SAVE, SETTINGS_WITHDRAWN } from "./settings/change";
+import { NO_SET_WAITS, SETTINGS_WITHDRAWN } from "./settings/change";
 import {
   answerCard,
   buildersAtHome,
@@ -586,7 +587,7 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
     await answerCard(daemon, safety, ["Drop"]);
     const dropped = await homeHolds(daemon, "gate.safety");
     await safetyCall("settings.change", set);
-    const saved = await answerCard(daemon, safety, [SAVE]);
+    const saved = await answerCard(daemon, safety, [SETTINGS_SAVE]);
     const written = await until(
       () => homeHolds(daemon, "gate.safety"),
       (seen) => seen?.[1] === true,
@@ -609,7 +610,7 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
     ]).toEqual([
       done("proposed", SETTINGS_PROPOSED),
       "Change 1 setting in Home",
-      [SAVE, "Drop"],
+      [SETTINGS_SAVE, "Drop"],
       before,
       before,
       "done",
@@ -807,7 +808,7 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
         { id: "roles.safety-reviewer.accounts", value: only, was: before[0]! },
       ],
     });
-    const saved = await answerCard(daemon, safety, [SAVE]);
+    const saved = await answerCard(daemon, safety, [SETTINGS_SAVE]);
     const after = await Promise.all(roles.map(accountsOf));
     await daemon.stop();
     expect([proposed, saved.kind, after]).toEqual([

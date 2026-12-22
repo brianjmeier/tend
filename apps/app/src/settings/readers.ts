@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 import {
-  plainOf,
   whyAlone,
   type Json,
-  type ListedCritical,
   type ListedSetting,
   type Setting,
   type SettingChange,
   type SettingId,
   type TendyId,
+  type TypedChange,
 } from "../../../../packages/protocol/src/index";
 import {
   settingWords,
@@ -17,13 +16,22 @@ import {
 } from "../../../../packages/view/src/waiting";
 import type { Ask, ChangeAnswer, SettingsAnswer } from "../descriptions/acts";
 import type { Notice } from "../kit/refusal";
+import {
+  askedIn,
+  isSure,
+  whyOf,
+  type AskedChange,
+  type AsksFirst,
+  type WrittenIn,
+} from "./asked-change";
 import { ownOf, pendingEdits, without, type Edit, type Edits } from "./edits";
-import type { DeclaredState, Listing } from "./use-declared";
+import type { DeclaredState, Listing, SaveResult } from "./use-declared";
 
 export type GardenAt = {
   readonly id: TendyId;
   readonly name: string;
   readonly home: boolean;
+  readonly around: readonly TendyId[];
 };
 
 export type Held = {
@@ -36,8 +44,11 @@ export type Held = {
 export type SettingsSource = {
   readonly key: string;
   readonly name: string;
+  readonly around: readonly TendyId[];
   readonly read: () => Promise<SettingsAnswer>;
-  readonly change: (change: SettingChange) => Promise<ChangeAnswer>;
+  readonly change: (
+    change: SettingChange | TypedChange,
+  ) => Promise<ChangeAnswer>;
 };
 
 export type SecretCalls = {
@@ -45,110 +56,19 @@ export type SecretCalls = {
   readonly remove: (id: SettingId) => Promise<string | null>;
 };
 
-export type AskedChange = {
-  readonly title: string;
-  readonly why: string | null;
-};
-
-export type AsksFirst = (
-  change: () => Promise<AskedChange>,
-) => Promise<boolean>;
-
-export const reaching =
-  (asks: AsksFirst, why: string): AsksFirst =>
-  (changeOf) =>
-    asks(async () => {
-      const change = await changeOf();
-      return { title: change.title, why: change.why ?? why };
-    });
-
-const toWords = (listed: ListedSetting, value: Json): string | null => {
-  const control = plainOf(listed.setting.control);
-  if (control.kind === "select")
-    return control.options.find((one) => one.value === value)?.words ?? null;
-  if (control.kind === "toggle") return value === true ? "On" : "Off";
-  return typeof value === "string" && value !== "" ? value : null;
-};
-
-const changeTitle = (
-  label: string,
-  where: string,
-  to: string | null,
-): string =>
-  to === null
-    ? `Change ${label} in ${where}?`
-    : `Change ${label} in ${where} to ${to}?`;
-
-const RUNS_LATER =
-  "Tend runs it later, and Safety does not review it when it runs";
-
-export const criticalWords = (critical: ListedCritical): string =>
-  critical.runs === "later" ? `${critical.why}. ${RUNS_LATER}` : critical.why;
-
-const whyOf = (critical: ListedCritical | null): string | null =>
-  critical === null ? null : criticalWords(critical);
-
-export const askedChangeOf = (
-  listed: ListedSetting,
-  where: string,
-  value: Json,
-): AskedChange => ({
-  title: changeTitle(listed.setting.label, where, toWords(listed, value)),
-  why: whyOf(listed.critical),
+export const writtenIn = (
+  at: Pick<SettingsSource, "name" | "around">,
+  listing: Listing,
+): WrittenIn => ({
+  where: `in ${at.name}`,
+  around: at.around,
+  listed: listing.kind === "read" ? listing.listed : [],
 });
-
-export type Saved = { readonly listed: ListedSetting; readonly value: Json };
-
-const savedWords = ({ listed, value }: Saved): string =>
-  toWords(listed, value) ?? JSON.stringify(value);
-
-export const savedChangeOf = (
-  saved: readonly Saved[],
-  where: string,
-): AskedChange => {
-  const critical = saved.flatMap(({ listed, value }) =>
-    listed.critical === null
-      ? []
-      : [{ listed, value, critical: listed.critical }],
-  );
-  const [only] = critical;
-  if (only === undefined) return { title: `Save in ${where}?`, why: null };
-  if (critical.length === 1)
-    return {
-      title: changeTitle(only.listed.setting.label, where, savedWords(only)),
-      why: criticalWords(only.critical),
-    };
-  return {
-    title: `Change ${critical.length} settings in ${where}?`,
-    why: critical
-      .map(
-        (one) =>
-          `${one.listed.setting.label} to ${savedWords(one)}: ${criticalWords(one.critical)}`,
-      )
-      .join(". "),
-  };
-};
 
 const listedIn = (listing: Listing, setting: Setting): ListedSetting | null =>
   listing.kind === "read"
     ? (listing.listed.find((one) => one.setting.id === setting.id) ?? null)
     : null;
-
-const askedIn = (
-  listing: Listing,
-  setting: Setting,
-  where: string,
-  edit: Edit,
-): AskedChange => {
-  const listed = listedIn(listing, setting);
-  if (listed === null)
-    return { title: changeTitle(setting.label, where, null), why: null };
-  return askedChangeOf(
-    listed,
-    where,
-    edit.kind === "value" ? edit.value : listed.aboveValue,
-  );
-};
 
 const replacedIn = (
   listing: Listing,
@@ -168,11 +88,13 @@ export type SettingsStore = {
     source: SettingsSource,
     setting: Setting,
     edit: Edit,
+    typed: string | null,
   ) => Promise<Notice | null>;
   readonly save: (
     source: SettingsSource,
     setting: Setting,
     value: Json,
+    typed: string | null,
   ) => Promise<Notice | null>;
   readonly replaceSecret: (
     source: SettingsSource,
@@ -281,6 +203,7 @@ export const settingsStore = (): SettingsStore => {
     source: SettingsSource,
     setting: Setting,
     edit: Edit,
+    typed: string | null,
   ): Promise<Notice | null> => {
     note(source.key, setting.id, null);
     change(source.key, (held) => ({
@@ -293,6 +216,7 @@ export const settingsStore = (): SettingsStore => {
         id: setting.id,
         value: edit.kind === "default" ? null : edit.value,
         was,
+        ...(typed === null ? {} : { typed }),
       }),
       source.name,
       setting,
@@ -336,13 +260,13 @@ export const settingsStore = (): SettingsStore => {
     },
     read,
     note,
-    write: async (source, setting, edit) => {
-      const told = await sent(source, setting, edit);
+    write: async (source, setting, edit, typed) => {
+      const told = await sent(source, setting, edit, typed);
       if (told !== null) note(source.key, setting.id, told);
       return told;
     },
-    save: async (source, setting, value) => {
-      const told = await sent(source, setting, { kind: "value", value });
+    save: async (source, setting, value, typed) => {
+      const told = await sent(source, setting, { kind: "value", value }, typed);
       if (told === null || told.tone === "error") return told;
       note(source.key, setting.id, told);
       return null;
@@ -364,6 +288,7 @@ export const settingsReaders = (
   sourceOf: (at) => ({
     key: at.id,
     name: at.name,
+    around: at.around,
     read: () =>
       ask()({ kind: "readSettings", garden: at.home ? "home" : at.id }),
     change: (one) =>
@@ -395,34 +320,50 @@ export const useHeld = (
     () => store.readFor(source, moved),
     [store, source.key, source.name, moved],
   );
-  const asked = async (
+  const asked = async <T>(
     setting: Setting,
     edit: Edit,
-    send: () => Promise<Notice | null>,
-  ): Promise<Notice | null> =>
-    (await asks(async () => askedIn(held.listing, setting, source.name, edit)))
-      ? send()
-      : null;
+    send: (typed: string | null) => Promise<T>,
+    cancelled: T,
+  ): Promise<T> => {
+    const at = writtenIn(source, held.listing);
+    const change = askedIn(at, setting, edit);
+    const sure = isSure(change);
+    return (await asks(sure ? change : async () => change))
+      ? send(sure ? change.types : null)
+      : cancelled;
+  };
   return {
     ...held,
     write: (setting, written) =>
       written.kind === "confirmed"
-        ? store.write(source, setting, written.edit)
-        : asked(setting, written, () => store.write(source, setting, written)),
-    saveResult: async (setting, value) => {
+        ? store.write(source, setting, written.edit, null)
+        : asked(
+            setting,
+            written,
+            (typed) => store.write(source, setting, written, typed),
+            null,
+          ),
+    saveResult: (setting, value) => {
       const edit = { kind: "value", value } as const;
-      if (
-        !(await asks(async () =>
-          askedIn(held.listing, setting, source.name, edit),
-        ))
-      )
-        return { kind: "cancelled" };
-      const notice = await store.write(source, setting, edit);
-      return notice === null ? { kind: "saved" } : { kind: "notice", notice };
+      return asked<SaveResult>(
+        setting,
+        edit,
+        async (typed) => {
+          const notice = await store.write(source, setting, edit, typed);
+          return notice === null
+            ? { kind: "saved" }
+            : { kind: "notice", notice };
+        },
+        { kind: "cancelled" },
+      );
     },
     save: (setting, value) =>
-      asked(setting, { kind: "value", value }, () =>
-        store.save(source, setting, value),
+      asked(
+        setting,
+        { kind: "value", value },
+        (typed) => store.save(source, setting, value, typed),
+        null,
       ),
     replaceSecret: async (setting, value) =>
       (await asks(async () =>

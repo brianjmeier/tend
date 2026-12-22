@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { SDK_INTERFACE } from "../../../../packages/tend/src/version";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import { realWorld } from "../../../../packages/world/src/real";
 import {
@@ -166,12 +167,15 @@ describe("the first start of a build with SDK 71 brings a folder written before 
     expect(await entry(folder)).toBe(OLD);
   });
 
-  test("a commit that hangs on a hook is stopped at its bound, and the change stays uncommitted and is said to be", async () => {
+  test("a commit that hangs on a hook is left running after a minute, and the change stays uncommitted and is said to be", async () => {
     const folder = await folderWith(OLD, true);
     inGit(folder);
     const started = join(folder, ".git", "hook-started");
     const hook = join(folder, ".git", "hooks", "pre-commit");
-    await writeFile(hook, `#!/bin/sh\ntouch "${started}"\nexec sleep 30\n`);
+    await writeFile(
+      hook,
+      `#!/bin/sh\ntouch "${started}"\nwhile [ -e "${started}" ]; do sleep 0.02; done\n`,
+    );
     await chmod(hook, 0o755);
     const brought = await bringUp(realWorld(), folder, reach);
     const fake = fakeWorld(FAKE_START);
@@ -184,11 +188,36 @@ describe("the first start of a build with SDK 71 brings a folder written before 
     const { told, logged } = await running;
     expect(told[0]!.kept.kind).toBe("beside");
     expect(logged[0]).toContain(
-      "git commit did not finish within 1 minute, perhaps waiting on a commit hook or a signing prompt",
+      "git commit had not finished after 1 minute, perhaps waiting on a commit hook or a signing prompt, so Tend left it running",
     );
     expect(logged[0]).toContain("Tend did not commit it");
     expect(git(["log", "--format=%s"], folder)).toBe("Start");
     expect(await entry(folder)).toBe(PORTED);
+  });
+
+  test("a commit that landed after Tend ended is told as Tend's own on the next start, and one the person made of the same lines is not", async () => {
+    for (const subject of [broughtSubject, "My evening's work"]) {
+      const folder = await folderWith(OLD, true);
+      inGit(folder);
+      await bringUp(realWorld(), folder, reach);
+      git(["commit", "--quiet", "--all", "--message", subject], folder);
+      const commit = git(["rev-parse", "HEAD"], folder);
+      await writeFile(join(folder, "notes.md"), "mine\n");
+      git(["add", "--all"], folder);
+      git(["commit", "--quiet", "--message", "Notes"], folder);
+      const { told } = await settled(
+        (await bringUp(realWorld(), folder, reach))!,
+        "here",
+      );
+      expect(told[0]!.kept).toEqual(
+        subject === broughtSubject
+          ? { kind: "committed", commit }
+          : {
+              kind: "beside",
+              why: expect.stringContaining("nothing to commit"),
+            },
+      );
+    }
   });
 
   test("outside git, the folder is still brought up, and the words name each line added, how to undo it, and what an older build refuses", async () => {
@@ -258,7 +287,9 @@ describe("the first start of a build with SDK 71 brings a folder written before 
     expect(await bringUp(realWorld(), folder, reach)).toBeNull();
     expect(await entry(folder)).toBe(PORTED);
     expect(git(["status", "--porcelain"], folder)).toBe("");
-    expect(await readFile(join(folder, INTERFACE_MARK), "utf8")).toBe("71\n");
+    expect(await readFile(join(folder, INTERFACE_MARK), "utf8")).toBe(
+      `${SDK_INTERFACE}\n`,
+    );
   });
 
   test("a folder Tend never loaded before is written for this SDK, so a missing jobs stays the SDK's refusal", async () => {

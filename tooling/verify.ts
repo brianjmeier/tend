@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
+import { isShipped } from "./shipped";
 import { prepareSeal, runPreparedSeal } from "./test-seal";
 import { ensurePinnedBun, withBunOnPath } from "./toolchain";
 import {
@@ -48,14 +49,14 @@ Presets & test scope:
   --gates            Static gates only (check-types, check-deps, check-lint, check-format)
   --fast             Static gates + non-tracer Bun test suite (16,000+ tests)
   --changed [ref]    Static gates + only test files affected by changes (default: HEAD/main)
-  --auto [base]      Static gates + full test suite + shell/seal/computer if touched since base
+  --auto [base]      Static gates + full test suite + shell/seal/computer/words if touched since base
   --all              Static gates + full test suite + test:shell + test:seal (+ test:computer on macOS)
 
 Extra suites:
   --shell            Also run bun run test:shell
   --seal             Also run bun run test:seal
   --computer         Also run bun run test:computer
-  --words            Also run bun run check-words
+  --words            Also run bun run check-words, which needs a signed-in claude
 
 Output:
   --log-dir <path>   Directory for per-step logs (default: ${DEFAULT_LOG_DIR})
@@ -88,6 +89,7 @@ export const inferredSuites = (
   readonly shell: boolean;
   readonly seal: boolean;
   readonly computer: boolean;
+  readonly words: boolean;
 } => ({
   shell: changedFiles.some((file) => file.startsWith("native/shell/")),
   seal: changedFiles.some(
@@ -98,6 +100,7 @@ export const inferredSuites = (
   computer:
     platform === "darwin" &&
     changedFiles.some((file) => file.startsWith("native/computer/")),
+  words: changedFiles.some(isShipped),
 });
 
 export const parseVerifyArgs = (
@@ -296,6 +299,37 @@ const gitLine = async (
   return res.code === 0 ? res.output.trim() : "";
 };
 
+type Git = (
+  args: readonly string[],
+) => Promise<{ readonly code: number; readonly output: string }>;
+
+// A base git cannot compare with stops the run: counted as nothing changed, it
+// would leave out the checks --auto is trusted to add.
+export const changedFiles = async (
+  base: string,
+  git: Git,
+): Promise<readonly string[]> => {
+  const listed = async (
+    args: readonly string[],
+  ): Promise<readonly string[]> => {
+    const { code, output } = await git(args);
+    if (code !== 0)
+      throw new Error(
+        `--auto cannot tell what changed since ${base}: ${output.trim()}`,
+      );
+    return output
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "");
+  };
+  const chunks = await Promise.all([
+    listed(["diff", "--name-only", `${base}...HEAD`]),
+    listed(["diff", "--name-only", "HEAD"]),
+    listed(["ls-files", "--others", "--exclude-standard"]),
+  ]);
+  return [...new Set(chunks.flat())];
+};
+
 const detectChangedFiles = async (
   base: string | null,
   env: Record<string, string | undefined>,
@@ -307,19 +341,9 @@ const detectChangedFiles = async (
       : (await gitLine(["rev-parse", "--verify", "main"], env)) !== ""
         ? "main"
         : "HEAD");
-  const [committed, working, untracked] = await Promise.all([
-    gitLine(["diff", "--name-only", `${resolvedBase}...HEAD`], env),
-    gitLine(["diff", "--name-only", "HEAD"], env),
-    gitLine(["ls-files", "--others", "--exclude-standard"], env),
-  ]);
-  return [
-    ...new Set(
-      [committed, working, untracked]
-        .flatMap((chunk) => chunk.split("\n"))
-        .map((line) => line.trim())
-        .filter((line) => line !== ""),
-    ),
-  ];
+  return await changedFiles(resolvedBase, (args) =>
+    runText(["git", ...args], env),
+  );
 };
 
 const recordStep = async (
@@ -393,12 +417,19 @@ if (import.meta.main) {
   let needShell = options.shell;
   let needSeal = options.seal;
   let needComputer = options.computer;
+  let needWords = options.words;
   if (options.auto) {
-    const changed = await detectChangedFiles(options.autoBase, env);
+    const changed = await detectChangedFiles(options.autoBase, env).catch(
+      (error: unknown) => {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exit(2);
+      },
+    );
     const inferred = inferredSuites(changed);
     needShell ||= inferred.shell;
     needSeal ||= inferred.seal;
     needComputer ||= inferred.computer;
+    needWords ||= inferred.words;
   }
 
   const needsCargo = options.scope === "full" || needShell || needSeal;
@@ -427,7 +458,7 @@ if (import.meta.main) {
     ["check-lint", [process.execPath, "lint", "--no-script"]],
     ["check-format", [process.execPath, "fmt", "--no-script", "--check"]],
     ["check-deps", [process.execPath, "run", "tooling/check-deps.ts"]],
-    ...(options.words
+    ...(needWords
       ? ([
           ["check-words", [process.execPath, "run", "tooling/check-words.ts"]],
         ] as const)

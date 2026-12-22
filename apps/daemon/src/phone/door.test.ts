@@ -29,6 +29,7 @@ import {
   type PhoneReach,
 } from "./door";
 import {
+  GATE_WORDS,
   TendyId,
   tendJobListed,
   tendJobOf,
@@ -676,14 +677,19 @@ const pairedAtTheDoor = async (reach: PhoneReach) => {
   const change = async (garden: string, ids: readonly string[]) => {
     const asked = await client.request("POST", "/v1/rpc/settings.change", {
       garden,
-      changes: ids.map((id) => ({ id, value: "yolo", was: null })),
+      changes: ids.map((id) => ({
+        id,
+        value: "yolo",
+        was: null,
+        typed: GATE_WORDS,
+      })),
     });
     return [asked.status, JSON.parse(new TextDecoder().decode(asked.body))];
   };
   return { change, served, stop: () => link.stop() };
 };
 
-test("a phone's change of Home's Safety passes the door and reaches the daemon; a setting of a job the phone does not reach, another garden, or a set mixing both is refused whole in words and reaches nothing", async () => {
+test("a phone's change of Home's Safety passes the door with the words typed for it and reaches the daemon; a setting of a job the phone does not reach, another garden, or a set mixing both is refused whole in words and reaches nothing", async () => {
   const door = await pairedAtTheDoor(HOME_REACHED);
   const answers = [
     await door.change(HOME, ["gate.safety"]),
@@ -705,7 +711,14 @@ test("a phone's change of Home's Safety passes the door and reaches the daemon; 
     [
       {
         garden: HOME,
-        changes: [{ id: "gate.safety", value: "yolo", was: null }],
+        changes: [
+          {
+            id: "gate.safety",
+            value: "yolo",
+            was: null,
+            typed: GATE_WORDS,
+          },
+        ],
       },
     ],
   ]);

@@ -1,5 +1,6 @@
 import { viewsToolkit } from "../../boards/views";
 import { modelsToolkit } from "../../catalogs/again";
+import { lookToolkit } from "../../overlay/look";
 import { settingsToolkits } from "../change";
 
 const NEVER_CALLED =
@@ -13,6 +14,9 @@ export const DERIVED_PROVIDED = [
     throw new Error(NEVER_CALLED);
   }),
   modelsToolkit(() => {
+    throw new Error(NEVER_CALLED);
+  }),
+  lookToolkit(() => {
     throw new Error(NEVER_CALLED);
   }),
 ];

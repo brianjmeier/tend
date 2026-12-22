@@ -29,7 +29,8 @@ import {
 } from "../github/fixtures";
 import messages from "../messages/index";
 import pr from "../pr/index";
-import reading from "../reading/index";
+import { answeredTwice } from "../reading/fixtures";
+import reading, { KEPT_NOTHING } from "../reading/index";
 import branch from "../branch/index";
 import tendyToolkit from "../tendy/index";
 import tickets from "../tickets/index";
@@ -720,6 +721,44 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
       { answered: [{ kind: "kept", item }], waiting: 0 },
       10,
     ] as never);
+  });
+
+  test("tickets follow-ups.written kept in a call that ended before reading saved it are answered again the same way: it answers kept, changing nothing, and they are filed once", async () => {
+    const { g, look, readers, files, replied, commented, named } =
+      await planted(factsOf({}));
+    await look();
+    const reader = g.tendOf(readers()[0]!);
+    const item = (
+      doneOf(await reader.call("reading.waiting", {})) as unknown as Waiting
+    ).items[0]!.item;
+    const { first, again, received } = await answeredTwice(
+      g,
+      followUps,
+      "written",
+      () =>
+        reader.call("reading.answer", {
+          answers: [{ item, answer: { tickets: [...TWO_TICKETS] } }],
+        }),
+    );
+    files("GAR-50", "GAR-51");
+    replied();
+    commented();
+    await look();
+    const outcomes = [{ kind: "kept", item }];
+    expect([
+      first.kind === "refused" ? first.refusal.why : first.kind,
+      received,
+      doneOf(again),
+      named("TicketFile").length,
+    ]).toEqual([
+      KEPT_NOTHING,
+      [
+        { outcomes, changed: true },
+        { outcomes, changed: false },
+      ],
+      { answered: outcomes, waiting: 0 },
+      2,
+    ]);
   });
 
   test("a source that stops waiting while its Reader reads it is answered as gone and dropped: the Reader is told so, nothing waits for it, and nothing is kept", async () => {

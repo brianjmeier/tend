@@ -1,6 +1,7 @@
 import { programsRefusal } from "../../../../packages/programs/src/entries";
 import {
   DIALING_MACHINE,
+  GATE_SAFETY,
   OWN_SIGN_IN,
   ProgramName,
   type Json,
@@ -12,7 +13,7 @@ import {
   programEntryOf,
 } from "../../../../packages/view/src/set-up";
 import { laddersRefusal } from "../models/ladders";
-import { FIRST_RUN, GATE_SAFETY, MODELS_LADDERS, PROGRAMS } from "./tend";
+import { FIRST_RUN, MODELS_LADDERS, PROGRAMS } from "./tend";
 
 export type FirstHome = {
   readonly machine: string;

@@ -339,7 +339,7 @@ describe("the wake word", () => {
     ).toEqual({ ear: AWAKE_NOT, caught: { kind: "nothing" } });
   });
 
-  test("stop watching, start watching and stop listening are commands, not words for Home", () => {
+  test("stop watching, start watching, stop listening and open the chat are commands, not words for Home", () => {
     expect(
       heard(AWAKE_NOT, "Hey Tendy, stop watching.", WAKE, NOW).caught,
     ).toEqual({ kind: "command", command: "stopWatching" });
@@ -355,6 +355,12 @@ describe("the wake word", () => {
         NOW + 1_000,
       ).caught,
     ).toEqual({ kind: "command", command: "stopListening" });
+    expect(
+      heard(AWAKE_NOT, "Hey Tendy, open the chat.", WAKE, NOW).caught,
+    ).toEqual({ kind: "command", command: "openChat" });
+    expect(
+      heard(AWAKE_NOT, "Hey Tendy, open the chat with Fern", WAKE, NOW).caught,
+    ).toEqual({ kind: "words", words: "open the chat with Fern" });
     expect(
       heard(
         AWAKE_NOT,
@@ -417,26 +423,34 @@ describe("the wake word", () => {
     expect(
       heard(AWAKE_NOT, "Hey Tandy, listen", ["Tendy"], NOW).caught,
     ).toEqual({ kind: "nothing" });
-    const press = pressFrom(NOW, { listen: true, wakeWords: WAKE });
     expect(
-      pressHeard(press, {
-        kind: "said",
-        n: 1,
-        said: "Hey Tendi, help",
-        at: "1970-01-01T00:00:50Z",
-      }).pressed,
+      pressHeard(
+        pressFrom(NOW),
+        {
+          kind: "said",
+          n: 1,
+          said: "Hey Tendi, help",
+          at: "1970-01-01T00:00:50Z",
+        },
+        { listen: true, wakeWords: WAKE },
+      ).pressed,
     ).toEqual({ kind: "home" });
   });
 
   test("words still being said never count as a sentence for the talk press", () => {
-    const press = pressFrom(NOW - 1_000, { listen: false, wakeWords: WAKE });
+    const press = pressFrom(NOW - 1_000);
+    const wake = { listen: false, wakeWords: WAKE };
     const at = new Date(NOW).toISOString();
     expect(
-      pressHeard(press, { kind: "hearing", n: 1, said: "Why is", at }).pressed,
+      pressHeard(press, { kind: "hearing", n: 1, said: "Why is", at }, wake)
+        .pressed,
     ).toBeNull();
     expect(
-      pressHeard(press, { kind: "said", n: 2, said: "Why is it red?", at })
-        .pressed,
+      pressHeard(
+        press,
+        { kind: "said", n: 2, said: "Why is it red?", at },
+        wake,
+      ).pressed,
     ).toEqual({ kind: "said", words: "Why is it red?" });
   });
 

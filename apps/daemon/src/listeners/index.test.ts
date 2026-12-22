@@ -418,6 +418,7 @@ const startOn = async (
     resultOf: async () =>
       refused("unreachable", "no result is read on the listeners bench"),
     setting: () => null,
+    chosen: () => null,
     items: () => [],
     mail: async (_from, to) => done("mailed", to),
     assign: async (_from, to) => done("mailed", to),

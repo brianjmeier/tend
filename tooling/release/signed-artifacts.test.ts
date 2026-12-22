@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { z } from "zod";
@@ -60,6 +68,19 @@ test("only the designated signed APK, IPA and desktop uploads supply artifact ID
       "${{ jobs." + producer + ".outputs.artifact }}",
     );
   }
+  const android = job.parse(phones.jobs["phone-android"]);
+  expect(android.steps.find((step) => step.id === "play")).toMatchObject({
+    uses: expect.stringMatching(/^actions\/upload-artifact@/),
+    with: { path: "${{ runner.temp }}/play-bundle/" },
+  });
+  expect(android.outputs).toMatchObject({
+    bundle: "${{ steps.play.outputs.artifact-id }}",
+    bundle_digest: "${{ steps.checked.outputs.bundle_digest }}",
+  });
+  for (const output of ["bundle", "bundle_digest"])
+    expect(phones.on.workflow_call?.outputs?.[output]?.value).toBe(
+      "${{ jobs.phone-android.outputs." + output + " }}",
+    );
   const desktop = job.parse(update.jobs.sign);
   expect(desktop.steps.at(-1)).toMatchObject({
     id: "signed",
@@ -74,6 +95,44 @@ const targets = [
   ["package-linux-x64", "linux-x64"],
   ["package-linux-arm64", "linux-arm64"],
 ] as const;
+
+test("the digest of the signed Play bundle leaves the signing job with it", () => {
+  const checked = job
+    .parse(phones.jobs["phone-android"])
+    .steps.find((step) => step.id === "checked")!;
+  const scratch = mkdtempSync(resolve(tmpdir(), "tend-play-"));
+  try {
+    const output = resolve(scratch, "output");
+    const signed = resolve(scratch, ".cache/tend/phone/android");
+    mkdirSync(signed, { recursive: true });
+    const digests = ["apk", "aab"].map((kind) => {
+      const name = "Tend-2022." + kind;
+      const digest = createHash("sha256").update(kind).digest("hex");
+      writeFileSync(resolve(signed, name), kind);
+      writeFileSync(resolve(signed, name + ".sha256"), `${digest}  ${name}\n`);
+      return digest;
+    });
+    const run = () =>
+      Bun.spawnSync(["/bin/bash", "-eo", "pipefail", "-c", checked.run!], {
+        cwd: scratch,
+        env: {
+          PATH: process.env.PATH,
+          RUNNER_TEMP: scratch,
+          GITHUB_OUTPUT: output,
+          BUILD_NUMBER: "2022",
+        },
+      }).exitCode;
+    expect(run()).toBe(0);
+    expect(readFileSync(output, "utf8")).toBe(`bundle_digest=${digests[1]}\n`);
+    for (const made of ["phone-android", "play-bundle", "output"])
+      rmSync(resolve(scratch, made), { recursive: true });
+    writeFileSync(resolve(signed, "Tend-2022.aab"), "changed");
+    expect(run()).not.toBe(0);
+    expect(existsSync(output)).toBe(false);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
 
 test("each desktop upload exposes its own ID independently per target", () => {
   for (const [producerName, target] of targets) {
@@ -130,6 +189,7 @@ test("only a first release can use its own unsigned bootstrap APK, verified befo
 
 const desktop = "${{ needs.sign.outputs.artifact }}";
 const apk = "${{ needs.mobile-android.outputs.apk }}";
+const playBundle = "${{ needs.mobile-android.outputs.bundle }}";
 const ipa = "${{ needs.mobile-ios.outputs.ipa }}";
 const linuxX64PackageId = "${{ needs.package-linux-x64.outputs.linux-x64 }}";
 const linuxArm64PackageId =
@@ -156,6 +216,7 @@ for (const [sourceWorkflow, name, expected] of [
   [mobile, "android", [androidOld, androidNew]],
   [mobile, "signed-android", [apk, bootstrap]],
   [mobile, "publish-android", [apk]],
+  [mobile, "play", [playBundle]],
   [mobile, "testflight", [ipa]],
 ] as const) {
   test(

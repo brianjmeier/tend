@@ -210,6 +210,12 @@ import {
 } from "../../../../packages/tend/src/press";
 import { callsPicked } from "./ports";
 import {
+  keptCommand,
+  keptVerdictsCodec,
+  type ChosenIn,
+  type KeptActs,
+} from "../../../../packages/tend/src/kept-command";
+import {
   ownCommand,
   ownFetch,
   type OwnActs,
@@ -328,6 +334,7 @@ export type RuntimeOptions = {
   readonly stand: (tendy: TendyId, line: string) => Promise<Answer>;
   readonly compactItself: (tendy: TendyId, keep: string) => Promise<Answer>;
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null;
+  readonly chosen: (garden: TendyId, id: SettingId) => ChosenIn | null;
   readonly items: (garden: TendyId, id: SettingId) => readonly ListItem[];
   readonly mail: (
     from: Hand,
@@ -520,6 +527,7 @@ export type Runtime = {
   outages(): readonly HeldOutage[];
   allowOnce(check: CheckId, by: Hand): Answer;
   dismiss(check: CheckId, by: Hand): Answer;
+  answerKept(value: string, allows: boolean, by: Hand): Answer;
   toolkitHand(garden: TendyId, toolkit: ToolkitId): Opening;
   tendyHand(entry: RosterEntry, from: From, madeBy: MadeBy): Opening;
   supervisorHand(over: Over, madeBy: MadeBy): Opening;
@@ -543,6 +551,8 @@ export const UNFINISHED = partKey(["endings", "unfinished"]);
 export const UNFINISHED_AT_MOST = 256;
 
 export const REFUSED = partKey(["gate", "refusals"]);
+
+export const KEPT_COMMANDS = partKey(["gate", "kept-commands"]);
 
 type Unfinished = {
   readonly tool: ToolkitId;
@@ -809,7 +819,11 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         (toolkit) => code.toolkit(toolkit)?.supervises?.supervisors ?? [],
         (one) => supervisorHand(one, { kind: "caller" }),
       );
-      if (gated.gated.kind !== "tool" && heard.length === 0)
+      if (
+        gated.gated.kind !== "tool" &&
+        gated.caller.kind !== "person" &&
+        heard.length === 0
+      )
         return {
           kind: "refused",
           reason: nobodyRuled(
@@ -818,6 +832,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
           ),
           by: null,
           stands: "until the person speaks",
+          unjudged: true,
         };
       reviews.heard(subject, heard);
       return weigh(heard);
@@ -871,6 +886,19 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     refusing,
     heard,
     { before: readRefused(), keep: keepRefused },
+    {
+      before: readList(
+        keptVerdictsCodec,
+        KEPT_COMMANDS,
+        `what Safety said of commands kept in settings, at ${KEPT_COMMANDS}, does not read, so Safety judges each again when it is next needed`,
+      ),
+      keep: (verdicts) =>
+        keepList(
+          KEPT_COMMANDS,
+          verdicts,
+          "what Safety said of a command kept in a setting was not kept in this daemon's state, so a restart judges it again",
+        ),
+    },
   );
   const recentCalls = openRecentCalls(
     writer,
@@ -1599,6 +1627,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       ),
     give: async (_tend, by, path, label) => give(by, path, label),
     run: (tend, by, line) => ownCommand(acts, tend, by, line),
+    keptCommand: (tend, toolkit, kept) =>
+      keptCommand(keptActs, tend, toolkit, kept),
     fetch: (tend, by, url) => ownFetch(acts, tend, by, url),
     step: (_tend, _name, work) => work(),
     setting: (tend, id) => setting(tend.caller.garden, id),
@@ -1782,6 +1812,15 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     judged: ownJudged,
   };
 
+  const keptActs: KeptActs = {
+    stopped: life.signal,
+    mint: () => world.ids.mint(),
+    at: () => nowAt(world.clock),
+    entry: acts.entry,
+    chosen: options.chosen,
+    judged: judged.kept,
+  };
+
   const readUnfinished = (): readonly Unfinished[] =>
     readList(
       unfinishedCodec,
@@ -1883,10 +1922,44 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     }
   };
 
-  const tracked = (one: Unfinished): void => {
-    const ran = endOnce(one);
+  const trackedEnd = (ran: Promise<void>): void => {
     endings.add(ran);
     void ran.finally(() => endings.delete(ran)).catch(() => undefined);
+  };
+
+  const tracked = (one: Unfinished): void => trackedEnd(endOnce(one));
+
+  // A helper this machine runs for a Tendy on another one, such as the reviewer of a command that runs here, leaves the roster with that Tendy and would go on running with nothing above it.
+  const endStranded = (left: readonly Known[]): void => {
+    const far = new Set(
+      left
+        .filter((one) => one.entry.machine !== machine)
+        .map((one) => one.entry.id),
+    );
+    left
+      .map((one) => one.entry)
+      .filter(
+        ({ machine: on, helping, parent }) =>
+          on === machine &&
+          helping !== null &&
+          parent !== null &&
+          far.has(parent),
+      )
+      .forEach((helper) => {
+        const what = `ending ${helper.name}, whose Tendy ended on another machine`;
+        trackedEnd(
+          options.end(TEND_HAND, helper.id, "The Tendy it helped ended").then(
+            (answer) => {
+              if (
+                answer.kind === "refused" &&
+                answer.refusal.kind.kind !== "gone"
+              )
+                report(what, new Error(answer.refusal.why));
+            },
+            (error: unknown) => report(what, error),
+          ),
+        );
+      });
   };
 
   const ending = (left: Known): void => {
@@ -1921,6 +1994,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     );
     const left = [...before.values()].filter((one) => !known.has(one.entry.id));
     left.filter((one) => one.entry.machine === machine).forEach(ending);
+    endStranded(left);
   }, life.signal);
 
   return {
@@ -2002,6 +2076,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     journal: () => judged.journal(),
     outages: () => reviews.now((subject) => safety(subject) === "reviewing"),
     allowOnce: (check, by) => judged.allowOnce(check, by),
+    answerKept: (value, allows, by) => judged.answerKept(value, allows, by),
     dismiss: (check, by) => judged.dismiss(check, by),
     toolkitHand: toolkitHand,
     supervisorHand,

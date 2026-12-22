@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { TendyId } from "../../../../packages/protocol/src/index";
+import { GATE_SAFETY, TendyId } from "../../../../packages/protocol/src/index";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import type { Registry } from "../registry/index";
 import { openWriter } from "../state/index";
@@ -10,7 +10,6 @@ import {
   AUTOMATIONS,
   AUTOMATIONS_SETTING,
   automationsOf,
-  GATE_SAFETY,
   GATE_SAFETY_SETTING,
   safetyOf,
 } from "./tend";
@@ -50,6 +49,7 @@ describe("Safety and Automations where Home's value cannot be heard", () => {
       secrets: fakeSecretStore(),
       thisMachine: [],
       gardenAlone: [],
+      safety: () => "reviewing",
       inUse: () => new Set(),
       hosts: (at) => at === HERE,
       far: () => null,

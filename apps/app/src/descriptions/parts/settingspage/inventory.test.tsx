@@ -43,6 +43,7 @@ import {
   fakeAppearanceEdge,
 } from "../../../../test-support/appearance";
 import { drawnShippedCalling } from "../../../../test-support/descriptions/seen-live";
+import { letThrough } from "../../../../test-support/typed-gate";
 import { KEY_ROWS } from "../../../shell/keys";
 import { keptAppearance } from "../../../settings/appearance";
 import {
@@ -546,6 +547,11 @@ describe("every row of the inventory can be read and set on the one page", () =>
       await openAt(client, AT_THE_TOP, data);
       await waitFor(() => expect(inSection("safety")).toContain("gate.safety"));
       await choose("gate.safety", "Lets every call through");
+      await letThrough(
+        await within(document.body).findByRole("alertdialog", {
+          name: "Let every call through in Home?",
+        }),
+      );
       await waitFor(async () =>
         expect(await read(home, "gate.safety")).toMatchObject({
           chosen: true,

@@ -5,6 +5,7 @@ import { askViewOf } from "../../../../../../packages/view/src/asks";
 import { pathTo } from "../../../../../../packages/view/src/fill";
 import { callsReach } from "../../../../../../packages/view/src/snooze";
 import { CallCard } from "../../../asks/call-card";
+import { SaidSettings } from "../../../asks/said-settings";
 import { useOffered } from "../../../kit/offered";
 import { tendyIn, type Live } from "../../live";
 import { useSettingsPort } from "../../settings-port";
@@ -83,7 +84,7 @@ export function Approvals({ live }: { readonly live: Live }) {
                       <CallCard
                         call={view}
                         onAct={live.act}
-                        rows={null}
+                        rows={SaidSettings}
                         opens={false}
                       />
                     </div>

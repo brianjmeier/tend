@@ -362,7 +362,10 @@ fn make(app: &AppHandle, shell: &Shell, overlay: &Overlay) -> Result<(), String>
         return Ok(());
     }
     let window = window_for(app, shell, overlay, OVERLAY_PAGE)?.build().map_err(|error| format!("Home's Tendy could not be given its window: {error}"))?;
-    floated(&window)
+    floated(&window).map_err(|why| match gone(app) {
+        Ok(()) => why,
+        Err(left) => format!("{why}; {left}"),
+    })
 }
 
 fn keep_seat(overlay: &Overlay) -> Result<(), String> {
@@ -411,8 +414,8 @@ fn hold_keys(app: &AppHandle, overlay: &Overlay, keys: Shortcut) -> Result<(), S
 fn on(app: &AppHandle, shell: &Shell, overlay: &Overlay, keys: &str) -> Result<(), String> {
     let keys = keys_of(keys)?;
     make(app, shell, overlay)?;
-    hold_keys(app, overlay, keys)?;
-    app.get_webview_panel(OVERLAY).map(|panel| panel.show()).map_err(|_| "Home's Tendy's window is not there to show".to_owned())
+    app.get_webview_panel(OVERLAY).map(|panel| panel.show()).map_err(|_| "Home's Tendy's window is not there to show".to_owned())?;
+    hold_keys(app, overlay, keys)
 }
 
 fn turned(app: &AppHandle, tray: Tray) -> Result<(), String> {

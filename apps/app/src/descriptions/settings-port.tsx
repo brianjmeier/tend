@@ -31,6 +31,7 @@ import { machineSignInCalls, type MachineSignInCalls } from "../reach/sign-in";
 import type { Appearances } from "../settings/appearance";
 import { daemonCallsOf, type DaemonCalls } from "../settings/daemon-row";
 import { mcpProxyCalls, type McpProxyCalls } from "../settings/mcp-proxy";
+import { homeHaikuCalls, type HomeHaikuCalls } from "../settings/home-on-haiku";
 import { homeMovesOf, type HomeMoves } from "../settings/move-home";
 import { outcomeOf } from "../outcome";
 import {
@@ -40,11 +41,13 @@ import {
 } from "../settings/phone-section";
 import {
   askedChangeOf,
+  type AskedChange,
+  type AsksFirst,
+} from "../settings/asked-change";
+import {
   settingsReaders,
   settingsStore,
   type SettingsStore,
-  type AskedChange,
-  type AsksFirst,
   type SecretCalls,
   type SettingsReaders,
 } from "../settings/readers";
@@ -152,6 +155,7 @@ export type SectionCalls = {
   readonly links: ReadLinks;
   readonly daemon: DaemonCalls;
   readonly homeMoves: HomeMoves;
+  readonly homeHaiku: HomeHaikuCalls;
   readonly settingsHere: MachineSettingsCalls;
   readonly settingsOn: (machine: string) => MachineSettingsCalls;
   readonly accounts: (machine: string) => AccountCalls;
@@ -170,6 +174,7 @@ export const sectionCallsOf = (call: Call): SectionCalls => ({
   links: linksOf(call),
   daemon: daemonCallsOf(call),
   homeMoves: homeMovesOf(call),
+  homeHaiku: homeHaikuCalls(call),
   settingsHere: {
     read: () => call("settings.listHere", {}),
     write: sensesFirst(call, (id, value) =>
@@ -214,11 +219,19 @@ const shownOf = async (
     : program;
 };
 
+const spendsAccounts = (place: string): string =>
+  `every garden on ${place} may spend its accounts`;
+
+// Which gardens' reviewers run on an account is not known here, so removing one is asked about on every screen and says when Safety turns off.
+const REVIEWER_MAY_GO =
+  "Where Safety's reviewer has no other account to run on, Safety turns off, and calls there run unchecked";
+
 const askingAccounts = (
   calls: AccountCalls,
-  asking: Asking,
+  asks: AsksFirst,
   place: () => string,
 ): AccountCalls => {
+  const asking = askingOf(asks);
   const asked = <T,>(
     program: ProgramName,
     title: (shown: string, at: string) => string,
@@ -227,7 +240,7 @@ const askingAccounts = (
     asking(
       async () => ({
         title: title(await shownOf(calls, program), place()),
-        why: `every garden on ${place()} may spend its accounts`,
+        why: spendsAccounts(place()),
       }),
       call,
     );
@@ -239,12 +252,15 @@ const askingAccounts = (
         (shown, at) => `Add ${name} to ${shown} on ${at}?`,
         () => calls.add(program, name),
       ),
-    remove: (program, name) =>
-      asked(
-        program,
-        (shown, at) => `Remove ${name} from ${shown} on ${at}?`,
-        () => calls.remove(program, name),
-      ),
+    remove: async (program, name) => {
+      const at = place();
+      const go = await asks({
+        title: `Remove ${name} from ${await shownOf(calls, program)} on ${at}?`,
+        why: `${spendsAccounts(at)}. ${REVIEWER_MAY_GO}`,
+        types: null,
+      });
+      return go ? calls.remove(program, name) : refusal("cancelled", CANCELLED);
+    },
     schedule: (program, name, reset) =>
       asked(
         program,
@@ -326,10 +342,11 @@ export const askingSections = (
               () => sections.homeMoves.stop(choice),
             ),
     },
+    homeHaiku: sections.homeHaiku,
     settingsHere: sections.settingsHere,
     settingsOn: sections.settingsOn,
     accounts: (machine) =>
-      askingAccounts(sections.accounts(machine), asking, () => named(machine)),
+      askingAccounts(sections.accounts(machine), asks, () => named(machine)),
     phone: (machine, copy) => {
       const calls = sections.phone(machine, copy);
       return {

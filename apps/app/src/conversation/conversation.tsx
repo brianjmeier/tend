@@ -45,6 +45,7 @@ import {
   type TendyId,
   type Until,
   type WaitingCall,
+  type Seen,
 } from "../../../../packages/protocol/src/index";
 import {
   boxAnswerOf,
@@ -106,10 +107,10 @@ import { kindIn, shownIn } from "../kit/program-mark";
 import {
   earPortsOf,
   HEARD_NOTHING,
-  shootingOf,
   talkingOf,
-  unshotWords,
+  unseenWords,
   WENT_TO_HOME,
+  type Sighting,
   type Spoken,
 } from "../composer/talk";
 import {
@@ -254,6 +255,7 @@ import { Banner } from "../kit/banner";
 import { MachineAwayBanner, retryOf, useMachineAway } from "../reach/away";
 import { machineSignInCalls } from "../reach/sign-in";
 import { CallCard } from "../asks/call-card";
+import { SaidSettings } from "../asks/said-settings";
 import { ClearPress, ClearTogether } from "../asks/clear-all";
 
 export type Held = {
@@ -550,7 +552,7 @@ const saysWaiting = (
 ): readonly WaitingCall[] =>
   waiting.filter(
     (call) =>
-      call.procedure === "tendies.say" &&
+      (call.procedure === "tendies.say" || call.procedure === "overlay.say") &&
       isWaiting(call) &&
       isAboutTendy(call, tendy),
   );
@@ -659,6 +661,7 @@ export type TalkProps = {
   readonly files: FilePorts;
   readonly platform: Platform;
   readonly pointing: Pointing;
+  readonly sighting: Sighting | null;
 };
 
 export function Talk({
@@ -685,6 +688,7 @@ export function Talk({
   files,
   platform,
   pointing,
+  sighting,
 }: TalkProps) {
   const onHeld = useCallback<TalkProps["onHeld"]>(
     (change) =>
@@ -881,18 +885,19 @@ export function Talk({
     words: string,
     goes: Goes,
     pointed: readonly Pointed[],
+    seen: Seen | null,
     slots: readonly Slot[],
   ): void => {
     const id = SayId.spelled(ids.mint());
     onHeld((was) => ({
       ...was,
-      sends: sent(id, words, goes, pointed, slots)(was.sends),
+      sends: sent(id, words, goes, pointed, seen, slots)(was.sends),
     }));
     const files = slots.every((slot) => slot.kind === "attached")
       ? attachedFiles(slots)
       : null;
     if (files !== null)
-      void deliver(carry, { id, words, goes, pointed }, files);
+      void deliver(carry, { id, words, goes, pointed, seen }, files);
   };
 
   const backing = useRef(false);
@@ -902,20 +907,28 @@ export function Talk({
     goes: Goes,
     slots: readonly Slot[],
     clears: boolean,
+    seen: Seen | null,
   ): void => {
     browse.current = null;
     setBackRefusal(null);
     const cards = isCommandLine(words) ? [] : pointing.cards;
     if (backing.current || pending(latest.current.goingBack))
       return onHeld((was) =>
-        waited(was, { key: ids.mint(), words, goes, pointed: cards, slots }),
+        waited(was, {
+          key: ids.mint(),
+          words,
+          goes,
+          pointed: cards,
+          seen,
+          slots,
+        }),
       );
     if (clears) onHeld((was) => ({ ...was, draft: "", files: [] }));
-    dispatch(words, goes, cards, slots);
+    dispatch(words, goes, cards, seen, slots);
   };
 
   const go = (words: string, goes: Goes, slots: readonly Slot[]): void =>
-    sendOff(words, goes, slots, true);
+    sendOff(words, goes, slots, true, null);
 
   const talking = useMemo(
     () => talkingOf(earPortsOf(client.call), timers),
@@ -928,7 +941,6 @@ export function Talk({
     },
     [talking],
   );
-  const shooting = useMemo(() => shootingOf(client.call), [client]);
   const spoken = async (heard: Spoken): Promise<void> => {
     if (heard.kind === "refused") return refused(heard.why);
     if (heard.kind === "silent")
@@ -936,14 +948,15 @@ export function Talk({
     if (heard.kind === "home")
       return notice({ words: WENT_TO_HOME, tone: "info" });
     if (heard.kind !== "said") return;
-    const shot = tendy.parent === null ? await shooting(tendy.id) : null;
-    if (shot?.kind === "refused")
-      notice({ words: unshotWords(shot.why), tone: "info" });
+    const sight = sighting === null ? null : await sighting();
+    if (sight?.kind === "refused")
+      notice({ words: unseenWords(sight.why), tone: "info" });
     sendOff(
       heard.words,
       "now",
-      shot?.kind === "kept" ? keptSlots([shot.file]) : [],
+      [],
       false,
+      sight?.kind === "seen" ? sight.seen : null,
     );
   };
 
@@ -1039,7 +1052,7 @@ export function Talk({
     onHeld((was) => wentBack(was, at, words));
     if (at.was.trim() !== "") setStash([...loadStash(stashAt), at.was.trim()]);
     at.waiting.forEach((one) =>
-      dispatch(one.words, one.goes, one.pointed, one.slots),
+      dispatch(one.words, one.goes, one.pointed, one.seen, one.slots),
     );
     if (typed !== at.words)
       void client.call("tendies.keepDraft", { tendy: tendy.id, draft: typed });
@@ -1711,7 +1724,7 @@ export function Talk({
               home={tendy}
               asksSenses={offers.senses && platform === "mac"}
               onYours={focusMessage}
-              onAsk={(words) => dispatch(words, "now", [], [])}
+              onAsk={(words) => dispatch(words, "now", [], null, [])}
             />
           ) : null}
           <WholesContext.Provider value={wholes}>
@@ -1811,7 +1824,7 @@ export function Talk({
                       call={ask}
                       onAct={onAct}
                       opens={false}
-                      rows={null}
+                      rows={SaidSettings}
                     />
                   ))}
                 </div>
