@@ -873,6 +873,19 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     expect(bench.started).toHaveLength(2);
   });
 
+  test("a newer build is not held by an older build's agent that someone ended while Tend was off", async () => {
+    const bench = await portBench({ git: true });
+    await atWork(bench);
+    await bench.stage(OTHER_BUILD);
+    bench.agent = writes(LANTERN, NEW_LANTERN);
+    let newer: Promise<Answer> | null = null;
+    await bench.restart(bench.endByHand, (service) => {
+      newer = service.port(OTHER_BUILD);
+    });
+    expect(doneIn(await newer!)).toHaveProperty("ported");
+    expect(bench.started).toHaveLength(2);
+  });
+
   test("while the older build's agent cannot be ended, a newer build starts and commits nothing and says why, and goes on once it can", async () => {
     for (const edit of [NEW_LANTERN, null]) {
       const bench = await portBench({ git: true });

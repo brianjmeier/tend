@@ -242,6 +242,7 @@ export const portBench = async (at: {
       end: async (tendy, home, why) => {
         if (bench.endRefused !== null)
           return refused("invalid", bench.endRefused);
+        if (gone.has(tendy)) return refused("gone", `${tendy} has ended`);
         ended.push(`${tendy} by ${home}: ${why}`);
         gone.add(tendy);
         return done("ended", tendy);
