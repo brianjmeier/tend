@@ -112,7 +112,9 @@ export const useOverlayFocus = (
   useReturnsFocus(opener, returnsFocus);
   return useCallback(
     (event: KeyboardEvent<HTMLElement>) => {
-      if (root.current !== null) trapTabKey(event, root.current);
+      if (event.key !== "Tab" || root.current === null) return;
+      event.stopPropagation();
+      trapTabKey(event, root.current);
     },
     [root],
   );
