@@ -168,9 +168,6 @@ export const adrAskKey = (
   head: string,
 ): string => `adr-merge-${owner}/${repo}#${number}-${head}`;
 
-export const ADR_DRAFT =
-  "it is an ADR still in draft: only you mark it ready, and once nothing else holds it Tend asks you before it merges it";
-
 export const ADR_READY_WHY =
   "it is ready now, so the ask that stands is whether Tend merges it";
 

@@ -2783,6 +2783,42 @@ describe("the person's Merge it pick on build-and-land's ask lets Tend merge an 
     ] as never);
   });
 
+  test("a Tendy marks a draft ADR ready once CI is green, and its merge is still refused without the person", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    shows(g, DRAFT, ADR);
+    mutates(g, 1);
+    const readied = await call(fixer, "pr.ready", ONE);
+    shows(g, ADR);
+    const merging = await call(fixer, "pr.merge", {
+      ...ONE,
+      how: "squash",
+      head: head(1, 1),
+      adr: false,
+      expectedTender: null,
+    });
+    expect([doneOf(readied), kindOf(merging), did(g)]).toEqual([
+      { ready: 1, sent: true },
+      "denied",
+      ["ready"],
+    ]);
+    expect(why(merging)).toContain(NOT_ADR);
+  });
+
+  test("a keep readies the ADR it made a draft and leaves its auto-merge off, so a head the person never saw does not merge", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    shows(g, AUTO, ADR);
+    mutates(g, 2);
+    comments(g, 2);
+    await blockAs(fixer, "approvals: 2");
+    shows(g, DRAFT, ADR, approvedAt(head(1, 1), "ana", "kim"));
+    mutates(g, 2);
+    comments(g, 1);
+    expect(doneOf(await keepAs(fixer)).wrote).toEqual(["ready"]);
+  });
+
   test("the person's own press still lands an ADR, with or without adr", async () => {
     const g = plantedBy("build-and-land");
     await tookUnder(g, g.wear("lead"));

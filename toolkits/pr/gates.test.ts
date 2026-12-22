@@ -396,20 +396,17 @@ describe("holds GitHub shows that no reading of the reviews may lift", () => {
     expect(
       landBlocks(handFacts({ labels: ["adr"] }), DEFAULT_RULINGS, true, NOW),
     ).toEqual([]);
+  });
+
+  test("an ADR leaves draft like any other pull request: only its CI and its stack keep it one", () => {
+    const adr = { labels: ["adr"], draft: true };
+    expect(draftBlocks(handFacts(adr), DEFAULT_RULINGS)).toEqual([]);
     expect(
       draftBlocks(
-        handFacts({ labels: ["adr"], draft: true }),
+        handFacts({ ...adr, ci: "red", baseRef: "below" }),
         DEFAULT_RULINGS,
-        true,
-      ),
-    ).toEqual([]);
-    expect(
-      draftBlocks(
-        handFacts({ labels: ["adr"], draft: true }),
-        DEFAULT_RULINGS,
-        false,
       ).map((one) => one.gate),
-    ).toEqual(["notAdr"]);
+    ).toEqual(["ciGreen", "unstacked"]);
   });
 });
 

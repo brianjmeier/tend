@@ -350,7 +350,7 @@ const firstGraphql = (): ((url: string) => boolean) => {
 
 describe("the keeper plans each write again from the rules and the record at the write", () => {
   for (const relabel of [false, true]) {
-    test(`the ADR label ruling turned on during the keep's read stops its ready (${relabel ? "race" : "control"})`, async () => {
+    test(`the ADR label ruling turned on during the keep's read stops its auto-merge on (${relabel ? "race" : "control"})`, async () => {
       const gate = newGate();
       const g = garden({
         toolkits: [
@@ -362,11 +362,11 @@ describe("the keeper plans each write again from the rules and the record at the
       signedIn(g.world.processes, "t0ken");
       g.choose("pr.adrLabel", "decision");
       const fixer = g.wear("fixer");
-      shows(g, ADR);
-      mutates(g, 1);
+      shows(g, ADR, AUTO);
+      mutates(g, 2);
       comments(g, 2);
       await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
-      expect(writes(g)).toEqual(["draft"]);
+      expect(writes(g)).toEqual(["autoMergeOff", "draft"]);
       shows(g, DRAFT, ADR, approvedAt(head(1, 1), "ana", "kim"));
       mutates(g, 2);
       comments(g, 2);
@@ -378,7 +378,9 @@ describe("the keeper plans each write again from the rules and the record at the
       if (relabel) g.choose("pr.adrLabel", "adr");
       gate.resume.resolve();
       await keeping;
-      expect(writes(g)).toEqual(relabel ? ["draft"] : ["draft", "ready"]);
+      expect(writes(g).slice(2)).toEqual(
+        relabel ? ["ready"] : ["ready", "autoMergeOn"],
+      );
     });
   }
 

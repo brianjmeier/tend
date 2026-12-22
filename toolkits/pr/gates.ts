@@ -260,13 +260,15 @@ const unstacked = (facts: PrFacts, rulings: Rulings): Gate => {
   return gate("unstacked", true, `its base is ${facts.defaultBranch}`);
 };
 
-const notAdr = (facts: PrFacts, rulings: Rulings): Gate => {
+export const isAdr = (facts: PrFacts, rulings: Rulings): boolean => {
   const label = rulings.adrLabel.toLowerCase();
-  if (
-    label === "" ||
-    !facts.labels.some((name) => name.toLowerCase() === label)
-  )
-    return gate("notAdr", true, "it is not an ADR");
+  return (
+    label !== "" && facts.labels.some((name) => name.toLowerCase() === label)
+  );
+};
+
+const notAdr = (facts: PrFacts, rulings: Rulings): Gate => {
+  if (!isAdr(facts, rulings)) return gate("notAdr", true, "it is not an ADR");
   return gate(
     "notAdr",
     false,
@@ -384,11 +386,8 @@ export const landingOf = (
 export const draftBlocks = (
   facts: PrFacts,
   rulings: Rulings,
-  person: boolean,
 ): readonly Gate[] =>
-  [ciGreen(facts), unstacked(facts, rulings), notAdr(facts, rulings)].filter(
-    (one) => !one.passes && !(person && one.gate === "notAdr"),
-  );
+  [ciGreen(facts), unstacked(facts, rulings)].filter((one) => !one.passes);
 
 const PERSON_OVERRIDES: ReadonlySet<GateName> = new Set(["notAdr", "notHeld"]);
 
