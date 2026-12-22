@@ -266,7 +266,9 @@ const inGroup = (api: Api, locale: string, group: string) =>
 // Every state Apple documents for a placement, and what each means while the
 // version is still a draft. A placement's state follows its version's own.
 // https://developer.apple.com/documentation/appstoreconnectapi/appassetlibraryplacementstate
+// Apple also returns ACTIVE, undocumented, for every placement on a draft.
 const placementStates: Record<string, "placed" | "wait" | "stop"> = {
+  ACTIVE: "placed",
   ASSET_PROCESSING: "wait",
   FAILED: "stop",
   PARENT_PREPARE_FOR_SUBMISSION: "placed",

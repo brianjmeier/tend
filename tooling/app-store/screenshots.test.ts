@@ -304,7 +304,7 @@ test("inherited screenshots stay until Apple has processed every replacement and
 
 test("a state Apple does not document is never taken as confirmed, and the error names it with every count", async () => {
   for (const [state, said] of [
-    ["ACTIVE", "2 ACTIVE"],
+    ["SUSPENDED", "2 SUSPENDED"],
     [undefined, "2 with no state"],
   ] as const) {
     const { run, writes, pauses } = fixture(inState(state));
@@ -315,11 +315,18 @@ test("a state Apple does not document is never taken as confirmed, and the error
     expect(message).toContain("Apple returned 3");
     expect(message).toContain(`to keep: ${said}`);
     expect(message).toContain("to remove: 1 PARENT_PREPARE_FOR_SUBMISSION");
-    if (state) expect(message).toContain("Apple does not document ACTIVE");
+    if (state) expect(message).toContain("Apple does not document SUSPENDED");
     else expect(message).not.toContain("does not document");
     expect(pauses.reduce((sum, ms) => sum + ms, 0)).toBe(240000);
     expect(writes.some((w) => w.startsWith("DELETE"))).toBeFalse();
   }
+});
+
+test("Apple's ACTIVE on a draft's placements counts as placed, as Apple returns it for every placement there", async () => {
+  const { run, writes, draft } = fixture(inState("ACTIVE"));
+  await run();
+  expect(writes.filter((w) => w.startsWith("DELETE"))).toHaveLength(2);
+  expect(draft).toHaveLength(4);
 });
 
 test("a placement that failed or already left for review stops at once with Apple's reason", async () => {
@@ -405,7 +412,7 @@ test("a draft that opens with the live version's own screenshots changes only wh
 });
 
 test("replacements on the draft are confirmed again on a retry, even when nothing is left to move", async () => {
-  const { run, draft, writes } = fixture(inState("ACTIVE"));
+  const { run, draft, writes } = fixture(inState("SUSPENDED"));
   draft.splice(
     0,
     2,
@@ -413,7 +420,7 @@ test("replacements on the draft are confirmed again on a retry, even when nothin
       ids.map((image) => placement(group, "new" + image, image)),
     ),
   );
-  expect(await problem(run())).toContain("Apple does not document ACTIVE");
+  expect(await problem(run())).toContain("Apple does not document SUSPENDED");
   expect(writes).toEqual([]);
 });
 
