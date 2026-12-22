@@ -574,6 +574,28 @@ describe("the opening and the emoji of a message sent to Slack", () => {
     ]);
   });
 
+  test("an opening the Tendy wrote keeps the line break, the list, the code and the bold that follow it", async () => {
+    const pairs = [
+      ["🌱 Tendy here.\n\n- a\n- b", "🌱 Tendy here.\n\n- a\n- b"],
+      ["🌱 Tendy here.\n```\nx\n```", "🌱 Tendy here.\n```\nx\n```"],
+      ["🌱 Tendy: a - b", "🌱 Tendy: a - b"],
+      ["*Tendy: bold line* rest", "🌱 Tendy: *bold line* rest"],
+      ["Tendy here: x", "🌱 Tendy here: x"],
+      ["_🌱 Tendy here._ done", "🌱 Tendy here. done"],
+      ["Hi! Tendy here. Done.", "🌱 Hi! Tendy here. Done."],
+      [
+        "Hey Moss, tendy here is broken",
+        "🌱 Tendy: Hey Moss, tendy here is broken",
+      ],
+    ] as const;
+    const sent = await Promise.all(
+      pairs.map(
+        async ([words]) => (await sending([], inThread(words, false))).sent,
+      ),
+    );
+    expect(sent).toEqual(pairs.map(([, shown]) => shown));
+  });
+
   test("a greeting, a mention or a person named beside the opening still leaves one", async () => {
     const sent = await Promise.all(
       [
