@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
+import { requiredEnvironments } from "./protection";
 
 const root = resolve(import.meta.dir, "../..");
 const source = await Bun.file(root + "/.github/workflows/update.yml").text();
@@ -103,6 +104,7 @@ test("desktop and mobile releases are split: desktop promotion never blocks on m
     "mobile-ios",
     "signed-android",
     "publish-android",
+    "play",
     "testflight",
   ]) {
     expect(jobs).not.toHaveProperty(mobileJob);
@@ -134,6 +136,8 @@ test("desktop and mobile releases are split: desktop promotion never blocks on m
   }
   expect(mobileLineage("publish-android")).not.toContain("ios");
   expect(mobileLineage("publish-android")).not.toContain("testflight");
+  for (const name of Object.keys(mobileJobs))
+    expect(mobileLineage(name)).not.toContain("play");
 
   for (const target of [
     "macos-arm64",
@@ -295,6 +299,50 @@ test("credentials are scoped to protected jobs, signing and final promotion are 
     "TAURI_SIGNING_PRIVATE_KEY",
     "TAURI_SIGNING_PRIVATE_KEY_PASSWORD",
   ]);
+});
+
+test("Google Play delivery stays off until its variable is set, and never holds a tag's other deliveries", () => {
+  const play = mobileJobs.play!;
+  expect(play.needs).toEqual([
+    "plan",
+    "android-ready",
+    "mobile-android",
+    "signed-android",
+  ]);
+  expect(play.environment).toBe("deliver-android");
+  for (const condition of [
+    "github.event_name == 'workflow_run'",
+    "github.ref == 'refs/heads/main'",
+    "needs.plan.outputs.release == 'true'",
+    "vars.TEND_PLAY_DELIVERY != ''",
+    "vars.TEND_PLAY_DELIVERY != 'off'",
+  ])
+    expect(play.if).toContain(condition);
+  expect(play.if).not.toContain("||");
+  // Until someone creates the environment, naming it here would stop every tag.
+  for (const mode of ["signed", "unsigned"])
+    expect(requiredEnvironments("release", mode)).not.toContain(
+      "deliver-android",
+    );
+
+  const deliver = play.steps!.at(-1)!;
+  expect(deliver.run).toBe(
+    'bun tooling/release/google-play.ts "$RUNNER_TEMP/play-bundle"',
+  );
+  expect(deliver.env).toEqual({
+    CHANNEL_TOKEN: "${{ github.token }}",
+    PLAY_DELIVERY: "${{ vars.TEND_PLAY_DELIVERY }}",
+    PLAY_SERVICE_ACCOUNT_JSON: "${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}",
+    BUNDLE_DIGEST: "${{ needs.mobile-android.outputs.bundle_digest }}",
+    ANDROID_CERT_SHA256: "${{ needs.signed-android.outputs.certificate }}",
+  });
+  expect(mobileSource.split("secrets.PLAY_SERVICE_ACCOUNT_JSON")).toHaveLength(
+    2,
+  );
+  // The fingerprint is the signing environment's own, never a second copy.
+  expect(mobileJobs["signed-android"]!.outputs).toEqual({
+    certificate: "${{ vars.ANDROID_CERT_SHA256 }}",
+  });
 });
 
 test("the Mac Bash exits on failed release conditions", async () => {

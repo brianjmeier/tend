@@ -8,6 +8,7 @@ import {
   AUTOMATIONS_OPTIONS,
   ComponentId,
   decodeWith,
+  GATE_SAFETY,
   isRecord,
   ModelId,
   pickedModelBan,
@@ -57,11 +58,16 @@ import type { ProgramEntry } from "../../../../packages/programs/src/entries";
 import type { SpentSign } from "../../../../packages/programs/src/spent";
 import {
   gardenCalled,
+  gardensAbove,
   getTendy,
   type Roster,
 } from "../../../../packages/tend/src/ports";
 import { parseRemote } from "../../../../packages/repo/src/index";
 import { refused } from "../../../../packages/tend/src/answers";
+import type {
+  ChosenIn,
+  KeptAt,
+} from "../../../../packages/tend/src/kept-command";
 import {
   cannotTake,
   refusesNothing,
@@ -100,8 +106,6 @@ import {
 import type { Registry } from "../registry/index";
 import type { Offered } from "./change";
 import type { Scope, Settings } from "./index";
-
-export const GATE_SAFETY = SettingId.spelled("gate.safety");
 
 const SAFETY_WORDS: { readonly [S in Safety]: string } = {
   reviewing: "Reviews each call",
@@ -226,6 +230,43 @@ const safetyMoved = (was: Safety, becomes: Safety): MovedSetting => ({
   was: SAFETY_WORDS[was].toLowerCase(),
   becomes: SAFETY_WORDS[becomes].toLowerCase(),
 });
+
+// Where a command kept in a setting comes from. A value that reads the same as the declared default counts as not chosen.
+export const chosenAt =
+  (settings: Pick<Settings, "one" | "declared">, roster: () => Roster) =>
+  (garden: TendyId, id: SettingId): ChosenIn | null => {
+    const one = settings.one(garden, id);
+    if (one === null) return null;
+    const now = roster();
+    const keptAt = (at: TendyId): KeptAt => {
+      const entry = getTendy(now, at);
+      return {
+        setting: id,
+        label: one.setting.label,
+        why: settings.declared(id)?.critical?.why ?? null,
+        garden: at,
+        gardenName: entry === null ? at : gardenCalled(entry),
+      };
+    };
+    return {
+      at:
+        one.from.kind !== "chosen" || sameJson(one.setting.value, one.default)
+          ? null
+          : keptAt(one.from.at),
+      way: [garden, ...gardensAbove(now, garden)].map(keptAt),
+    };
+  };
+
+// What a garden chose for a setting itself, or null where it chose nothing. Nothing is known of a setting no toolkit declares now, or of a garden whose machine was not heard.
+export const choseIn =
+  (settings: Pick<Settings, "one">) =>
+  (garden: TendyId, id: SettingId): Json | undefined => {
+    const one = settings.one(garden, id);
+    if (one === null || one.from.kind === "unheard") return undefined;
+    return one.from.kind === "chosen" && one.from.at === garden
+      ? one.setting.value
+      : null;
+  };
 
 export const moveChanges =
   (
@@ -435,6 +476,10 @@ export const OVERLAY_ON = SettingId.spelled(OVERLAY_ON_SETTING);
 
 export const OVERLAY_KEYS = SettingId.spelled(OVERLAY_KEYS_SETTING);
 
+export const OVERLAY_EXCLUDED = SettingId.spelled(OVERLAY_EXCLUDED_SETTING);
+
+export const OVERLAY_WAKE_WORDS = SettingId.spelled(OVERLAY_WAKE_WORDS_SETTING);
+
 export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
   {
     shownOn: "page",
@@ -485,7 +530,7 @@ export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
   {
     shownOn: "page",
     job: tendJobId("look"),
-    id: SettingId.spelled(OVERLAY_WAKE_WORDS_SETTING),
+    id: OVERLAY_WAKE_WORDS,
     label: "The words that wake Home's Tendy, joined by commas",
     default: WAKE_WORDS_DEFAULT,
     control: { kind: "text", trims: true },
@@ -495,8 +540,9 @@ export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
   {
     shownOn: "page",
     job: tendJobId("look"),
-    id: SettingId.spelled(OVERLAY_EXCLUDED_SETTING),
-    label: "Apps Home's Tendy never watches, as bundle ids joined by commas",
+    id: OVERLAY_EXCLUDED,
+    label:
+      "Apps Home's Tendy never sees, by name or bundle id, joined by commas",
     default: "",
     control: { kind: "text", trims: true },
     refuses: refusesNothing,

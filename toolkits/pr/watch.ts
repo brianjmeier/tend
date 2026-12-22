@@ -1,4 +1,5 @@
 import {
+  callerOf,
   refusal,
   type ListenerDeclaration,
   type Outcome,
@@ -11,7 +12,6 @@ import { askAgain } from "./asking";
 import { landOutvoted } from "./outvoted-landing";
 import { WATCH } from "./outvoted-plan";
 import {
-  callerOf,
   forTender,
   linkOf,
   known,

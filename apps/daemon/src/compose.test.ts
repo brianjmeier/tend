@@ -24,6 +24,7 @@ import {
   type Json,
   type TranscriptRow,
   type Pickable,
+  GATE_SAFETY,
   list,
   text,
 } from "../../../packages/protocol/src/index";
@@ -67,7 +68,6 @@ import {
 import { realWorld } from "../../../packages/world/src/real";
 import {
   compose,
-  GATE_SAFETY,
   refusedUnder,
   NO_MODEL_SETTINGS,
   safetyOf,
@@ -1770,7 +1770,7 @@ describe("the composed daemon, while its code changes", () => {
       daemon.app,
       looked.done.sheet.press,
     );
-    const after = await yours();
+    const after = await until(yours, (seen) => !seen.includes('"loading"'));
     const left = [
       await realWorld().files.kind(`${own}/toolkits/torch.ts`),
       await realWorld().files.kind(`${own}/plugins.lock`),
@@ -1874,7 +1874,7 @@ describe("the composed daemon, while its code changes", () => {
       daemon.app,
       await sheetPress({ kind: "update", name: "Lanterns" }),
     );
-    const after = await yours();
+    const after = await until(yours, (seen) => !seen.includes('"loading"'));
     const left = [
       await readFile(`${own}/toolkits/torch.ts`, "utf8"),
       (await readFile(`${own}/plugins.lock`, "utf8")) === lockBefore,

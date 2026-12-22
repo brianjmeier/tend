@@ -18,6 +18,14 @@ that repository before enabling any automatic landing.
    covers `check-tree` and `check-runtime`), `check-lint` and `check-format`
    in parallel, runs the test suite with concise failure output, saves per-step
    logs under `.cache/tend/verify/`, and reports `HEAD`/`END` and tree status.
+   When the commit changes shipped code in `roles/` or `toolkits/`, run
+   `bun run verify --auto`: it also runs `check-words`, which asks a signed-in
+   `claude` whether a line added since `origin/main` names a real person, a
+   login or a private repository. It reads committed lines only, and it fails
+   when `claude` cannot answer. An agent whose `claude` is not signed in stops
+   there: it does not count the check as passed or leave it out. It names the
+   commit and asks the person to run `bun run check-words` on it, from a
+   terminal where `claude` is signed in.
    For fast iteration while editing, use `bun run check`,
    `bun run verify --changed`, or `bun run verify --fast`. If a check fails,
    reproduce and fix the cause, then repeat the checks.

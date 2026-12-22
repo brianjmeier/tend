@@ -14,6 +14,7 @@ import { DERIVED_PROVIDED } from "../../apps/daemon/src/settings/test-support/pr
 const ROOT = resolve(import.meta.dir, "../..");
 const OWN = import.meta.dir;
 const PAGE = "tests/own/README.md";
+const SITE_PAGE = "apps/site/docs/own-toolkit.html";
 const files = realWorld().files;
 const scratches: string[] = [];
 
@@ -176,11 +177,33 @@ const faultsOf = async (page: string): Promise<readonly string[]> => {
 const copySteps = (page: string): readonly string[] =>
   page
     .split("\n")
-    .filter((line) => /\bcopy\b[^\n]*`tests\/own\//i.test(line))
+    .filter((line) => /\bcopy\b/i.test(line) && /`tests\/own\b/.test(line))
     .map((line) => line.trim());
 
-const pageNow = async (): Promise<string> =>
-  new TextDecoder().decode(await files.read(join(ROOT, PAGE)));
+// A page of the site as the README is written: a paragraph or a step a line, and code in backticks.
+const inLines = (html: string): string =>
+  html
+    .replace(/\s+/g, " ")
+    .replace(/<\/?code>/g, "`")
+    .replace(/<\/(?:p|li|h\d|td|th|pre)>/g, "\n")
+    .replace(/<[^>]*>/g, "");
+
+const textOf = async (page: string): Promise<string> =>
+  new TextDecoder().decode(await files.read(join(ROOT, page)));
+
+const pageNow = (): Promise<string> => textOf(PAGE);
+
+const sectionsOf = (readme: string): readonly string[] =>
+  [...readme.matchAll(/^## ([^:\n]+)/gm)].map((match) => match[1]!);
+
+const moreExamplesOf = (html: string): readonly string[] => {
+  const [, more = ""] = html.split('id="more"');
+  return [
+    ...more
+      .slice(0, more.indexOf("</ul>"))
+      .matchAll(/<li>\s*<b>([^<:]+):<\/b>/g),
+  ].map((match) => match[1]!);
+};
 
 describe("tests/own/README.md, the page of what each example is for, stays true to the tree", () => {
   test("every path it writes as code is in the tree, each toolkit and role it names is one the loader holds, and every example in tests/own is named", async () => {
@@ -194,10 +217,11 @@ describe("tests/own/README.md, the page of what each example is for, stays true 
   test("a step that says to copy an example is told", () => {
     expect(
       copySteps(
-        "Intro.\n1. Copy `tests/own/toolkits/notes` into the `toolkits` folder of your folder.\nAn agent draws a copy of the list.",
+        "Intro.\n1. Copy `tests/own/toolkits/notes` into the `toolkits` folder of your folder.\nAn agent draws a copy of the list.\nTend never loads `tests/own` itself: copy what you want.",
       ),
     ).toEqual([
       "1. Copy `tests/own/toolkits/notes` into the `toolkits` folder of your folder.",
+      "Tend never loads `tests/own` itself: copy what you want.",
     ]);
   });
 
@@ -230,4 +254,29 @@ describe("tests/own/README.md, the page of what each example is for, stays true 
       ),
     ]).toEqual([true, true, true, false]);
   }, 60_000);
+});
+
+describe("the site's page on writing your own toolkit says what tests/own/README.md says", () => {
+  test("it never tells anyone to copy an example into their folder", async () => {
+    expect(copySteps(inLines(await textOf(SITE_PAGE)))).toEqual([]);
+  });
+
+  test("a step that says to copy an example is told, though its words are marked up and wrapped", () => {
+    expect(
+      copySteps(
+        inLines(
+          "<ol>\n<li>\n<p>\n  Copy <code>tests/own/toolkits/notes</code> into\n  your <code>toolkits</code> folder.\n</p>\n</li>\n<li><p>Point Tend at <code>tests/own</code>.</p></li>\n</ol>",
+        ),
+      ),
+    ).toEqual(["Copy `tests/own/toolkits/notes` into your `toolkits` folder."]);
+  });
+
+  test("every example it lists under More examples is a section of the README", async () => {
+    const listed = moreExamplesOf(await textOf(SITE_PAGE));
+    const sections = sectionsOf(await pageNow());
+    expect([
+      listed.length > 0,
+      listed.filter((name) => !sections.includes(name)),
+    ]).toEqual([true, []]);
+  });
 });

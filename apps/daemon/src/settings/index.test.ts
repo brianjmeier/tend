@@ -268,7 +268,13 @@ const opened = async (options: SettingsOptions): Promise<Settings> => {
 
 type Across = Pick<
   SettingsOptions,
-  "hosts" | "far" | "touched" | "chosenElsewhere" | "report" | "inUse"
+  | "hosts"
+  | "far"
+  | "touched"
+  | "chosenElsewhere"
+  | "report"
+  | "inUse"
+  | "safety"
 >;
 
 const NOTHING_ELSEWHERE: ReadonlyMap<SettingId, string> = new Map();
@@ -280,6 +286,7 @@ const ALL_HERE: Across = {
   touched: () => {},
   chosenElsewhere: NOTHING_ELSEWHERE,
   report: () => {},
+  safety: () => "reviewing",
 };
 
 const settingsWith = (
@@ -851,7 +858,7 @@ describe("what clearing a garden's own choice gives", () => {
     ]).toEqual(["outer-model", "home-model", "small", "utc", null, null]);
   });
 
-  test("a listed setting carries why it is critical, as declared: a critical one in a garden and on the machine gives its why, any other and a secret carry null", async () => {
+  test("a listed setting carries why it is critical, as declared: a critical one in a garden and on the machine gives its why, one whose command Safety reviews first says so in it, and any other and a secret carry null", async () => {
     const { settings } = await bench();
     const keyed = (decl: SettingDeclaration): SettingDeclaration => ({
       ...decl,
@@ -879,6 +886,19 @@ describe("what clearing a garden's own choice gives", () => {
             "builder",
             ["hours.now"],
             [
+              {
+                shownOn: "page",
+                job: "gardens",
+                id: "builder.lamp",
+                label: "The lamp's script",
+                default: "",
+                control: { kind: "text", trims: true },
+                critical: {
+                  why: "it names the script that lights the lamp",
+                  runs: "reviewed",
+                },
+                refuses: refusesNothing,
+              },
               keyed({
                 shownOn: "page",
                 job: "gardens",
@@ -898,15 +918,23 @@ describe("what clearing a garden's own choice gives", () => {
       await writerOn(fakeWorld(FAKE_START)),
       fakeSecretStore(),
       () => critical,
-      ALL_HERE,
+      { ...ALL_HERE, safety: (at) => (at === OUTER ? "yolo" : "reviewing") },
     );
     expect([
       listing(locked, INNER, id("hours.lock"))?.critical,
+      listing(locked, INNER, id("builder.lamp"))?.critical,
+      listing(locked, OUTER, id("builder.lamp"))?.critical,
       locked.listedHere()[0]?.critical,
       listing(settings, INNER, ZONE)?.critical,
       listing(settings, HOME, TOKEN)?.critical,
     ]).toEqual([
       { why: "it unlocks the shelf", runs: "never" },
+      {
+        why: "it names the script that lights the lamp. Tend runs it later, and Safety reviews it before it first runs",
+        runs: "never",
+      },
+      // Its garden lets every call through, so nothing reviews the script there.
+      { why: "it names the script that lights the lamp", runs: "later" },
       { why: "it unlocks the shelf", runs: "never" },
       null,
       null,
@@ -1550,6 +1578,7 @@ describe("a garden hosted on another machine", () => {
       secrets,
       thisMachine: [DEFAULTS],
       gardenAlone: [SAFETY],
+      safety: () => "reviewing",
       hosts: (at) => HOSTED.includes(at),
       far: (at) => listed.get(at) ?? null,
       chosenElsewhere: NOTHING_ELSEWHERE,
@@ -1713,6 +1742,7 @@ describe("on a daemon that hosts no root", () => {
       secrets,
       thisMachine: [DEFAULTS],
       gardenAlone: [SAFETY],
+      safety: () => "reviewing",
       hosts: (at) => at === MINE,
       far: (at) => listed.get(at) ?? null,
       touched: () => {},
@@ -2325,6 +2355,7 @@ describe("a list grows down the gardens", () => {
       secrets: fakeSecretStore(),
       thisMachine: [DEFAULTS],
       gardenAlone: [SAFETY],
+      safety: () => "reviewing",
       hosts: (one) => one === HOME || one === LOCAL,
       far: (one) => listed.get(one) ?? null,
       chosenElsewhere: NOTHING_ELSEWHERE,
@@ -3476,6 +3507,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
       secrets: fakeSecretStore(),
       thisMachine: [],
       gardenAlone: [],
+      safety: () => "reviewing",
       hosts: (one) => one === MINE,
       far: (one) => listed.get(one) ?? null,
       touched: () => {},
@@ -3526,6 +3558,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
         secrets: fakeSecretStore(),
         thisMachine: [],
         gardenAlone: [],
+        safety: () => "reviewing",
         hosts: () => true,
         far: () => null,
         touched: () => {},
@@ -3578,6 +3611,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
       secrets: fakeSecretStore(),
       thisMachine: [],
       gardenAlone: [],
+      safety: () => "reviewing",
       hosts: () => true,
       far: () => null,
       touched: () => {},
@@ -3622,6 +3656,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
       secrets: fakeSecretStore(),
       thisMachine: [],
       gardenAlone: [],
+      safety: () => "reviewing",
       hosts: () => true,
       far: () => null,
       touched: () => {},

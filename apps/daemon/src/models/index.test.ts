@@ -1701,6 +1701,75 @@ describe("pins", () => {
     });
   });
 
+  test("a pin laid over what a Tendy had is taken off again to give that back, across a restart: the pin it had with who pinned it, or none", async () => {
+    const { models, restart } = await bench(pinned());
+    const by: Hand = { kind: "tendy", tendy: tendy("lead-1") };
+    const [held, free] = [tendy("builder-1"), tendy("builder-2")];
+    const over = picked(PI, "haiku");
+    await models().pin(held, BUILDER, onLadder("us-only"), by);
+    for (const one of [held, free, held])
+      expect((await models().layOver(one, BUILDER, over, PERSON)).kind).toBe(
+        "done",
+      );
+    await restart();
+    expect(
+      [held, free].map((one) => [
+        models().pinned(one)?.on,
+        models().laidOver(one),
+      ]),
+    ).toEqual([
+      [over, true],
+      [over, true],
+    ]);
+    for (const one of [held, free])
+      expect((await models().takeOff(one, BUILDER, PERSON)).kind).toBe("done");
+    expect(
+      [held, free].map((one) => [
+        models().pinned(one)?.on ?? null,
+        models().pinned(one)?.by ?? null,
+        models().laidOver(one),
+      ]),
+    ).toEqual([
+      [onLadder("us-only"), by, false],
+      [null, null, false],
+    ]);
+    expect((await models().takeOff(free, BUILDER, PERSON)).kind).toBe(
+      "refused",
+    );
+  });
+
+  test("a pin or an unpin of the person's own ends one laid over, and a refused one leaves what was there", async () => {
+    const { models } = await bench(pinned());
+    const over = picked(PI, "haiku");
+    const [pins, unpins, refuses] = ["one", "two", "three"].map((name) =>
+      tendy(name),
+    ) as [TendyId, TendyId, TendyId];
+    for (const one of [pins, unpins])
+      await models().layOver(one, BUILDER, over, PERSON);
+    await models().pin(pins, BUILDER, picked(PI, "sonnet"), PERSON);
+    await models().unpin(unpins, BUILDER, PERSON);
+    const refused = await models().layOver(
+      refuses,
+      BUILDER,
+      onLadder("nowhere"),
+      PERSON,
+    );
+    expect([
+      refused.kind,
+      [pins, unpins, refuses].map((one) => [
+        models().pinned(one)?.on ?? null,
+        models().laidOver(one),
+      ]),
+    ]).toEqual([
+      "refused",
+      [
+        [picked(PI, "sonnet"), false],
+        [null, false],
+        [null, false],
+      ],
+    ]);
+  });
+
   test("a pin kept in the old shape, a ladder's name alone, is refused when read, never taken as a ladder", async () => {
     const { models, writer } = await bench(pinned());
     const builder = tendy("builder-1");

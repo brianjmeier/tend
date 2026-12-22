@@ -245,6 +245,7 @@ import {
   phoneOn,
   phoneShown,
 } from "./phone";
+import { DIALING_MACHINE } from "./garden-home";
 import {
   allowAsked,
   allowed,
@@ -253,8 +254,12 @@ import {
   heardAfter,
   hearing,
   listening,
+  LOOK_SAYS,
+  overlayChanges,
+  overlayHere,
+  overlayThere,
   screenSaying,
-  shot,
+  spokenSaying,
 } from "./overlay";
 import {
   storedChange,
@@ -611,6 +616,15 @@ const ORDER_SAYS =
 export type Pinning = { readonly tendy: TendyId; readonly on: PinnedOn };
 export const pinning = struct<Pinning>({ tendy: TendyId, on: pinnedOn });
 
+export type HomeHaiku = {
+  readonly on: boolean;
+  readonly why: string | null;
+};
+export const homeHaiku = struct<HomeHaiku>({ on: flag, why: nullable(text) });
+
+export type PuttingOnHaiku = { readonly on: boolean };
+export const puttingOnHaiku = struct<PuttingOnHaiku>({ on: flag });
+
 export type RoleWords = MessageOf<typeof roleWords>;
 export const roleWords = message({
   tools: list(text),
@@ -885,6 +899,11 @@ const daemon = (): Address => ({ kind: "daemon" });
 
 const caller = (): Address => ({ kind: "caller" });
 
+const whereThePersonSits = (): Address => ({
+  kind: "machine",
+  machine: DIALING_MACHINE,
+});
+
 const itsTendy = (input: { readonly tendy: TendyId }): Address => ({
   kind: "tendy",
   tendy: input.tendy,
@@ -1094,11 +1113,18 @@ export const PROCEDURES = {
     unkept,
   ),
   "overlay.glance": procedure(glanceAsked, glance, daemon, unkept),
-  "overlay.shot": procedure(glanceAsked, shot, daemon, unkept),
   "overlay.allow": procedure(allowAsked, allowed, daemon, unkept),
   "overlay.listen": procedure(listening, answer, daemon, unkept),
   "overlay.heard": procedure(heardAfter, hearing, daemon, unkept),
+  "overlay.here": procedure(overlayHere, overlayChanges, daemon, unkept),
+  "overlay.there": procedure(noInput, overlayThere, daemon, unkept),
   "overlay.screen": procedure(screenSaying, answer, theRoot, unkept),
+  "overlay.look": withTool(heldInput, answer, whereThePersonSits, unkept, {
+    calls: ["overlay.look"],
+    says: LOOK_SAYS,
+    onlyReads: true,
+  }),
+  "overlay.say": procedure(spokenSaying, answer, theRoot, "kept"),
   "code.draft": procedure(saveFrom, answer, itsTendy, unkept),
   "code.review": procedure(saveAsked, answer, daemon, unkept),
   "code.decide": procedure(saveDecided, answer, daemon, unkept),
@@ -1282,6 +1308,8 @@ export const PROCEDURES = {
   "tendies.goBack": procedure(goingBack, answer, itsTendy, unkept),
   "tendies.pin": procedure(pinning, answer, itsTendy, "kept"),
   "tendies.unpin": procedure(tendyOf, answer, itsTendy, "kept"),
+  "tendies.homeOnHaiku": procedure(noInput, homeHaiku, theRoot, unkept),
+  "tendies.putHomeOnHaiku": procedure(puttingOnHaiku, answer, theRoot, unkept),
   "tendies.stop": procedure(tendyOf, stopping, itsTendy, unkept),
   "tendies.withdraw": procedure(sayOf, takenBack, itsTendy, unkept),
   "tendies.steer": procedure(sayOf, answer, itsTendy, unkept),

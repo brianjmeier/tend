@@ -420,23 +420,27 @@ const howOf = (pressed: Pressed | null): HowSaid =>
 const shownOf = (delivery: Delivery): LetterRow =>
   delivery.letter ?? { words: delivery.words, about: ABOUT_NOTHING };
 
-const said = (delivery: Delivery): TurnRow => {
-  if (delivery.seen !== null)
-    return {
-      kind: "screen",
-      ...delivery.seen,
-      files: delivery.files.map(factsOf),
-    };
-  return isPerson(delivery) && delivery.kind !== "fyi"
-    ? {
-        kind: "person",
-        words: shownOf(delivery).words,
-        id: delivery.id,
-        files: delivery.files.map(factsOf),
-        pointed: delivery.pointed,
-        how: howOf(delivery.pressed),
-      }
-    : { kind: "mail", from: delivery.by, ...shownOf(delivery) };
+const isSight = (delivery: Delivery): boolean =>
+  delivery.seen !== null && !isPerson(delivery);
+
+const said = (delivery: Delivery): readonly TurnRow[] => {
+  const files = delivery.files.map(factsOf);
+  const { seen } = delivery;
+  if (seen !== null && isSight(delivery))
+    return [{ kind: "screen", ...seen, files }];
+  if (!isPerson(delivery) || delivery.kind === "fyi")
+    return [{ kind: "mail", from: delivery.by, ...shownOf(delivery) }];
+  return [
+    {
+      kind: "person",
+      words: shownOf(delivery).words,
+      id: delivery.id,
+      files,
+      pointed: delivery.pointed,
+      how: howOf(delivery.pressed),
+    },
+    ...(seen === null ? [] : [{ kind: "screen", ...seen, files: [] } as const]),
+  ];
 };
 
 const answers = (row: TurnRow, ask: CallId): boolean =>
@@ -715,7 +719,7 @@ type Parts = {
 const STEERING: SayWaits = { kind: "steering" };
 
 const queuedShownOf = (delivery: Delivery): LetterRow =>
-  delivery.seen === null
+  delivery.seen === null || !isSight(delivery)
     ? shownOf(delivery)
     : { words: seenLines(delivery.seen), about: ABOUT_NOTHING };
 
@@ -1355,7 +1359,7 @@ const owned = ({
     took(delivery, mode);
     if (mode === "steer") unread.push(delivery);
     if (mode === "steer") showQueue();
-    else await write([said(delivery)]);
+    else await write(said(delivery));
     return answer;
   };
 
@@ -1365,7 +1369,7 @@ const owned = ({
     if (next === undefined) return;
     if (steered !== undefined) asked(steered);
     showQueue();
-    await write([said(next)]);
+    await write(said(next));
   };
 
   const writeUnread = async (): Promise<void> => {
@@ -1374,7 +1378,7 @@ const owned = ({
     if (left.length === 0) return;
     left.forEach(asked);
     showQueue();
-    await write(left.map(said));
+    await write(left.flatMap(said));
   };
 
   const unreadBack = (): void => {
@@ -1565,8 +1569,8 @@ const owned = ({
             about: ABOUT_NOTHING,
           }) as const,
       ),
-      ...reading.map(said),
-      ...(again || askedAgain.has(delivery) ? [] : [said(delivery)]),
+      ...reading.flatMap(said),
+      ...(again || askedAgain.has(delivery) ? [] : said(delivery)),
     ]);
     if (since < stops && !live.aborted)
       interrupt(live, stoppedBy?.kind === "person");
@@ -1668,8 +1672,8 @@ const owned = ({
     const before = since < stops;
     const overLimits = limitsRefusal(delivery.files, limits);
     if (overLimits !== null) return refused({ kind: "invalid" }, overLimits);
-    if (delivery.seen !== null && queue.some((one) => one.seen !== null)) {
-      queue = queue.filter((one) => one.seen === null);
+    if (isSight(delivery) && queue.some(isSight)) {
+      queue = queue.filter((one) => !isSight(one));
       showQueue();
     }
     if (isPerson(delivery)) {

@@ -1,6 +1,6 @@
 // The built-in toolkits translate Tend identities, settings and presentation
 // to the same lease tools available to other MCP clients. No local driver.
-import { getTendy, tendyAbove, treeBelow } from "../ports";
+import { getTendy, standsIn, tendyAbove, treeBelow } from "../ports";
 import { asItsTendy, type Tend } from "../tend";
 import { done, doneAll, refused, type Outcome } from "../answers";
 import {
@@ -18,6 +18,14 @@ import { defineToolkit, type ToolkitSkillDeclaration } from "../toolkit";
 import type { InferToolInput, ToolInputSchema } from "../tool-schema";
 import { refusesNothing, type SettingDeclaration } from "../declare";
 import { isGuest, type GuestPool, type GuestAction } from "./guests";
+import {
+  keptLeaseOf,
+  launchedCommands,
+  type Cleared,
+  type KeptLease,
+  type Launch,
+  type LaunchedCommand,
+} from "./launched";
 import { MINUTE } from "./lease";
 
 export function settingOf<T>(tend: Tend, id: string, as: Decoder<T>): T {
@@ -58,6 +66,7 @@ type Options<I extends ToolInputSchema> = {
   requiresWorkspace?: boolean;
   memorySetting?: string;
   settingsFor: (tend: Tend) => Record<string, Json>;
+  commands?: readonly LaunchedCommand[];
   ready: (one: View) => Json;
 };
 const caller = (tend: Tend) =>
@@ -115,6 +124,33 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       waits: one.position === null ? null : { ahead: one.position - 1 },
     };
   }
+  const kept = async (
+    tend: Tend,
+    owner: string,
+  ): Promise<readonly KeptLease[]> => {
+    const rows = await tend.resources!("saved", {}, { owner });
+    if (!Array.isArray(rows)) throw new Error("Expected a list of leases");
+    return rows.map(keptLeaseOf);
+  };
+  const commands = launchedCommands(options.settings, options.commands ?? [], {
+    holder: `Give the ${singular} back with ${id}.release, which removes its data, and ask again with ${id}.lease.`,
+    above: `Have the Tendy that holds it ask again with ${id}.lease, which has Safety judge the command or says what to do.`,
+  });
+  const gardenOf = (tend: Tend, owner: string): TendyId => {
+    const holder = entry(tend, owner);
+    return holder === null ? tend.caller.garden : standsIn(holder);
+  };
+  const clearedToUse = (
+    tend: Tend,
+    owner: string,
+    use: Exclude<GuestAction["kind"], "lease">,
+  ): Promise<Cleared> =>
+    commands.cleared(tend, {
+      use,
+      garden: gardenOf(tend, owner),
+      launch: () => options.settingsFor(tend),
+      leases: () => kept(tend, owner),
+    });
   const execute = async (
     tend: Tend,
     owner: string,
@@ -124,13 +160,13 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
   ): Promise<Answer> => {
     try {
       const temporary = guestWorkspace !== undefined;
-      if (action.kind === "held")
-        return done("lease", project(await held(tend, owner)));
       if (!tend.resources)
-        return refused(
-          "unreachable",
-          "Leasehold MCP is unavailable for this resource.",
-        );
+        return action.kind === "held"
+          ? done("lease", project(null))
+          : refused(
+              "unreachable",
+              "Leasehold MCP is unavailable for this resource.",
+            );
       if (action.kind === "release") {
         const leases = await tend.resources(
           "release",
@@ -139,10 +175,34 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         );
         return done("released", Array.isArray(leases) && leases.length > 0);
       }
-      const prior = await held(tend, owner);
       if (action.kind === "lease") {
         if (!options.variants.includes(action.needs))
           return refused("invalid", "Unsupported resource variant");
+        const worktree = guestWorkspace ?? entry(tend, owner)?.worktree;
+        if (options.requiresWorkspace && !worktree)
+          return refused("invalid", "This resource needs a worktree.");
+        // Independent clients use Leasehold's own executable and command.
+        // Share the machine limit without handing over a garden's recipe.
+        const launchNow = (): Launch => ({
+          ...(temporary ? { checkout: null } : options.settingsFor(tend)),
+          ...(options.memorySetting
+            ? { memoryMb: settingOf(tend, options.memorySetting, whole) }
+            : {}),
+          workspace: worktree ?? "/",
+          idleMs: settingOf(tend, id + ".idleLimit", whole),
+          ...(label ? { label } : {}),
+        });
+        const may: Cleared = temporary
+          ? { kind: "cleared", leases: [], launch: launchNow() }
+          : await commands.cleared(tend, {
+              use: "lease",
+              garden: gardenOf(tend, owner),
+              launch: launchNow,
+              asksFor: action.needs,
+              leases: () => kept(tend, owner),
+            });
+        if (may.kind === "held") return may.answer;
+        const prior = temporary ? await held(tend, owner) : may.leases[0];
         if (prior && prior.variant !== action.needs) {
           if (temporary)
             return refused(
@@ -151,29 +211,22 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
             );
           await tend.resources("release", { lease: prior.id }, { owner });
         }
-        const worktree = guestWorkspace ?? entry(tend, owner)?.worktree;
-        if (options.requiresWorkspace && !worktree)
-          return refused("invalid", "This resource needs a worktree.");
-        // Independent clients use Leasehold's own executable and command.
-        // Share the machine limit without handing over a garden's recipe.
-        const launch = {
-          ...(temporary ? { checkout: null } : options.settingsFor(tend)),
-          ...(options.memorySetting
-            ? { memoryMb: settingOf(tend, options.memorySetting, whole) }
-            : {}),
-          workspace: worktree ?? "/",
-          idleMs: settingOf(tend, id + ".idleLimit", whole),
-          ...(label ? { label } : {}),
-        };
         const next = view(
           await tend.resources(
             "lease",
             { variant: action.needs, waitMs: 0 },
-            { owner, temporary, launch, limit: limit(tend) },
+            { owner, temporary, launch: may.launch, limit: limit(tend) },
           ),
         );
         return done("lease", project(next));
       }
+      const may: Cleared = temporary
+        ? { kind: "cleared", leases: [], launch: {} }
+        : await clearedToUse(tend, owner, action.kind);
+      if (may.kind === "held") return may.answer;
+      if (action.kind === "held")
+        return done("lease", project(await held(tend, owner)));
+      const prior = temporary ? await held(tend, owner) : may.leases[0];
       if (!prior) return refused("gone", "This resource is no longer held.");
       const args: Record<string, Json> = { lease: prior.id };
       if (action.kind === "keep") args.keep = action.kept;
@@ -229,28 +282,42 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     if (!Array.isArray(rows)) return null;
     const summary = rows.find((row) => isRecord(row) && row.owner === owner);
     const one = summary ? view(summary) : null;
-    if (one?.state === "ready") {
-      const holder = entry(tend, owner);
-      if (holder && !atRest(holder.state))
-        await tend.resources?.("using", { lease: one.id }, { owner });
-    }
     if (!one || !["ready", "failed", "stopped"].includes(one.state))
       return null;
+    const holder = entry(tend, owner);
     const key = "notice." + owner;
-    const version = one.id + "." + one.state;
-    if ((await tend.store.get(key)) === version) return null;
-    return { owner, one, key, version };
+    const noticed = async (state: string, body: string) => {
+      const version = one.id + "." + state;
+      return (await tend.store.get(key)) === version
+        ? null
+        : { owner, body, key, version };
+    };
+    if (one.state === "ready" && holder && !atRest(holder.state)) {
+      // It marks only a lease that is ready, so no stopped one starts again here.
+      const may = await clearedToUse(tend, owner, "held");
+      if (may.kind === "held")
+        return noticed(
+          "unchecked",
+          `Tend no longer checks on your ${singular}. Call ${id}.held to see whether you can still use it.${may.answer.kind === "refused" ? `\n\n${may.answer.refusal.why}` : ""}`,
+        );
+      if (
+        may.leases.some(({ id, state }) => id === one.id && state === "ready")
+      )
+        await tend.resources?.("using", { lease: one.id }, { owner });
+    }
+    return noticed(
+      one.state,
+      one.state === "ready"
+        ? `Your ${singular} is ready. Call ${id}.held for the connection details.`
+        : `Your ${singular} ${one.state}. Do not use the saved address. Ask again with ${id}.lease.`,
+    );
   }
   const notify = async (
     tend: Tend,
     notice: NonNullable<Awaited<ReturnType<typeof nextNotice>>>,
   ): Promise<Outcome> => {
-    const { owner, one, key, version } = notice;
+    const { owner, body, key, version } = notice;
     if ((await tend.store.get(key)) === version) return settled;
-    const body =
-      one.state === "ready"
-        ? `Your ${singular} is ready. Call ${id}.held for the connection details.`
-        : `Your ${singular} ${one.state}. Do not use the saved address. Ask again with ${id}.lease.`;
     const result = await tend.mail(owner, body);
     if (result.kind === "refused")
       return { kind: "failed", refusal: result.refusal };

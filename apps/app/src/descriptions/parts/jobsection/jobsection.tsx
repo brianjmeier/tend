@@ -14,12 +14,14 @@ import {
   KEPT_UNDER_SECRETS,
   useGardenSettings,
 } from "../../../settings/readers";
+import { OVERLAY_LISTEN } from "../../../overlay/watch";
+import { HomeOnHaikuRow } from "../../../settings/home-on-haiku";
 import type { DeclaredState } from "../../../settings/use-declared";
 import { homeOf } from "../../../../../../packages/view/src/index";
 import { useLive } from "../../live";
 import { drawn } from "../drawing";
 import { GardensOwn } from "../gardenssection/gardenssection";
-import { JobRows } from "../gardensettings/gardensettings";
+import { JobRows, type Under } from "../gardensettings/gardensettings";
 import { Look } from "../looksection/looksection";
 import { MachineLinks } from "../machinessection/machinessection";
 import { Phones } from "../phonesection/phonesection";
@@ -46,6 +48,11 @@ const rowsThen =
   );
 
 type Holds = "rows only" | "rows and more";
+
+const haikuUnder = ({ port, at }: Opened): Under => ({
+  setting: OVERLAY_LISTEN,
+  row: <HomeOnHaikuRow haiku={port.sections.homeHaiku} fresh={at.moved} />,
+});
 
 type TendJobPlace = {
   readonly icon: IconName;
@@ -191,6 +198,7 @@ export function JobSectionOf({
       at={opened.at}
       job={job}
       empty={holds === "rows only" ? <NoSettings name={name} /> : null}
+      under={own === "look" ? haikuUnder(opened) : null}
     />
   );
   return (

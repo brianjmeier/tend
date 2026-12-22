@@ -1,4 +1,5 @@
 import {
+  callerOf,
   refusal,
   type Answer,
   type Outcome,
@@ -9,7 +10,7 @@ import {
 import { identityKey, type PrFacts } from "../github/facts";
 import { among, askedKey, askedOf, dueOf, type Asked } from "./asked";
 import { localNow, type Local } from "./at-write";
-import { callerOf, forTender, linkOf, type Tended } from "./tender";
+import { forTender, linkOf, type Tended } from "./tender";
 import { afterMsOf } from "./nudge";
 import { tellOnceIn } from "./orphans";
 import {

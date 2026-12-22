@@ -104,6 +104,8 @@ import {
   orJoined,
   A_FREE_TURN,
   type Seen,
+  ABOUT_NOTHING,
+  spokenWords,
 } from "../../../../packages/protocol/src/index";
 import type { KnownByOf } from "./known-by";
 import {
@@ -339,7 +341,8 @@ import {
 type Spoken =
   | Saying
   | (Saying & { readonly shared: true })
-  | (Saying & { readonly seen: Seen });
+  | (Saying & { readonly seen: Seen })
+  | (Saying & { readonly spokenAt: Seen });
 
 export type { HomeRefusal } from "./home-rule";
 
@@ -355,6 +358,8 @@ export type TendiesOptions = {
     | "startSpawn"
     | "pin"
     | "unpin"
+    | "layOver"
+    | "takeOff"
     | "pinned"
     | "pinnable"
     | "pickRefusal"
@@ -510,6 +515,7 @@ export type Tendies = {
   wake(tendy: TendyId): Promise<Woken>;
   ended(ref: string): boolean;
   known(tendy: TendyId): boolean;
+  nameTaken(name: string): boolean;
   restore(tendy: TendyId, by: Hand): Promise<Answer>;
   forget(tendy: TendyId, by: Hand): Promise<Answer>;
   sweep(): Promise<void>;
@@ -535,6 +541,8 @@ export type Tendies = {
   told(tendy: TendyId): Promise<Telling>;
   pin(pinning: Pinning, by: Hand): Promise<Answer>;
   unpin(tendy: TendyId, by: Hand): Promise<Answer>;
+  layOver(pinning: Pinning, by: Hand): Promise<Answer>;
+  takeOff(tendy: TendyId, by: Hand): Promise<Answer>;
   hosting(tendy: TendyId): Hosted;
   boardPlace(tendy: TendyId): BoardPlace;
   template(tendy: TendyId): string | null;
@@ -1573,8 +1581,9 @@ const roster = (
     return others.find((one) => one.id === id) ?? null;
   };
 
-  const minted = (id: TendyId): string =>
-    nameOf(id, PLANT_NAMES, (name) => holding(name, null) !== null);
+  const nameTaken = (name: string): boolean => holding(name, null) !== null;
+
+  const minted = (id: TendyId): string => nameOf(id, PLANT_NAMES, nameTaken);
 
   const refusedName = (
     name: string,
@@ -3663,18 +3672,23 @@ const roster = (
       );
     if (saying.goes === "now") await dismissAsks(entry.id);
     const run = runs.live(entry.id);
+    const spokenAt = "spokenAt" in saying ? saying.spokenAt : null;
+    const watched = "seen" in saying ? saying.seen : null;
+    const shared = "shared" in saying;
     const letter =
-      "shared" in saying
+      shared || spokenAt !== null
         ? {
             words: saying.words,
-            about: { kind: "shared" as const, files: files.map(factsOf) },
+            about: shared
+              ? { kind: "shared" as const, files: files.map(factsOf) }
+              : ABOUT_NOTHING,
           }
         : null;
-    const seen = "seen" in saying ? saying.seen : null;
-    const fromPerson = letter === null && seen === null;
+    const fromPerson = !shared && watched === null;
     const delivered = await conversation.deliver({
       by: fromPerson ? PERSON : TEND_HAND,
-      words: saying.words,
+      words:
+        spokenAt === null ? saying.words : spokenWords(saying.words, spokenAt),
       kind: fromPerson ? "words" : "mail",
       id: saying.id,
       goes: saying.goes,
@@ -3682,7 +3696,7 @@ const roster = (
       pointed,
       letter,
       pressed,
-      seen,
+      seen: watched ?? spokenAt,
     });
     const gone =
       delivered.kind === "refused" && delivered.refusal.kind.kind === "gone";
@@ -5456,6 +5470,21 @@ const roster = (
     return movedNow(entry, await models.unpin(entry.id, entry.role, by));
   };
 
+  const layOver = async (pinning: Pinning, by: Hand): Promise<Answer> => {
+    const entry = live(pinning.tendy);
+    if (!isLive(entry)) return entry;
+    return movedNow(
+      entry,
+      await models.layOver(entry.id, entry.role, pinning.on, by),
+    );
+  };
+
+  const takeOff = async (tendy: TendyId, by: Hand): Promise<Answer> => {
+    const entry = live(tendy);
+    if (!isLive(entry)) return entry;
+    return movedNow(entry, await models.takeOff(entry.id, entry.role, by));
+  };
+
   const hosting = (tendy: TendyId): Hosted => {
     const entry = live(tendy);
     if (!isLive(entry)) return entry;
@@ -6359,6 +6388,8 @@ const roster = (
     told,
     pin,
     unpin,
+    layOver,
+    takeOff,
     hosting,
     boardPlace,
     template,
@@ -6394,6 +6425,7 @@ const roster = (
       ),
     archived,
     archivedEntries,
+    nameTaken,
     endedBy,
     fate,
     data: () => {

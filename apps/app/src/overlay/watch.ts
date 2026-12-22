@@ -150,6 +150,9 @@ export const delivered = (
   sentAt: number,
 ): Watch => ({ ...watch, shown, sentAt });
 
+export const caughtUp = ({ shown, last }: Watch): boolean =>
+  shown !== null && last !== null && changeReason(shown, last) === null;
+
 export const looked = (watch: Watch, glance: Glance, now: number): Looked => {
   if (now >= watch.until) return { kind: "over" };
   const nextIn = (movedAt: number) =>
@@ -196,12 +199,14 @@ export const looked = (watch: Watch, glance: Glance, now: number): Looked => {
 
 export const WAKE_HOLD_MS = 8_000;
 
-export type Command = "stopWatching" | "startWatching" | "stopListening";
+export type Command =
+  "stopWatching" | "startWatching" | "stopListening" | "openChat";
 
 const COMMANDS: Readonly<Record<string, Command>> = {
   "stop watching": "stopWatching",
   "start watching": "startWatching",
   "stop listening": "stopListening",
+  "open the chat": "openChat",
 };
 
 export type Ear = { readonly wokeAt: number | null };
@@ -473,7 +478,6 @@ export type Wake = {
 
 export type Press = {
   readonly since: number;
-  readonly wake: Wake;
   readonly ear: Ear;
   readonly woke: string | null;
 };
@@ -486,9 +490,8 @@ export type Pressing = {
   readonly pressed: Pressed | null;
 };
 
-export const pressFrom = (since: number, wake: Wake): Press => ({
+export const pressFrom = (since: number): Press => ({
   since,
-  wake,
   ear: AWAKE_NOT,
   woke: null,
 });
@@ -501,22 +504,27 @@ export const pressWaited = (press: Press, now: number): Pressing =>
     ? { press, pressed: { kind: "said", words: press.woke } }
     : { press, pressed: null };
 
-export const pressHeard = (press: Press, line: HeardLine): Pressing => {
+export const pressHeard = (
+  press: Press,
+  line: HeardLine,
+  wake: Wake,
+): Pressing => {
   const at = Date.parse(line.at);
   const waited = pressWaited(press, at);
   if (waited.pressed !== null || line.kind === "hearing") return waited;
-  const caught = heard(press.ear, line.said, press.wake.wakeWords, at);
+  const homesEar = press.woke === null ? press.ear : AWAKE_NOT;
+  const caught = heard(homesEar, line.said, wake.wakeWords, at);
   const next = { ...press, ear: caught.ear };
   if (!saidAfter(line, press.since))
     return { press: { ...next, woke: null }, pressed: null };
   if (
-    press.wake.listen &&
+    wake.listen &&
     (caught.caught.kind === "words" || caught.caught.kind === "command")
   )
     return { press: next, pressed: { kind: "home" } };
   if (caught.caught.kind === "woke")
     return {
-      press: { ...next, woke: press.wake.listen ? null : line.said },
+      press: { ...next, woke: wake.listen ? null : line.said },
       pressed: null,
     };
   return {
@@ -545,18 +553,19 @@ export const NOT_WATCHING: Watching = {
 export const OVERLAY_ON = SettingId.spelled(OVERLAY_ON_SETTING);
 export const OVERLAY_WATCH = SettingId.spelled(OVERLAY_WATCH_SETTING);
 export const OVERLAY_LISTEN = SettingId.spelled(OVERLAY_LISTEN_SETTING);
-const OVERLAY_WAKE_WORDS = SettingId.spelled(OVERLAY_WAKE_WORDS_SETTING);
+export const OVERLAY_WAKE_WORDS = SettingId.spelled(OVERLAY_WAKE_WORDS_SETTING);
 const OVERLAY_EXCLUDED = SettingId.spelled(OVERLAY_EXCLUDED_SETTING);
 const OVERLAY_WATCH_FOR = SettingId.spelled(OVERLAY_WATCH_FOR_SETTING);
 
 export const watchingIn = (
   valueOf: (id: SettingId) => Json | undefined,
 ): Watching => {
+  const on = valueOf(OVERLAY_ON) === "on";
   const wakeWords = listedWords(valueOf(OVERLAY_WAKE_WORDS));
   const watchFor = valueOf(OVERLAY_WATCH_FOR);
   return {
-    watch: valueOf(OVERLAY_WATCH) === true,
-    listen: valueOf(OVERLAY_LISTEN) === true,
+    watch: on && valueOf(OVERLAY_WATCH) === true,
+    listen: on && valueOf(OVERLAY_LISTEN) === true,
     wakeWords: wakeWords.length > 0 ? wakeWords : NOT_WATCHING.wakeWords,
     excluded: listedWords(valueOf(OVERLAY_EXCLUDED)),
     watchFor: typeof watchFor === "number" ? watchFor : WATCH_FOR_DEFAULT_MS,

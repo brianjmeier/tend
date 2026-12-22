@@ -21,14 +21,11 @@ import {
 import type { PickerHost, Picks } from "../../../kit/route-picker";
 import { outcomeOf, pickerHostOf, readPicks } from "../../../outcome";
 import type { ReadCarried } from "../../../settings/carrying";
-import type { Garden } from "../../../settings/gardens";
+import { aroundIn, type Garden } from "../../../settings/gardens";
 import type { GardenRowAt } from "../../../settings/row-at";
 import type { ReadMachinePicks } from "../../../settings/machine-picks";
-import {
-  askedChangeOf,
-  type GardenAt,
-  type SettingsReaders,
-} from "../../../settings/readers";
+import { askedChangeOf } from "../../../settings/asked-change";
+import type { GardenAt, SettingsReaders } from "../../../settings/readers";
 import type { StartsRead } from "../../../settings/safety-row";
 import type { ReadStarts } from "../../../settings/starting";
 import type { ReadHosts } from "../../../settings/use-hosts";
@@ -150,6 +147,7 @@ export const gardenPlaces = (
     id: garden,
     name: nameOf(garden),
     home: garden === facts.home,
+    around: aroundIn(facts.gardens, garden),
   });
   const keep = async (picked: Picked): Promise<string | null> => {
     const listing = readers.store.held(facts.home).listing;
@@ -167,6 +165,7 @@ export const gardenPlaces = (
       readers.sourceOf(atOf(facts.home)),
       ladders.setting,
       next,
+      null,
     );
     return told?.words ?? null;
   };

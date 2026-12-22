@@ -37,12 +37,14 @@ const HOME: GardenAt = {
   id: TendyId.spelled("t-juniper"),
   name: "Home",
   home: true,
+  around: [TendyId.spelled("t-juniper")],
 };
 
 const MOSS: GardenAt = {
   id: TendyId.spelled("t-moss"),
   name: "Moss",
   home: false,
+  around: [TendyId.spelled("t-moss"), TendyId.spelled("t-juniper")],
 };
 
 const settled = (): Promise<void> =>
@@ -102,10 +104,12 @@ test("a refused change takes back the value pressed, and the row says why", asyn
   asked[0]!.answer({ kind: "read", listed });
   await settled();
   const sound = soundOf(listed).setting;
-  const writing = readers.store.write(source, sound, {
-    kind: "value",
-    value: true,
-  });
+  const writing = readers.store.write(
+    source,
+    sound,
+    { kind: "value", value: true },
+    null,
+  );
   const pressed = readers.store.held(HOME.id).edits.get(sound.id);
   asked[1]!.answer({ kind: "refused", why: "Home is busy" });
   await settled();

@@ -272,18 +272,25 @@ export const plainIn =
     />
   );
 
+export type Under = {
+  readonly setting: SettingId;
+  readonly row: ReactNode;
+};
+
 function GardenGroups({
   settings,
   at,
   divided,
   frame,
   unlisted,
+  under,
 }: {
   readonly settings: DeclaredState;
   readonly at: GardenRowAt;
   readonly divided: Divided;
   readonly frame: Frame;
   readonly unlisted: Unlisted;
+  readonly under: Under | null;
 }) {
   const picks = useRouted(
     settings,
@@ -296,7 +303,10 @@ function GardenGroups({
       settings={settings}
       name={at.name}
       row={(listed) => (
-        <ByKind listed={listed} state={settings} at={at} picks={picks} />
+        <>
+          <ByKind listed={listed} state={settings} at={at} picks={picks} />
+          {listed.setting.id === under?.setting ? under.row : null}
+        </>
       )}
       divided={divided}
       frame={frame}
@@ -508,6 +518,7 @@ function GardenIn({
           divided={held.kind === "all" ? "by toolkit" : "plain"}
           frame={face.kind === "page" ? "card" : "bare"}
           unlisted={SAID_HERE}
+          under={null}
         />
       ),
   };
@@ -584,10 +595,12 @@ export function JobRows({
   at,
   job,
   empty,
+  under,
 }: {
   readonly at: SettingsAt;
   readonly job: JobId;
   readonly empty: ReactNode;
+  readonly under: Under | null;
 }) {
   const home = at.places.atOf(at.facts.home);
   const shown = useHomeShown();
@@ -602,6 +615,7 @@ export function JobRows({
       divided="by toolkit"
       frame="card"
       unlisted={{ kind: "home's", shown, empty }}
+      under={under}
     />
   );
 }

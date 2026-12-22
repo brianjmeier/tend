@@ -4,7 +4,7 @@ import {
   type Processes,
 } from "../packages/world/src/index";
 import { realWorld } from "../packages/world/src/real";
-import { isShipped } from "./check-tree";
+import { isShipped } from "./shipped";
 
 export type Added = {
   readonly file: string;

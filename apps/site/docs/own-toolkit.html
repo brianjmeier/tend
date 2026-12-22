@@ -124,13 +124,17 @@
           <b>Your folder of toolkits/ and roles/</b>.
         </p>
         <p>
-          Every example below lives in <code>tests/own</code>, laid out as your
-          folder would be. Tend's own tests load it through the real loader.
-          Tend never loads <code>tests/own</code> itself: copy what you want.
+          Every example below that does not ship with Tend is a demo in
+          <code>tests/own</code>, laid out as your folder would be. Tend's own
+          tests load it through the real loader. Tend never loads
+          <code>tests/own</code> itself, and a demo is never copied: write your
+          own toolkit the way one is written.
         </p>
 
         <p>
-          A direct copy is yours to maintain. For a toolkit packaged with
+          What Tend ships loads by name, so your folder needs none of it: a
+          toolkit or role there that holds a copy of a file Tend ships is
+          refused. For a toolkit somebody else packaged with
           <code>plugin.json</code>,
           <a href="plugins.html#install">install it as a plugin</a> to track its
           source and review updates later.
@@ -186,6 +190,27 @@
           Safety does not review it when it runs.
         </p>
         <pre><code>critical: { why: "it decides which command waters the plants", runs: "later" },</code></pre>
+        <p>
+          To have
+          <a href="safety.html#kept-commands">Safety review it</a> before it
+          first runs, write <code>runs: "reviewed"</code> and ask before each
+          run. <code>line</code> is the command as the setting gives it. Safety
+          judges a value once, so every later call answers at once. Run the
+          command only when the answer is <code>done</code>, and return any
+          other answer as the tool’s own.
+        </p>
+        <pre><code>const may = await tend.keptCommand({ setting: "plants.command", line, cwd: "/" });
+if (may.kind !== "done") return may;</code></pre>
+        <p>
+          <code>cwd</code> is the folder the command runs in, or
+          <code>null</code> when each run gets a new one. Safety is shown it. In
+          a listener, a published value or <code>ended</code>, the answer is
+          <code>done</code> only for a value Safety already allowed, since
+          nobody asked for the run. A tool you run on another machine with
+          <code>tend.onMachine</code> is called by your toolkit, not by a Tendy.
+          Read <code>runFor(tend)</code> before you hand over, and pass what it
+          says as <code>for</code>.
+        </p>
 
         <h3 id="from-0-0-20">Updating a folder from 0.0.20</h3>
         <p>A folder written for 0.0.20 needs two additions:</p>
@@ -195,8 +220,9 @@
             <code>jobs: []</code>, or the jobs it owns.
           </li>
           <li>
-            <code>runs: "later"</code> or <code>runs: "never"</code> in each
-            critical setting’s <code>critical</code>.
+            <code>runs: "later"</code>, <code>runs: "reviewed"</code> or
+            <code>runs: "never"</code> in each critical setting’s
+            <code>critical</code>.
           </li>
         </ul>
         <p>
@@ -281,24 +307,24 @@ export default defineToolkit({
         <ol class="steps">
           <li>
             <p>
-              Copy <code>tests/own/toolkits/greeting</code> into the
-              <code>toolkits</code> folder of your folder, and
-              <code>tests/own/roles/greeter.ts</code> into its
-              <code>roles</code> folder.
+              Write a toolkit in the <code>toolkits</code> folder of your folder
+              the way <code>tests/own/toolkits/greeting</code> is written, and a
+              role in its <code>roles</code> folder the way
+              <code>tests/own/roles/greeter.ts</code> is.
             </p>
           </li>
           <li><p>Point Tend at your folder.</p></li>
           <li>
             <p>
-              Start a Tendy with the role greeter. Its board shows "Needs you",
-              the conversation and "Held here".
+              Start a Tendy with your role. Its board shows "Needs you", the
+              conversation and "Held here".
             </p>
           </li>
           <li>
             <p>
-              To give another role that board, choose
-              <code>greeting.desk</code> for it in the garden's settings, under
-              <b>The board each role starts from here</b>.
+              To give another role that board, choose your component, as
+              <code>greeting.desk</code> here, for it in the garden's settings,
+              under <b>The board each role starts from here</b>.
             </p>
           </li>
         </ol>
@@ -333,15 +359,15 @@ components: {
         <ol class="steps">
           <li>
             <p>
-              Copy <code>tests/own/toolkits/notes</code> into your
-              <code>toolkits</code> folder.
+              Write a toolkit in your <code>toolkits</code> folder the way
+              <code>tests/own/toolkits/notes</code> is written.
             </p>
           </li>
           <li>
             <p>
               In the garden's settings, under
-              <b>The board each role starts from here</b>, choose
-              <code>notes.desk</code> for a role.
+              <b>The board each role starts from here</b>, choose your
+              component, as <code>notes.desk</code> here, for a role.
             </p>
           </li>
           <li>
@@ -410,14 +436,14 @@ components: {
         <ol class="steps">
           <li>
             <p>
-              Copy <code>tests/own/toolkits/presses</code> into your
-              <code>toolkits</code> folder.
+              Write a toolkit in your <code>toolkits</code> folder the way
+              <code>tests/own/toolkits/presses</code> is written.
             </p>
           </li>
           <li>
             <p>
               In the garden's settings, under <b>Each role's toolkits here</b>,
-              add <b>Presses</b> to a role.
+              add your toolkit, as <b>Presses</b> here, to a role.
             </p>
           </li>
           <li>
@@ -435,20 +461,26 @@ components: {
           <li><b>Holds:</b> a value you set that a supervisor reads.</li>
           <li><b>Approval:</b> only your press approves.</li>
           <li>
-            <b>Build and land:</b> a toolkit that takes each ticket from its
-            Builder through review to landing. See
-            <a href="flows.html">Flows</a>.
+            <b>Step back:</b> when a review keeps finding more. It ships with
+            Tend.
           </li>
-          <li><b>Step back:</b> when a review keeps finding more.</li>
-          <li><b>Reviewers:</b> pull requests other people opened.</li>
+          <li>
+            <b>Reviewers:</b> pull requests other people opened. It ships with
+            Tend.
+          </li>
         </ul>
         <p>
           Each one is in
           <a
             href="https://github.com/brianjmeier/tend/blob/main/tests/own/README.md"
             ><code>tests/own/README.md</code></a
-          >, with what code decides, what the agent still does, and how to put
-          it on a role.
+          >, with what code decides, what the agent still does, and how to build
+          the same or turn it on.
+        </p>
+        <p>
+          Build and land, which takes each ticket from its Builder through
+          review to landing, ships with Tend too. See
+          <a href="flows.html">Flows</a>.
         </p>
       </main>
     </div>

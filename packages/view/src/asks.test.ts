@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   answersOf,
+  gardenProposal,
   withQuestions,
   CallId,
   PageId,
@@ -448,11 +449,11 @@ describe("the person's changes to a settings question outlast a restate while th
     several: false,
     ownWords: "none",
     asides: "none",
-    settings: rows === null ? null : { garden: MOSS, rows },
+    settings: rows === null ? null : { kind: "garden", garden: MOSS, rows },
   });
   const SET = shown("set", "Change 2 settings in Moss", [
-    { kind: "setting", id: SOUND, value: true, now: "Off" },
-    { kind: "setting", id: IDLE, value: 10_800_000, now: "2 h" },
+    { kind: "setting", id: SOUND, value: true, now: "Off", says: null },
+    { kind: "setting", id: IDLE, value: 10_800_000, now: "2 h", says: null },
   ]);
   const DELETION = shown("delete", "Delete Fern?", null);
   const CHANGED = {
@@ -478,8 +479,8 @@ describe("the person's changes to a settings question outlast a restate while th
 
   test("a newer set that proposes another value for a row drops the person's change to that row, and keeps the rest", () => {
     const newer = shown("set", "Change 2 settings in Moss", [
-      { kind: "setting", id: SOUND, value: true, now: "Off" },
-      { kind: "setting", id: IDLE, value: 3_600_000, now: "2 h" },
+      { kind: "setting", id: SOUND, value: true, now: "Off", says: null },
+      { kind: "setting", id: IDLE, value: 3_600_000, now: "2 h", says: null },
     ]);
     expect(editsKept([CHANGED], [SET], newer)).toEqual([
       { id: SOUND, value: false },
@@ -488,11 +489,14 @@ describe("the person's changes to a settings question outlast a restate while th
 
   test("a row the newer set leaves out, or a set for another garden, keeps no change", () => {
     const fewer = shown("set", "Change 1 setting in Moss", [
-      { kind: "setting", id: SOUND, value: true, now: "Off" },
+      { kind: "setting", id: SOUND, value: true, now: "Off", says: null },
     ]);
     const elsewhere: AskQuestionView = {
       ...SET,
-      settings: { garden: TendyId.spelled("t-fern"), rows: SET.settings!.rows },
+      settings: {
+        ...gardenProposal(SET.settings)!,
+        garden: TendyId.spelled("t-fern"),
+      },
     };
     expect([
       editsKept([CHANGED], [SET], fewer),
@@ -508,6 +512,7 @@ describe("the person's changes to a settings question outlast a restate while th
       id: LADDER,
       value: [{ program: "pi", model: "deepseek" }],
       now: "Claude Code",
+      says: null,
     };
     const moved = heldTo(NOTHING_CHOSEN, row, [
       { program: "pi", model: "kimi" },

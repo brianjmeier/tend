@@ -1,4 +1,5 @@
 import {
+  callerOf,
   decodeWith,
   filledSince,
   flag,
@@ -30,7 +31,7 @@ import {
   type Review,
 } from "../github/facts";
 import { reviewsBy } from "../github/pulls";
-import { callerOf, forTender, type Tended } from "./tender";
+import { forTender, type Tended } from "./tender";
 import { askedSince, BOT_NUDGE, headMoved } from "./landing";
 import { atWrite, type Local } from "./at-write";
 import { commitWaits, recordOf, unedited, type Edited } from "./depends";

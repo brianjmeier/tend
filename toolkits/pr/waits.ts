@@ -1,4 +1,4 @@
-import type { Tend } from "tend";
+import { callerOf, type Tend } from "tend";
 
 import type { PrFacts } from "../github/facts";
 import {
@@ -26,7 +26,7 @@ import type { PrRef } from "./reads";
 import type { PrRecord, SetBlock } from "./record";
 import { sameReviewer } from "./reviewers";
 import type { Rulings } from "./rulings";
-import { callerOf, tenderOf } from "./tender";
+import { tenderOf } from "./tender";
 import type { WaitTone, Who } from "./wait-tones";
 
 export type Wait = {

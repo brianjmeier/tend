@@ -1,4 +1,5 @@
 import {
+  callerOf,
   doneAll,
   isRecord,
   json,
@@ -259,11 +260,8 @@ const repositoryChosen = async (
   return chosen.kind === "done" ? null : chosen;
 };
 
-const meOf = (tend: Tend): string | null =>
-  tend.caller.who.kind === "tendy" ? String(tend.caller.who.tendy) : null;
-
 export const setUpOf = async (tend: Tend, asked: SetUp): Promise<Answer> => {
-  const me = meOf(tend);
+  const me = callerOf(tend);
   if (me === null) return refused("denied", NOT_FROM_A_TENDY);
   const name = gardenOf(asked.repository);
   const garden = await gardenFor(tend, me, asked);
@@ -293,7 +291,7 @@ export const tearDownOf = async (
   tend: Tend,
   repository: string,
 ): Promise<Answer> => {
-  const me = meOf(tend);
+  const me = callerOf(tend);
   if (me === null) return refused("denied", NOT_FROM_A_TENDY);
   const name = gardenOf(repository);
   const found = await gardenIdOf(tend, me, name);

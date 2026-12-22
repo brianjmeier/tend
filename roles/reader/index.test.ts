@@ -31,8 +31,10 @@ import messagesToolkit from "../../toolkits/messages/index";
 import pr from "../../toolkits/pr/index";
 import { FINDING_ASKS } from "../../toolkits/pr/reading";
 import { WATCH_LOOK_MS } from "../../toolkits/pr/watch";
+import { answeredTwice } from "../../toolkits/reading/fixtures";
 import reading, {
   ENDED_WHY,
+  KEPT_NOTHING,
   NOT_A_READER,
   notShownWords,
   READER_BRIEF,
@@ -501,6 +503,31 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
       ),
       g.world.http.sent().length - before,
     ]).toEqual([["kept", "kept", "kept"], 1]);
+  });
+
+  test("verdicts pr.judged kept in a call that ended before reading saved it are answered again the same way: pr.judged answers each kept, changing nothing, and none waits any more", async () => {
+    const { g, unread, judgeAll } = await readerGarden(INJECTED);
+    await unread();
+    const { first, again, received } = await answeredTwice(
+      g,
+      pr,
+      "judged",
+      () =>
+        judgeAll([
+          ["comment-review:R5", "needs-answer", "It asks about the timer."],
+          ["comment:C7", "needs-change", "It asks for the docs to say how."],
+          ["thread:T1", "nothing", "Thanks."],
+        ]),
+    );
+    const outcomes = EVERY.map((item) => ({ kind: "kept", item }));
+    expect([refusedOf(first), received, doneOf(again)]).toEqual([
+      `unreachable: ${KEPT_NOTHING}`,
+      [
+        { outcomes, changed: true },
+        { outcomes, changed: false },
+      ],
+      { answered: outcomes, waiting: 0 },
+    ] as never);
   });
 
   test("pr.judged keeps a verdict on a finding reading.waiting showed, and refuses in words one outside needs-change, needs-answer and nothing", async () => {

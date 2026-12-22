@@ -1,12 +1,20 @@
 import {
   appliesTo,
   closest,
+  GATE_SAFETY,
+  GATE_WORDS,
+  heardAbove,
+  letsThrough,
+  typedIn,
+  typesGateWords,
   type ProcedureName,
   type InputOf,
   decodeWith,
   isRecord,
+  type ListedCritical,
   type ListedSetting,
   isSecretChange,
+  listOf,
   plainOf,
   modelOfTarget,
   REPOSITORY,
@@ -18,6 +26,7 @@ import {
   TEND_JOBS,
   tendJobId,
   valueAt,
+  SETTINGS_SAVE,
   settingsChange,
   type Answer,
   type ModelId,
@@ -27,7 +36,10 @@ import {
   type Json,
   type Plain,
   type ProposedChange,
+  type ProposedHere,
   type ProposedRow,
+  type ProposedSays,
+  type ProposedSettings,
   type SecretChange,
   type SecretsAsked,
   type SettingChange,
@@ -35,6 +47,7 @@ import {
   SettingId,
   type SettingsAsked,
   type SettingsChange,
+  type TypedChange,
   type JobId,
   type KeptPlace,
   type TendyId,
@@ -48,8 +61,16 @@ import {
 import { derivedToolkit } from "../../../../packages/tend/src/derived";
 import { mcpProposal } from "../../../../packages/view/src/mcp-proposal";
 import {
+  reviewerGoneWords,
+  reviewerServed,
+} from "../../../../packages/view/src/safety-setup";
+import {
+  criticalListed,
+  criticalWords,
   settingsCounted,
+  uncutWords,
   valueWords,
+  wholeWords,
   type Names,
 } from "../../../../packages/view/src/setting-words";
 import {
@@ -102,8 +123,6 @@ import { serially } from "../scope/serial";
 
 export const SETTINGS_PROPOSED =
   "Nothing is written yet: the set waits as one question on your proposals card, drawn as the settings' own rows, where the person may change any of them and then picks Save to write the set as they left it, or Drop. Their answer reaches you as a letter that says, for each setting they changed, what you proposed and what they set, and nothing is written when a value moved since.";
-
-export const SAVE = "Save";
 
 export type Changer =
   | { readonly kind: "page" }
@@ -428,6 +447,14 @@ const takesOf = (declared: Control): string => {
   return `a list, each { ${control.fields.map((field) => `"${field.path.join(".")}": ${fieldTakes(field.control)}`).join(", ")} }`;
 };
 
+const UNDECLARED: ListedCritical = {
+  why: "nothing loaded now declares it, so what it does cannot be said",
+  runs: "never",
+};
+
+const mapsChange = (garden: string): string =>
+  `the maps change, and every role in ${garden} runs as now`;
+
 const UNSAID = "a value only the settings page shows";
 
 const UNSAID_NEXT = "a new value only the settings page shows";
@@ -436,12 +463,16 @@ const fromTo = (now: string, next: string): string => `${now} → ${next}`;
 
 const ABOVE = "as the garden above holds it";
 
+// No row of the page draws a value of this machine's own, so the line of a critical one says all of it.
 const proposedWords = (
   shown: SettingShown,
   value: Json,
   names: Names,
-): string | null =>
-  value === null ? ABOVE : valueWords(shown.control, value, names);
+): string | null => {
+  if (value === null) return ABOVE;
+  const words = shown.here && shown.critical !== null ? uncutWords : valueWords;
+  return words(shown.control, value, names);
+};
 
 const lineOf = (
   shown: SettingShown,
@@ -456,10 +487,10 @@ const lineOf = (
 export const CHANGED_BY_THE_PERSON =
   "The person changed what you proposed before it was written:";
 
-const valuesOf = (
-  changes: readonly ProposedChange[],
-): readonly SettingChange[] =>
-  changes.filter((change): change is SettingChange => !isSecretChange(change));
+type ValueChange = SettingChange | TypedChange;
+
+const valuesOf = (changes: readonly ProposedChange[]): readonly ValueChange[] =>
+  changes.filter((change): change is ValueChange => !isSecretChange(change));
 
 const secretsOf = (
   changes: readonly ProposedChange[],
@@ -496,6 +527,9 @@ const SECRET_LEFT_OUT = "you left it out";
 
 const replaced = (name: string): string =>
   `Your earlier set for ${name} was still waiting for the person's answer: it is replaced, and nothing of it was written.`;
+
+export const TYPED_IS_THE_PERSONS =
+  "typed holds words only the person types, so nothing was changed: leave it out, and the card asks them";
 
 export const SETTINGS_WITHDRAWN = (name: string): string =>
   `Your set for ${name} is taken back from your proposals card, and nothing of it was written.`;
@@ -806,6 +840,46 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     );
   };
 
+  const takenFrom = (garden: TendyId, id: SettingId): Json => {
+    const listed = settings.one(garden, id);
+    return listed === null ? null : heardAbove(listed);
+  };
+
+  const opensGate = (garden: TendyId, change: SettingChange): boolean =>
+    letsThrough(change.id, change.value, takenFrom(garden, change.id));
+
+  const gateOpened = (input: SettingsChange): ValueChange | null =>
+    valuesOf(input.changes).find((change) => opensGate(input.garden, change)) ??
+    null;
+
+  const aloneWords = (changer: Changer, garden: TendyId): string => {
+    const stands = `Letting every call through in ${nameOf(garden)} stands on its own card, so nothing was changed`;
+    if (changer.kind === "tendy")
+      return `${stands}: propose it alone, and the rest of the set apart from it`;
+    const label = labelOf(GATE_SAFETY);
+    return changer.kind === "proposed"
+      ? `${stands}: put ${label} back to reviewing here to save the rest, and change it alone on the Settings page`
+      : `${stands}: change ${label} alone`;
+  };
+
+  const mixedRefusal = (
+    changer: Changer,
+    input: SettingsChange,
+  ): Answer | null =>
+    input.changes.length > 1 && gateOpened(input) !== null
+      ? refused("invalid", aloneWords(changer, input.garden))
+      : null;
+
+  const untypedRefusal = (input: SettingsChange): Answer | null => {
+    const opened = gateOpened(input);
+    return opened === null || typesGateWords(typedIn(opened))
+      ? null
+      : refused(
+          "invalid",
+          `Letting every call through in ${nameOf(input.garden)} takes the person's typed words, "${GATE_WORDS}", so nothing was changed`,
+        );
+  };
+
   const check = async (
     changer: Changer,
     input: SettingsChange,
@@ -834,6 +908,13 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       "changed",
     );
     if (outside !== null) return refusing(outside);
+    if (
+      changer.kind === "tendy" &&
+      valuesOf(input.changes).some((change) => "typed" in change)
+    )
+      return refusing(refused("invalid", TYPED_IS_THE_PERSONS));
+    const mixed = mixedRefusal(changer, input);
+    if (mixed !== null) return refusing(mixed);
     const reached = valuesOf(input.changes)
       .map((change) => picksReached(reach, input.garden, change))
       .find((one) => one !== null);
@@ -1205,18 +1286,26 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     });
   };
 
-  const mapsLine = async (
+  const mapsWords = async (
     garden: TendyId,
     shown: SettingShown,
     value: Json,
-  ): Promise<string> => {
+  ): Promise<string | null> => {
     const runs = await runsLines(garden, settings.own(garden, shown.id), value);
     return runs.length === 0
-      ? `${shown.label}: the maps change, and every role runs as now`
+      ? null
       : runs
           .map((one) => `${one.label}: ${fromTo(one.from, one.to)}`)
           .join("; ");
   };
+
+  const mapsLine = async (
+    garden: TendyId,
+    shown: SettingShown,
+    value: Json,
+  ): Promise<string> =>
+    (await mapsWords(garden, shown, value)) ??
+    `${shown.label}: ${mapsChange(nameOf(garden))}`;
 
   const lineFor = async (
     input: SettingsChange,
@@ -1236,7 +1325,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       const preview = mcpProposal(
         before,
         shownValue(change),
-        shown.critical?.why ?? null,
+        shown.critical === null ? null : criticalWords(shown.critical),
       );
       if (preview !== null)
         return input.changes.length === 1
@@ -1253,7 +1342,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         names,
       ) ?? `${shown.label}: ${UNSAID_NEXT}`;
     return shown.here && shown.critical !== null
-      ? `${line}; ${shown.critical.why}`
+      ? `${line}; ${criticalWords(shown.critical)}`
       : line;
   };
 
@@ -1328,6 +1417,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   ): Promise<Answer> => {
     const checked = await check(changer, input);
     if (checked.kind === "refused") return checked.answer;
+    const untyped = changer.kind === "tendy" ? null : untypedRefusal(input);
+    if (untyped !== null) return untyped;
     if (changer.kind === "proposed" && awayOn(input.garden) !== null)
       return lateThere(
         input.garden,
@@ -1486,26 +1577,144 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     };
   };
 
+  const toWords = (
+    garden: TendyId,
+    shown: SettingShown,
+    change: SettingChange,
+    names: Names,
+  ): string | null => {
+    const value = shownValue(change) ?? takenFrom(garden, change.id);
+    return value === null ? null : wholeWords(shown.control, value, names);
+  };
+
+  const effectOf = async (
+    garden: TendyId,
+    shown: SettingShown,
+    change: SettingChange,
+  ): Promise<string | null> =>
+    shown.control.kind === "fallbacks"
+      ? ((await mapsWords(garden, shown, change.value)) ??
+        mapsChange(nameOf(garden)))
+      : null;
+
+  const losesReviewer = (garden: TendyId, change: SettingChange): boolean => {
+    const now = settings.one(garden, change.id);
+    const gate = settings.one(garden, GATE_SAFETY);
+    if (change.id !== MODELS_LADDERS || now === null) return false;
+    if (gate !== null && gate.setting.value !== "reviewing") return false;
+    const around = [garden, ...options.above(garden)];
+    const left = [change.value, now.aboveValue].flatMap((one) =>
+      Array.isArray(one) ? one : [],
+    );
+    return (
+      reviewerServed(now.setting.value, around) && !reviewerServed(left, around)
+    );
+  };
+
+  // Why a change here asks first: the gate asks for nothing where it goes on reviewing, and Fallbacks say when they end the review. Where the set changes the gate, or Fallbacks under a gate that reviews, whether Safety reviews a command it sets is known only once it is saved, so that row says nothing of a review.
+  const criticalOf = (
+    garden: TendyId,
+    shown: SettingShown,
+    change: SettingChange,
+    beside: readonly ProposedChange[],
+  ): ListedCritical | null => {
+    if (change.id === GATE_SAFETY && !opensGate(garden, change)) return null;
+    const letsThrough =
+      settings.one(garden, GATE_SAFETY)?.setting.value === "yolo";
+    const unknown =
+      shown.critical?.runs === "reviewed" &&
+      beside.some(
+        ({ id }) =>
+          id === GATE_SAFETY || (id === MODELS_LADDERS && !letsThrough),
+      );
+    const critical = unknown
+      ? criticalListed({ ...shown.critical, runs: "never" })
+      : (settings.one(garden, change.id)?.critical ??
+        criticalListed(shown.critical));
+    if (critical === null || !losesReviewer(garden, change)) return critical;
+    return {
+      ...critical,
+      why: `${critical.why}. ${reviewerGoneWords(`in ${nameOf(garden)}`)}`,
+    };
+  };
+
+  const saysOf = async (
+    garden: TendyId,
+    change: SettingChange,
+    beside: readonly ProposedChange[],
+    names: Names,
+  ): Promise<ProposedSays | null> => {
+    const shown = settings.declared(change.id);
+    return shown === null
+      ? null
+      : {
+          label: shown.label,
+          to: toWords(garden, shown, change, names),
+          effect: await effectOf(garden, shown, change),
+          critical: criticalOf(garden, shown, change, beside),
+        };
+  };
+
   const rowsOf = (
     garden: TendyId,
     changes: readonly ProposedChange[],
-  ): readonly ProposedRow[] => {
+  ): Promise<readonly ProposedRow[]> => {
     const names = namesOf(options.offered(garden));
-    return changes.map((change): ProposedRow =>
-      isSecretChange(change)
-        ? {
-            kind: "secret",
-            id: change.id,
-            label: labelOf(change.id),
-            why: notKept.get(change.secret) ?? null,
-          }
-        : {
-            kind: "setting",
-            id: change.id,
-            value: shownValue(change),
-            now: rowNow(garden, change, names),
-          },
+    return Promise.all(
+      changes.map(async (change): Promise<ProposedRow> =>
+        isSecretChange(change)
+          ? {
+              kind: "secret",
+              id: change.id,
+              label: labelOf(change.id),
+              why: notKept.get(change.secret) ?? null,
+            }
+          : {
+              kind: "setting",
+              id: change.id,
+              value: shownValue(change),
+              now: rowNow(garden, change, names),
+              says: await saysOf(garden, change, changes, names),
+            },
+      ),
     );
+  };
+
+  // A list of this machine's, such as its MCP servers, is said by the question's own lines and never here.
+  const hereRowsOf = (input: SettingsChange): readonly ProposedHere[] => {
+    const names = namesOf(options.offered(input.garden));
+    return valuesOf(input.changes).map((change) => {
+      const shown = settings.declared(change.id);
+      const value = shownValue(change);
+      return {
+        id: change.id,
+        label: labelOf(change.id),
+        to:
+          shown === null || value === null || listOf(shown.control) !== null
+            ? null
+            : wholeWords(shown.control, value, names),
+        critical: shown === null ? UNDECLARED : criticalListed(shown.critical),
+      };
+    });
+  };
+
+  const heldSettings = async (
+    input: SettingsChange,
+    shown: Shown,
+  ): Promise<ProposedSettings | null> => {
+    if (onMachine(input))
+      return {
+        kind: "machine",
+        machine: options.machine,
+        rows: hereRowsOf(input),
+      };
+    return shown.kind === "shown"
+      ? {
+          kind: "garden",
+          garden: input.garden,
+          rows: await rowsOf(input.garden, shown.changes),
+        }
+      : null;
   };
 
   const proposedOf = (
@@ -1578,6 +1787,19 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     }),
   });
 
+  // The words of the person's answer go on the change they let through, which their own machine asks for again where the garden is hosted elsewhere.
+  const typedSet = (input: SettingsChange, words: string): SettingsChange => {
+    const opened = gateOpened(input);
+    return opened === null || !typesGateWords(words)
+      ? input
+      : {
+          ...input,
+          changes: input.changes.map((change) =>
+            change === opened ? { ...opened, typed: GATE_WORDS } : change,
+          ),
+        };
+  };
+
   const forgotten = (
     changes: readonly SecretChange[],
     why: "dropped" | "withdrawn" | "left out",
@@ -1620,6 +1842,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     proposal: symbol | undefined,
     yes: boolean,
     edits: readonly SettingEdit[],
+    words: string,
   ): Promise<Decided> => {
     const secrets = secretsOf(input.changes);
     if (proposals.get(tendy) !== proposal || !isWaiting(tendy, input))
@@ -1638,9 +1861,12 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       values.some((change) => change.id === edit.id),
     );
     if (values.length > 0) {
+      const by: Changer = { kind: "proposed", by: tendy };
+      const mixed = mixedRefusal(by, editedSet(input, valueEdits));
+      if (mixed !== null) return decidedBy(mixed);
       const written = await change(
-        { kind: "proposed", by: tendy },
-        editedSet({ ...input, changes: values }, valueEdits),
+        by,
+        typedSet(editedSet({ ...input, changes: values }, valueEdits), words),
       );
       if (written.kind === "refused") return decidedBy(written);
     }
@@ -1705,7 +1931,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
           ...lines,
         ].join("\n"),
         yes: {
-          label: SAVE,
+          label: SETTINGS_SAVE,
           consequence: servers
             ? "Apply these changes."
             : "Each is written as its row stands.",
@@ -1713,15 +1939,9 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         no: { label: "Drop", consequence: "Nothing is written." },
         generation: proposal ?? null,
         tells: true,
-        settings:
-          shown.kind === "shown" && !here
-            ? {
-                garden: input.garden,
-                rows: rowsOf(input.garden, shown.changes),
-              }
-            : null,
-        decide: (yes, edits) =>
-          inTurn(() => decided(tendy, input, proposal, yes, edits)),
+        settings: await heldSettings(input, shown),
+        decide: (yes, edits, words) =>
+          inTurn(() => decided(tendy, input, proposal, yes, edits, words)),
       },
     ];
   };

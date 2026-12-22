@@ -47,7 +47,7 @@ const READS_OWN_REACH: readonly string[] = [
 const RESULT = "garden.result";
 
 export type Judged =
-  | { readonly kind: "ruled"; readonly ruling: Settle }
+  | Extract<Answered, { readonly kind: "ruled" }>
   | {
       readonly kind: "review";
       readonly reason: string;

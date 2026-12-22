@@ -16,6 +16,7 @@ import {
   union,
   valueOf,
   type Answer,
+  type AskId,
   type Json,
   type Outcome,
   type Refusal,
@@ -33,6 +34,7 @@ import {
   refusalOf,
   rerouted,
   sectionsIn,
+  UNCHECKED,
   unkept,
   verdictCodec,
   WINDOW_MS,
@@ -323,6 +325,11 @@ const owed = (route: Route, at: number, open: Open): boolean =>
   route.kind === "send" || route.kind === "ask"
     ? free(route.claim, at)
     : closedAsk(route, open);
+
+export const asksOn = (one: Meeting): readonly AskId[] =>
+  placedIn(one).flatMap(({ route }) =>
+    route.kind === "asked" ? [route.ask as AskId] : [],
+  );
 
 export const routes = (one: Meeting, at: number, open: Open): boolean =>
   placedIn(one).some((placed) => owed(placed.route, at, open));
@@ -695,6 +702,7 @@ export const route = async (
     return (await answered(tend, garden, at, { kind: "dropped" }))
       ? doneAll({ dropped: input.section })
       : UNKEPT;
+  if (!at.meeting.owned) return refused("unreachable", UNCHECKED);
   if (picked.kind === "start") return started(tend, garden, at);
   if (!at.offered.some((one) => one.id === picked.garden))
     return refused("invalid", unknownGardenWords(picked.garden, at.offered));

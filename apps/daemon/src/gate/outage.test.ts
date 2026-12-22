@@ -96,6 +96,12 @@ describe("Safety's reviewer outage in a garden on a machine", () => {
     ]);
   });
 
+  test("a call the rules alone looked at, with no reviewer asked, is no trouble", () => {
+    const watched = watching(manualClock(1_000));
+    watched.heard(WREN, unjudged(""));
+    expect(watched.now(reviewing)).toEqual([]);
+  });
+
   test("a check the review judges clears it, and a later one not judged starts it again from that check", () => {
     const clock = manualClock(1_000);
     const watched = watching(clock);

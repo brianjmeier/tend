@@ -14,6 +14,7 @@ import {
   fakeClient,
 } from "../../../../../../packages/client/src/fake";
 import {
+  GATE_WORDS,
   SettingId,
   TendyId,
   type Json,
@@ -34,6 +35,11 @@ import {
   inGarden,
 } from "../../../../test-support/settings-page";
 import { atJob } from "../../../../test-support/settings-page";
+import {
+  changeIn,
+  letThrough,
+  typedInto,
+} from "../../../../test-support/typed-gate";
 import type { UpdatesPort } from "../../../updates/updates";
 
 afterEach(cleanup);
@@ -77,39 +83,97 @@ const pickedLetThrough = async (
   await act(async () => void fireEvent.click(pick));
 };
 
-test("on a board, a press on Safety asks first in words naming Safety, Home and the new value, and asks settings.change for Home only once Change is pressed", async () => {
+const OPENED_CHANGE = {
+  garden: HOME,
+  changes: [{ id: "gate.safety", value: "yolo", was: null, typed: GATE_WORDS }],
+};
+
+test("on a board, having Safety let every call through says what stops being checked and asks for typed words: Change works only once they match, and settings.change carries them", async () => {
   const client = daemon();
   const { view } = onMoss(SAFETY_ROW, client);
   await pickedLetThrough(view);
-  const asking = view.getByRole("alertdialog");
+  const cover = view.getByRole("alertdialog");
+  const blank = changeIn(cover).hasAttribute("disabled");
+  await typedInto(cover, "let every call");
+  const short = changeIn(cover).hasAttribute("disabled");
+  await act(async () => void fireEvent.click(changeIn(cover)));
   const before = asked(client, "settings.change");
-  await act(
-    async () =>
-      void fireEvent.click(
-        within(asking).getByRole("button", { name: "Change" }),
-      ),
-  );
+  await letThrough(cover);
   await waitFor(() =>
-    expect(asked(client, "settings.change")).toEqual([
-      {
-        garden: HOME,
-        changes: [{ id: "gate.safety", value: "yolo", was: null }],
-      },
-    ]),
+    expect(asked(client, "settings.change")).toEqual([OPENED_CHANGE]),
   );
   expect([
-    asking.getAttribute("aria-label"),
-    asking.textContent?.includes(
-      "It is the fence every call of a Tendy passes.",
-    ),
+    cover.getAttribute("aria-label"),
+    [...cover.querySelectorAll("p")].map((one) => one.textContent),
+    cover.querySelector("label")?.textContent,
+    blank,
+    short,
     before,
     view.queryByRole("alertdialog"),
   ]).toEqual([
-    "Change Safety in Home to Lets every call through?",
+    "Let every call through in Home?",
+    [
+      "Safety stops checking calls in Home. Every command, file change and other call a Tendy makes there runs at once, and neither your rules nor the reviewer can refuse it. A garden inside it that takes this setting from it stops being checked too.",
+    ],
+    `Type ${GATE_WORDS} to go on`,
+    true,
     true,
     [],
     null,
   ]);
+});
+
+test("Enter in the typed words goes on once they match, and does nothing before", async () => {
+  const client = daemon();
+  const { view } = onMoss(SAFETY_ROW, client);
+  await pickedLetThrough(view);
+  const cover = view.getByRole("alertdialog");
+  const enter = () =>
+    act(async () => void fireEvent.submit(within(cover).getByRole("textbox")));
+  await enter();
+  const before = asked(client, "settings.change");
+  await typedInto(cover, `  ${GATE_WORDS.toUpperCase()} `);
+  await enter();
+  await waitFor(() =>
+    expect(asked(client, "settings.change")).toEqual([OPENED_CHANGE]),
+  );
+  expect(before).toEqual([]);
+});
+
+const lettingThrough = () => {
+  const open = settingsFixture("home").map((one) =>
+    one.setting.id === "gate.safety"
+      ? { ...one, chosen: true, setting: { ...one.setting, value: "yolo" } }
+      : one,
+  );
+  return fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "settings.list": () => answered(open),
+      "tendies.settings": () => answered(open),
+      "settings.change": () => answered({ kind: "done", done: {} }),
+    },
+  });
+};
+
+test("on a board, having Safety review each call again is one press, with nothing asked", async () => {
+  const client = lettingThrough();
+  const { view } = onMoss(SAFETY_ROW, client);
+  const back = await waitFor(() =>
+    view.getByRole("radio", { name: "Reviews each call" }),
+  );
+  await act(async () => void fireEvent.click(back));
+  await waitFor(() =>
+    expect(asked(client, "settings.change")).toEqual([
+      {
+        garden: HOME,
+        changes: [{ id: "gate.safety", value: null, was: "yolo" }],
+      },
+    ]),
+  );
+  expect(view.queryByRole("alertdialog")).toBeNull();
 });
 
 test("on a board, Cancel on that ask writes nothing and leaves Safety as it was", async () => {
@@ -154,9 +218,8 @@ test("on a board, a press on a setting that is not critical writes at once, with
   expect(view.queryByRole("alertdialog")).toBeNull();
 });
 
-test("on the shipped Settings page, the same press on Safety writes at once, with no ask", async () => {
-  const client = daemon();
-  const view = await act(async () =>
+const safetyOnThePage = async (client: ReturnType<typeof daemon>) => {
+  const { view } = await act(async () =>
     drawnSettings(fixture(), {
       call: client.call,
       opensOn: atJob("safety"),
@@ -165,28 +228,51 @@ test("on the shipped Settings page, the same press on Safety writes at once, wit
       onShown: () => {},
     }),
   );
-  const row = await waitFor(() => {
-    const found = view.view.container.querySelector<HTMLElement>(
-      '[data-settings-section="safety"] [data-setting="gate.safety"]',
+  const pressed = async (name: string): Promise<void> => {
+    const row = await waitFor(() => {
+      const found = view.container.querySelector<HTMLElement>(
+        '[data-settings-section="safety"] [data-setting="gate.safety"]',
+      );
+      if (found === null) throw new Error("Safety is not drawn yet");
+      return found;
+    });
+    await act(
+      async () =>
+        void fireEvent.click(within(row).getByRole("radio", { name })),
     );
-    if (found === null) throw new Error("Safety is not drawn yet");
-    return found;
-  });
-  await act(
-    async () =>
-      void fireEvent.click(
-        within(row).getByRole("radio", { name: "Lets every call through" }),
-      ),
+  };
+  return { view, pressed };
+};
+
+test("on the shipped Settings page, where other settings write at once, letting every call through asks for the same typed words", async () => {
+  const client = daemon();
+  const { view, pressed } = await safetyOnThePage(client);
+  await pressed("Lets every call through");
+  const cover = await waitFor(() => view.getByRole("alertdialog"));
+  const before = [
+    asked(client, "settings.change"),
+    changeIn(cover).hasAttribute("disabled"),
+  ];
+  await letThrough(cover);
+  await waitFor(() =>
+    expect(asked(client, "settings.change")).toEqual([OPENED_CHANGE]),
   );
+  expect([before, view.queryByRole("alertdialog")]).toEqual([[[], true], null]);
+});
+
+test("on the shipped Settings page, having Safety review each call again writes at once", async () => {
+  const client = lettingThrough();
+  const { view, pressed } = await safetyOnThePage(client);
+  await pressed("Reviews each call");
   await waitFor(() =>
     expect(asked(client, "settings.change")).toEqual([
       {
         garden: HOME,
-        changes: [{ id: "gate.safety", value: "yolo", was: null }],
+        changes: [{ id: "gate.safety", value: null, was: "yolo" }],
       },
     ]),
   );
-  expect(view.view.queryByRole("alertdialog")).toBeNull();
+  expect(view.queryByRole("alertdialog")).toBeNull();
 });
 
 const NEVER = new Promise<never>(() => {});

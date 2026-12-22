@@ -1,14 +1,9 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { appStoreConnect, needed } from "./app-store-connect";
-import notes from "./app-store-notes.json";
+import { appStoreListing, releaseNotes } from "./listing";
 import { mobileCode } from "./mobile-code";
 import { repositoryReader, verifyDeployment } from "./protection";
-import {
-  replaceScreenshots,
-  stageScreenshots,
-  type Clock,
-  storeVersion,
-} from "../app-store/screenshots";
+import { replaceScreenshots, stageScreenshots } from "../app-store/screenshots";
 import { buildFilters } from "./testflight";
 
 type Release = {
@@ -26,15 +21,7 @@ export class NotOnTestFlight extends Error {
 
 // The desktop publish job writes this exact body for a signed release.
 // Unsigned releases have a different body, even if they have the same APK.
-export const refreshesScreenshots = (version: string, live: string) =>
-  mobileCode(version) >= mobileCode(storeVersion) &&
-  mobileCode(live) < mobileCode(storeVersion);
-
-export function nextUpdate(releases: Release[], live: string) {
-  return updatesAfter(releases, live)[0];
-}
-
-function updatesAfter(releases: Release[], live: string) {
+export function updatesAfter(releases: Release[], live: string) {
   const current = mobileCode(live);
   const candidates = releases.flatMap((release) => {
     const source = /^Source commit ([a-f0-9]{40})$/.exec(release.body ?? "");
@@ -110,20 +97,10 @@ type Build = {
   };
 };
 type Review = { id: string; attributes: { state: string } };
-type Localization = {
-  id: string;
-  attributes: { locale: string; whatsNew?: string };
-};
+type Texts = Partial<Record<string, string>>;
+type Localization = { id: string; attributes: Texts & { locale: string } };
+type AppInfo = { id: string; attributes: { state: string } };
 type Api = ReturnType<typeof appStoreConnect>;
-
-export function whatsNew(version: string) {
-  const text =
-    (notes as Record<string, string>)[version] ??
-    `This update keeps pairing and conversations compatible with Tend ${version} on your computer. Update both devices to use the same version.`;
-  if (!text.trim() || Array.from(text).length > 4000)
-    throw new Error("Invalid App Store release notes");
-  return text;
-}
 
 const pending = [
   "WAITING_FOR_REVIEW",
@@ -151,6 +128,110 @@ const idOf = (resource: { id?: string; type?: string }, type: string) => {
   return resource.id;
 };
 
+const onlyEnglish = (localizations: Localization[]) => {
+  const locale = localizations[0];
+  if (localizations.length !== 1 || locale?.attributes.locale !== "en-US")
+    throw new Error(
+      "Expected the approved en-US listing. Check localizations before submitting.",
+    );
+  return locale;
+};
+
+// Sets only what differs from the text Apple holds. A field without a file is
+// not in `wanted`, so the approved text for it stays.
+async function setTexts(
+  api: Api,
+  type: string,
+  held: { id: string; attributes: Texts },
+  wanted: Texts,
+  prepared: boolean,
+) {
+  const attributes = Object.fromEntries(
+    Object.entries(wanted).filter(
+      ([field, text]) => held.attributes[field] !== text,
+    ),
+  );
+  const fields = Object.keys(attributes);
+  if (fields.length === 0) return;
+  if (prepared)
+    throw new Error(
+      "The prepared update has different text: " + fields.join(", "),
+    );
+  await api.request("PATCH", `${type}/${held.id}`, {
+    type,
+    id: held.id,
+    attributes,
+  });
+}
+
+async function setListing(
+  api: Api,
+  app: string,
+  versionId: string,
+  locale: Localization,
+  texts: Record<"version" | "app" | "review", Texts>,
+  prepared: boolean,
+) {
+  await setTexts(
+    api,
+    "appStoreVersionLocalizations",
+    locale,
+    texts.version,
+    prepared,
+  );
+  if (Object.keys(texts.app).length > 0) {
+    const infos = await api.list<AppInfo>(`apps/${app}/appInfos`);
+    const [info, ...others] = infos.filter((one) =>
+      ["PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW"].includes(
+        one.attributes.state,
+      ),
+    );
+    if (!info || others.length > 0)
+      throw new Error(
+        "Expected one editable App Store listing, Apple reports " +
+          (infos.map((one) => one.attributes.state).join(", ") || "none"),
+      );
+    await setTexts(
+      api,
+      "appInfoLocalizations",
+      onlyEnglish(
+        await api.list<Localization>(
+          `appInfos/${info.id}/appInfoLocalizations`,
+        ),
+      ),
+      texts.app,
+      prepared,
+    );
+  }
+  if (Object.keys(texts.review).length > 0) {
+    // Asks for the notes alone. The contact beside them stays out of this.
+    const query = new URLSearchParams({
+      include: "appStoreReviewDetail",
+      "fields[appStoreReviewDetails]": "notes",
+    });
+    const { included = [] } = await api.request(
+      "GET",
+      `appStoreVersions/${versionId}?${query}`,
+    );
+    const detail = included.find(
+      (one: { type: string }) => one.type === "appStoreReviewDetails",
+    );
+    // Apple requires a contact in these details, so CD never creates them.
+    // https://developer.apple.com/documentation/appstoreconnectapi/app-store-review-details
+    if (!detail)
+      throw new Error(
+        "Apple has no App Review details for this version. Add the review contact to it in App Store Connect. The next scheduled run goes on from there.",
+      );
+    await setTexts(
+      api,
+      "appStoreReviewDetails",
+      detail,
+      texts.review,
+      prepared,
+    );
+  }
+}
+
 async function deliveredOf(
   candidates: ReturnType<typeof updatesAfter>,
   verify: (version: string, sha: string) => Promise<void>,
@@ -168,11 +249,15 @@ async function deliveredOf(
 
 export async function submitUpdate(
   api: Api,
-  clock: Clock,
   releases: Release[],
   verify: (version: string, sha: string) => Promise<void>,
   checkOnly: boolean,
   delivery = false,
+  store = {
+    texts: appStoreListing(),
+    stage: stageScreenshots,
+    replace: replaceScreenshots,
+  },
 ) {
   const app = await api.app();
   if (app !== "6847770979") throw new Error("Expected Tend – Agent Gardens");
@@ -186,18 +271,14 @@ export async function submitUpdate(
   if (waiting) {
     const pendingVersion = waiting.attributes.versionString;
     const status = `Waiting for Apple on ${pendingVersion} (${waiting.attributes.appVersionState}).`;
-    const queued =
-      !checkOnly && delivery
-        ? await deliveredOf(updatesAfter(releases, pendingVersion), verify)
-        : undefined;
-    if (
-      queued !== undefined &&
-      refreshesScreenshots(queued.version, pendingVersion)
-    ) {
-      const groups = await stageScreenshots(api);
-      return `${status} Verified ${groups.length} screenshot groups for ${storeVersion} in Tend’s asset library. No submission changed.`;
-    }
-    return status;
+    if (checkOnly || !delivery) return status;
+    const queued = await deliveredOf(
+      updatesAfter(releases, pendingVersion),
+      verify,
+    );
+    if (!queued) return status;
+    const groups = await store.stage(api);
+    return `${status} Verified ${groups.length} screenshot groups for ${queued.version} in Tend’s asset library. No submission changed.`;
   }
   const ready = new Map<number, Version>();
   const drafts: Version[] = [];
@@ -273,7 +354,7 @@ export async function submitUpdate(
       `Expected one processed, unexpired TestFlight build with the declared encryption setting for ${version} (${number})`,
     );
 
-  const text = whatsNew(version);
+  const whatsNew = releaseNotes(version);
   let relinks = moves;
   if (draft && !moves) {
     const linked = await api.request(
@@ -331,26 +412,22 @@ export async function submitUpdate(
       "appStoreVersions",
     );
 
-  const localizations = await api.list<Localization>(
-    `appStoreVersions/${versionId}/appStoreVersionLocalizations`,
+  const locale = onlyEnglish(
+    await api.list<Localization>(
+      `appStoreVersions/${versionId}/appStoreVersionLocalizations`,
+    ),
   );
-  const locale = localizations[0];
-  if (localizations.length !== 1 || locale?.attributes.locale !== "en-US")
-    throw new Error(
-      "Expected the approved en-US listing. Check localizations before submitting.",
-    );
-  if (locale.attributes.whatsNew !== text) {
-    if (existing || draft?.attributes.appVersionState === "READY_FOR_REVIEW")
-      throw new Error("The prepared update has different release notes");
-    await api.request("PATCH", "appStoreVersionLocalizations/" + locale.id, {
-      type: "appStoreVersionLocalizations",
-      id: locale.id,
-      attributes: { whatsNew: text },
-    });
-  }
+  await setListing(
+    api,
+    app,
+    versionId,
+    locale,
+    { ...store.texts, version: { ...store.texts.version, whatsNew } },
+    existing !== undefined ||
+      draft?.attributes.appVersionState === "READY_FOR_REVIEW",
+  );
 
-  if (refreshesScreenshots(version, current))
-    await replaceScreenshots(api, live.id, locale.id, clock);
+  await store.replace(api, live.id, locale.id);
 
   const reviewId =
     existing?.id ??
@@ -417,7 +494,6 @@ if (import.meta.main) {
   );
   const summary = await submitUpdate(
     appStoreConnect(needed("ASC_PRIVATE_KEY")),
-    { now: () => Date.now(), sleep: (ms) => Bun.sleep(ms) },
     releases.flat(),
     async (version, sha) => {
       const repo = needed("GITHUB_REPOSITORY");

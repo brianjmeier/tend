@@ -25,8 +25,14 @@ tell us whether a phone needs updating.
 ## Personal code stays personal
 
 There are two actions here. Updating Tend changes its own app, daemon and
-SDK. Updating a toolkit changes source files and requires a separate review.
-The first action must never perform the second as a side effect.
+SDK. Updating a toolkit to another copy changes source files and requires a
+separate review. The first action must never perform the second as a side
+effect. Updating Tend edits a person's sources in two cases only: a local
+agent ports what the new SDK breaks, before the switch (step 5 below), and the
+new build adds the few lines it can write itself, when it starts
+([below](#what-the-new-build-adds-itself)). A port that succeeds shows only as
+its commit in the person's folder. Home raises a call when a port did not
+finish, and when the new build added lines.
 
 ### Before offering Refresh
 
@@ -52,15 +58,92 @@ The first action must never perform the second as a side effect.
 5. On new breakage, keep the current app running. The shell asks the
    running daemon to port the folder (`updates.port`): a local agent edits
    the broken files with the diagnostics, the staged SDK and the SDK's
-   change in hand, and the same comparison runs again against the staged
-   SDK. A clean result is committed in the person's folder as their own
-   commit and the shell prepares the candidate again. Otherwise the agent's
-   edits stay uncommitted, Home raises a call naming what is left, and the
-   refusal stays. Nothing is ported in a folder outside git or with
-   uncommitted edits. Other gardens remain usable. After a fix, retry the
-   same candidate. If activation still fails, return to the previous bundle and
+   change in hand, and leaves its result. After 20 minutes without one, Tend
+   ends the agent. However the agent ended, the same comparison runs again
+   against the staged SDK. A clean result is committed in the person's folder
+   as their own commit, and the shell prepares the candidate again. Tend
+   commits only when every changed file is one whose type errors the agent was
+   given: anything else may be the person's, so nothing is committed and Home's
+   call names it. An edit the person makes in one of those same files while the
+   agent works cannot be told apart and goes in too. Otherwise those edits
+   stay uncommitted, Home raises a call naming why the port stopped and the
+   type errors left, and the refusal stays. No agent starts in a folder
+   outside git, ignored by the repository around it, or with uncommitted
+   edits: the call names the type errors there too. Nothing is committed where
+   no branch would hold it. Other gardens remain usable. After a fix, retry the same
+   candidate. If activation still fails, return to the previous bundle and
    its matching state before admitting work. Retain the failed copy for
    diagnosis. Never roll an older reader over the newer database.
+
+### When a port runs again
+
+The shell prepares a refused build again at every check, and asks for the
+port each time. What Tend does then:
+
+- While the build, the folder's committed files, the list of its uncommitted
+  ones and its type errors are the same, the first call stands and no second
+  agent starts, also after Tend restarts. A check that could not tell the
+  errors does not count as a difference.
+- Tend ends each round's agent once it has checked the agent's work. The next
+  round starts one of its own: `SDK port`, `SDK port 2` and so on, because an
+  ended Tendy keeps its name.
+- When the check after an agent cannot tell the errors, Tend runs it once more
+  before it asks. A later check commits nothing, because nobody can tell by
+  then whose edits are in the folder. For the same reason nothing is committed
+  when the files changed again after the agent ended, also when Tend's stop or a
+  newer build cut the check off in between.
+- An agent that could not start is tried again at every check.
+- A call the person answered or dismissed comes back only once another agent
+  has tried, or could not start for a new reason.
+- When Tend starts and the build of an open call is no longer staged, because it
+  was installed or another one took its place, Tend takes the call back, unless
+  the folder has uncommitted changes: only the call says which of them an agent
+  made.
+- Tend ports to one build at a time. Asked for another build, it ends the
+  agent and compares any edits it left against that build's SDK.
+- While an agent that ran out its 20 minutes, or that ported to another build,
+  cannot be ended, as when it has Tendies under it, nothing is checked,
+  committed or started beside it. The Updates row says why, and Tend tries
+  again at the next check.
+- Tend stops no commit that has begun, because a commit hook may have set the
+  person's other edits aside and puts them back only at its end. A newer build
+  waits for the commit. After a minute, or when Tend stops, Tend leaves it
+  running. On Linux, systemd still ends it together with the daemon.
+- Tend finishes a port that its own restart cut off, without the shell asking
+  again. If that build is no longer staged by then, Home's call names the
+  edits the agent left in the folder. If files there changed while Tend was
+  off, or Tend did not stop cleanly while the agent worked, Tend commits
+  nothing, because it cannot tell the person's edits from the agent's: Home's
+  call names the files.
+
+### What the new build adds itself
+
+Some SDK changes ask for words that code can write without knowing what a
+toolkit does. The new build adds those itself when it first starts with a
+folder an earlier Tend loaded, before it loads it
+([the bring-up](../apps/daemon/src/porting/bring-up.ts)). It knows two, both
+from SDK 71: `jobs: []` in a toolkit that does not list its jobs, and
+`runs: "later"` in a `critical` setting that gives only its why. Nothing else
+in a file changes, and `.tend/interface` keeps it from running twice.
+
+- The staged check tries the same additions on its scratch copy. A folder
+  that lacks only these does not hold the update, and no agent starts.
+- It happens in every folder, also outside git and beside edits that are not
+  committed, because without the additions the new build refuses the toolkits.
+- In a git folder with no other changes, Tend commits the additions as the
+  person's own commit, `Bring this folder up to Tend's SDK 71`, leaving out a
+  file the person changed since. Beside uncommitted edits, or outside git, the
+  additions stay in the files and nothing is committed.
+- Home then raises one call naming each line added, in which file, and how to
+  undo it.
+
+|                                          | What the new build adds itself                | The port                                                     |
+| ---------------------------------------- | --------------------------------------------- | ------------------------------------------------------------ |
+| When                                     | When the new build first starts               | Before the switch, under the running build                   |
+| Who edits                                | Tend's code, which knows only the two moves   | A local agent, for any new type error                        |
+| Folder outside git, or uncommitted edits | Edited in place, not committed                | Not touched: Home's call names the errors                    |
+| Commit                                   | `Bring this folder up to Tend's SDK 71`       | `Port this folder to the SDK of Tend build N`                |
+| The update                               | Has gone on: the call asks for a look at most | Waits until the folder type-checks against the candidate SDK |
 
 ### When someone asks to update a toolkit
 

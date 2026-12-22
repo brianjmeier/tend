@@ -1,5 +1,7 @@
 import {
+  alive,
   askedId,
+  callerOf,
   decodeWith,
   isRecord,
   quoted,
@@ -20,7 +22,6 @@ import {
 } from "tend";
 
 import { sameLogin, type PrFacts } from "../github/facts";
-import { alive, callerOf } from "../pr/tender";
 import { fresh, SETTLED } from "../pr/reads";
 import { ticketsOfPull } from "../tickets/word";
 import {

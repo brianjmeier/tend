@@ -783,7 +783,7 @@ export default defineRole({id:"gardener",tools:["shelf.count"],listens:[],skills
     if (loaded.kind === "refused")
       throw new Error("the shipped code did not load");
     expect(refusedIn(loaded.code.state())).toEqual([
-      `${join(root, "mine/toolkits/lamp.ts")}: toolkit "lamp": settings[0].critical.runs lamp.script does not say whether Tend runs its value later as a command or code: add runs: "later" to its critical when it does, or runs: "never" when it does not`,
+      `${join(root, "mine/toolkits/lamp.ts")}: toolkit "lamp": settings[0].critical.runs lamp.script does not say whether Tend runs its value later as a command or code: add runs: "later" to its critical when it does, runs: "reviewed" when its toolkit has Safety review it first with tend.keptCommand, or runs: "never" when it does not`,
     ]);
   });
 

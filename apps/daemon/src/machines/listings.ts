@@ -51,12 +51,16 @@ import {
   workState,
   keptPlace,
   NOT_KEPT,
+  questionsOf,
+  withQuestions,
   type AnsweredCall,
   type ArchivedLine,
   type Call,
   type Decoder,
   type Hand,
   type Json,
+  type ProposedSettings,
+  type Question,
   type TendyResult,
   type Thread,
 } from "../../../../packages/protocol/src/index";
@@ -333,6 +337,7 @@ export const READS: Json = {
   kept: true,
   jobs: true,
   runs: true,
+  says: true,
 };
 
 const linesThen = (
@@ -404,8 +409,42 @@ const beforeJobRecords = (listing: FarListing): FarListing =>
     () => false,
   );
 
-export const listingFor = (asked: Json, listing: FarListing) => {
+// A daemon from before a row said what its setting is refuses the words beside it, and any set of a machine's own settings.
+const settingsBefore = (settings: ProposedSettings | null): unknown =>
+  settings === null || settings.kind === "machine"
+    ? null
+    : {
+        garden: settings.garden,
+        rows: settings.rows.map((row) => {
+          if (row.kind === "secret") return row;
+          const { says: _says, ...before } = row;
+          return before;
+        }),
+      };
+
+const askBefore = (ask: Call): Call => ({
+  ...ask,
+  wants: withQuestions(
+    ask.wants,
+    questionsOf(ask).map((question) => ({
+      ...question,
+      settings: settingsBefore(question.settings) as Question["settings"],
+    })),
+  ),
+});
+
+const beforeSays = (listing: FarListing): FarListing => ({
+  ...listing,
+  asks: listing.asks.map(askBefore),
+  answered: listing.answered.map((one) => ({
+    ...one,
+    ask: askBefore(one.ask),
+  })),
+});
+
+export const listingFor = (asked: Json, current: FarListing) => {
   const reads = isRecord(asked) ? asked : {};
+  const listing = reads["says"] === true ? current : beforeSays(current);
   const shaped =
     reads["quiet"] === "working"
       ? listing

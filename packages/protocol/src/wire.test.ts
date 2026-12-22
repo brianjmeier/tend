@@ -358,6 +358,8 @@ test("a value an older wire left out and is filled by hand is part of the mark, 
     { filledSince: { pressed: [] } },
     { kindFilledSince: { kind: "working", since: { silentFor: null } } },
     { keptSince: "stalled read as working" },
+    { filledSince: { kind: "garden" } },
+    { kindFilledSince: { kind: "setting", since: { says: null } } },
   ];
   const taken = fills.map((fill) => {
     const without = withoutFill(THIS_WIRE.codecs, fill);

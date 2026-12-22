@@ -654,13 +654,16 @@ test("a restart the shell refuses is said beside the sentence, and the press sta
 });
 
 test("when personal code blocks a new build, only Ask Home can start a conversation, and the error stays local", async () => {
-  const problem =
-    "Could not prepare alpha.86: the code in /Users/example/garden has type errors under the SDK build 0.0.1-alpha.86+cccccccccccc carries that it does not have under the running build, so the current build keeps running: toolkits/lamp/index.ts (1 error, first TS2345). Ask Home to review these files against the new SDK, then try the update again.";
+  const refusal =
+    "Could not prepare alpha.86: Tend could not port /Users/example/garden to the SDK of build 0.0.1-alpha.86+cccccccccccc: the agent could not finish: it did not start. The update waits until the folder type-checks against the new SDK. the code in /Users/example/garden has type errors under the SDK build 0.0.1-alpha.86+cccccccccccc carries that it does not have under the running build, so the current build keeps running: toolkits/lamp/index.ts (1 error, first TS2345). Ask Home to review these files against the new SDK, then try the update again.";
+  const problem = `${refusal} Trying again at 14:45.`;
   const world = fixture({
     ...idle,
-    phase: "failed",
+    phase: "ready",
     version: staged.version,
-    token: null,
+    token: "staged-86",
+    downloaded: 1_000,
+    total: 1_000,
     message: problem,
   });
   const opening = openingOf([{ kind: "settings" }], { kind: "settings" });
@@ -686,11 +689,28 @@ test("when personal code blocks a new build, only Ask Home can start a conversat
   world.emit({
     ...idle,
     revision: 2,
-    phase: "failed",
-    token: null,
-    message: "Could not download the update.",
+    phase: "ready",
+    version: staged.version,
+    token: "staged-86",
+    downloaded: 1_000,
+    total: 1_000,
+    message: refusal,
   });
-  await view.findByText("Could not download the update.");
+  await view.findByText(refusal);
+  expect(view.getByRole("button", { name: "Ask Home" })).toBeDefined();
+  const full =
+    "Could not prepare alpha.86: It needs 1 MiB of free disk space and 0 MiB are free. Trying again at 14:55.";
+  world.emit({
+    ...idle,
+    revision: 3,
+    phase: "ready",
+    version: staged.version,
+    token: "staged-86",
+    downloaded: 1_000,
+    total: 1_000,
+    message: full,
+  });
+  await view.findByText(full);
   expect(view.queryByRole("button", { name: "Ask Home" })).toBeNull();
   expect(view.getByRole("button", { name: "Retry" })).toBeDefined();
   expect(sends()).toEqual([]);

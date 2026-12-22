@@ -280,7 +280,11 @@ const answered = async (
 ): Promise<Answered> => {
   const loaded = await load(tend, cwdOf(call));
   if (loaded.kind === "refused")
-    return { kind: "ruled", ruling: { kind: "refuse", reason: loaded.why } };
+    return {
+      kind: "ruled",
+      ruling: { kind: "refuse", reason: loaded.why },
+      remember: false,
+    };
   return ruleOn(call, {
     rules: loaded.rules,
     narrow: loaded.narrow,
@@ -303,18 +307,21 @@ const answerOf = (verdict: Answered): Answer => {
   });
 };
 
+// The person's own call keeps one fence: what their press runs, a setting's command included, never reads the window's credential.
+const unpressed = ({ caller, madeBy }: GatedCall): boolean =>
+  caller.kind === "person" &&
+  madeBy.kind !== "pressed" &&
+  madeBy.kind !== "kept";
+
 const unhomed = async (tend: Tend, call: GatedCall): Promise<true | null> =>
-  (call.caller.kind === "person" && call.madeBy.kind !== "pressed") ||
-  homeOf(tend) !== null
-    ? null
-    : true;
+  unpressed(call) || homeOf(tend) !== null ? null : true;
 
 const matched =
   (rule: RuleId) =>
   async (tend: Tend, call: GatedCall): Promise<true | null> => {
     if (
       call.caller.kind === "person" &&
-      (rule !== "window-credential" || call.madeBy.kind !== "pressed")
+      (rule !== "window-credential" || unpressed(call))
     )
       return null;
     const home = homeOf(tend);
@@ -362,14 +369,21 @@ const settled = async (
   tend: Tend,
   call: GatedCall,
   judged: Judged,
-): Promise<Ruling> =>
-  judged.kind === "ruled"
-    ? standing(judged.ruling)
-    : safetyRules.review(tend, call, {
-        reason: judged.reason,
-        helper: REVIEWER,
-        needsWords: judged.needsWords,
-      });
+): Promise<Ruling> => {
+  const { madeBy } = call;
+  if (judged.kind === "ruled")
+    return standing(
+      judged.ruling,
+      madeBy.kind !== "kept" || judged.remember !== false,
+    );
+  if (madeBy.kind === "kept" && madeBy.rulesOnly)
+    return { kind: "review", answer: { kind: "unjudged", reason: "" } };
+  return safetyRules.review(tend, call, {
+    reason: judged.reason,
+    helper: REVIEWER,
+    needsWords: judged.needsWords,
+  });
+};
 
 export default defineToolkit({
   id: "safety-rules",
@@ -573,6 +587,7 @@ export const safetyRules = {
           kind: "refuse",
           reason: `The person's decisions could not be read, so the rules judge nothing: ${read}`,
         },
+        remember: false,
       };
     return answered(tend, call, read.decisions);
   },

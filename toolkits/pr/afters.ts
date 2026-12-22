@@ -1,4 +1,5 @@
 import {
+  callerOf,
   decodeWith,
   factKey,
   flag,
@@ -17,7 +18,7 @@ import {
 
 import { client, type Client } from "../github/client";
 import { shape } from "../github/facts";
-import { callerOf, lookerOf } from "./tender";
+import { lookerOf } from "./tender";
 import { hasTickets, namesOf, passedChecks, planned } from "./landing";
 import { tellOnceIn } from "./orphans";
 import {

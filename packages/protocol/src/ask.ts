@@ -1,8 +1,10 @@
 import { message, type MessageOf } from "./message";
 import {
   at,
+  filledSince,
   flag,
   json,
+  kindFilledSince,
   list,
   nullable,
   refined,
@@ -18,6 +20,7 @@ import {
 import type { Hand } from "./answer";
 import { CallId, RegionId, SettingId, TendyId } from "./ids";
 import type { WaitingCall } from "./procedures";
+import { listedCritical, type ListedCritical } from "./settings";
 import type { WorkState } from "./state";
 
 export const askerOf = (by: Hand): TendyId | null =>
@@ -48,12 +51,29 @@ export const ownWordsCodec = words<OwnWords>([
   "each option",
 ]);
 
+// What the daemon says of a proposed setting, for a page that cannot list it. `to` is the whole value in words, null where words would leave some of it out, and `effect` is what the change does where its value does not tell, as with Fallbacks.
+export type ProposedSays = {
+  readonly label: string;
+  readonly to: string | null;
+  readonly effect: string | null;
+  readonly critical: ListedCritical | null;
+};
+
+const PROPOSED_HERE = {
+  label: text,
+  to: nullable(text),
+  critical: nullable(listedCritical),
+} as const;
+
+const PROPOSED_SAYS = { ...PROPOSED_HERE, effect: nullable(text) } as const;
+
 export type ProposedRow =
   | {
       readonly kind: "setting";
       readonly id: SettingId;
       readonly value: Json;
       readonly now: string;
+      readonly says: ProposedSays | null;
     }
   | {
       readonly kind: "secret";
@@ -62,20 +82,58 @@ export type ProposedRow =
       readonly why: string | null;
     };
 
-export type ProposedSettings = {
-  readonly garden: TendyId;
-  readonly rows: readonly ProposedRow[];
+// What the person presses to write a set of settings a Tendy proposed.
+export const SETTINGS_SAVE = "Save";
+
+export type ProposedHere = Omit<ProposedSays, "effect"> & {
+  readonly id: SettingId;
 };
 
-export const proposedSettings = struct<ProposedSettings>({
-  garden: TendyId,
-  rows: list(
-    union<ProposedRow>({
-      setting: { id: SettingId, value: json, now: text },
-      secret: { id: SettingId, label: text, why: nullable(text) },
-    }),
-  ),
+export type ProposedSettings =
+  | {
+      readonly kind: "garden";
+      readonly garden: TendyId;
+      readonly rows: readonly ProposedRow[];
+    }
+  | {
+      readonly kind: "machine";
+      readonly machine: string;
+      readonly rows: readonly ProposedHere[];
+    };
+
+export type GardenProposal = Extract<
+  ProposedSettings,
+  { readonly kind: "garden" }
+>;
+
+export const gardenProposal = (
+  settings: ProposedSettings | null,
+): GardenProposal | null =>
+  settings !== null && settings.kind === "garden" ? settings : null;
+
+const proposedRow = union<ProposedRow>({
+  setting: {
+    id: SettingId,
+    value: json,
+    now: text,
+    says: nullable(struct<ProposedSays>(PROPOSED_SAYS)),
+  },
+  secret: { id: SettingId, label: text, why: nullable(text) },
 });
+
+export const proposedSettings = filledSince(
+  { kind: "garden" },
+  union<ProposedSettings>({
+    garden: {
+      garden: TendyId,
+      rows: list(kindFilledSince("setting", { says: null }, proposedRow)),
+    },
+    machine: {
+      machine: text,
+      rows: list(struct<ProposedHere>({ id: SettingId, ...PROPOSED_HERE })),
+    },
+  }),
+);
 
 export type SettingEdit = { readonly id: SettingId; readonly value: Json };
 

@@ -1,5 +1,6 @@
 import {
   actsFor,
+  callerOf,
   tellOnce,
   text,
   valueOf,
@@ -12,7 +13,6 @@ import {
 
 import type { PrFacts } from "../github/facts";
 import {
-  callerOf,
   tenderOf,
   tendIfNobody,
   known,

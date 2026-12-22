@@ -3,7 +3,7 @@ import "../../test-support/dom";
 import { afterEach, expect, test } from "bun:test";
 import { act, cleanup, render } from "@testing-library/react";
 
-import type { AskedChange, AsksFirst } from "../settings/readers";
+import type { AskedChange, AsksFirst } from "../settings/asked-change";
 import { useAskedFirst } from "./asked-first";
 import { IN_THE_GARDEN, OverlaysIn } from "./place";
 

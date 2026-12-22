@@ -288,7 +288,10 @@ test("on a board, Cancel on that ask keeps no secret", async () => {
   ]).toEqual([null, []]);
 });
 
-test("on a board, Remove on an account asks first naming the account, its program and the machine, and removes it only once Change is pressed", async () => {
+const ACCOUNT_GONE =
+  "Every garden on this machine may spend its accounts. Where Safety's reviewer has no other account to run on, Safety turns off, and calls there run unchecked.";
+
+test("on a board, Remove on an account asks first naming the account, its program, the machine and that Safety may turn off, and removes it only once Change is pressed", async () => {
   const client = daemon();
   const { view } = await onBoard(client, "SignInsSection", null);
   await chooseForAccount(view.container, "work-pi", "team", "Remove");
@@ -300,10 +303,25 @@ test("on a board, Remove on an account asks first naming the account, its progra
       { machine: "mac", program: "work-pi", name: "team" },
     ]),
   );
-  expect([asking.getAttribute("aria-label"), before]).toEqual([
-    "Remove team from Pi on this machine?",
-    [],
-  ]);
+  expect([
+    asking.getAttribute("aria-label"),
+    asking.querySelector("p")?.textContent,
+    before,
+  ]).toEqual(["Remove team from Pi on this machine?", ACCOUNT_GONE, []]);
+});
+
+test("on the Settings page too, Remove on an account asks first, because Safety turns off where its reviewer has no other, and Cancel removes nothing", async () => {
+  const client = daemon();
+  const { view } = await onPage(client, updatesPort([]));
+  await chooseForAccount(view.container, "work-pi", "team", "Remove");
+  const asking = await askedTitle(view);
+  await press(within(asking).getByRole("button", { name: "Cancel" }));
+  expect([
+    asking.getAttribute("aria-label"),
+    asking.querySelector("p")?.textContent,
+    asked(client, "accounts.remove"),
+    view.queryByRole("alertdialog"),
+  ]).toEqual(["Remove team from Pi on this machine?", ACCOUNT_GONE, [], null]);
 });
 
 test("on a board, Cancel on adding an account keeps the form open with the name typed, and adds nothing", async () => {
@@ -442,12 +460,11 @@ test("on a board, Pair a phone asks first naming the machine, and makes no code 
   ]);
 });
 
-test("on the Settings page, Replace, Remove, a machine's setting and Refresh each write at once, with no ask", async () => {
+test("on the Settings page, Replace, a machine's setting and Refresh each write at once, with no ask", async () => {
   const client = daemon();
   const installed: string[] = [];
   const { view } = await onPage(client, updatesPort(installed));
   await replaced(view.container);
-  await chooseForAccount(view.container, "work-pi", "team", "Remove");
   await typedEditor(view.container);
   await press(
     await waitFor(() => view.getByRole("button", { name: "Refresh" })),
@@ -455,10 +472,9 @@ test("on the Settings page, Replace, Remove, a machine's setting and Refresh eac
   await waitFor(() =>
     expect([
       asked(client, "settings.secret").length,
-      asked(client, "accounts.remove").length,
       asked(client, "settings.writeHere").length,
       installed,
-    ]).toEqual([1, 1, 1, ["staged-86"]]),
+    ]).toEqual([1, 1, ["staged-86"]]),
   );
   expect(view.queryByRole("alertdialog")).toBeNull();
 });

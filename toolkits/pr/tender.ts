@@ -1,4 +1,6 @@
 import {
+  alive,
+  callerOf,
   getTendy,
   parseBranch,
   standsIn,
@@ -54,9 +56,6 @@ export const tendedOf = (ref: PrRef): Tended => ({
   link: linkOf(ref),
 });
 
-export const alive = (tend: Tend, tendy: string | null): tendy is TendyId =>
-  tendy !== null && getTendy(tend.roster(), tendy as TendyId) !== null;
-
 export const tenderOf = (
   tend: Tend,
   tending: Tending | null,
@@ -80,9 +79,6 @@ const liveSetter = (tend: Tend, record: PrRecord): TendyId | null => {
 
 export const lookerOf = (tend: Tend, record: PrRecord): TendyId | null =>
   tenderOf(tend, record.tending) ?? liveSetter(tend, record);
-
-export const callerOf = (tend: Tend): TendyId | null =>
-  tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null;
 
 export const forTender = (tend: Tend, record: PrRecord): boolean => {
   const me = callerOf(tend);

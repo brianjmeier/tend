@@ -7,6 +7,7 @@ import { PLANT_NAMES } from "../apps/daemon/src/tendies/names";
 import { NAMED } from "../apps/daemon/src/test-support/names";
 import { focusProblems } from "./check-field-focus";
 import { voiceProblems } from "./check-voice";
+import { isShipped } from "./shipped";
 
 const WRITTEN_MOTION =
   /cubic-bezier\(|duration-\[|duration-\d|ease-\[|\d+m?s (ease|linear|cubic)/;
@@ -77,13 +78,8 @@ const FRAMING = [
 const HTML_SINK =
   /\b(innerHTML|outerHTML|insertAdjacentHTML|dangerouslySetInnerHTML|document\.write|srcdoc|srcDoc|DOMParser|createContextualFragment)\b/;
 const TESTING = /(\.test\.[a-z]+$)|(^|\/)test-support\//;
-const SHIPPED = ["roles", "toolkits"];
-const MADE_UP = /(\.test\.[a-z]+$)|(^|\/)[a-z-]*fixtures\.ts$/;
 const SLACK_ID = /\b[ABCDEGTUW](?=[A-Z0-9]*\d)[A-Z0-9]{8,11}\b/g;
 const LINEAR_WORKSPACE = /(?<![\w.])linear\.app\/[\w-]+/g;
-export const isShipped = (name: string): boolean =>
-  SHIPPED.some((folder) => name.startsWith(`${folder}/`)) &&
-  !MADE_UP.test(name);
 const NO_WORKSPACE = "shipped roles and toolkits name no person's workspace";
 
 const sinksOf = (name: string, text: string): readonly string[] => {

@@ -1,6 +1,8 @@
 import {
   actsFor,
+  alive,
   branchRef,
+  callerOf,
   decodeWith,
   defineTool,
   doneAll,
@@ -28,7 +30,7 @@ import {
 
 import { handedToChildren } from "../github/sign-in";
 import { sameLogin, type PrFacts } from "../github/facts";
-import { alive, callerOf, refusingOf, sameRef, tendersOf } from "./tender";
+import { refusingOf, sameRef, tendersOf } from "./tender";
 import { fresh, repositoryIn, type PrRef } from "./reads";
 import { inputRefusal, review, type LineComment, type Verdict } from "./review";
 import { invalid, named, short, wrote, type Wrote } from "./send";

@@ -14,7 +14,9 @@ import { CallName } from "./ids";
 import { chooserRefusal } from "./repository";
 import {
   tendyAbove,
+  alive,
   ambiguousTendy,
+  callerOf,
   callHash,
   coveredBy,
   coveredFor,
@@ -87,6 +89,30 @@ test("Roster get matches ids only, so a name that reads like an id never lands o
   expect(getTendy(roster, tendy("t-aaaa1111bbbb"))?.name).toBe("quiet fern");
   expect(getTendy(roster, tendy("t-aaaa1111bbbb-ish"))).toBeNull();
   expect(findTendy(roster, "busy-moss")?.id).toBe(tendy("t-dddd2222eeee"));
+});
+
+test("a Tendy is alive while the roster holds its id; its name, an ended Tendy's id and no Tendy at all are not", () => {
+  const tend = { roster: () => roster };
+  expect(alive(tend, "t-aaaa1111bbbb")).toBe(true);
+  expect(alive(tend, "quiet fern")).toBe(false);
+  expect(alive(tend, "t-gone1111gone")).toBe(false);
+  expect(alive(tend, null)).toBe(false);
+});
+
+test("the caller is the Tendy that made the call, never the garden or the Tendy a toolkit, a supervisor or the person acts for", () => {
+  const fern = tendy("t-aaaa1111bbbb");
+  const caller = tendyCaller(getTendy(roster, fern)!);
+  expect(callerOf({ caller })).toBe(fern);
+  for (const other of [
+    toolkitCaller(fern),
+    personCaller(fern),
+    supervisorCaller(roster, {
+      toolkit: ToolkitId.spelled("safety"),
+      owner: fern,
+      covers: "owner",
+    }),
+  ])
+    expect(callerOf({ caller: other })).toBeNull();
 });
 
 test("an id's head of t- and eight characters names the one Tendy it starts; one that starts two names none, and ambiguous names them all", () => {

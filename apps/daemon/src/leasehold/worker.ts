@@ -13,6 +13,8 @@ import { ownTask, type Report } from "../scope/task";
 const NODE_REQUIRED =
   "Browser, database and server leases need Node.js 22.18 or newer on Tend's PATH.";
 
+const ACTIVE = new Set(["queued", "starting", "ready", "stopped"]);
+
 type Connection = {
   client: Client;
   transport: StdioClientTransport;
@@ -120,6 +122,36 @@ export function superviseLeases(
     return connecting;
   }
 
+  // Leasehold's tools never say what a lease was launched with, and most of
+  // them run its program, so what it keeps is read from its own record.
+  async function saved(pool: string, owner: string): Promise<Json> {
+    const file = home + "/state.json";
+    if ((await world.files.kind(file)).kind === "missing") return [];
+    const state: unknown = JSON.parse(
+      new TextDecoder().decode(await world.files.read(file)),
+    );
+    if (!isRecord(state) || !isRecord(state.leases))
+      throw new Error("Leasehold's record of its leases cannot be read");
+    const rows = Object.values(state.leases)
+      .filter(isRecord)
+      .filter(
+        ({ pool: of, holder }) =>
+          of === pool && isRecord(holder) && holder.id === owner,
+      )
+      .sort((one, other) => Number(one.createdAt) - Number(other.createdAt));
+    const active = rows.filter(({ state }) => ACTIVE.has(String(state)));
+    const last = rows.at(-1);
+    return [
+      ...active,
+      ...(active.length === 0 && last?.state === "failed" ? [last] : []),
+    ].map(({ id, state, variant, launch }) => ({
+      id,
+      state,
+      variant,
+      launch,
+    })) as Json;
+  }
+
   const idle = () => !current && !connecting;
   const pools = new Map([
     ["browsers", "chrome"],
@@ -130,6 +162,7 @@ export function superviseLeases(
     const pool = pools.get(toolkit);
     if (!pool) return undefined;
     return async (name, args, context) => {
+      if (name === "saved") return saved(pool, context.owner);
       if (
         (name === "held" || (name === "release" && args.all === true)) &&
         idle()

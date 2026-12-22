@@ -1,9 +1,8 @@
-import { relative } from "node:path";
-
 import {
   command,
   outputWords,
   succeeded,
+  within,
   type Output,
   type World,
 } from "../../../../packages/world/src/index";
@@ -14,6 +13,8 @@ type Pairs = readonly (readonly [string, string])[];
 
 type Place = Pick<World, "processes">;
 
+export const COMMIT_WITHIN_MS = 60_000;
+
 const OWN: Pairs = [
   ["LC_ALL", "C"],
   ["GIT_TERMINAL_PROMPT", "0"],
@@ -23,18 +24,21 @@ export const MOST_SDK_CHANGE = 40_000;
 
 export const SDK_SOURCE = "packages/tend/src";
 
+// A commit goes on when Tend ends before it. What git and its hooks say goes to a file, because a hook that writes to a pipe nobody reads dies halfway.
+const COMMIT = `said=$(mktemp) && exec 3>"$said" 4<"$said" && rm "$said" || exit
+git commit "$@" >&3 2>&3 3>&- 4<&-
+ended=$?
+cat <&4 >&2
+exit "$ended"`;
+
 const textOf = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 
 const gitIn =
   (world: Place, reach: () => Pairs) =>
-  (
-    args: readonly string[],
-    cwd: string,
-    signal: AbortSignal | null,
-  ): Promise<Output> =>
+  (args: readonly string[], cwd: string): Promise<Output> =>
     world.processes.run(
       { ...command("git", args, cwd), env: [...reach(), ...OWN] },
-      signal,
+      null,
     );
 
 const changedIn = (porcelain: string): readonly string[] =>
@@ -44,8 +48,16 @@ const changedIn = (porcelain: string): readonly string[] =>
     .map((entry) => entry.slice(3))
     .sort();
 
+const abortOf = (signal: AbortSignal): Promise<never> =>
+  new Promise((_, reject) => {
+    const aborted = (): void => reject(signal.reason);
+    if (signal.aborted) aborted();
+    else signal.addEventListener("abort", aborted, { once: true });
+  });
+
 export type GitFolder = {
   state(): Promise<FolderState>;
+  // Nothing stops a commit that has begun, because a hook may have set the person's other edits aside: after a minute, or once the signal aborts, only the wait for it ends.
   commit(
     subject: string,
     files: readonly string[],
@@ -54,24 +66,89 @@ export type GitFolder = {
 };
 
 export const gitFolder = (
-  world: Place,
+  world: Pick<World, "processes" | "clock">,
   folder: string,
   reach: () => Pairs,
 ): GitFolder => {
   const git = gitIn(world, reach);
-  const rootOf = async (): Promise<string | { readonly why: string }> => {
-    const top = await git(["rev-parse", "--show-toplevel"], folder, null);
-    return succeeded(top)
-      ? textOf(top.stdout).trim()
+  // Where the folder stands in its repository, in git's own words: the folder's path may reach it through a link.
+  const prefixOf = async (): Promise<string | null> => {
+    const prefix = await git(["rev-parse", "--show-prefix"], folder);
+    return succeeded(prefix) ? textOf(prefix.stdout).replace(/\n$/, "") : null;
+  };
+  // Tend may have stopped waiting for a commit that landed since.
+  const landed = async (
+    subject: string,
+    files: readonly string[],
+  ): Promise<string | null> => {
+    const left = await git(
+      ["status", "--porcelain", "--untracked-files=all", "--", ...files],
+      folder,
+    );
+    if (!succeeded(left) || left.stdout.length > 0) return null;
+    const found = await git(
+      [
+        "rev-list",
+        "--max-count=1",
+        "--fixed-strings",
+        `--grep=${subject}`,
+        "HEAD",
+        "--",
+        ...files,
+      ],
+      folder,
+    );
+    return succeeded(found) ? textOf(found.stdout).trim() || null : null;
+  };
+  const committed = async (
+    subject: string,
+    files: readonly string[],
+  ): Promise<Committed> => {
+    const earlier = await landed(subject, files);
+    if (earlier !== null) return { kind: "committed", commit: earlier };
+    if (!succeeded(await git(["symbolic-ref", "--quiet", "HEAD"], folder)))
+      return {
+        kind: "failed",
+        why: `${folder} is on no branch, so a commit there could be lost`,
+      };
+    const added = await git(["add", "--all", "--", ...files], folder);
+    if (!succeeded(added))
+      return {
+        kind: "failed",
+        why: `git could not stage the port in ${folder}: ${outputWords(added)}`,
+      };
+    const made = await world.processes.run(
+      {
+        ...command(
+          "/bin/sh",
+          ["-c", COMMIT, "sh", "--quiet", "--message", subject, "--", ...files],
+          folder,
+        ),
+        env: [...reach(), ...OWN],
+      },
+      null,
+    );
+    if (!succeeded(made))
+      return {
+        kind: "failed",
+        why: `git could not commit the port in ${folder}: ${outputWords(made)}`,
+      };
+    const head = await git(["rev-parse", "HEAD"], folder);
+    return succeeded(head)
+      ? { kind: "committed", commit: textOf(head.stdout).trim() }
       : {
-          why: `${folder} is not in a git repository, so an edit there could not be told apart from yours or undone`,
+          kind: "failed",
+          why: `git committed the port in ${folder} but could not name the commit: ${outputWords(head)}`,
         };
   };
   return {
     state: async () => {
-      const root = await rootOf();
-      if (typeof root !== "string")
-        return { kind: "not-a-repository", why: root.why };
+      const prefix = await prefixOf();
+      if (prefix === null)
+        return {
+          kind: "not-a-repository",
+          why: `${folder} is not in a git repository, so an edit there could not be told apart from yours or undone`,
+        };
       const status = await git(
         [
           "status",
@@ -83,45 +160,45 @@ export const gitFolder = (
           ".",
         ],
         folder,
-        null,
       );
       if (!succeeded(status))
         return {
           kind: "not-a-repository",
           why: `git could not read the state of ${folder}: ${outputWords(status)}`,
         };
+      const tree = await git(
+        ["rev-parse", "--verify", "--quiet", "HEAD:./"],
+        folder,
+      );
+      if (
+        !succeeded(tree) &&
+        succeeded(await git(["check-ignore", "--quiet", "."], folder))
+      )
+        return {
+          kind: "not-a-repository",
+          why: `the git repository around ${folder} ignores it, so an edit there could not be told apart from yours or undone`,
+        };
       return {
         kind: "repository",
+        tree: succeeded(tree) ? textOf(tree.stdout).trim() : null,
         changed: changedIn(textOf(status.stdout)).map((path) =>
-          relative(folder, `${root}/${path}`),
+          path.slice(prefix.length),
         ),
       };
     },
-    commit: async (subject, files, signal) => {
-      const added = await git(["add", "--all", "--", ...files], folder, signal);
-      if (!succeeded(added))
-        return {
+    commit: (subject, files, signal) =>
+      within(
+        world.clock,
+        COMMIT_WITHIN_MS,
+        Promise.race([
+          committed(subject, files),
+          ...(signal === null ? [] : [abortOf(signal)]),
+        ]),
+        () => ({
           kind: "failed",
-          why: `git could not stage the port in ${folder}: ${outputWords(added)}`,
-        };
-      const committed = await git(
-        ["commit", "--quiet", "--message", subject, "--", ...files],
-        folder,
-        signal,
-      );
-      if (!succeeded(committed))
-        return {
-          kind: "failed",
-          why: `git could not commit the port in ${folder}: ${outputWords(committed)}`,
-        };
-      const head = await git(["rev-parse", "HEAD"], folder, signal);
-      return succeeded(head)
-        ? { kind: "committed", commit: textOf(head.stdout).trim() }
-        : {
-            kind: "failed",
-            why: `git committed the port in ${folder} but could not name the commit: ${outputWords(head)}`,
-          };
-    },
+          why: `git commit had not finished after ${COMMIT_WITHIN_MS / 60_000} minute, perhaps waiting on a commit hook or a signing prompt, so Tend left it running`,
+        }),
+      ),
   };
 };
 
@@ -141,7 +218,6 @@ export const sdkChange = async (
       `${candidate}/${SDK_SOURCE}`,
     ],
     candidate,
-    null,
   );
   if (
     diff.exit.kind !== "code" ||

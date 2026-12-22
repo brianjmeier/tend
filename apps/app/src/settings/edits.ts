@@ -1,4 +1,5 @@
 import {
+  heardAbove,
   sameJson,
   type From,
   type Json,
@@ -48,11 +49,19 @@ export const shown = (
   if (edit === undefined)
     return { value: listed.setting.value, from: listed.from };
   if (edit.kind === "value") return { value: edit.value, from: here };
-  return { value: listed.aboveValue, from: listed.above };
+  return { value: heardAbove(listed), from: listed.above };
 };
 
+// Whether an edit takes what a garden above holds that has not been heard from, so that no value here can be shown for it.
+export const takesUnheard = (
+  listed: ListedSetting,
+  edit: Edit | undefined,
+): boolean => edit?.kind === "default" && listed.above.kind === "unheard";
+
 export const editOf = (listed: ListedSetting, value: Json, here: From): Edit =>
-  here.kind === "chosen" && sameJson(value, listed.aboveValue)
+  here.kind === "chosen" &&
+  listed.above.kind !== "unheard" &&
+  sameJson(value, listed.aboveValue)
     ? { kind: "default" }
     : { kind: "value", value };
 

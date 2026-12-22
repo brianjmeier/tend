@@ -101,9 +101,9 @@ test("a Keep after a Drop of the proposal it builds on is refused in words that 
   await proposed(layouts, { kind: "add", region: running }, FERN);
   await proposed(layouts, { kind: "remove", region: "running" }, FERN);
   const [add, remove] = await sourceOf(layouts)(FERN);
-  const dropped = await add!.decide(false, []);
-  const kept = await remove!.decide(true, []);
-  const droppedToo = await remove!.decide(false, []);
+  const dropped = await add!.decide(false, [], "");
+  const kept = await remove!.decide(true, [], "");
+  const droppedToo = await remove!.decide(false, [], "");
   expect([
     dropped.kind,
     kept,
@@ -128,7 +128,7 @@ test("a Keep of a proposal while one before it still waits is refused in the boa
   await proposed(layouts, { kind: "add", region: running }, REED);
   await proposed(layouts, { kind: "remove", region: "running" }, FERN);
   const [remove] = await sourceOf(layouts)(FERN);
-  const kept = await remove!.decide(true, []);
+  const kept = await remove!.decide(true, [], "");
   expect(kept.kind === "refused" ? kept.refusal.why : kept.kind).toContain(
     "applies only after the proposals waiting before it",
   );

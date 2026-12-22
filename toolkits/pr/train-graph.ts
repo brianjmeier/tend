@@ -1,4 +1,5 @@
 import {
+  callerOf,
   ComponentId,
   type Json,
   type ListenerDeclaration,
@@ -14,7 +15,7 @@ import { rulingsOf, type Rulings } from "./rulings";
 import { named } from "./send";
 import { BADGE_TONES, type BadgeTone } from "./wait-tones";
 import { READY, waitsNow, type Wait } from "./waits";
-import { callerOf, nameOf, tenderOf } from "./tender";
+import { nameOf, tenderOf } from "./tender";
 import {
   drawnTrain,
   readTrain,

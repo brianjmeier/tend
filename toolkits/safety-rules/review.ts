@@ -210,7 +210,34 @@ const longestRun = (piece: string): number => {
 const fenced = (fence: string, piece: string): string =>
   `${fence}\n${piece}\n${fence}`;
 
-const callParts = (gated: Gated): readonly (readonly [string, string])[] => {
+const callParts = ({ gated, madeBy }: GatedCall): Parts => {
+  if (gated.kind === "command" && madeBy.kind === "kept")
+    return [
+      [
+        "This is a command kept in a setting, which Tend runs itself whenever a Tendy or a toolkit needs it. An allow holds for every later run, until the setting's value changes. The setting:",
+        `${madeBy.label} (${madeBy.setting})`,
+      ],
+      ...(madeBy.why === null
+        ? []
+        : [["What the setting's toolkit says of it:", madeBy.why] as const]),
+      [
+        "The garden its value was set in. Tend keeps no record of who last changed it, so it is nobody's word:",
+        madeBy.gardenName,
+      ],
+      [
+        "The exact words Tend will run. Where they name a script or a program, you see its path and not what the file holds:",
+        gated.line,
+      ],
+      ...(madeBy.adds === null
+        ? []
+        : [
+            [
+              "What the toolkit puts after them on a run:",
+              madeBy.adds,
+            ] as const,
+          ]),
+      ["The folder it runs in:", madeBy.folder],
+    ];
   if (gated.kind === "command")
     return [
       ["The call is a command. Its line:", gated.line],
@@ -621,18 +648,27 @@ const CONTEXT_RESERVE = Math.max(
 const partsBytes = (parts: readonly Part[]): number =>
   parts.reduce((sum, part) => sum + partBytes(part), 0);
 
-export const callBytes = (gated: Gated): number =>
+export const callBytes = (call: GatedCall): number =>
   bytesOf(
-    callParts(gated)
+    callParts(call)
       .map(([, piece]) => piece)
       .join("\n"),
   );
 
-export const tooLongWords = (bytes: number): string =>
-  `The call is ${numbered(bytes)} bytes, and a reviewer is shown a call only whole, at most ${numbered(CALL_BYTES)} bytes, so it is refused without review: make it as smaller calls.`;
+const isKept = (call: GatedCall): boolean => call.madeBy.kind === "kept";
 
-const crowdingWords = (bytes: number): string =>
-  `The call takes ${numbered(bytes)} bytes of its check with the fences its backticks need, which would leave less than the ${numbered(PERSON_BYTES)} bytes kept for the lines the person typed, so it is refused without review: make it as smaller calls.`;
+const smallerWords = (call: GatedCall): string =>
+  isKept(call)
+    ? "only a shorter value or the person can let it run."
+    : "make it as smaller calls.";
+
+const tooLongWords = (call: GatedCall, bytes: number): string => {
+  const one = isKept(call) ? "command" : "call";
+  return `The ${one} is ${numbered(bytes)} bytes, and a reviewer is shown a ${one} only whole, at most ${numbered(CALL_BYTES)} bytes, so it is refused without review: ${smallerWords(call)}`;
+};
+
+const crowdingWords = (call: GatedCall, bytes: number): string =>
+  `The ${isKept(call) ? "command" : "call"} takes ${numbered(bytes)} bytes of its check with the fences its backticks need, which would leave less than the ${numbered(PERSON_BYTES)} bytes kept for the lines the person typed, so it is refused without review: ${smallerWords(call)}`;
 
 const leftOutWords = (count: number): string =>
   `${numbered(count)} ${count === 1 ? "part" : "parts"} of what these Tendies were told ${count === 1 ? "was" : "were"} left out, so that this check reaches you whole.`;
@@ -657,7 +693,7 @@ const written = (
 
 const judgedParts = (call: GatedCall, asked: Asked): Parts => [
   ["The check's id:", call.check],
-  ...callParts(call.gated),
+  ...callParts(call),
   ["Why the rules left it open:", asked.reason],
 ];
 
@@ -848,7 +884,7 @@ export const checkWords = (
 
 const crowdsPerson = (call: GatedCall, asked: Asked): string | null =>
   Math.floor(roomOf(call, asked) / 2) < PERSON_BYTES
-    ? crowdingWords(partsBytes(callParts(call.gated)))
+    ? crowdingWords(call, partsBytes(callParts(call)))
     : null;
 
 const above = (tend: Tend, tendy: TendyId): readonly TendyId[] => [
@@ -942,7 +978,7 @@ const reviewerWords = (tend: Tend, reviewer: TendyId): string => {
 
 const waited = async (
   tend: Tend,
-  check: string,
+  { check, madeBy }: GatedCall,
   reviewer: TendyId,
   said: string,
   until: number,
@@ -956,11 +992,12 @@ const waited = async (
       return unjudged(
         `${said} left before it answered, so the call is refused; the next check starts a new reviewer.`,
       );
-    if (!own)
-      return settled({
-        kind: "refuse",
-        reason: `${said} was handed a newer check before it answered this one, so the call is refused.`,
-      });
+    if (!own) {
+      const reason = `${said} was handed a newer check before it answered this one, so the call is refused.`;
+      return madeBy.kind === "kept"
+        ? unjudged(reason)
+        : settled({ kind: "refuse", reason });
+    }
     await sleep(clock, POLL_MS, tend.signal);
   }
   return unjudged(
@@ -987,9 +1024,9 @@ export const reviewCall = async (
   const call = callOf(input.call);
   if (call === null)
     return refused("invalid", "call is not a gated call written as JSON");
-  const bytes = callBytes(call.gated);
+  const bytes = callBytes(call);
   if (bytes > CALL_BYTES)
-    return settled({ kind: "refuse", reason: tooLongWords(bytes) });
+    return settled({ kind: "refuse", reason: tooLongWords(call, bytes) });
   const crowded = crowdsPerson(call, input);
   if (crowded !== null) return settled({ kind: "refuse", reason: crowded });
   const who = call.caller.who;
@@ -1020,7 +1057,7 @@ export const reviewCall = async (
       return unjudged(
         `${said} was not reached by the check, so the call is refused: ${mailed.refusal.why}`,
       );
-    return await waited(tend, call.check, picked.reviewer, said, until);
+    return await waited(tend, call, picked.reviewer, said, until);
   } finally {
     await tend.store.update(key, (now) =>
       heldOf(now)?.check === call.check ? null : now,
