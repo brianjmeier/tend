@@ -3074,8 +3074,12 @@
                   }
                 }
               },
-              "x": "whole",
-              "y": "whole"
+              "x": {
+                "refined": "real"
+              },
+              "y": {
+                "refined": "real"
+              }
             }
           }
         }

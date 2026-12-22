@@ -99,15 +99,15 @@ test("two fingers moving apart zoom about their middle, and moving together pan"
 });
 
 test("a canvas opens at 100 % at the top left, or at the content's width when it is wider than the pane", () => {
-  expect(firstCamera({ width: 600, height: 900 }, PANE)).toEqual({
+  expect(firstCamera(reachOf({ width: 600, height: 900 }, []), PANE)).toEqual({
     x: 24,
     y: 24,
     scale: 1,
   });
-  const narrow = firstCamera(
-    { width: 600, height: 900 },
-    { width: 380, height: 700 },
-  );
+  const narrow = firstCamera(reachOf({ width: 600, height: 900 }, []), {
+    width: 380,
+    height: 700,
+  });
   expect([narrow.scale, narrow.x, narrow.y]).toEqual([
     (380 - 48) / 600,
     24,
@@ -188,7 +188,7 @@ test("Back to 100 % on a pane narrower than the column opens at 100 % there agai
 });
 
 test("a camera that shows none of the content is told apart from one that shows some", () => {
-  const extent = { width: 720, height: 900 };
+  const extent = reachOf({ width: 720, height: 900 }, []);
   expect(showsAny({ x: 24, y: 24, scale: 1 }, extent, PANE)).toBe(true);
   expect(showsAny({ x: -5000, y: 24, scale: 1 }, extent, PANE)).toBe(false);
   expect(showsAny({ x: 24, y: 700, scale: 1 }, extent, PANE)).toBe(false);
@@ -244,7 +244,11 @@ test("what the canvas fits reaches the farthest card, even one wider than the bo
     reachOf(column, []),
     reachOf(column, [{ x: 0, y: 0, width: 600, height: 300 }]),
     reachOf(column, [{ x: 0, y: 40, width: 1100, height: 1200 }]),
-  ]).toEqual([column, column, { width: 1100, height: 1240 }]);
+  ]).toMatchObject([
+    { x: 0, y: 0, ...column },
+    { x: 0, y: 0, ...column },
+    { x: 0, y: 0, width: 1100, height: 1240 },
+  ]);
   expect(
     firstCamera(reachOf(column, [{ x: 0, y: 40, width: 1100, height: 1200 }]), {
       width: 900,
@@ -253,11 +257,49 @@ test("what the canvas fits reaches the farthest card, even one wider than the bo
   ).toBe((900 - 48) / 1100);
 });
 
+test("a card left of and above where the board starts is content like any other: Fit opens on it, and a camera on it alone shows some of the content", () => {
+  const extent = reachOf({ width: 720, height: 900 }, [
+    { x: -400, y: -300, width: 200, height: 100 },
+  ]);
+  expect([
+    extent,
+    firstCamera(extent, { width: 1168, height: 700 }),
+    showsAny({ x: 1100, y: 800, scale: 1 }, extent, PANE),
+  ]).toMatchObject([
+    { x: -400, y: -300, width: 1120, height: 1200 },
+    { x: 24 + 400, y: 24 + 300, scale: 1 },
+    true,
+  ]);
+});
+
+test("the space between two cards far apart shows none of the content, so a board left there opens at Fit", () => {
+  const reach = reachOf({ width: 720, height: 900 }, [
+    { x: -300, y: -3000, width: 400, height: 200 },
+  ]);
+  expect([
+    showsAny({ x: 24, y: 1500, scale: 1 }, reach, PANE),
+    showsAny({ x: 24, y: 3024, scale: 1 }, reach, PANE),
+    showsAny({ x: 24, y: 24, scale: 1 }, reach, PANE),
+  ]).toEqual([false, true, true]);
+});
+
+test("Fit always shows a card: where the smallest zoom leaves the corner of the board empty, it opens on the board's column, or on a card when the column holds nothing", () => {
+  const phone = { width: 411, height: 600 };
+  const far = { x: -3000, y: 3000, width: 400, height: 200 };
+  const near = { x: 600, y: 0, width: 400, height: 200 };
+  const column = reachOf({ width: 363, height: 900 }, [far]);
+  const placed = reachOf({ width: 363, height: 0 }, [near, far]);
+  expect([firstCamera(column, phone), firstCamera(placed, phone)]).toEqual([
+    { x: 24, y: 24, scale: 0.25 },
+    { x: 24 - 600 * 0.25, y: 24, scale: 0.25 },
+  ]);
+});
+
 test("Fit goes no smaller than the smallest size a zoom press reaches, so after a Fit the zoom-out press says it is at the end and zoom-in steps up from there", () => {
-  const fitted = firstCamera(
-    { width: 1234, height: 400 },
-    { width: 330, height: 700 },
-  );
+  const fitted = firstCamera(reachOf({ width: 1234, height: 400 }, []), {
+    width: 330,
+    height: 700,
+  });
   expect([
     fitted.scale,
     zoomStepOf(fitted, "out"),
