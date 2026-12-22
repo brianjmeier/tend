@@ -58,12 +58,16 @@ import type { ProgramEntry } from "../../../../packages/programs/src/entries";
 import type { SpentSign } from "../../../../packages/programs/src/spent";
 import {
   gardenCalled,
+  gardensAbove,
   getTendy,
   type Roster,
 } from "../../../../packages/tend/src/ports";
 import { parseRemote } from "../../../../packages/repo/src/index";
 import { refused } from "../../../../packages/tend/src/answers";
-import type { ChosenIn } from "../../../../packages/tend/src/kept-command";
+import type {
+  ChosenIn,
+  KeptAt,
+} from "../../../../packages/tend/src/kept-command";
 import {
   cannotTake,
   refusesNothing,
@@ -227,25 +231,29 @@ const safetyMoved = (was: Safety, becomes: Safety): MovedSetting => ({
   becomes: SAFETY_WORDS[becomes].toLowerCase(),
 });
 
-// Where a setting's value was chosen, for a command kept in it. A value that reads the same as the declared default counts as not chosen.
+// Where a command kept in a setting comes from. A value that reads the same as the declared default counts as not chosen.
 export const chosenAt =
   (settings: Pick<Settings, "one" | "declared">, roster: () => Roster) =>
-  (garden: TendyId, id: SettingId): ChosenIn => {
+  (garden: TendyId, id: SettingId): ChosenIn | null => {
     const one = settings.one(garden, id);
-    if (one === null) return { kind: "undeclared" };
-    if (one.from.kind !== "chosen" || sameJson(one.setting.value, one.default))
-      return { kind: "default" };
-    const { at } = one.from;
-    const entry = getTendy(roster(), at);
-    return {
-      kind: "chosen",
-      in: {
+    if (one === null) return null;
+    const now = roster();
+    const keptAt = (at: TendyId): KeptAt => {
+      const entry = getTendy(now, at);
+      return {
         setting: id,
         label: one.setting.label,
         why: settings.declared(id)?.critical?.why ?? null,
         garden: at,
         gardenName: entry === null ? at : gardenCalled(entry),
-      },
+      };
+    };
+    return {
+      at:
+        one.from.kind !== "chosen" || sameJson(one.setting.value, one.default)
+          ? null
+          : keptAt(one.from.at),
+      way: [garden, ...gardensAbove(now, garden)].map(keptAt),
     };
   };
 

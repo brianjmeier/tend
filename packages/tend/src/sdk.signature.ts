@@ -207,6 +207,7 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["alive", 72],
   ["callerOf", 72],
   ["shellLine", 72],
+  ["runFor", 72],
 ];
 
 export const GONE: readonly (readonly [
@@ -448,6 +449,7 @@ export const SHAPES: readonly (readonly [
   ["Swept", 53, "b9c95fc2181ec480"],
   ["VerifyResult", 53, "3ff8f55303b16a59"],
   ["BranchAt", 71, "869281cabc94f2ad"],
-  ["KeptCommand", 72, "87ce2033050ec3ea"],
-  ["KeptIn", 72, "d29cf53fe4d77420"],
+  ["KeptCommand", 72, "c044323fcb51b0aa"],
+  ["KeptIn", 72, "d10e028c194858b4"],
+  ["RunFor", 72, "040487409d000f25"],
 ];

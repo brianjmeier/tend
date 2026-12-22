@@ -432,4 +432,9 @@ export {
 } from "../../protocol/src/saving";
 
 export * as resourcePools from "./leases/hosted";
-export { shellLine, type KeptCommand } from "./kept-command";
+export {
+  runFor,
+  shellLine,
+  type KeptCommand,
+  type RunFor,
+} from "./kept-command";

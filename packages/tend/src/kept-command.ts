@@ -29,13 +29,34 @@ import {
 } from "./ports";
 import type { Tend } from "./tend";
 
-// A command a setting names, in the exact words Tend is about to run. `line` holds only what the setting says, since the verdict is on that; `adds` says what the toolkit puts after it on a run. `by` says whose work it is where a toolkit's own hand runs it, as on another machine.
+// Whose work a run of a kept command is. `unasked` says that nobody asked for it in a call of their own, so it runs only what Safety already allowed: it wakes no reviewer and asks no one.
+export type RunFor = { readonly by: Hand; readonly unasked?: true };
+
+// A listener, an ended hook and a board source repeat by themselves, so whoever they work for is not behind the call.
+export const runFor = ({
+  caller,
+  madeBy,
+}: Pick<Tend, "caller" | "madeBy">): RunFor => {
+  if (caller.kind === "person") return { by: caller.who };
+  const by: Hand = { kind: "tendy", tendy: actsFor(caller) };
+  return caller.kind === "tendy" &&
+    madeBy.kind !== "listener" &&
+    madeBy.kind !== "written"
+    ? { by }
+    : { by, unasked: true };
+};
+
+// A command a setting names, in the exact words Tend is about to run. `line` holds only what the setting says, since the verdict is on that; `adds` says what the toolkit puts after it on a run. `cwd` is null where each run gets a new folder of its own. `for` says whose work it is where a toolkit's own hand runs it, as on another machine.
 export type KeptCommand = {
   readonly setting: string;
   readonly line: string;
   readonly adds?: string;
-  readonly cwd: string;
-  readonly by?: Hand;
+  readonly cwd: string | null;
+  readonly for?: RunFor;
+  // This run ends what this same line started, so nobody's having judged it yet does not stop it. A refusal does.
+  readonly ends?: true;
+  // The setting may hold another value by now, and something started with this one still runs on it. Safety is asked only about values a setting holds, so it runs where one was allowed before.
+  readonly former?: true;
 };
 
 export type KeptAsked = Omit<KeptCommand, "setting"> & {
@@ -61,17 +82,20 @@ export type KeptJudged =
   | { readonly kind: "pending" }
   | { readonly kind: "cancelled" };
 
-export type ChosenIn =
-  | { readonly kind: "chosen"; readonly in: Omit<KeptIn, "adds"> }
-  | { readonly kind: "default" }
-  | { readonly kind: "undeclared" };
+export type KeptAt = Omit<KeptIn, "adds" | "folder">;
+
+// Where a garden reads a setting from: the garden whose value counts, or null for the declared default, and every garden the value could have been set in, nearest first.
+export type ChosenIn = {
+  readonly at: KeptAt | null;
+  readonly way: readonly KeptAt[];
+};
 
 export type KeptActs = {
   readonly stopped: AbortSignal;
   readonly mint: () => string;
   readonly at: () => At;
   entry(tendy: TendyId): RosterEntry | null;
-  chosen(garden: TendyId, setting: SettingId): ChosenIn;
+  chosen(garden: TendyId, setting: SettingId): ChosenIn | null;
   judged(call: KeptCall, signal: AbortSignal): Promise<KeptJudged>;
 };
 
@@ -102,6 +126,8 @@ const PERSON_ASKED =
 
 const STANDS = "This stands until the setting's value changes.";
 
+const NEW_FOLDER = "a new folder made for each run";
+
 export const undeclaredWords = (setting: string): string =>
   `no toolkit declares the setting ${setting}, so no command is kept in it`;
 
@@ -120,6 +146,9 @@ export const keptUnjudgedWords = (
 export const keptUnreviewedWords = (kept: KeptIn): string =>
   `Safety has not reviewed the command kept in ${namedIn(kept)}, so Tend did not run it: Safety reviews it the first time a Tendy's own call needs it`;
 
+export const formerWords = (setting: string): string =>
+  `the setting ${setting} no longer holds this command and Safety has not allowed it, so Tend did not run it`;
+
 const answerOf = (kept: KeptIn, judged: KeptJudged): Answer => {
   if (judged.kind === "allowed") return RUNS;
   if (judged.kind === "refused")
@@ -135,17 +164,6 @@ const answerOf = (kept: KeptIn, judged: KeptJudged): Answer => {
   );
 };
 
-const NOBODY: Hand = { kind: "tend" };
-
-// Who a refusal would be told to and a reviewer would be seated under. A listener repeats, so its Tendy is not behind the call.
-const handOf = ({ caller, madeBy }: Tend, by: Hand | undefined): Hand => {
-  if (caller.kind === "toolkit") return by ?? NOBODY;
-  if (caller.kind !== "tendy") return caller.who;
-  return madeBy.kind === "listener" || madeBy.kind === "written"
-    ? NOBODY
-    : caller.who;
-};
-
 export const keptCommand = async (
   acts: KeptActs,
   tend: Tend,
@@ -155,30 +173,48 @@ export const keptCommand = async (
   if (asked.line.trim() === "") return RUNS;
   const { garden } = tend.caller;
   const chosen = acts.chosen(garden, asked.setting);
-  if (chosen.kind === "default") return RUNS;
-  if (chosen.kind === "undeclared")
+  if (chosen === null)
     return refused("invalid", undeclaredWords(asked.setting));
-  const kept: KeptIn = { ...chosen.in, adds: asked.adds ?? null };
-  const hand = handOf(tend, asked.by);
-  const entry = hand.kind === "tendy" ? acts.entry(hand.tendy) : null;
+  if (chosen.at === null && asked.former !== true) return RUNS;
+  const { by, unasked } =
+    tend.caller.kind === "toolkit" && asked.for !== undefined
+      ? asked.for
+      : runFor(tend);
+  const entry = by.kind === "tendy" ? acts.entry(by.tendy) : null;
   const caller = ((): GatedCall["caller"] => {
-    if (entry !== null) return tendyCaller(entry);
-    return hand.kind === "person"
-      ? personCaller(garden)
-      : toolkitCaller(actsFor(tend.caller));
+    if (by.kind === "person") return personCaller(garden);
+    if (entry === null) return toolkitCaller(garden);
+    return unasked === true || asked.former === true
+      ? toolkitCaller(entry.id)
+      : tendyCaller(entry);
   })();
   const signal = AbortSignal.any([acts.stopped, tend.signal]);
-  const judged = await acts.judged(
-    {
-      check: CheckId.spelled(`check-${acts.mint()}`),
-      caller,
-      gated: gatedRun(asked.line, asked.cwd) as KeptCall["gated"],
-      at: acts.at(),
-      madeBy: { kind: "kept", toolkit, ...kept },
-    },
-    signal,
-  );
-  return answerOf(kept, judged);
+  const judged = (kept: KeptIn): Promise<KeptJudged> =>
+    acts.judged(
+      {
+        check: CheckId.spelled(`check-${acts.mint()}`),
+        caller,
+        gated: gatedRun(asked.line, asked.cwd ?? "/") as KeptCall["gated"],
+        at: acts.at(),
+        madeBy: { kind: "kept", toolkit, ...kept },
+      },
+      signal,
+    );
+  const keptIn = (at: KeptAt): KeptIn => ({
+    ...at,
+    adds: asked.adds ?? null,
+    folder: asked.cwd ?? NEW_FOLDER,
+  });
+  if (asked.former === true) {
+    for (const at of chosen.way)
+      if ((await judged(keptIn(at))).kind === "allowed") return RUNS;
+    return refused("denied", formerWords(asked.setting));
+  }
+  const kept = keptIn(chosen.at!);
+  const answered = await judged(kept);
+  return answered.kind === "unreviewed" && asked.ends === true
+    ? RUNS
+    : answerOf(kept, answered);
 };
 
 type Verdict = "allowed" | "refused" | "unjudged";

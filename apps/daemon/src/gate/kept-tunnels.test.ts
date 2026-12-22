@@ -1,0 +1,231 @@
+import { describe, expect, test } from "bun:test";
+
+import type { TendyId } from "../../../../packages/protocol/src/index";
+import { defineRole } from "../../../../packages/tend/src/role";
+import { defineToolkit } from "../../../../packages/tend/src/toolkit";
+import type { Tend } from "../../../../packages/tend/src/tend";
+import type { Output } from "../../../../packages/world/src/index";
+import {
+  ALLOWED,
+  commandJudge,
+  refusing,
+} from "../../../../toolkits/safety-rules/fixtures";
+import tunnels from "../../../../toolkits/tunnels/index";
+import { safetyDaemon } from "../runtime/test-support/bench";
+
+const SCRIPT = "tunnels.script";
+
+const CALLS = [
+  "tunnels.tunnel",
+  "tunnels.closeTunnel",
+  "tunnels.list",
+  "closer.close",
+];
+
+// A toolkit that closes a tunnel with its own hand, which no Tendy is behind.
+const closer = defineToolkit({
+  id: "closer",
+  name: "Closer",
+  needs: "Needs nothing beside it.",
+  jobs: [],
+  settings: [],
+  secrets: [],
+  tools: {
+    close: {
+      says: "Closes the tunnel.",
+      input: {},
+      onlyReads: false,
+      calledBy: "anyone",
+      call: (tend) => tend.onMachine("local", "closer.closeHere", {}),
+    },
+    closeHere: {
+      says: "Closes the tunnel here.",
+      input: {},
+      onlyReads: false,
+      calledBy: "toolkits",
+      call: (tend) => tend.call("tunnels.closeTunnel", { port: 3000 }),
+    },
+  },
+  listens: [],
+  words: {},
+  publishes: {},
+  base: false,
+  supervises: null,
+  skills: [],
+  components: {},
+  results: [],
+  ended: async () => {},
+});
+
+const wearing = (id: string) =>
+  defineRole({
+    id,
+    tools: CALLS,
+    listens: [],
+    skills: [],
+    settings: [],
+    secrets: [],
+    board: "board.garden",
+    helpers: [],
+    carries: [],
+    worksIn: { kind: "folder" },
+    programTools: "all",
+    palette: "role-1",
+    offeredFirst: false,
+  });
+
+const said = (stdout: string): Output => ({
+  exit: { kind: "code", code: 0 },
+  stdout: new TextEncoder().encode(stdout),
+  stderr: new Uint8Array(),
+});
+
+const idOf = (tend: Tend): TendyId => {
+  if (tend.caller.who.kind !== "tendy") throw new Error("no Tendy was worn");
+  return tend.caller.who.tendy;
+};
+
+// A Builder that works in the garden of a lead, and a tunnel script chosen at Home.
+const planted = async () => {
+  const judge = commandJudge();
+  const b = await safetyDaemon(
+    [tunnels, closer, judge.toolkit],
+    [wearing("gardener"), wearing("lead"), wearing("builder")],
+  );
+  b.choose("tunnels.host", "work.example");
+  b.choose("tunnels.user", "builder");
+  const uses = (script: string): void => {
+    b.processes.scriptArgs(script, ["3000"], {
+      kind: "ends",
+      output: said("Tunnel :3000 up (PID 7)\n"),
+    });
+    b.processes.scriptArgs(script, ["ls"], {
+      kind: "ends",
+      output: said(":3000 PID 7\n"),
+    });
+    b.processes.scriptArgs(script, ["stop"], {
+      kind: "ends",
+      output: said(""),
+    });
+    b.choose(SCRIPT, script);
+  };
+  b.http.respond("GET", "http://localhost:3000/", {
+    kind: "response",
+    status: 200,
+    headers: [],
+    body: new Uint8Array(),
+  });
+  uses("reach.sh");
+  const lead = idOf(await b.wear("lead"));
+  const builder = await b.wearUnder(lead, "builder");
+  const inside = [lead, idOf(builder)];
+  const ranIn = async (work: () => Promise<unknown>): Promise<string[]> => {
+    const before = b.processes.ran().length;
+    await work();
+    await b.acted();
+    return b.processes
+      .ran()
+      .slice(before)
+      .map((one) => [one.program, ...one.args].join(" "));
+  };
+  return {
+    b,
+    judge,
+    uses,
+    builder,
+    within: (garden: TendyId) => inside.includes(garden),
+    opens: () => ranIn(() => builder.call("tunnels.tunnel", { port: 3000 })),
+    closes: () => ranIn(() => builder.call("closer.close", {})),
+    ends: () => ranIn(() => b.endByPerson(idOf(builder))),
+  };
+};
+
+const OPENED = ["reach.sh 3000", "reach.sh ls"];
+const CLOSED = ["reach.sh ls", "reach.sh stop 3000"];
+
+describe("closing the tunnel of a Tendy that ended", () => {
+  test("a garden that lets every call through closes it, under a script changed since too, though Home reviews each call", async () => {
+    const closes = async (changed: boolean) => {
+      const p = await planted();
+      p.b.reviews((garden) => (p.within(garden) ? "yolo" : "reviewing"));
+      const opened = await p.opens();
+      if (changed) p.uses("other.sh");
+      return [opened, await p.ends(), p.judge.judged];
+    };
+    expect([await closes(false), await closes(true)]).toEqual([
+      [OPENED, CLOSED, []],
+      [OPENED, ["other.sh ls", "other.sh stop 3000"], []],
+    ]);
+  });
+
+  test("a garden that reviews each call runs no script changed since and judged by nobody, though Home lets every call through", async () => {
+    const p = await planted();
+    p.b.reviews((garden) => (p.within(garden) ? "reviewing" : "yolo"));
+    const opened = await p.opens();
+    p.uses("other.sh");
+    expect([opened, await p.ends(), p.judge.judged]).toEqual([
+      OPENED,
+      [],
+      ["reach.sh"],
+    ]);
+  });
+
+  test("the script that opened it closes it once review is turned on, unless Safety refused that script since", async () => {
+    const closes = async (refusedSince: boolean) => {
+      const p = await planted();
+      p.b.reviews("yolo");
+      await p.opens();
+      p.b.reviews("reviewing");
+      p.judge.rules.now = () =>
+        refusedSince ? refusing("it sends keys away") : ALLOWED;
+      if (refusedSince) await (await p.b.wear("lead")).call("tunnels.list", {});
+      return [await p.ends(), p.judge.judged];
+    };
+    expect([await closes(false), await closes(true)]).toEqual([
+      [CLOSED, []],
+      [[], ["reach.sh"]],
+    ]);
+  });
+});
+
+describe("closing a tunnel when nobody asks in a call of their own", () => {
+  test("the script that opened it closes it, judged or not, and a script changed since runs only once Safety allowed it", async () => {
+    const closes = async (changed: boolean) => {
+      const p = await planted();
+      p.b.reviews("yolo");
+      await p.opens();
+      p.b.reviews("reviewing");
+      if (changed) p.uses("other.sh");
+      return [await p.closes(), p.judge.judged];
+    };
+    expect([await closes(false), await closes(true)]).toEqual([
+      [["reach.sh stop 3000"], []],
+      [[], []],
+    ]);
+  });
+});
+
+describe("Home's watch over the tunnels Tendies opened", () => {
+  test("it looks with a script that a garden with a tunnel up lets run, and with no other", async () => {
+    const looks = async (yolo: "the garden" | "Home") => {
+      const p = await planted();
+      p.b.reviews("yolo");
+      await p.opens();
+      p.b.reviews((garden) =>
+        p.within(garden) === (yolo === "the garden") ? "yolo" : "reviewing",
+      );
+      const before = p.b.processes.ran().length;
+      await p.b.advance(60_000);
+      await p.b.acted();
+      const ran = p.b.processes.ran().slice(before);
+      return [
+        ran.map((one) => [one.program, ...one.args].join(" ")),
+        p.judge.judged,
+      ];
+    };
+    expect([await looks("the garden"), await looks("Home")]).toEqual([
+      [["reach.sh ls"], []],
+      [[], []],
+    ]);
+  });
+});

@@ -334,7 +334,7 @@ export type RuntimeOptions = {
   readonly stand: (tendy: TendyId, line: string) => Promise<Answer>;
   readonly compactItself: (tendy: TendyId, keep: string) => Promise<Answer>;
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null;
-  readonly chosen: (garden: TendyId, id: SettingId) => ChosenIn;
+  readonly chosen: (garden: TendyId, id: SettingId) => ChosenIn | null;
   readonly items: (garden: TendyId, id: SettingId) => readonly ListItem[];
   readonly mail: (
     from: Hand,

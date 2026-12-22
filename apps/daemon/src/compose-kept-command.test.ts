@@ -8,6 +8,7 @@ import {
   type Json,
   type TendyId,
 } from "../../../packages/protocol/src/index";
+import type { Safety } from "./gate/index";
 import {
   cleanupScratch,
   FAKE_REPO,
@@ -52,7 +53,7 @@ describe("a tunnel script someone chose at Home, needed by a Tendy on devbox", (
     return at;
   };
 
-  const planted = async () => {
+  const planted = async (safety: Safety = "reviewing") => {
     const pair = await linkedPairOn(
       await code(),
       (under) => realBuild(`${under}/builds`, SDK),
@@ -81,7 +82,7 @@ describe("a tunnel script someone chose at Home, needed by a Tendy on devbox", (
         path: [],
         value,
       });
-    const far = await startOn(pair.home, home, "devbox", "reviewing");
+    const far = await startOn(pair.home, home, "devbox", safety);
     await listedOn(pair.home, far);
     const open = async (): Promise<unknown> =>
       (
@@ -177,6 +178,28 @@ describe("a tunnel script someone chose at Home, needed by a Tendy on devbox", (
     ]).toEqual([[], "local", "done", "refused gone"]);
     expect(text).toContain("The tunnel script on this Mac (tunnels.script)");
     expect(text).toContain(TUNNEL_SCRIPT);
+  });
+
+  test("where Safety lets every call of the Tendy through, it runs unjudged, and once the Tendy ends its tunnel closes though Home reviews each call", async () => {
+    const { pair, far, open } = await planted("yolo");
+    const opened = kindOfBody((await open()) as Json);
+    await rpc(pair.far(), "tendies.end", pair.far().app, {
+      tendy: far,
+      why: "shipped",
+    });
+    const ran = await until(
+      async () => ranAt(pair),
+      (seen) => seen.includes("stop 3000"),
+    );
+    const checks = pair.home.program
+      .deliveries()
+      .filter((one) => RULES_CHECK.test(one.text));
+    await pair.stop();
+    expect([opened, ran, checks]).toEqual([
+      "done",
+      ["3000", "ls", "ls", "stop 3000"],
+      [],
+    ]);
   });
 
   test("refused, it does not run, the Tendy on devbox hears which setting and why, and the person is asked at Home, where allowing it lets the next call run", async () => {

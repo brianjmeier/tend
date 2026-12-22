@@ -13794,6 +13794,7 @@ export const keptCommands = (make: MakeKeptCommandsBench): void => {
             label: "The script",
             why: "it names the script run here",
             adds: "a port",
+            folder: "/",
             garden: expect.any(String),
             gardenName: "Home",
           },

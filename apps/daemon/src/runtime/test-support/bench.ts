@@ -451,7 +451,7 @@ export type KeepingBench = ValuesBench & {
 };
 
 type DaemonBench = {
-  reviews(now: Safety): void;
+  reviews(now: Safety | ((garden: TendyId) => Safety)): void;
   clone(remote: string): Promise<void>;
   readonly env: FakeEnv;
   helpers(): readonly TendyId[];
@@ -554,7 +554,7 @@ const daemon = async (
   const ownPairs = new Map<TendyId, readonly Json[]>();
   const ownStarts = new Map<TendyId, readonly Json[]>();
   const chosen = new Map<string, Json>();
-  let reviews: Safety = "reviewing";
+  let reviews: (garden: TendyId) => Safety = () => "reviewing";
   const cloning = fakeRepo();
   const working = fakeRepo();
   let placed: string | null = null;
@@ -825,7 +825,7 @@ const daemon = async (
     if (settingsOpening.kind === "refused")
       throw new Error(settingsOpening.why);
     const settings = settingsOpening.settings;
-    const safety = (): Safety => reviews;
+    const safety = (garden: TendyId): Safety => reviews(garden);
     const agreed = movesOn({
       world,
       roster: roster.roster,
@@ -1377,8 +1377,8 @@ const daemon = async (
     choose: (id, value) => {
       chosen.set(id, value);
     },
-    reviews: (now: Safety) => {
-      reviews = now;
+    reviews: (now) => {
+      reviews = typeof now === "string" ? () => now : now;
     },
     clone: async (text) => {
       const remote = parseRemote(text);

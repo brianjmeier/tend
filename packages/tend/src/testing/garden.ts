@@ -2256,21 +2256,23 @@ export const gardenDescribedBy = (
     mint: () => String(mint()),
     at,
     entry: ownActs.entry,
-    chosen: (garden, setting) => {
+    chosen: (_garden, setting) => {
       const declared = settings.get(setting);
-      if (declared === undefined) return { kind: "undeclared" };
+      if (declared === undefined) return null;
       const value = chosen.get(setting);
-      if (value === undefined || sameJson(value, declared.default))
-        return { kind: "default" };
+      const home = {
+        setting,
+        label: declared.label,
+        why: declared.why,
+        garden: HOME,
+        gardenName: HOME_NAME,
+      };
       return {
-        kind: "chosen",
-        in: {
-          setting,
-          label: declared.label,
-          why: declared.why,
-          garden: HOME,
-          gardenName: HOME_NAME,
-        },
+        at:
+          value === undefined || sameJson(value, declared.default)
+            ? null
+            : home,
+        way: [home],
       };
     },
     judged: async (call) => {

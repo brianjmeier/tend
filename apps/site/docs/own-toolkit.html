@@ -201,6 +201,16 @@
         </p>
         <pre><code>const may = await tend.keptCommand({ setting: "plants.command", line, cwd: "/" });
 if (may.kind !== "done") return may;</code></pre>
+        <p>
+          <code>cwd</code> is the folder the command runs in, or
+          <code>null</code> when each run gets a new one. Safety is shown it. In
+          a listener, a published value or <code>ended</code>, the answer is
+          <code>done</code> only for a value Safety already allowed, since
+          nobody asked for the run. A tool you run on another machine with
+          <code>tend.onMachine</code> is called by your toolkit, not by a Tendy.
+          Read <code>runFor(tend)</code> before you hand over, and pass what it
+          says as <code>for</code>.
+        </p>
 
         <h3 id="from-0-0-20">Updating a folder from 0.0.20</h3>
         <p>A folder written for 0.0.20 needs two additions:</p>

@@ -1,17 +1,29 @@
 import { describe, expect, test } from "bun:test";
 
-import { defineRole, done, type Answer, type Json } from "tend";
+import {
+  defineRole,
+  defineToolkit,
+  done,
+  type Answer,
+  type Json,
+  type Tend,
+  type Toolkit,
+} from "tend";
 import { garden } from "tend/testing";
 
 import { drive } from "../github/fixtures";
 import { commandJudge, refusing } from "../safety-rules/fixtures";
 import tunnels from "./index";
 
-const role = (id: string, tools: readonly string[]) =>
+const role = (
+  id: string,
+  tools: readonly string[],
+  listens: Parameters<typeof defineRole>[0]["listens"] = [],
+) =>
   defineRole({
     id,
     tools,
-    listens: [],
+    listens,
     skills: [],
     settings: [],
     secrets: [],
@@ -26,13 +38,21 @@ const role = (id: string, tools: readonly string[]) =>
 
 const CALLS = ["tunnels.tunnel", "tunnels.closeTunnel", "tunnels.list"];
 
+type Also = {
+  readonly toolkits: readonly Toolkit[];
+  readonly roles: readonly ReturnType<typeof role>[];
+};
+
+const NONE_BESIDE: Also = { toolkits: [], roles: [] };
+
 const planted = (
   remote: { readonly host: string; readonly user: string } | null,
+  also: Also = NONE_BESIDE,
 ) => {
   const judge = commandJudge();
   const g = garden({
-    toolkits: [tunnels, judge.toolkit],
-    roles: [role("builder", CALLS), role("gardener", [])],
+    toolkits: [tunnels, judge.toolkit, ...also.toolkits],
+    roles: [role("builder", CALLS), role("gardener", []), ...also.roles],
   });
   if (remote !== null) {
     g.choose("tunnels.host", remote.host);
@@ -44,7 +64,8 @@ const planted = (
   return { g, builder, processes: g.world.processes, judge };
 };
 
-const withRemote = () => planted({ host: "work.example", user: "builder" });
+const withRemote = (also: Also = NONE_BESIDE) =>
+  planted({ host: "work.example", user: "builder" }, also);
 
 const bytes = (words: string): Uint8Array => new TextEncoder().encode(words);
 
@@ -587,17 +608,17 @@ describe("where a tunnel opens", () => {
       {
         machine: "local",
         call: "tunnels.openHere",
-        input: { port: 3000, by: opener },
+        input: { port: 3000, by: opener, asks: opener },
       },
       {
         machine: "local",
         call: "tunnels.listHere",
-        input: { mode: "list", by: opener },
+        input: { mode: "list", asks: opener },
       },
       {
         machine: "local",
         call: "tunnels.closeHere",
-        input: { port: 3000, by: opener },
+        input: { port: 3000, asks: opener },
       },
     ] as never);
   });
@@ -792,8 +813,8 @@ describe("its words", () => {
 
 describe("a tunnel script someone chose", () => {
   const SCRIPT = "tunnels.script";
-  const reaching = () => {
-    const planting = withRemote();
+  const reaching = (also: Also = NONE_BESIDE) => {
+    const planting = withRemote(also);
     const { g, processes } = planting;
     const up = (script: string) => {
       processes.scriptArgs(
@@ -904,6 +925,121 @@ describe("a tunnel script someone chose", () => {
       [0, ["reach.sh"]],
       true,
       ["reach.sh", "other.sh"],
+    ]);
+  });
+
+  // Two calls nobody makes: a toolkit's own when a Tendy ends, and one a board source makes at each read.
+  const beside = (answers: Answer[]): Toolkit => {
+    const tries = async (tend: Tend): Promise<Json> => {
+      answers.push(
+        await tend.call("tunnels.list", {}),
+        await tend.call("tunnels.tunnel", opens),
+        await tend.call("tunnels.closeTunnel", opens),
+      );
+      return null;
+    };
+    return defineToolkit({
+      id: "beside",
+      name: "Beside",
+      needs: "Needs nothing beside it.",
+      jobs: [],
+      settings: [],
+      secrets: [],
+      tools: {},
+      listens: [],
+      words: {},
+      publishes: {
+        open: { shape: "list", every: 60_000, read: tries },
+      },
+      base: false,
+      supervises: null,
+      skills: [],
+      components: {},
+      results: [],
+      ended: async (tend) => void (await tries(tend)),
+    });
+  };
+
+  test("another toolkit's own hand and a board source, which nobody is behind, run it only once Safety allowed it, and wake no reviewer", async () => {
+    const hears = async (verdict: "refused" | "unjudged" | "allowed") => {
+      const answers: Answer[] = [];
+      const { g, builder, judge, up, processes } = reaching({
+        toolkits: [beside(answers)],
+        roles: [],
+      });
+      if (verdict === "refused")
+        judge.rules.now = () => refusing("it sends keys away");
+      up("reach.sh");
+      if (verdict !== "unjudged") await builder.call("tunnels.list", {});
+      const before = [processes.ran().length, judge.judged.length];
+      const gone = g.wear("builder").caller.who;
+      if (gone.kind !== "tendy") throw new Error("no Tendy to end");
+      await g.leave(gone.tendy, { kind: "person" });
+      responds(g, 3000);
+      await g.advance(60_000);
+      await g.acted();
+      return [
+        answers.length,
+        [...new Set(answers.map(kindOf))],
+        processes.ran().length > before[0]!,
+        judge.judged.length - before[1]!,
+      ];
+    };
+    expect([
+      await hears("refused"),
+      await hears("unjudged"),
+      await hears("allowed"),
+    ]).toEqual([
+      [6, ["denied"], false, 0],
+      [6, ["denied"], false, 0],
+      [6, ["done"], true, 0],
+    ]);
+  });
+
+  test("a role's listener that opens one wakes no reviewer however often it fires, and once a Tendy's own call had the script allowed, the tunnel it opens is its Tendy's", async () => {
+    const answers: Answer[] = [];
+    const { g, builder, judge, up, processes } = reaching({
+      toolkits: [],
+      roles: [
+        role("keeper", CALLS, [
+          {
+            id: "again",
+            every: 60_000,
+            when: async () => true,
+            then: async (tend: Tend) => {
+              answers.push(await tend.call("tunnels.tunnel", opens));
+              return { kind: "settled" };
+            },
+          },
+        ]),
+      ],
+    });
+    up("reach.sh");
+    const keeper = g.wear("keeper");
+    g.automate(g.home, "on");
+    for (const _ of [1, 2, 3]) {
+      await g.advance(60_000);
+      await g.acted();
+    }
+    const unjudged = [
+      answers.map(kindOf),
+      processes.ran().length,
+      [...judge.judged],
+    ];
+    await builder.call("tunnels.list", {});
+    await g.advance(60_000);
+    await g.acted();
+    const listed = tunnelsOf(await builder.call("tunnels.list", {}));
+    expect([unjudged, answers.at(-1)?.kind, judge.judged, listed]).toEqual([
+      [["denied", "denied", "denied"], 0, []],
+      "done",
+      ["reach.sh"],
+      [
+        expect.objectContaining({
+          port: 3000,
+          by: keeper.caller.who.kind === "tendy" && keeper.caller.who.tendy,
+        }),
+      ],
     ]);
   });
 
