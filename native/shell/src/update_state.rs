@@ -154,27 +154,27 @@ impl<B: Backend> State<B> {
             }
             Ok(Some(checked)) => checked,
         };
-        if let Some(candidate) = &self.candidate {
-            if !is_newer_build(&candidate.build.id, &checked.build.id) {
-                if candidate.build.id == checked.build.id {
-                    match &candidate.prepared {
-                        Prepared::Offered if !interactive => {
-                            self.view.phase = Phase::Downloading;
-                            self.view.downloaded = Some(0);
-                            self.view.total = None;
-                            return Next::Download(candidate.artifact.clone(), candidate.build.clone());
-                        }
-                        Prepared::Refused(download, _) | Prepared::Fetched(download)
-                            if !interactive || matches!(candidate.prepared, Prepared::Refused(..)) => {
-                            self.view.phase = Phase::Staging;
-                            return Next::Stage(candidate.build.clone(), download.clone());
-                        }
-                        _ => {}
+        if let Some(candidate) = &self.candidate
+            && !is_newer_build(&candidate.build.id, &checked.build.id)
+        {
+            if candidate.build.id == checked.build.id {
+                match &candidate.prepared {
+                    Prepared::Offered if !interactive => {
+                        self.view.phase = Phase::Downloading;
+                        self.view.downloaded = Some(0);
+                        self.view.total = None;
+                        return Next::Download(candidate.artifact.clone(), candidate.build.clone());
                     }
+                    Prepared::Refused(download, _) | Prepared::Fetched(download)
+                        if !interactive || matches!(candidate.prepared, Prepared::Refused(..)) => {
+                        self.view.phase = Phase::Staging;
+                        return Next::Stage(candidate.build.clone(), download.clone());
+                    }
+                    _ => {}
                 }
-                self.rest();
-                return Next::Rest;
             }
+            self.rest();
+            return Next::Rest;
         }
         let artifact = Arc::new(checked.artifact);
         if !matches!(self.candidate.as_ref().map(|c| &c.prepared), Some(Prepared::Offered)) {
