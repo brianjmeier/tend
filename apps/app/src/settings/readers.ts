@@ -120,7 +120,15 @@ type Reader = {
   held: Held;
   readonly heard: Set<() => void>;
   reads: number;
+  latest: Promise<void>;
+  readonly sending: Map<SettingId, Sending>;
   moved: { readonly by: unknown } | null;
+};
+
+// The last change of a setting on its way: the next one waits for it, and is written over what it leaves.
+type Sending = {
+  readonly edit: Edit;
+  readonly told: Promise<Notice | null>;
 };
 
 const READING: Held = {
@@ -129,6 +137,9 @@ const READING: Held = {
   edits: new Map(),
   notes: new Map(),
 };
+
+const valueOf = (edit: Edit): Json =>
+  edit.kind === "default" ? null : edit.value;
 
 const wasIn = (listing: Listing, id: SettingId): Json => {
   const listed =
@@ -161,6 +172,8 @@ export const settingsStore = (): SettingsStore => {
       held: READING,
       heard: new Set(),
       reads: 0,
+      latest: Promise.resolve(),
+      sending: new Map(),
       moved: null,
     };
     readers.set(key, made);
@@ -171,12 +184,19 @@ export const settingsStore = (): SettingsStore => {
     reader.held = next(reader.held);
     for (const heard of [...reader.heard]) heard();
   };
-  const read = async (source: SettingsSource): Promise<void> => {
+  const read = (source: SettingsSource): Promise<void> => {
     const reader = readerOf(source.key);
+    reader.latest = readNow(source, reader);
+    return reader.latest;
+  };
+  const readNow = async (
+    source: SettingsSource,
+    reader: Reader,
+  ): Promise<void> => {
     reader.reads += 1;
     const mine = reader.reads;
     const answer = await source.read();
-    if (mine !== reader.reads) return;
+    if (mine !== reader.reads) return reader.latest;
     if (answer.kind === "refused")
       return change(source.key, (held) =>
         held.listing.kind === "read"
@@ -199,38 +219,85 @@ export const settingsStore = (): SettingsStore => {
           ? without(held.notes, id)
           : new Map(held.notes).set(id, notice),
     }));
-  const sent = async (
+  const dropped = (key: string, id: SettingId, edit: Edit): void => {
+    if (readerOf(key).held.edits.get(id) === edit)
+      change(key, (held) => ({ ...held, edits: without(held.edits, id) }));
+  };
+  const sentOver = async (
     source: SettingsSource,
     setting: Setting,
     edit: Edit,
     typed: string | null,
+    was: Json,
   ): Promise<Notice | null> => {
-    note(source.key, setting.id, null);
-    change(source.key, (held) => ({
-      ...held,
-      edits: new Map(held.edits).set(setting.id, edit),
-    }));
-    const was = wasIn(readerOf(source.key).held.listing, setting.id);
     const told = toldOf(
       await source.change({
         id: setting.id,
-        value: edit.kind === "default" ? null : edit.value,
+        value: valueOf(edit),
         was,
         ...(typed === null ? {} : { typed }),
       }),
       source.name,
       setting,
     );
-    if (told !== null)
-      change(source.key, (held) => ({
-        ...held,
-        edits:
-          held.edits.get(setting.id) === edit
-            ? without(held.edits, setting.id)
-            : held.edits,
-      }));
+    if (told !== null) dropped(source.key, setting.id, edit);
     await read(source);
+    // The daemon may keep a value in other words than it was sent in, so what it lists is what shows.
+    if (readerOf(source.key).held.again === null)
+      dropped(source.key, setting.id, edit);
     return told;
+  };
+  const sentAfter = async (
+    before: Sending,
+    source: SettingsSource,
+    setting: Setting,
+    edit: Edit,
+    typed: string | null,
+  ): Promise<Notice | null> => {
+    const told = await before.told;
+    if (told?.tone === "error") {
+      dropped(source.key, setting.id, edit);
+      return told;
+    }
+    const { listing, again } = readerOf(source.key).held;
+    const was =
+      told === null && again === null
+        ? wasIn(listing, setting.id)
+        : valueOf(before.edit);
+    return sentOver(source, setting, edit, typed, was);
+  };
+  const sent = async (
+    source: SettingsSource,
+    setting: Setting,
+    edit: Edit,
+    typed: string | null,
+  ): Promise<Notice | null> => {
+    const { held, sending } = readerOf(source.key);
+    const before = sending.get(setting.id);
+    note(source.key, setting.id, null);
+    change(source.key, (held) => ({
+      ...held,
+      edits: new Map(held.edits).set(setting.id, edit),
+    }));
+    const mine: Sending = {
+      edit,
+      told:
+        before === undefined
+          ? sentOver(
+              source,
+              setting,
+              edit,
+              typed,
+              wasIn(held.listing, setting.id),
+            )
+          : sentAfter(before, source, setting, edit, typed),
+    };
+    sending.set(setting.id, mine);
+    try {
+      return await mine.told;
+    } finally {
+      if (sending.get(setting.id) === mine) sending.delete(setting.id);
+    }
   };
   const told = async (
     source: SettingsSource,
@@ -296,6 +363,12 @@ export const settingsReaders = (
   }),
 });
 
+// A cancelled save is told, so a form keeps what was typed in it.
+const NOTHING_CHANGED: Notice = {
+  words: "Nothing was changed.",
+  tone: "info",
+};
+
 const UNDER_SECRETS = async (): Promise<string> =>
   "A secret is replaced or removed under Secrets in Settings.";
 
@@ -359,11 +432,11 @@ export const useHeld = (
       );
     },
     save: (setting, value) =>
-      asked(
+      asked<Notice | null>(
         setting,
         { kind: "value", value },
         (typed) => store.save(source, setting, value, typed),
-        null,
+        NOTHING_CHANGED,
       ),
     replaceSecret: async (setting, value) =>
       (await asks(async () =>

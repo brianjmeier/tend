@@ -134,3 +134,64 @@ test("a refused change takes back the value pressed, and the row says why", asyn
     { words: "Home is busy", tone: "error" },
   ]);
 });
+
+test("a second press while the first is still saving waits for it, and is written over what the first one left", async () => {
+  const { asked, readers } = asking();
+  const source = readers.sourceOf(HOME);
+  const listed = settingsFixture("home");
+  void readers.store.read(source);
+  asked[0]!.answer({ kind: "read", listed });
+  await settled();
+  const sound = soundOf(listed).setting;
+  const pressed = (value: boolean) =>
+    readers.store.write(source, sound, { kind: "value", value }, null);
+  const first = pressed(true);
+  const second = pressed(false);
+  await settled();
+  const whileSaving = asked.slice(1).map((one) => one.question);
+  asked[1]!.answer({ kind: "done" });
+  await settled();
+  asked[2]!.answer({ kind: "read", listed: withSound(listed, true) });
+  await first;
+  await settled();
+  const then = asked[3]!.question;
+  asked[3]!.answer({ kind: "done" });
+  await settled();
+  asked[4]!.answer({ kind: "read", listed: withSound(listed, false) });
+  const change = (value: boolean, was: boolean) => ({
+    kind: "changeSettings",
+    garden: HOME.id,
+    changes: [{ id: sound.id, value, was }],
+  });
+  expect([whileSaving, then, await second]).toEqual([
+    [change(true, false)],
+    change(false, true),
+    null,
+  ]);
+});
+
+test("a press resting on one that was refused is not sent, and the row keeps saying why the first was refused", async () => {
+  const { asked, readers } = asking();
+  const source = readers.sourceOf(HOME);
+  const listed = settingsFixture("home");
+  void readers.store.read(source);
+  asked[0]!.answer({ kind: "read", listed });
+  await settled();
+  const sound = soundOf(listed).setting;
+  const pressed = (value: boolean) =>
+    readers.store.write(source, sound, { kind: "value", value }, null);
+  const first = pressed(true);
+  const second = pressed(false);
+  asked[1]!.answer({ kind: "refused", why: "Home is busy" });
+  await settled();
+  asked[2]!.answer({ kind: "read", listed });
+  await first;
+  const told = await second;
+  const held = readers.store.held(HOME.id);
+  expect([asked.length, told, held.edits.size, held.notes.get(sound.id)]).toEqual([
+    3,
+    { words: "Home is busy", tone: "error" },
+    0,
+    { words: "Home is busy", tone: "error" },
+  ]);
+});
