@@ -71,6 +71,9 @@ const benchOf = (repo: FakeRepo): Bench => ({
   detach: async (at) => {
     answered(repo.detach(at), "detached");
   },
+  vanish: async (at) => {
+    answered(repo.vanish(at), "vanished");
+  },
   begin: async (at, underway) => {
     answered(repo.begin(at, underway), "begun");
   },

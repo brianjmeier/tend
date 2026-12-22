@@ -291,6 +291,17 @@ describe("a Tendy that takes a pull request another opened pushes its branch", (
     });
   });
 
+  test("a Tendy whose worktree Tend cannot read tends it, and is told why the worktree did not move", async () => {
+    const g = planted();
+    const taker = fixer(g, ORIGIN);
+    g.worktree(idOf(taker), ORIGIN, null);
+    const here = await taker.worktree();
+    expect(doneOf(await taker.call("pr.take", ONE))).toEqual({
+      tends: LINK,
+      stays: `you tend o/r#1, but no worktree of yours moved onto its branch: ${here.kind === "none" ? here.why : "it stands"}`,
+    });
+  });
+
   test("an https address with a user and no password is the repository: taking it puts the worktree on the head branch", async () => {
     const g = planted();
     const taker = fixer(g, "https://moss@github.com/o/r.git");

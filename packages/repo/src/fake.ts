@@ -52,6 +52,7 @@ export type FakeRepo = Repo & {
   ): { readonly commit: CommitId; readonly changed: boolean } | null;
   byHand(at: string, on: Branch): { readonly kind: "switched" } | RepoFault;
   detach(at: string): { readonly kind: "detached" } | RepoFault;
+  vanish(at: string): { readonly kind: "vanished" } | RepoFault;
   begin(at: string, underway: Underway): { readonly kind: "begun" } | RepoFault;
   land(remote: Remote, branch: Branch): { readonly kind: "landed" } | RepoFault;
 };
@@ -305,6 +306,8 @@ export const fakeRepo = (): FakeRepo => {
       tree.detached ??= clones.get(tree.dir)?.branches.get(tree.on) ?? null;
       return { kind: "detached" };
     },
+    vanish: (at) =>
+      trees.delete(at) ? { kind: "vanished" } : { kind: "missing", path: at },
     begin: (at, underway) => {
       const tree = trees.get(at);
       if (tree === undefined) return { kind: "missing", path: at };

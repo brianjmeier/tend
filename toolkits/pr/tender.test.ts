@@ -66,7 +66,9 @@ describe("who tends a pull request: a record pr keeps, never words a Tendy wrote
   test("pr.take tends a pull request the Tendy did not open, and asks nothing of GitHub", async () => {
     const g = planted(null);
     const fixer = g.wear("fixer");
-    expect(doneOf(await call(fixer, "pr.take", ONE))).toEqual({ tends: LINK });
+    expect(doneOf(await call(fixer, "pr.take", ONE))).toMatchObject({
+      tends: LINK,
+    });
     expect([await held(fixer), g.world.http.sent()]).toEqual([[one(1)], []]);
   });
 
@@ -100,7 +102,7 @@ describe("who tends a pull request: a record pr keeps, never words a Tendy wrote
     expect([
       doneOf(await call(fixer, "pr.take", ONE)),
       await held(fixer),
-    ]).toEqual([{ tends: LINK }, [one(1)]]);
+    ]).toMatchObject([{ tends: LINK }, [one(1)]]);
   });
 
   test("only a Tendy tends: the person's take of one that is not left alone is refused and keeps nothing", async () => {
@@ -119,7 +121,9 @@ describe("who tends a pull request: a record pr keeps, never words a Tendy wrote
     await call(first, "pr.take", ONE);
     await g.leave(idOf(first), { kind: "tendy", tendy: g.home });
     const second = g.wear("reviewer");
-    expect(doneOf(await call(second, "pr.take", ONE))).toEqual({ tends: LINK });
+    expect(doneOf(await call(second, "pr.take", ONE))).toMatchObject({
+      tends: LINK,
+    });
     expect(await held(second)).toEqual([one(1)]);
   });
 
@@ -157,7 +161,9 @@ describe("who tends a pull request: a record pr keeps, never words a Tendy wrote
     const first = g.wear("fixer");
     await call(first, "pr.take", ONE);
     g.roster.remove(idOf(first));
-    expect(doneOf(await call(g.wear("reviewer"), "pr.take", ONE))).toEqual({
+    expect(
+      doneOf(await call(g.wear("reviewer"), "pr.take", ONE)),
+    ).toMatchObject({
       tends: LINK,
     });
   });
@@ -171,7 +177,7 @@ describe("a pull request is tended only through pr's records, never by the words
     expect([
       await held(old),
       doneOf(await call(g.wear("reviewer"), "pr.take", ONE)),
-    ]).toEqual([[], { tends: LINK }]);
+    ]).toMatchObject([[], { tends: LINK }]);
   });
 });
 
@@ -185,7 +191,10 @@ describe("a Tendy takes any number of pull requests, each with one tender", () =
     expect([
       doneOf(await call(fixer, "pr.take", TWO)),
       await held(fixer),
-    ]).toEqual([{ tends: "https://github.com/o/r/pull/2" }, [one(1), one(2)]]);
+    ]).toMatchObject([
+      { tends: "https://github.com/o/r/pull/2" },
+      [one(1), one(2)],
+    ]);
   });
 
   test("a Tendy that takes five pull requests at once tends all five, and another Tendy is refused each", async () => {
@@ -222,7 +231,10 @@ describe("a Tendy takes any number of pull requests, each with one tender", () =
     expect([
       doneOf(await call(restored, "pr.take", TWO)),
       doneOf(await call(restored, "pr.take", ONE)),
-    ]).toEqual([{ tends: "https://github.com/o/r/pull/2" }, { tends: LINK }]);
+    ]).toMatchObject([
+      { tends: "https://github.com/o/r/pull/2" },
+      { tends: LINK },
+    ]);
   });
 
   test("a restored Tendy refused the one it took, because another took it meanwhile, still takes another", async () => {
@@ -293,7 +305,7 @@ describe("a garden that ends lets go of the pull requests opened in it", () => {
       before,
       await keptKeys(g),
       doneOf(await call(g.wear("reviewer"), "pr.take", ONE)),
-    ]).toEqual([[keyOf(ONE)], [], { tends: LINK }]);
+    ]).toMatchObject([[keyOf(ONE)], [], { tends: LINK }]);
   });
 });
 

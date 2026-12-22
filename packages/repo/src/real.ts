@@ -682,6 +682,10 @@ export const gitRepo = (
     (await files.kind(kept.at)).kind === "folder" &&
     (await files.kind(`${kept.gitdir}/HEAD`)).kind === "file";
 
+  const gone = async (kept: Kept): Promise<boolean> =>
+    (await files.kind(kept.at)).kind === "missing" &&
+    (await files.kind(kept.gitdir)).kind === "missing";
+
   const attachment = async (
     clone: string,
     kept: Kept,
@@ -757,6 +761,7 @@ export const gitRepo = (
     }
     for (const tree of trees) {
       if (tree.at === at || tree.branch !== target) continue;
+      if (await gone(tree)) continue;
       if (!(await present(tree))) return tree;
       const on = await attachment(clone, tree);
       if (
@@ -980,14 +985,14 @@ export const gitRepo = (
       if ((await files.kind(at)).kind !== "missing")
         return refusedBy(`${at} is already in use`);
       const where: Where = { kind: "clone", clone };
-      const pruned = await done(where, ["worktree", "prune"]);
-      if (typeof pruned !== "string") return pruned;
       const [local = null, theirs = null, main = null] = await resolveAll(
         clone,
         [`refs/heads/${branch}`, `refs/remotes/origin/${branch}`, DEFAULT],
       );
       const held = await holder(clone, others, branch, at, local !== null);
       if (held !== null) return { kind: "taken", branch, at: held.at };
+      const pruned = await done(where, ["worktree", "prune"]);
+      if (typeof pruned !== "string") return pruned;
       if (local === null && from === "kept")
         return { kind: "no-branch", branch };
       const start = local === null ? (theirs ?? main) : null;

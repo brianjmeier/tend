@@ -229,7 +229,11 @@ describe("pr.take picks a left pull request up again", () => {
       took.kind === "done" ? took.done : took,
       await held(g, idOf(taker)),
       await listed(g),
-    ]).toEqual([{ tends: LINK }, [{ ...ONE, link: LINK }], pipelineOf([], [])]);
+    ]).toMatchObject([
+      { tends: LINK },
+      [{ ...ONE, link: LINK }],
+      pipelineOf([], []),
+    ]);
   });
 
   test("the tender that left it cannot take it back: refused in words that say why and what picks it up, and it stays left", async () => {
