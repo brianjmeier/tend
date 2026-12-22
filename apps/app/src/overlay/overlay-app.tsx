@@ -54,7 +54,7 @@ import { dataOf, useDaemon } from "../use-daemon";
 import { NOW_EVERY_MS, useNow } from "../use-now";
 import { AT_REST, type TrayPort, type TrayShown } from "./tray";
 import { companionOf, companionPortsOf, type Companion } from "./companion";
-import { EarLevel } from "./ear-level";
+import { SenseMarks } from "./ear-level";
 import type { EarState, HeardShown } from "./watch";
 import type { Pose } from "../../../../packages/view/src/index";
 import {
@@ -737,7 +737,11 @@ export function OverlayApp({
           onClick={carry.pressed}
         >
           <Sprite palette="home" size="big" pose={pose} ahead={0} />
-          <EarLevel ear={senses.ear} level={companion.level} />
+          <SenseMarks
+            watching={senses.watching}
+            ear={senses.ear}
+            level={companion.level}
+          />
         </button>
         {talking !== null ? (
           <div

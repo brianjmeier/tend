@@ -816,6 +816,61 @@ describe("Home's Tendy over your other windows", () => {
     ]).toEqual(["attentive", "listening", 5]);
   });
 
+  test("while the screen is watched a small eye stands beside Tendy, in one row with the level bars or the mic-off mark, and goes when watching stops", async () => {
+    const marksWhen = async (watch: boolean, listen: boolean) => {
+      mountedWith(calm(fixture()), () => NOWHERE, {
+        "settings.listHere": () =>
+          answered([
+            overlaySetting("overlay.watch", watch, { kind: "toggle" }, false),
+            overlaySetting("overlay.listen", listen, { kind: "toggle" }, false),
+          ]),
+        "overlay.glance": () =>
+          answered({
+            kind: "seen",
+            fingerprint: "AAAA",
+            app: "Terminal",
+            bundle: "com.apple.Terminal",
+            title: "one",
+            text: "one",
+          }),
+        "overlay.listen": () =>
+          answered({
+            kind: "refused",
+            refusal: { kind: { kind: "unreachable" }, why: "No microphone" },
+          }),
+      });
+      const button = await body().findByRole("button", {
+        name: watch || listen ? /^Talk to Home, / : "Talk to Home",
+      });
+      if (listen)
+        await waitFor(() =>
+          expect(
+            button.querySelector('[data-ear-level="deaf"]'),
+          ).not.toBeNull(),
+        );
+      const eye = button.querySelector("[data-watch-mark]");
+      const ear = button.querySelector("[data-ear-level]");
+      const seen = [
+        eye?.querySelector("svg") != null,
+        ear !== null,
+        eye !== null && ear !== null && eye.parentElement === ear.parentElement,
+      ];
+      cleanup();
+      return seen;
+    };
+    expect([
+      await marksWhen(true, false),
+      await marksWhen(true, true),
+      await marksWhen(false, true),
+      await marksWhen(false, false),
+    ]).toEqual([
+      [true, false, false],
+      [true, true, true],
+      [false, true, false],
+      [false, false, false],
+    ]);
+  });
+
   test("put away, the same chat stays drawn while it leaves and the shell is told to shrink the window once, after it has gone", async () => {
     const { asked, told, clock } = mounted(fixture());
     await sprite();
