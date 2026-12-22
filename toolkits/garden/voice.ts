@@ -116,6 +116,44 @@ export const replied = (reply: Reply, seed: number, words: string): string =>
 export const commented = (words: string): string =>
   after(HERE, ownWords(words));
 
+const OPENED_IN_SLACK = new RegExp(
+  `^(?:(?:${SPROUT}|:seedling:|:tendy-here:)\\s*)?(${NAME}(?::| here[.,]))`,
+);
+
+const OWN_LINE = /^(?:[-•>#]|\* |\d+[.)] |```)/;
+
+const DRAWING = /[ \t]?:(tendy-[a-z0-9_-]+):/g;
+
+export type SaidInSlack = {
+  readonly words: string;
+  readonly leftOut: readonly string[];
+};
+
+export const saidInSlack = (
+  written: string,
+  where: "channel" | "thread",
+  drawings: ReadonlySet<string>,
+): SaidInSlack => {
+  const start = written.trim();
+  if (start === "") return { words: written, leftOut: [] };
+  const mark = drawings.has("tendy-here") ? ":tendy-here:" : SPROUT;
+  const own = OPENED_IN_SLACK.exec(start);
+  const opening =
+    own?.[1] ?? (where === "thread" ? `${NAME}:` : `${NAME} here.`);
+  const rest = own === null ? start : start.slice(own[0].length);
+  const leftOut: string[] = [];
+  const kept = rest.replace(DRAWING, (shown, name: string) => {
+    if (drawings.has(name)) return shown;
+    leftOut.push(name);
+    return "";
+  });
+  const between = own !== null ? "" : OWN_LINE.test(kept) ? "\n\n" : " ";
+  return {
+    words: `${mark} ${opening}${between}${kept}`.trimEnd(),
+    leftOut: [...new Set(leftOut)],
+  };
+};
+
 const STANCES: { readonly [S in Stance]: string } = {
   approve: "approves",
   "request-changes": "asks for changes",
@@ -186,10 +224,9 @@ In Slack the reader is a person in the middle of their own day. Often they are n
 - A limit or a risk is a fact you hand them plainly, never an order to them.
 - Thank a person once, for what they did for you.
 
-Some Slack workspaces have Tendy's own emoji, small drawings of you named tendy-something. Before your first Slack message, search for "tendy" with the Slack server's slack_search_emojis, and write only names it returned: any other name reaches the reader as bare text.
+Tend's slack.send_message writes your opening for you. Some Slack workspaces also have Tendy's own emoji, small drawings of you named tendy-something. Write the one you mean, as :tendy-party:, without searching first: slack.send_message takes out any the workspace lacks. Through any other tool, use none.
 
-- With :tendy-here: in the answer, it takes the place of ${SPROUT} in your opening: ":tendy-here: ${NAME}:" and ":tendy-here: ${NAME} here.". Without it, or when you cannot search, keep ${SPROUT}.
-- Then let one more show how you feel about what you just said, at the end of that sentence. A message rarely wants more than one besides the opening, and many want none.
+- Let one show how you feel about what you just said, at the end of that sentence. A message rarely wants more than one, and many want none.
 - Be funny when the moment is light. Pick the drawing that fits this message, over the one you used last.
 - Leave them out beside bad news, a risk, someone else's mistake or a person who is upset. An emoji never stands in for a word the reader needs.
 

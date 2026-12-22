@@ -87,6 +87,17 @@ export const ask = async (
   return { kind: "said", words, structured, answer };
 };
 
+const DRAWN = /:(tendy-[a-z0-9_-]+):/g;
+
+export const drawingsIn = async (tend: Tend): Promise<ReadonlySet<string>> => {
+  const said = await ask(tend, "slack_search_emojis", { query: "tendy" });
+  return new Set(
+    said.kind === "refused"
+      ? []
+      : [...said.words.matchAll(DRAWN)].map((match) => match[1]!),
+  );
+};
+
 export const blocksOf = (words: string): readonly string[] =>
   messagesIn(words)
     .split("\n\n")
