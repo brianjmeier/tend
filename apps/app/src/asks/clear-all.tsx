@@ -5,6 +5,7 @@ import type {
   ClearAll,
   ClearOne,
 } from "../../../../packages/view/src/index";
+import { useCanvasSeat } from "../descriptions/selection";
 import { Icon, type IconName } from "../kit/icons";
 import { Press, labelledPress, pressClass } from "../kit/primitives";
 import {
@@ -30,8 +31,13 @@ function ClearAsked({
   readonly onCancel: () => void;
 }) {
   const asked = useRef<HTMLDivElement>(null);
+  const seat = useCanvasSeat();
   useReturnsFocus(useOpener(), RETURNS_WHEN_LOST);
-  useEffect(() => focusKept(asked.current?.querySelector("button")), []);
+  useEffect(() => {
+    if (asked.current === null) return;
+    focusKept(asked.current.querySelector("button"));
+    seat?.bring(asked.current);
+  }, []);
   return (
     <div
       ref={asked}
