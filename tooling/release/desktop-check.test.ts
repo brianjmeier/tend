@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
-import { askedOf, userService } from "./desktop-upgrade";
+import { movedSource } from "../../apps/daemon/src/porting/sdk-moves";
+import { askedOf, toolkitFor, userService } from "./desktop-upgrade";
 
 const ROOT = "/tmp/tend-upgrade-abcdefgh";
 const BINARY = `${ROOT}/Tend/bin/tend-daemon`;
@@ -171,4 +172,11 @@ test("the Linux package carries the compiled check, since the distro containers 
   );
   expect(compiled).toBeGreaterThan(-1);
   expect(compiled).toBeLessThan(pack.indexOf('tar -cf - -C "$out" .'));
+});
+
+test("the toolkit expected back from 0.0.20 is exactly what the new build adds to the one written for it", () => {
+  const moved = movedSource(toolkitFor("0.0.20"));
+  expect(moved.text).toBe(toolkitFor("0.0.21"));
+  expect(moved.moves.map((move) => move.about)).toEqual(["jobs", "runs"]);
+  expect(movedSource(toolkitFor("0.0.21")).moves).toEqual([]);
 });

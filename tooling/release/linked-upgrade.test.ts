@@ -12,6 +12,7 @@ import {
   checkPersonal,
   clientConfig,
   editPersonal,
+  LANTERN,
   farShell,
   FAR_PROFILES,
   gateGitOf,
@@ -395,7 +396,7 @@ describe("the edited toolkit on the linked Tendy", () => {
     const build = BuildId.spelled("0.1.78+deaddeaddead");
     const place = "/far/" + build;
     const handed = place + "/own/ABCDEFG123";
-    const personal = await editPersonal(files, folder, "my edit");
+    const personal = await editPersonal(files, folder, "my edit", LANTERN);
     const label = await files.read(folder + "/label.ts");
     expect(new TextDecoder().decode(label)).toContain("my edit");
     await files.writeAtomic(
