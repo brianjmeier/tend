@@ -55,6 +55,7 @@ import {
   appliedUnwritten,
   boardBeside,
   briefedOn,
+  arrived,
   cleanupScratch,
   composedAs,
   composedWith,
@@ -1353,14 +1354,14 @@ describe("Always allow on a Safety ask of a Builder on the far machine keeps the
   test("with the link silent between the check and the send, Always allow on the far machine is refused saying Home's machine stopped answering so it may not have been kept, nothing waits to be sent, and Home never keeps it", async () => {
     const { pair, ask } = await refusedOnFar();
     pair.stall();
-    const answering = rpc(pair.far(), "asks.answer", pair.far().app, {
+    const answering = await arrived(pair.far(), "asks.answer", pair.far().app, {
       ask,
       version: 1,
       replies: [{ kind: "picked", labels: ["Always allow"], words: "" }],
     });
     await leapedFor(pair.clock, QUIET_MS);
     await lostByBoth(pair);
-    const always = await answering;
+    const always = await answering.answer;
     const waiting = (await firstData(pair.far())).data.waiting;
     pair.mend();
     await leapedFor(pair.clock, QUIET_MS);
@@ -1513,10 +1514,13 @@ describe("Always allow on a Safety ask of a Builder on the far machine keeps the
     );
     const again = await callsOn(restarted, tendyToken(restarted, 0));
     const allowedChecks = checksOn(restarted);
-    const pickles = rpc(restarted, "tools.call", tendyToken(restarted, 0), {
-      call: "shelf.put",
-      input: { item: "pickles" },
-    }).catch(() => null);
+    const pickles = await arrived(
+      restarted,
+      "tools.call",
+      tendyToken(restarted, 0),
+      { call: "shelf.put", input: { item: "pickles" } },
+    );
+    const answered = pickles.answer.catch(() => null);
     const reviewed = await leapedUntil(
       pair.clock,
       async () => checksOn(restarted),
@@ -1524,7 +1528,7 @@ describe("Always allow on a Safety ask of a Builder on the far machine keeps the
     );
     const checks = [before, allowedChecks, reviewed];
     await pair.stop();
-    await pickles;
+    await answered;
     expect(cut).toEqual([
       { kind: "done", done: { items: [] } },
       { kind: "done", done: { items: ["jam"] } },
@@ -3857,7 +3861,7 @@ describe("with the link down, a change waits in the router's list, which the app
     const far = await farOf(pair);
     await pair.clock.rest();
     pair.stall();
-    const sent = rpc(pair.home, "tendies.say", pair.home.app, {
+    const sent = await arrived(pair.home, "tendies.say", pair.home.app, {
       tendy: far,
       words: "landed while the answer was lost",
       id: sayOf("landed while the answer was lost"),
@@ -3871,7 +3875,7 @@ describe("with the link down, a change waits in the router's list, which the app
       (count) => count > 0,
     );
     await cutOff(pair);
-    const said = await sent;
+    const said = await sent.answer;
     pair.mend();
     const emptied = await leapedUntil(
       pair.clock,
@@ -3940,7 +3944,7 @@ describe("with the link down, a change waits in the router's list, which the app
       const far = await farOf(pair);
       await pair.clock.rest();
       pair.stall();
-      const sent = rpc(pair.home, "tendies.rename", pair.home.app, {
+      const sent = await arrived(pair.home, "tendies.rename", pair.home.app, {
         tendy: far,
         name: "Shelf Keeper",
       });
@@ -3950,7 +3954,7 @@ describe("with the link down, a change waits in the router's list, which the app
         (name) => name === "Shelf Keeper",
       );
       await cutOff(pair);
-      const renamed = await sent;
+      const renamed = await sent.answer;
       await pair.restartFar();
       await rpc(pair.far(), "tendies.rename", pair.far().app, {
         tendy: far,

@@ -620,6 +620,41 @@ export const rpc = async (
   credential: string | null,
   input: Json,
 ) => send(daemon, "POST", `/v1/rpc/${procedure}`, credential, input);
+const arrivals = new Map<string, Set<(path: string) => void>>();
+const arrivalsTold = (world: World): World => ({
+  ...world,
+  sockets: {
+    ...world.sockets,
+    listen: (socket, serve) =>
+      world.sockets.listen(socket, (arrived) => {
+        const served = serve(arrived);
+        for (const hear of arrivals.get(socket) ?? []) hear(arrived.path);
+        return served;
+      }),
+  },
+});
+// The bench clock counts no request on its way in, so a test that moves it while a call is unanswered waits for the call to arrive first.
+export const arrived = async (
+  daemon: Pick<Daemon, "socket">,
+  procedure: string,
+  credential: string | null,
+  input: Json,
+): Promise<{ readonly answer: ReturnType<typeof rpc> }> => {
+  const taken = Promise.withResolvers<void>();
+  const hear = (path: string): void => {
+    if (path === `/v1/rpc/${procedure}`) taken.resolve();
+  };
+  const hearing = arrivals.get(daemon.socket) ?? new Set();
+  arrivals.set(daemon.socket, hearing.add(hear));
+  const answer = rpc(daemon, procedure, credential, input);
+  try {
+    await Promise.race([taken.promise, answer]);
+  } finally {
+    hearing.delete(hear);
+    if (hearing.size === 0) arrivals.delete(daemon.socket);
+  }
+  return { answer };
+};
 export const ANSWERS: {
   readonly [N in ProcedureName]: { readonly answer: Decoder<AnswerOf<N>> };
 } = PROCEDURES;
@@ -1761,7 +1796,7 @@ export const composedWith = async (
 ) => {
   const runtime = createDaemonRuntime();
   const world = shaping.world(
-    clock.world(tunnelStandIn(helperStandIn(realWorld()), under)),
+    clock.world(arrivalsTold(tunnelStandIn(helperStandIn(realWorld()), under))),
     machine,
   );
   const program = fakeProgram(
