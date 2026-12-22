@@ -36,7 +36,7 @@ import {
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import { FIELD } from "../kit/field";
-import { fromOpener } from "../kit/dropdown";
+import { fromPress } from "../kit/dropdown";
 import type { Measure } from "../kit/measure";
 import { Press } from "../kit/primitives";
 import {
@@ -51,6 +51,7 @@ import {
   NO_LADDER,
   NOT_STARTED,
   OPENS_ON_ROUTE,
+  PickerPress,
   RoutePicker,
   type PickerHost,
   type Picks,
@@ -697,40 +698,32 @@ function PoolCard({
         )}
         {readOnly ? null : (
           <div className="pt-1">
-            <Press
-              kind="quiet"
-              icon="plus"
-              onClick={() => setPickingModel(true)}
-            >
-              Add model
-            </Press>
+            <RoutePicker
+              title={`Add model to ${pool.name}`}
+              titleRow="drawn"
+              from={fromPress(
+                <PickerPress kind="quiet" icon="plus">
+                  Add model
+                </PickerPress>,
+              )}
+              open={pickingModel}
+              picks={picks}
+              chosen={null}
+              now={NOT_STARTED}
+              ladder={NO_LADDER}
+              ladders="none"
+              opens={OPENS_ON_ROUTE}
+              host={picker}
+              onModel={null}
+              onChoose={(choice) => {
+                if (choice.kind === "picked") addModel(choice.picked);
+              }}
+              onSettings={null}
+              onOpenChange={setPickingModel}
+            />
           </div>
         )}
       </div>
-
-      {pickingModel ? (
-        <RoutePicker
-          title={`Add model to ${pool.name}`}
-          titleRow="drawn"
-          from={fromOpener}
-          open={true}
-          picks={picks}
-          chosen={null}
-          now={NOT_STARTED}
-          ladder={NO_LADDER}
-          ladders="none"
-          opens={OPENS_ON_ROUTE}
-          host={picker}
-          onModel={null}
-          onChoose={(choice) => {
-            if (choice.kind === "picked") addModel(choice.picked);
-          }}
-          onSettings={null}
-          onOpenChange={(open) => {
-            if (!open) setPickingModel(false);
-          }}
-        />
-      ) : null}
     </li>
   );
 }
