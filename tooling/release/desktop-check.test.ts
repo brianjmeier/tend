@@ -1,0 +1,159 @@
+import { expect, test } from "bun:test";
+
+import { askedOf, userService } from "./desktop-upgrade";
+
+const ROOT = "/tmp/tend-upgrade-abcdefgh";
+const BINARY = `${ROOT}/Tend/bin/tend-daemon`;
+const UNIT = "tend-upgrade-abcdefgh.service";
+const PROFILE = { HOME: ROOT, XDG_DATA_HOME: `${ROOT}/share` };
+
+type Fault =
+  | "none"
+  | "collision"
+  | "foreign"
+  | "aborted"
+  | "crash"
+  | "repeated"
+  | "same pid"
+  | "wrong binary"
+  | "missed exit"
+  | "no restart";
+
+/** A systemd that runs the unit, sees it exit, and restarts it, with one thing wrong. */
+const rehearsed = async (fault: Fault, root = ROOT) => {
+  let phase: "before" | "exited" | "after" = "before";
+  const calls: (readonly string[])[] = [];
+  const shown = (): Record<string, string | number> => ({
+    MainPID: 123,
+    Restart: fault === "no restart" ? "no" : "always",
+    NRestarts: 0,
+    SubState: "running",
+    Transient: "yes",
+    WorkingDirectory: root,
+    ...(phase === "exited"
+      ? {
+          MainPID: 0,
+          SubState: "auto-restart",
+          ExecMainCode: 1,
+          ExecMainStatus: fault === "crash" ? 1 : 0,
+        }
+      : {}),
+    ...(phase === "after"
+      ? {
+          MainPID: fault === "same pid" ? 123 : 456,
+          NRestarts: fault === "repeated" ? 2 : 1,
+          ...(fault === "foreign"
+            ? { WorkingDirectory: "/tmp/someone-else" }
+            : {}),
+        }
+      : {}),
+  });
+  const io = {
+    execute: async (command: readonly string[]) => {
+      calls.push(command);
+      if (command[0] === "systemd-run") {
+        if (fault === "collision") throw new Error("unit already exists");
+        return "";
+      }
+      return command[2] === "show"
+        ? Object.entries(shown())
+            .map(([key, value]) => `${key}=${value}\n`)
+            .join("")
+        : "";
+    },
+    readlink: () =>
+      phase === "after" && fault === "wrong binary" ? "/tmp/different" : BINARY,
+    wait: async (check: () => Promise<boolean>) => {
+      if (fault !== "missed exit") {
+        phase = "exited";
+        expect(await check()).toBe(false);
+      }
+      phase = "after";
+      expect(await check()).toBe(true);
+    },
+  };
+  let why: string | null = null;
+  let pids: readonly number[] = [];
+  try {
+    const service = await userService(root, [BINARY], PROFILE, io);
+    try {
+      expect(await service.first.ended()).toBeNull();
+      if (fault === "aborted") throw new Error("update aborted");
+      const second = await service.restarted(service.first);
+      expect(await second.ended()).toBeNull();
+      pids = [service.first.pid, second.pid];
+    } finally {
+      await service.stop();
+    }
+  } catch (error) {
+    why = (error as Error).message;
+  }
+  return {
+    why,
+    pids,
+    calls,
+    stops: calls.filter((command) => command[2] === "stop"),
+  };
+};
+
+test("the remote Linux rehearsal follows exactly one clean automatic restart in its own transient user unit", async () => {
+  const { why, pids, calls, stops } = await rehearsed("none");
+  expect([why, pids]).toEqual([null, [123, 456]]);
+  expect(stops).toEqual([["systemctl", "--user", "stop", UNIT]]);
+  const started = calls[0]!;
+  for (const word of [
+    "--user",
+    "--collect",
+    `--unit=${UNIT}`,
+    "--property=Restart=always",
+    "--property=RestartSec=2",
+    `--working-directory=${ROOT}`,
+    `--setenv=HOME=${ROOT}`,
+    `--setenv=XDG_DATA_HOME=${ROOT}/share`,
+  ])
+    expect(started).toContain(word);
+  expect(started.at(-1)).toBe(BINARY);
+  expect(calls.flat()).not.toContain("dev.tend.daemon.service");
+});
+
+test("each fault is refused in words, and only a unit that is its own is stopped", async () => {
+  for (const [fault, reason, stopped] of [
+    ["collision", "unit already exists", 0],
+    ["foreign", "unrelated", 0],
+    ["aborted", "update aborted", 1],
+    ["crash", "cleanly", 1],
+    ["repeated", "restart", 1],
+    ["same pid", "restart", 1],
+    ["wrong binary", "executable", 1],
+    ["missed exit", "restart", 1],
+    ["no restart", "restart", 1],
+  ] as const) {
+    const { why, stops } = await rehearsed(fault);
+    expect([fault, why]).toEqual([fault, expect.stringContaining(reason)]);
+    expect([fault, stops.length]).toEqual([fault, stopped]);
+  }
+});
+
+test("a folder that is not a disposable fixture is refused before systemd is asked anything", async () => {
+  const { why, calls } = await rehearsed("none", "/tmp/dev.tend.daemon");
+  expect([why, calls]).toEqual(["Expected a disposable Linux fixture", []]);
+});
+
+test("a rehearsal is refused before anything starts when it could not be one", () => {
+  const words = (from: string, to: string, ...more: readonly string[]) => [
+    "/absent/old",
+    "/absent/next",
+    from,
+    to,
+    "/absent/driver",
+    ...more,
+  ];
+  for (const [asked, why] of [
+    [words("0.2.0", "0.2.0"), "must advance"],
+    [words("0.2.1", "0.2.0"), "must advance"],
+    [words("0.2.9", "0.2.10"), "missing fixture"],
+    [words("0.2", "0.3.0"), "invalid release version"],
+    [words("0.2.0", "0.2.1", "--other"), "Unexpected"],
+  ] as const)
+    expect(() => askedOf(asked)).toThrow(why);
+});
