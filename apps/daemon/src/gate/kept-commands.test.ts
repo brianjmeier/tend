@@ -183,7 +183,7 @@ describe("a command kept in a setting, once Safety has judged it", () => {
       [1, 2].map(() =>
         [
           "Safety refused the command kept in The script (keeper.script, set in Home), so Tend did not run it: it deletes files",
-          "The person has been asked whether to allow it, and it runs the next time it is needed once they do. Go on with your other work meanwhile.",
+          "The person has been asked whether to allow it, and it runs the next time it is needed once they do. Only the Tendy refused first is told their answer, so go on with your other work and try this again later.",
         ].join("\n\n"),
       ),
     );
@@ -195,6 +195,31 @@ describe("a command kept in a setting, once Safety has judged it", () => {
       ),
     ]);
     expect([p.ran, p.judged]).toEqual([[], ["wipe-everything"]]);
+  });
+
+  test("when the Tendy refused first ends, the next call of another that needs the command asks the person again, and allowing it there lets it run with no second review", async () => {
+    const p = await planted();
+    p.rules.now = () => REFUSE_IT;
+    await chooseAtHome(p, "wipe-everything");
+    const first = await p.b.wear("builder");
+    const second = await p.b.wear("builder");
+    await first.call(RUN, {});
+    await p.b.acted();
+    await second.call(RUN, {});
+    await p.b.endByPerson(idOf(first));
+    await p.b.acted();
+    const left = p.b.asks().length;
+    await second.call(RUN, {});
+    const ask = await onlyAsk(p);
+    await p.b.answer(ask.id, ALLOW_VALUE);
+    const next = await second.call(RUN, {});
+    expect([left, ask.from, next.kind, p.ran, p.judged]).toEqual([
+      0,
+      idOf(second),
+      "done",
+      ["wipe-everything"],
+      ["wipe-everything"],
+    ]);
   });
 
   test("the ask shows the folder the command runs in, or that each run gets a new one", async () => {

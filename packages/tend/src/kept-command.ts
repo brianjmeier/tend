@@ -122,7 +122,7 @@ const namedIn = (kept: KeptIn): string =>
   `${kept.label} (${kept.setting}, set in ${kept.gardenName})`;
 
 const PERSON_ASKED =
-  "The person has been asked whether to allow it, and it runs the next time it is needed once they do. Go on with your other work meanwhile.";
+  "The person has been asked whether to allow it, and it runs the next time it is needed once they do. Only the Tendy refused first is told their answer, so go on with your other work and try this again later.";
 
 const STANDS = "This stands until the setting's value changes.";
 
