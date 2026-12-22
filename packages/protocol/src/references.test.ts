@@ -19,6 +19,10 @@ describe("unnamedReference", () => {
     ["Merge “PR 5153” (#5153)?", "PR 5153"],
     ["Merge [#5153](https://github.com/acme/shelf/pull/5153)?", "#5153"],
     ["Merge the lids (#41)?", "#41"],
+    ["Land PRs 41 and 42?", "PRs 41"],
+    ["Is PR no. 41 ready?", "PR no. 41"],
+    ["Is PR #7 ready?", "PR #7"],
+    ["Start on ticket AB-7?", "AB-7"],
   ])("%s names nothing the person knows", (question, reference) => {
     expect(unnamedReference([question])).toBe(reference);
   });
@@ -34,6 +38,14 @@ describe("unnamedReference", () => {
     "Paint it #111827?",
     "Read docs/adr/SHELF-12.md?",
     "Ship the refunds page nightly?",
+    "Is this still your #1 priority?",
+    "Take option #2, or step #12?",
+    "Paint it the colour #333?",
+    "Plan Q3-2026 or FY-2027?",
+    "Speak HTTP-2, or target ES-2022?",
+    "Follow PEP-8 and PEP-484 in EU-1?",
+    "Silence `TS-2345` at `step #31`?",
+    "Merge “`lids` stay shut” (#41)?",
   ])("%s is plain", (question) => {
     expect(unnamedReference([question])).toBeNull();
   });

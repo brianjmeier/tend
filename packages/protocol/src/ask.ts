@@ -445,15 +445,14 @@ const unnamedIn = (texts: readonly string[]): string | null => {
   return reference === null ? null : unnamedWords(reference);
 };
 
-// What a Tendy asks in its own words. Tend's code and toolkits are not refused here, as a refused ask of theirs would reach nobody.
-export const askRefusal = (raising: Raising): string | null =>
-  questionsRefusal(raising.questions) ?? unnamedIn(readOnCard(raising));
+// For words a Tendy writes in its own call, where it can write them again. A listener or a toolkit is never held to it, as its refused card would reach nobody.
+export const askUnnamed = (raising: Raising): string | null =>
+  unnamedIn(readOnCard(raising));
 
-export const revisionRefusal = (revision: Revision): string | null =>
-  questionsRefusal(revision.questions) ??
+export const revisionUnnamed = (revision: Revision): string | null =>
   unnamedIn([...readOnCard(revision), revision.change]);
 
-export const lookRefusal = (look: Showing): string | null =>
+export const lookUnnamed = (look: Showing): string | null =>
   unnamedIn([look.what, look.context]);
 
 export type AnsweredBy = "person" | "tendy";

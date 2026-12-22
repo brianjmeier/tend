@@ -145,12 +145,16 @@ test("two old Graph notes do not block adding a note or erasing one note at a ti
   ].join("\n");
   await kept(writer, FERN, old);
   const text = () => describing.shown([FERN])[0]!.text;
-  const added = await describing.write(FERN, {
-    kind: "note",
-    name: "third",
-    title: "Third",
-    statements: 'Markdown("A new note")',
-  });
+  const added = await describing.write(
+    FERN,
+    {
+      kind: "note",
+      name: "third",
+      title: "Third",
+      statements: 'Markdown("A new note")',
+    },
+    "its Tendy",
+  );
   expect(added.kind).toBe("done");
   expect(added.kind === "done" && added.done.remaining).toEqual(refusedIn(old));
   expect(text()).toContain("A new note");
@@ -158,12 +162,16 @@ test("two old Graph notes do not block adding a note or erasing one note at a ti
   const before = text();
   expect(
     (
-      await describing.write(FERN, {
-        kind: "note",
-        name: "bad",
-        title: "Bad",
-        statements: graph,
-      })
+      await describing.write(
+        FERN,
+        {
+          kind: "note",
+          name: "bad",
+          title: "Bad",
+          statements: graph,
+        },
+        "its Tendy",
+      )
     ).kind,
   ).toBe("refused");
   expect(text()).toBe(before);
@@ -207,17 +215,25 @@ test("a broken inline Graph may stay when the holder gains or loses a note, and 
     `first = Card([Title("First"), ${graph}])`,
   ].join("\n");
   await kept(writer, FERN, old);
-  const added = await describing.write(FERN, {
-    kind: "note",
-    name: "second",
-    title: "Second",
-    statements: 'Markdown("A new note")',
-  });
+  const added = await describing.write(
+    FERN,
+    {
+      kind: "note",
+      name: "second",
+      title: "Second",
+      statements: 'Markdown("A new note")',
+    },
+    "its Tendy",
+  );
   expect(added.kind).toBe("done");
-  const removed = await describing.write(FERN, {
-    kind: "unnote",
-    name: "first",
-  });
+  const removed = await describing.write(
+    FERN,
+    {
+      kind: "unnote",
+      name: "first",
+    },
+    "its Tendy",
+  );
   expect(removed.kind).toBe("done");
   const text = describing.shown([FERN])[0]!.text;
   expect(text).toContain(label);
@@ -237,13 +253,17 @@ test("a note follows toolkit layout updates, including its helpers, without chan
   for (const name of ["first", "second"]) {
     expect(
       (
-        await describing.write(FERN, {
-          kind: "note",
-          name,
-          title: name,
-          statements:
-            'root = Stack("stack", [detail])\ndetail = Text("Keep this")',
-        })
+        await describing.write(
+          FERN,
+          {
+            kind: "note",
+            name,
+            title: name,
+            statements:
+              'root = Stack("stack", [detail])\ndetail = Text("Keep this")',
+          },
+          "its Tendy",
+        )
       ).kind,
     ).toBe("done");
   }
@@ -260,7 +280,13 @@ test("a note follows toolkit layout updates, including its helpers, without chan
   });
   expect(writer.doc().revision).toBe(revision);
   expect(
-    (await describing.write(FERN, { kind: "unnote", name: "first" })).kind,
+    (
+      await describing.write(
+        FERN,
+        { kind: "unnote", name: "first" },
+        "its Tendy",
+      )
+    ).kind,
   ).toBe("done");
   expect(describing.shown([FERN])[0]!.text).not.toContain("first__");
   await writer.close();
@@ -295,15 +321,23 @@ test("a saved layout stays until the person chooses the installed one and can be
 test("a custom description remains custom after adding a note, and a collision never replaces it", async () => {
   let template = before;
   const { describing, writer } = await opened(() => template);
-  await describing.write(FERN, { kind: "statements", statements: READS });
+  await describing.write(
+    FERN,
+    { kind: "statements", statements: READS },
+    "its Tendy",
+  );
   const offer = await describing.layout({ tendy: FERN, choice: null });
   if (offer.kind !== "saved") throw new Error(JSON.stringify(offer));
-  await describing.write(FERN, {
-    kind: "note",
-    name: "label",
-    title: "Label",
-    statements: 'Text("Mine")',
-  });
+  await describing.write(
+    FERN,
+    {
+      kind: "note",
+      name: "label",
+      title: "Label",
+      statements: 'Text("Mine")',
+    },
+    "its Tendy",
+  );
   expect(
     (await describing.layout({ tendy: FERN, choice: offer.choice })).kind,
   ).toBe("refused");

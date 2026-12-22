@@ -1455,7 +1455,12 @@ const reviewRefusal = async (
 
 // What a Tendy holds on the person for is the question on their card.
 const holdRefusal = (tend: Tend, block: Block): Refused | null => {
-  if (!isHold(block) || tend.caller.kind !== "tendy") return null;
+  if (
+    !isHold(block) ||
+    tend.caller.kind !== "tendy" ||
+    tend.madeBy.kind !== "caller"
+  )
+    return null;
   const unnamed = unnamedReference([block.what]);
   return unnamed === null ? null : invalid(unnamedWords(unnamed));
 };
