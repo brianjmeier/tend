@@ -73,6 +73,7 @@ export type Finished = {
   unstall(tendy: TendyId, how: Unstall): Answer;
   unrevived(tendy: TendyId): void;
   forget(tendy: TendyId): void;
+  resume(): void;
   follow(signal: AbortSignal): Promise<void>;
 };
 
@@ -845,8 +846,8 @@ export const finishing = ({
       latest.delete(tendy);
       open.delete(tendy);
     },
+    resume,
     follow: async (signal) => {
-      resume();
       for await (const { tendy, event } of turns.subscribe(signal)) {
         try {
           heard(tendy, event);

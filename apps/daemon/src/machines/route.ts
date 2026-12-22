@@ -2,6 +2,7 @@ import {
   closest,
   decodeWith,
   isRecord,
+  mailing,
   PROCEDURES,
   type Address,
   type Addressing,
@@ -30,7 +31,7 @@ import {
   type Handler,
   type Read,
 } from "../serve/index";
-import { callerOf } from "./far";
+import { callerOf, startingWords, unreadWords } from "./far";
 import { endedRefusal, forwarded, readOf, refusedAs } from "./forwarded";
 import { peerRows, type JobOf } from "./settings-rows";
 import type { KeptByTendy } from "./listings";
@@ -235,6 +236,24 @@ const answeredAs = (name: ProcedureName, refusing: Refusal): Tried => ({
   read: refusedAs(name, refusing),
 });
 
+const landsOnce = (name: ProcedureName, input: Json): boolean => {
+  if (name !== "mail.deliver") return false;
+  const read = decodeWith(mailing, input);
+  return read.kind === "decoded" && read.value.key !== null;
+};
+
+const notTaken = (
+  name: ProcedureName,
+  refusing: Refusal,
+  there: MachineId,
+  here: MachineId,
+): boolean =>
+  refusing.kind.kind === "machine" &&
+  refusing.kind.fault.reason.kind === "refused" &&
+  [unreadWords(there, here), startingWords(name)].includes(
+    refusing.kind.fault.reason.why,
+  );
+
 const SETTINGS_WRITES: readonly ProcedureName[] = [
   "settings.write",
   "settings.add",
@@ -291,6 +310,11 @@ const tried = async (
   )
     await options.readAfter(target.machine, signal);
   if (sent.kind === "answered") return { kind: "answered", read: sent.value };
+  if (
+    landsOnce(handler.name, input as Json) &&
+    notTaken(handler.name, sent.refusal, target.machine, options.machine)
+  )
+    return { kind: "notTaken", refusal: sent.refusal };
   return reached !== null && unanswered(sent.refusal)
     ? { kind: "silent", refusal: sent.refusal }
     : answeredAs(handler.name, sent.refusal);
@@ -416,8 +440,9 @@ const keptOrTried = async (
   }
   const answer = await asked;
   if (answer.kind === "answered") return answer.read;
+  const next = answer.kind === "notTaken" ? options.ids.mint() : id;
   return target.kind === "away"
-    ? kept(name, id, input, as, target.machine, target.about, options)
+    ? kept(name, next, input, as, target.machine, target.about, options)
     : refusedAs(name, answer.refusal);
 };
 

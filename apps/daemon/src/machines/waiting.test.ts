@@ -32,7 +32,8 @@ import {
   type Link,
   type Served,
 } from "../link/index";
-import { reading, type Handler } from "../serve/index";
+import { reading, type Handler, type Read } from "../serve/index";
+import { startingWords, unreadWords } from "./far";
 import { openWriter, type Writer } from "../state/index";
 import {
   askedAgain,
@@ -43,7 +44,9 @@ import {
 } from "./route";
 import {
   ASK_AGAIN_MS,
+  GIVEN_UP_AFTER_MS,
   openWaits,
+  refusalOf,
   WAITING,
   WAITING_AT_MOST,
   waitingCalls,
@@ -85,7 +88,7 @@ const settle = async (): Promise<void> => {
     });
 };
 
-type How = "answer" | "refuse" | "fail" | "hang";
+type How = "answer" | "refuse" | "fail" | "hang" | "unread" | "starting";
 
 type Heard = {
   readonly id: string;
@@ -146,6 +149,9 @@ const servedBy = (
     const how = plan.shift() ?? "answer";
     if (how === "answer") return MAILED;
     if (how === "refuse") return REFUSED;
+    if (how === "unread")
+      return { kind: "failed", why: unreadWords(devbox, home) };
+    if (how === "starting") return { kind: "failed", why: startingWords(name) };
     if (how === "fail")
       return {
         kind: "failed",
@@ -236,6 +242,7 @@ const bench = async (start: Start): Promise<Bench> => {
     openWaits({
       writer,
       clock: w.clock,
+      ids,
       link: (machine) => (machine === devbox ? b.linkNow : null),
       named: (tendy) => (tendy === FAR ? FAR_NAME : "Fern"),
       tell,
@@ -876,6 +883,99 @@ describe("one rule tells what became of a call refused when it was asked again",
       [],
       [],
     ]);
+  });
+});
+
+describe("mail with a key that the machine says it did not take, which can land only once", () => {
+  const tick = async (b: Bench): Promise<void> => {
+    b.w.clock.advance(ASK_AGAIN_MS);
+    await settle();
+  };
+
+  test.each(["unread", "starting"] as const)(
+    "%s: it is asked again on the timer under a new id each time, behind the calls that wait, until the machine takes it",
+    async (how) => {
+      const b = await bench("up");
+      b.follow();
+      b.plan.push(how, how);
+      const first = await b.mailAs({ kind: "tend" }, FAR, "one", ABOUT_NOTHING);
+      await b.say(ALSO_FAR, "two");
+      await tick(b);
+      const between = b.heard.map((one) => one.body);
+      await tick(b);
+      expect([
+        (first as { readonly kind: string }).kind,
+        between,
+        b.heard.map((one) => one.body),
+        new Set(b.heard.map((one) => one.id)).size,
+        b.kept(),
+        b.told,
+      ]).toEqual([
+        "waits",
+        ["one", "one", "two"],
+        ["one", "one", "two", "one"],
+        4,
+        [],
+        [],
+      ]);
+    },
+  );
+
+  test("kept across a restart of this daemon, it is asked again and lands", async () => {
+    const b = await bench("up");
+    b.plan.push("unread");
+    await b.mailAs({ kind: "tend" }, FAR, "one", ABOUT_NOTHING);
+    await b.restart();
+    b.follow();
+    await settle();
+    await tick(b);
+    expect([
+      b.heard.length,
+      new Set(b.heard.map((one) => one.id)).size,
+      b.kept(),
+    ]).toEqual([2, 2, []]);
+  });
+
+  test("kept longer than that while the link was down, it is still asked again once the machine is back and not ready to take it", async () => {
+    const b = await bench("down");
+    b.follow();
+    await b.mailAs({ kind: "tend" }, FAR, "one", ABOUT_NOTHING);
+    b.w.clock.advance(GIVEN_UP_AFTER_MS);
+    b.plan.push("unread");
+    await mend(b);
+    await tick(b);
+    await tick(b);
+    expect([b.heard.map((one) => one.body), b.kept()]).toEqual([
+      ["one", "one"],
+      [],
+    ]);
+  });
+
+  test("never taken, it is given up an hour after it was first refused, and reported", async () => {
+    const b = await bench("up");
+    b.follow();
+    b.plan.push("unread", "unread", "unread");
+    await b.mailAs({ kind: "tend" }, FAR, "one", ABOUT_NOTHING);
+    await tick(b);
+    b.w.clock.advance(GIVEN_UP_AFTER_MS);
+    await settle();
+    await tick(b);
+    const said = reported.splice(0);
+    expect([b.heard.length, said.length, b.kept()]).toEqual([3, 1, []]);
+    expect(said[0]).toContain(unreadWords(devbox, home));
+  });
+
+  test("words, which have no key, are refused as the machine answers and never sent twice", async () => {
+    const b = await bench("up");
+    b.follow();
+    b.plan.push("unread");
+    const said = await b.say(FAR, "one");
+    await tick(b);
+    expect([refusalOf(said as Read<unknown>)?.why, b.heard.length]).toEqual([
+      expect.stringContaining(unreadWords(devbox, home)),
+      1,
+    ]);
+    expect(b.kept()).toEqual([]);
   });
 });
 

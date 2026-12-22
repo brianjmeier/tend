@@ -154,7 +154,10 @@ import {
   linesOf,
   linkedAs,
   linkedPair,
+  leapedFor,
+  leapedUntil,
   linkedPairOn,
+  shaping,
   listedOn,
   listingNear,
   mailRows,
@@ -188,6 +191,8 @@ import {
   type GitHubStandIn,
   type Pair,
   type Peer,
+  type Severable,
+  LEAP_MS,
 } from "./test-support/compose-harness";
 
 afterEach(cleanupScratch);
@@ -3623,6 +3628,129 @@ export default defineToolkit({
       ],
     ]);
     expect(left.filter((one) => one.from === builder)).toEqual([]);
+  });
+
+  const resultPair = async (): Promise<Severable> =>
+    linkedPairOn(
+      await resultCode(),
+      (under) => realBuild(`${under}/builds`, SDK),
+      FAKE_REPO,
+      "yolo",
+      "dialing",
+    );
+
+  const startedHere = async (
+    from: Daemon,
+    parent: TendyId,
+    name: string,
+  ): Promise<void> => {
+    const started = startedBy(
+      await tool(from, tendyToken(from, 0), "garden.start", {
+        role: "builder",
+        parent,
+        name,
+        brief: `${name}: advise.`,
+        machine: "local",
+        route: null,
+        works: { kind: "garden" },
+        once: null,
+      }),
+    );
+    if (started === null) throw new Error(`${name} was not started`);
+  };
+
+  const leavesResult = (daemon: Daemon, launch: number): Promise<Answer> =>
+    tool(daemon, tendyToken(daemon, launch), "garden.leaveResult", {
+      outcome: "done",
+      words: "Shelf built.",
+    });
+
+  const deliveredTo = (daemon: Daemon, words: string): number =>
+    daemon.program.deliveries().filter((one) => one.text.includes(words))
+      .length;
+
+  test("a Tendy here leaves a result while the machine its starter runs on has not read this one's listing for longer than it waits, and its starter is woken with it once the listing is read, with no reconnect", async () => {
+    const pair = await resultPair();
+    try {
+      const root = await homeOf(pair.home);
+      const starter = await startOn(pair.home, root, "devbox", "yolo");
+      await listedOn(pair.home, starter);
+      await startedHere(pair.far(), starter, "Shelf hand");
+      pair.holdListings();
+      await rpc(pair.home, "settings.write", pair.home.app, {
+        garden: { kind: "home" },
+        id: "automations",
+        path: [],
+        value: "on",
+      });
+      await leavesResult(pair.home, 0);
+      await leapedFor(pair.clock, 35 * LEAP_MS);
+      const finished = finishedWords("Shelf hand", "done", "Shelf built.");
+      const before = deliveredTo(pair.far(), finished);
+      pair.letListingsGo();
+      const after = await leapedUntil(
+        pair.clock,
+        async () => deliveredTo(pair.far(), finished),
+        (seen) => seen > 0,
+      );
+      expect([before, after]).toEqual([0, 1]);
+    } finally {
+      pair.letListingsGo();
+      await pair.stop();
+    }
+  });
+
+  test("results whose mail was not sent when the daemon stopped are sent when it starts again, to a starter here and to one on a linked machine", async () => {
+    let failing = false;
+    shaping.world = (world) => ({
+      ...world,
+      files: {
+        ...world.files,
+        kind: async (path) => {
+          if (failing && path.includes("/mail/_tend/sent/"))
+            throw new Error("the disk did not answer");
+          return world.files.kind(path);
+        },
+      },
+    });
+    const pair = await resultPair();
+    try {
+      const root = await homeOf(pair.home);
+      const near = await startUnder(pair.home, "builder", root);
+      const far = await startOn(pair.home, root, "devbox", "yolo");
+      await listedOn(pair.home, far);
+      await startedHere(pair.home, near, "Near hand");
+      await startedHere(pair.far(), far, "Far hand");
+      await until(
+        async () => deliveredTo(pair.home, "Your turn ended with no result"),
+        (reminded) => reminded === 2,
+      );
+      failing = true;
+      await leavesResult(pair.home, 1);
+      await leavesResult(pair.home, 2);
+      await until(
+        async () =>
+          pair.reports.filter((one) => one.includes("the disk did not answer")),
+        (seen) => seen.length >= 2,
+      );
+      failing = false;
+      const home = await pair.restartHome();
+      const seen = await leapedUntil(
+        pair.clock,
+        async () => [
+          deliveredTo(home, finishedWords("Near hand", "done", "Shelf built.")),
+          deliveredTo(
+            pair.far(),
+            finishedWords("Far hand", "done", "Shelf built."),
+          ),
+        ],
+        (counts) => counts.every((count) => count > 0),
+      );
+      expect(seen).toEqual([1, 1]);
+    } finally {
+      shaping.world = (world) => world;
+      await pair.stop();
+    }
   });
 
   test("on two linked daemons, a Builder on devbox leaves a result on devbox; Home lists it with the result and its id; a Tendy at Home reads its words as devbox listed them, by garden.result and in its peers; and a turn it ends on devbox is counted on Home's line", async () => {
