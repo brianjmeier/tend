@@ -50,7 +50,7 @@ import {
   type ManualClock,
 } from "../../../../packages/world/src/fake";
 import { Timed } from "../../test-support/descriptions/seen";
-import { fromOpener, fromPress } from "./dropdown";
+import { fromPress } from "./dropdown";
 import {
   headsFor,
   modelMatches,
@@ -71,6 +71,8 @@ import {
 import { TimersContext } from "./timers";
 
 afterEach(cleanup);
+
+const FROM = fromPress(<button type="button">Runs on</button>);
 
 const timed = (clock: ManualClock) =>
   function Clocked({ children }: { readonly children: ReactNode }) {
@@ -172,7 +174,7 @@ const shownOn = (
     <RoutePicker
       title="Runs on"
       titleRow={around.now.kind === "runs" ? "said by its press" : "drawn"}
-      from={fromOpener}
+      from={FROM}
       open
       onOpenChange={(open) => (open ? undefined : closed.push("close"))}
       picks={picks}
@@ -617,7 +619,7 @@ describe("the route picker's three columns", () => {
     const props = {
       title: "Runs on",
       titleRow: "drawn",
-      from: fromOpener,
+      from: FROM,
       open: true,
       onOpenChange: () => {},
       chosen: picked("spare", null, null),
@@ -788,7 +790,7 @@ describe("a dropdown from the press that opened it", () => {
           onModel={null}
           onChoose={() => setOpen(false)}
           onSettings={() => {}}
-          from={fromPress(<button type="button">Runs on</button>)}
+          from={FROM}
           open={open}
           onOpenChange={setOpen}
         />
@@ -917,50 +919,6 @@ describe("a dropdown from the press that opened it", () => {
     expect([
       view.queryByRole("dialog"),
       document.activeElement === press,
-    ]).toEqual([null, true]);
-  });
-
-  test("opened from a menu, it hangs from the element focused as it opens and gives the focus back to it", () => {
-    function FromMenu() {
-      const [open, setOpen] = useState(false);
-      return (
-        <>
-          <button type="button" onClick={() => setOpen(true)}>
-            Card menu
-          </button>
-          {open ? (
-            <RoutePicker
-              title="Runs on"
-              titleRow="drawn"
-              picks={READ(PICKS)}
-              chosen={null}
-              now={NOT_STARTED}
-              ladders="none"
-              ladder={NO_LADDER}
-              opens={OPENS_ON_ROUTE}
-              host={pickerHost(heldRecents([], []), NEVER_ASKED)}
-              onModel={null}
-              onChoose={() => {}}
-              onSettings={() => {}}
-              from={fromOpener}
-              open
-              onOpenChange={(next) => setOpen(next)}
-            />
-          ) : null}
-        </>
-      );
-    }
-    const menu = render(<FromMenu />, { wrapper: Timed });
-    const card = menu.getByRole("button", { name: "Card menu" });
-    card.focus();
-    fireEvent.click(card);
-    expect(document.activeElement === card).toBe(false);
-    fireEvent.keyDown(menu.getByRole("dialog", { name: "Runs on" }), {
-      key: "Escape",
-    });
-    expect([
-      menu.queryByRole("dialog"),
-      document.activeElement === card,
     ]).toEqual([null, true]);
   });
 });

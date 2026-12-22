@@ -17,8 +17,10 @@ import {
   type ModelOffer,
   type Pickable,
 } from "../../../../packages/protocol/src/index";
+import { manualClock } from "../../../../packages/world/src/fake";
 import { FallbackMaps, type KeptMap, type MapOffers } from "./fallbacks";
 import type { PickerHost } from "../kit/route-picker";
+import { TimersContext } from "../kit/timers";
 import type { Measure } from "../kit/measure";
 
 const MEASURE: Measure = {
@@ -104,6 +106,60 @@ const PICKER: PickerHost = {
 };
 
 describe("FallbackMaps (ordered pool editor)", () => {
+  test("Add model opens the picker from its own press, where a click gives the press no focus, and adds the model picked", async () => {
+    const written: (readonly Json[])[] = [];
+    const view = render(
+      <TimersContext value={manualClock(0)}>
+        <FallbackMaps
+          maps={[
+            {
+              keptAbove: null,
+              value: {
+                kind: "fallbacks",
+                name: "Shared",
+                applies: { kind: "everything" },
+                accounts: [],
+                models: [],
+              },
+            },
+          ]}
+          was={null}
+          offers={OFFERS}
+          picker={PICKER}
+          measure={MEASURE}
+          write={async (next) => {
+            written.push(next);
+            return null;
+          }}
+        />
+      </TimersContext>,
+    );
+    const press = view.getByRole("button", { name: "Add model" });
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.click(press);
+    const dialog = await view.findByRole("dialog", {
+      name: "Add model to Shared",
+    });
+    expect(press.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(
+      within(dialog).getAllByRole("option", { name: /Sonnet/ })[0]!,
+    );
+    fireEvent.click(within(dialog).getByRole("option", { name: /^high/i }));
+    await waitFor(() => expect(written).toHaveLength(1));
+    expect(written[0]).toEqual([
+      {
+        kind: "fallbacks",
+        name: "Shared",
+        applies: { kind: "everything" },
+        accounts: [],
+        models: [
+          { target: { kind: "model", model: "sonnet" }, effort: "high" },
+        ],
+      },
+    ]);
+    expect(view.queryByRole("dialog")).toBeNull();
+  });
+
   test("renders pools with ordered accounts and models, and reorders accounts on click", async () => {
     const written: (readonly Json[])[] = [];
     const maps: readonly KeptMap[] = [

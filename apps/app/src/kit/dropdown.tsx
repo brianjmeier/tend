@@ -10,18 +10,10 @@ import {
 
 import { useSheetBack } from "../screen/back";
 import { SheetViewport } from "./modal-layer";
-import { useOpener } from "./use-overlay-focus";
 
-export type DropdownFrom =
-  | { readonly kind: "press"; readonly press: ReactElement }
-  | { readonly kind: "opener" };
+export type DropdownFrom = { readonly press: ReactElement };
 
-export const fromOpener: DropdownFrom = { kind: "opener" };
-
-export const fromPress = (press: ReactElement): DropdownFrom => ({
-  kind: "press",
-  press,
-});
+export const fromPress = (press: ReactElement): DropdownFrom => ({ press });
 
 const WENT_ELSEWHERE: ReadonlySet<string> = new Set([
   "outside-press",
@@ -68,12 +60,9 @@ export function Dropdown({
   readonly onOpenChange: (open: boolean) => void;
   readonly children: (settled: boolean, sheet: boolean) => ReactNode;
 }) {
-  const opener = useOpener();
   const [settled, setSettled] = useState(false);
   const pressed = useRef<HTMLButtonElement | null>(null);
-  const left = useFocusBackOnClose(open, () =>
-    from.kind === "press" ? pressed.current : opener,
-  );
+  const left = useFocusBackOnClose(open, () => pressed.current);
   const sheet = useSheetBack(open ? () => onOpenChange(false) : null);
   if (sheet)
     return (
@@ -82,9 +71,7 @@ export function Dropdown({
         onOpenChange={onOpenChange}
         onOpenChangeComplete={setSettled}
       >
-        {from.kind === "press" ? (
-          <Drawer.Trigger ref={pressed} render={from.press} />
-        ) : null}
+        <Drawer.Trigger ref={pressed} render={from.press} />
         <SheetViewport>{children(settled, true)}</SheetViewport>
       </Drawer.Root>
     );
@@ -98,15 +85,12 @@ export function Dropdown({
       }}
       onOpenChangeComplete={setSettled}
     >
-      {from.kind === "press" ? (
-        <Popover.Trigger ref={pressed} render={from.press} />
-      ) : null}
+      <Popover.Trigger ref={pressed} render={from.press} />
       {/* A retained positioner measures the empty popup. On reopen WebKit
           scrolls the page to the selected row before the popup can shift. */}
       {open ? (
         <Popover.Portal>
           <Popover.Positioner
-            anchor={from.kind === "opener" ? opener : undefined}
             side="bottom"
             align="start"
             sideOffset={4}
