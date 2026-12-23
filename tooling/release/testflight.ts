@@ -25,13 +25,24 @@ export const buildFilters = (app: string, version: string, number: string) => {
   };
 };
 
-export const requireUnusedBuild = async (number: string, find: Find) => {
-  if ((await find()).length !== 0)
+/** The number counts main's commits, so a build that has it was made from this commit. */
+export const isUploaded = async (
+  number: string,
+  find: Find,
+): Promise<boolean> => {
+  const [build, ...others] = await find();
+  if (build === undefined) return false;
+  const { expired, processingState, version } = build.attributes;
+  if (
+    others.length > 0 ||
+    version !== number ||
+    expired ||
+    !["VALID", "PROCESSING"].includes(processingState)
+  )
     throw new Error(
-      "TestFlight already has build " +
-        number +
-        ". Review the previous upload before retrying.",
+      `TestFlight has build ${number}, and it cannot be used. Look at it in App Store Connect.`,
     );
+  return true;
 };
 
 export const waitForTestFlight = async (
@@ -68,7 +79,8 @@ if (import.meta.main) {
   const app = await api.app();
   const filters = buildFilters(app, needed("VERSION"), number);
   const find = () => api.list<Build>("builds", filters);
-  if (mode === "check") await requireUnusedBuild(number, find);
+  if (mode === "check")
+    console.log((await isUploaded(number, find)) ? "uploaded" : "missing");
   else {
     await waitForTestFlight(number, find, () => Bun.sleep(10000));
     console.log("TestFlight processed build " + number);

@@ -1,11 +1,7 @@
 import { expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { readdirSync } from "node:fs";
-import {
-  buildFilters,
-  requireUnusedBuild,
-  waitForTestFlight,
-} from "./testflight";
+import { buildFilters, waitForTestFlight } from "./testflight";
 
 const workflows = resolve(import.meta.dir, "../../.github/workflows");
 
@@ -18,11 +14,7 @@ test("only a candidate cut and a release to everyone can distribute files or upl
     if (/gh release (create|upload)|--upload-app/.test(text))
       delivery.push(file);
   }
-  expect(delivery.sort()).toEqual([
-    "mobile-release.yml",
-    "release.yml",
-    "update.yml",
-  ]);
+  expect(delivery.sort()).toEqual(["cut-release.yml", "release.yml"]);
 });
 
 test("TestFlight must finish processing exactly one non-expired build", async () => {
@@ -68,27 +60,8 @@ test("TestFlight must finish processing exactly one non-expired build", async ()
   ).rejects.toThrow("processing");
 });
 
-test("a duplicate build blocks a TestFlight transfer even if the previous upload is valid or expired", async () => {
-  await requireUnusedBuild("2001", async () => []);
-  for (const expired of [false, true]) {
-    const existing = {
-      attributes: { processingState: "VALID", expired, version: "2001" },
-    };
-    await expect(
-      requireUnusedBuild("2001", async () => [existing]),
-    ).rejects.toThrow(/already/);
-  }
-  await expect(
-    requireUnusedBuild("2001", async () => {
-      throw new Error("API unavailable");
-    }),
-  ).rejects.toThrow("API unavailable");
-});
-
 test("the exact app and build are checked before upload and their processing is checked after", async () => {
-  const source = await Bun.file(
-    resolve(workflows, "mobile-release.yml"),
-  ).text();
+  const source = await Bun.file(resolve(workflows, "cut-release.yml")).text();
   const before = source.indexOf("testflight.ts check");
   const upload = source.indexOf("altool --upload-app");
   expect(before).toBeGreaterThan(-1);

@@ -277,8 +277,8 @@ before moving to signed builds.
    own environment and keep key IDs distinct.
    Set distinct repository variables `NOTARY_API_KEY_ID` and
    `TESTFLIGHT_API_KEY_ID`. Set `NOTARY_API_ISSUER` and the PEM secret
-   `NOTARY_API_PRIVATE_KEY` in `release`. When source and downloads share one repository, only the jobs
-   that stage, complete and attach to a candidate have `contents: write`. A separate downloads repository requires a
+   `NOTARY_API_PRIVATE_KEY` in `release`. When source and downloads share one repository, candidates and
+   releases are made with `RELEASE_TOKEN`, and no job's own token can write. A separate downloads repository requires a
    `TEND_RELEASE_TOKEN` secret with contents write access only there. Back up signing keys securely.
 
 4. Configure [phone signing and store access](phone-betas.md) in
@@ -291,7 +291,11 @@ before moving to signed builds.
 5. Add the repository secret `RELEASE_TOKEN` for [Release to everyone](../.github/workflows/release.yml):
    a fine-grained personal access token for this repository only, owned by
    the maintainer the tag ruleset lets create `v*` tags, with Contents,
-   Pull requests and Actions read and write.
+   Pull requests, Actions and Workflows read and write. GitHub needs
+   [Workflows](https://docs.github.com/en/rest/releases/releases#create-a-release)
+   when main's workflow files changed after the commit being released, and its own
+   job token can never have it. [Cut a candidate](../.github/workflows/cut-release.yml)
+   uses this secret too.
 6. Restrict `upgrade-macos-arm64`, `upgrade-linux-x64` and
    `upgrade-linux-arm64` to main. These environments require no secrets.
    Each signed upgrade uses a new hosted runner of the target architecture.
@@ -330,10 +334,11 @@ main, or by hand. It
 
 1. looks for something new. It stops if nothing a person installs changed since
    the last candidate or release, judged by [what the build takes in](../tooling/release/installed.ts),
-2. tests the upgrade from the latest release, and from this candidate to a later
-   one, then signs and notarizes the desktop,
-3. does the same for the phones and sends the iPhone build to TestFlight,
-4. publishes one GitHub prerelease with all files, once everything passed.
+2. runs CI once,
+3. tests the upgrade from the latest release, and from this candidate to a later
+   one, then signs and notarizes the desktop, and does the same for the phones,
+4. sends the iPhone build to TestFlight once both sides passed,
+5. publishes one GitHub prerelease with exactly the files that were tested.
 
 One cut runs at a time. Landings during a cut become one more cut of the newest
 main. If a cut fails, nothing is offered and no number is used. The next landing
@@ -375,11 +380,30 @@ It then publishes the same files as `v0.0.26` and makes that the latest release.
 Nothing is built or signed again. Nix, the App Store check and, when on, Google Play
 follow. Last, it moves main to the next number. Until that lands, no candidate is cut.
 
-Never delete the page of a released candidate. Its app downloads the files for
-linked machines from there.
+Keep a candidate's page while anyone runs that candidate: Tend downloads files for
+linked machines from it. Once released, the release holds the same files, and Tend
+uses those if the candidate's page is gone.
 
-If a run stops halfway, run it again with the same id. If only **Give main the next
-number** failed, rerun that job.
+If a run stops halfway, run it again with the same id. A version that is already
+out is left alone, and main still moves to the next number.
+
+An older candidate can be released too. What landed after it is then cut again
+under the next number.
+
+The run checks that the repository owner started it. That does not tell the
+maintainer from an agent that uses the maintainer's GitHub login.
+
+### The first real run
+
+Tests cannot prove GitHub's and Apple's side. Do this once, in this order:
+
+1. Run [the desktop checks](../.github/workflows/update.yml) and
+   [the phone checks](../.github/workflows/mobile-release.yml) by hand on the
+   branch. They sign and publish nothing.
+2. Merge, then enable **Cut a candidate** and run it once by hand.
+3. Check that the [latest release](https://github.com/brianjmeier/tend/releases/latest)
+   is still 0.0.25.
+4. Run **Release to everyone** with `00000000`. It must fail and change nothing.
 
 ### App Store updates
 

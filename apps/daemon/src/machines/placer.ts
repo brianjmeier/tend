@@ -15,9 +15,12 @@ import {
   flag,
   list,
   nullable,
+  candidateIdOf,
+  candidateTag,
   refined,
   struct,
   text,
+  versionOfBuild,
   whole,
   type MachineStart,
   type OwnHandOff,
@@ -355,6 +358,15 @@ const refusal = (
   why,
 });
 
+/** A candidate that was released has the same files on its release's page. */
+const releasedCopyOf = (from: string, build: string): string | null => {
+  const cut = candidateIdOf(build);
+  const page = cut === null ? null : `/${candidateTag(cut.commit)}`;
+  return page !== null && from.endsWith(page)
+    ? `${from.slice(0, -page.length)}/v${versionOfBuild(build)}`
+    : null;
+};
+
 export const placer = ({
   files,
   ships,
@@ -482,23 +494,31 @@ export const placer = ({
           return refusal(
             "Expected an HTTPS release and a platform archive name",
           );
-        const url = `${ships.from}/${archive.path}`;
+        const pages = [ships.from, releasedCopyOf(ships.from, ships.build)];
         const path = `${cache}/${ships.build}/${archive.path}`;
         return downloads(path, signal, async (stop) => {
-          try {
-            const result = await fetchArchive(url, path, archive, stop);
-            if (result.kind === "refused") return result;
-            return {
-              kind: "file",
-              path,
-              bytes: archive.bytes,
-              sha256: archive.sha256,
-            };
-          } catch (error) {
-            return refusal(
-              `Could not prepare ${archive.path}: ${String(error)}`,
-            );
+          let refused: ResolvedArchive | null = null;
+          for (const page of pages) {
+            if (page === null) continue;
+            try {
+              const url = `${page}/${archive.path}`;
+              const result = await fetchArchive(url, path, archive, stop);
+              if (result.kind !== "refused")
+                return {
+                  kind: "file",
+                  path,
+                  bytes: archive.bytes,
+                  sha256: archive.sha256,
+                };
+              refused ??= result;
+            } catch (error) {
+              refused ??= refusal(
+                `Could not prepare ${archive.path}: ${String(error)}`,
+              );
+            }
+            if (stop.aborted) break;
           }
+          return refused!;
         });
       }
       return refusal(

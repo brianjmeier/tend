@@ -47,6 +47,7 @@ const read = async (name: string) =>
 const update = await read("update");
 const mobile = await read("mobile-release");
 const phones = await read("phone-beta");
+const cut = await read("cut-release");
 
 test("only the designated signed APK, IPA and desktop uploads supply artifact IDs to the release", () => {
   for (const [platform, output] of [
@@ -189,7 +190,6 @@ test("only a first release can use its own unsigned bootstrap APK, verified befo
 
 const desktop = "${{ needs.sign.outputs.artifact }}";
 const apk = "${{ needs.mobile-android.outputs.apk }}";
-const ipa = "${{ needs.mobile-ios.outputs.ipa }}";
 const linuxX64PackageId = "${{ needs.package-linux-x64.outputs.linux-x64 }}";
 const linuxArm64PackageId =
   "${{ needs.package-linux-arm64.outputs.linux-arm64 }}";
@@ -210,12 +210,15 @@ for (const [sourceWorkflow, name, expected] of [
   [update, "linux-arm64", [linuxArm64PackageId]],
   [update, "sign", [allPackages]],
   [update, "remote", [remotePackageId, desktop]],
-  [update, "stage", [desktop]],
   [phones, "phone-android", ["${{ needs.android.outputs.artifact }}"]],
   [mobile, "android", [androidOld, androidNew]],
   [mobile, "signed-android", [apk, bootstrap]],
-  [mobile, "publish-android", [apk]],
-  [mobile, "testflight", [ipa]],
+  [cut, "testflight", ["${{ needs.phones.outputs.ipa }}"]],
+  [
+    cut,
+    "complete",
+    ["${{ needs.desktop.outputs.signed }},${{ needs.phones.outputs.apk }}"],
+  ],
 ] as const) {
   test(
     name + " validates artifact IDs before downloading the exact uploads",

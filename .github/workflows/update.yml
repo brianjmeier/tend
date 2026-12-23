@@ -10,7 +10,13 @@ on:
       APPLE_CERTIFICATE: { required: true }
       APPLE_CERTIFICATE_PASSWORD: { required: true }
       NOTARY_API_PRIVATE_KEY: { required: true }
-      TEND_RELEASE_TOKEN: { required: false }
+    outputs:
+      signed:
+        description: Artifact ID of the signed and tested desktop files
+        value: ${{ jobs.sign.outputs.artifact }}
+      current: { value: "${{ jobs.plan.outputs.current }}" }
+      baseline: { value: "${{ jobs.plan.outputs.baseline }}" }
+      version: { value: "${{ jobs.plan.outputs.version }}" }
   workflow_dispatch:
 
 permissions:
@@ -77,12 +83,6 @@ jobs:
           CHANNEL_TOKEN: ${{ github.token }}
           RELEASE: ${{ inputs.release || false }}
         run: bun tooling/release/upgrade.ts plan
-
-  ci:
-    name: Verify source
-    needs: [plan]
-    if: inputs.release && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
-    uses: ./.github/workflows/ci.yml
 
   package-mac:
     name: Desktop and linked upgrade · macos-arm64
@@ -370,8 +370,7 @@ jobs:
         run: jq -e 'length == 5 and all(.[]; .result == "success")' <<<"$RESULTS"
 
   sign:
-    needs:
-      [plan, ready, ci, package-mac, package-linux-x64, package-linux-arm64]
+    needs: [plan, ready, package-mac, package-linux-x64, package-linux-arm64]
     if: inputs.release && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     runs-on: macos-26
     outputs:
@@ -505,61 +504,3 @@ jobs:
       - if: runner.os == 'Linux'
         run: bun tooling/release/hosted-linux.ts
       - run: bun tooling/release/desktop-release.ts signed
-
-  stage:
-    name: Stage the candidate
-    permissions: { contents: write, actions: read }
-    needs: [plan, ready, sign, remote]
-    if: inputs.release && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
-    runs-on: ubuntu-24.04
-    environment: release
-    timeout-minutes: 30
-    steps:
-      - id: require-artifacts
-        name: Require the signing jobs’ artifact IDs
-        env:
-          DESKTOP_ID: ${{ needs.sign.outputs.artifact }}
-        run: |
-          [[ "$DESKTOP_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.sign.outputs.artifact }}
-          merge-multiple: true
-          path: out
-      - name: Upload the tested files to a draft and compare them
-        env:
-          APPLE_MODE: ${{ needs.plan.outputs.apple }}
-          VERSION: ${{ needs.plan.outputs.version }}
-          CURRENT: ${{ needs.plan.outputs.current }}
-          BASELINE: ${{ needs.plan.outputs.baseline }}
-          TAG: ${{ needs.plan.outputs.tag }}
-          GH_TOKEN: ${{ env.DISTRIBUTION == github.repository && github.token || secrets.TEND_RELEASE_TOKEN }}
-        run: |
-          cd out
-          shasum -a 256 -c SHA256SUMS
-          jq -e --arg sha "$SOURCE" --arg version "$VERSION" '.commit == $sha and .version == $version and (.platforms | length == 3)' latest.json
-          [[ "$TAG" == "candidate-${SOURCE:0:8}" ]] || exit 1
-          [[ "$(gh api "repos/$DISTRIBUTION" --jq '.visibility')" == public ]] || exit 1
-          commits=$(jq -er '.notes | capture("^[^+]+[+](?<commits>[1-9][0-9]*)[.]").commits' latest.json)
-          landed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/compare/$BASELINE...$SOURCE?per_page=100" \
-            --jq '.commits[] | select(.parents | length == 1) | "- " + (.commit.message | split("\n")[0] | gsub("@"; "@\u200b") | gsub("(?<c>[<`])"; "\\\(.c)"))')
-          notes=$(mktemp)
-          {
-            echo "Source commit $SOURCE"
-            echo
-            echo "Candidate \`${SOURCE:0:8}\` is for testing. It becomes Tend $VERSION if it is released to everyone."
-            if [[ "$APPLE_MODE" == unsigned ]]; then echo; echo "Mac build is ad hoc and not notarized by Apple. No TestFlight build in this candidate."; fi
-            echo
-            echo "[Release it to everyone](https://github.com/$GITHUB_REPOSITORY/actions/workflows/release.yml) · [its checks](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
-            echo
-            echo "### What landed since Tend $CURRENT"
-            echo
-            echo "${landed:-Nothing.}" | tail -n 200
-          } > "$notes"
-          held=$(gh api --paginate "repos/$DISTRIBUTION/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\" and .draft) | .id")
-          for id in $held; do gh api --method DELETE "repos/$DISTRIBUTION/releases/$id"; done
-          gh release create "$TAG" --draft --prerelease --target "$SOURCE" --repo "$DISTRIBUTION" --title "Candidate ${SOURCE:0:8}, commit $commits on main" \
-            --notes-file "$notes" ./*.tar.gz ./*.sig latest.json SHA256SUMS
-          compare=$(mktemp -d)
-          gh release download "$TAG" --repo "$DISTRIBUTION" --dir "$compare"
-          diff -r . "$compare"

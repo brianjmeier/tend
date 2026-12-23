@@ -1,11 +1,12 @@
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import {
   candidateIdOf,
   candidateTag,
 } from "../../packages/protocol/src/candidate";
 import { newerVersion } from "../../packages/protocol/src/health";
-import { $, Failed, needed, Refused, runCheck } from "./gate";
+import { $, Failed, hashOf, needed, Refused, runCheck } from "./gate";
 import { repositoryReader } from "./protection";
 
 /** Check that one candidate may go to everyone, and say what goes out, before anything changes. */
@@ -35,7 +36,7 @@ export type Known = {
   readonly releases: readonly Release[];
   readonly feedOf: (tag: string) => Promise<Feed>;
   readonly runsOf: (commit: string) => Promise<readonly Run[]>;
-  readonly testedIn: (run: number) => Promise<string>;
+  readonly testedIn: (run: number) => Promise<string | null>;
   readonly commitOf: (tag: string) => Promise<string | null>;
   readonly landed: (from: string, to: string) => Promise<readonly string[]>;
 };
@@ -44,6 +45,9 @@ export type Going = {
   readonly version: string;
   readonly commit: string;
   readonly run: number;
+  readonly done: boolean;
+  readonly tested: string;
+  readonly notes: string;
   readonly summary: string;
 };
 
@@ -61,6 +65,20 @@ const requireTested = (candidate: Release, tested: string): void => {
     );
 };
 
+const UNSIGNED = "No TestFlight build in this candidate.";
+
+/** The App Store script reads these words, and passes over a release without a TestFlight build. */
+export const notesOf = (commit: string, candidate: string): string =>
+  `Source commit ${commit}${candidate.includes(UNSIGNED) ? ". Mac build is ad hoc and not notarized by Apple. No TestFlight build in this release." : ""}`;
+
+/** The released copy names its own files, so nothing it needs depends on the candidate's page. */
+export const feedFor = (feed: string, id: string, version: string): string => {
+  const from = `/releases/download/${candidateTag(id)}/`;
+  if (!feed.includes(from))
+    throw new Failed(`the update file does not name candidate ${id}`);
+  return feed.replaceAll(from, `/releases/download/v${version}/`);
+};
+
 export const going = async (id: string, known: Known): Promise<Going> => {
   if (!/^[0-9a-f]{8}$/.test(id))
     throw new Refused(
@@ -75,14 +93,26 @@ export const going = async (id: string, known: Known): Promise<Going> => {
     throw new Refused(`There is no candidate ${id}`);
 
   const runs = await known.runsOf(commit);
-  const run = runs.find(
-    (one) => one.head_branch === "main" && one.conclusion === "success",
-  );
-  if (!run)
-    throw new Refused(
-      `The checks of candidate ${id} did not finish${runs[0] ? `: ${runs[0].html_url}` : ""}`,
+  let run: Run | undefined;
+  let tested: string | null = null;
+  for (const one of runs) {
+    if (one.head_branch !== "main" || one.conclusion !== "success") continue;
+    tested = await known.testedIn(one.id);
+    if (tested === null) continue;
+    run = one;
+    break;
+  }
+  if (run === undefined || tested === null) {
+    const passed = runs.some(
+      (one) => one.head_branch === "main" && one.conclusion === "success",
     );
-  requireTested(candidate, await known.testedIn(run.id));
+    throw new Refused(
+      passed
+        ? `The record of what was tested in candidate ${id} is gone. Choose a newer one`
+        : `The checks of candidate ${id} did not finish${runs[0] ? `: ${runs[0].html_url}` : ""}`,
+    );
+  }
+  requireTested(candidate, tested);
 
   const feed = await known.feedOf(tag);
   const { version } = feed;
@@ -94,23 +124,33 @@ export const going = async (id: string, known: Known): Promise<Going> => {
     .map((one) => one.tag_name.slice(1))
     .reduce((one, other) => (newerVersion(other, one) ? other : one), "0.0.0");
   const named = await known.commitOf(`v${version}`);
-  if (released === version || (named !== null && named !== commit))
+  if (named !== null && named !== commit)
     throw new Refused(
-      named === commit
-        ? `Candidate ${id} is already released as Tend ${version}`
-        : `Tend ${version} is already released from another candidate. Choose one cut after it.`,
+      `Tend ${version} is already released from another candidate. Choose one cut after it.`,
     );
-  if (!newerVersion(version, released))
+  const done = released === version && named === commit;
+  if (!done && !newerVersion(version, released))
     throw new Refused(
       `Candidate ${id} is older than Tend ${released}, which everyone already has`,
     );
 
-  const landed = await known.landed(`v${released}`, commit);
-  return {
+  const found = {
     id,
     version,
     commit,
     run: run.id,
+    done,
+    tested,
+    notes: notesOf(commit, candidate.body ?? ""),
+  };
+  if (done)
+    return {
+      ...found,
+      summary: `## Candidate ${id} is already Tend ${version} for everyone\n\nThis run only moves main to the next number, if that is still to do.\n`,
+    };
+  const landed = await known.landed(`v${released}`, commit);
+  return {
+    ...found,
     summary: [
       `## Candidate ${id} becomes Tend ${version} for everyone`,
       "",
@@ -151,7 +191,14 @@ const real = async (): Promise<Known> => {
       ).workflow_runs,
     testedIn: async (run) => {
       const folder = `${needed("RUNNER_TEMP")}/tested`;
-      await $`gh run download ${run} --repo ${needed("GITHUB_REPOSITORY")} --name tested-files --dir ${folder}`;
+      const repository = needed("GITHUB_REPOSITORY");
+      const { artifacts } = await get(
+        `actions/runs/${run}/artifacts?name=tested-files&per_page=100`,
+      );
+      if (!artifacts.some((one: { expired: boolean }) => !one.expired))
+        return null;
+      rmSync(folder, { recursive: true, force: true });
+      await $`gh run download ${run} --repo ${repository} --name tested-files --dir ${folder}`;
       return readFileSync(`${folder}/tested.txt`, "utf8");
     },
     commitOf: async (tag) => {
@@ -168,18 +215,40 @@ const real = async (): Promise<Known> => {
   };
 };
 
+const check = async (): Promise<void> => {
+  const summary = needed("GITHUB_STEP_SUMMARY");
+  try {
+    const found = await going(needed("CANDIDATE").trim(), await real());
+    appendFileSync(summary, found.summary);
+    writeFileSync(needed("NOTES"), found.notes);
+    writeFileSync(join(needed("RUNNER_TEMP"), "tested.txt"), found.tested);
+    for (const key of ["id", "version", "commit", "run", "done"] as const)
+      appendFileSync(needed("GITHUB_OUTPUT"), `${key}=${found[key]}\n`);
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error);
+    appendFileSync(summary, `## Nothing was released\n\n${why}.\n`);
+    throw error;
+  }
+};
+
+const renameFeed = (folder: string): void => {
+  const file = join(folder, "latest.json");
+  const sums = join(folder, "SHA256SUMS");
+  const before = hashOf(file);
+  writeFileSync(
+    file,
+    feedFor(readFileSync(file, "utf8"), needed("ID"), needed("VERSION")),
+  );
+  const listed = readFileSync(sums, "utf8");
+  if (!listed.includes(before))
+    throw new Failed("SHA256SUMS does not list the update file");
+  writeFileSync(sums, listed.replace(before, hashOf(file)));
+};
+
 if (import.meta.main)
   await runCheck("release", async () => {
-    const summary = needed("GITHUB_STEP_SUMMARY");
-    try {
-      const found = await going(needed("CANDIDATE").trim(), await real());
-      appendFileSync(summary, found.summary);
-      writeFileSync(needed("NOTES"), `Source commit ${found.commit}\n`);
-      for (const key of ["id", "version", "commit", "run"] as const)
-        appendFileSync(needed("GITHUB_OUTPUT"), `${key}=${found[key]}\n`);
-    } catch (error) {
-      const why = error instanceof Error ? error.message : String(error);
-      appendFileSync(summary, `## Nothing was released\n\n${why}.\n`);
-      throw error;
-    }
+    const [verb, folder] = process.argv.slice(2);
+    if (verb === undefined) return check();
+    if (verb === "feed" && folder !== undefined) return renameFeed(folder);
+    throw new Refused("usage: bun tooling/release/release.ts [feed <folder>]");
   });

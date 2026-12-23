@@ -214,6 +214,17 @@ const needed = (name: string) => {
   return value;
 };
 
+export const everyRelease = async (
+  read: (page: number) => Promise<readonly Release[]>,
+): Promise<readonly Release[]> => {
+  const found: Release[] = [];
+  for (let page = 1; ; page += 1) {
+    const some = await read(page);
+    found.push(...some);
+    if (some.length < 100) return found;
+  }
+};
+
 const fromChannel = async (repo: string) => {
   if (!repo)
     return {
@@ -229,21 +240,23 @@ const fromChannel = async (repo: string) => {
     repo.split("/")[0] !== needed("GITHUB_REPOSITORY_OWNER")
   )
     throw new Error("Invalid public downloads repository");
-  const response = await fetch(
-    `https://api.github.com/repos/${repo}/releases?per_page=100`,
-    {
-      headers: {
-        Accept: "application/vnd.github+json",
-        Authorization: "Bearer " + needed("CHANNEL_TOKEN"),
+  const releases = await everyRelease(async (page) => {
+    const response = await fetch(
+      `https://api.github.com/repos/${repo}/releases?per_page=100&page=${page}`,
+      {
+        headers: {
+          Accept: "application/vnd.github+json",
+          Authorization: "Bearer " + needed("CHANNEL_TOKEN"),
+        },
+        signal: AbortSignal.timeout(30000),
       },
-      signal: AbortSignal.timeout(30000),
-    },
-  );
-  if (!response.ok)
-    throw new Error(
-      "Cannot read the public release channel: HTTP " + response.status,
     );
-  const releases: Release[] = await response.json();
+    if (!response.ok)
+      throw new Error(
+        "Cannot read the public release channel: HTTP " + response.status,
+      );
+    return response.json();
+  });
   const published = releases.some((one) => !one.draft && !one.prerelease);
   const current = previousRelease(releases, BOOTSTRAP);
   const android = previousAndroidRelease(releases, BOOTSTRAP);
@@ -265,8 +278,7 @@ const fromChannel = async (repo: string) => {
       throw new Error(
         "The current public update does not match its source tag",
       );
-  } else if (releases.length === 100)
-    throw new Error("Cannot prove that this is the first public release");
+  }
   return {
     current,
     published,

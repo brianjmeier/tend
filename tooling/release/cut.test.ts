@@ -138,6 +138,20 @@ test("between a release and main's next number, nothing may call itself the rele
   });
 });
 
+test("after an older candidate is released, what landed since it is cut under the next number", async () => {
+  const main = await mainAt();
+  await main.land({ "apps/app/src/main.tsx": "one" });
+  await main.tag("candidate-11111111");
+  await main.tag("v0.0.26");
+  await main.land({ "apps/app/src/main.tsx": "two" });
+  await main.tag("candidate-22222222");
+  await main.land(pinned("0.0.27"));
+  expect(await main.decide("landing")).toMatchObject({
+    kind: "cut",
+    version: "0.0.27",
+  });
+});
+
 test("pins that disagree, or a number already passed, stop the cut", async () => {
   const main = await mainAt();
   await main.land({ [INSTALL]: pinned("0.0.27")[INSTALL]! });

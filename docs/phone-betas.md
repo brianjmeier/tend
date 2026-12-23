@@ -65,7 +65,7 @@ the old pairing still works.
 ### Google Play
 
 The separate `tend-play-<build number>` Actions artifact holds the signed
-AAB and its checksum for 30 days. When delivery is on, the `play` job in
+AAB and its checksum for 90 days. When delivery is on, the `play` job in
 [Release to everyone](../.github/workflows/release.yml) sends that
 bundle to Google Play once its candidate is released.
 
