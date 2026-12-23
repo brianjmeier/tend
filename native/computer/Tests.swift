@@ -339,6 +339,7 @@ enum Tests {
         precondition(over([]) == .none && over(["", "alert", "my-open-panel-settings"]) == .none, "an ordinary dialog stays usable")
         precondition(over(nil) == .unsure && over([], isShown: false) == .unsure && over(nil, panels: [2]) == .up)
         precondition(drawings([mine, pane(7, 25, host, "/opt/tend/tend-computer"), pane(8, 3, host, "/opt/tend/cua-driver")]) == [7, 8], "only Tend's own drawings let a pointer through")
+        precondition(drawings([pane(6, 25, host, "/Applications/Tend.app/Contents/MacOS/tend-window")]).isEmpty, "Tend's window and Home's overlay stop a pointer, so no Tendy presses a card there")
         let (one, two) = (CGRect(x: 0, y: 0, width: 400, height: 300), CGRect(x: 40, y: 40, width: 400, height: 300))
         func told(_ windows: [(CGRect, String?)], at frame: CGRect?, _ title: String?) -> Int? {
             only(windows.indices.map { ($0, windows[$0].0, windows[$0].1) }, at: frame, titled: title)
