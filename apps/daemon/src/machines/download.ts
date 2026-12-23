@@ -2,6 +2,9 @@
 // metadata and gives SSH a file, including when the cache is already warm.
 import { open, rename, rm, mkdir, lstat } from "node:fs/promises";
 import { dirname } from "node:path";
+import type { Timers } from "../../../../packages/world/src/index";
+
+export const DOWNLOAD_SILENT_MS = 60_000;
 
 const MAX_REDIRECTS = 5;
 const download = async (address: string, signal: AbortSignal) => {
@@ -55,7 +58,8 @@ export const downloadArchive = async (
   path: string,
   expected: string,
   size: number,
-  signal: AbortSignal,
+  clock: Timers,
+  given: AbortSignal,
   read: ReadArchive = download,
 ) => {
   if (
@@ -64,6 +68,15 @@ export const downloadArchive = async (
     !/^[0-9a-f]{64}$/.test(expected)
   )
     throw new Error("Invalid peer archive metadata");
+  // A download that moves is never cut, however slow: only silence ends it.
+  const silence = new AbortController();
+  const signal = AbortSignal.any([given, silence.signal]);
+  const hush = () =>
+    silence.abort(
+      new Error(
+        `The peer download brought nothing for ${DOWNLOAD_SILENT_MS / 1000} s`,
+      ),
+    );
   signal.throwIfAborted();
   const existing = await lstat(path).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return null;
@@ -78,6 +91,7 @@ export const downloadArchive = async (
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const temp = path + "." + crypto.randomUUID() + ".partial";
   const file = await open(temp, "wx", 0o600);
+  let timer = clock.setTimeout(hush, DOWNLOAD_SILENT_MS);
   try {
     try {
       const stream = await read(url, signal);
@@ -87,6 +101,8 @@ export const downloadArchive = async (
         size,
         signal,
         async (chunk) => {
+          clock.clearTimeout(timer);
+          timer = clock.setTimeout(hush, DOWNLOAD_SILENT_MS);
           let at = 0;
           while (at < chunk.length) {
             const { bytesWritten } = await file.write(
@@ -107,6 +123,7 @@ export const downloadArchive = async (
     signal.throwIfAborted();
     await rename(temp, path);
   } finally {
+    clock.clearTimeout(timer);
     await rm(temp, { force: true });
   }
 };

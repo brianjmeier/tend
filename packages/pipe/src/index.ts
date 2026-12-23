@@ -47,6 +47,7 @@ export type Pipe = {
     machine: MachineId,
     file: HandFile,
     path: string,
+    arrived: (bytes: number) => void,
     signal: AbortSignal | null,
   ): Promise<Handed>;
   open(
@@ -68,6 +69,9 @@ export type Pipe = {
     signal: AbortSignal | null,
   ): Promise<Handed>;
 };
+
+/** A hand-over ends when the far end has written nothing more for this long. */
+export const HAND_SILENT_MS = 60_000;
 
 export const HAND_FLOOR_MS = 60_000;
 

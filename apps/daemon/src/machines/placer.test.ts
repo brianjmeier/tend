@@ -501,7 +501,7 @@ describe("placing Tend on a machine before it is started", () => {
           hand: async () => {
             throw new Error("unexpected buffered hand");
           },
-          handFile: async (id, file, path, signal) => {
+          handFile: async (id, file, path, _arrived, signal) => {
             sent.push(file.path);
             return pipe.hand(id, await files.read(file.path), path, signal);
           },

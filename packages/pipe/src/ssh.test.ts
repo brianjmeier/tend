@@ -21,7 +21,7 @@ import {
   hostRefusal,
   sshPipe,
 } from "./ssh";
-import { handMs } from "./index";
+import { HAND_SILENT_MS } from "./index";
 
 const encoded = (words: string): Uint8Array => new TextEncoder().encode(words);
 const decoded = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
@@ -606,6 +606,7 @@ describe("a hand-over is one more ssh", () => {
       devbox,
       { path: "/local/cache file", bytes: raw.length, resumeAt: 0 },
       PATH_THERE,
+      () => {},
       null,
     );
     const [first, second] = made.fake.processes.ran();
@@ -688,22 +689,64 @@ describe("a hand-over is one more ssh", () => {
     expect([handed.kind, made.fake.processes.ran()]).toEqual(["refused", []]);
   });
 
-  test("a timeout on an in-memory transfer names the deadline and stops SSH", async () => {
-    const made = reaching();
-    const bytes = new Uint8Array(3 * 1024 * 1024);
-    const handing = made.pipe.hand(devbox, bytes, PATH_THERE, null);
-    await Promise.resolve();
-    made.fake.clock.advance(handMs(bytes.length) - 1);
-    const early = await settles(handing);
-    made.fake.clock.advance(1);
-    const late = await handing;
-    expect([handMs(bytes.length), early.settled]).toEqual([66_000, false]);
-    expect(late.kind === "refused" && late.why).toContain(
-      "timed out after 66 s",
-    );
-    expect(made.fake.processes.live()).toEqual([]);
-    expect(made.fake.clock.pending()).toEqual([]);
-  });
+  const slow = (made: Bench, arrived: number[]) => {
+    made.fake.processes.script("/bin/sh", { kind: "runs" });
+    return {
+      archive: () =>
+        made.pipe.handFile!(
+          devbox,
+          { path: "/cached/archive", bytes: 170515338, resumeAt: 0 },
+          PATH_THERE,
+          (bytes) => arrived.push(bytes),
+          null,
+        ),
+      folder: () =>
+        made.pipe.hand(
+          devbox,
+          new Uint8Array(3 * 1024 * 1024),
+          PATH_THERE,
+          null,
+        ),
+    };
+  };
+
+  test.each(["archive", "folder"] as const)(
+    "however slow, the hand-over of the %s goes on while bytes arrive there",
+    async (what) => {
+      const made = reaching();
+      const arrived: number[] = [];
+      const handing = slow(made, arrived)[what]();
+      const program = await made.fake.processes.piped();
+      for (let minute = 1; minute <= 60; minute += 1) {
+        made.fake.clock.advance(HAND_SILENT_MS - 1);
+        await program.says.write(encoded(`  ${minute * 1_000}\n`));
+        expect((await settles(handing)).settled).toBe(false);
+      }
+      made.fake.processes.end(program.group, { kind: "code", code: 0 });
+      expect(await handing).toEqual({ kind: "handed" });
+      if (what === "archive")
+        expect([arrived.length, arrived.at(-1)]).toEqual([60, 60_000]);
+      expect(made.fake.clock.pending()).toEqual([]);
+    },
+  );
+
+  test.each(["archive", "folder"] as const)(
+    "the hand-over of the %s ends once nothing more has arrived for a minute, though the far end still says how much is there",
+    async (what) => {
+      const made = reaching();
+      const handing = slow(made, [])[what]();
+      const program = await made.fake.processes.piped();
+      await program.says.write(encoded("1000\n"));
+      await settles(handing);
+      made.fake.clock.advance(HAND_SILENT_MS - 1);
+      await program.says.write(encoded("1000\n"));
+      expect((await settles(handing)).settled).toBe(false);
+      made.fake.clock.advance(1);
+      expect(await handing).toEqual({ kind: "unreachable" });
+      expect(made.fake.processes.live()).toEqual([]);
+      expect(made.fake.clock.pending()).toEqual([]);
+    },
+  );
 
   test("invalid archive lengths or offsets start neither a timer nor SSH", async () => {
     const made = reaching();
@@ -720,31 +763,12 @@ describe("a hand-over is one more ssh", () => {
         devbox,
         { path: "/cached/archive", bytes, resumeAt },
         PATH_THERE,
+        () => {},
         null,
       );
       expect(fault.kind).toBe("refused");
     }
     expect(made.fake.processes.ran()).toEqual([]);
-    expect(made.fake.clock.pending()).toEqual([]);
-  });
-
-  test("a peer archive timeout names the deadline and the bytes still to transfer", async () => {
-    const made = reaching();
-    made.fake.processes.script("/bin/sh", { kind: "runs" });
-    const file = {
-      path: "/cached/archive",
-      bytes: 169818367,
-      resumeAt: 158826496,
-    };
-    const handing = made.pipe.handFile!(devbox, file, PATH_THERE, null);
-    await Promise.resolve();
-    made.fake.clock.advance(handMs(file.bytes) - 1);
-    expect((await settles(handing)).settled).toBe(false);
-    made.fake.clock.advance(1);
-    const fault = await handing;
-    expect(fault.kind === "refused" && fault.why).toContain("384 s");
-    expect(fault.kind === "refused" && fault.why).toContain("devbox");
-    expect(fault.kind === "refused" && fault.why).toContain("10991871");
     expect(made.fake.clock.pending()).toEqual([]);
   });
 
@@ -756,6 +780,7 @@ describe("a hand-over is one more ssh", () => {
       devbox,
       { path: "/cached/archive", bytes: 1000, resumeAt: 5 },
       PATH_THERE,
+      () => {},
       stop.signal,
     );
     stop.abort("stopped by caller");
