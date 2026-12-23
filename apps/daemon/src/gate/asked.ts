@@ -269,9 +269,15 @@ export const callKeptBy = (decision: Json): string | null => {
     : null;
 };
 
+const KEEPS = "\n\nThe call Always allow lets through from now on:\n";
+
+/** Tend 0.0.25 ends its cards without that call. */
+export const showsCallKept = (context: string): boolean =>
+  context.includes(KEEPS);
+
 /** How a card ends that can let one call through from now on: with that call, in the words the decision keeps. */
 export const keepsWords = (call: string): string =>
-  `\n\nThe call Always allow lets through from now on:\n${call
+  `${KEEPS}${call
     .split("\n")
     .map((line) => `${MARK}${line}`)
     .join("\n")}`;
