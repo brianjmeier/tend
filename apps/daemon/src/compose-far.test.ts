@@ -3370,7 +3370,7 @@ describe("a linked daemon knows Home's root by the listing Home gives of it", ()
     const { home } = await farBuilder(pair, "yolo");
     const farRoot = await homeOf(pair.far());
     const locked = (
-      await rpc(pair.far(), "boards.lock", pair.far().app, {
+      await rpc(pair.far(), "boards.discard", pair.far().app, {
         board: { kind: "tendy", tendy: farRoot },
       })
     ).body;

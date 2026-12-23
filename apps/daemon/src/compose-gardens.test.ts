@@ -4513,7 +4513,7 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
   });
 });
 
-describe("from either socket the person starts, restores and forgets a Tendy on either machine, and the machine that runs it judges it", () => {
+describe("the person starts, restores and forgets a Tendy on either machine, and the machine that runs it judges it", () => {
   const archivedOn = async (daemon: Daemon): Promise<readonly ArchivedLine[]> =>
     await rpcAnswer(daemon, "tendies.archived", daemon.app, {});
 
@@ -4522,7 +4522,7 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
       (key) => key.startsWith(partKey(["machines", "placed"])),
     );
 
-  test("from each socket, a Tendy started on the other machine under the root, under a Tendy here and under a Tendy there, and one started on this machine under a Tendy on the other, runs on the machine named; both sockets list each under the same parent", async () => {
+  test("a Tendy started at Home on the other machine under the root, under a Tendy here and under a Tendy there, and one started on this machine under a Tendy on the other, runs on the machine named; devbox starts one on itself under each of them and none on this machine; both sockets list each under the same parent", async () => {
     const pair = await linkedPair("yolo");
     const root = await homeOf(pair.home);
     const homeLead = await startOn(pair.home, root, "local", "yolo");
@@ -4537,9 +4537,6 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
       [pair.home, homeLead, "devbox"],
       [pair.home, farLead, "devbox"],
       [pair.home, farLead, "local"],
-      [pair.far(), root, "local"],
-      [pair.far(), farLead, "local"],
-      [pair.far(), homeLead, "local"],
       [pair.far(), root, "devbox"],
       [pair.far(), homeLead, "devbox"],
       [pair.far(), farLead, "devbox"],
@@ -4552,6 +4549,14 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
         machine,
       ]);
     const ids = started.map(([id]) => id);
+    const refused = await Promise.all(
+      [root, farLead, homeLead].map(async (parent) =>
+        startOn(pair.far(), parent, "local", "yolo").then(
+          () => "started",
+          (error: unknown) => String(error),
+        ),
+      ),
+    );
     const view = async (daemon: Daemon): Promise<string> =>
       JSON.stringify(
         (await linesOf(daemon))
@@ -4572,7 +4577,14 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
     expect(JSON.parse(atHome!)).toEqual(
       started.map(([id, parent, machine]) => [id, parent, machine]).sort(),
     );
-    expect([onDevbox, launched, placed]).toEqual([atHome, [4, 6], []]);
+    expect([onDevbox, launched, placed]).toEqual([atHome, [1, 6], []]);
+    expect(refused).toEqual(
+      refused.map(() =>
+        expect.stringContaining(
+          "this can only be done in Tend on that computer",
+        ),
+      ),
+    );
     expect(pair.reports).toEqual([]);
   });
 
@@ -4682,7 +4694,7 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
     ]).toEqual(["machine", [0, 0]]);
   });
 
-  test("a Tendy ended at Home is in devbox's archive with its role and parent; restored at Home it runs there under the parent it had, and devbox lists it again; with that parent ended it is refused in today's words; forgotten from devbox's socket it leaves both archives", async () => {
+  test("a Tendy ended at Home is in devbox's archive with its role and parent; restored at Home it runs there under the parent it had, and devbox lists it again; with that parent ended it is refused in today's words; it is not forgotten from devbox's socket, and forgotten at Home it leaves both archives", async () => {
     const pair = await linkedPair("yolo");
     const root = await homeOf(pair.home);
     const lead = await startOn(pair.home, root, "local", "yolo");
@@ -4728,8 +4740,11 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
     const refusedRestore = (
       await rpc(pair.home, "tendies.restore", pair.home.app, { tendy: child })
     ).body;
-    const forgotten = (
+    const unforgotten = (
       await rpc(pair.far(), "tendies.forget", pair.far().app, { tendy: child })
+    ).body;
+    const forgotten = (
+      await rpc(pair.home, "tendies.forget", pair.home.app, { tendy: child })
     ).body;
     const archives = await until(
       async () => [
@@ -4749,6 +4764,9 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
       "refused invalid",
       `${childName} grew in ${leadName}, which has ended: restore ${leadName} first`,
     ]);
+    expect(whyOfBody(unforgotten)).toContain(
+      "this can only be done in Tend on that computer",
+    );
     expect([forgotten, archives, placed]).toEqual([
       { kind: "done", done: { forgotten: child } },
       [[lead], [lead]],
