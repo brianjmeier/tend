@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import {
   command,
   succeeded,
@@ -168,7 +169,7 @@ export const wordsWords = (check: WordsCheck): string => {
 
 if (import.meta.main) {
   const world = realWorld();
-  const root = new URL("..", import.meta.url).pathname;
+  const root = fileURLToPath(new URL("..", import.meta.url));
   const env = Object.entries(world.env.vars());
   const diffed = await world.processes.run(
     {

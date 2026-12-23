@@ -1,8 +1,9 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { pageOutsideTheDaemon } from "../vite.shared";
 
-const root = new URL("./", import.meta.url).pathname;
-const repository = new URL("../../../", import.meta.url).pathname;
+const root = fileURLToPath(new URL("./", import.meta.url));
+const repository = fileURLToPath(new URL("../../../", import.meta.url));
 
 export default defineConfig({
   ...pageOutsideTheDaemon("vite-scenes"),

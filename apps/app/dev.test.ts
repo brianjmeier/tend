@@ -204,3 +204,16 @@ describe("the page's address", () => {
     expect(() => portOf({ [PORT]: "no" })).toThrow(PORT);
   });
 });
+
+test("what serves and builds the page reads its folders as paths, so a folder with a space works", async () => {
+  const root = resolve(import.meta.dir, "../..");
+  const lost: string[] = [];
+  for await (const file of new Bun.Glob("{apps/app,tooling}/**/*.ts").scan({
+    cwd: root,
+  })) {
+    if (/\.test\.ts$/.test(file)) continue;
+    const text = await Bun.file(`${root}/${file}`).text();
+    if (/import\.meta\.url\)\.pathname/.test(text)) lost.push(file);
+  }
+  expect(lost).toEqual([]);
+});
