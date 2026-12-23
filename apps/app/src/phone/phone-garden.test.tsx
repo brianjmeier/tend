@@ -256,7 +256,7 @@ const tendiesShown = async () => {
 };
 
 describe("the garden through the phone's door", () => {
-  test("Tend in the phone bar opens the nearest waiting question in its sheet, over the page, with the conversation closed, and the same press inside the card goes on to what waits next, closing the card for a Tendy that waits without a question", async () => {
+  test("Tend in the phone bar opens the first waiting question in its sheet, over the page, with the conversation closed, and the same press inside the card goes on round the gardens to what waits next, closing the card for a Tendy that waits without a question", async () => {
     mountedOnPhone(templated(fixture()));
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
     const bar = document.querySelector<HTMLElement>("[data-shell-top]")!;
@@ -276,17 +276,23 @@ describe("the garden through the phone's door", () => {
       body().getByRole("tabpanel", { name: "Home" }) !== null,
       document.querySelector("[data-bubble]"),
     ]).toEqual([true, true, null]);
-    fireEvent.click(
-      within(body().getByRole("dialog")).getByRole("button", {
-        name: "Tend: go to what waits on you",
-      }),
-    );
-    await settled();
+    const goesOn = async () => {
+      fireEvent.click(
+        within(body().getByRole("dialog")).getByRole("button", {
+          name: "Tend: go to what waits on you",
+        }),
+      );
+      await settled();
+    };
+    await goesOn();
+    const second = answering();
+    await goesOn();
     expect([
       first,
+      second,
       document.querySelector("[data-question-sheet]"),
       body().getByRole("tabpanel", { name: "Thistle" }) !== null,
-    ]).toEqual(["ask-cap", null, true]);
+    ]).toEqual(["ask-cap", "ask-gate", null, true]);
   });
 
   test("when the next thing waiting is another question, Tend inside the card swaps the card to it and keeps the first question's draft", async () => {
