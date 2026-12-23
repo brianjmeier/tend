@@ -853,8 +853,9 @@ export const gitRepo = (
     }
     for (const tree of trees) {
       if (tree.at === at || tree.branch !== target) continue;
-      if (!FATES_HELD.has(await fateOf(tree))) continue;
-      if (!(await present(tree))) return tree;
+      const fate = await fateOf(tree);
+      if (!FATES_HELD.has(fate)) continue;
+      if (fate === "waited-for" || !(await present(tree))) return tree;
       const on = await attachment(clone, tree);
       if (
         "kind" in on ||
