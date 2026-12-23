@@ -4704,3 +4704,34 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     expect(again).toEqual(cut);
   });
 });
+
+test("a second name for a linked host is refused through the daemon, and the one linked stays", async () => {
+  const pair = await linkedPair("yolo");
+  try {
+    const written = await rpcAnswer(
+      pair.home,
+      "settings.writeHere",
+      pair.home.app,
+      {
+        id: "machines.linked",
+        path: [],
+        value: { devbox: "devbox-host", workbox: "devbox-host" },
+      },
+    );
+    const links = await rpcAnswer(
+      pair.home,
+      "machines.links",
+      pair.home.app,
+      {},
+    );
+    expect([
+      written.kind === "refused" ? written.refusal.why : written,
+      links.map((one) => [one.machine, one.link.kind]),
+    ]).toEqual([
+      "machines.linked names workbox for devbox-host, which is linked as devbox already: a machine is linked under one name",
+      [["devbox", "connected"]],
+    ]);
+  } finally {
+    await pair.stop();
+  }
+});

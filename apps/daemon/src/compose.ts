@@ -238,7 +238,11 @@ import {
   type ThisMachine,
 } from "./machines/here";
 import { chooseThere, machinesHeld } from "../../../packages/tend/src/machines";
-import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked";
+import {
+  LINKED_SETTING,
+  linkedTwiceRefusal,
+  MACHINES_LINKED,
+} from "./machines/linked";
 import { ownPacked } from "./machines/own";
 import { machineSignIns } from "./machines/sign-in";
 import { handedAt, handedFolders, handedYours } from "./machines/handed";
@@ -2903,7 +2907,9 @@ const composeIn = async (
   };
 
   const linkedRefusal = (whole: Json): string | null => {
-    const why = machines.refusal(whole);
+    const why =
+      machines.refusal(whole) ??
+      linkedTwiceRefusal(whole, valueOf(settings.here(MACHINES_LINKED)));
     if (why !== null) return why;
     const moving = roster.homeMoving();
     return moving !== null &&

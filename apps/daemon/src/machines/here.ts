@@ -90,7 +90,7 @@ export type MachinesOptions = {
   readonly own: Own;
   readonly report: Report;
   readonly life: AbortSignal;
-  readonly listings: Pick<Listings, "follow" | "keepOnly">;
+  readonly listings: Pick<Listings, "follow" | "keepOnly" | "tendies">;
   readonly heard: HeardKept;
   readonly serves: Served;
   readonly upward: () => Link | null;
@@ -167,7 +167,7 @@ const told = (
     },
     links: linked.links,
     entries: () => hereEntry(DIALING, options, linked.entries()),
-    reaches: () => linked.links().map((one) => one.machine as MachineId),
+    reaches: () => linked.entries().map((one) => one.machine as MachineId),
     press: linked.press,
     connected: linked.connected,
     codeReloaded: linked.codeReloaded,

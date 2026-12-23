@@ -14,6 +14,7 @@ import {
 } from "../../../../packages/world/src/fake";
 import type { MachineId, Output } from "../../../../packages/world/src/index";
 import type { At, OwnHandOff } from "../../../../packages/protocol/src/index";
+import type { FarTendy } from "./listings";
 import { TAKE_OVER_MS } from "./take-over";
 import {
   LISTS_NOTHING,
@@ -61,6 +62,9 @@ const OK: Output = {
   stderr: new Uint8Array(),
 };
 
+const farLineOn = (machine: MachineId): FarTendy =>
+  ({ machine }) as unknown as FarTendy;
+
 const HOME_BUILD = BuildId.spelled("home-1");
 
 const answering = (build: () => string): Served => ({
@@ -106,6 +110,7 @@ type Bench = {
   readonly followed: string[];
   readonly kept: (readonly string[])[];
   readonly heardKept: (readonly string[])[];
+  readonly lists: Set<MachineId>;
   readonly marks: Map<MachineId, At>;
   readonly clock: ManualClock;
   readonly credential: LinkCredential;
@@ -226,12 +231,13 @@ const benchOf = (shape: Shape, stopped: ReadonlyMap<MachineId, At>): Bench => {
   const followed: string[] = [];
   const kept: (readonly string[])[] = [];
   const heardKept: (readonly string[])[] = [];
+  const lists = new Set<MachineId>();
   const touched = { count: 0 };
   const listings = {
     follow: (machine: MachineId) => {
       followed.push(machine);
     },
-    listed: () => true,
+    tendies: () => [...lists].map((machine) => farLineOn(machine)),
     keepOnly: async (machines: readonly MachineId[]) => {
       kept.push([...machines]);
     },
@@ -273,6 +279,7 @@ const benchOf = (shape: Shape, stopped: ReadonlyMap<MachineId, At>): Bench => {
     followed,
     kept,
     heardKept,
+    lists,
     marks,
     clock,
     credential,
@@ -399,6 +406,82 @@ describe("linking follows the machine you sit ats.linked", () => {
     expect(answer.kind).toBe("refused");
     expect(machines.links().map((one) => one.machine)).toEqual(["devbox"]);
     life.abort();
+  });
+});
+
+describe("a host that was kept under two names", () => {
+  const VALUE = { devbox: "box-host", vm: "vm-host", workbox: "box-host" };
+  const why =
+    "box-host is linked as devbox already, and a machine is linked under one name: remove workbox";
+
+  const followedTwice = async (b: Bench, value = VALUE) => {
+    const answer = await b.machines.follow(value);
+    await b.machines.follow(value);
+    await settle();
+    const said = reported
+      .splice(0)
+      .filter((one) => one.startsWith("machines.linked"));
+    return { answer, said };
+  };
+
+  test("is linked under the first, every other machine is linked too, and what to remove is reported once and stands on the second name's row", async () => {
+    const b = bench();
+    const { answer, said } = await followedTwice(b);
+    const rows = b.machines
+      .links()
+      .map((one) => [one.machine, one.host, one.start]);
+    const pressed = await b.machines.press({
+      machine: "workbox",
+      verb: "reconnect",
+    });
+    expect([answer, b.followed, b.kept.at(-1), said]).toEqual([
+      done("linked", ["devbox", "vm"]),
+      ["devbox", "vm"],
+      ["devbox", "vm"],
+      [`machines.linked: workbox is not linked: ${why}`],
+    ]);
+    expect(rows.at(-1)).toEqual([
+      "workbox",
+      "box-host",
+      { kind: "failed", why },
+    ]);
+    expect(b.machines.entries().map((one) => one.machine)).toEqual([
+      "devbox",
+      "vm",
+    ]);
+    expect(pressed).toEqual(refused("invalid", why));
+    b.life.abort();
+  });
+
+  test("is linked under the name its Tendies were listed by, when that is the second", async () => {
+    const b = bench();
+    b.lists.add("workbox" as MachineId);
+    const { answer } = await followedTwice(b);
+    expect(answer).toEqual(done("linked", ["vm", "workbox"]));
+    b.life.abort();
+  });
+
+  test("the row is gone and the machine stays linked once the second name is removed; with the first removed, the second is linked", async () => {
+    const b = bench();
+    await followedTwice(b);
+    const { workbox: _workbox, ...one } = VALUE;
+    await b.machines.follow(one);
+    const without = b.machines.links().map((each) => each.machine);
+    const c = bench();
+    await followedTwice(c);
+    const { devbox: _devbox, ...other } = VALUE;
+    await c.machines.follow(other);
+    expect([
+      without,
+      b.followed,
+      c.machines.links().map((each) => each.machine),
+    ]).toEqual([
+      ["devbox", "vm"],
+      ["devbox", "vm"],
+      ["vm", "workbox"],
+    ]);
+    b.life.abort();
+    c.life.abort();
   });
 });
 

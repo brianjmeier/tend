@@ -65,3 +65,58 @@ export const readLinked = (value: Json): ReadLinked => {
     linked: new Map(named.map(([name, alias]) => [name as MachineId, alias])),
   };
 };
+
+export type Named = {
+  readonly linked: Linked;
+  // A name whose host another one links already, and that other name.
+  readonly twice: ReadonlyMap<MachineId, MachineId>;
+};
+
+// Only the same spelling is surely the same machine: another user there has a Tend of its own, and what an alias reaches is for ssh to say.
+export const namedOnce = (
+  all: Linked,
+  comesFirst: (name: MachineId) => boolean,
+): Named => {
+  const holders = new Map<string, MachineId>();
+  for (const [name, host] of [
+    ...[...all].filter(([name]) => comesFirst(name)),
+    ...all,
+  ])
+    if (!holders.has(host)) holders.set(host, name);
+  const holds = (name: MachineId, host: string): boolean =>
+    holders.get(host) === name;
+  return {
+    linked: new Map([...all].filter(([name, host]) => holds(name, host))),
+    twice: new Map(
+      [...all].flatMap(([name, host]) =>
+        holds(name, host) ? [] : [[name, holders.get(host)!] as const],
+      ),
+    ),
+  };
+};
+
+export const twiceWords = (
+  name: MachineId,
+  host: string,
+  holder: MachineId,
+): string =>
+  `${host} is linked as ${holder} already, and a machine is linked under one name: remove ${name}`;
+
+// What was kept with two names for one host may still be changed: only a name that is new to its host is refused.
+export const linkedTwiceRefusal = (whole: Json, kept: Json): string | null => {
+  const read = readLinked(whole);
+  if (read.kind === "refused") return null;
+  const was = readLinked(kept);
+  const before: Linked = was.kind === "read" ? was.linked : new Map();
+  const isNew = (name: MachineId): boolean =>
+    before.get(name) !== read.linked.get(name);
+  const { twice } = namedOnce(read.linked, (name) => !isNew(name));
+  const refusals = [...twice].flatMap(([name, holder]) =>
+    isNew(name)
+      ? [
+          `${MACHINES_LINKED} names ${name} for ${read.linked.get(name)}, which is linked as ${holder} already: a machine is linked under one name`,
+        ]
+      : [],
+  );
+  return refusals.length === 0 ? null : refusals.join("; ");
+};
