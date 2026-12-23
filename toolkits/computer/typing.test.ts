@@ -609,6 +609,43 @@ describe("a reading after an action that nobody waits for any more", () => {
     expect(wordsOf(clicked.answer)).toContain(SLOW);
   });
 
+  test("that only waited behind another is not said to be slow, and marks nothing", async () => {
+    let held: string | null = null;
+    const { g, mac, tend, wear } = await ready((asked) => {
+      if (asked.input.since !== undefined) return READ;
+      return held !== null &&
+        (asked.tool === "click" || asked.input.session === held)
+        ? "never"
+        : calmMac(asked);
+    });
+    const other = wear();
+    held = String(idOf(other));
+    const last = () => mac.asked.at(-1)!;
+    const says = (words: string) =>
+      mac.driverSays(
+        `${JSON.stringify({ id: last().id, result: text(words) })}\n`,
+      );
+    const clicking = tend.call("computer.click", field);
+    await pass(g, 100);
+    expect(last().tool).toBe("click");
+    // It stands behind the click before the reading of what that did.
+    void other.call("computer.windows", {});
+    await pass(g, 100);
+    await says("Sent.");
+    const clicked = await timed(g, clicking, 5_000);
+    expect(last().tool).toBe("list_windows");
+    expect(clicked.took).toBeGreaterThan(1_900);
+    expect(wordsOf(clicked.answer)).toContain(
+      "What changed in this window was not read",
+    );
+    expect(wordsOf(clicked.answer)).not.toContain("takes long");
+    expect(mac.after).toEqual([]);
+    held = null;
+    await says("read");
+    const again = await timed(g, tend.call("computer.click", field), 5_000);
+    expect(wordsOf(again.answer)).toContain('+ AXButton "Undo"');
+  });
+
   test("marks the window when the question about a panel before it took that long", async () => {
     let clicks = 0;
     let isHung = false;
