@@ -3,6 +3,8 @@
 [CI](../.github/workflows/ci.yml) checks pull requests except components targeting `codex/public/pre-main`.
 On a push to main, [the main workflow](../.github/workflows/main.yml) reuses a successful PR check
 only for the same tree and base commit. Otherwise it runs CI again.
+[The maintainer's Mac](local-cd.md#before-landing-one-command) may stand in for the macOS checks.
+GitHub still builds and signs every release, and tests the signed files.
 
 Every landing that changes what people install becomes a **candidate** by itself.
 A candidate is for the maintainer and testers. It reaches everyone only when the
