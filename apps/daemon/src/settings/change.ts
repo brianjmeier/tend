@@ -125,6 +125,7 @@ import {
   savedWords,
   withdrawnWords,
   type Followers,
+  type SettingsSet,
 } from "./followers";
 import { parsePartKey, type PartKey, type Writer } from "../state/index";
 import { serially } from "../scope/serial";
@@ -1579,7 +1580,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     forgotten(secretsOf(waiting.changes), "withdrawn");
     await options.followers.settled(
       tendy,
-      withdrawnWords(options.named(tendy), setNamed(waiting)),
+      setNamed(waiting).words,
+      (set) => withdrawnWords(options.named(tendy), set),
       "no more",
     );
     return done("withdrawn", SETTINGS_WITHDRAWN(nameOf(waiting.garden)));
@@ -1936,7 +1938,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       forgotten(secrets, "dropped");
       await options.followers.settled(
         tendy,
-        droppedWords(options.named(tendy), setNamed(input)),
+        setNamed(input).words,
+        (set) => droppedWords(options.named(tendy), set),
         "no more",
       );
       return { kind: "decided", said: [] };
@@ -1981,10 +1984,12 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (unkept.size === 0 || values.length > 0)
       await options.followers.settled(
         tendy,
-        savedWords(options.named(tendy), setNamed(input), {
-          altered,
-          unkept: [...unkept.keys()].map(labelOf),
-        }),
+        setNamed(input).words,
+        (set) =>
+          savedWords(options.named(tendy), set, {
+            altered,
+            unkept: [...unkept.keys()].map(labelOf),
+          }),
         unkept.size === 0 ? "no more" : "again",
       );
     return {
@@ -2015,23 +2020,30 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   };
 
   // Names alone: a Tendy that asked may not read the garden's settings.
-  const setNamed = (input: SettingsChange): string =>
-    `${titleOf(input)}: ${input.changes
-      .map((change) => {
-        const run = runChangeOf(
-          String(change.id),
-          options.offered(input.garden).roles,
-        );
-        return run === null
-          ? labelOf(change.id)
-          : options.runs.labelOf(run.role, run.decl.part);
-      })
-      .join(", ")}`;
+  const setNamed = (input: SettingsChange): SettingsSet => {
+    const labels = input.changes.map((change) => {
+      const run = runChangeOf(
+        String(change.id),
+        options.offered(input.garden).roles,
+      );
+      return run === null
+        ? labelOf(change.id)
+        : options.runs.labelOf(run.role, run.decl.part);
+    });
+    return {
+      words: `${titleOf(input)}: ${labels.join(", ")}`,
+      names: [
+        ...input.changes.map((change) => String(change.id)),
+        ...labels,
+        ...(input.garden === options.root() ? [] : [nameOf(input.garden)]),
+      ],
+    };
+  };
 
   const late = (tendy: TendyId): Promise<void> =>
     options.followers.late(tendy, () => {
       const waiting = heldOf(tendy);
-      return waiting === null ? null : setNamed(waiting);
+      return waiting === null ? null : setNamed(waiting).words;
     });
 
   const choices = async (tendy: TendyId): Promise<readonly Choice[]> => {

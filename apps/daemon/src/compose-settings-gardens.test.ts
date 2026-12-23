@@ -423,7 +423,7 @@ describe("who hears of a proposal beside the Tendy that made it", () => {
   test("a Tendy mails a keeper by its name, and it and Home's Tendy are each told once that the set waits and where, and once that the person saved it", async () => {
     const { daemon, safety, safetyCall } = await keptCallers();
     daemon.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }]);
-    const mailed = await mails(daemon, "Please propose the gate.");
+    const mailed = await mails(daemon, "Please propose the gate of Safety.");
     await toldOf(daemon, safety, "on it");
     const set = { garden: "home", changes: [await gateFlipped(daemon)] };
     await safetyCall("settings.change", set);
@@ -463,7 +463,9 @@ describe("who hears of a proposal beside the Tendy that made it", () => {
     daemon.program.play([{ kind: "say", text: "I will not" }]);
     await mails(daemon, "Propose the gate.");
     await toldOf(daemon, daemon.builder, "Safety ended its turn");
-    const letters = await lettersOf(daemon, daemon.builder);
+    const letters = (await lettersOf(daemon, daemon.builder)).filter((one) =>
+      one.startsWith("Safety"),
+    );
     const builder = (await linesOf(daemon)).find(
       (one) => one.id === daemon.builder,
     );
