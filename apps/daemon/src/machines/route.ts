@@ -254,7 +254,9 @@ const notTaken = (
     refusing.kind.fault.reason.why,
   );
 
-const SETTINGS_WRITES: readonly ProcedureName[] = [
+// What these leave there is asked for here next, so the answer waits until this machine has listed it.
+const LISTED_NEXT: readonly ProcedureName[] = [
+  "tendies.start",
   "settings.write",
   "settings.add",
   "settings.change",
@@ -306,7 +308,7 @@ const tried = async (
   );
   if (
     sent.kind === "answered" &&
-    SETTINGS_WRITES.includes(handler.name) &&
+    LISTED_NEXT.includes(handler.name) &&
     writtenThere(sent.value)
   )
     await options.readAfter(target.machine, signal);
