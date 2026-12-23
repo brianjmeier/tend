@@ -144,7 +144,13 @@ export const useResources = (
         );
       };
       const lateAs = (late: Late, after: number) =>
-        timers.setTimeout(() => known((was) => ({ ...was, late })), after);
+        timers.setTimeout(
+          () =>
+            known((was) =>
+              was.late === "unanswered" ? was : { ...was, late },
+            ),
+          after,
+        );
       const waits = [
         lateAs("slow", SLOW_AFTER_MS),
         lateAs("unanswered", UNANSWERED_AFTER_MS),
