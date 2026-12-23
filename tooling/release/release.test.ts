@@ -51,6 +51,7 @@ test("a finished candidate goes out under its number, and the summary says what 
     version: "0.0.26",
     commit,
     run: 7,
+    iphone: 10872,
   });
   expect(found.summary)
     .toBe(`## Candidate ab12cd34 becomes Tend 0.0.26 for everyone
@@ -161,6 +162,18 @@ test("the one that is already out is done, so only what follows it runs again", 
     done: true,
   });
   expect(await going("ab12cd34", known({}))).toMatchObject({ done: false });
+});
+
+test("a candidate without Apple's signature has no iPhone build to wait for", async () => {
+  const unsigned = {
+    ...candidate,
+    body: `${candidate.body}\n\nMac build is ad hoc and not notarized by Apple. No TestFlight build in this candidate.`,
+  };
+  const found = await going(
+    "ab12cd34",
+    known({ releases: [everyone, unsigned] }),
+  );
+  expect(found.iphone).toBeNull();
 });
 
 test("a commit cut twice is released from the run that kept its tested files", async () => {

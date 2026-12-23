@@ -8,6 +8,7 @@ import {
 import { newerVersion } from "../../packages/protocol/src/health";
 import { $, Failed, hashOf, needed, Refused, runCheck } from "./gate";
 import { landedBetween, landedLines } from "./landed";
+import { phoneBuild } from "./mobile-code";
 import { repositoryReader } from "./protection";
 
 /** Check that one candidate may go to everyone, and say what goes out, before anything changes. */
@@ -46,6 +47,8 @@ export type Going = {
   readonly version: string;
   readonly commit: string;
   readonly run: number;
+  /** The number of its iPhone build, or null when it has none. */
+  readonly iphone: number | null;
   readonly done: boolean;
   readonly tested: string;
   readonly notes: string;
@@ -69,9 +72,12 @@ const requireTested = (candidate: Release, tested: string): void => {
 const UNSIGNED =
   "Mac build is ad hoc and not notarized by Apple. No TestFlight build in this candidate.";
 
+const isUnsigned = (candidate: string): boolean =>
+  candidate.split(/\r?\n/).includes(UNSIGNED);
+
 /** The App Store script reads these words, and passes over a release without a TestFlight build. */
 export const notesOf = (commit: string, candidate: string): string =>
-  `Source commit ${commit}${candidate.split(/\r?\n/).includes(UNSIGNED) ? ". Mac build is ad hoc and not notarized by Apple. No TestFlight build in this release." : ""}`;
+  `Source commit ${commit}${isUnsigned(candidate) ? ". Mac build is ad hoc and not notarized by Apple. No TestFlight build in this release." : ""}`;
 
 /** The released copy names its own files, so nothing it needs depends on the candidate's page. */
 export const feedFor = (feed: string, id: string, version: string): string => {
@@ -118,7 +124,8 @@ export const going = async (id: string, known: Known): Promise<Going> => {
 
   const feed = await known.feedOf(tag);
   const { version } = feed;
-  if (feed.commit !== commit || candidateIdOf(feed.notes)?.commit !== id)
+  const built = candidateIdOf(feed.notes);
+  if (feed.commit !== commit || built?.commit !== id)
     throw new Refused(`${tag} was not built from ${commit}`);
 
   const released = known.releases
@@ -141,6 +148,9 @@ export const going = async (id: string, known: Known): Promise<Going> => {
     version,
     commit,
     run: run.id,
+    iphone: isUnsigned(candidate.body ?? "")
+      ? null
+      : phoneBuild(Number(built.commits)),
     done,
     tested,
     notes: notesOf(commit, candidate.body ?? ""),
@@ -221,6 +231,7 @@ const check = async (): Promise<void> => {
     writeFileSync(join(needed("RUNNER_TEMP"), "tested.txt"), found.tested);
     for (const key of ["id", "version", "commit", "run", "done"] as const)
       appendFileSync(needed("GITHUB_OUTPUT"), `${key}=${found[key]}\n`);
+    appendFileSync(needed("GITHUB_OUTPUT"), `iphone=${found.iphone ?? ""}\n`);
   } catch (error) {
     const why = error instanceof Error ? error.message : String(error);
     appendFileSync(summary, `## Nothing was released\n\n${why}.\n`);

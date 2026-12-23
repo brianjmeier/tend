@@ -21,13 +21,13 @@ the landing on main authorizes the phone builds alongside desktop.
 Manual beta builds require an independent environment reviewer. If no
 reviewers are configured, only a candidate can sign.
 
-| Environment         | Inputs                                                                                                                                                                                                                                  |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `phone-android`     | Set the `ANDROID_CERT_SHA256` variable to the expected signing certificate's 64 hexadecimal digits. Secrets are the single-line base64 `ANDROID_KEYSTORE`, `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_PASSWORD`. |
-| `phone-ios`         | Set `APPLE_DEVELOPMENT_TEAM` to the signing team ID. Secrets are a base64 Apple Distribution identity in `IOS_CERTIFICATE`, its `IOS_CERTIFICATE_PASSWORD`, and a base64 App Store distribution profile in `IOS_MOBILE_PROVISION`.      |
-| `deliver-ios`       | Use the repository variable `TESTFLIGHT_API_KEY_ID` and set `TESTFLIGHT_API_ISSUER` in this environment. Keep the PEM contents in `TESTFLIGHT_API_PRIVATE_KEY`. Use a separate identity for Mac notarization.                           |
-| `deliver-android`   | Store the Google Play service account's JSON key in the `PLAY_SERVICE_ACCOUNT_JSON` environment secret. The repository variable `TEND_PLAY_DELIVERY` turns the job on. See [Google Play](#google-play).                                 |
-| `deliver-app-store` | Set `APP_STORE_API_KEY_ID` and `APP_STORE_API_ISSUER` as environment variables. Store the App Manager key’s PEM in the `APP_STORE_API_PRIVATE_KEY` environment secret. Keep this key separate from TestFlight and notarization.         |
+| Environment         | Inputs                                                                                                                                                                                                                                                                                             |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `phone-android`     | Set the `ANDROID_CERT_SHA256` variable to the expected signing certificate's 64 hexadecimal digits. Secrets are the single-line base64 `ANDROID_KEYSTORE`, `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_PASSWORD`.                                                            |
+| `phone-ios`         | Set `APPLE_DEVELOPMENT_TEAM` to the signing team ID. Secrets are a base64 Apple Distribution identity in `IOS_CERTIFICATE`, its `IOS_CERTIFICATE_PASSWORD`, and a base64 App Store distribution profile in `IOS_MOBILE_PROVISION`.                                                                 |
+| `deliver-ios`       | Use the repository variable `TESTFLIGHT_API_KEY_ID` and set `TESTFLIGHT_API_ISSUER` in this environment. Keep the PEM contents in `TESTFLIGHT_API_PRIVATE_KEY`. [Release to everyone](../.github/workflows/release.yml) reads the build with it too. Use a separate identity for Mac notarization. |
+| `deliver-android`   | Store the Google Play service account's JSON key in the `PLAY_SERVICE_ACCOUNT_JSON` environment secret. The repository variable `TEND_PLAY_DELIVERY` turns the job on. See [Google Play](#google-play).                                                                                            |
+| `deliver-app-store` | Set `APP_STORE_API_KEY_ID` and `APP_STORE_API_ISSUER` as environment variables. Store the App Manager key’s PEM in the `APP_STORE_API_PRIVATE_KEY` environment secret. Keep this key separate from TestFlight and notarization.                                                                    |
 
 For Android push, the build reads the four public Firebase app variables.
 It also reads the `TEND_RELEASE_REPOSITORY` variable, so a phone behind its
@@ -167,7 +167,8 @@ Production access requires a separate [closed test and application](https://supp
 Create the matching app in App Store Connect before delivery. The delivery
 job checks for an existing build of the same app, platform, marketing version
 and build number. If one exists, review the earlier upload before retrying.
-Otherwise it validates the IPA, uploads it and waits for TestFlight to process it.
+Otherwise it validates the IPA and uploads it. Only a release to everyone waits for
+Apple to process it.
 [App Store delivery](releasing.md#app-store-updates) follows successful publication
 of the signed release. Enable automatic distribution for the
 [internal testing group](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/).
