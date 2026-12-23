@@ -130,6 +130,7 @@ const REFUSING: Readonly<Record<ReadError, Refusing>> = {
   gone: "gone",
   invalid: "invalid",
   machine: "unreachable",
+  failed: "unreachable",
   unknown: { kind: "unknown", closest: [] },
 };
 

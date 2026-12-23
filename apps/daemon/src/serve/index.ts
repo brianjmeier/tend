@@ -78,7 +78,8 @@ export const handOf = (caller: Caller): Hand => {
     : caller.hand;
 };
 
-export type ReadError = "unknown" | "gone" | "machine" | "invalid";
+// "machine" is a link that gave no answer. "failed" is a machine that did answer, and says why it did not read it.
+export type ReadError = "unknown" | "gone" | "machine" | "failed" | "invalid";
 
 export type Read<T> =
   | { readonly kind: "read"; readonly answer: T }
@@ -230,7 +231,13 @@ export type ServeOptions = {
 };
 
 export type ErrorKind =
-  "invalid" | "unauthorized" | "unknown" | "unwired" | "gone" | "machine";
+  | "invalid"
+  | "unauthorized"
+  | "unknown"
+  | "unwired"
+  | "gone"
+  | "machine"
+  | "failed";
 
 const STATUS: Readonly<Record<ErrorKind, number>> = {
   invalid: 400,
@@ -239,6 +246,7 @@ const STATUS: Readonly<Record<ErrorKind, number>> = {
   unwired: 404,
   gone: 410,
   machine: 503,
+  failed: 502,
 };
 
 const JSON_TYPE: readonly (readonly [string, string])[] = [
