@@ -245,6 +245,10 @@ const GLANCED: Glance = {
   fingerprint: btoa("x".repeat(256)),
 };
 
+/** What came up has been there long enough to be pressed. */
+const stood = (clock: Pick<ReturnType<typeof manualClock>, "advance">) =>
+  act(async () => clock.advance(PRESSED_AFTER_MS));
+
 const besideScreen = (words: string) => ({
   words,
   id: expect.any(String),
@@ -632,6 +636,7 @@ describe("Home's Tendy over your other windows", () => {
         .querySelector("[data-overlay]")
         ?.classList.contains("flex-row-reverse"),
     ).toBe(true);
+    await stood(home.clock);
     fireEvent.click(open);
     expect(asked.at(-1)).toBe("press");
     fireEvent.keyDown(open, { key: "Escape", code: "Escape" });
@@ -644,6 +649,7 @@ describe("Home's Tendy over your other windows", () => {
     await act(async () => home.program.carryOn());
     await waitFor(() => expect(asked.at(-1)).toBe("tell true"));
     told({ kind: "told", left: true, up: true });
+    await stood(home.clock);
     fireEvent.click(
       await body().findByRole("button", { name: "Dismiss Home's reply" }),
     );
@@ -770,6 +776,7 @@ describe("Home's Tendy over your other windows", () => {
     await body().findByRole("button", {
       name: "Open Home's reply: Looking.",
     });
+    await stood(home.clock);
     fireEvent.click(
       body().getByRole("button", { name: "Dismiss Home's reply" }),
     );
@@ -851,6 +858,7 @@ describe("Home's Tendy over your other windows", () => {
       told({ kind: "told", left: true, up: true });
     };
     const dismiss = async () => {
+      await stood(home.clock);
       fireEvent.click(
         await body().findByRole("button", { name: "Dismiss Home's reply" }),
       );
@@ -1427,6 +1435,7 @@ describe("Home's Tendy over your other windows", () => {
       name: "Open Home's reply: The lockfile is stale.",
     });
     expect(body().getByText(unseen)).toBeDefined();
+    await stood(home.clock);
     fireEvent.click(
       body().getByRole("button", { name: "Dismiss Home's reply" }),
     );
@@ -2254,11 +2263,31 @@ describe("a card that a Tendy in Home raises after words over your other windows
     expect(line()).toBe(`${PERILLA.name} asks: Use Chrome?`);
     await m.says(said(1, 45, "The footer is in."));
     expect([line(), reply()]).toEqual([undefined, "The footer is in."]);
+    await m.stands();
     hides("Dismiss Home's reply");
     expect([line(), reply()]).toEqual([
       `${PERILLA.name} asks: Use Chrome?`,
       undefined,
     ]);
+  });
+
+  test("a click in the first half second of Home's reply neither opens the chat nor puts it away, and a reply that grows can be pressed all along", async () => {
+    const m = await withCards([]);
+    await m.says(said(1, 40, "Perilla is on it."));
+    await m.popped();
+    const clicked = () => {
+      const before = m.asked.length;
+      fireEvent.click(
+        body().getByRole("button", { name: /^Open Home's reply/ }),
+      );
+      return m.asked.slice(before);
+    };
+    expect(clicked()).toEqual([]);
+    hides("Dismiss Home's reply");
+    expect(reply()).toBe("Perilla is on it.");
+    await m.stands();
+    await m.says(said(2, 40, "The page is up."));
+    expect([reply(), clicked()]).toEqual(["The page is up.", ["press"]]);
   });
 
   test("a card that comes while an older reply is up shows in its place, and once its line is put away the reply has its turn", async () => {

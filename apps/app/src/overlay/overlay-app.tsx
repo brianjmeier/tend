@@ -360,6 +360,12 @@ const turnOf = (spoken: Spoken): string => {
   return spoken.look === "card" ? wordsOf(spoken) : spoken.look;
 };
 
+/** What a press on the bubble opens. A reply stays the same one while it grows. */
+const pressedOf = (spoken: Spoken): string | null => {
+  if (spoken.look === "card") return spoken.waiting.card.key;
+  return spoken.look === "reply" ? spoken.look : null;
+};
+
 const DISMISSES: Readonly<Record<Spoken["look"], string>> = {
   reply: DISMISS,
   heard: DISMISS_NOTE,
@@ -486,11 +492,11 @@ function Bubble({
   const [fading, setFading] = useState<HeardShown | null>(null);
   const [overflows, setOverflows] = useState(false);
   const words = `${wordsOf(spoken)} ${spoken.note ?? ""}`;
-  const lineOf = spoken.look === "card" ? spoken.waiting.card.key : null;
-  const stood = useStoodAWhile(lineOf ?? "", clock);
-  /** The window takes a click that was meant for the app beneath, so a line that has just come takes none. */
+  const pressed = pressedOf(spoken);
+  const stood = useStoodAWhile(pressed ?? "", clock);
+  /** The window takes a click that was meant for the app beneath, so what has just come takes none. */
   const meant = (press: () => void) => () => {
-    if (lineOf === null || stood) press();
+    if (pressed === null || stood) press();
   };
   useLayoutEffect(() => {
     const before = was.current;
@@ -568,7 +574,7 @@ function Bubble({
                     "block w-full cursor-pointer rounded-card border-0 bg-transparent px-3.5 text-left text-ui text-ink",
                     FOCUS_RING,
                   )}
-                  onClick={onOpen}
+                  onClick={meant(onOpen)}
                 >
                   <span
                     key={`reply-${spoken.reply.n}`}

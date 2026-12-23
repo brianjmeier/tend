@@ -544,7 +544,7 @@ A daemon with no helper beside it refuses in words.
 - **The bubble.** With the chat closed, Home's latest reply shows beside
   Tendy in the overlay's `line` size (400×232; the open chat is 520×660). It
   stays until read: opening the chat, Escape, or its dismiss glyph. A press
-  on it opens the chat at that reply. Replies from before the overlay first
+  on it opens the chat at that reply, but not in its first half second. Replies from before the overlay first
   read Home's talk never pop up. After words sent from the overlay, what
   Home says later shows there too: the last words of each turn that mail or an
   answered card woke, once the turn ends. Mail is what a Tendy writes, what
