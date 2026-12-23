@@ -649,7 +649,7 @@ describe("the tracer: a Tendy saves a toolkit into the person's folder with noth
       refused: [
         {
           name: "toolkits/kept",
-          why: 'the component kept.desk is no board: Region "notes": "drawing" is not a component. The components are: always-running, bound-columns, bound-graph, bound-list, canvas, conversation, drawn, gardens, holds, needs-you, tendies, tendies-started, tendy-header; the last version that loaded runs until this one does',
+          why: 'the component kept.desk is no board: Region "notes": "drawing" is not a component. The components are: always-running, bound-columns, bound-graph, bound-list, canvas, conversation, drawn, gardens, holds, needs-you, resources, tendies, tendies-started, tendy-header; the last version that loaded runs until this one does',
         },
       ],
       toolkits: ["Kept", "Lamp"],
