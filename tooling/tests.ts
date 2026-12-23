@@ -1,17 +1,15 @@
 import { availableParallelism, cpus, loadavg } from "node:os";
-import { resolve } from "node:path";
 
 import { $ } from "bun";
 
 import { testSeal, testShell } from "./test-shell";
-import { ensurePinnedBun, run, withBunOnPath } from "./toolchain";
+import { ensurePinnedBun, REPO_ROOT, run, withBunOnPath } from "./toolchain";
 import {
   publishTimingsCache,
   seedTimingsCache,
   withCargoCache,
 } from "./worktree-cache";
 
-const REPO_ROOT = resolve(import.meta.dir, "..");
 const TIMINGS = ".cache/tend/test-timings.json";
 
 export type Machine = {
@@ -56,20 +54,9 @@ export const sampleBusyCores = async (
   return busyFraction * before.length;
 };
 
-export const chosen = (
-  machine: Machine,
-  run: Run,
-  override?: number | null,
-): Chosen => {
+export const chosen = (machine: Machine, run: Run): Chosen => {
   const cores = machine.cores();
   const load = machine.minuteLoad();
-  if (override !== undefined && override !== null && override >= 1) {
-    const parallel = Math.max(1, Math.floor(override));
-    return {
-      parallel,
-      words: `bun test runs ${parallel} at a time: overridden via TEND_TEST_PARALLEL (${cores} cores)`,
-    };
-  }
   if (machine.use === "dedicated") {
     const parallel = Math.max(1, Math.min(MOST[run], cores - 1));
     return {
@@ -105,22 +92,16 @@ const NOT_LANE = "--path-ignore-patterns=**/*.lane.test.ts";
 const NOT_TRACER = "--path-ignore-patterns=**/tests/tracer/**";
 const BROWSER_TESTS = ".browser.test.ts";
 
+/** On GitHub's runners the browser tests run alone, in the first shard. */
 export const batches = (
   use: Machine["use"],
   args: readonly string[],
 ): readonly (readonly string[])[] => {
-  if (use === "shared" || !args.includes("./apps") || !args.includes("./tests"))
+  const shard = args.find((arg) => arg.startsWith("--shard="));
+  if (use === "shared" || shard === undefined || !args.includes("./apps"))
     return [args];
-  if (args.includes(NOT_TRACER)) {
-    const shard = args.find((arg) => arg.startsWith("--shard="));
-    if (!shard) return [args];
-    const suite = [...args, `--path-ignore-patterns=**/*${BROWSER_TESTS}`];
-    return shard.startsWith("--shard=1/") ? [[BROWSER_TESTS], suite] : [suite];
-  }
-  return [
-    args.filter((arg) => arg !== "./tests"),
-    args.filter((arg) => !arg.startsWith("./") || arg === "./tests"),
-  ];
+  const rest = [...args, `--path-ignore-patterns=**/*${BROWSER_TESTS}`];
+  return shard.startsWith("--shard=1/") ? [[BROWSER_TESTS], rest] : [rest];
 };
 
 export const conciseArgs = (
@@ -141,15 +122,6 @@ export const conciseArgs = (
   return hasExplicitOutput || isTTY || isCI
     ? cleaned
     : ["--only-failures", ...cleaned];
-};
-
-const parseOverride = (
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): number | null => {
-  const raw = env.TEND_TEST_PARALLEL?.trim();
-  if (raw === undefined || raw === "") return null;
-  const parsed = Number(raw);
-  return Number.isInteger(parsed) && parsed >= 1 ? parsed : null;
 };
 
 const ROOTS = [
@@ -190,8 +162,10 @@ export type Plan = {
   readonly withLane: boolean;
 };
 
-const isPath = (arg: string): boolean =>
-  !arg.startsWith("-") && /[./]/.test(arg);
+/** A word that is a file or folder, and not the value of the option before it. */
+const isPath = (arg: string, at: number, all: readonly string[]): boolean =>
+  /^[^-]*[./]/.test(arg) &&
+  !/^(-t|--test-name-pattern|--reporter-outfile)$/.test(all[at - 1] ?? "");
 
 /** What `bun run test` starts: a named suite, the files it is given, or everything. */
 export const planned = (argv: readonly string[]): Plan => {
@@ -247,11 +221,11 @@ const runBunTests = async (plan: Plan): Promise<number> => {
   };
   const concise = (args: readonly string[]): readonly string[] =>
     conciseArgs(args, Boolean(process.stdout.isTTY), process.env.CI === "true");
-  const { parallel, words } = chosen(machine, plan.run, parseOverride());
+  const { parallel, words } = chosen(machine, plan.run);
   const args = concise(plan.args);
   if (plan.timed) await seedTimingsCache(REPO_ROOT, TIMINGS);
-  console.log(words);
   const hasOwnParallel = args.some((arg) => /^--parallel\b/.test(arg));
+  if (!hasOwnParallel) console.log(words);
   const runBatches = async (workers: number): Promise<number> => {
     for (const batch of batches(use, args)) {
       const count = batch.includes(BROWSER_TESTS) ? 1 : workers;
@@ -266,10 +240,10 @@ const runBunTests = async (plan: Plan): Promise<number> => {
     return 0;
   };
   const runLane = async (): Promise<number> => {
-    const workers = chosen(machine, "lane", null).parallel;
+    const workers = chosen(machine, "lane").parallel;
     const lane = concise(planned(["lane"]).args);
     const ran =
-      await $`${[process.execPath, "test", `--parallel=${workers}`, ...lane]}`
+      await $`${[process.execPath, "test", `--parallel=${workers}`, ...lane]} < /dev/null`
         .env(withBunOnPath())
         .nothrow()
         .quiet();
@@ -286,7 +260,8 @@ const runBunTests = async (plan: Plan): Promise<number> => {
     return suite || lane;
   };
   const code =
-    args.includes("./tests") && !args.includes(NOT_TRACER)
+    args.some((arg) => /^(\.\/)?tests\b/.test(arg)) &&
+    !args.includes(NOT_TRACER)
       ? await withCargoCache(runAll)
       : await runAll();
   if (plan.timed) await publishTimingsCache(REPO_ROOT, TIMINGS);
@@ -297,7 +272,10 @@ if (import.meta.main) {
   await ensurePinnedBun();
   const argv = process.argv.slice(2);
   const [word, ...rest] = argv;
-  const other = word === undefined ? undefined : OTHER_SUITES[word];
+  const other =
+    word !== undefined && Object.hasOwn(OTHER_SUITES, word)
+      ? OTHER_SUITES[word]
+      : undefined;
   const isSuite = word !== undefined && Object.hasOwn(BUN_SUITES, word);
   if (other !== undefined) process.exitCode = await other(rest);
   else if (word !== undefined && !isSuite && /^\w+$/.test(word)) {

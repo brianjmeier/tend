@@ -25,7 +25,6 @@ import {
   allPassed,
   cloneAt,
   type LocalRun,
-  REPO_ROOT,
   said,
   startRun,
   tookWords,
@@ -34,7 +33,7 @@ import { mobileCode } from "./release/mobile-code";
 import images from "./release/runtime-images.json";
 import { nextVersion, plan, setTestPins } from "./release/upgrade";
 import { otherTrust, type Target, TARGETS } from "./release/desktop-release";
-import { ensurePinnedBun, withBunOnPath } from "./toolchain";
+import { ensurePinnedBun, withBunOnPath, REPO_ROOT } from "./toolchain";
 
 /** Rehearse the upgrade from the published release to this commit, as GitHub does before a tag. */
 

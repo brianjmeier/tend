@@ -20,38 +20,6 @@ const machine = (
   use: "shared",
 });
 
-test("hosted runners finish unit tests before starting the linked daemons and real git repositories", () => {
-  const flags = [
-    "--isolate=modules",
-    "--path-ignore-patterns=**/*.lane.test.ts",
-  ];
-  const roots = [
-    "./apps",
-    "./packages",
-    "./roles",
-    "./toolkits",
-    "./tests",
-    "./tooling",
-  ];
-  const all = [...flags, ...roots];
-  expect(batches("dedicated", all)).toEqual([
-    [...flags, "./apps", "./packages", "./roles", "./toolkits", "./tooling"],
-    [...flags, "./tests"],
-  ]);
-  expect(batches("shared", all)).toEqual([all]);
-  expect(batches("dedicated", [".lane.test.ts"])).toEqual([[".lane.test.ts"]]);
-  expect(batches("dedicated", ["./tests"])).toEqual([["./tests"]]);
-  expect(
-    batches("dedicated", [
-      ...flags,
-      "--path-ignore-patterns=**/tests/tracer/**",
-      ...roots,
-    ]),
-  ).toEqual([
-    [...flags, "--path-ignore-patterns=**/tests/tracer/**", ...roots],
-  ]);
-});
-
 describe("the tests run as many at a time as the machine has cores free", () => {
   test("our own completed Rust build does not reduce a dedicated runner to one worker", () => {
     const runner: Machine = { ...machine(3, 4.2), use: "dedicated" };
@@ -79,8 +47,6 @@ describe("the tests run as many at a time as the machine has cores free", () => 
     expect(chosen(machine(16, 14.0, 10.0), "suite").parallel).toBe(6);
     // 16-core Mac genuinely >90% saturated throttles down to 1 worker.
     expect(chosen(machine(16, 20.0, 15.5), "suite").parallel).toBe(1);
-    // Explicit override takes precedence.
-    expect(chosen(machine(16, 20.0, 15.5), "suite", 6).parallel).toBe(6);
     // Lane never exceeds MOST.lane even when the multi-core floor is higher.
     expect(chosen(machine(16, 8.0, 4.0), "lane").parallel).toBe(MOST.lane);
   });
@@ -138,6 +104,7 @@ test("a hosted Linux suite runs browser tests once in isolation across all three
   const runs = [1, 2, 3].flatMap((n) =>
     batches("dedicated", [...suite, `--shard=${n}/3`]),
   );
+  expect(batches("shared", [...suite, "--shard=1/3"])).toHaveLength(1);
   const browsers = runs.filter((args) => args.includes(".browser.test.ts"));
   expect(browsers).toEqual([[".browser.test.ts"]]);
   const rest = runs.filter((args) => args.includes("./apps"));
@@ -158,7 +125,8 @@ describe("what bun run test starts", () => {
   });
 
   test("options narrow every test, and files or folders replace the usual ones", () => {
-    expect(planned(["-t", "wake"])).toMatchObject({ withLane: true });
+    for (const name of ["wake", "messages.ask", "a/b"])
+      expect(planned(["-t", name])).toMatchObject({ withLane: true });
     expect(planned(["./packages/kit", "--bail"])).toMatchObject({
       args: ["--isolate=modules", ...TIMED, "./packages/kit", "--bail"],
       withLane: false,
@@ -179,13 +147,17 @@ describe("what bun run test starts", () => {
     });
   });
 
-  test("a name that is no suite is refused with the ones there are", async () => {
-    const ran = Bun.spawnSync(
-      [process.execPath, `${import.meta.dir}/tests.ts`, "sael"],
-      { stderr: "pipe" },
-    );
-    expect(ran.exitCode).toBe(2);
-    expect(ran.stderr.toString()).toContain("There is no suite named sael");
-    expect(ran.stderr.toString()).toContain("seal");
+  test("a name that is no suite is refused with the ones there are", () => {
+    for (const name of ["sael", "constructor"]) {
+      const ran = Bun.spawnSync(
+        [process.execPath, `${import.meta.dir}/tests.ts`, name],
+        { stderr: "pipe" },
+      );
+      expect(ran.exitCode).toBe(2);
+      expect(ran.stderr.toString()).toContain(
+        `There is no suite named ${name}`,
+      );
+      expect(ran.stderr.toString()).toContain("seal");
+    }
   });
 });

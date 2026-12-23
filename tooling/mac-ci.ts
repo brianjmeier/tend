@@ -8,13 +8,12 @@ import {
   allPassed,
   cloneAt,
   type LocalRun,
-  REPO_ROOT,
   said,
   startRun,
   tookWords,
 } from "./local-run";
 import { CONTEXT, describes, type State } from "./mac-result";
-import { ensurePinnedBun, withBunOnPath } from "./toolchain";
+import { ensurePinnedBun, withBunOnPath, REPO_ROOT } from "./toolchain";
 
 const JOBS = ["mac-shell", "mac"] as const;
 

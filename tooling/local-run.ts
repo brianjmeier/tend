@@ -9,11 +9,11 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import { $ } from "bun";
 
-export const REPO_ROOT = resolve(import.meta.dir, "..");
+import { REPO_ROOT } from "./toolchain";
 
 const isAlive = (pid: number): boolean => {
   try {
