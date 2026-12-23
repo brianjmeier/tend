@@ -4991,7 +4991,7 @@ export const SIGN_IN_PAGE =
   "https://sign-in.example.test/oauth/authorize?code=true&state=abc";
 export const signingIn = (then: string): string => `#!/bin/sh
 [ "$1 $2" = "auth login" ] || { echo "unexpected: $*"; exit 64; }
-( printf 'Opening browser to sign in\\n\\033[1mBrowser did not open? Use the url below to sign in:\\033[0m\\n${SIGN_IN_PAGE}\\n\\nPaste code here if prompted > ' )
+/usr/bin/printf 'Opening browser to sign in\\n\\033[1mBrowser did not open? Use the url below to sign in:\\033[0m\\n${SIGN_IN_PAGE}\\n\\nPaste code here if prompted > '
 ${then}
 `;
 export const TAKES_GOOD_CODE = signingIn(`IFS= read -r code
