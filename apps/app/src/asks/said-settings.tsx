@@ -89,7 +89,7 @@ export function WholeValue({
   );
 }
 
-// Tend's words with each value they quote drawn as code. A value never holds a backquote of its own, so the quotes always pair.
+// Tend's words with each value they quote drawn as code, in its own direction so that it never turns the words around it. A value never holds a backquote of its own, so the quotes always pair.
 const withCode = (words: string): readonly ReactNode[] =>
   words.split("`").map((part, at) =>
     at % 2 === 0 ? (
@@ -97,6 +97,7 @@ const withCode = (words: string): readonly ReactNode[] =>
     ) : (
       <code
         key={at}
+        dir="auto"
         className="rounded-[4px] bg-paper px-1 font-mono text-meta"
       >
         {part}

@@ -133,17 +133,17 @@ function Under({
   );
 }
 
-// All of the value Save writes, under a row whose own part leaves some of it out: a critical one is never saved without being seen whole.
+// All of the value Save writes, under a row whose own part leaves some of it out: a critical one, or a list whose changes could not be said, is never saved without being seen whole.
 function Whole({
   listed,
   row,
   value,
-  critical,
+  mustSayAll,
 }: {
   readonly listed: ListedSetting | null;
   readonly row: SettingRow;
   readonly value: Json;
-  readonly critical: boolean;
+  readonly mustSayAll: boolean;
 }) {
   if (listed === null) return null;
   if (takesUnheard(listed, editOf(value)))
@@ -151,7 +151,7 @@ function Whole({
       <WholeValue value={null} said={null} />
     );
   const saved = value ?? heardAbove(listed);
-  if (!critical || rowSaysAll(listed, saved)) return null;
+  if (!mustSayAll || rowSaysAll(listed, saved)) return null;
   const said = sameJson(value, row.value) ? (row.says?.to ?? null) : null;
   return <WholeValue value={saved} said={said} />;
 }
@@ -217,7 +217,7 @@ function HeldRow({
           listed={listed}
           row={row}
           value={value}
-          critical={why !== null}
+          mustSayAll={why !== null || isList(listed)}
         />
       )}
       {why === null ? null : <CriticalWhy why={why} />}
