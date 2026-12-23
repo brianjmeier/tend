@@ -621,28 +621,41 @@ describe("the overlay's companion", () => {
     expect(companion.shown().said).toBeNull();
   });
 
-  test("with no app allowed yet Tendy says so once for each time watching is turned on, and sends nothing", async () => {
+  test("with no app allowed yet Tendy says so once, beside itself, and sends nothing", async () => {
     const run = bench(CHOSEN);
     run.shows({ kind: "named", app: "Safari", n: 1, any: false });
     await run.choose({ ...CHOSEN, watch: true });
     await run.pass(3_000);
-    expect(run.companion.shown().said?.words).toBe(NO_APP_YET);
-    await run.says("hey Tendy, stop listening");
+    const said = run.companion.shown().said;
+    expect(said).toEqual({ words: NO_APP_YET, beside: true });
     run.companion.hidden(true);
     run.companion.hidden(false);
     await run.choose({ ...CHOSEN, watch: true, watchFor: 120_000 });
-    run.shows({ kind: "named", app: "Mail", n: 2, any: true });
-    await run.pass(3_000);
     run.shows({ kind: "hidden", any: false });
-    const said = run.companion.shown().said;
     await run.pass(3_000);
     expect(run.companion.shown().said).toBe(said);
+    expect(run.sent.filter((one) => one.startsWith("screen"))).toEqual([]);
+  });
+
+  test("it goes once an app is allowed, and is said again only when the last one was taken back or watching was turned on again", async () => {
+    const run = bench(CHOSEN);
+    const none: Glance = { kind: "named", app: "Safari", n: 1, any: false };
+    run.shows(none);
+    await run.choose({ ...CHOSEN, watch: true });
+    await run.pass(1_000);
+    run.shows({ kind: "named", app: "Mail", n: 2, any: true });
+    await run.pass(3_000);
+    expect(run.companion.shown().said).toBeNull();
+    run.shows(none);
+    await run.pass(3_000);
+    const again = run.companion.shown().said;
+    expect(again?.words).toBe(NO_APP_YET);
     await run.choose(CHOSEN);
+    expect(run.companion.shown().said).toBeNull();
     await run.choose({ ...CHOSEN, watch: true, watchFor: 120_000 });
     await run.pass(1_000);
     expect(run.companion.shown().said?.words).toBe(NO_APP_YET);
-    expect(run.companion.shown().said).not.toBe(said);
-    expect(run.sent.filter((one) => one.startsWith("screen"))).toEqual([]);
+    expect(run.companion.shown().said).not.toBe(again);
   });
 
   test("a Tend that starts again while nothing is allowed does not say it again", async () => {
@@ -656,6 +669,23 @@ describe("the overlay's companion", () => {
     await again.reread();
     await run.pass(3_000);
     expect(again.shown()).toMatchObject({ watching: true, said: null });
+    again.stop();
+  });
+
+  test("a Tend that starts again with an app allowed says it once that one is taken back", async () => {
+    const run = bench({ ...CHOSEN, watch: true });
+    run.shows({ kind: "hidden", any: false });
+    await run.companion.reread();
+    await run.pass(1_000);
+    run.companion.stop();
+    run.shows({ kind: "hidden", any: true });
+    const again = companionOf(run.ports, run.clock);
+    await again.reread();
+    await run.pass(3_000);
+    expect(again.shown().said).toBeNull();
+    run.shows({ kind: "hidden", any: false });
+    await run.pass(3_000);
+    expect(again.shown().said?.words).toBe(NO_APP_YET);
     again.stop();
   });
 

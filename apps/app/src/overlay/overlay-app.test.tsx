@@ -53,7 +53,7 @@ import {
   OVERLAY_WATCH,
 } from "./watch";
 import { TOAST_MS } from "../kit/refusal";
-import { HEARD_AGAIN_MS } from "./companion";
+import { HEARD_AGAIN_MS, NO_APP_YET } from "./companion";
 
 const homes = new Set<Awaited<ReturnType<typeof overlayHome>>>();
 afterEach(async () => {
@@ -1110,6 +1110,31 @@ describe("Home's Tendy over your other windows", () => {
     await waitFor(() => expect(asked.at(-1)).toBe("tell true"));
     told({ kind: "told", left: true, up: true });
     await waitFor(() => expect(bubbleText()).toBe(`and this one? ${unseen}`));
+  });
+
+  test("watching with no app allowed yet says so beside Tendy while the chat is closed, once, and takes it back when Home sees one", async () => {
+    const home = await connected(OVERLAY_WATCH);
+    home.unallowed("Safari");
+    const { asked, told } = renderOverlay(
+      home.client,
+      home.clock,
+      () => NOWHERE,
+    );
+    const tick = () => act(async () => home.clock.advance(1_000));
+    const words = () =>
+      document.querySelector("[data-overlay-bubble]")?.textContent?.trim();
+    await body().findByRole("button", { name: /watching the apps/ });
+    await tick();
+    await waitFor(() => expect(asked).toContain("tell true"));
+    told({ kind: "told", left: true, up: true });
+    expect(words()).toBe(NO_APP_YET);
+    await tick();
+    home.unallowed("Mail");
+    await tick();
+    expect(words()).toBe(NO_APP_YET);
+    home.show("Ferns");
+    await tick();
+    await waitFor(() => expect(asked.at(-1)).toBe("tell false"));
   });
 
   test("what happens on its own, or went as asked, opens no bubble: a microphone that stops, and a command that was done", async () => {

@@ -108,6 +108,17 @@ export const overlayHome = async (...settings: SettingId[]) => {
         }),
       });
     },
+    unallowed: (app: string) =>
+      processes.script(helper, {
+        kind: "ends",
+        output: {
+          exit: { kind: "code", code: 0 },
+          stdout: new TextEncoder().encode(
+            JSON.stringify({ kind: "named", app }),
+          ),
+          stderr: new Uint8Array(),
+        },
+      }),
     allow: () =>
       processes.script(helper, {
         kind: "ends",

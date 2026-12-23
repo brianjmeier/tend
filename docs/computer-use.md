@@ -92,8 +92,9 @@ option, a comment on a page and something shared from the phone do not count. Th
 Mac keeps its own record and never asks a linked machine, so what you write at
 another machine lifts neither a Not now nor a Stop.
 
-Turning on watching allows no app. Until Home may see one, Tendy says so once:
-"I can't see any app yet. Ask me about one, and a card asks you." Watching and
+Turning on watching allows no app. While Home may see none, Tendy says so once,
+beside itself: "I can't see any app yet. Ask me about one, and a card asks you."
+It says it again when you turn watching on anew or take the last app back. Watching and
 speaking never raise a card. Only a look at an app Home names does.
 
 When you remove an app, or leave one out, whatever was read of it and still waits
