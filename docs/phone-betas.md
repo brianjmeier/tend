@@ -77,8 +77,8 @@ bundle to Google Play once its candidate is released.
 
 The job
 
-1. downloads the bundle by artifact ID and checks the digest the signing job
-   passed on,
+1. downloads the bundle by name from the candidate's cut and checks it against the
+   digest the signing job kept beside it,
 2. stops if Play already holds a higher version code, and goes on from where Play is if it holds this one,
 3. uploads the bundle, sets the internal track to it with the
    [release notes](releasing.md#app-store-updates) both stores share, and commits,
@@ -90,7 +90,9 @@ The job
 `TEND_PLAY_DELIVERY` is a repository variable. Unset or `off` skips the job.
 `check` runs a real edit on both tracks, asks Google to validate it, compares
 the certificate of the newest release Play already holds and then discards the
-edit, so testers get nothing. `on` delivers. Any other value fails the job.
+edit, so testers get nothing. `on` delivers. Land
+[STORE-3](../backlog/stores/issues/03-google-play-only-continues-with-the-tested-bundle.md)
+before setting it to `on`. Any other value fails the job.
 
 When the job fails, its log says which step stopped it.
 
@@ -105,8 +107,8 @@ When the job fails, its log says which step stopped it.
   the error, then run it again: it goes on with Alpha without a second upload. If
   Play signed with another certificate, do not promote it.
 
-A Play failure does not touch the APK on GitHub or TestFlight. It does fail the
-mobile run, so the App Store update waits for its three-hourly check. The
+A Play failure does not touch the APK on GitHub or TestFlight. It does fail
+**Release to everyone**, so the App Store update waits for its three-hourly check. The
 protections check for a tag does not ask for `deliver-android`, so a missing
 environment never stops a release. The job checks its own environment instead.
 
