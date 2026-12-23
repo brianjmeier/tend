@@ -99,10 +99,19 @@ speaking never raise a card. Only a look at an app Home names does.
 
 When you remove an app, or leave one out, whatever was read of it and still waits
 for Home is dropped, also what a program was given and had not read when it ended.
-The words you said beside it stay, without what was on the screen. When Home is on
-a machine that is out of reach, that is done once the link is back. What Home has
-read already cannot be taken back. When its conversation goes on in another program
-or on another machine, that one hears nothing of what the screen showed.
+The words you said beside it stay, without what was on the screen. What Home has
+read already cannot be taken back.
+
+Tend may not be able to drop it at once, as when Home is on a machine that is out
+of reach or runs an older Tend. The app is taken back all the same, and Settings
+says what is left to do. Tend keeps trying, and until it is done Home hears only
+the name of the app beside your words. What still waits also loses the screen when
+Home moves to another machine, and when the linked machine it runs on starts again.
+
+When another program takes over Home's conversation, Tend leaves what the screen
+showed out of the history it hands over. What Home itself said about it stays, and
+so does what the first program wrote down for the next. The chat keeps a row for
+each screen Home was shown, and those rows go along when Home moves or is copied.
 
 A yes covers the garden it names and the gardens inside it on the same machine,
 never the one above or beside it, and never a Tendy on another machine. So a
@@ -363,7 +372,8 @@ the panels again after the picture, and drops it when one of them changed.
 
 The picture is put together from the allowed windows alone, so the menu bar, the
 Dock, notification banners and the desktop are not in it. That takes macOS 14.2.
-On an older macOS the picture is refused, and the refusal says so.
+On macOS 14.0 and 14.1 the picture is refused, and so is reading an allowed app, so
+watching turns itself off when one comes to the front. The refusal says why.
 
 `listen` hears with Apple's on-device
 [SpeechAnalyzer](https://developer.apple.com/documentation/speech/speechanalyzer)
