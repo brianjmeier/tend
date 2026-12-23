@@ -199,7 +199,12 @@ describe("the client over the relay", () => {
     await until(() => side.client.state().kind === "outdated");
     expect(side.client.state()).toEqual({
       kind: "outdated",
-      met: { kind: "differs", behind: "phone", ours: "0.1.0", theirs: "0.1.1" },
+      met: {
+        kind: "differs",
+        behind: "phone",
+        ours: "0.1.0",
+        theirs: "0.1.1+scene",
+      },
     });
     expect(side.fake.clock.pending()).toEqual([]);
     expect(side.states.map((state) => state.kind)).toEqual([
@@ -506,7 +511,7 @@ describe("a line handed over from pairing", () => {
       listed,
       fake.lines.dialed().length,
       daemon.pipes(),
-    ]).toEqual([[{ kind: "up", computer: "0.1.1" }], [], 2, 2]);
+    ]).toEqual([[{ kind: "up", computer: "0.1.1+scene" }], [], 2, 2]);
     first.stop();
     second.stop();
   });

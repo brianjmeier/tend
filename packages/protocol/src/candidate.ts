@@ -22,6 +22,12 @@ export const candidateDigest = (cut: CandidateId, digest: string): string =>
 
 export const candidateTag = (commit: string): string => `candidate-${commit}`;
 
+/** The page a build's files are on. A candidate keeps its page after it is released. */
+export const releasePage = (build: string): string => {
+  const cut = candidateIdOf(build);
+  return cut === null ? `v${versionOfBuild(build)}` : candidateTag(cut.commit);
+};
+
 /** A build as people read it where nothing says whether it was released: its number and the commit it came from. */
 export const buildCalled = (build: string): string => {
   const cut = candidateIdOf(build);

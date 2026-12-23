@@ -129,11 +129,11 @@ test("a daemon on the same wire is met; on another, the side on the older versio
     told("aaaaaaaaaaaaa", "0.1.4+abc"),
   ]).toEqual([
     { kind: "met" },
-    { kind: "differs", behind: "phone", ours: "0.1.4", theirs: "0.1.9" },
-    { kind: "differs", behind: "daemon", ours: "0.1.4", theirs: "0.1.2" },
-    { kind: "differs", behind: "daemon", ours: "0.1.4", theirs: "0.1.2" },
+    { kind: "differs", behind: "phone", ours: "0.1.4", theirs: "0.1.9+abc" },
+    { kind: "differs", behind: "daemon", ours: "0.1.4", theirs: "0.1.2+abc" },
+    { kind: "differs", behind: "daemon", ours: "0.1.4", theirs: "0.1.2+abc" },
     { kind: "differs", behind: "unknown", ours: "0.1.4", theirs: "demo" },
-    { kind: "differs", behind: "unknown", ours: "0.1.4", theirs: "0.1.4" },
+    { kind: "differs", behind: "unknown", ours: "0.1.4", theirs: "0.1.4+abc" },
   ]);
 });
 

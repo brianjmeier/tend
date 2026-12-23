@@ -1,3 +1,4 @@
+import { buildCalled } from "../../protocol/src/index";
 import type { Paired, PairStep } from "../../client/src/pairing";
 import type { RelayState } from "../../client/src/relay";
 import type { Differs, Down, Refusal } from "../../client/src/sealed";
@@ -232,10 +233,10 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
 
   const outdated = (met: Differs): string => {
     if (met.behind === "phone")
-      return `${It}'s app (${met.ours}) is older than Tend on the computer (${met.theirs}): install the ${device}'s app again from the same Tend as the computer.`;
+      return `${It}'s app (${met.ours}) is older than Tend on the computer (${buildCalled(met.theirs)}): install the ${device}'s app again from the same Tend as the computer.`;
     if (met.behind === "daemon")
-      return `Tend on the computer (${met.theirs}) is older than ${it}'s app (${met.ours}): update Tend on the computer, then try again.`;
-    return `${It}'s app (${met.ours}) and Tend on the computer (${met.theirs}) speak different wires: install both from the same Tend.`;
+      return `Tend on the computer (${buildCalled(met.theirs)}) is older than ${it}'s app (${met.ours}): update Tend on the computer, then try again.`;
+    return `${It}'s app (${met.ours}) and Tend on the computer (${buildCalled(met.theirs)}) speak different wires: install both from the same Tend.`;
   };
 
   const downWords = (down: Down, route: Route): string => {

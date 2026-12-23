@@ -282,6 +282,6 @@ export const wireMet = (ours: WireOurs, theirs: WireTheirs): WireMet => {
     kind: "differs",
     behind: behindOf(ours.version, version, theirs.wire !== null),
     ours: ours.version,
-    theirs: version,
+    theirs: theirs.build,
   };
 };

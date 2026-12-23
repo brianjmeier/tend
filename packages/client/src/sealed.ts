@@ -1,4 +1,4 @@
-import { BuildId, HEALTH_PATH, versionOfBuild } from "../../protocol/src/index";
+import { BuildId, HEALTH_PATH } from "../../protocol/src/index";
 import { base64UrlOf, fromBase64Url } from "../../protocol/src/keys";
 import {
   ASK_MS,
@@ -547,7 +547,7 @@ export const openLine = async (
     const met = wireMet(ours, theirs);
     if (met.kind === "differs")
       return { kind: "down", down: close(1000, { kind: "outdated", met }) };
-    const computer = versionOfBuild(theirs.build);
+    const computer = theirs.build;
     staged("proving");
     const key = deviceKeyOf(device);
     if (admit.kind === "ask")

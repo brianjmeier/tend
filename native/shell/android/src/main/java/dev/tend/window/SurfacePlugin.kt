@@ -47,7 +47,7 @@ class SurfacePlugin(private val activity: Activity) : Plugin(activity) {
           Nearby.stop()
           Surface.clear(activity)
         }
-        "update" -> done(invoke) { Releases.open(activity, asked.text("version")) }
+        "update" -> done(invoke) { Releases.open(activity, asked.text("page")) }
         else -> invoke.reject("unknown surface request")
       }
     } catch (refused: IllegalArgumentException) {
