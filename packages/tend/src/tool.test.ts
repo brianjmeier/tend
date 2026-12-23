@@ -91,6 +91,27 @@ describe("defineTool checks one tool where it is declared", () => {
     );
   });
 
+  test("a tool says that what it changes is outside Tend, and one that only reads, or says it any other way, is refused", () => {
+    const outside = {
+      says: "Clicks.",
+      input: {},
+      onlyReads: false,
+      changesOutsideTend: true,
+      calledBy: "anyone",
+      call: async () => done("clicked", true),
+    } as const;
+    expect([
+      defineTool(outside).changesOutsideTend,
+      add.changesOutsideTend,
+    ]).toEqual([true, undefined]);
+    const why =
+      "a tool: changesOutsideTend must be true, on a tool that changes something, or left out";
+    expect(() => defineTool({ ...outside, onlyReads: true })).toThrow(why);
+    expect(() =>
+      defineTool({ ...outside, changesOutsideTend: "yes" as never }),
+    ).toThrow(why);
+  });
+
   test("the tool comes back deeply frozen", () => {
     expect([
       Object.isFrozen(add),

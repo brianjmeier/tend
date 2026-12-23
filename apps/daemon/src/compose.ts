@@ -301,6 +301,7 @@ import {
 import released from "./launched-with/released.json";
 import { wordsHeld } from "../../../toolkits/garden/words";
 import {
+  claimKept,
   KEPT_COMMANDS,
   runtime as callRuntime,
   type Runtime,
@@ -4270,7 +4271,17 @@ const composeIn = async (
     waits,
     neverWritten,
     readAfter: farListings.readAfter,
-    onlyReads: (call) => registry().tool(call as CallName)?.onlyReads === true,
+    toolChangesNoneOfIt: (call) => {
+      const tool = registry().tool(call as CallName);
+      return tool?.onlyReads === true || tool?.changesOutsideTend === true;
+    },
+    keepStarted: async (name, on, answer, as) => {
+      if (name !== "tendies.start" && name !== "tendies.startHome") return;
+      const started = startedBy(answer as Answer);
+      if (started === null) return;
+      if (name === "tendies.startHome") await roster.homeStartedOn(started, on);
+      else await claimKept(writer, claimOf(as), started);
+    },
     report,
     keptFor: keptHere,
     moving: (tendy) => roster.homeStill(tendy),
@@ -4294,13 +4305,7 @@ const composeIn = async (
         try {
           const blocked = roster.homeBlocked();
           if (blocked !== null) return answered(blocked);
-          const ran = await handler.run(input, as, signal);
-          const asked = (input as { readonly machine: string }).machine;
-          const started =
-            ran.kind === "read" ? startedBy(ran.answer as Answer) : null;
-          if (started !== null && asked !== machine)
-            await roster.homeStartedOn(started, asked);
-          return ran;
+          return await handler.run(input, as, signal);
         } finally {
           placingHome = false;
         }

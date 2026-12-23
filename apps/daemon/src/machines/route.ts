@@ -78,7 +78,13 @@ export type RouteOptions = {
     machine: MachineId,
     signal: AbortSignal,
   ) => Promise<boolean>;
-  readonly onlyReads: (call: string) => boolean;
+  readonly toolChangesNoneOfIt: (call: string) => boolean;
+  readonly keepStarted: (
+    name: ProcedureName,
+    on: MachineId,
+    answer: unknown,
+    as: Caller,
+  ) => Promise<void>;
   readonly report: Report;
   readonly keptFor: (what: KeptByTendy, id: string) => TendyId | null;
   readonly moving: (tendy: TendyId) => string | null;
@@ -267,11 +273,11 @@ const refusedIn = (read: Read<unknown>): boolean =>
 const nextCallReads = (
   name: ProcedureName,
   input: unknown,
-  onlyReads: RouteOptions["onlyReads"],
+  toolChangesNoneOfIt: RouteOptions["toolChangesNoneOfIt"],
 ): boolean => {
   const { changes } = PROCEDURES[name];
   return changes === "asItsTool"
-    ? !onlyReads((input as InputOf<"tools.run">).call)
+    ? !toolChangesNoneOfIt((input as InputOf<"tools.run">).call)
     : changes === "whatTheNextCallReads";
 };
 
@@ -331,21 +337,24 @@ const onceListed = async (
   target: Target,
   input: unknown,
   answer: Tried,
+  as: Caller,
   signal: AbortSignal,
   options: RouteOptions,
 ): Promise<void> => {
   if (
     target.kind !== "away" ||
     answer.kind !== "answered" ||
+    answer.read.kind !== "read" ||
     refusedIn(answer.read) ||
-    !nextCallReads(name, input, options.onlyReads)
+    !nextCallReads(name, input, options.toolChangesNoneOfIt)
   )
     return;
+  await options.keepStarted(name, target.machine, answer.read.answer, as);
   const listed = await options.readAfter(target.machine, signal);
   if (listed || signal.aborted || options.life.aborted) return;
   options.report(
     `${target.machine} answered ${name}, and what is shown of ${target.machine} here may be from before it`,
-    new Error(`${target.machine} was not listed again in time`),
+    new Error(`${target.machine} has not been listed since`),
   );
 };
 
@@ -468,7 +477,7 @@ const keptOrTried = async (
     }
   }
   const answer = await asked;
-  await onceListed(name, target, input, answer, signal, options);
+  await onceListed(name, target, input, answer, as, signal, options);
   if (answer.kind === "answered") return answer.read;
   const next = answer.kind === "notTaken" ? options.ids.mint() : id;
   return target.kind === "away"
@@ -540,7 +549,7 @@ const routed = (handler: Handler, options: RouteOptions): Handler => ({
       signal,
       options,
     );
-    await onceListed(handler.name, target, input, answer, signal, options);
+    await onceListed(handler.name, target, input, answer, as, signal, options);
     return answer.kind === "answered"
       ? answer.read
       : refusedAs(handler.name, answer.refusal);

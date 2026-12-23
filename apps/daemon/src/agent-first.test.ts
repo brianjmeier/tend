@@ -1,14 +1,17 @@
 import { afterEach, expect, test } from "bun:test";
 
 import { startedBy } from "../../../packages/protocol/src/index";
+import { partKey } from "./runtime/stores";
 import {
   ACCEPTANCE,
   cleanupScratch,
   composedAs,
+  BOX2,
   DEVBOX,
   firstData,
   imported,
   leapedUntil,
+  leaping,
   bothRead,
   linkedThree,
   rpc,
@@ -16,6 +19,7 @@ import {
   scratch,
   shaping,
   socketOf,
+  stateValuesOf,
   until,
   UNTOLD,
 } from "./test-support/compose-harness";
@@ -78,12 +82,15 @@ for (const mode of ["after confirmation", "during placement"] as const) {
         machine: DEVBOX,
       });
       if (mode === "after confirmation")
-        expect((await remote).kind).toBe("done");
+        expect((await leaping(three.clock, remote)).kind).toBe("done");
       const automatic = rpcAnswer(local, "tendies.startHome", local.app, {
         machine: "local",
         program: "claude-code",
       });
-      const results = await Promise.all([remote, automatic]);
+      const results = await leaping(
+        three.clock,
+        Promise.all([remote, automatic]),
+      );
       expect(results.map((result) => result.kind).sort()).toEqual([
         "done",
         "refused",
@@ -103,6 +110,47 @@ for (const mode of ["after confirmation", "during placement"] as const) {
     }
   });
 }
+
+test("where Home started is kept as soon as its machine answers, before this machine has listed it, and until then no other machine is given a second Home", async () => {
+  const three = await withClaude(() => linkedThree(ACCEPTANCE, () => imported));
+  const local = three.home();
+  try {
+    await leapedUntil(
+      three.clock,
+      async () => (await firstData(local)).data.machines,
+      (machines) =>
+        machines.some(
+          (one) => one.kind === "here" && one.newHome.kind === "offered",
+        ),
+    );
+    await bothRead(three);
+    three.holdListingsTo(DEVBOX);
+    let answered = false;
+    const starting = rpcAnswer(local, "tendies.startHome", local.app, {
+      machine: DEVBOX,
+    }).then((answer) => {
+      answered = true;
+      return answer;
+    });
+    await until(
+      async () => (await stateValuesOf(local)).get(partKey(["roster", "home"])),
+      (kept) => JSON.stringify(kept ?? null).includes('"gave"'),
+    );
+    const second = await rpcAnswer(local, "tendies.startHome", local.app, {
+      machine: BOX2,
+    });
+    const early = answered;
+    three.letListingsToGo(DEVBOX);
+    expect([early, second.kind, (await starting).kind]).toEqual([
+      false,
+      "refused",
+      "done",
+    ]);
+  } finally {
+    three.letListingsToGo(DEVBOX);
+    await three.stop();
+  }
+});
 
 test("automatic Home discovers the program's models without another settings write", async () => {
   const daemon = await fresh();

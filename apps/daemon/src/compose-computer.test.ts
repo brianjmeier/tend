@@ -143,12 +143,15 @@ test("Tendies on both sides of a link use the person's Mac by name, and never Te
         },
       });
       const click = { element: "s00000001:1" };
+      // Home's next listing is held back, and a click changes nothing in one, so it is answered all the same.
+      if (daemon !== pair.home) pair.holdListings();
       expect(
         await mcpCalled(daemon, token, "computer_click", {
           ...click,
           window: 7,
         }),
       ).toMatchObject({ kind: "done" });
+      pair.letListingsGo();
       const { name } = (await linesOf(pair.home)).find(
         (one) => one.id === tendy,
       )!;

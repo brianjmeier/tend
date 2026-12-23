@@ -872,6 +872,7 @@ export default defineToolkit({
       says: "Use a window for a Tendy on another machine.",
       input: { ...wired, name: { type: "string", enum: ACTS } },
       onlyReads: false,
+      changesOutsideTend: true,
       calledBy: "toolkits",
       call: fromAfar,
     },
