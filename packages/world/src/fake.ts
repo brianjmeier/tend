@@ -1,4 +1,5 @@
 import {
+  REDIRECTS,
   FileError,
   pathOf as servedPathOf,
   KILLED,
@@ -1217,8 +1218,6 @@ export type FakeHttp = Http & {
   sent(): HttpRequest[];
 };
 
-const FOLLOWED: readonly number[] = [301, 302, 303, 307, 308];
-
 export const fakeHttp = (): FakeHttp => {
   const answers = new Map<string, Answer[]>();
   const sent: HttpRequest[] = [];
@@ -1241,7 +1240,7 @@ export const fakeHttp = (): FakeHttp => {
     if (next.kind === "answer") {
       const answer = next.answer;
       const location =
-        answer.kind === "response" && FOLLOWED.includes(answer.status)
+        answer.kind === "response" && REDIRECTS.has(answer.status)
           ? answer.headers.find(([name]) => name.toLowerCase() === "location")
           : undefined;
       if (request.redirects === "follow" && location !== undefined)

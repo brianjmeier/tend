@@ -514,13 +514,18 @@ describe("the git repo", () => {
     await rename(at("disk.off"), at("disk"));
     await rm(join(at("disk"), "topic"), { recursive: true });
     await writeFile(join(at("disk"), "beside"), "another file on the disk");
-    const taken = { kind: "taken", branch: branch("topic"), at: topic };
-    expect([given, ...asked, (await move("here", "topic")).kind]).toEqual([
+    const freed = await move("here", "topic");
+    const taken = {
+      kind: "taken" as const,
+      branch: branch("topic"),
+      at: topic,
+    };
+    expect([given, ...asked]).toEqual([
       { kind: "missing", path: topic },
       taken,
       taken,
-      "moved",
     ]);
+    expect(freed.kind).toBe("moved");
   });
 
   test("a missing worktree whose parent folder can be entered but not listed keeps its branch, and stops no other", async () => {

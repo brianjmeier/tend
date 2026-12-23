@@ -30,6 +30,7 @@ import {
   mintGroupId,
   outputBeforeMarker,
   sleep,
+  REDIRECTS,
   RUN_STOP_GRACE_MS,
   TERMINAL_STOP_GRACE_MS,
   type Timers,
@@ -864,8 +865,6 @@ const UNREACHABLE = new Set([
 ]);
 
 const REDIRECTS_AT_MOST = 20;
-
-const REDIRECTS: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 
 const CREDENTIALS: ReadonlySet<string> = new Set([
   "authorization",
