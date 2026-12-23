@@ -109,7 +109,7 @@ jobs:
   local-mac:
     name: Look for a macOS result from the maintainer's Mac
     needs: gates
-    # Release and main runs call this workflow too, and always use GitHub's Macs.
+    # When main or a cut runs this workflow, it found no result to reuse, so GitHub's Macs run.
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 20

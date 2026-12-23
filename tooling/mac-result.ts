@@ -22,6 +22,7 @@ type Status = {
 };
 type Run = {
   readonly id: number;
+  readonly head_sha: string;
   readonly display_title: string;
   readonly head_repository: { readonly full_name: string } | null;
   readonly head_commit: { readonly tree_id: string };
@@ -40,6 +41,19 @@ const treeOf = async (github: GitHub, commit: string): Promise<string> =>
     }
   ).tree.sha;
 
+/** What the owner last said on a commit under one name. GitHub lists the newest first. */
+const saidBy = async (
+  github: GitHub,
+  owner: string,
+  commit: string,
+  context: string,
+): Promise<Status | undefined> =>
+  (
+    (await github(
+      `commits/${commit}/statuses?per_page=100`,
+    )) as readonly Status[]
+  ).find((one) => one.context === context && one.creator?.login === owner);
+
 /** Whether the owner's Mac passed exactly this tree, waiting for it while it is running. */
 export const passedOnMac = async (
   github: GitHub,
@@ -52,12 +66,7 @@ export const passedOnMac = async (
 ): Promise<boolean> => {
   const tree = await treeOf(github, at.tested);
   for (let waited = 0; waited < WAIT_MS; waited += LOOK_AGAIN_MS) {
-    const statuses = (await github(
-      `commits/${at.head}/statuses?per_page=100`,
-    )) as readonly Status[];
-    const latest = statuses.find(
-      (one) => one.context === CONTEXT && one.creator?.login === at.owner,
-    );
+    const latest = await saidBy(github, at.owner, at.head, CONTEXT);
     if (latest?.description !== describes(tree)) return false;
     if (latest.state !== "pending") return latest.state === "success";
     await sleep(LOOK_AGAIN_MS);
@@ -97,12 +106,7 @@ export const upgradedOnMac = async (
   const wanted = describesUpgrades(await treeOf(github, at.commit), at.from);
   const end = clock.now() + UPGRADES_WAIT_MS;
   for (;;) {
-    const statuses = (await github(
-      `commits/${head}/statuses?per_page=100`,
-    )) as readonly Status[];
-    const latest = statuses.find(
-      (one) => one.context === UPGRADES && one.creator?.login === at.owner,
-    );
+    const latest = await saidBy(github, at.owner, head, UPGRADES);
     if (latest?.description !== wanted) return false;
     if (latest.state !== "pending") return latest.state === "success";
     const isGone =
@@ -112,11 +116,15 @@ export const upgradedOnMac = async (
   }
 };
 
-/** Whether a pull request's run already tested this tree on this base, with GitHub's own Macs. */
-export const testedByGitHub = async (
+/**
+ * Whether a pull request's run already tested this tree on this base. Its macOS jobs
+ * passed, or were skipped because the owner's Mac passed the same tree.
+ */
+export const testedInPull = async (
   github: GitHub,
   at: {
     readonly repository: string;
+    readonly owner: string;
     readonly tree: string;
     readonly base: string;
   },
@@ -134,8 +142,16 @@ export const testedByGitHub = async (
   const { jobs } = (await github(
     `actions/runs/${run.id}/jobs?per_page=100`,
   )) as { readonly jobs: readonly Job[] };
-  const macs = jobs.filter((job) => job.name.endsWith("on macOS arm64"));
-  return macs.length > 0 && macs.every((job) => job.conclusion === "success");
+  const isMac = (job: Job) => job.name.endsWith("on macOS arm64");
+  const unproven = jobs.filter((job) => job.conclusion !== "success");
+  if (!jobs.some(isMac)) return false;
+  if (unproven.length === 0) return true;
+  if (!unproven.every((job) => isMac(job) && job.conclusion === "skipped"))
+    return false;
+  const latest = await saidBy(github, at.owner, run.head_sha, CONTEXT);
+  return (
+    latest?.state === "success" && latest.description === describes(at.tree)
+  );
 };
 
 type Landed = {
@@ -187,8 +203,9 @@ if (import.meta.main) {
   const github = repositoryReader(repository);
   const answer = async (): Promise<boolean> => {
     if (process.argv[2] === "main")
-      return testedByGitHub(github, {
+      return testedInPull(github, {
         repository,
+        owner: env("GITHUB_REPOSITORY_OWNER"),
         tree: env("TREE"),
         base: env("BASE"),
       });

@@ -8,7 +8,7 @@ import { checkEnv, inTurn, macJobs } from "./mac-ci";
 import {
   passedOnMac,
   provenOnMain,
-  testedByGitHub,
+  testedInPull,
   upgradedOnMac,
 } from "./mac-result";
 
@@ -175,40 +175,93 @@ describe("GitHub accepts a result only from the owner and only for the tree it t
   });
 });
 
-test("main reuses a pull request's run only for the same tree and base, and only if GitHub's own Macs passed in it", async () => {
-  const reused = (
+describe("main reuses a pull request's run only for the same tree and base", () => {
+  const reused = async (
     macs: readonly (string | null)[],
-    run: { readonly tree?: string; readonly base?: string } = {},
+    {
+      tree = TREE,
+      base = "base",
+      from = "owner/tend",
+      other = "success",
+      statuses = [] as readonly unknown[],
+    } = {},
   ) =>
-    testedByGitHub(
-      async (path) =>
-        path.startsWith("actions/runs/7/")
-          ? {
-              jobs: [
-                { name: "Suite shard 1/3 on Linux", conclusion: "success" },
-                ...macs.map((conclusion) => ({
-                  name: "Tracer on macOS arm64",
-                  conclusion,
-                })),
-              ],
-            }
-          : {
-              workflow_runs: [
-                {
-                  id: 7,
-                  head_repository: { full_name: "owner/tend" },
-                  head_commit: { tree_id: run.tree ?? TREE },
-                  display_title: `PR 1 into main at ${run.base ?? "base"}`,
-                },
-              ],
-            },
-      { repository: "owner/tend", tree: TREE, base: "base" },
+    testedInPull(
+      async (path) => {
+        if (path.startsWith("actions/runs/7/"))
+          return {
+            jobs: [
+              { name: "Suite shard 1/3 on Linux", conclusion: other },
+              ...macs.map((conclusion) => ({
+                name: "Tracer on macOS arm64",
+                conclusion,
+              })),
+            ],
+          };
+        if (path === "commits/head/statuses?per_page=100") return statuses;
+        if (path.startsWith("actions/workflows/ci.yml/runs?"))
+          return {
+            workflow_runs: [
+              {
+                id: 7,
+                head_sha: "head",
+                head_repository: { full_name: from },
+                head_commit: { tree_id: tree },
+                display_title: `PR 1 into main at ${base}`,
+              },
+            ],
+          };
+        throw new Error(path);
+      },
+      { repository: "owner/tend", owner: "owner", tree: TREE, base: "base" },
     );
-  expect(await reused(["success", "success"])).toBe(true);
-  expect(await reused(["success", "skipped"])).toBe(false);
-  expect(await reused([])).toBe(false);
-  expect(await reused(["success"], { tree: OTHER })).toBe(false);
-  expect(await reused(["success"], { base: "older" })).toBe(false);
+  const skipped = ["skipped", "skipped"];
+
+  test("GitHub's own Macs passed in it", async () => {
+    expect(await reused(["success", "success"])).toBe(true);
+    expect(await reused([])).toBe(false);
+    expect(await reused(["success"], { tree: OTHER })).toBe(false);
+    expect(await reused(["success"], { base: "older" })).toBe(false);
+    expect(await reused(["success"], { from: "fork/tend" })).toBe(false);
+  });
+
+  test("or they were skipped because the owner's Mac passed this tree", async () => {
+    const statuses = [mine];
+    expect(await reused(skipped, { statuses })).toBe(true);
+    for (const change of [
+      { tree: OTHER },
+      { base: "older" },
+      { from: "fork/tend" },
+      { other: "failure" },
+      { other: "skipped" },
+    ])
+      expect(await reused(skipped, { statuses, ...change })).toBe(false);
+    for (const conclusion of ["failure", "cancelled", null])
+      expect(await reused(["skipped", conclusion], { statuses })).toBe(false);
+  });
+
+  test("a skipped Mac without exactly that word is no evidence", async () => {
+    expect(await reused(skipped)).toBe(false);
+    expect(await reused(["success", "skipped"])).toBe(false);
+    for (const change of [
+      { state: "failure" },
+      { state: "pending" },
+      { description: `tree ${OTHER}` },
+      { description: `tree ${TREE} from 0.0.25` },
+      { description: null },
+      { creator: { login: "someone-else" } },
+      { creator: null },
+      { context: "local-mac-upgrades" },
+    ])
+      expect(
+        await reused(skipped, { statuses: [{ ...mine, ...change }] }),
+      ).toBe(false);
+    expect(
+      await reused(skipped, {
+        statuses: [{ ...mine, state: "failure" }, mine],
+      }),
+    ).toBe(false);
+  });
 });
 
 test("a failed read is no result, so GitHub's Macs run", () => {
