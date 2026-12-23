@@ -599,9 +599,20 @@ const macOn = ({ world, folder }: Tend): Mac => {
     input: Fields,
   ): Promise<Told> =>
     inDriversTurn(doing, async () => {
-      const { app } = await stands(doing, target, {});
       const { tendy } = doing.who;
+      // What is asked about a panel first holds the others up as well.
       const began = world.clock.now();
+      const tookLong = () => world.clock.now() - began >= SLOW_MS;
+      const marks = (isQuick: boolean): void => {
+        if (tool !== "get_window_state") return;
+        if (isQuick) slow.delete(target.window);
+        // The first look at an app is slow by itself, so none sets this.
+        else if (isAfter) slow.add(target.window);
+      };
+      const { app } = await stands(doing, target, {}).catch((error) => {
+        if (tookLong() || doing.signal.aborted) marks(false);
+        throw error;
+      });
       let isQuick = false;
       const { told, closed } = await watched(
         doing,
@@ -611,16 +622,10 @@ const macOn = ({ world, folder }: Tend): Mac => {
         { pid: target.pid, ...input },
       )
         .then((read) => {
-          isQuick =
-            read.told.kind === "told" && world.clock.now() - began < SLOW_MS;
+          isQuick = read.told.kind === "told" && !tookLong();
           return read;
         })
-        .finally(() => {
-          if (tool !== "get_window_state") return;
-          if (isQuick) slow.delete(target.window);
-          // The first look at an app is slow by itself, so none sets this.
-          else if (isAfter) slow.add(target.window);
-        });
+        .finally(() => marks(isQuick));
       if (closed) throw held("denied", READ_DROPPED);
       if (told.kind === "refused") return told;
       // One may have come up between the check and the reading.
