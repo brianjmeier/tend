@@ -1951,7 +1951,7 @@ export type Severable = Pair & {
   restartFar(): Promise<Daemon>;
 };
 export type HomeOn = "dialing" | "devbox" | "both";
-export const bothRead = (pair: Severable): Promise<void> =>
+export const bothRead = (pair: Pick<Severable, "clock">): Promise<void> =>
   pair.clock.passes(RESTS_AT_MOST_MS);
 export const linkedPair = (safety: Safety): Promise<Severable> =>
   linkedPairOn(ACCEPTANCE, () => imported, FAKE_REPO, safety, "dialing");

@@ -9,6 +9,7 @@ import {
   firstData,
   imported,
   leapedUntil,
+  bothRead,
   linkedThree,
   rpc,
   rpcAnswer,
@@ -69,6 +70,8 @@ for (const mode of ["after confirmation", "during placement"] as const) {
             ),
         );
       }
+      // Each has read the other once before the reads are held.
+      await bothRead(three);
       three.holdListings();
       three.holdListingsTo(DEVBOX);
       const remote = rpcAnswer(local, "tendies.startHome", local.app, {
