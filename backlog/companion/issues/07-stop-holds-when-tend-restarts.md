@@ -1,6 +1,6 @@
 ID: COMP-7
 Status: done
-Landed:
+Landed: b81654de0
 Type: bug
 Created: 2026-12-23
 Project: companion
