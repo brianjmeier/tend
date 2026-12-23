@@ -1,0 +1,114 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  CallId,
+  SayId,
+  type At,
+  type Call,
+  type Row,
+  type TendyId,
+} from "../../../../packages/protocol/src/index";
+import { fixture } from "../../../../packages/view/src/fake";
+import { homeOf, type Data } from "../../../../packages/view/src/index";
+import { askedHereSince } from "./bubble";
+import { cardsSince, moreWords } from "./cards";
+
+const HERE = SayId.spelled("say-here");
+const ELSEWHERE = SayId.spelled("say-window");
+const isHere = (id: SayId) => id === HERE;
+
+const asked = (n: number, at: At, id: SayId): Row => ({
+  n,
+  at,
+  row: {
+    kind: "person",
+    words: "Put the page up.",
+    id,
+    files: [],
+    pointed: [],
+    how: { kind: "typed", from: "here" },
+  },
+});
+
+const base = fixture();
+const HOME = homeOf(base)!;
+const PERILLA = base.tendies.find(
+  (one) => one.parent === HOME.id && one.helping === null,
+)!;
+const INNER = base.tendies.find((one) => one.parent === PERILLA.id) ?? PERILLA;
+const plain = base.asks.find((one) => one.wants.kind === "answer")!;
+
+const card = (id: string, from: TendyId, raisedAt: At): Call => ({
+  ...plain,
+  id: CallId.spelled(id),
+  from,
+  raisedAt,
+});
+
+const NOW = Date.parse("2026-12-23T10:30:00Z");
+const SINCE = "2026-12-23T10:00:00Z";
+const withAsks = (...asks: Call[]): Data => ({
+  ...base,
+  snoozes: [],
+  waiting: [],
+  asks,
+});
+const shown = (data: Data, since: At | null = SINCE) =>
+  cardsSince(data, since, NOW).map((one) => String(one.ask));
+
+describe("since when the person has asked over the other windows", () => {
+  test("it is the first of their latest words that all went out here, so asking about a card does not take it away", () => {
+    expect(
+      askedHereSince(
+        [
+          asked(0, "2026-12-23T09:00:00Z", HERE),
+          asked(1, "2026-12-23T09:30:00Z", ELSEWHERE),
+          asked(2, "2026-12-23T10:00:00Z", HERE),
+          asked(3, "2026-12-23T10:20:00Z", HERE),
+        ],
+        isHere,
+      ),
+    ).toBe("2026-12-23T10:00:00Z");
+  });
+
+  test("it is over once they write to Home from anywhere else, or the conversation starts over", () => {
+    const here = asked(0, SINCE, HERE);
+    expect([
+      askedHereSince([], isHere),
+      askedHereSince([here, asked(1, SINCE, ELSEWHERE)], isHere),
+      askedHereSince(
+        [here, { n: 1, at: SINCE, row: { kind: "startedOver" } }],
+        isHere,
+      ),
+    ]).toEqual([null, null, null]);
+  });
+});
+
+describe("the cards that show over the other windows", () => {
+  test("those raised since by any Tendy that grows in Home, oldest first, and neither older ones nor Home's own", () => {
+    const data = withAsks(
+      card("later", PERILLA.id, "2026-12-23T10:20:00Z"),
+      card("sooner", INNER.id, "2026-12-23T10:10:00Z"),
+      card("before", PERILLA.id, "2026-12-23T09:59:00Z"),
+      card("own", HOME.id, "2026-12-23T10:10:00Z"),
+    );
+    expect([shown(data), shown(data, null)]).toEqual([["sooner", "later"], []]);
+  });
+
+  test("one whose garden is snoozed waits for its wake", () => {
+    const data = withAsks(card("asleep", PERILLA.id, "2026-12-23T10:10:00Z"));
+    const snoozes = [{ garden: PERILLA.id, until: "2026-12-24T10:00:00Z" }];
+    expect([shown(data), shown({ ...data, snoozes })]).toEqual([
+      ["asleep"],
+      [],
+    ]);
+  });
+
+  test("how many more wait is said in words", () => {
+    expect([moreWords(0), moreWords(1), moreWords(3)]).toEqual([
+      null,
+      "Another card waits.",
+      "3 more cards wait.",
+    ]);
+  });
+});

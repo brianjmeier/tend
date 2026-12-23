@@ -549,7 +549,16 @@ A daemon with no helper beside it refuses in words.
   Home says later shows there too: the last words of each turn that a Tendy's
   mail or an answered card woke, once the turn ends. That lasts until you write
   to Home from Tend's own window. A turn that only the watch loop woke shows
-  nothing. The bubble also says when something said
+  nothing.
+- **A card over your other windows.** A card that any Tendy in Home raised after
+  words you sent from the overlay shows in the bubble as well, such as "Perilla
+  asks: Which footer?", and says when another waits. A press opens the chat with
+  that card above it. It is the same card as in Tend and on the phone, and it
+  takes no press in its first half second. Oldest first, one at a time. One that
+  is answered anywhere is gone here at once. Putting the line away, or Skip,
+  leaves the card waiting in Tend. Once you write to Home from Tend's own window
+  or the phone, no card shows here. No Tendy can press it with computer use, as
+  with every window of Tend. The bubble also says when something said
   aloud was refused, or went to Home without the screen, and when watching
   ended because macOS would not allow it. It stands under the words or the
   reply, or alone, until it is dismissed the same way, the person says the

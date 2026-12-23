@@ -20,10 +20,12 @@ import {
   CallId,
   GATE_SAFETY,
   GATE_WORDS,
+  SayId,
   SettingId,
   TendyId,
   type Call,
   type ProposedSettings,
+  type Row,
 } from "../../../../packages/protocol/src/index";
 import {
   type DrawsTendy,
@@ -35,6 +37,8 @@ import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake";
 import { manualClock, seqIds } from "../../../../packages/world/src/fake";
 import { sendsKey, type Stashes } from "../composer/stash";
 import { NOWHERE, type Place } from "../shell/tabs";
+import { ASKED_KEY } from "./asked-here";
+import { PRESSED_AFTER_MS } from "./waiting-card";
 import { pickingNothing } from "../../test-support/files";
 import { fakeScroll } from "../../test-support/scroll";
 import { fakeVisibility } from "../../test-support/visibility";
@@ -127,14 +131,18 @@ const calm = (data: Data): Data => ({
 
 const mounted = (data: Data | null) => mountedWith(data, () => NOWHERE);
 
-const clientOf = (data: Data | null, more: Script = {}) =>
+const clientOf = (
+  data: Data | null,
+  more: Script = {},
+  rows: readonly Row[] = [],
+) =>
   fakeClient({
     live: [
       {
         kind: "stand",
         epoch: "e-1",
         n: 0,
-        page: { rows: [], older: null, newer: null },
+        page: { rows, older: null, newer: null },
         open: [],
         queued: [],
       },
@@ -154,8 +162,9 @@ const mountedWith = (
   data: Data | null,
   stashes: Stashes,
   more: Script = {},
+  rows: readonly Row[] = [],
 ) => {
-  const client = clientOf(data, more);
+  const client = clientOf(data, more, rows);
   return {
     ...renderOverlay(client, manualClock(FIXTURE_NOW), stashes),
     client,
@@ -1666,7 +1675,7 @@ const MOSS = TendyId.spelled("t-moss");
 
 const proposedByHome = (
   question: string,
-  settings: ProposedSettings,
+  settings: ProposedSettings | null,
 ): Call => ({
   id: CallId.spelled("ask-proposed"),
   from: JUNIPER,
@@ -1976,5 +1985,181 @@ describe("a link in a card over your other windows", () => {
       followed,
       document.body.textContent?.includes("opens from Tend's own window"),
     ]).toEqual([[SIGN_IN], false, false]);
+  });
+});
+
+describe("a card that a Tendy in Home raises after words over your other windows", () => {
+  const base = calm(fixture());
+  const HOME = base.tendies.find((one) => one.parent === null)!;
+  const PERILLA = base.tendies.find((one) => one.parent === HOME.id)!;
+  const cardAs = (id: string, minute: number, question: string): Call => ({
+    ...proposedByHome(question, null),
+    id: CallId.spelled(id),
+    from: PERILLA.id,
+    askedBy: "tendy",
+    key: null,
+    raisedAt: `2026-11-11T10:${minute}:00Z`,
+  });
+  const FIRST = cardAs("ask-chrome", 41, "Use Chrome?");
+  const SECOND = cardAs("ask-footer", 42, "Which footer?");
+  const words = (n: number, id: string) => ({
+    n,
+    at: `2026-11-11T10:4${n}:00Z`,
+    row: {
+      kind: "person" as const,
+      words: "Put the page up.",
+      id: SayId.spelled(id),
+      files: [],
+      pointed: [],
+      how: { kind: "typed" as const, from: "here" as const },
+    },
+  });
+  const withCards = async (
+    asks: readonly Call[],
+    rows = [words(0, "here")],
+  ) => {
+    const kept: Place = {
+      read: () => JSON.stringify(["here"]),
+      write: () => {},
+    };
+    const mount = mountedWith(
+      { ...base, asks },
+      (key) => (key === ASKED_KEY ? kept : NOWHERE),
+      {
+        "asks.answer": () =>
+          answered({
+            ask: "ask-chrome",
+            by: "person",
+            at: "2026-11-11T10:51:00Z",
+            undoUntil: "2026-11-11T10:51:10Z",
+            replies: [{ kind: "picked", labels: ["Save"], words: "" }],
+          }),
+        "asks.answeredFrom": () => answered({ kind: "done", done: {} }),
+      },
+      rows,
+    );
+    await waitFor(() => expect(mount.asked).toContain("holds talk"));
+    const { client, asked, told } = mount;
+    return {
+      ...mount,
+      tells: () => asked.filter((one) => one.startsWith("tell")),
+      show: (next: readonly Call[]) =>
+        act(async () => client.show({ ...base, asks: next })),
+      popped: async () => {
+        await waitFor(() => expect(asked.at(-1)).toBe("tell true"));
+        told({ kind: "told", left: true, up: true });
+      },
+      opens: () => told({ kind: "open", left: true, up: true }),
+      stands: () => act(async () => mount.clock.advance(PRESSED_AFTER_MS)),
+      held: () =>
+        document.querySelector("[data-overlay-card]")?.hasAttribute("inert"),
+      answeredFrom: () =>
+        client.calls
+          .filter(({ name }) => name === "asks.answeredFrom")
+          .map(({ input }) => input),
+      answers: () =>
+        client.calls
+          .filter(({ name }) => name === "asks.answer")
+          .map(({ input }) => input),
+      cards: () =>
+        [...document.querySelectorAll<HTMLElement>("[data-overlay-card]")].map(
+          (one) => one.dataset.overlayCard,
+        ),
+    };
+  };
+  const line = () =>
+    document.querySelector('[data-overlay-bubble="card"]')?.textContent;
+
+  test("the bubble names who asks and what, and that another waits; a press opens the chat with that card, and its own press answers it", async () => {
+    const m = await withCards([SECOND, FIRST]);
+    await m.popped();
+    expect(line()).toBe(`${PERILLA.name} asks: Use Chrome?Another card waits.`);
+    fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
+    expect([m.asked.at(-1), m.answers()]).toEqual(["press", []]);
+    m.opens();
+    expect([m.cards(), m.held()]).toEqual([["ask-chrome"], true]);
+    await m.stands();
+    expect(m.held()).toBe(false);
+    const card = body().getByRole("article", {
+      name: `${PERILLA.name} asks: Use Chrome?`,
+    });
+    expect(document.activeElement).toBe(
+      body().getByRole("textbox", { name: "Message" }),
+    );
+    await act(
+      async () =>
+        void fireEvent.click(within(card).getByRole("radio", { name: "Save" })),
+    );
+    expect(m.answers()).toEqual([
+      expect.objectContaining({ ask: FIRST.id, version: FIRST.version }),
+    ]);
+    await waitFor(() =>
+      expect(m.answeredFrom()).toEqual([{ ask: FIRST.id, garden: HOME.id }]),
+    );
+    await m.show([SECOND]);
+    expect([m.cards(), m.held()]).toEqual([["ask-footer"], true]);
+    await m.show([]);
+    expect(m.cards()).toEqual([]);
+  });
+
+  test("a card answered elsewhere takes its line away at once", async () => {
+    const m = await withCards([FIRST]);
+    await m.popped();
+    await m.show([]);
+    await waitFor(() => expect(m.asked.at(-1)).toBe("tell false"));
+    expect(m.answers()).toEqual([]);
+  });
+
+  test("a line put away answers nothing and does not come back, and a newer card still shows", async () => {
+    const m = await withCards([FIRST]);
+    await m.popped();
+    fireEvent.click(
+      body().getByRole("button", { name: "Hide this: the card still waits" }),
+    );
+    await waitFor(() => expect(m.asked.at(-1)).toBe("tell false"));
+    m.told({ kind: "away", left: true, up: true });
+    expect(
+      m.client.calls.filter(({ name }) => name.startsWith("asks.")),
+    ).toEqual([]);
+    await m.show([FIRST, SECOND]);
+    await m.popped();
+    expect(line()).toBe(
+      `${PERILLA.name} asks: Which footer?Another card waits.`,
+    );
+    fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
+    m.opens();
+    expect(m.cards()).toEqual(["ask-footer"]);
+  });
+
+  test("Skip leaves a card waiting and goes to the next, by its press or its key, and answers nothing", async () => {
+    const m = await withCards([FIRST, SECOND]);
+    await m.popped();
+    m.opens();
+    await m.stands();
+    fireEvent.click(body().getByRole("button", { name: "Skip for now" }));
+    expect(m.cards()).toEqual(["ask-footer"]);
+    await m.stands();
+    fireEvent.keyDown(body().getByRole("article", { name: /Which footer/ }), {
+      key: "s",
+      code: "KeyS",
+    });
+    expect([
+      m.cards(),
+      m.client.calls.filter(({ name }) => name.startsWith("asks.")),
+    ]).toEqual([[], []]);
+  });
+
+  test("nothing shows for a card from before those words, or once the person wrote to Home from elsewhere", async () => {
+    const early = { ...FIRST, raisedAt: "2026-11-11T10:39:00Z" };
+    const before = await withCards([early]);
+    before.opens();
+    expect([before.tells(), before.cards()]).toEqual([[], []]);
+    cleanup();
+    const gone = await withCards(
+      [FIRST],
+      [words(0, "here"), words(1, "window")],
+    );
+    gone.opens();
+    expect([gone.tells(), gone.cards()]).toEqual([[], []]);
   });
 });

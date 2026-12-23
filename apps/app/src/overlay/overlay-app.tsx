@@ -15,14 +15,18 @@ import { namingIn, NO_NAMING } from "../comments/naming";
 import type { Appearances } from "../settings/appearance";
 
 import type { Client } from "../../../../packages/client/src/index";
+import { askerWords } from "../../../../packages/view/src/asks";
+import { linksByName } from "../../../../packages/protocol/src/index";
 import { waitingPoseOf } from "../../../../packages/view/src/fill";
 import {
   homeOf,
   type Acts,
+  type AskView,
   type DrawnPage,
 } from "../../../../packages/view/src/index";
 import type {
   Thread,
+  At,
   SayId,
   TendyId,
   WaitingCall,
@@ -76,6 +80,7 @@ import type { EarState, HeardShown } from "./watch";
 import type { Pose } from "../../../../packages/view/src/index";
 import {
   dismissed,
+  askedHereSince,
   latestNews,
   latestReply,
   readUpTo,
@@ -85,6 +90,8 @@ import {
   type Reply,
   type ReadUpTo,
 } from "./bubble";
+import { moreWords, useCards, type WaitingCard as Waiting } from "./cards";
+import { WaitingCard } from "./waiting-card";
 import { ASKED_KEY, askedHere } from "./asked-here";
 import { earPortsOf, sightingOf } from "../composer/talk";
 import { holdLive } from "../conversation/use-live";
@@ -241,16 +248,18 @@ const useDrawn = (
   return { hidden: drawn.drawn === "hidden", draws };
 };
 
-const READING_REPLIES: Replies = { kind: "reading" };
+type HomesTalk = { readonly replies: Replies; readonly since: At | null };
+
+const READING_TALK: HomesTalk = { replies: { kind: "reading" }, since: null };
 
 const nothingHeard = (): (() => void) => () => {};
 
-const useReplies = (
+const useHomesTalk = (
   client: Client,
   home: TendyId | null,
   timers: Timers,
   isAskedHere: (id: SayId) => boolean,
-): Replies => {
+): HomesTalk => {
   const [live, setLive] = useState<Live | null>(null);
   useEffect(() => {
     if (home === null) return;
@@ -268,12 +277,15 @@ const useReplies = (
   return useMemo(
     () =>
       transcript === null || transcript.kind !== "read"
-        ? READING_REPLIES
+        ? READING_TALK
         : {
-            kind: "read",
-            latest:
-              latestNews(transcript.rows, isAskedHere) ??
-              latestReply(transcript.rows),
+            replies: {
+              kind: "read",
+              latest:
+                latestNews(transcript.rows, isAskedHere) ??
+                latestReply(transcript.rows),
+            },
+            since: askedHereSince(transcript.rows, isAskedHere),
           },
     [transcript, isAskedHere],
   );
@@ -306,6 +318,11 @@ const DISMISS = "Dismiss Home's reply";
 
 const DISMISS_NOTE = "Dismiss this note";
 
+const DISMISS_CARD = "Hide this: the card still waits";
+
+const cardWords = ({ who, wants, title }: AskView): string =>
+  `${askerWords(who.name, wants.kind)}: ${linksByName(title)}`;
+
 export type Spoken =
   | {
       readonly look: "heard";
@@ -317,14 +334,63 @@ export type Spoken =
       readonly reply: Reply;
       readonly note: string | null;
     }
+  | {
+      readonly look: "card";
+      readonly waiting: Waiting;
+      readonly note: string | null;
+    }
   | { readonly look: "note"; readonly note: string };
 
-const wordsOf = (spoken: Spoken): string =>
-  spoken.look === "reply"
-    ? spoken.reply.words
-    : spoken.look === "heard"
-      ? `${spoken.heard.committed} ${spoken.heard.tentative}`
-      : "";
+const wordsOf = (spoken: Spoken): string => {
+  if (spoken.look === "reply") return spoken.reply.words;
+  if (spoken.look === "heard")
+    return `${spoken.heard.committed} ${spoken.heard.tentative}`;
+  return spoken.look === "card"
+    ? `${cardWords(spoken.waiting.card)} ${spoken.waiting.more}`
+    : "";
+};
+
+const turnOf = (spoken: Spoken): string => {
+  if (spoken.look === "reply") return String(spoken.reply.n);
+  return spoken.look === "card" ? wordsOf(spoken) : spoken.look;
+};
+
+const DISMISSES: Readonly<Record<Spoken["look"], string>> = {
+  reply: DISMISS,
+  heard: DISMISS_NOTE,
+  card: DISMISS_CARD,
+  note: DISMISS_NOTE,
+};
+
+function CardLine({
+  waiting: { card, more },
+  onOpen,
+}: {
+  readonly waiting: Waiting;
+  readonly onOpen: () => void;
+}) {
+  const others = moreWords(more);
+  return (
+    <button
+      type="button"
+      aria-label={`Open the card. ${cardWords(card)}${others === null ? "" : ` ${others}`}`}
+      className={cx(
+        "block w-full cursor-pointer rounded-card border-0 bg-transparent px-3.5 text-left text-ui text-ink",
+        FOCUS_RING,
+      )}
+      onClick={onOpen}
+    >
+      <span key={card.key} className="fades-in block [overflow-wrap:anywhere]">
+        {cardWords(card)}
+      </span>
+      {others === null ? null : (
+        <span className="block text-meta leading-[1lh] text-muted">
+          {others}
+        </span>
+      )}
+    </button>
+  );
+}
 
 export const PRESENTING_MS = 1_300;
 
@@ -422,7 +488,7 @@ function Bubble({
   }, [spoken]);
   useEasedWidth(
     card,
-    `${spoken.look === "reply" ? spoken.reply.n : spoken.look} ${fading === null ? "alone" : "fading"} ${spoken.note ?? ""}`,
+    `${turnOf(spoken)} ${fading === null ? "alone" : "fading"} ${spoken.note ?? ""}`,
   );
   useLayoutEffect(() => {
     const at = body.current;
@@ -500,6 +566,8 @@ function Bubble({
                 </button>
               ) : spoken.look === "heard" ? (
                 <HeardWords heard={spoken.heard} live />
+              ) : spoken.look === "card" ? (
+                <CardLine waiting={spoken.waiting} onOpen={onOpen} />
               ) : null}
             </div>
           </div>
@@ -513,7 +581,9 @@ function Bubble({
           )}
         </div>
       </div>
-      {spoken.look === "reply" || spoken.note !== null ? (
+      {spoken.look === "reply" ||
+      spoken.look === "card" ||
+      spoken.note !== null ? (
         <span
           className={cx(
             "absolute -top-2 rounded-full bg-card opacity-0 shadow-pop transition-opacity duration-(--duration-fade) group-focus-within:opacity-100 group-hover:opacity-100",
@@ -522,7 +592,7 @@ function Bubble({
         >
           <GlyphPress
             glyph="x"
-            words={spoken.look === "reply" ? DISMISS : DISMISS_NOTE}
+            words={DISMISSES[spoken.look]}
             keys={null}
             look="row"
             current={false}
@@ -756,7 +826,13 @@ export function OverlayApp({
   const talking = stage === "open" ? talkable : null;
   const lineShown = stage === "open" && talkable === null;
   const open = shown.kind === "open" && talkable !== null;
-  const replies = useReplies(client, home?.id ?? null, clock, isAskedHere);
+  const { replies, since } = useHomesTalk(
+    client,
+    home?.id ?? null,
+    clock,
+    isAskedHere,
+  );
+  const cards = useCards(data, since, now, shown.kind === "open");
   useRepliedTo(replies, companion);
   const bubble = useBubble(replies, shown.kind === "open");
   const holdScreen = home?.state.kind !== "idle" || bubble.told !== null;
@@ -767,21 +843,27 @@ export function OverlayApp({
   const noted = useNote(senses.said, shown.kind === "open");
   const { note } = noted;
   const telling =
-    bubble.told !== null || senses.heard !== null || note !== null;
+    bubble.told !== null ||
+    cards.told !== null ||
+    senses.heard !== null ||
+    note !== null;
   const spokenNow: Spoken | null =
     shown.kind !== "told"
       ? null
       : senses.heard !== null
         ? { look: "heard", heard: senses.heard, note }
-        : bubble.told !== null
-          ? { look: "reply", reply: bubble.told, note }
-          : note !== null
-            ? { look: "note", note }
-            : null;
+        : cards.told !== null
+          ? { look: "card", waiting: cards.told, note }
+          : bubble.told !== null
+            ? { look: "reply", reply: bubble.told, note }
+            : note !== null
+              ? { look: "note", note }
+              : null;
   const keptSpoken = useRef<Spoken | null>(null);
   if (spokenNow !== null) keptSpoken.current = spokenNow;
   const spoken = spokenNow ?? (stage === "told" ? keptSpoken.current : null);
   const told = spokenNow?.look === "reply" ? spokenNow.reply : null;
+  const toldCard = spokenNow?.look === "card" ? spokenNow.waiting.card : null;
   const presenting = usePresenting(told, clock);
   const pose = poseOf(
     data === null ? "quiet" : waitingPoseOf(data),
@@ -861,8 +943,14 @@ export function OverlayApp({
           : await client.call("asks.dismiss", { ask: act.ask });
       const outcome = outcomeOf(called);
       if (outcome.kind === "refused") throw new Error(outcome.why);
-      if (act.kind === "answer" && outcome.kind === "answer")
-        drafting.sendOn({ kind: "ask", ask: act.ask });
+      if (act.kind !== "answer" || outcome.kind !== "answer") return;
+      drafting.sendOn({ kind: "ask", ask: act.ask });
+      const from = data?.asks.find((one) => one.id === act.ask)?.from;
+      if (home !== null && from !== home.id)
+        void client.call("asks.answeredFrom", {
+          ask: act.ask,
+          garden: home.id,
+        });
       return;
     }
     setNotice({ words: FROM_TEND, tone: "info" });
@@ -877,12 +965,18 @@ export function OverlayApp({
       return;
     event.preventDefault();
     event.stopPropagation();
-    if (told !== null || (shown.kind === "told" && note !== null)) dismiss();
+    if (
+      told !== null ||
+      toldCard !== null ||
+      (shown.kind === "told" && note !== null)
+    )
+      dismiss();
     else tray.putAway();
   };
 
   const dismiss = (): void => {
     if (told !== null) bubble.dismiss(told);
+    if (toldCard !== null) cards.dismiss();
     noted.dismiss();
   };
 
@@ -958,6 +1052,15 @@ export function OverlayApp({
                 act: onAct,
               }}
             >
+              {cards.held === null ? null : (
+                <WaitingCard
+                  waiting={cards.held}
+                  platform={platform}
+                  clock={clock}
+                  onAct={onAct}
+                  onSkip={cards.skip}
+                />
+              )}
               <PointingTalk
                 platform={platform}
                 asked="shown"
@@ -995,7 +1098,10 @@ export function OverlayApp({
             spoken={spoken}
             toward={shown}
             leaving={leaving === "told"}
-            onOpen={tray.press}
+            onOpen={() => {
+              if (toldCard !== null) cards.open(toldCard);
+              tray.press();
+            }}
             onDismiss={dismiss}
             onLeft={ended}
           />

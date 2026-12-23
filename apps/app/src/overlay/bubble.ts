@@ -1,4 +1,4 @@
-import type { Row, SayId } from "../../../../packages/protocol/src/index";
+import type { At, Row, SayId } from "../../../../packages/protocol/src/index";
 
 export type Reply = { readonly n: number; readonly words: string };
 
@@ -53,6 +53,26 @@ const latestWords = (rows: readonly Row[]): number => {
   let at = rows.length - 1;
   while (at >= 0 && !isWords(rows[at]!)) at -= 1;
   return at;
+};
+
+/**
+ * When the first of the person's latest words to Home went out here, if all since did.
+ * Null once they wrote to Home from anywhere else.
+ */
+export const askedHereSince = (
+  rows: readonly Row[],
+  isAskedHere: (id: SayId) => boolean,
+): At | null => {
+  let since: At | null = null;
+  for (let at = rows.length - 1; at >= 0; at -= 1) {
+    const one = rows[at]!;
+    const { row } = one;
+    if (row.kind === "startedOver" || row.kind === "wentBack") break;
+    if (row.kind !== "person" || !isWords(one)) continue;
+    if (row.id === null || !isAskedHere(row.id)) break;
+    since = one.at;
+  }
+  return since;
 };
 
 type TurnRead = {
