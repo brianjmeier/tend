@@ -45,7 +45,7 @@ pub enum SurfaceRequest {
     Nearby,
     StopNearby,
     Clear,
-    Update { version: String },
+    Update { page: String },
 }
 
 #[cfg(target_os = "android")]
