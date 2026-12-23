@@ -23,7 +23,14 @@ import type {
   AskView,
 } from "../../../../../../packages/view/src/index";
 import { useAnswering, type Answering } from "../../../asks/answering";
-import { entersAt, QUESTION_FOCUS, useAskKeys } from "../../../asks/keys";
+import {
+  entersAt,
+  QUESTION_FOCUS,
+  useAskKeys,
+  writesAt,
+} from "../../../asks/keys";
+import { KeyHint } from "../../../shell/key-hint";
+import { WRITE_KEY } from "../../../shell/keys";
 import {
   QuestionInputs,
   type QuestionProps,
@@ -488,6 +495,7 @@ function SecretLine({
         {...questionStop(view, held, "Secret", question.words)}
         data-question={at}
         data-stop=""
+        onKeyDown={writesAt}
         className={cx(
           "flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5",
           RING_ROUND,
@@ -504,9 +512,11 @@ function SecretLine({
             <Linked text={question.words} />
           </span>
         </label>
+        <KeyHint keys={WRITE_KEY} />
         <input
           id={id}
           type="password"
+          aria-keyshortcuts={WRITE_KEY}
           autoComplete="off"
           spellCheck={false}
           placeholder={SECRETS.field}

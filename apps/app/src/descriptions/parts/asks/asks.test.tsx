@@ -1494,3 +1494,22 @@ test("a look at an address Tend will not open, as an older machine may send, say
     ["data:text/html,x", 0, [], []],
   ]);
 });
+
+test("W goes into a secret's field, as into any answer to write, and the row and the field both say so", () => {
+  const { view, seen } = drawnLiveAt(
+    'root = Stack("stack", [Asks("own")])',
+    withAsks([EVERY_KIND.find((one) => one.id === "ask-secret")!]),
+    WREN,
+  );
+  const row = view.container.querySelector<HTMLElement>("[data-question]")!;
+  const field = view.getByLabelText("The rate limiter's key?");
+  row.focus();
+  expect(fireEvent.keyDown(row, { key: "w" })).toBe(false);
+  expect([
+    document.activeElement === field,
+    row.querySelector("kbd")?.textContent,
+    field.getAttribute("aria-keyshortcuts"),
+    fireEvent.keyDown(field, { key: "w" }),
+    seen.acts,
+  ]).toEqual([true, "W", "W", true, []]);
+});

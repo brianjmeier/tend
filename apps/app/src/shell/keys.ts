@@ -413,6 +413,8 @@ export const COMMENT_WORDS = "Comment on what is selected";
 
 export const LOOK_KEY = "O";
 
+export const WRITE_KEY = "W";
+
 export const COMMIT_KEY = "⌘↵";
 
 export const COMMIT_SHORTCUTS = "Meta+Enter Control+Enter";
@@ -438,9 +440,9 @@ const LISTED_ONLY: readonly KeyRow[] = [
     words: "Pick an option and add words",
   },
   {
-    keys: chord("none", "W", []),
+    keys: chord("none", WRITE_KEY, []),
     group: "Questions",
-    words: "Write your own answer",
+    words: "Write your own answer, or a secret",
   },
   {
     keys: chord("none", "← →", []),

@@ -2,7 +2,13 @@ import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 
 import { NOTHING_CHOSEN, replyOf } from "../../../../packages/view/src/asks";
 import type { AskView } from "../../../../packages/view/src/index";
-import { isCommit, hasTheKeys, isEditable, LOOK_KEY } from "../shell/keys";
+import {
+  isCommit,
+  hasTheKeys,
+  isEditable,
+  LOOK_KEY,
+  WRITE_KEY,
+} from "../shell/keys";
 import { ARROW_WAYS } from "../kit/primitives";
 import type { Answering } from "./answering";
 
@@ -87,6 +93,24 @@ export const entersAt =
     event.preventDefault();
     if (!event.repeat) into.focus();
   };
+
+// W goes into the one field a question holds, asked for by its letter where Enter would not.
+export const writesAt = (event: KeyboardEvent<HTMLElement>): void => {
+  const target = ownTarget(event);
+  if (
+    target !== event.currentTarget ||
+    event.key.toUpperCase() !== WRITE_KEY ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.shiftKey
+  )
+    return;
+  const field = target.querySelector<HTMLElement>("input:not(:disabled)");
+  if (field === null) return;
+  event.preventDefault();
+  if (!event.repeat) field.focus();
+};
 
 const leave = (event: KeyboardEvent<HTMLElement>, target: HTMLElement) => {
   event.preventDefault();
