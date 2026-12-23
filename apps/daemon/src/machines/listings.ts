@@ -796,12 +796,11 @@ export const listings = (options: ListingsOptions): Listings => {
     try {
       attempt(whole ? askWhole : ask);
       const reply = await result.promise;
-      if (
-        whole &&
-        (reply?.kind === "answered" ||
-          (stop.signal.aborted && link.state().kind === "connected"))
-      )
-        laneTried.add(machine);
+      const came = reply?.kind === "answered";
+      const hung = stop.signal.aborted && link.state().kind === "connected";
+      if (whole && (came || hung)) laneTried.add(machine);
+      // The control lane was no better, so the next try takes a lane of its own again.
+      if (!whole && !came) laneTried.delete(machine);
       return reading.aborted ? null : reply;
     } finally {
       if (retrying.get(machine) === retry) retrying.delete(machine);
