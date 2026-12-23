@@ -1,4 +1,8 @@
-import { buildCalled, versionOfBuild } from "../../protocol/src/index";
+import {
+  buildCalled,
+  candidateIdOf,
+  versionOfBuild,
+} from "../../protocol/src/index";
 import type { Paired, PairStep } from "../../client/src/pairing";
 import type { RelayState } from "../../client/src/relay";
 import type { Differs, Down, Refusal } from "../../client/src/sealed";
@@ -236,7 +240,10 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
       return `${It}'s app (${met.ours}) is older than Tend on the computer (${buildCalled(met.theirs)}): install the ${device}'s app again from the same Tend as the computer.`;
     if (met.behind === "daemon")
       return `Tend on the computer (${buildCalled(met.theirs)}) is older than ${it}'s app (${met.ours}): update Tend on the computer, then try again.`;
-    if (versionOfBuild(met.theirs) === met.ours)
+    if (
+      candidateIdOf(met.theirs) !== null &&
+      versionOfBuild(met.theirs) === met.ours
+    )
       return `${It}'s app and Tend on the computer are different builds of ${met.ours}. Update Tend on the computer. If it has no update, install the app that belongs to its build, ${buildCalled(met.theirs)}.`;
     return `${It}'s app (${met.ours}) and Tend on the computer (${buildCalled(met.theirs)}) speak different wires: install both from the same Tend.`;
   };
