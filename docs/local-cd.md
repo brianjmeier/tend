@@ -26,14 +26,30 @@ It tests the commit, not your uncommitted changes. If the commit still has the p
 
 Logs are in `.cache/tend/rehearse`, one per step in the order they started. Builds are kept in `~/.cache/tend-rehearse` until the commit they came from is no longer the one rehearsed, with the Cargo output that makes the next build quick. Delete the folder whenever you need the space. Ctrl-C stops the steps and lets them remove their simulators.
 
-## macOS CI checks on this Mac
+## Before landing: one command
 
-`bun run ci:mac` runs the macOS jobs of [ci.yml](../.github/workflows/ci.yml) here, in a throwaway clone of your commit merged into its base. After pushing to a pull request, run it straight away:
+After pushing to a pull request, run
 
 ```sh
 git push && bun run ci:mac
 ```
 
-It posts the tree it is testing to the pull request. CI then waits up to 15 minutes for the result and skips GitHub's Macs if the checks pass. GitHub runs them itself if the checks fail here, if this Mac stops responding, or if the base moved so that the tree no longer matches. Only a status posted by the repository's owner counts. Releases and pull requests from forks always use GitHub's Macs, and main runs them after such a pull request lands.
+It merges your commit into its base in a throwaway clone. Then it does two things, one after the other:
 
-The checks run as you, on your own Mac, with your installed Xcode. They get a temporary home folder and none of your tokens, but that is not a sandbox. The command refuses a commit that heads an open pull request from a fork. It cannot tell where other commits came from, so read someone else's work before running it here. Ctrl-C stops the checks and hands them back to GitHub. Logs are in `.cache/tend/mac-ci`; Rust output is kept in `~/.cache/tend-ci` (about 6 GB).
+1. **The macOS checks.** These are the macOS jobs of [ci.yml](../.github/workflows/ci.yml). CI waits up to 15 minutes for them and skips GitHub's Macs if they pass.
+2. **The iPhone and iPad upgrades**, from the version everyone has. This is `bun run rehearse --ios`, and it runs only for a pull request into main. The cut that follows the landing skips its own iPhone and iPad upgrades if they passed.
+
+You can land once CI is green. A cut waits up to 5 minutes for upgrades still running here.
+
+Each result is posted to the pull request with the exact tree it tested. Only a status posted by the repository's owner counts. GitHub does the work itself if
+
+- the result failed, or never came,
+- the tree that landed is a different one, for example because the base moved,
+- another version has been released to everyone since,
+- this Mac has no Xcode, XcodeGen or iOS simulator.
+
+A cut does not wait for a Mac that is off. Pull requests from forks always use GitHub's Macs. Every cut runs its desktop upgrades, and all checks of the signed files, on GitHub.
+
+Main does not take this Mac's word for the macOS checks. It runs CI again after such a pull request lands, and the cut waits for that.
+
+The checks run as you, on your own Mac, with your installed Xcode. They get none of your tokens, and the macOS checks get a temporary home folder, but that is not a sandbox. The command refuses a commit that heads an open pull request from a fork. It cannot tell where other commits came from, so read someone else's work before running it here. Ctrl-C stops the work and hands it back to GitHub. Logs are in `.cache/tend/mac-ci` and `.cache/tend/rehearse`; Rust output is kept in `~/.cache/tend-ci` (about 6 GB).

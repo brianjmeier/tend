@@ -148,7 +148,7 @@ until they upgrade.
 | Ubuntu 22.04, 24.04 and 26.04, Debian 12 and 13, Fedora 43, Nix and Arch Linux | Repeat the desktop test on both Linux architectures (x64 only for the official Arch image) under Xvfb and D-Bus. The [Nix filesystem](../tooling/release/nix-runtime.nix) starts from scratch with the locked nixpkgs loader, nix-ld and WebKit. These test user-installed folders with each runtime, without booting the distro or changing a system package.                                                                                                                                                                     |
 | Linked Mac and Linux                                                           | Start the old Home and link an isolated account through a temporary loopback SSH server. Start a Tendy there. Upgrade Home, check that Tend replaced the peer daemon and archive and retired the old process, then read the old conversation and get a new reply.                                                                                                                                                                                                                                                                  |
 | Android                                                                        | On a fresh API 35 emulator, install and launch the old APK, verify the pairing page, update in place and launch again. Check both APKs, signer, installed bytes, version codes, first installation time, app user and saved data.                                                                                                                                                                                                                                                                                                  |
-| iPhone and iPad                                                                | Build simulator apps from the two revisions. Each family runs on its own machine. Pair the original app with a temporary Home and open its board. Upgrade in place, authenticate the saved device without a new pairing code and render the replacement board twice. Check bundle identity, exact build number, version and data container. Both jobs must pass. Only signed Apple delivery uploads to TestFlight.                                                                                                                 |
+| iPhone and iPad                                                                | Build simulator apps from the two revisions. Each family runs on its own machine. Pair the original app with a temporary Home and open its board. Upgrade in place, authenticate the saved device without a new pairing code and render the replacement board twice. Check bundle identity, exact build number, version and data container. Both jobs must pass, here or on the maintainer's Mac. Only signed Apple delivery uploads to TestFlight.                                                                                |
 | Release only                                                                   | Repeat the desktop and linked checks on fresh GitHub-hosted runners, using temporary loopback SSH for linked machines, with the final signed downloads, the real manifest and the old trusted key. Update the Android emulator with the signed APK that will ship. The full source CI suite must pass too.                                                                                                                                                                                                                         |
 
 The baseline is the latest stable release in the public downloads repository.
@@ -344,9 +344,12 @@ main, or by hand. It
 
 1. looks for something new. It stops if nothing a person installs changed since
    the last candidate or release, judged by [what the build takes in](../tooling/release/installed.ts),
-2. runs CI once,
+2. waits for main's own check of the same commit, and runs CI only if that did not
+   pass,
 3. tests the upgrade from the latest release, and from this candidate to a later
-   one, then signs and notarizes the desktop, and does the same for the phones,
+   one, then signs and notarizes the desktop, and does the same for the phones.
+   The iPhone and iPad upgrades are skipped if [the maintainer's Mac](local-cd.md#before-landing-one-command)
+   already passed them for the same files,
 4. sends the iPhone build to TestFlight once both sides passed,
 5. publishes one GitHub prerelease with exactly the files that were tested.
 

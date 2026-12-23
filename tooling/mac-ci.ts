@@ -12,7 +12,14 @@ import {
   startRun,
   tookWords,
 } from "./local-run";
-import { CONTEXT, describes, type State } from "./mac-result";
+import {
+  CONTEXT,
+  describes,
+  describesUpgrades,
+  type State,
+  UPGRADES,
+} from "./mac-result";
+import { askedOf, plannedFor, rehearsed } from "./rehearse";
 import { ensurePinnedBun, withBunOnPath, REPO_ROOT } from "./toolchain";
 
 const JOBS = ["mac-shell", "mac"] as const;
@@ -165,13 +172,62 @@ const openPull = async (
   return pulls[0] ?? null;
 };
 
-const report = async (
-  repository: string,
-  head: string,
-  state: State,
+export type Proof = {
+  readonly context: string;
+  readonly description: string;
+  readonly run: () => Promise<boolean>;
+};
+
+/** Run each proof after the one before it passed. One that did not pass is left to GitHub. */
+export const inTurn = async (
+  proofs: readonly Proof[],
+  report: (proof: Proof, state: State) => Promise<void>,
+): Promise<boolean> => {
+  const left = [...proofs];
+  try {
+    for (const proof of proofs) await report(proof, "pending");
+    for (const proof of proofs) {
+      if (!(await proof.run())) return false;
+      await report(proof, "success");
+      left.shift();
+    }
+    return true;
+  } finally {
+    for (const proof of left) await report(proof, "failure");
+  }
+};
+
+/** The iPhone and iPad upgrades of a commit, or none where this Mac cannot run them. */
+const upgradesOf = async (
+  commit: string,
   tree: string,
-): Promise<void> => {
-  await $`gh api --method POST repos/${repository}/statuses/${head} -f state=${state} -f context=${CONTEXT} -f description=${describes(tree)}`.quiet();
+): Promise<readonly Proof[]> => {
+  try {
+    for (const tool of ["xcodebuild", "xcodegen"])
+      if (Bun.which(tool) === null) throw new Error(`${tool} is missing`);
+    if (!(await said($`xcrun simctl list runtimes available`)).includes("iOS "))
+      throw new Error("Xcode has no iOS simulator");
+    const planned = await plannedFor(commit);
+    return [
+      {
+        context: UPGRADES,
+        description: describesUpgrades(tree, planned.current),
+        run: async () => {
+          const started = performance.now();
+          const ended = await rehearsed(planned, askedOf(["--ios"]));
+          console.log(
+            `iPhone and iPad upgrades ${ended.toUpperCase()} in ${tookWords(performance.now() - started)}`,
+          );
+          return ended === "passed";
+        },
+      },
+    ];
+  } catch (error) {
+    console.log(
+      `GitHub will run the iPhone and iPad upgrades: ${(error as Error).message}`,
+    );
+    return [];
+  }
 };
 
 const STEP_MS = 30 * 60_000;
@@ -234,24 +290,35 @@ if (import.meta.main) {
   const jobs = macJobs(
     await said($`git show ${`${commit}:.github/workflows/ci.yml`}`),
   );
+  const upgrades = pull?.base === "main" ? await upgradesOf(commit, tree) : [];
   const run = startRun(
     join(homedir(), ".cache", "tend-ci"),
     join(REPO_ROOT, ".cache", "tend", "mac-ci", tree.slice(0, 12)),
   );
-  let passed = false;
-  try {
-    if (pull !== null) await report(repository, head, "pending", tree);
-    passed =
-      (await allPassed(
-        jobs.map((job) => runJob(run, job, commit, bunCache)),
-      )) && !run.isStopped();
-  } finally {
-    if (pull !== null)
-      await report(repository, head, passed ? "success" : "failure", tree);
-    run.close();
-  }
-  console.log(
-    `${passed ? "PASSED" : run.isStopped() ? "STOPPED" : "FAILED"} in ${tookWords(performance.now() - started)}${pull === null ? " · not reported: push this commit to an open pull request, then run it again" : ""}`,
+  const checks: Proof = {
+    context: CONTEXT,
+    description: describes(tree),
+    run: async () => {
+      try {
+        const passed =
+          (await allPassed(
+            jobs.map((job) => runJob(run, job, commit, bunCache)),
+          )) && !run.isStopped();
+        console.log(
+          `macOS checks ${passed ? "PASSED" : run.isStopped() ? "STOPPED" : "FAILED"} in ${tookWords(performance.now() - started)}${pull === null ? " · not reported: push this commit to an open pull request, then run it again" : ""}`,
+        );
+        return passed;
+      } finally {
+        run.close();
+      }
+    },
+  };
+  const passed = await inTurn(
+    [checks, ...upgrades],
+    async ({ context, description }, state) => {
+      if (pull !== null)
+        await $`gh api --method POST repos/${repository}/statuses/${head} -f state=${state} -f context=${context} -f description=${description}`.quiet();
+    },
   );
   process.exitCode = passed ? 0 : 1;
 }

@@ -594,14 +594,19 @@ const BUILDERS = [
   ...["tooling/release/android-upgrade.ts", "tooling/release/ios-upgrade.ts"],
 ];
 
-if (import.meta.main) {
-  await ensurePinnedBun();
-  const asked = askedHere();
-  const started = performance.now();
-  const head = await said($`git rev-parse HEAD`);
+export type Planned = {
+  readonly head: string;
+  readonly baseline: string;
+  /** The version everyone has, which the upgrades start from. */
+  readonly current: string;
+  readonly version: string;
+};
+
+export const plannedFor = async (head: string): Promise<Planned> => {
   const tag = await said(
     $`gh release view --repo ${REPOSITORY} --json tagName --jq .tagName`,
   );
+  await said($`git fetch --quiet --no-tags origin tag ${tag}`);
   const baseline = await said(
     $`git rev-parse --verify ${`refs/tags/${tag}^{commit}`}`,
   );
@@ -621,12 +626,16 @@ if (import.meta.main) {
     onMain: false,
     baseline,
   });
+  return { head, baseline, current, version };
+};
+
+export const rehearsed = async (
+  { head, baseline, current, version }: Planned,
+  asked: Asked,
+): Promise<"passed" | "failed" | "stopped"> => {
   console.log(
     `Rehearsing ${current} to ${version} at ${head.slice(0, 12)} · ${asked.lanes.join(", ")}`,
   );
-  const isDirty = (await said($`git status --porcelain`)) !== "";
-  if (isDirty)
-    console.log("  Uncommitted changes are not part of this rehearsal.");
   const run = startRun(
     join(homedir(), ".cache", "tend-rehearse"),
     join(REPO_ROOT, ".cache", "tend", "rehearse"),
@@ -636,7 +645,6 @@ if (import.meta.main) {
     console.log(
       `  Only ${Math.floor((bavail * bsize) / 1024 ** 3)} GiB is free, so a build may fail. ${run.cache} can be deleted to make room.`,
     );
-  let passed = false;
   try {
     const env = stepEnv(withBunOnPath());
     const one: Rehearsal = {
@@ -658,12 +666,27 @@ if (import.meta.main) {
       ios: () => [ios(one)],
       android: () => [android(one)],
     };
-    passed = await allPassed(asked.lanes.flatMap((lane) => lanes[lane]()));
+    const passed = await allPassed(
+      asked.lanes.flatMap((lane) => lanes[lane]()),
+    );
+    if (run.isStopped()) return "stopped";
+    return passed ? "passed" : "failed";
   } finally {
     run.close();
   }
+};
+
+if (import.meta.main) {
+  await ensurePinnedBun();
+  const asked = askedHere();
+  const started = performance.now();
+  const planned = await plannedFor(await said($`git rev-parse HEAD`));
+  const isDirty = (await said($`git status --porcelain`)) !== "";
+  if (isDirty)
+    console.log("Uncommitted changes are not part of this rehearsal.");
+  const ended = await rehearsed(planned, asked);
   console.log(
-    `${passed ? (isDirty ? `PASSED at ${head.slice(0, 12)}, without your uncommitted changes,` : "PASSED") : run.isStopped() ? "STOPPED" : "FAILED"} in ${tookWords(performance.now() - started)} · logs in .cache/tend/rehearse`,
+    `${ended.toUpperCase()}${ended === "passed" && isDirty ? ` at ${planned.head.slice(0, 12)}, without your uncommitted changes,` : ""} in ${tookWords(performance.now() - started)} · logs in .cache/tend/rehearse`,
   );
-  process.exitCode = passed ? 0 : 1;
+  process.exitCode = ended === "passed" ? 0 : 1;
 }

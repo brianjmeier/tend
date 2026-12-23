@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { failureIn, holdCache } from "./local-run";
-import { checkEnv, macJobs } from "./mac-ci";
+import { checkEnv, inTurn, macJobs } from "./mac-ci";
 import {
   passedOnMac,
   provenOnMain,
@@ -435,5 +435,53 @@ describe("a cut takes the owner's Mac's word for the upgrades that only prove", 
     expect(new Set(ios!.steps!.map((step) => step.if))).toEqual(
       new Set(["needs.ios-on-mac.outputs.verified != 'true'"]),
     );
+  });
+});
+
+describe("one command proves the checks and then the upgrades", () => {
+  const ran = async (
+    checks: () => Promise<boolean>,
+    upgrades: () => Promise<boolean>,
+  ) => {
+    const said: string[] = [];
+    const proof = (context: string, run: () => Promise<boolean>) => ({
+      context,
+      description: `tree ${TREE}`,
+      run: () => {
+        said.push(`run ${context}`);
+        return run();
+      },
+    });
+    const ended = await inTurn(
+      [proof("checks", checks), proof("upgrades", upgrades)],
+      async ({ context }, state) => {
+        said.push(`${context} ${state}`);
+      },
+    ).catch((error: Error) => error.message);
+    return { ended, said };
+  };
+  const yes = async () => true;
+  const no = async () => false;
+  const pending = ["checks pending", "upgrades pending", "run checks"];
+
+  test("both are announced first, and the checks are reported before the upgrades start", async () => {
+    expect(await ran(yes, yes)).toEqual({
+      ended: true,
+      said: [...pending, "checks success", "run upgrades", "upgrades success"],
+    });
+    expect(await ran(yes, no)).toEqual({
+      ended: false,
+      said: [...pending, "checks success", "run upgrades", "upgrades failure"],
+    });
+  });
+
+  test("checks that fail or break hand both to GitHub, without running the upgrades", async () => {
+    const both = [...pending, "checks failure", "upgrades failure"];
+    expect(await ran(no, yes)).toEqual({ ended: false, said: both });
+    expect(
+      await ran(async () => {
+        throw new Error("broke");
+      }, yes),
+    ).toEqual({ ended: "broke", said: both });
   });
 });
