@@ -4682,7 +4682,7 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
     ]).toEqual(["machine", [0, 0]]);
   });
 
-  test("a Tendy ended at Home is in devbox's archive with its role and parent; restored from devbox's socket it runs at Home under the parent it had; with that parent ended it is refused in today's words; forgotten from devbox's socket it leaves both archives", async () => {
+  test("a Tendy ended at Home is in devbox's archive with its role and parent; restored at Home it runs there under the parent it had, and devbox lists it again; with that parent ended it is refused in today's words; forgotten from devbox's socket it leaves both archives", async () => {
     const pair = await linkedPair("yolo");
     const root = await homeOf(pair.home);
     const lead = await startOn(pair.home, root, "local", "yolo");
@@ -4703,7 +4703,7 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
       )
     ).map((one) => [one.id, String(one.role), one.parent, one.why]);
     const restored = (
-      await rpc(pair.far(), "tendies.restore", pair.far().app, { tendy: child })
+      await rpc(pair.home, "tendies.restore", pair.home.app, { tendy: child })
     ).body;
     const back = (
       await until(
@@ -4726,7 +4726,7 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
         lines.some((one) => one.id === child),
     );
     const refusedRestore = (
-      await rpc(pair.far(), "tendies.restore", pair.far().app, { tendy: child })
+      await rpc(pair.home, "tendies.restore", pair.home.app, { tendy: child })
     ).body;
     const forgotten = (
       await rpc(pair.far(), "tendies.forget", pair.far().app, { tendy: child })

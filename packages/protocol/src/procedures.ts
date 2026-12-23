@@ -1301,7 +1301,7 @@ export const PROCEDURES = {
     daemon,
     unkept,
   ),
-  "overlay.there": reading("anyMachine", noInput, overlayThere, daemon),
+  "overlay.there": reading("theirMachine", noInput, overlayThere, daemon),
   "overlay.screen": unreadNext(
     procedure("theirMachine", screenSaying, answer, theRoot, unkept),
   ),
@@ -1537,7 +1537,13 @@ export const PROCEDURES = {
     list(archivedLine),
     daemon,
   ),
-  "tendies.restore": procedure("anyMachine", tendyOf, answer, itsTendy, unkept),
+  "tendies.restore": procedure(
+    "theirMachine",
+    tendyOf,
+    answer,
+    itsTendy,
+    unkept,
+  ),
   "tendies.forget": procedure("anyMachine", tendyOf, answer, itsTendy, unkept),
   "tendies.unstall": unreadNext(
     procedure("anyMachine", unstalling, answer, itsTendy, unkept),
@@ -1600,7 +1606,7 @@ export const PROCEDURES = {
   "tendies.whole": reading("anyMachine", wholeAt, wholeSegment, itsTendy),
   "tendies.above": reading("anyMachine", aboveRead, above, itsTendy),
   "tendies.takeRole": procedure(
-    "anyMachine",
+    "theirMachine",
     roleTaking,
     answer,
     itsTendy,
