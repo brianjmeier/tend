@@ -1,27 +1,12 @@
-import { useEffect, useState } from "react";
-
-import type { Clock } from "../../../../packages/world/src/index";
 import type { Acts, AskView } from "../../../../packages/view/src/index";
 import { CallCard } from "../asks/call-card";
 import { SaidSettings } from "../asks/said-settings";
 import { Skipping } from "../asks/skip";
 import { isEditable, shortcutOf, type Platform } from "../shell/keys";
 import { moreWords, type WaitingCard as Waiting } from "./cards";
+import { useStoodAWhile, type StandTimers } from "./stood";
 
-/** The second press of a double one never lands on a card that has just come under it. */
-export const PRESSED_AFTER_MS = 500;
-
-const useStoodAWhile = (
-  card: string,
-  clock: Pick<Clock, "setTimeout" | "clearTimeout">,
-): boolean => {
-  const [stood, setStood] = useState<string | null>(null);
-  useEffect(() => {
-    const timer = clock.setTimeout(() => setStood(card), PRESSED_AFTER_MS);
-    return () => clock.clearTimeout(timer);
-  }, [card, clock]);
-  return stood === card;
-};
+const JUST_CHANGED = "The card changed just now.";
 
 /** One card that waits, as Tend draws it, above Home's chat. */
 export function WaitingCard({
@@ -33,12 +18,15 @@ export function WaitingCard({
 }: {
   readonly waiting: Waiting;
   readonly platform: Platform;
-  readonly clock: Pick<Clock, "setTimeout" | "clearTimeout">;
+  readonly clock: StandTimers;
   readonly onAct: Acts;
   readonly onSkip: (card: AskView) => void;
 }) {
   const others = moreWords(more);
   const stood = useStoodAWhile(card.key, clock);
+  const stoodAsItIs = useStoodAWhile(`${card.key} ${card.version}`, clock);
+  const answers: Acts = (act) =>
+    stoodAsItIs ? onAct(act) : Promise.reject(new Error(JUST_CHANGED));
   return (
     <div
       data-overlay-card={card.ask}
@@ -59,7 +47,7 @@ export function WaitingCard({
         <CallCard
           key={card.key}
           call={card}
-          onAct={onAct}
+          onAct={answers}
           opens={false}
           rows={SaidSettings}
         />

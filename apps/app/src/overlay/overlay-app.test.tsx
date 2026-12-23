@@ -38,7 +38,7 @@ import { manualClock, seqIds } from "../../../../packages/world/src/fake";
 import { sendsKey, type Stashes } from "../composer/stash";
 import { NOWHERE, type Place } from "../shell/tabs";
 import { ASKED_KEY } from "./asked-here";
-import { PRESSED_AFTER_MS } from "./waiting-card";
+import { PRESSED_AFTER_MS } from "./stood";
 import { pickingNothing } from "../../test-support/files";
 import { fakeScroll } from "../../test-support/scroll";
 import { fakeVisibility } from "../../test-support/visibility";
@@ -2074,6 +2074,7 @@ describe("a card that a Tendy in Home raises after words over your other windows
     const m = await withCards([SECOND, FIRST]);
     await m.popped();
     expect(line()).toBe(`${PERILLA.name} asks: Use Chrome?Another card waits.`);
+    await m.stands();
     fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
     expect([m.asked.at(-1), m.answers()]).toEqual(["press", []]);
     m.opens();
@@ -2179,6 +2180,27 @@ describe("a card that a Tendy in Home raises after words over your other windows
     ]);
   });
 
+  test("a card changed under the pointer takes no press for half a second, keeps the words being typed in it, and then answers as it stands", async () => {
+    const m = await withCards([FIRST]);
+    m.opens();
+    await m.stands();
+    const save = () => body().getByRole("radio", { name: "Save" });
+    const answered = () => act(async () => void fireEvent.click(save()));
+    act(() => save().focus());
+    await m.show([{ ...FIRST, version: FIRST.version + 1 }]);
+    expect([m.held(), document.activeElement === save()]).toEqual([
+      false,
+      true,
+    ]);
+    await answered();
+    expect(m.answers()).toEqual([]);
+    await m.stands();
+    await answered();
+    expect(m.answers()).toEqual([
+      expect.objectContaining({ ask: FIRST.id, version: FIRST.version + 1 }),
+    ]);
+  });
+
   test("a card answered elsewhere takes its line away at once", async () => {
     const m = await withCards([FIRST]);
     await m.popped();
@@ -2190,6 +2212,7 @@ describe("a card that a Tendy in Home raises after words over your other windows
   test("a line put away answers nothing and does not come back, and a newer card still shows", async () => {
     const m = await withCards([FIRST]);
     await m.popped();
+    await m.stands();
     fireEvent.click(
       body().getByRole("button", { name: "Hide this: the card still waits" }),
     );
@@ -2203,6 +2226,7 @@ describe("a card that a Tendy in Home raises after words over your other windows
     expect(line()).toBe(
       `${PERILLA.name} asks: Which footer?Another card waits.`,
     );
+    await m.stands();
     fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
     m.opens();
     expect(m.cards()).toEqual(["ask-footer"]);
