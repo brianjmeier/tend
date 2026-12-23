@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import {
   cp,
+  chmod,
   mkdir,
   mkdtemp,
   readdir,
@@ -494,6 +495,57 @@ describe("the git repo", () => {
     for (const name of ["topic", "beside"])
       answered(await add(name, join(bench.base, "link", name)), "added");
     await rm(at("link/topic"), { recursive: true });
+    expect((await move("here", "topic")).kind).toBe("moved");
+  });
+
+  test("a worktree reached through a link, given up while its disk and another worktree's are away, keeps its branch until the disk is back, and then gives it to the first that asks", async () => {
+    const { repo, bench, add, at, move } = await treesOn("other/away", "here");
+    await mkdir(at("disk"));
+    await symlink(at("disk"), at("link"));
+    const topic = join(bench.base, "link", "topic");
+    answered(await add("topic", topic), "added");
+    for (const name of ["disk", "other"])
+      await rename(at(name), at(`${name}.off`));
+    const given = await repo.removeWorktree(topic);
+    const asked = [
+      await move("here", "topic"),
+      await add("topic", at("again")),
+    ];
+    await rename(at("disk.off"), at("disk"));
+    await rm(join(at("disk"), "topic"), { recursive: true });
+    await writeFile(join(at("disk"), "beside"), "another file on the disk");
+    const taken = { kind: "taken", branch: branch("topic"), at: topic };
+    expect([given, ...asked, (await move("here", "topic")).kind]).toEqual([
+      { kind: "missing", path: topic },
+      taken,
+      taken,
+      "moved",
+    ]);
+  });
+
+  test("a missing worktree whose parent folder can be entered but not listed keeps its branch, and stops no other", async () => {
+    const { add, at, move } = await treesOn("shut/topic", "here");
+    await rm(at("shut/topic"), { recursive: true });
+    await writeFile(at("shut/beside"), "another file");
+    await chmod(at("shut"), 0o311);
+    try {
+      expect([
+        (await add("other", at("other"))).kind,
+        (await move("here", "shut/topic")).kind,
+      ]).toEqual(["added", "taken"]);
+    } finally {
+      await chmod(at("shut"), 0o755);
+    }
+  });
+
+  test("a deleted worktree whose record has no HEAD stops no move", async () => {
+    const { at, move } = await treesOn("topic", "here");
+    const record = await benchGit(
+      ["rev-parse", "--absolute-git-dir"],
+      at("topic"),
+    );
+    await rm(join(record, "HEAD"));
+    await rm(at("topic"), { recursive: true });
     expect((await move("here", "topic")).kind).toBe("moved");
   });
 

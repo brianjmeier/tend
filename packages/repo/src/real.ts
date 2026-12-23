@@ -736,10 +736,11 @@ export const gitRepo = (
     );
   };
 
-  // A disk that is away leaves its mount folder missing or empty.
+  // A disk that is away leaves its mount folder missing or empty. A folder
+  // Tend may not list cannot tell, so it counts as away.
   const inReach = async (folder: string): Promise<boolean> =>
     (await files.kind(`${folder}/.`)).kind === "folder" &&
-    (await files.list(folder)).length > 0;
+    (await files.list(folder).catch(() => [])).length > 0;
 
   type Fate = "standing" | "waited-for" | "deleted" | "unrecorded";
 
@@ -782,6 +783,11 @@ export const gitRepo = (
     return null;
   };
 
+  const headIn = async (gitdir: string): Promise<string | null> =>
+    (await files.kind(`${gitdir}/HEAD`)).kind === "file"
+      ? decoder.decode(await files.read(`${gitdir}/HEAD`)).trim()
+      : null;
+
   // Git keeps a branch for a deleted worktree until its record goes. One that
   // stands elsewhere keeps its record, and with it commits on no branch.
   const vacate = async (
@@ -791,8 +797,7 @@ export const gitRepo = (
     for (const tree of trees)
       if (
         (await fateOf(tree)) === "deleted" &&
-        decoder.decode(await files.read(`${tree.gitdir}/HEAD`)).trim() ===
-          `ref: ${branchRef(target)}`
+        (await headIn(tree.gitdir)) === `ref: ${branchRef(target)}`
       )
         await files.remove(tree.gitdir);
   };
@@ -1171,7 +1176,9 @@ export const gitRepo = (
       if ("kind" in found) return found;
       if (!(await present(found.kept))) {
         await prune(found.clone, at);
-        await forget(found);
+        // Git holds the branch as long as it has a record of this worktree.
+        const fate = await fateOf(found.kept);
+        if (fate !== "waited-for" && fate !== "deleted") await forget(found);
         return { kind: "missing", path: at };
       }
       const head = await headOf(found, "remove");
