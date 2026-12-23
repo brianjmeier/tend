@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libgtk-3-0t64 python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-atspi-2.0 python3-pyqt6 \
     libnss3 libasound2t64 libgbm1 libxss1 xterm \
     xfwm4 openbox i3-wm mutter marco mate-settings-daemon-common muffin cinnamon-settings-daemon kwin-x11 icewm \
-    labwc sway kwin-wayland xdg-desktop-portal-gtk \
+    labwc sway kwin-wayland xdg-desktop-portal-gtk picom \
  && rm -rf /var/lib/apt/lists/*
 # KWin wants to run ahead of others, which a container does not allow it.
 RUN setcap -r /usr/bin/kwin_wayland

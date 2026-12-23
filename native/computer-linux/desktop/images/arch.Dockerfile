@@ -11,7 +11,7 @@ RUN if [ "$(uname -m)" = x86_64 ]; then echo "Server = https://archive.archlinux
     tigervnc xorg-xprop xorg-xwininfo xorg-xset xorg-xev xorg-xinput xdotool wmctrl imagemagick \
     dbus at-spi2-core dconf gsettings-desktop-schemas adwaita-icon-theme ttf-dejavu \
     gtk3 python-gobject python-cairo python-pyqt6 nss alsa-lib libxss mesa xterm \
-    i3-wm sway xdg-desktop-portal-gtk \
+    i3-wm sway picom xdg-desktop-portal-gtk \
  && rm -rf /var/cache/pacman/pkg/*
 # Sway wants to run ahead of others, which a container does not allow it.
 RUN setcap -r /usr/bin/sway

@@ -2,7 +2,7 @@
 // Electron gives this module to the app it runs, so it is not one of the repo's packages.
 const OWN = "electron";
 const { app, BrowserWindow, dialog, ipcMain, Menu } = require(OWN);
-const { appendFileSync } = require("node:fs");
+const { appendFileSync, existsSync, readFileSync } = require("node:fs");
 const path = require("node:path");
 
 const LOG = process.env.PROBE_LOG;
@@ -57,4 +57,60 @@ app.whenReady().then(() => {
   window.on("blur", () => log("active", { active: false }));
   window.loadFile(path.join(__dirname, "page.html"), { query: { name: NAME } });
   window.webContents.on("did-finish-load", () => log("shown"));
+
+  // What lies over its own window, opened by a word in a file, so that no pointer and no tool is needed for it.
+  const DO = LOG.replace(".jsonl", ".do");
+  const menu = Menu.buildFromTemplate(
+    ["Save Note", "Choose File", "About", "Another"].map((label) => ({
+      label,
+    })),
+  );
+  let word = "";
+  let closes = () => {};
+  const small = (options, html) => {
+    const [x, y] = window.getPosition();
+    const other = new BrowserWindow({ x: x + 180, y: y + 260, ...options });
+    other.webContents.on("before-input-event", (_, { type, key }) => {
+      if (type === "keyDown") log("key", { key, window: "two" });
+    });
+    other.loadURL(`data:text/html,${html}`);
+    return () => other.destroy();
+  };
+  const opens = {
+    dialog: () => {
+      const gone = new AbortController();
+      dialog
+        .showMessageBox(window, {
+          title: "Moss",
+          message: "A probe",
+          signal: gone.signal,
+        })
+        .catch(() => {});
+      return () => gone.abort();
+    },
+    menu: () => {
+      menu.popup({ window, x: 60, y: 60 });
+      return () => menu.closePopup(window);
+    },
+    tooltip: () =>
+      small(
+        {
+          ...{ width: 160, height: 40, frame: false, focusable: false },
+          ...{ skipTaskbar: true, parent: window },
+        },
+        "A tip",
+      ),
+    second: () =>
+      small(
+        { width: 300, height: 300, title: `Probe ${NAME} two` },
+        `<title>Probe ${NAME} two</title><input autofocus aria-label="Other"><input type="password" aria-label="Pin">`,
+      ),
+  };
+  setInterval(() => {
+    const now = existsSync(DO) ? readFileSync(DO, "utf8").trim() : "";
+    if (now === word) return;
+    word = now;
+    closes();
+    closes = opens[now]?.() ?? (() => {});
+  }, 50);
 });

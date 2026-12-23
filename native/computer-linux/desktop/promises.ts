@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { ALLOWED_APPS, getTendy, type Answer, type Json } from "tend";
 
 import { PROMISES } from "./combinations";
+import { isAloneSeen, pictures, type Windows } from "./pictures";
 import {
   answerCard,
   arrives,
@@ -24,8 +25,11 @@ import {
 /**
  * Holds the promises of docs/computer-use.md against this desktop, through the real tools.
  *
- *   promises.ts supported          needs the probes gtk qt electron secret and terminal
+ *   promises.ts supported          every promise
+ *   promises.ts pictures           only those of a picture, see pictures.ts
  *   promises.ts refused WORDS      nothing is seen or sent, and the refusal holds those words
+ *
+ * It needs a desktop with the probe gtk on it and nothing else, and opens the others itself.
  *
  * The last line counts what was checked, so a run that ends early or leaves some out cannot pass for a whole one.
  */
@@ -136,6 +140,30 @@ if (kind === "refused") {
     );
   });
   over("refused");
+}
+
+await check("the only window on the desktop can be looked at", async () => {
+  const only = await windowOf(one, "gtk");
+  await answerCard(one, only, "Allow");
+  return isAloneSeen(one, only);
+});
+g.choose(ALLOWED_APPS, []);
+await shell("/desk/probes.sh", "terminal", "qt", "electron", "secret");
+await Bun.sleep(6000);
+const seenUnder = async (windows: Windows): Promise<void> => {
+  for (const [promise, broke] of await pictures(one, windows))
+    await check(promise, async () => broke.length === 0 || broke.join("; "));
+};
+if (kind === "pictures") {
+  const windows = {
+    gtk: await windowOf(one, "gtk"),
+    qt: await windowOf(one, "qt"),
+    electron: await windowOf(one, "electron"),
+  };
+  for (const app of APPS) await answerCard(one, windows[app], "Allow");
+  await seenUnder(windows);
+  note(`${kept} kept, ${broken} broken.`);
+  process.exit(broken);
 }
 
 const two = g.wear("driver");
@@ -996,6 +1024,7 @@ await check("what the person types still reaches Chromium", async () => {
   const got = lettersIn("electron", from);
   return got === "abc" || `got ${got}`;
 });
+await seenUnder(windows);
 await check(
   "from the moment the person takes an app off the list, nothing reaches it",
   async () => {

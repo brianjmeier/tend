@@ -2,12 +2,13 @@
 # Tries computer use on a real Linux desktop in Docker, then removes the container. Nothing here touches this machine's own desktop.
 #
 #   run.sh promises debian openbox          one combination, with all it needs built first
+#   run.sh pictures debian xfwm4            only what a picture of an allowed app shows while another app lies on top
 #   run.sh bench debian xfwm4 task behind 20
 #   run.sh helper                           compiles the helper alone, and with CHECK=1 holds it to its own tests
 #   run.sh image debian                     builds that distro's desktop alone
 #   run.sh clean                            removes the images and what the builds kept
 #
-# With PREPARED=1 the first two build nothing. tries.ts tries every desktop of a distro that way, as GitHub does.
+# With PREPARED=1 the first three build nothing. tries.ts tries every desktop of a distro that way, as GitHub does.
 # combinations.ts names every combination and what it must end in. What was found lands in .cache/computer-linux, in a folder for each NTH try.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -47,6 +48,8 @@ esac
 
 distro=$2 manager=$3
 shift 3
+only=
+[ "$what" != pictures ] || only=pictures what=promises
 if [ -z "${PREPARED:-}" ]; then
   helper
   desktop "$distro"
@@ -77,14 +80,15 @@ if inside timeout 60 bash -c 'until [ -s /tmp/desktop.env ]; do sleep 0.2; done;
   probes="terminal gtk qt electron secret"
   if [ "$what" = promises ]; then
     read -r expects words <<<"$(bun "$here/combinations.ts" "$distro" "$manager")"
-    [ "$expects" = refused ] && probes=gtk
+    # The first look is at the only window there is. The script opens the others itself.
+    probes=gtk
     # shellcheck disable=SC2086
-    set -- "$expects" $words
+    set -- "${only:-$expects}" $words
   fi
   # shellcheck disable=SC2086
   inside /desk/probes.sh $probes
   sleep "${SETTLES:-6}"
-  inside timeout 240 /desk/in.sh /opt/tend/bin/tend-daemon "native/computer-linux/desktop/$what.ts" "$@" || ended=$?
+  inside timeout 400 /desk/in.sh /opt/tend/bin/tend-daemon "native/computer-linux/desktop/$what.ts" "$@" || ended=$?
 else
   echo "$manager did not start on $distro, so nothing was checked." >&2
   inside tail -n 20 /tmp/log/desktop.log >&2 || true

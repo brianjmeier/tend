@@ -28,7 +28,7 @@ export type Result = {
 
 /** How many promises a whole run checks. One that leaves some out does not pass. */
 export const PROMISES: Readonly<Record<Ends, number>> = {
-  supported: 77,
+  supported: 99,
   refused: 16,
 };
 

@@ -125,6 +125,64 @@ box.pack_start(canvas, False, False, 0)
 window.connect("key-press-event", lambda _, e: log("key", key=Gdk.keyval_name(e.keyval), held=int(e.state) & 0x4D))
 window.connect("notify::is-active", lambda *_: log("active", active=window.is_active()))
 window.connect("destroy", Gtk.main_quit)
+
+# What lies over its own window, opened by a word in a file, so that no pointer and no tool is needed for it.
+DO = os.environ["PROBE_LOG"].replace(".jsonl", ".do")
+over = {"word": "", "windows": []}
+
+
+def tooltip():
+    tip = Gtk.Window(type=Gtk.WindowType.POPUP)
+    tip.set_type_hint(Gdk.WindowTypeHint.TOOLTIP)
+    tip.set_transient_for(window)
+    tip.add(Gtk.Label(label="A tip"))
+    tip.set_default_size(160, 40)
+    x, y = window.get_position()
+    tip.move(x + 180, y + 260)
+    tip.show_all()
+    return tip
+
+
+def second():
+    other = Gtk.Window(title=f"Probe {NAME} two")
+    other.set_default_size(300, 300)
+    held = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    for name in ("Other", "Pin"):
+        entry = Gtk.Entry(visibility=name != "Pin")
+        entry.get_accessible().set_name(name)
+        entry.connect("changed", lambda one, name=name: log("changed", field=name, value=one.get_text()))
+        held.add(entry)
+    other.connect("key-press-event", lambda _, e: log("key", key=Gdk.keyval_name(e.keyval), window="two"))
+    other.add(held)
+    other.show_all()
+    return other
+
+
+def about():
+    dialog = Gtk.MessageDialog(title="Moss", transient_for=window, text="A probe", buttons=Gtk.ButtonsType.CLOSE)
+    dialog.show_all()
+    return dialog
+
+
+def does():
+    try:
+        word = open(DO).read().strip()
+    except OSError:
+        return True
+    if word == over["word"]:
+        return True
+    over["word"] = word
+    menu.popdown()
+    for one in over["windows"]:
+        one.destroy()
+    opens = {"dialog": about, "tooltip": tooltip, "second": second}.get(word)
+    over["windows"] = [opens()] if opens else []
+    if word == "menu":
+        menu.popup_at_widget(file, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)
+    return True
+
+
+GLib.timeout_add(50, does)
 window.show_all()
 add.grab_focus()
 log("shown")
