@@ -283,19 +283,25 @@ final class Look {
         return leavesOut(excluded, bundle: app.bundle, name: app.name, apps: around)
     }
 
-    func picture<Picture>(behind front: App, take: () async throws -> Picture?) async throws -> Picture? {
-        hides(front) ? nil : try await take()
+    // The front app is read again after the picture, since the menu bar names whichever app came to the front meanwhile.
+    func picture<Picture>(behind front: App, after: () -> App, take: () async throws -> Picture?) async throws -> Picture? {
+        guard !hides(front), let picture = try await take() else { return nil }
+        return hides(after()) ? nil : picture
     }
 
-    func shot<Picture>(behind front: App, take: () async throws -> Picture?) async throws -> Picture {
-        // Tend's own windows are always left out, and Home still looks at what is around them.
-        guard front.bundle == TEND_BUNDLE || !hides(front) else {
+    func shot<Picture>(behind front: App, after: () -> App, take: () async throws -> Picture?) async throws -> Picture {
+        guard !hidesOther(front) else {
             throw Failure("An app the person leaves out is in front, so Tend took no picture.")
         }
-        guard let picture = try await take() else {
-            throw Failure("An app the person leaves out opened while the picture was taken, so it was dropped. Look again.")
+        guard let picture = try await take(), !hidesOther(after()) else {
+            throw Failure("An app the person leaves out opened or came to the front while the picture was taken, so it was dropped. Look again.")
         }
         return picture
+    }
+
+    // Tend's own windows are always left out, and Home still looks at what is around them.
+    private func hidesOther(_ app: App) -> Bool {
+        app.bundle != TEND_BUNDLE && hides(app)
     }
 }
 
