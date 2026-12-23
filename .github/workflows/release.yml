@@ -35,6 +35,7 @@ jobs:
       version: ${{ steps.check.outputs.version }}
       commit: ${{ steps.check.outputs.commit }}
       run: ${{ steps.check.outputs.run }}
+      done: ${{ steps.check.outputs.done }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, token: "${{ secrets.RELEASE_TOKEN }}" }
@@ -53,6 +54,7 @@ jobs:
           gh api --paginate --slurp "repos/$DISTRIBUTION/releases?per_page=100" > "$RELEASES"
           bun tooling/release/release.ts
       - name: Give the same files their number and make them the latest release
+        if: steps.check.outputs.done != 'true'
         env:
           ID: ${{ steps.check.outputs.id }}
           VERSION: ${{ steps.check.outputs.version }}
@@ -63,20 +65,18 @@ jobs:
           mkdir "$RUNNER_TEMP/files"
           cd "$RUNNER_TEMP/files"
           gh release download "candidate-$ID" --repo "$DISTRIBUTION"
-          sort "$RUNNER_TEMP/tested/tested.txt" | diff - <(shasum -a 256 -- * | sort)
+          shasum -a 256 -- * | LC_ALL=C sort | diff "$RUNNER_TEMP/tested.txt" -
           cd "$GITHUB_WORKSPACE"
-          if ! git rev-parse --verify --quiet "refs/tags/v$VERSION" >/dev/null; then
-            git tag "v$VERSION" "$COMMIT"
-            git push origin "refs/tags/v$VERSION"
-          fi
-          for id in $(gh api --paginate "repos/$DISTRIBUTION/releases?per_page=100" --jq ".[] | select(.tag_name == \"v$VERSION\" and .draft) | .id"); do
-            gh api --method DELETE "repos/$DISTRIBUTION/releases/$id"
-          done
-          gh release create "v$VERSION" --draft --verify-tag --repo "$DISTRIBUTION" --title "Tend $VERSION" --notes-file "$NOTES" "$RUNNER_TEMP"/files/*
-          mkdir "$RUNNER_TEMP/compare"
-          gh release download "v$VERSION" --repo "$DISTRIBUTION" --dir "$RUNNER_TEMP/compare"
-          diff -r "$RUNNER_TEMP/files" "$RUNNER_TEMP/compare"
+          bun tooling/release/release.ts feed "$RUNNER_TEMP/files"
+          drafts() { gh api --paginate "repos/$DISTRIBUTION/releases?per_page=100" --jq ".[] | select(.tag_name == \"v$VERSION\" and .draft) | .id"; }
+          for id in $(drafts); do gh api --method DELETE "repos/$DISTRIBUTION/releases/$id"; done
+          gh release create "v$VERSION" --draft --target "$COMMIT" --repo "$DISTRIBUTION" --title "Tend $VERSION" --notes-file "$NOTES" "$RUNNER_TEMP"/files/*
+          id=$(drafts)
+          [[ "$id" =~ ^[1-9][0-9]*$ ]] || exit 1
+          gh api "repos/$DISTRIBUTION/releases/$id" --jq '.assets[] | (.digest | ltrimstr("sha256:")) + "  " + .name' | LC_ALL=C sort |
+            diff <(cd "$RUNNER_TEMP/files" && shasum -a 256 -- * | LC_ALL=C sort) -
           gh release edit "v$VERSION" --repo "$DISTRIBUTION" --draft=false --latest
+          [[ "$(gh api "repos/$DISTRIBUTION/commits/v$VERSION" --jq .sha)" == "$COMMIT" ]] || exit 1
           echo "Tend $VERSION is out: https://github.com/$DISTRIBUTION/releases/tag/v$VERSION" >> "$GITHUB_STEP_SUMMARY"
 
   next:
@@ -103,17 +103,25 @@ jobs:
           bun install --frozen-lockfile --ignore-scripts
           next=$(bun tooling/release/next-number.ts)
           cp "$RUNNER_TEMP/released.json" apps/daemon/src/launched-with/released.json
+          if git diff --quiet; then
+            echo "Main already carries $next." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          branch=codex/public/next-number
           title="chore(release): Move main to $next after releasing Tend $VERSION"
           git -c user.name="Brian Meier" -c user.email=129860790+brianjmeier@users.noreply.github.com commit --quiet --all --message "$title"
-          git push --force-with-lease origin codex/public/next-number
-          gh pr create --base main --head codex/public/next-number --title "$title" --body "Tend $VERSION is released, so the next candidate needs the number after it."
-          gh pr merge codex/public/next-number --rebase --delete-branch
+          held=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
+          git push --force-with-lease="refs/heads/$branch:$held" origin "$branch"
+          if [[ -z "$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')" ]]; then
+            gh pr create --base main --head "$branch" --title "$title" --body "Tend $VERSION is released, so the next candidate needs the number after it."
+          fi
+          gh pr merge "$branch" --rebase --delete-branch
 
   # Off until TEND_PLAY_DELIVERY is set. `check` stops before Play changes.
   play:
     name: Deliver to Google Play testing
     needs: [release]
-    if: vars.TEND_PLAY_DELIVERY != '' && vars.TEND_PLAY_DELIVERY != 'off'
+    if: needs.release.outputs.done != 'true' && vars.TEND_PLAY_DELIVERY != '' && vars.TEND_PLAY_DELIVERY != 'off'
     runs-on: ubuntu-24.04
     environment: deliver-android
     timeout-minutes: 40

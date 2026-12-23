@@ -66,8 +66,17 @@ export const decide = async (
   if ((await said("rev-parse", `${last}^{commit}`)) === head)
     return { kind: "stopped", why: `This commit is already out as ${last}.` };
   if (started === "landing") {
+    // Candidates after a released one lost their number with it, so they count as not cut.
+    const carried = pinnedIn(
+      PINS[0]!,
+      await said("show", `${last}:${PINS[0]!.path}`),
+    );
+    const since =
+      carried === version
+        ? last
+        : await said("describe", "--tags", "--abbrev=0", "--match", "v*", head);
     const changed = (
-      await said("diff", "--name-only", "--no-renames", "-z", last, head)
+      await said("diff", "--name-only", "--no-renames", "-z", since, head)
     )
       .split("\0")
       .filter((path) => path !== "");
@@ -80,7 +89,7 @@ export const decide = async (
     )
       return {
         kind: "stopped",
-        why: `Nothing a person installs changed since ${last}.`,
+        why: `Nothing a person installs changed since ${since}.`,
       };
   }
   return {

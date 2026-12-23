@@ -453,6 +453,39 @@ describe("placing Tend on a machine before it is started", () => {
     expect([second.kind, fetchedUrls.length]).toEqual(["ready", 1]);
   });
 
+  test("when a released candidate's page is gone, its files come from the release", async () => {
+    const { files } = fakeWorld(FAKE_START);
+    const far = machine();
+    const asked: string[] = [];
+    const downloads = "https://github.com/owner/tend/releases/download";
+    const reached = placer({
+      files,
+      ships: {
+        ...SHIPS,
+        build: BuildId.spelled("0.0.26+872.ab12cd34.0123456789ab"),
+        from: `${downloads}/candidate-ab12cd34`,
+      },
+      shell: () => far.pipe,
+      lanes: () => () => far.pipe,
+      own: async () => ({ kind: "none" }),
+      report: () => {},
+      local: null,
+      cache: "/cache/ships",
+      fetchArchive: async (url, path) => {
+        asked.push(url);
+        if (url.includes("/candidate-"))
+          return { kind: "refused", why: "HTTP 404" };
+        await files.writePrivate(path, LINUX);
+        return { kind: "verified" };
+      },
+    })(devbox, "tend-devbox");
+    await reached.ready(() => {}, new AbortController().signal);
+    expect(asked).toEqual([
+      `${downloads}/candidate-ab12cd34/linux-x64.tar.gz`,
+      `${downloads}/v0.0.26/linux-x64.tar.gz`,
+    ]);
+  });
+
   test("four concurrent links share a download and pass a file to SSH for each peer", async () => {
     const { files } = fakeWorld(FAKE_START);
     const peers = Array.from({ length: 4 }, () => machine());

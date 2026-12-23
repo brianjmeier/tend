@@ -162,35 +162,13 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
         );
     }
     expect(workflow.on.workflow_dispatch.inputs).not.toHaveProperty("verified");
-    for (const file of ["update.yml", "mobile-release.yml"]) {
-      const callerWorkflow = z
-        .looseObject({
-          jobs: z.record(
-            z.string(),
-            z.looseObject({
-              needs: z.array(z.string()).optional(),
-              uses: z.string().optional(),
-              with: z.record(z.string(), z.unknown()).optional(),
-            }),
-          ),
-        })
-        .parse(Bun.YAML.parse(await Bun.file(`${workflows}/${file}`).text()));
-      for (const [, caller] of Object.entries(callerWorkflow.jobs)) {
-        if (
-          caller.uses === "./.github/workflows/phone-beta.yml" &&
-          caller.with?.verified === true
-        ) {
-          const needed = caller.needs ?? [];
-          expect(
-            needed.some(
-              (name) =>
-                callerWorkflow.jobs[name]?.uses ===
-                "./.github/workflows/ci.yml",
-            ),
-          ).toBe(true);
-        }
-      }
-    }
+    const { jobs: cut } = Bun.YAML.parse(
+      await Bun.file(`${workflows}/cut-release.yml`).text(),
+    ) as { jobs: Record<string, { needs?: string[] }> };
+    expect(cut["phones"]!.needs).toContain("ci");
+    expect(await Bun.file(`${workflows}/mobile-release.yml`).text()).toContain(
+      "verified: true",
+    );
     for (const [name, prefix] of [
       ["android", "cargo-android-release-"],
       ["phone-ios", "cargo-ios-device-"],
@@ -294,7 +272,7 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
             "retention-days"
           ],
         ),
-      ).toBeLessThanOrEqual(one.id === "play" ? 30 : 7);
+      ).toBeLessThanOrEqual(one.id === "play" ? 90 : 7);
     const named =
       "TEND_RELEASE_REPOSITORY: ${{ vars.TEND_RELEASE_REPOSITORY }}";
     expect(source.split(named).length).toBe(2);

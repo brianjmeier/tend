@@ -14,8 +14,16 @@ on:
       IOS_MOBILE_PROVISION: { required: true }
       IOS_WIDGET_PROVISION: { required: true }
       IOS_SHARE_PROVISION: { required: true }
-      TESTFLIGHT_API_PRIVATE_KEY: { required: true }
-      TEND_RELEASE_TOKEN: { required: false }
+    outputs:
+      apk:
+        description: Artifact ID of the signed APK
+        value: ${{ jobs.mobile-android.outputs.apk }}
+      ipa:
+        description: Artifact ID of the signed iPhone build
+        value: ${{ jobs.mobile-ios.outputs.ipa }}
+      apple: { value: "${{ jobs.plan.outputs.apple }}" }
+      number: { value: "${{ jobs.plan.outputs.number }}" }
+      version: { value: "${{ jobs.plan.outputs.version }}" }
   workflow_dispatch:
 
 permissions:
@@ -85,12 +93,6 @@ jobs:
           CHANNEL_TOKEN: ${{ github.token }}
           RELEASE: ${{ inputs.release || false }}
         run: bun tooling/release/upgrade.ts plan
-
-  ci:
-    name: Verify source
-    needs: [plan]
-    if: inputs.release && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
-    uses: ./.github/workflows/ci.yml
 
   android-build:
     name: Android APK · ${{ matrix.revision }} app
@@ -249,7 +251,7 @@ jobs:
 
   mobile-android:
     name: Verify source and sign Android
-    needs: [plan, android-ready, ci]
+    needs: [plan, android-ready]
     if: inputs.release && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     uses: ./.github/workflows/phone-beta.yml
     # Environment-only secrets still need a named binding across workflow_call.
@@ -338,60 +340,6 @@ jobs:
           (cd "$RUNNER_TEMP/phone-android" && shasum -a 256 -c "Tend-$BUILD_NUMBER.apk.sha256")
           bun tooling/release/source.ts old
           BASE_DIR="$RUNNER_TEMP/current" bun tooling/release/android-upgrade.ts signed
-
-  publish-android:
-    name: Attach signed Android APK to the candidate
-    permissions: { contents: write, actions: read }
-    needs: [plan, android-ready, mobile-android, signed-android]
-    if: inputs.release && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
-    runs-on: ubuntu-24.04
-    environment: release
-    timeout-minutes: 190
-    env:
-      BUILD_NUMBER: ${{ needs.plan.outputs.number }}
-    steps:
-      - id: require-artifacts
-        name: Require the signed Android artifact ID
-        env:
-          APK_ID: ${{ needs.mobile-android.outputs.apk }}
-        run: |
-          [[ "$APK_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.mobile-android.outputs.apk }}
-          merge-multiple: true
-          path: out
-      - name: Attach the verified APK to the staged candidate
-        env:
-          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
-          GH_TOKEN: ${{ env.DISTRIBUTION == github.repository && github.token || secrets.TEND_RELEASE_TOKEN }}
-        run: |
-          cd out
-          apk="Tend-$BUILD_NUMBER.apk"
-          sha="$apk.sha256"
-          shasum -a 256 -c "$sha"
-          [[ "$(gh api "repos/$DISTRIBUTION" --jq '.visibility')" == public ]] || exit 1
-          # The desktop stages the candidate this waits for.
-          ready=false
-          for _ in $(seq 1 540); do
-            if gh release view "$RELEASE_TAG" --repo "$DISTRIBUTION" --json isDraft,body 2>/dev/null |
-              jq -e --arg sha "$SOURCE" '.isDraft and (.body | startswith("Source commit " + $sha))' >/dev/null; then
-              ready=true
-              break
-            fi
-            sleep 20
-          done
-          [[ "$ready" == true ]] || exit 1
-          existing=$(gh release view "$RELEASE_TAG" --repo "$DISTRIBUTION" --json assets --jq '[.assets[].name] | join("\n")')
-          if grep -Fxq "$apk" <<<"$existing" || grep -Fxq "$sha" <<<"$existing"; then
-            echo "Android APK assets already exist on $RELEASE_TAG" >&2
-            exit 1
-          fi
-          gh release upload "$RELEASE_TAG" --repo "$DISTRIBUTION" "$apk" "$sha"
-          compare=$(mktemp -d)
-          gh release download "$RELEASE_TAG" --repo "$DISTRIBUTION" --pattern "$apk" --pattern "$sha" --dir "$compare"
-          cmp "$apk" "$compare/$apk"
-          cmp "$sha" "$compare/$sha"
 
   ios-build:
     name: iOS simulator · ${{ matrix.revision }} app
@@ -594,7 +542,7 @@ jobs:
 
   mobile-ios:
     name: Verify source and sign iOS
-    needs: [plan, ios-ready, ci]
+    needs: [plan, ios-ready]
     if: inputs.release && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true' && needs.plan.outputs.apple == 'signed'
     uses: ./.github/workflows/phone-beta.yml
     # Environment-only secrets still need a named binding across workflow_call.
@@ -612,53 +560,3 @@ jobs:
       platform: ios
       build_number: ${{ needs.plan.outputs.number }}
       verified: true
-
-  testflight:
-    needs: [plan, ios-ready, mobile-ios]
-    if: inputs.release && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true' && needs.plan.outputs.apple == 'signed'
-    environment: deliver-ios
-    runs-on: macos-26
-    timeout-minutes: 90
-    env:
-      BUILD_NUMBER: ${{ needs.plan.outputs.number }}
-      VERSION: ${{ needs.plan.outputs.version }}
-    steps:
-      - id: require-artifacts
-        name: Require the signing jobs’ artifact IDs
-        env:
-          IPA_ID: ${{ needs.mobile-ios.outputs.ipa }}
-        run: |
-          [[ "$IPA_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.mobile-ios.outputs.ipa }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/verified
-      - run: |
-          cd "$RUNNER_TEMP/verified"
-          shasum -a 256 -c "Tend-$BUILD_NUMBER.ipa.sha256"
-      - name: Validate and upload the approved IPA
-        env:
-          ASC_KEY_ID: ${{ vars.TESTFLIGHT_API_KEY_ID }}
-          ASC_ISSUER: ${{ vars.TESTFLIGHT_API_ISSUER }}
-          ASC_PRIVATE_KEY: ${{ secrets.TESTFLIGHT_API_PRIVATE_KEY }}
-        run: |
-          umask 077
-          [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]+$ ]] || exit 1
-          : "${ASC_ISSUER:?}" "${ASC_PRIVATE_KEY:?}"
-          export API_PRIVATE_KEYS_DIR
-          API_PRIVATE_KEYS_DIR=$(mktemp -d "$RUNNER_TEMP/tend-api.XXXXXXXX")
-          key="$API_PRIVATE_KEYS_DIR/AuthKey_$ASC_KEY_ID.p8"
-          trap 'rm -f "$key"' EXIT
-          printf '%s\n' "$ASC_PRIVATE_KEY" > "$key"
-          unset ASC_PRIVATE_KEY
-          ipa="$RUNNER_TEMP/verified/Tend-$BUILD_NUMBER.ipa"
-          auth=(--api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER")
-          ASC_KEY_PATH="$key" bun tooling/release/testflight.ts check
-          xcrun altool --validate-app "$ipa" "${auth[@]}"
-          xcrun altool --upload-app -f "$ipa" --wait "${auth[@]}"
-          ASC_KEY_PATH="$key" bun tooling/release/testflight.ts wait

@@ -21,12 +21,12 @@ export class NotOnTestFlight extends Error {
   }
 }
 
-// The desktop publish job writes this exact body for a signed release.
+// release.ts writes this exact body for a signed release.
 // Unsigned releases have a different body, even if they have the same APK.
 export function updatesAfter(releases: Release[], live: string) {
   const current = mobileCode(live);
   const candidates = releases.flatMap((release) => {
-    const source = /^Source commit ([a-f0-9]{40})$/.exec(release.body ?? "");
+    const source = /^Source commit ([a-f0-9]{40})\s*$/.exec(release.body ?? "");
     if (
       release.draft ||
       release.prerelease ||

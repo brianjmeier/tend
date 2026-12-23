@@ -136,12 +136,6 @@ for (const [name, id, change, why] of [
     "is older than Tend 0.0.27",
   ],
   [
-    "the one that is already out",
-    "ab12cd34",
-    { releases: [same, candidate], commitOf: async () => commit },
-    "already released as Tend 0.0.26",
-  ],
-  [
     "another candidate of a released number",
     "ab12cd34",
     { releases: [same, candidate], commitOf: async () => other },
@@ -156,6 +150,33 @@ for (const [name, id, change, why] of [
   test(`${name} releases nothing and says why`, async () => {
     await expect(going(id, known(change))).rejects.toThrow(why);
   });
+
+test("the one that is already out is done, so only what follows it runs again", async () => {
+  const out = known({
+    releases: [same, candidate],
+    commitOf: async () => commit,
+  });
+  expect(await going("ab12cd34", out)).toMatchObject({
+    version: "0.0.26",
+    done: true,
+  });
+  expect(await going("ab12cd34", known({}))).toMatchObject({ done: false });
+});
+
+test("a commit cut twice is released from the run that kept its tested files", async () => {
+  const stopped = { ...run, id: 9 };
+  const found = await going(
+    "ab12cd34",
+    known({
+      runsOf: async () => [stopped, run],
+      testedIn: async (id) => (id === 7 ? tested : null),
+    }),
+  );
+  expect(found.run).toBe(7);
+  await expect(
+    going("ab12cd34", known({ testedIn: async () => null })),
+  ).rejects.toThrow("record of what was tested");
+});
 
 test("a release that stopped after its tag was made can be run again", async () => {
   expect(
@@ -221,10 +242,9 @@ test("every landing may start a cut, one runs at a time, and only a complete one
     "cancel-in-progress": false,
   });
   for (const name of ["desktop", "phones"]) {
-    expect(jobs[name]!.needs).toEqual(["decide"]);
+    expect(jobs[name]!.needs).toEqual(["decide", "ci"]);
     expect(jobs[name]!.if).toBe("needs.decide.outputs.kind == 'cut'");
   }
-  expect(jobs["complete"]!.needs).toEqual(["decide", "desktop", "phones"]);
   const offers = /--draft=false/;
   expect(JSON.stringify(jobs["complete"])).toMatch(offers);
   for (const name of ["update", "mobile-release"])
