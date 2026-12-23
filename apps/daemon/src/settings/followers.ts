@@ -1,5 +1,6 @@
 import {
   decodeWith,
+  filledSince,
   flag,
   list,
   nullable,
@@ -8,21 +9,38 @@ import {
   TendyId,
   type Answer,
   type Json,
+  type LetterFrom,
 } from "../../../../packages/protocol/src/index";
-import type {
-  Begun,
-  TurnEvents,
-} from "../../../../packages/programs/src/index";
+import type { TurnEvents } from "../../../../packages/programs/src/index";
 import type { Report } from "../scope/task";
 import { serially } from "../scope/serial";
 import { parsePartKey, type PartKey, type Writer } from "../state/index";
 
-type Asked = { readonly tendy: TendyId; readonly said: string };
+type Asked = {
+  readonly tendy: TendyId;
+  // What it asked in mail an ended turn held, while it is yet to be told what came of it.
+  readonly said: string | null;
+  // What it asked in mail no ended turn has held, oldest first.
+  readonly unread: readonly string[];
+  readonly answered: boolean;
+  readonly refused: string | null;
+  readonly proposed: boolean;
+};
 
 // `named` when it may read which settings the set changes: it looks after their garden, or its own mail named one of them.
-type Told = Asked & { readonly named: boolean };
+type Told = {
+  readonly tendy: TendyId;
+  readonly said: string;
+  readonly named: boolean;
+};
 
-// Who hears of a set beside the Tendy that proposed it: `asked` mailed that Tendy and no set was proposed since, `set` is told what becomes of the one that waits.
+const UNMARKED: Pick<Asked, "answered" | "refused" | "proposed"> = {
+  answered: false,
+  refused: null,
+  proposed: false,
+};
+
+// Who hears of a set beside the Tendy that proposed it: `asked` mailed that Tendy and is yet to be told what came of it, `set` is told what becomes of the one that waits.
 type Followed = {
   readonly asked: readonly Asked[];
   readonly set: {
@@ -32,7 +50,19 @@ type Followed = {
 };
 
 const followed = struct<Followed>({
-  asked: list(struct({ tendy: TendyId, said: text })),
+  asked: list(
+    filledSince(
+      { unread: [], ...UNMARKED },
+      struct<Asked>({
+        tendy: TendyId,
+        said: nullable(text),
+        unread: list(text),
+        answered: flag,
+        refused: nullable(text),
+        proposed: flag,
+      }),
+    ),
+  ),
   set: nullable(
     struct({
       told: list(struct({ tendy: TendyId, said: text, named: flag })),
@@ -41,9 +71,10 @@ const followed = struct<Followed>({
   ),
 });
 
-type Unread = { readonly from: readonly TendyId[]; readonly started: boolean };
-
 const NOBODY: Followed = { asked: [], set: null };
+
+const saidBy = ({ said, unread }: Asked): string =>
+  [...(said === null ? [] : [said]), ...unread].join("\n");
 
 const keyOf = (proposer: TendyId): PartKey =>
   parsePartKey(`settings-followed/${proposer}`) as PartKey;
@@ -134,7 +165,6 @@ export type FollowersOptions = {
   readonly home: () => TendyId | null;
   // Whether it asked the person something and waits for the answer.
   readonly waits: (tendy: TendyId) => boolean;
-  readonly works: (tendy: TendyId) => boolean;
   readonly report: Report;
 };
 
@@ -145,8 +175,8 @@ export type Followers = {
     said: string,
     deliver: () => Promise<Answer>,
   ): Promise<Answer>;
-  answered(proposer: TendyId, to: TendyId): void;
-  refused(proposer: TendyId, why: string): void;
+  answered(proposer: TendyId, to: TendyId): Promise<void>;
+  refused(proposer: TendyId, why: string): Promise<void>;
   proposed(
     proposer: TendyId,
     garden: TendyId,
@@ -166,29 +196,6 @@ export type Followers = {
 export const settingsFollowers = (options: FollowersOptions): Followers => {
   const { writer, named, report } = options;
   const inTurn = serially<TendyId>().on;
-  const answers = new Map<TendyId, Set<TendyId>>();
-  const refusals = new Map<TendyId, string>();
-  const proposedInTurn = new Set<TendyId>();
-  // Mailed while at rest: a turn has yet to read the mail. Turns are heard late, so the start and end of an earlier one can still come first.
-  const unread = new Map<TendyId, Unread>();
-  const delivering = new Map<TendyId, number>();
-
-  const mailedAtRest = (to: TendyId, from: TendyId): void => {
-    const now = unread.get(to);
-    unread.set(to, {
-      from: [...(now?.from ?? []), from],
-      started: now?.started ?? false,
-    });
-  };
-
-  const started = (tendy: TendyId, begun: Begun): void => {
-    const now = unread.get(tendy);
-    if (now === undefined) return;
-    const reads = begun.kind === "tendy" && now.from.includes(begun.tendy);
-    // It is read by the turn it began, or at the latest by the one after a turn it did not begin.
-    if (reads || now.started) unread.delete(tendy);
-    else unread.set(tendy, { ...now, started: true });
-  };
 
   const of = (proposer: TendyId): Followed => {
     const read = decodeWith(followed, writer.doc().part(keyOf(proposer)));
@@ -234,57 +241,66 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
       report(`keeping who follows what ${proposer} proposes`, error),
     );
 
+  const keepAsked = (
+    proposer: TendyId,
+    change: (asked: readonly Asked[]) => readonly Asked[],
+  ): Promise<void> =>
+    kept(proposer, async () => {
+      const now = of(proposer);
+      if (now.asked.length > 0)
+        await keep(proposer, { ...now, asked: change(now.asked) });
+    });
+
   const mailed: Followers["mailed"] = async (from, to, said, deliver) => {
     if (from === to || !options.keeps(to)) return deliver();
-    let before: Asked | undefined;
-    if (!options.works(to)) mailedAtRest(to, from);
+    let answered = false;
     await kept(to, async () => {
-      answers.get(to)?.delete(from);
       const now = of(to);
-      before = now.asked.find((one) => one.tendy === from);
-      const others = now.asked.filter((one) => one !== before);
-      const all = before === undefined ? said : `${before.said}\n${said}`;
+      const before = now.asked.find((one) => one.tendy === from);
+      answered = before?.answered ?? false;
       await keep(to, {
         ...now,
-        asked: [...others, { tendy: from, said: all }],
+        asked: [
+          ...now.asked.filter((one) => one !== before),
+          {
+            ...(before ?? { tendy: from, said: null, ...UNMARKED }),
+            unread: [...(before?.unread ?? []), said],
+            answered: false,
+          },
+        ],
       });
     });
-    delivering.set(to, (delivering.get(to) ?? 0) + 1);
-    const delivered = await deliver().finally(() => {
-      delivering.set(to, (delivering.get(to) ?? 1) - 1);
-    });
+    const delivered = await deliver();
     if (delivered.kind === "refused")
-      await kept(to, async () => {
-        const now = of(to);
-        await keep(to, {
-          ...now,
-          asked: [
-            ...now.asked.filter((one) => one.tendy !== from),
-            ...(before === undefined ? [] : [before]),
-          ],
-        });
-      });
+      await keepAsked(to, (asked) =>
+        asked.flatMap((one) => {
+          if (one.tendy !== from) return [one];
+          const at = one.unread.lastIndexOf(said);
+          const unread = one.unread.filter((_, n) => n !== at);
+          return one.said === null && unread.length === 0
+            ? []
+            : [{ ...one, unread, answered: one.answered || answered }];
+        }),
+      );
     return delivered;
   };
 
   const proposed: Followers["proposed"] = (proposer, garden, set, replaces) =>
     kept(proposer, async () => {
-      refusals.delete(proposer);
-      proposedInTurn.add(proposer);
       const now = of(proposer);
-      const read = ({ tendy, said }: Asked): Told => ({
+      const read = (tendy: TendyId, said: string): Told => ({
         tendy,
         said,
         named: namesOne(said, set.names),
       });
-      const asked = now.asked.map(read);
+      const asked = now.asked.map((one) => read(one.tendy, saidBy(one)));
       const meant = asked.filter((one) => one.named);
       // Only when no mail named what it changes can it be for any of them.
       const hears = meant.length === 0 ? asked : meant;
       const told = [
         { tendy: garden, said: "", named: true },
         ...hears,
-        ...(now.set?.told ?? []).map(read),
+        ...(now.set?.told ?? []).map((one) => read(one.tendy, one.said)),
       ].filter(
         (one, at, all) =>
           one.tendy !== proposer &&
@@ -292,9 +308,9 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
       );
       if (told.length === 0) return;
       await keep(proposer, {
-        asked: now.asked.filter(
-          ({ tendy }) => !told.some((one) => one.tendy === tendy),
-        ),
+        asked: now.asked
+          .filter(({ tendy }) => !told.some((one) => one.tendy === tendy))
+          .map((one) => ({ ...one, refused: null, proposed: true })),
         set: { told, late: false },
       });
       tellEach(told, set.words, (shown) =>
@@ -325,82 +341,101 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
       );
     });
 
-  const idled = (proposer: TendyId): Promise<void> =>
-    kept(proposer, async () => {
-      if (
-        options.waits(proposer) ||
-        unread.has(proposer) ||
-        (delivering.get(proposer) ?? 0) > 0
-      )
-        return;
-      const now = of(proposer);
-      const refusal = refusals.get(proposer) ?? null;
-      const heard = answers.get(proposer) ?? new Set<TendyId>();
-      refusals.delete(proposer);
-      answers.delete(proposer);
-      const others = proposedInTurn.delete(proposer);
-      if (now.asked.length === 0) return;
-      await keep(proposer, { ...now, asked: [] });
-      const unheard = now.asked
-        .map((one) => one.tendy)
-        .filter((one) => !heard.has(one));
-      const home = options.home();
-      const asked = now.asked.map((one) => named(one.tendy)).join(", ");
-      // A Tendy that only had its question answered is no failed proposal.
-      if (unheard.length === 0 && refusal === null) return;
-      if (others && refusal === null) {
-        unheard.forEach((one) =>
-          tell(one, otherProposedWords(named(proposer))),
-        );
-        return;
-      }
-      // Why it was refused can hold a setting's value, which only Home may read.
-      unheard
-        .filter((one) => one !== home)
-        .forEach((one) =>
-          tell(
-            one,
-            unproposedWords(
-              named(proposer),
-              named(one),
-              refusal === null ? "none" : "not said",
-            ),
-          ),
-        );
-      if (home !== null)
+  const heldBy = (
+    asked: readonly Asked[],
+    mail: readonly LetterFrom[],
+  ): readonly Asked[] =>
+    asked.map((one) => {
+      const count = mail.filter(
+        (from) => from.kind === "tendy" && from.tendy === one.tendy,
+      ).length;
+      if (count > 0)
+        return {
+          ...one,
+          said: saidBy({ ...one, unread: one.unread.slice(0, count) }),
+          unread: one.unread.slice(count),
+        };
+      // What was refused, proposed or answered in a turn without its mail is not about it.
+      return one.said === null ? { ...one, ...UNMARKED } : one;
+    });
+
+  const tellUnproposed = (proposer: TendyId, ended: readonly Asked[]): void => {
+    const name = named(proposer);
+    const home = options.home();
+    const other = ended.filter((one) => one.proposed && one.refused === null);
+    other
+      .filter((one) => !one.answered)
+      .forEach((one) => tell(one.tendy, otherProposedWords(name)));
+    const none = ended.filter((one) => !other.includes(one));
+    // Why it was refused can hold a setting's value, which only Home may read.
+    none
+      .filter((one) => !one.answered && one.tendy !== home)
+      .forEach((one) =>
         tell(
-          home,
+          one.tendy,
           unproposedWords(
-            named(proposer),
-            asked,
-            refusal === null ? "none" : { why: refusal },
+            name,
+            named(one.tendy),
+            one.refused === null ? "none" : "not said",
           ),
-        );
+        ),
+      );
+    const why = none.find((one) => one.refused !== null)?.refused ?? null;
+    // A Tendy that only had its question answered is no failed proposal.
+    if (home === null || (why === null && none.every((one) => one.answered)))
+      return;
+    tell(
+      home,
+      unproposedWords(
+        name,
+        none.map((one) => named(one.tendy)).join(", "),
+        why === null ? "none" : { why },
+      ),
+    );
+  };
+
+  const turnEnded = (
+    proposer: TendyId,
+    mail: readonly LetterFrom[],
+    settles: boolean,
+  ): Promise<void> =>
+    kept(proposer, async () => {
+      const now = of(proposer);
+      if (now.asked.length === 0) return;
+      const asked = heldBy(now.asked, mail);
+      if (!settles || options.waits(proposer))
+        return keep(proposer, { ...now, asked });
+      await keep(proposer, {
+        ...now,
+        asked: asked
+          .filter((one) => one.unread.length > 0)
+          .map((one) => ({ ...one, said: null, ...UNMARKED })),
+      });
+      tellUnproposed(
+        proposer,
+        asked.filter((one) => one.said !== null),
+      );
     });
 
   return {
     mailed,
-    answered: (proposer, to) => {
-      if (!options.keeps(proposer)) return;
-      const heard = answers.get(proposer) ?? new Set<TendyId>();
-      answers.set(proposer, heard.add(to));
-    },
-    refused: (proposer, why) => {
-      if (options.keeps(proposer)) refusals.set(proposer, why);
-    },
+    answered: (proposer, to) =>
+      keepAsked(proposer, (asked) =>
+        asked.map((one) =>
+          one.tendy === to ? { ...one, answered: true } : one,
+        ),
+      ),
+    refused: (proposer, why) =>
+      keepAsked(proposer, (asked) =>
+        asked.map((one) => ({ ...one, refused: why })),
+      ),
     proposed,
     settled,
     late,
     follow: async (signal) => {
       for await (const { tendy, event } of options.turns.subscribe(signal)) {
-        if (event.kind === "started") started(tendy, event.begun);
-        if (
-          event.kind === "ended" &&
-          event.of === "work" &&
-          event.after === "nothing" &&
-          options.keeps(tendy)
-        )
-          await idled(tendy);
+        if (event.kind === "ended" && event.of === "work" && !event.goesOn)
+          await turnEnded(tendy, event.mail, event.after !== "background");
       }
     },
   };
