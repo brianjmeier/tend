@@ -56,6 +56,7 @@ import {
   type AnsweredCall,
   type ArchivedLine,
   type Call,
+  type Decoded,
   type Decoder,
   type Hand,
   type Json,
@@ -76,9 +77,9 @@ import type {
 } from "../../../../packages/view/src/index";
 import {
   sleep,
+  type Clock,
   type Ids,
   type MachineId,
-  type Timers,
 } from "../../../../packages/world/src/index";
 import {
   listedAt,
@@ -89,6 +90,7 @@ import {
 import { partKey } from "../runtime/stores";
 import type { Report } from "../scope/task";
 import { SETTINGS_ROLE } from "../tendies/kept";
+import { askedSince, listingRead, type ListingHeld } from "./listing-changes";
 import { rowsReadOf } from "./settings-rows";
 import type { GardenValue, GardenValues } from "../settings/index";
 import type { PartKey, Writer } from "../state/index";
@@ -98,6 +100,10 @@ export const FAR_LISTED = "tendies.listed";
 export const READ_AGAIN_MS = 5_000;
 
 export const LISTED_WAIT_MS = 10_000;
+
+export const RESTS_PER_LANDING = 10;
+
+export const RESTS_AT_MOST_MS = 2_000;
 
 export type FarTendy = Tendy & {
   readonly turns: number;
@@ -180,7 +186,7 @@ export type Listings = Listed & {
 
 export type ListingsOptions = {
   readonly writer: Writer;
-  readonly clock: Timers;
+  readonly clock: Clock;
   readonly ids: Ids;
   readonly report: Report;
   readonly touched: () => void;
@@ -331,14 +337,14 @@ export const farLine = (one: Tendy, entry: RosterEntry): FarTendy => ({
 // What a daemon from before a quiet turn read as working asked with, so a machine knows it reads a Tendy stalled on its result. A daemon from before stalls asks with nothing.
 export const READS_STALLS: Json = { reads: "stalls" };
 
-export const READS: Json = {
+export const READS = {
   reads: "stalls",
   quiet: "working",
   kept: true,
   jobs: true,
   runs: true,
   says: true,
-};
+} as const;
 
 const linesThen = (
   listing: FarListing,
@@ -481,6 +487,18 @@ export const listingOf = (listing: FarListing): FarListing => {
   };
 };
 
+const listingIn = (
+  before: ListingHeld | null,
+  answer: Json,
+): Decoded<{ readonly raw: ListingHeld; readonly listing: FarListing }> => {
+  const raw = listingRead(before, answer);
+  if (raw.kind === "refused") return raw;
+  const read = decodeWith(farListing, raw.value.listing);
+  return read.kind === "refused"
+    ? read
+    : { kind: "decoded", value: { raw: raw.value, listing: read.value } };
+};
+
 const relayedRoot = (
   machine: MachineId,
   relaying: Relayed | null,
@@ -537,6 +555,11 @@ const keyOf = (machine: MachineId): PartKey => partKey([...LISTED, machine]);
 
 const HOME_READS: Hand = { kind: "tend" };
 
+type Pause = {
+  readonly kind: "retry" | "rest";
+  readonly stop: AbortController;
+};
+
 type LinkRead = {
   readonly link: number;
   readonly heard: "down" | "unread" | "read";
@@ -566,10 +589,11 @@ const UNREAD: FarListing = {
 export const listings = (options: ListingsOptions): Listings => {
   const { writer, clock, ids, report, touched, stopping, holdsRoot } = options;
   const held = new Map<MachineId, FarListing>();
+  const said = new Map<MachineId, ListingHeld>();
   const toldRoots = new Set<TendyId>();
   const reads = new Map<MachineId, () => void>();
   const retrying = new Map<MachineId, () => void>();
-  const listenedFor = new Set<() => void>();
+  const listenedFor = new Map<() => void, MachineId>();
   const begun = new Map<MachineId, number>();
   const kept = new Map<MachineId, number>();
   const links = new Map<MachineId, LinkRead>();
@@ -619,7 +643,7 @@ export const listings = (options: ListingsOptions): Listings => {
       );
 
   const heardUpTo = (): void => {
-    for (const heard of [...listenedFor]) heard();
+    for (const heard of [...listenedFor.keys()]) heard();
   };
 
   const sameBut = (listing: FarListing): string =>
@@ -681,7 +705,7 @@ export const listings = (options: ListingsOptions): Listings => {
       const look = (): void => {
         if (reached()) settle();
       };
-      listenedFor.add(look);
+      listenedFor.set(look, machine);
       void sleep(
         clock,
         LISTED_WAIT_MS,
@@ -709,6 +733,7 @@ export const listings = (options: ListingsOptions): Listings => {
   const requestListing = async (
     machine: MachineId,
     link: Link,
+    before: ListingHeld | null,
     signal: AbortSignal,
   ): Promise<Forwarded | null> => {
     const stop = new AbortController();
@@ -720,8 +745,9 @@ export const listings = (options: ListingsOptions): Listings => {
       pending -= 1;
       if (reply?.kind === "answered" || pending === 0) result.resolve(reply);
     };
+    const asked = askedSince(READS, before);
     const ask = async (): Promise<Forwarded | null> =>
-      link.request(ids.mint(), HOME_READS, FAR_LISTED, READS, reading);
+      link.request(ids.mint(), HOME_READS, FAR_LISTED, asked, reading);
     const attempt = () => {
       pending += 1;
       void ask().then(finish, () => finish(null));
@@ -746,25 +772,29 @@ export const listings = (options: ListingsOptions): Listings => {
     machine: MachineId,
     link: Link,
     signal: AbortSignal,
-  ): Promise<boolean> => {
+  ): Promise<number | null> => {
     const mine = (begun.get(machine) ?? 0) + 1;
     begun.set(machine, mine);
     const over = linkOf(machine).link;
-    const forwarded = await requestListing(machine, link, signal);
+    const before = said.get(machine) ?? null;
+    const forwarded = await requestListing(machine, link, before, signal);
     if (forwarded === null || forwarded.kind === "fault" || signal.aborted)
-      return signal.aborted;
-    const read = decodeWith(farListing, forwarded.value);
+      return signal.aborted ? 0 : null;
+    const landingFrom = clock.monotonic();
+    const read = listingIn(before, forwarded.value);
     if (read.kind === "refused") {
+      said.delete(machine);
       if (refusedWith.get(machine) !== read.why)
         report(
           `${machine} listed its Tendies in a shape this daemon does not read`,
           new Error(read.why),
         );
       refusedWith.set(machine, read.why);
-      return false;
+      return null;
     }
     refusedWith.delete(machine);
-    const listed = listedBy(machine, read.value);
+    said.set(machine, read.value.raw);
+    const listed = listedBy(machine, read.value.listing);
     const others = linesOf(listed).filter(
       (one) => one.parent === null && holdsRoot(one.id),
     );
@@ -783,7 +813,7 @@ export const listings = (options: ListingsOptions): Listings => {
     await keep(machine, rooted ? rootless(listed) : listed, firstRead);
     kept.set(machine, mine);
     heardUpTo();
-    return true;
+    return clock.monotonic() - landingFrom;
   };
 
   const placed = async (machine: MachineId, root: Relayed): Promise<void> => {
@@ -811,25 +841,37 @@ export const listings = (options: ListingsOptions): Listings => {
     const signal = AbortSignal.any([linked, stopping]);
     let wanted = false;
     let reading = false;
-    let waiting: AbortController | null = null;
+    let pause: Pause | null = null;
     let streaming: AbortController | null = null;
+
+    const paused = async (kind: Pause["kind"], ms: number): Promise<void> => {
+      const stop = new AbortController();
+      pause = { kind, stop };
+      await sleep(clock, ms, AbortSignal.any([signal, stop.signal])).catch(
+        () => undefined,
+      );
+      pause = null;
+    };
+
+    // Landing a listing and drawing it hold up everything else this daemon does, so it rests in proportion before the next one. A call that waits for its listing ends the rest.
+    const rest = async (took: number): Promise<void> => {
+      if (took <= 0 || [...listenedFor.values()].includes(machine)) return;
+      await paused(
+        "rest",
+        Math.min(took * RESTS_PER_LANDING, RESTS_AT_MOST_MS),
+      );
+    };
 
     const readAll = async (): Promise<void> => {
       reading = true;
       try {
         while (wanted && !signal.aborted) {
           wanted = false;
-          if (!(await readOnce(machine, link, signal))) {
+          const took = await readOnce(machine, link, signal);
+          if (took === null) {
             wanted = true;
-            const wait = new AbortController();
-            waiting = wait;
-            await sleep(
-              clock,
-              READ_AGAIN_MS,
-              AbortSignal.any([signal, wait.signal]),
-            ).catch(() => undefined);
-            waiting = null;
-          }
+            await paused("retry", READ_AGAIN_MS);
+          } else await rest(took);
         }
       } finally {
         reading = false;
@@ -838,11 +880,16 @@ export const listings = (options: ListingsOptions): Listings => {
 
     const want = (): void => {
       wanted = true;
-      waiting?.abort();
+      if (pause?.kind === "retry") pause.stop.abort();
       if (!reading)
         void readAll().catch((error: unknown) =>
           report(`reading the Tendies of ${machine} failed`, error),
         );
+    };
+
+    const wantNow = (): void => {
+      pause?.stop.abort();
+      want();
     };
 
     const stream = (): void => {
@@ -857,11 +904,11 @@ export const listings = (options: ListingsOptions): Listings => {
       );
     };
 
-    reads.set(machine, want);
+    reads.set(machine, wantNow);
     signal.addEventListener(
       "abort",
       () => {
-        if (reads.get(machine) === want) reads.delete(machine);
+        if (reads.get(machine) === wantNow) reads.delete(machine);
         dropped(machine);
       },
       { once: true },
@@ -872,7 +919,7 @@ export const listings = (options: ListingsOptions): Listings => {
         return;
       }
       connected(machine);
-      want();
+      wantNow();
       stream();
     }, signal);
     if (link.state().kind === "connected") connected(machine);
@@ -891,7 +938,10 @@ export const listings = (options: ListingsOptions): Listings => {
           dropped.map((machine) => [keyOf(machine), null]),
         ),
     );
-    dropped.forEach((machine) => held.delete(machine));
+    dropped.forEach((machine) => {
+      held.delete(machine);
+      said.delete(machine);
+    });
     touched();
   };
 

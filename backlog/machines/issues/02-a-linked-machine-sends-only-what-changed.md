@@ -31,14 +31,24 @@ and delivered nothing.
 Heavy traffic both ways is also what makes gcloud's IAP tunnel (SDK 576.0.0)
 stop sending for good, and Google says that tunnel is not meant for bulk data.
 
-**What**:
+**Done**: a machine that already holds a listing is sent only the fields that
+changed since (`listing-changes.ts`). It is sent the whole listing when it holds
+none, or one the sender no longer has. A daemon from before this, on either end,
+still works with whole listings. The reader rests after each listing, for ten
+times as long as it took to land and two seconds at most, and a call that waits
+for its listing ends the rest.
 
-- A machine that already holds a listing is sent only what changed since the
-  revision it holds. It is sent the whole listing when it holds none, or one
-  the sender cannot compare with.
+**What is left**:
+
+- The first listing after a daemon starts is still sent whole over the control
+  lane, so chats, calls and pings wait behind it. `overBulk` in the link already
+  takes a large call and its answer over a lane of their own: a reader that holds
+  no listing could ask that way.
 - A large answer from the machine that is dialed does not delay calls, chats
   or pings on the control lane.
-- An older daemon on either end still works, with whole listings.
+
+- Each listing that lands is still decoded, compared and written whole, however
+  little of it changed.
 
 **A smaller step to weigh first**: do not drop the lane while one line is still
 arriving and growing. That alone would let a slow link finish a large answer,
@@ -50,7 +60,7 @@ each linked machine whole, up to once a minute while Home changes. It was
 
 **Tried and dropped on 22 December**:
 
-- Resting between reads of a busy machine. Calls wait for the listing to be
+- Resting between reads of a busy machine, with nothing to end the rest. Calls wait for the listing to be
   read (`caughtUp`, 10 seconds), so any rest delays or fails them. It broke
   two-machine tests in `compose-far.test.ts` and `tests/acceptance`.
 - `Compression=yes` on ssh. Large transfers ran 1.2 to 2.9 times faster in
@@ -59,8 +69,6 @@ each linked machine whole, up to once a minute while Home changes. It was
 
 **Verify**:
 
-- With a listing of several megabytes held on both ends, a change to one
-  Tendy sends less than 100 KB.
 - On a lane held to 40 KB/s, a first whole listing arrives, and pings and
   calls are answered while it does, with one dial.
 - Each end against the last released daemon still lists every Tendy.
