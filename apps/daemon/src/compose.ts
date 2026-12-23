@@ -3458,8 +3458,8 @@ const composeIn = async (
         );
       return stopped;
     }),
-    procedure("tendies.withdraw", "app", async (input) => {
-      const taken = await roster.withdraw(input);
+    procedure("tendies.withdraw", "app", async (input, as) => {
+      const taken = await roster.withdraw(input, saidFrom(as));
       if (taken.kind === "taken")
         await handed.mark(
           input.tendy,
@@ -4327,7 +4327,7 @@ const composeIn = async (
     reading("asks.dismiss", "app", async (input, as) => {
       const afar = person.answerRefusal(as, input.ask);
       return afar === null
-        ? doneRead(await asks.dismiss(input.ask))
+        ? doneRead(await asks.dismiss(input.ask, saidFrom(as)))
         : unread(afar);
     }),
     reading("comments.send", "app", async (input) =>

@@ -1562,8 +1562,8 @@ describe("the person clearing an ask without answering it", () => {
       kind: "assumption",
       assumption: "nightly is fine",
     });
-    const cleared = await b.asks.dismiss(id);
-    const again = await b.asks.dismiss(id);
+    const cleared = await b.asks.dismiss(id, "here");
+    const again = await b.asks.dismiss(id, "here");
     await settle();
     expect([cleared, again, b.asks.open()]).toEqual([
       done("cleared", id),
@@ -1589,7 +1589,7 @@ describe("the person clearing an ask without answering it", () => {
       abouts.push(about);
       return done("mailed", to);
     });
-    await b.asks.dismiss(await raised(b, FERN, BLOCKS));
+    await b.asks.dismiss(await raised(b, FERN, BLOCKS), "here");
     await settle();
     expect(abouts).toEqual([
       {
@@ -1609,7 +1609,7 @@ describe("the person clearing an ask without answering it", () => {
       await b.asks.raiseAs(FERN.id, askOf(FERN, BLOCKS), "safety"),
     );
     const withdrawn = await b.asks.withdraw(handOf(FERN), id, "not needed");
-    const cleared = await b.asks.dismiss(id);
+    const cleared = await b.asks.dismiss(id, "here");
     await settle();
     expect([withdrawn, cleared, b.asks.open(), mail.sent]).toEqual([
       refused(
@@ -1640,7 +1640,7 @@ describe("the person clearing an ask without answering it", () => {
       kept,
       "not needed now",
     );
-    await b.asks.dismiss(cleared);
+    await b.asks.dismiss(cleared, "here");
     await settle();
     expect([
       withdrawn,
@@ -1788,7 +1788,7 @@ describe("a look, which calls the person to see something and asks nothing", () 
       { ask: id, version: 1, replies: [] },
       "here",
     );
-    const seen = await b.asks.dismiss(id);
+    const seen = await b.asks.dismiss(id, "here");
     await settle();
     expect([
       answered,
@@ -2222,6 +2222,21 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
     };
   };
 
+  test.each(["here", "linked"] as const)(
+    "a card closed from %s keeps what that picked as said there",
+    async (from) => {
+      const b = await bench(recording().send);
+      const id = idOf(
+        await b.asks.raiseFor(SHELF, FERN.id, leavable(), "garden"),
+      );
+      await b.asks.dismiss(id, from);
+      await settle();
+      expect(
+        b.kept.flatMap(({ picks }) => picks.map((pick) => pick.how.from)),
+      ).toEqual([from]);
+    },
+  );
+
   test.each(["closed", "past its time", "past its time while Tend was off"])(
     "a card %s runs the option that stands for leaving it, and is kept as what became of it",
     async (how) => {
@@ -2234,7 +2249,7 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
         await b.asks.raiseFor(SHELF, FERN.id, leavable(), "garden"),
       );
       if (how === "closed")
-        expect((await b.asks.dismiss(id)).kind).toBe("done");
+        expect((await b.asks.dismiss(id, "here")).kind).toBe("done");
       else {
         if (how !== "past its time") {
           await b.asks.stop();
@@ -2464,7 +2479,7 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
     );
     const jams = async () => refused("invalid", "the shelf is jammed");
     b.runs.push(jams, jams);
-    expect((await b.asks.dismiss(id)).kind).toBe("refused");
+    expect((await b.asks.dismiss(id, "here")).kind).toBe("refused");
     b.fake.clock.advance(30 * 24 * 60 * 60 * 1000);
     await settle();
     expect(b.asks.open().map((ask) => ask.id)).toEqual([id]);
@@ -3065,14 +3080,30 @@ describe("a question a Tendy's program asks", () => {
     ]);
   });
 
+  test.each(["here", "linked"] as const)(
+    "is kept as answered from %s, where the person picked",
+    async (from) => {
+      const b = await bench(recording().send);
+      const id = await fromProgram(b, FERN, programAsked("toolu_6", null));
+      await b.asks.answer(
+        { ask: id, version: 1, replies: repliesOf(FITS) },
+        from,
+      );
+      await settle();
+      expect(
+        b.kept.flatMap(({ picks }) => picks.map((pick) => pick.how.from)),
+      ).toEqual([from, from]);
+    },
+  );
+
   test("is dismissed to the program and settled, and a program that refuses the dismissal keeps it open", async () => {
     const b = await bench(recording().send);
     const own = await raised(b, FERN, BLOCKS);
     const id = await fromProgram(b, FERN, programAsked("toolu_5", null));
     b.programs.takes.push({ kind: "refused", why: "not now" });
-    const refusedByProgram = await b.asks.dismiss(id);
-    const dismissed = await b.asks.dismiss(id);
-    const again = await b.asks.dismiss(id);
+    const refusedByProgram = await b.asks.dismiss(id, "here");
+    const dismissed = await b.asks.dismiss(id, "here");
+    const again = await b.asks.dismiss(id, "here");
     expect([refusedByProgram, dismissed]).toEqual([
       refused("invalid", "not now"),
       done("dismissed", id),
@@ -3306,7 +3337,7 @@ describe("the asks the person answered", () => {
       FERN,
       programAsked("toolu_10", null),
     );
-    await b.asks.dismiss(dismissed);
+    await b.asks.dismiss(dismissed, "here");
     await raised(b, MOSS, BLOCKS);
     await settle();
     const at = (minutes: number): string =>
