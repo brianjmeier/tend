@@ -33,7 +33,9 @@ import type { Settings } from "../settings/index";
 
 /** The person's hand counts from the window of the machine they sit at, from a phone paired with it, which comes in at that window's door, and where that machine passes it on. From any other linked machine it does not. */
 export const isFromHere = (as: Caller): boolean =>
-  as.kind === "tendy" || as.from === undefined || as.from === DIALING_MACHINE;
+  as.kind === "tendy" ||
+  as.from === "here" ||
+  as.from.machine === DIALING_MACHINE;
 
 const AT_THE_COMPUTER = "in Tend on the computer you sit at";
 
@@ -135,9 +137,10 @@ export const personHere = ({
   };
 
   const finishesOne = (as: Caller, writing: Writing): boolean => {
-    const from = as.kind === "app" ? as.from : undefined;
+    if (as.kind !== "app" || as.from === "here") return false;
+    const { machine } = as.from;
     const one = [...answered].find(
-      ({ to, finishes }) => to === from && finishes(writing),
+      ({ to, finishes }) => to === machine && finishes(writing),
     );
     return one !== undefined && answered.delete(one);
   };

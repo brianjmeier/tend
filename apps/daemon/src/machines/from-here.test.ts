@@ -36,7 +36,7 @@ const app = (from?: MachineId) =>
     kind: "app",
     made: ASKED,
     claim: null,
-    ...(from === undefined ? {} : { from }),
+    from: from === undefined ? "here" : { machine: from },
   }) as const;
 
 const card = (
@@ -257,8 +257,10 @@ describe("a request in the person's hand from a linked machine", () => {
     } as const;
     const person = personWith([]);
     expect([
-      whyOf(person.writeRefusal({ ...tend, from: devbox }, value(ON))),
-      person.writeRefusal(tend, value(ON)),
+      whyOf(
+        person.writeRefusal({ ...tend, from: { machine: devbox } }, value(ON)),
+      ),
+      person.writeRefusal({ ...tend, from: "here" }, value(ON)),
     ]).toEqual([
       "Automations is changed in Tend on the computer you sit at, so nothing was changed",
       null,
