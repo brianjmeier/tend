@@ -27,13 +27,16 @@ export const versionOfBuild = (build: string): string => build.split("+")[0]!;
 type Version = {
   readonly core: readonly bigint[];
   readonly pre: readonly (bigint | string)[];
+  readonly commits: bigint | null;
 };
 
 const NUMBER = "0|[1-9]\\d*";
 const IDENTIFIER = `(?:${NUMBER}|\\d*[A-Za-z-][0-9A-Za-z-]*)`;
 const VERSION = new RegExp(
-  `^(${NUMBER})\\.(${NUMBER})\\.(${NUMBER})(?:-(${IDENTIFIER}(?:\\.${IDENTIFIER})*))?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$`,
+  `^(${NUMBER})\\.(${NUMBER})\\.(${NUMBER})(?:-(${IDENTIFIER}(?:\\.${IDENTIFIER})*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$`,
 );
+
+const CUT_FROM_MAIN = /^([1-9]\d{0,17})\.[0-9a-f]{8}\.[0-9a-f]{12}$/;
 
 // Rust's semver crate holds each core number in a u64 and refuses larger ones; both ends must agree on what a version is.
 const LARGEST_CORE = 2n ** 64n - 1n;
@@ -49,7 +52,8 @@ const versionOf = (text: string): Version | null => {
       : found[4]
           .split(".")
           .map((part) => (/^\d+$/.test(part) ? BigInt(part) : part));
-  return { core, pre };
+  const commits = CUT_FROM_MAIN.exec(found[5] ?? "")?.[1];
+  return { core, pre, commits: commits === undefined ? null : BigInt(commits) };
 };
 
 const order = (one: bigint | string, other: bigint | string): number => {
@@ -61,19 +65,26 @@ const order = (one: bigint | string, other: bigint | string): number => {
   return one < other ? -1 : 1;
 };
 
+const comparedCommits = (one: Version, other: Version): number =>
+  one.commits === null || other.commits === null
+    ? 0
+    : Number(one.commits - other.commits);
+
 const compared = (one: Version, other: Version): number => {
   const core = one.core
     .map((part, at) => Number(part - other.core[at]!))
     .find((difference) => difference !== 0);
   if (core !== undefined) return core;
   if (one.pre.length === 0 || other.pre.length === 0)
-    return other.pre.length - one.pre.length;
+    return other.pre.length - one.pre.length || comparedCommits(one, other);
   const pre = one.pre
     .map((part, at) =>
       at < other.pre.length ? order(part, other.pre[at]!) : 1,
     )
     .find((difference) => difference !== 0);
-  return pre ?? one.pre.length - other.pre.length;
+  return (
+    pre ?? (one.pre.length - other.pre.length || comparedCommits(one, other))
+  );
 };
 
 export const newerVersion = (candidate: string, than: string): boolean => {
@@ -83,7 +94,9 @@ export const newerVersion = (candidate: string, than: string): boolean => {
 };
 
 export const newerBuild = (candidate: BuildId, than: BuildId): boolean =>
-  newerVersion(versionOfBuild(candidate), versionOfBuild(than));
+  versionOfBuild(candidate) === versionOfBuild(than)
+    ? newerVersion(candidate, than)
+    : newerVersion(versionOfBuild(candidate), versionOfBuild(than));
 
 export const HEALTH_PATH = "/v1/health";
 

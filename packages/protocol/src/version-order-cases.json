@@ -1,5 +1,5 @@
 {
-  "note": "Whether candidate is a newer version than than, as Rust's semver crate rules it: native/shell/src/updater.rs is_newer_build reads these, and so does health.ts newerVersion. A version semver refuses is newer than nothing and nothing is newer than it. Build metadata after '+' is read and ignored.",
+  "note": "Whether candidate is a newer version than than, as Rust's semver crate rules it: native/shell/src/updater.rs is_newer_build reads these, and so does health.ts newerVersion. A version semver refuses is newer than nothing and nothing is newer than it. Of two builds of one version cut from main, written version+commits.commit.digest, the one with more commits is newer. Any other build metadata after '+' is read and ignored.",
   "cases": [
     {
       "name": "a later patch",
@@ -209,6 +209,60 @@
       "name": "nothing is newer than a refused version",
       "candidate": "1.0.0",
       "than": "1.0.0-01",
+      "newer": false
+    },
+    {
+      "name": "a candidate cut later from main",
+      "candidate": "0.0.26+880.bbbbbbbb.0123456789ab",
+      "than": "0.0.26+872.aaaaaaaa.ffffffffffff",
+      "newer": true
+    },
+    {
+      "name": "a candidate cut earlier from main",
+      "candidate": "0.0.26+872.ffffffff.ffffffffffff",
+      "than": "0.0.26+880.aaaaaaaa.0123456789ab",
+      "newer": false
+    },
+    {
+      "name": "commit counts compare as numbers",
+      "candidate": "0.0.26+1000.aaaaaaaa.0123456789ab",
+      "than": "0.0.26+999.bbbbbbbb.0123456789ab",
+      "newer": true
+    },
+    {
+      "name": "the same candidate",
+      "candidate": "0.0.26+872.aaaaaaaa.0123456789ab",
+      "than": "0.0.26+872.aaaaaaaa.0123456789ab",
+      "newer": false
+    },
+    {
+      "name": "the next version over a later candidate of the last",
+      "candidate": "0.0.27+881.cccccccc.0123456789ab",
+      "than": "0.0.26+890.bbbbbbbb.0123456789ab",
+      "newer": true
+    },
+    {
+      "name": "the last version under a candidate of the next",
+      "candidate": "0.0.26+890.bbbbbbbb.0123456789ab",
+      "than": "0.0.27+881.cccccccc.0123456789ab",
+      "newer": false
+    },
+    {
+      "name": "a candidate over a release made before candidates",
+      "candidate": "0.0.26+872.aaaaaaaa.0123456789ab",
+      "than": "0.0.25+31efaa674eee",
+      "newer": true
+    },
+    {
+      "name": "a build made elsewhere has no place among candidates",
+      "candidate": "0.0.26+872.aaaaaaaa.0123456789ab",
+      "than": "0.0.26+31efaa674eee",
+      "newer": false
+    },
+    {
+      "name": "a digest of digits alone is no commit count",
+      "candidate": "0.0.26+999999999999",
+      "than": "0.0.26+872.aaaaaaaa.0123456789ab",
       "newer": false
     }
   ]

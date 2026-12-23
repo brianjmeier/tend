@@ -48,9 +48,13 @@ pub fn build_of(notes: &str) -> Option<Build> {
 }
 
 fn offered(running: &str, data: Option<&str>, current: &semver::Version, version: &semver::Version, notes: Option<&str>) -> bool {
-    version > current
-        && data.is_none_or(|data| !is_newer_build(&version.to_string(), data))
-        && notes.and_then(build_of).is_some_and(|build| build.id.split('+').next() == Some(version.to_string().as_str()) && is_newer_build(running, &build.id))
+    let same_version = version == current && running.split('+').next() == Some(current.to_string().as_str());
+    (version > current || same_version)
+        && notes.and_then(build_of).is_some_and(|build| {
+            build.id.split('+').next() == Some(version.to_string().as_str())
+                && is_newer_build(running, &build.id)
+                && data.is_none_or(|data| !is_newer_build(&build.id, data))
+        })
 }
 
 const BUILD_KEY: &str = "<key>TendBuild</key>";
@@ -394,6 +398,18 @@ mod tests {
         assert!(!offered(RUNNING_ID, None, &next, &next, Some(STAGED_ID)));
         assert!(offered(RUNNING_ID, Some("0.0.1-alpha.90+bbbbbbbbbbbb"), &current, &next, Some(STAGED_ID)));
         assert!(!offered(RUNNING_ID, Some("0.0.1-alpha.91+bbbbbbbbbbbb"), &current, &next, Some(STAGED_ID)));
+    }
+
+    #[test]
+    fn of_two_candidates_of_one_version_only_the_one_cut_later_is_offered() {
+        let version = semver::Version::parse("0.0.26").unwrap();
+        let (earlier, later) = ("0.0.26+872.ffffffff.ffffffffffff", "0.0.26+880.aaaaaaaa.0123456789ab");
+        let offer = |running: &str, data: Option<&str>, notes: &str| offered(running, data, &version, &version, Some(notes));
+        assert!(offer(earlier, None, later));
+        assert!(!offer(later, None, earlier));
+        assert!(!offer(later, None, later));
+        assert!(!offer(earlier, Some("0.0.26+890.bbbbbbbb.0123456789ab"), later));
+        assert!(offered("0.0.25+31efaa674eee", None, &semver::Version::parse("0.0.25").unwrap(), &version, Some(earlier)));
     }
 
     enum Artifact {

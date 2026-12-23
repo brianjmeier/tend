@@ -85,11 +85,25 @@ pub trait Backend: Send + Sync + 'static {
 
 pub const ARTIFACT_CAP: u64 = 512 * 1024 * 1024;
 
+fn commits_of(version: &semver::Version) -> Option<u64> {
+    let hex = |part: &str, length: usize| part.len() == length && part.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+    let mut parts = version.build.as_str().split('.');
+    let (commits, commit, digest) = (parts.next()?, parts.next()?, parts.next()?);
+    let counted = (1..=18).contains(&commits.len()) && !commits.starts_with('0') && commits.bytes().all(|byte| byte.is_ascii_digit());
+    (counted && hex(commit, 8) && hex(digest, 12) && parts.next().is_none()).then(|| commits.parse().ok()).flatten()
+}
+
+pub fn build_order(one: &str, other: &str) -> Option<std::cmp::Ordering> {
+    let (one, other) = (semver::Version::parse(one).ok()?, semver::Version::parse(other).ok()?);
+    let commits = match (commits_of(&one), commits_of(&other)) {
+        (Some(one), Some(other)) => one.cmp(&other),
+        _ => std::cmp::Ordering::Equal,
+    };
+    Some(one.cmp_precedence(&other).then(commits))
+}
+
 pub fn is_newer_build(than: &str, candidate: &str) -> bool {
-    match (semver::Version::parse(than), semver::Version::parse(candidate)) {
-        (Ok(than), Ok(candidate)) => candidate.cmp_precedence(&than).is_gt(),
-        _ => false,
-    }
+    build_order(candidate, than).is_some_and(std::cmp::Ordering::is_gt)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
