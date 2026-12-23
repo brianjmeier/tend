@@ -39,11 +39,8 @@ fn transient(run: &Run, application: &Path, place: &Place, home: &Path, environm
 
 // An older daemon would write to the newer one's data, so a version nobody can read counts as newer.
 fn outranks(running: Option<&str>, ours: Option<&str>) -> bool {
-    let read = |version: Option<&str>| semver::Version::parse(version?).ok();
-    match (read(running), read(ours)) {
-        (Some(running), Some(ours)) => running.cmp_precedence(&ours).is_gt(),
-        _ => true,
-    }
+    let order = running.zip(ours).and_then(|(running, ours)| crate::updater::build_order(running, ours));
+    order.is_none_or(std::cmp::Ordering::is_gt)
 }
 
 pub fn start(run: &Run, facts: &Facts, application: &Path, place: &Place, home: &Path, environment: &Environment) -> Result<(), Stopped> {
