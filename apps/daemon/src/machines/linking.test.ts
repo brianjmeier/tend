@@ -1121,11 +1121,13 @@ describe("a machine Home puts its own build on", () => {
     const grown = sent();
     await pass(b.clock, OWN_RETRY_MOST_MS - 5_000);
     const waiting = sent();
+    await pass(b.clock, 5_000);
+    const most = sent();
     b.machines.codeReloaded();
     await settle();
     const reloaded = sent();
     await pass(b.clock, OWN_RETRY_MS);
-    expect([grown, waiting, reloaded, sent()]).toEqual([5, 5, 6, 7]);
+    expect([grown, waiting, most, reloaded, sent()]).toEqual([5, 5, 6, 7, 8]);
     b.life.abort();
   });
 
