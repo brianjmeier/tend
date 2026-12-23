@@ -2,6 +2,7 @@ import {
   DIALING_MACHINE,
   gardenProposal,
   isPhoneJob,
+  placeWordsOf,
   isSecretChange,
   questionsOf,
   sameJson,
@@ -26,7 +27,12 @@ import {
 import { refusal, refused } from "../../../../packages/tend/src/answers";
 import type { MachineId } from "../../../../packages/world/src/index";
 import type { Asks } from "../asks/index";
-import { ALWAYS_ALLOW, callKeptBy, keepsWords } from "../gate/asked";
+import {
+  ALWAYS_ALLOW,
+  callKeptBy,
+  keepsWords,
+  showsCallKept,
+} from "../gate/asked";
 import type { Link } from "../link/index";
 import type { Caller } from "../serve/index";
 import type { Settings } from "../settings/index";
@@ -93,7 +99,8 @@ export type Writing =
       readonly item: Json;
     };
 
-type Finishes = (writing: Writing) => boolean;
+/** What an answer on its way finishes: whether it is this writing, or why it keeps none. */
+type Finishes = (writing: Writing) => boolean | Refusal;
 
 export type PersonHere = {
   answerRefusal(as: Caller, ask: CallId): Refusal | null;
@@ -129,6 +136,15 @@ export const personHere = ({
       return call !== null && card.context.endsWith(keepsWords(call));
     };
 
+  const keepsNone =
+    (to: MachineId): Finishes =>
+    (writing) =>
+      writing.kind === "decision" &&
+      refusal(
+        "denied",
+        `Always allow was not kept: ${placeWordsOf(to)} needs the update first. Allow once lets this call run.`,
+      );
+
   const kept = (id: SettingId, value: Json): Json =>
     value === null ? null : settings.written(id, value);
 
@@ -157,7 +173,10 @@ export const personHere = ({
       });
     };
 
-  const finishesOf = (answering: Answering): readonly Finishes[] => {
+  const finishesOf = (
+    to: MachineId,
+    answering: Answering,
+  ): readonly Finishes[] => {
     const card = afar().find(
       ({ id, version }) =>
         id === answering.ask && version === answering.version,
@@ -167,7 +186,9 @@ export const personHere = ({
       const reply = answering.replies[at];
       if (reply?.kind !== "picked" && reply?.kind !== "edited") return [];
       if (card.askedBy === "safety" && reply.labels.includes(ALWAYS_ALLOW))
-        return [allowsItsCall(card)];
+        return [
+          showsCallKept(card.context) ? allowsItsCall(card) : keepsNone(to),
+        ];
       const proposal = gardenProposal(question.settings);
       return proposal !== null && reply.labels.includes(SETTINGS_SAVE)
         ? [savesWhatIsShown(proposal, reply)]
@@ -175,13 +196,16 @@ export const personHere = ({
     });
   };
 
-  const finishesOne = (as: Caller, writing: Writing): boolean => {
+  const finishesOne = (as: Caller, writing: Writing): boolean | Refusal => {
     if (as.kind !== "app" || as.from === "here") return false;
     const { machine } = as.from;
-    const one = [...answered].find(
-      ({ to, finishes }) => to === machine && finishes(writing),
-    );
-    return one !== undefined && answered.delete(one);
+    for (const one of answered) {
+      const finished = one.to === machine && one.finishes(writing);
+      if (finished === false) continue;
+      answered.delete(one);
+      return finished;
+    }
+    return false;
   };
 
   return {
@@ -203,7 +227,10 @@ export const personHere = ({
         .find(
           ({ declared }) => declared === null || declared.critical !== null,
         );
-      if (critical === undefined || finishesOne(as, writing)) return null;
+      if (critical === undefined) return null;
+      const finished = finishesOne(as, writing);
+      if (finished === true) return null;
+      if (finished !== false) return { kind: "refused", refusal: finished };
       const { id, declared } = critical;
       const onAPhone =
         declared !== null && isPhoneJob(declared.job.id) && garden === root();
@@ -229,7 +256,7 @@ export const personHere = ({
             request: async (id, by, procedure, input, signal, arriving) => {
               const mine =
                 procedure === "asks.answer" && by.kind === "person"
-                  ? finishesOf(input as unknown as Answering).map(
+                  ? finishesOf(to, input as unknown as Answering).map(
                       (finishes) => ({ to, finishes }),
                     )
                   : [];

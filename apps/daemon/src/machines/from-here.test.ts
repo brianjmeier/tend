@@ -379,6 +379,36 @@ describe("a request in the person's hand from a linked machine", () => {
 });
 
 describe("an answer the person gave here, on its way to the machine that asked", () => {
+  test("Always allow on a card that does not show the call it lets through keeps nothing, and says which machine needs the update", async () => {
+    const before = { ...SAFETY, context: "Fern made a call, refused." };
+    const whys: (string | null)[] = [];
+    const person = personWith([before]);
+    const link = {
+      request: async () => {
+        whys.push(whyOf(person.writeRefusal(app(devbox), decision("ls"))));
+        whys.push(whyOf(person.writeRefusal(app(attic), decision("ls"))));
+        return { kind: "answered", value: null };
+      },
+    } as unknown as Link;
+    const relaying = person.relaying(devbox, link)!;
+    for (const label of ["Always allow", "Allow once"])
+      await relaying.request(
+        "c-1",
+        PERSON,
+        "asks.answer",
+        answering(picked(label)) as unknown as Json,
+        null,
+      );
+    const elsewhere =
+      "safety-rules.decisions is changed in Tend on the computer you sit at, so nothing was changed";
+    expect(whys).toEqual([
+      "Always allow was not kept: devbox needs the update first. Allow once lets this call run.",
+      elsewhere,
+      elsewhere,
+      elsewhere,
+    ]);
+  });
+
   test("Always allow lets that machine add one decision, about the very call the card shows, and only until the answer is through", async () => {
     const taken = decision("ls -l\npwd");
     const writes: readonly (readonly [MachineId, Writing])[] = [
