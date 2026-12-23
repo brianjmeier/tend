@@ -176,6 +176,9 @@ const onEdits = (checkout: string, act: () => void): void => {
     });
 };
 
+/** Whoever starts it with this holds its input open, so it stops when they are gone, however they ended. */
+export const WHILE_HELD = "--while-held";
+
 if (import.meta.main) {
   const checkout = resolve(import.meta.dir, "../..");
   const dev = devOf({
@@ -192,7 +195,7 @@ if (import.meta.main) {
     Bun.spawn([...command], {
       cwd: checkout,
       env: { ...dev.env },
-      stdio: ["inherit", "inherit", "inherit"],
+      stdio: ["ignore", "inherit", "inherit"],
     });
   const stops: (() => void)[] = [];
   let stopping = false;
@@ -202,6 +205,10 @@ if (import.meta.main) {
   };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
+  if (process.argv.includes(WHILE_HELD)) {
+    process.stdin.on("end", stop);
+    process.stdin.resume();
+  }
   let kept: Kept | null = null;
   if (dev.kind === "daemon-and-page") {
     console.log(`Starting a daemon of this checkout's own in ${dev.dataDir}`);
@@ -237,7 +244,7 @@ if (import.meta.main) {
     `${checkout}/node_modules/.bin/vite`,
     "--config",
     "apps/app/vite.config.ts",
-    ...process.argv.slice(2),
+    ...process.argv.slice(2).filter((arg) => arg !== WHILE_HELD),
   ]);
   stops.push(() => page.kill("SIGTERM"));
   const code = await page.exited;

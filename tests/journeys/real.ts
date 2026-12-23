@@ -10,6 +10,7 @@ import {
 import { createServer } from "node:net";
 import { resolve } from "node:path";
 
+import { WHILE_HELD } from "../../apps/app/dev";
 import { PORT } from "../../apps/app/proxy";
 import { PROGRAM } from "../tracer/daemon";
 import { limited, type Evidence, type Page } from "./journey";
@@ -96,10 +97,10 @@ const developmentOn = async (
   await symlink(process.execPath, `${bin}/node`);
   const url = `http://127.0.0.1:${port}/`;
   const output = Bun.file(log);
-  const dev = Bun.spawn([process.execPath, "apps/app/dev.ts"], {
+  const dev = Bun.spawn([process.execPath, "apps/app/dev.ts", WHILE_HELD], {
     cwd: CHECKOUT,
     env: strangerEnv(home, port),
-    stdin: "ignore",
+    stdin: "pipe",
     stdout: output,
     stderr: output,
   });
