@@ -27,6 +27,7 @@ import { ASKED } from "../serve/index";
 import type { SettingShown } from "../settings/index";
 import {
   believed,
+  doneHereWords,
   isFromHere,
   personHere,
   saidFrom,
@@ -214,6 +215,16 @@ test("the person's hand counts from this machine's own window and phone, and fro
     true,
     true,
     false,
+  ]);
+});
+
+test("what is done only here says where, and names the phone where one may call it", () => {
+  expect([
+    doneHereWords("tendies.restore"),
+    doneHereWords("gardens.press"),
+  ]).toEqual([
+    "this is done in Tend on the computer you sit at, so nothing was done",
+    "this is done in Tend on the computer you sit at, or on a phone paired with it, so nothing was done",
   ]);
 });
 

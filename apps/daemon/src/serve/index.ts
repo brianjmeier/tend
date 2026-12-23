@@ -114,9 +114,15 @@ export type Handler = {
   run(input: unknown, as: Caller, signal: AbortSignal): Promise<Read<unknown>>;
 };
 
+/** The runtime's door lets a Tendy's hand and Tend's in from any machine, so what changes something there says as what. */
+export type OpensOf<N extends ProcedureName> =
+  (typeof PROCEDURES)[N]["personAt"] extends "theirMachine"
+    ? Exclude<Opens, "runtime">
+    : Opens;
+
 export const reading = <N extends ProcedureName>(
   name: N,
-  opens: Opens,
+  opens: OpensOf<N>,
   run: (
     input: InputOf<N>,
     as: Caller,
@@ -130,7 +136,7 @@ export const reading = <N extends ProcedureName>(
 
 export const procedure = <N extends ProcedureName>(
   name: N,
-  opens: Opens,
+  opens: OpensOf<N>,
   run: (
     input: InputOf<N>,
     as: Caller,

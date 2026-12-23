@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { decodeWith } from "./decode";
 import { TendyId, ToolkitId } from "./ids";
 import {
+  onlyWhereTheySit,
+  OTHER_HANDS_AS,
   about,
   DRAFT_BYTES,
   DRAFT_TOO_LARGE,
@@ -1910,7 +1912,7 @@ describe("what the window reads of a press's open fields", () => {
 describe("where a call in the person's hand counts from", () => {
   const names = Object.keys(PROCEDURES) as ProcedureName[];
 
-  test("what changes something and is taken from any machine is named here by what it does, so nothing joins or leaves it unseen; everything else that changes something counts only from the machine they sit at", () => {
+  test("what changes something and is taken from any machine in some hand is named here by what it does, so nothing joins or leaves it unseen; everything else that changes something counts only from the machine they sit at", () => {
     const taken: Record<string, ProcedureName[]> = {};
     for (const name of names) {
       const { changes, personAt } = PROCEDURES[name];
@@ -1925,6 +1927,7 @@ describe("where a call in the person's hand counts from", () => {
         "tendies.end",
         "tendies.move",
         "tendies.answerMove",
+        "tendies.withdraw",
         "asks.answer",
         "asks.dismiss",
       ],
@@ -1932,17 +1935,13 @@ describe("where a call in the person's hand counts from", () => {
         "boards.saveFilter",
         "boards.look",
         "boards.view",
-        "boards.drop",
-        "boards.erase",
         "boards.place",
-        "boards.discard",
         "tendies.rename",
         "tendies.order",
       ],
       stopsOrResumes: [
         "tendies.unstall",
         "tendies.snooze",
-        "tendies.startOver",
         "tendies.stop",
         "tendies.compact",
         "tendies.resume",
@@ -1958,15 +1957,32 @@ describe("where a call in the person's hand counts from", () => {
         "files.begin",
         "files.append",
         "files.complete",
-        "files.discard",
         "comments.send",
         "comments.reply",
+      ],
+      removes: [
+        "boards.drop",
+        "boards.erase",
+        "boards.discard",
+        "files.discard",
         "comments.resolve",
         "comments.delete",
         "comments.clear",
       ],
+      mailsATendy: ["mail.deliver"],
+      runsAToolkitsTool: ["tools.run"],
+      startsATendyHere: ["tendies.start"],
       picksWhatIsOffered: ["tendies.pin", "tendies.unpin", "models.askAgain"],
     });
+  });
+
+  test("the person's own hand counts only from the machine they sit at for what another hand still reaches", () => {
+    expect(OTHER_HANDS_AS.map((one) => onlyWhereTheySit(one))).toEqual(
+      OTHER_HANDS_AS.map(() => true),
+    );
+    expect(
+      (["talks", "removes", "anyMachine"] as const).map(onlyWhereTheySit),
+    ).toEqual([false, false, false]);
   });
 
   test("what only reads is taken from any machine, but for what is said, shown or typed where they sit", () => {

@@ -4581,7 +4581,7 @@ describe("the person starts, restores and forgets a Tendy on either machine, and
     expect(refused).toEqual(
       refused.map(() =>
         expect.stringContaining(
-          "this can only be done in Tend on that computer",
+          "this is done in Tend on the computer you sit at",
         ),
       ),
     );
@@ -4765,7 +4765,7 @@ describe("the person starts, restores and forgets a Tendy on either machine, and
       `${childName} grew in ${leadName}, which has ended: restore ${leadName} first`,
     ]);
     expect(whyOfBody(unforgotten)).toContain(
-      "this can only be done in Tend on that computer",
+      "this is done in Tend on the computer you sit at",
     );
     expect([forgotten, archives, placed]).toEqual([
       { kind: "done", done: { forgotten: child } },

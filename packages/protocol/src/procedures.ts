@@ -874,15 +874,36 @@ export type AnyMachineAs =
   | "stopsOrResumes"
   // Names, orders or shows what is there.
   | "arranges"
+  // Takes something off a board, or closes or deletes a comment.
+  | "removes"
   // Chooses among what the settings of the Tendy's own machine offer.
   | "picksWhatIsOffered";
 
+/** What a call that changes something does in a Tendy's hand or Tend's, from any machine, where the person's own counts only from the machine they sit at. */
+export type OtherHandsAs =
+  // Hands a Tendy a letter, kept with who wrote it.
+  | "mailsATendy"
+  // Runs a tool that only toolkits call.
+  | "runsAToolkitsTool"
+  // Starts a Tendy that goes by the settings of the machine it lands on.
+  | "startsATendyHere";
+
+export const OTHER_HANDS_AS: readonly OtherHandsAs[] = [
+  "mailsATendy",
+  "runsAToolkitsTool",
+  "startsATendyHere",
+];
+
 // Where a call in the person's hand counts from: only the machine they sit at, or any machine. One that changes something says as what.
-export type PersonAt = "theirMachine" | "anyMachine" | AnyMachineAs;
+export type PersonAt =
+  "theirMachine" | "anyMachine" | AnyMachineAs | OtherHandsAs;
+
+export const onlyWhereTheySit = (at: PersonAt): boolean =>
+  at === "theirMachine" || OTHER_HANDS_AS.some((one) => one === at);
 
 type ReadsAt = "theirMachine" | "anyMachine";
 
-type ChangesAt = "theirMachine" | AnyMachineAs;
+type ChangesAt = "theirMachine" | AnyMachineAs | OtherHandsAs;
 
 export type ToolOf = {
   readonly calls: readonly string[];
@@ -890,29 +911,31 @@ export type ToolOf = {
   readonly onlyReads: boolean;
 };
 
-export type Procedure<I, A, S extends Silent> = {
+export type Procedure<I, A, S extends Silent, P extends PersonAt = PersonAt> = {
   readonly input: Shaped<I>;
   readonly answer: Shaped<A>;
   readonly addresses: (input: I) => Addressing;
   readonly silent: S;
   readonly changes: Changes;
-  readonly personAt: PersonAt;
+  readonly personAt: P;
   readonly tool: ToolOf | null;
 };
 
-export type ToolProcedure<I, A, S extends Silent, T extends ToolOf> = Procedure<
+export type ToolProcedure<
   I,
   A,
-  S
-> & { readonly input: Schemed<I>; readonly tool: T };
+  S extends Silent,
+  T extends ToolOf,
+  P extends PersonAt = PersonAt,
+> = Procedure<I, A, S, P> & { readonly input: Schemed<I>; readonly tool: T };
 
-const procedure = <I, A, S extends Silent>(
-  personAt: ChangesAt,
+const procedure = <I, A, S extends Silent, const P extends ChangesAt>(
+  personAt: P,
   input: Shaped<I>,
   answer: Shaped<A>,
   addresses: (input: I) => Addressing,
   silent: S,
-): Procedure<I, A, S> => ({
+): Procedure<I, A, S, P> => ({
   input,
   answer,
   addresses,
@@ -922,35 +945,41 @@ const procedure = <I, A, S extends Silent>(
   tool: null,
 });
 
-const reading = <I, A>(
-  personAt: ReadsAt,
+const reading = <I, A, const P extends ReadsAt>(
+  personAt: P,
   input: Shaped<I>,
   answer: Shaped<A>,
   addresses: (input: I) => Addressing,
-): Procedure<I, A, "refused"> => ({
+): Procedure<I, A, "refused", P> => ({
   ...procedure("theirMachine", input, answer, addresses, "refused"),
   changes: "nothing",
   personAt,
 });
 
-const runsTool = <I, A>(
-  personAt: ChangesAt,
+const runsTool = <I, A, const P extends ChangesAt>(
+  personAt: P,
   input: Shaped<I>,
   answer: Shaped<A>,
   addresses: (input: I) => Addressing,
-): Procedure<I, A, "refused"> => ({
+): Procedure<I, A, "refused", P> => ({
   ...procedure(personAt, input, answer, addresses, "refused"),
   changes: "asItsTool",
 });
 
-const withTool = <I, A, S extends Silent, const T extends ToolOf>(
-  personAt: T["onlyReads"] extends true ? ReadsAt : ChangesAt,
+const withTool = <
+  I,
+  A,
+  S extends Silent,
+  const T extends ToolOf,
+  const P extends (T["onlyReads"] extends true ? ReadsAt : ChangesAt),
+>(
+  personAt: P,
   input: Schemed<I>,
   answer: Shaped<A>,
   addresses: (input: I) => Addressing,
   silent: S,
   tool: T,
-): ToolProcedure<I, A, S, T> => ({
+): ToolProcedure<I, A, S, T, P> => ({
   input,
   answer,
   addresses,
@@ -1561,13 +1590,13 @@ export const PROCEDURES = {
     procedure("theirMachine", proposing, proposed, itsBoard, "kept"),
   ),
   "boards.drop": unreadNext(
-    procedure("arranges", dropping, boardChanged, itsBoard, "kept"),
+    procedure("removes", dropping, boardChanged, itsBoard, "kept"),
   ),
   "boards.keep": unreadNext(
     procedure("theirMachine", dropping, boardChanged, itsBoard, "kept"),
   ),
   "boards.erase": unreadNext(
-    procedure("arranges", erasing, answer, itsTendy, unkept),
+    procedure("removes", erasing, answer, itsTendy, unkept),
   ),
   "boards.layout": unreadNext(
     procedure("theirMachine", layoutRequest, boardLayout, itsTendy, unkept),
@@ -1576,7 +1605,7 @@ export const PROCEDURES = {
     procedure("arranges", placing, answer, itsTendy, unkept),
   ),
   "boards.discard": unreadNext(
-    procedure("arranges", boardOf, boardChanged, itsBoard, unkept),
+    procedure("removes", boardOf, boardChanged, itsBoard, unkept),
   ),
   "boards.lock": unreadNext(
     procedure("theirMachine", boardOf, boardChanged, itsBoard, unkept),
@@ -1608,7 +1637,7 @@ export const PROCEDURES = {
     procedure("stopsOrResumes", unstalling, answer, itsTendy, unkept),
   ),
   "tendies.start": withTool(
-    "theirMachine",
+    "startsATendyHere",
     tendyStart,
     answer,
     startAddress,
@@ -1722,7 +1751,7 @@ export const PROCEDURES = {
     },
   ),
   "tendies.startOver": unreadNext(
-    procedure("stopsOrResumes", tendyOf, answer, itsTendy, unkept),
+    procedure("theirMachine", tendyOf, answer, itsTendy, unkept),
   ),
   "tendies.bringBack": unreadNext(
     procedure("theirMachine", tendyOf, answer, itsTendy, unkept),
@@ -1748,7 +1777,7 @@ export const PROCEDURES = {
     procedure("stopsOrResumes", tendyOf, stopping, itsTendy, unkept),
   ),
   "tendies.withdraw": unreadNext(
-    procedure("theirMachine", sayOf, takenBack, itsTendy, unkept),
+    procedure("judgedWhereItLands", sayOf, takenBack, itsTendy, unkept),
   ),
   "tendies.steer": unreadNext(
     procedure("talks", sayOf, answer, itsTendy, unkept),
@@ -1851,7 +1880,7 @@ export const PROCEDURES = {
     procedure("talks", uploadOf, completed, itsTendy, unkept),
   ),
   "files.discard": unreadNext(
-    procedure("talks", fileOf, fileDiscarded, itsTendy, unkept),
+    procedure("removes", fileOf, fileDiscarded, itsTendy, unkept),
   ),
   "files.given": reading("anyMachine", givenAfter, givenListing, itsMachine),
   "files.read": reading("anyMachine", givenRead, givenPiece, itsMachine),
@@ -1911,7 +1940,7 @@ export const PROCEDURES = {
   ),
   "comments.resolve": unreadNext(
     procedure(
-      "talks",
+      "removes",
       resolving,
       doneCodec,
       keptBy("thread", (input: Resolving) => input.thread),
@@ -1920,7 +1949,7 @@ export const PROCEDURES = {
   ),
   "comments.delete": unreadNext(
     procedure(
-      "talks",
+      "removes",
       threadOf,
       doneCodec,
       keptBy("thread", (input: ThreadOf) => input.thread),
@@ -1928,10 +1957,10 @@ export const PROCEDURES = {
     ),
   ),
   "comments.clear": unreadNext(
-    procedure("talks", tendyOf, doneCodec, itsTendy, "kept"),
+    procedure("removes", tendyOf, doneCodec, itsTendy, "kept"),
   ),
   "tools.call": procedure("theirMachine", toolCall, answer, caller, unkept),
-  "tools.run": runsTool("theirMachine", toolRun, answer, itsMachine),
+  "tools.run": runsTool("runsAToolkitsTool", toolRun, answer, itsMachine),
   "gate.judge": procedure(
     "theirMachine",
     programCall,
@@ -1968,7 +1997,7 @@ export const PROCEDURES = {
   ),
   "mail.deliver": unreadNext(
     procedure(
-      "theirMachine",
+      "mailsATendy",
       mailing,
       answer,
       (input: Mailing): Address => ({ kind: "tendy", tendy: input.to }),

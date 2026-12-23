@@ -338,7 +338,7 @@ describe("a procedure forwarded over the link", () => {
     expect([await from(devbox), await from(home)]).toEqual([
       {
         kind: "failed",
-        why: "this can only be done in Tend on that computer, so nothing was done",
+        why: "this is done in Tend on the computer you sit at, so nothing was done",
       },
       {
         kind: "answered",
@@ -379,7 +379,7 @@ describe("a procedure forwarded over the link", () => {
     expect([await from(devbox), await from(home)]).toEqual([
       {
         kind: "failed",
-        why: "this can only be done in Tend on that computer, so nothing was done",
+        why: "this is done in Tend on the computer you sit at, or on a phone paired with it, so nothing was done",
       },
       {
         kind: "answered",
@@ -419,7 +419,7 @@ describe("a procedure forwarded over the link", () => {
     expect([await from(devbox), await from(home)]).toEqual([
       {
         kind: "failed",
-        why: "this can only be done in Tend on that computer, so nothing was done",
+        why: "this is done in Tend on the computer you sit at, so nothing was done",
       },
       {
         kind: "answered",

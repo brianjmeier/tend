@@ -2,6 +2,7 @@ import {
   decodeWith,
   DIALING_MACHINE,
   isRecord,
+  onlyWhereTheySit,
   placeWordsOf,
   PROCEDURES,
   type Decoder,
@@ -21,7 +22,7 @@ import {
   type Served,
 } from "../link/index";
 import { unservedWords } from "./forwarded";
-import { isFromHere } from "./from-here";
+import { doneHereWords, isFromHere } from "./from-here";
 import type { Report } from "../scope/task";
 import {
   ASKED,
@@ -68,8 +69,8 @@ export const callerOf = (
 const unrelayed = (procedure: ProcedureName, as: Caller): string | null =>
   as.kind === "app" &&
   !isFromHere(as) &&
-  PROCEDURES[procedure].personAt === "theirMachine"
-    ? "this can only be done in Tend on that computer, so nothing was done"
+  onlyWhereTheySit(PROCEDURES[procedure].personAt)
+    ? doneHereWords(procedure)
     : null;
 
 export type RunsOn = (tendy: TendyId) => readonly MachineId[];

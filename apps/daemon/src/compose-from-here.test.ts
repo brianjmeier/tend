@@ -754,7 +754,7 @@ describe("Safety for a Tendy here", () => {
   });
 });
 
-test("a Tendy on this machine is restored and given another role only here", async () => {
+test("a Tendy on this machine is restored, given another role and started over only here", async () => {
   const { pair, root } = await paired(ACCEPTANCE, "yolo");
   const near = await startOn(pair.home, root, "local", "yolo");
   const ended = await startOn(pair.home, root, "local", "yolo");
@@ -772,7 +772,7 @@ test("a Tendy on this machine is restored and given another role only here", asy
       lines.some((one) => one.id === near) &&
       archived.some((one) => one.id === ended),
   );
-  const both = async (daemon: Daemon) => [
+  const each = async (daemon: Daemon) => [
     (await rpc(daemon, "tendies.restore", daemon.app, { tendy: ended })).body,
     (
       await rpc(daemon, "tendies.takeRole", daemon.app, {
@@ -780,14 +780,17 @@ test("a Tendy on this machine is restored and given another role only here", asy
         role: "fixer",
       })
     ).body,
+    (await rpc(daemon, "tendies.startOver", daemon.app, { tendy: near })).body,
   ];
-  const there = await both(pair.far());
+  const there = await each(pair.far());
   const kept = await linesOf(pair.home);
-  const here = await both(pair.home);
+  const here = await each(pair.home);
   await pair.stop();
   expect(there.map((body) => whyOfBody(body))).toEqual(
     there.map(() =>
-      expect.stringContaining("this can only be done in Tend on that computer"),
+      expect.stringContaining(
+        "this is done in Tend on the computer you sit at",
+      ),
     ),
   );
   expect(
@@ -795,7 +798,11 @@ test("a Tendy on this machine is restored and given another role only here", asy
       .filter((one) => [near, ended].includes(one.id))
       .map((one) => [one.id, String(one.role)]),
   ).toEqual([[near, "builder"]]);
-  expect(here.map((body) => kindOfBody(body))).toEqual(["done", "done"]);
+  expect(here.map((body) => kindOfBody(body))).toEqual([
+    "done",
+    "done",
+    "done",
+  ]);
 });
 
 test("a sign-in under way is shown only on the computer where it was begun, and a linked machine reads that computer's accounts", async () => {
