@@ -3,19 +3,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   MachineEntry,
   MachineResources,
+  TendyId,
 } from "../../../../../packages/protocol/src/index";
 import { useEvery } from "../../kit/timers";
+import type { Seen } from "../../transcript/visibility";
 import type { Ask } from "../acts";
+import { asked } from "../parts/reports/health";
 
-const READ_EVERY_MS = 30_000;
-
-export type Heard = {
-  readonly resources: MachineResources;
-  readonly at: number;
-};
+const READ_EVERY_MS = 60_000;
 
 export type MachineRead = {
-  readonly heard: Heard | null;
+  readonly heard: {
+    readonly resources: MachineResources;
+    readonly at: number;
+  } | null;
   readonly refused: string | null;
 };
 
@@ -28,8 +29,10 @@ export type ResourcesRead = {
 
 export const useResources = (
   ask: Ask,
+  garden: TendyId,
   machines: readonly MachineEntry[],
   now: number,
+  seen: Seen,
 ): ResourcesRead => {
   const every = useEvery();
   const [reads, setReads] = useState<ReadonlyMap<string, MachineRead>>(
@@ -37,44 +40,49 @@ export const useResources = (
   );
   const latest = useRef({ ask, now });
   latest.current = { ask, now };
-  const newest = useRef(new Map<string, number>());
-  const waiting = useRef(new Set<string>());
+  const underWay = useRef(new Map<string, symbol>());
 
-  const again = useCallback(async (machine: string): Promise<void> => {
-    const turn = (newest.current.get(machine) ?? 0) + 1;
-    newest.current.set(machine, turn);
-    waiting.current.add(machine);
-    const answer = await latest.current.ask({ kind: "readResources", machine });
-    if (newest.current.get(machine) !== turn) return;
-    waiting.current.delete(machine);
-    setReads((was) =>
-      new Map(was).set(
+  const again = useCallback(
+    async (machine: string): Promise<void> => {
+      const turn = Symbol(machine);
+      underWay.current.set(machine, turn);
+      const answer = await latest.current.ask({
+        kind: "readResources",
         machine,
-        answer.kind === "read"
-          ? {
-              heard: { resources: answer.resources, at: latest.current.now },
-              refused: null,
-            }
-          : { heard: was.get(machine)?.heard ?? null, refused: answer.why },
-      ),
-    );
-  }, []);
+        garden,
+      });
+      if (underWay.current.get(machine) !== turn) return;
+      underWay.current.delete(machine);
+      setReads((was) =>
+        new Map(was).set(
+          machine,
+          answer.kind === "read"
+            ? {
+                heard: { resources: answer.resources, at: latest.current.now },
+                refused: null,
+              }
+            : { heard: was.get(machine)?.heard ?? null, refused: answer.why },
+        ),
+      );
+    },
+    [garden],
+  );
 
   const reached = JSON.stringify(
     machines
-      .filter((entry) => entry.kind !== "notConnected")
+      .filter(asked)
       .map((entry) => entry.machine)
       .sort(),
   );
   useEffect(() => {
-    const asked = JSON.parse(reached) as readonly string[];
-    asked.forEach((machine) => void again(machine));
-    return every(READ_EVERY_MS, () =>
-      asked
-        .filter((machine) => !waiting.current.has(machine))
-        .forEach((machine) => void again(machine)),
-    );
-  }, [reached, again, every]);
+    if (seen === "hidden") return;
+    const read = () =>
+      (JSON.parse(reached) as readonly string[])
+        .filter((machine) => !underWay.current.has(machine))
+        .forEach((machine) => void again(machine));
+    read();
+    return every(READ_EVERY_MS, read);
+  }, [reached, seen, again, every]);
 
   return { reads, again };
 };

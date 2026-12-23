@@ -674,9 +674,10 @@ export type HoldsView = {
   readonly tendies: readonly HoldingView[];
 };
 
-export type ResourcesView =
-  | { readonly of: "every garden" }
-  | { readonly of: "this garden"; readonly tendies: ReadonlySet<TendyId> };
+export type ResourcesView = {
+  readonly garden: TendyId;
+  readonly everyMachine: boolean;
+};
 
 export type ShapeViews = {
   readonly tendy: TendyHeaderView;

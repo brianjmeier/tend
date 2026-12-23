@@ -483,18 +483,8 @@ export type Reading =
 export type FakeGauges = Gauges & {
   heap(reading: Reading): void;
   cpu(reading: Reading): void;
-  machine(readings: MachineReadings): void;
   heapReads(): number;
 };
-
-export type MachineReadings = {
-  readonly load: Reading;
-  readonly cores: Reading;
-  readonly memoryBytes: Reading;
-  readonly memoryFreeBytes: Reading;
-};
-
-const reads = (value: number): Reading => ({ kind: "reads", value });
 
 const readingOf = (reading: Reading): number => {
   if (reading.kind === "fails") throw new Error(reading.why);
@@ -504,12 +494,6 @@ const readingOf = (reading: Reading): number => {
 export const fakeGauges = (): FakeGauges => {
   let heap: Reading = { kind: "reads", value: 0 };
   let cpu: Reading = { kind: "reads", value: 0 };
-  let machine: MachineReadings = {
-    load: reads(1),
-    cores: reads(8),
-    memoryBytes: reads(32 * 2 ** 30),
-    memoryFreeBytes: reads(16 * 2 ** 30),
-  };
   let heapReads = 0;
   const heapBytes = gauge(() => {
     heapReads += 1;
@@ -518,13 +502,10 @@ export const fakeGauges = (): FakeGauges => {
   return {
     heapBytes,
     cpuMs: gauge(() => readingOf(cpu)),
-    load: gauge(() => readingOf(machine.load)),
-    cores: gauge(() => readingOf(machine.cores)),
-    memoryBytes: gauge(() => readingOf(machine.memoryBytes)),
-    memoryFreeBytes: gauge(() => readingOf(machine.memoryFreeBytes)),
-    machine: (readings) => {
-      machine = readings;
-    },
+    load: () => 1,
+    cores: () => 8,
+    memoryBytes: () => 32 * 2 ** 30,
+    memoryFreeBytes: () => 16 * 2 ** 30,
     heap: (reading) => {
       heap = reading;
     },

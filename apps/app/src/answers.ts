@@ -330,15 +330,23 @@ export const answersOn = (call: Call): Answering => ({
         words: `Again failed before the daemon answered: ${why}`,
       }),
     ),
-  readResources: ({ machine }) =>
+  readResources: ({ machine, garden }) =>
     asked(
-      () => call("resources.read", { machine }),
+      () => call("resources.read", { machine, garden }),
       resourcesAnswerOf,
       (why) => ({ kind: "refused", why: `${FAILED}: ${why}` }),
     ),
-  pressResource: ({ machine, toolkit, label, tool, input }) =>
+  pressResource: ({ machine, garden, toolkit, label, tool, input }) =>
     asked(
-      () => call("resources.press", { machine, toolkit, label, tool, input }),
+      () =>
+        call("resources.press", {
+          machine,
+          garden,
+          toolkit,
+          label,
+          tool,
+          input,
+        }),
       pressAnswerOf,
       (why) => ({
         kind: "refused",

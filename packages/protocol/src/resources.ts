@@ -8,7 +8,7 @@ import {
   json,
   union,
 } from "./decode";
-import { ToolkitId } from "./ids";
+import { TendyId, ToolkitId } from "./ids";
 import { message, type MessageOf } from "./message";
 import { listedRow, type ListedRow } from "./readings";
 import type { Json } from "./decode";
@@ -46,12 +46,19 @@ export const machineResources = message({
   ),
 });
 
-export type ResourcesAsked = { readonly machine: string };
+export type ResourcesAsked = {
+  readonly machine: string;
+  readonly garden: TendyId;
+};
 
-export const resourcesAsked = struct<ResourcesAsked>({ machine: text });
+export const resourcesAsked = struct<ResourcesAsked>({
+  machine: text,
+  garden: TendyId,
+});
 
 export type ResourcePress = {
   readonly machine: string;
+  readonly garden: TendyId;
   readonly toolkit: ToolkitId;
   readonly label: string;
   readonly tool: string;
@@ -60,6 +67,7 @@ export type ResourcePress = {
 
 export const resourcePress = struct<ResourcePress>({
   machine: text,
+  garden: TendyId,
   toolkit: ToolkitId,
   label: text,
   tool: text,

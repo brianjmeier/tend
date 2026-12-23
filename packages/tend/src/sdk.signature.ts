@@ -213,6 +213,7 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["titled", 74],
   ["unnamedReference", 74],
   ["unnamedWords", 74],
+  ["RESOURCES_REGION", 75],
 ];
 
 export const GONE: readonly (readonly [

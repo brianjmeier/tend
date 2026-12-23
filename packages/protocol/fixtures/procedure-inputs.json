@@ -593,10 +593,12 @@
     "machine": "mac"
   },
   "resources.read": {
-    "machine": "mac"
+    "machine": "mac",
+    "garden": "home"
   },
   "resources.press": {
     "machine": "mac",
+    "garden": "home",
     "toolkit": "databases",
     "label": "Release",
     "tool": "databases.releaseFor",

@@ -234,6 +234,7 @@ export {
   BOARD_COMPONENTS,
   CALL_REGIONS,
   CANVAS_REGION,
+  RESOURCES_REGION,
   closest,
   ComponentId,
   COMPONENTS,

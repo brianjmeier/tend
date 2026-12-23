@@ -90,7 +90,7 @@ export const CANVAS_REGION: Region = {
 export const BOARD_COMPONENTS: Readonly<
   Record<BoardComponentName, readonly Region[]>
 > = {
-  home: [...HOME_REGIONS, RESOURCES_REGION],
+  home: HOME_REGIONS,
   garden: [
     CANVAS_REGION,
     ...BOARD_CALL_REGIONS,

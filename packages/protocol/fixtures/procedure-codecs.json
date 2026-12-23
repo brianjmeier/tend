@@ -5612,6 +5612,9 @@
       "input": {
         "struct": {
           "machine": "text",
+          "garden": {
+            "id": "TendyId"
+          },
           "toolkit": {
             "id": "ToolkitId"
           },
@@ -5627,7 +5630,10 @@
     "resources.read": {
       "input": {
         "struct": {
-          "machine": "text"
+          "machine": "text",
+          "garden": {
+            "id": "TendyId"
+          }
         }
       },
       "answer": {

@@ -1,7 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 
-import type { MachineResources } from "../../../packages/protocol/src/index";
+import type {
+  MachineResources,
+  TendyId,
+} from "../../../packages/protocol/src/index";
 import {
   cleanupScratch,
   FAKE_REPO,
@@ -76,8 +79,12 @@ const BROKEN = KILNS.replaceAll("kilns", "looms")
     `const gone = null; throw new Error("the loom shed is locked");`,
   );
 
-const readOf = (daemon: Daemon, machine: string): Promise<MachineResources> =>
-  rpcAnswer(daemon, "resources.read", daemon.app, { machine });
+const readOf = (
+  daemon: Daemon,
+  garden: TendyId,
+  machine: string,
+): Promise<MachineResources> =>
+  rpcAnswer(daemon, "resources.read", daemon.app, { machine, garden });
 
 const kilnWords = (read: MachineResources) =>
   read.kinds
@@ -88,8 +95,9 @@ const kilnWords = (read: MachineResources) =>
         : [kind.name, ...kind.leases.rows.map((row) => row.word)],
     );
 
-const pressed = (machine: string, tendy: string) => ({
+const pressed = (garden: TendyId, machine: string, tendy: string) => ({
   machine,
+  garden,
   toolkit: "kilns",
   label: "Release",
   tool: "kilns.releaseFor",
@@ -102,10 +110,11 @@ test("each machine says its room and what a toolkit the widget never heard of le
   await writeFile(`${code}/toolkits/looms.ts`, BROKEN);
   const pair = await linkedPairOn(code, BUILT, FAKE_REPO, "yolo", "dialing");
   try {
-    await listedOn(pair.far(), await homeOf(pair.home));
+    const home = await homeOf(pair.home);
+    await listedOn(pair.far(), home);
     const [near, far] = await Promise.all([
-      readOf(pair.home, "local"),
-      readOf(pair.home, "devbox"),
+      readOf(pair.home, home, "local"),
+      readOf(pair.home, home, "devbox"),
     ]);
     for (const read of [near, far]) {
       expect(kilnWords(read)).toEqual([
@@ -121,7 +130,7 @@ test("each machine says its room and what a toolkit the widget never heard of le
       pair.home,
       "resources.press",
       pair.home.app,
-      pressed("devbox", "t-fern"),
+      pressed(home, "devbox", "t-fern"),
     );
     expect(forged.kind).toBe("refused");
 
@@ -129,12 +138,12 @@ test("each machine says its room and what a toolkit the widget never heard of le
       pair.home,
       "resources.press",
       pair.home.app,
-      pressed("devbox", "t-moss"),
+      pressed(home, "devbox", "t-moss"),
     );
     expect(released.kind).toBe("done");
     expect([
-      kilnWords(await readOf(pair.home, "devbox"))[0],
-      kilnWords(await readOf(pair.home, "local"))[0],
+      kilnWords(await readOf(pair.home, home, "devbox"))[0],
+      kilnWords(await readOf(pair.home, home, "local"))[0],
     ]).toEqual([
       ["Kilns", "person t-moss"],
       ["Kilns", "hot"],
@@ -144,10 +153,10 @@ test("each machine says its room and what a toolkit the widget never heard of le
       pair.far(),
       "resources.press",
       pair.far().app,
-      pressed("local", "t-moss"),
+      pressed(home, "local", "t-moss"),
     );
     expect(JSON.stringify(fromFar.body)).not.toContain('"done"');
-    expect(kilnWords(await readOf(pair.home, "local"))[0]).toEqual([
+    expect(kilnWords(await readOf(pair.home, home, "local"))[0]).toEqual([
       "Kilns",
       "hot",
     ]);

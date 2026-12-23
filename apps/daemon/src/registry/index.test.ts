@@ -855,7 +855,7 @@ describe("the registry", () => {
     ).toEqual([CallName.spelled("shelf.peek")]);
   });
 
-  test("a role's board starts from the component it names, which a toolkit declares; every shipped role starts with the board it started with before components, with no Databases region on any, Home's with Resources and the Safety region below, and a Gardener's Home's with the Safety region and a canvas", async () => {
+  test("a role's board starts from the component it names, which a toolkit declares; every shipped role starts with the board it started with before components, with no Databases region on any, Home's with the Safety region below, and a Gardener's Home's with a canvas below that", async () => {
     const shipped = registryOf(
       await loadRegistry(
         realWorld().files,
@@ -871,7 +871,7 @@ describe("the registry", () => {
       source: own("safety-rules.refused"),
     };
     const [home, garden, pull] = [
-      [...MAIN_REGIONS.home, RESOURCES_REGION, safety],
+      [...MAIN_REGIONS.home, safety],
       MAIN_REGIONS.garden,
       MAIN_REGIONS["pull-request"],
     ];
@@ -880,8 +880,7 @@ describe("the registry", () => {
       builder: garden,
       fixer: pull,
       gardener: [
-        ...MAIN_REGIONS.home,
-        safety,
+        ...home,
         {
           id: "canvas",
           title: null,
@@ -914,7 +913,7 @@ describe("the registry", () => {
           ),
       ),
     ).toEqual([
-      home,
+      [...home, RESOURCES_REGION],
       garden,
       MAIN_REGIONS.blank,
       MAIN_REGIONS.agent,

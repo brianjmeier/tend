@@ -7,6 +7,7 @@ import type {
   DaemonReport,
   MachineResources,
   ResourcePress,
+  ResourcesAsked,
   Goes,
   Json,
   ListedSetting,
@@ -151,7 +152,7 @@ type Asks = {
   };
   readonly readLinks: Record<never, never>;
   readonly readReport: { readonly machine: string };
-  readonly readResources: { readonly machine: string };
+  readonly readResources: ResourcesAsked;
   readonly pressResource: ResourcePress;
   readonly giveUpWorktree: {
     readonly machine: string;

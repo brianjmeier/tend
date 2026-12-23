@@ -191,12 +191,7 @@ describe("a kept board", () => {
     const on = await bench();
     const id = await proposalOf(on, HOME_BOARD, running, PERSON);
     const board = on.board(HOME);
-    expect(ids(board.template.regions)).toEqual([
-      "gardens",
-      "asks",
-      "looks",
-      "resources",
-    ]);
+    expect(ids(board.template.regions)).toEqual(["gardens", "asks", "looks"]);
     expect(board.proposals).toEqual([
       {
         id,
@@ -237,7 +232,6 @@ describe("a kept board", () => {
       "gardens",
       "asks",
       "looks",
-      "resources",
       "running",
       "pantry",
     ]);
@@ -343,7 +337,7 @@ describe("a kept board", () => {
     expect([
       ids(board.template.regions),
       board.proposals.map((one) => one.id),
-    ]).toEqual([["gardens", "asks", "looks", "resources", "pantry"], [first]]);
+    ]).toEqual([["gardens", "asks", "looks", "pantry"], [first]]);
     expect(await on.boards.keep(HOME_BOARD, second)).toEqual({
       kind: "refused",
       reasons: ["That proposal is no longer waiting on this board."],
@@ -410,7 +404,6 @@ describe("a kept board", () => {
       "gardens",
       "asks",
       "looks",
-      "resources",
       "running",
     ]);
     expect(board.proposals).toEqual([]);
@@ -431,7 +424,6 @@ describe("a kept board", () => {
       "gardens",
       "asks",
       "looks",
-      "resources",
     ]);
   });
 
@@ -600,7 +592,7 @@ describe("a kept board", () => {
     expect([
       on.board(HOME).template.id,
       ids(on.board(HOME).template.regions),
-    ]).toEqual(["home", ["gardens", "asks", "looks", "resources", "running"]]);
+    ]).toEqual(["home", ["gardens", "asks", "looks", "running"]]);
   });
 
   test("a kept board with a region naming a component this version does not draw reads as it was: that one region is in trouble in words, and the rest of the board still changes", async () => {
@@ -632,7 +624,6 @@ describe("a kept board", () => {
       "gardens",
       "asks",
       "looks",
-      "resources",
       "queue",
       "running",
     ]);
@@ -676,7 +667,6 @@ describe("a kept board", () => {
       "gardens",
       "asks",
       "looks",
-      "resources",
       "running",
     ]);
   });

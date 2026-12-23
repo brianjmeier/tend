@@ -6,7 +6,6 @@ import {
   sameJson,
   type Answer,
   type LeasesRead,
-  type ListedRow,
   type MachineResources,
   type ResourceKind,
   type ResourcePress,
@@ -32,7 +31,6 @@ export type ResourcesOptions = {
   readonly world: Pick<World, "clock" | "files" | "gauges">;
   readonly under: string;
   readonly toolkits: () => readonly Toolkit[];
-  readonly root: () => TendyId | null;
   readonly hand: (garden: TendyId, toolkit: ToolkitId) => Opening;
   readonly inputOf: InputOf;
   readonly press: (
@@ -45,7 +43,7 @@ export type ResourcesOptions = {
 };
 
 export type Resources = {
-  read(): Promise<MachineResources>;
+  read(garden: TendyId): Promise<MachineResources>;
   press(asked: ResourcePress, signal: AbortSignal): Promise<Answer>;
 };
 
@@ -58,7 +56,6 @@ export const openResources = ({
   world,
   under,
   toolkits,
-  root,
   hand,
   inputOf,
   press,
@@ -87,9 +84,7 @@ export const openResources = ({
       : { kind: "read", rows: rowsOf(rows.value) ?? [] };
   };
 
-  const kinds = async (): Promise<readonly ResourceKind[]> => {
-    const garden = root();
-    if (garden === null) return [];
+  const kinds = async (garden: TendyId): Promise<readonly ResourceKind[]> => {
     const read = await Promise.all(
       pools().map(async (pool) => ({
         toolkit: pool.toolkit.id,
@@ -113,17 +108,12 @@ export const openResources = ({
     }
   };
 
-  const pressesOf = (rows: readonly ListedRow[]) =>
-    rows.flatMap((row) =>
-      [row.press, row.also].flatMap((one) => (one === null ? [] : [one])),
-    );
-
   return {
-    read: async () => {
+    read: async (garden) => {
       const { gauges } = world;
       const average = gauges.load();
       const cores = gauges.cores();
-      const [room, leased] = await Promise.all([disk(), kinds()]);
+      const [room, leased] = await Promise.all([disk(), kinds(garden)]);
       return {
         load: average === null || cores === null ? null : { average, cores },
         memory: roomOf(gauges.memoryBytes(), gauges.memoryFreeBytes()),
@@ -131,10 +121,9 @@ export const openResources = ({
         kinds: leased,
       };
     },
-    press: async ({ toolkit, label, tool, input }, signal) => {
-      const garden = root();
+    press: async ({ garden, toolkit, label, tool, input }, signal) => {
       const pool = pools().find((one) => one.toolkit.id === toolkit);
-      if (garden === null || pool === undefined)
+      if (pool === undefined)
         return refused("gone", `Nothing here leases ${toolkit} now.`);
       const read = await rowsRead(garden, pool);
       if (read.kind === "failed")
@@ -142,29 +131,30 @@ export const openResources = ({
           "unreachable",
           `${pool.toolkit.name} could not be read, so nothing was pressed: ${read.why}`,
         );
-      const presses = pressesOf(read.rows);
-      const at = presses.findIndex(
-        (one) =>
-          one.label === label &&
-          one.tool === tool &&
-          sameJson(one.input, input),
-      );
-      if (at === -1)
+      const held = read.rows
+        .flatMap((row) => [row.press, row.also])
+        .find(
+          (one) =>
+            one !== null &&
+            one.label === label &&
+            one.tool === tool &&
+            sameJson(one.input, input),
+        );
+      if (held === undefined || held === null)
         return refused(
           "gone",
           `This lease changed since it was shown, so "${label}" was not pressed.`,
         );
-      const shown = drawnPresses({
-        presses,
-        drawnBy: { kind: "toolkit", toolkit },
-      });
       return press(
         garden,
         REGION,
         heldPress(
           pool.toolkit.name,
-          shown,
-          { region: REGION, at, label, tool, input },
+          drawnPresses({
+            presses: [held],
+            drawnBy: { kind: "toolkit", toolkit },
+          }),
+          { region: REGION, at: 0, label, tool, input },
           inputOf,
         ),
         signal,
