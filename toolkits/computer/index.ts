@@ -118,8 +118,11 @@ const ONLY_IN_FRONT: { readonly [name in InWindow]?: string } = {
 /** Why the driver used no pointer in an app that is behind, in Tend's words. */
 const ofPointing = (name: InWindow, told: Told): Told => {
   const why = ONLY_IN_FRONT[name];
+  const { code, reason } = told.facts;
   return told.kind === "refused" &&
-    told.facts.code === "background_unavailable" &&
+    code === "background_unavailable" &&
+    // It names no reason for a scroll, and this one for a click. Any other says more.
+    (typeof reason !== "string" || reason === "pointer_reading_toolkit") &&
     why !== undefined
     ? { ...told, why }
     : told;

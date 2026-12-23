@@ -253,4 +253,35 @@ describe("no answer names a tool or an argument of the driver, which a Tendy doe
       expect(why).not.toMatch(/Electron|wheel/);
     },
   );
+
+  test.each([
+    ["context_menu_would_raise_window", "computer.menu"],
+    ["popup_menu_would_raise_window", "computer.set"],
+    ["windowserver_connection_invalid", "connection to macOS"],
+    ["one_it_may_get_one_day", "The page is still loading"],
+  ])(
+    "a more exact reason than that the app is behind is kept: %s",
+    async (reason, says) => {
+      const { tend } = await plays(false, (asked) =>
+        asked.tool === "click"
+          ? {
+              ...text("The page is still loading, so nothing was sent.", {
+                code: "background_unavailable",
+                effect: "refused",
+                reason,
+              }),
+              isError: true,
+            }
+          : calmMac(asked),
+      );
+      const answer = await tend.call("computer.click", {
+        window: 7,
+        element: "s00000001:1",
+      });
+      const why = answer.kind === "refused" ? answer.refusal.why : "";
+      expect(why).toContain(says);
+      expect(why).toMatch(/nothing was (?:done|sent)/);
+      expect(why).not.toContain("takes no click from behind");
+    },
+  );
 });
