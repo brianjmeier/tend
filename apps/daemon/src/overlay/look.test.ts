@@ -58,7 +58,10 @@ type Chosen = {
   readonly on?: Json | null;
   readonly shown?: boolean;
   readonly sees?: HomeSees | null;
+  readonly stopped?: Answer | null;
 };
+
+const STOPPED = refused("denied", "The person pressed Stop on you.");
 
 const looking = (
   given: Chosen & {
@@ -78,6 +81,7 @@ const looking = (
     on: "on" as Json | null,
     shown: true,
     sees: SEES as HomeSees | null,
+    stopped: null as Answer | null,
     ...given,
   };
   const did: string[] = [];
@@ -90,6 +94,7 @@ const looking = (
     on: () => chosen.on,
     shown: () => chosen.shown,
     sees: () => chosen.sees,
+    stopped: async () => chosen.stopped,
     ask: async (home, asked) => {
       did.push(`card for ${(asked as typeof SAFARI).name} from ${home}`);
       return refused("denied", "A card asks them now.");
@@ -215,6 +220,18 @@ describe("Home's Tendy looking at the person's screen", () => {
       shot: { ...PICTURE, of: [NOTES, { ...NOTES, team: "OTHERS" }] },
     });
     expect(why(await other.look())).toBe(LISTS_CHANGED);
+  });
+
+  test("while the person's Stop holds Home no picture is taken and no card comes up, and one taken as they pressed it is dropped", async () => {
+    for (const name of [null, "Safari"]) {
+      const one = looking({ stopped: STOPPED });
+      expect([await one.look(tendy(HOME), name), one.did]).toEqual([
+        STOPPED,
+        ["allow"],
+      ]);
+    }
+    const late = looking({ meanwhile: { stopped: STOPPED } });
+    expect(await late.look()).toEqual(STOPPED);
   });
 
   test("a permission that is missing is named each time, and Home's look never makes macOS ask for it", async () => {

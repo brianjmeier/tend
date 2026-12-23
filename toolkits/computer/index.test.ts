@@ -740,6 +740,32 @@ describe("the person's Mac", () => {
     });
   });
 
+  test("Tend hears from the same record that Stop holds a Tendy, also one inside the garden, until the person writes, and no other machine may ask", async () => {
+    const { g, tend, mac } = ready();
+    await look(tend);
+    const asks = (sender: string) =>
+      computer.tools["stopped"]!.call(
+        {
+          ...g.press(g.home),
+          caller: {
+            kind: "toolkit",
+            who: { kind: "tend" },
+            role: null,
+            garden: g.home,
+          },
+          sender: sender as never,
+        },
+        { tendy: own(tend) } as never,
+      );
+    expect((await asks(tend.machine)).kind).toBe("done");
+    await mac.press(own(tend) as string);
+    expect(why(await asks(tend.machine))).toContain("pressed Stop");
+    expect(why(await asks("devbox"))).toContain("Only this machine");
+    g.clock.advance(1_000);
+    say(g, tend, "go on");
+    expect((await asks(tend.machine)).kind).toBe("done");
+  });
+
   test("Stop ends the action under way and holds until the person writes to that Tendy", async () => {
     const { g, tend, mac } = ready(without("click"));
     await look(tend);

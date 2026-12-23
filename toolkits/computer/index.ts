@@ -757,6 +757,17 @@ export default defineToolkit({
     notNow,
     cardGone,
     askApp,
+    stopped: {
+      says: "Whether the person's Stop holds a Tendy, for what Tend itself shows that Tendy of this computer.",
+      input: { tendy: "string" },
+      onlyReads: true,
+      calledBy: "toolkits",
+      call: async (tend, { tendy }) =>
+        tend.sender === tend.machine
+          ? ((await macOf(tend).stopped(heardOf(tend, tendy as TendyId))) ??
+            done("open", tendy))
+          : refused("denied", "Only this machine asks for its own Stop."),
+    },
     read: {
       says: "Read a window for a Tendy on another machine.",
       input: { ...wired, name: { type: "string", enum: READS } },

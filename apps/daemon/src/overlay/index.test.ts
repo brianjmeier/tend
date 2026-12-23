@@ -744,6 +744,7 @@ describe("listening on the Mac", () => {
         on: () => "on",
         shown: page.shown,
         sees: () => SEES,
+        stopped: async () => null,
         ask: async () => done("asked", true),
         overlay: {
           allow: async () => ({

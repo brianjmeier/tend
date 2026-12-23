@@ -83,6 +83,7 @@ export const lookingOn = ({
   on,
   shown,
   sees,
+  stopped,
   ask,
   overlay,
 }: {
@@ -90,6 +91,8 @@ export const lookingOn = ({
   readonly on: () => Json | null;
   readonly shown: () => boolean;
   readonly sees: () => HomeSees | null;
+  /** Why the person's Stop holds a Tendy, by computer use's own record, or null. */
+  readonly stopped: (home: TendyId) => Promise<Answer | null>;
   /** Raises computer use's own card for an app. */
   readonly ask: (home: TendyId, app: Json) => Promise<Answer>;
   readonly overlay: Pick<Overlay, "allow" | "app" | "shot">;
@@ -121,6 +124,8 @@ export const lookingOn = ({
     if ("kind" in given) return given;
     const missing = notAllowedOf(allows.answer, NEEDED_BY.seeing);
     if (missing.length > 0) return refused("denied", notAllowedWords(missing));
+    const held = await stopped(home);
+    if (held !== null) return held;
     if (app !== null) {
       const asked = await askedFor(home, app, given, signal);
       if (asked !== null) return asked;
@@ -128,6 +133,8 @@ export const lookingOn = ({
     const shot = await overlay.shot(given, signal);
     if (shot.kind !== "read") return unread(shot);
     const { jpeg, of, front } = shot.answer;
+    const heldNow = await stopped(home);
+    if (heldNow !== null) return heldNow;
     const now = seesNow();
     if ("kind" in now) return now;
     if (!isSame(now.exclude, given.exclude) || !mayAll(of, now.allowed))
