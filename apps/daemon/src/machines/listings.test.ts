@@ -356,6 +356,7 @@ const benchHolding = async (holdsRoot: () => boolean): Promise<Bench> => {
     touched: () => {
       touches += 1;
     },
+    drawing: () => 0,
     stopping: stopping.signal,
     holdsRoot,
   });
@@ -682,6 +683,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       ids: seqIds(),
       report,
       touched: () => {},
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
     });
@@ -892,6 +894,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       ids: seqIds(),
       report,
       touched: () => {},
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
     });
@@ -1100,47 +1103,60 @@ describe("Home keeps the last listing of each linked machine", () => {
     ]);
   });
 
-  test.each([
-    ["10 ms", 10, 10 * RESTS_PER_LANDING],
-    ["1 s", 1_000, RESTS_AT_MOST_MS],
-  ])(
-    "a machine whose listings take %s to land is read again only after a rest, and at once when a call waits for its listing",
-    async (_words, landsIn, rests) => {
-      const b = await benchHolding(() => false);
-      b.listings = listings({
-        writer: {
-          ...b.writer,
-          commit: async (...change: Parameters<Writer["commit"]>) => {
-            b.clock.advance(landsIn);
-            return b.writer.commit(...change);
-          },
-        } as Writer,
-        clock: b.clock,
-        ids: seqIds(),
-        report,
-        touched: () => {},
-        stopping: b.stopping.signal,
-        holdsRoot: () => false,
-      });
-      const listedAt = (revision: number, id: string): FarListing => ({
+  const restingBench = async (lands: number, draws: number) => {
+    const b = await benchHolding(() => false);
+    b.listings = listings({
+      writer: {
+        ...b.writer,
+        commit: async (...change: Parameters<Writer["commit"]>) => {
+          b.clock.hold(lands);
+          return b.writer.commit(...change);
+        },
+      },
+      clock: b.clock,
+      ids: seqIds(),
+      report,
+      touched: () => queueMicrotask(() => b.clock.hold(draws)),
+      drawing: () => draws,
+      stopping: b.stopping.signal,
+      holdsRoot: () => false,
+    });
+    const lists = async (revision: number, id: string): Promise<void> => {
+      b.far.listed = {
         ...liveOnly([tendy(id)]),
         listed: { instance: "i-devbox", revision },
-      });
-      b.far.listed = listedAt(1, "t-a");
-      b.listings.follow(devbox, b.link, b.life.signal);
-      await settle();
-      b.far.listed = listedAt(2, "t-b");
+      };
       b.far.moved.touch();
       await settle();
-      b.clock.advance(rests - 1);
+    };
+    const shownAfter = async (ms: number): Promise<readonly string[]> => {
+      b.clock.advance(ms);
       await settle();
-      const resting = ids(b.listings);
-      b.clock.advance(1);
-      await settle();
-      const rested = ids(b.listings);
-      b.far.listed = listedAt(3, "t-c");
-      b.far.moved.touch();
-      await settle();
+      return ids(b.listings);
+    };
+    const quiet = async (): Promise<void> => {
+      while (b.clock.pending().some((ms) => ms <= RESTS_AT_MOST_MS))
+        await shownAfter(RESTS_AT_MOST_MS);
+    };
+    await lists(1, "t-a");
+    b.listings.follow(devbox, b.link, b.life.signal);
+    await settle();
+    return { b, lists, shownAfter, quiet };
+  };
+
+  test.each([
+    ["10 ms to land", 10, 0, 10 * RESTS_PER_LANDING],
+    ["1 s to land", 1_000, 0, RESTS_AT_MOST_MS],
+    ["1 ms to land and 9 ms to draw", 1, 9, 10 * RESTS_PER_LANDING],
+    ["10 ms to land and 200 ms to draw", 10, 200, RESTS_AT_MOST_MS],
+  ])(
+    "a machine whose listings take %s is read again only after a rest, and at once when a call waits for its listing",
+    async (_words, lands, draws, rests) => {
+      const { b, lists, shownAfter } = await restingBench(lands, draws);
+      await lists(2, "t-b");
+      const resting = await shownAfter(rests - draws - 1);
+      const rested = await shownAfter(draws + 1);
+      await lists(3, "t-c");
       const restingAgain = ids(b.listings);
       const caughtUp = await b.listings.caughtUp(
         devbox,
@@ -1157,6 +1173,25 @@ describe("Home keeps the last listing of each linked machine", () => {
       ]).toEqual([["t-a"], ["t-b"], ["t-b"], true, ["t-c"]]);
     },
   );
+
+  test("a listing that shows nothing new draws nothing, so the rest after it counts only what it took to land", async () => {
+    const { b, lists, shownAfter, quiet } = await restingBench(1, 200);
+    await quiet();
+    await lists(2, "t-a");
+    await lists(3, "t-b");
+    const resting = await shownAfter(RESTS_PER_LANDING - 1);
+    const rested = await shownAfter(1);
+    b.life.abort();
+    expect([resting, rested]).toEqual([["t-a"], ["t-b"]]);
+  });
+
+  test("one change after a quiet spell shows at once, however long drawing takes", async () => {
+    const { b, lists, quiet } = await restingBench(10, 200);
+    await quiet();
+    await lists(2, "t-b");
+    b.life.abort();
+    expect(ids(b.listings)).toEqual(["t-b"]);
+  });
 
   test("a line the machine says runs elsewhere is not kept: a machine lists only what it runs", async () => {
     const b = await bench();
@@ -1266,6 +1301,7 @@ describe("Home keeps the last listing of each linked machine", () => {
         ids: seqIds(),
         report,
         touched: () => {},
+        drawing: () => 0,
         stopping: b.stopping.signal,
         holdsRoot: () => true,
       });
@@ -1629,6 +1665,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       ids: seqIds(),
       report,
       touched: () => undefined,
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
     });
@@ -1667,6 +1704,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       ids: seqIds(),
       report,
       touched: () => undefined,
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
     });
@@ -1730,6 +1768,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       ids: seqIds(),
       report,
       touched: () => undefined,
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
     });
@@ -1827,6 +1866,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       ids: seqIds(),
       report,
       touched: () => {},
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
     });
@@ -1854,6 +1894,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       ids: seqIds(),
       report,
       touched: () => {},
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
     });
@@ -1892,6 +1933,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       ids: seqIds(),
       report,
       touched: () => {},
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
     });
@@ -2030,6 +2072,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       ids: seqIds(),
       report,
       touched: () => {},
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
     });
@@ -2061,6 +2104,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       ids: seqIds(),
       report,
       touched: () => {},
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
     });
@@ -2104,6 +2148,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       ids: seqIds(),
       report,
       touched: () => {},
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
     });
@@ -2162,6 +2207,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       ids: seqIds(),
       report,
       touched: () => {},
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
     });
@@ -2175,6 +2221,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       ids: seqIds(),
       report,
       touched: () => {},
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
     });
@@ -2251,6 +2298,7 @@ describe("a linked daemon keeps the last listing of Home", () => {
       ids: seqIds(),
       report,
       touched: () => {},
+      drawing: () => 0,
       stopping: stopping.signal,
       holdsRoot: () => false,
     });
@@ -2304,6 +2352,7 @@ describe("a linked daemon keeps the last listing of Home", () => {
       ids: seqIds(),
       report,
       touched: () => {},
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
     });
@@ -2389,6 +2438,7 @@ describe("a linked daemon keeps the last listing of Home", () => {
       ids: seqIds(),
       report,
       touched: () => undefined,
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
     });
@@ -2479,6 +2529,7 @@ describe("the root another machine runs, relayed by the machine you sit at", () 
         ids: seqIds(),
         report,
         touched: () => {},
+        drawing: () => 0,
         stopping: b.stopping.signal,
         holdsRoot: () => false,
       }),
@@ -2533,6 +2584,7 @@ describe("the root another machine runs, relayed by the machine you sit at", () 
       ids: seqIds(),
       report,
       touched: () => {},
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
     });
@@ -2754,6 +2806,7 @@ describe("a call waits until the listing its sender had made is read", () => {
       ids: { mint: () => `again-${(minted += 1)}` },
       report,
       touched: () => {},
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
     });
@@ -2785,6 +2838,7 @@ describe("a call waits until the listing its sender had made is read", () => {
       ids: seqIds(),
       report,
       touched: () => {},
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
     });
@@ -2822,6 +2876,7 @@ describe("a call waits until the listing its sender had made is read", () => {
       ids: seqIds(),
       report,
       touched: () => {},
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
     });
@@ -2944,6 +2999,7 @@ describe("a listing that lands costs what changed in it", () => {
       ids: seqIds(),
       report,
       touched: () => {},
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => holdsRoot,
     });
@@ -2965,6 +3021,7 @@ describe("a listing that lands costs what changed in it", () => {
       ids: seqIds(),
       report,
       touched: () => {},
+      drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
     });

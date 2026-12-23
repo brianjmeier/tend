@@ -1,5 +1,5 @@
 ID: LINK-6
-Status: backlog
+Status: in-review
 Landed:
 Type: task
 Created: 2026-12-22
@@ -24,6 +24,25 @@ instead of 8%.
 - A listing is never held back for more than two seconds.
 
 **Do with LINK-5**, which makes landing cheaper and so shortens the rest.
+
+**Done**: the rest is ten times what the listing took to land and what making
+the window's data last took, two seconds at most. A listing that shows nothing
+new, or lands while no window is open, is not charged for drawing.
+
+The old rest counted drawing only by chance: a window that kept up drew before
+the landing's clock was read, and one still taking its last line drew after it.
+In a bench of 20 seconds with 2.8 MB listings, ten changes a second and a window
+that draws late:
+
+| To save and to draw |              | Before LINK-2 | With LINK-2 | Now    |
+| ------------------- | ------------ | ------------- | ----------- | ------ |
+| 10 ms and 200 ms    | of a core    | 11%           | 44%         | 10%    |
+|                     | chat, median | 1,879 ms      | 462 ms      | 299 ms |
+| 150 ms and 200 ms   | of a core    | 15%           | 17%         | 13%    |
+|                     | chat, median | 2,009 ms      | 300 ms      | 299 ms |
+
+Two seconds at most also means that a listing costing more than 200 ms takes
+more than a tenth of the thread, as in the second row.
 
 **How to verify**:
 

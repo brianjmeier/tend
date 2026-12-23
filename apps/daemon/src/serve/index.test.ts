@@ -169,6 +169,8 @@ const made = () => {
       why: `no terminal ${ask.lease}`,
     }),
     pulse: changes,
+    clock: { monotonic: () => 0 },
+    drew: () => {},
     closing: closing.signal,
   });
   return { door, changes, closing, signals, handlers, follows, helds };

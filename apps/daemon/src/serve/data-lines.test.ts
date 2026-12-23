@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { TendyId } from "../../../../packages/protocol/src/index";
 import { fixture } from "../../../../packages/view/src/fake";
 import type { Data, Tendy } from "../../../../packages/view/src/index";
+import { FAKE_START, manualClock } from "../../../../packages/world/src/fake";
 import { dataLines } from "./data-lines";
 import { pulse } from "./pulse";
 
@@ -28,11 +29,20 @@ const busy = (data: Data, at: number, line: string): Data => ({
 
 const opened = () => {
   const changes = pulse();
-  const state = { data: roster(20), built: 0 };
-  const lines = dataLines(changes, () => {
-    state.built += 1;
-    return state.data;
-  });
+  const clock = manualClock(FAKE_START);
+  const state = { data: roster(20), built: 0, builtIn: 0, took: 0 };
+  const lines = dataLines(
+    changes,
+    () => {
+      clock.hold(state.builtIn);
+      state.built += 1;
+      return state.data;
+    },
+    clock,
+    (ms) => {
+      state.took = ms;
+    },
+  );
   const leave = new AbortController();
   const stream = () => lines(leave.signal)[Symbol.asyncIterator]();
   return { changes, state, stream, leave };
@@ -100,6 +110,23 @@ describe("the data stream's lines", () => {
       sequence: 1,
       parts: [],
     });
+  });
+
+  test("what drawing last took is told once for however many streams read it, and is nothing once none does", async () => {
+    const { changes, state, stream, leave } = opened();
+    const streams = [stream(), stream()];
+    const drawn = async (ms: number): Promise<number> => {
+      state.builtIn = ms;
+      changes.touch();
+      await Promise.all(streams.map(bytes));
+      return state.took;
+    };
+    await Promise.all(streams.map(bytes));
+    const took = [await drawn(200), await drawn(30)];
+    const left = streams.map((one) => one.next());
+    leave.abort();
+    await Promise.all(left);
+    expect([took, state.took]).toEqual([[200, 30], 0]);
   });
 
   test("a stream ends when its signal does", async () => {

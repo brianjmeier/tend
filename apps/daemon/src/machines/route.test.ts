@@ -617,6 +617,7 @@ describe("a write that crosses to another machine answers once this machine has 
       ids: seqIds(),
       report,
       touched: () => {},
+      drawing: () => 0,
       stopping: life.signal,
       holdsRoot: () => false,
     });
