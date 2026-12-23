@@ -49,6 +49,12 @@ One changed line, on a real database, before and after:
 The machine was busy with other work, so the times are rough. The sizes and
 counts are exact.
 
+**What is left**: in nine copies of a real listing, about 97 in 100 of the
+values that changed were only the time a listener last looked. A quarter to a
+third of the rows changed each time for that alone, so a landing there may
+still save 200 to 700 KB, an estimate from those copies. Showing such a change
+without saving it would remove most saves.
+
 **How to verify**:
 
 - With a listing of several megabytes, a change to one line saves less than
