@@ -136,6 +136,8 @@ const TOOL_ROW: Row = {
 
 const frontDoor = (health: DaemonHealth, calls: string[]): Serve =>
   serve({
+    clock: { monotonic: () => 0 },
+    drew: () => {},
     held: (_name, work) => work(),
     holds: async () => ({
       kind: "whole",

@@ -191,6 +191,7 @@ export type ListingsOptions = {
   readonly ids: Ids;
   readonly report: Report;
   readonly touched: () => void;
+  readonly drawing: () => number;
   readonly stopping: AbortSignal;
   readonly holdsRoot: (listed: TendyId) => boolean;
 };
@@ -561,6 +562,8 @@ type Pause = {
   readonly stop: AbortController;
 };
 
+type Landed = { readonly at: number; readonly shown: boolean };
+
 type LinkRead = {
   readonly link: number;
   readonly heard: "down" | "unread" | "read";
@@ -597,7 +600,8 @@ const outOfDown = (link: Link, signal: AbortSignal): Promise<void> =>
   });
 
 export const listings = (options: ListingsOptions): Listings => {
-  const { writer, clock, ids, report, touched, stopping, holdsRoot } = options;
+  const { writer, clock, ids, report, touched, drawing, stopping, holdsRoot } =
+    options;
   const onDisk = keptListings(writer, farListing, report);
   const held = new Map(onDisk.last());
   const said = new Map<MachineId, ListingHeld>();
@@ -633,11 +637,13 @@ export const listings = (options: ListingsOptions): Listings => {
     machine: MachineId,
     listing: FarListing,
     firstRead: boolean,
-  ): Promise<void> => {
+  ): Promise<Landed> => {
     const saved = await onDisk.save(machine, listing);
     held.set(machine, listing);
-    if (saved === "changed" || firstRead) touched();
+    const shown = saved === "changed" || firstRead;
+    if (shown) touched();
     heardUpTo();
+    return { at: clock.monotonic(), shown };
   };
 
   const reached = (machine: MachineId, listed: ListedAt): boolean => {
@@ -808,10 +814,15 @@ export const listings = (options: ListingsOptions): Listings => {
     const now = linkOf(machine);
     const firstRead = now.link === over && now.heard !== "read";
     if (firstRead) links.set(machine, { link: over, heard: "read" });
-    await keep(machine, rooted ? rootless(listed) : listed, firstRead);
+    const landed = await keep(
+      machine,
+      rooted ? rootless(listed) : listed,
+      firstRead,
+    );
     kept.set(machine, mine);
     heardUpTo();
-    return clock.monotonic() - landingFrom;
+    // The window's data is made once for each listing shown, at once or when a window that is behind asks for it, so it is counted at what it last took.
+    return landed.at - landingFrom + (landed.shown ? drawing() : 0);
   };
 
   const placed = async (machine: MachineId, root: Relayed): Promise<void> => {
@@ -852,11 +863,11 @@ export const listings = (options: ListingsOptions): Listings => {
     };
 
     // Landing a listing and drawing it hold up everything else this daemon does, so it rests in proportion before the next one. A call that waits for its listing ends the rest.
-    const rest = async (took: number): Promise<void> => {
-      if (took <= 0 || [...listenedFor.values()].includes(machine)) return;
+    const rest = async (cost: number): Promise<void> => {
+      if (cost <= 0 || [...listenedFor.values()].includes(machine)) return;
       await paused(
         "rest",
-        Math.min(took * RESTS_PER_LANDING, RESTS_AT_MOST_MS),
+        Math.min(cost * RESTS_PER_LANDING, RESTS_AT_MOST_MS),
       );
     };
 
@@ -865,11 +876,11 @@ export const listings = (options: ListingsOptions): Listings => {
       try {
         while (wanted && !signal.aborted) {
           wanted = false;
-          const took = await readOnce(machine, link, signal);
-          if (took === null) {
+          const cost = await readOnce(machine, link, signal);
+          if (cost === null) {
             wanted = true;
             await paused("retry", READ_AGAIN_MS);
-          } else await rest(took);
+          } else await rest(cost);
         }
       } finally {
         reading = false;
