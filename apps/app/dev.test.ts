@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { resolve } from "node:path";
+import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 
 import {
   installForCheckout,
@@ -9,6 +10,7 @@ import {
   devOf,
   endedBeforeAnswering,
   keptRunning,
+  leadsTo,
   restartsDaemon,
   type Asked,
   type Child,
@@ -18,8 +20,10 @@ import { CREDENTIAL, daemonOf, PORT, portOf, SOCKET } from "./proxy";
 const ASKED: Asked = {
   env: { PATH: "/usr/bin" },
   home: "/home/someone",
+  accountHome: "/home/someone",
   checkout: "/home/someone/tend",
   system: "other",
+  leadsTo,
 };
 
 describe("bun run dev", () => {
@@ -65,6 +69,58 @@ describe("bun run dev", () => {
         expect(dev.kind === "refused" && dev.why).toContain("installed Tend");
       }
     }
+  });
+
+  describe("refuses the installed Tend's own files", () => {
+    const inHome = async (
+      act: (scratch: string, socket: string) => Promise<Partial<Asked>>,
+    ): Promise<void> => {
+      const scratch = await mkdtemp("/tmp/tend-guard-");
+      try {
+        const placed = installForHome(`${scratch}/person`, "macos");
+        if (placed.kind === "refused") throw new Error(placed.why);
+        const { socket } = placed.install;
+        await mkdir(dirname(socket), { recursive: true });
+        await Bun.write(socket, "");
+        const home = `${scratch}/person`;
+        const told = await act(scratch, socket);
+        const dev = devOf({
+          ...ASKED,
+          system: "macos",
+          home,
+          accountHome: home,
+          ...told,
+        });
+        expect(dev.kind === "refused" && dev.why).toContain("installed Tend");
+      } finally {
+        await rm(scratch, { recursive: true });
+      }
+    };
+
+    test("through a link to its folder", () =>
+      inHome(async (scratch, socket) => {
+        await symlink(dirname(socket), `${scratch}/link`);
+        return { env: { [SOCKET]: `${scratch}/link/daemon.sock` } };
+      }));
+
+    test("through a link to a file that is not there yet", () =>
+      inHome(async (scratch, socket) => {
+        await symlink(dirname(socket), `${scratch}/link`);
+        return { env: { [CREDENTIAL]: `${scratch}/link/credentials/app` } };
+      }));
+
+    test("in other letters, where the disk takes them for the same", () =>
+      inHome(async (_, socket) => {
+        const other = socket.replace("dev.tend", "DEV.Tend");
+        const same = await Bun.file(other).exists();
+        return { env: { [SOCKET]: same ? other : socket } };
+      }));
+
+    test("when this run was told of another home", () =>
+      inHome(async (scratch, socket) => ({
+        env: { [SOCKET]: socket },
+        home: `${scratch}/elsewhere`,
+      })));
   });
 
   test("says so when the home folder is too long to hold a socket", () => {

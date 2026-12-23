@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { relative } from "node:path";
 
-import { devOf } from "../../apps/app/dev";
+import { devOf, leadsTo } from "../../apps/app/dev";
 import { SDK_SOURCES } from "../../apps/pack/src/index";
 import {
   installForCheckout,
@@ -47,8 +47,10 @@ test("a journey's Tend is told nothing of the person running it", () => {
   const dev = devOf({
     env,
     home: env.HOME!,
+    accountHome: HOME,
     checkout: CHECKOUT,
     system: "macos",
+    leadsTo,
   });
   if (dev.kind !== "daemon-and-page") throw new Error(dev.kind);
   expect(dev.dataDir.startsWith("/tmp/tend-qa-fern/")).toBe(true);

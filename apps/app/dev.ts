@@ -1,5 +1,6 @@
-import { watch } from "node:fs";
-import { resolve } from "node:path";
+import { realpathSync, watch } from "node:fs";
+import { userInfo } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 
 import { HEALTH_PATH } from "../../packages/protocol/src/health";
 import {
@@ -15,8 +16,12 @@ type Env = Readonly<Record<string, string | undefined>>;
 export type Asked = {
   readonly env: Env;
   readonly home: string;
+  /** The home the account has, whatever this run was told its home is. */
+  readonly accountHome: string;
   readonly checkout: string;
   readonly system: System;
+  /** Where a path leads, with its links followed and its letters as the disk has them. */
+  readonly leadsTo: (path: string) => string;
 };
 
 export type Dev =
@@ -30,20 +35,40 @@ export type Dev =
     }
   | { readonly kind: "refused"; readonly why: string };
 
-export const devOf = ({ env, home, checkout, system }: Asked): Dev => {
+export const leadsTo = (path: string): string => {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    const parent = dirname(path);
+    return parent === path ? path : join(leadsTo(parent), basename(path));
+  }
+};
+
+export const devOf = ({
+  env,
+  home,
+  accountHome,
+  checkout,
+  system,
+  leadsTo,
+}: Asked): Dev => {
   const told = [env[SOCKET], env[CREDENTIAL]].filter(
     (path) => path !== undefined,
   );
   if (told.length > 0) {
-    const installed = installForHome(home, system);
-    if (installed.kind === "refused") return installed;
-    const { dataDir } = installed.install;
-    return told.some((path) => resolve(path).startsWith(`${dataDir}/`))
-      ? {
+    const paths = told.map(leadsTo);
+    for (const one of [home, accountHome]) {
+      const installed = installForHome(one, system);
+      // No Tend can be installed in a home its socket does not fit in.
+      if (installed.kind === "refused") continue;
+      const { dataDir } = installed.install;
+      if (paths.some((path) => path.startsWith(`${leadsTo(dataDir)}/`)))
+        return {
           kind: "refused",
           why: `${dataDir} is the installed Tend's, and a Tend in development never uses it`,
-        }
-      : { kind: "page", env };
+        };
+    }
+    return { kind: "page", env };
   }
   const placed = installForCheckout(home, checkout, system);
   if (placed.kind === "refused") return placed;
@@ -201,8 +226,10 @@ if (import.meta.main) {
   const dev = devOf({
     env: process.env,
     home: process.env.HOME ?? "",
+    accountHome: userInfo().homedir,
     checkout,
     system: process.platform === "darwin" ? "macos" : "other",
+    leadsTo,
   });
   if (dev.kind === "refused") {
     console.error(dev.why);
