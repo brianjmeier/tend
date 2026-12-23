@@ -1453,3 +1453,15 @@ test("a stall takes one press: Let it rest right after Remind it sends nothing",
   });
   expect(seen.acts).toEqual([{ kind: "unstall", tendy: WREN, how: "remind" }]);
 });
+
+test("the first click on Open link opens what a look shows, though its card is not selected", () => {
+  const { view, seen } = drawnLook(LOOK_IN);
+  const link = view.getByRole("link", { name: "Open link" });
+  fireEvent.click(link);
+  const first = [...seen.opened];
+  fireEvent.click(link);
+  expect([first, seen.opened.length]).toEqual([
+    ["https://example.com/refunds-demo"],
+    2,
+  ]);
+});
