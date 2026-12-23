@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -161,6 +161,48 @@ describe("the state writer on real files", () => {
       ),
     ).toBe(true);
     await answer.writer.close();
+  });
+
+  test("the words of a part deleted or replaced are in no file of the state once it is closed, nor in the copy a newer build keeps", async () => {
+    const dir = await temporary();
+    const older = BuildId.spelled("0.1.0+aaaaaaa");
+    const newer = BuildId.spelled("0.1.1+bbbbbbb");
+    const words = "Told to nobody else";
+    const committing = async (
+      build: BuildId,
+      valueOf: (n: number) => string | null,
+    ) => {
+      const answer = await openBuildWriter(realWorld(), dir, "words", build);
+      if (answer.kind !== "opened")
+        throw new Error("the state folder did not open");
+      await answer.writer.commit(
+        () =>
+          new Map(
+            Array.from({ length: 40 }, (_, n) => [
+              key(`machines/kept/devbox/live.t-${n}`),
+              valueOf(n),
+            ]),
+          ),
+      );
+      await answer.writer.close();
+    };
+    const heldIn = async (folder: string): Promise<number> => {
+      const files = (await readdir(folder)).filter((name) =>
+        name.startsWith("state.db"),
+      );
+      const texts = await Promise.all(
+        files.map((name) => readFile(join(folder, name), "latin1")),
+      );
+      return texts.join("").split(words).length - 1;
+    };
+    await committing(older, () => `${words} ${"x".repeat(2_000)}`);
+    const before = await heldIn(dir);
+    await committing(older, (n) => (n % 2 === 0 ? null : "replaced"));
+    const after = await heldIn(dir);
+    await committing(newer, () => null);
+    expect([before, after, await heldIn(beforeSlotOf(dir, older))]).toEqual([
+      40, 0, 0,
+    ]);
   });
 
   test("a newer build keeps an older build's database once as a private before-slot that opens on its own, and the older build is refused", async () => {

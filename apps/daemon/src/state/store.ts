@@ -36,6 +36,7 @@ const built = new Kysely<Schema>({
 const VERSION_QUERY = sql`pragma user_version`.compile(built);
 const WAL_QUERY = sql`pragma journal_mode = wal`.compile(built);
 const SYNC_QUERY = sql`pragma synchronous = normal`.compile(built);
+const OVERWRITE_QUERY = sql`pragma secure_delete = on`.compile(built);
 const JOURNAL_LIMIT_QUERY =
   sql`pragma journal_size_limit = ${sql.lit(WAL_KEPT_BYTES)}`.compile(built);
 const CREATE_PART_QUERY = built.schema
@@ -160,6 +161,7 @@ export const readied = (database: Database): Readied => {
   database.run(WAL_QUERY);
   database.run(SYNC_QUERY);
   database.run(JOURNAL_LIMIT_QUERY);
+  database.run(OVERWRITE_QUERY);
   if (versionOf(database) === 0) made(database);
   return inspected(database);
 };
