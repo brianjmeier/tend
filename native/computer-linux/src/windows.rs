@@ -152,9 +152,15 @@ impl Desk {
         read().unwrap_or_default()
     }
 
+    /// Every window the window manager looks after. Empty when it does not say, since the one that is asked about is always among them.
+    fn clients(&self) -> Vec<Window> {
+        // Xfwm4 names no order while only one window is open.
+        ["_NET_CLIENT_LIST_STACKING", "_NET_CLIENT_LIST"].iter().map(|list| self.numbers(self.root, list)).find(|all| !all.is_empty()).unwrap_or_default()
+    }
+
     /// How many windows a process has open.
     pub fn count(&self, pid: u32) -> usize {
-        self.numbers(self.root, "_NET_CLIENT_LIST_STACKING").into_iter().filter(|one| self.owner(*one).is_ok_and(|owner| owner == pid)).count()
+        self.clients().into_iter().filter(|one| self.owner(*one).is_ok_and(|owner| owner == pid)).count()
     }
 
     /// Whether a window of an app is its dialog to choose a file, in which any file can be seen.
@@ -179,7 +185,7 @@ impl Desk {
     pub fn panel(&self, window: Window, pid: u32, is_service: impl Fn(u32) -> bool, is_chooser: impl Fn(&str) -> Option<bool>) -> Panel {
         let Ok(place) = self.frame(window) else { return Panel::Unsure };
         let is_apps = |one: Window| self.owner(one).is_ok_and(|owner| owner == pid);
-        let each = self.numbers(self.root, "_NET_CLIENT_LIST_STACKING").into_iter().map(|one| match self.owner(one) {
+        let each = self.clients().into_iter().map(|one| match self.owner(one) {
             Ok(owner) if owner == pid => self.file_dialog(one, &is_chooser),
             // One whose program nobody can tell counts, too.
             Ok(owner) if !is_service(owner) => Panel::None,
