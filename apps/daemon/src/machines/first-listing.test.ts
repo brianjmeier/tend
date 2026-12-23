@@ -252,6 +252,7 @@ const bench = async (over: {
     ids: seqIds(),
     report,
     touched: () => undefined,
+    drawing: () => 0,
     stopping: life.signal,
     holdsRoot: () => false,
   });
