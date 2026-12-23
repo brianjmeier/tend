@@ -416,6 +416,45 @@ enum Tests {
         precondition(windows == [7, 9] && stays && points == nil)
     }
 
+    /// A browser that updates itself runs on while another file lies where it was started from.
+    static func replacedWhileRunning() throws {
+        let disk = FileManager.default
+        let folder = disk.temporaryDirectory.appendingPathComponent("tend-computer-replaced-\(getpid())")
+        defer { try? disk.removeItem(at: folder) }
+        try disk.createDirectory(at: folder, withIntermediateDirectories: true)
+        let place = folder.appendingPathComponent("program")
+        /// One of Apple's programs for one kind of processor, each signed for itself.
+        func puts(_ program: String, _ processor: String) throws {
+            let next = folder.appendingPathComponent("next")
+            let thin = try Process.run(URL(fileURLWithPath: "/usr/bin/lipo"), arguments: [program, "-thin", processor, "-output", next.path])
+            thin.waitUntilExit()
+            precondition(thin.terminationStatus == 0 && rename(next.path, place.path) == 0)
+        }
+        let sleep = Maker(bundle: "com.apple.sleep", team: Maker.APPLE, developer: "Apple", store: false)
+        try puts("/bin/sleep", "arm64e")
+        let running = try Process.run(place, arguments: ["60"])
+        defer { running.terminate() }
+        let pid = running.processIdentifier
+        precondition(Maker.of(running: pid) == sleep)
+        try puts("/bin/sleep", "x86_64")
+        precondition(Maker.of(running: pid) == sleep, "the same app in another version is still that app")
+        try puts("/bin/cat", "arm64e")
+        precondition(Maker.of(running: pid) == .nobody, "a file of another app says nothing of what runs")
+        try disk.removeItem(at: place)
+        try disk.copyItem(at: executable(getpid()), to: place)
+        precondition(Maker.of(running: pid) == .nobody, "nor does one that nobody signed")
+        try disk.removeItem(at: place)
+        precondition(Maker.of(running: pid) == .nobody, "nor does none at all")
+        // Bun runs these tests, and its developer signed it.
+        let bun = Maker.of(running: getppid())
+        func others(_ bundle: String, _ team: String, store: Bool = false) -> Maker { Maker(bundle: bundle, team: team, developer: "", store: store) }
+        precondition(!bun.team.isEmpty && Maker.runs(getppid(), as: bun))
+        for wrong in [others(bun.bundle, "AB12CD34EF"), others("a.b", bun.team), others(bun.bundle, Maker.APPLE), others(bun.bundle, bun.team, store: true)] {
+            precondition(!Maker.runs(getppid(), as: wrong), "\(wrong)")
+        }
+        precondition(!Maker.runs(getpid(), as: others("tests", bun.team)), "a program nobody signed is nobody's")
+    }
+
     static func bar() throws {
         let sent = #"{"rows":[{"tendy":"a","words":"Perilla is using your computer: sorting slides","press":"Take it back","front":true,"face":"role-2"}]}"#
         let rows = try JSONDecoder().decode(Sent.self, from: Data(sent.utf8)).rows
@@ -513,6 +552,7 @@ enum Tests {
         try bar()
         try replacedApp()
         try makers()
+        try replacedWhileRunning()
         try windows()
         let context = CGContext(data: nil, width: view.width, height: view.height, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
