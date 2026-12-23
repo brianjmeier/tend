@@ -180,7 +180,7 @@ const wordsOf = (
   if (items.length === 0) return "none";
   return fieldsSayAll(control, items)
     ? itemsWords(control, items, carriedNames(declared, names), written)
-    : written(JSON.stringify(items));
+    : null;
 };
 
 export const valueWords = (
@@ -265,7 +265,9 @@ const pairedByPlace = (
 ): readonly (number | null)[] =>
   pairs.map((pair, at) => {
     if (pair !== null) return pair;
-    const start = pairs.findLastIndex((one, nth) => nth < at && one !== null);
+    const start = pairs
+      .slice(0, at)
+      .reduce<number>((last, one, nth) => (one === null ? last : nth), -1);
     const next = pairs.findIndex((one, nth) => nth > at && one !== null);
     const end = next === -1 ? pairs.length : next;
     const was = start === -1 ? -1 : pairs[start]!;

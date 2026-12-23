@@ -31,10 +31,11 @@ export const decidedBy = (answer: Answer): Decided =>
     ? { kind: "refused", refusal: answer.refusal }
     : { kind: "decided", said: [] };
 
+// `yes` is null where what was proposed can no longer be done, so the person only drops it.
 export type Choice = {
   readonly generation: symbol | null;
   readonly question: string;
-  readonly yes: Offer;
+  readonly yes: Offer | null;
   readonly no: Offer;
   readonly tells: boolean;
   readonly settings: ProposedSettings | null;
@@ -112,7 +113,9 @@ const optionOf = (offer: Offer): CallOption => ({
 
 const questionOf = (choice: Choice): StatedQuestion => ({
   question: choice.question,
-  options: [optionOf(choice.yes), optionOf(choice.no)],
+  options: [choice.yes, choice.no].flatMap((one) =>
+    one === null ? [] : [optionOf(one)],
+  ),
   several: false,
   settings: choice.settings,
 });
@@ -190,7 +193,7 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
     const under: (readonly string[])[] = [];
     for (const [at, choice] of choices.entries()) {
       const label = chose[at]?.labels[0] ?? choice.no.label;
-      const yes = label === choice.yes.label;
+      const yes = label === choice.yes?.label;
       const decision = await choice.decide(
         yes,
         yes ? (chose[at]?.edits ?? []) : [],
