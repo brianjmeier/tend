@@ -987,7 +987,6 @@ describe("Antigravity turns, compaction, and models", () => {
     expect(await bench.running.deliver(prompt("hello"))).toEqual({
       kind: "taken",
     });
-    expect(await nextEvent(bench)).toEqual({ kind: "turn-started" });
     const first = await bench.talk.sentWith(
       (frame) => frame.method === "session/prompt",
     );
@@ -1004,7 +1003,9 @@ describe("Antigravity turns, compaction, and models", () => {
         usage: { inputTokens: 10, outputTokens: 2 },
       },
     });
-    await eventsUntil(bench, "turn-ended");
+    expect((await eventsUntil(bench, "turn-ended"))[0]).toEqual({
+      kind: "turn-started",
+    });
 
     expect(await bench.running.compact("Keep the plan.")).toEqual({
       kind: "taken",

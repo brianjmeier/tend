@@ -481,6 +481,7 @@ describe("OpenCode launched through the world", () => {
       token: resumeToken(OPENED),
     });
     await launch.running.deliver(prompt("after the load"));
+    await talk.program.says.write(lineBytes(TAPE.said));
     expect((await events.next()).value).toEqual({ kind: "turn-started" });
   });
 
@@ -727,6 +728,7 @@ describe("OpenCode's commands and compaction (from opencode-transport.ts)", () =
     expect(await bench.running.deliver(prompt("after"))).toEqual({
       kind: "taken",
     });
+    await bench.talk.program.says.write(lineBytes(TAPE.said));
     expect((await nextEvent(bench)).kind).toBe("turn-started");
   });
 
@@ -1348,14 +1350,24 @@ describe("what OpenCode asks that Tend cannot show is the person's to dismiss (f
 });
 
 describe("words delivered to a running OpenCode", () => {
-  test("a prompt is a turn on the conversation, which starts when it is sent; mid-turn a prompt is busy, and a steer, a queue or a follow-up is not taken", async () => {
+  test("a prompt is a turn on the conversation, which starts at the first thing OpenCode sends for it and not at what it sends of its own accord; mid-turn a prompt is busy, and a steer, a queue or a follow-up is not taken", async () => {
     const bench = await launched();
     await nextEvent(bench);
     await nextEvent(bench);
     expect(await bench.running.deliver(prompt("hello there"))).toEqual({
       kind: "taken",
     });
-    expect(await nextEvent(bench)).toEqual({ kind: "turn-started" });
+    for (const line of [TAPE.commands, TAPE.usage, TAPE.said])
+      await bench.talk.program.says.write(lineBytes(line));
+    expect(
+      (await eventsUntil(bench, "text-delta")).map((event) => event.kind),
+    ).toEqual([
+      "commands",
+      "facts",
+      "turn-started",
+      "item-opened",
+      "text-delta",
+    ]);
     const turn = await bench.talk.sentWith(
       (frame) => frame.method === "session/prompt",
     );
@@ -1371,6 +1383,17 @@ describe("words delivered to a running OpenCode", () => {
         kind: "unsupported",
         mode,
       });
+  });
+
+  test("a prompt OpenCode sent nothing for before it ended starts no turn, so its words are known to be unread", async () => {
+    const bench = await launched();
+    await bench.running.deliver(prompt("hello there"));
+    await bench.talk.program.says.write(lineBytes(TAPE.commands));
+    await bench.talk.program.says.close();
+    bench.w.processes.end(bench.talk.program.group, { kind: "code", code: 1 });
+    expect(
+      (await eventsUntil(bench, "exited")).map((event) => event.kind),
+    ).toEqual(["launched", "resumable", "commands", "exited"]);
   });
 
   test("the taped turn is the reply's words growing, closed when OpenCode answers the prompt, with its usage, then the end; the next prompt is taken", async () => {
@@ -1392,7 +1415,6 @@ describe("words delivered to a running OpenCode", () => {
     });
     const message = itemRef("msg_0aacc952c001XDoO0QYo1LLV4h.message");
     expect(await eventsUntil(bench, "turn-ended")).toEqual([
-      { kind: "turn-started" },
       {
         kind: "commands",
         commands: [
@@ -1415,6 +1437,7 @@ describe("words delivered to a running OpenCode", () => {
           },
         ],
       },
+      { kind: "turn-started" },
       { kind: "item-opened", item: message, what: { kind: "message" } },
       { kind: "text-delta", item: message, text: "You said: " },
       { kind: "item-opened", item: message, what: { kind: "message" } },

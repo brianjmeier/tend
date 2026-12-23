@@ -29,6 +29,13 @@ export type PutBack = {
   readonly notice: Notice;
 };
 
+// What a program was given and had shown no sign of yet.
+export type Unseen = {
+  readonly words: readonly Delivery[];
+  readonly fyis: readonly Delivery[];
+  readonly notice: Notice;
+};
+
 export type Reading = { readonly id: SayId; readonly from: LetterFrom };
 
 export type Held = {
@@ -39,6 +46,7 @@ export type Held = {
   readonly fyis: readonly Delivery[];
   readonly putBack: PutBack | null;
   readonly reading: readonly Reading[];
+  readonly unseen: Unseen | null;
 };
 
 export const NOTHING_HELD: Held = {
@@ -49,6 +57,7 @@ export const NOTHING_HELD: Held = {
   fyis: [],
   putBack: null,
   reading: [],
+  unseen: null,
 };
 
 const letterRow = struct<LetterRow>({ words: text, about: mailAbout });
@@ -78,6 +87,12 @@ const putBack = struct<PutBack>({
   notice,
 });
 
+const unseen = struct<Unseen>({
+  words: list(delivery),
+  fyis: list(delivery),
+  notice,
+});
+
 const heldNow = struct<Held>({
   stopped: flag,
   words: list(delivery),
@@ -86,13 +101,18 @@ const heldNow = struct<Held>({
   fyis: list(delivery),
   putBack: nullable(putBack),
   reading: list(struct<Reading>({ id: SayId, from: letterFromCodec })),
+  unseen: nullable(unseen),
 });
 
-const ADDED_SINCE_FIRST: Pick<Held, "keep" | "fyis" | "putBack" | "reading"> = {
+const ADDED_SINCE_FIRST: Pick<
+  Held,
+  "keep" | "fyis" | "putBack" | "reading" | "unseen"
+> = {
   keep: null,
   fyis: [],
   putBack: null,
   reading: [],
+  unseen: null,
 };
 
 const held: Decoder<Held> = filledSince(ADDED_SINCE_FIRST, heldNow);

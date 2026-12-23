@@ -26,7 +26,7 @@ import { eventQueue } from "../queue";
 import { rpcOver, type Rpc } from "../rpc";
 import type { SpelledReply, Spellings } from "./asks";
 import { allowed, question, type Question } from "./hook";
-import type { Follow } from "./translate";
+import { updateOf, type Follow } from "./translate";
 
 type Blocks =
   | { readonly kind: "blocks"; readonly blocks: readonly Fields[] }
@@ -99,6 +99,15 @@ export type Conversation = {
   end(): void;
 };
 
+// What a program sends of its own accord, with no prompt read.
+const UNPROMPTED: ReadonlySet<string> = new Set([
+  "available_commands_update",
+  "config_option_update",
+  "current_mode_update",
+  "session_info_update",
+  "usage_update",
+]);
+
 export const conversation = <S>(
   piped: Piped,
   launched: Launched,
@@ -116,6 +125,7 @@ export const conversation = <S>(
   let session: string | null = null;
   let gone = false;
   let prompting: number | null = null;
+  let unread = false;
   let compaction: number | null = null;
   let compactionOutcome: ProgramEvent | null = null;
   let summary = "";
@@ -291,10 +301,23 @@ export const conversation = <S>(
     );
   };
 
+  // No message says that a prompt was read, so its turn starts at the first thing the program sends for it.
+  const showsRead = (frame: Fields, method: string | null): boolean => {
+    if (method === null) return frame.id === prompting;
+    const update = updateOf(frame);
+    return update === null
+      ? Object.hasOwn(frame, "id")
+      : !UNPROMPTED.has(textOf(update.sessionUpdate) ?? "");
+  };
+
   const heard = (line: string): void => {
     const frame = parsed(line);
     const method =
       frame === null || typeof frame.method !== "string" ? null : frame.method;
+    if (unread && frame !== null && showsRead(frame, method)) {
+      unread = false;
+      push([{ kind: "turn-started" }]);
+    }
     if (frame !== null && method === null) rpc.heard(frame);
     if (frame !== null && method !== null && Object.hasOwn(frame, "id"))
       void answer(frame.id, method, fieldsOf(frame.params));
@@ -383,9 +406,12 @@ export const conversation = <S>(
         prompt: made.blocks,
       });
       prompting = asked.id;
-      push([{ kind: "turn-started" }]);
+      unread = true;
       if (await asked.sent) return { kind: "taken" };
-      if (prompting === asked.id) prompting = null;
+      if (prompting === asked.id) {
+        prompting = null;
+        unread = false;
+      }
       return { kind: "gone" };
     },
     events: () => queue.events(),

@@ -234,6 +234,7 @@ import {
 } from "../state/index";
 import { RevisedMap, RevisedSet, revision } from "./revised";
 import {
+  CONTINUE_WORDS,
   ranOn,
   type RouteNames,
   UNSETTLED_COMPACT,
@@ -672,8 +673,6 @@ type Held = {
   readonly program: ProgramName;
   readonly server: string | null;
 };
-
-export const CONTINUE_WORDS = "Continue the interrupted work.";
 
 export const AT_WORK: readonly WorkState["kind"][] = [
   "working",

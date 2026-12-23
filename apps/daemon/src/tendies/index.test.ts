@@ -125,6 +125,7 @@ import { CLOSES, OPENS } from "../turns/hand-off";
 import {
   BACK_NOT_YOURS,
   BACK_UNSETTLED,
+  CONTINUE_WORDS,
   conversations,
   routeNamesOf,
   type Conversations,
@@ -158,7 +159,6 @@ import {
   BACK_ASKED,
   BACK_PERSON,
   BACKGROUND_WORK,
-  CONTINUE_WORDS,
   RECORD_WAIT_MS,
   UNSTARTED_WRITE,
   DELETION_PROPOSED_BY_A_TENDY,

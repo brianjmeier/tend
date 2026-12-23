@@ -5590,6 +5590,7 @@ describe("words the person says after the run", () => {
       keep: null,
       fyis: [],
       reading: [],
+      unseen: null,
       putBack: null,
     };
     await writeHeld(b.w.world.files, "/tend/held.json", kept);
@@ -5616,6 +5617,7 @@ describe("words the person says after the run", () => {
       keep: null,
       fyis: [],
       reading: [],
+      unseen: null,
       putBack: null,
     };
     await writeHeld(b.w.world.files, "/tend/held.json", kept);
@@ -5644,6 +5646,7 @@ describe("words the person says after the run", () => {
           keep: null,
           fyis: [],
           reading: [],
+          unseen: null,
           putBack: null,
         },
       },
@@ -5664,6 +5667,7 @@ describe("words the person says after the run", () => {
       keep: null,
       fyis: [],
       reading: [],
+      unseen: null,
       putBack: null,
     };
     await writeHeld(b.w.world.files, "/tend/held.json", kept);
@@ -5692,6 +5696,7 @@ describe("words the person says after the run", () => {
           keep: null,
           fyis: [],
           reading: [],
+          unseen: null,
           putBack: null,
         },
       },
@@ -6671,6 +6676,7 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
       keep: null,
       fyis: [],
       reading: [],
+      unseen: null,
       putBack: null,
     });
     const restarted = waiting.again();
