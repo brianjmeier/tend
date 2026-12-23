@@ -88,6 +88,7 @@ export function NeedLine({
       type="button"
       data-stop=""
       data-need={need.on}
+      data-need-from={need.asker}
       className={cx(
         "relative z-[1] flex min-w-0 items-center gap-2 border-0 text-ui touch:mx-0 touch:w-full touch:min-h-11 touch:px-3 touch:py-2",
         onYou
@@ -122,6 +123,7 @@ export function NeedBox({
     <div
       data-stop=""
       data-need={need.on}
+      data-need-from={need.asker}
       tabIndex={0}
       className={cx(
         "relative z-[1] flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 rounded-press px-2.5 py-2 text-ui text-ink",

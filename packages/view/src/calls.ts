@@ -13,11 +13,14 @@ import {
   homeOf,
   IDLE,
   isHelper,
+  shownNameOf,
   WAITS_FOR_THE_WAKE,
   type Data,
   type Face,
   type Tendy,
   type TroubleAct,
+  type TroubleShown,
+  type TroubleView,
 } from "./index";
 import { snoozeOf } from "./snooze";
 import { tendyOfCall } from "./waiting";
@@ -253,6 +256,33 @@ export const troubleActs = (
         },
       ]
     : NO_ACTS;
+
+export const stateShown = (
+  data: Data,
+  tendy: Tendy,
+  trouble: Exclude<CallTrouble, Refused>,
+): TroubleShown => ({
+  kind: "state",
+  who: shownNameOf(data, tendy),
+  words: stateCallWords(tendy, trouble),
+  acts: troubleActs(tendy, trouble),
+});
+
+export const stateTroublesOf = (
+  data: Data,
+  tendy: Tendy,
+): readonly TroubleView[] =>
+  callsOf(data, tendy).flatMap((call): readonly TroubleView[] => {
+    const trouble = troubleOf(call);
+    return trouble === null || trouble.kind === "refused"
+      ? []
+      : [
+          {
+            key: call.id,
+            wants: { kind: "trouble", shown: stateShown(data, tendy, trouble) },
+          },
+        ];
+  });
 
 export type Alert = { readonly key: string; readonly from: TendyId };
 

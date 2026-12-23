@@ -101,6 +101,9 @@ export const openStop = (target: EventTarget | null, acts: FrameActs): void =>
 export const alongFrom = (target: EventTarget | null, acts: FrameActs): void =>
   actIn(target, "[data-tie]", acts.ties);
 
+const needsHere = (): readonly HTMLElement[] =>
+  stopsHere().filter((stop) => stop.matches("[data-need]:not(:disabled)"));
+
 const needAt = (target: EventTarget | null): HTMLElement | null => {
   if (!(target instanceof Element)) return null;
   const stop = stopAt(target);
@@ -114,12 +117,22 @@ const needAt = (target: EventTarget | null): HTMLElement | null => {
   return null;
 };
 
-export const nextNeedFrom = (target: EventTarget | null): boolean => {
-  const needs = stopsHere().filter((stop) => stop.hasAttribute("data-need"));
-  if (needs.length === 0) return false;
+export type NeedStep = "went" | "at the last" | "none here";
+
+export const nextNeedFrom = (target: EventTarget | null): NeedStep => {
+  const needs = needsHere();
+  if (needs.length === 0) return "none here";
   const from = needAt(target);
-  const at = from === null ? -1 : needs.indexOf(from);
-  const to = needs[(at + 1) % needs.length];
-  if (to !== undefined) focusOn(to);
-  return true;
+  const to = needs[from === null ? 0 : needs.indexOf(from) + 1];
+  if (to === undefined) return "at the last";
+  focusOn(to);
+  return "went";
+};
+
+export const askersDrawn = (): ReadonlySet<string> =>
+  new Set(needsHere().flatMap((need) => need.dataset.needFrom ?? []));
+
+export const firstNeed = (): void => {
+  const [first] = needsHere();
+  if (first !== undefined) focusOn(first);
 };

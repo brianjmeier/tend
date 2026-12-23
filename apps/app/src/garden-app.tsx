@@ -228,10 +228,22 @@ import { SetupTourPlace } from "./setup-tour";
 import { homeNeedsSetUp } from "./use-set-up";
 import type { ShellCommand } from "./shell/keys";
 import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands";
-import { alongFrom, moveFrom, nextNeedFrom, openStop } from "./frame/reach";
+import {
+  alongFrom,
+  askersDrawn,
+  firstNeed,
+  moveFrom,
+  nextNeedFrom,
+  openStop,
+} from "./frame/reach";
 import { useFrameActs, useFrameState } from "./descriptions/frame-state";
-import { nearestWaiting, waitingHere, type Waiting } from "./frame/next";
-import { NextDialog } from "./frame/next-dialog";
+import {
+  NONE_DRAWN,
+  nextWaiting,
+  waitingHere,
+  type Waiting,
+} from "./frame/next";
+import { NextDialog, type Here } from "./frame/next-dialog";
 import { ThemePress } from "./frame/theme-press";
 import { dataOf, useDaemon } from "./use-daemon";
 import { NOW_EVERY_MS, useNow } from "./use-now";
@@ -462,7 +474,7 @@ type Nexting =
   | {
       readonly kind: "open";
       readonly waiting: Waiting | null;
-      readonly waitsHere: string | null;
+      readonly here: Here;
     };
 
 const NOT_NEXTING: Nexting = { kind: "closed" };
@@ -1801,15 +1813,28 @@ function Shell(props: ShellProps) {
     gardenOpened(tendy);
   };
   const nextThatNeedsYou = (target: EventTarget | null): void => {
-    if (!phoneApp && nextNeedFrom(target)) return;
+    const step = phoneApp ? "none here" : nextNeedFrom(target);
+    if (step === "went") return;
     const live = nextLive();
-    const waiting = nearestWaiting(live);
+    if (step === "at the last") {
+      const beyond = nextWaiting(
+        live,
+        new Set([...askersDrawn(), ...helpersOf(data, live.here)]),
+      );
+      if (beyond === null) return firstNeed();
+      return beyond.inside
+        ? askerOpened(beyond.asker.id)
+        : setNexting({ kind: "open", waiting: beyond, here: { kind: "last" } });
+    }
+    const waiting = nextWaiting(live, NONE_DRAWN);
     if (waiting !== null && (waiting.inside || phoneApp))
       return askerOpened(waiting.asker.id);
+    const own = waitingHere(live);
     setNexting({
       kind: "open",
       waiting,
-      waitsHere: waitingHere(live)?.name ?? null,
+      here:
+        own === null ? { kind: "nothing" } : { kind: "only", name: own.name },
     });
   };
   const stepOut = (): void => {
@@ -2640,7 +2665,8 @@ function Shell(props: ShellProps) {
         now={now}
         wide={wide}
         nextWaits={
-          questions.opened !== null && nearestWaiting(nextLive()) !== null
+          questions.opened !== null &&
+          nextWaiting(nextLive(), NONE_DRAWN) !== null
         }
         act={onAct}
       >
@@ -2726,7 +2752,7 @@ function Shell(props: ShellProps) {
           {nexting.kind === "closed" ? null : (
             <NextDialog
               waiting={nexting.waiting}
-              waitsHere={nexting.waitsHere}
+              here={nexting.here}
               onGo={(waiting) => {
                 setNexting(NOT_NEXTING);
                 askerOpened(waiting.asker.id);

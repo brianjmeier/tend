@@ -79,6 +79,7 @@ export function CallSection({
       aria-label={name}
       data-stop={stop ? "" : undefined}
       data-need={stop ? "" : undefined}
+      data-need-from={view.who.id}
       tabIndex={-1}
       className={cx("flex w-full min-w-0 flex-col gap-3", ring)}
     >

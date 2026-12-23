@@ -350,6 +350,13 @@ export const needsUnder = (live: Live, id: TendyId): readonly Needed[] =>
 export const waitsOnYou = (live: Live, id: TendyId): boolean =>
   needsUnder(live, id).some((need) => need.on === "you");
 
+export const inTreeOrder = ({ data }: Pick<Live, "data">): readonly Tendy[] => {
+  const home = homeOf(data);
+  const order: Tendy[] = [];
+  if (home !== null) underTendies(liveCacheOf(data), home.id, order);
+  return order;
+};
+
 export const waitersIn = (live: Live): readonly TendyId[] => {
   const home = homeOf(live.data);
   if (home === null) return [];

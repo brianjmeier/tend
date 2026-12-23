@@ -11,7 +11,7 @@ test("on a touch screen Tend's dialog shows its presses without their keys", () 
   const view = render(
     <NextDialog
       waiting={null}
-      waitsHere={null}
+      here={{ kind: "nothing" }}
       onGo={() => {}}
       onStay={() => {}}
     />,
@@ -27,7 +27,7 @@ test("when the Tendy here is the one that waits, the dialog names it instead of 
   const view = render(
     <NextDialog
       waiting={null}
-      waitsHere="Moss"
+      here={{ kind: "only", name: "Moss" }}
       onGo={() => {}}
       onStay={() => {}}
     />,

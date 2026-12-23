@@ -37,6 +37,7 @@ export function CallRow({
       {...callMarks(view)}
       data-stop={stop ? "" : undefined}
       data-need={stop ? "" : undefined}
+      data-need-from={who.id}
       tabIndex={0}
       aria-label={`${askerWords(who.name, view.wants.kind)}: ${view.title}`}
       className={cx(

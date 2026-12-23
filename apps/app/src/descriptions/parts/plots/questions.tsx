@@ -61,6 +61,7 @@ function Asked({
         data-asked={view.key}
         data-stop=""
         data-need="you"
+        data-need-from={view.who.id}
         aria-current={current || undefined}
         disabled={locked && !current}
         className={cx(
