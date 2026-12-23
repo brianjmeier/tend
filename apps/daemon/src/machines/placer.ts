@@ -448,6 +448,7 @@ export const placer = ({
               machine,
               { ...resolved, resumeAt: bytes <= resolved.bytes ? bytes : 0 },
               handing.handedTo,
+              () => {},
               signal,
             )
           : await sh.hand(

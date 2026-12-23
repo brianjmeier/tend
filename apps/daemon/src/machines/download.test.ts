@@ -9,7 +9,8 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { downloadArchive } from "./download";
+import { FAKE_START, manualClock } from "../../../../packages/world/src/fake";
+import { DOWNLOAD_SILENT_MS, downloadArchive } from "./download";
 
 const url = "https://example.invalid/peer";
 const expected = new Bun.CryptoHasher("sha256").update("archive").digest("hex");
@@ -31,6 +32,7 @@ test("cold and warm peers get verified owner-only bytes, with a re-download afte
         path,
         expected,
         7,
+        manualClock(FAKE_START),
         new AbortController().signal,
         async () => {
           reads++;
@@ -66,10 +68,18 @@ test("a bad hash, truncation, oversized download, or cancellation leaves no part
     ] as const) {
       const stop = new AbortController();
       await expect(
-        downloadArchive(url, path, expected, 7, stop.signal, async () => {
-          if (body === "archive") stop.abort(new Error("cancelled"));
-          return new Blob([body]).stream();
-        }),
+        downloadArchive(
+          url,
+          path,
+          expected,
+          7,
+          manualClock(FAKE_START),
+          stop.signal,
+          async () => {
+            if (body === "archive") stop.abort(new Error("cancelled"));
+            return new Blob([body]).stream();
+          },
+        ),
       ).rejects.toThrow(why);
       expect(await readdir(root)).toEqual([]);
     }
@@ -79,8 +89,47 @@ test("a bad hash, truncation, oversized download, or cancellation leaves no part
         path,
         expected,
         7,
+        manualClock(FAKE_START),
         new AbortController().signal,
       ),
     ).rejects.toThrow("HTTPS");
     expect(await readdir(root)).toEqual([]);
+  }));
+
+test("a slow download goes on while anything arrives, and ends with nothing kept once nothing has for a minute", () =>
+  fixture(async (path, root) => {
+    const clock = manualClock(FAKE_START);
+    const settle = () => Bun.sleep(5);
+    let feed!: ReadableStreamDefaultController<Uint8Array>;
+    const downloading = downloadArchive(
+      url,
+      path,
+      expected,
+      7,
+      clock,
+      new AbortController().signal,
+      async (_url, signal) =>
+        new ReadableStream<Uint8Array>({
+          start: (controller) => {
+            feed = controller;
+            signal.addEventListener("abort", () =>
+              controller.error(signal.reason),
+            );
+          },
+        }),
+    );
+    const ended = downloading.then(
+      () => "done",
+      (error: Error) => error.message,
+    );
+    await settle();
+    for (const letter of "archiv") {
+      clock.advance(DOWNLOAD_SILENT_MS - 1);
+      feed.enqueue(new TextEncoder().encode(letter));
+      await settle();
+    }
+    clock.advance(DOWNLOAD_SILENT_MS);
+    expect(await ended).toContain("brought nothing for 60 s");
+    expect(await readdir(root)).toEqual([]);
+    expect(clock.pending()).toEqual([]);
   }));

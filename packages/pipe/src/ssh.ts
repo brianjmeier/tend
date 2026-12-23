@@ -9,13 +9,12 @@ import {
   type World,
 } from "../../world/src/index";
 import {
-  handMs,
+  HAND_SILENT_MS,
   handRefusal,
   joined,
   prefixed,
   type Channel,
   type Handed,
-  type HandFile,
   type Lane,
   type LinkFault,
   type Outgoing,
@@ -108,13 +107,23 @@ const SIGNS_OUT: readonly SignOut[] = [
 
 const GCLOUD_ERROR = "ERROR: (gcloud.";
 
+// Says every two seconds how much is written, so that a slow hand-over is told
+// from a dead one. It ends by itself once nobody listens or the file is gone.
+const BEAT = `b=
+beat() { while sleep 2 >/dev/null 2>&1; do wc -c < "$t" 2>/dev/null || break; done; }
+quiet() { if [ -n "$b" ]; then kill "$b" 2>/dev/null || :; fi; }
+`;
+
 const handScript = (unpack: boolean) => `set -eu
 umask 077
 p=$1
 t="$p.tend-handing"
-trap 'rm -f -- "$t"' EXIT
-trap 'rm -f -- "$t"; exit 1' HUP INT TERM
+${BEAT}trap 'quiet; rm -f -- "$t"' EXIT
+trap 'exit 1' HUP INT TERM
 mkdir -p -- "\${p%/*}/"
+: > "$t"
+beat &
+b=$!
 ${unpack ? "gzip -dc" : "cat"} > "$t"
 mv -f -- "$t" "$p"
 `;
@@ -135,7 +144,7 @@ if [ -d "$t" ] || [ -d "$p" ]; then
   exit 1
 fi
 next=$(mktemp "$t.XXXXXXXX")
-trap 'rm -f -- "$next"' EXIT
+${BEAT}trap 'quiet; rm -f -- "$next"' EXIT
 trap 'exit 1' HUP INT TERM
 if [ "$2" -gt 0 ]; then
   if [ -L "$t" ] || [ ! -f "$t" ] || [ "$(wc -c < "$t")" -ne "$2" ]; then
@@ -150,6 +159,8 @@ if [ "$2" -gt 0 ]; then
 fi
 exec 3>>"$next"
 mv -f -- "$next" "$t"
+beat &
+b=$!
 cat >&3
 exec 3>&-
 n=$(wc -c < "$t")
@@ -317,111 +328,154 @@ export const sshPipe = (
   });
 
   const handOver = async (
-    alias: string,
     machine: MachineId,
-    source: Uint8Array | HandFile,
     path: string,
+    cmd: Command,
+    arrived: (bytes: number) => void,
     signal: AbortSignal | null,
   ): Promise<Handed> => {
-    const file = !(source instanceof Uint8Array);
-    const size = file ? source.bytes : source.length;
-    const offset = file ? source.resumeAt : 0;
-    if (
-      file &&
-      (!Number.isSafeInteger(size) ||
-        size <= 0 ||
-        !Number.isSafeInteger(offset) ||
-        offset < 0 ||
-        offset > size)
-    )
-      return refused("Invalid peer archive length or offset");
-    const late = new AbortController();
-    const deadline = handMs(size);
-    const timer = world.clock.setTimeout(() => late.abort(), deadline);
-    const both =
-      signal === null ? late.signal : AbortSignal.any([signal, late.signal]);
-    // Peer and personal-code archives are already gzip streams. Do not
-    // compress them a second time on the daemon's main thread.
-    const raw = !file && source[0] === 0x1f && source[1] === 0x8b;
-    const script = file ? PEER_ARCHIVE : raw ? RAW_HAND : HAND;
-    const remote = [
-      "/bin/sh",
-      "-c",
-      script,
-      "tend-hand",
-      path,
-      ...(file ? [String(offset), String(size)] : []),
-    ]
-      .map(shellWord)
-      .join(" ");
+    signal?.throwIfAborted();
+    const started = await world.processes.pipe(cmd);
+    if (started.kind !== "started")
+      return refused(`ssh could not start: ${notStarted(started)}`);
+    const { piped } = started;
+    let silent = false;
+    const end = (): void => void piped.group.kill();
+    const hush = (): void => {
+      silent = true;
+      end();
+    };
+    let timer = world.clock.setTimeout(hush, HAND_SILENT_MS);
+    signal?.addEventListener("abort", end, { once: true });
+    if (signal?.aborted) end();
+    void piped.input
+      .write(cmd.stdin)
+      .then(() => piped.input.close())
+      .catch(() => undefined);
     try {
-      const cmd = sshCommand(
-        alias,
-        remote,
-        file
-          ? new Uint8Array()
-          : raw
-            ? source
-            : Bun.gzipSync(source as Uint8Array<ArrayBuffer>, {
-                level: HAND_LEVEL,
-              }),
-      );
-      // Feed a cached file directly into SSH. Pass the file and command as
-      // separate arguments so the local shell never interprets either.
-      const output = await world.processes.run(
-        !file
-          ? cmd
-          : {
-              ...cmd,
-              program: "/bin/sh",
-              args: [
-                "-c",
-                offset
-                  ? 'file=$1; start=$2; shift 2; tail -c "+$start" < "$file" | "$@"'
-                  : 'file=$1; shift; exec "$@" < "$file"',
-                "tend-hand",
-                source.path,
-                ...(offset ? [String(offset + 1)] : []),
-                cmd.program,
-                ...cmd.args,
-              ],
-            },
-        both,
-      );
-      both.throwIfAborted();
-      if (output.exit.kind === "not-started")
-        return refused(`ssh could not start: ${output.exit.why}`);
-      if (output.exit.kind === "signal") return UNREACHABLE;
-      if (output.exit.code === SSH_LOST)
-        return faultOf(decoder.decode(output.stderr));
-      if (output.exit.code === 0) return { kind: "handed" };
-      return refused(
-        `${path} was not handed to ${machine}: ${decoder.decode(output.stderr).trim()}`,
-      );
-    } catch (error) {
-      if (late.signal.aborted && !signal?.aborted)
-        return refused(
-          `Sending ${size - offset} bytes to ${machine} timed out after ${Math.ceil(deadline / 1000)} s. ${file ? "Retry to resume the archive transfer." : "Retry the transfer."}`,
-        );
-      throw error;
+      let most = 0;
+      const text = new TextDecoder();
+      let said = "";
+      for await (const chunk of piped.output) {
+        const lines = (said + text.decode(chunk, { stream: true })).split("\n");
+        said = lines.pop() ?? "";
+        const bytes = Number(lines.at(-1) ?? 0);
+        if (!(bytes > most)) continue;
+        most = bytes;
+        world.clock.clearTimeout(timer);
+        timer = world.clock.setTimeout(hush, HAND_SILENT_MS);
+        arrived(bytes);
+      }
+      const exit = await piped.group.wait();
+      signal?.throwIfAborted();
+      if (exit.kind === "not-started")
+        return refused(`ssh could not start: ${exit.why}`);
+      if (silent || exit.kind === "signal") return UNREACHABLE;
+      if (exit.code === 0) return { kind: "handed" };
+      const errors = decoder.decode(piped.errors());
+      return exit.code === SSH_LOST
+        ? faultOf(errors)
+        : refused(`${path} was not handed to ${machine}: ${errors.trim()}`);
     } finally {
       world.clock.clearTimeout(timer);
+      signal?.removeEventListener("abort", end);
     }
   };
 
-  const hand = async (
+  const handed = async (
     machine: MachineId,
-    source: Uint8Array | HandFile,
     path: string,
     signal: AbortSignal | null,
+    over: (alias: string) => Promise<Handed>,
   ): Promise<Handed> => {
     signal?.throwIfAborted();
     const why = handRefusal(path);
     if (why !== null) return refused(why);
     const host = aliasOf(machine);
-    if (host.kind !== "alias") return host;
-    return handOver(host.alias, machine, source, path, signal);
+    return host.kind === "alias" ? over(host.alias) : host;
   };
+
+  const handCommand = (
+    alias: string,
+    script: string,
+    words: readonly string[],
+    stdin: Uint8Array,
+  ): Command =>
+    sshCommand(
+      alias,
+      ["/bin/sh", "-c", script, "tend-hand", ...words].map(shellWord).join(" "),
+      stdin,
+    );
+
+  const hand: Pipe["hand"] = (machine, bytes, path, signal) =>
+    handed(machine, path, signal, (alias) => {
+      // Personal-code archives are already gzip streams. Do not compress them
+      // a second time on the daemon's main thread.
+      const raw = bytes[0] === 0x1f && bytes[1] === 0x8b;
+      return handOver(
+        machine,
+        path,
+        handCommand(
+          alias,
+          raw ? RAW_HAND : HAND,
+          [path],
+          raw
+            ? bytes
+            : Bun.gzipSync(bytes as Uint8Array<ArrayBuffer>, {
+                level: HAND_LEVEL,
+              }),
+        ),
+        () => {},
+        signal,
+      );
+    });
+
+  const handFile: NonNullable<Pipe["handFile"]> = (
+    machine,
+    { path: from, bytes, resumeAt },
+    path,
+    arrived,
+    signal,
+  ) =>
+    handed(machine, path, signal, async (alias) => {
+      if (
+        !Number.isSafeInteger(bytes) ||
+        bytes <= 0 ||
+        !Number.isSafeInteger(resumeAt) ||
+        resumeAt < 0 ||
+        resumeAt > bytes
+      )
+        return refused("Invalid peer archive length or offset");
+      const cmd = handCommand(
+        alias,
+        PEER_ARCHIVE,
+        [path, String(resumeAt), String(bytes)],
+        new Uint8Array(),
+      );
+      // Feed a cached file directly into SSH. Pass the file and command as
+      // separate arguments so the local shell never interprets either.
+      return handOver(
+        machine,
+        path,
+        {
+          ...cmd,
+          program: "/bin/sh",
+          args: [
+            "-c",
+            resumeAt
+              ? 'file=$1; start=$2; shift 2; tail -c "+$start" < "$file" | "$@"'
+              : 'file=$1; shift; exec "$@" < "$file"',
+            "tend-hand",
+            from,
+            ...(resumeAt ? [String(resumeAt + 1)] : []),
+            cmd.program,
+            ...cmd.args,
+          ],
+        },
+        arrived,
+        signal,
+      );
+    });
 
   const laneCommand = (lane: Lane): string =>
     [
@@ -496,7 +550,7 @@ export const sshPipe = (
         return faultOf(decoder.decode(output.stderr));
       return { kind: "ran", output };
     },
-    handFile: hand,
+    handFile,
     hand,
   };
 };

@@ -52,6 +52,7 @@ if (mode.kind === "isolate") {
   if (!url || !path || !sha || !size)
     throw new Error("Expected peer URL, path, digest and size");
   const { downloadArchive } = await import("./machines/download");
+  const { realWorld } = await import("../../../packages/world/src/real");
   const stop = new AbortController();
   process.once("SIGTERM", () => stop.abort());
   await downloadArchive(
@@ -59,7 +60,8 @@ if (mode.kind === "isolate") {
     path,
     sha,
     Number(size),
-    AbortSignal.any([stop.signal, AbortSignal.timeout(300000)]),
+    realWorld().clock,
+    stop.signal,
   );
 } else if (mode.kind === "pack-peer") {
   const [code, path, expected, previous] = mode.args;
