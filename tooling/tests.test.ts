@@ -166,6 +166,13 @@ describe("what bun run test starts", () => {
     ]);
   });
 
+  test("the journeys run only when they are named", () => {
+    for (const argv of [[], ["suite"], ["mac"], ["lane"]]) {
+      const { args, lane } = planned(argv);
+      expect([...args, ...(lane ?? [])].join(" ")).not.toContain("journeys");
+    }
+  });
+
   test("a name that is no suite is refused with the ones there are", () => {
     for (const name of ["sael", "seal-x", "constructor"]) {
       const ran = Bun.spawnSync(

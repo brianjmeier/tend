@@ -51,6 +51,21 @@ describe("bun run dev", () => {
     expect(half.kind === "page" && daemonOf(half.env).kind).toBe("refused");
   });
 
+  test("refuses the installed Tend's own socket and credential, however they are spelled", () => {
+    for (const system of ["macos", "other"] as const) {
+      const installed = installForHome(ASKED.home, system);
+      if (installed.kind === "refused") throw new Error(installed.why);
+      const { dataDir, socket } = installed.install;
+      for (const env of [
+        { [SOCKET]: socket },
+        { [CREDENTIAL]: `${dataDir}/state/../credentials/app` },
+      ]) {
+        const dev = devOf({ ...ASKED, system, env });
+        expect(dev.kind === "refused" && dev.why).toContain("installed Tend");
+      }
+    }
+  });
+
   test("says so when the home folder is too long to hold a socket", () => {
     const dev = devOf({ ...ASKED, home: `/home/${"a".repeat(90)}` });
     expect(dev.kind === "refused" && dev.why).toContain("too long");
