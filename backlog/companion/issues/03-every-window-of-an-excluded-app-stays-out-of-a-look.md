@@ -29,7 +29,7 @@ Neither has been seen with a real app.
 
 **How to verify**:
 
-- `bun run test:computer`, with a process that has only a path inside an
+- `bun run test computer`, with a process that has only a path inside an
   excluded app, and an app whose running name is not its file name.
 - By eye on a Mac: an excluded app with a helper window in front.
 
@@ -42,7 +42,7 @@ Neither has been seen with a real app.
 - While any app is excluded, a process Tend cannot place is left out of the
   picture, and a glance with it in front is `hidden`.
 - An entry that names nothing, such as `.app`, matches no app.
-- `bun run test:computer` covers each point. It starts a real program from
+- `bun run test computer` covers each point. It starts a real program from
   inside a made-up app, which macOS does not list.
 
 **Not checked**: the screen was not captured, so nothing here was seen with a

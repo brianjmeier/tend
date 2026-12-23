@@ -13,7 +13,6 @@ import { dirname, join, resolve } from "node:path";
 
 import { checkBoundaries, type BoundaryFilesystem } from "./check-boundaries";
 
-const checker = join(import.meta.dir, "check-boundaries.ts");
 const repository = resolve(import.meta.dir, "..");
 const OPENUI_ALONE =
   "OpenUI is read by packages/kit/src/language.ts and drawn by apps/app/src/descriptions/description.tsx, drawn.tsx and parts/drawing.tsx alone, and this imports";
@@ -33,23 +32,6 @@ const tree = async (files: Record<string, string>) => {
     await writeFile(join(root, path), text);
   }
   return root;
-};
-const cli = async (root: string) => {
-  const child = Bun.spawn([process.execPath, checker, root], {
-    stdout: "pipe",
-    stderr: "pipe",
-    env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" },
-  });
-  const [stdout, stderr, exit] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return {
-    exit,
-    stdout: stdout.trim(),
-    violations: stderr.trim().split("\n").filter(Boolean).sort(),
-  };
 };
 const check = async (root: string, files?: BoundaryFilesystem) => {
   const result = await checkBoundaries(root, files);
@@ -101,31 +83,21 @@ test("a gate file is a test, not shared source: a kit gate may reach a daemon mo
     "packages/kit/src/token.gate.ts": `import { candidates } from "../../../apps/daemon/src/stations/styles"\nexport const gate = candidates()\n`,
     "packages/kit/src/token.test.ts": `import { candidates } from "../../../apps/daemon/src/stations/styles"\nexport const suite = candidates()\n`,
   });
-  const result = await cli(root);
-  expect(result.exit).toBe(0);
-  expect(result.violations).toEqual([]);
-  expect(result.stdout).toBe(
-    "Architecture boundaries checked across 3 source modules.",
-  );
+  expect(await check(root)).toEqual({ violations: [], modules: 3 });
 });
 
 test("the repository itself passes", async () => {
-  const result = await cli(repository);
+  const result = await check(repository);
   expect(result.violations).toEqual([]);
-  expect(result.exit).toBe(0);
-  expect(result.stdout).toMatch(
-    /^Architecture boundaries checked across \d+ source modules\.$/,
-  );
+  expect(result.missing).toBeUndefined();
+  expect(result.modules).toBeGreaterThan(1000);
 }, 30_000);
 
 test("a nonexistent root fails instead of reporting an empty check as success", async () => {
   const root = join(await tree({}), "missing");
-  const result = await cli(root);
-  expect(result.exit).toBe(1);
-  expect(result.stdout).toBe("");
-  expect(result.violations).toEqual([
+  expect((await check(root)).missing).toBe(
     `${root}: no apps/ or packages/ tree to check`,
-  ]);
+  );
 });
 
 test("a tree with neither apps/ nor packages/ fails even when other roots hold modules", async () => {
@@ -166,10 +138,6 @@ test("a readdir failure other than a missing root still fails the check", async 
     apps: "not a directory\n",
   });
   await expect(checkBoundaries(root)).rejects.toThrow(/ENOTDIR/);
-  const result = await cli(root);
-  expect(result.exit).not.toBe(0);
-  expect(result.stdout).toBe("");
-  expect(result.violations.join("\n")).toMatch(/ENOTDIR/);
 });
 
 const vanishing = (target: string): BoundaryFilesystem => ({
@@ -468,12 +436,9 @@ test("a role's file that imports another role's file fails the check, naming the
     ),
     "roles/lender/index.ts": roleFile("lender", [], "Lend the jars."),
   });
-  const result = await cli(root);
-  expect([result.exit, result.violations]).toEqual([
-    1,
-    [
-      "roles/keeper/index.ts:2: imports ../lender/index: a role's file imports no other role's file: only a toolkit's file names two roles together",
-    ],
+  const result = await check(root);
+  expect(result.violations).toEqual([
+    "roles/keeper/index.ts:2: imports ../lender/index: a role's file imports no other role's file: only a toolkit's file names two roles together",
   ]);
 });
 

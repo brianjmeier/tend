@@ -14,7 +14,7 @@ move themselves onto the pinned Bun when `mise` installed it.
 bun run verify                 # check, then test, then what else your change needs
 bun run verify --fast          # checks and the quick suite
 bun run verify --changed main  # checks and the tests a change since main reaches
-bun run verify --all           # also the shell, seal and Computer Use tests
+bun run verify --all           # everything, whatever changed
 
 bun run check                  # types, lint, format and deps, together
 bun run check types            # one of them, or words or clippy

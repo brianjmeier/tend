@@ -5,8 +5,6 @@ import {
   checkErrorModel,
   checkRuntimeOwnership,
   collectDaemonSources,
-  errorModelAllowances,
-  pendingOwners,
   standaloneRuntimes,
 } from "./check-runtime-ownership";
 import { checkTree, nodeTreeFiles } from "./check-tree";
@@ -30,12 +28,8 @@ if (runtimeViolations.length > 0) {
   console.error(runtimeViolations.join("\n"));
   failed = true;
 } else {
-  const carried = errorModelAllowances.reduce(
-    (total, allowance) => total + allowance.count,
-    0,
-  );
   console.log(
-    `Daemon runtime ownership checked across ${sources.length} daemon modules (${standaloneRuntimes.length} standalone runtimes, ${pendingOwners.length} pending owners; error model rules A, B and D, ${carried} carried sites in ${errorModelAllowances.length} allowances).`,
+    `Daemon runtime ownership checked across ${sources.length} daemon modules (${standaloneRuntimes.length} standalone runtimes; error model rules A, B and D).`,
   );
 }
 

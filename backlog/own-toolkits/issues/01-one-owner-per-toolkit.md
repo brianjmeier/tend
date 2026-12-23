@@ -38,7 +38,7 @@ code, and each has one source of truth.
   - **No personal words.** `check-tree` fails when shipped roles, toolkits
     or skills hold a Slack id or a Linear workspace link. `check-words`
     asks a model about people, logins and private repositories. Ruled on 22
-    December that `bun run verify --auto` runs it when a shipped role or
+    December that `bun run verify` runs it when a shipped role or
     toolkit changed.
   - **Examples are never copied.** The `tests/own` README stops telling
     anyone to copy a folder. Every useful example ships, and the rest are
@@ -55,7 +55,7 @@ code, and each has one source of truth.
 - `tests/own` holds only SDK demos. Its README says so and names the shipped
   toolkit for each situation it used to show.
 - The checks above run at load, in `bun run check deps` and in
-  `bun run verify --auto`.
+  `bun run verify`.
 - The three-way merge that moved a person's folder forward at each install
   is retired.
 

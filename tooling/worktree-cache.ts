@@ -23,12 +23,9 @@ type CargoStamp = {
   readonly profiles: readonly string[];
 };
 
-const DISABLED_ENV = "TEND_NO_WORKTREE_CACHE";
-
 const isCacheDisabled = (
   env: Readonly<Record<string, string | undefined>> = process.env,
-): boolean =>
-  env[DISABLED_ENV] === "1" || env.RUNNER_ENVIRONMENT === "github-hosted";
+): boolean => env.RUNNER_ENVIRONMENT === "github-hosted";
 
 export const detectRepoLayout = (repoRoot: string): RepoLayout | null => {
   const root = resolve(repoRoot);

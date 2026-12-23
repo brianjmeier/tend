@@ -73,14 +73,16 @@ describe("worktree cache detection and timings sharing", () => {
     });
     // Does not overwrite existing timings in wtB.
     expect(await seedTimingsCache(wtB, timingsRel, {})).toBe(false);
-    // Disabled on GitHub-hosted runners and when explicitly opted out.
+    // Disabled on GitHub-hosted runners.
     expect(
       await publishTimingsCache(wtA, timingsRel, {
         RUNNER_ENVIRONMENT: "github-hosted",
       }),
     ).toBe(false);
     expect(
-      await seedTimingsCache(wtB, timingsRel, { TEND_NO_WORKTREE_CACHE: "1" }),
+      await seedTimingsCache(wtB, timingsRel, {
+        RUNNER_ENVIRONMENT: "github-hosted",
+      }),
     ).toBe(false);
   });
 });

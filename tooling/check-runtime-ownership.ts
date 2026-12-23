@@ -50,18 +50,7 @@ export const standaloneRuntimes: readonly RuntimeOwnershipAllowance[] = [
   },
 ];
 
-export const pendingOwners: readonly RuntimeOwnershipAllowance[] = [];
-
 export type ErrorModelPattern = "silent drain" | "unowned void";
-
-export type ErrorModelAllowance = {
-  readonly file: string;
-  readonly pattern: ErrorModelPattern;
-  readonly count: number;
-  readonly reason: string;
-};
-
-export const errorModelAllowances: readonly ErrorModelAllowance[] = [];
 
 export type SourceText = { readonly path: string; readonly text: string };
 
@@ -117,10 +106,7 @@ const runtimesMade = (source: SourceText): Use[] => {
 
 export const checkRuntimeOwnership = (
   sources: readonly SourceText[],
-  allowances: readonly RuntimeOwnershipAllowance[] = [
-    ...standaloneRuntimes,
-    ...pendingOwners,
-  ],
+  allowances: readonly RuntimeOwnershipAllowance[] = standaloneRuntimes,
 ): string[] => {
   const violations: string[] = [];
   const byFile = new Map(
@@ -580,61 +566,23 @@ const SITE_WORDS: Readonly<Record<ErrorModelPattern, string>> = {
     "a bare void call has no owner for its rejection (rule B); report it or hand it to a scope",
 };
 
-export const checkErrorModel = (
-  sources: readonly SourceText[],
-  allowances: readonly ErrorModelAllowance[] = errorModelAllowances,
-): string[] => {
-  const violations: string[] = [];
-  const byKey = new Map(
-    allowances.map((allowance) => [
-      `${allowance.file}\0${allowance.pattern}`,
-      allowance,
-    ]),
-  );
-  const seen = new Set<string>();
-  for (const source of sources) {
-    if (!isChecked(source.path)) continue;
-    seen.add(source.path);
-    const { sites, bootstrap } = errorModelSites(source);
-    const patterns: ErrorModelPattern[] = ["silent drain", "unowned void"];
-    for (const pattern of patterns) {
-      const found = sites.filter((site) => site.pattern === pattern);
-      const allowance = byKey.get(`${source.path}\0${pattern}`);
-      if (allowance === undefined) {
-        for (const site of found)
-          violations.push(
-            `${source.path}:${site.line}: ${SITE_WORDS[pattern]}`,
-          );
-      } else if (found.length === 0) {
-        violations.push(
-          `${source.path}: stale allowance for ${pattern}: no site remains; remove it from tooling/check-runtime-ownership.ts`,
-        );
-      } else if (found.length < allowance.count) {
-        violations.push(
-          `${source.path}: stale allowance for ${pattern}: ${found.length} site${found.length === 1 ? "" : "s"} remain${found.length === 1 ? "s" : ""} against a count of ${allowance.count}; ratchet it down in tooling/check-runtime-ownership.ts`,
-        );
-      } else if (found.length > allowance.count) {
-        violations.push(
-          `${source.path}: ${found.length} ${pattern} sites exceed the allowance of ${allowance.count} (lines ${found.map((site) => site.line).join(", ")}); own the new site or ratchet the count in tooling/check-runtime-ownership.ts`,
-        );
-      }
-    }
-    for (const handler of bootstrap === undefined
-      ? []
-      : missingProcessHandlers(bootstrap, sources)) {
-      violations.push(
-        `${source.path}: bootstrap does not install a process.on("${handler}") handler (rule D); a lost rejection must log and exit through the memoized shutdown`,
-      );
-    }
-  }
-  for (const allowance of allowances) {
-    if (!seen.has(allowance.file))
-      violations.push(
-        `${allowance.file}: allowance names a daemon source that was not checked; remove or correct it`,
-      );
-  }
-  return violations;
-};
+export const checkErrorModel = (sources: readonly SourceText[]): string[] =>
+  sources
+    .filter((source) => isChecked(source.path))
+    .flatMap((source) => {
+      const { sites, bootstrap } = errorModelSites(source);
+      return [
+        ...sites.map(
+          (site) => `${source.path}:${site.line}: ${SITE_WORDS[site.pattern]}`,
+        ),
+        ...(bootstrap === undefined
+          ? []
+          : missingProcessHandlers(bootstrap, sources).map(
+              (handler) =>
+                `${source.path}: bootstrap does not install a process.on("${handler}") handler (rule D); a lost rejection must log and exit through the memoized shutdown`,
+            )),
+      ];
+    });
 
 export const collectDaemonSources = async (): Promise<SourceText[]> => {
   const walk = async (directory: string): Promise<readonly string[]> => {

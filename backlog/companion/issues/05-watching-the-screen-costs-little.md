@@ -26,7 +26,7 @@ What this costs over time has not been measured.
 **How to verify**:
 
 - The same measurement before and after.
-- `bun run test:computer` still passes.
+- `bun run test computer` still passes.
 
 **Done on 22 December**:
 
@@ -36,7 +36,7 @@ What this costs over time has not been measured.
 - A glance decides on the front app first, and takes no picture while that
   app is excluded or cannot be placed. A `shot` with an excluded app in front
   is still taken, without that app's windows.
-- `bun run test:computer` covers both.
+- `bun run test computer` covers both.
 
 Reading the names of 160 running apps, in a fresh process each time, with no
 screen captured (middle of 8 runs):

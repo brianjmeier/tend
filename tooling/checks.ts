@@ -1,11 +1,10 @@
 import { mkdir, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import { $ } from "bun";
 
-import { ensurePinnedBun, run, withBunOnPath } from "./toolchain";
+import { ensurePinnedBun, REPO_ROOT, run, withBunOnPath } from "./toolchain";
 
-export const REPO_ROOT = resolve(import.meta.dir, "..");
 export const LOGS = ".cache/tend/verify/latest";
 
 export type Command = readonly string[];
@@ -22,7 +21,7 @@ export type Outcome = {
 export const outputOf = async (
   command: Command,
 ): Promise<{ readonly code: number; readonly output: string }> => {
-  const ran = await $`${[...command]}`
+  const ran = await $`${[...command]} < /dev/null`
     .cwd(REPO_ROOT)
     .env(withBunOnPath())
     .nothrow()
@@ -102,7 +101,8 @@ const BUN = process.execPath;
 /** What every change must pass. With no name, `bun run check` runs these together. */
 const EVERY_CHANGE: Readonly<Record<string, Command>> = {
   types: [BUN, "check", "--no-script"],
-  lint: [BUN, "lint", "--no-script"],
+  // Without --quiet the warnings push the errors out of what lint prints.
+  lint: [BUN, "lint", "--no-script", "--quiet"],
   format: [BUN, "fmt", "--no-script", "--check"],
   deps: [BUN, "tooling/check-deps.ts"],
 };

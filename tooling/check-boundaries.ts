@@ -165,8 +165,6 @@ export const reexportsOf = (syntax: ts.SourceFile): readonly string[] => {
   });
 };
 
-const THE_REPOSITORY = resolve(import.meta.dir, "..");
-
 export type RenderRule = "drawings" | "host";
 export type RenderCarried = Readonly<Record<RenderRule, readonly string[]>>;
 export const RENDER_CARRIED_FILE = "tooling/render-carried.json";
@@ -635,21 +633,3 @@ export const checkBoundaries = async (
   violations.push(...roleViolationsPromise);
   return { violations, modules: sources.length + runtimeOnly.length };
 };
-
-if (import.meta.main) {
-  const result = await checkBoundaries(
-    resolve(process.argv[2] ?? THE_REPOSITORY),
-  );
-  if (result.missing !== undefined) {
-    console.error(result.missing);
-    process.exit(1);
-  }
-  if (result.violations.length) {
-    console.error(result.violations.join("\n"));
-    process.exitCode = 1;
-  } else {
-    console.log(
-      `Architecture boundaries checked across ${result.modules} source modules.`,
-    );
-  }
-}
