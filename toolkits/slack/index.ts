@@ -120,6 +120,17 @@ const unkeptWords = (place: Place): string =>
 const NOTHING_TO_SAY =
   "Not sent: nothing is left to say beside the opening and the emoji Tend took out";
 
+// What Slack's chat.postMessage takes as markdown_text.
+const SLACK_TAKES = 12_000;
+
+const tooLong = (words: string): Answer | null =>
+  words.length <= SLACK_TAKES
+    ? null
+    : refused(
+        "invalid",
+        `Not sent: the message is ${words.length} characters, and Slack takes ${SLACK_TAKES} at most. Shorten it, or send it in parts.`,
+      );
+
 const leftOutWords = (
   names: readonly string[],
   lookedUp: boolean,
@@ -148,6 +159,8 @@ const send = async (tend: Tend, input: Sending): Promise<Answer> => {
     channel: input.channel_id,
     thread: where.value.kind === "thread" ? where.value.ts : null,
   };
+  const written = tooLong(input.message);
+  if (written !== null) return written;
   const drawings = await drawingsIn(tend);
   const said = saidInSlack(
     input.message,
@@ -155,6 +168,8 @@ const send = async (tend: Tend, input: Sending): Promise<Answer> => {
     drawings ?? new Set(),
   );
   if (said === null) return refused("invalid", NOTHING_TO_SAY);
+  const opened = tooLong(said.words);
+  if (opened !== null) return opened;
   const left_out = leftOutWords(said.leftOut, drawings !== null);
   const before = await look(tend, me, place);
   if (before.kind === "refused") return before.answer;
