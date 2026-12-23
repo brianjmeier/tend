@@ -5,7 +5,7 @@ import { askViewOf } from "../../../../packages/view/src/asks";
 import { asksCalling } from "../../../../packages/view/src/calls";
 import type { AskView, Data } from "../../../../packages/view/src/index";
 
-/** The cards that Tendies in Home raised for the person since then, oldest first. Home's own stand in its chat. */
+/** The cards that Home and the Tendies in it raised for the person since then, oldest first. */
 export const cardsSince = (
   data: Data,
   since: At | null,
@@ -18,7 +18,6 @@ export const cardsSince = (
       const asker = data.tendies.find((one) => one.id === ask.from);
       return ask.wants.kind === "trouble" ||
         asker === undefined ||
-        asker.parent === null ||
         Date.parse(ask.raisedAt) < from
         ? []
         : [
@@ -59,12 +58,8 @@ export const useCards = (
   const [read, setRead] = useState(NONE);
   const [skipped, setSkipped] = useState(NONE);
   const [opened, setOpened] = useState<CallId | null>(null);
-  const waiting =
-    data === null
-      ? []
-      : cardsSince(data, since, now).filter(
-          ({ ask }) => !skipped.includes(ask),
-        );
+  const raised = data === null ? [] : cardsSince(data, since, now);
+  const waiting = raised.filter(({ ask }) => !skipped.includes(ask));
   const unread = waiting.filter(({ ask }) => !read.includes(ask));
   const readAll = (): void => {
     if (unread.length > 0)
@@ -74,6 +69,7 @@ export const useCards = (
     if (open) readAll();
   });
   return {
+    raised: raised.map(({ ask }) => ask),
     told: open ? null : cardOf(waiting, unread[0]),
     held: cardOf(
       waiting,

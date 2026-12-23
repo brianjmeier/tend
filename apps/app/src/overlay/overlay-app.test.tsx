@@ -2102,6 +2102,83 @@ describe("a card that a Tendy in Home raises after words over your other windows
     expect(m.cards()).toEqual([]);
   });
 
+  test("Home's own card has its line too, in Home's name, and stands once: above the chat in its turn, and not in the chat as well", async () => {
+    const own = { ...cardAs("ask-own", 43, "Which page?"), from: HOME.id };
+    const m = await withCards([own, FIRST]);
+    await m.popped();
+    expect(line()).toBe(`${PERILLA.name} asks: Use Chrome?Another card waits.`);
+    m.opens();
+    const drawn = () =>
+      body()
+        .getAllByRole("article")
+        .map((one) => one.getAttribute("aria-label"));
+    expect(drawn()).toEqual([`${PERILLA.name} asks: Use Chrome?`]);
+    m.told({ kind: "away", left: true, up: true });
+    await m.show([own]);
+    m.opens();
+    expect([m.cards(), drawn()]).toEqual([
+      ["ask-own"],
+      [`${HOME.name} asks: Which page?`],
+    ]);
+    await m.stands();
+    fireEvent.click(body().getByRole("button", { name: "Skip for now" }));
+    expect(body().queryAllByRole("article")).toEqual([]);
+    cleanup();
+
+    const alone = await withCards([own]);
+    await alone.popped();
+    expect(line()).toBe(`${HOME.name} asks: Which page?`);
+    cleanup();
+
+    const early = { ...own, raisedAt: "2026-11-11T10:39:00Z" };
+    const before = await withCards([early]);
+    before.opens();
+    expect([before.tells(), before.cards(), drawn()]).toEqual([
+      [],
+      [],
+      [`${HOME.name} asks: Which page?`],
+    ]);
+  });
+
+  test("a question of Home's that the message box answers stays in sight: in the chat while another card is up or once it was skipped, and never twice", async () => {
+    const plain = cardAs("ask-own", 43, "Which page?");
+    if (plain.wants.kind !== "answer") throw new Error("no question");
+    const own: Call = {
+      ...plain,
+      from: HOME.id,
+      askedBy: "program",
+      wants: {
+        ...plain.wants,
+        questions: plain.wants.questions.map((one) => ({
+          ...one,
+          ownWords: "shown" as const,
+        })),
+      },
+    };
+    const drawn = () =>
+      body()
+        .getAllByRole("article")
+        .map((one) => one.getAttribute("aria-label"));
+    const m = await withCards([FIRST, own]);
+    await m.popped();
+    m.opens();
+    expect([m.cards(), drawn()]).toEqual([
+      ["ask-chrome"],
+      [`${PERILLA.name} asks: Use Chrome?`, `${HOME.name} asks: Which page?`],
+    ]);
+    await m.show([own]);
+    expect([m.cards(), drawn()]).toEqual([
+      ["ask-own"],
+      [`${HOME.name} asks: Which page?`],
+    ]);
+    await m.stands();
+    fireEvent.click(body().getByRole("button", { name: "Skip for now" }));
+    expect([m.cards(), drawn()]).toEqual([
+      [],
+      [`${HOME.name} asks: Which page?`],
+    ]);
+  });
+
   test("a card answered elsewhere takes its line away at once", async () => {
     const m = await withCards([FIRST]);
     await m.popped();

@@ -85,14 +85,17 @@ describe("since when the person has asked over the other windows", () => {
 });
 
 describe("the cards that show over the other windows", () => {
-  test("those raised since by any Tendy that grows in Home, oldest first, and neither older ones nor Home's own", () => {
+  test("those raised since by Home or any Tendy that grows in it, oldest first, and no older ones", () => {
     const data = withAsks(
       card("later", PERILLA.id, "2026-12-23T10:20:00Z"),
       card("sooner", INNER.id, "2026-12-23T10:10:00Z"),
       card("before", PERILLA.id, "2026-12-23T09:59:00Z"),
-      card("own", HOME.id, "2026-12-23T10:10:00Z"),
+      card("own", HOME.id, "2026-12-23T10:15:00Z"),
     );
-    expect([shown(data), shown(data, null)]).toEqual([["sooner", "later"], []]);
+    expect([shown(data), shown(data, null)]).toEqual([
+      ["sooner", "own", "later"],
+      [],
+    ]);
   });
 
   test("one whose garden is snoozed waits for its wake", () => {

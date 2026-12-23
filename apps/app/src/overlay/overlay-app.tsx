@@ -15,7 +15,7 @@ import { namingIn, NO_NAMING } from "../comments/naming";
 import type { Appearances } from "../settings/appearance";
 
 import type { Client } from "../../../../packages/client/src/index";
-import { askerWords } from "../../../../packages/view/src/asks";
+import { askerWords, boxAnswerOf } from "../../../../packages/view/src/asks";
 import { linksByName } from "../../../../packages/protocol/src/index";
 import { waitingPoseOf } from "../../../../packages/view/src/fill";
 import {
@@ -931,6 +931,14 @@ export function OverlayApp({
     if (lineShown) sprite.current?.focus();
   }, [lineShown]);
 
+  /** Home's cards that wait their turn above. A question the message box answers is never out of sight. */
+  const notInTheChat = ({ data, home }: NonNullable<typeof talking>) => {
+    const boxed = boxAnswerOf(data, home.id)?.ask;
+    return cards.raised.filter(
+      (ask) => ask !== boxed || ask === cards.held?.card.ask,
+    );
+  };
+
   const onAct: Acts = async (act) => {
     if (act.kind === "answer" || act.kind === "dismiss") {
       const called =
@@ -1063,7 +1071,7 @@ export function OverlayApp({
               )}
               <PointingTalk
                 platform={platform}
-                asked="shown"
+                asked={{ shownBut: notInTheChat(talking) }}
                 transcript="shown"
                 client={client}
                 ids={ids}

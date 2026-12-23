@@ -23,7 +23,7 @@ const useStoodAWhile = (
   return stood === card;
 };
 
-/** A card another Tendy raised, as Tend draws it, over Home's chat. */
+/** One card that waits, as Tend draws it, above Home's chat. */
 export function WaitingCard({
   waiting: { card, more },
   platform,
