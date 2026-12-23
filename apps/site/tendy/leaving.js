@@ -2,6 +2,10 @@
 // counts a timer as part of a press for one second only.
 export const SEEN = 800;
 
+// What does something when pressed. A tap beside these is a stray one.
+const PRESSABLE =
+  'a[href], button, summary, label, input, select, textarea, [role="button"], [role="link"]';
+
 const plain = (event, link) =>
   !event.defaultPrevented &&
   event.button === 0 &&
@@ -23,8 +27,9 @@ export function createLeaving({ page, later }) {
     page.removeEventListener("click", clicked, true);
     page.removeEventListener("beforeunload", drop);
   };
-  // Any other click ends the wait, also one that never gets as far as `press`.
+  // A click on anything else ends the wait, also one that never gets as far as `press`.
   const clicked = (event) => {
+    if (!event.target.closest?.(PRESSABLE)) return;
     released = event;
     drop();
   };

@@ -72,8 +72,9 @@ rules:
 
 - A plain press by mouse, touch or keyboard waits 0.8 seconds, never
   longer. The number is `SEEN` in `leaving.js`.
-- A second press goes at once. Any other click, or leaving another way, ends the
-  wait, and the first link is forgotten.
+- A second press goes at once.
+- A press on another link or button, or leaving another way, ends the wait, and the
+  first link is forgotten. A tap on an empty part of the page changes nothing.
 - Nothing waits when there is nothing to see: no view, reduced motion, a change
   that fails, or graphics the browser has dropped.
 - Nothing waits for Command, Control, Shift or Option, for the middle button, or
