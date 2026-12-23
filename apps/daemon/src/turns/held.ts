@@ -121,7 +121,13 @@ export type ReadHeld =
   | { readonly kind: "read"; readonly held: Held }
   | { readonly kind: "unreadable"; readonly why: string };
 
-export const heldText = (kept: Held): string => JSON.stringify(kept);
+// Tend 0.0.25 refuses a file with a field it does not know, and would drop the words that wait in it.
+export const heldText = ({ reading, unseen, ...kept }: Held): string =>
+  JSON.stringify({
+    ...kept,
+    ...(reading.length === 0 ? {} : { reading }),
+    ...(unseen === null ? {} : { unseen }),
+  });
 
 export const readHeld = async (
   files: Files,
