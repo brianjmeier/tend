@@ -18,6 +18,7 @@ import {
   useFrameLook,
   useSizedBy,
 } from "../drawing";
+import { Linked } from "../../../transcript/markdown";
 
 const stateOf = (branch: {
   readonly name: string;
@@ -48,7 +49,7 @@ export const DrawnBranch = drawn(Branch, ({ props, held }) => {
           </h4>
           {props.summary === "" ? null : (
             <p className="m-0 text-meta text-muted [overflow-wrap:anywhere]">
-              {props.summary}
+              <Linked text={props.summary} />
             </p>
           )}
         </div>

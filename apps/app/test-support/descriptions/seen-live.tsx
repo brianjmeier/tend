@@ -37,7 +37,11 @@ import { portsFor, UNSCRIPTED, windowFactsOn } from "./ports";
 
 export type Pressed = Act | AnyQuestion;
 
-export type Seen = { readonly acts: Pressed[]; readonly said: string[] };
+export type Seen = {
+  readonly acts: Pressed[];
+  readonly said: string[];
+  readonly opened: string[];
+};
 
 const HOMELESS = "the fixture has a Home";
 
@@ -145,12 +149,14 @@ const drawnBy = (
   settings: SettingsPort,
 ) => {
   const recorded = recordedPresses(call);
-  const seen: Seen = { acts: recorded.seen, said: [] };
+  const seen: Seen = { acts: recorded.seen, said: [], opened: [] };
   const clock = manualClock(0);
   const scroll = fakeScroll();
   const visibility = fakeVisibility();
+  const facts = windowFactsOn(UNSCRIPTED, []);
   const window = windowOf({
-    ...windowFactsOn(UNSCRIPTED, []),
+    ...facts,
+    outside: { ...facts.outside, open: (href) => void seen.opened.push(href) },
     timers: clock,
     scroll,
     visibility,

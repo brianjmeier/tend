@@ -75,6 +75,7 @@ import { RowMenu, terminalOf } from "./tendy-menu";
 import { lineSpot, NameInPlace } from "../name-in-place";
 import { Card, regionAbout, regionErased } from "../card";
 import { GlyphPress } from "../../kit/glyph-press";
+import { Linked } from "../../transcript/markdown";
 
 const FACT = "font-mono text-fact text-muted";
 
@@ -179,7 +180,7 @@ function WentAhead({
         id={line}
         className="m-0 text-meta font-semibold text-muted [overflow-wrap:anywhere]"
       >
-        Went ahead on: {assumption}
+        Went ahead on: <Linked text={assumption} />
       </p>
       <ClearTogether alls={clearAllsOf(asks)} said="named" onAct={act} />
       <div className="divide-y divide-line">

@@ -5,7 +5,7 @@ import { TONES } from "../badge/badge";
 import {
   DIAGRAM_PIN_MARK_CHARS,
   DIAGRAM_PIN_WORDS,
-  shortWordsWrong,
+  shortLineWrong,
 } from "../diagram/shared";
 import { SIGNED } from "./pin.signature";
 
@@ -27,7 +27,7 @@ export const Pin = part({
               `a Pin's mark holds at most ${DIAGRAM_PIN_MARK_CHARS} characters, and "${props.mark}" holds ${props.mark.length}`,
             ]
           : []),
-        ...shortWordsWrong(props.note, DIAGRAM_PIN_WORDS, "a Pin's note"),
+        ...shortLineWrong(props.note, DIAGRAM_PIN_WORDS, "a Pin's note"),
       ];
       reasons.forEach((message) =>
         context.addIssue({ code: "custom", message }),

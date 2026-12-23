@@ -10,7 +10,7 @@ import {
   type NoteFacts,
   type NoteObserved,
 } from "../../../../../../packages/protocol/src/index";
-import { Markdown as Shown } from "../../../transcript/markdown";
+import { Linked, Markdown as Shown } from "../../../transcript/markdown";
 import { askStandingIn } from "../../asked-about";
 import { tendyIn, useLive, type Live } from "../../live";
 import { BadgeChip } from "../badge/badge";
@@ -74,12 +74,12 @@ function FactShown({
       <p className="m-0 text-meta font-semibold text-muted">{label}</p>
       {value === null ? null : (
         <p className="m-0 text-row-title font-semibold text-ink [overflow-wrap:anywhere]">
-          {value}
+          <Linked text={value} />
         </p>
       )}
       {age === null ? null : (
         <p className="m-0 text-meta text-muted [overflow-wrap:anywhere]">
-          {age}
+          <Linked text={age} />
         </p>
       )}
     </div>

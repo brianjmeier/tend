@@ -7,9 +7,7 @@ import type {
 import { cx, Icon } from "./icons";
 import { AlsoPress, ROW_END, RowPress } from "./press-card";
 import { labelledPress } from "./primitives";
-import { LiveText } from "../transcript/live-words";
-import { useWords } from "../transcript/markdown";
-import { NO_TENDY_REFS } from "../transcript/tendy-refs";
+import { Linked, useWords } from "../transcript/markdown";
 
 export const FACT = "font-mono text-fact text-muted";
 
@@ -34,12 +32,7 @@ export const webOf = (item: ListItem): string | null =>
 function Reference({ item }: { readonly item: ListItem }) {
   return item.reference === null ? null : (
     <span className={FACT}>
-      <LiveText
-        garden={null}
-        text={item.reference}
-        keyPrefix="reference"
-        tendies={NO_TENDY_REFS}
-      />
+      <Linked text={item.reference} />
     </span>
   );
 }
@@ -92,7 +85,7 @@ export function Named({
       <>
         <Reference item={item} />
         <span className="min-w-0 font-medium text-ink [overflow-wrap:anywhere]">
-          {item.title}
+          <Linked text={item.title} />
         </span>
       </>
     );
@@ -131,7 +124,7 @@ export function ListRow({
   const end =
     item.end === "" ? null : (
       <span className="text-meta text-muted [overflow-wrap:anywhere]">
-        {item.end}
+        <Linked text={item.end} />
       </span>
     );
   return (
@@ -147,7 +140,7 @@ export function ListRow({
             TONE[item.tone],
           )}
         >
-          {item.word}
+          <Linked text={item.word} />
         </span>
       )}
       {item.address === null || webOf(item) !== null ? null : (

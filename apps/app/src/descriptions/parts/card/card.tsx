@@ -21,6 +21,7 @@ import {
   noteOfStatement,
 } from "../../../../../../packages/tend/src/describe";
 import { NoteHere } from "../fact/fact";
+import { Linked } from "../../../transcript/markdown";
 
 const HOLDING_WIDE: Readonly<Record<SizedBy, string>> = {
   "what it holds": "has-[[data-wide]]:w-max",
@@ -75,7 +76,7 @@ export function CardTitle({
       className="-mx-3.5 -mt-3.5 flex min-w-0 max-w-none! items-baseline gap-2 self-stretch border-b border-line px-3.5 py-2"
     >
       <h2 className="m-0 min-w-0 flex-1 break-words text-ui font-semibold text-ink">
-        {words}
+        <Linked text={words} />
       </h2>
       {byline === null ? null : (
         <p

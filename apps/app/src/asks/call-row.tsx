@@ -8,30 +8,12 @@ import { cx } from "../kit/icons";
 import { FACT } from "../kit/list-row";
 import { FOCUS_RING } from "../kit/primitives";
 import { RoleChip } from "../kit/role-chip";
-import { LiveText } from "../transcript/live-words";
-import { NO_TENDY_REFS } from "../transcript/tendy-refs";
+import { Linked } from "../transcript/markdown";
 
 export type CallKeys = {
   readonly ref: Ref<HTMLElement>;
   readonly onKeyDown: ((event: KeyboardEvent<HTMLElement>) => void) | undefined;
 };
-
-export function CallWords({
-  words,
-  part,
-}: {
-  readonly words: string;
-  readonly part: "title" | "why";
-}) {
-  return (
-    <LiveText
-      garden={null}
-      text={words}
-      keyPrefix={part}
-      tendies={NO_TENDY_REFS}
-    />
-  );
-}
 
 export function CallRow({
   view,
@@ -78,14 +60,14 @@ export function CallRow({
           <span className={cx(FACT, "flex-none")}>{view.at}</span>
         </div>
         <p className="m-0 mt-1 text-ui font-semibold text-ink [overflow-wrap:anywhere]">
-          <CallWords words={view.title} part="title" />
+          <Linked text={view.title} />
         </p>
         {why === null ? null : (
           <p
             data-ask-why=""
             className="m-0 mt-1 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]"
           >
-            <CallWords words={why} part="why" />
+            <Linked text={why} />
           </p>
         )}
         <div className="mt-2 flex min-w-0 flex-col gap-2 empty:hidden">

@@ -6,6 +6,7 @@ import { Reading, whoIn, type Missing } from "../../live";
 import { drawn, type Pressing, type PropsOf } from "../drawing";
 import { WaitsMark } from "../need/need";
 import { PressButton } from "../../../kit/press-button";
+import { Linked } from "../../../transcript/markdown";
 
 export const NO_TENDY: Missing = { words: "That Tendy is no longer there." };
 
@@ -39,7 +40,9 @@ function Holding({
           <span className="min-w-0">is holding {hold.what}</span>
         </div>
       </div>
-      <p className="m-0 text-ui text-ink">{hold.why}</p>
+      <p className="m-0 text-ui text-ink">
+        <Linked text={hold.why} />
+      </p>
       <div className="flex flex-wrap items-center gap-2">
         <PressButton look="plain" glyph="check" tells={press("lift")} />
         <PressButton look="plain" glyph="x" tells={press("keep")} />

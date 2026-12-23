@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 
 import { holdsAny, part, wideOnly, words } from "../../part";
-import { diagramStateProp, shortWordsWrong } from "../diagram/shared";
+import { diagramStateProp, shortLineWrong } from "../diagram/shared";
 import { SIGNED } from "./branch.signature";
 
 export const BRANCH_SUMMARY_WORDS = 20;
@@ -19,7 +19,7 @@ export const Branch = part({
     })
     .superRefine((props, context) => {
       if (props.summary === "") return;
-      shortWordsWrong(
+      shortLineWrong(
         props.summary,
         BRANCH_SUMMARY_WORDS,
         "a Branch's summary",

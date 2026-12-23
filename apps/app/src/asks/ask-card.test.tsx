@@ -1,11 +1,13 @@
 import { ringOf } from "../../test-support/dom";
+import { wordsGiven } from "../../test-support/words";
 
+import type { ReactElement } from "react";
 import { afterEach, expect, test } from "bun:test";
 import {
   act,
   cleanup,
   fireEvent,
-  render,
+  render as renderBare,
   waitFor,
   within,
 } from "@testing-library/react";
@@ -26,7 +28,15 @@ import { AskCard } from "./ask-card";
 import { TimersContext } from "../kit/timers";
 import { manualClock } from "../../../../packages/world/src/fake";
 
-afterEach(cleanup);
+const opened: string[] = [];
+
+const render = (card: ReactElement) =>
+  renderBare(card, { wrapper: wordsGiven(opened) });
+
+afterEach(() => {
+  cleanup();
+  opened.length = 0;
+});
 
 const WREN = TendyId.spelled("t-tidal-wren");
 const CAP = CallId.spelled("ask-cap");
@@ -110,6 +120,22 @@ test("an ask card says what waiting on it holds up and what changed in it last, 
       replies: [{ kind: "picked", labels: ["Per plan"], words: "" }],
     },
   ]);
+});
+
+test("an address in a card's words opens outside and answers nothing", () => {
+  const acts: Act[] = [];
+  const view = render(
+    <AskCard
+      ask={{ ...CARD, why: "The demo is at https://shop.example/demo." }}
+      onAct={(act) => void acts.push(act)}
+      opens={false}
+      rows={null}
+    />,
+  );
+  fireEvent.click(
+    view.getByRole("link", { name: "https://shop.example/demo" }),
+  );
+  expect([opened, acts]).toEqual([["https://shop.example/demo"], []]);
 });
 
 test("every option of a Tendy's question has its own words field, words typed under one turn its pill to send, and a pick sends the words written under that option", () => {

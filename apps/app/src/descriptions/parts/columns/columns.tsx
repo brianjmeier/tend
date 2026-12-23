@@ -27,6 +27,7 @@ import { Lane, Lanes } from "../column/lane";
 import { drawn, LAID_OUT, Nothing } from "../drawing";
 import { RowsHead } from "../listed/listed";
 import { MeterBar } from "../meter/meter";
+import { Linked } from "../../../transcript/markdown";
 
 const NOTHING_LISTED = "Nothing is listed here yet.";
 
@@ -63,7 +64,7 @@ function Card({
               TONE[item.tone],
             )}
           >
-            {item.word}
+            <Linked text={item.word} />
           </p>
         )}
         {item.address === null || webOf(item) !== null ? null : (
@@ -92,7 +93,7 @@ function Card({
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 self-stretch empty:hidden">
           {item.end === "" ? null : (
             <p className="m-0 min-w-0 text-meta text-muted [overflow-wrap:anywhere]">
-              {item.end}
+              <Linked text={item.end} />
             </p>
           )}
           <CardPresses

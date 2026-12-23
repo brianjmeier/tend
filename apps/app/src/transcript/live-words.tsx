@@ -359,15 +359,16 @@ function HeardText({
   );
 }
 
-function GardenText({
-  ask,
+function WordsOf({
   garden,
+  ask,
   draw,
-  ...line
-}: Line & {
-  readonly ask: WordAccess["ask"];
+  children,
+}: {
   readonly garden: TendyId;
+  readonly ask: WordAccess["ask"];
   readonly draw: Card["draw"];
+  readonly children: ReactNode;
 }) {
   const access = useMemo(() => ({ garden, ask }), [garden, ask]);
   const find = useMemo<FindWords>(
@@ -376,26 +377,29 @@ function GardenText({
   );
   return (
     <LiveWordsIn find={find} access={access} draw={draw}>
-      <LiveText garden={null} {...line} />
+      {children}
     </LiveWordsIn>
   );
 }
 
-export function LiveText({
+export function InWordsOf({
   garden,
-  ...line
-}: Line & { readonly garden: TendyId | null }) {
+  children,
+}: {
+  readonly garden: TendyId;
+  readonly children: ReactNode;
+}) {
   const source = useContext(LiveWordsContext);
-  if (garden !== null && source?.access && source.access.garden !== garden) {
-    return (
-      <GardenText
-        garden={garden}
-        ask={source.access.ask}
-        draw={source.draw}
-        {...line}
-      />
-    );
-  }
+  if (!source?.access || source.access.garden === garden) return children;
+  return (
+    <WordsOf garden={garden} ask={source.access.ask} draw={source.draw}>
+      {children}
+    </WordsOf>
+  );
+}
+
+export function LiveText(line: Line) {
+  const source = useContext(LiveWordsContext);
   if (!source?.words)
     return withTendyChips(line.text, line.keyPrefix, line.tendies);
   return <HeardText source={source} words={source.words} {...line} />;

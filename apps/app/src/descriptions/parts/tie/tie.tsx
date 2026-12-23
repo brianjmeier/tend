@@ -6,6 +6,7 @@ import { useActAt } from "../../frame-state";
 import type { Tendy as Planted } from "../../../../../../packages/view/src/index";
 import { drawn } from "../drawing";
 import { GardenChip, GardenOf } from "../garden/garden";
+import { Linked } from "../../../transcript/markdown";
 
 function TiedTo({
   tendy,
@@ -26,7 +27,7 @@ function TiedTo({
         <Icon name="chevron_r" size={14} />
       </span>
       <span className="min-w-0">
-        {words} <GardenChip tendy={tendy} live={live} />
+        <Linked text={words} /> <GardenChip tendy={tendy} live={live} />
       </span>
     </p>
   );

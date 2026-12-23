@@ -173,4 +173,15 @@ describe("a Table", () => {
       `In root, Table "rows": a word is at most ${WORD_CHARS} characters, and a cell in row 1 has one of ${WORD_CHARS + 1}: say it in shorter words`,
     ]);
   });
+
+  test(`takes a web address longer than ${WORD_CHARS} characters in a cell, since it is drawn as a link`, () => {
+    const at = `https://shop.example/${"w".repeat(WORD_CHARS)}`;
+    expect(said(table(`[["KIT-1", "${at}"]]`))).toEqual([]);
+    expect(said(table(`[["KIT-1", "[the plan](${at})"]]`))).toEqual([]);
+    expect(
+      said(table(`[["KIT-1", "${"w".repeat(WORD_CHARS + 1)} ${at}"]]`)),
+    ).toEqual([
+      `In root, Table "rows": a word is at most ${WORD_CHARS} characters, and a cell in row 1 has one of ${WORD_CHARS + 1}: say it in shorter words`,
+    ]);
+  });
 });

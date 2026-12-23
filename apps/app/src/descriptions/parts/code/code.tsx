@@ -10,7 +10,7 @@ import { cx, Icon } from "../../../kit/icons";
 import { pressClass } from "../../../kit/primitives";
 import { useBoardScrollX } from "../../../kit/shows-more";
 import { Tip } from "../../../kit/tip";
-import { useWords } from "../../../transcript/markdown";
+import { Linked, useWords } from "../../../transcript/markdown";
 import { Card } from "../../card";
 import { Trouble } from "../../could-not-draw";
 import { useLive } from "../../live";
@@ -143,7 +143,7 @@ export const DrawnCode = drawn(Code, ({ props }) => {
                     L{lineNo}
                   </span>
                   <span className="min-w-0 [overflow-wrap:anywhere]">
-                    {note.note}
+                    <Linked text={note.note} />
                   </span>
                 </div>
               ))}

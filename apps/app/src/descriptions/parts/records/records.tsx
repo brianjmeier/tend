@@ -5,6 +5,7 @@ import { RecordLine, Records as RecordsFace } from "../../../kit/records";
 import { drawn } from "../drawing";
 import { PressButton } from "../../../kit/press-button";
 import { describedMark } from "../sourcemark/sourcemark";
+import { Linked } from "../../../transcript/markdown";
 
 const NOTHING_HERE = "Nothing here.";
 
@@ -31,7 +32,7 @@ export const DrawnRecords = drawn(Records, ({ props, kept }) => (
         key={at}
         busy={false}
         marks={{}}
-        title={one.props.title}
+        title={<Linked text={one.props.title} />}
         from={one.props.from === "" ? null : describedMark(one.props.from)}
         facts={null}
         ends={one.props.children.length === 0 ? null : one.drawn}
