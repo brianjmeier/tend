@@ -92,7 +92,8 @@ Code decides all of this. No agent chooses, remembers or routes.
    one never run, then the longest unrun.
 2. **Where.** In a checkout Upkeep keeps for this alone, not the keeper's.
 3. **Failure.** A busy computer can fail a run, so the first failure is only
-   run again. The second, on the same commit, files a report.
+   run again, on that same commit even when main has moved. A second files a
+   report. A journey that never ends counts as run, so the others go on.
 4. **The same trouble.** A report is known by its journey and the step that
    failed. The same one again joins it and counts up.
 5. **Evidence.** The keeper is handed what was expected, what happened, and the
