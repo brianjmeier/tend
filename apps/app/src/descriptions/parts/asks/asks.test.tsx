@@ -478,6 +478,18 @@ test("Enter on a press inside a look stays with that press, and a chord is never
   ]).toEqual([true, true, true, []]);
 });
 
+test("an address in a look's words opens itself and keeps its own Enter, while O still opens what the look shows", () => {
+  const plan = "https://shop.example/plan";
+  const { view, seen } = drawnLook({ ...LOOK_IN, context: `As in ${plan}.` });
+  const link = within(selectedLook(view)).getByRole("link", { name: plan });
+  expect(fireEvent.keyDown(link, { key: "Enter" })).toBe(true);
+  fireEvent.click(link);
+  expect(seen.opened).toEqual([plan]);
+  fireEvent.keyDown(link, { key: "o" });
+  expect(seen.opened).toEqual([plan, "https://example.com/refunds-demo"]);
+  expect(seen.acts).toEqual([]);
+});
+
 test("O opens what a look shows without marking it seen, and does nothing on a look that shows nothing", () => {
   const { view, seen } = drawnLook(LOOK_IN);
   const card = selectedLook(view);

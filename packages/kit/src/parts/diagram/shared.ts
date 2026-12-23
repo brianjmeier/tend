@@ -6,6 +6,7 @@ import {
   isTone,
   isToned,
   isWords,
+  longWordBesideLinks,
   longWordIn,
   read,
   reasonsIn,
@@ -87,17 +88,18 @@ export const diagramStateProp = (where: string) =>
     );
   });
 
-export const shortWordsWrong = (
-  said: string,
-  most: number,
-  what: string,
-): readonly string[] => {
-  if (wordsIn(said) > most)
-    return [
-      `${what} holds at most ${most} words, and "${said}" holds ${wordsIn(said)}`,
-    ];
-  return longWordIn(said, `${what} has`);
-};
+const shortWith =
+  (longWord: typeof longWordIn) =>
+  (said: string, most: number, what: string): readonly string[] =>
+    wordsIn(said) > most
+      ? [
+          `${what} holds at most ${most} words, and "${said}" holds ${wordsIn(said)}`,
+        ]
+      : longWord(said, `${what} has`);
+
+export const shortWordsWrong = shortWith(longWordIn);
+
+export const shortLineWrong = shortWith(longWordBesideLinks);
 
 export const detailLinesOf = (value: unknown): Read<readonly string[]> => {
   if (!Array.isArray(value))
@@ -112,11 +114,7 @@ export const detailLinesOf = (value: unknown): Read<readonly string[]> => {
     value.map((line, index) => {
       if (!isWords(line) || line.trim() === "")
         return wrong(`line ${index + 1} must be non-empty words`);
-      const bad = shortWordsWrong(
-        line,
-        DIAGRAM_LINE_WORDS,
-        `line ${index + 1}`,
-      );
+      const bad = shortLineWrong(line, DIAGRAM_LINE_WORDS, `line ${index + 1}`);
       return bad.length > 0 ? wrong(...bad) : read(line);
     }),
   );

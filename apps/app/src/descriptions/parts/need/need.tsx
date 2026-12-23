@@ -16,6 +16,7 @@ import { FOCUS_RING, ROW_PRESS } from "../../../kit/primitives";
 import { drawn } from "../drawing";
 import { PressButton } from "../../../kit/press-button";
 import { OpensWith } from "../../frame-state";
+import { Linked } from "../../../transcript/markdown";
 
 export function AlertMark({ size }: { readonly size: number }) {
   return (
@@ -136,7 +137,7 @@ export function NeedBox({
         </span>
       )}
       <span className="min-w-[140px] flex-1 font-semibold [overflow-wrap:anywhere]">
-        {need.asker === own ? need.alone : need.line}
+        <Linked text={need.asker === own ? need.alone : need.line} />
       </span>
       <OpensWith act={() => void live.act(need.open)}>
         <PressButton

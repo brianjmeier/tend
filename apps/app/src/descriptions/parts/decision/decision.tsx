@@ -64,6 +64,7 @@ import {
   useDrawnHere,
   useRevealAsk,
 } from "../../asked-about";
+import { Linked } from "../../../transcript/markdown";
 
 type Asked = {
   readonly view: AskView;
@@ -128,7 +129,7 @@ function Question(props: QuestionProps) {
       {shown && details && <QuestionDetails text={body} />}
       {shown && !details && (
         <p className="m-0 whitespace-pre-wrap text-ui font-medium text-ink [overflow-wrap:anywhere]">
-          {body}
+          <Linked text={body} />
         </p>
       )}
       <QuestionInputs
@@ -449,7 +450,9 @@ function SecretLine({
         <span className="mt-[calc(0.5lh-6.5px)] flex flex-none">
           <Icon name="key" size={13} />
         </span>
-        {question.words}
+        <span className="min-w-0">
+          <Linked text={question.words} />
+        </span>
       </label>
       <input
         id={id}
@@ -534,7 +537,7 @@ function SecretsAsk({
           <p className="m-0 pb-2 text-ui text-ink">
             {WORDS.signIn}{" "}
             <span className="font-mono text-fact [overflow-wrap:anywhere]">
-              {signIn}
+              <Linked text={signIn} />
             </span>
           </p>
         )}
@@ -694,7 +697,7 @@ function Deciding({
           <p className="m-0 text-ui text-ink">
             {WORDS.signIn}{" "}
             <span className="font-mono text-fact [overflow-wrap:anywhere]">
-              {asked.signIn}
+              <Linked text={asked.signIn} />
             </span>
           </p>
         )}
@@ -761,9 +764,11 @@ function Done({ answered }: { readonly answered: Answered }) {
           id={heading}
           className="m-0 text-page-heading font-semibold text-ink [overflow-wrap:anywhere]"
         >
-          {answered.question}
+          <Linked text={answered.question} />
         </h3>
-        <p className="m-0 text-ui text-muted">{answered.said}</p>
+        <p className="m-0 text-ui text-muted">
+          <Linked text={answered.said} />
+        </p>
       </section>
     </CardFace>
   );

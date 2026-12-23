@@ -53,6 +53,7 @@ import { Card, InOneCard, useCard } from "../../card";
 import { DrawingCard, RegionHeading } from "../../region-kinds/regions";
 import { useNotesOfAsks } from "../../asked-about";
 import { CardFace, CardTitle } from "../card/card";
+import { Linked } from "../../../transcript/markdown";
 
 type Reach = "own" | "inside";
 
@@ -142,7 +143,7 @@ function Closed({
       <AlertMark size={15} />
       <span className="flex min-w-0 flex-1 basis-[16rem] flex-col">
         <span className="text-ui font-semibold text-ink [overflow-wrap:anywhere]">
-          {ask.title}
+          <Linked text={ask.title} />
         </span>
         {own ? null : (
           <span className="text-meta text-muted">

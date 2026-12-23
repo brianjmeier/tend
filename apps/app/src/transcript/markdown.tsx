@@ -14,10 +14,11 @@ import {
 import type { MachineLink } from "../../../../packages/protocol/src/index";
 import {
   renderMarkdownInline,
-  renderProseAutolinks,
+  renderPlainLinks,
   type Links,
 } from "./markdown-inline";
 import type { FileLink } from "./markdown-links";
+import { NO_TENDY_REFS } from "./tendy-refs";
 import {
   useWords,
   type Words,
@@ -154,7 +155,16 @@ function CodeBlock({ block }: { readonly block: CodeBlockShape }) {
 }
 
 export function ProseLinks({ text }: { readonly text: string }) {
-  return <>{renderProseAutolinks(text, "prose", useLinks())}</>;
+  return <>{renderPlainLinks(text, "prose", useLinks())}</>;
+}
+
+export function Linked({ text }: { readonly text: string }) {
+  const links = useLinks();
+  return (
+    <>
+      {renderPlainLinks(text, "linked", { ...links, tendies: NO_TENDY_REFS })}
+    </>
+  );
 }
 
 const tableCellClass = (alignment: TableAlignment): string | null => {

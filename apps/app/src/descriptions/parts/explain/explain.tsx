@@ -14,6 +14,7 @@ import { cx } from "../../../kit/icons";
 import { Trouble } from "../../could-not-draw";
 import { chipLook, TONE_LOOK } from "../badge/chip";
 import { drawn } from "../drawing";
+import { Linked } from "../../../transcript/markdown";
 
 const WRAPS = "[overflow-wrap:anywhere]";
 
@@ -99,7 +100,9 @@ function ClaimRow({
 }) {
   return (
     <li data-claim={name} className={ROW}>
-      <p className={cx(LINE, "flex-1 basis-48")}>{claim.words}</p>
+      <p className={cx(LINE, "flex-1 basis-48")}>
+        <Linked text={claim.words} />
+      </p>
       <Marks seen={null} mark={claim.mark} />
     </li>
   );
@@ -117,9 +120,13 @@ function QuestionRow({
       data-claim={`question ${at}`}
       className={cx("flex min-w-0 flex-col gap-0.5", WRAPS)}
     >
-      <p className={STRONG}>{answered.question}</p>
+      <p className={STRONG}>
+        <Linked text={answered.question} />
+      </p>
       <div className={ROW}>
-        <p className={cx(LINE, "flex-1 basis-48")}>{answered.answer.words}</p>
+        <p className={cx(LINE, "flex-1 basis-48")}>
+          <Linked text={answered.answer.words} />
+        </p>
         <Marks seen={null} mark={answered.answer.mark} />
       </div>
     </li>
@@ -147,14 +154,18 @@ function ChangeRow({
       <dl className="m-0 grid min-w-0 grid-cols-1 gap-2 @min-[520px]/explain:grid-cols-2">
         <div className={SIDE}>
           <dt className={HEAD}>Before</dt>
-          <dd className={LINE}>{change.before}</dd>
+          <dd className={LINE}>
+            <Linked text={change.before} />
+          </dd>
         </div>
         <div data-side="after" className={SIDE}>
           <dt className={HEAD}>
             After
             <Marks seen={null} mark={change.mark} />
           </dt>
-          <dd className={LINE}>{change.after}</dd>
+          <dd className={LINE}>
+            <Linked text={change.after} />
+          </dd>
         </div>
       </dl>
     </li>
@@ -167,9 +178,13 @@ function RiskRow({ risk, at }: { readonly risk: Risk; readonly at: number }) {
       data-claim={`risk ${at}`}
       className={cx("flex min-w-0 flex-col gap-0.5", WRAPS)}
     >
-      <p className={STRONG}>{risk.who}</p>
+      <p className={STRONG}>
+        <Linked text={risk.who} />
+      </p>
       <div className={ROW}>
-        <p className={cx(LINE, "flex-1 basis-48")}>{risk.happens}</p>
+        <p className={cx(LINE, "flex-1 basis-48")}>
+          <Linked text={risk.happens} />
+        </p>
         <Marks seen={risk.seen} mark={risk.mark} />
       </div>
     </li>
@@ -177,7 +192,11 @@ function RiskRow({ risk, at }: { readonly risk: Risk; readonly at: number }) {
 }
 
 function PlainRow({ line }: { readonly line: string }) {
-  return <li className={LINE}>{line}</li>;
+  return (
+    <li className={LINE}>
+      <Linked text={line} />
+    </li>
+  );
 }
 
 const shownWhen = (count: number, field: ReactNode): ReactNode =>
@@ -205,7 +224,7 @@ export const DrawnExplain = drawn(Explain, ({ props }) => {
             WRAPS,
           )}
         >
-          {finding.words}
+          <Linked text={finding.words} />
         </h3>
         <Marks seen={null} mark={finding.mark} />
       </div>

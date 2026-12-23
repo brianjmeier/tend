@@ -120,6 +120,40 @@ test("a Decision shows the question, why it is asked, and every option with what
   expect(view.queryByRole("button", { name: "Pick one to answer" })).toBeNull();
 });
 
+test("an address in a Decision's words opens outside, and pressing it answers nothing", () => {
+  const pull = "https://github.com/example/shop/pull/12";
+  const { view, seen } = drawnLive(
+    DECIDES,
+    asking((ask) => ({
+      ...ask,
+      context: `The demo is in the pull request: ${pull}. It is short.`,
+      wants: {
+        ...answersOf(ask.wants)!,
+        holdsUp: "the [plans page](https://shop.example/plans)",
+        questions: [
+          {
+            ...capQuestion(ask),
+            question: "May https://shop.example/plan go out?",
+          },
+        ],
+      },
+    })),
+  );
+  const opens = (name: string) =>
+    fireEvent.click(view.getByRole("link", { name }));
+  opens("example/shop#12");
+  opens("https://shop.example/plan");
+  opens("plans page");
+  expect(seen.opened).toEqual([
+    pull,
+    "https://shop.example/plan",
+    "https://shop.example/plans",
+  ]);
+  const link = view.getByRole("link", { name: "example/shop#12" });
+  expect(fireEvent.keyDown(link, { key: "Enter" })).toBe(true);
+  expect(seen.acts).toEqual([]);
+});
+
 test("a Decision says what waiting on it holds up, and what changed in it last and when, in words", () => {
   const { view } = drawnLive(DECIDES, fixture());
   const decision = within(

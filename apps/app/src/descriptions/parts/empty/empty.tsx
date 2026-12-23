@@ -1,6 +1,7 @@
 import { Empty } from "../../../../../../packages/kit/src/parts/empty/empty";
 import { Icon } from "../../../kit/icons";
 import { drawn } from "../drawing";
+import { Linked } from "../../../transcript/markdown";
 
 export function EmptyPlace({
   title,
@@ -16,7 +17,9 @@ export function EmptyPlace({
       </span>
       <h4 className="m-0 text-pane-title font-semibold text-ink">{title}</h4>
       {says === null ? null : (
-        <p className="m-0 max-w-[44ch] text-ui text-muted">{says}</p>
+        <p className="m-0 max-w-[44ch] text-ui text-muted">
+          <Linked text={says} />
+        </p>
       )}
     </div>
   );

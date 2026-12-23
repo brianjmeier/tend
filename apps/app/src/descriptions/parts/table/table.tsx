@@ -10,12 +10,10 @@ import {
 import { cx, Icon } from "../../../kit/icons";
 import { FOCUS_RING } from "../../../kit/primitives";
 import {
+  ProseLinks,
   TableFace,
-  useWords,
   type TableCell,
 } from "../../../transcript/markdown";
-import { LiveText } from "../../../transcript/live-words";
-import type { TendyRefs } from "../../../transcript/tendy-refs";
 import { Card } from "../../card";
 import { Trouble } from "../../could-not-draw";
 import { useLive } from "../../live";
@@ -26,15 +24,10 @@ const NAME = "m-0 text-pane-title font-semibold text-ink";
 
 const WRAPS = "[overflow-wrap:anywhere]";
 
-const cellOf = (cell: Cell, tendies: TendyRefs): TableCell => ({
+const cellOf = (cell: Cell): TableCell => ({
   shown:
     cell.tone === null ? (
-      <LiveText
-        garden={null}
-        text={cell.words}
-        keyPrefix="cell"
-        tendies={tendies}
-      />
+      <ProseLinks text={cell.words} />
     ) : (
       <span
         data-tone={cell.tone}
@@ -56,12 +49,11 @@ function Cells({
   readonly columns: readonly string[];
   readonly rows: readonly Row[];
 }) {
-  const { tendies } = useWords();
   const drawnIn = useDrawnIn();
   return (
     <TableFace
       head={columns.map((heading) => ({ shown: heading, look: WRAPS }))}
-      rows={rows.map((row) => row.cells.map((cell) => cellOf(cell, tendies)))}
+      rows={rows.map((row) => row.cells.map(cellOf))}
       drawnIn={drawnIn}
     />
   );

@@ -1,3 +1,5 @@
+import { Linked } from "../transcript/markdown";
+
 export function QuestionDetails({ text }: { readonly text: string }) {
   const lines = text.split("\n");
   return (
@@ -10,7 +12,7 @@ export function QuestionDetails({ text }: { readonly text: string }) {
               key={at}
               className="m-0 text-muted first:font-semibold first:text-ink"
             >
-              {line}
+              <Linked text={line} />
             </p>
           );
         return (
@@ -20,7 +22,7 @@ export function QuestionDetails({ text }: { readonly text: string }) {
           >
             <dt className="text-muted">{line.slice(0, split)}</dt>
             <dd className="m-0 min-w-0 whitespace-pre-wrap font-medium">
-              {line.slice(split + 1)}
+              <Linked text={line.slice(split + 1)} />
             </dd>
           </dl>
         );

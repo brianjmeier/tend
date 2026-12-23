@@ -1,5 +1,6 @@
 import { Reading } from "../../../../../../packages/kit/src/parts/reading/reading";
 import { drawn } from "../drawing";
+import { Linked } from "../../../transcript/markdown";
 
 const WIDE = 120;
 
@@ -41,6 +42,8 @@ export const DrawnReading = drawn(Reading, ({ props }) => (
         />
       </svg>
     ) : null}
-    <p className="m-0 mt-auto text-meta text-muted">{props.note}</p>
+    <p className="m-0 mt-auto text-meta text-muted">
+      <Linked text={props.note} />
+    </p>
   </div>
 ));

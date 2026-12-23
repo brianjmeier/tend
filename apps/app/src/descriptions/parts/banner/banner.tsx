@@ -4,6 +4,7 @@ import {
 } from "../../../../../../packages/kit/src/parts/banner/banner";
 import { Icon, type IconName } from "../../../kit/icons";
 import { drawn } from "../drawing";
+import { Linked } from "../../../transcript/markdown";
 
 const GLYPH: Readonly<Record<(typeof BANNER_KINDS)[number], IconName>> = {
   reach: "machine",
@@ -21,7 +22,8 @@ export const DrawnBanner = drawn(Banner, ({ props, held }) => (
       <Icon name={GLYPH[props.kind]} size={14} />
     </span>
     <p className="m-0 min-w-0 flex-[1_1_240px] text-muted">
-      <b className="font-semibold text-ink">{props.words}</b> {props.says}
+      <b className="font-semibold text-ink">{props.words}</b>{" "}
+      <Linked text={props.says} />
     </p>
     {held(props.children)}
   </div>
