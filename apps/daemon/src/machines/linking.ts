@@ -207,6 +207,8 @@ const pressOn = (
   });
 };
 
+export const OWN_RETRY_MS = 30_000;
+
 type Twice = {
   readonly host: string;
   readonly since: string;
@@ -268,13 +270,26 @@ export const linking = (options: LinkingOptions): Linking => {
       if (answer.kind === "refused") return refused("invalid", answer.why);
       return done(answer.kind, machine);
     };
-    const handOwn = (): void => {
-      void reached
-        .handOwn(signal)
-        .catch((error: unknown) =>
-          report(`putting your folder on ${machine} failed`, error),
-        );
+    let ownRetry: unknown = null;
+    const dropRetry = (): void => world.clock.clearTimeout(ownRetry);
+    const retryOwn = (): void => {
+      dropRetry();
+      if (signal.aborted) return;
+      ownRetry = world.clock.setTimeout(() => {
+        if (one.build === build) handOwn();
+      }, OWN_RETRY_MS);
     };
+    const handOwn = (): void => {
+      dropRetry();
+      void reached.handOwn(signal).then(
+        (put) => (put.kind === "refused" ? retryOwn() : dropRetry()),
+        (error: unknown) => {
+          report(`putting your folder on ${machine} failed`, error);
+          retryOwn();
+        },
+      );
+    };
+    signal.addEventListener("abort", dropRetry, { once: true });
     const begun = async <A extends Started>(
       by: AbortSignal,
       run: (far: FarCommand) => Promise<A>,

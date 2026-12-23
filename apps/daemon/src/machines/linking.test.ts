@@ -29,6 +29,7 @@ import type { Entry } from "../diagnostics/index";
 import {
   FAR_BUILD,
   linking,
+  OWN_RETRY_MS,
   toldReach,
   type Linking,
   type Reached,
@@ -853,6 +854,7 @@ describe("a machine Home puts its own build on", () => {
     asks: boolean;
     readonly builds: string[];
     handOff: OwnHandOff;
+    throws: Error | null;
   };
 
   const placingOn = (): { readonly b: Bench; readonly seen: Placing } => {
@@ -867,6 +869,7 @@ describe("a machine Home puts its own build on", () => {
       asks: false,
       builds: [],
       handOff: { kind: "clear" },
+      throws: null,
     };
     const at: { bench: Bench | null } = { bench: null };
     const shape: Shape = (reach) => (machine, alias) => ({
@@ -895,6 +898,7 @@ describe("a machine Home puts its own build on", () => {
       },
       handOwn: async () => {
         seen.handed.push(machine);
+        if (seen.throws !== null) throw seen.throws;
         return seen.handOff.kind === "failed"
           ? { kind: "refused", why: seen.handOff.why }
           : { kind: "done" };
@@ -1070,6 +1074,79 @@ describe("a machine Home puts its own build on", () => {
       { kind: "clear" },
       [],
     ]);
+    b.life.abort();
+  });
+
+  const NOT_PUT: OwnHandOff = {
+    kind: "failed",
+    why: "your folder /own could not be put on devbox: devbox is signed out: sign in to it again",
+  };
+
+  test("a hand-off of your folder that failed is tried again until it lands, and then no more", async () => {
+    const { b, seen } = placingOn();
+    seen.builds.push("home-1");
+    seen.handOff = NOT_PUT;
+    await b.machines.follow({ devbox: "tend-devbox" });
+    await pass(b.clock, 2_000);
+    const first = seen.handed.length;
+    await pass(b.clock, OWN_RETRY_MS);
+    const failedAgain = seen.handed.length;
+    seen.handOff = { kind: "clear" };
+    await pass(b.clock, OWN_RETRY_MS);
+    const landed = seen.handed.length;
+    await pass(b.clock, 5 * OWN_RETRY_MS);
+    expect([first, failedAgain, landed, seen.handed.length]).toEqual([
+      1, 2, 3, 3,
+    ]);
+    b.life.abort();
+  });
+
+  test("a reload while a failed hand-off waits to be tried again takes its place", async () => {
+    const { b, seen } = placingOn();
+    seen.builds.push("home-1");
+    seen.handOff = NOT_PUT;
+    await b.machines.follow({ devbox: "tend-devbox" });
+    await pass(b.clock, 2_000);
+    b.machines.codeReloaded();
+    await settle();
+    const reloaded = seen.handed.length;
+    await pass(b.clock, OWN_RETRY_MS);
+    expect([reloaded, seen.handed.length]).toEqual([2, 3]);
+    b.life.abort();
+  });
+
+  test("a hand-off that throws is reported and tried again", async () => {
+    const { b, seen } = placingOn();
+    seen.builds.push("home-1");
+    seen.throws = new Error("the pipe broke");
+    await b.machines.follow({ devbox: "tend-devbox" });
+    await pass(b.clock, 2_000);
+    seen.throws = null;
+    await pass(b.clock, 2 * OWN_RETRY_MS);
+    expect([seen.handed.length, reported.splice(0)]).toEqual([
+      2,
+      ["putting your folder on devbox failed: the pipe broke"],
+    ]);
+    b.life.abort();
+  });
+
+  test("a failed hand-off is not tried again while the link is down, nor once the machine is unlinked", async () => {
+    const { b, seen } = placingOn();
+    seen.builds.push("home-1");
+    seen.handOff = NOT_PUT;
+    await b.machines.follow({ devbox: "tend-devbox" });
+    await pass(b.clock, 2_000);
+    b.host("tend-devbox").lanes = false;
+    b.host("tend-devbox").pipe.cut(devbox);
+    await pass(b.clock, 2 * OWN_RETRY_MS);
+    const down = seen.handed.length;
+    b.host("tend-devbox").lanes = true;
+    await b.machines.press({ machine: devbox, verb: "reconnect" });
+    await pass(b.clock, 2_000);
+    const up = seen.handed.length;
+    await b.machines.follow({});
+    await pass(b.clock, 2 * OWN_RETRY_MS);
+    expect([down, up, seen.handed.length]).toEqual([1, 2, 2]);
     b.life.abort();
   });
 
