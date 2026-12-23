@@ -19,7 +19,8 @@ bun run verify --all           # everything, whatever changed
 bun run check                  # types, lint, format and deps, together
 bun run check types            # one of them, or words or clippy
 bun run test                   # every Bun test
-bun run test seal              # one suite: suite, lane, mac, shell, seal, computer
+bun run test seal              # one suite: suite, lane, mac, shell, seal, computer,
+                               # or journeys
 bun run test ./packages/kit    # some files
 ```
 
@@ -32,6 +33,15 @@ programs installed on this Mac.
 The checks and tests move themselves onto the pinned Bun when `mise`
 installed it. The full Mac suite needs the Xcode command line tools and a
 graphical login. The Computer Use tests need macOS.
+
+`bun run test journeys` starts a Tend in development for a person who does not
+exist and uses it in a real page, step by step. Name one, such as `first-run`,
+to run it alone. Each keeps its pictures, the page's text, Tend's log and its
+result under `.cache/tend/journeys/<name>/`. On a Mac it uses WebKit, and
+elsewhere it needs Chrome or Chromium. `verify` does not run them.
+
+`TEND_DEV_PORT=5311 bun run dev` serves the page on another port, so two
+checkouts run side by side.
 
 `bun run dev:kit 5299` shows the UI kit with no daemon, and
 `bun run dev:scenes 5299` shows the app on made-up data.

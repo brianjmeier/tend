@@ -4,8 +4,15 @@ import {
   installForCheckout,
   installForHome,
 } from "../../packages/world/src/install";
-import { devOf, endedBeforeAnswering, type Asked } from "./dev";
-import { CREDENTIAL, daemonOf, SOCKET } from "./proxy";
+import {
+  devOf,
+  endedBeforeAnswering,
+  keptRunning,
+  restartsDaemon,
+  type Asked,
+  type Child,
+} from "./dev";
+import { CREDENTIAL, daemonOf, PORT, portOf, SOCKET } from "./proxy";
 
 const ASKED: Asked = {
   env: { PATH: "/usr/bin" },
@@ -75,5 +82,82 @@ describe("waiting for the daemon", () => {
     expect(
       await endedBeforeAnswering(never, async () => ++asked === 3, soon),
     ).toBeNull();
+  });
+});
+
+describe("an edit to the code", () => {
+  test("restarts the daemon only for code it does not load again by itself", () => {
+    expect(restartsDaemon("apps/daemon/src/compose.ts")).toBe(true);
+    expect(restartsDaemon("packages/protocol/src/page-contract.json")).toBe(
+      true,
+    );
+    expect(restartsDaemon("apps/daemon/src/compose.test.ts")).toBe(false);
+    expect(restartsDaemon("packages/kit/README.md")).toBe(false);
+    expect(restartsDaemon("toolkits/board/index.ts")).toBe(false);
+    expect(restartsDaemon("roles/builder/index.ts")).toBe(false);
+    expect(restartsDaemon("apps/app/src/main.tsx")).toBe(false);
+  });
+});
+
+type Ended = (code: number) => void;
+
+const children = () => {
+  const running = new Set<number>();
+  const most = { atOnce: 0 };
+  const ends: Ended[] = [];
+  const start = (): Child => {
+    const id = ends.length;
+    running.add(id);
+    most.atOnce = Math.max(most.atOnce, running.size);
+    const exited = new Promise<number>((resolve) => {
+      ends.push((code) => {
+        running.delete(id);
+        resolve(code);
+      });
+    });
+    return { exited, stop: () => setImmediate(() => ends[id]!(0)) };
+  };
+  return { running, most, ends, start };
+};
+
+describe("the daemon a dev run keeps", () => {
+  test("is replaced after an edit, and never runs twice at once", async () => {
+    const { running, most, start } = children();
+    const kept = keptRunning(start, () => {});
+    await kept.restart();
+    expect([...running]).toEqual([1]);
+    await Promise.all([kept.restart(), kept.restart(), kept.restart()]);
+    expect(running.size).toBe(1);
+    expect(most.atOnce).toBe(1);
+    await kept.stop();
+    expect(running.size).toBe(0);
+  });
+
+  test("starts again at the next edit when an edit broke it, and says so", async () => {
+    const { running, ends, start } = children();
+    const said: string[] = [];
+    const kept = keptRunning(start, (words) => said.push(words));
+    ends[0]!(1);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(running.size).toBe(0);
+    expect(said.join()).toContain("starts again");
+    await kept.restart();
+    expect(running.size).toBe(1);
+    await kept.stop();
+  });
+
+  test("stays stopped when an edit lands while it stops", async () => {
+    const { running, start } = children();
+    const kept = keptRunning(start, () => {});
+    await Promise.all([kept.stop(), kept.restart()]);
+    expect(running.size).toBe(0);
+  });
+});
+
+describe("the page's address", () => {
+  test("is the port the run was given, so two checkouts run side by side", () => {
+    expect(portOf({})).toBe(5299);
+    expect(portOf({ [PORT]: "5311" })).toBe(5311);
+    expect(() => portOf({ [PORT]: "no" })).toThrow(PORT);
   });
 });
