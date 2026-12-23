@@ -3,7 +3,6 @@ import { SayId, type TendyId } from "../../../../packages/protocol/src/index";
 import {
   EAR_UNSEEN,
   NOT_LISTENING,
-  TEND_BUNDLE,
   type EarSeen,
   type Glance,
   type HeardLine,
@@ -58,8 +57,12 @@ export type CompanionPorts = {
   readonly write: (
     change: { readonly watch: boolean } | { readonly listen: boolean },
   ) => Promise<string | null>;
-  readonly glance: (exclude: readonly string[]) => Promise<Glanced>;
-  readonly screen: (sight: Sight) => Promise<string | null>;
+  readonly glance: () => Promise<Glanced>;
+  /** Sends a reading by its number. What it holds stays with the daemon, which judges it once more. */
+  readonly screen: (sight: Sight["n"]) => Promise<string | null>;
+  /** Whether nobody has said yet that Home may see no app, since watching was last turned on. It counts as said from now, also after a restart. */
+  readonly firstBlind: () => Promise<boolean>;
+  readonly blindAgain: () => Promise<void>;
   readonly say: (words: string) => Promise<Sent>;
   readonly openChat: () => void;
   readonly listen: EarPorts["listen"];
@@ -108,11 +111,14 @@ export const HEARD_AGAIN_MS = 5_000;
 // A timer set for more than 24.8 days fires at once.
 const LONGEST_WAIT_MS = 24 * 60 * 60_000;
 
+export const NO_APP_YET =
+  "I can't see any app yet. Ask me about one, and a card asks you.";
+
 const WATCH_OVER = "Home's Tendy stopped watching: its time ran out.";
 
 const COMMAND_SAID: Readonly<Record<Exclude<Command, "openChat">, string>> = {
   stopWatching: "Stopped watching.",
-  startWatching: "Watching your screen.",
+  startWatching: "Watching the apps you allowed me.",
   stopListening: "Stopped listening.",
 };
 
@@ -144,6 +150,7 @@ export const companionOf = (
   let after = 0;
   let heardSince = 0;
   let reads = 0;
+  let isUntold = true;
   const watchers = new Set<() => void>();
   const levelWatchers = new Set<() => void>();
   const show = (change: Partial<CompanionShown>): void => {
@@ -203,10 +210,8 @@ export const companionOf = (
   const showHeard = (heard: HeardShown | null): void => show({ heard });
 
   const look = async (run: number): Promise<void> => {
-    const { excluded } = chosen;
-    const glanced = await ports.glance([...excluded, TEND_BUNDLE]);
+    const glanced = await ports.glance();
     if (run !== watchRun || watch === null) return;
-    if (chosen.excluded.join() !== excluded.join()) return look(run);
     if (glanced.kind === "lost")
       return void (looking = clock.setTimeout(
         () => void look(run),
@@ -214,6 +219,11 @@ export const companionOf = (
       ));
     if (glanced.kind === "refused") return endWatch(glanced.why);
     seeing(null);
+    if (isUntold && glanced.glance.kind !== "seen" && !glanced.glance.any) {
+      isUntold = false;
+      if (await ports.firstBlind()) say(NO_APP_YET);
+      if (run !== watchRun || watch === null) return;
+    }
     const next = looked(watch, glanced.glance, clock.now());
     if (next.kind === "over") return endWatch(WATCH_OVER);
     watch = next.watch;
@@ -226,7 +236,7 @@ export const companionOf = (
       shown.ear !== "hearing" &&
       shown.ear !== "thinking"
     ) {
-      const why = await ports.screen(next.send);
+      const why = await ports.screen(next.send.n);
       if (run !== watchRun) return;
       if (why === null) watch = delivered(watch, next.send, clock.now());
       screen(why);
@@ -271,8 +281,16 @@ export const companionOf = (
     lookAway();
   };
 
-  const endWatch = async (why: string): Promise<void> => {
+  /** The next time watching is turned on, Tendy may say again that it sees no app. */
+  const turnedOff = (): void => {
+    if (watch === null) return;
+    isUntold = true;
+    void ports.blindAgain();
     quietWatch();
+  };
+
+  const endWatch = async (why: string): Promise<void> => {
+    turnedOff();
     chosen = { ...chosen, watch: false };
     if (why === WATCH_OVER) say(why);
     else seeing(why);
@@ -296,7 +314,7 @@ export const companionOf = (
       return undone(await ports.write({ listen: false }));
     }
     chosen = { ...chosen, watch: false };
-    quietWatch();
+    turnedOff();
     undone(await ports.write({ watch: false }));
   };
 
@@ -432,7 +450,7 @@ export const companionOf = (
       };
     chosen = next;
     if (next.watch) startWatch();
-    else quietWatch();
+    else turnedOff();
     if (next.listen) void startListen();
     else stopListen();
   };
@@ -484,6 +502,8 @@ export const companionOf = (
   };
 };
 
+const BLIND_TOLD = "overlay.blindTold";
+
 const NO_HOME = "Home has not started yet, so it did not hear you.";
 
 export const companionPortsOf = (
@@ -513,24 +533,27 @@ export const companionPortsOf = (
         : await write(OVERLAY_LISTEN, change.listen),
     );
   },
-  glance: async (exclude) => {
-    const glanced = outcomeOf(await call("overlay.glance", { exclude }));
+  glance: async () => {
+    const glanced = outcomeOf(await call("overlay.glance", {}));
     if (glanced.kind === "answer")
       return { kind: "seen", glance: glanced.answer };
     return glanced.kind === "refused" && glanced.cause === "unreachable"
       ? { kind: "lost" }
       : { kind: "refused", why: glanced.why };
   },
-  screen: async ({ app, title, text }) =>
+  screen: async (sight) =>
     noticeOf(
-      await call("overlay.screen", {
-        app,
-        title,
-        text,
-        id: SayId.spelled(ids.mint()),
-        files: [],
-      }),
+      await call("overlay.tell", { id: SayId.spelled(ids.mint()), sight }),
     ),
+  firstBlind: async () => {
+    const told = outcomeOf(await call("stored.read", { key: BLIND_TOLD }));
+    if (told.kind !== "answer" || told.answer.value === true) return false;
+    await call("stored.write", { key: BLIND_TOLD, value: true });
+    return true;
+  },
+  blindAgain: async () => {
+    await call("stored.write", { key: BLIND_TOLD, value: null });
+  },
   say: async (words) => {
     const tendy = home();
     if (tendy === null) return { kind: "refused", why: NO_HOME };
@@ -546,7 +569,7 @@ export const companionPortsOf = (
           files: [],
           pointed: [],
         },
-        sight.kind === "seen" ? sight.seen : null,
+        sight.kind === "seen" ? sight.n : null,
       ),
     );
     return refused !== null

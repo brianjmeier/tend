@@ -1,6 +1,7 @@
 import { refusal as refusalOf } from "../../../packages/tend/src/answers";
 import { ToolkitId } from "../../../packages/tend/src/ids";
 import { openAllowedApps } from "./allowed-apps/index";
+import { allowedApps, appsFor } from "../../../packages/tend/src/allowed-apps";
 import { writtenForIn } from "./runtime/written";
 import {
   DIALING_MACHINE,
@@ -28,6 +29,7 @@ import {
   toldBy,
   placeWordsOf,
   closest,
+  decodeWith,
   SayId,
   MCP_PROXY_SERVERS_LIST,
   mcpProxyServersIn,
@@ -260,9 +262,11 @@ import { folderLooked, foldersUnder, knownFoldersOf } from "./folders/index";
 import { openHere } from "./machines/take-over";
 import { openWaits } from "./machines/waiting";
 import { mail } from "./mail/index";
-import { overlayOn } from "./overlay/index";
+import { overlayOn, type HomeSees } from "./overlay/index";
+import { isSame, mayAll } from "./overlay/may";
+import { sightsOn } from "./overlay/sights";
 import { homeOnHaiku, type HomeOnHaiku } from "./models/home-haiku";
-import { LOOKING, lookingOn } from "./overlay/look";
+import { LOOKING, lookingOn, NOT_SEEN_NOW } from "./overlay/look";
 import { overlayPageOn } from "./overlay/page";
 import { listedWords } from "../../../packages/protocol/src/overlay";
 import {
@@ -1128,9 +1132,9 @@ const composeIn = async (
     again: async (input) =>
       linkWaited(outcomeIn(await asked("models.askAgain", input, PERSON))),
     views: () => viewing,
-    look: (tend) =>
+    look: (tend, input) =>
       asItsTendy(tend, LOOKING, null, async (by) =>
-        linkWaited(outcomeIn(await asked("overlay.look", {}, by))),
+        linkWaited(outcomeIn(await asked("overlay.look", input, by))),
       ),
   });
   const [ownFolder] = here.kind === "dialing" ? named() : [];
@@ -1430,11 +1434,34 @@ const composeIn = async (
     wakeWords: () => listedWords(valueOf(settings.here(OVERLAY_WAKE_WORDS))),
   });
   const overlayPage = overlayPageOn(world.clock, overlay.unheard);
+  /** What Home may see, by the list and the function computer use goes by. Null while either list does not read. */
+  const homeSees = (): HomeSees | null => {
+    const left = valueOf(settings.here(OVERLAY_EXCLUDED));
+    const kept = decodeWith(
+      allowedApps,
+      valueOf(settings.here(OVERLAY_ALLOWED)),
+    );
+    if (typeof left !== "string" || kept.kind === "refused") return null;
+    const home = roster.root();
+    return {
+      allowed:
+        home === null
+          ? []
+          : appsFor(lookup.now(), kept.value, home).map(({ bundle, team }) => ({
+              bundle,
+              team,
+            })),
+      exclude: listedWords(left),
+    };
+  };
+  const sights = sightsOn({ overlay, sees: homeSees });
   const lookAtScreen = lookingOn({
     root: () => roster.root(),
     on: () => valueOf(settings.here(OVERLAY_ON)),
     shown: overlayPage.shown,
-    excluded: () => valueOf(settings.here(OVERLAY_EXCLUDED)),
+    sees: homeSees,
+    ask: (home, app) =>
+      running.run(COMPUTER, "computer.askApp", { tendy: home, app }, null),
     overlay,
   });
   const zones = zonesTold({
@@ -3017,6 +3044,8 @@ const composeIn = async (
   ): Promise<Answer | null> => {
     if (ids.includes(MCP_PROXY_SERVERS)) await proxyFollowed(before);
     if (ids.some((id) => OVERLAY_HERE.includes(id))) overlayPage.changed();
+    if (ids.includes(OVERLAY_ALLOWED) || ids.includes(OVERLAY_EXCLUDED))
+      await screenForgotten();
     if (ids.includes(OVERLAY_ON) && valueOf(settings.here(OVERLAY_ON)) !== "on")
       await overlay.listen(false);
     if (ids.includes(OVERLAY_WAKE_WORDS)) await overlay.rehear();
@@ -3025,6 +3054,20 @@ const composeIn = async (
       valueOf(settings.here(MACHINES_LINKED)),
     );
     return followed.kind === "refused" ? followed : null;
+  };
+
+  let sawBefore: HomeSees | null = null;
+  /** Once Home may see less than before, nothing of the screen still waits for it. */
+  const screenForgotten = async (): Promise<void> => {
+    const [before, now] = [sawBefore, homeSees()];
+    sawBefore = now;
+    const isAsMuch =
+      before !== null &&
+      now !== null &&
+      isSame(before.exclude, now.exclude) &&
+      mayAll(before.allowed, now.allowed);
+    if (!isAsMuch && roster.root() !== null)
+      await asked("overlay.forget", {}, PERSON);
   };
 
   const writeHere = async (
@@ -3910,8 +3953,31 @@ const composeIn = async (
     reading("stored.next", "app", (input, _as, signal) =>
       stored.next(input.follower, input.held, signal),
     ),
-    reading("overlay.glance", "app", (input, _as, signal) =>
-      overlay.glance(input.exclude, signal),
+    reading("overlay.glance", "app", (_input, _as, signal) =>
+      sights.glance(signal),
+    ),
+    reading("overlay.tell", "app", async ({ id, sight }, _as, signal) => {
+      const seen = await sights.told(sight, signal);
+      if (seen === null || (seen.title === "" && seen.text === ""))
+        return answered(refused("denied", NOT_SEEN_NOW));
+      return asked("overlay.screen", { ...seen, id, files: [] }, PERSON);
+    }),
+    reading(
+      "overlay.speak",
+      "app",
+      async ({ sight, ...spoken }, _as, signal) => {
+        const seen = await sights.told(sight, signal);
+        const tendy = roster.root();
+        if (seen !== null)
+          return asked("overlay.say", { ...spoken, seen }, PERSON);
+        return tendy === null
+          ? answered(refused("unreachable", HOME_NOT_HERE))
+          : asked(
+              "tendies.say",
+              { ...spoken, tendy, goes: "now", files: [] },
+              PERSON,
+            );
+      },
     ),
     reading("overlay.allow", "app", (input, _as, signal) =>
       overlay.allow(input.senses, signal),
@@ -3953,8 +4019,14 @@ const composeIn = async (
       if (answer.kind !== "refused") await handed.mark(entry.id, files, "sent");
       return answer;
     }),
-    procedure("overlay.look", "runtime", (_input, as, signal) =>
-      lookAtScreen(handOf(as), signal),
+    procedure("overlay.forget", "app", async () => {
+      const entry = homeEntry();
+      return entry === null
+        ? refused("unreachable", HOME_NOT_HERE)
+        : roster.forgetScreen(entry.id);
+    }),
+    procedure("overlay.look", "runtime", (input, as, signal) =>
+      lookAtScreen(input, handOf(as), signal),
     ),
     procedure("overlay.say", "app", async ({ seen, ...spoken }) => {
       const entry = homeEntry();

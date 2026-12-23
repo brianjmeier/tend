@@ -11,7 +11,6 @@ import {
   type Json,
   type TendyId,
 } from "../../../packages/protocol/src/index";
-import { TEND_BUNDLE } from "../../../packages/protocol/src/overlay";
 import { NEEDS_MAC } from "./overlay/index";
 import { LOOKED, OVERLAY_AWAY, OVERLAY_OFF } from "./overlay/look";
 import {
@@ -27,6 +26,7 @@ import {
   linkedPairOn,
   mcpListed,
   realBuild,
+  ROOT,
   rowsOf,
   rpc,
   rpcAnswer,
@@ -55,8 +55,43 @@ const seen = {
   text: "error: expected 2, received 3",
 };
 
-const onTheMac = (): World => {
+const TERMINAL = {
+  bundle: "com.apple.Terminal",
+  team: "apple",
+  developer: "Apple",
+  store: false,
+  name: "Terminal",
+  tend: false,
+  left: false,
+  service: false,
+};
+const SIGNED = { bundle: TERMINAL.bundle, team: TERMINAL.team };
+type Asks = {
+  readonly action: string;
+  readonly allowed?: readonly (typeof SIGNED)[];
+};
+
+/** A Mac with Terminal in front. Its helper shows only the windows of the apps it is given. */
+const onTheMac = (asked: Asks[] = []): World => {
   const world = helperStandIn(realWorld());
+  const answers: { readonly [action: string]: (sees: boolean) => object } = {
+    glance: (sees) =>
+      sees
+        ? { kind: "seen", fingerprint: "AAAA", of: [SIGNED], pid: 70, ...seen }
+        : { kind: "named", app: "Terminal" },
+    still: (sees) => ({ still: sees }),
+    shot: (sees) =>
+      sees
+        ? { jpeg: Buffer.from(JPEG).toString("base64"), of: [SIGNED] }
+        : { of: [], front: "Terminal" },
+    app: () => TERMINAL,
+    allow: () => ({
+      screen: true,
+      accessibility: true,
+      microphone: true,
+      speech: true,
+    }),
+  };
   return {
     ...world,
     program: "/test/tend-daemon",
@@ -65,22 +100,22 @@ const onTheMac = (): World => {
       run: async (cmd, signal) => {
         if (cmd.program !== "/test/tend-computer")
           return world.processes.run(cmd, signal);
+        const input = JSON.parse(new TextDecoder().decode(cmd.stdin)) as Asks;
+        asked.push(input);
         return said(
-          JSON.stringify({
-            kind: "seen",
-            fingerprint: "AAAA",
-            bundle: "com.apple.Terminal",
-            ...seen,
-          }),
+          JSON.stringify(
+            answers[input.action]!((input.allowed ?? []).length > 0),
+          ),
         );
       },
     },
   };
 };
 
-test("the app glances at the Mac's screen through the daemon beside the helper, and a daemon with no helper refuses in words", async () => {
+test("the page gets what Home may see of the Mac's screen, by the daemon's own list, and a daemon with no helper refuses in words", async () => {
+  const asked: Asks[] = [];
   const mac = await startedOn(
-    onTheMac(),
+    onTheMac(asked),
     ACCEPTANCE,
     () => imported,
     NONE,
@@ -88,29 +123,185 @@ test("the app glances at the Mac's screen through the daemon beside the helper, 
   );
   const away = await started("yolo");
   try {
-    const glanced = await rpc(mac, "overlay.glance", mac.app, { exclude: [] });
-    const refused = await rpc(away, "overlay.glance", away.app, {
-      exclude: [],
-    });
+    await homeOf(mac);
+    const glanced = await rpc(mac, "overlay.glance", mac.app, {});
+    const refused = await rpc(away, "overlay.glance", away.app, {});
     const deaf = await rpc(away, "overlay.listen", away.app, {
       listening: true,
     });
     expect([glanced.body, refused.body, deaf.body]).toEqual([
-      {
-        kind: "seen",
-        fingerprint: "AAAA",
-        bundle: "com.apple.Terminal",
-        ...seen,
-      },
+      { kind: "named", app: "Terminal", n: 1, any: false },
       { error: { kind: "invalid", why: NEEDS_MAC } },
       {
         kind: "refused",
         refusal: { kind: { kind: "unreachable" }, why: NEEDS_MAC },
       },
     ]);
+    expect(asked).toEqual([
+      { action: "glance", allowed: [], exclude: [] } as Asks,
+    ]);
   } finally {
     await mac.stop();
     await away.stop();
+  }
+});
+
+/** Home on a Mac whose Terminal it may ask for, with the overlay on. */
+const homeOnMac = async () => {
+  const code = await homeLooks();
+  await cp(`${ROOT}/toolkits/computer`, `${code}/toolkits/computer`, {
+    recursive: true,
+  });
+  const daemon = await startedOn(
+    onTheMac(),
+    code,
+    (under) => realBuild(`${under}/builds`, SDK),
+    NONE,
+    "yolo",
+  );
+  const quits = overlayOpened(daemon);
+  const home = await homeOf(daemon);
+  const call = (name: string, input: Json) =>
+    rpc(daemon, name as never, daemon.app, input as never);
+  const say = (words: string, sight: number | null) =>
+    call("overlay.speak", { words, id: sayOf(words), pointed: [], sight });
+  const glance = async () =>
+    (await call("overlay.glance", {})).body as {
+      readonly kind: string;
+      readonly n: number;
+    };
+  const delivered = () =>
+    daemon.program
+      .deliveries()
+      .map((one) => one.text)
+      .join("\n---\n");
+  await call("settings.writeHere", {
+    id: "overlay.on",
+    path: [],
+    value: "on",
+  });
+
+  const cards = async () =>
+    (await rpcAnswer(daemon, "asks.list", daemon.app, {})).filter((one) =>
+      one.key?.startsWith("allow "),
+    );
+  return {
+    daemon,
+    home,
+    call,
+    say,
+    glance,
+    delivered,
+    cards,
+    /** Home asks for Terminal, and the person presses Allow. */
+    allowed: async (token: string) => {
+      await until(
+        () => looked(daemon, token, "Terminal"),
+        (one) => !JSON.stringify(one).includes(OVERLAY_AWAY),
+      );
+      const [card] = await cards();
+      await call("asks.answer", {
+        ask: card!.id,
+        version: card!.version,
+        replies: [{ kind: "picked", labels: ["Allow"], words: "" }],
+      });
+      return card!;
+    },
+    removed: async () => {
+      const listed = (
+        await rpcAnswer(daemon, "settings.listHere", daemon.app, {})
+      ).find((one) => String(one.setting.id) === "overlay.allowed")!;
+      await call("settings.changeHere", {
+        id: "overlay.allowed",
+        value: [],
+        was: listed.setting.value,
+      });
+    },
+    stop: async () => {
+      quits();
+      await daemon.stop();
+    },
+  };
+};
+
+test("Home asks for an app by name, the card is computer use's own, and its Allow opens the picture, the watch and the words beside it, until it is removed", async () => {
+  const m = await homeOnMac();
+  const { daemon, glance, say, delivered } = m;
+  try {
+    const named = await glance();
+    expect(named.kind).toBe("named");
+    await say("What is this?", named.n);
+    await launched(daemon, 1);
+    expect(delivered()).toContain("What is this?");
+    expect(delivered()).toContain('call overlay.look with app "Terminal"');
+    expect(delivered()).not.toContain(seen.title);
+
+    const token = tendyToken(daemon, 0);
+    const plain = await until(
+      () => looked(daemon, token),
+      (one) => !JSON.stringify(one).includes(OVERLAY_AWAY),
+    );
+    expect(JSON.stringify(plain)).toContain("Terminal");
+    expect(plain.content).toHaveLength(1);
+    expect(await m.cards()).toEqual([]);
+
+    expect(JSON.stringify(await m.allowed(token))).toContain(
+      "while watching is on",
+    );
+    expect((await looked(daemon, token)).content).toHaveLength(2);
+    const sight = await glance();
+    expect(sight).toMatchObject({ kind: "seen", ...seen });
+    await say("And now?", sight.n);
+    await until(
+      async () => delivered(),
+      (all) => all.includes(seen.title),
+    );
+
+    const waits = await glance();
+    await m.removed();
+    const told = await m.call("overlay.tell", {
+      id: "say-late",
+      sight: waits.n,
+    });
+    expect(told.body).toMatchObject({ kind: "refused" });
+    await say("Still there?", waits.n);
+    await until(
+      async () => delivered(),
+      (all) => all.includes("Still there?"),
+    );
+    expect(delivered().split("Still there?")[1]).not.toContain(seen.title);
+    expect((await looked(daemon, token)).content).toHaveLength(1);
+  } finally {
+    await m.stop();
+  }
+});
+
+test("what waits of the screen for a busy Home is gone once the person takes the app back, and their words still go", async () => {
+  const m = await homeOnMac();
+  try {
+    m.daemon.program.play([{ kind: "pause" }]);
+    await m.say("Water the ferns.", null);
+    await launched(m.daemon, 1);
+    await m.allowed(tendyToken(m.daemon, 0));
+    await until(
+      () =>
+        rpcAnswer(m.daemon, "tendies.state", m.daemon.app, { tendy: m.home }),
+      (state) => state.kind === "working",
+    );
+    const { n } = await m.glance();
+    expect(
+      (await m.call("overlay.tell", { id: "say-one", sight: n })).body,
+    ).toMatchObject({ kind: "queued" });
+    await m.say("What is this?", (await m.glance()).n);
+    await m.removed();
+    m.daemon.program.carryOn();
+    await until(
+      async () => m.delivered(),
+      (all) => all.includes("What is this?"),
+    );
+    expect(m.delivered()).not.toContain(seen.title);
+  } finally {
+    await m.stop();
   }
 });
 
@@ -403,12 +594,19 @@ type Pictured = {
   }[];
 };
 
-const looked = async (daemon: Daemon, token: string): Promise<Pictured> => {
+const looked = async (
+  daemon: Daemon,
+  token: string,
+  app: string | null = null,
+): Promise<Pictured> => {
   const response = await send(daemon, "POST", "/v1/mcp", token, {
     jsonrpc: "2.0",
     id: 1,
     method: "tools/call",
-    params: { name: "overlay_look", arguments: {} },
+    params: {
+      name: "overlay_look",
+      arguments: { app },
+    },
   });
   return (response.body as { result: Pictured }).result;
 };
@@ -429,7 +627,7 @@ const overlayOpened = (daemon: Daemon, shown = true): (() => void) => {
   return () => quits.abort();
 };
 
-test("Home's Tendy on another machine looks at the Mac's screen without the excluded apps; no garden inside it holds the call, and with the overlay off, Tend closed or hidden, the permission missing or the Mac gone it is told so in words", async () => {
+test("Home's Tendy on another machine looks at the Mac's screen by the lists kept on the Mac; no garden inside it holds the call, and with the overlay off, Tend closed or hidden, the permission missing or the Mac gone it is told so in words", async () => {
   const code = await homeLooks();
   const ran: [string, Json][] = [];
   let screen = true;
@@ -444,7 +642,12 @@ test("Home's Tendy on another machine looks at the Mac's screen without the excl
         const input = JSON.parse(new TextDecoder().decode(cmd.stdin));
         ran.push([machine.kind, input]);
         return input.action === "shot"
-          ? { ...said(""), stdout: JPEG }
+          ? said(
+              JSON.stringify({
+                jpeg: Buffer.from(JPEG).toString("base64"),
+                of: [],
+              }),
+            )
           : said(
               JSON.stringify({
                 screen,
@@ -538,7 +741,7 @@ test("Home's Tendy on another machine looks at the Mac's screen without the excl
         ["dialing", { action: "allow", senses: [] }],
         [
           "dialing",
-          { action: "shot", exclude: ["com.example.bank", TEND_BUNDLE] },
+          { action: "shot", allowed: [], exclude: ["com.example.bank"] },
         ],
       ],
     ]);

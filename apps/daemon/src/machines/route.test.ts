@@ -199,7 +199,10 @@ const HERE_ANSWERS: Readonly<Record<string, unknown>> = {
   "settings.write": done("written", "here"),
 };
 
-const bench = async (options: { readonly reachable: boolean }) => {
+const bench = async (options: {
+  readonly reachable: boolean;
+  readonly root?: TendyId;
+}) => {
   const clock = manualClock(FAKE_START);
   const credential = mintLinkCredential({ random: seededRandom(9n) });
   const pipe = fakePipe();
@@ -208,6 +211,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
   const here: HeardHere[] = [];
   const sentUnder: string[] = [];
   const kept: { readonly id: string; readonly procedure: string }[] = [];
+  const written: unknown[] = [];
   const caught: MachineId[] = [];
   let catching = async (): Promise<boolean> => true;
   const farSignals: AbortSignal[] = [];
@@ -278,6 +282,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
     "tendies.forget",
     "accounts.list",
     "tendies.picks",
+    "overlay.say",
     OLDER_THERE,
   ];
   const routing: RouteOptions = {
@@ -290,7 +295,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
       return at;
     },
     keeps: (what, id) => KEPT[`${what}:${id}`] ?? null,
-    root: () => HOME_ROOT,
+    root: () => options.root ?? HOME_ROOT,
     link: (machine) => (options.reachable && machine === devbox ? near : null),
     linked: () => [devbox],
     clock,
@@ -299,6 +304,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
       holds: () => false,
       keep: async (call) => {
         kept.push({ id: call.id, procedure: call.procedure });
+        written.push(call.input);
         return { kind: "kept" };
       },
     },
@@ -356,6 +362,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
     handlers,
     sentUnder,
     kept,
+    written,
     caught,
     catchUp,
     clock,
@@ -1173,6 +1180,7 @@ describe("what is never sent", () => {
         "tendies.forget",
         "accounts.list",
         "tendies.picks",
+        "overlay.say",
         OLDER_THERE,
       ]
         .map((name) => `${name} opens to the app`)
@@ -1762,8 +1770,13 @@ describe("a machine that is linked and does not answer", () => {
         setImmediate(resolve);
       });
   };
-  const hung = async (name: ProcedureName, input: unknown, as: Caller) => {
-    const b = await bench({ reachable: true });
+  const hung = async (
+    name: ProcedureName,
+    input: unknown,
+    as: Caller,
+    root: TendyId = HOME_ROOT,
+  ) => {
+    const b = await bench({ reachable: true, root });
     b.holdFar(new Promise(() => {}));
     const seen: Read<unknown>[] = [];
     void b.run(name, input, as).then((read) => seen.push(read));
@@ -1810,6 +1823,30 @@ describe("a machine that is linked and does not answer", () => {
       [{ kind: "waits", id: b.sentUnder[0]!, machine: devbox }],
       [{ id: b.sentUnder[0]!, procedure: "tendies.say" }],
       false,
+    ]);
+    b.life.abort();
+  });
+
+  test("words said about an app are kept to be sent later without what was on the screen", async () => {
+    const b = await hung(
+      "overlay.say",
+      {
+        words: "What is this?",
+        id: "say-1",
+        pointed: [],
+        seen: { app: "Notes", title: "Ferns", text: "Water on Monday" },
+      },
+      APP,
+      FAR,
+    );
+    await b.wait(FAR_READ_MS);
+    expect(b.written).toEqual([
+      {
+        words: "What is this?",
+        id: "say-1",
+        pointed: [],
+        seen: { app: "Notes", title: "", text: "" },
+      },
     ]);
     b.life.abort();
   });

@@ -413,8 +413,11 @@ export type Seen = {
 
 export const seenFields = { app: text, title: text, text };
 
+/** What Home reads of a screen. Of an app the person has not allowed it, that is only the name. */
 export const seenLines = (seen: Seen): string =>
-  `App: ${seen.app}\nWindow: ${seen.title}${seen.text === "" ? "" : `\n\n${seen.text}`}`;
+  seen.title === "" && seen.text === ""
+    ? `App: ${seen.app}\nNothing of its windows comes with this. If what they want needs one, call overlay.look with app "${seen.app}": when they have not allowed it, a card asks them.`
+    : `App: ${seen.app}\nWindow: ${seen.title}${seen.text === "" ? "" : `\n\n${seen.text}`}`;
 
 export const seenWords = (seen: Seen, at: At): string =>
   `What the screen showed at ${at}, sent by Tend's watch loop: nobody spoke, and these are not the person's words. Nobody is waiting for a reply. Say something only when the screen shows what the person would want raised, like an error, a failed build or a question waiting on them; otherwise end your turn with no words at all. Never say that nothing changed, and never report on work or what waits on the person in reply to the screen.\n${seenLines(seen)}`;

@@ -1569,11 +1569,13 @@
   "overlay.glance": {
     "kind": "seen",
     "fingerprint": "AAAAAAAAAAAAAAAAAAAAAA==",
+    "n": 3,
     "app": "Terminal",
-    "bundle": "com.apple.Terminal",
     "title": "tend — bun test",
     "text": "error: expected 2, received 3"
   },
+  "overlay.tell": { "kind": "done", "done": { "said": "t-home" } },
+  "overlay.speak": { "kind": "done", "done": { "said": "t-home" } },
   "overlay.allow": {
     "screen": true,
     "accessibility": false,
@@ -1604,6 +1606,7 @@
   "overlay.here": { "changes": 3 },
   "overlay.there": { "there": true },
   "overlay.screen": { "kind": "done", "done": { "said": "t-home" } },
+  "overlay.forget": { "kind": "done", "done": { "forgotten": "t-home" } },
   "overlay.look": {
     "kind": "done",
     "done": {

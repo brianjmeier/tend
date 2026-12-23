@@ -178,8 +178,8 @@ const sprite = async (): Promise<HTMLElement> =>
 
 const GLANCED: Glance = {
   kind: "seen",
+  n: 7,
   app: "Terminal",
-  bundle: "com.apple.Terminal",
   title: "tend — bun test",
   text: "error: expected 2, received 3",
   fingerprint: btoa("x".repeat(256)),
@@ -189,16 +189,12 @@ const besideScreen = (words: string) => ({
   words,
   id: expect.any(String),
   pointed: [],
-  seen: {
-    app: "Terminal",
-    title: "tend — bun test",
-    text: "error: expected 2, received 3",
-  },
+  sight: 7,
 });
 
 const sendsOf = (client: Pick<ReturnType<typeof fakeClient>, "calls">) =>
   client.calls.filter(({ name }) =>
-    ["tendies.say", "overlay.say", "files.begin"].includes(name),
+    ["tendies.say", "overlay.speak", "files.begin"].includes(name),
   );
 
 const ALLOWED = {
@@ -454,12 +450,13 @@ describe("Home's Tendy over your other windows", () => {
             })
           : failed(503, "unreachable", "Tend's daemon is not answering"),
       "overlay.glance": () => answered(GLANCED),
-      "overlay.say": () => answered({ kind: "done", done: { said: JUNIPER } }),
+      "overlay.speak": () =>
+        answered({ kind: "done", done: { said: JUNIPER } }),
     });
     await body().findByRole("button", { name: /^Talk to Home, / });
     await waitFor(() =>
       expect(sendsOf(client)).toEqual([
-        { name: "overlay.say", input: besideScreen("what's on my screen?") },
+        { name: "overlay.speak", input: besideScreen("what's on my screen?") },
       ]),
     );
     expect(client.calls.map((call) => call.name)).not.toContain(
@@ -489,14 +486,15 @@ describe("Home's Tendy over your other windows", () => {
           level: 0,
         }),
       "overlay.glance": () => answered(GLANCED),
-      "overlay.say": () => answered({ kind: "done", done: { said: JUNIPER } }),
+      "overlay.speak": () =>
+        answered({ kind: "done", done: { said: JUNIPER } }),
     });
     await sprite();
     told({ kind: "open", left: true, up: true });
     fireEvent.click(await body().findByRole("button", { name: "Talk" }));
     await waitFor(() =>
       expect(sendsOf(client)).toEqual([
-        { name: "overlay.say", input: besideScreen("Why does this fail?") },
+        { name: "overlay.speak", input: besideScreen("Why does this fail?") },
       ]),
     );
   });
@@ -622,7 +620,7 @@ describe("Home's Tendy over your other windows", () => {
       () => NOWHERE,
     );
     await body().findByRole("button", {
-      name: "Talk to Home, watching your screen",
+      name: "Talk to Home, watching the apps you allowed",
     });
     const tick = () => act(async () => home.clock.advance(1_000));
     const settle = async (title: string) => {
@@ -666,7 +664,7 @@ describe("Home's Tendy over your other windows", () => {
     const underWay = Promise.withResolvers<void>();
     const arrives = Promise.withResolvers<void>();
     const call: Client["call"] = async (name, ...input) => {
-      if (name === "overlay.screen") {
+      if (name === "overlay.tell") {
         underWay.resolve();
         await arrives.promise;
       }
@@ -678,7 +676,7 @@ describe("Home's Tendy over your other windows", () => {
       () => NOWHERE,
     );
     await body().findByRole("button", {
-      name: "Talk to Home, watching your screen",
+      name: "Talk to Home, watching the apps you allowed",
     });
     const tick = () => act(async () => home.clock.advance(1_000));
     const settle = async (title: string) => {

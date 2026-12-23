@@ -45,9 +45,9 @@ const glanceOf = (
   text = "zsh: command not found: tend",
 ): Glance & { readonly kind: "seen" } => ({
   kind: "seen",
+  n: 1,
   fingerprint,
   app: "Terminal",
-  bundle: "com.apple.Terminal",
   title,
   text,
 });
@@ -79,7 +79,7 @@ describe("the watch loop", () => {
     "Terminal — zsh",
     "error: the build failed",
   );
-  const HIDDEN: Glance = { kind: "hidden" };
+  const HIDDEN: Glance = { kind: "hidden", any: true };
 
   const walk = (
     steps: readonly [number, Glance][],

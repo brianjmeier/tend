@@ -243,6 +243,8 @@ struct Identity: Encodable {
     /// Whether macOS draws it for other apps, as it does an Open or Save panel.
     let service: Bool
 
+    var signed: Signed { Signed(bundle: bundle, team: team) }
+
     init(_ maker: Maker, name: String, tend: Bool, left: Bool, service: Bool) {
         (bundle, team, developer, store) = (maker.bundle, maker.team, maker.developer, maker.store)
         (self.name, self.tend, self.left, self.service) = (name, tend, left, service)
@@ -288,13 +290,35 @@ struct Hidden: Encodable {
     let kind = "hidden"
 }
 
+/// An app in front that the person has not allowed.
+struct Named: Encodable {
+    let kind = "named"
+    let app: String
+}
+
 struct Glance: Encodable {
     let kind = "seen"
     let fingerprint: String
     let app: String
-    let bundle: String
     let title: String
     let text: String
+    /// Whose windows were read.
+    let of: Set<Signed>
+    /// The process the title and the text are of.
+    let pid: pid_t
+}
+
+/// Whether what was read of an app may still be told.
+struct Still: Encodable {
+    let still: Bool
+}
+
+struct Shot: Encodable {
+    /// Nil when no window may be in a picture.
+    let jpeg: Data?
+    let of: Set<Signed>
+    /// The app in front, when it is one the person has not allowed.
+    let front: String?
 }
 
 func plainApp(_ app: String) -> String {
@@ -360,48 +384,74 @@ extension App {
     }
 }
 
-// Reading the apps around a process is slow, so one look reads each process once.
+/// An app by its signature, as the person allowed it.
+struct Signed: Codable, Hashable {
+    let bundle: String
+    let team: String
+}
+
+/// A picture, and the apps whose windows are in it.
+struct Picture<Image> {
+    let image: Image
+    let of: Set<Signed>
+}
+
+/// Which apps may be seen, for one reading. Who made an app takes a moment to read, so that is done once for each.
 @MainActor
 final class Look {
-    private let excluded: [String]
-    private let apps: (pid_t) -> [String]?
-    private var read: [pid_t: [String]?] = [:]
+    private let allowed: Set<Signed>
+    private let who: (pid_t) -> Identity
+    private let over: (pid_t) -> Over
+    private var read: [pid_t: Identity] = [:]
+    private var panels: [pid_t: Over] = [:]
 
-    init(leavingOut excluded: [String], apps: @escaping (pid_t) -> [String]?) {
-        self.excluded = excluded
-        self.apps = apps
+    init(allowing allowed: Set<Signed>, who: @escaping (pid_t) -> Identity, over: @escaping (pid_t) -> Over) {
+        (self.allowed, self.who, self.over) = (allowed, who, over)
     }
 
-    func hides(_ app: App) -> Bool {
-        let around = read[app.pid] ?? apps(app.pid)
-        read[app.pid] = .some(around)
-        return leavesOut(excluded, bundle: app.bundle, name: app.name, apps: around)
+    func identity(_ pid: pid_t) -> Identity {
+        let app = read[pid] ?? who(pid)
+        read[pid] = app
+        return app
     }
 
-    // The front app is read again after the picture, since the menu bar names whichever app came to the front meanwhile.
-    func picture<Picture>(behind front: App, after: () -> App, take: () async throws -> Picture?) async throws -> Picture? {
-        guard !hides(front), let picture = try await take() else { return nil }
-        return hides(after()) ? nil : picture
+    func isAllowed(_ pid: pid_t) -> Bool {
+        let app = identity(pid)
+        return !app.team.isEmpty && !app.tend && !app.left && !app.service && allowed.contains(app.signed)
     }
 
-    func shot<Picture>(behind front: App, after: () -> App, take: () async throws -> Picture?) async throws -> Picture {
-        guard !hidesOther(front) else {
-            throw Failure("An app the person leaves out is in front, so Tend took no picture.")
-        }
-        guard let picture = try await take(), !hidesOther(after()) else {
-            throw Failure("An app the person leaves out opened or came to the front while the picture was taken, so it was dropped. Look again.")
-        }
-        return picture
+    /// An app that has an Open or Save panel up, or may have, shows nothing: such a panel lists any file.
+    func shows(_ pid: pid_t) -> Bool {
+        guard isAllowed(pid) else { return false }
+        let state = panels[pid] ?? over(pid)
+        panels[pid] = state
+        return state == .none
     }
 
-    // Tend's own windows are always left out, and Home still looks at what is around them.
-    private func hidesOther(_ app: App) -> Bool {
-        app.bundle != TEND_BUNDLE && hides(app)
+    func shown<Window>(_ windows: [(window: Window, pid: pid_t)]) -> [Window] { windows.filter { shows($0.pid) }.map(\.window) }
+
+    /// Takes a picture that names the windows in it, and judges them anew afterwards. Nil when there is none to take, or one in it may not be seen by now.
+    func picture<Window: Hashable, Image>(of windows: [(window: Window, pid: pid_t)], again: () async throws -> (Look, [(window: Window, pid: pid_t)]),
+                                          take: ([Window]) async throws -> Image) async throws -> Picture<Image>? {
+        let named = windows.filter { shows($0.pid) }
+        guard !named.isEmpty else { return nil }
+        let image = try await take(named.map(\.window))
+        let (look, now) = try await again()
+        let owners = Dictionary(now.map { ($0.window, $0.pid) }, uniquingKeysWith: { first, _ in first })
+        guard named.allSatisfy({ (owners[$0.window] ?? $0.pid) == $0.pid && look.shows($0.pid) }) else { return nil }
+        return Picture(image: image, of: Set(named.map { identity($0.pid).signed }))
     }
 }
 
-func newlyOpened<Shown: Hashable>(_ now: [Shown], since before: [Shown]) -> Bool {
-    !Set(now).isSubset(of: before)
+/// What may be told of the app in front. Nothing at all of one the person leaves out, of Tend itself, or while a file panel is up.
+enum Front: Equatable { case shown, named(String), hidden }
+
+@MainActor
+func front(_ pid: pid_t, _ look: Look) -> Front {
+    let app = look.identity(pid)
+    if app.tend || app.left || app.service || app.name.isEmpty { return .hidden }
+    if !look.isAllowed(pid) { return .named(app.name) }
+    return look.shows(pid) ? .shown : .hidden
 }
 
 func greys(_ image: CGImage) throws -> [UInt8] {
@@ -645,7 +695,7 @@ func checkListening(microphone: Bool, speech: Bool) throws {
 }
 
 enum Action: String, Decodable {
-    case glance, shot, listen, allow, grants, bar
+    case glance, still, shot, app, listen, allow, grants, bar
 }
 
 struct Request: Decodable {
@@ -653,7 +703,7 @@ struct Request: Decodable {
     private let fields: KeyedDecodingContainer<Field>
 
     private enum Field: CodingKey {
-        case action, exclude, senses, hints
+        case action, exclude, allowed, app, pid, senses, hints
     }
 
     init(_ data: Data) throws {
@@ -668,6 +718,10 @@ struct Request: Decodable {
     func excluded() throws -> [String] {
         try fields.decode([String].self, forKey: .exclude)
     }
+
+    func allowed() throws -> Set<Signed> { try fields.decode(Set<Signed>.self, forKey: .allowed) }
+    func app() throws -> String { try fields.decode(String.self, forKey: .app) }
+    func pid() throws -> pid_t { try fields.decode(pid_t.self, forKey: .pid) }
 
     func senses() throws -> [Sense] {
         try fields.decode([Sense].self, forKey: .senses)

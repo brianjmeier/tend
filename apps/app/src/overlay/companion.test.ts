@@ -12,7 +12,6 @@ import { earPortsOf, sightingOf, type Beside } from "../composer/talk";
 
 import {
   NOT_LISTENING,
-  TEND_BUNDLE,
   type Glance,
   type HeardLine,
   type Sight,
@@ -21,6 +20,7 @@ import { manualClock, seqIds } from "../../../../packages/world/src/fake";
 import { stampOf } from "../../../../packages/world/src/index";
 import {
   companionOf,
+  NO_APP_YET,
   companionPortsOf,
   DEAF_TO_MIC,
   HEARD_AGAIN_MS,
@@ -47,9 +47,9 @@ const greys = (grey: number): string =>
   btoa(String.fromCharCode(...Array.from({ length: 256 }, () => grey)));
 
 const sightOf = (grey: number, title: string): Sight => ({
+  n: grey,
   fingerprint: greys(grey),
   app: "Terminal",
-  bundle: "com.apple.Terminal",
   title,
   text: `${title} output`,
 });
@@ -63,8 +63,12 @@ const CHOSEN: Watching = {
   watch: false,
   listen: false,
   wakeWords: ["hey Tendy", "Tendy"],
-  excluded: ["com.1password.1password"],
   watchFor: 60_000,
+};
+
+const TOLD_NOTHING = {
+  firstBlind: async () => true,
+  blindAgain: async () => {},
 };
 
 const turned = async (): Promise<void> => {
@@ -75,10 +79,11 @@ const bench = (chosen: Watching) => {
   const clock = manualClock(START);
   const sent: string[] = [];
   const written: string[] = [];
-  const excluded: (readonly string[])[] = [];
   let screen = glanceOf(100, "zsh");
   let read = chosen;
   let n = 0;
+  let looks = 0;
+  let blindTold = false;
   let starts: Promise<void> = Promise.resolve();
   const waiting: ((lines: readonly HeardLine[]) => void)[] = [];
   const ports: CompanionPorts = {
@@ -87,12 +92,21 @@ const bench = (chosen: Watching) => {
       written.push(JSON.stringify(change));
       return null;
     },
-    glance: async (exclude) => {
-      excluded.push(exclude);
+    glance: async () => {
+      looks += 1;
       return { kind: "seen", glance: screen };
     },
-    screen: async (glance) => {
-      sent.push(`screen ${glance.title}: ${glance.text}`);
+    firstBlind: async () => {
+      const isFirst = !blindTold;
+      blindTold = true;
+      return isFirst;
+    },
+    blindAgain: async () => {
+      blindTold = false;
+    },
+    screen: async (n) => {
+      if (screen.kind !== "seen" || screen.n !== n) return "It is gone.";
+      sent.push(`screen ${screen.title}: ${screen.text}`);
       return null;
     },
     say: async (words) => {
@@ -130,7 +144,8 @@ const bench = (chosen: Watching) => {
     clock,
     sent,
     written,
-    excluded,
+    looks: () => looks,
+    ports,
     pass,
     // The daemon hears of each start only once this ends.
     startsAfter: (held: Promise<void>) => {
@@ -166,13 +181,13 @@ describe("the overlay's companion", () => {
     await b.pass(5_000);
     b.companion.hidden(true);
     await turned();
-    const looks = b.excluded.length;
+    const looks = b.looks();
     const heard = b.sent.length;
     await b.choose({ ...CHOSEN, watch: true, listen: true });
     await b.pass(20_000);
     const during = b.companion.shown();
     expect([
-      b.excluded.length - looks,
+      b.looks() - looks,
       b.sent.slice(heard),
       b.sent.at(heard - 1),
       during.watching,
@@ -181,7 +196,7 @@ describe("the overlay's companion", () => {
     ]).toEqual([0, [], "deafen", false, "off", []]);
     b.companion.hidden(false);
     await b.pass(5_000);
-    expect(b.excluded.length).toBeGreaterThan(looks);
+    expect(b.looks()).toBeGreaterThan(looks);
     expect([b.sent.includes("listen"), b.sent.at(heard)]).toEqual([
       true,
       "listen",
@@ -194,10 +209,10 @@ describe("the overlay's companion", () => {
     await b.companion.reread();
     b.companion.hidden(true);
     await b.choose(CHOSEN);
-    const before = [b.excluded.length, b.sent.length];
+    const before = [b.looks(), b.sent.length];
     b.companion.hidden(false);
     await b.pass(5_000);
-    expect([b.excluded.length, b.sent.length]).toEqual(before);
+    expect([b.looks(), b.sent.length]).toEqual(before);
     expect(b.companion.shown().watching).toBe(false);
   });
 
@@ -206,12 +221,12 @@ describe("the overlay's companion", () => {
     await b.companion.reread();
     await b.pass(5_000);
     b.companion.hidden(true);
-    const looks = b.excluded.length;
+    const looks = b.looks();
     await b.pass(60_000);
     expect(b.written).toEqual(['{"watch":false}']);
     b.companion.hidden(false);
     await b.pass(5_000);
-    expect([b.excluded.length - looks, b.companion.shown().watching]).toEqual([
+    expect([b.looks() - looks, b.companion.shown().watching]).toEqual([
       0,
       false,
     ]);
@@ -228,14 +243,13 @@ describe("the overlay's companion", () => {
     expect(b.sent).toEqual(["deafen", "listen", "deafen"]);
   });
 
-  test("watching sends the screen's own message once a change settles, leaves Tend's own windows out, and stops at its time limit", async () => {
+  test("watching sends the screen's own message once a change settles, and stops at its time limit", async () => {
     const run = bench(CHOSEN);
     await run.choose({ ...CHOSEN, watch: true });
     await run.pass(3_000);
     run.shows(glanceOf(20, "bun test"));
     await run.pass(4_000);
     expect(run.sent).toEqual(["screen bun test: bun test output"]);
-    expect(run.excluded[0]).toEqual(["com.1password.1password", TEND_BUNDLE]);
     expect(run.companion.shown().watching).toBe(true);
     await run.pass(60_000);
     expect([run.companion.shown(), run.written]).toEqual([
@@ -250,9 +264,9 @@ describe("the overlay's companion", () => {
       },
       ['{"watch":false}'],
     ]);
-    const looked = run.excluded.length;
+    const looked = run.looks();
     await run.pass(10_000);
-    expect(run.excluded.length).toBe(looked);
+    expect(run.looks()).toBe(looked);
   });
 
   const watching = async (
@@ -261,6 +275,7 @@ describe("the overlay's companion", () => {
   ) => {
     const companion = companionOf(
       {
+        ...TOLD_NOTHING,
         read: async () => ({ ...CHOSEN, watch: true, listen: true }),
         write: async () => null,
         listen: async () => null,
@@ -329,7 +344,9 @@ describe("the overlay's companion", () => {
     const { companion, advance } = await watching(clock, {
       glance: async () => ({ kind: "seen", glance: screen }),
       screen: (sight) => {
-        sent.push(sight.title);
+        sent.push(
+          screen.kind === "seen" && screen.n === sight ? screen.title : "gone",
+        );
         return new Promise((resolve) => answers.push(resolve));
       },
     });
@@ -434,7 +451,9 @@ describe("the overlay's companion", () => {
     expect(companion.shown().said?.words).toBe("Permission needed");
     command.resolve(sentence(1, "Hey Tendy, start watching", clock.now()));
     await advance(1000);
-    expect(companion.shown().said?.words).toBe("Watching your screen.");
+    expect(companion.shown().said?.words).toBe(
+      "Watching the apps you allowed me.",
+    );
   });
 
   test("start watching claims nothing until the switch is written: while macOS asks nobody watches, and what it refused is said instead", async () => {
@@ -590,7 +609,7 @@ describe("the overlay's companion", () => {
             ? glanceOf(100, "zsh")
             : clock.now() < START + 4000
               ? glanceOf(20, "first")
-              : { kind: "hidden" },
+              : { kind: "hidden", any: true },
       }),
     });
     companion.holdScreen(true);
@@ -602,41 +621,52 @@ describe("the overlay's companion", () => {
     expect(companion.shown().said).toBeNull();
   });
 
-  test("a glance under way when the person leaves another app out is dropped, and the screen is looked at again without that app", async () => {
-    const clock = manualClock(START);
-    const late = Promise.withResolvers<Glanced>();
-    const sent: string[] = [];
-    const without: (readonly string[])[] = [];
-    let excluded = CHOSEN.excluded;
-    const { companion, advance } = await watching(clock, {
-      read: async () => ({ ...CHOSEN, watch: true, excluded }),
-      glance: (exclude) => {
-        without.push(exclude);
-        if (clock.now() === START + 3_000 && exclude.length === 2)
-          return late.promise;
-        return Promise.resolve({
-          kind: "seen",
-          glance: exclude.includes("Messages")
-            ? { kind: "hidden" }
-            : clock.now() === START
-              ? glanceOf(100, "zsh")
-              : glanceOf(20, "Messages"),
-        });
-      },
-      screen: async (sight) => {
-        sent.push(sight.title);
-        return null;
-      },
-    });
-    for (let at = 0; at < 3; at += 1) {
-      await advance(1_000);
-      await turned();
-    }
-    excluded = [...CHOSEN.excluded, "Messages"];
-    await companion.reread();
-    late.resolve({ kind: "seen", glance: glanceOf(20, "Messages") });
-    await turned();
-    expect([sent, without.at(-1)]).toEqual([[], [...excluded, TEND_BUNDLE]]);
+  test("with no app allowed yet Tendy says so once for each time watching is turned on, and sends nothing", async () => {
+    const run = bench(CHOSEN);
+    run.shows({ kind: "named", app: "Safari", n: 1, any: false });
+    await run.choose({ ...CHOSEN, watch: true });
+    await run.pass(3_000);
+    expect(run.companion.shown().said?.words).toBe(NO_APP_YET);
+    await run.says("hey Tendy, stop listening");
+    run.companion.hidden(true);
+    run.companion.hidden(false);
+    await run.choose({ ...CHOSEN, watch: true, watchFor: 120_000 });
+    run.shows({ kind: "named", app: "Mail", n: 2, any: true });
+    await run.pass(3_000);
+    run.shows({ kind: "hidden", any: false });
+    const said = run.companion.shown().said;
+    await run.pass(3_000);
+    expect(run.companion.shown().said).toBe(said);
+    await run.choose(CHOSEN);
+    await run.choose({ ...CHOSEN, watch: true, watchFor: 120_000 });
+    await run.pass(1_000);
+    expect(run.companion.shown().said?.words).toBe(NO_APP_YET);
+    expect(run.companion.shown().said).not.toBe(said);
+    expect(run.sent.filter((one) => one.startsWith("screen"))).toEqual([]);
+  });
+
+  test("a Tend that starts again while nothing is allowed does not say it again", async () => {
+    const run = bench({ ...CHOSEN, watch: true });
+    run.shows({ kind: "hidden", any: false });
+    await run.companion.reread();
+    await run.pass(1_000);
+    expect(run.companion.shown().said?.words).toBe(NO_APP_YET);
+    run.companion.stop();
+    const again = companionOf(run.ports, run.clock);
+    await again.reread();
+    await run.pass(3_000);
+    expect(again.shown()).toMatchObject({ watching: true, said: null });
+    again.stop();
+  });
+
+  test("going to an app that is not allowed sends nothing, and says nothing once any app is", async () => {
+    const run = bench(CHOSEN);
+    await run.choose({ ...CHOSEN, watch: true });
+    await run.pass(1_000);
+    run.shows({ kind: "named", app: "Safari", n: 9, any: true });
+    await run.pass(10_000);
+    expect(run.companion.shown().said).toBeNull();
+    expect(run.sent.filter((one) => one.startsWith("screen"))).toEqual([]);
   });
 
   test("a time limit changed while watching counts from when watching started, longer or shorter", async () => {
@@ -656,7 +686,7 @@ describe("the overlay's companion", () => {
     await run.choose(CHOSEN);
     run.shows(glanceOf(20, "bun test"));
     await run.pass(10_000);
-    expect([run.sent, run.excluded]).toEqual([[], []]);
+    expect([run.sent, run.looks()]).toEqual([[], 0]);
   });
 
   test("heard words reach Home as the person's only after the wake word, and the commands act in code without Home", async () => {
@@ -713,6 +743,7 @@ describe("the overlay's companion", () => {
     const sent: string[] = [];
     const companion = companionOf(
       {
+        ...TOLD_NOTHING,
         read: async () => ({ ...CHOSEN, listen: true }),
         write: async () => null,
         glance: async () => ({ kind: "refused", why: "unused" }),
@@ -938,6 +969,7 @@ describe("the overlay's companion", () => {
     ];
     const companion = companionOf(
       {
+        ...TOLD_NOTHING,
         read: async () => ({ ...CHOSEN, listen: true }),
         write: async () => null,
         glance: async () => ({ kind: "refused", why: "unused" }),
@@ -975,6 +1007,7 @@ describe("the overlay's companion", () => {
     const written: string[] = [];
     const companion = companionOf(
       {
+        ...TOLD_NOTHING,
         read: async () => ({ ...CHOSEN, watch: true }),
         write: async (change) => {
           written.push(JSON.stringify(change));
@@ -1092,6 +1125,7 @@ describe("the overlay's companion", () => {
     let looks = glances;
     const companion = companionOf(
       {
+        ...TOLD_NOTHING,
         read: async () => ({
           ...CHOSEN,
           listen: answers.length > 0,
@@ -1304,7 +1338,7 @@ describe("the overlay's companion", () => {
     run.companion.stop();
     await run.companion.reread();
     await run.pass(500);
-    expect([run.companion.shown().watching, run.excluded.length > 0]).toEqual([
+    expect([run.companion.shown().watching, run.looks() > 0]).toEqual([
       true,
       true,
     ]);
@@ -1326,7 +1360,6 @@ describe("the overlay's companion", () => {
 
 describe("what the overlay sends to Home", () => {
   const HOME = TendyId.spelled("t-home");
-  const SEEN = { app: "Terminal", title: "zsh", text: "zsh output" };
   const NO_EAR = {
     allow: async () => null,
     listen: async () => null,
@@ -1346,8 +1379,8 @@ describe("what the overlay sends to Home", () => {
       live: [],
       script: {
         "tendies.say": send,
-        "overlay.say": send,
-        "overlay.screen": send,
+        "overlay.speak": send,
+        "overlay.tell": send,
       },
     });
     let minted = 0;
@@ -1365,17 +1398,17 @@ describe("what the overlay sends to Home", () => {
     return { asked, looked: () => looked, ports };
   };
 
-  test("the person's spoken words go to Home verbatim with what the screen showed, and no screenshot", async () => {
-    const run = sending({ kind: "seen", seen: SEEN }, "takes");
+  test("the person's spoken words go to Home verbatim with the number of what the screen showed, and nothing of it", async () => {
+    const run = sending({ kind: "seen", n: 7 }, "takes");
     expect(await run.ports.say("what is this error?")).toEqual(SENT);
     expect(run.asked).toEqual([
       {
-        name: "overlay.say",
+        name: "overlay.speak",
         input: {
           words: "what is this error?",
           id: "m-1",
           pointed: [],
-          seen: SEEN,
+          sight: 7,
         },
       },
     ]);
@@ -1424,7 +1457,7 @@ describe("what the overlay sends to Home", () => {
           "overlay.allow": () =>
             answered({
               screen,
-              accessibility: false,
+              accessibility: true,
               microphone: true,
               speech: true,
             }),
@@ -1464,21 +1497,15 @@ describe("what the overlay sends to Home", () => {
     ]);
   });
 
-  test("the watch loop's own message goes as the screen's, never as words the person said", async () => {
-    const run = sending({ kind: "seen", seen: SEEN }, "takes");
-    expect(await run.ports.screen(sightOf(40, "bun test"))).toBeNull();
+  test("the watch loop sends a reading by its number, never as words the person said", async () => {
+    const run = sending({ kind: "seen", n: 7 }, "takes");
+    expect(await run.ports.screen(40)).toBeNull();
     expect([run.looked(), run.asked]).toEqual([
       0,
       [
         {
-          name: "overlay.screen",
-          input: {
-            app: "Terminal",
-            title: "bun test",
-            text: "bun test output",
-            id: "m-1",
-            files: [],
-          },
+          name: "overlay.tell",
+          input: { id: "m-1", sight: 40 },
         },
       ],
     ]);

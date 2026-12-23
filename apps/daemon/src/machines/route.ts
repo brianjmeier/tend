@@ -1,3 +1,4 @@
+import type { SpokenSaying } from "../../../../packages/protocol/src/overlay";
 import {
   closest,
   decodeWith,
@@ -372,6 +373,13 @@ const keptIn = async (
   }
 };
 
+/** What is written down to be sent later holds nothing of the person's screen: they may take an app back meanwhile. */
+const withoutScreen = (name: KeptName, input: unknown): unknown => {
+  if (name !== "overlay.say") return input;
+  const { seen, ...spoken } = input as SpokenSaying;
+  return { ...spoken, seen: { app: seen.app, title: "", text: "" } };
+};
+
 const askedOf = (
   name: KeptName,
   id: string,
@@ -383,7 +391,7 @@ const askedOf = (
   id,
   procedure: name,
   about,
-  input: input as Json,
+  input: withoutScreen(name, input) as Json,
   hand: handOf(as),
   machine,
 });
