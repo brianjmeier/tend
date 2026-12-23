@@ -43,13 +43,13 @@ const CONF = { name: "Tend", identifier: "dev.tend.window" };
 const VERSION = VERSION_PIN;
 const SHA = "b0117c0ffee1b0117c0ffee1b0117c0ffee1b011";
 const OTHER_SHA = "0".repeat(40);
-const BUILD = BuildId.spelled(`${VERSION}+0123456789ab`);
+const BUILD = BuildId.spelled(`${VERSION}+872.${SHA.slice(0, 8)}.0123456789ab`);
 const APP_PLACE = `.cache/tend/build/${BUILD}/Tend.app`;
 const APP = `${REPO}/${APP_PLACE}`;
 const FEED =
   "https://github.com/someone/tend/releases/latest/download/latest.json";
 const ASSET = `Tend-${VERSION}-macos-arm64.app.tar.gz`;
-const ASSET_URL = `https://github.com/someone/tend/releases/download/v${VERSION}/${ASSET}`;
+const ASSET_URL = `https://github.com/someone/tend/releases/download/candidate-${SHA.slice(0, 8)}/${ASSET}`;
 const BUILT_RECORD = `${REPO}/.cache/tend/release/built.json`;
 const SIGNED_RECORD = `${REPO}/.cache/tend/release/signed.json`;
 const OUT = `${REPO}/.cache/tend/release/v${VERSION}`;
@@ -304,7 +304,7 @@ describe("what the release command is asked", () => {
     });
     expect([
       feedOf(ASKED.repository),
-      assetUrlOf(ASKED.repository, VERSION),
+      assetUrlOf(ASKED.repository, VERSION, ASKED.commit),
     ]).toEqual([FEED, ASSET_URL]);
     const other = releaseAskedOf(["sign", "some-one/te.nd_2", SHA, VERSION]);
     expect(
@@ -476,7 +476,7 @@ describe("the build stage, which holds no signing key", () => {
             build: BuildId.spelled("0.0.0+0123456789ab"),
           }),
         },
-        why: `0.0.0+0123456789ab is not a build of ${VERSION}, written ${VERSION}+ and its 12-letter source digest`,
+        why: `0.0.0+0123456789ab is not a build of ${VERSION} cut from ${SHA}`,
       },
       {
         shape: {
@@ -485,7 +485,7 @@ describe("the build stage, which holds no signing key", () => {
             build: BuildId.spelled(`${VERSION}+0123456789ab-dirty`),
           }),
         },
-        why: `${VERSION}+0123456789ab-dirty is not a build of ${VERSION}, written ${VERSION}+ and its 12-letter source digest`,
+        why: `${VERSION}+0123456789ab-dirty is not a build of ${VERSION} cut from ${SHA}`,
       },
       {
         shape: { made: (one) => ({ ...one, app: "/elsewhere/Tend.app" }) },
@@ -809,11 +809,11 @@ describe("the signing stages require a verified app and hold the updater key", (
       },
       {
         change: record({ ...whole, build: "../../../../elsewhere" }),
-        why: `../../../../elsewhere is not a build of ${VERSION}, written ${VERSION}+ and its 12-letter source digest`,
+        why: `../../../../elsewhere is not a build of ${VERSION} cut from ${SHA}`,
       },
       {
         change: record({ ...whole, build: `${VERSION}+ffffffffffff` }),
-        why: `.cache/tend/build/${VERSION}+ffffffffffff/Tend.app is not there; carry the app the build stage made`,
+        why: `${VERSION}+ffffffffffff is not a build of ${VERSION} cut from ${SHA}`,
       },
       {
         change: (held) =>

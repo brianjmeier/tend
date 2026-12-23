@@ -40,7 +40,7 @@ test("assembly verifies every archive against the public key and the Mac's sourc
     assets.set(name, bytes);
     assets.set(name + ".sig", Buffer.from(signer.signature(bytes)));
   }
-  const build = "0.2.3+abcdef123456";
+  const build = "0.2.3+872.aaaaaaaa.abcdef123456";
   const mac = {
     version,
     notes: build,
@@ -48,7 +48,9 @@ test("assembly verifies every archive against the public key and the Mac's sourc
     commit: sha,
     platforms: {
       "darwin-aarch64": {
-        url: "https://github.com/org/tend/releases/download/v0.2.3/" + macName,
+        url:
+          "https://github.com/org/tend/releases/download/candidate-aaaaaaaa/" +
+          macName,
         signature: assets.get(macName + ".sig")!.toString(),
       },
     },

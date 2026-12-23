@@ -139,6 +139,7 @@ export const madeApp = async (
     out: `${making.repo}/${BUILDS}`,
     bun: making.bun,
     dirty: false,
+    named: updates.kind === "release" ? "by-cut" : "by-source",
   });
   if (planned.kind === "refused") return planned;
   const [packed, windowBuilt] = await Promise.all([

@@ -1,4 +1,8 @@
 import { macDriver } from "./mac-driver";
+import {
+  candidateTag,
+  candidateIdOf,
+} from "../../../packages/protocol/src/index";
 import { daemonPlace, VERSION_PIN } from "../../../packages/world/src/install";
 import {
   handedOn,
@@ -366,11 +370,12 @@ export const VERIFY = ["--verify", "--deep", "--strict"] as const;
 
 const refused = (why: string): AppPacked => ({ kind: "refused", why });
 
-export const shipsFrom = (updates: Updates): string | null => {
-  if (updates.kind === "local") return null;
+export const shipsFrom = (updates: Updates, build: string): string | null => {
+  const cut = candidateIdOf(build);
+  if (updates.kind === "local" || cut === null) return null;
   const latest = "/latest/download/latest.json";
   if (updates.feed.endsWith(latest))
-    return `${updates.feed.slice(0, -latest.length)}/download/v${VERSION_PIN}`;
+    return `${updates.feed.slice(0, -latest.length)}/download/${candidateTag(cut.commit)}`;
   const slash = updates.feed.lastIndexOf("/");
   return slash > 0 ? updates.feed.slice(0, slash) : null;
 };
@@ -504,7 +509,7 @@ const macBundle: AppBundle = {
         `${contents}/Resources/${SHIPS}`,
         manifest.build,
         manifest.archives,
-        shipsFrom(asked.updates),
+        shipsFrom(asked.updates, manifest.build),
       ),
     ]);
     if (!succeeded(computer))
@@ -565,7 +570,7 @@ const linuxBundle = (
         `${share}/${SHIPS}`,
         manifest.build,
         manifest.archives,
-        shipsFrom(asked.updates),
+        shipsFrom(asked.updates, manifest.build),
       );
     return null;
   },

@@ -11,8 +11,8 @@ import { SHIPS_FLAG } from "../../daemon/src/machines/placer";
 import {
   HEALTH_PATH,
   newerVersion,
-  versionOfBuild,
 } from "../../../packages/protocol/src/health";
+import { versionOfBuild } from "../../../packages/protocol/src/candidate";
 import {
   installForHome,
   launchAgentOf,

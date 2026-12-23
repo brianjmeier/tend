@@ -1,5 +1,7 @@
 import {
   BuildId,
+  candidateTag,
+  candidateIdOf,
   notesOf,
   type UpdateManifest,
 } from "../../../packages/protocol/src/index";
@@ -21,7 +23,6 @@ import {
   VERIFY,
   WINDOW,
 } from "../../pack/src/app";
-import { DIGEST_LENGTH, isDigest } from "../../pack/src/digest";
 import { PROGRAM } from "../../pack/src/index";
 import {
   productionKey,
@@ -132,8 +133,12 @@ const releasesOf = (repository: Repository): string =>
 export const feedOf = (repository: Repository): string =>
   `${releasesOf(repository)}/latest/download/${MANIFEST_NAME}`;
 
-export const assetUrlOf = (repository: Repository, version: string): string =>
-  `${releasesOf(repository)}/download/${releaseTag(version)}/${updaterAsset(version)}`;
+export const assetUrlOf = (
+  repository: Repository,
+  version: string,
+  commit: CommitId,
+): string =>
+  `${releasesOf(repository)}/download/${candidateTag(commit.slice(0, 8))}/${updaterAsset(version)}`;
 
 export const releaseAskedOf = (args: readonly string[]): ReleaseCommand => {
   if (args.includes("--untested"))
@@ -199,15 +204,18 @@ const atCommit = async (
   }
 };
 
-const buildOfVersion = (build: string, version: string): BuildId => {
+const buildOfVersion = (
+  build: string,
+  { version, commit }: ReleaseAsked,
+): BuildId => {
   const parsed = BuildId.parse(build);
   if (
     !build.startsWith(`${version}+`) ||
-    !isDigest(build.slice(version.length + 1)) ||
+    candidateIdOf(build)?.commit !== commit.slice(0, 8) ||
     parsed.kind === "refused"
   )
     throw new Refusal(
-      `${build} is not a build of ${version}, written ${version}+ and its ${DIGEST_LENGTH}-letter source digest`,
+      `${build} is not a build of ${version} cut from ${commit}`,
     );
   return parsed.id;
 };
@@ -324,7 +332,7 @@ export const releaseBuild = (
       throw new Refusal(
         `the daemon says it was built from ${made.commit}, not ${asked.commit}`,
       );
-    const build = buildOfVersion(made.build, asked.version);
+    const build = buildOfVersion(made.build, asked);
     const place = await appPlace(world.files, channel.repo, build);
     if (made.app !== `${channel.repo}/${place}`)
       throw new Refusal(`the build put its app at ${made.app}, not ${place}`);
@@ -476,7 +484,7 @@ export const releaseSign = (
       throw new Refusal(
         `${BUILT_RECORD} records ${record.repository} ${record.commit} ${record.version}, not ${wanted}`,
       );
-    const build = buildOfVersion(record.build, asked.version);
+    const build = buildOfVersion(record.build, asked);
     const place = await appPlace(world.files, channel.repo, build);
     const publicKey = await releaseKey(context);
     await isReachedDirectly(world.files, channel.repo, place);
@@ -503,7 +511,7 @@ export const releaseSign = (
       commit: asked.commit,
       platforms: {
         "darwin-aarch64": {
-          url: assetUrlOf(asked.repository, asked.version),
+          url: assetUrlOf(asked.repository, asked.version, asked.commit),
           signature: artifact.signature,
         },
       },

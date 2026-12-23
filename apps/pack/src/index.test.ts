@@ -43,7 +43,13 @@ const ENV = [
   ["HOME", "/Users/someone"],
   ["TMPDIR", "/tmp/someone"],
 ] as const;
-const ASKED: Asked = { repo: REPO, out: OUT, bun: BUN, dirty: false };
+const ASKED: Asked = {
+  repo: REPO,
+  out: OUT,
+  bun: BUN,
+  dirty: false,
+  named: "by-source",
+};
 const NAME = `${VERSION_PIN}+${FIXED_DIGEST}`;
 const HEAD = ((): CommitId => {
   const head = parseCommitId("7a3f9c1e5b2d4086a1c3e5f7092b4d6f8a0c2e4b");
@@ -280,6 +286,35 @@ describe("the build command's plan", () => {
       why: "The source has changes not committed (apps/daemon/src/main.ts, toolkits/new.ts): commit them, or build with --dirty",
     });
     expect(await bench.files.kind(OUT)).toEqual({ kind: "missing" });
+  });
+
+  const countable = (bench: FakeWorld, shallow: string, commits: string) => {
+    for (const [args, answer] of [
+      [["rev-parse", "--is-shallow-repository"], shallow],
+      [["rev-list", "--count", "HEAD"], commits],
+    ] as const)
+      bench.processes.scriptArgs("git", args, {
+        kind: "ends",
+        output: said(`${answer}\n`),
+      });
+  };
+
+  test("a build cut from main says how many commits in it is and which commit it came from", async () => {
+    const bench = await benched("");
+    countable(bench, "false", "872");
+    const answer = await planOf(bench.world, { ...ASKED, named: "by-cut" });
+    expect(answer.kind === "planned" ? answer.plan.build : answer).toBe(
+      BuildId.spelled(`${VERSION_PIN}+872.7a3f9c1e.${FIXED_DIGEST}`),
+    );
+  });
+
+  test("a checkout without its whole history cuts nothing, since its commits would be counted wrong", async () => {
+    const bench = await benched("");
+    countable(bench, "true", "1");
+    expect(await planOf(bench.world, { ...ASKED, named: "by-cut" })).toEqual({
+      kind: "refused",
+      why: "/checkout does not hold all of its history, so its commits cannot be counted",
+    });
   });
 
   test("with --dirty the same tree builds, and its name ends -dirty", async () => {

@@ -1,3 +1,4 @@
+import { candidateIdOf } from "../../packages/protocol/src/candidate";
 import {
   chmodSync,
   constants,
@@ -509,8 +510,11 @@ const buildOf = async (app: string, version: string): Promise<string> => {
   const found = (
     await run([`${app}/${BIN}/tend-daemon`, "--version"], {}, 30_000)
   ).trim();
-  const [named, digest = ""] = found.split("+");
-  if (named !== version || !/^[0-9a-f]{12}$/.test(digest))
+  const digest = found.slice(version.length + 1);
+  if (
+    !found.startsWith(`${version}+`) ||
+    (candidateIdOf(found) === null && !/^[0-9a-f]{12}$/.test(digest))
+  )
     throw new Error(`expected ${version}, found ${found}`);
   return found;
 };

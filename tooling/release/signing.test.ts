@@ -147,7 +147,7 @@ const refusesWithout = async (
 };
 
 describe("notarizing the Mac app", () => {
-  const BUILD = "1.2.3+0123456789ab";
+  const BUILD = "1.2.3+872.abcabcab.0123456789ab";
   const APP = `.cache/tend/build/${BUILD}/Tend.app`;
   const SECRETS = [
     "APPLE_CERTIFICATE",
@@ -162,7 +162,7 @@ describe("notarizing the Mac app", () => {
       APPLE_API_ISSUER: "issuer",
       APPLE_API_PRIVATE_KEY: "-----BEGIN-----\nthe key\n-----END-----",
       APPLE_API_KEY_ID: "KEY1",
-      SOURCE: "abc",
+      SOURCE: "abcabcabcabc",
       VERSION: "1.2.3",
       DISTRIBUTION: "sam/tend",
       SECRETS: SECRETS.join(" "),
@@ -171,7 +171,7 @@ describe("notarizing the Mac app", () => {
       ".cache/tend/release/built.json",
       JSON.stringify({
         build: BUILD,
-        commit: "abc",
+        commit: "abcabcabcabc",
         version: "1.2.3",
         repository: "sam/tend",
       }),
@@ -843,7 +843,7 @@ test("a step that holds keys reads nothing but this checkout, so it needs no ins
     seen.add(path);
     const loader = new Bun.Transpiler({ loader: "ts" });
     for (const one of loader.scanImports(await Bun.file(path).text()))
-      if (one.path.startsWith("./"))
+      if (one.path.startsWith("."))
         await read(resolve(dirname(path), `${one.path}.ts`));
       else if (!/^(node:.*|bun)$/.test(one.path)) outside.push(one.path);
   };

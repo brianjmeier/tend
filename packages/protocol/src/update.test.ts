@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { decodeWith } from "./decode";
-import { BuildId, buildOf, newerBuild, versionOfBuild } from "./health";
+import { versionOfBuild } from "./candidate";
+import { BuildId, buildOf, newerBuild } from "./health";
 import {
   HOLD_PATHS,
   HOLD_TYPE,

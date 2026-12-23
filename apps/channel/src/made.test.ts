@@ -25,7 +25,7 @@ const BUN = "/opt/bun/bin/bun";
 const CARGO = "/opt/cargo/bin/cargo";
 const CODESIGN = "/usr/bin/codesign";
 const HEAD = "7a3f9c1e5b2d4086a1c3e5f7092b4d6f8a0c2e4b";
-const BUILD = `${VERSION_PIN}+${FIXED_DIGEST}`;
+const BUILD = `${VERSION_PIN}+872.7a3f9c1e.${FIXED_DIGEST}`;
 const FEED =
   "https://github.com/someone/tend/releases/latest/download/latest.json";
 const ENV = [
@@ -109,6 +109,18 @@ const benched = async (fails: Fails): Promise<Bench> => {
       },
     },
   );
+  for (const [args, answer] of [
+    [["rev-parse", "--is-shallow-repository"], "false"],
+    [["rev-list", "--count", "HEAD"], "872"],
+  ] as const)
+    bench.processes.scriptArgs("git", args, {
+      kind: "ends",
+      output: {
+        exit: { kind: "code", code: 0 },
+        stdout: encoded(`${answer}\n`),
+        stderr: new Uint8Array(),
+      },
+    });
   const ran: Command[] = [];
   const processes: Processes = {
     ...bench.processes,

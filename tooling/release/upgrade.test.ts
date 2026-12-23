@@ -178,11 +178,11 @@ test("all signed architecture downloads name the same release and source commit"
   const mac: ReleaseFeed = {
     version: "0.2.1",
     commit: sha,
-    notes: "0.2.1+123456abcdef",
+    notes: `0.2.1+872.${sha.slice(0, 8)}.123456abcdef`,
     pub_date: "2026-12-10T00:00:00.000Z",
     platforms: {
       "darwin-aarch64": {
-        url: "https://github.com/owner/tend/releases/download/v0.2.1/Tend-0.2.1-macos-arm64.app.tar.gz",
+        url: `https://github.com/owner/tend/releases/download/candidate-${sha.slice(0, 8)}/Tend-0.2.1-macos-arm64.app.tar.gz`,
         signature: "signature",
       },
     },
@@ -195,7 +195,7 @@ test("all signed architecture downloads name the same release and source commit"
     "linux-x86_64",
   ]);
   expect(made.platforms["linux-x86_64"].url).toBe(
-    "https://github.com/owner/tend/releases/download/v0.2.1/Tend-0.2.1-linux-x64.tar.gz",
+    `https://github.com/owner/tend/releases/download/candidate-${sha.slice(0, 8)}/Tend-0.2.1-linux-x64.tar.gz`,
   );
   expect(() =>
     publicManifest(mac, "owner/tend", plan(initial), {
