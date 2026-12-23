@@ -475,6 +475,16 @@ export const settingsOn = async (
     };
   };
 
+  // Nothing is above Home, so each item it lists beside its default is its own.
+  const itemsOfHome = (
+    home: TendyId,
+    items: readonly ListItem[],
+  ): readonly ListItem[] =>
+    items.map(({ value, from }) => ({
+      value,
+      from: from.kind === "default" ? from : { kind: "chosen", at: home },
+    }));
+
   const listedFor = (
     garden: TendyId,
     id: SettingId,
@@ -484,17 +494,22 @@ export const settingsOn = async (
     if (far === null)
       return { ...fallen(declared), from: { kind: "unheard", at: garden } };
     const found = far.find((one) => one.id === id);
-    return found === undefined
-      ? fallen(declared)
-      : {
-          value: found.value,
-          from: found.from,
-          items:
-            found.items ??
-            (listOf(declared.control) !== null
-              ? itemsOf(declared, found.value, found.from)
-              : null),
-        };
+    if (found === undefined) return fallen(declared);
+    // What was not heard there is the declared default here.
+    if (found.from.kind === "unheard")
+      return { ...fallen(declared), from: found.from };
+    const items =
+      listOf(declared.control) === null
+        ? null
+        : (found.items ?? itemsOf(declared, found.value, found.from));
+    return {
+      value: found.value,
+      from: found.from,
+      items:
+        items !== null && garden === root()
+          ? itemsOfHome(garden, items)
+          : items,
+    };
   };
 
   const grown = (own: readonly ListItem[], from: From, further: Seen): Seen => {
@@ -541,7 +556,7 @@ export const settingsOn = async (
       const listed = listedFor(at, id, declared);
       if (
         reading === "shown" ||
-        listed.from.kind === "unheard" ||
+        options.far(at) === null ||
         decides(at, id, declared)
       )
         return listed;
