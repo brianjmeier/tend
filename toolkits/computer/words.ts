@@ -61,6 +61,12 @@ const WHY_REFUSED: { readonly [reason: string]: string } = {
     "The window moved, changed its size or closed since your look, so nothing was done. Look again, and aim by what it shows now.",
   occluded:
     "Another window covers that point, so nothing was done. Look again, or choose another point.",
+  context_menu_would_raise_window:
+    "That opens a menu, which would bring the window above the person's, so nothing was done. Use computer.menu or a shortcut for the same command, or take over with computer.takeOver.",
+  popup_menu_would_raise_window:
+    "Its menu would bring the window above the person's, so nothing was done. Choose an item with computer.set. If that was refused too, take over with computer.takeOver, or leave it to the person.",
+  windowserver_connection_invalid:
+    "The Mac driver has no working connection to macOS, so nothing was done, and no click from behind will work now. Take over with computer.takeOver, or leave it to the person, and tell them of it.",
   not_visible:
     "That window is minimized or on another space, so nothing was done. Ask the person to bring it back.",
 };
