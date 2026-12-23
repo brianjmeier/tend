@@ -52,6 +52,7 @@ import {
   OVERLAY_WAKE_WORDS,
   OVERLAY_WATCH,
 } from "./watch";
+import { TOAST_MS } from "../kit/refusal";
 import { HEARD_AGAIN_MS } from "./companion";
 
 const homes = new Set<Awaited<ReturnType<typeof overlayHome>>>();
@@ -843,6 +844,29 @@ describe("Home's Tendy over your other windows", () => {
     await body().findByText("Stopped listening.");
     expect(asked.filter((one) => one === "press")).toEqual(["press"]);
     expect(await home.rows()).toEqual([]);
+  });
+
+  test("a note in the open chat goes after as long as the window shows one", async () => {
+    const home = await connected(OVERLAY_LISTEN);
+    home.listen();
+    const { asked, told } = renderOverlay(
+      home.client,
+      home.clock,
+      () => NOWHERE,
+    );
+    await waitFor(() => expect(asked).toContain("holds talk"));
+    const mic = await home.microphone();
+    told({ kind: "open", left: false, up: false });
+    await body().findByRole("textbox", { name: "Message" });
+    await act(() => mic.speak("Hey Tendy, stop listening."));
+    await body().findByText("Stopped listening.");
+    await act(async () => home.clock.advance(TOAST_MS - 1));
+    const standing = body().queryByText("Stopped listening.") !== null;
+    await act(async () => home.clock.advance(1));
+    expect([standing, body().queryByText("Stopped listening.")]).toEqual([
+      true,
+      null,
+    ]);
   });
 
   test("listening turned on in Settings while the chat stays closed is taken up at once", async () => {
