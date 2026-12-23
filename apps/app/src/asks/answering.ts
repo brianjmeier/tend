@@ -1,9 +1,10 @@
 import {
   createContext,
   useContext,
-  useEffect,
+  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentType,
   type ReactNode,
 } from "react";
@@ -114,56 +115,79 @@ export type Draft = {
   readonly chosen: readonly Chosen[];
 };
 
-export type Drafts = Map<string, Draft>;
+// The one owner of what is picked and written on each question. Every copy of a card shows it, and only a person's own act writes it.
+export type Drafts = {
+  readonly get: (key: string) => Draft | null;
+  readonly set: (key: string, draft: Draft) => void;
+  readonly watch: (changed: () => void) => () => void;
+};
+
+export const draftsOf = (): Drafts => {
+  const kept = new Map<string, Draft>();
+  const watchers = new Set<() => void>();
+  return {
+    get: (key) => kept.get(key) ?? null,
+    set: (key, draft) => {
+      kept.set(key, draft);
+      watchers.forEach((changed) => changed());
+    },
+    watch: (changed) => {
+      watchers.add(changed);
+      return () => void watchers.delete(changed);
+    },
+  };
+};
 
 export const draftKey = (view: AskView): string =>
   `${view.who.id}\u0000${view.key}`;
 
-// Where a window keeps what is picked and written, so leaving a card waiting and coming back finds it as it was.
+// A window's drafts, so leaving a card waiting and coming back finds it as it was. A secret stays with its own card.
 export const KeptDrafts = createContext<Drafts | null>(null);
 
 const isHidden = (ask: AskView): boolean =>
   ask.questions.some((question) => question.ownWords === "masked");
 
-export const useAnswering = (ask: AskView, act: Acts): Answering => {
-  const drafts = useContext(KeptDrafts);
-  const kept = isHidden(ask) ? null : drafts;
-  const key = draftKey(ask);
-  const [start] = useState(() => kept?.get(key) ?? null);
-  const answering = useDraftAnswering(ask, act, start);
-  const { chosen, sent } = answering;
-  useEffect(() => {
-    if (sent === null) kept?.set(key, { seen: ask, chosen });
-    else kept?.delete(key);
-  }, [kept, key, ask, chosen, sent]);
-  return answering;
+const chosenIn = (draft: Draft | null, ask: AskView): readonly Chosen[] => {
+  if (draft === null) return ask.questions.map(() => NOTHING_CHOSEN);
+  const { seen, chosen } = draft;
+  return seen.version === ask.version
+    ? chosen
+    : ask.questions.map((question, at) => ({
+        ...carriedOver(seen, ask, chosen, at),
+        edits: editsKept(chosen, seen.questions, question),
+      }));
 };
 
-const useDraftAnswering = (
-  ask: AskView,
-  act: Acts,
-  start: Draft | null,
-): Answering => {
+type Choosing = (next: (was: readonly Chosen[]) => readonly Chosen[]) => void;
+
+const useDraft = (ask: AskView): readonly [readonly Chosen[], Choosing] => {
+  const shared = useContext(KeptDrafts);
+  const [own] = useState(draftsOf);
+  const drafts = shared === null || isHidden(ask) ? own : shared;
+  const key = draftKey(ask);
+  const draft = useSyncExternalStore(drafts.watch, () => drafts.get(key));
+  const chosen = useMemo(() => chosenIn(draft, ask), [draft, key, ask.version]);
+  const choose: Choosing = (next) =>
+    drafts.set(key, {
+      seen: ask,
+      chosen: next(chosenIn(drafts.get(key), ask)),
+    });
+  return [chosen, choose];
+};
+
+export const useAnswering = (ask: AskView, act: Acts): Answering => {
   const latch = useRef<string | null>(null);
   const [pressed, setPressed] = useState<string | null>(null);
   const [sent, setSent] = useState<readonly CallReply[] | null>(null);
-  const [chosen, setChosen] = useState<readonly Chosen[]>(
-    () => start?.chosen ?? ask.questions.map(() => NOTHING_CHOSEN),
-  );
-  const [seen, setSeen] = useState<AskView>(() => start?.seen ?? ask);
+  const [chosen, setChosen] = useDraft(ask);
+  const [version, setVersion] = useState(ask.version);
   const free = () => {
     latch.current = null;
     setPressed(null);
     setSent(null);
   };
-  if (seen.version !== ask.version) {
-    setSeen(ask);
-    setChosen((was) =>
-      ask.questions.map((question, at) => ({
-        ...carriedOver(seen, ask, was, at),
-        edits: editsKept(was, seen.questions, question),
-      })),
-    );
+  if (version !== ask.version) {
+    setVersion(ask.version);
     free();
   }
   useWaitEnds(ask.waitsFor, free);
