@@ -155,6 +155,19 @@ export type Answer =
   | { readonly kind: "queued"; readonly condition: Condition }
   | { readonly kind: "refused"; readonly refusal: Refusal };
 
+const LEFT = "left";
+
+/** What was done, with what it still leaves to do, in words for the person. It is done, so nobody takes it for a refusal. */
+export const doneLeaving = (answer: Answer, left: string | null): Answer =>
+  left === null || answer.kind !== "done"
+    ? answer
+    : { kind: "done", done: doneWith(answer.done, LEFT, left) };
+
+export const leftOf = (answer: Answer): string | null => {
+  const left = answer.kind === "done" ? answer.done[LEFT] : undefined;
+  return typeof left === "string" ? left : null;
+};
+
 export const answer = shapeNamed(
   "answer",
   union<Answer>({

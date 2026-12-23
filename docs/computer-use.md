@@ -104,9 +104,11 @@ read already cannot be taken back.
 
 Tend may not be able to drop it at once, as when Home is on a machine that is out
 of reach or runs an older Tend. The app is taken back all the same, and Settings
-says what is left to do. Tend keeps trying, and until it is done Home hears only
-the name of the app beside your words. What still waits also loses the screen when
-Home moves to another machine, and when the linked machine it runs on starts again.
+says what is left to do. Tend keeps trying. Until it is done, watching tells Home
+nothing, and your words go with only the name of the app. A picture Home takes with
+`overlay.look` still shows the apps you allow now. What still waits also loses the
+screen when Home moves to another machine, and when the linked machine it runs on
+starts again.
 
 When another program takes over Home's conversation, Tend leaves what the screen
 showed out of the history it hands over. What Home itself said about it stays, and

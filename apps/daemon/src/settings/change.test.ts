@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import type { ShownOn } from "../../../../packages/tend/src/declare";
 
 import {
+  doneLeaving,
   GATE_WORDS,
   MCP_PROXY_SERVERS_LIST,
   SettingId,
@@ -265,6 +266,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     ),
   ];
   const writtenHere: (readonly [string, Json])[] = [];
+  let leftHere: string | null = null;
   const sentThere: SettingsChange[] = [];
   const FERN = TendyId.spelled("t-fern");
   const hostings = new Map<string, Hosting>([
@@ -357,6 +359,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
       keys: () => [...parts.keys()],
     });
     writtenHere.length = 0;
+    leftHere = null;
     homeListed = [SPENT, LIMITS];
     sentThere.length = 0;
     wrote.length = 0;
@@ -491,9 +494,12 @@ describe("a Tendy's set with a setting the question says as code or not in words
         chosen: readonly { readonly id: SettingId; readonly value: Json }[],
       ) => {
         chosen.forEach((one) => writtenHere.push([String(one.id), one.value]));
-        return done(
-          "changed",
-          chosen.map((one) => String(one.id)),
+        return doneLeaving(
+          done(
+            "changed",
+            chosen.map((one) => String(one.id)),
+          ),
+          leftHere,
         );
       },
       hereRefusal: async (_id: SettingId, value: Json) =>
@@ -899,6 +905,28 @@ describe("a Tendy's set with a setting the question says as code or not in words
       [],
       "decided",
       [["code.own", "/own"]],
+    ]);
+  });
+
+  test("what a saved proposal still leaves to do is said with the person's answer, and nothing is said when it leaves nothing", async () => {
+    const saidFor = async (left: string | null) => {
+      const changing = changingOf(new Map());
+      leftHere = left;
+      await changing.change(tendy, {
+        garden: HOME,
+        changes: [
+          { id: SettingId.spelled("code.own"), value: "/own", was: null },
+        ],
+      });
+      const [choice] = await changing.choices(HOME);
+      return choice?.decide(true, [], "");
+    };
+    expect([
+      await saidFor("The screen still waits for Home."),
+      await saidFor(null),
+    ]).toEqual([
+      { kind: "decided", said: ["The screen still waits for Home."] },
+      { kind: "decided", said: [] },
     ]);
   });
 

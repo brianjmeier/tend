@@ -36,6 +36,7 @@ import {
   mcpProxyServersRefusal,
   type McpProxyServer,
   done as doneOf,
+  doneLeaving,
   type Automations,
   type Looking,
   type Answering,
@@ -263,8 +264,13 @@ import { openHere } from "./machines/take-over";
 import { openWaits } from "./machines/waiting";
 import { mail } from "./mail/index";
 import { overlayOn, type HomeSees } from "./overlay/index";
-import { homeSawOn, UNDROPPED, undroppedWords } from "./overlay/forgotten";
-import { LATE, sightsOn } from "./overlay/sights";
+import {
+  homeSawOn,
+  LATE,
+  UNDROPPED,
+  undroppedWords,
+} from "./overlay/forgotten";
+import { sightsOn } from "./overlay/sights";
 import { homeOnHaiku, type HomeOnHaiku } from "./models/home-haiku";
 import { LOOKING, lookingOn, NOT_SEEN_NOW } from "./overlay/look";
 import { overlayPageOn } from "./overlay/page";
@@ -3069,28 +3075,29 @@ const composeIn = async (
     for (const server of moved) await proxying.signOut(server.name);
   };
 
+  /** What follows a setting that is saved already. What could not be done is said and never refused, or the person's next change would be refused with it. */
   const hereFollowed = async (
+    written: Answer,
     ids: readonly SettingId[],
     before: readonly McpProxyServer[],
-  ): Promise<Answer | null> => {
+  ): Promise<Answer> => {
     if (ids.includes(MCP_PROXY_SERVERS)) await proxyFollowed(before);
     if (ids.some((id) => OVERLAY_HERE.includes(id))) overlayPage.changed();
-    const undropped =
-      ids.includes(OVERLAY_ALLOWED) || ids.includes(OVERLAY_EXCLUDED)
-        ? await homeSaw.followed()
-        : null;
     if (ids.includes(OVERLAY_ON) && valueOf(settings.here(OVERLAY_ON)) !== "on")
       await overlay.listen(false);
     if (ids.includes(OVERLAY_WAKE_WORDS)) await overlay.rehear();
-    if (ids.includes(MACHINES_LINKED)) {
-      const followed = await machines.follow(
-        valueOf(settings.here(MACHINES_LINKED)),
-      );
-      if (followed.kind === "refused") return followed;
-    }
-    return undropped === null
-      ? null
-      : refused("unreachable", `Saved. ${undroppedWords(undropped)}`);
+    const followed = ids.includes(MACHINES_LINKED)
+      ? await machines.follow(valueOf(settings.here(MACHINES_LINKED)))
+      : null;
+    const undropped =
+      ids.includes(OVERLAY_ALLOWED) || ids.includes(OVERLAY_EXCLUDED)
+        ? await homeSaw.soon()
+        : null;
+    const left = [
+      ...(followed?.kind === "refused" ? [followed.refusal.why] : []),
+      ...(undropped === null ? [] : [undroppedWords(undropped)]),
+    ];
+    return doneLeaving(written, left.length === 0 ? null : left.join(" "));
   };
 
   const writeHere = async (
@@ -3119,8 +3126,9 @@ const composeIn = async (
       clears ? path : [],
       clears ? value : whole,
     );
-    if (written.kind !== "done") return written;
-    return (await hereFollowed([id], before)) ?? written;
+    return written.kind === "done"
+      ? hereFollowed(written, [id], before)
+      : written;
   };
 
   // Written only over what the page read, so a change made elsewhere since is not undone.
@@ -3144,8 +3152,9 @@ const composeIn = async (
       [{ id, value: whole, was }],
       movedSinceRead,
     );
-    if (written.kind !== "done") return written;
-    return (await hereFollowed([id], before)) ?? written;
+    return written.kind === "done"
+      ? hereFollowed(written, [id], before)
+      : written;
   };
 
   const writeAllHere = async (
@@ -3154,17 +3163,13 @@ const composeIn = async (
   ): Promise<Answer> => {
     const before = mcpProxyServersHere();
     const written = await settings.writeAll({ kind: "machine" }, chosen, moved);
-    if (written.kind !== "done") return written;
-    const followed = await hereFollowed(
-      chosen.map((one) => one.id),
-      before,
-    );
-    if (followed !== null && followed.kind === "refused")
-      report(
-        "a set of this machine's settings was written, and what follows it was not",
-        new Error(followed.refusal.why),
-      );
-    return written;
+    return written.kind === "done"
+      ? hereFollowed(
+          written,
+          chosen.map((one) => one.id),
+          before,
+        )
+      : written;
   };
 
   const accountsOf = (program: ProgramName): readonly PickAccount[] =>

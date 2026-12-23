@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "bun:test";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import { ASK_AGAIN_MS } from "../machines/waiting";
 import { openWriter } from "../state/index";
-import { HOME_SAW, homeSawOn } from "./forgotten";
+import { HOME_SAW, homeSawOn, LATE, SOON_MS } from "./forgotten";
 import type { HomeSees } from "./index";
 
 const NOTES = { bundle: "com.example.notes", team: "HARBOUR" };
@@ -107,6 +107,32 @@ test("refused or failed it says why, stays to be done, and is tried again until 
     expect(b.asked()).toBe(4);
     expect(b.reported).toEqual([...reported]);
   }
+});
+
+test("the person waits two seconds at most for it, and it goes on without them", async () => {
+  const b = await bench();
+  let go = (): void => {};
+  b.answers(
+    () =>
+      new Promise((resolve) => {
+        go = () => resolve(null);
+      }),
+  );
+  b.sees(LESS);
+  let said: unknown = "waits";
+  void b.saw.soon().then((why) => {
+    said = why;
+  });
+  await settle();
+  b.clock.advance(SOON_MS - 1);
+  await settle();
+  expect(said).toBe("waits");
+  b.clock.advance(1);
+  await settle();
+  expect([said, b.kept()]).toEqual([LATE, BOTH]);
+  go();
+  await settle();
+  expect(b.kept()).toEqual(LESS);
 });
 
 test("while no Home is known nothing is refused or taken as done, and one heard of later is asked", async () => {

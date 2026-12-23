@@ -7,6 +7,7 @@ import {
 import {
   sleep,
   thrownWords,
+  within,
   type Clock,
 } from "../../../../packages/world/src/index";
 import { ASK_AGAIN_MS } from "../machines/waiting";
@@ -29,17 +30,24 @@ const SEES_NOTHING: HomeSees = { allowed: [], exclude: [] };
 export type HomeSaw = {
   /** Drops it when Home may see less now than when something last went to it. */
   followed(): Promise<string | null>;
+  /** The same for the person, who waits for it two seconds at most. It goes on without them. */
+  soon(): Promise<string | null>;
   /** The same for what just went by these lists, which may have become less on its way. */
   went(before: HomeSees | null): Promise<string | null>;
   /** Tries again what was refused, until the signal ends it. */
   follow(signal: AbortSignal): Promise<void>;
 };
 
+/** How long the person waits for what Tend does beside what they asked. */
+export const SOON_MS = 2_000;
+
+export const LATE = "it did not answer in time";
+
 export const UNDROPPED =
   "what was read of the screen may still wait for Home; Tend keeps trying";
 
 export const undroppedWords = (why: string): string =>
-  `What was read of the screen before may still wait for Home: ${why.replace(/\.$/, "")}. Tend keeps trying, and tells Home nothing more of the screen until then.`;
+  `What was read of the screen before may still wait for Home: ${why.replace(/\.$/, "")}. Tend keeps trying. Until then, watching tells Home nothing, and your words go with only the name of the app.`;
 
 export const homeSawOn = ({
   writer,
@@ -89,6 +97,7 @@ export const homeSawOn = ({
   const followed = () => inTurn(keep);
   return {
     followed,
+    soon: () => within(clock, SOON_MS, followed(), () => LATE),
     went: async (before) =>
       isAsMuch(sees(), before)
         ? null
