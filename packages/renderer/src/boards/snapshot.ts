@@ -91,6 +91,27 @@ const rowBlock = (row: Row): Block =>
 
 export type PageIn = (tendy: TendyId, region: RegionId) => PageBody | null;
 
+const showsResources = ({ view }: BoardRegion): boolean =>
+  view?.shape === "resources" ||
+  (view?.shape === "component" && view.view.regions.some(showsResources));
+
+export const boardShowsResources = (
+  data: Data,
+  by: TendyId,
+  now: number,
+): boolean => {
+  const owner = data.tendies.find((one) => one.id === by);
+  return (
+    owner !== undefined &&
+    fillBoard(
+      { kind: "tendy", tendy: by },
+      owner.board,
+      data,
+      now,
+    ).regions.some(showsResources)
+  );
+};
+
 export const snapshot = (
   data: Data,
   by: TendyId,
