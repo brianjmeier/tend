@@ -94,6 +94,12 @@ struct Allowed: Encodable {
     let accessibility: Bool
     let microphone: Bool
     let speech: Bool
+
+    /// Names what reading the screen lacks. Without Accessibility no app can be told from its file panels, so every reading would be empty.
+    func orRefuses() throws {
+        let missing: [Grant] = (screen ? [] : [.screen]) + (accessibility ? [] : [.accessibility])
+        guard missing.isEmpty else { throw Failure.refused(missing) }
+    }
 }
 
 enum Sense: String, Decodable {

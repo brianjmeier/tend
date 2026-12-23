@@ -512,9 +512,7 @@ enum Mac {
             return
         }
         if request.action == .grants {
-            let now = await allowed([.seeing])
-            let missing: [Grant] = (now.screen ? [] : [.screen]) + (now.accessibility ? [] : [.accessibility])
-            guard missing.isEmpty else { throw Failure.refused(missing) }
+            try await allowed([.seeing]).orRefuses()
             return
         }
         if request.action == .app {
@@ -527,7 +525,7 @@ enum Mac {
             FileHandle.standardOutput.write(try JSONEncoder().encode(Still(still: look().shows(try request.pid()))))
             return
         }
-        guard CGPreflightScreenCaptureAccess() else { throw Failure("macOS refused Screen Recording.", missing: [.screen]) }
+        try await Self.allowed([]).orRefuses()
         let view = try currentView()
         FileHandle.standardOutput.write(request.action == .glance ? try await glance(view, look) : try await shot(view, look))
     }
