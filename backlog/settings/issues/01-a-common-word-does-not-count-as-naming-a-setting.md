@@ -1,6 +1,6 @@
 ID: SET-1
-Status: backlog
-Landed:
+Status: done
+Landed: 05e8fee34
 Type: bug
 Created: 2026-12-23
 Project: settings

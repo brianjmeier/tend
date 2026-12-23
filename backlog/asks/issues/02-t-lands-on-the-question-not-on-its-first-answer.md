@@ -1,6 +1,6 @@
 ID: ASK-2
-Status: backlog
-Landed:
+Status: done
+Landed: 49b23318f
 Type: bug
 Created: 2026-12-23
 Project: asks

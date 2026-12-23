@@ -1,6 +1,6 @@
 ID: QA-10
-Status: backlog
-Landed:
+Status: done
+Landed: 6ad89fa5e
 Type: bug
 Created: 2026-12-23
 Project: self-testing

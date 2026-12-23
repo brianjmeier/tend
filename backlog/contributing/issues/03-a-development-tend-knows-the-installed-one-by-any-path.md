@@ -1,6 +1,6 @@
 ID: CONTRIB-3
-Status: backlog
-Landed:
+Status: done
+Landed: 8c6e3e105
 Type: bug
 Created: 2026-12-23
 Project: contributing

@@ -1,6 +1,6 @@
 ID: UPD-2
-Status: backlog
-Landed:
+Status: done
+Landed: 0fbfad516
 Type: bug
 Created: 2026-12-23
 Project: updates
