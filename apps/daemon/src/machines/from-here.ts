@@ -2,6 +2,7 @@ import {
   DIALING_MACHINE,
   gardenProposal,
   isPhoneJob,
+  PHONE_CALLS,
   placeWordsOf,
   isSecretChange,
   questionsOf,
@@ -17,6 +18,7 @@ import {
   type GardenProposal,
   type Json,
   type MovedSetting,
+  type ProcedureName,
   type Refusal,
   type SaidFrom,
   type Telling,
@@ -84,6 +86,9 @@ export const standsUnderNoneLinked = (
 const AT_THE_COMPUTER = "in Tend on the computer you sit at";
 
 const OR_ON_A_PHONE = ", or on a phone paired with it";
+
+export const doneHereWords = (procedure: ProcedureName): string =>
+  `this is done ${AT_THE_COMPUTER}${PHONE_CALLS.has(procedure) ? OR_ON_A_PHONE : ""}, so nothing was done`;
 
 export type Writing =
   | {

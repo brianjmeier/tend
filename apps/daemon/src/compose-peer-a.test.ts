@@ -585,7 +585,9 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     ]).toEqual([
       200,
       "done",
-      expect.stringContaining("this can only be done in Tend on that computer"),
+      expect.stringContaining(
+        "this is done in Tend on the computer you sit at",
+      ),
     ]);
     const said = (row: TranscriptRow): readonly string[] => {
       if (row.kind === "answer") return row.picks.map((pick) => pick.line);
