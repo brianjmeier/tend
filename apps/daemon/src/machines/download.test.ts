@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FAKE_START, manualClock } from "../../../../packages/world/src/fake";
+import type { Timers } from "../../../../packages/world/src/index";
 import { DOWNLOAD_SILENT_MS, downloadArchive } from "./download";
 
 const url = "https://example.invalid/peer";
@@ -99,14 +100,26 @@ test("a bad hash, truncation, oversized download, or cancellation leaves no part
 test("a slow download goes on while anything arrives, and ends with nothing kept once nothing has for a minute", () =>
   fixture(async (path, root) => {
     const clock = manualClock(FAKE_START);
-    const settle = () => Bun.sleep(5);
+    let armed = Promise.withResolvers<void>();
+    const timers: Timers = {
+      ...clock,
+      setTimeout: (run, ms) => {
+        const timer = clock.setTimeout(run, ms);
+        armed.resolve();
+        return timer;
+      },
+    };
+    const waiting = async () => {
+      await armed.promise;
+      armed = Promise.withResolvers();
+    };
     let feed!: ReadableStreamDefaultController<Uint8Array>;
     const downloading = downloadArchive(
       url,
       path,
       expected,
       7,
-      clock,
+      timers,
       new AbortController().signal,
       async (_url, signal) =>
         new ReadableStream<Uint8Array>({
@@ -122,11 +135,11 @@ test("a slow download goes on while anything arrives, and ends with nothing kept
       () => "done",
       (error: Error) => error.message,
     );
-    await settle();
+    await waiting();
     for (const letter of "archiv") {
       clock.advance(DOWNLOAD_SILENT_MS - 1);
       feed.enqueue(new TextEncoder().encode(letter));
-      await settle();
+      await waiting();
     }
     clock.advance(DOWNLOAD_SILENT_MS);
     expect(await ended).toContain("brought nothing for 60 s");
