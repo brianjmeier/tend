@@ -219,6 +219,7 @@ export type Conversation = {
   answer(id: AskedId, answer: AskAnswer): Promise<AskTaken>;
   stop(by: Hand): Promise<Stopped>;
   withdraw(id: SayId): Promise<Withdrawn>;
+  forgetScreen(): Promise<void>;
   fyi(delivery: Delivery): Promise<Delivered>;
   unfyi(id: SayId, by: Hand): Promise<Withdrawn>;
   steer(id: SayId): Promise<Delivered>;
@@ -2196,6 +2197,15 @@ const owned = ({
     };
   };
 
+  const forgetScreen = (): void => {
+    queue = queue.flatMap((delivery) => {
+      if (delivery.seen === null) return [delivery];
+      return isSight(delivery)
+        ? []
+        : [{ ...delivery, words: shownOf(delivery).words, seen: null }];
+    });
+  };
+
   const alreadyHere = async (id: SayId): Promise<Delivered | null> => {
     if (unread.some(isSay(id))) return STEERED;
     if (queue.some(isSay(id))) return QUEUED;
@@ -2279,6 +2289,7 @@ const owned = ({
       return answer;
     },
     withdraw: (id) => job(async () => withdrawOne(id)),
+    forgetScreen: () => job(async () => forgetScreen()),
     fyi: (delivery) => job(() => fyiOne(delivery)),
     unfyi: (id, by) => job(async () => unfyiOne(id, by)),
     steer: (id) => job(() => steerOne(id)),

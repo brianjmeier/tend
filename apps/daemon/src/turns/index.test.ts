@@ -646,6 +646,23 @@ describe("deliveries go in the way the program can take them", () => {
     seen: { app: "Terminal", title, text: "error" },
   });
 
+  test("once the person takes an app back, what waits of the screen goes: a sight leaves the queue, and their words stay without what was beside them", async () => {
+    const { b } = await during(NONE);
+    const conversation = b.kept.of(BUILDER)!;
+    await conversation.deliver(spokenAt("say-one", "why?", "one"));
+    await conversation.deliver(sight("two"));
+    await conversation.forgetScreen();
+    b.freeCalls();
+    await until(() => b.program.deliveries().length === 3);
+    await settle();
+    expect(modes(b.program)).toEqual([
+      ["prompt", "first"],
+      ["prompt", "and also this"],
+      ["prompt", "why?"],
+    ]);
+    expect(JSON.stringify(await b.rows())).not.toContain('"screen"');
+  });
+
   test("the person's spoken words waiting with what their screen showed are never dropped for a newer sight, show as their words alone, and come back as them", async () => {
     const { b } = await during(NONE);
     const conversation = b.kept.of(BUILDER)!;
