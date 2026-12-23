@@ -11,6 +11,7 @@ import { resolve } from "node:path";
 
 import { WHILE_HELD } from "../../apps/app/dev";
 import { PORT } from "../../apps/app/proxy";
+import { OWN_BROWSER } from "../../packages/world/src/real";
 import { PROGRAM } from "../tracer/daemon";
 import { scratch } from "../tracer/scratch";
 import { limited, type Evidence, type Page } from "./journey";
@@ -159,7 +160,7 @@ export const browser = (url: string, folder: string): Browser => {
   const view = new Bun.WebView({
     width: 1280,
     height: 800,
-    backend: process.platform === "darwin" ? "webkit" : "chrome",
+    backend: OWN_BROWSER,
     console: (kind: string, ...words: unknown[]) => {
       said.push(`${kind}: ${words.map(String).join(" ")}`);
     },
