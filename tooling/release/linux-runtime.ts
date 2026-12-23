@@ -71,6 +71,10 @@ const missingFrom = (fixture: string): string | null => {
   return null;
 };
 
+/** Nix ends a bare path at a space, and in a quoted one reads `"`, `\` and `${`. */
+export const nixImport = (path: string): string =>
+  `import "${path.replace(/["\\]|\$\{/g, "\\$&")}" {}`;
+
 export const upgradeIn = async (
   asked: Asked,
   machine: Machine,
@@ -92,7 +96,7 @@ export const upgradeIn = async (
       await execute([
         ...["nix", "build", "--no-write-lock-file", "--no-link"],
         ...["--print-out-paths", "--impure", "--expr"],
-        `import ${join(import.meta.dir, "nix-runtime.nix")} {}`,
+        nixImport(join(import.meta.dir, "nix-runtime.nix")),
       ])
     ).trim();
     if (!/^\/nix\/store\/[^/]+-tend-nix-runtime$/.test(root))
