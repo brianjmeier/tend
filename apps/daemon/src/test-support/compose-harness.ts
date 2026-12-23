@@ -1943,6 +1943,7 @@ export type Severable = Pair & {
   holdCallBacksOut(): void;
   holdListingsOut(): void;
   listingsOutHeld(): number;
+  letListingsOutGo(): void;
   callBacksOutHeld(): number;
   refuseCallBacksOut(on: boolean): void;
   heard(): readonly string[];
@@ -2396,6 +2397,7 @@ export const linkedPairWith = async (
       listingsOut.held = true;
     },
     listingsOutHeld: () => listingsOut.waiting.length,
+    letListingsOutGo: () => listingsLetGo(listingsOut),
     refuseCallBacksOut: (on) => {
       refusingCallBacks = on;
     },
