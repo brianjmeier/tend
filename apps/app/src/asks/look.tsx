@@ -1,3 +1,4 @@
+import { opensOutside } from "../../../../packages/protocol/src/index";
 import type { LookView } from "../../../../packages/view/src/asks";
 import type { Acts, LookShows } from "../../../../packages/view/src/index";
 import { cx, Icon } from "../kit/icons";
@@ -47,7 +48,7 @@ function Shows({
         onAct={onAct}
       />
     );
-  if (shows.kind === "link")
+  if (shows.kind === "link" && opensOutside(shows.url))
     return (
       <OutsideLink href={shows.url} className={pressClass("quiet")}>
         <Icon name="external" size={14} />
@@ -58,6 +59,11 @@ function Shows({
   if (shows.kind === "file") return <CopyPath path={shows.path} />;
   return null;
 }
+
+const plainWords = (shows: LookShows): string | null => {
+  if (shows.kind === "file") return shows.path;
+  return shows.kind === "link" && !opensOutside(shows.url) ? shows.url : null;
+};
 
 export const useLooking = (look: LookView, onAct: Acts) => {
   const { clear, held, pressed } = useAnswering(look, onAct);
@@ -84,11 +90,17 @@ export function LookBody({
   readonly onAct: Acts;
 }) {
   const { shows } = look.wants;
+  const words = plainWords(shows);
   return (
     <>
-      {shows.kind === "file" ? (
-        <p className={cx(FACT, "m-0 [overflow-wrap:anywhere]")}>{shows.path}</p>
-      ) : null}
+      {words === null ? null : (
+        <p
+          data-look-words=""
+          className={cx(FACT, "m-0 line-clamp-3 [overflow-wrap:anywhere]")}
+        >
+          {words}
+        </p>
+      )}
       <WaitsForLink view={look} />
       <CallFoot ref={null} lined={seen !== null}>
         {seen === null ? (

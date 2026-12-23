@@ -24,6 +24,7 @@ import {
   nullable,
   keptReply,
   ARGUMENT_WITHOUT_PAGE,
+  lookRefusal,
   NO_ASK_KEYED,
   REVISE_THE_ASK,
   restated,
@@ -1735,6 +1736,8 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     raisedBy: RaisedBy,
     askedBy: AskedBy,
   ): Promise<Answer> => {
+    const unopened = lookRefusal(look.at);
+    if (unopened !== null) return refused("invalid", unopened);
     const wants: Wants = { kind: "look", what: look.what, at: look.at };
     const open = openParts.find(
       (part) =>

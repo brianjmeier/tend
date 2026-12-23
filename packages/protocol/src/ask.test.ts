@@ -6,6 +6,8 @@ import {
   ask,
   askerOf,
   askPage,
+  lookRefusal,
+  opensOutside,
   questionsOf,
   questionsRefusal,
   NO_OPTIONS,
@@ -426,4 +428,42 @@ describe("an ask", () => {
       questionsRefusal([one]),
     ]).toEqual([NO_QUESTIONS, NO_OPTIONS, null]);
   });
+});
+
+test("an address opens outside only as the window's own rule has it", () => {
+  const opens = [
+    "https://example.com/refunds",
+    "http://127.0.0.1:5173/",
+    "mailto:fern@example.com",
+  ];
+  const stays = [
+    "javascript:alert(1)",
+    "file:///etc/hosts",
+    "data:text/html,x",
+    "example.com",
+    "https://",
+    "https:///etc/hosts",
+    "https://example.com/two words",
+    " https://example.com",
+    "mailto:",
+    `https://example.com/${"a".repeat(8 * 1024)}`,
+  ];
+  expect([opens.map(opensOutside), stays.map(opensOutside)]).toEqual([
+    opens.map(() => true),
+    stays.map(() => false),
+  ]);
+});
+
+test("a look nobody could open is refused in words that name the address, cut short, and what to give instead", () => {
+  const why = lookRefusal({
+    kind: "link",
+    url: `data:text/html,${"x".repeat(500)}`,
+  })!;
+  expect([
+    why.includes("data:text/html,"),
+    why.length < 500,
+    ["https://", "kind file", "board.page"].every((one) => why.includes(one)),
+    lookRefusal({ kind: "link", url: "https://example.com" }),
+    lookRefusal({ kind: "none" }),
+  ]).toEqual([true, true, true, null, null]);
 });

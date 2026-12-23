@@ -21,6 +21,7 @@ import {
   BuildId,
   askerOf,
   ARGUMENT_WITHOUT_PAGE,
+  lookRefusal,
   arguedPage,
   NO_ASK_KEYED,
   questionsOf,
@@ -1208,6 +1209,8 @@ export const gardenDescribedBy = (
     return id;
   };
   const showAs = (tendy: TendyId, look: Showing, askedBy: RaisedAs): Answer => {
+    const unopened = lookRefusal(look.at);
+    if (unopened !== null) return refused("invalid", unopened);
     const wants: Wants = { kind: "look", what: look.what, at: look.at };
     const open = kept.asks.find(
       (one) =>

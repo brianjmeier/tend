@@ -1465,3 +1465,30 @@ test("the first click on Open link opens what a look shows, though its card is n
     2,
   ]);
 });
+
+test("a look at an address Tend will not open, as an older machine may send, says the address as words and offers nothing to open", () => {
+  const seen = [
+    "javascript:alert(1)",
+    "file:///etc/hosts",
+    "data:text/html,x",
+  ].map((url) => {
+    const { view, seen: did } = drawnLook(
+      looking({ at: { kind: "link", url } }),
+    );
+    const card = selectedLook(view);
+    fireEvent.keyDown(card, { key: "o" });
+    const drawn = [
+      card.querySelector("[data-look-words]")?.textContent,
+      view.container.querySelectorAll("a").length,
+      did.opened,
+      did.acts,
+    ];
+    cleanup();
+    return drawn;
+  });
+  expect(seen).toEqual([
+    ["javascript:alert(1)", 0, [], []],
+    ["file:///etc/hosts", 0, [], []],
+    ["data:text/html,x", 0, [], []],
+  ]);
+});
