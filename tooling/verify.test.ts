@@ -149,6 +149,14 @@ describe("verify output summaries", () => {
     );
   });
 
+  test("adds up every Cargo test program, whatever the last one held", () => {
+    const cargo = [
+      "test result: ok. 41 passed; 0 failed; 0 ignored",
+      "test result: ok. 0 passed; 0 failed; 0 ignored",
+    ].join("\n");
+    expect(summaryOf(cargo, 0)).toBe("41 passed, 0 failed");
+  });
+
   test("summarizes seal outcomes and extracts failure excerpts", () => {
     const sealOut = [
       "## Summary",
