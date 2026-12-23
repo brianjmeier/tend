@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
-import type {
-  Row,
-  TranscriptRow,
+import {
+  SayId,
+  TendyId,
+  type Row,
+  type TranscriptRow,
 } from "../../../../packages/protocol/src/index";
 import {
   dismissed,
+  latestNews,
   latestReply,
   readUpTo,
   toldOf,
@@ -166,5 +169,118 @@ describe("Home's reply beside Tendy", () => {
       toldOf(upTo, read(3, "Fixed it."), false),
       toldOf(upTo, read(5, "Tests pass."), false),
     ]).toEqual([null, { n: 5, words: "Tests pass." }]);
+  });
+});
+
+describe("what Home says later about what was asked over the other windows", () => {
+  const opened = (n: number) => rowOf(n, { kind: "turn", edge: "opened" });
+  const ended = (n: number) => rowOf(n, { kind: "turn", edge: "ended" });
+  const letter = (n: number) =>
+    rowOf(n, {
+      kind: "mail",
+      from: { kind: "tendy", tendy: TendyId.spelled("t-perilla") },
+      words: "The page is live.",
+      about: { kind: "nothing" },
+    });
+  const screen = (n: number) =>
+    rowOf(n, {
+      kind: "screen",
+      app: "Google Chrome",
+      title: "Shop",
+      text: "",
+      files: [],
+    });
+  const HERE = SayId.spelled("say-here");
+  const askedAs = (n: number, id: SayId, words: string) =>
+    rowOf(n, {
+      kind: "person",
+      words,
+      id,
+      files: [],
+      pointed: [],
+      how: { kind: "typed", from: "here" },
+    });
+  const asked = [
+    opened(0),
+    askedAs(1, HERE, "Tell me when it is live."),
+    screen(2),
+    agent(3, "Perilla is on it."),
+    ended(4),
+  ];
+  const news = (rows: readonly Row[]) => latestNews(rows, (id) => id === HERE);
+
+  test("a Tendy's mail wakes Home, and what Home says at the end of that turn is news", () => {
+    const woken = [...asked, opened(5), letter(6)];
+    const LIVE = { n: 8, words: "It is live." };
+    expect([
+      news(asked),
+      news(woken),
+      news([...woken, agent(7, "Let me check."), agent(8, "It is live.")]),
+      news([
+        ...woken,
+        agent(7, "Let me check."),
+        agent(8, "It is live."),
+        ended(9),
+      ]),
+    ]).toEqual([
+      { n: 3, words: "Perilla is on it." },
+      { n: 3, words: "Perilla is on it." },
+      { n: 3, words: "Perilla is on it." },
+      LIVE,
+    ]);
+  });
+
+  test("a turn that ends with no words, was stopped, or was woken by the screen alone brings no news and takes none away", () => {
+    const live = [
+      ...asked,
+      opened(5),
+      letter(6),
+      agent(7, "It is live."),
+      ended(8),
+    ];
+    const LIVE = { n: 7, words: "It is live." };
+    expect([
+      news([...live, opened(9), letter(10), ended(11)]),
+      news([
+        ...live,
+        opened(9),
+        letter(10),
+        agent(11, "And"),
+        rowOf(12, { kind: "turn", edge: "stopped" }),
+      ]),
+      news([
+        ...live,
+        opened(9),
+        screen(10),
+        agent(11, "It is red."),
+        ended(12),
+      ]),
+    ]).toEqual([LIVE, LIVE, LIVE]);
+  });
+
+  test("words typed in Tend's own window, or a conversation started over, end the news", () => {
+    const after = [opened(8), letter(9), agent(10, "It is live."), ended(11)];
+    expect([
+      news([
+        ...asked,
+        opened(5),
+        askedAs(6, SayId.spelled("say-window"), "Never mind."),
+        ended(7),
+        ...after,
+      ]),
+      news([...asked, rowOf(5, { kind: "startedOver" }), ...after]),
+      news(after),
+    ]).toEqual([null, null, null]);
+  });
+
+  test("an answer to a card in between keeps the news, and what Home says to it is news too", () => {
+    const answered = [
+      ...asked,
+      opened(5),
+      rowOf(6, { kind: "answer", picks: [] }),
+      agent(7, "Then it goes on."),
+      ended(8),
+    ];
+    expect(news(answered)).toEqual({ n: 7, words: "Then it goes on." });
   });
 });

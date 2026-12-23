@@ -23,6 +23,7 @@ import {
 } from "../../../../packages/view/src/index";
 import type {
   Thread,
+  SayId,
   TendyId,
   WaitingCall,
 } from "../../../../packages/protocol/src/index";
@@ -75,6 +76,7 @@ import type { EarState, HeardShown } from "./watch";
 import type { Pose } from "../../../../packages/view/src/index";
 import {
   dismissed,
+  latestNews,
   latestReply,
   readUpTo,
   toldOf,
@@ -83,6 +85,7 @@ import {
   type Reply,
   type ReadUpTo,
 } from "./bubble";
+import { ASKED_KEY, askedHere } from "./asked-here";
 import { earPortsOf, sightingOf } from "../composer/talk";
 import { holdLive } from "../conversation/use-live";
 import type { Live } from "../conversation/live";
@@ -246,6 +249,7 @@ const useReplies = (
   client: Client,
   home: TendyId | null,
   timers: Timers,
+  isAskedHere: (id: SayId) => boolean,
 ): Replies => {
   const [live, setLive] = useState<Live | null>(null);
   useEffect(() => {
@@ -265,8 +269,13 @@ const useReplies = (
     () =>
       transcript === null || transcript.kind !== "read"
         ? READING_REPLIES
-        : { kind: "read", latest: latestReply(transcript.rows) },
-    [transcript],
+        : {
+            kind: "read",
+            latest:
+              latestNews(transcript.rows, isAskedHere) ??
+              latestReply(transcript.rows),
+          },
+    [transcript, isAskedHere],
   );
 };
 
@@ -655,8 +664,8 @@ function TrayNotice({
 }
 
 export function OverlayApp({
-  client,
-  outside: given,
+  client: given,
+  outside: opener,
   clock,
   ids,
   viewer,
@@ -671,6 +680,10 @@ export function OverlayApp({
   appearance,
   platform,
 }: OverlayProps) {
+  const { client, has: isAskedHere } = useMemo(
+    () => askedHere(given, stashes(ASKED_KEY)),
+    [given, stashes],
+  );
   const face = useSyncExternalStore(appearance.watch, appearance.face);
   const { daemon } = useDaemon(client, clock);
   const data = dataOf(daemon);
@@ -743,7 +756,7 @@ export function OverlayApp({
   const talking = stage === "open" ? talkable : null;
   const lineShown = stage === "open" && talkable === null;
   const open = shown.kind === "open" && talkable !== null;
-  const replies = useReplies(client, home?.id ?? null, clock);
+  const replies = useReplies(client, home?.id ?? null, clock, isAskedHere);
   useRepliedTo(replies, companion);
   const bubble = useBubble(replies, shown.kind === "open");
   const holdScreen = home?.state.kind !== "idle" || bubble.told !== null;
@@ -775,7 +788,7 @@ export function OverlayApp({
     senses.ear,
     presenting,
   );
-  const outside = useMemo(() => outsideHere(given), [given]);
+  const outside = useMemo(() => outsideHere(opener), [opener]);
   const draftsAt = useMemo(() => stashes(draftsKey("overlay")), [stashes]);
   const drafting = useDrafting(client.call, ids, data, draftsAt);
   const pages = usePageBook(

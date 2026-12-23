@@ -826,6 +826,68 @@ describe("Home's Tendy over your other windows", () => {
     expect((await sprite()).dataset.pose).toBe("attentive");
   });
 
+  test("news about what was asked over the other windows pops up beside Tendy when a Tendy's mail wakes Home, once, and not after words from Tend's own window", async () => {
+    const home = await connected(OVERLAY_LISTEN);
+    home.show("Shop");
+    home.listen();
+    const { asked, told } = renderOverlay(
+      home.client,
+      home.clock,
+      () => NOWHERE,
+    );
+    const bubble = () =>
+      document.querySelector("[data-overlay-bubble]")?.textContent ?? "";
+    const opened = async () => {
+      await waitFor(() => expect(asked.at(-1)).toBe("tell true"));
+      told({ kind: "told", left: true, up: true });
+    };
+    const dismiss = async () => {
+      fireEvent.click(
+        await body().findByRole("button", { name: "Dismiss Home's reply" }),
+      );
+      await waitFor(() => expect(asked.at(-1)).toBe("tell false"));
+      told({ kind: "away", left: true, up: true });
+    };
+    const pops = () => asked.filter((one) => one === "tell true").length;
+    const heardOut = (words: string) =>
+      act(() =>
+        waitFor(async () => {
+          expect(await home.rows()).toContainEqual(
+            expect.objectContaining({ kind: "mail", words }),
+          );
+          expect(await home.state()).toBe("idle");
+        }),
+      );
+    await waitFor(() => expect(asked).toContain("holds talk"));
+    const perilla = await act(() => home.builder());
+    const mic = await home.microphone();
+    home.program.play([{ kind: "say", text: "Perilla is on it." }]);
+    await act(() => mic.speak("Hey Tendy, tell me when it is live"));
+    await opened();
+    await waitFor(() => expect(bubble()).toContain("Perilla is on it."));
+    await dismiss();
+
+    home.program.play([{ kind: "say", text: "It is live." }]);
+    await act(() => home.mail(perilla, "The page is live."));
+    await opened();
+    await waitFor(() => expect(bubble()).toContain("It is live."));
+    await dismiss();
+
+    home.program.play([]);
+    await act(() => home.mail(perilla, "The logs are clean."));
+    await heardOut("The logs are clean.");
+    expect(pops()).toBe(2);
+
+    home.program.play([{ kind: "say", text: "Right." }]);
+    await act(() => home.ask("Now the footer."));
+    await opened();
+    await dismiss();
+    home.program.play([{ kind: "say", text: "The footer is in." }]);
+    await act(() => home.mail(perilla, "The footer is in."));
+    await heardOut("The footer is in.");
+    expect(pops()).toBe(3);
+  });
+
   test("when Home's reply comes, the person's words fade out beneath it in the same bubble, so the bubble is never empty between them", async () => {
     const home = await connected(OVERLAY_LISTEN);
     home.show("Build failed");

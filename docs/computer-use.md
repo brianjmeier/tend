@@ -545,7 +545,11 @@ A daemon with no helper beside it refuses in words.
   Tendy in the overlay's `line` size (400×232; the open chat is 520×660). It
   stays until read: opening the chat, Escape, or its dismiss glyph. A press
   on it opens the chat at that reply. Replies from before the overlay first
-  read Home's talk never pop up. The bubble also says when something said
+  read Home's talk never pop up. After words sent from the overlay, what
+  Home says later shows there too: the last words of each turn that a Tendy's
+  mail or an answered card woke, once the turn ends. That lasts until you write
+  to Home from Tend's own window. A turn that only the watch loop woke shows
+  nothing. The bubble also says when something said
   aloud was refused, or went to Home without the screen, and when watching
   ended because macOS would not allow it. It stands under the words or the
   reply, or alone, until it is dismissed the same way, the person says the

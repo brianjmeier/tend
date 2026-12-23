@@ -1,4 +1,4 @@
-import type { Row } from "../../../../packages/protocol/src/index";
+import type { Row, SayId } from "../../../../packages/protocol/src/index";
 
 export type Reply = { readonly n: number; readonly words: string };
 
@@ -44,6 +44,55 @@ export const latestReply = (rows: readonly Row[]): Reply | null => {
       break;
   }
   return null;
+};
+
+const isWords = ({ row }: Row): boolean =>
+  row.kind === "person" && row.how.kind === "typed" && row.words.trim() !== "";
+
+const latestWords = (rows: readonly Row[]): number => {
+  let at = rows.length - 1;
+  while (at >= 0 && !isWords(rows[at]!)) at -= 1;
+  return at;
+};
+
+type TurnRead = {
+  readonly wokenBy: "words" | "mail" | "screen" | null;
+  readonly said: Reply | null;
+};
+
+const OPENED: TurnRead = { wokenBy: null, said: null };
+
+/**
+ * What Home last said about words that were asked here: its answer as it comes,
+ * and later the end of each turn that a Tendy's mail or an answered card woke.
+ */
+export const latestNews = (
+  rows: readonly Row[],
+  isAskedHere: (id: SayId) => boolean,
+): Reply | null => {
+  const at = latestWords(rows);
+  const words = rows[at]?.row;
+  if (words?.kind !== "person" || words.id === null || !isAskedHere(words.id))
+    return null;
+  let news: Reply | null = null;
+  let turn: TurnRead = { wokenBy: "words", said: null };
+  for (const [after, { n, row }] of rows.slice(at + 1).entries()) {
+    if (row.kind === "startedOver" || row.kind === "wentBack") return null;
+    if (row.kind === "agent" && row.words.trim() !== "") {
+      const said = { n, words: row.words.trim() };
+      if (turn.wokenBy === "words") news = said;
+      turn = { ...turn, said };
+    }
+    if (row.kind === "mail" || row.kind === "answer" || row.kind === "person")
+      turn = { wokenBy: "mail", said: null };
+    if (row.kind === "screen" && after > 0)
+      turn = { wokenBy: "screen", said: null };
+    if (row.kind !== "turn") continue;
+    if (row.edge === "ended" && turn.wokenBy === "mail" && turn.said !== null)
+      news = turn.said;
+    turn = OPENED;
+  }
+  return news;
 };
 
 const NONE_YET = -1;
