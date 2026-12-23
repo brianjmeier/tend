@@ -672,6 +672,48 @@ describe("Safety for a Tendy here", () => {
     },
   );
 
+  test("is reviewed where no model may run the reviewer, and a call that needs a review is refused with the reason", async () => {
+    const { pair, root } = await paired(await rulesCode(), "reviewing");
+    await rpcAnswer(pair.home, "settings.write", pair.home.app, {
+      tendy: root,
+      id: SettingId.spelled("models.ladders"),
+      path: [],
+      value: [
+        {
+          kind: "fallbacks",
+          name: "stand-in",
+          applies: { kind: "everything" },
+          accounts: ["stand-in", "stand-in-devbox"].map((program) => ({
+            program,
+            credential: { kind: "own" },
+          })),
+          models: [{ target: { kind: "model", model: "big" }, effort: null }],
+        },
+      ],
+    });
+    const kitchen = await startOn(pair.home, root, "devbox", "reviewing");
+    const near = await startOn(pair.home, kitchen, "local", "reviewing");
+    await rpcAnswer(pair.home, "settings.write", pair.home.app, {
+      tendy: kitchen,
+      id: SettingId.spelled("models.banned"),
+      path: [],
+      value: [{ model: "*", on: { kind: "everywhere" } }],
+    });
+    const banned = await until(
+      () => settingAt(pair.home, near, "models.banned"),
+      (seen) => Array.isArray(seen) && seen.length === 1,
+    );
+    const put = await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), {
+      call: "shelf.put",
+      input: { item: "jam" },
+    });
+    await pair.stop();
+    expect(banned).toHaveLength(1);
+    expect(whyOfBody(put.body)).toContain(
+      "runs the reviewer on here is banned: change Banned models, or the pool under Fallbacks, in Settings.",
+    );
+  });
+
   test("with Home on the linked machine and no reviewer in its Fallbacks, refuses at once a call that needs one, in words that say what to do", async () => {
     const pair = await linkedPairOn(
       await rulesCode(),
