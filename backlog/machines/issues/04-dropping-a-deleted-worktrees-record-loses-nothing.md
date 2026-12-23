@@ -9,7 +9,7 @@ Project: machines
 
 **Why**: A worktree folder deleted by hand frees its branch for the first that
 asks, and Tend then drops its Git record (`fateOf`, `prune` and `vacate` in
-`packages/repo/src/real.ts`). Two rare cases are left, each run on real Git:
+`packages/repo/src/real.ts`). Three rare cases are left, each run on real Git:
 
 - The deleted worktree stood on no branch and had commits of its own. A new
   worktree on its branch drops the record, and the commits are then on no ref.
@@ -17,6 +17,11 @@ asks, and Tend then drops its Git record (`fateOf`, `prune` and `vacate` in
 - While Tend waits for one missing worktree, it no longer runs Git's own
   prune. A worktree someone made by hand and deleted then keeps its branch,
   and Tend answers with Git's own "already used by worktree".
+- A worktree given up while its disk is away, with no other one away, loses its
+  Git record, so its folder is unknown to Git when the disk is back. Keeping
+  the record whenever the parent folder is missing or empty is not enough: a
+  folder deleted by hand can leave the same behind, and giving that worktree up
+  is what frees its branch today.
 
 **What**: One rule for every record Tend drops, in place of a check per case.
 
@@ -32,5 +37,9 @@ asks, and Tend then drops its Git record (`fateOf`, `prune` and `vacate` in
   commit is on a ref.
 - A hand-made worktree deleted while another is on a disk that is away: its
   branch is given, and the absent one works when the disk is back.
+- Add a worktree at `disk/topic`, rename `disk`, call `removeWorktree`, and
+  rename `disk` back: `git status` in `disk/topic` works, where today it says
+  "not a git repository". Delete `disk/topic` by hand instead, leaving `disk`
+  empty, and give it up: its branch is still given to the first that asks.
 - The tests for a parent folder with mode 0311 and for a record without `HEAD`
   still pass.
