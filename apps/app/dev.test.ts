@@ -148,15 +148,18 @@ const children = () => {
         resolve(code);
       });
     });
-    return { exited, stop: () => setImmediate(() => ends[id]!(0)) };
+    const end = (): void => ends[id]!(0);
+    return { exited, stop: () => setImmediate(end), kill: end };
   };
   return { running, most, ends, start };
 };
 
+const patient = (): Promise<void> => new Promise(() => {});
+
 describe("the daemon a dev run keeps", () => {
   test("is replaced after an edit, and never runs twice at once", async () => {
     const { running, most, start } = children();
-    const kept = keptRunning(start, () => {});
+    const kept = keptRunning(start, () => {}, patient);
     await kept.restart();
     expect([...running]).toEqual([1]);
     await Promise.all([kept.restart(), kept.restart(), kept.restart()]);
@@ -168,7 +171,7 @@ describe("the daemon a dev run keeps", () => {
 
   test("is replaced once for edits that come while it is being replaced", async () => {
     const { ends, start } = children();
-    const kept = keptRunning(start, () => {});
+    const kept = keptRunning(start, () => {}, patient);
     const first = kept.restart();
     await Promise.resolve();
     await Promise.all([first, ...Array.from({ length: 5 }, kept.restart)]);
@@ -179,7 +182,7 @@ describe("the daemon a dev run keeps", () => {
   test("starts again at the next edit when an edit broke it, and says so", async () => {
     const { running, ends, start } = children();
     const said: string[] = [];
-    const kept = keptRunning(start, (words) => said.push(words));
+    const kept = keptRunning(start, (words) => said.push(words), patient);
     ends[0]!(1);
     await new Promise((resolve) => setImmediate(resolve));
     expect(running.size).toBe(0);
@@ -189,9 +192,25 @@ describe("the daemon a dev run keeps", () => {
     await kept.stop();
   });
 
+  test("is killed, and says so, when it does not react to being told to stop", async () => {
+    const { running, start } = children();
+    const said: string[] = [];
+    const deaf = (): Child => ({ ...start(), stop: () => {} });
+    const kept = keptRunning(
+      deaf,
+      (words) => said.push(words),
+      () => Promise.resolve(),
+    );
+    await kept.restart();
+    expect([...running]).toEqual([1]);
+    await kept.stop();
+    expect(running.size).toBe(0);
+    expect(said.join()).toContain("killed");
+  });
+
   test("stays stopped when an edit lands while it stops", async () => {
     const { running, start } = children();
-    const kept = keptRunning(start, () => {});
+    const kept = keptRunning(start, () => {}, patient);
     await Promise.all([kept.stop(), kept.restart()]);
     expect(running.size).toBe(0);
   });

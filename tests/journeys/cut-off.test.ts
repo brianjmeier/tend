@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 
 import { lines } from "../../packages/programs/src/lines";
 import { runningFrom } from "../tracer/scratch";
+import { development, freePort } from "./real";
 
 /** A run whose Tend has just been started, and which never ends. */
 const CUT_OFF = `
@@ -63,4 +65,45 @@ test("a run that exits the moment its folder is made leaves no folder", async ()
   const folders = left();
   for (const one of folders) rmSync(`/tmp/${one}`, { recursive: true });
   expect(folders).toEqual([]);
+});
+
+const childrenOf = (parent: number): readonly number[] =>
+  Bun.spawnSync(["ps", "-ax", "-o", "ppid=,pid="])
+    .stdout.toString()
+    .split("\n")
+    .map((line) => line.trim().split(/\s+/).map(Number))
+    .flatMap(([of, pid]) => (of === parent ? [pid!] : []));
+
+const runs = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+test("a Tend in development killed hard leaves neither its daemon nor its page's server", async () => {
+  const folder = mkdtempSync(`${tmpdir()}/tend-hard-`);
+  const before = childrenOf(process.pid);
+  let started: readonly number[] = [];
+  const tend = await development(
+    `${folder}/tend.log`,
+    () => {
+      started = childrenOf(process.pid).filter((pid) => !before.includes(pid));
+    },
+    freePort,
+  );
+  try {
+    const dev = started.filter((pid) => childrenOf(pid).length > 1);
+    expect(dev).toHaveLength(1);
+    const its = childrenOf(dev[0]!);
+    process.kill(dev[0]!, "SIGKILL");
+    for (let look = 0; look < 60 && its.some(runs); look += 1)
+      await Bun.sleep(50);
+    expect(its.filter(runs)).toEqual([]);
+  } finally {
+    await tend.stop();
+    rmSync(folder, { recursive: true });
+  }
 });
