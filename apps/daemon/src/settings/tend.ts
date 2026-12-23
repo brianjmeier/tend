@@ -110,7 +110,7 @@ import {
 } from "../models/index";
 import type { Registry } from "../registry/index";
 import type { Offered } from "./change";
-import type { Scope, Settings } from "./index";
+import type { Scope, Settings, Taken } from "./index";
 
 const SAFETY_WORDS: { readonly [S in Safety]: string } = {
   reviewing: "Reviews each call",
@@ -191,6 +191,7 @@ export const GATE_SAFETY_SETTING: SettingDecl = {
   critical: {
     why: "it is the fence every call of a Tendy passes",
     runs: "never",
+    tightens: (value) => value === "reviewing",
   },
 };
 
@@ -333,6 +334,7 @@ export const AUTOMATIONS_SETTING: SettingDecl = {
   critical: {
     why: "it starts work on a clock and hands pull requests on to be fixed",
     runs: "never",
+    tightens: (value) => value === "off",
   },
 };
 
@@ -394,7 +396,11 @@ export const MODELS_BANNED_SETTING: SettingDecl = {
   default: [],
   control: BANNED_LIST,
   refuses: bannedRefusal,
-  critical: { why: "it decides which models may be used", runs: "never" },
+  critical: {
+    why: "it decides which models may be used",
+    runs: "never",
+    tightens: () => true,
+  },
 };
 
 export const bansIn = (value: Json): readonly ModelBan[] =>
@@ -950,6 +956,8 @@ export type SafetyReads = {
   readonly safety: (garden: TendyId) => SettingValue | null;
   readonly ladders: (garden: TendyId) => From | null;
   readonly served: (garden: TendyId) => boolean;
+  /** Whether a garden no Fallbacks give a reviewer may go without one, or is reviewed all the same. */
+  readonly unreviewed: (garden: TendyId) => boolean;
 };
 
 export type Gating = {
@@ -965,7 +973,7 @@ export const gatingOf = (reads: SafetyReads): Gating => {
   return {
     safety: (garden) =>
       safetyOf(reads.safety(garden)) === "yolo" ||
-      reviewerFor(garden).kind === "unset"
+      (reviewerFor(garden).kind === "unset" && reads.unreviewed(garden))
         ? "yolo"
         : "reviewing",
     started: (garden) =>
@@ -975,9 +983,12 @@ export const gatingOf = (reads: SafetyReads): Gating => {
   };
 };
 
+export const shownIn = (row: ListedSetting | null): Taken | null =>
+  row === null ? null : { value: row.setting.value, from: row.from };
+
 // A linked machine must hear the parent garden's choice before starting work.
-export const automationsOf = (row: ListedSetting | null): Automations =>
-  row !== null && row.from.kind !== "unheard" && row.setting.value === "on"
+export const automationsOf = (taken: Taken | null): Automations =>
+  taken !== null && taken.from.kind !== "unheard" && taken.value === "on"
     ? "on"
     : "off";
 

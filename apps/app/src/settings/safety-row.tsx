@@ -9,6 +9,7 @@ import {
 
 import {
   SettingId,
+  type ListedSetting,
   type Picked,
   type StartsOn,
   type TendyId,
@@ -107,14 +108,18 @@ const useMachineLines = (
 
 export const CHOSEN_ON_THE_COMPUTER = "Choose the reviewer on the computer.";
 
-const offWords = (name: string): string =>
-  `Safety is off for ${name} because no reviewer is chosen, so every call runs unchecked.`;
+const noneWords = (name: string, refuses: boolean): string =>
+  refuses
+    ? `No reviewer is chosen for ${name}, so every call that needs a review is refused.`
+    : `Safety is off for ${name} because no reviewer is chosen, so every call runs unchecked.`;
+
+const gateOf = (state: DeclaredState): ListedSetting | undefined =>
+  state.listing.kind === "read"
+    ? state.listing.listed.find((one) => one.setting.control.kind === "gate")
+    : undefined;
 
 const isReviewing = (state: DeclaredState, at: GardenRowAt): boolean => {
-  const gate =
-    state.listing.kind === "read"
-      ? state.listing.listed.find((one) => one.setting.control.kind === "gate")
-      : undefined;
+  const gate = gateOf(state);
   return (
     gate !== undefined &&
     shown(gate, state.edits.get(gate.setting.id), at.here).value === "reviewing"
@@ -133,6 +138,8 @@ const laddersOf = (state: DeclaredState): string =>
 export type ReviewerChosen = {
   readonly reviewing: boolean;
   readonly none: boolean;
+  /** Whether a garden above runs on a linked machine, so none goes without a reviewer. */
+  readonly refuses: boolean;
   readonly after: string;
   readonly keep: (picked: Picked) => Promise<string | null>;
 };
@@ -167,6 +174,7 @@ export const useReviewerChosen = (
       reviewing &&
       served.kind === "read" &&
       served.pickable.ladders.length === 0,
+    refuses: (gateOf(state)?.passes ?? null) !== null,
     after: `${ladders} ${asked}`,
     keep: async (picked) => {
       const why = await kept(picked);
@@ -223,13 +231,17 @@ export function SafetyOff({
       <span className="flex-none text-amber">
         <Icon name="shield" size={16} />
       </span>
-      <p className="m-0 min-w-[12rem] flex-1 text-amber">{offWords(at.name)}</p>
+      <p className="m-0 min-w-[12rem] flex-1 text-amber">
+        {noneWords(at.name, chosen.refuses)}
+      </p>
       {picker}
       {why}
     </div>
   ) : (
     <div data-reviewer-missing="" className="flex flex-col gap-2 pb-2">
-      <p className="m-0 text-meta text-amber">{offWords(at.name)}</p>
+      <p className="m-0 text-meta text-amber">
+        {noneWords(at.name, chosen.refuses)}
+      </p>
       {picker}
       {why}
     </div>

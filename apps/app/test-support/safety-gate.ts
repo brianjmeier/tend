@@ -28,6 +28,7 @@ export const safetyGate = (
   from: { kind: "default" },
   above: { kind: "default" },
   critical: critical === null ? null : { why: critical, runs: "never" },
+  passes: null,
   aboveValue: "reviewing",
   default: "reviewing",
   items: null,

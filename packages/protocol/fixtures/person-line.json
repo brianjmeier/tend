@@ -44,7 +44,6 @@
     "at": "2026-11-14T09:02:00.000Z",
     "how": {
       "kind": "answered",
-      "from": "linked",
       "ask": "ask-shelf-1",
       "context": "shipping the shelf",
       "question": "Ship the shelf tonight?",
@@ -62,7 +61,8 @@
       "words": "only after the backup ends",
       "page": {
         "kind": "none"
-      }
+      },
+      "from": "linked"
     }
   },
   {
@@ -71,7 +71,6 @@
     "at": "2026-11-14T09:03:00.000Z",
     "how": {
       "kind": "answered",
-      "from": "linked",
       "ask": "ask-shelf-2",
       "context": "shipping the shelf",
       "question": "Ship what the page lists?",
@@ -90,7 +89,8 @@
       "page": {
         "kind": "shown",
         "words": "jam, honey"
-      }
+      },
+      "from": "linked"
     }
   },
   {
@@ -99,7 +99,6 @@
     "at": "2026-11-14T09:04:00.000Z",
     "how": {
       "kind": "answered",
-      "from": "linked",
       "ask": "ask-shelf-3",
       "context": "shipping the shelf",
       "question": "Ship what the page lists?",
@@ -118,7 +117,8 @@
       "page": {
         "kind": "unkept",
         "region": "canvas"
-      }
+      },
+      "from": "linked"
     }
   }
 ]

@@ -354,7 +354,6 @@
         "line": "Nightly",
         "how": {
           "kind": "answered",
-          "from": "linked",
           "ask": "ask-7",
           "context": "choosing when refunds go out",
           "question": "Ship the refunds page nightly?",
@@ -372,14 +371,14 @@
           "words": "after the backup ends",
           "page": {
             "kind": "none"
-          }
+          },
+          "from": "linked"
         }
       },
       {
         "line": "Moss",
         "how": {
           "kind": "answered",
-          "from": "linked",
           "ask": "ask-7",
           "context": "choosing when refunds go out",
           "question": "Who reviews it?",
@@ -397,7 +396,8 @@
           "words": "",
           "page": {
             "kind": "none"
-          }
+          },
+          "from": "linked"
         }
       }
     ]

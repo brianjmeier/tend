@@ -54,6 +54,7 @@ const fallbacks = (
   chosen: true,
   from: HERE,
   above: ABOVE,
+  passes: null,
   aboveValue: [...above],
   items: [
     ...own.map((value) => ({ value, from: HERE })),
@@ -67,6 +68,7 @@ const gate = (value: string, above: string): ListedSetting => {
   )!;
   return {
     ...listed,
+    passes: null,
     aboveValue: above,
     setting: { ...listed.setting, value },
   };
@@ -228,6 +230,7 @@ test("taking a switch from a garden above not heard from is asked about as a val
     chosen: true,
     from: HERE,
     above: { kind: "unheard", at: HOME },
+    passes: null,
     aboveValue: false,
     setting: { ...listed.setting, value: true },
   };

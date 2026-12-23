@@ -207,6 +207,7 @@ describe("the daemon keeps the switch and the keys as two settings of this machi
       from: { kind: "machine" },
       above: { kind: "default" },
       critical: null,
+      passes: null,
       aboveValue: value,
       default: value,
       items: null,

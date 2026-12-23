@@ -269,6 +269,7 @@ const opened = async (options: SettingsOptions): Promise<Settings> => {
 type Across = Pick<
   SettingsOptions,
   | "hosts"
+  | "satAt"
   | "far"
   | "touched"
   | "chosenElsewhere"
@@ -283,6 +284,7 @@ const NOTHING_ELSEWHERE: ReadonlyMap<SettingId, string> = new Map();
 const ALL_HERE: Across = {
   inUse: () => new Set(),
   hosts: () => true,
+  satAt: () => false,
   far: () => null,
   touched: () => {},
   chosenElsewhere: NOTHING_ELSEWHERE,
@@ -1133,6 +1135,7 @@ describe("this machine's own and garden alone", () => {
         from: { kind: "machine" },
         above: { kind: "default" },
         critical: null,
+        passes: null,
         aboveValue: null,
         default: "blank",
         items: null,
@@ -1586,6 +1589,7 @@ describe("a garden hosted on another machine", () => {
       onlyShrink: [],
       safety: () => "reviewing",
       hosts: (at) => HOSTED.includes(at),
+      satAt: () => false,
       far: (at) => listed.get(at) ?? null,
       chosenElsewhere: NOTHING_ELSEWHERE,
       touched: () => {
@@ -1751,6 +1755,7 @@ describe("on a daemon that hosts no root", () => {
       onlyShrink: [],
       safety: () => "reviewing",
       hosts: (at) => at === MINE,
+      satAt: () => false,
       far: (at) => listed.get(at) ?? null,
       touched: () => {},
       chosenElsewhere: NOTHING_ELSEWHERE,
@@ -2434,6 +2439,7 @@ describe("a list grows down the gardens", () => {
       onlyShrink: [],
       safety: () => "reviewing",
       hosts: (one) => one === HOME || one === LOCAL,
+      satAt: () => false,
       far: (one) => listed.get(one) ?? null,
       chosenElsewhere: NOTHING_ELSEWHERE,
       touched: () => {},
@@ -3588,6 +3594,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
       onlyShrink: [],
       safety: () => "reviewing",
       hosts: (one) => one === MINE,
+      satAt: () => false,
       far: (one) => listed.get(one) ?? null,
       touched: () => {},
       chosenElsewhere: NOTHING_ELSEWHERE,
@@ -3640,6 +3647,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
         onlyShrink: [],
         safety: () => "reviewing",
         hosts: () => true,
+        satAt: () => false,
         far: () => null,
         touched: () => {},
         chosenElsewhere: NOTHING_ELSEWHERE,
@@ -3694,6 +3702,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
       onlyShrink: [],
       safety: () => "reviewing",
       hosts: () => true,
+      satAt: () => false,
       far: () => null,
       touched: () => {},
       chosenElsewhere: NOTHING_ELSEWHERE,
@@ -3740,6 +3749,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
       onlyShrink: [],
       safety: () => "reviewing",
       hosts: () => true,
+      satAt: () => false,
       far: () => null,
       touched: () => {},
       chosenElsewhere: NOTHING_ELSEWHERE,

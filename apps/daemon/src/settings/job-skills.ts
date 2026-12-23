@@ -18,7 +18,7 @@ Draw this job's section on a board with JobSection("models").`,
       "Safety: the gate, the rules Safety judges calls by, and what Safety's reviewer runs on.",
     body: `Safety judges each call a Tendy makes before it runs.
 
-With no reviewer chosen, Safety is off however the gate is set, and every call runs unchecked: choosing what Safety's reviewer runs on is what turns it on, so say so before proposing the gate alone.
+With no reviewer chosen, Safety is off however the gate is set, and every call runs unchecked: choosing what Safety's reviewer runs on is what turns it on, so say so before proposing the gate alone. A garden that stands under one on a linked machine is reviewed all the same: a call there that needs a review is refused until a reviewer can start.
 
 Draw this job's section on a board with SafetySection().`,
   },

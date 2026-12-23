@@ -86,8 +86,14 @@ describe("Safety for a garden, from what its settings answer", () => {
   const GARDEN = TendyId.spelled("t-moss");
   const HOME_HEARD: From = { kind: "chosen", at: TendyId.spelled("t-home") };
   const HOME_UNHEARD: From = { kind: "unheard", at: TendyId.spelled("t-home") };
-  const gating = (ladders: From, served: boolean, chosen: string) =>
+  const gating = (
+    ladders: From,
+    served: boolean,
+    chosen: string,
+    unreviewed = true,
+  ) =>
     gatingOf({
+      unreviewed: () => unreviewed,
       safety: () => ({ chosen, default: "reviewing" }),
       ladders: () => ladders,
       served: () => served,
@@ -119,6 +125,14 @@ describe("Safety for a garden, from what its settings answer", () => {
           why: "Home cannot be heard from this machine, so what a Tendy started here would run on is not known, and nothing was started.",
         },
       },
+    ]);
+  });
+
+  test("where a garden may not go without a reviewer, none set reviews all the same, and a start goes ahead", () => {
+    const without = gating(HOME_HEARD, false, "reviewing", false);
+    expect([without.safety(GARDEN), without.started(GARDEN)]).toEqual([
+      "reviewing",
+      null,
     ]);
   });
 

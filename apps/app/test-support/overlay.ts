@@ -28,6 +28,7 @@ export const overlaySetting = (
   chosen: true,
   from: { kind: "machine" },
   above: { kind: "default" },
+  passes: null,
   aboveValue: initial,
   default: initial,
   items: null,

@@ -40,6 +40,8 @@ type Runs = "later" | "reviewed" | "never";
 export type Critical = {
   readonly why: string;
   readonly runs: Runs;
+  /** Which values, or items of a list, only hold work back. Those still count from a garden that does not decide the setting. */
+  readonly tightens?: (value: Json) => boolean;
 } | null;
 
 export type ShownOn = "page" | "agent";
@@ -284,12 +286,18 @@ const criticalOf = (
   if (critical === null) return null;
   if (
     !isRecord(critical) ||
-    Object.keys(critical).some((key) => key !== "why" && key !== "runs")
+    Object.keys(critical).some(
+      (key) => !["why", "runs", "tightens"].includes(key),
+    ) ||
+    !["undefined", "function"].includes(typeof critical.tightens)
   )
     return fault(field, MISSHAPEN_CRITICAL);
   return {
     why: oneLine(critical.why, `${field}.why`, fault),
     runs: runsOf(id, critical.runs, `${field}.runs`, fault),
+    ...(critical.tightens === undefined
+      ? {}
+      : { tightens: critical.tightens as (value: Json) => boolean }),
   };
 };
 

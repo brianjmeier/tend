@@ -827,6 +827,7 @@ const daemon = async (
       chosenElsewhere: new Map(),
       inUse: () => new Set(registry.toolkits().map((toolkit) => toolkit.id)),
       hosts: () => true,
+      satAt: () => false,
       far: () => null,
       safety: (garden) => safety(garden),
       touched: changes.touch,

@@ -1,5 +1,6 @@
 import { message, type MessageOf } from "./message";
 import {
+  filledSince,
   flag,
   isRecord,
   json,
@@ -658,22 +659,28 @@ export type ListedSetting = {
   readonly default: Json;
   readonly items: readonly ListItem[] | null;
   readonly critical: ListedCritical | null;
+  /** The garden above that does not decide this setting here, since it runs on a linked machine. */
+  readonly passes: TendyId | null;
 };
 
 export const listedSetting = shapeNamed(
   "listedSetting",
-  struct<ListedSetting>({
-    setting,
-    heading: text,
-    job: listedJob,
-    chosen: flag,
-    from,
-    above: from,
-    aboveValue: json,
-    default: json,
-    items: nullable(list(listItem)),
-    critical: nullable(listedCritical),
-  }),
+  filledSince(
+    { passes: null },
+    struct<ListedSetting>({
+      setting,
+      heading: text,
+      job: listedJob,
+      chosen: flag,
+      from,
+      above: from,
+      aboveValue: json,
+      default: json,
+      items: nullable(list(listItem)),
+      critical: nullable(listedCritical),
+      passes: nullable(TendyId),
+    }),
+  ),
 );
 
 // What a garden takes where it holds nothing of its own. Null where the garden above has not been heard from: the value listed there is the declared default, not what that garden holds.

@@ -22,7 +22,8 @@
       "critical": null,
       "aboveValue": true,
       "default": true,
-      "items": null
+      "items": null,
+      "passes": null
     }
   ],
   "settings.add": {
@@ -82,7 +83,8 @@
       "critical": null,
       "aboveValue": {},
       "default": {},
-      "items": null
+      "items": null,
+      "passes": null
     }
   ],
   "settings.writeHere": {
@@ -1116,7 +1118,8 @@
       "critical": null,
       "aboveValue": false,
       "default": true,
-      "items": null
+      "items": null,
+      "passes": null
     }
   ],
   "tendies.carried": {
@@ -1826,7 +1829,8 @@
       "critical": null,
       "aboveValue": {},
       "default": {},
-      "items": null
+      "items": null,
+      "passes": null
     }
   ],
   "settings.writeOn": {

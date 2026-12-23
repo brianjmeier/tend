@@ -3,6 +3,7 @@ import {
   kindRefusal,
   listOf,
   replacedWords,
+  GATE_SAFETY,
   sameJson,
   SettingId,
   ROLE_LISTENERS,
@@ -120,14 +121,20 @@ export type SettingsOptions = {
   readonly onlyShrink: readonly SettingId[];
   readonly inUse: () => ReadonlySet<ToolkitId>;
   readonly hosts: (garden: TendyId) => boolean;
+  /** Whether a garden runs on the machine the person sits at. */
+  readonly satAt: (garden: TendyId) => boolean;
   readonly far: (garden: TendyId) => readonly GardenValue[] | null;
   readonly safety: (garden: TendyId) => Safety;
   readonly touched: () => void;
   readonly report: (what: string, error: unknown) => void;
 };
 
+export type Taken = { readonly value: Json; readonly from: From };
+
 export type Settings = {
+  /** What a Tendy hosted here takes from the garden it stands in. */
   read(garden: TendyId, id: SettingId): SettingValue | null;
+  taken(garden: TendyId, id: SettingId): Taken | null;
   one(garden: TendyId, id: SettingId): ListedSetting | null;
   items(garden: TendyId, id: SettingId): readonly ListItem[];
   here(id: SettingId): SettingValue | null;
@@ -297,6 +304,9 @@ type Seen = {
   readonly from: From;
   readonly items: readonly ListItem[] | null;
 };
+
+/** Whether a garden's values are read as Settings shows that garden, or as a Tendy hosted here takes them, up to the first garden that does not decide or past it. */
+type Reading = "shown" | "taken" | "past";
 
 type Choices = { readonly [id: string]: Json };
 
@@ -481,25 +491,71 @@ export const settingsOn = async (
     return { value: items.map((item) => item.value), from, items };
   };
 
+  /** Whether a garden on another machine decides a setting for a Tendy hosted here. The machine the person sits at decides each, Home each but whether calls are reviewed, and any other garden only what is not critical. */
+  const decides = (
+    at: TendyId,
+    id: SettingId,
+    { critical }: Declared,
+  ): boolean =>
+    critical === null ||
+    options.satAt(at) ||
+    (at === root() && id !== GATE_SAFETY);
+
+  const holdsBack = ({ critical }: Declared, value: Json): boolean =>
+    critical?.tightens?.(value) === true;
+
   const walked = (
     part: (key: PartKey) => Json | null,
     way: readonly TendyId[],
     id: SettingId,
     declared: Declared,
+    reading: Reading,
   ): Seen => {
     const [at, ...rest] = way;
     if (at === undefined) return fallen(declared);
-    if (!options.hosts(at)) return listedFor(at, id, declared);
-    const choices = choicesIn(part(partOf(at).key));
-    if (!Object.hasOwn(choices, id)) return walked(part, rest, id, declared);
     const from: From = { kind: "chosen", at };
-    if (listOf(declared.control) === null)
-      return { value: choices[id]!, from, items: null };
+    // Past a garden that does not decide, its machine says what is above it. So only Home decides from there on, and any other garden only holds back.
+    const further = (next: Reading): Seen =>
+      walked(part, rest, id, declared, next);
+    const heldBack = (chosen: Seen): Seen => {
+      const taken = further("past");
+      if (taken.items === null)
+        return holdsBack(declared, chosen.value) ? chosen : taken;
+      const items = (chosen.items ?? []).filter(({ value }) =>
+        holdsBack(declared, value),
+      );
+      return items.length === 0 ? taken : grown(items, from, taken);
+    };
+    if (!options.hosts(at)) {
+      const listed = listedFor(at, id, declared);
+      if (
+        reading === "shown" ||
+        listed.from.kind === "unheard" ||
+        decides(at, id, declared)
+      )
+        return listed;
+      const own = (one: From): boolean =>
+        one.kind === "chosen" && one.at === at;
+      return own(listed.from) || listed.items !== null
+        ? heldBack({
+            ...listed,
+            items: listed.items?.filter((item) => own(item.from)) ?? null,
+          })
+        : further("past");
+    }
+    const choices = choicesIn(part(partOf(at).key));
+    if (!Object.hasOwn(choices, id)) return further(reading);
+    const past = reading === "past" && at !== root();
+    if (listOf(declared.control) === null) {
+      const chosen: Seen = { value: choices[id]!, from, items: null };
+      return past ? heldBack(chosen) : chosen;
+    }
     const kept = keptAs(declared.older, choices[id]!);
     const own = itemsIn(kept.items, from);
+    if (past) return heldBack({ value: choices[id]!, from, items: own });
     return kept.kind === "replaces"
       ? { value: choices[id]!, from, items: own }
-      : grown(own, from, walked(part, rest, id, declared));
+      : grown(own, from, further(reading));
   };
 
   const seenHere = (
@@ -525,11 +581,12 @@ export const settingsOn = async (
     garden: TendyId,
     id: SettingId,
     declared: Declared,
+    reading: Reading,
   ): Seen => {
     const reach = reachOf(id, declared);
     return reach === "thisMachine"
       ? seenHere(part, id, declared)
-      : walked(part, wayUp(garden, reach), id, declared);
+      : walked(part, wayUp(garden, reach), id, declared, reading);
   };
 
   const aboveOf = (
@@ -543,7 +600,20 @@ export const settingsOn = async (
       wayUp(garden, reachOf(id, declared)).filter((one) => one !== garden),
       id,
       declared,
+      options.hosts(garden) ? "taken" : "shown",
     );
+
+  /** The garden above one hosted here that does not decide this setting for it. */
+  const passedOver = (
+    garden: TendyId,
+    id: SettingId,
+    declared: Declared,
+  ): TendyId | null =>
+    options.hosts(garden)
+      ? (wayUp(garden, reachOf(id, declared)).find(
+          (at) => !options.hosts(at) && !decides(at, id, declared),
+        ) ?? null)
+      : null;
 
   const replacedAbove = (
     doc: Doc,
@@ -601,9 +671,16 @@ export const settingsOn = async (
         default: null,
         items: null,
         critical: null,
+        passes: null,
       };
     }
-    const read = seen(part, garden, id, declared);
+    const read = seen(
+      part,
+      garden,
+      id,
+      declared,
+      options.hosts(garden) ? "taken" : "shown",
+    );
     const above = aboveOf(part, garden, id, declared);
     return {
       setting: { ...setting, value: read.value },
@@ -616,6 +693,7 @@ export const settingsOn = async (
       default: declared.default,
       items: read.items,
       critical: criticalIn(garden, declared.critical),
+      passes: passedOver(garden, id, declared),
     };
   };
 
@@ -636,6 +714,7 @@ export const settingsOn = async (
         garden,
         id,
         declared,
+        "shown",
       ).value;
       return Array.isArray(value) && value.length > 0;
     }
@@ -662,6 +741,7 @@ export const settingsOn = async (
       default: declared.default,
       items: read.items,
       critical: criticalListed(declared.critical),
+      passes: null,
     };
   };
 
@@ -727,7 +807,8 @@ export const settingsOn = async (
       );
     return {
       key: part.key,
-      now: (doc) => seen((key) => doc.part(key), part.at, id, declared).value,
+      now: (doc) =>
+        seen((key) => doc.part(key), part.at, id, declared, "shown").value,
     };
   };
 
@@ -966,12 +1047,19 @@ export const settingsOn = async (
     });
 
   const settings: Settings = {
+    taken: (garden, id) => {
+      const declared = declarationsNow().get(id);
+      const doc = writer.doc();
+      return declared === undefined
+        ? null
+        : seen((key) => doc.part(key), garden, id, declared, "taken");
+    },
     read: (garden, id) => {
       const declared = declarationsNow().get(id);
       if (declared === undefined || declared.control.kind === "secret")
         return null;
       const doc = writer.doc();
-      const read = seen((key) => doc.part(key), garden, id, declared);
+      const read = seen((key) => doc.part(key), garden, id, declared, "taken");
       return {
         chosen:
           read.from.kind === "default" || read.from.kind === "unheard"
@@ -990,7 +1078,9 @@ export const settingsOn = async (
         throw new Error(`nothing declares the setting ${id}`);
       if (listOf(declared.control) === null) return [];
       const doc = writer.doc();
-      return seen((key) => doc.part(key), garden, id, declared).items ?? [];
+      return (
+        seen((key) => doc.part(key), garden, id, declared, "taken").items ?? []
+      );
     },
     here: (id) => {
       const declared = declarationsNow().get(id);
@@ -1020,7 +1110,7 @@ export const settingsOn = async (
         garden,
         values: values.map(([id, declared]) => ({
           id,
-          ...seen((key) => doc.part(key), garden, id, declared),
+          ...seen((key) => doc.part(key), garden, id, declared, "taken"),
         })),
       }));
     },

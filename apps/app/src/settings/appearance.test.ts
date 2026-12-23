@@ -248,6 +248,7 @@ describe("the appearance read and written through the daemon's machine settings"
         from: { kind: "machine" },
         above: { kind: "default" },
         critical: null,
+        passes: null,
         aboveValue: "system",
         default: "system",
         items: null,

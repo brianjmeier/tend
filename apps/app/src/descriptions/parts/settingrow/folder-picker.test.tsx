@@ -94,6 +94,7 @@ const listedOf = (
     from,
     above: { kind: "default" },
     critical: null,
+    passes: null,
     aboveValue: one.value,
     default: one.value,
     items: null,

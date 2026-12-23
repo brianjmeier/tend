@@ -53,6 +53,7 @@ describe("Safety and Automations where Home's value cannot be heard", () => {
       safety: () => "reviewing",
       inUse: () => new Set(),
       hosts: (at) => at === HERE,
+      satAt: () => false,
       far: () => null,
       touched: () => {},
       report: () => {},
@@ -64,8 +65,8 @@ describe("Safety and Automations where Home's value cannot be heard", () => {
       safetyOf(opening.settings.read(FAR_HOME, GATE_SAFETY)),
     ]).toEqual(["reviewing", "reviewing"]);
     expect([
-      automationsOf(opening.settings.one(HERE, AUTOMATIONS)),
-      automationsOf(opening.settings.one(FAR_HOME, AUTOMATIONS)),
+      automationsOf(opening.settings.taken(HERE, AUTOMATIONS)),
+      automationsOf(opening.settings.taken(FAR_HOME, AUTOMATIONS)),
     ]).toEqual(["off", "off"]);
   });
 });

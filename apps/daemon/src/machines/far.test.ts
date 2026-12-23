@@ -1508,6 +1508,7 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
     from: { kind: "default" },
     above: { kind: "default" },
     critical: null,
+    passes: null,
     aboveValue: false,
     default: false,
     items: null,

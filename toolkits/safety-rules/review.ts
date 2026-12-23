@@ -919,6 +919,9 @@ const toldChain = async (tend: Tend, tendy: TendyId): Promise<Chain> =>
     })),
   );
 
+const WITHOUT_REVIEWER =
+  "The person gives the reviewer a program and an account under Fallbacks in Settings, or chooses in this garden's own Safety setting to let its calls through.";
+
 const settled = (answer: Reviewed): Answer => done("settle", answer as Json);
 
 const unjudged = (reason: string): Answer =>
@@ -1055,7 +1058,7 @@ export const reviewCall = async (
   const picked = await reviewerFor(tend, who.tendy, input.helper, brief);
   if (picked.kind === "refused")
     return unjudged(
-      `No reviewer could be started, so the call is refused: ${picked.why}`,
+      `No reviewer could be started, so the call is refused: ${picked.why} ${WITHOUT_REVIEWER}`,
     );
   const key = `${CHECK}${picked.reviewer}`;
   const said = reviewerWords(tend, picked.reviewer);

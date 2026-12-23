@@ -32,6 +32,7 @@ import { ALWAYS_ALLOW } from "../gate/asked";
 import type { Link } from "../link/index";
 import type { Caller } from "../serve/index";
 import type { Settings } from "../settings/index";
+import type { Shown } from "./shown";
 
 /** The person's hand counts from the window of the machine they sit at, from a phone paired with it, which comes in at that window's door, and where that machine passes it on. From any other linked machine it does not. */
 export const isFromHere = (as: Caller): boolean =>
@@ -60,6 +61,21 @@ export const believed = (machine: MachineId, telling: Telling): Telling =>
           pressed: [],
         },
       };
+
+/** Whether no garden on the way up to Home runs on a linked machine. One that stands under nothing known may stand under such a garden. */
+export const standsUnderNoneLinked = (
+  garden: TendyId,
+  gardens: {
+    readonly gardenOf: Shown["gardenOf"];
+    readonly above: Shown["grownAbove"];
+    readonly hosts: (garden: TendyId) => boolean;
+    readonly satAt: (garden: TendyId) => boolean;
+  },
+): boolean =>
+  gardens.gardenOf(garden).kind === "on" &&
+  [garden, ...gardens.above(garden)].every(
+    (one) => gardens.hosts(one) || gardens.satAt(one),
+  );
 
 const AT_THE_COMPUTER = "in Tend on the computer you sit at";
 

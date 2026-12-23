@@ -29,6 +29,7 @@ import {
   isFromHere,
   personHere,
   saidFrom,
+  standsUnderNoneLinked,
   type Writing,
 } from "./from-here";
 
@@ -214,6 +215,28 @@ test("the person's hand counts from this machine's own window and phone, and fro
 
 const whyOf = (answer: Answer | null): string | null =>
   answer?.kind === "refused" ? answer.refusal.why : null;
+
+test("a garden stands under none on a linked machine where each one up to Home runs here or where the person sits, and not where one is not known", () => {
+  const above = {
+    [SHED]: [ROOT],
+    "t-in-devbox": [TendyId.spelled("t-devbox"), ROOT],
+    "t-in-seat": [TendyId.spelled("t-seat"), ROOT],
+    [ROOT]: [],
+  } as Readonly<Record<string, readonly TendyId[]>>;
+  const under = (id: string) =>
+    standsUnderNoneLinked(TendyId.spelled(id), {
+      gardenOf: (one) =>
+        above[one] === undefined
+          ? { kind: "off" }
+          : { kind: "on", garden: above[one][0] ?? one },
+      above: (one) => above[one] ?? [],
+      hosts: (one) => !["t-devbox", "t-seat"].includes(one),
+      satAt: (one) => one === "t-seat",
+    });
+  expect([ROOT, SHED, "t-in-seat", "t-in-devbox", "t-lost"].map(under)).toEqual(
+    [true, true, true, false, false],
+  );
+});
 
 describe("what the person said", () => {
   const at = "2026-01-01T00:00:00.000Z";
