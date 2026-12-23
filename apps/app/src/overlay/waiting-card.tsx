@@ -90,11 +90,11 @@ export function WaitingCard({
             opens={false}
             rows={SaidSettings}
           />
+          {others === null ? null : (
+            <p className="m-0 text-meta text-muted">{others}</p>
+          )}
         </KeyboardGoesOn>
       </Skipping.Provider>
-      {others === null ? null : (
-        <p className="m-0 text-meta text-muted">{others}</p>
-      )}
     </div>
   );
 }
