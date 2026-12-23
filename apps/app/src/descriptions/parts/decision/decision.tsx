@@ -5,6 +5,7 @@ import { Decision } from "../../../../../../packages/kit/src/parts/decision/deci
 import {
   askPage,
   gardenProposal,
+  SETTINGS_SAVE,
   type CallReply,
 } from "../../../../../../packages/protocol/src/index";
 import {
@@ -302,8 +303,8 @@ function Proposal({
   const [words, setWords] = useState<string | null>(null);
   const question = view.questions[0]!;
   const proposed = gardenProposal(question.settings);
-  const drop = question.options.at(-1);
-  const change = question.options.at(-2);
+  const change = question.options.find((one) => one.label === SETTINGS_SAVE);
+  const drop = question.options.find((one) => one !== change);
   const { chosen, pressed, held } = answering;
   const busy = held || pressed !== null;
   const answer = (label: string) => answering.answerWith(0, label, words ?? "");
