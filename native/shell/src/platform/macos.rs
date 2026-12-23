@@ -1,8 +1,11 @@
-use std::ffi::CString;
+use std::ffi::{CString, OsString};
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use tauri::{AppHandle, Builder, LogicalPosition, RunEvent, TitleBarStyle, WebviewWindowBuilder, Window, Wry};
+use tauri::{AppHandle, Builder, LogicalPosition, RunEvent, Runtime, TitleBarStyle, WebviewWindowBuilder, Window, Wry};
 
 use crate::daemon_start::{Stopped, data_ahead};
 use crate::daemon_start::launchd::{self, AGENT, Domain};
@@ -119,5 +122,65 @@ pub fn on_window_moved(window: &Window) {
 pub fn on_run_event(app: &AppHandle, event: &RunEvent) {
     if let RunEvent::Exit = event {
         overlay::gone(app).unwrap_or_else(|why| eprintln!("{why}"));
+        if REOPENS.load(Ordering::Relaxed) {
+            reopen();
+        }
+    }
+}
+
+static REOPENS: AtomicBool = AtomicBool::new(false);
+
+/// Tauri's own restart opens the app behind the others, so Tend opens itself as it ends.
+pub fn restart<R: Runtime>(app: &AppHandle<R>) {
+    REOPENS.store(true, Ordering::Relaxed);
+    app.exit(0);
+}
+
+fn reopen() {
+    let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let opened = std::env::current_exe().and_then(|executable| open_again(Path::new(OS_OPENER), &executable, &arguments));
+    if let Err(error) = opened {
+        eprintln!("[tend] Tend could not open itself again: {error}");
+    }
+}
+
+/// Starts the program itself, and answers with it, where macOS does not open the app.
+fn open_again(opener: &Path, executable: &Path, arguments: &[OsString]) -> std::io::Result<Option<Child>> {
+    if let Ok(application) = Shape::MacBundle.application_of(executable) {
+        match Command::new(opener).args(opening(&application, arguments)).stdin(Stdio::null()).status() {
+            Ok(status) if status.success() => return Ok(None),
+            Ok(status) => eprintln!("[tend] macOS did not open Tend again: {status}"),
+            Err(error) => eprintln!("[tend] macOS did not open Tend again: {error}"),
+        }
+    }
+    Command::new(executable).args(arguments).process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(Some)
+}
+
+// No -g, which would leave the new window behind the other apps.
+fn opening(application: &Path, arguments: &[OsString]) -> Vec<OsString> {
+    [OsString::from("-n"), application.into(), OsString::from("--args")].into_iter().chain(arguments.iter().cloned()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tend_opens_itself_again_in_front_of_other_apps_with_what_it_was_started_with() {
+        let words = opening(Path::new("/Applications/Tend.app"), &["--under".into(), "/a home".into()]);
+        assert_eq!(words, ["-n", "/Applications/Tend.app", "--args", "--under", "/a home"].map(OsString::from).to_vec());
+    }
+
+    #[test]
+    fn tend_starts_its_own_program_where_macos_does_not_open_the_app() {
+        let folder = tempfile::tempdir().unwrap();
+        let programs = folder.path().join("Tend.app/Contents/MacOS");
+        std::fs::create_dir_all(&programs).unwrap();
+        let executable = programs.join("tend-window");
+        std::os::unix::fs::symlink("/usr/bin/touch", &executable).unwrap();
+        let started = folder.path().join("started");
+        let child = open_again(Path::new("/usr/bin/false"), &executable, &[started.clone().into()]).unwrap();
+        assert!(child.unwrap().wait().unwrap().success());
+        assert!(started.exists());
     }
 }

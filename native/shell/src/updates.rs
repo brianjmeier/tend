@@ -424,7 +424,7 @@ fn install_updates_on<R: Runtime>(app: &AppHandle<R>, stager: Result<Stager, Str
                 eprintln!("[tend] the update state could not be announced: {error}");
             }
         }),
-        Arc::new(move || restarter.request_restart()),
+        Arc::new(move || crate::platform::restart(&restarter)),
         next_check,
     );
     app.manage(UpdatesState { owner: owner.clone() });
@@ -446,7 +446,7 @@ pub async fn native_builds(app: AppHandle) -> Result<Builds, String> {
 
 #[tauri::command]
 pub fn native_restart(app: AppHandle) {
-    app.request_restart();
+    crate::platform::restart(&app);
 }
 
 #[tauri::command]
