@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { safeAddress } from "./resources";
+import { withoutLogin } from "./resources";
 
 test("an address keeps where it leads and loses what can hold a password", () => {
   const given = [
@@ -13,7 +13,7 @@ test("an address keeps where it leads and loses what can hold a password", () =>
     "postgres://moss:hun/ter2@db.test/app",
     "postgres://moss:hun?ter2@db.test/app",
   ];
-  expect(given.map(safeAddress)).toEqual([
+  expect(given.map(withoutLogin)).toEqual([
     "127.0.0.1:5432",
     "http://localhost:3000",
     "http://localhost:3000/@scope/page",
