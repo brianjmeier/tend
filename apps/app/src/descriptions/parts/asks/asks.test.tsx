@@ -29,7 +29,12 @@ import {
   wrenHelpsMoss,
 } from "../../../../test-support/descriptions/seen-live";
 import { ownsLetters } from "../../../shell/keys";
-import { boxHeightPx, PHONE_LIGHT } from "../../../../test-support/drawn-style";
+import {
+  boxHeightPx,
+  computedStyleOf,
+  DESKTOP_LIGHT,
+  PHONE_LIGHT,
+} from "../../../../test-support/drawn-style";
 
 afterEach(cleanup);
 
@@ -1368,4 +1373,83 @@ test("a secret drawn in a note and a closed question drawn in another each keep 
       },
     ],
   ]);
+});
+
+const stalledWren = (asks: readonly Call[]): Data => ({
+  ...fixture(),
+  asks,
+  waiting: [],
+  tendies: fixture().tendies.map((one) =>
+    one.id === WREN
+      ? {
+          ...one,
+          state: {
+            kind: "missed" as const,
+            owes: "the rebase",
+            owedTo: null,
+            failure: "it went idle again after its reminder",
+            at: one.activeAt,
+          },
+        }
+      : one,
+  ),
+});
+
+const drawnStall = (asks: readonly Call[]) => {
+  const drawn = drawnLiveAt(
+    'root = Stack("stack", [Asks("own")])',
+    stalledWren(asks),
+    WREN,
+  );
+  return {
+    ...drawn,
+    line: drawn.view.container.querySelector<HTMLElement>("[data-trouble]")!,
+  };
+};
+
+test("Enter on a stall line goes to its first press, and sends nothing by itself", () => {
+  const { line, seen } = drawnStall([]);
+  line.focus();
+  fireEvent.keyDown(line, { key: "Enter" });
+  expect([document.activeElement?.textContent, seen.acts]).toEqual([
+    "Remind it",
+    [],
+  ]);
+});
+
+test("on a phone a stall's words take the whole width, with its presses under them at a finger's size, and in a window they stay on one line", () => {
+  const { line } = drawnStall([]);
+  const [, , words, presses] = [...line.children] as HTMLElement[];
+  const basis = (env: typeof PHONE_LIGHT) =>
+    [words!, presses!].map(
+      (one) => computedStyleOf(one, env).get("flex-basis") === "100%",
+    );
+  expect([
+    basis(PHONE_LIGHT),
+    basis(DESKTOP_LIGHT),
+    within(line)
+      .getAllByRole("button")
+      .every((one) => boxHeightPx(one, PHONE_LIGHT) >= 44),
+  ]).toEqual([[true, true], [false, false], true]);
+});
+
+test("once a stall is let rest by keyboard and its line is gone, the focus goes on to the question after it", async () => {
+  const cap = asked("ask-one", "One cap?", {}, CHOICE, "tendy");
+  const { line, movedTo } = drawnStall([cap]);
+  const rest = within(line).getByRole("button", { name: "Let it rest" });
+  rest.focus();
+  await act(async () => void fireEvent.click(rest));
+  movedTo({ ...fixture(), waiting: [], asks: [cap] }, FIXTURE_NOW);
+  expect(
+    document.activeElement?.closest("[data-call]")?.getAttribute("data-call"),
+  ).toBe("ask-one");
+});
+
+test("a stall takes one press: Let it rest right after Remind it sends nothing", async () => {
+  const { line, seen } = drawnStall([]);
+  await act(async () => {
+    fireEvent.click(within(line).getByRole("button", { name: "Remind it" }));
+    fireEvent.click(within(line).getByRole("button", { name: "Let it rest" }));
+  });
+  expect(seen.acts).toEqual([{ kind: "unstall", tendy: WREN, how: "remind" }]);
 });

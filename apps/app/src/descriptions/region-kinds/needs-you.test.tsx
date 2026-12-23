@@ -298,7 +298,8 @@ describe("To look at", () => {
     expect([
       region().querySelector("[aria-label]")?.getAttribute("aria-label"),
       region().querySelectorAll("[data-ask]").length,
-      region().querySelectorAll("[data-call]:not([data-ask])").length,
+      region().querySelectorAll("[data-call]:not([data-ask], [data-trouble])")
+        .length,
     ]).toEqual(["Needs you: 2 questions, 1 to look at", 1, 1]);
   });
 

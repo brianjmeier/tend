@@ -1771,6 +1771,26 @@ describe("work a toolkit assigns under its own key is owed on its own, beside th
     ]);
   });
 
+  test("of two presses on one stall the first alone acts, and the second is refused", async () => {
+    const answers: (readonly string[])[] = [];
+    for (const [first, second] of [
+      ["remind", "rest"],
+      ["rest", "remind"],
+    ] as const) {
+      const b = await stalledLid();
+      const before = b.sent.length;
+      answers.push(
+        await Promise.all([b.unstall(LONE, first), b.unstall(LONE, second)]),
+      );
+      await b.stop();
+      expect(b.sent.length - before).toBe(first === "remind" ? 1 : 0);
+    }
+    expect(answers).toEqual([
+      ["done", "refused"],
+      ["done", "refused"],
+    ]);
+  });
+
   test("nothing stalled is refused, and sends nothing", async () => {
     const b = lone();
     await b.oblige(LONE, "lid", "h1", LID);
