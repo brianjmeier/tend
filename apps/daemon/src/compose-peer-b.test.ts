@@ -2,7 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import { type Json } from "../../../packages/protocol/src/index";
+import {
+  type Json,
+  type ProcedureName,
+} from "../../../packages/protocol/src/index";
 import { installUnder } from "../../../packages/world/src/install";
 import { realWorld } from "../../../packages/world/src/real";
 import {
@@ -182,7 +185,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     ]);
     expect(fromDevbox).toEqual([
       "machine",
-      "the machine you sit at refused it: devbox sent a move of Home in the person's hand, and a move is the person's only when the machine they sit at relays it from their window: nothing was moved",
+      "the machine you sit at refused it: devbox asked for tendies.moveHome in the person's hand, which counts only from the machine they sit at: nothing was done",
     ]);
     expect(unlinked).toEqual([
       "unknown",
@@ -1610,4 +1613,61 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     ]);
     expect(there).toEqual({ settings, words });
   });
+});
+
+/** What was said against a call, at the door or in its answer, or the whole answer when nothing was. */
+const against = (body: Json): string => {
+  const said = body as {
+    readonly error?: { readonly why: string };
+    readonly refusal?: { readonly why: string };
+  };
+  return (said.error ?? said.refusal)?.why ?? JSON.stringify(body);
+};
+
+test("a linked machine asks nothing of the Mac's own in the person's hand: it pairs no phone, reads no pairing link, opens no terminal and changes no setting there, while the Mac does all of it for both", async () => {
+  const pair = await linkedPair("yolo");
+  try {
+    const { home } = pair;
+    const devbox = pair.far();
+    const phoneOn = { id: "phone.on", path: [], value: "on" };
+    for (const machine of ["local", "devbox"]) {
+      expect(
+        (await rpc(home, "settings.writeOn", home.app, { machine, ...phoneOn }))
+          .body,
+      ).toMatchObject({ kind: "done" });
+      expect(
+        (await rpc(home, "phone.state", home.app, { machine })).body,
+      ).toMatchObject({ on: true });
+    }
+    const mac = { machine: "local" };
+    const shell = {
+      tendy: await homeOf(home),
+      lease: "l-1",
+      cols: 80,
+      rows: 24,
+    };
+    const asked: readonly (readonly [ProcedureName, Json])[] = [
+      ["settings.writeOn", { ...mac, ...phoneOn, value: "off" }],
+      ["phone.state", mac],
+      ["phone.pair", mac],
+      ["phone.rekey", mac],
+      ["phone.approve", { ...mac, ask: "ask-1" }],
+      ["terminals.open", shell],
+    ];
+    const said: string[] = [];
+    for (const [name, input] of asked)
+      said.push(against((await rpc(devbox, name, devbox.app, input)).body));
+    expect(said).toEqual(
+      asked.map(
+        ([name]) =>
+          `the machine you sit at refused it: devbox asked for ${name} in the person's hand, which counts only from the machine they sit at: nothing was done`,
+      ),
+    );
+    expect((await rpc(home, "phone.state", home.app, mac)).body).toMatchObject({
+      on: true,
+      pairing: null,
+    });
+  } finally {
+    await pair.stop();
+  }
 });
