@@ -520,7 +520,8 @@ export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
     shownOn: "page",
     job: tendJobId("look"),
     id: SettingId.spelled(OVERLAY_WATCH_SETTING),
-    label: "Home's Tendy watches your screen, unless Tend is hidden",
+    label:
+      "Home's Tendy watches the apps you allowed it, unless Tend is hidden",
     default: false,
     control: { kind: "toggle" },
     refuses: switchRefusal,

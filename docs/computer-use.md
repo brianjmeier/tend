@@ -51,9 +51,10 @@ right before each look and right before it sends each click, key or value.
 Without your yes a Tendy learns only which apps have windows open, by name.
 Their titles stay hidden.
 
-There is one exception. `overlay.look`, which only Home's own Tendy holds, is part
-of Home's overlay, not of this toolkit. It shows Home the whole screen without the
-apps you leave out, and does not ask about the others.
+That holds for Home's Tendy over your other windows too. What it watches, what
+goes with the words you say over an app, and the pictures it takes with
+`overlay.look` come only from windows of apps you allowed for Home. It is the
+same list, the same card and the same check.
 
 The first time a Tendy needs an app, a card asks:
 
@@ -91,6 +92,14 @@ option, a comment on a page and something shared from the phone do not count. Th
 Mac keeps its own record and never asks a linked machine, so what you write at
 another machine lifts neither a Not now nor a Stop.
 
+Turning on watching allows no app. Until Home may see one, Tendy says so once:
+"I can't see any app yet. Ask me about one, and a card asks you." Watching and
+speaking never raise a card. Only a look at an app Home names does.
+
+When you remove an app, or leave one out, whatever was read of it and still waits
+for Home is dropped. The words you said beside it stay, without what was on the
+screen. What Home has read already cannot be taken back.
+
 A yes covers the garden it names and the gardens inside it on the same machine,
 never the one above or beside it, and never a Tendy on another machine. So a
 garden that spans two machines asks once on each. Home's yes covers Home's own
@@ -111,7 +120,9 @@ the Mac.
 An app is known by the identifier and the developer's team in its signature,
 which Tend reads from the running program that owns the window. A copy with the
 same name is another app. An app with no developer's signature, such as one you
-built yourself without a certificate, cannot be allowed.
+built yourself without a certificate, cannot be allowed. Nor can a web app
+installed from Chrome, which Chrome signs without a developer: use the page in a
+browser window instead.
 
 Apps you leave out in Settings are never listed, seen, used or opened, even when
 they are also allowed. Tend's own windows are never open to a Tendy, so it
@@ -119,6 +130,8 @@ cannot answer for you there.
 
 **What a yes gives away.** Think of it as handing over that app as you use it:
 
+- A yes for Home also covers watching. While you have watching on, Home gets the
+  title and text of that app's window whenever it is in front.
 - A yes to your browser covers every window and profile of it, and everything it
   is signed in to. A page can still take text into a password field, or show a
   saved password when a Tendy clicks it. To test a site from a clean start,
@@ -315,28 +328,35 @@ whether that app is from the App Store, and whether it is Tend or an app the
 person leaves out. It brings a window to the front when asked, says whether a
 panel lies over it and whether a pointer would reach it, and what an app's menus
 are called. It lets go of a mouse button that the driver held when it ended. `grants` asks for Screen Recording and
-Accessibility, and names what is missing and what helps. The other four actions
+Accessibility, and names what is missing and what helps. The other actions
 serve Home's overlay.
 
-| Action   | Takes                                    | Answers                                                                                                                                                                                                                                                                                                                  |
-| -------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `glance` | `exclude`, app names and bundle ids      | A 16×16 grey fingerprint of the main display, the front app, its window title and up to 4 KB of the focused window's accessibility text, with secure fields skipped. `hidden`, with no picture taken, when the front app is excluded. Also `hidden` when an excluded app opened or came to the front during the capture. |
-| `shot`   | `exclude`                                | A JPEG of the main display without the excluded apps' windows, its long edge at most 1280 pixels. Refused, with no picture taken, when an excluded app other than Tend itself is in front. Also refused when an excluded app opened or came to the front during the capture.                                             |
-| `listen` | `hints`, the wake words the person chose | One line of JSON at a time until stdin closes or SIGTERM.                                                                                                                                                                                                                                                                |
-| `allow`  | `senses`, any of `hearing` and `seeing`  | What macOS allows now: Screen Recording, Accessibility, Microphone and Speech Recognition.                                                                                                                                                                                                                               |
+| Action   | Takes                                                                                       | Answers                                                                                                                                                                                                                                                                                                      |
+| -------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `glance` | `allowed`, identifiers with their developer's team, and `exclude`, app names and bundle ids | `seen`: a 16×16 grey fingerprint of the front app's window, whose it is by its signature, its title and up to 4 KB of its accessibility text, with secure fields skipped. `named`: only the name of the app in front, when it is not allowed. `hidden`: nothing, when it is left out or has a file panel up. |
+| `still`  | the same, and `pid`                                                                         | Whether that app may still be seen, with no file panel up.                                                                                                                                                                                                                                                   |
+| `shot`   | the same                                                                                    | A JPEG of the main display with only the windows of allowed apps, whose they are, and the app in front when it is not allowed. The rest is plain. Its long edge is at most 1280 pixels.                                                                                                                      |
+| `app`    | `name` and `exclude`                                                                        | The signature of the app with that name, so that the card can ask for it.                                                                                                                                                                                                                                    |
+| `listen` | `hints`, the wake words the person chose                                                    | One line of JSON at a time until stdin closes or SIGTERM.                                                                                                                                                                                                                                                    |
+| `allow`  | `senses`, any of `hearing` and `seeing`                                                     | What macOS allows now: Screen Recording, Accessibility, Microphone and Speech Recognition.                                                                                                                                                                                                                   |
 
-The helper alone decides what is left out. It places a process by its app, or
+**The daemon decides what Home may see.** Right before each picture and reading it
+works out Home's allowed apps with the function computer use goes by, and gives
+the helper that list. The helper reads the signature of every program with a
+window, and takes only the windows whose signature is on it. It says whose they
+were, and the daemon judges those signatures again by the list as it is then. The
+page never says which app is in front: it gets a number for each reading, and
+sends that number back.
+
+What is left out beats what is allowed. The helper places a process by its app, or
 by its program's path when macOS does not list it as a running app. While any
-app is excluded, a process it cannot place is left out too, and `glance` is
-`hidden` when that process is in front. One look reads the apps around each
-process once, and lists the screen's apps and reads the front one again after
-the picture, so an excluded app that opened or came to the front meanwhile is
-still seen.
+app is excluded, a process it cannot place is left out too. An app with an Open
+or Save panel up is not shown. The helper looks at the windows, their owners and
+the panels again after the picture, and drops it when one of them changed.
 
-**Notification banners can still show.** macOS draws the menu bar, the Dock
-and notification banners itself, so leaving an app out does not leave out its
-banner, which can hold a message's text. To keep one out of every picture,
-turn that app's notifications off in System Settings.
+The picture is put together from the allowed windows alone, so the menu bar, the
+Dock, notification banners and the desktop are not in it. That takes macOS 14.2.
+On an older macOS the picture is refused, and the refusal says so.
 
 `listen` hears with Apple's on-device
 [SpeechAnalyzer](https://developer.apple.com/documentation/speech/speechanalyzer)
@@ -372,7 +392,14 @@ be at the Mac when Home looks: it reads the grants and names what is missing.
 The overlay reaches the helper through the Mac's daemon, never the shell.
 A daemon with no helper beside it refuses in words.
 
-- `overlay.glance` and `overlay.allow` run the action of the same name once.
+- `overlay.glance` reads what is in front once, and gives the page that reading
+  with its number. `overlay.allow` runs the action of the same name once.
+- `overlay.tell` and `overlay.speak` take that number: the first for what the
+  watch loop saw, the second beside the person's words. The daemon judges the
+  reading again, then sends `overlay.screen` or `overlay.say` to Home.
+  A number it no longer knows counts as nothing seen, and the words go alone.
+- `overlay.forget` drops what of the screen still waits for Home, once Home may
+  see less than before.
 - `overlay.listen` starts or stops the listening helper. `overlay.heard`
   waits up to 25 s for sentences numbered after the last one read, or for the
   ear to change, or says why nothing listens. Wake words changed while it
@@ -391,17 +418,20 @@ A daemon with no helper beside it refuses in words.
   watching runs on meanwhile and turns watching off when it ends.
 - `overlay.screen` sends Home what the watch loop saw. It lands in Home's
   talk as a `screen` row, never as the person's words.
-- `overlay.say` sends Home the person's spoken words with the front app, its
-  window title and its text. They land as two rows: the words as the
+- `overlay.say` sends Home the person's spoken words with the front app and, when
+  Home may see it, its window title and its text. While the link to Home is down
+  the words are kept to be sent later, without the title and the text. They land as two rows: the words as the
   person's own, then a `screen` row Home reads as the screen's. When an
   excluded app or Tend itself is in front, the words go alone.
 - `overlay.look` is the one overlay call a Tendy makes, and only Home's own
   Tendy holds it. It returns a fresh `shot`, marked as the screen's, for when
-  the text beside the words is not enough. It runs on the Mac the person
+  the text beside the words is not enough. With the name of an app Home may not
+  see, it raises the card. Without one, it says which app is in front and that
+  Tendy can ask for it. It runs on the Mac the person
   sits at, wherever Home lives. It refuses while the overlay is off or Tend
   is closed or hidden there, when the excluded apps cannot be read, without
   Screen Recording, or when that Mac does not answer. A picture is dropped
-  when any of the first three, or the excluded list, changed while it was
+  when any of the first three, or either list of apps, changed while it was
   taken. Closing or hiding Tend
   ends it at once; a page that only falls silent counts as closed after 8 s.
   `computer.look` is separate, and leaves out the same apps.
