@@ -1171,6 +1171,8 @@ describe("a Tendy held with every rung spent", () => {
       on: ONE,
       begun: { kind: "tend" },
       after: "nothing",
+      mail: [],
+      goesOn: false,
     });
     turns.send(TENDY, {
       kind: "model-refused",
@@ -1695,6 +1697,8 @@ describe("a refusal is charged to the account that gave it", () => {
       on: ONE,
       begun: { kind: "person" },
       after: "nothing",
+      mail: [],
+      goesOn: false,
     });
     await settle();
     expect(marked(b)).toEqual([0, 1, 0, 0]);
@@ -1766,6 +1770,8 @@ describe("a refusal is charged to the account that gave it", () => {
         on: ONE,
         begun: { kind: "person" },
         after: "nothing",
+        mail: [],
+        goesOn: false,
       });
     await settle();
     expect([held, turns.switches().map((one) => one.tendy)]).toEqual([
@@ -2357,6 +2363,8 @@ describe("a turn that answers disproves the account-wide limits on its account",
       on: ONE,
       begun: { kind: "person" },
       after: "nothing",
+      mail: [],
+      goesOn: false,
     });
     await settle();
     life.abort();

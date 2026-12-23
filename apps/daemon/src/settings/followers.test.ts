@@ -110,6 +110,8 @@ const ENDED: TurnEvent = {
   on: ON,
   begun: { kind: "tend" },
   after: "nothing",
+  mail: [],
+  goesOn: false,
 };
 
 const mails = (

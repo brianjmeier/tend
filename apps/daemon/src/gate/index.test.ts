@@ -542,6 +542,8 @@ describe("gate", () => {
         },
         begun: { kind: "person" },
         after: "nothing",
+        mail: [],
+        goesOn: false,
       });
       await flush();
       const one = await kept.judge(by(FIXER, merge), null);

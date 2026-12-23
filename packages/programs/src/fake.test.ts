@@ -815,6 +815,8 @@ describe("the fake turn events", () => {
       on: route("provider-a:large"),
       begun: { kind: "person" },
       after: "nothing",
+      mail: [],
+      goesOn: false,
     });
 
     expect(await switched).toBeNull();

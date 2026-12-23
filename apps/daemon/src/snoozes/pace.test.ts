@@ -507,6 +507,7 @@ describe("as Tend starts again", () => {
       notice: NO_NOTICE,
       keep: null,
       fyis: [],
+      reading: [],
       putBack: null,
     });
 

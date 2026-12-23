@@ -10,6 +10,7 @@ import {
   type Hand,
   type Id,
   type Json,
+  type LetterFrom,
   type ModelId,
   type ProgramCall,
   type ProgramCommand,
@@ -821,6 +822,10 @@ export type TurnEvent =
       readonly on: Route;
       readonly begun: Begun;
       readonly after: After;
+      // Who sent each piece of mail it held.
+      readonly mail: readonly LetterFrom[];
+      // Its work goes on in a later turn, which holds the same mail.
+      readonly goesOn: boolean;
     }
   | { readonly kind: "background"; readonly work: BackgroundWork }
   | { readonly kind: "person-said"; readonly how: "typed" | "pressed" }

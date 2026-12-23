@@ -115,7 +115,16 @@ const ended = (
   begun: Begun,
   after: After,
   how: "itself" | "stopped" = "itself",
-): TurnEvent => ({ kind: "ended", of: "work", how, on: ON, begun, after });
+): TurnEvent => ({
+  kind: "ended",
+  of: "work",
+  how,
+  on: ON,
+  begun,
+  after,
+  mail: [],
+  goesOn: false,
+});
 
 const BY_TEND: Begun = { kind: "tend" };
 
@@ -1333,6 +1342,8 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
       on: ON,
       begun: { kind: "program" },
       after: "nothing",
+      mail: [],
+      goesOn: false,
     });
     await b.stop();
     expect(b.sent).toEqual([]);
