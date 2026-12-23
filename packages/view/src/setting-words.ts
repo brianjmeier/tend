@@ -231,7 +231,7 @@ export const wholeWords = (
   if (declared.kind === "json" || declared.kind === "secret") return null;
   const control = plainOf(declared);
   if (control.kind === "list")
-    return fieldsSayAll(control, value)
+    return Array.isArray(value)
       ? wordsOf(declared, value, names, quoted)
       : null;
   if (control.kind === "duration" && lengthOf(lengthPartsOf(value)) !== value)
@@ -262,19 +262,20 @@ const moved = (
 const pairedByPlace = (
   pairs: readonly (number | null)[],
   count: number,
-): readonly (number | null)[] =>
-  pairs.map((pair, at) => {
-    if (pair !== null) return pair;
-    const start = pairs
-      .slice(0, at)
-      .reduce<number>((last, one, nth) => (one === null ? last : nth), -1);
-    const next = pairs.findIndex((one, nth) => nth > at && one !== null);
-    const end = next === -1 ? pairs.length : next;
-    const was = start === -1 ? -1 : pairs[start]!;
-    const until = next === -1 ? count : pairs[next]!;
-    const place = was + at - start;
-    return until - was === end - start && !pairs.includes(place) ? place : null;
-  });
+): readonly (number | null)[] => {
+  const placed = [...pairs];
+  let [start, was] = [-1, -1];
+  for (const [end, until] of [...pairs, count].entries()) {
+    if (until === null) continue;
+    if (until - was === end - start)
+      for (let at = start + 1; at < end; at += 1) {
+        const place = was + at - start;
+        if (!pairs.includes(place)) placed[at] = place;
+      }
+    [start, was] = [end, until];
+  }
+  return placed;
+};
 
 // Where each item after a change stood before it, null for a new one: the same item, or else the one left under its title, or else the one left in its place. Two left under one title cannot be told apart, so neither is taken by its title.
 const pairedWith = (

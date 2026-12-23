@@ -1558,8 +1558,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
 
   const shownLines = async (
     input: SettingsChange,
+    checked: Checked,
   ): Promise<readonly string[]> => {
-    const checked = await check({ kind: "page" }, input);
     const worded =
       checked.kind === "checked"
         ? checked.runs
@@ -1951,13 +1951,13 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const input = heldOf(tendy);
     if (input === null) return [];
     const proposal = proposals.get(tendy);
-    const [lines, shown, checked] = await Promise.all([
-      shownLines(input),
+    const checked = await check(
+      { kind: "proposed", by: tendy },
+      { ...input, changes: valuesOf(input.changes) },
+    );
+    const [lines, shown] = await Promise.all([
+      shownLines(input, checked),
       shownOf(tendy, input),
-      check(
-        { kind: "proposed", by: tendy },
-        { ...input, changes: valuesOf(input.changes) },
-      ),
     ]);
     const moved = checked.kind === "refused" ? checked.moved : null;
     const many = settingsCounted(input.changes.length);

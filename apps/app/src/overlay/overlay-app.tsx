@@ -40,7 +40,7 @@ import type { StartNotes } from "../descriptions/starts";
 import { GARDEN_IN_VIEW, LiveData } from "../descriptions/live";
 import { windowOf, WindowGiven } from "../descriptions/window";
 import { usePageBook } from "../pages/context";
-import { TOAST_MS, type Notice } from "../kit/refusal";
+import { NOTICE_LOOK, noticeRole, TOAST_MS, type Notice } from "../kit/refusal";
 import { useNoticeTimer } from "../kit/use-notice-timer";
 import { everyOf } from "../kit/timers";
 import { cx, Icon } from "../kit/icons";
@@ -589,7 +589,11 @@ function TrayNotice({
 }) {
   const { events } = useNoticeTimer(notice, TOAST_MS, onGone);
   return (
-    <p {...events} role="status" className="m-0 text-meta text-muted">
+    <p
+      {...events}
+      role={noticeRole(notice.tone)}
+      className={cx("m-0 text-meta", NOTICE_LOOK[notice.tone])}
+    >
       {notice.words}
     </p>
   );
