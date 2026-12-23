@@ -2,6 +2,9 @@ import { expect, test } from "bun:test";
 import { readdir, readFile } from "node:fs/promises";
 import { Window } from "happy-dom";
 
+import { createLeaving } from "./tendy/leaving.js";
+import { COSTUMES } from "./tendy/morph.js";
+
 test("the site serves the front page without preview middleware or a password form", async () => {
   const root = new URL("./", import.meta.url);
   const files = await readdir(root);
@@ -167,4 +170,177 @@ test("the phone page sends Android to the latest public release", async () => {
     "https://api.github.com/repos/brianjmeier/tend/releases/latest",
   );
   expect(phone).not.toMatch(/tend(?:-app|-deprecated)\b/);
+});
+
+test("the front page neither loads nor mentions Tendy's emojis", async () => {
+  const page = await readFile(new URL("index.html", import.meta.url), "utf8");
+  expect(page).not.toMatch(/tendy\/(?:morph|leaving)/);
+});
+
+test("every costume is drawn with the same parts, so each can change into any other", async () => {
+  const rig = await Bun.file(
+    new URL("tendy/morph.json", import.meta.url),
+  ).json();
+  expect(rig.poses).toEqual(
+    expect.arrayContaining(["standing", "peek", ...COSTUMES]),
+  );
+  for (const { pos, uv } of Object.values(rig.parts)) {
+    expect(uv.length).toBe(rig.poses.length);
+    expect(pos.length).toBe(rig.poses.length);
+    for (const rings of pos)
+      expect(rings.map((ring) => ring.length)).toEqual(
+        pos[0].map((ring) => ring.length),
+      );
+  }
+});
+
+test("each of Tendy's eyes holds one highlight at most, alike in both and never outside the eye", async () => {
+  const rig = await Bun.file(
+    new URL("tendy/morph.json", import.meta.url),
+  ).json();
+  const shines = Object.keys(rig.parts).filter((k) => k.startsWith("shine"));
+  expect(shines.toSorted()).toEqual(["shineL", "shineR"]);
+  const ringOf = (part, pose) =>
+    rig.parts[part].pos[rig.poses.indexOf(pose)][0];
+  const between = (part, from, to, share) =>
+    ringOf(part, from).map(([x, y], i) => {
+      const [u, v] = ringOf(part, to)[i];
+      return [x + (u - x) * share, y + (v - y) * share];
+    });
+  const areaOf = (ring) =>
+    Math.abs(
+      ring.reduce((sum, [x, y], i) => {
+        const [u, v] = ring[(i + 1) % ring.length];
+        return sum + x * v - u * y;
+      }, 0),
+    ) / 2;
+  const holds = (ring, [x, y]) =>
+    ring.reduce((inside, [ax, ay], i) => {
+      const [bx, by] = ring[(i + 1) % ring.length];
+      const crosses =
+        ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax;
+      return crosses ? !inside : inside;
+    }, false);
+  for (const home of ["standing", "peek"])
+    for (const pose of rig.poses)
+      for (let share = 0; share <= 1; share += 0.05) {
+        const [left, right] = ["L", "R"].map((side) => {
+          const shine = between(`shine${side}`, home, pose, share);
+          const middle = [0, 1].map(
+            (axis) => shine.reduce((sum, p) => sum + p[axis], 0) / shine.length,
+          );
+          const eye = between(`eye${side}`, home, pose, share);
+          expect([home, pose, side, holds(eye, middle)]).toEqual([
+            home,
+            pose,
+            side,
+            true,
+          ]);
+          return areaOf(shine);
+        });
+        expect(Math.abs(left - right)).toBeLessThan(0.1 * (left + right) + 1);
+      }
+});
+
+const RELEASES = "https://github.com/brianjmeier/tend/releases/latest";
+
+/** A download link on a page, with a timer that runs when the test says so. */
+const downloadLink = ({ show, attributes = "" }) => {
+  const { document, MouseEvent } = new Window();
+  document.body.innerHTML = `<a href="${RELEASES}" ${attributes}>Download</a>`;
+  const link = document.querySelector("a");
+  const left = [];
+  let timer = null;
+  const leaving = createLeaving({
+    later: (done, ms) => {
+      const mine = { done, ms };
+      timer = mine;
+      return () => {
+        if (timer === mine) timer = null;
+      };
+    },
+  });
+  link.addEventListener("click", (event) =>
+    leaving.press(event, link, show, 1000),
+  );
+  document.body.addEventListener("click", (event) => {
+    if (!event.defaultPrevented) left.push(link.getAttribute("href"));
+    event.preventDefault();
+  });
+  return {
+    left,
+    leaving,
+    waits: () => timer?.ms ?? null,
+    passWait: () => timer.done(),
+    press: (keys = {}) =>
+      link.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, ...keys }),
+      ),
+  };
+};
+
+test("a download waits a second while Tendy changes, then goes where it always went", () => {
+  const page = downloadLink({ show: () => true });
+  page.press();
+  expect(page.left).toEqual([]);
+  expect(page.waits()).toBe(1000);
+  page.passWait();
+  expect(page.left).toEqual([RELEASES]);
+  expect(page.waits()).toBe(null);
+});
+
+test("a second press on a waiting download goes at once, and only once", () => {
+  const page = downloadLink({ show: () => true });
+  page.press();
+  page.press();
+  expect(page.left).toEqual([RELEASES]);
+  expect(page.waits()).toBe(null);
+});
+
+test("a download goes at once when there is nothing to see or the change fails", () => {
+  const broken = () => {
+    throw new Error("no art");
+  };
+  for (const show of [() => false, broken]) {
+    const page = downloadLink({ show });
+    page.press();
+    expect(page.left).toEqual([RELEASES]);
+    expect(page.waits()).toBe(null);
+  }
+});
+
+test("a change that breaks on the way lets the waiting download go", () => {
+  const page = downloadLink({ show: () => true });
+  page.press();
+  page.leaving.follow();
+  expect(page.left).toEqual([RELEASES]);
+  expect(page.waits()).toBe(null);
+});
+
+test("a press that opens another tab or saves the file never waits", () => {
+  for (const keys of [
+    { metaKey: true },
+    { ctrlKey: true },
+    { shiftKey: true },
+    { altKey: true },
+    { button: 1 },
+  ]) {
+    const page = downloadLink({ show: () => true });
+    page.press(keys);
+    expect(page.left).toEqual([RELEASES]);
+    expect(page.waits()).toBe(null);
+  }
+  for (const attributes of ['target="_blank"', "download"]) {
+    const page = downloadLink({ show: () => true, attributes });
+    page.press();
+    expect(page.left).toEqual([RELEASES]);
+  }
+});
+
+test("a visitor who goes elsewhere during the wait is not pulled to the download", () => {
+  const page = downloadLink({ show: () => true });
+  page.press();
+  page.leaving.drop();
+  expect(page.waits()).toBe(null);
+  expect(page.left).toEqual([]);
 });
