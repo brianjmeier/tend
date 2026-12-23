@@ -69,7 +69,7 @@ function Card({
         )}
         {item.address === null || webOf(item) !== null ? null : (
           <p className={cx(FACT, "m-0 min-w-0 [overflow-wrap:anywhere]")}>
-            {item.address}
+            <Linked text={item.address} />
           </p>
         )}
         {item.tags.length === 0 ? null : (

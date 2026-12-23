@@ -21,7 +21,7 @@ import { cx } from "../../../kit/icons";
 import { useMachineWords, usePhoneApp } from "../../../kit/offered";
 import { FOCUS_RING } from "../../../kit/primitives";
 import { InWordsOf } from "../../../transcript/live-words";
-import { Linked } from "../../../transcript/markdown";
+import { LinkedLive } from "../../../transcript/markdown";
 import { openGarden } from "../../../transcript/tendy-refs";
 import {
   needsUnder,
@@ -267,7 +267,7 @@ export const Grows = memo(function Grows({
           )}
         >
           <InWordsOf garden={grown.tendy.id}>
-            <Linked text={grown.standing} />
+            <LinkedLive text={grown.standing} />
           </InWordsOf>
         </p>
       )}

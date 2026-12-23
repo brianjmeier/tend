@@ -24,16 +24,18 @@ export type Links = {
   readonly tendies: TendyRefs;
 };
 
+const INSIDE = "(?:[^()\\s]|\\([^()\\s]*\\)|\\()+";
+
 const MARKS = [
   "(`[^`\\n]*`)",
   "(\\*\\*[^*\\n]+\\*\\*)",
   "(\\*[^*\\n]+\\*)",
-  "(\\[[^\\]\\n]+\\]\\((?:<[^>\\n]+>|[^)\\s]+)\\))",
+  `(\\[[^\\]\\n]+\\]\\((?:<[^>\\n]+>|${INSIDE})\\))`,
   `(${AUTOLINK_PATTERN})`,
 ].join("|");
 
 const PLAIN_LINKS = [
-  "(\\[[^\\]\\n]+\\]\\([Hh][Tt][Tt][Pp][Ss]?://[^)\\s]+\\))",
+  `(\\[[^\\]\\n]+\\]\\([Hh][Tt][Tt][Pp][Ss]?://${INSIDE}\\))`,
   `(${AUTOLINK_PATTERN})`,
 ].join("|");
 

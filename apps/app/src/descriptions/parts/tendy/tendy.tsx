@@ -32,7 +32,7 @@ import { Tip, TipGroup } from "../../../kit/tip";
 import { PaneIdentity } from "../../../shell/pane-id";
 import { readKept, writeKept, type Stashes } from "../../../composer/stash";
 import { escStops } from "../../../conversation/stop";
-import { Linked } from "../../../transcript/markdown";
+import { LinkedLive } from "../../../transcript/markdown";
 import { useScroll } from "../../../transcript/scroll";
 import {
   NOT_HERE,
@@ -174,7 +174,7 @@ function BubbleTitle({
                   : "not-has-[[data-live-word]]:truncate has-[[data-live-word]]:basis-full has-[[data-live-word]]:max-h-11 has-[[data-live-word]]:overflow-y-auto",
               )}
             >
-              <Linked text={line} />
+              <LinkedLive text={line} />
             </span>
           )}
           <span

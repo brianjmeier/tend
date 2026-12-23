@@ -154,6 +154,21 @@ test("an address in a Decision's words opens outside, and pressing it answers no
   expect(seen.acts).toEqual([]);
 });
 
+test("a question's names say a named address by its name", () => {
+  const { view } = drawnLive(
+    DECIDES,
+    asking(
+      reshaped({ question: "Ship [the plan](https://shop.example/plan)?" }),
+    ),
+  );
+  const name = "Ship the plan?";
+  expect(view.getByRole("region", { name })).toBeTruthy();
+  expect(
+    view.getByRole("heading", { name: /^Ship the plan/ }).textContent,
+  ).toBe(name);
+  expect(view.getByRole("radiogroup", { name })).toBeTruthy();
+});
+
 test("a Decision says what waiting on it holds up, and what changed in it last and when, in words", () => {
   const { view } = drawnLive(DECIDES, fixture());
   const decision = within(

@@ -183,5 +183,11 @@ describe("a Table", () => {
     ).toEqual([
       `In root, Table "rows": a word is at most ${WORD_CHARS} characters, and a cell in row 1 has one of ${WORD_CHARS + 1}: say it in shorter words`,
     ]);
+    const refused = `In root, Table "rows": a word is at most ${WORD_CHARS} characters, and a cell in row 1 has one of `;
+    for (const unlinked of [
+      `demo/${at}`,
+      `https://a.example/|${"w".repeat(WORD_CHARS + 1)}`,
+    ])
+      expect(said(table(`[["KIT-1", "${unlinked}"]]`))[0]).toStartWith(refused);
   });
 });

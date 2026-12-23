@@ -64,6 +64,7 @@ import {
   useRevealAsk,
 } from "../../asked-about";
 import { Linked } from "../../../transcript/markdown";
+import { linksByName } from "../../../../../../packages/protocol/src/index";
 
 type Asked = {
   readonly view: AskView;
@@ -298,7 +299,7 @@ function Proposal({
   return (
     <CardFace stop={false}>
       <section
-        aria-label={view.title}
+        aria-label={linksByName(view.title)}
         {...callMarks(view)}
         tabIndex={-1}
         className={cx("flex w-full min-w-0 flex-col", FOCUS_RING)}
@@ -509,7 +510,7 @@ function SecretsAsk({
   return (
     <CardFace stop={false}>
       <section
-        aria-label={view.title}
+        aria-label={linksByName(view.title)}
         {...callMarks(view)}
         tabIndex={-1}
         className={cx("flex w-full min-w-0 flex-col", FOCUS_RING)}
@@ -662,7 +663,7 @@ function Deciding({
     <CardFace stop={false}>
       <CallSection
         view={view}
-        name={view.title}
+        name={linksByName(view.title)}
         header={
           <CallHeader
             view={view}
