@@ -263,7 +263,7 @@ import { openHere } from "./machines/take-over";
 import { openWaits } from "./machines/waiting";
 import { mail } from "./mail/index";
 import { overlayOn, type HomeSees } from "./overlay/index";
-import { isSame, mayAll } from "./overlay/may";
+import { forgetsWhenLess } from "./overlay/forgotten";
 import { sightsOn } from "./overlay/sights";
 import { homeOnHaiku, type HomeOnHaiku } from "./models/home-haiku";
 import { LOOKING, lookingOn, NOT_SEEN_NOW } from "./overlay/look";
@@ -1454,7 +1454,15 @@ const composeIn = async (
       exclude: listedWords(left),
     };
   };
-  const sights = sightsOn({ overlay, sees: homeSees });
+  const forgetScreen = async (): Promise<void> => {
+    if (roster.root() !== null) await asked("overlay.forget", {}, PERSON);
+  };
+  const sights = sightsOn({
+    overlay,
+    sees: homeSees,
+    notes: () => screenForgotten(),
+    forget: forgetScreen,
+  });
   const lookAtScreen = lookingOn({
     root: () => roster.root(),
     on: () => valueOf(settings.here(OVERLAY_ON)),
@@ -3065,19 +3073,14 @@ const composeIn = async (
     return followed.kind === "refused" ? followed : null;
   };
 
-  let sawBefore: HomeSees | null = null;
+  const SCREEN_KEPT =
+    "what waits for Home may still hold the screen of an app it may not see; Tend will retry on restart";
   /** Once Home may see less than before, nothing of the screen still waits for it. */
-  const screenForgotten = async (): Promise<void> => {
-    const [before, now] = [sawBefore, homeSees()];
-    sawBefore = now;
-    const isAsMuch =
-      before !== null &&
-      now !== null &&
-      isSame(before.exclude, now.exclude) &&
-      mayAll(before.allowed, now.allowed);
-    if (!isAsMuch && roster.root() !== null)
-      await asked("overlay.forget", {}, PERSON);
-  };
+  const screenForgotten = forgetsWhenLess({
+    writer,
+    sees: homeSees,
+    forget: forgetScreen,
+  });
 
   const writeHere = async (
     id: SettingId,
@@ -3965,17 +3968,15 @@ const composeIn = async (
     reading("overlay.glance", "app", (_input, _as, signal) =>
       sights.glance(signal),
     ),
-    reading("overlay.tell", "app", async ({ id, sight }, _as, signal) => {
-      const seen = await sights.told(sight, signal);
-      if (seen === null || (seen.title === "" && seen.text === ""))
-        return answered(refused("denied", NOT_SEEN_NOW));
-      return asked("overlay.screen", { ...seen, id, files: [] }, PERSON);
-    }),
-    reading(
-      "overlay.speak",
-      "app",
-      async ({ sight, ...spoken }, _as, signal) => {
-        const seen = await sights.told(sight, signal);
+    reading("overlay.tell", "app", ({ id, sight }, _as, signal) =>
+      sights.sending(sight, signal, async (seen) =>
+        seen === null || (seen.title === "" && seen.text === "")
+          ? answered(refused("denied", NOT_SEEN_NOW))
+          : asked("overlay.screen", { ...seen, id, files: [] }, PERSON),
+      ),
+    ),
+    reading("overlay.speak", "app", ({ sight, ...spoken }, _as, signal) =>
+      sights.sending(sight, signal, async (seen) => {
         const tendy = roster.root();
         if (seen !== null)
           return asked("overlay.say", { ...spoken, seen }, PERSON);
@@ -3986,7 +3987,7 @@ const composeIn = async (
               { ...spoken, tendy, goes: "now", files: [] },
               PERSON,
             );
-      },
+      }),
     ),
     reading("overlay.allow", "app", (input, _as, signal) =>
       overlay.allow(input.senses, signal),
@@ -4530,6 +4531,11 @@ const composeIn = async (
 
   if (roster.homeOn() === machine) {
     try {
+      await screenForgotten();
+    } catch (error) {
+      report(SCREEN_KEPT, error);
+    }
+    try {
       await keepDroppedToolkits({ writer, root: roster.root, tell: inform });
       await tellRenamedToolkits({ writer, root: roster.root, tell: inform });
     } catch (error) {
@@ -4538,7 +4544,9 @@ const composeIn = async (
         error,
       );
     }
-  }
+  } else
+    // The start does not wait for a link.
+    ownTask(runtime.scope("serve"), SCREEN_KEPT, report, screenForgotten);
 
   ownTask(
     runtime.scope("serve"),

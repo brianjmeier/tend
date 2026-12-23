@@ -283,6 +283,7 @@ const bench = async (options: {
     "accounts.list",
     "tendies.picks",
     "overlay.say",
+    "overlay.forget",
     OLDER_THERE,
   ];
   const routing: RouteOptions = {
@@ -1181,6 +1182,7 @@ describe("what is never sent", () => {
         "accounts.list",
         "tendies.picks",
         "overlay.say",
+        "overlay.forget",
         OLDER_THERE,
       ]
         .map((name) => `${name} opens to the app`)
@@ -1823,6 +1825,16 @@ describe("a machine that is linked and does not answer", () => {
       [{ kind: "waits", id: b.sentUnder[0]!, machine: devbox }],
       [{ id: b.sentUnder[0]!, procedure: "tendies.say" }],
       false,
+    ]);
+    b.life.abort();
+  });
+
+  test("taking an app back waits for a machine that does not answer, so what Home still holds there goes once it does", async () => {
+    const b = await hung("overlay.forget", {}, APP, FAR);
+    await b.wait(FAR_READ_MS);
+    expect([b.kept.map((one) => one.procedure), b.written]).toEqual([
+      ["overlay.forget"],
+      [{}],
     ]);
     b.life.abort();
   });

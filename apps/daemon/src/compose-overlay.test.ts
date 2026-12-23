@@ -356,6 +356,28 @@ test("what waits of the screen for a busy Home is gone once the person takes the
   }
 });
 
+test("each app the person takes back is forgotten, not only the first", async () => {
+  const m = await homeOnMac();
+  try {
+    m.daemon.program.play([{ kind: "pause" }]);
+    await m.say("Water the ferns.", null);
+    await launched(m.daemon, 1);
+    const kept = () =>
+      readFile(`${m.daemon.under}/conversations/${m.home}/held.json`, "utf8");
+    for (const id of ["say-one", "say-two"]) {
+      await m.say("Have a look.", null);
+      await m.allowed(tendyToken(m.daemon, 0));
+      const { n } = await until(m.glance, (one) => one.kind === "seen");
+      await m.call("overlay.tell", { id, sight: n });
+      expect(await kept()).toContain(seen.title);
+      await m.removed();
+      expect(await kept()).not.toContain(seen.title);
+    }
+  } finally {
+    await m.stop();
+  }
+});
+
 const hearingMac = async () => {
   const mac = onTheMac();
   const helper = fakeProcesses();

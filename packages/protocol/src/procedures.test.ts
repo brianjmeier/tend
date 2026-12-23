@@ -1634,6 +1634,7 @@ describe("what a link that gives no answer means", () => {
   const names = Object.keys(PROCEDURES) as ProcedureName[];
   const KEPT: readonly KeptName[] = [
     "settings.write",
+    "overlay.forget",
     "overlay.say",
     "boards.propose",
     "boards.drop",

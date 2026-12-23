@@ -34,9 +34,16 @@ const seeing = (reads: ScreenRead = NOTES_READ) => {
       return { kind: "read", answer: { still } };
     },
   };
-  const sights = sightsOn({ overlay, sees: () => sees });
+  const did: string[] = [];
+  const sights = sightsOn({
+    overlay,
+    sees: () => sees,
+    notes: async () => void did.push("noted"),
+    forget: async () => void did.push("forgot"),
+  });
   return {
     asked,
+    did,
     sights,
     sees: (next: HomeSees | null) => {
       sees = next;
@@ -55,6 +62,33 @@ const seeing = (reads: ScreenRead = NOTES_READ) => {
     told: (n: number | null) => sights.told(n, new AbortController().signal),
   };
 };
+
+test("what is sent of the screen is noted first, and forgotten at once when the person took an app back or left one out while it went", async () => {
+  const signal = new AbortController().signal;
+  for (const [next, forgets] of [
+    [{ allowed: [NOTES, MAIL], exclude: ["Vault"] }, false],
+    [{ allowed: [NOTES], exclude: ["Vault"] }, true],
+    [{ allowed: [NOTES, MAIL], exclude: ["Vault", "Notes"] }, true],
+    [null, true],
+  ] as const) {
+    const s = seeing();
+    const n = numberOf(await s.glance());
+    const sent = await s.sights.sending(n, signal, async (seen) => {
+      s.did.push(`sent ${seen?.title}`);
+      s.sees(next);
+      return "said";
+    });
+    expect([sent, s.did]).toEqual([
+      "said",
+      ["noted", "sent Shopping", ...(forgets ? ["forgot"] : [])],
+    ]);
+  }
+  const alone = seeing();
+  await alone.sights.sending(null, signal, async (seen) => {
+    expect(seen).toBeNull();
+  });
+  expect(alone.did).toEqual([]);
+});
 
 const numberOf = (glance: object): number =>
   (glance as { readonly n: number }).n;

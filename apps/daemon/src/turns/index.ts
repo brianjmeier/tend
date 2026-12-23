@@ -98,12 +98,23 @@ import { serially, type Serial } from "../scope/serial";
 import {
   heldText,
   NOTHING_HELD,
+  HELD_FILE,
   readHeld,
   writeHeld,
   type Held,
   type PutBack,
   type Unseen,
 } from "./held";
+import {
+  heldUnscreened,
+  isAskedAgain,
+  isPerson,
+  isSight,
+  putBackUnscreened,
+  shownOf,
+  unscreened,
+  unscreenedIn,
+} from "./unscreened";
 import { liveHub, type LiveNext } from "./live";
 import { keptWidget } from "./widgets";
 import { idleCompactionAt } from "./idle-compaction";
@@ -357,6 +368,8 @@ export type Conversations = {
     kept: () => Promise<Refusal | null>,
   ): Promise<BroughtBack>;
   notify(tendy: TendyId, notice: string): Promise<void>;
+  /** Takes the person's screen out of all that waits for a Tendy or may be sent to it again, whether its program runs or not. */
+  forgetScreen(tendy: TendyId): Promise<void>;
   fyi(tendy: TendyId, delivery: Delivery): Promise<Delivered>;
   unfyi(tendy: TendyId, id: SayId, by: Hand): Promise<Withdrawn>;
   handOff(tendy: TendyId, why: HandOffWhy, folder: string): Promise<void>;
@@ -423,29 +436,8 @@ const refusedBy = (fault: DeliveryFault): Delivered =>
         `the program refused the words: ${faultWords(fault)}`,
       );
 
-const isPerson = (delivery: Delivery): boolean => delivery.by.kind === "person";
-
 const howOf = (pressed: Pressed | null): HowSaid =>
   pressed === null ? TYPED : { kind: "pressed", pressed };
-
-const shownOf = (delivery: Delivery): LetterRow =>
-  delivery.letter ?? { words: delivery.words, about: ABOUT_NOTHING };
-
-const isSight = (delivery: Delivery): boolean =>
-  delivery.seen !== null && !isPerson(delivery);
-
-/** The same without anything of the person's screen: their words stay, and a sight alone is gone. */
-const unscreened = (delivery: Delivery): readonly Delivery[] => {
-  if (delivery.seen === null) return [delivery];
-  return isSight(delivery)
-    ? []
-    : [{ ...delivery, words: shownOf(delivery).words, seen: null }];
-};
-
-const unscreenedIn = (unseen: Unseen | null): Unseen | null =>
-  unseen === null
-    ? null
-    : { ...unseen, words: unseen.words.flatMap(unscreened) };
 
 const said = (delivery: Delivery): readonly TurnRow[] => {
   const files = delivery.files.map(factsOf);
@@ -653,7 +645,8 @@ type Live = {
 };
 
 type Given = {
-  readonly delivery: Delivery;
+  /** Null once it was the person's screen alone, and they took that back. */
+  readonly delivery: Delivery | null;
   readonly fyis: readonly Delivery[];
   readonly notice: Notice;
   readonly again: boolean;
@@ -667,7 +660,7 @@ const sameWords = (one: Delivery, other: Delivery): boolean =>
   sameHand(one.by, other.by);
 
 const fromSomeone = (delivery: Delivery): boolean =>
-  isPerson(delivery) || delivery.letter !== null;
+  isPerson(delivery) || (delivery.letter !== null && !isAskedAgain(delivery));
 
 const joined = (said: readonly (string | null)[]): string | null => {
   const kept = said.filter((one) => one !== null);
@@ -889,7 +882,8 @@ const owned = ({
   let notice: Notice = NO_NOTICE;
   let putBack: PutBack | null = null;
   let unseen: Unseen | null = null;
-  const askedAgain = new WeakSet<Delivery>();
+  /** What the program has with the screen in it, and the person took that back since. */
+  const takenBack = new WeakSet<Delivery>();
   let kept = "";
   let turn: Live | null = null;
   let draining: Draining | null = null;
@@ -987,9 +981,15 @@ const owned = ({
     return true;
   };
 
+  const toSendAgain = (delivery: Delivery): readonly Delivery[] =>
+    takenBack.has(delivery) ? unscreened(delivery) : [delivery];
+
   const asked = (delivery: Delivery): void => {
     if (isAnFyi(delivery)) return;
-    owner.started = joined([owner.started, delivery.words]);
+    owner.started = joined([
+      owner.started,
+      ...toSendAgain(delivery).map((one) => one.words),
+    ]);
     owner.startedUnscreened = joined([
       owner.startedUnscreened,
       ...unscreened(delivery).map((one) => one.words),
@@ -1022,6 +1022,7 @@ const owned = ({
       words: [
         ...unread
           .filter((delivery) => !isAnFyi(delivery))
+          .flatMap(toSendAgain)
           .map(handedBeforeRestart),
         ...queue,
       ],
@@ -1208,21 +1209,18 @@ const owned = ({
     if (!verdictOwed && (live?.aborted === true || gone)) unreadBack();
     const unstarted =
       live !== null && gone && !live.seen && !live.aborted ? live.given : null;
-    if (
-      unstarted !== null &&
-      !unstarted.again &&
-      fromSomeone(unstarted.delivery)
-    ) {
-      queue = [unstarted.delivery, ...queue];
+    const lostWords = unstarted?.delivery ?? null;
+    const waits = lostWords !== null && fromSomeone(lostWords);
+    if (unstarted !== null && waits && !unstarted.again) {
+      queue = [lostWords, ...queue];
       putBack = {
-        words: unstarted.delivery,
+        words: lostWords,
         fyis: unstarted.fyis,
         notice: unstarted.notice,
       };
     }
     if (live !== null && live.given !== null && writing === null) {
-      const waits = unstarted !== null && fromSomeone(unstarted.delivery);
-      if (waits) unseen = unstarted.before;
+      if (unstarted !== null && waits) unseen = unstarted.before;
       if (live.aborted || !gone) unseen = null;
     }
     if (!verdictOwed && live?.aborted !== true && !gone) await writeUnread();
@@ -1243,7 +1241,7 @@ const owned = ({
                 {
                   kind: "note",
                   words: NEVER_READ,
-                  detail: unstarted.delivery.words,
+                  detail: lostWords?.words ?? null,
                 },
               ]
             : [];
@@ -1462,7 +1460,10 @@ const owned = ({
 
   const unreadBack = (): void => {
     fyis = [...unread.filter(isAnFyi), ...fyis];
-    queue = [...unread.filter((delivery) => !isAnFyi(delivery)), ...queue];
+    queue = [
+      ...unread.filter((delivery) => !isAnFyi(delivery)).flatMap(toSendAgain),
+      ...queue,
+    ];
     unread = [];
   };
 
@@ -1713,7 +1714,7 @@ const owned = ({
           }) as const,
       ),
       ...reading.flatMap(said),
-      ...(again || askedAgain.has(delivery) ? [] : said(delivery)),
+      ...(again || isAskedAgain(delivery) ? [] : said(delivery)),
     ]);
     await landing;
     if (since < stops && !live.aborted)
@@ -2222,16 +2223,16 @@ const owned = ({
   const forgetScreen = (): void => {
     queue = queue.flatMap(unscreened);
     // Until a program shows that it read what it was given, that may go out again.
+    unread.forEach((delivery) => takenBack.add(delivery));
     unseen = unscreenedIn(unseen);
-    if (putBack !== null)
-      putBack = {
-        ...putBack,
-        words: unscreened(putBack.words)[0] ?? putBack.words,
-      };
-    if (turn !== null && turn.given !== null && !turn.seen)
+    putBack = putBackUnscreened(putBack);
+    if (turn !== null && turn.given !== null)
       turn.given = {
         ...turn.given,
-        delivery: unscreened(turn.given.delivery)[0] ?? turn.given.delivery,
+        delivery:
+          (turn.given.delivery === null
+            ? []
+            : unscreened(turn.given.delivery))[0] ?? null,
         before: unscreenedIn(turn.given.before),
       };
     owner.started = owner.startedUnscreened;
@@ -2471,9 +2472,10 @@ const owned = ({
         return Promise.resolve(
           refused({ kind: "invalid" }, `${tendy} has no turn to ask again`),
         );
-      const asking: Delivery = wakeOf(words);
-      askedAgain.add(asking);
-      return conversation.deliver(asking);
+      return conversation.deliver({
+        ...wakeOf(words),
+        letter: { words: owner.startedUnscreened ?? "", about: ABOUT_NOTHING },
+      });
     },
     compact: () => job(compactNow),
     compactWhenSettled: (keep) => job(() => compactWhenSettled(keep)),
@@ -2692,7 +2694,7 @@ export const conversations = (
   const hub = liveHub(world.ids);
 
   const rowsAt = (tendy: TendyId): string => `${under}/${tendy}/rows.ndjson`;
-  const heldAt = (tendy: TendyId): string => `${under}/${tendy}/held.json`;
+  const heldAt = (tendy: TendyId): string => `${under}/${tendy}/${HELD_FILE}`;
   const draftAt = (tendy: TendyId): string => `${under}/${tendy}/${DRAFT_FILE}`;
 
   const heard = (tendy: TendyId, changes: readonly LiveChange[]): void => {
@@ -2977,7 +2979,7 @@ export const conversations = (
       );
     },
     wordsWaiting: async (tendy) => {
-      const read = await readHeld(world.files, `${under}/${tendy}/held.json`);
+      const read = await readHeld(world.files, heldAt(tendy));
       return (
         read.kind === "read" && !read.held.stopped && read.held.words.length > 0
       );
@@ -3021,6 +3023,14 @@ export const conversations = (
       return owedWhileResting(tendy, async () => ({
         rows: [],
         change: (now) => ({ ...now, words }),
+      }));
+    },
+    forgetScreen: (tendy) => {
+      const open = of(tendy);
+      if (open !== null) return open.forgetScreen();
+      return heldWhileResting(tendy, (was) => ({
+        held: heldUnscreened(was),
+        answer: undefined,
       }));
     },
     fyi: (tendy, delivery) => {
