@@ -373,7 +373,7 @@ const keptIn = async (
   }
 };
 
-/** What is written down to be sent later holds nothing of the person's screen: they may take an app back meanwhile. */
+/** What is sent later holds nothing of the person's screen: they may take an app back meanwhile. Asked both when it is written down and when it goes, since an older version wrote the screen down too. */
 const withoutScreen = (name: KeptName, input: unknown): unknown => {
   if (name !== "overlay.say") return input;
   const { seen, ...spoken } = input as SpokenSaying;
@@ -589,11 +589,12 @@ export const askedAgain =
           `${call.procedure} was kept with something it no longer reads: ${read.why}`,
         ),
       );
+    const input = withoutScreen(call.procedure, read.value);
     return tried(
       door.handler,
-      targetOf(call.procedure, read.value, options),
+      targetOf(call.procedure, input, options),
       call.id,
-      read.value,
+      input,
       as,
       signal,
       options,
