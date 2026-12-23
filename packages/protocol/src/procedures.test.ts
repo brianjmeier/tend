@@ -1907,88 +1907,82 @@ describe("what the window reads of a press's open fields", () => {
   });
 });
 
-describe("what the person alone does, from the machine they sit at", () => {
+describe("where a call in the person's hand counts from", () => {
   const names = Object.keys(PROCEDURES) as ProcedureName[];
 
-  test("what is taken in their hand only from there is named here, so nothing joins or leaves it unseen", () => {
-    expect(
-      names.filter((name) => PROCEDURES[name].personAt === "theirMachine"),
-    ).toEqual([
-      "settings.writeOn",
-      "settings.changeOn",
-      "accounts.add",
-      "accounts.remove",
-      "accounts.schedule",
-      "accounts.signIn.begin",
-      "accounts.signIn.complete",
-      "accounts.signIn.cancel",
-      "mcpProxy.signIn.begin",
-      "mcpProxy.signIn.complete",
-      "mcpProxy.signOut",
-      "mcpProxy.client.keep",
-      "overlay.glance",
-      "overlay.tell",
-      "overlay.speak",
-      "overlay.allow",
-      "overlay.listen",
-      "overlay.heard",
-      "overlay.here",
-      "overlay.there",
-      "overlay.screen",
-      "overlay.forget",
-      "overlay.say",
-      "phone.state",
-      "phone.pair",
-      "phone.revoke",
-      "phone.rekey",
-      "phone.approve",
-      "phone.decline",
-      "memory.configure",
-      "boards.press",
-      "boards.tell",
-      "boards.again",
-      "words.open",
-      "words.press",
-      "gardens.press",
-      "boards.layout",
-      "tendies.restore",
-      "tendies.startHome",
-      "tendies.moveHome",
-      "tendies.stopMove",
-      "tendies.claimHome",
-      "tendies.takeRole",
-      "tendies.putHomeOnHaiku",
-      "resources.press",
-      "worktrees.giveUp",
-      "terminals.open",
-      "terminals.read",
-      "terminals.write",
-      "terminals.resize",
-      "terminals.close",
-    ]);
+  test("what changes something and is taken from any machine is named here by what it does, so nothing joins or leaves it unseen; everything else that changes something counts only from the machine they sit at", () => {
+    const taken: Record<string, ProcedureName[]> = {};
+    for (const name of names) {
+      const { changes, personAt } = PROCEDURES[name];
+      if (changes !== "nothing" && personAt !== "theirMachine")
+        (taken[personAt] ??= []).push(name);
+    }
+    expect(taken).toEqual({
+      judgedWhereItLands: [
+        "settings.write",
+        "settings.change",
+        "settings.add",
+        "tendies.move",
+        "tendies.answerMove",
+        "tendies.snooze",
+        "asks.answer",
+        "asks.dismiss",
+      ],
+      arranges: [
+        "boards.saveFilter",
+        "boards.look",
+        "boards.view",
+        "boards.drop",
+        "boards.erase",
+        "boards.place",
+        "boards.discard",
+        "tendies.rename",
+        "tendies.order",
+      ],
+      stopsOrResumes: [
+        "tendies.unstall",
+        "tendies.end",
+        "tendies.startOver",
+        "tendies.stop",
+        "tendies.compact",
+        "tendies.resume",
+        "tendies.continue",
+      ],
+      talks: [
+        "tendies.say",
+        "tendies.keepDraft",
+        "tendies.steer",
+        "asks.answeredFrom",
+        "asks.undo",
+        "files.write",
+        "files.begin",
+        "files.append",
+        "files.complete",
+        "files.discard",
+        "comments.send",
+        "comments.reply",
+        "comments.resolve",
+        "comments.delete",
+        "comments.clear",
+      ],
+      picksWhatIsOffered: ["tendies.pin", "tendies.unpin", "models.askAgain"],
+    });
   });
 
-  test("whatever is addressed to a machine and changes something is among them, but for starting a Tendy there and asking its models again", () => {
-    const named = { kind: "machine", machine: "devbox" };
-    const aMachine = { ...named, on: named, of: named };
-    const isAboutAMachine = (name: ProcedureName): boolean => {
-      const { addresses } = PROCEDURES[name] as {
-        readonly addresses: (input: unknown) => { readonly kind: string };
-      };
-      try {
-        return addresses(aMachine).kind === "machine";
-      } catch {
-        return false;
-      }
-    };
+  test("what only reads is taken from any machine, but for what is said, shown or typed where they sit", () => {
     expect(
       names.filter(
         (name) =>
-          isAboutAMachine(name) &&
-          PROCEDURES[name].changes !== "nothing" &&
-          PROCEDURES[name].changes !== "asItsTool" &&
-          PROCEDURES[name].personAt === "anyMachine",
+          PROCEDURES[name].changes === "nothing" &&
+          PROCEDURES[name].personAt === "theirMachine",
       ),
-    ).toEqual(["tendies.start", "models.askAgain"]);
+    ).toEqual([
+      "overlay.glance",
+      "overlay.heard",
+      "overlay.there",
+      "phone.state",
+      "words.open",
+      "terminals.read",
+    ]);
   });
 });

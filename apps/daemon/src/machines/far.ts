@@ -176,16 +176,6 @@ export const farServed = (
   return {
     call: async (id, by, procedure, input, signal, from, sent) => {
       const as = callerOf(by, ASKED, null, { machine: from });
-      // The window can review and approve local code. A peer can only
-      // supply the draft the window requested, never act as that window.
-      if (
-        procedure === "code.review" ||
-        procedure === "code.decide" ||
-        (procedure === "code.draft" && !isFromHere(as))
-      )
-        return failed(
-          "Only the computer you sit at can review or approve a code save.",
-        );
       const own = Object.hasOwn(procedures, procedure)
         ? procedures[procedure]
         : undefined;

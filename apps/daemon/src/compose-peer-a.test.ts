@@ -538,7 +538,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     ]);
   });
 
-  test("from devbox's socket in the person's hand, words said to the root arrive, an ask the root raised is answered and the pick kept as a line said to the root, and a proposal on Home's board lands on the root's board", async () => {
+  test("from devbox's socket in the person's hand, words said to the root arrive, an ask the root raised is answered and the pick kept as a line said to the root, and a new name for the root lands at Home; a proposal for Home's board is refused", async () => {
     const pair = await rootPair();
     const root = await homeOf(pair.home);
     const rootToken = await rootSpoken(pair, root);
@@ -555,20 +555,30 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       board: { kind: "home" },
       edit: { kind: "remove", region: "asks" },
     });
+    const renamed = await rpc(pair.far(), "tendies.rename", pair.far().app, {
+      tendy: root,
+      name: "Homestead",
+    });
     const rows = await until(
       () => rowsOf(pair.home, root),
       (seen) => seen.some((row) => row.kind === "mail"),
     );
-    const shown = await dataUntil(
-      pair.far(),
-      (data) => (boardOn(data, root)?.proposals.length ?? 0) > 0,
+    const shown = await dataUntil(pair.far(), (data) =>
+      data.tendies.some(
+        (one) => one.id === root && String(one.name) === "Homestead",
+      ),
     );
     const atHome = (await firstData(pair.home)).data;
     await pair.stop();
     expect([
       answered.status,
-      (proposed.body as { readonly kind: string }).kind,
-    ]).toEqual([200, "proposed"]);
+      kindOfBody(renamed.body),
+      JSON.stringify(proposed.body),
+    ]).toEqual([
+      200,
+      "done",
+      expect.stringContaining("this can only be done in Tend on that computer"),
+    ]);
     const said = (row: TranscriptRow): readonly string[] => {
       if (row.kind === "answer") return row.picks.map((pick) => pick.line);
       return row.kind === "person" ? [row.words] : [];
@@ -577,11 +587,11 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     expect([
       boardOn(atHome, root)?.proposals.length,
       boardOn(shown, root),
-    ]).toEqual([1, boardOn(atHome, root)]);
+    ]).toEqual([0, boardOn(atHome, root)]);
     expect(pair.reports).toEqual([]);
   });
 
-  test("with the link down, words to the root, an answer to its ask and a proposal on Home's board, made on devbox's socket, wait and are each applied once when the link is back", async () => {
+  test("with the link down, words to the root, an answer to its ask and a new name for it, made on devbox's socket, wait and are each applied once when the link is back", async () => {
     const pair = await rootPair();
     const root = await homeOf(pair.home);
     const rootToken = await rootSpoken(pair, root);
@@ -608,9 +618,9 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
         version: 1,
         replies: [{ kind: "picked", labels: ["No"], words: "" }],
       }),
-      await rpc(pair.far(), "boards.propose", pair.far().app, {
-        board: { kind: "home" },
-        edit: { kind: "remove", region: "asks" },
+      await rpc(pair.far(), "tendies.rename", pair.far().app, {
+        tendy: root,
+        name: "Homestead",
       }),
     ];
     const listed = (await firstData(pair.far())).data.waiting.map((one) => [
@@ -638,14 +648,17 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     const atHome = await leapedUntil(
       pair.clock,
       async () => (await firstData(pair.home)).data,
-      (data) => (boardOn(data, root)?.proposals.length ?? 0) > 0,
+      (data) =>
+        data.tendies.some(
+          (one) => one.id === root && String(one.name) === "Homestead",
+        ),
     );
     await pair.stop();
     expect(answers.map((one) => one.status)).toEqual([202, 202, 202]);
     expect(listed).toEqual([
       ["tendies.say", { kind: "tendy", tendy: root }],
       ["asks.answer", { kind: "kept", what: "ask", id: ask }],
-      ["boards.propose", { kind: "tendy", tendy: root }],
+      ["tendies.rename", { kind: "tendy", tendy: root }],
     ]);
     expect(emptied).toEqual([]);
     expect([
@@ -656,7 +669,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
             "while the link was down",
       ).length,
       rows.filter((row) => row.kind === "mail").length,
-      boardOn(atHome, root)?.proposals.length,
+      atHome.tendies.filter((one) => String(one.name) === "Homestead").length,
       atHome.asks,
     ]).toEqual([1, 1, 1, []]);
   });

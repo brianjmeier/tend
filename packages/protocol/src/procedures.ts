@@ -864,8 +864,25 @@ export type Silent = "refused" | "kept";
 export type Changes =
   "nothing" | "nothingTheNextCallReads" | "whatTheNextCallReads" | "asItsTool";
 
-// Where a call in the person's hand counts from: only the machine they sit at, or any machine.
-export type PersonAt = "theirMachine" | "anyMachine";
+/** What a call that changes something does, where the person's hand counts for it from any machine. */
+export type AnyMachineAs =
+  // The machine it lands on looks at where it came from.
+  | "judgedWhereItLands"
+  // Hands a Tendy words or files, kept with where they came from.
+  | "talks"
+  // Ends, stops or resumes work and gives none.
+  | "stopsOrResumes"
+  // Names, orders or shows what is there.
+  | "arranges"
+  // Chooses among what the settings of the Tendy's own machine offer.
+  | "picksWhatIsOffered";
+
+// Where a call in the person's hand counts from: only the machine they sit at, or any machine. One that changes something says as what.
+export type PersonAt = "theirMachine" | "anyMachine" | AnyMachineAs;
+
+type ReadsAt = "theirMachine" | "anyMachine";
+
+type ChangesAt = "theirMachine" | AnyMachineAs;
 
 export type ToolOf = {
   readonly calls: readonly string[];
@@ -890,7 +907,7 @@ export type ToolProcedure<I, A, S extends Silent, T extends ToolOf> = Procedure<
 > & { readonly input: Schemed<I>; readonly tool: T };
 
 const procedure = <I, A, S extends Silent>(
-  personAt: PersonAt,
+  personAt: ChangesAt,
   input: Shaped<I>,
   answer: Shaped<A>,
   addresses: (input: I) => Addressing,
@@ -905,23 +922,29 @@ const procedure = <I, A, S extends Silent>(
   tool: null,
 });
 
-const refusedThat =
-  (changes: Changes) =>
-  <I, A>(
-    personAt: PersonAt,
-    input: Shaped<I>,
-    answer: Shaped<A>,
-    addresses: (input: I) => Addressing,
-  ): Procedure<I, A, "refused"> => ({
-    ...procedure(personAt, input, answer, addresses, "refused"),
-    changes,
-  });
+const reading = <I, A>(
+  personAt: ReadsAt,
+  input: Shaped<I>,
+  answer: Shaped<A>,
+  addresses: (input: I) => Addressing,
+): Procedure<I, A, "refused"> => ({
+  ...procedure("theirMachine", input, answer, addresses, "refused"),
+  changes: "nothing",
+  personAt,
+});
 
-const reading = refusedThat("nothing");
-const runsTool = refusedThat("asItsTool");
+const runsTool = <I, A>(
+  personAt: ChangesAt,
+  input: Shaped<I>,
+  answer: Shaped<A>,
+  addresses: (input: I) => Addressing,
+): Procedure<I, A, "refused"> => ({
+  ...procedure(personAt, input, answer, addresses, "refused"),
+  changes: "asItsTool",
+});
 
 const withTool = <I, A, S extends Silent, const T extends ToolOf>(
-  personAt: PersonAt,
+  personAt: T["onlyReads"] extends true ? ReadsAt : ChangesAt,
   input: Schemed<I>,
   answer: Shaped<A>,
   addresses: (input: I) => Addressing,
@@ -1003,7 +1026,7 @@ const keptBy =
 export const PROCEDURES = {
   "settings.list": reading("anyMachine", noInput, list(listedSetting), daemon),
   "settings.write": procedure(
-    "anyMachine",
+    "judgedWhereItLands",
     settingChoice,
     answer,
     itsTendy,
@@ -1021,7 +1044,7 @@ export const PROCEDURES = {
     { calls: ["settings.read"], says: SETTINGS_READ_SAYS, onlyReads: true },
   ),
   "settings.change": withTool(
-    "anyMachine",
+    "judgedWhereItLands",
     settingsChange,
     answer,
     (input: { readonly garden: TendyId }): Address => ({
@@ -1036,7 +1059,7 @@ export const PROCEDURES = {
     },
   ),
   "settings.carry": withTool(
-    "anyMachine",
+    "theirMachine",
     message({ toolkit: ToolkitId, role: text }),
     answer,
     caller,
@@ -1048,7 +1071,7 @@ export const PROCEDURES = {
     },
   ),
   "settings.withdraw": withTool(
-    "anyMachine",
+    "theirMachine",
     heldInput,
     answer,
     caller,
@@ -1060,7 +1083,7 @@ export const PROCEDURES = {
     },
   ),
   "secrets.ask": withTool(
-    "anyMachine",
+    "theirMachine",
     secretsAsked,
     answer,
     (input: { readonly garden: TendyId }): Address => ({
@@ -1071,7 +1094,7 @@ export const PROCEDURES = {
     { calls: ["secrets.ask"], says: SECRETS_ASK_SAYS, onlyReads: false },
   ),
   "settings.add": procedure(
-    "anyMachine",
+    "judgedWhereItLands",
     settingAdded,
     answer,
     itsTendy,
@@ -1084,28 +1107,28 @@ export const PROCEDURES = {
     daemon,
   ),
   "settings.writeHere": procedure(
-    "anyMachine",
+    "theirMachine",
     settingHere,
     answer,
     daemon,
     unkept,
   ),
   "settings.changeHere": procedure(
-    "anyMachine",
+    "theirMachine",
     settingChangedHere,
     answer,
     daemon,
     unkept,
   ),
   "settings.secret": procedure(
-    "anyMachine",
+    "theirMachine",
     secretGiving,
     answer,
     daemon,
     unkept,
   ),
   "settings.removeSecret": procedure(
-    "anyMachine",
+    "theirMachine",
     secretNamed,
     answer,
     daemon,
@@ -1113,14 +1136,26 @@ export const PROCEDURES = {
   ),
   "palette.history": reading("anyMachine", noInput, paletteHistory, daemon),
   "palette.record": procedure(
-    "anyMachine",
+    "theirMachine",
     paletteRun,
     doneCodec,
     daemon,
     unkept,
   ),
-  "updates.commit": procedure("anyMachine", committing, answer, daemon, unkept),
-  "updates.port": procedure("anyMachine", portingBuild, answer, daemon, unkept),
+  "updates.commit": procedure(
+    "theirMachine",
+    committing,
+    answer,
+    daemon,
+    unkept,
+  ),
+  "updates.port": procedure(
+    "theirMachine",
+    portingBuild,
+    answer,
+    daemon,
+    unkept,
+  ),
   "machines.links": reading("anyMachine", noInput, list(machineLink), daemon),
   "machines.held": withTool("anyMachine", heldInput, answer, caller, unkept, {
     calls: ["garden.machines"],
@@ -1134,7 +1169,7 @@ export const PROCEDURES = {
     itsMachine,
   ),
   "machines.press": procedure(
-    "anyMachine",
+    "theirMachine",
     machinePress,
     answer,
     daemon,
@@ -1142,14 +1177,14 @@ export const PROCEDURES = {
   ),
   "machines.hosts": reading("anyMachine", noInput, sshHosts, daemon),
   "machines.signIn.begin": procedure(
-    "anyMachine",
+    "theirMachine",
     accountsOn,
     signInStarted,
     daemon,
     unkept,
   ),
   "machines.signIn.complete": procedure(
-    "anyMachine",
+    "theirMachine",
     signInCodeOn,
     signInStanding,
     daemon,
@@ -1162,7 +1197,7 @@ export const PROCEDURES = {
     daemon,
   ),
   "machines.signIn.cancel": procedure(
-    "anyMachine",
+    "theirMachine",
     signInKeyOn,
     signInStanding,
     daemon,
@@ -1324,12 +1359,18 @@ export const PROCEDURES = {
     procedure("theirMachine", spokenSaying, answer, theRoot, "kept"),
   ),
   "code.draft": reading("anyMachine", saveFrom, answer, itsTendy),
-  "code.review": procedure("anyMachine", saveAsked, answer, daemon, unkept),
-  "code.decide": procedure("anyMachine", saveDecided, answer, daemon, unkept),
+  "code.review": procedure("theirMachine", saveAsked, answer, daemon, unkept),
+  "code.decide": procedure("theirMachine", saveDecided, answer, daemon, unkept),
   "code.yours": reading("anyMachine", yourFolderOn, yourFolder, itsMachine),
-  "plugins.look": procedure("anyMachine", pluginAsking, answer, daemon, unkept),
+  "plugins.look": procedure(
+    "theirMachine",
+    pluginAsking,
+    answer,
+    daemon,
+    unkept,
+  ),
   "plugins.press": procedure(
-    "anyMachine",
+    "theirMachine",
     pluginPressing,
     answer,
     daemon,
@@ -1357,9 +1398,9 @@ export const PROCEDURES = {
   "phone.decline": unreadNext(
     procedure("theirMachine", askOn, answer, itsMachine, unkept),
   ),
-  "phone.push": procedure("anyMachine", pushChoice, answer, daemon, unkept),
+  "phone.push": procedure("theirMachine", pushChoice, answer, daemon, unkept),
   "person.activity": procedure(
-    "anyMachine",
+    "theirMachine",
     struct({
       kind: words<"phone" | "window" | "check">(["phone", "window", "check"]),
     }),
@@ -1368,7 +1409,7 @@ export const PROCEDURES = {
     unkept,
   ),
   "shares.receive": procedure(
-    "anyMachine",
+    "theirMachine",
     struct({
       id: SayId,
       text: refined(text, (value) =>
@@ -1382,18 +1423,30 @@ export const PROCEDURES = {
     unkept,
   ),
   "shares.begin": unreadNext(
-    procedure("anyMachine", shareStart, begun, theRoot, unkept),
+    procedure("theirMachine", shareStart, begun, theRoot, unkept),
   ),
   "shares.append": unreadNext(
-    procedure("anyMachine", sharePiece, appended, theRoot, unkept),
+    procedure("theirMachine", sharePiece, appended, theRoot, unkept),
   ),
   "shares.complete": unreadNext(
-    procedure("anyMachine", shareUpload, completed, theRoot, unkept),
+    procedure("theirMachine", shareUpload, completed, theRoot, unkept),
   ),
-  "shares.media": procedure("anyMachine", sharedMedia, answer, theRoot, unkept),
-  "phone.unpair": procedure("anyMachine", noInput, answer, daemon, unkept),
+  "shares.media": procedure(
+    "theirMachine",
+    sharedMedia,
+    answer,
+    theRoot,
+    unkept,
+  ),
+  "phone.unpair": procedure("theirMachine", noInput, answer, daemon, unkept),
   "stored.read": reading("anyMachine", storedOf, storedFact, daemon),
-  "stored.write": procedure("anyMachine", storedWrite, answer, daemon, unkept),
+  "stored.write": procedure(
+    "theirMachine",
+    storedWrite,
+    answer,
+    daemon,
+    unkept,
+  ),
   "stored.next": reading("anyMachine", storedNext, storedChange, daemon),
   "folders.list": reading(
     "anyMachine",
@@ -1415,7 +1468,7 @@ export const PROCEDURES = {
     unkept,
   ),
   "boards.saveFilter": unreadNext(
-    procedure("anyMachine", boardFilter, doneCodec, itsBoard, unkept),
+    procedure("arranges", boardFilter, doneCodec, itsBoard, unkept),
   ),
   "boards.filter": reading("anyMachine", boardOf, nullable(filter), itsBoard),
   "boards.drawn": reading(
@@ -1425,7 +1478,7 @@ export const PROCEDURES = {
     itsBoard,
   ),
   "boards.presence": reading("anyMachine", boardOf, list(hand), itsBoard),
-  "boards.look": procedure("anyMachine", boardOf, doneCodec, itsBoard, unkept),
+  "boards.look": procedure("arranges", boardOf, doneCodec, itsBoard, unkept),
   "boards.captureListen": reading(
     "anyMachine",
     boardOf,
@@ -1433,7 +1486,7 @@ export const PROCEDURES = {
     itsBoard,
   ),
   "boards.captureAnswer": procedure(
-    "anyMachine",
+    "theirMachine",
     capture,
     doneCodec,
     keptBy("capture", (input: Capture) => input.ask),
@@ -1493,7 +1546,7 @@ export const PROCEDURES = {
   ),
   "boards.view": unreadNext(
     withTool(
-      "anyMachine",
+      "arranges",
       boardViewing,
       answer,
       (input: BoardViewing): Address => ({
@@ -1505,28 +1558,28 @@ export const PROCEDURES = {
     ),
   ),
   "boards.propose": unreadNext(
-    procedure("anyMachine", proposing, proposed, itsBoard, "kept"),
+    procedure("theirMachine", proposing, proposed, itsBoard, "kept"),
   ),
   "boards.drop": unreadNext(
-    procedure("anyMachine", dropping, boardChanged, itsBoard, "kept"),
+    procedure("arranges", dropping, boardChanged, itsBoard, "kept"),
   ),
   "boards.keep": unreadNext(
-    procedure("anyMachine", dropping, boardChanged, itsBoard, "kept"),
+    procedure("theirMachine", dropping, boardChanged, itsBoard, "kept"),
   ),
   "boards.erase": unreadNext(
-    procedure("anyMachine", erasing, answer, itsTendy, unkept),
+    procedure("arranges", erasing, answer, itsTendy, unkept),
   ),
   "boards.layout": unreadNext(
     procedure("theirMachine", layoutRequest, boardLayout, itsTendy, unkept),
   ),
   "boards.place": unreadNext(
-    procedure("anyMachine", placing, answer, itsTendy, unkept),
+    procedure("arranges", placing, answer, itsTendy, unkept),
   ),
   "boards.discard": unreadNext(
-    procedure("anyMachine", boardOf, boardChanged, itsBoard, unkept),
+    procedure("arranges", boardOf, boardChanged, itsBoard, unkept),
   ),
   "boards.lock": unreadNext(
-    procedure("anyMachine", boardOf, boardChanged, itsBoard, unkept),
+    procedure("theirMachine", boardOf, boardChanged, itsBoard, unkept),
   ),
   "roles.list": reading("anyMachine", noInput, list(roleInfo), daemon),
   "roles.words": reading("anyMachine", roleOf, roleWords, daemon),
@@ -1544,12 +1597,18 @@ export const PROCEDURES = {
     itsTendy,
     unkept,
   ),
-  "tendies.forget": procedure("anyMachine", tendyOf, answer, itsTendy, unkept),
+  "tendies.forget": procedure(
+    "theirMachine",
+    tendyOf,
+    answer,
+    itsTendy,
+    unkept,
+  ),
   "tendies.unstall": unreadNext(
-    procedure("anyMachine", unstalling, answer, itsTendy, unkept),
+    procedure("stopsOrResumes", unstalling, answer, itsTendy, unkept),
   ),
   "tendies.start": withTool(
-    "anyMachine",
+    "theirMachine",
     tendyStart,
     answer,
     startAddress,
@@ -1588,13 +1647,19 @@ export const PROCEDURES = {
     daemon,
     unkept,
   ),
-  "tendies.end": procedure("anyMachine", tendyEnding, answer, itsTendy, "kept"),
+  "tendies.end": procedure(
+    "stopsOrResumes",
+    tendyEnding,
+    answer,
+    itsTendy,
+    "kept",
+  ),
   "tendies.say": unreadNext(
-    procedure("anyMachine", saying, answer, itsTendy, "kept"),
+    procedure("talks", saying, answer, itsTendy, "kept"),
   ),
   "tendies.draft": reading("anyMachine", tendyOf, text, itsTendy),
   "tendies.keepDraft": unreadNext(
-    procedure("anyMachine", draftWriting, doneCodec, itsTendy, unkept),
+    procedure("talks", draftWriting, doneCodec, itsTendy, unkept),
   ),
   "tendies.sent": reading("anyMachine", tendyOf, list(text), itsTendy),
   "tendies.transcript": reading(
@@ -1612,14 +1677,21 @@ export const PROCEDURES = {
     itsTendy,
     "kept",
   ),
-  "tendies.rename": procedure("anyMachine", renaming, answer, itsTendy, "kept"),
-  "tendies.move": withTool("anyMachine", moving, answer, itsTendy, "kept", {
-    calls: ["garden.move"],
-    says: MOVE_SAYS,
-    onlyReads: false,
-  }),
+  "tendies.rename": procedure("arranges", renaming, answer, itsTendy, "kept"),
+  "tendies.move": withTool(
+    "judgedWhereItLands",
+    moving,
+    answer,
+    itsTendy,
+    "kept",
+    {
+      calls: ["garden.move"],
+      says: MOVE_SAYS,
+      onlyReads: false,
+    },
+  ),
   "tendies.answerMove": withTool(
-    "anyMachine",
+    "judgedWhereItLands",
     moveAnswering,
     answer,
     itsTendy,
@@ -1631,14 +1703,14 @@ export const PROCEDURES = {
     },
   ),
   "tendies.order": unreadNext(
-    withTool("anyMachine", ordering, answer, itsTendy, "kept", {
+    withTool("arranges", ordering, answer, itsTendy, "kept", {
       calls: ["garden.order"],
       says: ORDER_SAYS,
       onlyReads: false,
     }),
   ),
   "tendies.snooze": withTool(
-    "anyMachine",
+    "judgedWhereItLands",
     snoozing,
     answer,
     itsGarden,
@@ -1650,19 +1722,19 @@ export const PROCEDURES = {
     },
   ),
   "tendies.startOver": unreadNext(
-    procedure("anyMachine", tendyOf, answer, itsTendy, unkept),
+    procedure("stopsOrResumes", tendyOf, answer, itsTendy, unkept),
   ),
   "tendies.bringBack": unreadNext(
-    procedure("anyMachine", tendyOf, answer, itsTendy, unkept),
+    procedure("theirMachine", tendyOf, answer, itsTendy, unkept),
   ),
   "tendies.goBack": unreadNext(
-    procedure("anyMachine", goingBack, answer, itsTendy, unkept),
+    procedure("theirMachine", goingBack, answer, itsTendy, unkept),
   ),
   "tendies.pin": unreadNext(
-    procedure("anyMachine", pinning, answer, itsTendy, "kept"),
+    procedure("picksWhatIsOffered", pinning, answer, itsTendy, "kept"),
   ),
   "tendies.unpin": unreadNext(
-    procedure("anyMachine", tendyOf, answer, itsTendy, "kept"),
+    procedure("picksWhatIsOffered", tendyOf, answer, itsTendy, "kept"),
   ),
   "tendies.homeOnHaiku": reading("anyMachine", noInput, homeHaiku, theRoot),
   "tendies.putHomeOnHaiku": procedure(
@@ -1673,22 +1745,22 @@ export const PROCEDURES = {
     unkept,
   ),
   "tendies.stop": unreadNext(
-    procedure("anyMachine", tendyOf, stopping, itsTendy, unkept),
+    procedure("stopsOrResumes", tendyOf, stopping, itsTendy, unkept),
   ),
   "tendies.withdraw": unreadNext(
-    procedure("anyMachine", sayOf, takenBack, itsTendy, unkept),
+    procedure("theirMachine", sayOf, takenBack, itsTendy, unkept),
   ),
   "tendies.steer": unreadNext(
-    procedure("anyMachine", sayOf, answer, itsTendy, unkept),
+    procedure("talks", sayOf, answer, itsTendy, unkept),
   ),
   "tendies.compact": unreadNext(
-    procedure("anyMachine", tendyOf, answer, itsTendy, unkept),
+    procedure("stopsOrResumes", tendyOf, answer, itsTendy, unkept),
   ),
   "tendies.resume": unreadNext(
-    procedure("anyMachine", tendyOf, answer, itsTendy, unkept),
+    procedure("stopsOrResumes", tendyOf, answer, itsTendy, unkept),
   ),
   "tendies.continue": unreadNext(
-    procedure("anyMachine", tendyOf, answer, itsTendy, unkept),
+    procedure("stopsOrResumes", tendyOf, answer, itsTendy, unkept),
   ),
   "tendies.state": reading("anyMachine", tendyOf, workState, itsTendy),
   "tendies.told": reading("anyMachine", tendyOf, telling, itsTendy),
@@ -1697,7 +1769,7 @@ export const PROCEDURES = {
   "tendies.picks": reading("anyMachine", picksOf, pickable, picksAddress),
   "models.startsOn": reading("anyMachine", startsAsked, startsOn, itsMachine),
   "models.askAgain": withTool(
-    "anyMachine",
+    "picksWhatIsOffered",
     modelsAskedAgain,
     answer,
     (input: ModelsAskedAgain): Address => picksAddress(input.of),
@@ -1710,7 +1782,7 @@ export const PROCEDURES = {
   ),
   "models.recents": reading("anyMachine", noInput, list(recentModel), daemon),
   "models.recent": procedure(
-    "anyMachine",
+    "theirMachine",
     recentModel,
     doneCodec,
     daemon,
@@ -1729,7 +1801,7 @@ export const PROCEDURES = {
   "reports.kept": reading("anyMachine", noInput, list(machineReports), daemon),
   "asks.list": reading("anyMachine", noInput, list(ask), daemon),
   "asks.answer": procedure(
-    "anyMachine",
+    "judgedWhereItLands",
     answering,
     answered,
     keptBy("ask", (input: Answering) => input.ask),
@@ -1737,7 +1809,7 @@ export const PROCEDURES = {
   ),
   "asks.answeredFrom": unreadNext(
     procedure(
-      "anyMachine",
+      "talks",
       answeredFrom,
       doneCodec,
       keptBy("ask", (input: AnsweredFrom) => input.ask),
@@ -1745,14 +1817,14 @@ export const PROCEDURES = {
     ),
   ),
   "asks.dismiss": procedure(
-    "anyMachine",
+    "judgedWhereItLands",
     dismissing,
     doneCodec,
     keptBy("ask", (input: Dismissing) => input.ask),
     "kept",
   ),
   "asks.undo": procedure(
-    "anyMachine",
+    "talks",
     undoOf,
     doneCodec,
     keptBy("ask", (input: UndoOf) => input.ask),
@@ -1760,39 +1832,39 @@ export const PROCEDURES = {
   ),
   "refusals.list": reading("anyMachine", noInput, list(refusalRecord), daemon),
   "refusals.dismiss": procedure(
-    "anyMachine",
+    "theirMachine",
     checkOf,
     doneCodec,
     keptBy("check", (input: CheckOf) => input.check),
     unkept,
   ),
   "files.write": unreadNext(
-    procedure("anyMachine", fileWrite, doneCodec, itsTendy, unkept),
+    procedure("talks", fileWrite, doneCodec, itsTendy, unkept),
   ),
   "files.begin": unreadNext(
-    procedure("anyMachine", uploadStart, begun, itsTendy, unkept),
+    procedure("talks", uploadStart, begun, itsTendy, unkept),
   ),
   "files.append": unreadNext(
-    procedure("anyMachine", uploadPiece, appended, itsTendy, unkept),
+    procedure("talks", uploadPiece, appended, itsTendy, unkept),
   ),
   "files.complete": unreadNext(
-    procedure("anyMachine", uploadOf, completed, itsTendy, unkept),
+    procedure("talks", uploadOf, completed, itsTendy, unkept),
   ),
   "files.discard": unreadNext(
-    procedure("anyMachine", fileOf, fileDiscarded, itsTendy, unkept),
+    procedure("talks", fileOf, fileDiscarded, itsTendy, unkept),
   ),
   "files.given": reading("anyMachine", givenAfter, givenListing, itsMachine),
   "files.read": reading("anyMachine", givenRead, givenPiece, itsMachine),
   "downloads.list": reading("anyMachine", noInput, list(download), daemon),
   "downloads.retry": procedure(
-    "anyMachine",
+    "theirMachine",
     downloadOf,
     download,
     daemon,
     unkept,
   ),
   "downloads.again": procedure(
-    "anyMachine",
+    "theirMachine",
     downloadOf,
     download,
     daemon,
@@ -1800,13 +1872,19 @@ export const PROCEDURES = {
   ),
   "runs.list": reading("anyMachine", noInput, list(runLine), daemon),
   "runs.cancel": procedure(
-    "anyMachine",
+    "theirMachine",
     runOf,
     doneCodec,
     keptBy("run", (input: RunOf) => input.run),
     unkept,
   ),
-  "workflows.run": procedure("anyMachine", workflowRun, answer, daemon, unkept),
+  "workflows.run": procedure(
+    "theirMachine",
+    workflowRun,
+    answer,
+    daemon,
+    unkept,
+  ),
   "workflows.view": reading(
     "anyMachine",
     runOf,
@@ -1815,7 +1893,7 @@ export const PROCEDURES = {
   ),
   "comments.send": unreadNext(
     procedure(
-      "anyMachine",
+      "talks",
       sending,
       doneCodec,
       (input: Sending): Address => ({ kind: "tendy", tendy: input.letter.to }),
@@ -1824,7 +1902,7 @@ export const PROCEDURES = {
   ),
   "comments.reply": unreadNext(
     procedure(
-      "anyMachine",
+      "talks",
       replyOn,
       doneCodec,
       keptBy("thread", (input: ReplyOn) => input.thread),
@@ -1833,7 +1911,7 @@ export const PROCEDURES = {
   ),
   "comments.resolve": unreadNext(
     procedure(
-      "anyMachine",
+      "talks",
       resolving,
       doneCodec,
       keptBy("thread", (input: Resolving) => input.thread),
@@ -1842,7 +1920,7 @@ export const PROCEDURES = {
   ),
   "comments.delete": unreadNext(
     procedure(
-      "anyMachine",
+      "talks",
       threadOf,
       doneCodec,
       keptBy("thread", (input: ThreadOf) => input.thread),
@@ -1850,12 +1928,12 @@ export const PROCEDURES = {
     ),
   ),
   "comments.clear": unreadNext(
-    procedure("anyMachine", tendyOf, doneCodec, itsTendy, "kept"),
+    procedure("talks", tendyOf, doneCodec, itsTendy, "kept"),
   ),
-  "tools.call": procedure("anyMachine", toolCall, answer, caller, unkept),
-  "tools.run": runsTool("anyMachine", toolRun, answer, itsMachine),
+  "tools.call": procedure("theirMachine", toolCall, answer, caller, unkept),
+  "tools.run": runsTool("theirMachine", toolRun, answer, itsMachine),
   "gate.judge": procedure(
-    "anyMachine",
+    "theirMachine",
     programCall,
     gateAnswer,
     caller,
@@ -1890,14 +1968,14 @@ export const PROCEDURES = {
   ),
   "mail.deliver": unreadNext(
     procedure(
-      "anyMachine",
+      "theirMachine",
       mailing,
       answer,
       (input: Mailing): Address => ({ kind: "tendy", tendy: input.to }),
       "kept",
     ),
   ),
-  "waiting.drop": procedure("anyMachine", waitingOf, answer, daemon, unkept),
+  "waiting.drop": procedure("theirMachine", waitingOf, answer, daemon, unkept),
   "terminals.open": unreadNext(
     procedure(
       "theirMachine",

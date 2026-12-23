@@ -4114,7 +4114,7 @@ const composeIn = async (
     }),
     procedure("code.yours", "app", yoursHere),
     procedure("code.draft", "runtime", async (input, as) =>
-      inTendsHand(as)
+      inTendsHand(as) && isFromHere(as)
         ? readDraft(drafts, asks.open(), input, (listener) => {
             if (getTendy(roster.roster(), input.tendy)?.role !== listener.role)
               return null;
