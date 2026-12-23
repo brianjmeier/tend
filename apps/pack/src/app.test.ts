@@ -106,6 +106,13 @@ const MANIFEST: Manifest = {
 };
 
 const BUILT: Built = { at: AT, manifest: MANIFEST, failed: [] };
+const CUT: Built = {
+  ...BUILT,
+  manifest: {
+    ...MANIFEST,
+    build: BuildId.spelled("0.0.26+872.ab12cd34.0123456789ab"),
+  },
+};
 
 type Bench = {
   readonly bench: FakeWorld;
@@ -296,7 +303,7 @@ describe("the app the build command makes", () => {
   test("a release Tend.app ships no archives, only their manifest naming the release to download them from", async () => {
     const { bench, world } = await benched();
     expect(
-      (await packAppFor(world, BUILT, { ...ASKED, updates: RELEASE })).kind,
+      (await packAppFor(world, CUT, { ...ASKED, updates: RELEASE })).kind,
     ).toBe("packed");
     const ships = `${APP}/Contents/Resources/ships`;
     expect(await bench.files.kind(`${ships}/linux-x64.tar.gz`)).toEqual({
@@ -306,7 +313,7 @@ describe("the app the build command makes", () => {
       kind: "missing",
     });
     expect(JSON.parse(await read(bench, `${ships}/manifest.json`)).from).toBe(
-      `https://github.com/someone/tend/releases/download/v${VERSION_PIN}`,
+      `https://github.com/someone/tend/releases/download/candidate-ab12cd34`,
     );
   });
 
@@ -490,7 +497,7 @@ describe("the app the build command makes", () => {
 
   test("a Linux release starts the native daemon and carries a runnable Bun CLI beside it", async () => {
     const { bench, world } = await benched();
-    const answer = await packAppFor(world, BUILT, {
+    const answer = await packAppFor(world, CUT, {
       ...ASKED,
       target: "linux-x64",
       updates: RELEASE,
@@ -506,7 +513,7 @@ describe("the app the build command makes", () => {
     );
     expect(JSON.parse(manifest)).toMatchObject({
       nativePeers: true,
-      build: MANIFEST.build,
+      build: CUT.manifest.build,
     });
   });
 

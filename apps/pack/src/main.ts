@@ -27,6 +27,7 @@ const planned = await planOf(world, {
   out: `${repo}/.cache/tend/build`,
   bun: process.execPath,
   dirty: args[0] === "--dirty",
+  named: "by-source",
 });
 if (planned.kind === "refused") {
   process.stderr.write(`${planned.why}\n`);

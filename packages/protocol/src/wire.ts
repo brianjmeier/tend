@@ -43,12 +43,8 @@ import workflowShape from "../fixtures/workflow-shape.json";
 import sealCases from "./seal-framing-cases.json";
 import { NAMED, type Shaped, type CodecShape } from "./decode";
 import { MARK_LETTERS, markOf } from "./marked";
-import {
-  HEALTH_PATH,
-  newerVersion,
-  versionOfBuild,
-  type BuildId,
-} from "./health";
+import { HEALTH_PATH, newerVersion, type BuildId } from "./health";
+import { versionOfBuild } from "./candidate";
 import {
   askMessage,
   confirmMessage,

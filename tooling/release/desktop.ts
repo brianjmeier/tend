@@ -58,6 +58,7 @@ const linux = async (publicKey: string) => {
     out: root + "/.cache/tend/build",
     bun: process.execPath,
     dirty: false,
+    named: "by-cut",
   });
   if (ready.kind === "refused") throw new Error(ready.why);
   if (ready.plan.commit !== commit) fail("Mismatched Linux checkout");

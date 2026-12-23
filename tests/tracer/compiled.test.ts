@@ -232,6 +232,7 @@ const ran = async (root: string): Promise<Seen> => {
     out: `${root}/out`,
     bun: process.execPath,
     dirty: true,
+    named: "by-source",
   });
   if (planned.kind === "refused") throw new Error(planned.why);
   const packed = await builtRelease(world, planned.plan);

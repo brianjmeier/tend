@@ -9,6 +9,7 @@ import {
   words,
   type At,
 } from "./decode";
+import { candidateIdOf, versionOfBuild } from "./candidate";
 import { idKind, TendyId, type Id } from "./ids";
 
 export type BuildId = Id<"BuildId">;
@@ -22,8 +23,6 @@ export const BuildId = idKind<BuildId>("build's name", BUILD_GRAMMAR, (text) =>
 export const buildOf = (version: string, digest: string): BuildId =>
   BuildId.spelled(`${version}+${digest}`);
 
-export const versionOfBuild = (build: string): string => build.split("+")[0]!;
-
 type Version = {
   readonly core: readonly bigint[];
   readonly pre: readonly (bigint | string)[];
@@ -33,10 +32,8 @@ type Version = {
 const NUMBER = "0|[1-9]\\d*";
 const IDENTIFIER = `(?:${NUMBER}|\\d*[A-Za-z-][0-9A-Za-z-]*)`;
 const VERSION = new RegExp(
-  `^(${NUMBER})\\.(${NUMBER})\\.(${NUMBER})(?:-(${IDENTIFIER}(?:\\.${IDENTIFIER})*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$`,
+  `^(${NUMBER})\\.(${NUMBER})\\.(${NUMBER})(?:-(${IDENTIFIER}(?:\\.${IDENTIFIER})*))?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$`,
 );
-
-const CUT_FROM_MAIN = /^([1-9]\d{0,17})\.[0-9a-f]{8}\.[0-9a-f]{12}$/;
 
 // Rust's semver crate holds each core number in a u64 and refuses larger ones; both ends must agree on what a version is.
 const LARGEST_CORE = 2n ** 64n - 1n;
@@ -52,7 +49,7 @@ const versionOf = (text: string): Version | null => {
       : found[4]
           .split(".")
           .map((part) => (/^\d+$/.test(part) ? BigInt(part) : part));
-  const commits = CUT_FROM_MAIN.exec(found[5] ?? "")?.[1];
+  const commits = candidateIdOf(text)?.commits;
   return { core, pre, commits: commits === undefined ? null : BigInt(commits) };
 };
 

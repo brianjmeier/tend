@@ -3,6 +3,8 @@ import {
   BuildId,
   BUILD_GRAMMAR,
   buildOf,
+  candidateDigest,
+  type CandidateId,
 } from "../../../packages/protocol/src/index";
 import { VERSION_PIN } from "../../../packages/world/src/install";
 import {
@@ -35,6 +37,7 @@ export type Asked = {
   readonly out: string;
   readonly bun: string;
   readonly dirty: boolean;
+  readonly named: "by-source" | "by-cut";
 };
 
 export type Compile = { readonly folder: string; readonly command: Command };
@@ -386,6 +389,35 @@ export const headOf = async (
   return { kind: "read", value: commit };
 };
 
+const SHALLOW = ["rev-parse", "--is-shallow-repository"] as const;
+const COMMITS = ["rev-list", "--count", "HEAD"] as const;
+
+const cutHere = async (
+  processes: Processes,
+  env: readonly (readonly [string, string])[],
+  repo: string,
+  commit: CommitId,
+): Promise<Read<CandidateId>> => {
+  const git = gitIn(processes, env, repo);
+  const [shallow, counted] = await Promise.all([git(SHALLOW), git(COMMITS)]);
+  const text = (output: Output) =>
+    new TextDecoder().decode(output.stdout).trim();
+  if (!succeeded(shallow) || text(shallow) !== "false")
+    return {
+      kind: "refused",
+      why: `${repo} does not hold all of its history, so its commits cannot be counted`,
+    };
+  if (!succeeded(counted) || !/^[1-9]\d*$/.test(text(counted)))
+    return {
+      kind: "refused",
+      why: `git ${COMMITS.join(" ")} failed in ${repo}: ${outputWords(counted)}`,
+    };
+  return {
+    kind: "read",
+    value: { commits: text(counted), commit: commit.slice(0, 8) },
+  };
+};
+
 export const daemonCompile = (
   repo: string,
   bun: string,
@@ -563,7 +595,13 @@ export const planOf = async (
     `${asked.out}/${DIGEST_SCRATCH}`,
   );
   if (digested.kind === "refused") return digested;
-  const named = buildNamed(VERSION_PIN, digested.digest, asked.dirty);
+  let digest = digested.digest;
+  if (asked.named === "by-cut") {
+    const cut = await cutHere(world.processes, env, asked.repo, head.value);
+    if (cut.kind === "refused") return cut;
+    digest = candidateDigest(cut.value, digest);
+  }
+  const named = buildNamed(VERSION_PIN, digest, asked.dirty);
   if (named.kind === "refused") return named;
   const build = named.build;
   const at = `${asked.out}/${build}`;

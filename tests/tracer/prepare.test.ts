@@ -85,6 +85,7 @@ describe("the compiled tend-daemon --prepare", () => {
       out: `${root}/out`,
       bun: process.execPath,
       dirty: true,
+      named: "by-source",
     });
     if (planned.kind === "refused") {
       packed = planned;

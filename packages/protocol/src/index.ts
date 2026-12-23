@@ -22,6 +22,7 @@ export * from "./press-input";
 export * from "./tendies";
 export * from "./machines";
 export * from "./resources";
+export * from "./candidate";
 export * from "./health";
 export * from "./filters";
 export * from "./workflows";

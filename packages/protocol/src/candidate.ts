@@ -1,0 +1,23 @@
+/** Imports nothing: release steps that hold signing keys read this without any installed package. */
+
+const CUT_FROM_MAIN = /^([1-9]\d{0,17})\.([0-9a-f]{8})\.[0-9a-f]{12}$/;
+
+/** Where a build was cut from main: how many commits in, and the first 8 characters of its commit. */
+export type CandidateId = {
+  readonly commits: string;
+  readonly commit: string;
+};
+
+export const versionOfBuild = (build: string): string => build.split("+")[0]!;
+
+export const candidateIdOf = (build: string): CandidateId | null => {
+  const found = CUT_FROM_MAIN.exec(
+    build.slice(versionOfBuild(build).length + 1),
+  );
+  return found === null ? null : { commits: found[1]!, commit: found[2]! };
+};
+
+export const candidateDigest = (cut: CandidateId, digest: string): string =>
+  `${cut.commits}.${cut.commit}.${digest}`;
+
+export const candidateTag = (commit: string): string => `candidate-${commit}`;

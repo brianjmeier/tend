@@ -134,6 +134,7 @@ const installHere = async (ctx: HostContext, here: Here): Promise<number> => {
     repo: ctx.repo,
     out: `${ctx.repo}/.cache/tend/build`,
     bun: ctx.bun,
+    named: "by-source",
   });
   if (packed.kind === "refused") return refusedWith(ctx, packed.why);
   ctx.out("Building the window. The first time takes several minutes.");

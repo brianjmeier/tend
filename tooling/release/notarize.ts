@@ -1,3 +1,4 @@
+import { candidateIdOf } from "../../packages/protocol/src/candidate";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -21,7 +22,7 @@ const testedBuild = (): string => {
     built.repository !== repository ||
     typeof built.build !== "string" ||
     !built.build.startsWith(`${version}+`) ||
-    !/^[0-9a-f]{12}$/.test(built.build.slice(version.length + 1))
+    candidateIdOf(built.build)?.commit !== source.slice(0, 8)
   )
     throw new Refused(`${BUILT} is not the build of this release`);
   return built.build;

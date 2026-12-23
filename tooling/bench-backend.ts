@@ -44,6 +44,7 @@ export const build = async (root: string) => {
     out: root,
     bun: process.execPath,
     dirty: true,
+    named: "by-source",
   });
   if (planned.kind === "refused") throw new Error(planned.why);
   const { plan } = planned;

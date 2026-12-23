@@ -1,3 +1,7 @@
+import {
+  candidateTag,
+  candidateIdOf,
+} from "../../packages/protocol/src/candidate";
 import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { PINS, pinnedIn, repinned } from "../../apps/channel/src/pins";
 import { updaterAsset } from "../../apps/channel/src/index";
@@ -187,14 +191,14 @@ export const publicManifest = (
 ) => {
   const mac = feed(input);
   const { version, sha } = request;
-  const prefix = `https://github.com/${distribution}/releases/download/v${version}/`;
+  const prefix = `https://github.com/${distribution}/releases/download/${candidateTag(sha.slice(0, 8))}/`;
   const apple = mac.platforms["darwin-aarch64"];
   if (
     !request.release ||
     version !== mac.version ||
     mac.commit !== sha ||
     !mac.notes.startsWith(version + "+") ||
-    !/^[0-9a-f]{12}$/.test(mac.notes.slice(version.length + 1)) ||
+    candidateIdOf(mac.notes)?.commit !== sha.slice(0, 8) ||
     !apple.signature ||
     apple.url !== prefix + updaterAsset(version)
   )

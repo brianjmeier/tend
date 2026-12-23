@@ -178,7 +178,7 @@ for t in *.tar.gz.tend-handing *.tar.gz.tend-handing.????????; do
   esac
   if [ "$stage" != "$2.tar.gz.tend-handing" ]; then
     case "$stage" in *[!A-Za-z0-9.+-]*) continue ;; esac
-    printf '%s\\n' "$stage" | LC_ALL=C grep -Eq '^(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){2}[+][0-9a-f]{12}[.]tar[.]gz[.]tend-handing$' || continue
+    printf '%s\\n' "$stage" | LC_ALL=C grep -Eq '^(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){2}[+]([1-9][0-9]*[.][0-9a-f]{8}[.])?[0-9a-f]{12}[.]tar[.]gz[.]tend-handing$' || continue
   fi
   # Another Home may still be sending a different build.
   find "./$t" -maxdepth 0 -type f -mmin +30 -delete || [ ! -e "$t" ]
