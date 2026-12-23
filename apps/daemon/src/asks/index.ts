@@ -125,6 +125,7 @@ import {
   type TendyLookup,
 } from "../../../../packages/tend/src/ports";
 import {
+  type MachineId,
   nowAt,
   stampOf,
   type World,
@@ -274,6 +275,8 @@ export type AsksOptions = {
     call: OfferedCall,
     words: string,
   ) => Promise<Answer>;
+  /** The machine these cards are kept on. */
+  readonly machine: MachineId;
   /** Whether a Tendy that is not on the roster has left for good, and is not only out of sight on the machine it ran on. */
   readonly hasLeft: (tendy: TendyId, machine: string) => boolean;
   /** Runs a call in the hand of the toolkit itself. */
@@ -459,8 +462,10 @@ type Part = {
   readonly programId: string | null;
   readonly secrets: SecretsFor | null;
   readonly runs: PicksRun | null;
-  /** Whether it is this machine's own, and stays here wherever Home runs. */
+  /** Whether it is this machine's own, and stays here wherever Home runs. Its toolkit tells whoever it was raised for, on whatever machine. */
   readonly stays: boolean;
+  /** Whether one that stays was raised here for a garden on another machine, which hears the answer as it would there. */
+  readonly afar: boolean;
   readonly whenGone: Gone | null;
   readonly state: State;
 };
@@ -512,7 +517,7 @@ const picksRun = struct<PicksRun>({
 });
 
 const partCodec: Decoder<Part> = filledSince(
-  { stays: false, whenGone: null },
+  { stays: false, afar: false, whenGone: null },
   struct<Part>({
     n: whole,
     asker: text,
@@ -522,6 +527,7 @@ const partCodec: Decoder<Part> = filledSince(
     secrets: nullable(secretsFor),
     runs: nullable(picksRun),
     stays: flag,
+    afar: flag,
     whenGone: nullable(
       struct<Gone>({
         tendies: list(
@@ -592,10 +598,11 @@ const orderOf = (part: Part): number =>
   part.state.kind === "open" ? 0 : part.state.order;
 
 // Written only where it is so, so that an older Tend still reads every other card.
-const asJson = ({ stays, whenGone, ...part }: Part): Json =>
+const asJson = ({ stays, afar, whenGone, ...part }: Part): Json =>
   ({
     ...part,
     ...(stays ? { stays } : {}),
+    ...(afar ? { afar } : {}),
     ...(whenGone === null ? {} : { whenGone }),
   }) as unknown as Json;
 
@@ -1559,6 +1566,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
           secrets: null,
           runs: null,
           stays: false,
+          afar: false,
           whenGone: null,
           state: { kind: "open" },
         },
@@ -1625,6 +1633,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         `${tendy} is not on the roster, so nothing would hear the answer`,
       );
     const id = CallId.spelled(`ask-${world.ids.mint()}`);
+    const isAfar = !stays && asker.machine !== options.machine;
     const n = Math.max(0, ...[...parts.values()].map((part) => part.n)) + 1;
     const ask: Call = {
       ...opened,
@@ -1642,7 +1651,8 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       programId: null,
       secrets,
       runs,
-      stays,
+      stays: stays || isAfar,
+      afar: isAfar,
       whenGone,
       state: { kind: "open" },
     };
@@ -2227,8 +2237,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   ): Promise<AnswerRead> => {
     const now = nowAt(world.clock);
     const wasLeft = by === "time";
-    // Its toolkit tells whoever it was raised for, on whatever machine.
-    const untold = tellsNobody(seen.ask) || seen.stays;
+    const untold = tellsNobody(seen.ask) || (seen.stays && !seen.afar);
     const letter: Letter | null =
       untold || taken.kind === "spoken"
         ? null

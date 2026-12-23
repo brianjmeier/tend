@@ -158,6 +158,7 @@ const bench = async (names: readonly string[]): Promise<Bench> => {
     },
   });
   const made = await openAsks({
+    machine: MAC,
     world: fake.world,
     writer: writing.writer,
     lookup: fakeLookup(roster),

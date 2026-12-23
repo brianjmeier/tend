@@ -251,8 +251,9 @@ test("Home asks for an app by name, the card is computer use's own, and its Allo
     await say("And now?", sight.n);
     await until(
       async () => delivered(),
-      (all) => all.includes(seen.title),
+      (all) => all.includes(seen.title) && all.includes("→ Allow"),
     );
+    expect(delivered()).not.toContain("The person allowed");
 
     const waits = await glance();
     await m.removed();
