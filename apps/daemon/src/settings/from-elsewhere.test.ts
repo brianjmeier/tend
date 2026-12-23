@@ -94,7 +94,7 @@ const unheardAt = (at: TendyId): readonly GardenValue[] =>
 
 const settingsWith = async (made: {
   readonly above: readonly TendyId[];
-  readonly far: ReadonlyMap<TendyId, readonly GardenValue[]>;
+  readonly far: ReadonlyMap<TendyId, readonly GardenValue[] | null>;
   readonly satAt: (garden: TendyId) => boolean;
 }): Promise<Settings> => {
   const { world } = fakeWorld(FAKE_START);
@@ -311,6 +311,104 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
           { kind: "chosen", at: HOME },
         ]),
       );
+    });
+  });
+
+  describe("under a garden that is not heard", () => {
+    const DECISIONS = "safety-rules.decisions" as SettingId;
+    const BANNED = "models.banned" as SettingId;
+    const rule = (tier: string, pattern: string): Json => ({
+      kind: "command",
+      tier,
+      pattern,
+    });
+    const decision = (kind: string, pattern: string): Json => ({
+      says: `${kind} ${pattern}`,
+      grants: { kind, on: "command", pattern },
+      role: null,
+      until: { kind: "never" },
+    });
+
+    test("only what holds work back of what Home here chose is in force", async () => {
+      const settings = await settingsWith({
+        above,
+        far: new Map([[KITCHEN, null]]),
+        satAt: () => false,
+      });
+      const ban = { model: "glm-*", on: { kind: "everywhere" } };
+      const held = {
+        [RULES]: [rule("deny", "rm *"), rule("check", "git *")],
+        [DECISIONS]: [decision("refuse", "make jam")],
+        [BANNED]: [ban],
+      };
+      for (const [id, value] of [
+        [RULES, [rule("allow", "ls"), ...held[RULES]!]],
+        [DECISIONS, [decision("allow", "make tea"), ...held[DECISIONS]!]],
+        [BANNED, [ban]],
+        [GATE_SAFETY, "yolo"],
+        ["automations", "on"],
+        ["safety-rules.policy", "Stocking the shelf is ordinary."],
+      ] as const)
+        expect(
+          (await settings.write({ kind: "home" }, id as SettingId, [], value))
+            .kind,
+        ).toBe("done");
+
+      for (const [id, value] of Object.entries(held)) {
+        const setting = id as SettingId;
+        expect(settings.taken(SHELF, setting)).toMatchObject({
+          value,
+          from: { kind: "chosen", at: HOME },
+        });
+        expect(settings.items(SHELF, setting).map((one) => one.value)).toEqual(
+          value,
+        );
+        expect(settings.read(SHELF, setting)!.chosen).toEqual(value);
+      }
+      const unheard = { kind: "unheard", at: KITCHEN } as const;
+      expect(
+        [GATE_SAFETY, "automations", "safety-rules.policy"].map((id) => {
+          const { value, from } = settings.taken(SHELF, id as SettingId)!;
+          return [value, from];
+        }),
+      ).toEqual([
+        ["reviewing", unheard],
+        ["on", unheard],
+        ["", unheard],
+      ]);
+    });
+
+    test.each([
+      ["refuses", rule("deny", "rm *"), [rule("deny", "rm *")]],
+      ["allows", rule("allow", "rm *"), []],
+    ] as const)(
+      "a rule of Home there that %s is in force only where it holds work back",
+      async (_does, listed, inForce) => {
+        const settings = await settingsWith({
+          above,
+          far: new Map<TendyId, readonly GardenValue[] | null>([
+            [KITCHEN, null],
+            [HOME, listedAt(HOME, () => listed)],
+          ]),
+          satAt: () => false,
+        });
+        expect(settings.taken(SHELF, RULES)!.value).toEqual([...inForce]);
+      },
+    );
+
+    test("what the garden here chose itself stands beside it", async () => {
+      const settings = await settingsWith({
+        above,
+        far: new Map([[KITCHEN, null]]),
+        satAt: () => false,
+      });
+      const [own, deny] = [rule("allow", "ls"), rule("deny", "rm *")];
+      await settings.write({ kind: "home" }, RULES, [], [deny]);
+      await settings.write({ kind: "garden", garden: SHELF }, RULES, [], [own]);
+      expect(settings.items(SHELF, RULES)).toEqual([
+        { value: own, from: { kind: "chosen", at: SHELF } },
+        { value: deny, from: { kind: "chosen", at: HOME } },
+      ]);
     });
   });
 

@@ -554,12 +554,20 @@ export const settingsOn = async (
     };
     if (!options.hosts(at)) {
       const listed = listedFor(at, id, declared);
-      if (
-        reading === "shown" ||
-        options.far(at) === null ||
-        decides(at, id, declared)
-      )
-        return listed;
+      if (reading === "shown" || decides(at, id, declared)) return listed;
+      // It may narrow what is allowed above it, so until it is heard only what holds back comes past it.
+      if (options.far(at) === null) {
+        const items = (further("past").items ?? []).filter(({ value }) =>
+          holdsBack(declared, value),
+        );
+        return items.length === 0
+          ? listed
+          : {
+              value: items.map((item) => item.value),
+              from: items[0]!.from,
+              items,
+            };
+      }
       const own = (one: From): boolean =>
         one.kind === "chosen" && one.at === at;
       return own(listed.from) || listed.items !== null
