@@ -6,6 +6,7 @@ import { $ } from "bun";
 
 import {
   allPassed,
+  checkEnv,
   cloneAt,
   type LocalRun,
   said,
@@ -105,37 +106,6 @@ export const macJobs = (workflow: string): readonly MacJob[] => {
   });
 };
 
-const PASSED_ON = [
-  "PATH",
-  "USER",
-  "LOGNAME",
-  "LANG",
-  "TMPDIR",
-  "DEVELOPER_DIR",
-] as const;
-
-/** What the checks see of the person's environment: tools and caches, no tokens and no HOME. */
-export const checkEnv = (
-  own: Readonly<Record<string, string | undefined>>,
-  home: string,
-  bunCache: string,
-  temp: string,
-): Record<string, string> => ({
-  ...Object.fromEntries(
-    PASSED_ON.flatMap((name) => {
-      const value = own[name];
-      return value === undefined ? [] : [[name, value]];
-    }),
-  ),
-  CARGO_HOME: own.CARGO_HOME ?? join(home, ".cargo"),
-  RUSTUP_HOME: own.RUSTUP_HOME ?? join(home, ".rustup"),
-  BUN_INSTALL_CACHE_DIR: bunCache,
-  CI: "true",
-  HOME: join(temp, "home"),
-  RUNNER_TEMP: temp,
-  SHELL: "/bin/bash",
-});
-
 type Pull = {
   readonly number: number;
   readonly base: string;
@@ -200,6 +170,7 @@ export const inTurn = async (
 /** The iPhone and iPad upgrades of a commit, or none where this Mac cannot run them. */
 const upgradesOf = async (
   commit: string,
+  landed: number,
   tree: string,
 ): Promise<readonly Proof[]> => {
   try {
@@ -207,7 +178,7 @@ const upgradesOf = async (
       if (Bun.which(tool) === null) throw new Error(`${tool} is missing`);
     if (!(await said($`xcrun simctl list runtimes available`)).includes("iOS "))
       throw new Error("Xcode has no iOS simulator");
-    const planned = await plannedFor(commit);
+    const planned = await plannedFor(commit, landed);
     return [
       {
         context: UPGRADES,
@@ -290,7 +261,10 @@ if (import.meta.main) {
   const jobs = macJobs(
     await said($`git show ${`${commit}:.github/workflows/ci.yml`}`),
   );
-  const upgrades = pull?.base === "main" ? await upgradesOf(commit, tree) : [];
+  // The merge made here never lands, so main will not count it.
+  const landed = Number(await said($`git rev-list --count ${onto} ${head}`));
+  const upgrades =
+    pull?.base === "main" ? await upgradesOf(commit, landed, tree) : [];
   const run = startRun(
     join(homedir(), ".cache", "tend-ci"),
     join(REPO_ROOT, ".cache", "tend", "mac-ci", tree.slice(0, 12)),

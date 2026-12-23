@@ -1,11 +1,24 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { startRun } from "./local-run";
-import { askedOf, imagesFor, kept, stepEnv } from "./rehearse";
+import {
+  askedOf,
+  checkout,
+  imagesFor,
+  kept,
+  phoneEnv,
+  stepEnv,
+} from "./rehearse";
 
 let root = "";
 beforeAll(async () => {
@@ -114,4 +127,51 @@ test("builds and the apps under test see the person's tools and none of their to
       AWS_SECRET_ACCESS_KEY: "secret",
     }),
   ).toEqual({ PATH: "/bin", HOME: "/me", ANDROID_HOME: "/sdk" });
+});
+
+test("a clone installs its own packages, even when this checkout has the same lock file", async () => {
+  const scratch = join(root, "clones");
+  const bin = join(root, "bin");
+  const installs = join(root, "installs");
+  for (const dir of [scratch, bin]) mkdirSync(dir);
+  writeFileSync(
+    join(bin, "bun"),
+    `#!/bin/sh\necho "$* in $PWD as $HOME" >> ${installs}\n`,
+    { mode: 0o755 },
+  );
+  const dir = await checkout(
+    {
+      run: { scratch },
+      sealed: { PATH: `${bin}:/usr/bin:/bin`, HOME: "/kept-out" },
+    },
+    "clone",
+    "HEAD",
+    null,
+  );
+  expect(readFileSync(installs, "utf8")).toMatch(
+    /^install --frozen-lockfile in .*\/clones\/clone as \/kept-out\n$/,
+  );
+  expect(existsSync(join(dir, "node_modules"))).toBe(false);
+});
+
+test("the phone apps carry the numbers the cut gives them", () => {
+  expect(
+    phoneEnv(
+      {
+        current: "0.0.26",
+        version: "0.0.27",
+        previous: "10872",
+        number: "10880",
+      },
+      { HOME: "/kept-out" },
+      "/old",
+      join(root, "phone"),
+    ),
+  ).toMatchObject({
+    HOME: "/kept-out",
+    CURRENT: "0.0.26",
+    VERSION: "0.0.27",
+    OLD_NUMBER: "10872",
+    BUILD_NUMBER: "10880",
+  });
 });

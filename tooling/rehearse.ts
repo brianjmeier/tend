@@ -23,15 +23,20 @@ import {
 import { pinnedIn, PINS } from "../apps/channel/src/pins";
 import {
   allPassed,
+  checkEnv,
   cloneAt,
   type LocalRun,
   said,
   startRun,
   tookWords,
 } from "./local-run";
-import { mobileCode } from "./release/mobile-code";
 import images from "./release/runtime-images.json";
-import { nextVersion, plan, setTestPins } from "./release/upgrade";
+import {
+  nextVersion,
+  phoneNumberOf,
+  plan,
+  setTestPins,
+} from "./release/upgrade";
 import { otherTrust, type Target, TARGETS } from "./release/desktop-release";
 import { ensurePinnedBun, withBunOnPath, REPO_ROOT } from "./toolchain";
 
@@ -96,35 +101,45 @@ export const imagesFor = (
   });
 };
 
-type Rehearsal = {
-  readonly run: LocalRun;
-  readonly env: Readonly<Record<string, string | undefined>>;
-  /** This commit as it is, whose release scripts run the checks. */
-  readonly tools: string;
+type Env = Readonly<Record<string, string | undefined>>;
+
+export type Planned = {
   readonly head: string;
   readonly baseline: string;
+  /** The version everyone has, which the upgrades start from. */
   readonly current: string;
   readonly version: string;
+  /** The build numbers of the phone apps at those two versions. */
+  readonly previous: string;
+  readonly number: string;
+};
+
+type Rehearsal = Planned & {
+  readonly run: LocalRun;
+  readonly env: Env;
+  /** The same tools with a throwaway HOME. */
+  readonly sealed: Env;
+  /** This commit as it is, whose release scripts run the checks. */
+  readonly tools: string;
   readonly made: string;
 };
 
 /** A clone to build from, at a version other than its own if one is given. */
-const checkout = async (
-  { run, env }: Pick<Rehearsal, "run" | "env">,
+export const checkout = async (
+  {
+    run,
+    sealed,
+  }: { readonly run: Pick<LocalRun, "scratch">; readonly sealed: Env },
   name: string,
   commit: string,
   version: string | null,
 ): Promise<string> => {
   const dir = join(run.scratch, name);
   await cloneAt(commit, dir);
-  const lock = (at: string) => readFileSync(join(at, "bun.lock"), "utf8");
-  if (lock(dir) === lock(REPO_ROOT))
-    symlinkSync(join(REPO_ROOT, "node_modules"), join(dir, "node_modules"));
-  else
-    await $`bun install --frozen-lockfile`
-      .cwd(dir)
-      .env({ ...env })
-      .quiet();
+  await $`bun install --frozen-lockfile`
+    .cwd(dir)
+    .env({ ...sealed })
+    .quiet();
   if (version !== null) {
     setTestPins(version, dir);
     await $`git -c user.name=${"Tend rehearsal"} -c user.email=ci@tend.invalid -c commit.gpgsign=false commit --quiet -m ${`Rehearse ${version}`} -- ${PINS.map((pin) => pin.path)}`
@@ -439,11 +454,17 @@ const linux = async (
 };
 
 /** What the phone release scripts read. */
-const phoneEnv = (
-  { env, current, version }: Rehearsal,
+export const phoneEnv = (
+  {
+    current,
+    version,
+    previous,
+    number,
+  }: Pick<Planned, "current" | "version" | "previous" | "number">,
+  env: Env,
   base: string,
   temp: string,
-): Rehearsal["env"] => {
+): Env => {
   mkdirSync(temp, { recursive: true });
   return {
     ...env,
@@ -451,8 +472,8 @@ const phoneEnv = (
     RUNNER_TEMP: temp,
     CURRENT: current,
     VERSION: version,
-    OLD_NUMBER: String(mobileCode(current)),
-    BUILD_NUMBER: String(mobileCode(version)),
+    OLD_NUMBER: previous,
+    BUILD_NUMBER: number,
   };
 };
 
@@ -463,12 +484,8 @@ const ios = async (one: Rehearsal): Promise<void> => {
   const old = await checkout(one, "ios-old", baseline, null);
   const next = await candidate(one, "ios-new", version);
   for (const dir of [old, next]) shareCargo(run, "ios", dir);
-  const env = phoneEnv(one, old, temp);
-  const script = (
-    name: string,
-    words: readonly string[],
-    extra: Rehearsal["env"] = {},
-  ) =>
+  const env = phoneEnv(one, one.sealed, old, temp);
+  const script = (name: string, words: readonly string[], extra: Env = {}) =>
     run.step("ios", name, ["bun", "tooling/release/ios-upgrade.ts", ...words], {
       cwd: next,
       env: { ...env, ...extra },
@@ -512,7 +529,7 @@ const ios = async (one: Rehearsal): Promise<void> => {
         {
           cwd: next,
           env: {
-            ...phoneEnv(one, old, join(temp, family)),
+            ...phoneEnv(one, one.sealed, old, join(temp, family)),
             TEND_IOS_UI_CACHE: runner,
           },
           limitMs: 20 * MINUTE,
@@ -538,7 +555,7 @@ const android = async (one: Rehearsal): Promise<void> => {
   const next = await candidate(one, "android-new", version);
   for (const dir of [old, next]) shareCargo(run, "android", dir);
   const temp = join(run.scratch, "android");
-  const env = { ...phoneEnv(one, old, temp), ANDROID_HOME: sdk };
+  const env = { ...phoneEnv(one, one.env, old, temp), ANDROID_HOME: sdk };
   const script = (name: string, words: readonly string[]) =>
     run.step(
       "android",
@@ -594,18 +611,18 @@ const BUILDERS = [
   ...["tooling/release/android-upgrade.ts", "tooling/release/ios-upgrade.ts"],
 ];
 
-export type Planned = {
-  readonly head: string;
-  readonly baseline: string;
-  /** The version everyone has, which the upgrades start from. */
-  readonly current: string;
-  readonly version: string;
-};
-
-export const plannedFor = async (head: string): Promise<Planned> => {
-  const tag = await said(
-    $`gh release view --repo ${REPOSITORY} --json tagName --jq .tagName`,
-  );
+/** What upgrades to what, once main counts this many commits. */
+export const plannedFor = async (
+  head: string,
+  commits: number,
+): Promise<Planned> => {
+  const { tagName: tag, assets } =
+    (await $`gh release view --repo ${REPOSITORY} --json tagName,assets`
+      .quiet()
+      .json()) as {
+      readonly tagName: string;
+      readonly assets: readonly { readonly name: string }[];
+    };
   await said($`git fetch --quiet --no-tags origin tag ${tag}`);
   const baseline = await said(
     $`git rev-parse --verify ${`refs/tags/${tag}^{commit}`}`,
@@ -616,23 +633,27 @@ export const plannedFor = async (head: string): Promise<Planned> => {
         pinnedIn(pin, await said($`git show ${`${head}:${pin.path}`}`)) ?? "",
     ),
   );
-  const { current, version } = plan({
+  const { current, version, previous, number } = plan({
     release: false,
-    commits: Number(await said($`git rev-list --count ${head}`)),
-    previous: 0,
+    commits,
+    previous: phoneNumberOf(
+      [{ tag_name: tag, draft: false, prerelease: false, assets }],
+      tag,
+    ),
     current: tag.slice(1),
     pinned,
     sha: head,
     onMain: false,
     baseline,
   });
-  return { head, baseline, current, version };
+  return { head, baseline, current, version, previous, number };
 };
 
 export const rehearsed = async (
-  { head, baseline, current, version }: Planned,
+  planned: Planned,
   asked: Asked,
 ): Promise<"passed" | "failed" | "stopped"> => {
+  const { head, current, version } = planned;
   console.log(
     `Rehearsing ${current} to ${version} at ${head.slice(0, 12)} · ${asked.lanes.join(", ")}`,
   );
@@ -646,15 +667,16 @@ export const rehearsed = async (
       `  Only ${Math.floor((bavail * bsize) / 1024 ** 3)} GiB is free, so a build may fail. ${run.cache} can be deleted to make room.`,
     );
   try {
-    const env = stepEnv(withBunOnPath());
+    const own = withBunOnPath();
+    const bunCache = await said($`${process.execPath} pm cache`);
+    const sealed = checkEnv(own, homedir(), bunCache, run.scratch);
+    mkdirSync(join(run.scratch, "home"));
     const one: Rehearsal = {
+      ...planned,
       run,
-      env,
-      tools: await checkout({ run, env }, "tools", head, null),
-      head,
-      baseline,
-      current,
-      version,
+      env: stepEnv(own),
+      sealed,
+      tools: await checkout({ run, sealed }, "tools", head, null),
       made: Bun.hash(
         `${Bun.version} ${await said($`rustc --version`)} ${await said($`git rev-parse ${BUILDERS.map((path) => `${head}:${path}`)}`)}`,
       ).toString(16),
@@ -680,7 +702,11 @@ if (import.meta.main) {
   await ensurePinnedBun();
   const asked = askedHere();
   const started = performance.now();
-  const planned = await plannedFor(await said($`git rev-parse HEAD`));
+  const head = await said($`git rev-parse HEAD`);
+  const planned = await plannedFor(
+    head,
+    Number(await said($`git rev-list --count ${head}`)),
+  );
   const isDirty = (await said($`git status --porcelain`)) !== "";
   if (isDirty)
     console.log("Uncommitted changes are not part of this rehearsal.");

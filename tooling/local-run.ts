@@ -39,6 +39,37 @@ export const holdCache = (
   return () => rmSync(lock, { force: true });
 };
 
+const PASSED_ON = [
+  "PATH",
+  "USER",
+  "LOGNAME",
+  "LANG",
+  "TMPDIR",
+  "DEVELOPER_DIR",
+] as const;
+
+/** What checks whose result is posted see of the person's environment: tools and caches, no tokens and no HOME. */
+export const checkEnv = (
+  own: Readonly<Record<string, string | undefined>>,
+  home: string,
+  bunCache: string,
+  temp: string,
+): Record<string, string> => ({
+  ...Object.fromEntries(
+    PASSED_ON.flatMap((name) => {
+      const value = own[name];
+      return value === undefined ? [] : [[name, value]];
+    }),
+  ),
+  CARGO_HOME: own.CARGO_HOME ?? join(home, ".cargo"),
+  RUSTUP_HOME: own.RUSTUP_HOME ?? join(home, ".rustup"),
+  BUN_INSTALL_CACHE_DIR: bunCache,
+  CI: "true",
+  HOME: join(temp, "home"),
+  RUNNER_TEMP: temp,
+  SHELL: "/bin/bash",
+});
+
 const LAST_LINES = 25;
 
 /**
