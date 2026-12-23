@@ -36,6 +36,7 @@ describe("the local checks are the macOS jobs of ci.yml", () => {
       "bun run test mac --bail",
     ])
       expect(commands.filter((run) => run === suite)).toHaveLength(1);
+    expect(commands).not.toContain("bun run test driver");
     expect(commands.filter((run) => run.includes("rustup default"))).toEqual(
       [],
     );

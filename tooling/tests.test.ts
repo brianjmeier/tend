@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { resolve } from "node:path";
 
+import { isGitHubsMac } from "../tests/driver/where";
+import { checkEnv } from "./local-run";
 import {
   batches,
   BUN_SUITES,
@@ -112,6 +115,39 @@ test("a hosted Linux suite runs browser tests once in isolation across all three
   expect(rest).toHaveLength(3);
   for (const args of rest)
     expect(args).toContain("--path-ignore-patterns=**/*.browser.test.ts");
+});
+
+describe("the real driver starts on GitHub's Macs only", () => {
+  const GITHUB = {
+    CI: "true",
+    GITHUB_ACTIONS: "true",
+    RUNNER_ENVIRONMENT: "github-hosted",
+  };
+  const persons = checkEnv(GITHUB, "/Users/me", "/bun-cache", "/scratch");
+
+  test("not on a person's Mac that checks a change for GitHub, their own runner, or GitHub's Linux", () => {
+    expect(isGitHubsMac(GITHUB, "darwin")).toBe(true);
+    for (const [env, platform] of [
+      [{}, "darwin"],
+      [persons, "darwin"],
+      [{ ...GITHUB, RUNNER_ENVIRONMENT: "self-hosted" }, "darwin"],
+      [GITHUB, "linux"],
+    ] as const)
+      expect(isGitHubsMac(env, platform)).toBe(false);
+  });
+
+  test("asked for anywhere else, it fails and starts nothing, whatever the environment names", () => {
+    const { GITHUB_ACTIONS: _, ...env } = process.env;
+    const ran = Bun.spawnSync(
+      [process.execPath, "tooling/tests.ts", "driver"],
+      {
+        cwd: resolve(import.meta.dir, ".."),
+        env: { ...env, TEND_CUA_DRIVER: "/usr/bin/false" },
+      },
+    );
+    expect(ran.exitCode).toBe(2);
+    expect(ran.stderr.toString()).toContain("GitHub's Macs only");
+  });
 });
 
 describe("what bun run test starts", () => {

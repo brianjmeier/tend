@@ -59,6 +59,10 @@ const MAC_SUITES = [
   "test seal",
 ] as const;
 
+/** What only GitHub's own Macs may run, so no result from a person's Mac stands in for it. */
+const GITHUB_MAC_SUITES = ["test driver"] as const;
+const ALL_SUITES = [...LINUX_SUITES, ...MAC_SUITES, ...GITHUB_MAC_SUITES];
+
 const jobs = Object.entries(WORKFLOW.jobs);
 const testing = jobs.filter(([name]) => name !== "local-mac");
 const steps = jobs.flatMap(([, job]) => job.steps);
@@ -74,7 +78,7 @@ const jobRunning = (script: string): readonly [string, Job] | undefined =>
     job.steps.some((step) => suiteStep(script).test(step.run ?? "")),
   );
 const isSuite = (step: Step): boolean =>
-  [GATE, ...LINUX_SUITES, ...MAC_SUITES].some((script) =>
+  [GATE, ...ALL_SUITES].some((script) =>
     suiteStep(script).test(step.run ?? ""),
   );
 
@@ -255,7 +259,7 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
       "check format",
       "check deps",
     ]);
-    for (const script of [GATE, ...LINUX_SUITES, ...MAC_SUITES])
+    for (const script of [GATE, ...ALL_SUITES])
       expect(runs.filter((run) => suiteStep(script).test(run))).toHaveLength(1);
     for (const root of [
       "./apps",
@@ -274,14 +278,13 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
   });
 
   test("the suites that build the window or sign a bundle run on macOS arm64", () => {
-    expect(
-      MAC_SUITES.map((script) => jobRunning(script)?.[1]["runs-on"]),
-    ).toEqual(MAC_SUITES.map(() => MAC_ARM));
+    for (const script of [...MAC_SUITES, ...GITHUB_MAC_SUITES])
+      expect(jobRunning(script)?.[1]["runs-on"]).toBe(MAC_ARM);
   });
 
   test("every test job waits for the gates, so a failed type check costs no runner minutes", () => {
     const gateJobs = [jobRunning(GATE)![0]];
-    for (const script of LINUX_SUITES)
+    for (const script of [...LINUX_SUITES, ...GITHUB_MAC_SUITES])
       expect([jobRunning(script)![1].needs].flat()).toEqual(gateJobs);
     for (const script of MAC_SUITES)
       expect([jobRunning(script)![1].needs].flat()).toEqual([
@@ -298,6 +301,18 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
       expect(jobRunning(script)![1].if).toBe(
         "${{ !cancelled() && needs.gates.result == 'success' && needs.local-mac.outputs.verified != 'true' }}",
       );
+  });
+
+  test("the driver runs on every event, whatever a person's Mac vouched for, and nothing hands it a program to start", () => {
+    for (const script of GITHUB_MAC_SUITES) {
+      const [, job] = jobRunning(script)!;
+      expect(job.if).toBeUndefined();
+      expect(job.steps.map((step) => step.if)).toEqual(
+        job.steps.map(() => undefined),
+      );
+      expect(job.env).toBeUndefined();
+      expect(job.steps.filter((step) => "env" in step)).toEqual([]);
+    }
   });
 
   test("tests commit as a CI identity with signing off", () => {
