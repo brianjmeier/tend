@@ -693,7 +693,7 @@ export default defineToolkit({
       call: onMac("key"),
     },
     set: {
-      says: "Set what a field, a slider or a pop-up menu holds. Only a text area takes several lines. A search field may search as soon as it is set. Never a password.",
+      says: "Set what a field, a slider or a pop-up menu holds. Only a text area takes several lines. A field of one line may be confirmed as soon as it is set, as if Return was pressed there: a search then runs, and a message may be sent. Never a password.",
       input: { window, element, value: "string" },
       onlyReads: false,
       calledBy: "anyone",

@@ -257,7 +257,8 @@ line end as Return, which can send what stands there. Both are refused before
 anything is typed. To send, to go on or to start a new line in a chat is an act of
 its own, with `computer.key`. `computer.set` puts several lines into a text area,
 where the driver writes the value and presses no Return, and refuses them everywhere
-else. A search field may search as soon as it is set. After typing or setting, the
+else. A field of one line may be confirmed as soon as it is set, as if Return was pressed
+there, so a search runs and a message may be sent. After typing or setting, the
 driver may press Space and Delete, so that the app counts its document as changed.
 
 After typing, the answer goes by what the driver could tell of the
