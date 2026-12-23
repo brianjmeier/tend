@@ -14,6 +14,7 @@ import {
   holdDoor,
   NO_LONGER_HELD,
   NOT_SETTLED,
+  startingOn,
   updates,
   type Held,
   type Lease,
@@ -48,6 +49,22 @@ const settle = async (clock: ManualClock, ms: number): Promise<void> => {
     await Bun.sleep(0);
   }
 };
+
+test("an update waits for a machine being asked or started, not for a build on its way there: the update puts its own in place of that one", () => {
+  const placing = { kind: "placing", build: "b1" as never } as const;
+  expect(
+    [
+      { kind: "asking" } as const,
+      { kind: "starting" } as const,
+      { ...placing, step: { kind: "fetching" } as const },
+      {
+        ...placing,
+        step: { kind: "sending", arrived: 1, bytes: 9 } as const,
+      },
+      { kind: "steady" } as const,
+    ].map((start) => startingOn([{ machine: "devbox", start }])),
+  ).toEqual(["devbox", "devbox", null, null, null]);
+});
 
 describe("the update hold's owner", () => {
   test("a hold is taken only when no Tendy, request of a linked machine or placement is at work", () => {

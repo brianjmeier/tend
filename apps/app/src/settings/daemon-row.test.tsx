@@ -210,7 +210,7 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
       {
         words: "sending Tend b1d2 to devbox: 49 of 163 MB",
         status: { tone: "off", words: "starting" },
-        presses: [],
+        presses: ["stop"],
         ownHandOff: null,
       },
       {

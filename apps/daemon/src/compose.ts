@@ -518,7 +518,7 @@ import {
 } from "./tendies/release";
 import { routing, type Routing } from "./tendies/routing";
 import { conversations, routeNamesOf, type RouteNames } from "./turns/index";
-import { fenced, holdDoor, updates } from "./update/index";
+import { fenced, holdDoor, startingOn, updates } from "./update/index";
 import { porting } from "./porting/service";
 import { attached, sweepEvery as sweepFilesEvery } from "./attached/index";
 import {
@@ -1464,15 +1464,7 @@ const composeIn = async (
     {
       tendies: () => roster.atWork(),
       linked: () => applied.running(),
-      placing: () =>
-        machines
-          .links()
-          .find(
-            (one) =>
-              one.start.kind === "asking" ||
-              one.start.kind === "placing" ||
-              one.start.kind === "starting",
-          )?.machine ?? null,
+      placing: () => startingOn(machines.links()),
     },
     world.clock,
     world.ids,
