@@ -905,6 +905,7 @@ const daemon = async (
         safety: refusedHeld,
         reminder: refusedHeld,
       },
+      overdue: () => {},
       report,
       life: life.signal,
     });

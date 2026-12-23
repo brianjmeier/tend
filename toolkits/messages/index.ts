@@ -79,7 +79,14 @@ const addressed = async (
   if (found !== null) return reach(found.id);
   const ambiguous = ambiguousTendy(roster, to);
   if (ambiguous !== null) return refused("invalid", ambiguous);
-  if (to.startsWith("t-")) return reach(to as TendyId);
+  // Tend knows Tendies no roster here lists, such as those that keep Home's settings.
+  const reached = await reach(to as TendyId);
+  if (
+    to.startsWith("t-") ||
+    reached.kind !== "refused" ||
+    reached.refusal.kind.kind !== "unknown"
+  )
+    return reached;
   return refused(
     {
       kind: "unknown",
