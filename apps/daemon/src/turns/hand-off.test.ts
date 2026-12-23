@@ -331,7 +331,7 @@ describe("a letter in a hand-off", () => {
 });
 
 describe("what the screen showed, in a hand-off", () => {
-  test("is named as the screen's, never as the person's words", () => {
+  test("is not told again, not even the app, since that may be closed to the Tendy by now", () => {
     expect(
       rowText({
         kind: "screen",
@@ -341,7 +341,7 @@ describe("what the screen showed, in a hand-off", () => {
         files: [],
       }),
     ).toBe(
-      "The screen, not the person:\nApp: Terminal\nWindow: bun test\n\nerror: expected 2",
+      "Tend read the person's screen here. What it showed is not told again.",
     );
   });
 });

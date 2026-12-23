@@ -394,6 +394,7 @@ export type TendiesOptions = {
     | "readEdges"
     | "marked"
     | "wordsWaiting"
+    | "forgetScreen"
     | "note"
     | "startedOver"
     | "goBack"
@@ -5578,15 +5579,12 @@ const roster = (
       (_entry, conversation) => conversation.withdraw(saying.id),
     );
 
-  const forgetScreen = (tendy: TendyId): Promise<Answer> =>
-    withRun<Answer>(
-      tendy,
-      (entry) => done("forgotten", entry.id),
-      async (entry, conversation) => {
-        await conversation.forgetScreen();
-        return done("forgotten", entry.id);
-      },
-    );
+  const forgetScreen = async (tendy: TendyId): Promise<Answer> => {
+    const entry = live(tendy);
+    if (!isLive(entry)) return entry;
+    await conversations.forgetScreen(entry.id);
+    return done("forgotten", entry.id);
+  };
 
   const steer = (saying: SayOf): Promise<Answer> =>
     withRun<Answer>(

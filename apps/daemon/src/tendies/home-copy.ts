@@ -27,7 +27,9 @@ import { serially } from "../scope/serial";
 import { answered } from "../serve/answers";
 import type { Read } from "../serve/index";
 import { DRAFT_FILE, readDraft } from "../turns/draft";
+import { HELD_FILE } from "../turns/held";
 import { transcript, WHOLES_BYTES, type Transcript } from "../turns/transcript";
+import { heldToSend } from "../turns/unscreened";
 import { KEPT_AUTOMATIONS } from "../settings/kept-automations";
 import { KEPT_TOOLKITS } from "../settings/kept-toolkits";
 import { HOME_PART, type SecretGiven } from "../settings/index";
@@ -336,10 +338,11 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
   const filesOf = async (id: TendyId): Promise<readonly SentFile[]> => {
     await options.drain(id);
     const folder = conversationOf(id);
-    return walkedIn(files, folder, folder, async (path, at) => ({
-      path,
-      bytes: Buffer.from(await files.read(at)).toString("base64"),
-    }));
+    return walkedIn(files, folder, folder, async (path, at) => {
+      const read = await files.read(at);
+      const bytes = path === HELD_FILE ? heldToSend(read) : read;
+      return { path, bytes: Buffer.from(bytes).toString("base64") };
+    });
   };
 
   const payloadOf = async (at: Stamp): Promise<Sent | null> => {

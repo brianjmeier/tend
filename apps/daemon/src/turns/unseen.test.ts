@@ -93,7 +93,7 @@ const bench = (can: Capabilities = NONE) => {
   const { world } = fakeWorld(FAKE_START);
   const store = attached(world, UNDER);
   const mail: (readonly LetterFrom[])[] = [];
-  const starts = async () => {
+  const opens = () => {
     const life = new AbortController();
     lives.push(life);
     const talks = conversations(
@@ -121,6 +121,10 @@ const bench = (can: Capabilities = NONE) => {
         ),
       (_name, work) => work(),
     );
+    return { life, talks };
+  };
+  const starts = async () => {
+    const { life, talks } = opens();
     void (async () => {
       for await (const { event } of talks.events.subscribe(life.signal))
         if (event.kind === "ended") mail.push(event.mail);
@@ -145,7 +149,9 @@ const bench = (can: Capabilities = NONE) => {
       },
     };
   };
-  return { world, store, mail, starts };
+  /** Tend with no program for this Tendy. */
+  const rests = () => opens().talks;
+  return { world, store, mail, starts, rests };
 };
 
 type Bench = ReturnType<typeof bench>;
@@ -241,54 +247,6 @@ describe("a turn cut by a restart before its program showed any sign of it", () 
       [CONTINUE_WORDS],
       ["build the shelf"],
     ]);
-  });
-
-  test("hears nothing of the screen again once the person took the app back: their words come without it, and a sight not at all", async () => {
-    const seen = { app: "Terminal", title: "Build failed", text: "error" };
-    const spoken = personSays("why? beside Build failed", {
-      letter: { words: "why?", about: ABOUT_NOTHING },
-      seen,
-    });
-    const sight = personSays("screen Build failed", {
-      by: TEND_HAND,
-      kind: "mail",
-      goes: "after",
-      seen,
-    });
-    const heard: (readonly string[])[] = [];
-    for (const delivery of [spoken, sight]) {
-      const now = await cutAfter(bench(), delivery, []);
-      await now.conversation.forgetScreen();
-      await carriesOn(now);
-      heard.push(now.texts());
-    }
-    expect(heard).toEqual([[again("why?")], [CONTINUE_WORDS]]);
-  });
-
-  test("words their program has and shows no sign of yet go out again without the screen, when it ends and when the turn is asked again", async () => {
-    const spoken = personSays("why? beside Build failed", {
-      letter: { words: "why?", about: ABOUT_NOTHING },
-      seen: { app: "Terminal", title: "Build failed", text: "error" },
-    });
-    const ended = bench();
-    const first = await ended.starts();
-    await first.conversation.deliver(spoken);
-    await first.conversation.forgetScreen();
-    await first.program.feed({ kind: "exited", code: 1 });
-    await first.cut();
-    const now = await ended.starts();
-    await now.conversation.carry();
-    await carriesOn(now);
-
-    const refused = await bench().starts();
-    await refused.conversation.deliver(spoken);
-    await refused.conversation.forgetScreen();
-    await refused.program.feed(STARTED, ENDED);
-    await refused.conversation.again();
-    await settle();
-    expect(refused.texts()).toEqual(["why? beside Build failed", "why?"]);
-    expect(now.texts().join()).toContain("why?");
-    expect(now.texts().join()).not.toContain("Build failed");
   });
 
   test("hears its mail again, and the end of its turn names that mail once", async () => {
@@ -494,5 +452,214 @@ describe("a turn cut by a restart before its program showed any sign of it", () 
         1,
       ]);
     }
+  });
+});
+
+describe("once the person took an app back, nothing that was read of it goes out again", () => {
+  const SCREEN = "Build failed";
+  const seen = { app: "Terminal", title: SCREEN, text: "error" };
+  /** The person's words, with what was in front as they spoke. */
+  const spoken = (words: string): Delivery =>
+    personSays(`${words} beside ${SCREEN}`, {
+      letter: { words, about: ABOUT_NOTHING },
+      seen,
+    });
+  /** What the watch loop saw. Nobody spoke. */
+  const sight = personSays(`screen ${SCREEN}`, {
+    by: TEND_HAND,
+    kind: "mail",
+    goes: "after",
+    seen,
+  });
+  const STEERS: Capabilities = { ...NONE, steer: true };
+  const exits: ProgramEvent = { kind: "exited", code: 1 };
+  const keptBy = async (b: Bench): Promise<string> =>
+    new TextDecoder().decode(
+      await b.world.files.read(`${UNDER}/${BUILDER}/held.json`),
+    );
+  /** All that the next program is given. */
+  const nextHears = async (b: Bench): Promise<string> => {
+    const next = await b.starts();
+    await next.conversation.resume({ kind: "person" });
+    await carriesOn(next);
+    await next.program.feed(STARTED, ENDED);
+    await next.program.feed(STARTED, ENDED);
+    return next.texts().join("\n");
+  };
+
+  test.each([
+    ["was cut off", async (now: Started) => now.cut()],
+    [
+      "ended by itself",
+      async (now: Started) => {
+        await now.program.feed(exits);
+        await now.cut();
+      },
+    ],
+  ] as const)(
+    "a program that had it and showed no sign of it %s, before or after",
+    async (_how, ends) => {
+      for (const isBefore of [true, false])
+        for (const [delivery, stays] of [
+          [spoken("why?"), "why?"],
+          [sight, null],
+        ] as const) {
+          const b = bench();
+          const first = await b.starts();
+          await first.conversation.deliver(delivery);
+          if (isBefore) await first.conversation.forgetScreen();
+          await ends(first);
+          if (!isBefore) await b.rests().forgetScreen(BUILDER);
+          expect(await keptBy(b)).not.toContain(SCREEN);
+          const heard = await nextHears(b);
+          expect(heard).not.toContain(SCREEN);
+          if (stays !== null) expect(heard).toContain(stays);
+        }
+    },
+  );
+
+  test("put back when its program ended, and then taken back: words stay without it, and a sight alone is not there at all", async () => {
+    for (const [delivery, puts, hears] of [
+      [spoken("why?"), "why?", ["why?"]],
+      [sight, null, []],
+    ] as const) {
+      const b = bench();
+      const first = await b.starts();
+      await first.conversation.deliver(delivery);
+      await first.program.feed(exits);
+      await first.conversation.forgetScreen();
+      expect(await keptBy(b)).not.toContain(SCREEN);
+      const { putBack, words, unseen } = JSON.parse(await keptBy(b));
+      expect([
+        putBack?.words.words ?? null,
+        words.length,
+        unseen?.words ?? [],
+      ]).toEqual([puts, hears.length, []]);
+      await first.cut();
+      const next = await b.starts();
+      await next.conversation.carry();
+      await settle();
+      expect(next.texts()).toEqual([...hears]);
+    }
+  });
+
+  test("words put back once are shown once, and are not put back again", async () => {
+    const b = bench();
+    const first = await b.starts();
+    await first.conversation.deliver(spoken("why?"));
+    await first.program.feed(exits);
+    await first.cut();
+    await b.rests().forgetScreen(BUILDER);
+    const second = await b.starts();
+    await second.conversation.carry();
+    await settle();
+    expect(second.texts()).toEqual(["why?"]);
+    expect(await shown(second)).toEqual(["why?"]);
+    await second.program.feed(exits);
+    await second.cut();
+    const third = await b.starts();
+    await third.conversation.carry();
+    await settle();
+    expect(third.texts()).toEqual([]);
+  });
+
+  test("while no program runs, what waits is taken from what is kept", async () => {
+    const b = bench();
+    const first = await b.starts();
+    await first.conversation.deliver(personSays("water the ferns"));
+    await first.program.feed(STARTED);
+    await first.conversation.deliver(spoken("why?"));
+    await first.conversation.deliver(sight);
+    await first.cut();
+    expect(await keptBy(b)).toContain(SCREEN);
+    await b.rests().forgetScreen(BUILDER);
+    expect(await keptBy(b)).not.toContain(SCREEN);
+    expect(await nextHears(b)).toContain("why?");
+  });
+
+  test("words steered into a turn and not read yet come back without it", async () => {
+    for (const ends of ["exits", "cut"] as const) {
+      const b = bench(STEERS);
+      const first = await b.starts();
+      await first.conversation.deliver(personSays("water the ferns"));
+      await first.program.feed(STARTED);
+      await first.conversation.deliver(spoken("why?"));
+      expect(first.texts().at(-1)).toContain(SCREEN);
+      await first.conversation.forgetScreen();
+      if (ends === "exits") await first.program.feed(exits);
+      await first.cut();
+      const heard = await nextHears(b);
+      expect(heard).toContain("why?");
+      expect(heard).not.toContain(SCREEN);
+    }
+  });
+
+  test("a turn that is asked again is asked without it, also when that waits already or was never read", async () => {
+    const asked = async () => {
+      const b = bench(STEERS);
+      const now = await b.starts();
+      await now.conversation.deliver(spoken("why?"));
+      await now.program.feed(STARTED);
+      await now.conversation.deliver(spoken("and this?"));
+      await now.program.feed({ kind: "steered-in" }, ENDED);
+      return { b, now };
+    };
+    const once = await asked();
+    await once.now.conversation.forgetScreen();
+    await once.now.conversation.again();
+    expect(once.now.texts().at(-1)).toBe("why?\n\nand this?");
+
+    const waits = await asked();
+    await waits.now.conversation.stop({ kind: "person" });
+    await waits.now.conversation.again();
+    await waits.now.conversation.forgetScreen();
+    await waits.now.cut();
+    const later = await nextHears(waits.b);
+    expect(later).toContain("why?\n\nand this?");
+    expect(later).not.toContain(SCREEN);
+
+    const unread = await asked();
+    await unread.now.conversation.again();
+    expect(unread.now.texts().at(-1)).toContain(SCREEN);
+    await unread.now.cut();
+    await unread.b.rests().forgetScreen(BUILDER);
+    const heard = await nextHears(unread.b);
+    expect(heard).toContain("why?\n\nand this?");
+    expect(heard).not.toContain(SCREEN);
+  });
+
+  test("words steered in and read only after that are asked again without it", async () => {
+    const now = await bench(STEERS).starts();
+    await now.conversation.deliver(personSays("water the ferns"));
+    await now.program.feed(STARTED);
+    await now.conversation.deliver(spoken("why?"));
+    await now.conversation.forgetScreen();
+    await now.program.feed({ kind: "steered-in" }, ENDED);
+    await now.conversation.again();
+    expect(now.texts().at(-1)).toBe("water the ferns\n\nwhy?");
+  });
+
+  test("what the person sent beside it stays, also when they said nothing", async () => {
+    const pointed = "the button Deploy";
+    const b = bench();
+    const first = await b.starts();
+    await first.conversation.deliver(personSays("water the ferns"));
+    await first.program.feed(STARTED);
+    await first.conversation.deliver({ ...spoken(""), pointed: [pointed] });
+    await first.conversation.forgetScreen();
+    await first.program.feed(ENDED);
+    expect(first.program.given.at(-1)).toMatchObject({
+      text: "",
+      pointed: [pointed],
+    });
+  });
+
+  test("a sight alone leaves nothing to ask again", async () => {
+    const now = await bench().starts();
+    await now.conversation.deliver(sight);
+    await now.program.feed(STARTED, ENDED);
+    await now.conversation.forgetScreen();
+    expect((await now.conversation.again()).kind).toBe("refused");
+    expect(now.texts()).toHaveLength(1);
   });
 });

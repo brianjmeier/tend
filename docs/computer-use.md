@@ -98,8 +98,11 @@ It says it again when you turn watching on anew or take the last app back. Watch
 speaking never raise a card. Only a look at an app Home names does.
 
 When you remove an app, or leave one out, whatever was read of it and still waits
-for Home is dropped. The words you said beside it stay, without what was on the
-screen. What Home has read already cannot be taken back.
+for Home is dropped, also what a program was given and had not read when it ended.
+The words you said beside it stay, without what was on the screen. When Home is on
+a machine that is out of reach, that is done once the link is back. What Home has
+read already cannot be taken back. When its conversation goes on in another program
+or on another machine, that one hears nothing of what the screen showed.
 
 A yes covers the garden it names and the gardens inside it on the same machine,
 never the one above or beside it, and never a Tendy on another machine. So a

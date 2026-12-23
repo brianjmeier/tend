@@ -3,7 +3,6 @@ import {
   letterFrom,
   letterFromWords,
   nullable,
-  seenLines,
   ProgramName,
   struct,
   text,
@@ -77,6 +76,9 @@ export const sinceStartOver = (rows: readonly TurnRow[]): readonly TurnRow[] =>
     rows.reduce((from, row, at) => (isStartOver(row) ? at + 1 : from), 0),
   );
 
+const SCREEN_NOT_TOLD =
+  "Tend read the person's screen here. What it showed is not told again.";
+
 const HISTORY_NAMING: Naming = {
   person: "the person",
   tendy: (tendy) => `the Tendy ${tendy}`,
@@ -105,8 +107,8 @@ export const rowText = (row: TurnRow): string | null => {
     return row.summary.kind === "said"
       ? `Note: The program compacted its context: ${row.summary.words}`
       : null;
-  if (row.kind === "screen")
-    return `The screen, not the person:\n${seenLines(row)}`;
+  // The person may have taken that app back since, and Home can look again at one they did not.
+  if (row.kind === "screen") return SCREEN_NOT_TOLD;
   return `Note: ${row.words}`;
 };
 

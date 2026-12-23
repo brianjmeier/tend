@@ -117,6 +117,8 @@ const ADDED_SINCE_FIRST: Pick<
 
 const held: Decoder<Held> = filledSince(ADDED_SINCE_FIRST, heldNow);
 
+export const HELD_FILE = "held.json";
+
 export type ReadHeld =
   | { readonly kind: "read"; readonly held: Held }
   | { readonly kind: "unreadable"; readonly why: string };
@@ -129,18 +131,7 @@ export const heldText = ({ reading, unseen, ...kept }: Held): string =>
     ...(unseen === null ? {} : { unseen }),
   });
 
-export const readHeld = async (
-  files: Files,
-  path: string,
-): Promise<ReadHeld> => {
-  let bytes: Uint8Array;
-  try {
-    bytes = await files.read(path);
-  } catch (error) {
-    if (error instanceof FileError && error.kind === "missing")
-      return { kind: "read", held: NOTHING_HELD };
-    throw error;
-  }
+export const heldIn = (bytes: Uint8Array): ReadHeld => {
   try {
     const read = decodeWith(held, JSON.parse(new TextDecoder().decode(bytes)));
     return read.kind === "decoded"
@@ -149,6 +140,19 @@ export const readHeld = async (
   } catch (error) {
     if (error instanceof SyntaxError)
       return { kind: "unreadable", why: error.message };
+    throw error;
+  }
+};
+
+export const readHeld = async (
+  files: Files,
+  path: string,
+): Promise<ReadHeld> => {
+  try {
+    return heldIn(await files.read(path));
+  } catch (error) {
+    if (error instanceof FileError && error.kind === "missing")
+      return { kind: "read", held: NOTHING_HELD };
     throw error;
   }
 };

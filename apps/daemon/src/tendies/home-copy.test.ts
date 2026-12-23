@@ -15,7 +15,10 @@ import { keepDroppedToolkits } from "../settings/kept-toolkits";
 import { openWriter } from "../state/index";
 import { drawsKey } from "../draws/index";
 import { transcript, WHOLES_BYTES } from "../turns/transcript";
+import { NOTHING_HELD, readHeld, writeHeld } from "../turns/held";
+import type { Delivery } from "../turns/index";
 import { homeCopy, type Copy, type HomeCopy } from "./home-copy";
+import type { HomeHeld } from "./index";
 
 const STATE = "/loft/tend/state";
 
@@ -34,7 +37,7 @@ const copyAt = (revision: string, words: string, epoch: number): Copy => ({
   },
 });
 
-const benchOn = async (files: Files) => {
+const benchOn = async (files: Files, held: HomeHeld | null = null) => {
   const world = fakeWorld(FAKE_START);
   const opened = await openWriter(
     { ...world.world, files },
@@ -46,7 +49,7 @@ const benchOn = async (files: Files) => {
     machine: "the loft",
     roster: {
       homeMoving: () => null,
-      homeHeld: () => null,
+      homeHeld: () => held,
       homes: () => ({}),
       root: () => null,
     },
@@ -120,6 +123,57 @@ test("a kept copy reads back whole, survives a power cut, and the same revision 
     1,
     first,
   ]);
+});
+
+test("what waits for Home leaves this machine without what the person's screen showed, since the apps they allowed do not move with it", async () => {
+  const world = fakeWorld(FAKE_START);
+  const at = { epoch: 0, by: "", generation: 3 };
+  const { copy } = await benchOn(world.files, {
+    tendy: FERN,
+    record: { id: FERN },
+    at,
+    gardens: [],
+  });
+  const seen = { app: "Terminal", title: "Build failed", text: "error" };
+  const said = (words: string, over: Partial<Delivery>): Delivery => ({
+    by: { kind: "person" },
+    words,
+    kind: "words",
+    id: null,
+    goes: "now",
+    files: [],
+    pointed: [],
+    letter: null,
+    pressed: null,
+    seen: null,
+    ...over,
+  });
+  const here = "/loft/tend/conversations/t-fern/held.json";
+  await world.files.createDirAll("/loft/tend/conversations/t-fern");
+  await writeHeld(world.files, here, {
+    ...NOTHING_HELD,
+    words: [
+      said("water the ferns", {}),
+      said("why? beside Build failed", {
+        letter: { words: "why?", about: { kind: "nothing" } },
+        seen,
+      }),
+      said("screen Build failed", {
+        by: { kind: "tend" },
+        kind: "mail",
+        seen,
+      }),
+    ],
+  });
+  const sent = await copy.payloadOf(at);
+  const bytes = Buffer.from(sent!.files[0]!.bytes, "base64");
+  await world.files.writePrivate("/there.json", bytes);
+  const there = await readHeld(world.files, "/there.json");
+  const wordsOf = (read: typeof there) =>
+    read.kind === "read" ? read.held.words.map((one) => one.words) : null;
+  expect(wordsOf(there)).toEqual(["water the ferns", "why?"]);
+  expect(bytes.toString()).not.toContain("Build failed");
+  expect(wordsOf(await readHeld(world.files, here))).toHaveLength(3);
 });
 
 test("a keep cut off by a power cut leaves the copy kept before it whole", async () => {
