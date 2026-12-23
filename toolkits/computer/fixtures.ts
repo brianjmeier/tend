@@ -1,6 +1,7 @@
 import type { Json } from "tend";
 import type { Garden } from "tend/testing";
 import { eachLine, saidIn } from "./driver";
+import type { Keyboard } from "./mac";
 
 type FakeProcesses = Garden["world"]["processes"];
 type PipedProgram = Awaited<ReturnType<FakeProcesses["piped"]>>;
@@ -229,6 +230,8 @@ export type PlayedMac = {
   allow(allowed: Allowed): void;
   /** What the helper says is in an app the person leaves out. */
   leavesOut(left: LeftOut): void;
+  /** What the helper says has the keyboard. */
+  keyboard(now: Partial<Keyboard>): void;
   /** What the next bar does when it is opened. */
   nextBar(how: "shows" | "ends" | "shows and ends" | "hangs"): void;
   /** Prints on the driver's output as it is, in the pieces given. */
@@ -247,6 +250,7 @@ export const playMac = (
 ): PlayedMac => {
   const helper = `${folder}/tend-computer`;
   let left: LeftOut = { pids: [], app: false };
+  let keys: Keyboard = { focused: "other", at: "other", tend: false };
   let grants = allowed;
   const helperAnswers = (): void => {
     const isMute = grants === "cannot say" || left === "cannot say";
@@ -257,7 +261,11 @@ export const playMac = (
         stdout: bytes(
           isMute
             ? ""
-            : JSON.stringify({ ...(grants as object), ...(left as object) }),
+            : JSON.stringify({
+                ...(grants as object),
+                ...(left as object),
+                ...keys,
+              }),
         ),
         stderr: bytes(""),
       },
@@ -357,6 +365,10 @@ export const playMac = (
     acts,
     cancelled,
     allow,
+    keyboard: (now) => {
+      keys = { ...keys, ...now };
+      helperAnswers();
+    },
     leavesOut: (now) => {
       left = now;
       helperAnswers();

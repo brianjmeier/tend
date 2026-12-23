@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { cp } from "node:fs/promises";
+import { cp, readFile, writeFile } from "node:fs/promises";
 import { fakeProcesses } from "../../../packages/world/src/fake";
 import { calmMac, playMac } from "../../../toolkits/computer/fixtures";
 import {
@@ -35,6 +35,16 @@ test("Tendies on both sides of a link use the person's Mac by name, and never Te
     recursive: true,
     filter: (path) => !/(\.test|fixtures)\.ts$/.test(path),
   });
+  // A role from before computer.windows and computer.look.
+  await writeFile(
+    `${code}/roles/older.ts`,
+    (await readFile(`${code}/roles/builder.ts`, "utf8"))
+      .replace(/id: "builder"/, 'id: "older"')
+      .replace(
+        /tools: \[[^\]]*\]/,
+        'tools: ["computer.screen", "computer.move"]',
+      ),
+  );
   const onMac = fakeProcesses();
   const mac = playMac(
     onMac,
@@ -79,6 +89,25 @@ test("Tendies on both sides of a link use the person's Mac by name, and never Te
     const far = await startOn(pair.home, home, "devbox", "yolo");
     await listedOn(pair.home, far);
     const near = await startOn(pair.home, home, "local", "yolo");
+    const older = await rpc(pair.home, "tendies.start", pair.home.app, {
+      name: null,
+      role: "older",
+      parent: home,
+      brief: "",
+      machine: "local",
+      route: null,
+      works: { kind: "garden" },
+      once: null,
+      reads: { kind: "tip" },
+      tells: "nobody",
+    });
+    expect(older.body).toMatchObject({ kind: "done" });
+    expect(
+      (await mcpListed(pair.home, tendyToken(pair.home, 1)))
+        .map((tool) => tool.name)
+        .filter((name) => name.startsWith("computer_"))
+        .sort(),
+    ).toEqual(["computer_move", "computer_screen"]);
     const listings = [];
     for (const [daemon, tendy] of [
       [pair.far(), far],
@@ -140,6 +169,8 @@ test("Tendies on both sides of a link use the person's Mac by name, and never Te
     expect(listings[0]!.map((tool) => tool.name).sort()).toEqual(
       [
         "windows",
+        "screen",
+        "move",
         "look",
         "open",
         "click",
