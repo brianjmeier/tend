@@ -109,6 +109,8 @@ export type LocalRun = {
     command: readonly string[],
     options: StepOptions,
   ) => Promise<void>;
+  /** Ask every step to stop. Asked again, kill them. */
+  readonly stop: () => void;
   readonly isStopped: () => boolean;
   readonly close: () => void;
 };
@@ -195,6 +197,7 @@ export const startRun = (cache: string, logs: string): LocalRun => {
     scratch,
     logs,
     step,
+    stop,
     isStopped: () => stopped,
     close: () => {
       rmSync(scratch, { recursive: true, force: true });
@@ -214,6 +217,57 @@ export const allPassed = async (
   );
   for (const why of failed) if (why !== "stopped") console.log(`\n--- ${why}`);
   return failed.length === 0;
+};
+
+/** Run lanes that are only worth passing together: the first to fail stops the rest. */
+export const untilOneFails = async (
+  run: LocalRun,
+  lanes: readonly Promise<unknown>[],
+): Promise<"passed" | "failed" | "stopped"> => {
+  let hasFailed = false;
+  const passed = await allPassed(
+    lanes.map((lane) =>
+      lane.catch((error: unknown) => {
+        if (!run.isStopped()) {
+          hasFailed = true;
+          run.stop();
+        }
+        throw error;
+      }),
+    ),
+  );
+  if (hasFailed) return "failed";
+  return passed && !run.isStopped() ? "passed" : "stopped";
+};
+
+const CACHE_TAG = "Signature: 8a477f597d28d172789f06886806bc55\n";
+
+/**
+ * Drop Tend's own builds from Cargo output that is kept between runs. Every run
+ * clones Tend afresh, so Cargo builds it again and never uses them. What Tend
+ * depends on stays.
+ */
+export const dropOwnBuilds = async (
+  cargo: string,
+  checkout: string,
+  env: StepOptions["env"],
+): Promise<void> => {
+  if (!existsSync(cargo)) return;
+  const tag = join(cargo, "CACHEDIR.TAG");
+  if (!existsSync(tag)) writeFileSync(tag, CACHE_TAG);
+  const triples = readdirSync(cargo)
+    .filter((name) => name.includes("-"))
+    .sort();
+  for (const triple of ["", ...triples])
+    for (const [folder, profile] of [
+      ["debug", "dev"],
+      ["release", "release"],
+    ] as const)
+      if (existsSync(join(cargo, triple, folder)))
+        await $`cargo clean --quiet --offline --locked --package tend-window --manifest-path ${join(checkout, "native/shell/Cargo.toml")} --target-dir ${cargo} --profile ${profile} ${triple === "" ? [] : ["--target", triple]}`
+          .env({ ...env })
+          .quiet()
+          .nothrow();
 };
 
 /** A throwaway clone of this repository at a commit. */

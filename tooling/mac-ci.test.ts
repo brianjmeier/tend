@@ -33,7 +33,7 @@ describe("the local checks are the macOS jobs of ci.yml", () => {
       "bun run test shell",
       "bun run test computer",
       "bun run test seal",
-      "bun run test mac --shard=1/1",
+      "bun run test mac --bail",
     ])
       expect(commands.filter((run) => run === suite)).toHaveLength(1);
     expect(commands.filter((run) => run.includes("rustup default"))).toEqual(

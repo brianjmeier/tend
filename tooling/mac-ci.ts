@@ -5,13 +5,14 @@ import { join } from "node:path";
 import { $ } from "bun";
 
 import {
-  allPassed,
   checkEnv,
   cloneAt,
+  dropOwnBuilds,
   type LocalRun,
   said,
   startRun,
   tookWords,
+  untilOneFails,
 } from "./local-run";
 import {
   CONTEXT,
@@ -64,7 +65,7 @@ const refuseOthers = (
     );
 };
 
-/** The macOS jobs of ci.yml as commands: every shard in one, on the Rust that rust-toolchain.toml picks. */
+/** The macOS jobs of ci.yml as commands: every shard in one that ends at its first failure, on the Rust that rust-toolchain.toml picks. */
 export const macJobs = (workflow: string): readonly MacJob[] => {
   const parsed = Bun.YAML.parse(workflow) as {
     readonly jobs: Readonly<Record<string, WorkflowJob>>;
@@ -90,7 +91,9 @@ export const macJobs = (workflow: string): readonly MacJob[] => {
         return [];
       }
       if (step.name === RUST_STEP) return [];
-      const command = step.run.replace("${{ matrix.shard }}", "1/1").trim();
+      const command = step.run
+        .replace("--shard=${{ matrix.shard }}", "--bail")
+        .trim();
       refuseOthers(
         `a step of ci.yml's ${id} job, ${command},`,
         step,
@@ -231,6 +234,7 @@ const runJob = async (
       );
   } finally {
     if (existsSync(cargo)) {
+      await dropOwnBuilds(cargo, checkout, env);
       rmSync(kept, { recursive: true, force: true });
       renameSync(cargo, kept);
     }
@@ -274,14 +278,14 @@ if (import.meta.main) {
     description: describes(tree),
     run: async () => {
       try {
-        const passed =
-          (await allPassed(
-            jobs.map((job) => runJob(run, job, commit, bunCache)),
-          )) && !run.isStopped();
-        console.log(
-          `macOS checks ${passed ? "PASSED" : run.isStopped() ? "STOPPED" : "FAILED"} in ${tookWords(performance.now() - started)}${pull === null ? " · not reported: push this commit to an open pull request, then run it again" : ""}`,
+        const ended = await untilOneFails(
+          run,
+          jobs.map((job) => runJob(run, job, commit, bunCache)),
         );
-        return passed;
+        console.log(
+          `macOS checks ${ended.toUpperCase()} in ${tookWords(performance.now() - started)}${pull === null ? " · not reported: push this commit to an open pull request, then run it again" : ""}`,
+        );
+        return ended === "passed";
       } finally {
         run.close();
       }

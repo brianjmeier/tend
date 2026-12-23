@@ -25,6 +25,7 @@ import {
   allPassed,
   checkEnv,
   cloneAt,
+  dropOwnBuilds,
   type LocalRun,
   said,
   startRun,
@@ -681,12 +682,16 @@ export const rehearsed = async (
         `${Bun.version} ${await said($`rustc --version`)} ${await said($`git rev-parse ${BUILDERS.map((path) => `${head}:${path}`)}`)}`,
       ).toString(16),
     };
+    const thenDropped = (name: Lane, lane: Promise<void>): Promise<void> =>
+      lane.finally(() =>
+        dropOwnBuilds(join(run.cache, `cargo-${name}`), one.tools, one.env),
+      );
     const lanes: Readonly<Record<Lane, () => readonly Promise<void>[]>> = {
-      desktop: () => [desktop(one)],
+      desktop: () => [thenDropped("desktop", desktop(one))],
       linux: () =>
         asked.targets.map((target) => linux(one, target, asked.distros)),
-      ios: () => [ios(one)],
-      android: () => [android(one)],
+      ios: () => [thenDropped("ios", ios(one))],
+      android: () => [thenDropped("android", android(one))],
     };
     const passed = await allPassed(
       asked.lanes.flatMap((lane) => lanes[lane]()),
