@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 
 import { lines } from "../../packages/programs/src/lines";
-import { processes, runningFrom, scratch } from "./scratch";
+import { guardedIn, processes, runningFrom, scratch } from "./scratch";
 
 const PREFIX = `${tmpdir()}/tend-scratch-`;
 
@@ -73,22 +73,27 @@ test("what only shares a group with a daemon from the folder lives on", async ()
     expect(await gone(root)).toBe(true);
     expect(processes().map((one) => one.pid)).toContain(beside);
   } finally {
-    process.kill(beside, "SIGKILL");
+    cut.kill("SIGKILL");
+    if (processes().some((one) => one.pid === beside))
+      process.kill(beside, "SIGKILL");
   }
 });
 
-test("the guard clears nothing but a scratch folder", () => {
-  for (const asked of [
+// Never by starting a guard: one that took any of these would clear the whole computer.
+test("a guard takes nothing but a scratch folder", async () => {
+  const root = "/tmp/tend-scratch-a1B2c3";
+  expect(guardedIn(["--guards", root])).toBe(root);
+  for (const args of [
     [],
     ["--guards"],
     ["--guards", ""],
+    ["--guards", "/"],
     ["--guards", "/tmp"],
+    ["--guards", "/tmp/tend-"],
+    ["--guards", `${root}/..`],
+    ["--guards", root, "/tmp"],
+    [root],
   ])
-    expect(
-      Bun.spawnSync(
-        [process.execPath, `${import.meta.dir}/scratch.ts`, ...asked],
-        { stdin: "ignore", stderr: "ignore" },
-      ).exitCode,
-    ).toBe(1);
-  expect(existsSync(`${import.meta.dir}/scratch.ts`)).toBe(true);
+    expect(guardedIn(args)).toBeNull();
+  await expect(scratch(`${tmpdir()}/shed-`)).rejects.toThrow("no guard");
 });

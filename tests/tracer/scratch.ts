@@ -73,6 +73,8 @@ export type Scratch = {
  * the test's pipe and clears the folder when that closes, so a test that is cut off leaves nothing.
  */
 export const scratch = async (prefix: string): Promise<Scratch> => {
+  if (guardedIn([GUARDS, `${prefix}aaaaaa`]) === null)
+    throw new Error(`no guard would clear a folder named ${prefix}`);
   const root = await mkdtemp(prefix);
   const guard = Bun.spawn([process.execPath, import.meta.path, GUARDS, root], {
     detached: true,
@@ -96,10 +98,20 @@ export const scratch = async (prefix: string): Promise<Scratch> => {
   };
 };
 
+/** The folder a guard was asked to clear, or null for anything that is not a scratch folder. */
+export const guardedIn = (args: readonly string[]): string | null => {
+  const [asked, root, ...more] = args;
+  return asked === GUARDS &&
+    root !== undefined &&
+    more.length === 0 &&
+    SCRATCH.test(root)
+    ? root
+    : null;
+};
+
 if (import.meta.main) {
-  const [asked, root] = process.argv.slice(2);
-  if (asked !== GUARDS || root === undefined || !SCRATCH.test(root))
-    throw new Error("only a scratch folder is guarded");
+  const root = guardedIn(process.argv.slice(2));
+  if (root === null) throw new Error("only a scratch folder is guarded");
   for await (const _ of Bun.stdin.stream());
   process.exit((await cleared(root)) ? 0 : 1);
 }
