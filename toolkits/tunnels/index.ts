@@ -60,9 +60,11 @@ const read = <T>(value: T): Read<T> => ({ kind: "read", value });
 
 const urlOf = (port: number): string => `http://localhost:${port}`;
 
-// "opener:" named the tunnels of a script, which an earlier Tend ran.
 const OPENER = "opened:";
+// Before 0.0.23 a script opened each tunnel. Its ssh has no socket here and outlives the update, so its record is still read.
+const EARLIER = "opener:";
 const openerKey = (port: number): string => `${OPENER}${port}`;
+const earlierKey = (port: number): string => `${EARLIER}${port}`;
 
 const portRefusal = (port: number): Answer | null =>
   Number.isInteger(port) && port >= LOWEST && port <= HIGHEST
@@ -148,16 +150,63 @@ const asked = (
     "tend",
   ]);
 
+type Holder = { readonly pid: number; readonly name: string };
+
+// Who listens on this port, as far as this computer says: none where it has no lsof, or where another user's program does.
+const holdersOf = async (
+  tend: Tend,
+  folder: string,
+  port: number,
+): Promise<readonly Holder[]> => {
+  const ran = await running(tend, folder, "lsof", [
+    "-nP",
+    `-iTCP:${port}`,
+    "-sTCP:LISTEN",
+    "-Fpc",
+  ]);
+  const listed = new TextDecoder().decode(ran.stdout);
+  return [...listed.matchAll(/^p(\d+)\nc(.*)$/gm)].map(([, pid, name]) => ({
+    pid: Number(pid),
+    name: name!,
+  }));
+};
+
+// A process number is used again once its process is gone, so the one kept counts as Tend's only while it is an ssh that listens on the port it was kept for.
+const keptUpOn = async (
+  tend: Tend,
+  folder: string,
+  port: number,
+): Promise<number | null> => {
+  const kept = await keptOn(tend, port);
+  if (kept === null) return null;
+  const holders = await holdersOf(tend, folder, port);
+  return holders.some((one) => one.pid === kept.pid && one.name === "ssh")
+    ? kept.pid
+    : null;
+};
+
 // The process of the tunnel up on this port, or null when none is.
 const upOn = async (tend: Tend, port: number): Promise<Read<number | null>> => {
   const folder = inFolder(tend);
   if (folder.kind === "refused") return folder;
+  const answering = await onSocket(tend, folder.value, port);
+  return answering.kind === "refused" || answering.value !== null
+    ? answering
+    : read(await keptUpOn(tend, folder.value, port));
+};
+
+// The process that answers on this port's socket, or null when none does.
+const onSocket = async (
+  tend: Tend,
+  folder: string,
+  port: number,
+): Promise<Read<number | null>> => {
   if (
-    (await tend.world.files.kind(`${folder.value}/${socketOf(port)}`)).kind ===
+    (await tend.world.files.kind(`${folder}/${socketOf(port)}`)).kind ===
     "missing"
   )
     return read(null);
-  const ran = await asked(tend, folder.value, port, "check");
+  const ran = await asked(tend, folder, port, "check");
   if (ran.exit.kind !== "code")
     return {
       kind: "refused",
@@ -221,10 +270,14 @@ const start = async (
   });
   const folder = inFolder(tend);
   if (folder.kind === "refused") return folder;
-  const taken = failed(
-    `did not come up: another program on this computer already has port ${port}`,
-  );
-  if (await isTaken(tend, port)) return taken;
+  const taken = async (): Promise<Read<never>> => {
+    const holders = await holdersOf(tend, folder.value, port);
+    const names = holders.map(({ pid, name }) => `${name} (process ${pid})`);
+    return failed(
+      `did not come up: another program on this computer already has port ${port}${names.length === 0 ? "" : `: ${names.join(", ")}`}`,
+    );
+  };
+  if (await isTaken(tend, port)) return taken();
   // An ssh that was killed leaves its socket behind, and the next one would not listen on it.
   await tend.world.files.remove(`${folder.value}/${socketOf(port)}`);
   // The port is forwarded once ssh is up, because the forwards of the person's own config are cleared, and that clears one named here too.
@@ -258,7 +311,8 @@ const start = async (
   if (pid.value === null) return failed("did not stay up.");
   if (await forwarded(tend, folder.value, port)) return read(pid.value);
   await asked(tend, folder.value, port, "exit");
-  return taken;
+  await hasEnded(tend, folder.value, port, pid.value);
+  return taken();
 };
 
 const keptOrRefused = (
@@ -288,12 +342,24 @@ const keepOpener = async (
 type Kept = Tunnel & { readonly by: string; readonly answered: boolean };
 
 const keptOn = async (tend: Tend, port: number): Promise<Kept | null> => {
-  const held = await tend.store.get(openerKey(port));
+  const held =
+    (await tend.store.get(openerKey(port))) ??
+    (await tend.store.get(earlierKey(port)));
+  // An earlier record was kept only once its tunnel had answered, and does not say so.
   return isRecord(held) &&
     typeof held.by === "string" &&
     typeof held.pid === "number"
-    ? { port, pid: held.pid, by: held.by, answered: held.answered === true }
+    ? { port, pid: held.pid, by: held.by, answered: held.answered !== false }
     : null;
+};
+
+const forget = async (
+  tend: Tend,
+  port: number,
+  answer: Answer,
+): Promise<Answer> => {
+  await tend.store.remove(earlierKey(port));
+  return keptOrRefused(await tend.store.remove(openerKey(port)), answer);
 };
 
 const asking = (url: string) =>
@@ -322,29 +388,50 @@ const inTime = async <T>(
   }
 };
 
-const lastSilence = (
+// Looks again and again until a look says it is done, and answers whether one did before the time ran out.
+const until = (
   tend: Tend,
-  port: number,
-  phase: "start" | "check",
-): Promise<string | null> =>
+  look: (within: AbortSignal) => Promise<boolean>,
+): Promise<boolean> =>
   inTime(tend, async (within) => {
-    let why = "it was never asked";
     while (!within.aborted) {
-      const sent = await tend.world.http
-        .send(asking(`${urlOf(port)}/`), within)
-        .catch(
-          (error: unknown) =>
-            ({ kind: "unreachable", why: thrownWords(error) }) as const,
-        );
-      if (sent.kind === "response") return null;
-      if (phase === "check") return sent.why;
-      why = sent.why;
+      if (await look(within)) return true;
       await sleep(tend.world.clock, PROBE_EVERY_MS, within).catch(
         () => undefined,
       );
     }
-    return why;
+    return false;
   });
+
+const lastSilence = async (
+  tend: Tend,
+  port: number,
+  phase: "start" | "check",
+): Promise<string | null> => {
+  let why: string | null = "it was never asked";
+  await until(tend, async (within) => {
+    const sent = await tend.world.http
+      .send(asking(`${urlOf(port)}/`), within)
+      .catch(
+        (error: unknown) =>
+          ({ kind: "unreachable", why: thrownWords(error) }) as const,
+      );
+    why = sent.kind === "response" ? null : sent.why;
+    return why === null || phase === "check";
+  });
+  return why;
+};
+
+// An ssh is asked to stop, and holds the port until it has.
+const hasEnded = (
+  tend: Tend,
+  folder: string,
+  port: number,
+  pid: number,
+): Promise<boolean> =>
+  until(tend, async () =>
+    (await holdersOf(tend, folder, port)).every((one) => one.pid !== pid),
+  );
 
 const open = async (tend: Tend, port: number, by: string): Promise<Answer> => {
   const remote = remoteOf(tend);
@@ -391,22 +478,28 @@ const open = async (tend: Tend, port: number, by: string): Promise<Answer> => {
 };
 
 const close = async (tend: Tend, port: number): Promise<Answer> => {
-  const up = await upOn(tend, port);
-  if (up.kind === "refused") return up.answer;
   const folder = inFolder(tend);
   if (folder.kind === "refused") return folder.answer;
-  if (up.value !== null) {
-    const ran = await asked(tend, folder.value, port, "exit");
+  const answering = await onSocket(tend, folder.value, port);
+  if (answering.kind === "refused") return answering.answer;
+  const pid = answering.value ?? (await keptUpOn(tend, folder.value, port));
+  if (pid !== null) {
+    const ran =
+      answering.value === null
+        ? await running(tend, folder.value, "kill", [String(pid)])
+        : await asked(tend, folder.value, port, "exit");
     if (!succeeded(ran))
       return refused(
         "unreachable",
         `The tunnel on :${port} could not be stopped: ${said(ran)}`,
       );
+    if (!(await hasEnded(tend, folder.value, port, pid)))
+      return refused(
+        "unreachable",
+        `The tunnel on :${port} was asked to stop and still runs (process ${pid}). Try again in a moment.`,
+      );
   }
-  return keptOrRefused(
-    await tend.store.remove(openerKey(port)),
-    done("closed", port),
-  );
+  return forget(tend, port, done("closed", port));
 };
 
 const MODES = ["list", "watch", "cleanup"] as const;
@@ -415,9 +508,12 @@ const list = async (
   tend: Tend,
   mode: (typeof MODES)[number],
 ): Promise<Answer> => {
-  const ports = (await tend.store.keys())
-    .filter((key) => key.startsWith(OPENER))
-    .map((key) => Number(key.slice(OPENER.length)))
+  const named = (await tend.store.keys()).flatMap((key) =>
+    [OPENER, EARLIER]
+      .filter((prefix) => key.startsWith(prefix))
+      .map((prefix) => Number(key.slice(prefix.length))),
+  );
+  const ports = [...new Set(named)]
     .filter((port) => portRefusal(port) === null)
     .sort((left, right) => left - right);
   const kept = (
@@ -556,10 +652,7 @@ const stopMatching = async (
   if (up.kind === "refused") return up.answer;
   if (up.value === pid) return close(tend, port);
   return up.value === null && (await keptOn(tend, port))?.pid === pid
-    ? keptOrRefused(
-        await tend.store.remove(openerKey(port)),
-        done("unchanged", port),
-      )
+    ? forget(tend, port, done("unchanged", port))
     : done("unchanged", port);
 };
 

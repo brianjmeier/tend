@@ -2,9 +2,9 @@ import type { Command, Output, World } from "tend";
 
 type Ran = { readonly code: number; readonly says: string };
 
-const output = ({ code, says }: Ran): Output => ({
+const output = ({ code, says }: Ran, stdout = ""): Output => ({
   exit: { kind: "code", code },
-  stdout: new Uint8Array(),
+  stdout: new TextEncoder().encode(stdout),
   stderr: new TextEncoder().encode(says),
 });
 
@@ -24,6 +24,10 @@ export type FakeSsh = {
   // The ssh on this port was killed, which leaves its socket, and another one may have taken its place.
   killed(port: number, next?: number): void;
   refusesToStop(says: string): void;
+  // A program that listens on the port with no socket here, as the ssh of an earlier Tend does.
+  listens(port: number, pid: number, name: string): void;
+  // The processes ended by their number.
+  readonly ended: readonly number[];
 };
 
 // An ssh that goes to the background and answers on its control socket, as the real one does.
@@ -40,6 +44,25 @@ export const fakeSsh = (
   const forwards: string[] = [];
   const held = new Set<string>();
   let stuck: string | null = null;
+  const others = new Map<number, { pid: number; name: string }>();
+  const ended: number[] = [];
+  const holderOf = (args: readonly string[]): Output => {
+    const holder = others.get(Number(/:(\d+)$/.exec(args[1] ?? "")?.[1]));
+    return holder === undefined
+      ? output({ code: 1, says: "" })
+      : output(
+          { code: 0, says: "" },
+          `p${holder.pid}\nc${holder.name}\nf6\nf7\n`,
+        );
+  };
+  const end = (killed: number): Output => {
+    const port = [...others].find(([, one]) => one.pid === killed)?.[0];
+    if (port === undefined) return output({ code: 1, says: "No such process" });
+    if (stuck !== null) return output({ code: 0, says: "" });
+    others.delete(port);
+    ended.push(killed);
+    return output({ code: 0, says: "" });
+  };
   let last = "";
   const valueOf = (args: readonly string[], flag: string): string =>
     args[args.indexOf(flag) + 1] ?? "";
@@ -86,6 +109,10 @@ export const fakeSsh = (
   return {
     started,
     stopped,
+    ended,
+    listens: (port, holder, name) => {
+      others.set(port, { pid: holder, name });
+    },
     forwards,
     isUp: (port) => up.has(`${last}/${port}.ssh`),
     get env() {
@@ -106,6 +133,8 @@ export const fakeSsh = (
       else up.set(socket, next);
     },
     run: async ({ program, args, cwd, env: given }) => {
+      if (program === "lsof") return holderOf(args);
+      if (program === "kill") return end(Number(args[0]));
       if (program === "ssh") return output(await control(cwd, args));
       if (program !== "/bin/sh" || !args[1]?.includes("ssh ")) return null;
       env = given;
