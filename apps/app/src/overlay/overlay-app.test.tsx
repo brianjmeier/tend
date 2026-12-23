@@ -2201,6 +2201,32 @@ describe("a card that a Tendy in Home raises after words over your other windows
     ]);
   });
 
+  test("a click in the line's first half second, meant for the app beneath it, neither opens the chat nor puts the line away, also when the line names the next card", async () => {
+    const m = await withCards([FIRST]);
+    await m.popped();
+    const clicked = () => {
+      const before = m.asked.length;
+      fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
+      fireEvent.click(
+        body().getByRole("button", { name: "Hide this: the card still waits" }),
+      );
+      return m.asked.slice(before);
+    };
+    expect([clicked(), line()]).toEqual([
+      [],
+      `${PERILLA.name} asks: Use Chrome?`,
+    ]);
+    await m.stands();
+    await m.show([SECOND]);
+    expect([clicked(), line()]).toEqual([
+      [],
+      `${PERILLA.name} asks: Which footer?`,
+    ]);
+    await m.stands();
+    fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
+    expect(m.asked.at(-1)).toBe("press");
+  });
+
   test("a card answered elsewhere takes its line away at once", async () => {
     const m = await withCards([FIRST]);
     await m.popped();

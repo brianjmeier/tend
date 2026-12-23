@@ -92,6 +92,7 @@ import {
 } from "./bubble";
 import { moreWords, useCards, type WaitingCard as Waiting } from "./cards";
 import { WaitingCard } from "./waiting-card";
+import { useStoodAWhile, type StandTimers } from "./stood";
 import { ASKED_KEY, askedHere } from "./asked-here";
 import { earPortsOf, sightingOf } from "../composer/talk";
 import { holdLive } from "../conversation/use-live";
@@ -460,6 +461,7 @@ const useEasedWidth = (
 
 function Bubble({
   spoken,
+  clock,
   toward,
   leaving,
   onOpen,
@@ -467,6 +469,7 @@ function Bubble({
   onLeft,
 }: {
   readonly spoken: Spoken;
+  readonly clock: StandTimers;
   readonly toward: { readonly left: boolean; readonly up: boolean };
   readonly leaving: boolean;
   readonly onOpen: () => void;
@@ -479,6 +482,12 @@ function Bubble({
   const [fading, setFading] = useState<HeardShown | null>(null);
   const [overflows, setOverflows] = useState(false);
   const words = `${wordsOf(spoken)} ${spoken.note ?? ""}`;
+  const lineOf = spoken.look === "card" ? spoken.waiting.card.key : null;
+  const stood = useStoodAWhile(lineOf ?? "", clock);
+  /** The window takes a click that was meant for the app beneath, so a line that has just come takes none. */
+  const meant = (press: () => void) => () => {
+    if (lineOf === null || stood) press();
+  };
   useLayoutEffect(() => {
     const before = was.current;
     was.current = spoken;
@@ -567,7 +576,7 @@ function Bubble({
               ) : spoken.look === "heard" ? (
                 <HeardWords heard={spoken.heard} live />
               ) : spoken.look === "card" ? (
-                <CardLine waiting={spoken.waiting} onOpen={onOpen} />
+                <CardLine waiting={spoken.waiting} onOpen={meant(onOpen)} />
               ) : null}
             </div>
           </div>
@@ -597,7 +606,7 @@ function Bubble({
             look="row"
             current={false}
             disabled={false}
-            onPress={onDismiss}
+            onPress={meant(onDismiss)}
           />
         </span>
       ) : null}
@@ -1104,6 +1113,7 @@ export function OverlayApp({
         {spoken === null ? null : (
           <Bubble
             spoken={spoken}
+            clock={clock}
             toward={shown}
             leaving={leaving === "told"}
             onOpen={() => {
