@@ -37,8 +37,8 @@ defaults:
 
 env:
   # A change tries what people use most. Every night, and by hand, all of them.
-  WHICH: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'all' || 'often' }}
-  TIMES: ${{ inputs.times || '1' }}
+  WHICH: all
+  TIMES: "5"
 
 jobs:
   list:
