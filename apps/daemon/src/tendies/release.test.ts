@@ -57,6 +57,8 @@ describe("idle Tendies are released", () => {
       on: ON,
       begun: { kind: "person" },
       after: "nothing",
+      mail: [],
+      goesOn: false,
     });
     await settle();
     b.fake.clock.advance(15 * MINUTE_MS - 1);
@@ -77,6 +79,8 @@ describe("idle Tendies are released", () => {
       on: ON,
       begun: { kind: "person" },
       after: "nothing",
+      mail: [],
+      goesOn: false,
     });
     await settle();
     b.fake.clock.advance(4 * MINUTE_MS);
@@ -96,6 +100,8 @@ describe("idle Tendies are released", () => {
       on: ON,
       begun: { kind: "person" },
       after: "nothing",
+      mail: [],
+      goesOn: false,
     });
     await settle();
     b.fake.clock.advance(5 * MINUTE_MS);
@@ -113,6 +119,8 @@ describe("idle Tendies are released", () => {
       on: ON,
       begun: { kind: "person" },
       after: "nothing",
+      mail: [],
+      goesOn: false,
     });
     await settle();
     b.fake.clock.advance(58 * MINUTE_MS);
@@ -131,6 +139,8 @@ describe("idle Tendies are released", () => {
       on: ON,
       begun: { kind: "program" },
       after: "nothing",
+      mail: [],
+      goesOn: false,
     });
     await settle();
     b.fake.clock.advance(MINUTE_MS);
@@ -149,6 +159,8 @@ describe("idle Tendies are released", () => {
       on: ON,
       begun: { kind: "person" },
       after: "nothing",
+      mail: [],
+      goesOn: false,
     });
     await settle();
     minutes = null;
@@ -167,6 +179,8 @@ describe("idle Tendies are released", () => {
       on: ON,
       begun: { kind: "person" },
       after: "background",
+      mail: [],
+      goesOn: false,
     });
     await settle();
     b.fake.clock.advance(10 * MINUTE_MS);

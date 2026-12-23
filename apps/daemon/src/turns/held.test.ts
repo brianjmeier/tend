@@ -40,3 +40,16 @@ test("what the screen showed stays the screen's across a restart, and a delivery
     },
   ]);
 });
+
+test("a file kept before the mail of a running turn was written down reads as none", async () => {
+  const files = memFiles();
+  const { reading: _reading, ...before } = NOTHING_HELD;
+  await files.writePrivate(
+    PATH,
+    new TextEncoder().encode(JSON.stringify(before)),
+  );
+  expect(await readHeld(files, PATH)).toEqual({
+    kind: "read",
+    held: NOTHING_HELD,
+  });
+});

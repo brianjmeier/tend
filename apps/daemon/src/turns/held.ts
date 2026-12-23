@@ -7,6 +7,7 @@ import {
   goes,
   hand,
   keptFile,
+  letterFromCodec,
   list,
   nullable,
   pressed,
@@ -16,6 +17,7 @@ import {
   words,
   whole,
   type Decoder,
+  type LetterFrom,
 } from "../../../../packages/protocol/src/index";
 import { FileError, type Files } from "../../../../packages/world/src/index";
 import { NO_NOTICE, notice, type Notice } from "./hand-off";
@@ -27,6 +29,8 @@ export type PutBack = {
   readonly notice: Notice;
 };
 
+export type Reading = { readonly id: SayId; readonly from: LetterFrom };
+
 export type Held = {
   readonly stopped: boolean;
   readonly words: readonly Delivery[];
@@ -34,6 +38,7 @@ export type Held = {
   readonly keep: string | null;
   readonly fyis: readonly Delivery[];
   readonly putBack: PutBack | null;
+  readonly reading: readonly Reading[];
 };
 
 export const NOTHING_HELD: Held = {
@@ -43,6 +48,7 @@ export const NOTHING_HELD: Held = {
   keep: null,
   fyis: [],
   putBack: null,
+  reading: [],
 };
 
 const letterRow = struct<LetterRow>({ words: text, about: mailAbout });
@@ -79,12 +85,14 @@ const heldNow = struct<Held>({
   keep: nullable(text),
   fyis: list(delivery),
   putBack: nullable(putBack),
+  reading: list(struct<Reading>({ id: SayId, from: letterFromCodec })),
 });
 
-const ADDED_SINCE_FIRST: Pick<Held, "keep" | "fyis" | "putBack"> = {
+const ADDED_SINCE_FIRST: Pick<Held, "keep" | "fyis" | "putBack" | "reading"> = {
   keep: null,
   fyis: [],
   putBack: null,
+  reading: [],
 };
 
 const held: Decoder<Held> = filledSince(ADDED_SINCE_FIRST, heldNow);

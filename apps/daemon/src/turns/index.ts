@@ -6,6 +6,7 @@ import {
   CONTEXT_FACT,
   factsOf,
   isImage,
+  letterFrom,
   MODEL_FACT,
   sameHand,
   shownModel,
@@ -26,6 +27,7 @@ import {
   type Hand,
   type Json,
   type KeptFile,
+  type LetterFrom,
   type LiveChange,
   type ProgramCan,
   type ProgramCommand,
@@ -481,6 +483,9 @@ const isQueued =
     delivery.id === id &&
     (isPerson(delivery) || delivery.kind === "mail" || delivery.kind === "fyi");
 
+const goesOnWith = (delivery: Delivery): boolean =>
+  delivery.kind === "wake" || shownOf(delivery).about.kind === "answer";
+
 const isAnFyi = (delivery: Delivery): boolean => delivery.kind === "fyi";
 
 const handedBeforeRestart = (delivery: Delivery): Delivery =>
@@ -593,6 +598,8 @@ const overAtEnd = (rows: readonly Row[]): number | null =>
       -1,
     ) + 1
   ]?.n ?? null;
+
+type Ended = Extract<TurnEvent, { readonly kind: "ended" }>;
 
 type Live = {
   readonly stops: number;
@@ -864,8 +871,8 @@ const owned = ({
   let silence: unknown = null;
   let steering: SayId | null = null;
   let shownQueue = queuedText([]);
-  let inTurn = new Set<SayId>();
-  let afterTurn = new Set<SayId>();
+  let inTurn = new Map<SayId, LetterFrom>();
+  let afterTurn = new Map<SayId, LetterFrom>();
   let background: BackgroundWork = "none";
   let opening = false;
   let pacedAt: number | null = null;
@@ -884,9 +891,29 @@ const owned = ({
   };
 
   const took = (delivery: Delivery, mode: Mode): void => {
-    if (delivery.id === null) return;
-    if (mode === "queue") afterTurn.add(delivery.id);
-    else inTurn.add(delivery.id);
+    if (delivery.id === null || delivery.kind !== "mail") return;
+    const into = mode === "queue" ? afterTurn : inTurn;
+    into.set(delivery.id, letterFrom(delivery.by, shownOf(delivery).about));
+  };
+
+  const mailHeld = (): readonly LetterFrom[] => {
+    const waits = new Set([...queue, ...unread].map((one) => one.id));
+    return [...inTurn].flatMap(([id, from]) => (waits.has(id) ? [] : [from]));
+  };
+
+  const leaveTurn = (live: Live): Pick<Ended, "mail" | "goesOn"> => {
+    const mail = mailHeld();
+    const goesOn =
+      !live.interrupted && !gone && (armed !== null || queue.some(goesOnWith));
+    if (live.of === "work" && !goesOn && !life.aborted) {
+      const undecided = new Set(unread.map((one) => one.id));
+      inTurn = new Map([
+        ...[...inTurn].filter(([id]) => undecided.has(id)),
+        ...afterTurn,
+      ]);
+      afterTurn = new Map();
+    }
+    return { mail, goesOn };
   };
 
   const { run } = owner;
@@ -958,6 +985,7 @@ const owned = ({
       keep: armed,
       fyis: [...unread.filter(isAnFyi), ...fyis],
       putBack,
+      reading: [...inTurn, ...afterTurn].map(([id, from]) => ({ id, from })),
     };
     const text = heldText(now);
     if (!loaded || text === kept) return;
@@ -1148,10 +1176,7 @@ const owned = ({
       };
     }
     if (!verdictOwed && live?.aborted !== true && !gone) await writeUnread();
-    if (live !== null) {
-      inTurn = afterTurn;
-      afterTurn = new Set();
-    }
+    const leaving = live === null ? null : leaveTurn(live);
     quiet();
     stalled = false;
     if (live !== null) {
@@ -1183,7 +1208,7 @@ const owned = ({
       closing = false;
     }
     if (live !== null) wrote(live.aborted ? STOPPED_WRITING : null);
-    if (live !== null && !life.aborted)
+    if (live !== null && leaving !== null && !life.aborted)
       tell(tendy, {
         kind: "ended",
         of: live.of,
@@ -1191,6 +1216,7 @@ const owned = ({
         on,
         begun: live.begun,
         after: afterNow(),
+        ...leaving,
       });
     await dispatch();
     if (live !== null) idleAfter(live);
@@ -2115,6 +2141,7 @@ const owned = ({
     stopped = taken.stopped;
     notice = taken.notice;
     putBack = taken.putBack;
+    inTurn = new Map(taken.reading.map(({ id, from }) => [id, from]));
     armed = taken.keep;
     kept = heldText(taken);
     loaded = true;
@@ -2474,6 +2501,8 @@ const owned = ({
             on,
             begun: live.begun,
             after: afterNow(),
+            mail: mailHeld(),
+            goesOn: true,
           });
         }
       }).catch(noted);

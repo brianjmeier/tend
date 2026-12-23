@@ -1655,6 +1655,8 @@ describe("turn events", () => {
         on: ON_FAKE,
         begun: { kind: "person" },
         after: "nothing",
+        mail: [],
+        goesOn: false,
       },
       {
         kind: "ended",
@@ -1663,6 +1665,8 @@ describe("turn events", () => {
         on: ON_FAKE,
         begun: { kind: "person" },
         after: "nothing",
+        mail: [],
+        goesOn: false,
       },
       {
         kind: "ended",
@@ -1671,6 +1675,8 @@ describe("turn events", () => {
         on: ON_FAKE,
         begun: { kind: "person" },
         after: "nothing",
+        mail: [],
+        goesOn: false,
       },
     ]);
   });
@@ -4349,6 +4355,104 @@ describe("a turn's end tells who began it and what follows it", () => {
     expect(ended(b.told)).toEqual([{ begun: PERSON, after: "queued" }]);
   });
 
+  test("a turn's end names who sent the mail it held: not what waits for the next turn, nor what a stop put back, and an ask to compact carries it to the turn after", async () => {
+    const b = bench({ ...COMPACTS, steer: true }, null);
+    const fed = fedRunning();
+    const conversation = b.kept.open(
+      BUILDER,
+      fed.running,
+      { ...COMPACTS, steer: true },
+      FOUR_IMAGES,
+      ON_FAKE,
+    );
+    await settle();
+    const from = (name: string): Delivery => ({
+      ...letter(name, `mail-${name}`),
+      by: { kind: "tendy", tendy: TendyId.spelled(`t-${name}`) },
+    });
+    const over = async (): Promise<void> => {
+      fed.feed({ kind: "turn-ended" });
+      await until(() => false);
+    };
+    await conversation.deliver(from("begins"));
+    fed.feed({ kind: "turn-started" });
+    await conversation.deliver(from("steered"));
+    fed.feed({ kind: "steered-in" });
+    await conversation.deliver({
+      ...from("waits"),
+      goes: "after",
+    });
+    await over();
+    fed.feed({ kind: "turn-started" });
+    await until(() => false);
+    await conversation.compactWhenSettled("the jam");
+    await over();
+    fed.feed({ kind: "context-reset", summary: null });
+    await until(() => false);
+    fed.feed({ kind: "turn-started" });
+    await over();
+    await conversation.deliver(person("hello"));
+    fed.feed({ kind: "turn-started" });
+    await conversation.deliver(from("unread"));
+    await conversation.stop(TEND_HAND);
+    await over();
+    expect(
+      b.told.flatMap((event) =>
+        event.kind === "ended"
+          ? [
+              [
+                event.mail.map((one) => one.kind === "tendy" && one.tendy),
+                event.goesOn,
+              ],
+            ]
+          : [],
+      ),
+    ).toEqual([
+      [["t-begins", "t-steered"], false],
+      [["t-waits"], true],
+      [["t-waits"], false],
+      [[], false],
+    ] as never);
+  });
+
+  test("a turn a restart cut off leaves the mail it held to the turn that carries it on, also when other mail goes first", async () => {
+    const b = bench(NONE, null);
+    const fed = fedRunning();
+    const opening = (kept: Conversations, running: Running): Conversation =>
+      kept.open(BUILDER, running, NONE, FOUR_IMAGES, ON_FAKE);
+    const before = opening(b.kept, fed.running);
+    await settle();
+    await before.deliver(letter("the ask", "mail-1"));
+    fed.feed({ kind: "turn-started" });
+    await settle();
+    await before.deliver({ ...letter("later", "mail-2"), by: TEND_HAND });
+    await settle();
+    const later = b.again();
+    const told: TurnEvent[] = [];
+    const watching = new AbortController();
+    void (async () => {
+      for await (const { event } of later.events.subscribe(watching.signal))
+        told.push(event);
+    })();
+    const next = fedRunning();
+    const after = opening(later, next.running);
+    await after.deliver(wake("Continue the interrupted work."));
+    for (const _ of [1, 2]) {
+      next.feed({ kind: "turn-started" });
+      next.feed({ kind: "turn-ended" });
+      await until(() => false);
+    }
+    watching.abort();
+    expect(
+      told.flatMap((event) =>
+        event.kind === "ended" ? [[event.mail, event.goesOn]] : [],
+      ),
+    ).toEqual([
+      [[PEER, TEND_HAND], true],
+      [[PEER, TEND_HAND], false],
+    ]);
+  });
+
   test("background work the program runs is told as it starts and stops, a turn that ends while it runs is followed by it, and the program's exit tells it is over", async () => {
     const b = bench(NONE, null);
     const fed = fedRunning();
@@ -4823,6 +4927,8 @@ describe("which turns end as work and which as a compaction", () => {
             on: ON_FAKE,
             begun: { kind: "person" },
             after: "nothing",
+            mail: [],
+            goesOn: false,
           },
           {
             kind: "ended",
@@ -4831,6 +4937,8 @@ describe("which turns end as work and which as a compaction", () => {
             on: ON_FAKE,
             begun: { kind: "program" },
             after: "nothing",
+            mail: [],
+            goesOn: false,
           },
         ],
       ]);
@@ -4866,6 +4974,8 @@ describe("which turns end as work and which as a compaction", () => {
         on: ON_FAKE,
         begun: { kind: "program" },
         after: "nothing",
+        mail: [],
+        goesOn: false,
       },
     ]);
   });
@@ -4894,6 +5004,8 @@ describe("which turns end as work and which as a compaction", () => {
         on: ON_FAKE,
         begun: { kind: "program" },
         after: "nothing",
+        mail: [],
+        goesOn: false,
       },
       {
         kind: "ended",
@@ -4902,6 +5014,8 @@ describe("which turns end as work and which as a compaction", () => {
         on: ON_FAKE,
         begun: { kind: "program" },
         after: "nothing",
+        mail: [],
+        goesOn: false,
       },
     ]);
   });
@@ -5475,6 +5589,7 @@ describe("words the person says after the run", () => {
       notice: NO_NOTICE,
       keep: null,
       fyis: [],
+      reading: [],
       putBack: null,
     };
     await writeHeld(b.w.world.files, "/tend/held.json", kept);
@@ -5500,6 +5615,7 @@ describe("words the person says after the run", () => {
       notice: NO_NOTICE,
       keep: null,
       fyis: [],
+      reading: [],
       putBack: null,
     };
     await writeHeld(b.w.world.files, "/tend/held.json", kept);
@@ -5527,6 +5643,7 @@ describe("words the person says after the run", () => {
           notice: NO_NOTICE,
           keep: null,
           fyis: [],
+          reading: [],
           putBack: null,
         },
       },
@@ -5546,6 +5663,7 @@ describe("words the person says after the run", () => {
       notice: NO_NOTICE,
       keep: null,
       fyis: [],
+      reading: [],
       putBack: null,
     };
     await writeHeld(b.w.world.files, "/tend/held.json", kept);
@@ -5573,6 +5691,7 @@ describe("words the person says after the run", () => {
           notice: NO_NOTICE,
           keep: null,
           fyis: [],
+          reading: [],
           putBack: null,
         },
       },
@@ -6551,6 +6670,7 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
       notice: NO_NOTICE,
       keep: null,
       fyis: [],
+      reading: [],
       putBack: null,
     });
     const restarted = waiting.again();
