@@ -344,7 +344,7 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
     const fresh = "0.0.21+123456abcdef.tar.gz.tend-handing";
     const untouched = [
       "other.tar.gz.tend-handing",
-      "0.0.19+012345abcdef.tar.gz",
+      "other.tar.gz",
       "0.0.19+012345abcdeg.tar.gz.tend-handing",
       "0.0.19+012345abcdef0.tar.gz.tend-handing",
       base + ".backup",
@@ -357,10 +357,11 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
     ];
     const removed = [
       base,
+      "0.0.19+012345abcdef.tar.gz",
       base + ".aB12eX34",
       "home-1.tar.gz.tend-handing.xL12yX45",
     ];
-    const recent = [fresh, fresh + ".AbcDef09"];
+    const recent = [fresh, fresh + ".AbcDef09", "0.0.21+123456abcdef.tar.gz"];
     for (const file of [...removed, ...untouched, ...recent]) {
       const path = `${ROOT()}/${file}`;
       await writeFile(path, "waiting");
@@ -464,6 +465,13 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
         : ran.kind;
     };
     expect(await stop()).toBe("placed");
+    const unpacking = `${ROOT()}/0.0.0+012345abcdef.unpacking.aBcD1234`;
+    await mkdir(unpacking);
+    await writeFile(`${unpacking}/tend-daemon`, "#!/bin/sh\necho half\n", {
+      mode: 0o755,
+    });
+    expect(await stop()).toBe("placed");
+    await rm(unpacking, { recursive: true });
     await rename(ROOT(), `${ROOT()}.aside`);
     expect(await stop()).toBe(NOTHING_RUNNING);
     await rename(`${ROOT()}.aside`, ROOT());
@@ -814,16 +822,17 @@ describe("a machine downloading a released build by itself", () => {
     ).toEqual(["slow"]);
   });
 
-  test("a disk that is full, or too full to begin, is said, with nothing sent and nothing left", async () => {
-    const full = await tried(released("full", "v1"), "tend-full");
+  test("a machine whose curl may not write there still gets its archive from here", async () => {
+    const denied = await tried(released("full", "v1"), "tend-full");
+    expect([denied.answer, denied.handed]).toEqual(["ready", 1]);
+  });
+
+  test("a disk that is too full to begin is said, with nothing sent and nothing left", async () => {
     const little = await tried(released("little", "v1"), "tend-little");
-    expect([full.answer, little.answer]).toEqual([
-      expect.stringContaining("could not be written there"),
+    expect([little.answer, little.handed, little.left]).toEqual([
       expect.stringContaining("free some space on devbox"),
-    ]);
-    expect([full, little].map(({ handed, left }) => [handed, left])).toEqual([
-      [0, []],
-      [0, []],
+      0,
+      [],
     ]);
   });
 
