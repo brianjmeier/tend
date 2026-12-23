@@ -1,4 +1,9 @@
-import type { At, Row, SayId } from "../../../../packages/protocol/src/index";
+import {
+  REMINDER_BEGINS,
+  type At,
+  type Row,
+  type SayId,
+} from "../../../../packages/protocol/src/index";
 
 export type Reply = { readonly n: number; readonly words: string };
 
@@ -82,9 +87,15 @@ type TurnRead = {
 
 const OPENED: TurnRead = { wokenBy: null, said: null };
 
+/** Tend reminding Home of work of its own. What became of a Tendy comes from Tend too, and is news. */
+const isReminder = ({ row }: Row): boolean =>
+  row.kind === "mail" &&
+  row.from.kind === "tend" &&
+  row.words.startsWith(REMINDER_BEGINS);
+
 /**
  * What Home last said about words that were asked here: its answer as it comes,
- * and later the end of each turn that a Tendy's mail or an answered card woke.
+ * and later the end of each turn that mail or an answered card woke.
  */
 export const latestNews = (
   rows: readonly Row[],
@@ -96,7 +107,8 @@ export const latestNews = (
     return null;
   let news: Reply | null = null;
   let turn: TurnRead = { wokenBy: "words", said: null };
-  for (const [after, { n, row }] of rows.slice(at + 1).entries()) {
+  const since = rows.slice(at + 1).filter((one) => !isReminder(one));
+  for (const [after, { n, row }] of since.entries()) {
     if (row.kind === "startedOver" || row.kind === "wentBack") return null;
     if (row.kind === "agent" && row.words.trim() !== "") {
       const said = { n, words: row.words.trim() };

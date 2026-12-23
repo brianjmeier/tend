@@ -1,8 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  ABOUT_NOTHING,
+  REMINDER_BEGINS,
   SayId,
   TendyId,
+  type Hand,
+  type MailAbout,
   type Row,
   type TranscriptRow,
 } from "../../../../packages/protocol/src/index";
@@ -228,6 +232,54 @@ describe("what Home says later about what was asked over the other windows", () 
       { n: 3, words: "Perilla is on it." },
       LIVE,
     ]);
+  });
+
+  const mailed = (n: number, from: Hand, words: string, about: MailAbout) =>
+    rowOf(n, { kind: "mail", from, words, about });
+  const TEND: Hand = { kind: "tend" };
+  const wokenBy = (...mail: Row[]) =>
+    news([...asked, opened(5), ...mail, agent(8, "It is live."), ended(9)]);
+  const LIVE_NOW = { n: 8, words: "It is live." };
+  const BEFORE = { n: 3, words: "Perilla is on it." };
+
+  test("Tend's reminder of Home's own work is no news, and takes none away from what came with it", () => {
+    const reminder = (n: number) =>
+      mailed(
+        n,
+        TEND,
+        `${REMINDER_BEGINS} and this is still owed: the page`,
+        ABOUT_NOTHING,
+      );
+    expect([
+      wokenBy(reminder(6)),
+      wokenBy(letter(6), reminder(7)),
+      wokenBy(reminder(6), letter(7)),
+    ]).toEqual([BEFORE, LIVE_NOW, LIVE_NOW]);
+  });
+
+  test("a listener that Home set itself, a Tendy that finished and the person's answer to a card are news, however late", () => {
+    const HOME = TendyId.spelled("t-home");
+    expect([
+      wokenBy(
+        mailed(6, { kind: "tendy", tendy: HOME }, "The page answers.", {
+          kind: "code",
+          code: { kind: "written" },
+          told: "mail",
+        }),
+      ),
+      wokenBy(
+        mailed(
+          6,
+          TEND,
+          "Perilla finished: done: the page is up.",
+          ABOUT_NOTHING,
+        ),
+      ),
+      wokenBy(
+        rowOf(6, { kind: "answer", picks: [] }),
+        mailed(7, TEND, "[tend answer]", { kind: "answer" }),
+      ),
+    ]).toEqual([LIVE_NOW, LIVE_NOW, LIVE_NOW]);
   });
 
   test("a turn that ends with no words, was stopped, or was woken by the screen alone brings no news and takes none away", () => {
