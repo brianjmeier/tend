@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { resolve } from "node:path";
 
 import {
   installForCheckout,
@@ -112,6 +113,23 @@ describe("an edit to the code", () => {
     expect(restartsDaemon("roles/builder/index.ts")).toBe(false);
     expect(restartsDaemon("apps/app/src/main.tsx")).toBe(false);
   });
+
+  test("restarts the daemon for every toolkit its own code is built with", async () => {
+    const root = resolve(import.meta.dir, "../..");
+    const built = new Set<string>();
+    for await (const file of new Bun.Glob("apps/daemon/src/**/*.ts").scan({
+      cwd: root,
+    })) {
+      if (/\.test\.ts$|test-support/.test(file)) continue;
+      const text = await Bun.file(`${root}/${file}`).text();
+      for (const found of text.matchAll(
+        /from "(?:\.\.\/)+(toolkits\/[\w/-]+)"/g,
+      ))
+        built.add(`${found[1]}.ts`);
+    }
+    expect(built.size).toBeGreaterThan(0);
+    expect([...built].filter((path) => !restartsDaemon(path))).toEqual([]);
+  });
 });
 
 type Ended = (code: number) => void;
@@ -146,6 +164,16 @@ describe("the daemon a dev run keeps", () => {
     expect(most.atOnce).toBe(1);
     await kept.stop();
     expect(running.size).toBe(0);
+  });
+
+  test("is replaced once for edits that come while it is being replaced", async () => {
+    const { ends, start } = children();
+    const kept = keptRunning(start, () => {});
+    const first = kept.restart();
+    await Promise.resolve();
+    await Promise.all([first, ...Array.from({ length: 5 }, kept.restart)]);
+    expect(ends.length).toBe(3);
+    await kept.stop();
   });
 
   test("starts again at the next edit when an edit broke it, and says so", async () => {

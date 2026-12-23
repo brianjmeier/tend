@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { JOURNEYS } from "./index";
-import { walked, type Page, type Step } from "./journey";
+import { limited, walked, type Page, type Step } from "./journey";
 
 const page: Page = {
   press: async () => {},
@@ -63,6 +63,16 @@ describe("walking a journey", () => {
     );
     expect(ran).toMatchObject({ kind: "failed", why: "the page closed" });
     expect(ran.evidence).toEqual([]);
+  });
+});
+
+test("a page that never answers ends the step it is stuck in", async () => {
+  const stuck = step("Say", () =>
+    limited(new Promise<void>(() => {}), 1, '"An answer" was not there'),
+  );
+  expect(await walked([stuck], page, evidence)).toMatchObject({
+    kind: "failed",
+    why: '"An answer" was not there',
   });
 });
 

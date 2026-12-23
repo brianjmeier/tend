@@ -12,13 +12,14 @@ import { resolve } from "node:path";
 
 import { PORT } from "../../apps/app/proxy";
 import { PROGRAM } from "../tracer/daemon";
-import type { Evidence, Page } from "./journey";
+import { limited, type Evidence, type Page } from "./journey";
 
 export const CHECKOUT = resolve(import.meta.dir, "../..");
 const STARTS_WITHIN_MS = 15_000;
 const SEEN_WITHIN_MS = 15_000;
 /** With the start, under the minute a listener in Tend has for one run. */
-const WALKED_WITHIN_MS = 30_000;
+const WALKED_WITHIN_MS = 25_000;
+const KEPT_WITHIN_MS = 3_000;
 const LOOK_MS = 50;
 
 const freePort = (): Promise<number> =>
@@ -53,7 +54,10 @@ export const strangerEnv = (
 });
 
 /** `bun run dev` for a person who does not exist: an empty home, and one stand-in agent program. */
-export const development = async (log: string): Promise<Development> => {
+export const development = async (
+  log: string,
+  begun: (stop: () => Promise<void>) => void,
+): Promise<Development> => {
   // A socket's path is short, and the usual temporary folder on a Mac is not.
   const home = await realpath(await mkdtemp("/tmp/tend-qa-"));
   const bin = `${home}/bin`;
@@ -77,6 +81,7 @@ export const development = async (log: string): Promise<Development> => {
     await dev.exited;
     await rm(home, { recursive: true, force: true });
   };
+  begun(stop);
   const until = performance.now() + STARTS_WITHIN_MS;
   while (
     !(await fetch(url).then(
@@ -122,19 +127,19 @@ export const browser = (url: string, folder: string): Browser => {
   });
   const shown = async (): Promise<string> =>
     String(await view.evaluate("document.body.innerText"));
-  const until = async (
-    what: string,
-    look: () => Promise<boolean>,
-  ): Promise<void> => {
+  const until = (what: string, look: () => Promise<boolean>): Promise<void> => {
     const from = performance.now();
     const end = Math.min(from + SEEN_WITHIN_MS, last);
-    while (!(await look())) {
-      if (performance.now() > end)
-        throw new Error(
-          `${what} was not there within ${Math.max(0, Math.round((end - from) / 1000))} s`,
-        );
-      await Bun.sleep(LOOK_MS);
-    }
+    const looking = async (): Promise<void> => {
+      while (performance.now() < end && !(await look()))
+        await Bun.sleep(LOOK_MS);
+      if (performance.now() >= end) await new Promise(() => {});
+    };
+    return limited(
+      looking(),
+      end - from,
+      `${what} was not there within ${Math.max(0, Math.round((end - from) / 1000))} s`,
+    );
   };
   /** Marks what was found, so the press waits for it to stand still and be on top. */
   const found = async (name: string): Promise<string> => {
@@ -149,31 +154,47 @@ export const browser = (url: string, folder: string): Browser => {
     return `[${mark}]`;
   };
   const press = async (name: string): Promise<void> => {
-    await view.click(await found(name), {
-      timeout: Math.max(1, Math.min(SEEN_WITHIN_MS, last - performance.now())),
-    });
+    const mark = await found(name);
+    const left = Math.min(SEEN_WITHIN_MS, last - performance.now());
+    await limited(
+      view.click(mark, { timeout: Math.max(1, left) }),
+      left,
+      `"${name}" could not be pressed`,
+    );
   };
   return {
     page: {
-      open: () => view.navigate(url),
+      open: () =>
+        limited(
+          view.navigate(url),
+          last - performance.now(),
+          "the page did not open",
+        ),
       press,
       write: async (field, words) => {
         await press(field);
-        await view.type(words);
+        await limited(
+          view.type(words),
+          last - performance.now(),
+          `nothing could be written in "${field}"`,
+        );
       },
       sees: (words) =>
         until(`"${words}"`, async () => (await shown()).includes(words)),
     },
     evidence: {
-      keep: async (name) => {
+      keep: (name) => {
         const picture = `${folder}/${name}.jpg`;
         const text = `${folder}/${name}.txt`;
-        await Bun.write(
-          picture,
-          await view.screenshot({ format: "jpeg", quality: 70 }),
-        );
-        await Bun.write(text, `${await shown()}\n\n${said.join("\n")}\n`);
-        return [picture, text];
+        const kept = async (): Promise<readonly string[]> => {
+          await Bun.write(
+            picture,
+            await view.screenshot({ format: "jpeg", quality: 70 }),
+          );
+          await Bun.write(text, `${await shown()}\n\n${said.join("\n")}\n`);
+          return [picture, text];
+        };
+        return limited(kept(), KEPT_WITHIN_MS, "the page gave no picture");
       },
     },
     close: () => view.close(),

@@ -37,7 +37,7 @@ graphical login. The Computer Use tests need macOS.
 `bun run test journeys` starts a Tend in development for a person who does not
 exist and uses it in a real page, step by step. Name one, such as `first-run`,
 to run it alone. Each keeps its pictures, the page's text, Tend's log and its
-result under `.cache/tend/journeys/<name>/`. On a Mac it uses WebKit, and
+result under `.cache/tend/journeys/<name>/<commit>/`. On a Mac it uses WebKit, and
 elsewhere it needs Chrome or Chromium. `verify` does not run them.
 
 `TEND_DEV_PORT=5311 bun run dev` serves the page on another port, so two

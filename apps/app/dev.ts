@@ -94,12 +94,16 @@ export const endedBeforeAnswering = async (
   return ended;
 };
 
-/** Code the daemon holds from its start. It loads roles/ and toolkits/ again by itself. */
+/** Code the daemon holds from its start. It loads roles/ and the other toolkits again by itself. */
 const HELD = [
   "apps/daemon/src",
   "apps/helper/src",
   "apps/pack/src",
   "packages",
+  "toolkits/browsers",
+  "toolkits/databases",
+  "toolkits/garden",
+  "toolkits/servers",
 ];
 
 export const restartsDaemon = (path: string): boolean =>
@@ -141,13 +145,17 @@ export const keptRunning = (
     turn = turn.then(act);
     return turn;
   };
+  let waiting: Promise<void> | null = null;
   return {
-    restart: () =>
-      next(async () => {
+    restart: () => {
+      waiting ??= next(async () => {
+        waiting = null;
         if (stopped) return;
         await ended();
         if (!stopped) current = begun();
-      }),
+      });
+      return waiting;
+    },
     stop: () => {
       stopped = true;
       return next(ended);
@@ -216,6 +224,10 @@ if (import.meta.main) {
       () => Bun.sleep(100),
     );
     if (ended !== null) process.exit(ended);
+    if (stopping) {
+      await kept.stop();
+      process.exit(1);
+    }
     onEdits(checkout, () => {
       console.log("The daemon's code changed, so it starts again.");
       void restart();
