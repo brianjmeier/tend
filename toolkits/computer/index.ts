@@ -177,6 +177,13 @@ const windowsAnswer = (windows: readonly Listed[]): Answer =>
 // The driver asks an app for its page again after this long, and asking sooner puts the page off.
 const PAGE_COMES_MS = 3_000;
 
+/** What there is to say of a look's picture beside what is in it. */
+const notesIn = ({
+  notes,
+}: {
+  readonly [key: string]: unknown;
+}): readonly string[] => (Array.isArray(notes) ? notes.map(String) : []);
+
 /** Reads a window, and once more when the driver says that its page is late. */
 const readsPage = async (
   doing: Doing,
@@ -244,6 +251,7 @@ const looked = async (
             : app,
           ...(missing === null ? [] : [missing]),
           ...(mayBeOld(told.facts) ? [MAY_BE_OLD] : []),
+          ...notesIn(told.facts),
           ...(truncated === true
             ? ["Some rows are missing: name what you want in find."]
             : []),

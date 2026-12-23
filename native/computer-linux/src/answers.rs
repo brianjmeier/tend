@@ -9,6 +9,7 @@ use x11rb::protocol::xproto::Window;
 use crate::apps::{self, App};
 use crate::focus::{Field, Tree};
 use crate::keys::{self, What};
+use crate::picture::{self, Size};
 use crate::windows::{Desk, Panel};
 use crate::{Spot, desktop, identity};
 
@@ -41,6 +42,18 @@ enum Asked {
         text: Option<String>,
         keys: Option<Vec<String>>,
     },
+    /// A picture of one window of one app, which is read again right before and after.
+    Picture {
+        window: Window,
+        pid: u32,
+        bundle: String,
+        team: String,
+        /// How large the window was when its rows were read, and how large its picture is to be.
+        of: Size,
+        to: Size,
+    },
+    /// Where points inside a window are on the screen now.
+    Places { window: Window, points: Vec<Spot> },
     /// Whether a value may go into what is at that point.
     Field {
         window: Window,
@@ -118,6 +131,11 @@ impl Answers {
         self.tree.as_ref()?.is_chooser(pid, title, self.desk.count(pid))
     }
 
+    fn panel(&self, window: Window, pid: u32) -> Panel {
+        let is_service = |pid| identity::program_of(pid).is_none_or(|program| apps::is_service(&program));
+        self.desk.panel(window, pid, is_service, |title| self.is_chooser(pid, title))
+    }
+
     fn app(&self, window: Window, pid: u32, exclude: &[String]) -> App {
         apps::of_process(&self.folder, exclude, pid, &self.desk.class(window))
     }
@@ -149,8 +167,7 @@ impl Answers {
                 };
                 let pid = self.desk.owner(*window).ok()?;
                 self.tree();
-                let is_service = |pid| identity::program_of(pid).is_none_or(|program| apps::is_service(&program));
-                let panel = self.desk.panel(*window, pid, is_service, |title| self.is_chooser(pid, title));
+                let panel = self.panel(*window, pid);
                 let mut said = json!({ "pid": pid, "app": self.app(*window, pid, exclude), "secure": false, "panel": panel });
                 if let Some(pointer) = pointer {
                     said["pointer"] = pointer;
@@ -173,6 +190,24 @@ impl Answers {
                 _ if *lines => not_sent(NO_AREA),
                 _ => json!({ "goes": true }),
             }),
+            Asked::Picture { window, pid, bundle, team, of, to } => {
+                self.tree();
+                let may_be_seen = || {
+                    let is_app = self.desk.owner(*window).ok() == Some(*pid) && identity::of_process(*pid).is_ok_and(|one| one.name == *bundle && one.list == team);
+                    is_app && self.panel(*window, *pid) == Panel::None
+                };
+                if !may_be_seen() {
+                    return None;
+                }
+                let taken = picture::take(&self.desk, *window, *pid, *of, *to).ok()??;
+                let beside = self.desk.beside(*window, *pid).ok()?;
+                // A file dialog may have come up while it was taken.
+                may_be_seen().then(|| json!({ "kind": taken.kind, "data": taken.data, "plain": taken.is_partly_plain, "beside": beside }))
+            }
+            Asked::Places { window, points } => {
+                let places = points.iter().map(|point| self.desk.on_screen(*window, *point).ok()).collect::<Option<Vec<Spot>>>()?;
+                Some(json!({ "goes": true, "places": places }))
+            }
             Asked::Keys { window, pid, bundle, team, at, text, keys } => {
                 let what = match (text, keys) {
                     (Some(text), None) => What::Text(text),
@@ -254,6 +289,8 @@ mod tests {
             r#"{"ask":4,"action":"app","app":"Notes","exclude":[]}"#,
             r#"{"ask":5,"action":"menus","pid":70}"#,
             r#"{"ask":6,"action":"keys","window":7,"pid":70,"bundle":"notes","team":"Debian","text":"oat milk"}"#,
+            r#"{"ask":7,"action":"picture","window":7,"pid":70,"bundle":"notes","team":"Debian","of":{"w":2560,"h":1600},"to":{"w":1280,"h":800}}"#,
+            r#"{"ask":8,"action":"places","window":7,"points":[{"x":1,"y":2.5}]}"#,
         ] {
             assert!(reads(line), "{line}");
         }

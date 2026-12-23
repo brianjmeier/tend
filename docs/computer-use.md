@@ -258,6 +258,13 @@ These can never be allowed, and the answer says which it is:
   Tend cannot tell a program that makes up a whole mouse or keyboard of its own.
   Linux lets only an administrator do that, or a program that was given
   `/dev/uinput`, as some remote control and key mapping tools are.
+- **The picture.** Tend's own helper takes it, from the window alone and never from the
+  screen. The Linux driver copies the screen when an app has a menu or a dialog open
+  over its window, with whatever other app lies on top. So Tend never asks it for a
+  picture, and drops one that comes in any of its answers. A menu or a dialog of the
+  app is a window of its own, which the look names instead of showing. On a desktop
+  without a compositor, the part that another window covers is grey, and the look
+  says so.
 - The Linux driver calls a line and a text area alike, so the helper asks the app
   itself, right before several lines are set, whether the field takes them.
 - A shortcut that the desktop or another program takes is refused. So is typing

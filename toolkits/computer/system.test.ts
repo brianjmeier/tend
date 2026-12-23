@@ -37,8 +37,8 @@ describe("computer use on a Linux desktop", () => {
     const at = { x: 1, y: 2 };
     const input = { pid: 70, window_id: 7, text: "a", key: "a", keys: ["a"] };
     for (const tool of ["type_text", "press_key", "hotkey"])
-      expect(linux.first(tool, input, at, notes)?.action).toBe("keys");
-    expect(linux.first("click", input, at, notes)).toBeNull();
+      expect(linux.first(tool, input, [at], notes)?.action).toBe("keys");
+    expect(linux.first("click", input, [at], notes)).toBeNull();
   });
 
   test("the helper hears of a value with several lines, since the driver calls a line and a text area alike", () => {
@@ -48,10 +48,46 @@ describe("computer use on a Linux desktop", () => {
       ["oat milk\nand rye", true],
     ] as const)
       expect(
-        linux.first("set_value", { pid: 70, window_id: 7, value }, at, notes),
+        linux.first("set_value", { pid: 70, window_id: 7, value }, [at], notes),
       ).toMatchObject({ action: "field", lines });
     expect(linux.judgesLines).toBe(true);
     expect(systemOf(world, null).judgesLines).toBe(false);
+  });
+
+  test("the driver is never asked for a picture, since it may copy the screen for one", () => {
+    const look = { max_image_dimension: 1280, screenshot_format: "jpeg" };
+    expect(linux.taken(look, null)).toEqual({ include_screenshot: false });
+    expect(systemOf(world, null).taken(look, null)).toEqual(look);
+  });
+
+  test("a point goes to the driver as the place on the screen where the window has it now", () => {
+    const drag = { from_x: 1, from_y: 2, to_x: 3, to_y: 4 };
+    const inside = [
+      { x: 10, y: 20 },
+      { x: 30, y: 40 },
+    ];
+    const input = { pid: 70, window_id: 7, ...drag };
+    expect(linux.first("drag", input, inside, notes)).toEqual({
+      action: "places",
+      window: 7,
+      points: inside,
+    });
+    const places = inside.map(({ x, y }) => ({ x: x + 100, y: y + 50 }));
+    expect(linux.taken(drag, { goes: true, places })).toEqual({
+      from_x: 110,
+      from_y: 70,
+      to_x: 130,
+      to_y: 90,
+      coordinate_frame: "desktop",
+    });
+  });
+
+  test("with one end of a drag outside the window, neither is aimed at", () => {
+    const input = { window_id: 7, from_x: 1, from_y: 2, to_x: 3, to_y: 4 };
+    expect(linux.first("drag", input, [{ x: 10, y: 20 }], notes)).toMatchObject(
+      { points: [] },
+    );
+    expect(linux.taken(input, { goes: true, places: [] })).toEqual(input);
   });
 
   test("an answer that never came is not taken for one that was sent", () => {

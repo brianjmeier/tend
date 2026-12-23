@@ -83,7 +83,7 @@ export type Seen = {
 // The Linux driver gives a row that is scrolled away a place all the same, where something else is.
 const SCROLLED_AWAY = /\boff-screen: scroll it into view\b/;
 
-const numbersIn = <Key extends string>(
+export const numbersIn = <Key extends string>(
   value: unknown,
   keys: readonly Key[],
 ): { readonly [key in Key]: number } | null =>

@@ -10,15 +10,16 @@ mod focus;
 mod hand;
 mod identity;
 mod keys;
+mod picture;
 mod windows;
 
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// A point on the desktop or in a window, from the top left.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Spot {
     pub x: f64,
     pub y: f64,

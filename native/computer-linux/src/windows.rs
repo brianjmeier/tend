@@ -24,6 +24,22 @@ pub enum Panel {
     Up,
 }
 
+/// A window of the app that lies over the one that is asked about.
+#[derive(Debug, serde::Serialize)]
+pub struct Beside {
+    window: Window,
+    title: String,
+    kind: Kind,
+}
+
+#[derive(Clone, Copy, Debug, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Kind {
+    Dialog,
+    Menu,
+    Tip,
+}
+
 pub type Failed = Box<dyn std::error::Error>;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -97,7 +113,7 @@ impl Desk {
         Ok(all)
     }
 
-    fn outermost(&self, window: Window) -> Result<Window, Failed> {
+    pub fn outermost(&self, window: Window) -> Result<Window, Failed> {
         Ok(self.around(window)?.iter().rev().nth(1).copied().unwrap_or(window))
     }
 
@@ -161,6 +177,21 @@ impl Desk {
     /// How many windows a process has open.
     pub fn count(&self, pid: u32) -> usize {
         self.clients().into_iter().filter(|one| self.owner(*one).is_ok_and(|owner| owner == pid)).count()
+    }
+
+    /// The app's other windows that lie over this one: its dialogs, its menus and its tips.
+    pub fn beside(&self, window: Window, pid: u32) -> Result<Vec<Beside>, Failed> {
+        let place = self.frame(window)?;
+        let is_apps = |one: Window| one != window && self.owner(one).is_ok_and(|owner| owner == pid) && self.is_shown(one);
+        let lies_over = |one: Window| self.frame(one).is_ok_and(|over| over.w > 1 && over.h > 1 && over.meets(place));
+        let dialogs = self.clients().into_iter().filter(|one| !self.numbers(*one, "WM_TRANSIENT_FOR").is_empty()).map(|one| (one, Kind::Dialog));
+        // The window manager is not asked about a menu or a tip, and so names neither.
+        let is_loose = |one: Window| self.x.get_window_attributes(one).ok().and_then(|asked| asked.reply().ok()).is_some_and(|told| told.override_redirect);
+        let tip = self.atom("_NET_WM_WINDOW_TYPE_TOOLTIP")?;
+        let kind = |one: Window| if self.numbers(one, "_NET_WM_WINDOW_TYPE").contains(&tip) { Kind::Tip } else { Kind::Menu };
+        let loose = self.x.query_tree(self.root)?.reply()?.children.into_iter().filter(|one| is_loose(*one)).map(|one| (one, kind(one)));
+        let all = dialogs.chain(loose).filter(|(one, _)| is_apps(*one) && lies_over(*one));
+        Ok(all.map(|(one, kind)| Beside { window: one, title: self.title(one), kind }).collect())
     }
 
     /// Whether a window of an app is its dialog to choose a file, in which any file can be seen.

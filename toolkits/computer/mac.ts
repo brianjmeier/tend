@@ -33,7 +33,14 @@ import {
   type Use,
 } from "./bar";
 import { stopsIn, type Heard } from "./stops";
-import { windowsIn, type Seen, type Spot, type Window, hasPanel } from "./seen";
+import {
+  hasPanel,
+  numbersIn,
+  windowsIn,
+  type Seen,
+  type Spot,
+  type Window,
+} from "./seen";
 import { inOurWords, onlyWhy, plain, tryAgain } from "./words";
 import { LOST, openDriver, refusedFor, type Driver, type Told } from "./driver";
 import { piecesOf, typesLong, type Sent } from "./typing";
@@ -479,19 +486,19 @@ const macOn = ({ world, folder }: Tend): Mac => {
       if (bar === null || bar.ended()) throw held("unreachable", BAR_GONE);
     });
 
-  /** Where in the window an action goes, from the Tendy's own look at it. */
+  /** Where in the window an action goes, from the Tendy's own look at it: one point, or both ends of a drag. */
   const insideOf = (
     session: string,
-    { window_id: window, element_token: element, x, y }: Fields,
-  ): Spot | null => {
+    { window_id: window, element_token: element, ...input }: Fields,
+  ): readonly Spot[] => {
     const seen = looks.get(session as TendyId)?.get(window as number);
-    const aim =
-      typeof element === "string"
-        ? element
-        : typeof x === "number" && typeof y === "number"
-          ? { x, y }
-          : null;
-    return aim === null ? null : (seen?.pointsAt(aim)[0] ?? null);
+    const spots = [
+      { x: input.x, y: input.y },
+      { x: input.from_x, y: input.from_y },
+      { x: input.to_x, y: input.to_y },
+    ].flatMap((spot) => numbersIn(spot, ["x", "y"]) ?? []);
+    const aims = typeof element === "string" ? [element] : spots;
+    return aims.flatMap((aim) => seen?.pointsAt(aim)[0] ?? []);
   };
 
   const call = async (
@@ -512,17 +519,20 @@ const macOn = ({ world, folder }: Tend): Mac => {
       app === null
         ? null
         : system.first(tool, input, insideOf(session, input), app);
+    const said = own === null ? null : await bar.ask(own);
     if (own !== null) {
-      const told = system.heard(await bar.ask(own));
+      const told = system.heard(said);
       if (told !== null) return told;
       ending.throwIfAborted();
     }
-    return driver.call(
+    const told = await driver.call(
       tool,
-      { ...system.taken(input), session },
+      { ...system.taken(input, said), session },
       ending,
       stopOf(who.tendy).signal,
     );
+    ending.throwIfAborted();
+    return system.shown({ tool, input }, app, told, bar.ask);
   };
 
   // One at a time, so that two Tendies who need the same app raise one card.

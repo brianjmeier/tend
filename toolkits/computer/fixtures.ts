@@ -413,6 +413,14 @@ export type PlayedMac = {
   running(): readonly ("bar" | "driver")[];
 };
 
+/** The picture a Linux helper takes of one window. */
+export const PICTURE = {
+  kind: "image/jpeg",
+  data: "V0lORE9X",
+  plain: false,
+  beside: [],
+} as const;
+
 /** Plays the bar and the driver that computer use starts, each as often as it is started. */
 export const playMac = (
   processes: FakeProcesses,
@@ -461,6 +469,9 @@ export const playMac = (
     if (told.action === "menus") return menus;
     if (told.action === "keys") return { sent: true, words: "Typed." };
     if (told.action === "field") return { goes: true };
+    if (told.action === "places")
+      return { goes: true, places: told.points as Json };
+    if (told.action === "picture") return PICTURE;
     if (told.action === "app") {
       const name = String(told.app).replace(/^.*\/|\.app$/g, "");
       const app = appOf(name, told.exclude);
@@ -601,7 +612,11 @@ export const playMac = (
       input: params!.arguments as Asked["input"],
     };
     (String(call.input.session).endsWith("-after") ? after : asked).push(call);
-    const wrong = misfit(call);
+    // Only the Linux driver takes a point of the screen.
+    const { coordinate_frame: _frame, ...macs } = call.input;
+    const wrong = misfit(
+      desktop === null ? call : { tool: call.tool, input: macs },
+    );
     if (wrong !== null) {
       misfits.push(wrong);
       return reply({ ...text(wrong, { status: "refused" }), isError: true });
