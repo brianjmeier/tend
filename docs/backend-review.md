@@ -146,8 +146,8 @@ samples on a shared development machine, so small differences between
 Core and Native are inconclusive.
 
 ```sh
-bun run bench:backend 6 100 --mixed
-bun run bench:backend 3 129 --boards
-bun run bench:backend 3 100 --cold
-bun run bench:backend 3 100 --mixed --cold
+bun run bench 6 100 --mixed
+bun run bench 3 129 --boards
+bun run bench 3 100 --cold
+bun run bench 3 100 --mixed --cold
 ```

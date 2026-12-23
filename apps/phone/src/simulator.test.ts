@@ -352,7 +352,7 @@ describe("opening a link in the app in a simulator", () => {
         }),
       ),
     ).toBe(
-      "Tend iPhone is not running: start it with bun run start:phone-sim iphone.",
+      "Tend iPhone is not running: start it with bun run phone start iphone.",
     );
     const shut = await benched({
       ...SETUP,
@@ -363,7 +363,7 @@ describe("opening a link in the app in a simulator", () => {
         await openOn(shut.world, { xcrun: XCRUN, device: IPHONE, link: LINK }),
       ),
     ).toBe(
-      "Tend iPhone is not running: start it with bun run start:phone-sim iphone.",
+      "Tend iPhone is not running: start it with bun run phone start iphone.",
     );
     expect([
       shut.simulators.opened,

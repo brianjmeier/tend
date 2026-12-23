@@ -14,12 +14,9 @@ import { DEVICES, deviceOf, openOn, startOn } from "./simulator";
 const KEYS = DEVICES.map((device) => device.key).join("|");
 const ANDROID_KEYS = ANDROID_DEVICES.map((device) => device.key).join("|");
 
-const USAGE = `usage: bun run build:phone-sim
-       bun run start:phone-sim ${KEYS}
-       bun run open:phone-sim ${KEYS} tend://…
-       bun run build:phone-android
-       bun run start:phone-android ${ANDROID_KEYS}
-       bun run open:phone-android ${ANDROID_KEYS} tend://…`;
+const USAGE = `usage: bun run phone start ${KEYS}|${ANDROID_KEYS}
+       bun run phone open ${KEYS}|${ANDROID_KEYS} tend://…
+Build the app first, with bun run build:phone-sim or bun run build:phone-android.`;
 
 const XCRUN = "/usr/bin/xcrun";
 
@@ -70,11 +67,7 @@ if (verb === "build" && key === undefined) {
   const built = await buildForAndroid(world, { repo, node: Bun.which("node") });
   if (built.kind === "refused") fail(built.why, 1);
   else process.stdout.write(`${built.apk}\n`);
-} else if (
-  verb === "start-android" &&
-  androidDevice !== null &&
-  link === undefined
-) {
+} else if (verb === "start" && androidDevice !== null && link === undefined) {
   const started = await startAndroidOn(world, {
     repo,
     adb: Bun.which("adb"),
@@ -83,7 +76,7 @@ if (verb === "build" && key === undefined) {
   if (started.kind === "refused") fail(started.why, 1);
   else process.stdout.write(`started ${started.name} (${started.serial})\n`);
 } else if (
-  verb === "open-android" &&
+  verb === "open" &&
   androidDevice !== null &&
   link !== undefined &&
   rest.length === 0

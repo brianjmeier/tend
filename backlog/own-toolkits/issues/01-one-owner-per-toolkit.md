@@ -54,7 +54,7 @@ code, and each has one source of truth.
   same change.
 - `tests/own` holds only SDK demos. Its README says so and names the shipped
   toolkit for each situation it used to show.
-- The checks above run at load, in `bun run check-tree` and in
+- The checks above run at load, in `bun run check deps` and in
   `bun run verify --auto`.
 - The three-way merge that moved a person's folder forward at each install
   is retired.
@@ -62,9 +62,9 @@ code, and each has one source of truth.
 **Done when**: a person's folder holds only their own flows and
 configuration; every other toolkit or role they use loads from Tend by
 name; both checks fail on a planted copy and a planted personal word;
-`bun run test:landed` is green.
+`bun run test landed` is green.
 
 ## Comments
 
 - 2026-12-22: The moves and guards landed on 17 and 18 December, in #52, #76, #77, #78 and #83. No example is copied any more, and the merge at each install is gone. Two gaps are closed and wait for review: `verify --auto` runs `check-words`, and the site's page on writing your own toolkit no longer says to copy an example.
-- Left for the person: check that their own folder holds only their flows and configuration, and run `bun run test:landed`, which needs an installed Tend.
+- Left for the person: check that their own folder holds only their flows and configuration, and run `bun run test landed`, which needs an installed Tend.

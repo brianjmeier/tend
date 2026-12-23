@@ -219,7 +219,7 @@ export const openOn = async (
   if (held.kind === "refused") return held;
   if (held.value === null || held.value.state !== BOOTED)
     return refused(
-      `${device.name} is not running: start it with bun run start:phone-sim ${device.key}.`,
+      `${device.name} is not running: start it with bun run phone start ${device.key}.`,
     );
   const output = await simctl(["openurl", held.value.udid, link]);
   if (!succeeded(output))

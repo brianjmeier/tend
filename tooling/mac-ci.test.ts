@@ -25,10 +25,10 @@ describe("the local checks are the macOS jobs of ci.yml", () => {
       job.steps.map((step) => step.run),
     );
     for (const suite of [
-      "bun run test:shell",
-      "bun run test:computer",
-      "bun run test:seal",
-      "bun run test:mac --shard=1/1",
+      "bun run test shell",
+      "bun run test computer",
+      "bun run test seal",
+      "bun run test mac --shard=1/1",
     ])
       expect(commands.filter((run) => run === suite)).toHaveLength(1);
     expect(commands.filter((run) => run.includes("rustup default"))).toEqual(
@@ -37,7 +37,7 @@ describe("the local checks are the macOS jobs of ci.yml", () => {
   });
 
   test("a step that GitHub would run differently is refused instead of run without its settings", () => {
-    const step = "run: bun run test:computer";
+    const step = "run: bun run test computer";
     for (const [changed, why] of [
       [`${step} \${{ matrix.os }}`, "matrix.os"],
       [`${step}\n        env: { A: "1" }`, "(env)"],

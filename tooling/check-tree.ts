@@ -441,17 +441,3 @@ export const checkTree = async (
     violations.push(...oldNameSaid(name, text));
   return { kind: "checked", files: found.length, violations };
 };
-
-if (import.meta.main) {
-  const result = await checkTree(resolve(import.meta.dir, ".."), nodeTreeFiles);
-  if (result.kind === "missing") {
-    console.error(result.why);
-    process.exit(1);
-  }
-  if (result.violations.length > 0) {
-    console.error(result.violations.join("\n"));
-    process.exitCode = 1;
-  } else {
-    console.log(`${TREE} stand alone across ${result.files} files.`);
-  }
-}

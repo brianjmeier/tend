@@ -287,3 +287,18 @@ export const publishCargoCache = async (
     return false;
   }
 };
+
+/** Start from the worktrees' shared Rust output when this one has none, and share it back when the run passes. */
+export const withCargoCache = async (
+  run: () => Promise<number>,
+): Promise<number> => {
+  const repoRoot = resolve(import.meta.dir, "..");
+  const { seeded, ms } = await seedCargoCache(repoRoot);
+  if (seeded)
+    console.log(
+      `Seeded .cache/cargo from worktree cache via APFS clone (${(ms / 1000).toFixed(1)}s)`,
+    );
+  const code = await run();
+  if (code === 0) await publishCargoCache(repoRoot);
+  return code;
+};

@@ -38,13 +38,7 @@ jobs:
           shellcheck nix/*.sh
       - id: install
         run: bun install --frozen-lockfile
-      - run: bun run check-types
-      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: bun run check-lint
-      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: bun run check-format
-      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: bun run check-deps
+      - run: bun run check
       - name: Verify upgrade refusals, edited toolkits and delivery dependencies
         run: >-
           bun test tooling/ci-workflow.test.ts tooling/release/workflow.test.ts
@@ -89,7 +83,7 @@ jobs:
           git config --global init.defaultBranch main
       - id: install
         run: bun install --frozen-lockfile
-      - run: bun run test:suite --shard=${{ matrix.shard }}
+      - run: bun run test suite --shard=${{ matrix.shard }}
 
   lane:
     name: Lane suite on Linux
@@ -113,7 +107,7 @@ jobs:
           git config --global init.defaultBranch main
       - id: install
         run: bun install --frozen-lockfile
-      - run: bun run test:lane
+      - run: bun run test lane
 
   local-mac:
     name: Look for a macOS result from the maintainer's Mac
@@ -174,7 +168,7 @@ jobs:
             cargo-${{ runner.os }}-${{ runner.arch }}-1.99.1-
       - id: install
         run: bun install --frozen-lockfile
-      - run: bun run test:shell
+      - run: bun run test shell
       - name: Compile the shell for the phone
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
@@ -182,9 +176,9 @@ jobs:
           cargo check --locked --lib --target aarch64-apple-ios-sim --manifest-path native/shell/Cargo.toml --target-dir .cache/cargo
       - name: Verify the Mac helper with synthetic pixels and unposted input
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: bun run test:computer
+        run: bun run test computer
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: bun run test:seal
+        run: bun run test seal
 
   mac:
     name: Tracer shard ${{ matrix.shard }} on macOS arm64
@@ -249,4 +243,4 @@ jobs:
         run: |
           cargo build --release --locked --manifest-path native/shell/Cargo.toml --target-dir .cache/cargo
           cargo build --locked --example door --manifest-path native/shell/Cargo.toml --target-dir .cache/cargo
-      - run: bun run test:mac --shard=${{ matrix.shard }}
+      - run: bun run test mac --shard=${{ matrix.shard }}

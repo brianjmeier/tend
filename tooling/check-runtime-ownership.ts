@@ -671,23 +671,3 @@ export const collectDaemonSources = async (): Promise<SourceText[]> => {
     })),
   );
 };
-
-if (import.meta.main) {
-  const sources = await collectDaemonSources();
-  const violations = [
-    ...checkRuntimeOwnership(sources),
-    ...checkErrorModel(sources),
-  ];
-  if (violations.length) {
-    console.error(violations.join("\n"));
-    process.exitCode = 1;
-  } else {
-    const carried = errorModelAllowances.reduce(
-      (total, allowance) => total + allowance.count,
-      0,
-    );
-    console.log(
-      `Daemon runtime ownership checked across ${sources.length} daemon modules (${standaloneRuntimes.length} standalone runtimes, ${pendingOwners.length} pending owners; error model rules A, B and D, ${carried} carried sites in ${errorModelAllowances.length} allowances).`,
-    );
-  }
-}

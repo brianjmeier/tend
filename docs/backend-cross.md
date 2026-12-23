@@ -117,7 +117,7 @@ Use Apple Silicon macOS with Docker configured for Linux ARM64, OpenSSH,
 OpenSSL and Bun 1.5.0. From the checkout run the following command.
 
 ```sh
-bun run bench:cross 3 100
+bun run bench cross 3 100
 ```
 
 The command builds all three variants on both platforms. It uses a
