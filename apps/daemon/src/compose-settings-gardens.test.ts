@@ -411,7 +411,12 @@ describe("who hears of a proposal beside the Tendy that made it", () => {
     tendy: TendyId,
   ): Promise<readonly string[]> =>
     (await rowsOf(daemon, tendy)).flatMap((row) =>
-      row.kind === "mail" && row.from.kind === "tend" ? [row.words] : [],
+      // Tend also reminds a Tendy whose turn left no result, whenever that turn ends.
+      row.kind === "mail" &&
+      row.from.kind === "tend" &&
+      !row.words.startsWith("Your turn ended")
+        ? [row.words]
+        : [],
     );
 
   const mails = (daemon: Builders, body: string): Promise<Answer> =>
@@ -422,7 +427,9 @@ describe("who hears of a proposal beside the Tendy that made it", () => {
 
   test("a Tendy mails a keeper by its name, and it and Home's Tendy are each told once that the set waits and where, and once that the person saved it", async () => {
     const { daemon, safety, safetyCall } = await keptCallers();
-    daemon.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }]);
+    // Tend may remind the Builder of its result first, and that takes a turn too.
+    for (const _ of [daemon.builder, safety])
+      daemon.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }]);
     const mailed = await mails(daemon, "Please propose the gate of Safety.");
     await toldOf(daemon, safety, "on it");
     const set = { garden: "home", changes: [await gateFlipped(daemon)] };
@@ -460,12 +467,11 @@ describe("who hears of a proposal beside the Tendy that made it", () => {
 
   test("a keeper whose turn ends with nothing proposed leaves the Tendy that asked told so, once", async () => {
     const { daemon } = await keptCallers();
-    daemon.program.play([{ kind: "say", text: "I will not" }]);
+    for (const _ of [daemon.builder, "Safety"])
+      daemon.program.play([{ kind: "say", text: "I will not" }]);
     await mails(daemon, "Propose the gate.");
     await toldOf(daemon, daemon.builder, "Safety ended its turn");
-    const letters = (await lettersOf(daemon, daemon.builder)).filter((one) =>
-      one.startsWith("Safety"),
-    );
+    const letters = await lettersOf(daemon, daemon.builder);
     const builder = (await linesOf(daemon)).find(
       (one) => one.id === daemon.builder,
     );

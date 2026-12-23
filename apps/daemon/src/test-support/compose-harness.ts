@@ -4270,7 +4270,7 @@ export const THREE_LADDERS: Json = [
   }),
 ];
 export type Three = {
-  readonly clock: LeapingClock;
+  readonly clock: RestingClock;
   home(): Daemon;
   far(machine: MachineId): Daemon;
   readonly reports: string[];
