@@ -165,6 +165,8 @@ esac`;
       "tend-cut-off": linux(`${root}/cut-off:${SYS_PATH}`),
       "tend-full": linux(`${root}/full:${SYS_PATH}`),
       "tend-little": linux(`${root}/little:${SYS_PATH}`),
+      "tend-lands-once": linux(`${root}/lands-once:${SYS_PATH}`),
+      "tend-lands-always": linux(`${root}/lands-always:${SYS_PATH}`),
       "tend-fills": linux(`${root}/fills:${SYS_PATH}`),
       "tend-shasum": linux(SYS_PATH),
       "tend-mac": as(`${root}/mac:${SYS_PATH}`),
@@ -217,6 +219,14 @@ esac`;
     wc: `n=$(${Bun.which("wc", { PATH: SYS_PATH })} "$@"); echo "$n"; if [ "$n" -eq 31 ]; then : > "${root}/counted"; fi`,
   });
   await stub("full", { curl: "echo 'Failure writing output' >&2; exit 23" });
+  // Your folder lands in the build's place just before the build is moved there.
+  const lands = (when: string) => ({
+    mv: `for to; do :; done
+case "$to" in */lands-once | */lands-always) if ${when}; then mkdir -p "$to/own"; : > "${root}/landed"; fi ;; esac
+exec ${Bun.which("mv", { PATH: SYS_PATH })} "$@"`,
+  });
+  await stub("lands-once", lands(`[ ! -e "${root}/landed" ]`));
+  await stub("lands-always", lands("true"));
   await stub("fills", {
     tar: 'for n in 1 2 3 4 5; do echo "tar: file $n: Cannot write: No space left on device" >&2; done; exit 2',
   });
@@ -771,6 +781,20 @@ describe("a machine downloading a released build by itself", () => {
       asked: [],
       left: [],
     });
+  });
+
+  test("your folder landing just as the build is swapped in never leaves a place without its program said to be ready", async () => {
+    const once = await tried(
+      { ...ships, build: BuildId.spelled("lands-once") },
+      "tend-lands-once",
+    );
+    expect([once.answer, once.left]).toEqual(["ready", ["lands-once"]]);
+    expect(await exists(`${ROOT()}/lands-once/tend-daemon`)).toBe(true);
+    const always = await tried(
+      { ...ships, build: BuildId.spelled("lands-always") },
+      "tend-lands-always",
+    );
+    expect(always.answer).toContain("something else kept writing");
   });
 
   test("two links putting the same build there at once both end with it, whole", async () => {
