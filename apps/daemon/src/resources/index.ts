@@ -22,8 +22,10 @@ import {
 } from "../../../../packages/tend/src/press";
 import { readSource, type Opening } from "../../../../packages/tend/src/tend";
 import type { Toolkit } from "../../../../packages/tend/src/toolkit";
-import type { World } from "../../../../packages/world/src/index";
+import { within, type World } from "../../../../packages/world/src/index";
 import type { Report } from "../scope/task";
+
+const DISK_WITHIN_MS = 5_000;
 
 const REGION = RegionId.spelled("resources");
 
@@ -43,6 +45,7 @@ export type ResourcesOptions = {
 };
 
 export type Resources = {
+  kinds(garden: TendyId): Promise<readonly ResourceKind[]>;
   read(garden: TendyId): Promise<MachineResources>;
   press(asked: ResourcePress, signal: AbortSignal): Promise<Answer>;
 };
@@ -97,11 +100,17 @@ export const openResources = ({
 
   const disk = async (): Promise<Room | null> => {
     try {
-      const [total, free] = await Promise.all([
-        world.files.capacity(under),
-        world.files.free(under),
-      ]);
-      return roomOf(total, free);
+      return await within<Room | null>(
+        world.clock,
+        DISK_WITHIN_MS,
+        Promise.all([
+          world.files.capacity(under),
+          world.files.free(under),
+        ]).then(([total, free]) => roomOf(total, free)),
+        () => {
+          throw new Error(`it did not answer in ${DISK_WITHIN_MS / 1000} s`);
+        },
+      );
     } catch (error) {
       report("reading how full this machine's disk is", error);
       return null;
@@ -109,6 +118,7 @@ export const openResources = ({
   };
 
   return {
+    kinds,
     read: async (garden) => {
       const { gauges } = world;
       const average = gauges.load();

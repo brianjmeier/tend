@@ -5,12 +5,17 @@ import {
   type GardenBoard,
   type Json,
   type Region,
+  RegionId,
   TendyId,
 } from "../../../../packages/protocol/src/index";
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake";
-import { openWriter } from "../state/index";
+import { openWriter, type PartKey } from "../state/index";
 import { boardKey } from "./index";
-import { turnLeaseLists, withResources } from "./lease-lists";
+import {
+  LEASE_LISTS_TURNED,
+  turnLeaseLists,
+  withResources,
+} from "./lease-lists";
 
 const listOf = (
   id: string,
@@ -30,7 +35,7 @@ const RESOURCES = {
 const SAFETY = listOf("safety", "Safety", "safety-rules.refused");
 
 describe("a kept board's lists of leases become Resources", () => {
-  test("in the place and under the id the list had, with a title the person chose kept", () => {
+  test("in the place and under the id the list had, titled for all it now shows", () => {
     expect([
       withResources(
         boardOf(SAFETY, listOf("databases", "Databases", "databases.leases")),
@@ -42,7 +47,7 @@ describe("a kept board's lists of leases become Resources", () => {
       )?.template.regions,
     ]).toEqual([
       [SAFETY, { id: "databases", title: "Resources", ...RESOURCES }],
-      [{ id: "pg", title: "Our Postgres", ...RESOURCES }],
+      [{ id: "pg", title: "Resources", ...RESOURCES }],
     ]);
   });
 
@@ -91,5 +96,49 @@ describe("a kept board's lists of leases become Resources", () => {
     await write();
     await turnLeaseLists(writer);
     expect([first, component()]).toEqual([["resources"], ["bound-list"]]);
+  });
+
+  test("and what it replaced is kept beside them, whole, so each board can be put back", async () => {
+    const { world } = fakeWorld(FAKE_START);
+    const opened = await openWriter(world, "/state", "boards test");
+    if (opened.kind !== "opened") throw new Error(JSON.stringify(opened));
+    const { writer } = opened;
+    const at = (tendy: string) => boardKey(TendyId.spelled(tendy));
+    const turnedBoard: GardenBoard = {
+      ...boardOf(
+        listOf("databases", "My DBs", "databases.leases", "bound-columns"),
+        SAFETY,
+        listOf("web", "Web", "servers.leases"),
+      ),
+      proposals: [
+        {
+          id: "drop-web",
+          edit: { kind: "remove", region: "web" },
+          by: { kind: "person" },
+          at: "2026-12-22T10:00:00.000Z",
+        },
+      ],
+      places: [
+        {
+          card: { kind: "region", region: RegionId.spelled("web") },
+          x: 40,
+          y: 80,
+        },
+      ],
+    };
+    const before = new Map<PartKey, Json>([
+      [at("t-home"), turnedBoard as unknown as Json],
+      [at("t-other"), boardOf(SAFETY) as unknown as Json],
+    ]);
+    await writer.commit(() => before);
+    await turnLeaseLists(writer);
+    const kept = writer.doc().part(LEASE_LISTS_TURNED) as Record<PartKey, Json>;
+    expect(Object.keys(kept)).toEqual([at("t-home")]);
+    await writer.commit(
+      () => new Map(Object.entries(kept) as [PartKey, Json][]),
+    );
+    expect(
+      [...before.keys()].map((key) => [key, writer.doc().part(key)]),
+    ).toEqual([...before] as never);
   });
 });

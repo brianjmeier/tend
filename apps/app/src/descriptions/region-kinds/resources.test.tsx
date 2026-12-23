@@ -25,8 +25,11 @@ import {
   linkDownFixture,
 } from "../../../../../packages/view/src/fake";
 import { homeOf, type Data } from "../../../../../packages/view/src/index";
-import { drawnLiveCalling } from "../../../test-support/descriptions/seen-live";
+import { drawnLiveStoring } from "../../../test-support/descriptions/seen-live";
+import { fakeStored } from "../../stored/fake";
+import type { Stored } from "../../stored/stored";
 import { resourcesShown } from "./resources-shown";
+import { UNREAD, type MachineRead } from "./use-resources";
 
 afterEach(cleanup);
 
@@ -106,7 +109,11 @@ const TEXT = 'root = Stack("stack", [Listed("resources")])';
 
 type Machines = Readonly<Record<string, MachineResources | "never answers">>;
 
-const drawn = (data: Data, machines: Machines) => {
+const drawn = (
+  data: Data,
+  machines: Machines,
+  stored: Stored = fakeStored(),
+) => {
   const client = fakeClient({
     live: [],
     reachable: true,
@@ -124,7 +131,7 @@ const drawn = (data: Data, machines: Machines) => {
       "never answers"
       ? new Promise(() => {})
       : client.call(name, input);
-  return drawnLiveCalling(TEXT, onHome(data), call);
+  return drawnLiveStoring(TEXT, onHome(data), call, stored);
 };
 
 const machineNamed = (container: HTMLElement, machine: string) =>
@@ -241,6 +248,8 @@ const shownFor = (
 ): ReturnType<typeof resourcesShown> =>
   resourcesShown({
     everyMachine: true,
+    runsOn: new Set(["local", "devbox"]),
+    held: {},
     machines: fixture().machines,
     reads: new Map([
       [
@@ -260,11 +269,16 @@ const shownFor = (
             at: FIXTURE_NOW,
           },
           refused: null,
+          slow: false,
         },
       ],
       [
         "devbox",
-        { heard: { resources: BUSY, at: FIXTURE_NOW }, refused: null },
+        {
+          heard: { resources: BUSY, at: FIXTURE_NOW },
+          refused: null,
+          slow: false,
+        },
       ],
     ]),
     nameOf: (machine) => machine,
@@ -281,11 +295,19 @@ test("a garden's own board leaves out a machine where it holds nothing", () => {
       reads: new Map([
         [
           "local",
-          { heard: { resources: QUIET, at: FIXTURE_NOW }, refused: null },
+          {
+            heard: { resources: QUIET, at: FIXTURE_NOW },
+            refused: null,
+            slow: false,
+          },
         ],
         [
           "devbox",
-          { heard: { resources: BUSY, at: FIXTURE_NOW }, refused: null },
+          {
+            heard: { resources: BUSY, at: FIXTURE_NOW },
+            refused: null,
+            slow: false,
+          },
         ],
       ]),
     }).map((one) => one.machine);
@@ -295,23 +317,125 @@ test("a garden's own board leaves out a machine where it holds nothing", () => {
   ]);
 });
 
-test("a connected machine that cannot be read, as one on an older Tend, is shown with why though every other is quiet", () => {
-  const why =
-    "devbox runs an older Tend, which serves no resources.read: update Tend there";
+const OLDER =
+  "devbox runs an older Tend, which serves no resources.read: update Tend there";
+
+const answering = (devbox: Partial<MachineRead>) =>
+  new Map<string, MachineRead>([
+    ["local", { ...UNREAD, heard: { resources: QUIET, at: FIXTURE_NOW } }],
+    ["devbox", { ...UNREAD, ...devbox }],
+  ]);
+
+const saidFor = (devbox: Partial<MachineRead>, everyMachine: boolean) =>
+  shownFor({ everyMachine, reads: answering(devbox) }).map((one) => [
+    one.machine,
+    one.said,
+  ]);
+
+test("a connected machine that cannot be read or is slow is said to be, on Home and on a garden's own board, though all the rest is quiet", () => {
+  const unread = `devbox could not be read: ${OLDER}`;
+  const slow = "devbox is slow to answer.";
+  expect([
+    saidFor({ refused: OLDER }, true),
+    saidFor({ refused: OLDER }, false),
+    saidFor({ slow: true }, true),
+    saidFor({ slow: true }, false),
+  ]).toEqual([
+    [
+      ["local", null],
+      ["devbox", unread],
+    ],
+    [["devbox", unread]],
+    [
+      ["local", null],
+      ["devbox", slow],
+    ],
+    [["devbox", slow]],
+  ]);
+});
+
+test("a garden's own board says which of a machine's lists could not be read", () => {
+  const broken: MachineResources = {
+    ...QUIET,
+    kinds: [
+      {
+        toolkit: ToolkitId.spelled("databases"),
+        name: "Databases",
+        leases: { kind: "failed", why: "Leasehold did not answer" },
+      },
+    ],
+  };
   expect(
     shownFor({
-      reads: new Map([
-        [
-          "local",
-          { heard: { resources: QUIET, at: FIXTURE_NOW }, refused: null },
-        ],
-        ["devbox", { heard: null, refused: why }],
-      ]),
-    }).map((one) => [one.machine, one.said]),
+      everyMachine: false,
+      reads: answering({ heard: { resources: broken, at: FIXTURE_NOW } }),
+    }).map((one) => [one.machine, one.kinds.map((kind) => kind.leases)]),
+  ).toEqual([
+    [
+      "devbox",
+      [
+        {
+          kind: "failed",
+          words: "Databases could not be read: Leasehold did not answer",
+        },
+      ],
+    ],
+  ]);
+});
+
+test("a machine whose load, memory or disk cannot be read is not taken for a quiet one", () => {
+  const blind = { ...QUIET, load: null, disk: null };
+  expect(
+    shownFor({
+      reads: answering({ heard: { resources: blind, at: FIXTURE_NOW } }),
+    }).map((one) => [one.machine, one.unmeasured]),
   ).toEqual([
     ["local", null],
-    ["devbox", `devbox could not be read: ${why}`],
+    ["devbox", "Load and disk could not be read."],
   ]);
+});
+
+test("a machine that is switched off with nothing known to be held does not bring Home's list up", () => {
+  expect(
+    shownFor({
+      machines: linkDownFixture().machines,
+      reads: answering({}),
+    }),
+  ).toEqual([]);
+});
+
+test("what a linked machine held is still shown after a reload finds it out of reach, and its leases carry no press", async () => {
+  const stored = fakeStored();
+  const first = drawn(fixture(), { local: QUIET, devbox: BUSY }, stored);
+  await first.view.findByRole("region", { name: "Kilns" });
+  await act(async () => {});
+  first.view.unmount();
+  const { view } = drawn(linkDownFixture(), { local: QUIET }, stored);
+  await view.findByRole("region", { name: "Kilns" });
+  const devbox = machineNamed(view.container, "devbox")!;
+  expect([
+    textOf(devbox.querySelector("[role=status]")),
+    devbox.querySelectorAll("[data-list-row]").length,
+    within(devbox).queryAllByRole("button", { name: /Release|Keep/ }).length,
+  ]).toEqual([
+    expect.stringMatching(/^Out of reach since .*This is what it held at /),
+    2,
+    0,
+  ]);
+});
+
+test("a machine that does not answer in 10 seconds is said to be slow", async () => {
+  const { view, clock } = drawn(fixture(), {
+    local: BUSY,
+    devbox: "never answers",
+  });
+  await view.findByRole("region", { name: "Kilns" });
+  await act(async () => clock.advance(10_000));
+  expect(
+    textOf(
+      machineNamed(view.container, "devbox")!.querySelector("[role=status]"),
+    ),
+  ).toBe("devbox is slow to answer.");
 });
 
 test("machines are read each minute while the window is seen, and not while it is hidden", async () => {
@@ -330,15 +454,6 @@ test("machines are read each minute while the window is seen, and not while it i
   const hidden = reads();
   await act(async () => visibility.show());
   expect([shown, hidden, reads()]).toEqual([4, 4, 6]);
-});
-
-test("a reading that grows old is said to be, by its time", () => {
-  expect(
-    shownFor({ now: FIXTURE_NOW + 5 * 60_000 }).map((one) => one.said),
-  ).toEqual([
-    "local is slow to answer. This is what it held at 11:30 AM.",
-    "devbox is slow to answer. This is what it held at 11:30 AM.",
-  ]);
 });
 
 test("where presses are not offered, as on a phone, the leases are shown without them", () => {

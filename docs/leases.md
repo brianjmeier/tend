@@ -55,6 +55,11 @@ A toolkit's leases appear there when its published list says
 
 On its first start with Resources, Tend turns each kept board's Databases,
 Browsers and Servers lists into one Resources in the place of the first.
+The boards it changed are kept as they were under `upgrades/lease-lists` in
+Tend's state, each by its board's key.
+
+A Tendy's export of its board lists the leases on the machine that hosts it,
+and names the machines it leaves out.
 
 ## State and upgrades
 

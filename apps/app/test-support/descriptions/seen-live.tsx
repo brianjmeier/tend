@@ -31,6 +31,8 @@ import {
   type SettingsPort,
 } from "../../src/descriptions/settings-port";
 import { windowOf } from "../../src/descriptions/window";
+import { fakeStored } from "../../src/stored/fake";
+import type { Stored } from "../../src/stored/stored";
 import { fakeScroll } from "../scroll";
 import { fakeVisibility } from "../visibility";
 import { portsFor, UNSCRIPTED, windowFactsOn } from "./ports";
@@ -151,6 +153,7 @@ const drawnBy = (
   here: TendyId,
   call: Call,
   settings: SettingsPort,
+  stored: Stored = fakeStored(),
 ) => {
   const recorded = recordedPresses(call);
   const seen: Seen = { acts: recorded.seen, said: [] };
@@ -160,6 +163,7 @@ const drawnBy = (
   const window = windowOf({
     ...windowFactsOn(UNSCRIPTED, []),
     timers: clock,
+    stored,
     scroll,
     visibility,
   });
@@ -197,6 +201,13 @@ export const drawnLiveAt = (text: string, data: Data, here: TendyId) =>
 
 export const drawnLiveCalling = (text: string, data: Data, call: Call) =>
   drawnBy("garden", text, data, homeIn(data), call, NO_SETTINGS);
+
+export const drawnLiveStoring = (
+  text: string,
+  data: Data,
+  call: Call,
+  stored: Stored,
+) => drawnBy("garden", text, data, homeIn(data), call, NO_SETTINGS, stored);
 
 export const drawnLive = (text: string, data: Data) =>
   drawnLiveAt(text, data, homeIn(data));

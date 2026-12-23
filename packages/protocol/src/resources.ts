@@ -1,4 +1,5 @@
 import {
+  dict,
   list,
   nullable,
   real,
@@ -29,21 +30,31 @@ export type ResourceKind = {
 
 const room = struct<Room>({ total: whole, free: whole });
 
+const resourceKind = struct<ResourceKind>({
+  toolkit: ToolkitId,
+  name: text,
+  leases: union<LeasesRead>({
+    read: { rows: list(listedRow) },
+    failed: { why: text },
+  }),
+});
+
+export type LeasesHeld = {
+  readonly kinds: readonly ResourceKind[];
+  readonly at: number;
+};
+
+export const leasesHeld = dict(
+  text,
+  struct<LeasesHeld>({ kinds: list(resourceKind), at: whole }),
+);
+
 export type MachineResources = MessageOf<typeof machineResources>;
 export const machineResources = message({
   load: nullable(struct<Load>({ average: real, cores: whole })),
   memory: nullable(room),
   disk: nullable(room),
-  kinds: list(
-    struct<ResourceKind>({
-      toolkit: ToolkitId,
-      name: text,
-      leases: union<LeasesRead>({
-        read: { rows: list(listedRow) },
-        failed: { why: text },
-      }),
-    }),
-  ),
+  kinds: list(resourceKind),
 });
 
 export type ResourcesAsked = {

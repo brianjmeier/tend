@@ -81,7 +81,7 @@ export function guestSessions(
         while (!signal.aborted) {
           try {
             const answer = await registry.withPool(name, (pool) =>
-              pool.call(session, { kind: "release" }),
+              pool.call(session, { kind: "release", lease: null }),
             );
             if (answer.kind === "done") return;
             if (

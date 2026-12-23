@@ -677,6 +677,7 @@ export type HoldsView = {
 export type ResourcesView = {
   readonly garden: TendyId;
   readonly everyMachine: boolean;
+  readonly machines: ReadonlySet<string>;
 };
 
 export type ShapeViews = {

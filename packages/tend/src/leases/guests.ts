@@ -5,7 +5,8 @@ export type Guest = { readonly owner: string; readonly workspace: string };
 export type GuestAction =
   | { kind: "lease"; needs: string }
   | { kind: "keep"; kept: boolean }
-  | { kind: "held" | "using" | "release" };
+  | { kind: "release"; lease: string | null }
+  | { kind: "held" | "using" };
 
 export type GuestPool = {
   readonly variants: readonly string[];
