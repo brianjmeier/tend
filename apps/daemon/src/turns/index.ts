@@ -102,6 +102,7 @@ import {
   writeHeld,
   type Held,
   type PutBack,
+  type Unseen,
 } from "./held";
 import { liveHub, type LiveNext } from "./live";
 import { keptWidget } from "./widgets";
@@ -383,6 +384,13 @@ export const NO_LONGER_QUEUED =
 export const HANDED_BEFORE_RESTART =
   "Tend handed you this before it restarted, and you had not read it yet. Check whether you already acted on it.";
 
+export const CONTINUE_WORDS = "Continue the interrupted work.";
+
+export const GIVEN_AGAIN =
+  "You were cut off before you showed any sign of the words below, so here they are again. If you already have them, they are the same words, not new ones: do what they ask only once.";
+
+export const FILES_GONE = "They came with files that Tend cannot give you now.";
+
 export const noLongerAsked = (tendy: TendyId, id: AskedId): AskTaken => ({
   kind: "not-waiting",
   why: `${tendy}'s program no longer waits on the question ${id}`,
@@ -487,6 +495,22 @@ const goesOnWith = (delivery: Delivery): boolean =>
   delivery.kind === "wake" || shownOf(delivery).about.kind === "answer";
 
 const isAnFyi = (delivery: Delivery): boolean => delivery.kind === "fyi";
+
+const isContinue = (delivery: Delivery): boolean =>
+  delivery.kind === "wake" && delivery.words === CONTINUE_WORDS;
+
+const wakeOf = (words: string): Delivery => ({
+  by: TEND_HAND,
+  words,
+  kind: "wake",
+  id: null,
+  goes: "now",
+  files: [],
+  pointed: [],
+  letter: null,
+  pressed: null,
+  seen: null,
+});
 
 const handedBeforeRestart = (delivery: Delivery): Delivery =>
   delivery.kind === "mail" && !delivery.words.startsWith(HANDED_BEFORE_RESTART)
@@ -619,6 +643,7 @@ type Given = {
   readonly fyis: readonly Delivery[];
   readonly notice: Notice;
   readonly again: boolean;
+  readonly before: Unseen | null;
 };
 
 const sameWords = (one: Delivery, other: Delivery): boolean =>
@@ -846,6 +871,7 @@ const owned = ({
   let stopped = false;
   let notice: Notice = NO_NOTICE;
   let putBack: PutBack | null = null;
+  let unseen: Unseen | null = null;
   const askedAgain = new WeakSet<Delivery>();
   let kept = "";
   let turn: Live | null = null;
@@ -986,6 +1012,7 @@ const owned = ({
       fyis: [...unread.filter(isAnFyi), ...fyis],
       putBack,
       reading: [...inTurn, ...afterTurn].map(([id, from]) => ({ id, from })),
+      unseen,
     };
     const text = heldText(now);
     if (!loaded || text === kept) return;
@@ -1175,6 +1202,11 @@ const owned = ({
         notice: unstarted.notice,
       };
     }
+    if (live !== null && live.given !== null && writing === null) {
+      const waits = unstarted !== null && fromSomeone(unstarted.delivery);
+      if (waits) unseen = unstarted.before;
+      if (live.aborted || !gone) unseen = null;
+    }
     if (!verdictOwed && live?.aborted !== true && !gone) await writeUnread();
     const leaving = live === null ? null : leaveTurn(live);
     quiet();
@@ -1295,6 +1327,7 @@ const owned = ({
 
   const interrupt = (live: Live, byPerson: boolean): void => {
     void running.stop().catch(programError);
+    unseen = null;
     live.aborted = true;
     live.interrupted = byPerson;
     if (live.interrupted) drain();
@@ -1467,13 +1500,14 @@ const owned = ({
 
   const handedOff = async (
     handOff: HandOff,
-    asked: SayId | null,
+    asked: readonly (SayId | null)[],
   ): Promise<string> => {
     const file = `${handOff.folder}/${HISTORY_FILE}`;
     if (handOff.why.kind === "written") return writtenText(handOff.why);
     const made = handOffText(
       (await owner.transcript.rows()).filter(
-        (row) => asked === null || row.kind !== "person" || row.id !== asked,
+        (row) =>
+          row.kind !== "person" || row.id === null || !asked.includes(row.id),
       ),
       handOff.why,
       file,
@@ -1511,11 +1545,27 @@ const owned = ({
       (again || !queue.some((one) => sameWords(before.words, one)))
         ? before
         : null;
-    const handOff = told.handOff ?? carried?.notice.handOff ?? null;
+    const handOff =
+      told.handOff ?? carried?.notice.handOff ?? unseen?.notice.handOff ?? null;
     const lead =
       handOff === null
         ? []
-        : [await handedOff(handOff, again ? delivery.id : null)];
+        : [
+            await handedOff(handOff, [
+              ...(again ? [delivery.id] : []),
+              ...(unseen?.words.map((one) => one.id) ?? []),
+            ]),
+          ];
+    const lost =
+      unseen === null || purpose === "handoff"
+        ? null
+        : {
+            ...unseen,
+            words: unseen.words.filter(
+              (one) => stillDue(one) && !sameWords(one, delivery),
+            ),
+          };
+    const lostFiles = lost?.words.flatMap((one) => one.files) ?? [];
     const readied = await ready(tendy);
     if (retiring !== null) {
       if (purpose === "handoff")
@@ -1534,19 +1584,43 @@ const owned = ({
       ...(told.words === null ? [] : [told.words]),
       ...(readied === null ? [] : [readied]),
     ];
-    const text = [
-      ...lead,
-      ...rode,
-      ...tendSaid,
-      ...reading.map((one) => one.words),
-      delivery.words,
-    ].join("\n\n");
-    const answer = await given(
-      text,
-      delivery.files,
-      delivery.pointed,
-      "prompt",
-    );
+    const lostSaid =
+      lost === null
+        ? []
+        : [
+            ...(lost.notice.words === null ? [] : [lost.notice.words]),
+            ...[...lost.fyis, ...lost.words].map((one) => one.words),
+          ];
+    const lostWith = (files: "files" | "no files"): readonly string[] =>
+      lostSaid.length === 0
+        ? []
+        : [
+            GIVEN_AGAIN,
+            ...lostSaid,
+            ...(files === "no files" ? [FILES_GONE] : []),
+          ];
+    const asking = (files: "files" | "no files"): Promise<Taken> =>
+      given(
+        [
+          ...lead,
+          ...rode,
+          ...tendSaid,
+          ...reading.map((one) => one.words),
+          ...lostWith(files),
+          delivery.words,
+        ].join("\n\n"),
+        [...(files === "files" ? lostFiles : []), ...delivery.files],
+        [
+          ...(lost?.words.flatMap((one) => one.pointed) ?? []),
+          ...delivery.pointed,
+        ],
+        "prompt",
+      );
+    const whole = await asking("files");
+    const answer =
+      whole.kind === "refused" && lostFiles.length > 0
+        ? await asking("no files")
+        : whole;
     if (answer.kind === "busy") {
       if (purpose === "handoff")
         return refused({ kind: "invalid" }, UNSETTLED_CONTINUE);
@@ -1558,7 +1632,26 @@ const owned = ({
     if (carried !== null) putBack = null;
     fyis = fyis.filter((one) => !reading.includes(one));
     took(delivery, "prompt");
-    owner.started = delivery.words;
+    owner.started = [...lostSaid, delivery.words].join("\n\n");
+    const givenNow = {
+      fyis: [...(carried?.fyis ?? []), ...reading],
+      notice: {
+        handOff,
+        words: joined([carried?.notice.words ?? null, told.words]),
+      },
+    };
+    if (purpose === "work")
+      unseen = {
+        words: [
+          ...(lost?.words ?? []),
+          ...(isContinue(delivery) ? [] : [delivery]),
+        ],
+        fyis: [...(lost?.fyis ?? []), ...givenNow.fyis],
+        notice: {
+          handOff,
+          words: joined([lost?.notice.words ?? null, givenNow.notice.words]),
+        },
+      };
     const live: Live = {
       stops: since,
       of: "work",
@@ -1571,12 +1664,9 @@ const owned = ({
       grace: null,
       given: {
         delivery,
-        fyis: [...(carried?.fyis ?? []), ...reading],
-        notice: {
-          handOff,
-          words: joined([carried?.notice.words ?? null, told.words]),
-        },
+        ...givenNow,
         again,
+        before: lost,
       },
     };
     compactionAsked = false;
@@ -1586,6 +1676,8 @@ const owned = ({
     tell(tendy, { kind: "started", of: live.of, begun: live.begun });
     listen();
     showQueue();
+    // Kept beside its rows, not after them, so a crash has no time to lose the words.
+    const landing = keep();
     await write([
       OPENED,
       ...tendSaid.map(
@@ -1600,6 +1692,7 @@ const owned = ({
       ...reading.flatMap(said),
       ...(again || askedAgain.has(delivery) ? [] : said(delivery)),
     ]);
+    await landing;
     if (since < stops && !live.aborted)
       interrupt(live, stoppedBy?.kind === "person");
     await restIfStoppedAndOver();
@@ -1780,6 +1873,7 @@ const owned = ({
     }
     if (turn === null || turn.seen) return;
     turn.seen = true;
+    if (turn.given !== null && writing === null) unseen = null;
     if (!turn.aborted && (stopped || turn.stops < stops))
       interrupt(turn, stoppedBy?.kind === "person");
   };
@@ -1907,6 +2001,7 @@ const owned = ({
       person && live !== null && live.unanswered !== null
         ? [live.unanswered]
         : [];
+    if (person || live !== null) unseen = null;
     if (live !== null) {
       live.unanswered = null;
       live.aborted = true;
@@ -1934,18 +2029,7 @@ const owned = ({
   };
 
   const tellToCarryOn = (words: string): Delivery => {
-    const wake: Delivery = {
-      by: TEND_HAND,
-      words,
-      kind: "wake",
-      id: null,
-      goes: "now",
-      files: [],
-      pointed: [],
-      letter: null,
-      pressed: null,
-      seen: null,
-    };
+    const wake: Delivery = wakeOf(words);
     queue.unshift(wake);
     return wake;
   };
@@ -2141,6 +2225,7 @@ const owned = ({
     stopped = taken.stopped;
     notice = taken.notice;
     putBack = taken.putBack;
+    unseen = taken.unseen;
     inTurn = new Map(taken.reading.map(({ id, from }) => [id, from]));
     armed = taken.keep;
     kept = heldText(taken);
@@ -2215,18 +2300,7 @@ const owned = ({
       }),
     carryOn: (words) =>
       job(async () => {
-        const wake: Delivery = {
-          by: TEND_HAND,
-          words,
-          kind: "wake",
-          id: null,
-          goes: "now",
-          files: [],
-          pointed: [],
-          letter: null,
-          pressed: null,
-          seen: null,
-        };
+        const wake: Delivery = wakeOf(words);
         if (rested || gone)
           return refused(
             { kind: "gone" },
@@ -2335,22 +2409,7 @@ const owned = ({
           queue.length > 0
         )
           return { kind: "unasked", why: UNSETTLED_CONTINUE };
-        const answer = await begin(
-          {
-            by: TEND_HAND,
-            words,
-            kind: "wake",
-            id: null,
-            goes: "now",
-            files: [],
-            pointed: [],
-            letter: null,
-            pressed: null,
-            seen: null,
-          },
-          stops,
-          "handoff",
-        );
+        const answer = await begin(wakeOf(words), stops, "handoff");
         if (answer.kind !== "started")
           return {
             kind: "unasked",
@@ -2370,18 +2429,7 @@ const owned = ({
         return Promise.resolve(
           refused({ kind: "invalid" }, `${tendy} has no turn to ask again`),
         );
-      const asking: Delivery = {
-        by: TEND_HAND,
-        words,
-        kind: "wake",
-        id: null,
-        goes: "now",
-        files: [],
-        pointed: [],
-        letter: null,
-        pressed: null,
-        seen: null,
-      };
+      const asking: Delivery = wakeOf(words);
       askedAgain.add(asking);
       return conversation.deliver(asking);
     },
@@ -2734,12 +2782,15 @@ export const conversations = (
     const read = await readHeld(world.files, heldAt(tendy));
     if (
       read.kind === "read" &&
-      (read.held.keep !== null || read.held.putBack !== null)
+      (read.held.keep !== null ||
+        read.held.putBack !== null ||
+        read.held.unseen !== null)
     )
       await writeHeld(world.files, heldAt(tendy), {
         ...read.held,
         keep: null,
         putBack: null,
+        unseen: null,
       });
   };
 
