@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 
 import { Sheet } from "../../../../../../packages/kit/src/parts/sheet/sheet";
-import { Nothing, drawn, type Acting, type PropsOf } from "../drawing";
+import { Nothing, drawn, type PropsOf } from "../drawing";
+import type { Acting } from "../../../kit/press-button";
 import { Cover } from "../../place";
 import { ClosePress } from "../overlay/overlay";
 

@@ -11,6 +11,7 @@ import {
   answeredBy,
   answeredWords,
   heldWords,
+  isLook,
   NOTHING_CHOSEN,
   type Chosen,
 } from "../../../../../../packages/view/src/asks";
@@ -19,11 +20,9 @@ import type {
   AskOptionView,
   AskQuestionView,
   AskView,
-  ShownPage,
 } from "../../../../../../packages/view/src/index";
 import { useAnswering, type Answering } from "../../../asks/answering";
 import { QUESTION_FOCUS, useAskKeys } from "../../../asks/keys";
-import { COMMIT_SHORTCUTS } from "../../../shell/keys";
 import {
   QuestionInputs,
   type QuestionProps,
@@ -35,24 +34,29 @@ import {
   type ClearingAll,
   type ClearingOne,
 } from "../../../asks/clear-all";
+import {
+  AnswerPress,
+  CallFoot,
+  callMarks,
+  WaitsForLink,
+  ShowPress,
+} from "../../../asks/call-parts";
 import { AskStanding } from "../../../asks/standing";
-import { useShowWords } from "../../../asks/shown-page";
-import { Sprite } from "../../../face/sprite";
-import { RoleChip } from "../../../kit/role-chip";
 import { cx, Icon } from "../../../kit/icons";
 import { ownAskIn, Reading, settledIn, useLive, type Live } from "../../live";
 import { FOCUS_RING } from "../../../kit/primitives";
 import { FIELD } from "../../../kit/field";
 import { GlyphPress } from "../../../kit/glyph-press";
 import { menuGroups, MenuButton, type MenuItem } from "../../../kit/menu";
-import { KeyHint } from "../../../shell/key-hint";
-import { useCardKeys } from "../../card";
+import { useCardKeys, useOneCardTitle } from "../../card";
 import { useCanvasSeat } from "../../selection";
-import { CardFace, CardTitle, useOneCardTitle } from "../card/card";
+import { CardFace, CardTitle } from "../card/card";
 import { drawn } from "../drawing";
-import { PressButton } from "../press/press";
+import { CallHeader, CallSection } from "./call-section";
+import { DrawnLook } from "./look";
+import { PressButton } from "../../../kit/press-button";
 import { HeldSettings } from "../settingrow/held";
-import { noAsk, WaitsMark } from "../need/need";
+import { noAsk } from "../need/need";
 import {
   DRAWN_ASK,
   InItsNote,
@@ -136,24 +140,6 @@ function Question(props: QuestionProps) {
   );
 }
 
-function Asker({ view }: { readonly view: AskView }) {
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-meta text-muted">
-      <Sprite
-        palette={view.who.palette}
-        size="asker"
-        pose="attentive"
-        ahead={null}
-      />
-      <span className="min-w-0 font-medium text-ink [overflow-wrap:anywhere]">
-        {view.who.name}
-      </span>
-      <RoleChip role={view.who.role} palette={view.who.palette} />
-      <span className="min-w-0">asked {view.at} ago</span>
-    </div>
-  );
-}
-
 const WORDS = {
   decision: "Waits for your decision",
   answer: "Waits for your answer",
@@ -212,25 +198,6 @@ const settledOf = (live: Live, ask: string): Answered | null => {
         said: `${view.said}.`,
       };
 };
-
-function ShowPress({
-  shown,
-  asker,
-  live,
-}: {
-  readonly shown: ShownPage;
-  readonly asker: string;
-  readonly live: Live;
-}) {
-  const words = useShowWords(shown, asker);
-  return (
-    <PressButton
-      look="plain"
-      glyph="file"
-      tells={{ ...words, act: () => void live.act(shown.show) }}
-    />
-  );
-}
 
 const IN_CONTEXT = {
   word: "Show in context",
@@ -331,8 +298,9 @@ function Proposal({
     <CardFace stop={false}>
       <section
         aria-label={view.title}
-        data-ask={view.key}
-        className="flex w-full min-w-0 flex-col"
+        {...callMarks(view)}
+        tabIndex={-1}
+        className={cx("flex w-full min-w-0 flex-col", FOCUS_RING)}
       >
         <CardTitle
           words={view.title}
@@ -367,17 +335,20 @@ function Proposal({
             onChange={(event) => setWords(event.currentTarget.value)}
           />
         )}
-        {view.waitsFor === null ? null : (
-          <p className="m-0 pt-2 text-meta text-muted">
-            Your answer waits for the link to {view.waitsFor}.
-          </p>
-        )}
+        <div className="pt-2 empty:hidden">
+          <WaitsForLink view={view} />
+        </div>
         <div className="-mx-3.5 -mb-3.5 flex flex-wrap items-center gap-2 self-stretch border-t border-line px-3.5 py-2">
           <p className="m-0 min-w-0 text-meta text-muted">
             {PROPOSAL.unwritten}
           </p>
           {argument === null ? null : (
-            <ShowPress shown={argument} asker={view.who.name} live={live} />
+            <ShowPress
+              shown={argument}
+              asker={view.who.name}
+              hint={null}
+              onAct={live.act}
+            />
           )}
           <InContext ask={view.ask} />
           <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
@@ -536,8 +507,9 @@ function SecretsAsk({
     <CardFace stop={false}>
       <section
         aria-label={view.title}
-        data-ask={view.key}
-        className="flex w-full min-w-0 flex-col"
+        {...callMarks(view)}
+        tabIndex={-1}
+        className={cx("flex w-full min-w-0 flex-col", FOCUS_RING)}
       >
         <CardTitle words={view.title} byline={bylineOf(view, own, "asked")} />
         <div className="pt-2 empty:hidden">
@@ -564,11 +536,9 @@ function SecretsAsk({
             </span>
           </p>
         )}
-        {view.waitsFor === null ? null : (
-          <p className="m-0 pb-2 text-meta text-muted">
-            Your answer waits for the link to {view.waitsFor}.
-          </p>
-        )}
+        <div className="pb-2 empty:hidden">
+          <WaitsForLink view={view} />
+        </div>
         <div className="-mx-3.5 -mb-3.5 flex flex-wrap items-center gap-2 self-stretch border-t border-line px-3.5 py-2">
           <p className="m-0 min-w-0 flex-1 text-meta text-muted">
             {heardWords(view.who.name, view.questions.length)}
@@ -626,7 +596,6 @@ function Deciding({
   readonly onAnswered?: (answered: Answered) => void;
 }) {
   const { view } = asked;
-  const heading = useId();
   const oneCard = useOneCardTitle();
   const telling = (act: Act) =>
     Promise.resolve(live.act(act)).then(() =>
@@ -688,39 +657,26 @@ function Deciding({
     );
   return (
     <CardFace stop={false}>
-      <section
-        aria-labelledby={heading}
-        data-ask={view.key}
-        data-stop={written(view) ? "" : undefined}
-        data-need={written(view) ? "" : undefined}
-        tabIndex={-1}
-        className={cx("flex w-full min-w-0 flex-col gap-3", FOCUS_RING)}
-        {...keys}
+      <CallSection
+        view={view}
+        name={view.title}
+        header={
+          <CallHeader
+            view={view}
+            own={view.who.id === live.here}
+            waits={written(view) ? WORDS.answer : WORDS.decision}
+            when={`asked ${view.at} ago`}
+          />
+        }
+        why={
+          asked.why === "" || asked.why === view.title || asked.why === oneCard
+            ? null
+            : asked.why
+        }
+        stop={written(view)}
+        ring={FOCUS_RING}
+        keys={keys}
       >
-        {view.who.id === live.here ? (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-            <WaitsMark words={written(view) ? WORDS.answer : WORDS.decision} />
-            <span className="text-meta text-muted">asked {view.at} ago</span>
-          </div>
-        ) : (
-          <>
-            <Asker view={view} />
-            <WaitsMark words={written(view) ? WORDS.answer : WORDS.decision} />
-          </>
-        )}
-        <h3
-          id={heading}
-          className="m-0 text-page-heading font-semibold text-ink [overflow-wrap:anywhere]"
-        >
-          {view.title}
-        </h3>
-        {asked.why === "" ||
-        asked.why === view.title ||
-        asked.why === oneCard ? null : (
-          <p className="m-0 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]">
-            {asked.why}
-          </p>
-        )}
         <AskStanding view={view} />
         {view.questions.map((question, at) => (
           <Question
@@ -740,27 +696,16 @@ function Deciding({
             </span>
           </p>
         )}
-        {view.waitsFor === null ? null : (
-          <p className="m-0 text-meta text-muted">
-            Your answer waits for the link to {view.waitsFor}.
-          </p>
-        )}
-        <div
-          ref={foot}
-          className="flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5"
-        >
+        <WaitsForLink view={view} />
+        <CallFoot ref={foot} lined>
           {answerable(view, chosen) ? (
-            <PressButton
-              look="primary"
-              glyph={sending ? "busy" : "send"}
+            <AnswerPress
               word={replies === null ? unreadyOf(view, chosen) : WORDS.send}
-              aria-keyshortcuts={`Enter ${COMMIT_SHORTCUTS}`}
-              aria-busy={sending || undefined}
-              disabled={replies === null || sending || held}
+              ready={replies !== null}
+              going={sending}
+              disabled={sending || held}
               onPress={send}
-            >
-              {replies === null ? null : <KeyHint keys="↵" />}
-            </PressButton>
+            />
           ) : null}
           <PressButton
             look="ghost"
@@ -784,11 +729,16 @@ function Deciding({
           {clearingOne.confirm}
           {answering.asking}
           {argument === null ? null : (
-            <ShowPress shown={argument} asker={view.who.name} live={live} />
+            <ShowPress
+              shown={argument}
+              asker={view.who.name}
+              hint={null}
+              onAct={live.act}
+            />
           )}
           <InContext ask={view.ask} />
-        </div>
-      </section>
+        </CallFoot>
+      </CallSection>
     </CardFace>
   );
 }
@@ -841,6 +791,8 @@ export function Decided({ ask }: { readonly ask: string }) {
     >
       {(seen, live) => {
         if (seen.kind === "answered") return <Done answered={seen.answered} />;
+        const { view } = seen.asked;
+        if (isLook(view)) return <DrawnLook look={view} live={live} />;
         return (
           <Deciding asked={seen.asked} live={live} onAnswered={setAnswered} />
         );

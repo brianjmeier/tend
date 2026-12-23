@@ -1,0 +1,96 @@
+import type { FocusEvent, ReactNode } from "react";
+
+import type { AskView } from "../../../../../../packages/view/src/index";
+import { callMarks } from "../../../asks/call-parts";
+import { CallWords, type CallKeys } from "../../../asks/call-row";
+import { Sprite } from "../../../face/sprite";
+import { cx } from "../../../kit/icons";
+import { RoleChip } from "../../../kit/role-chip";
+import { WaitsMark } from "../need/need";
+
+export function CallHeader({
+  view,
+  own,
+  waits,
+  when,
+}: {
+  readonly view: AskView;
+  readonly own: boolean;
+  readonly waits: string;
+  readonly when: string | null;
+}) {
+  const { who } = view;
+  const since = when === null ? null : <span className="min-w-0">{when}</span>;
+  if (own)
+    return (
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-meta text-muted">
+        <WaitsMark words={waits} />
+        {since}
+      </div>
+    );
+  return (
+    <>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-meta text-muted">
+        <Sprite
+          palette={who.palette}
+          size="asker"
+          pose="attentive"
+          ahead={null}
+        />
+        <span className="min-w-0 font-medium text-ink [overflow-wrap:anywhere]">
+          {who.name}
+        </span>
+        <RoleChip role={who.role} palette={who.palette} />
+        {since}
+      </div>
+      <WaitsMark words={waits} />
+    </>
+  );
+}
+
+type SectionKeys = CallKeys & {
+  readonly onFocus: (event: FocusEvent<HTMLElement>) => void;
+};
+
+export function CallSection({
+  view,
+  name,
+  header,
+  why,
+  stop,
+  ring,
+  keys,
+  children,
+}: {
+  readonly view: AskView;
+  readonly name: string;
+  readonly header: ReactNode;
+  readonly why: string | null;
+  readonly stop: boolean;
+  readonly ring: string;
+  readonly keys: SectionKeys;
+  readonly children: ReactNode;
+}) {
+  return (
+    <section
+      {...keys}
+      {...callMarks(view)}
+      aria-label={name}
+      data-stop={stop ? "" : undefined}
+      data-need={stop ? "" : undefined}
+      tabIndex={-1}
+      className={cx("flex w-full min-w-0 flex-col gap-3", ring)}
+    >
+      {header}
+      <h3 className="m-0 text-page-heading font-semibold text-ink [overflow-wrap:anywhere]">
+        <CallWords words={view.title} part="title" />
+      </h3>
+      {why === null ? null : (
+        <p className="m-0 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]">
+          <CallWords words={why} part="why" />
+        </p>
+      )}
+      {children}
+    </section>
+  );
+}

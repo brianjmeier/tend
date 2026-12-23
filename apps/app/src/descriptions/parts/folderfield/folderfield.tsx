@@ -2,7 +2,7 @@ import { FolderField } from "../../../../../../packages/kit/src/parts/folderfiel
 import { cx, Icon } from "../../../kit/icons";
 import { Breakable, BREAKABLE_WORDS } from "../../../kit/primitives";
 import { drawn } from "../drawing";
-import { PressButton } from "../press/press";
+import { PressButton } from "../../../kit/press-button";
 import { FieldRow } from "../fields";
 
 export const DrawnFolderField = drawn(

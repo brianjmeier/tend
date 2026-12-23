@@ -229,7 +229,7 @@ describe("To look at", () => {
   test("a look draws its own card with who shows it, what to look at and why, a press to open what it points at, and Seen, which clears it at once; the heading counts it as to look at", async () => {
     const { acts } = drawn({ calls: [LOOK], waiting: [], none: LOOKS_NONE });
     const look = within(
-      region().querySelector(`[data-look="${DEMO}"]`) as HTMLElement,
+      region().querySelector(`[data-call="${DEMO}"]`) as HTMLElement,
     );
     expect([
       region().querySelector("[aria-label]")?.getAttribute("aria-label"),
@@ -241,7 +241,7 @@ describe("To look at", () => {
       look.getByRole("link", { name: "Open link" }).getAttribute("href"),
       look.getAllByRole("button").map((button) => button.textContent),
       region().querySelectorAll("[data-ask]").length,
-    ]).toEqual(["https://example.com/refunds-demo", ["Seen", "Open"], 0]);
+    ]).toEqual(["https://example.com/refunds-demo", ["Seen↵", "Open"], 0]);
     await act(async () => {
       fireEvent.click(
         look.getByRole("button", {
@@ -250,6 +250,38 @@ describe("To look at", () => {
       );
     });
     expect(acts).toEqual([{ kind: "dismiss", ask: DEMO }]);
+  });
+
+  test("Enter on a look in the list marks it seen, and a refused press can be tried again", async () => {
+    const { acts, pending } = drawn({
+      calls: [LOOK],
+      waiting: [],
+      none: LOOKS_NONE,
+    });
+    const look = region().querySelector(`[data-call="${DEMO}"]`) as HTMLElement;
+    fireEvent.keyDown(look, { key: "Enter" });
+    fireEvent.keyDown(look, { key: "Enter" });
+    expect(acts).toEqual([{ kind: "dismiss", ask: DEMO }]);
+    await act(async () => pending[0]!.refuse());
+    fireEvent.keyDown(look, { key: "Enter" });
+    expect(acts.length).toBe(2);
+  });
+
+  test("a look whose Seen waits for a link says which one, and takes no second press", () => {
+    const { acts } = drawn({
+      calls: [{ ...LOOK, waitsFor: "devbox" }],
+      waiting: [],
+      none: LOOKS_NONE,
+    });
+    const look = region().querySelector(`[data-call="${DEMO}"]`) as HTMLElement;
+    fireEvent.keyDown(look, { key: "Enter" });
+    expect([
+      acts,
+      within(look).getByRole("status").textContent,
+      within(look)
+        .getByRole("button", { name: /^Seen/ })
+        .hasAttribute("disabled"),
+    ]).toEqual([[], "Seen waits for the link to devbox.", true]);
   });
 
   test("a region with no look says there is nothing to look at", () => {
@@ -266,7 +298,7 @@ describe("To look at", () => {
     expect([
       region().querySelector("[aria-label]")?.getAttribute("aria-label"),
       region().querySelectorAll("[data-ask]").length,
-      region().querySelectorAll("[data-look]").length,
+      region().querySelectorAll("[data-call]:not([data-ask])").length,
     ]).toEqual(["Needs you: 2 questions, 1 to look at", 1, 1]);
   });
 

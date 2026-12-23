@@ -736,7 +736,7 @@ describe("a program's question in the conversation", () => {
           <VisibilityContext.Provider value={fakeVisibility()}>
             <OnTheMac>
               <div role="tabpanel">
-                <div data-ask={GO_ON.id} />
+                <div data-ask={GO_ON.id} data-call={GO_ON.id} />
                 <Talk
                   sighting={null}
                   pointing={NOT_POINTING}

@@ -1,4 +1,9 @@
-import { useLayoutEffect, useState, useSyncExternalStore } from "react";
+import {
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 import { Asks } from "../../../../../../packages/kit/src/parts/asks/asks";
 import {
@@ -11,7 +16,13 @@ import {
 } from "../../../../../../packages/protocol/src/index";
 import {
   askerWords,
+  grouped,
+  isLook,
+  lookCardKey,
+  lookCardsOf,
   tendyAsks,
+  type Group,
+  type LookView,
 } from "../../../../../../packages/view/src/asks";
 import { toolkitCardsOf } from "../../../../../../packages/view/src/fill";
 import {
@@ -32,15 +43,16 @@ import {
   type Live,
 } from "../../live";
 import { Decided, InContext } from "../decision/decision";
+import { DrawnLook, DrawnLooks } from "../decision/look";
+import { useGoesOn } from "../../../asks/goes-on";
 import { useWindowPorts } from "../../window";
 import { drawn } from "../drawing";
 import { AlertMark, NeedLine } from "../need/need";
-import { PressButton } from "../press/press";
-import { Card, useCard } from "../../card";
+import { PressButton } from "../../../kit/press-button";
+import { Card, InOneCard, useCard } from "../../card";
 import { DrawingCard, RegionHeading } from "../../region-kinds/regions";
-import { CallCard } from "../../../asks/call-card";
 import { useNotesOfAsks } from "../../asked-about";
-import { CardFace, CardTitle, InOneCard } from "../card/card";
+import { CardFace, CardTitle } from "../card/card";
 
 type Reach = "own" | "inside";
 
@@ -169,23 +181,35 @@ function Closed({
   );
 }
 
-const groupedByNote = (
-  asks: readonly AskView[],
-  notes: ReadonlyMap<string, string>,
-): readonly (readonly AskView[])[] => {
-  const groups = new Map<string, readonly AskView[]>();
-  for (const ask of asks) {
-    const note = ask.wants.kind === "look" ? undefined : notes.get(ask.ask);
-    const key = note === undefined ? `ask ${ask.key}` : `note ${note}`;
-    groups.set(key, [...(groups.get(key) ?? []), ask]);
-  }
-  return [...groups.values()];
-};
-
 type Opens = {
   readonly isOpen: (asks: readonly AskView[], at: number) => boolean;
   readonly opening: (ask: AskView) => () => void;
 };
+
+function CallHolder({
+  ask,
+  name,
+  children,
+}: {
+  readonly ask: AskView;
+  readonly name: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Card
+      tendy={TendyId.spelled(ask.who.id)}
+      about={{ kind: "ask", ask: ask.ask }}
+      name={name}
+      proposals={[]}
+      erases={null}
+      as="div"
+      look="flex min-w-0 flex-col rounded-card"
+      marks={{}}
+    >
+      {children}
+    </Card>
+  );
+}
 
 function Own({
   ask,
@@ -199,24 +223,8 @@ function Own({
   readonly onOpen: () => void;
 }) {
   return (
-    <Card
-      tendy={TendyId.spelled(ask.who.id)}
-      about={{ kind: "ask", ask: ask.ask }}
-      name={ask.title}
-      proposals={[]}
-      erases={null}
-      as="div"
-      look="flex min-w-0 flex-col rounded-card"
-      marks={{}}
-    >
-      {ask.wants.kind === "look" ? (
-        <CallCard
-          call={ask}
-          onAct={live.act}
-          opens={ask.who.id !== live.here}
-          rows={null}
-        />
-      ) : open ? (
+    <CallHolder ask={ask} name={ask.title}>
+      {open ? (
         <Decided ask={ask.ask} />
       ) : (
         <Closed
@@ -226,7 +234,7 @@ function Own({
           onAct={live.act}
         />
       )}
-    </Card>
+    </CallHolder>
   );
 }
 
@@ -234,21 +242,12 @@ function OneNote({
   asks,
   title,
 }: {
-  readonly asks: readonly [AskView, ...AskView[]];
+  readonly asks: Group<AskView>;
   readonly title: string;
 }) {
   const [first] = asks;
   return (
-    <Card
-      tendy={TendyId.spelled(first.who.id)}
-      about={{ kind: "ask", ask: first.ask }}
-      name={title}
-      proposals={[]}
-      erases={null}
-      as="div"
-      look="flex min-w-0 flex-col rounded-card"
-      marks={{}}
-    >
+    <CallHolder ask={first} name={title}>
       <CardFace stop={false}>
         <CardTitle words={title} byline={null} />
         <InOneCard.Provider value={title}>
@@ -264,7 +263,7 @@ function OneNote({
           </div>
         </InOneCard.Provider>
       </CardFace>
-    </Card>
+    </CallHolder>
   );
 }
 
@@ -277,10 +276,13 @@ function OwnAsks({
   readonly opens: Opens;
   readonly live: Live;
 }) {
-  const groups = groupedByNote(asks, useNotesOfAsks());
+  const notes = useNotesOfAsks();
+  const groups = grouped(asks, (ask) => {
+    const note = notes.get(ask.ask);
+    return note === undefined ? `ask ${ask.key}` : `note ${note}`;
+  });
   return groups.map((here, at) => {
     const [first, ...rest] = here;
-    if (first === undefined) return null;
     const open = opens.isOpen(here, at);
     if (rest.length === 0 || !open)
       return here.map((ask) => (
@@ -293,13 +295,37 @@ function OwnAsks({
         />
       ));
     return (
-      <OneNote
-        key={first.key}
-        asks={[first, ...rest]}
-        title={first.why ?? first.title}
-      />
+      <OneNote key={first.key} asks={here} title={first.why ?? first.title} />
     );
   });
+}
+
+function Looks({
+  place,
+  looks,
+  live,
+}: {
+  readonly place: CallPlace;
+  readonly looks: readonly LookView[];
+  readonly live: Live;
+}) {
+  return (
+    <section data-calls={place.id} className="flex min-w-0 flex-col gap-3">
+      <PlaceHeading place={place} asks={looks} />
+      {lookCardsOf(looks).map((here) => {
+        const [first, ...rest] = here;
+        return (
+          <CallHolder key={lookCardKey(first)} ask={first} name={first.title}>
+            {rest.length === 0 ? (
+              <DrawnLook look={first} live={live} />
+            ) : (
+              <DrawnLooks looks={here} live={live} />
+            )}
+          </CallHolder>
+        );
+      })}
+    </section>
+  );
 }
 
 function PlaceHeading({
@@ -307,9 +333,9 @@ function PlaceHeading({
   asks,
 }: {
   readonly place: CallPlace;
-  readonly asks: readonly Reached[];
+  readonly asks: readonly AskView[];
 }) {
-  const tallies = asks.map(({ ask }) => tallyOf(ask));
+  const tallies = asks.map(tallyOf);
   return (
     <RegionHeading
       title={place.title}
@@ -357,6 +383,7 @@ function Waits({
 }) {
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const { shows } = useWindowPorts();
+  const goesOn = useGoesOn();
   const requested = useSyncExternalStore(shows.watch, () =>
     shows.wanted(live.here),
   );
@@ -380,7 +407,7 @@ function Waits({
     opening: (ask) => () => setOpened(new Set([...opened, ask.key])),
   };
   return (
-    <section data-asks="" className="flex min-w-0 flex-col gap-3">
+    <section {...goesOn} data-asks="" className="flex min-w-0 flex-col gap-3">
       {waiting.cards.map((card) => (
         <DrawingCard
           key={
@@ -396,20 +423,12 @@ function Waits({
         place === SHARED_CALLS ? (
           <Shared key={place.id} asks={asks} opens={opens} live={live} />
         ) : (
-          <section
+          <Looks
             key={place.id}
-            data-calls={place.id}
-            className="flex min-w-0 flex-col"
-          >
-            <PlaceHeading place={place} asks={asks} />
-            <div className="divide-y divide-line">
-              <OwnAsks
-                asks={asks.map(({ ask }) => ask)}
-                opens={opens}
-                live={live}
-              />
-            </div>
-          </section>
+            place={place}
+            looks={asks.flatMap(({ ask }) => (isLook(ask) ? [ask] : []))}
+            live={live}
+          />
         ),
       )}
     </section>

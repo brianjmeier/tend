@@ -14,7 +14,7 @@ import {
 } from "../../../kit/route-picker";
 import { drawn, type Setting } from "../drawing";
 import { FieldRow, useField } from "../fields";
-import { PressButton } from "../press/press";
+import { PressButton } from "../../../kit/press-button";
 
 const NOTHING_CHOSEN = "Nothing chosen";
 

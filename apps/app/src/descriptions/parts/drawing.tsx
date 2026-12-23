@@ -28,6 +28,7 @@ import {
   type Value,
 } from "../../../../../packages/kit/src/index";
 import { cx } from "../../kit/icons";
+import type { Acting } from "../../kit/press-button";
 import { Guard, IN_PLACE } from "../could-not-draw";
 import { usePresses } from "../presses";
 import { useCanvasSeat } from "../selection";
@@ -42,8 +43,6 @@ export type Does = z.infer<typeof Do.ref>;
 export type PropsOf<P extends Part> = z.infer<P["props"]>;
 
 export type { Told };
-
-export type Acting = Told & { readonly act: () => void };
 
 export type Setting = Told & {
   readonly from: number;

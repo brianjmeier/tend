@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 
 import { NOTHING_CHOSEN, replyOf } from "../../../../packages/view/src/asks";
 import type { AskView } from "../../../../packages/view/src/index";
-import { isCommit, ownerOf } from "../shell/keys";
+import { isCommit, hasTheKeys, isEditable, LOOK_KEY } from "../shell/keys";
 import { ARROW_WAYS } from "../kit/primitives";
 import type { Answering } from "./answering";
 
@@ -58,6 +58,21 @@ const shortcutIn = (row: HTMLElement, event: KeyboardEvent<HTMLElement>) => {
   ].find((one) => one.getAttribute("aria-keyshortcuts") === key);
 };
 
+const ownTarget = (event: KeyboardEvent<HTMLElement>): HTMLElement | null => {
+  const { target, currentTarget } = event;
+  return event.defaultPrevented ||
+    event.nativeEvent.isComposing ||
+    !(target instanceof HTMLElement) ||
+    !currentTarget.contains(target)
+    ? null
+    : target;
+};
+
+const leave = (event: KeyboardEvent<HTMLElement>, target: HTMLElement) => {
+  event.preventDefault();
+  target.blur();
+};
+
 export const useAskKeys = (ask: AskView, answering: Answering) => {
   const ref = useRef<HTMLElement>(null);
   const editAside = useRef<HTMLElement | null>(null);
@@ -69,19 +84,14 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
   }, [answering.chosen]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    const { target, currentTarget, key, shiftKey } = event;
+    const { currentTarget, key, shiftKey } = event;
+    const target = ownTarget(event);
     const sending = isCommit(event.nativeEvent);
     if (
-      event.defaultPrevented ||
+      target === null ||
       (!sending && (event.metaKey || event.ctrlKey || event.altKey)) ||
-      event.nativeEvent.isComposing ||
       answering.held ||
-      answering.pressed !== null
-    )
-      return;
-    if (
-      !(target instanceof HTMLElement) ||
-      !currentTarget.contains(target) ||
+      answering.pressed !== null ||
       target.closest("[data-held-settings]") !== null
     )
       return;
@@ -90,7 +100,7 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
     if (writing && (shiftKey || (key !== "Enter" && key !== "Escape"))) return;
     const onCard = target === currentTarget || target.matches(QUESTION);
     if (!writing && !onCard && !target.matches(CHOICES)) return;
-    if (ownerOf(target) !== "page") return;
+    if (!hasTheKeys(currentTarget)) return;
     const rows = [...currentTarget.querySelectorAll<HTMLElement>(QUESTION)];
     const row = target.closest<HTMLElement>(QUESTION) ?? rows[0];
     if (row === undefined) return;
@@ -126,11 +136,7 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
         return;
       return advance(back);
     }
-    if (key === "Escape") {
-      event.preventDefault();
-      target.blur();
-      return;
-    }
+    if (key === "Escape") return leave(event, target);
     if (key === "Tab") {
       if (shiftKey) return;
       const choice = currentChoice(row);
@@ -179,6 +185,41 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
     if (shiftKey && words) return words.focus();
     if (question.several) return button.focus();
     advance(button);
+  };
+  return { ref, onKeyDown };
+};
+
+export const LOOK_SHOWS = "data-look-shows";
+
+export const useLookKeys = (clear: (() => void) | null) => {
+  const ref = useRef<HTMLElement>(null);
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    const { currentTarget, key } = event;
+    const target = ownTarget(event);
+    if (
+      target === null ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.shiftKey ||
+      isEditable(target) ||
+      !hasTheKeys(currentTarget)
+    )
+      return;
+    const onCard = target === currentTarget;
+    if (key === "Escape" && onCard) return leave(event, target);
+    if (key === "Enter" && onCard && clear !== null) {
+      event.preventDefault();
+      if (!event.repeat) clear();
+      return;
+    }
+    if (key.toUpperCase() !== LOOK_KEY) return;
+    const shown = ref.current?.querySelector<HTMLElement>(
+      `[${LOOK_SHOWS}] :is(a, button)`,
+    );
+    if (!shown) return;
+    event.preventDefault();
+    if (!event.repeat) shown.click();
   };
   return { ref, onKeyDown };
 };

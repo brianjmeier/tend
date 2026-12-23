@@ -343,7 +343,7 @@ test("a part's drawing takes what it needs from drawn() and the kit's index: it 
 });
 
 const DRAWINGS_RULE =
-  "a part's drawing is reached through apps/app/src/descriptions/drawn.tsx alone, and a region kind only from inside apps/app/src/descriptions/, where a part alone re-exports one, and this imports";
+  "a part's drawing is reached through apps/app/src/descriptions/drawn.tsx alone, and a region kind only from inside apps/app/src/descriptions/, where a part alone re-exports one; what something else needs too moves down to apps/app/src/kit/, and is never copied to get past this, and this imports";
 const HOST_RULE =
   "the host and the descriptions Tend ships (apps/app/src/shipped/) import no primitive (apps/app/src/kit/) and no screen's folder (settings, health, archive, spawn, rename, palette, kit-page), and this imports";
 const renderTree = {

@@ -2637,6 +2637,52 @@ describe("Tend goes to the next thing that needs you", () => {
     ]);
   });
 
+  test("T goes on from any option of a question to the look after it, where Enter marks it seen", async () => {
+    const data = fixture();
+    const cap = data.asks.find((ask) => ask.from === WREN)!;
+    const look = {
+      ...cap,
+      id: CallId.spelled("ask-look"),
+      key: "ask-look",
+      wants: {
+        kind: "look" as const,
+        what: "The refunds page with the new copy",
+        at: { kind: "none" as const },
+      },
+    };
+    const { client } = mountedIn(WREN, {
+      stream: [
+        describedAs(
+          { ...data, asks: [...data.asks, look] },
+          WREN,
+          lines('root = Stack("stack", [Asks("own")])'),
+        ),
+      ],
+      script: {
+        ...NO_TRANSCRIPT,
+        "asks.dismiss": () => answered({ kind: "done", done: {} } as never),
+      },
+    });
+    const garden = await waitFor(() =>
+      document.querySelector<HTMLElement>("[data-shell] [data-shell-body]")!,
+    );
+    const plan = await within(garden).findByRole("radio", { name: /Per plan/ });
+    await act(async () => plan.focus());
+    await act(async () => void fireEvent.keyDown(plan, { key: "t" }));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Linden shows: The refunds page with the new copy",
+    );
+    await act(
+      async () =>
+        void fireEvent.keyDown(document.activeElement!, { key: "Enter" }),
+    );
+    expect(
+      client.calls
+        .filter((call) => call.name === "asks.dismiss")
+        .map((call) => call.input),
+    ).toEqual([{ ask: CallId.spelled("ask-look") }]);
+  });
+
   test("with nothing waiting anywhere it says so, and offers only to stay", async () => {
     mounted({
       stream: [

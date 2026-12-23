@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from "react";
 
 import type { Value } from "../../../../../packages/kit/src/index";
 import type { Setting, Told } from "./drawing";
-import { Sentence } from "./press/press";
+import { Sentence } from "../../kit/press-button";
 
 export const useHeld = <V extends Value>(
   given: V,

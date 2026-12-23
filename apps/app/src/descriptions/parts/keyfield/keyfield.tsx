@@ -2,7 +2,7 @@ import { useState, type KeyboardEvent } from "react";
 import { KeyField } from "../../../../../../packages/kit/src/parts/keyfield/keyfield";
 import { Kbd } from "../../../kit/primitives";
 import { drawn } from "../drawing";
-import { PressButton } from "../press/press";
+import { PressButton } from "../../../kit/press-button";
 import { FieldRow, useField } from "../fields";
 
 const ALONE = ["Meta", "Control", "Alt", "Shift", "Tab"];

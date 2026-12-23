@@ -33,35 +33,35 @@ const cmd = (key: string, mods: Partial<KeyFacts> = {}) =>
   press(key, { metaKey: true, ...mods });
 
 const PAGE: Where = {
-  letters: false,
+  letters: "page",
   owner: "page",
   row: false,
   garden: false,
   opens: false,
 };
 const TEXT: Where = {
-  letters: true,
+  letters: "field",
   owner: "page",
   row: false,
   garden: false,
   opens: false,
 };
 const ROW: Where = {
-  letters: false,
+  letters: "page",
   owner: "page",
   row: true,
   garden: false,
   opens: false,
 };
 const DIALOG: Where = {
-  letters: true,
+  letters: "field",
   owner: "dialog",
   row: false,
   garden: false,
   opens: false,
 };
 const PALETTE: Where = {
-  letters: true,
+  letters: "field",
   owner: "palette",
   row: false,
   garden: false,
@@ -221,7 +221,7 @@ describe("the shell's keys", () => {
     });
     expect(shellCommandOf("other", press("Backspace"), PAGE)).toBeNull();
     expect(
-      shellCommandOf("other", press("Backspace"), { ...ROW, letters: true }),
+      shellCommandOf("other", press("Backspace"), { ...ROW, letters: "field" }),
     ).toBeNull();
     expect(
       shellCommandOf("other", press("Backspace", { shiftKey: true }), ROW),
@@ -309,7 +309,7 @@ describe("the shell's keys", () => {
 
   test("in the garden's body the design's single keys act: talk on S, start, the kit, the sidebar, the jump, along a tie, Tend on T, out, and the arrows; N does nothing", () => {
     const GARDEN: Where = {
-      letters: false,
+      letters: "page",
       owner: "page",
       row: false,
       garden: true,
@@ -348,14 +348,14 @@ describe("the shell's keys", () => {
 
   test("the single keys act only in the garden's body: never in a text box, a row of the tree, a dialog or anywhere else on the page", () => {
     const TYPING: Where = {
-      letters: true,
+      letters: "field",
       owner: "page",
       row: false,
       garden: true,
       opens: false,
     };
     const HELD: Where = {
-      letters: false,
+      letters: "page",
       owner: "dialog",
       row: false,
       garden: true,
@@ -370,9 +370,27 @@ describe("the shell's keys", () => {
     }
   });
 
+  test("from an ask T still goes on to what needs you, and no other single key of the garden acts", () => {
+    const ASKED: Where = {
+      letters: "ask",
+      owner: "page",
+      row: false,
+      garden: true,
+      opens: false,
+    };
+    expect(
+      ["s", "c", "k", "[", "/", "l", "r", "Escape", "ArrowDown", "t"].map(
+        (key) => shellCommandOf("other", press(key), ASKED),
+      ),
+    ).toEqual([...Array(9).fill(null), { kind: "next" }]);
+    expect(
+      shellCommandOf("other", press("t"), { ...ASKED, owner: "dialog" }),
+    ).toBeNull();
+  });
+
   test("Enter or Space opens a stop that is not a press itself, and Enter on a picked option answers", () => {
     const OPENS: Where = {
-      letters: false,
+      letters: "page",
       owner: "page",
       row: false,
       garden: true,

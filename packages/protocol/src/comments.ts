@@ -531,9 +531,12 @@ export type AskKept = {
 
 export const askKeptOf = (ask: Call, waiting: boolean): AskKept => ({
   from: ask.from,
-  question: questionsOf(ask)
-    .map((one) => one.question)
-    .join(" "),
+  question:
+    ask.wants.kind === "look"
+      ? ask.wants.what
+      : questionsOf(ask)
+          .map((one) => one.question)
+          .join(" "),
   waiting,
 });
 

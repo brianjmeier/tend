@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { keptAppearance } from "../settings/appearance";
 import { fakeAppearanceEdge } from "../../test-support/appearance";
 import { manualClock } from "../../../../packages/world/src/fake";
-import { PressShapeContext } from "../descriptions/parts/press/press";
+import { PressShapeContext } from "../kit/press-button";
 import { TimersContext } from "../kit/timers";
 import { ThemePress } from "./theme-press";
 

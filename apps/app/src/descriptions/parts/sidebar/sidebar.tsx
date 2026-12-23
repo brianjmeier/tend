@@ -24,7 +24,7 @@ import { useFrame, type FrameScreen, type Side } from "../../frame-state";
 import { HomeDropIn } from "../../home-drop";
 import { footOf, useLive } from "../../live";
 import { drawn, Nothing } from "../drawing";
-import { PressButton, PressShapeContext } from "../press/press";
+import { PressButton, PressShapeContext } from "../../../kit/press-button";
 import { useShellRoom } from "../shell/shell";
 import { PeekingSteps } from "../steps/steps";
 import { GlyphPress } from "../../../kit/glyph-press";

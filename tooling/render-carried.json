@@ -2,13 +2,9 @@
   "drawings": [
     "apps/app/src/descriptions/place.tsx -> apps/app/src/descriptions/parts/menu/listed.tsx",
     "apps/app/src/descriptions/place.tsx -> apps/app/src/descriptions/parts/overlay/covering.tsx",
-    "apps/app/src/frame/next-dialog.tsx -> apps/app/src/descriptions/parts/press/press.tsx",
-    "apps/app/src/frame/theme-press.tsx -> apps/app/src/descriptions/parts/press/press.tsx",
     "apps/app/src/kit-page/box.tsx -> apps/app/src/descriptions/parts/fields.tsx",
     "apps/app/src/kit-page/box.tsx -> apps/app/src/descriptions/parts/menu/listed.tsx",
     "apps/app/src/kit-page/box.tsx -> apps/app/src/descriptions/parts/overlay/covering.tsx",
-    "apps/app/src/kit-page/box.tsx -> apps/app/src/descriptions/parts/press/press.tsx",
-    "apps/app/src/kit-page/kit-page.tsx -> apps/app/src/descriptions/parts/press/press.tsx",
     "apps/app/src/kit-page/kit-page.tsx -> apps/app/src/descriptions/parts/routefield/routefield.tsx"
   ],
   "host": [

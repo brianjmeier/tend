@@ -4,7 +4,7 @@ import { useScroll, useSizeOf } from "../../../transcript/scroll";
 import { useCanvasScale, useCanvasSeat } from "../../selection";
 import { zoomed } from "../conversation/camera";
 import { useSizedBy } from "../drawing";
-import { PressButton } from "../press/press";
+import { PressButton } from "../../../kit/press-button";
 import { READABLE_SCALE, type Size } from "./layout";
 
 export const useDrawingRoom = () => {

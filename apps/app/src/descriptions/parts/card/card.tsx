@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { cx } from "../../../kit/icons";
 import { FOCUS_RING } from "../../../kit/primitives";
@@ -13,7 +13,7 @@ import {
   type Given,
   type SizedBy,
 } from "../drawing";
-import { Card as Selectable } from "../../card";
+import { Card as Selectable, useOneCardTitle } from "../../card";
 import { PLACED_READING } from "../../region-kinds/frames";
 import { useLive } from "../../live";
 import {
@@ -33,10 +33,6 @@ export const useFace = (): string =>
     HOLDING_WIDE[useSizedBy()],
     "flex-col items-start gap-2 rounded-card border border-line bg-card p-3.5 shadow-card *:max-w-full",
   );
-
-export const InOneCard = createContext<string | null>(null);
-
-export const useOneCardTitle = (): string | null => useContext(InOneCard);
 
 const FACED_ALREADY =
   "flex w-full min-w-0 flex-col items-start gap-2 *:max-w-full";
