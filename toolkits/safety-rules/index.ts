@@ -53,6 +53,7 @@ import {
 import { MINUTE, refusedList } from "./refused";
 import {
   decodeRules,
+  holdsBack,
   narrowing,
   olderRows,
   ruleOn,
@@ -404,7 +405,7 @@ export default defineToolkit({
       critical: {
         why: "it is the fence every call of a Tendy passes",
         runs: "never",
-        tightens: (rule) => isFields(rule) && rule.tier !== "allow",
+        tightens: holdsBack,
       },
     },
     {

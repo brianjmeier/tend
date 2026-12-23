@@ -27,6 +27,9 @@ const KITCHEN = TendyId.spelled("t-kitchen");
 const SHELF = TendyId.spelled("t-shelf");
 const YARD = TendyId.spelled("t-yard");
 
+const THERE = "chosen there";
+const RULES = "safety-rules.rules" as SettingId;
+
 const TOOLKITS = resolve(import.meta.dir, "../../../../toolkits");
 
 const shipped = await Promise.all(
@@ -73,6 +76,22 @@ const listedAt = (
       : null,
   }));
 
+const RULE_THERE = { kind: "command", tier: "allow", pattern: "rm *" };
+
+/** The same settings, none of them heard there. */
+const unheardAt = (at: TendyId): readonly GardenValue[] =>
+  listedAt(at, ({ id }) =>
+    id === GATE_SAFETY ? "yolo" : id === RULES ? RULE_THERE : THERE,
+  ).map((one) => ({
+    ...one,
+    from: { kind: "unheard", at },
+    items:
+      one.items?.map(({ value }) => ({
+        value,
+        from: { kind: "unheard", at },
+      })) ?? null,
+  }));
+
 const settingsWith = async (made: {
   readonly above: readonly TendyId[];
   readonly far: ReadonlyMap<TendyId, readonly GardenValue[]>;
@@ -102,8 +121,6 @@ const settingsWith = async (made: {
   if (opening.kind !== "opened") throw new Error(opening.why);
   return opening.settings;
 };
-
-const THERE = "chosen there";
 
 const idsTaken = (
   settings: Settings,
@@ -243,5 +260,94 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
     expect(
       settings.listed(HOME, null).filter((one) => one.passes !== null),
     ).toEqual([]);
+  });
+
+  describe("a setting that was not heard on a linked machine", () => {
+    test.each([
+      ["a garden there", KITCHEN, () => false],
+      ["Home there", HOME, () => false],
+      ["Home on the machine the person sits at", HOME, () => true],
+    ])("of %s, is the declared default here", async (_where, at, satAt) => {
+      const settings = await settingsWith({
+        above: at === HOME ? [HOME] : above,
+        far: new Map([[at, unheardAt(at)]]),
+        satAt,
+      });
+      expect(
+        all.flatMap((one) => {
+          const { value } = settings.taken(SHELF, one.id)!;
+          const items = settings.items(SHELF, one.id);
+          return JSON.stringify(value) === JSON.stringify(one.default) &&
+            (!isList(one) ||
+              JSON.stringify(items.map((item) => item.value)) ===
+                JSON.stringify(one.default))
+            ? []
+            : [one.id];
+        }),
+      ).toEqual([]);
+    });
+
+    test("of a garden between, leaves in force what Home here chose", async () => {
+      const settings = await settingsWith({
+        above,
+        far: new Map([[KITCHEN, unheardAt(KITCHEN)]]),
+        satAt: () => false,
+      });
+      const chosen: Readonly<Record<string, Json>> = {
+        [RULES]: [{ kind: "command", tier: "deny", pattern: "rm *" }],
+        automations: "off",
+      };
+      for (const [id, value] of Object.entries(chosen))
+        await settings.write({ kind: "home" }, id as SettingId, [], value);
+      expect(
+        Object.keys(chosen).map((id) => {
+          const { value, from } = settings.taken(SHELF, id as SettingId)!;
+          return [id, value, from];
+        }),
+      ).toEqual(
+        Object.entries(chosen).map(([id, value]) => [
+          id,
+          value,
+          { kind: "chosen", at: HOME },
+        ]),
+      );
+    });
+  });
+
+  test("each item that Home there lists counts as Home's", async () => {
+    const settings = await settingsWith({
+      above: [HOME],
+      far: new Map([
+        [
+          HOME,
+          listedAt(HOME, () => RULE_THERE).map((one) => ({
+            ...one,
+            items:
+              one.items?.map(({ value }) => ({
+                value,
+                from: { kind: "chosen", at: SHELF },
+              })) ?? null,
+          })),
+        ],
+      ]),
+      satAt: () => false,
+    });
+    const deny = { kind: "command", tier: "deny", pattern: "*" };
+    await settings.write({ kind: "garden", garden: SHELF }, RULES, [], [deny]);
+    expect(settings.items(SHELF, RULES)).toEqual([
+      { value: deny, from: { kind: "chosen", at: SHELF } },
+      { value: RULE_THERE, from: { kind: "chosen", at: HOME } },
+    ]);
+  });
+
+  test("what holds back of the rules there is each that refuses or asks the reviewer", async () => {
+    const settings = await settingsWith({
+      above,
+      far: new Map([
+        [KITCHEN, listedAt(KITCHEN, () => ({ bash: { allow: ["rm *"] } }))],
+      ]),
+      satAt: () => false,
+    });
+    expect(settings.taken(SHELF, RULES)!.value).toEqual([]);
   });
 });

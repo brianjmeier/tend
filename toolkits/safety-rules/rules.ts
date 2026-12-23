@@ -253,6 +253,10 @@ export const olderRows = (kept: Json): readonly Json[] => {
   ];
 };
 
+export const holdsBack = (rule: Json): boolean =>
+  isFields(rule) &&
+  TIER_NAMES.some((tier) => tier !== "allow" && tier === rule.tier);
+
 export const rulesRefusal = (value: Json): string | null => {
   const rules = decodeRules(value);
   return typeof rules === "string" ? rules : null;
