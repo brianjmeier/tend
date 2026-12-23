@@ -387,6 +387,28 @@ describe("the first listing of a linked machine", () => {
     b.life.abort();
   });
 
+  test("too large for the control lane still arrives after its own lane hung once", async () => {
+    const b = await bench({
+      rate: SLOW_LANE,
+      line: "x".repeat(LARGE),
+      answers: whatChanged(),
+    });
+    b.gate.stuck = true;
+    b.follow();
+    await pass(b.clock, (HAND_FLOOR_MS + READ_AGAIN_MS) / 1_000);
+    b.gate.stuck = false;
+    await pass(
+      b.clock,
+      (HAND_FLOOR_MS + 2 * READ_AGAIN_MS) / 1_000 + LANDS_WITHIN,
+    );
+    expect(b.lines()).toEqual([LARGE]);
+    // The listing fills the control lane, so a ping there goes unanswered.
+    expect(reported.splice(0)).toEqual([
+      expect.stringContaining("answered no ping"),
+    ]);
+    b.life.abort();
+  });
+
   test("of a machine out of reach for minutes still takes a lane of its own once it is back", async () => {
     const b = await bench({ rate: null, line: "", answers: whatChanged() });
     b.fake.refuse(devbox, { kind: "unreachable" });
