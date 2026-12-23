@@ -1198,6 +1198,39 @@ describe("a machine Home puts its own build on", () => {
     b.life.abort();
   });
 
+  test("your folder saved during a start that is refused is handed once the start is over", async () => {
+    const { b, seen, sent } = await failing();
+    seen.handOff = { kind: "clear" };
+    await pass(b.clock, OWN_RETRY_MS);
+    const landed = sent();
+    seen.asks = true;
+    const restarted = b.machines.press({ machine: devbox, verb: "restart" });
+    await settle();
+    b.machines.codeReloaded();
+    await settle();
+    const starting = sent();
+    seen.asks = false;
+    seen.refuses = "devbox is signed out: sign in to it again";
+    seen.asked?.();
+    await restarted;
+    await pass(b.clock, OWN_RETRY_MS);
+    expect([landed, starting, sent()]).toEqual([2, 2, 3]);
+    reported.length = 0;
+    b.life.abort();
+  });
+
+  test("a hand-off that fails is told at once, so its row shows why", async () => {
+    const { b, seen } = await failing();
+    seen.handOff = { kind: "clear" };
+    await pass(b.clock, OWN_RETRY_MS);
+    const touches = b.touches;
+    seen.handOff = NOT_PUT;
+    b.machines.codeReloaded();
+    await settle();
+    expect(b.touches).toBeGreaterThan(touches);
+    b.life.abort();
+  });
+
   test("a hand-off that throws is reported and tried again", async () => {
     const { b, seen } = placingOn();
     seen.builds.push("home-1");

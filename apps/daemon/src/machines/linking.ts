@@ -291,7 +291,9 @@ export const linking = (options: LinkingOptions): Linking => {
       let failures = 0;
       while (one.build === build && !by.aborted) {
         if (!one.starting) {
-          if (await landed()) return touched();
+          const done = await landed();
+          touched();
+          if (done) return;
           failures += 1;
         }
         await sleep(world.clock, ownWaitOf(failures), by).catch(
@@ -547,8 +549,7 @@ export const linking = (options: LinkingOptions): Linking => {
     },
     connected: connects.connected,
     codeReloaded: () => {
-      for (const one of kept.values())
-        if (one.build === build && !one.starting) one.handOwn();
+      for (const one of kept.values()) if (one.build === build) one.handOwn();
     },
   };
 };
