@@ -24,7 +24,7 @@ import {
   liveWordsOf,
   piecesOf,
 } from "./live-words";
-import { Markdown, WordsContext, type Words } from "./markdown";
+import { Linked, Markdown, WordsContext, type Words } from "./markdown";
 import { NO_TENDY_REFS } from "./tendy-refs";
 
 afterEach(cleanup);
@@ -74,6 +74,30 @@ const chips = (view: { container: HTMLElement }): readonly string[] =>
   Array.from(view.container.querySelectorAll("[data-live-word]")).map(
     (chip) => chip.textContent ?? "",
   );
+
+test("plain words with links look nothing up and draw no chip", async () => {
+  const clock = manualClock(0);
+  const asked: (readonly string[])[] = [];
+  const find = async (texts: readonly string[]) => (
+    asked.push(texts),
+    found(twelve("CI red"))
+  );
+  const view = render(
+    <TimersContext.Provider value={clock}>
+      <WordsContext.Provider value={WORDS}>
+        <LiveWordsIn find={find} access={null} draw={(card) => <p>{card}</p>}>
+          <Linked text="#12 is at https://tend.dev/12" />
+        </LiveWordsIn>
+      </WordsContext.Provider>
+    </TimersContext.Provider>,
+  );
+  await act(async () => clock.advance(AGAIN_MS + GATHER_MS));
+  expect([asked, chips(view), view.getAllByRole("link").length]).toEqual([
+    [],
+    [],
+    1,
+  ]);
+});
 
 describe("a word a garden's toolkits say more about is a live chip", () => {
   test("what is shown is asked about once, a word found is a chip of a dot, the word and what it says, and a word found nothing about stays text", async () => {

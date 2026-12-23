@@ -5,6 +5,7 @@ import { FIELD } from "../kit/field";
 import { cx, Icon, type IconName } from "../kit/icons";
 import { choiceClass, labelledPress } from "../kit/primitives";
 import { KeyHint } from "../shell/key-hint";
+import { linksByName } from "../../../../packages/protocol/src/index";
 
 const WORDS_UNDER = "Your words";
 
@@ -65,7 +66,7 @@ export function QuestionWords({
   return (
     <input
       type={masked ? "password" : "text"}
-      aria-label={`${own}: ${question.words}`}
+      aria-label={`${own}: ${linksByName(question.words)}`}
       autoComplete="off"
       spellCheck={masked ? false : undefined}
       data-question-words=""
@@ -129,7 +130,7 @@ export function AsideChoices({
     >
       <div
         role="radiogroup"
-        aria-label={`Instead of an option: ${question.words}`}
+        aria-label={`Instead of an option: ${linksByName(question.words)}`}
         className="flex min-w-0 flex-wrap gap-1.5"
       >
         {TAKEN.map((one) => (
@@ -160,7 +161,7 @@ export function AsideChoices({
           rows={1}
           data-aside-words={taken}
           aria-keyshortcuts={taken === "skip" ? "Shift+S" : "W"}
-          aria-label={`${ASIDES[taken].field}: ${question.words}`}
+          aria-label={`${ASIDES[taken].field}: ${linksByName(question.words)}`}
           autoComplete="off"
           autoFocus={taken === "own"}
           placeholder={ASIDES[taken].field}

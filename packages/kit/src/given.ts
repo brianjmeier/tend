@@ -1,5 +1,7 @@
 import { z } from "zod/v4";
 
+import { linksByName } from "../../protocol/src/index";
+
 import { TONES } from "./parts/badge/badge";
 
 export type Tone = (typeof TONES)[number];
@@ -41,15 +43,13 @@ export const longWordIn = (said: string, subject: string): readonly string[] =>
       ]
     : [];
 
-const NAMED_ADDRESS = /\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)/gi;
-
-const ADDRESS = /https?:\/\/\S+/gi;
+const ADDRESS = /(?<![A-Za-z0-9@._\-/])https?:\/\/[^\s<>"'`*{}|\\^]+/gi;
 
 export const longWordBesideLinks = (
   said: string,
   subject: string,
 ): readonly string[] =>
-  longWordIn(said.replace(NAMED_ADDRESS, "$1").replace(ADDRESS, ""), subject);
+  longWordIn(linksByName(said).replace(ADDRESS, ""), subject);
 
 export const nameWrong = (said: string, what: string): readonly string[] => {
   if (wordsIn(said) > NAME_WORDS)

@@ -7,7 +7,7 @@ import type {
 import { cx, Icon } from "./icons";
 import { AlsoPress, ROW_END, RowPress } from "./press-card";
 import { labelledPress } from "./primitives";
-import { Linked, useWords } from "../transcript/markdown";
+import { Linked, LinkedLive, useWords } from "../transcript/markdown";
 
 export const FACT = "font-mono text-fact text-muted";
 
@@ -32,7 +32,7 @@ export const webOf = (item: ListItem): string | null =>
 function Reference({ item }: { readonly item: ListItem }) {
   return item.reference === null ? null : (
     <span className={FACT}>
-      <Linked text={item.reference} />
+      <LinkedLive text={item.reference} />
     </span>
   );
 }
@@ -145,7 +145,7 @@ export function ListRow({
       )}
       {item.address === null || webOf(item) !== null ? null : (
         <span className={cx(FACT, "min-w-0 [overflow-wrap:anywhere]")}>
-          {item.address}
+          <Linked text={item.address} />
         </span>
       )}
       {item.press === null ? (

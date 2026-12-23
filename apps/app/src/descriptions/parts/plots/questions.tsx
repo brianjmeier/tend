@@ -20,6 +20,7 @@ import { useCover } from "../../../kit/use-overlay-focus";
 import { useSheetBack } from "../../../screen/back";
 import { askIn, type Live } from "../../live";
 import type { Grown } from "../plot/plot";
+import { linksByName } from "../../../../../../packages/protocol/src/index";
 
 type Shows = "questions" | "tendies";
 
@@ -97,7 +98,7 @@ function Asked({
             {draft ? (
               <span className="text-muted">{`${WORDS.draft} · `}</span>
             ) : null}
-            {view.title}
+            {linksByName(view.title)}
           </span>
         </span>
       </button>

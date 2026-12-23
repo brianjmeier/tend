@@ -17,6 +17,7 @@ import {
   renderPlainLinks,
   type Links,
 } from "./markdown-inline";
+import { NoLiveWords } from "./live-words";
 import type { FileLink } from "./markdown-links";
 import { NO_TENDY_REFS } from "./tendy-refs";
 import {
@@ -158,16 +159,16 @@ export function ProseLinks({ text }: { readonly text: string }) {
   return <>{renderPlainLinks(text, "prose", useLinks())}</>;
 }
 
+export function LinkedLive({ text }: { readonly text: string }) {
+  const links = { ...useLinks(), file: null, tendies: NO_TENDY_REFS };
+  return <>{renderPlainLinks(text, "linked", links)}</>;
+}
+
 export function Linked({ text }: { readonly text: string }) {
-  const links = useLinks();
   return (
-    <>
-      {renderPlainLinks(text, "linked", {
-        ...links,
-        file: null,
-        tendies: NO_TENDY_REFS,
-      })}
-    </>
+    <NoLiveWords>
+      <LinkedLive text={text} />
+    </NoLiveWords>
   );
 }
 
