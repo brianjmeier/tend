@@ -16,7 +16,7 @@ import {
 /**
  * Counts where a click, a scroll and a drag at a point go while other windows get in the way.
  *
- *   run.sh races debian xfwm4 [rounds]
+ *   run.sh races debian xfwm4 [rounds] [front]    with that word only what is done in front
  *
  * An app nobody allowed lies over the point, or comes up there and goes again every few milliseconds. The window
  * itself is moved about as well. Nothing may ever reach that app, however often it is tried.
@@ -30,10 +30,13 @@ const PLACES = {
   qt: { click: [260, 45], drag: [150, 530], scroll: [200, 290] },
   electron: { click: [260, 45], drag: [150, 430], scroll: [200, 300] },
 } as const;
+/** How often each is done in one call: a click is a double one, and a scroll is of many notches. */
+const TWICE = { count: 2 } as const;
 const DOES = { click: "clicked", drag: "release", scroll: "scrolled" } as const;
 type Tool = keyof typeof DOES;
 
 const rounds = Number(process.argv[2] ?? 20);
+const isFrontOnly = process.argv[3] === "front";
 const tendy = g.wear("driver");
 const RACES = "/tmp/log/races.jsonl";
 let wrong = 0;
@@ -61,13 +64,13 @@ const other = (all: readonly Arrived[], tool: Tool): number =>
       !(tool === "drag" && what === "press"),
   ).length;
 
-const inputOf = (app: App, tool: Tool, round: number) => {
+const inputOf = (app: App, tool: Tool, round: number, isTwice: boolean) => {
   const [x, y] = PLACES[app][tool];
   return tool === "drag"
     ? { x, y, toX: x + 130, toY: y + 10 }
     : tool === "scroll"
-      ? { x, y, direction: round % 2 === 0 ? "down" : "up", notches: 2 }
-      : { x, y };
+      ? { x, y, direction: round % 2 === 0 ? "down" : "up", notches: 12 }
+      : { x, y, ...(isTwice ? TWICE : {}) };
 };
 
 const tries = async (
@@ -85,7 +88,10 @@ const tries = async (
     const from = logged(app).length;
     const answer = await tendy.call(
       `computer.${tool}` as never,
-      { window, ...inputOf(app, tool, round) } as never,
+      {
+        window,
+        ...inputOf(app, tool, round, how.startsWith("in front")),
+      } as never,
     );
     if (answer.kind === "refused") {
       refused += 1;
@@ -114,7 +120,7 @@ const [secret] = (
   await shell("xdotool", "search", "--onlyvisible", "--name", "^Probe secret$")
 ).split("\n");
 
-for (const app of APPS) {
+for (const app of isFrontOnly ? [] : APPS) {
   const window = windows.get(app)!;
   await shell("xdotool", "windowmove", String(window), "60", "160");
   await shell("xdotool", "windowmove", secret!, "60", "160");

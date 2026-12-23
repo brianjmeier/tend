@@ -32,6 +32,12 @@ pub struct Beside {
     kind: Kind,
 }
 
+impl Beside {
+    pub fn is_menu(&self) -> bool {
+        matches!(self.kind, Kind::Menu)
+    }
+}
+
 #[derive(Clone, Copy, Debug, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Kind {

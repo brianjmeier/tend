@@ -117,11 +117,14 @@ export type Arrived = {
 export const logged = (name: string, from = 0): readonly Arrived[] => {
   const path = `/tmp/log/${name}.jsonl`;
   if (!existsSync(path)) return [];
-  return readFileSync(path, "utf8")
-    .split("\n")
-    .filter((line) => line !== "")
-    .slice(from)
-    .map((line) => JSON.parse(line) as Arrived);
+  return (
+    readFileSync(path, "utf8")
+      .split("\n")
+      // After the last line end there is nothing, or a line that is still being written.
+      .slice(0, -1)
+      .slice(from)
+      .map((line) => JSON.parse(line) as Arrived)
+  );
 };
 
 /** Waits for a probe to log what an action should do. */
