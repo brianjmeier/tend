@@ -469,6 +469,109 @@ describe("tunnels.list", () => {
   });
 });
 
+describe("a tunnel an earlier Tend opened, which has no socket", () => {
+  const earlier = async (name = "ssh") => {
+    const planted = withRemote();
+    const { g, ssh, builder } = planted;
+    g.swap({
+      kind: "toolkit",
+      toolkit: {
+        ...tunnels,
+        tools: {
+          ...tunnels.tools,
+          listHere: {
+            ...tunnels.tools.listHere,
+            call: async (tend) => {
+              const kept = { by: idOf(builder), pid: 62, script: "tunnel" };
+              await tend.store.put("opener:3000", kept);
+              return done("url", "http://localhost:3000");
+            },
+          },
+        },
+      },
+    });
+    await builder.call("tunnels.list", {});
+    g.swap({ kind: "toolkit", toolkit: tunnels });
+    ssh.listens(3000, 62, name);
+    return planted;
+  };
+
+  test("is listed as its opener's, and asking for its port again answers its address", async () => {
+    const { g, ssh, builder } = await earlier();
+    responds(g, 3000);
+    expect(tunnelsOf(await builder.call("tunnels.list", {}))).toEqual([
+      row(3000, 62, idOf(builder)),
+    ]);
+    expect(await opens(g, builder, 3000)).toEqual(
+      done("url", "http://localhost:3000"),
+    );
+    expect([ssh.started, ssh.ended]).toEqual([[], []]);
+  });
+
+  test("is ended by closeTunnel, and the port then opens anew", async () => {
+    const { g, ssh, builder } = await earlier();
+    expect(await builder.call("tunnels.closeTunnel", { port: 3000 })).toEqual(
+      done("closed", 3000),
+    );
+    expect(ssh.ended).toEqual([62]);
+    expect((await opens(g, builder, 3000)).kind).toBe("done");
+    expect(ssh.started).toEqual(["3000 work.example"]);
+  });
+
+  test("is ended with the Tendy that opened it", async () => {
+    const { g, ssh, builder } = await earlier();
+    await g.leave(idOf(builder), { kind: "person" });
+    expect(ssh.ended).toEqual([62]);
+  });
+
+  test("that does not end is refused as still running, and stays listed", async () => {
+    const { g, ssh, builder } = await earlier();
+    ssh.refusesToStop("");
+    const answer = await waitedOut(
+      g,
+      builder.call("tunnels.closeTunnel", { port: 3000 }),
+    );
+    expect([kindOf(answer), why(answer)]).toEqual([
+      "unreachable",
+      "The tunnel on :3000 was asked to stop and still runs (process 62). Try again in a moment.",
+    ]);
+    responds(g, 3000);
+    expect(tunnelsOf(await builder.call("tunnels.list", {}))).toEqual([
+      row(3000, 62, idOf(builder)),
+    ]);
+  });
+
+  test("a program that is not that ssh is never ended, and the refusal names it", async () => {
+    const reused = await earlier("node");
+    const other = await earlier();
+    other.ssh.listens(3000, 63, "ssh");
+    for (const [{ g, ssh, builder }, holder] of [
+      [reused, "node (process 62)"],
+      [other, "ssh (process 63)"],
+    ] as const) {
+      g.world.http.respond("GET", "http://127.0.0.1:3000/", {
+        kind: "broken",
+        why: "not HTTP",
+      });
+      const answer = await builder.call("tunnels.tunnel", { port: 3000 });
+      expect(why(answer)).toBe(
+        `The tunnel on :3000 did not come up: another program on this computer already has port 3000: ${holder}`,
+      );
+      await builder.call("tunnels.closeTunnel", { port: 3000 });
+      expect([ssh.started, ssh.ended]).toEqual([[], []]);
+    }
+  });
+});
+
+test("a tunnel whose socket was lost while its ssh runs is found again by its process", async () => {
+  const { g, ssh, builder } = withRemote();
+  await opens(g, builder, 3000);
+  ssh.killed(3000);
+  ssh.listens(3000, 1, "ssh");
+  expect((await opens(g, builder, 3000)).kind).toBe("done");
+  expect(ssh.started).toHaveLength(1);
+});
+
 describe("where a tunnel opens", () => {
   const DEVBOX = "devbox";
 
