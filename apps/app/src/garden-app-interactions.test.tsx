@@ -3197,6 +3197,27 @@ describe("Tend goes to the next thing that needs you", () => {
     ]);
   });
 
+  test("a held H opens the chat and writes nothing in it, while a letter held in the field itself still repeats", async () => {
+    await onBoard([KINDS["one choice"]]);
+    const down = (key: string, repeat: boolean) =>
+      act(async () => {
+        const on = document.activeElement as HTMLTextAreaElement;
+        const left = fireEvent.keyDown(on, { key, repeat });
+        if (left && on.tagName === "TEXTAREA")
+          fireEvent.change(on, { target: { value: on.value + key } });
+      });
+    const field = () =>
+      within(
+        body().getByRole("dialog", { name: "Talking to Linden" }),
+      ).getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+    await down("h", false);
+    await waitFor(() => expect(document.activeElement).toBe(field()));
+    for (const _ of [1, 2, 3]) await down("h", true);
+    const opened = field().value;
+    for (const repeat of [false, true, true]) await down("o", repeat);
+    expect([opened, field().value]).toEqual(["", "ooo"]);
+  });
+
   test("a held Enter on a stall line reminds nobody", async () => {
     const data = fixture();
     const { client } = mountedIn(WREN, {
