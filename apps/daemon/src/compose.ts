@@ -1460,6 +1460,15 @@ const composeIn = async (
     on: () => valueOf(settings.here(OVERLAY_ON)),
     shown: overlayPage.shown,
     sees: homeSees,
+    stopped: async (home) => {
+      const answer = await running.run(
+        COMPUTER,
+        "computer.stopped",
+        { tendy: home },
+        null,
+      );
+      return answer.kind === "done" ? null : answer;
+    },
     ask: (home, app) =>
       running.run(COMPUTER, "computer.askApp", { tendy: home, app }, null),
     overlay,

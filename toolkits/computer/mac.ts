@@ -239,6 +239,8 @@ export type Mac = {
   /** Comes back once the person can see who is using their computer, and what it does now. That is as it was when null is given. */
   enter(who: Who, mode: Mode | null): Promise<void>;
   giveBack(tendy: TendyId): Promise<void>;
+  /** Why the person's Stop closes this Mac to a Tendy, or null. */
+  stopped(heard: Heard): Promise<Answer | null>;
   isFront(tendy: TendyId): boolean;
   /** The titles of an app's menus from the left, the Apple menu first, or null when they cannot be read. */
   menus(window: Window): Promise<readonly string[] | null>;
@@ -409,11 +411,17 @@ const macOn = ({ world, folder }: Tend): Mac => {
     });
   };
 
+  const whyStopped = async (heard: Heard): Promise<Answer | null> => {
+    const by = await stopped.holds(heard);
+    return by === null
+      ? null
+      : refused("denied", by === "stopped" ? STOPPED : STOPS_UNREAD);
+  };
+
   const notStopped = async (who: Who): Promise<void> => {
     standsIn.set(who.tendy, who.heard);
-    const by = await stopped.holds(who.heard);
-    if (by !== null)
-      throw held("denied", by === "stopped" ? STOPPED : STOPS_UNREAD);
+    const why = await whyStopped(who.heard);
+    if (why !== null) throw new Held(why);
   };
 
   /** Why another Tendy keeps this one from what it is about to do, or null. */
@@ -782,6 +790,7 @@ const macOn = ({ world, folder }: Tend): Mac => {
   return {
     listed: (window) => listed.get(window) ?? null,
     enter,
+    stopped: whyStopped,
     windows: (doing) => windowsNow(doing, "list_windows", {}),
     clears: async (doing, target) => {
       await inDriversTurn(doing, () => stands(doing, target, {}));

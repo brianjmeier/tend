@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { cp, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { NONE } from "../../../packages/programs/src/index";
 import { fakeProcesses } from "../../../packages/world/src/fake";
 import { realWorld } from "../../../packages/world/src/real";
@@ -149,9 +149,6 @@ test("the page gets what Home may see of the Mac's screen, by the daemon's own l
 /** Home on a Mac whose Terminal it may ask for, with the overlay on. */
 const homeOnMac = async () => {
   const code = await homeLooks();
-  await cp(`${ROOT}/toolkits/computer`, `${code}/toolkits/computer`, {
-    recursive: true,
-  });
   const daemon = await startedOn(
     onTheMac(),
     code,
@@ -271,6 +268,60 @@ test("Home asks for an app by name, the card is computer use's own, and its Allo
     );
     expect(delivered().split("Still there?")[1]).not.toContain(seen.title);
     expect((await looked(daemon, token)).content).toHaveLength(1);
+  } finally {
+    await m.stop();
+  }
+});
+
+test("a Stop on Home closes its own look as well, with no picture and no card, until they say something to it over an app", async () => {
+  const m = await homeOnMac();
+  try {
+    await m.say("Water the ferns.", null);
+    await launched(m.daemon, 1);
+    const token = tendyToken(m.daemon, 0);
+    const kept = `${m.daemon.under}/toolkits/computer`;
+    await mkdir(kept, { recursive: true });
+    await writeFile(
+      `${kept}/stops.json`,
+      JSON.stringify({ [m.home]: new Date().toISOString() }),
+    );
+    for (const app of [undefined, "Terminal"]) {
+      const answer = await until(
+        () => looked(m.daemon, token, app),
+        (one) => !JSON.stringify(one).includes(OVERLAY_AWAY),
+      );
+      expect(JSON.stringify(answer)).toContain("pressed Stop");
+    }
+    expect(await m.cards()).toEqual([]);
+    await m.say("Go on.", (await m.glance()).n);
+    await looked(m.daemon, token, "Terminal");
+    expect(await m.cards()).toHaveLength(1);
+  } finally {
+    await m.stop();
+  }
+});
+
+test("words said over an app count as writing to Home, so a card may ask again after Not now", async () => {
+  const m = await homeOnMac();
+  try {
+    await m.say("Water the ferns.", null);
+    await launched(m.daemon, 1);
+    const token = tendyToken(m.daemon, 0);
+    await until(
+      () => looked(m.daemon, token, "Terminal"),
+      (one) => !JSON.stringify(one).includes(OVERLAY_AWAY),
+    );
+    const [card] = await m.cards();
+    await m.call("asks.answer", {
+      ask: card!.id,
+      version: card!.version,
+      replies: [{ kind: "picked", labels: ["Not now"], words: "" }],
+    });
+    await looked(m.daemon, token, "Terminal");
+    expect(await m.cards()).toEqual([]);
+    await m.say("Have a look at it now.", (await m.glance()).n);
+    await looked(m.daemon, token, "Terminal");
+    expect(await m.cards()).toHaveLength(1);
   } finally {
     await m.stop();
   }
@@ -576,6 +627,9 @@ test("Home alone goes on Haiku through Claude Code: a garden inside it keeps its
 const homeLooks = async (): Promise<string> => {
   const code = await scratch();
   await cp(ACCEPTANCE, code, { recursive: true });
+  await cp(`${ROOT}/toolkits/computer`, `${code}/toolkits/computer`, {
+    recursive: true,
+  });
   const role = `${code}/roles/gardener.ts`;
   const gardener = await readFile(role, "utf8");
   await writeFile(

@@ -188,7 +188,9 @@ Tendy, and everyone inside its garden, everything on the Mac until the person ne
 writes to it. It makes no difference whether they were started before or after,
 and every garden is inside Home. Words to a Tendy inside lift it for that one and
 those inside its own garden, and for nobody else. A Tendy the stopped one starts
-beside itself is outside its garden, so it is not held. A Stop holds when Tend
+beside itself is outside its garden, so it is not held. A Stop on Home closes the
+pictures it takes with `overlay.look` too. Watching has a switch of its own, which
+Stop leaves as it is. A Stop holds when Tend
 restarts. If Tend cannot read whom you stopped, the Mac is closed to every
 Tendy until you write to it. The driver cannot take back a call it runs, so one
 click or one drag already sent can still finish, but nothing more reaches an app a
@@ -428,8 +430,8 @@ A daemon with no helper beside it refuses in words.
   the text beside the words is not enough. With the name of an app Home may not
   see, it raises the card. Without one, it says which app is in front and that
   Tendy can ask for it. It runs on the Mac the person
-  sits at, wherever Home lives. It refuses while the overlay is off or Tend
-  is closed or hidden there, when the excluded apps cannot be read, without
+  sits at, wherever Home lives. It refuses while your Stop holds Home, while the
+  overlay is off or Tend is closed or hidden there, when the excluded apps cannot be read, without
   Screen Recording, or when that Mac does not answer. A picture is dropped
   when any of the first three, or either list of apps, changed while it was
   taken. Closing or hiding Tend
