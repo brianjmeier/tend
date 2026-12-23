@@ -781,3 +781,16 @@ test("Again on a list that came up for a machine that never answers keeps the li
   await silent.passing(12);
   expect([before, silent.list()]).toEqual([true, true]);
 });
+
+test("a connected machine whose read failed brings the list up at once, with its reason", async () => {
+  const why = "devbox refused it: the disk could not be read";
+  const broken = linkedAnswering(async () => refusal("failed", why));
+  await act(async () => {});
+  expect(
+    textOf(
+      machineNamed(broken.view.container, "devbox")?.querySelector(
+        "[role=status]",
+      ) ?? null,
+    ),
+  ).toContain(why);
+});

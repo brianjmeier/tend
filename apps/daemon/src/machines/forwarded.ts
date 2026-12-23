@@ -141,7 +141,8 @@ export const forwarded = async <A>(
 
 const errorOf = (refusing: Refusal): ReadError => {
   if (refusing.kind.kind === "gone") return "gone";
-  return refusing.kind.kind === "machine" ? "machine" : "unknown";
+  if (refusing.kind.kind !== "machine") return "unknown";
+  return refusing.kind.fault.reason.kind === "refused" ? "failed" : "machine";
 };
 
 export const refusedAs = <A>(
@@ -163,7 +164,13 @@ export const readOf = <A>(answer: Decoder<A>): Decoder<Carried<A>> =>
   union<Carried<A>>({
     read: { answer },
     refused: {
-      error: words<ReadError>(["unknown", "gone", "machine", "invalid"]),
+      error: words<ReadError>([
+        "unknown",
+        "gone",
+        "machine",
+        "failed",
+        "invalid",
+      ]),
       why: text,
     },
   });
