@@ -5,12 +5,14 @@ import { askViewOf } from "../../../../packages/view/src/asks";
 import { asksCalling } from "../../../../packages/view/src/calls";
 import type { AskView, Data } from "../../../../packages/view/src/index";
 
+export type Raised = { readonly raised: number; readonly card: AskView };
+
 /** The cards that Home and the Tendies in it raised for the person since then, oldest first. */
 export const cardsSince = (
   data: Data,
   since: At | null,
   now: number,
-): readonly AskView[] => {
+): readonly Raised[] => {
   if (since === null) return [];
   const from = Date.parse(since);
   return asksCalling(data)
@@ -23,12 +25,11 @@ export const cardsSince = (
         : [
             {
               raised: Date.parse(ask.raisedAt),
-              view: askViewOf(data, asker, { ...ask, wants: ask.wants }, now),
+              card: askViewOf(data, asker, { ...ask, wants: ask.wants }, now),
             },
           ];
     })
-    .sort((one, other) => one.raised - other.raised)
-    .map(({ view }) => view);
+    .sort((one, other) => one.raised - other.raised);
 };
 
 export const moreWords = (more: number): string | null =>
@@ -38,15 +39,15 @@ export const moreWords = (more: number): string | null =>
       ? "Another card waits."
       : `${more} more cards wait.`;
 
-export type WaitingCard = { readonly card: AskView; readonly more: number };
+export type WaitingCard = Raised & { readonly more: number };
 
 const NONE: readonly CallId[] = [];
 
 const cardOf = (
-  waiting: readonly AskView[],
-  card: AskView | undefined,
+  waiting: readonly Raised[],
+  one: Raised | undefined,
 ): WaitingCard | null =>
-  card === undefined ? null : { card, more: waiting.length - 1 };
+  one === undefined ? null : { ...one, more: waiting.length - 1 };
 
 /** One card at a time: the bubble names a new one until it is read, and the open chat holds it until it is answered or skipped. */
 export const useCards = (
@@ -59,21 +60,21 @@ export const useCards = (
   const [skipped, setSkipped] = useState(NONE);
   const [opened, setOpened] = useState<CallId | null>(null);
   const raised = data === null ? [] : cardsSince(data, since, now);
-  const waiting = raised.filter(({ ask }) => !skipped.includes(ask));
-  const unread = waiting.filter(({ ask }) => !read.includes(ask));
+  const waiting = raised.filter(({ card }) => !skipped.includes(card.ask));
+  const unread = waiting.filter(({ card }) => !read.includes(card.ask));
   const readAll = (): void => {
     if (unread.length > 0)
-      setRead((was) => [...was, ...unread.map(({ ask }) => ask)]);
+      setRead((was) => [...was, ...unread.map(({ card }) => card.ask)]);
   };
   useEffect(() => {
     if (open) readAll();
   });
   return {
-    raised: raised.map(({ ask }) => ask),
+    raised: raised.map(({ card }) => card.ask),
     told: open ? null : cardOf(waiting, unread[0]),
     held: cardOf(
       waiting,
-      waiting.find(({ ask }) => ask === opened) ?? waiting[0],
+      waiting.find(({ card }) => card.ask === opened) ?? waiting[0],
     ),
     open: (card: AskView) => setOpened(card.ask),
     dismiss: readAll,

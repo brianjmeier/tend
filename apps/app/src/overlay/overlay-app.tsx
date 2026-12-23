@@ -249,9 +249,18 @@ const useDrawn = (
   return { hidden: drawn.drawn === "hidden", draws };
 };
 
-type HomesTalk = { readonly replies: Replies; readonly since: At | null };
+type HomesTalk = {
+  readonly replies: Replies;
+  /** When Home said the latest of them. */
+  readonly saidAt: At | null;
+  readonly since: At | null;
+};
 
-const READING_TALK: HomesTalk = { replies: { kind: "reading" }, since: null };
+const READING_TALK: HomesTalk = {
+  replies: { kind: "reading" },
+  saidAt: null,
+  since: null,
+};
 
 const nothingHeard = (): (() => void) => () => {};
 
@@ -275,21 +284,16 @@ const useHomesTalk = (
     live === null ? nothingHeard : live.heard,
     () => live?.view().transcript ?? null,
   );
-  return useMemo(
-    () =>
-      transcript === null || transcript.kind !== "read"
-        ? READING_TALK
-        : {
-            replies: {
-              kind: "read",
-              latest:
-                latestNews(transcript.rows, isAskedHere) ??
-                latestReply(transcript.rows),
-            },
-            since: askedHereSince(transcript.rows, isAskedHere),
-          },
-    [transcript, isAskedHere],
-  );
+  return useMemo(() => {
+    if (transcript === null || transcript.kind !== "read") return READING_TALK;
+    const { rows } = transcript;
+    const latest = latestNews(rows, isAskedHere) ?? latestReply(rows);
+    return {
+      replies: { kind: "read", latest },
+      saidAt: rows.find((one) => one.n === latest?.n)?.at ?? null,
+      since: askedHereSince(rows, isAskedHere),
+    };
+  }, [transcript, isAskedHere]);
 };
 
 const useBubble = (replies: Replies, open: boolean) => {
@@ -835,7 +839,7 @@ export function OverlayApp({
   const talking = stage === "open" ? talkable : null;
   const lineShown = stage === "open" && talkable === null;
   const open = shown.kind === "open" && talkable !== null;
-  const { replies, since } = useHomesTalk(
+  const { replies, saidAt, since } = useHomesTalk(
     client,
     home?.id ?? null,
     clock,
@@ -856,12 +860,18 @@ export function OverlayApp({
     cards.told !== null ||
     senses.heard !== null ||
     note !== null;
+  /** The newer of the two shows, and the other once that one is put away. */
+  const isCardNewer =
+    cards.told !== null &&
+    (bubble.told === null ||
+      saidAt === null ||
+      Date.parse(saidAt) <= cards.told.raised);
   const spokenNow: Spoken | null =
     shown.kind !== "told"
       ? null
       : senses.heard !== null
         ? { look: "heard", heard: senses.heard, note }
-        : cards.told !== null
+        : cards.told !== null && isCardNewer
           ? { look: "card", waiting: cards.told, note }
           : bubble.told !== null
             ? { look: "reply", reply: bubble.told, note }

@@ -54,7 +54,7 @@ const withAsks = (...asks: Call[]): Data => ({
   asks,
 });
 const shown = (data: Data, since: At | null = SINCE) =>
-  cardsSince(data, since, NOW).map((one) => String(one.ask));
+  cardsSince(data, since, NOW).map(({ card }) => String(card.ask));
 
 describe("since when the person has asked over the other windows", () => {
   test("it is the first of their latest words that all went out here, so asking about a card does not take it away", () => {

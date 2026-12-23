@@ -2040,8 +2040,19 @@ describe("a card that a Tendy in Home raises after words over your other windows
     );
     await waitFor(() => expect(mount.asked).toContain("holds talk"));
     const { client, asked, told } = mount;
+    let changes = 0;
     return {
       ...mount,
+      /** A row that comes into Home's chat. */
+      says: (row: Row) =>
+        act(async () => {
+          changes += 1;
+          client.tell({
+            kind: "change",
+            n: changes,
+            change: { kind: "row", row },
+          });
+        }),
       tells: () => asked.filter((one) => one.startsWith("tell")),
       show: (next: readonly Call[]) =>
         act(async () => client.show({ ...base, asks: next })),
@@ -2225,6 +2236,44 @@ describe("a card that a Tendy in Home raises after words over your other windows
     await m.stands();
     fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
     expect(m.asked.at(-1)).toBe("press");
+  });
+
+  const said = (n: number, minute: number, words: string): Row => ({
+    n,
+    at: `2026-11-11T10:${minute}:00Z`,
+    row: { kind: "agent", words, ended: { kind: "whole" } },
+  });
+  const reply = () =>
+    document.querySelector('[data-overlay-bubble="reply"]')?.textContent;
+  const hides = (words: string) =>
+    fireEvent.click(body().getByRole("button", { name: words }));
+
+  test("Home's reply that comes while an older card's line is up shows in its place, and once it is put away the line has its turn", async () => {
+    const m = await withCards([FIRST]);
+    await m.popped();
+    expect(line()).toBe(`${PERILLA.name} asks: Use Chrome?`);
+    await m.says(said(1, 45, "The footer is in."));
+    expect([line(), reply()]).toEqual([undefined, "The footer is in."]);
+    hides("Dismiss Home's reply");
+    expect([line(), reply()]).toEqual([
+      `${PERILLA.name} asks: Use Chrome?`,
+      undefined,
+    ]);
+  });
+
+  test("a card that comes while an older reply is up shows in its place, and once its line is put away the reply has its turn", async () => {
+    const m = await withCards([]);
+    await m.says(said(1, 40, "Perilla is on it."));
+    await m.popped();
+    expect(reply()).toBe("Perilla is on it.");
+    await m.show([FIRST]);
+    expect([line(), reply()]).toEqual([
+      `${PERILLA.name} asks: Use Chrome?`,
+      undefined,
+    ]);
+    await m.stands();
+    hides("Hide this: the card still waits");
+    expect([line(), reply()]).toEqual([undefined, "Perilla is on it."]);
   });
 
   test("a card answered elsewhere takes its line away at once", async () => {
