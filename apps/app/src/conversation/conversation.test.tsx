@@ -276,6 +276,7 @@ const drawTalk = (
 ) => {
   const clock = manualClock(0);
   const scroll = fakeScroll();
+  const seen = fakeVisibility();
   const notices: Notice[] = [];
   const settings: TendyId[] = [];
   const acts: Act[] = [];
@@ -294,7 +295,7 @@ const drawTalk = (
     return (
       <TimersContext.Provider value={clock}>
         <ScrollContext.Provider value={scroll}>
-          <VisibilityContext.Provider value={fakeVisibility()}>
+          <VisibilityContext.Provider value={seen}>
             <OnTheMac>
               <Talk
                 sighting={null}
@@ -342,6 +343,7 @@ const drawTalk = (
     view,
     clock,
     scroll,
+    seen,
     notices,
     settings,
     acts,
@@ -1046,6 +1048,53 @@ describe("the conversation region", () => {
         .map(({ input }) => input),
       notices,
     ]).toEqual([0, [{ senses: [] }], []]);
+  });
+
+  test("a talk press that ends because Tend was hidden sends nothing and says so once Tend is back; hiding with no press under way says nothing", async () => {
+    const home = fixture().tendies.find((tendy) => tendy.parent === null)!;
+    const { client, notices, seen } = talkingThrough(
+      {
+        "settings.listHere": () => answered([]),
+        "overlay.there": () => answered({ there: false }),
+        "overlay.allow": () =>
+          answered({
+            screen: true,
+            accessibility: true,
+            microphone: true,
+            speech: true,
+          }),
+        "overlay.listen": ({ listening }) =>
+          answered({ kind: "done", done: { listening } }),
+      },
+      (call) => (name, input) =>
+        name === "overlay.heard" ? new Promise(() => {}) : call(name, input),
+      home.id,
+      fixture(),
+      [],
+      [],
+      NOWHERE,
+    );
+    const talk = await body().findByRole("button", { name: "Talk" });
+    act(() => seen.hide());
+    act(() => seen.show());
+    fireEvent.click(talk);
+    await waitFor(() =>
+      expect(callsOf(client.calls, "overlay.listen")).toBe(1),
+    );
+    act(() => seen.hide());
+    expect(notices).toEqual([]);
+    act(() => seen.show());
+    act(() => seen.hide());
+    act(() => seen.show());
+    expect([notices, callsOf(client.calls, "tendies.say")]).toEqual([
+      [
+        {
+          words: "Tend stopped listening when it was hidden. Nothing was sent.",
+          tone: "info",
+        },
+      ],
+      0,
+    ]);
   });
 
   test("cards picked on the board go with the words as their own field, the words left as typed, and the row shows each card the agent was given", async () => {

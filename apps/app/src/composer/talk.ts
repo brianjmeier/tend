@@ -51,6 +51,9 @@ export const TALK_WAIT_MS = 30_000;
 
 export const HEARD_NOTHING = "Tend heard nothing, so nothing was sent.";
 
+export const STOPPED_HIDDEN =
+  "Tend stopped listening when it was hidden. Nothing was sent.";
+
 export const WENT_TO_HOME =
   "You started with the wake word, so Home got your words.";
 
