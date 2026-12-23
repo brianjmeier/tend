@@ -334,7 +334,7 @@ a signed Debian or RPM repository.
 | Cut a candidate               | Nothing: a landing on main does it. To start one yourself, run **Cut a candidate**.                  |
 | Try it                        | Choose **Candidates too** in **Settings**, **Updates**.                                              |
 | Release it to everyone        | Run **Release to everyone** with its 8 characters.                                                   |
-| Go on after a stopped cut     | Rerun the failed jobs, or run **Cut a candidate** again. The next landing also tries again.          |
+| Go on after a stopped cut     | Rerun the failed jobs within 3 days. If its page is not out yet, a new cut works too.                |
 | Go on after a stopped release | Run **Release to everyone** again with the same 8 characters. What is done already is left as it is. |
 
 ### How a candidate is cut
@@ -353,7 +353,9 @@ main, or by hand. It
 One cut runs at a time. Landings during a cut become one more cut of the newest
 main.
 
-If a cut stops, nothing is offered and no number is used. An iPhone build that
+If a cut stops before its page is out, nothing is offered and no number is used. If
+it stops after, rerun the failed jobs within 3 days: another cut leaves that page as
+it is, and the candidate cannot be released until its own run has finished. An iPhone build that
 already reached TestFlight is used again for the same commit. If the page was
 published before the stop, rerunning only checks that it holds the tested files.
 
