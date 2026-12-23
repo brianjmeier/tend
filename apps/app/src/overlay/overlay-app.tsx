@@ -845,7 +845,7 @@ export function OverlayApp({
     clock,
     isAskedHere,
   );
-  const cards = useCards(data, since, now, shown.kind === "open");
+  const cards = useCards(data, since, now, shown.kind === "open", stashes);
   useRepliedTo(replies, companion);
   const bubble = useBubble(replies, shown.kind === "open");
   const holdScreen = home?.state.kind !== "idle" || bubble.told !== null;

@@ -2017,14 +2017,14 @@ describe("a card that a Tendy in Home raises after words over your other windows
   const withCards = async (
     asks: readonly Call[],
     rows = [words(0, "here")],
+    stashes: Stashes = (key) =>
+      key === ASKED_KEY
+        ? { read: () => JSON.stringify(["here"]), write: () => {} }
+        : NOWHERE,
   ) => {
-    const kept: Place = {
-      read: () => JSON.stringify(["here"]),
-      write: () => {},
-    };
     const mount = mountedWith(
       { ...base, asks },
-      (key) => (key === ASKED_KEY ? kept : NOWHERE),
+      stashes,
       {
         "asks.answer": () =>
           answered({
@@ -2381,6 +2381,37 @@ describe("a card that a Tendy in Home raises after words over your other windows
     await m.show([]);
     await waitFor(() => expect(heard.textContent).toBe(""));
     watching.disconnect();
+  });
+
+  test("a card put away or skipped stays so after a reload, and a newer one still has its line", async () => {
+    const places = new Map<string, string>([
+      [ASKED_KEY, JSON.stringify(["here"])],
+    ]);
+    const kept: Stashes = (key) => ({
+      read: () => places.get(key) ?? null,
+      write: (text) => void places.set(key, text),
+    });
+    const hidden = await withCards([FIRST], undefined, kept);
+    await hidden.popped();
+    await hidden.stands();
+    hides("Hide this: the card still waits");
+    cleanup();
+
+    const again = await withCards([FIRST], undefined, kept);
+    expect(again.tells()).toEqual([]);
+    again.opens();
+    expect(again.cards()).toEqual(["ask-chrome"]);
+    await again.stands();
+    hides("Skip for now");
+    cleanup();
+
+    const skipped = await withCards([FIRST], undefined, kept);
+    skipped.opens();
+    expect(skipped.cards()).toEqual([]);
+    skipped.told({ kind: "away", left: true, up: true });
+    await skipped.show([FIRST, SECOND]);
+    await skipped.popped();
+    expect(line()).toBe(`${PERILLA.name} asks: Which footer?`);
   });
 
   test("a card answered elsewhere takes its line away at once", async () => {

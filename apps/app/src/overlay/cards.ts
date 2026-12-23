@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-import type { At, CallId } from "../../../../packages/protocol/src/index";
+import { CallId, type At } from "../../../../packages/protocol/src/index";
 import { askViewOf } from "../../../../packages/view/src/asks";
 import { asksCalling } from "../../../../packages/view/src/calls";
 import type { AskView, Data } from "../../../../packages/view/src/index";
+import type { Stashes } from "../composer/stash";
+import { lastIds } from "./asked-here";
 
 export type Raised = { readonly raised: number; readonly card: AskView };
 
@@ -41,7 +43,17 @@ export const moreWords = (more: number): string | null =>
 
 export type WaitingCard = Raised & { readonly more: number };
 
-const NONE: readonly CallId[] = [];
+/** The cards the person read here or put off, a reload included. */
+const useIds = (stashes: Stashes, key: string) => {
+  const kept = useMemo(() => lastIds(stashes(key), CallId), [stashes, key]);
+  const [ids, setIds] = useState(kept.read);
+  const add = (more: readonly CallId[]): void => {
+    const all = [...ids, ...more];
+    kept.write(all);
+    setIds(all);
+  };
+  return [ids, add] as const;
+};
 
 const cardOf = (
   waiting: readonly Raised[],
@@ -55,9 +67,10 @@ export const useCards = (
   since: At | null,
   now: number,
   open: boolean,
+  stashes: Stashes,
 ) => {
-  const [read, setRead] = useState(NONE);
-  const [skipped, setSkipped] = useState(NONE);
+  const [read, addRead] = useIds(stashes, "tend.overlay.cards.read");
+  const [skipped, addSkipped] = useIds(stashes, "tend.overlay.cards.skipped");
   const [opened, setOpened] = useState<CallId | null>(null);
   const raised = data === null ? [] : cardsSince(data, since, now);
   const waiting = raised.filter(({ card }) => !skipped.includes(card.ask));
@@ -68,8 +81,7 @@ export const useCards = (
   );
   const reads = (seen: readonly Raised[]): void => {
     const news = seen.filter((one) => unread.includes(one));
-    if (news.length > 0)
-      setRead((was) => [...was, ...news.map(({ card }) => card.ask)]);
+    if (news.length > 0) addRead(news.map(({ card }) => card.ask));
   };
   useEffect(() => {
     if (open) reads(waiting.filter(({ card }) => card === held?.card));
@@ -80,6 +92,6 @@ export const useCards = (
     held,
     open: (card: AskView) => setOpened(card.ask),
     dismiss: () => reads(unread),
-    skip: (card: AskView) => setSkipped((was) => [...was, card.ask]),
+    skip: (card: AskView) => addSkipped([card.ask]),
   };
 };

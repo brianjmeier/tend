@@ -1,10 +1,14 @@
 import { expect, test } from "bun:test";
 
 import type { Client } from "../../../../packages/client/src/index";
-import { SayId, TendyId } from "../../../../packages/protocol/src/index";
+import {
+  CallId,
+  SayId,
+  TendyId,
+} from "../../../../packages/protocol/src/index";
 import { fakeClient } from "../../../../packages/client/src/fake";
 import type { Place } from "../shell/tabs";
-import { askedHere } from "./asked-here";
+import { askedHere, lastIds } from "./asked-here";
 
 const kept = (): Place => {
   let text: string | null = null;
@@ -53,4 +57,17 @@ test("words that went out over the other windows are known as such, after a relo
       reloaded.has(SayId.spelled(id)),
     ),
   ).toEqual([true, true, false, false]);
+});
+
+test("only the last sixteen ids are kept, and what does not read is none", () => {
+  const place = kept();
+  const ids = Array.from({ length: 20 }, (_, at) =>
+    CallId.spelled(`ask-${at}`),
+  );
+  const last = lastIds(place, CallId);
+  expect(last.read()).toEqual([]);
+  last.write(ids);
+  expect(lastIds(place, CallId).read()).toEqual(ids.slice(4));
+  place.write("{");
+  expect(last.read()).toEqual([]);
 });
