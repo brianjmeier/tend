@@ -24,6 +24,7 @@ const SPOKEN: Delivery = {
   pointed: [],
   letter: { words: "why?", about: { kind: "nothing" } },
   pressed: null,
+  from: "here",
   seen: { app: "Terminal", title: "Build failed", text: "error" },
 };
 

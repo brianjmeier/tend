@@ -244,7 +244,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     expect(pair.reports).toEqual([]);
   });
 
-  test("a question a Tendy at Home's program asks is in devbox's data as asked by the program; answered or dismissed on devbox it stays open, answered at Home the answer reaches the program and never goes by mail, and a second one dismissed at Home reaches it as a dismissal", async () => {
+  test("a question a Tendy at Home's program asks is in devbox's data as asked by the program; answered, dismissed or talked over on devbox it stays open, answered at Home the answer reaches the program and never goes by mail, and a second one dismissed at Home reaches it as a dismissal", async () => {
     const pair = await keptPair();
     const { near } = await atHome(pair);
     const asked = async (words: string): Promise<Data> => {
@@ -271,6 +271,14 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       await rpc(pair.far(), "asks.answer", pair.far().app, yes),
       await rpc(pair.far(), "asks.dismiss", pair.far().app, { ask: one }),
     ];
+    await rpc(pair.far(), "tendies.say", pair.far().app, {
+      tendy: near,
+      words: "never mind the question",
+      id: sayOf("never mind the question"),
+      goes: "now",
+      files: [],
+      pointed: [],
+    });
     const open = (await firstData(pair.home)).data.asks.map((ask) => ask.id);
     const unheard = pair.home.program.answers().length;
     const answer = await rpc(pair.home, "asks.answer", pair.home.app, yes);

@@ -79,6 +79,7 @@ import {
   type RunsOn,
   type KeptFile,
   type Leaves,
+  type SaidFrom,
   type SayId,
   type Pointed,
   type Saying,
@@ -509,7 +510,11 @@ export type Tendies = {
   keepFinishing(tendy: TendyId, finishing: Finishing): Promise<void>;
   pressed(tendy: TendyId): readonly PressKept[];
   keepPressed(tendy: TendyId, press: PressKept): Promise<void>;
-  say(saying: Spoken, files: readonly KeptFile[]): Promise<Answer>;
+  say(
+    saying: Spoken,
+    files: readonly KeptFile[],
+    from: SaidFrom,
+  ): Promise<Answer>;
   sayPressed(
     tendy: TendyId,
     words: string,
@@ -2317,6 +2322,7 @@ const roster = (
             pointed: [],
             letter: null,
             pressed,
+            from: "here",
             seen: null,
           });
     if (delivered.kind !== "refused") return;
@@ -2517,6 +2523,7 @@ const roster = (
             pointed: [],
             letter: null,
             pressed: null,
+            from: "here",
             seen: null,
           });
     if (delivered.kind === "refused") {
@@ -2583,6 +2590,7 @@ const roster = (
             pointed: [],
             letter: null,
             pressed: null,
+            from: "here",
             seen: null,
           });
     if (told.kind === "refused")
@@ -3560,6 +3568,7 @@ const roster = (
             pointed: [],
             letter: null,
             pressed: null,
+            from: "here",
             seen: null,
           });
     if (delivered !== null && delivered.kind !== "refused") return;
@@ -3631,19 +3640,25 @@ const roster = (
     files: readonly KeptFile[],
     pointed: readonly string[],
     pressed: Pressed | null,
+    from: SaidFrom,
   ): Promise<Answer> => {
-    const answer = await sayOnce(saying, files, pointed, pressed);
+    const answer = await sayOnce(saying, files, pointed, pressed, from);
     return answer.kind === "replaced"
-      ? (await sayOnce(saying, files, pointed, pressed)).answer
+      ? (await sayOnce(saying, files, pointed, pressed, from)).answer
       : answer.answer;
   };
 
-  const say = (saying: Spoken, files: readonly KeptFile[]): Promise<Answer> =>
+  const say = (
+    saying: Spoken,
+    files: readonly KeptFile[],
+    from: SaidFrom,
+  ): Promise<Answer> =>
     sayAs(
       saying,
       files,
       options.pointedLines(saying.tendy, saying.pointed),
       null,
+      from,
     );
 
   const sayPressed = (
@@ -3657,6 +3672,7 @@ const roster = (
       [],
       [],
       pressed,
+      "here",
     );
 
   type Said = { readonly kind: "said" | "replaced"; readonly answer: Answer };
@@ -3666,6 +3682,7 @@ const roster = (
     files: readonly KeptFile[],
     pointed: readonly string[],
     pressed: Pressed | null,
+    from: SaidFrom,
   ): Promise<Said> => {
     const said = (answer: Answer): Said => ({ kind: "said", answer });
     const entry = live(saying.tendy);
@@ -3680,7 +3697,7 @@ const roster = (
       return said(
         refused("gone", `${entry.name}'s run ended before it heard you`),
       );
-    if (saying.goes === "now") await dismissAsks(entry.id);
+    if (saying.goes === "now" && from === "here") await dismissAsks(entry.id);
     const run = runs.live(entry.id);
     const spokenAt = "spokenAt" in saying ? saying.spokenAt : null;
     const watched = "seen" in saying ? saying.seen : null;
@@ -3706,6 +3723,7 @@ const roster = (
       pointed,
       letter,
       pressed,
+      from,
       seen: watched ?? spokenAt,
     });
     const gone =

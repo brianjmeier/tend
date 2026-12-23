@@ -1530,11 +1530,14 @@ const daemon = async (
     },
     answer: async (ask, label) => {
       const open = up.asks.open().find((one) => one.id === ask);
-      const read = await up.asks.answer({
-        ask,
-        version: open?.version ?? 0,
-        replies: [pickedReply(label, "")],
-      });
+      const read = await up.asks.answer(
+        {
+          ask,
+          version: open?.version ?? 0,
+          replies: [pickedReply(label, "")],
+        },
+        "here",
+      );
       return read.kind === "answered"
         ? done("answered", ask)
         : { kind: "refused", refusal: read.refusal };
@@ -1572,6 +1575,7 @@ const daemon = async (
           pointed: [],
         },
         [],
+        "here",
       ),
     press: (call, input) => up.calls.press(up.home, call, input, null),
     pressOn: (tendy, sent) =>
@@ -1671,6 +1675,7 @@ const daemon = async (
           pointed: [],
           letter: null,
           pressed: null,
+          from: "here",
           seen: null,
         });
       for (

@@ -17,7 +17,8 @@
     ],
     "pointed": [],
     "how": {
-      "kind": "typed"
+      "kind": "typed",
+      "from": "here"
     }
   },
   {
@@ -353,6 +354,7 @@
         "line": "Nightly",
         "how": {
           "kind": "answered",
+          "from": "linked",
           "ask": "ask-7",
           "context": "choosing when refunds go out",
           "question": "Ship the refunds page nightly?",
@@ -377,6 +379,7 @@
         "line": "Moss",
         "how": {
           "kind": "answered",
+          "from": "linked",
           "ask": "ask-7",
           "context": "choosing when refunds go out",
           "question": "Who reviews it?",

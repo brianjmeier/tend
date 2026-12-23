@@ -533,7 +533,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "agent",

@@ -352,7 +352,7 @@ export const person = (words: string): TranscriptRow => ({
   id: null,
   files: [],
   pointed: [],
-  how: { kind: "typed" },
+  how: { kind: "typed", from: "here" },
 });
 export const agent = (words: string): TranscriptRow => ({
   kind: "agent",
@@ -529,7 +529,7 @@ export const merging =
           id: input.id,
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         });
         if (input.tendy === FERN && input.words.startsWith(TAKE_BACK))
           takenBack();

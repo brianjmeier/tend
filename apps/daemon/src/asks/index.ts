@@ -5,6 +5,7 @@ import {
   mailAbout,
   type MailAbout,
   ask as askCodec,
+  isApproval,
   raisedInName,
   asidesOf,
   sameJson,
@@ -64,6 +65,7 @@ import {
   type Raising,
   type Refusal,
   type RegionId,
+  type SaidFrom,
   type Revision,
   type SettingEdit,
   type Showing,
@@ -339,11 +341,11 @@ export type Asks = {
     shown: readonly KnownAsk[],
     title: string,
   ): Promise<Drawn>;
-  answer(answering: Answering): Promise<AnswerRead>;
+  answer(answering: Answering, from: SaidFrom): Promise<AnswerRead>;
   answeredFrom(ask: CallId, garden: TendyId): Promise<Answer>;
   undo(ask: CallId): Promise<Refusal>;
   dismiss(ask: CallId): Promise<Answer>;
-  /** Whether an answer to it only gives the words back to the Tendy that asked. Where it does not, something is done because of it. */
+  /** Whether an answer to it only gives the words back to the Tendy that asked, or closing it only takes a notice away. Where it does not, something is done because of it. */
   onlyTells(ask: CallId): boolean;
   dismissAll(tendy: TendyId, why: string): Promise<void>;
   leaving(tendy: TendyId, why: string): void;
@@ -432,8 +434,8 @@ type Settled = Exclude<State, { readonly kind: "open" }>;
 
 type RaisedBy = "itself" | "code";
 
-/** Who picked an option: the person, or the time a card had, once it ran out. */
-type PickedBy = "person" | "time";
+/** Who picked an option: the person, from here or not, or the time a card had, once it ran out. */
+type PickedBy = SaidFrom | "time";
 
 type SecretsFor = {
   readonly garden: TendyId;
@@ -1042,6 +1044,7 @@ const picksOf = (
   ask: Call,
   replies: readonly KeptReply[],
   page: PickPage,
+  from: SaidFrom,
 ): readonly AnswerPick[] =>
   questionsOf(ask).flatMap((one, at): AnswerPick[] => {
     const picked = pickedLabels(replies[at]);
@@ -1061,6 +1064,7 @@ const picksOf = (
         line: picked.labels.join(", "),
         how: {
           kind: "answered",
+          from,
           ask: ask.id,
           context: ask.context,
           question: one.question,
@@ -1269,8 +1273,9 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     replies: readonly KeptReply[],
     at: At,
     page: PickPage,
+    from: SaidFrom,
   ): Promise<void> => {
-    const picks = picksOf(ask, replies, page);
+    const picks = picksOf(ask, replies, page, from);
     if (picks.length > 0)
       await picked(ask.from, picks, at).catch((error: unknown) =>
         report(
@@ -1346,10 +1351,12 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   };
 
   const tells = (part: Part): boolean =>
-    part.ask.askedBy !== "program" &&
-    part.secrets === null &&
-    part.runs === null &&
-    heldOf(part.ask) === null;
+    isLook(part.ask)
+      ? !isApproval(part.ask)
+      : part.ask.askedBy !== "program" &&
+        part.secrets === null &&
+        part.runs === null &&
+        heldOf(part.ask) === null;
 
   const openOf = (id: CallId): Part | null => {
     const part = parts.get(id);
@@ -2165,7 +2172,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   const refusedRead = (why: Refusal): Begun =>
     read({ kind: "refused", refusal: why });
 
-  const begin = (given: Answering): Promise<Begun> =>
+  const begin = (given: Answering, by: PickedBy): Promise<Begun> =>
     serial(async () => {
       const seen = found(given.ask);
       if (!isPart(seen)) return refusedRead(seen);
@@ -2191,9 +2198,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       if (typeof accepted === "string")
         return refusedRead(refusal("invalid", accepted));
       if (tells(seen))
-        return read(
-          await answered(seen, given, accepted, NOTHING_TAKEN, "person"),
-        );
+        return read(await answered(seen, given, accepted, NOTHING_TAKEN, by));
       return { kind: "taking", part: seen, replies: accepted };
     });
 
@@ -2217,14 +2222,14 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       return answered(now, given, replies, taken, by);
     });
 
-  const answer = (answering: Answering): Promise<AnswerRead> =>
-    answerAs(orAsLeft(answering), "person");
+  const answer = (answering: Answering, from: SaidFrom): Promise<AnswerRead> =>
+    answerAs(orAsLeft(answering), from);
 
   const answerAs = async (
     given: Answering,
     by: PickedBy,
   ): Promise<AnswerRead> => {
-    const begun = await begin(given);
+    const begun = await begin(given, by);
     if (begun.kind === "read") return begun.read;
     const answered = answerOnce(given.ask, async () => {
       const taken = await taking(begun.part, begun.replies);
@@ -2269,7 +2274,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         : { kind: "answered", replies, ...closing },
     );
     if (taken.kind !== "spoken" && !wasLeft && !seen.stays)
-      await heardPicks(seen.ask, given.replies, now, page);
+      await heardPicks(seen.ask, given.replies, now, page, by);
     if (!untold)
       await resume(seen.ask.from).catch((error: unknown) =>
         report(
@@ -2363,7 +2368,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       replies: kept,
       order: nextOrder(),
     });
-    await heardPicks(part.ask, given, now, pageNow(part.ask));
+    await heardPicks(part.ask, given, now, pageNow(part.ask), "here");
     return {
       kind: "answered",
       answered: {
@@ -2537,7 +2542,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     });
 
   const dismiss = async (id: CallId): Promise<Answer> => {
-    const left = await leave(id, "person");
+    const left = await leave(id, "here");
     if (left === null) return withdraw(PERSON, id, "");
     return left.kind === "answered" ? done("cleared", id) : left;
   };

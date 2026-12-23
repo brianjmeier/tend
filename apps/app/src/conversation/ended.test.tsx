@@ -48,7 +48,7 @@ const FERNS: readonly TranscriptRow[] = [
     id: null,
     files: [],
     pointed: [],
-    how: { kind: "typed" },
+    how: { kind: "typed", from: "here" },
   },
   {
     kind: "agent",

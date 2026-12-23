@@ -23,7 +23,7 @@ describe("turnTimesOf", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       }),
       row(2, "2026-10-08T09:00:05Z", {
         kind: "agent",
@@ -58,7 +58,7 @@ describe("turnTimesOf", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       }),
       row(2, "2026-10-08T09:00:05Z", {
         kind: "tool",
@@ -99,7 +99,7 @@ describe("a turn opened by thinking", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       }),
       row(2, "2026-10-08T09:00:02Z", {
         kind: "thinking",
@@ -142,7 +142,7 @@ describe("a turn opened by a move to another program", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       }),
       row(2, "2026-10-08T09:00:01Z", {
         kind: "switched",

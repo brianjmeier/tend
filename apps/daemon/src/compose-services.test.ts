@@ -1353,7 +1353,7 @@ describe("files given to a Tendy through the composed daemon", () => {
         { name: "dot.png", mimeType: "image/png", sizeBytes: 8 },
       ],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     });
     expect([discardSent.kind, forgotten.kind, left]).toEqual([
       "refused",
@@ -1412,7 +1412,7 @@ describe("files given to a Tendy through the composed daemon", () => {
       id: sayOf("what are these?"),
       files: [],
       pointed: lines,
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     });
   });
 
@@ -1509,7 +1509,7 @@ describe("files given to a Tendy through the composed daemon", () => {
       id: sayOf("read this"),
       files: [{ name: "far.txt", mimeType: "text/plain", sizeBytes: 9 }],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     });
   });
 });
@@ -5098,6 +5098,7 @@ describe("an option the person picks on a Tendy's question is a line they said t
     await daemon.stop();
     const picked = {
       kind: "answered",
+      from: "here",
       ask,
       context: "shipping the shelf",
       question: FIVE.question,
@@ -5112,14 +5113,14 @@ describe("an option the person picks on a Tendy's question is a line they said t
     expect(rows).toEqual([
       {
         words: "Start nothing else, no Tendy and no work, until I answer",
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { answer: [{ words: "Yes, start all five", how: picked }] },
     ]);
     expect(told.said.map((line) => [line.line, line.how as Json])).toEqual([
       [
         "Start nothing else, no Tendy and no work, until I answer",
-        { kind: "typed" },
+        { kind: "typed", from: "here" },
       ],
       ["Yes, start all five", picked],
     ]);
@@ -5177,6 +5178,7 @@ describe("an option the person picks on a Tendy's question is a line they said t
             words: "Yes, start all five",
             how: {
               kind: "answered",
+              from: "here",
               ask,
               context: "shipping the shelf",
               question: FIVE.question,
@@ -5193,6 +5195,7 @@ describe("an option the person picks on a Tendy's question is a line they said t
             words: "Tomorrow",
             how: {
               kind: "answered",
+              from: "here",
               ask,
               context: "shipping the shelf",
               question: WHEN.question,
@@ -5289,6 +5292,7 @@ describe("a pick keeps what the person saw when they picked, and the check shows
         "Yes, start all five",
         {
           kind: "answered",
+          from: "here",
           ask,
           context: "starting the project gardens",
           question: FIVE.question,

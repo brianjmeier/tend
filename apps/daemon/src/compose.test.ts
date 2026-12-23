@@ -317,7 +317,7 @@ describe("the composed daemon, over its socket", () => {
         id: sayOf("put jam on the shelf"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "tool",
@@ -404,7 +404,7 @@ describe("the composed daemon, over its socket", () => {
         id: sayOf("put jam on the shelf"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "person",
@@ -412,7 +412,7 @@ describe("the composed daemon, over its socket", () => {
         id: sayOf("and the honey"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
   });
@@ -427,7 +427,7 @@ describe("the composed daemon, over its socket", () => {
         id: sayOf("put jam on the shelf"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "person",
@@ -435,7 +435,7 @@ describe("the composed daemon, over its socket", () => {
         id: sayOf("and the honey"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
   });
@@ -476,7 +476,7 @@ describe("the composed daemon, over its socket", () => {
         id: sayOf("one send"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
   });
@@ -1196,7 +1196,7 @@ describe("the composed daemon sends a start's brief as the Tendy's first words",
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "the shelf is next", ended: { kind: "whole" } },
     ]);
@@ -2440,7 +2440,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
         id: sayOf("and the tests"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "tests pass", ended: { kind: "whole" } },
     ]);
@@ -2634,7 +2634,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
         id: sayOf("and the tests"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "tests pass on first", ended: { kind: "whole" } },
     ]);
@@ -4204,7 +4204,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
         id: sayOf("one"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "heard one", ended: { kind: "whole" } },
       { kind: "wentBack", before: second },

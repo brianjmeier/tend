@@ -161,7 +161,7 @@ export const reachGarden = async ({
     line: scenario.prompt,
     answered: null,
     at: new Date(g.clock.now()).toISOString(),
-    how: { kind: "typed" },
+    how: { kind: "typed", from: "here" },
   } as Parameters<typeof g.words.say>[1]);
   if (scenario.notNow === true && carries) {
     // They were asked before, on this same request.

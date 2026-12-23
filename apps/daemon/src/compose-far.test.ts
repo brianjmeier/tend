@@ -285,7 +285,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
           id: sayOf("hello devbox"),
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         },
         {
           kind: "agent",
@@ -439,7 +439,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
       id: sayOf("stop, and reverse that"),
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
     expect([
       kindOfBody(said.body),
@@ -547,7 +547,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
           id: sayOf("one send"),
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         },
       ],
     ]);
@@ -1224,7 +1224,7 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
           id: sayOf("hello from devbox"),
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         },
         { kind: "agent", words: "heard you at Home", ended: { kind: "whole" } },
       ],
@@ -2478,13 +2478,13 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
           line: "Stock the devbox shelf.",
           answered: null,
           at: expect.any(String),
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         },
         {
           line: "the jam goes first",
           answered: "Which goes first?",
           at: expect.any(String),
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         },
       ],
     });

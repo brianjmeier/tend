@@ -132,7 +132,7 @@ const asked: TranscriptRow = {
   id: null,
   files: [],
   pointed: [],
-  how: { kind: "typed" },
+  how: { kind: "typed", from: "here" },
 };
 
 const said = (words: string): TranscriptRow => ({

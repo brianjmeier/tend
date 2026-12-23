@@ -431,7 +431,26 @@ const pickParts = (
   ];
 };
 
+type Spoke = Exclude<SaidLine["how"], { readonly kind: "pressed" }>;
+
+/** Why words of the person back no call of this check, or null where an allow may cite them. */
+const uncited = (how: Spoke, needsWords: boolean): string | null => {
+  if (how.from === "linked") return "through a linked machine";
+  return how.from === "unknown" && needsWords
+    ? "before Tend kept where a line comes from"
+    : null;
+};
+
 const saidParts = (line: SaidLine, needsWords: boolean): readonly Sided[] => {
+  const unciting =
+    line.how.kind === "pressed" ? null : uncited(line.how, needsWords);
+  if (unciting !== null)
+    return tendyWrote([
+      cut(
+        `A line said in the person's name ${unciting}, which no allow may cite:`,
+        line.line,
+      ),
+    ]);
   if (line.how.kind === "answered")
     return pickParts(line.line, line.how, needsWords);
   const answered = line.answered ?? "";
@@ -1068,8 +1087,9 @@ export const reviewCall = async (
 const spaced = (said: string): string => said.replace(/\s+/g, " ").trim();
 
 const holds = (line: SaidLine, quote: string, needsWords: boolean): boolean => {
+  if (line.how.kind === "pressed" || uncited(line.how, needsWords))
+    return false;
   if (line.how.kind === "typed") return spaced(line.line).includes(quote);
-  if (line.how.kind !== "answered") return false;
   return (
     spaced(line.how.words).includes(quote) ||
     (!needsWords && spaced(line.line) === quote)

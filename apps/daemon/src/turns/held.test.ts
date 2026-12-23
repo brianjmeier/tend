@@ -17,6 +17,7 @@ const screen: Delivery = {
   pointed: [],
   letter: null,
   pressed: null,
+  from: "here",
   seen: { app: "Terminal", title: "bun test", text: "error" },
 };
 

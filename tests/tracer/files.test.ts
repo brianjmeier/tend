@@ -278,7 +278,7 @@ const PERSON: TranscriptRow = {
     { name: "dot.png", mimeType: "image/png", sizeBytes: PNG.byteLength },
   ],
   pointed: [],
-  how: { kind: "typed" },
+  how: { kind: "typed", from: "here" },
 };
 
 describe("the tracer: a file given to a Tendy, through one real daemon and the Claude Code stand-in", () => {

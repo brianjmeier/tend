@@ -360,6 +360,7 @@ export const mail = (options: MailOptions): Mail => {
         pointed: [],
         letter,
         pressed: null,
+        from: "here",
         seen: null,
       });
       if (delivered.kind === "refused" && by.kind === "tendy")
@@ -445,6 +446,7 @@ export const mail = (options: MailOptions): Mail => {
           pointed: [],
           letter,
           pressed: null,
+          from: "here",
           seen: null,
         }),
       );
@@ -527,6 +529,7 @@ export const mail = (options: MailOptions): Mail => {
         pointed: [],
         letter: { words: framed.letter, about },
         pressed: null,
+        from: "here",
         seen: null,
       });
       return delivered.kind === "refused"

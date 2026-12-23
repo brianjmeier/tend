@@ -1217,6 +1217,7 @@ describe("Home's step on the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, home);
     await b.roster.homeStep(
@@ -1830,6 +1831,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, child);
     const owing = b.roster.state(lead);
@@ -2127,6 +2129,7 @@ describe("the roster", () => {
           pointed: [],
         },
         [],
+        "here",
       );
     b.program.play([
       { kind: "tell", event: { kind: "background", work: "running" } },
@@ -2175,6 +2178,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, child);
     const startedOne = b.roster.state(lead);
@@ -2938,6 +2942,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await settle();
     expect(said).toEqual({ kind: "done", done: { said: tendy } as never });
@@ -2953,7 +2958,7 @@ describe("the roster", () => {
           id: sayOf("put jam on the shelf"),
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         },
         {
           kind: "agent",
@@ -2995,6 +3000,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const busy = b.roster.state(tendy).kind;
@@ -3034,6 +3040,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     while (activeIn(b) === started) await settle();
@@ -3157,6 +3164,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const busy = b.roster.state(tendy).kind;
@@ -3194,6 +3202,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const asked = {
@@ -3227,6 +3236,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await settle();
     const afterOnly = [...b.dismissed];
@@ -3241,6 +3251,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await settle();
     await b.stop();
@@ -3262,6 +3273,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const second = await b.roster.say(
@@ -3274,6 +3286,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     b.fake.processes.scriptArgs("/bun", [], ENDS);
     while (b.roster.state(tendy).kind !== "idle") await settle();
@@ -3295,7 +3308,7 @@ describe("the roster", () => {
         id: sayOf("first"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "person",
@@ -3303,7 +3316,7 @@ describe("the roster", () => {
         id: sayOf("and this"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
   });
@@ -3325,7 +3338,7 @@ describe("the roster", () => {
         id: sayOf("first"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "person",
@@ -3333,7 +3346,7 @@ describe("the roster", () => {
         id: sayOf("and this"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
   });
@@ -3689,6 +3702,7 @@ describe("what a Tendy holds is kept with it", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await settle();
     expect(skillNames(again)).toEqual(["building", "lighting"]);
@@ -3748,6 +3762,7 @@ describe("what a Tendy holds is kept with it", () => {
           pointed: [],
         },
         [],
+        "here",
       );
       await idle(b, tendy, 1);
     };
@@ -3810,6 +3825,7 @@ describe("what a Tendy holds is kept with it", () => {
             pointed: [],
           },
           [],
+          "here",
         );
         await working(b.roster, tendy);
         await settle();
@@ -3826,6 +3842,7 @@ describe("what a Tendy holds is kept with it", () => {
             pointed: [],
           },
           [],
+          "here",
         );
         if (order === "before") addLamp();
         b.program.carryOn();
@@ -4330,6 +4347,7 @@ describe("words relaunch a Tendy with no live run", () => {
           pointed: [],
         },
         [],
+        "here",
       );
     b.program.play([
       { kind: "tell", event: { kind: "background", work: "running" } },
@@ -4375,6 +4393,7 @@ describe("words relaunch a Tendy with no live run", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, child);
     await b.roster.release(lead);
@@ -4416,6 +4435,7 @@ describe("words relaunch a Tendy with no live run", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await settle();
     expect([
@@ -4451,6 +4471,7 @@ describe("words relaunch a Tendy with no live run", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (b.ran.live(tendy) !== null) await settle();
     b.program.play([{ kind: "say", text: "back again" }]);
@@ -4464,6 +4485,7 @@ describe("words relaunch a Tendy with no live run", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await settle();
     const [firstPlan, again] = b.program.launches();
@@ -4508,6 +4530,7 @@ describe("words relaunch a Tendy with no live run", () => {
           pointed: [],
         },
         [],
+        "here",
       ),
       again.roster.say(
         {
@@ -4519,6 +4542,7 @@ describe("words relaunch a Tendy with no live run", () => {
           pointed: [],
         },
         [],
+        "here",
       ),
       again.roster.say(
         {
@@ -4530,6 +4554,7 @@ describe("words relaunch a Tendy with no live run", () => {
           pointed: [],
         },
         [],
+        "here",
       ),
     ]);
     expect([
@@ -4557,6 +4582,7 @@ describe("words relaunch a Tendy with no live run", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     expect(again.program.launches().map((plan) => plan.server)).toEqual([
       began,
@@ -4594,6 +4620,7 @@ describe("words relaunch a Tendy with no live run", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const plan = again.program.launches()[0]!;
     expect([
@@ -4643,6 +4670,7 @@ describe("words relaunch a Tendy with no live run", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (again.dismissed.length === 0) await settle();
     await settle();
@@ -4694,6 +4722,7 @@ describe("words relaunch a Tendy with no live run", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const answered = {
       kind: "agent",
@@ -4736,6 +4765,7 @@ describe("words relaunch a Tendy with no live run", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const revision = other.writer.doc().revision;
     await other.stop();
@@ -4775,6 +4805,7 @@ describe("words relaunch a Tendy with no live run", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const plan = again.program.launches()[0]!;
     expect([plan.resume, plan.guidance.items.at(-1)]).toEqual([
@@ -4920,6 +4951,7 @@ describe("ending a Tendy", () => {
             pointed: [],
           },
           [],
+          "here",
         ),
       ),
       b.roster.lines().map((one) => one.id),
@@ -4939,6 +4971,7 @@ describe("ending a Tendy", () => {
             pointed: [],
           },
           [],
+          "here",
         ),
       ),
     ]).toEqual([1, "gone"]);
@@ -5105,6 +5138,7 @@ describe("ending a Tendy that is on its way up", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const ended = await again.roster.end(tendy, PERSON, "done with it");
     await saying;
@@ -5437,6 +5471,7 @@ describe("a route is picked from what the programs offer", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     expect([
       onPick,
@@ -5492,6 +5527,7 @@ describe("the person takes a Tendy back to an earlier message", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(b, tendy);
     b.program.play([{ kind: "say", text: "second answer" }]);
@@ -5505,6 +5541,7 @@ describe("the person takes a Tendy back to an earlier message", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(b, tendy);
     const rows = (await b.talks.pages(tendy).page(null)).rows;
@@ -5554,6 +5591,7 @@ describe("the person takes a Tendy back to an earlier message", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(b, tendy);
     const rows = await b.rows(tendy);
@@ -5604,6 +5642,7 @@ describe("the person takes a Tendy back to an earlier message", () => {
           pointed: [],
         },
         [],
+        "here",
       ),
     ]);
     await rested(b, tendy);
@@ -5652,6 +5691,7 @@ describe("the person takes a Tendy back to an earlier message", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const turning = await b.roster.goBack(tendy, second, PERSON);
@@ -5708,6 +5748,7 @@ describe("a compaction a Tendy asks of itself, with a note of what to keep", () 
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const answer = await b.roster.compactItself(tendy, KEEP);
@@ -5797,6 +5838,7 @@ describe("a compaction the person asks of a Tendy", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const turning = await b.roster.compact(tendy, PERSON);
@@ -5959,6 +6001,7 @@ describe("what hosts a Tendy is read whole", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await settle();
     await rested(b, home);
@@ -6018,6 +6061,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (
       !(await b.rows(tendy)).some(
@@ -6040,6 +6084,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const stopped = await b.roster.stop(tendy, PERSON);
     b.fake.processes.scriptArgs("/bun", [], ENDS);
@@ -6087,6 +6132,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await until(async () =>
       (await shown(b, tendy)).some((row) => row.kind === "agent"),
@@ -6102,6 +6148,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
           pointed: [],
         },
         [],
+        "here",
       ),
       await b.roster.say(
         {
@@ -6113,6 +6160,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
           pointed: [],
         },
         [],
+        "here",
       ),
     ];
     b.program.refuseStop("it carries on");
@@ -6163,6 +6211,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await until(async () => (await shown(b, tendy)).at(-1)?.kind === "agent");
     const rows = await shown(b, tendy);
@@ -6214,6 +6263,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const waiting = b.program
       .deliveries()
@@ -6268,6 +6318,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     b.fake.clock.advance(STOP_GRACE_MS);
     await until(
@@ -6311,6 +6362,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await until(async () => (await shown(b, tendy)).at(-1)?.kind === "agent");
     const rows = await shown(b, tendy);
@@ -6363,6 +6415,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: null,
     });
     const beforeResume = b.program.deliveries().length;
@@ -6408,6 +6461,7 @@ describe("Home's Tendy runs", () => {
           pointed: [],
         },
         [],
+        "here",
       ),
       b.roster.say(
         {
@@ -6419,6 +6473,7 @@ describe("Home's Tendy runs", () => {
           pointed: [],
         },
         [],
+        "here",
       ),
       b.roster.wake(b.roster.root()!),
     ]);
@@ -6463,6 +6518,7 @@ describe("Home's Tendy runs", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const token = await named(first, first.roster.root()!);
     await first.stop();
@@ -6489,6 +6545,7 @@ describe("Home's Tendy runs", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const plan = again.program.launches()[0]!;
     expect([again.program.launches().length, plan.skills, plan.resume]).toEqual(
@@ -6514,6 +6571,7 @@ describe("Home's Tendy runs", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     expect([
       woken,
@@ -7068,6 +7126,7 @@ describe("a role whose Tendies read the code", () => {
     await b.roster.say(
       { tendy, words, id: sayOf(words), goes: "now", files: [], pointed: [] },
       [],
+      "here",
     );
     await settle();
     await rested(b, tendy);
@@ -7210,6 +7269,7 @@ describe("a role whose Tendies read the code", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await settle();
     const waited = b.program.deliveries().length;
@@ -7994,6 +8054,7 @@ describe("a role whose Tendies work in a worktree", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     expect([
       again.program.launches().map((plan) => plan.cwd),
@@ -8280,6 +8341,7 @@ describe("what a Tendy was told", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await settle();
     const told = await b.roster.told(tendy);
@@ -8585,6 +8647,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await named(b, tendy);
     while (
@@ -8623,7 +8686,7 @@ describe("the person starts a Tendy over", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "person",
@@ -8631,7 +8694,7 @@ describe("the person starts a Tendy over", () => {
         id: sayOf("build it"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "on it", ended: { kind: "whole" } },
       { kind: "startedOver" },
@@ -8656,6 +8719,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const fresh = await named(b, tendy);
     while ((await b.rows(tendy)).length < 4) await settle();
@@ -8671,6 +8735,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (b.ran.live(tendy) !== null) await settle();
     await b.roster.say(
@@ -8683,6 +8748,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const plans = b.program.launches();
     expect([
@@ -8732,6 +8798,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const fresh = await named(b, tendy);
     b.program.play([{ kind: "exit", code: 0 }]);
@@ -8745,6 +8812,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (b.ran.live(tendy) !== null) await settle();
     const back = b.roster.say(
@@ -8757,6 +8825,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     for (let waits = 0; waits < 20; waits += 1) await settle();
     const held = [recordOf(b, tendy).conversation, b.program.launches().length];
@@ -8787,6 +8856,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const over = await b.roster.startOver(tendy, PERSON);
@@ -8826,6 +8896,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     expect([(await over).kind, (await twice).kind, said.kind]).toEqual([
       "done",
@@ -8863,6 +8934,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     expect([
       over.kind,
@@ -8890,6 +8962,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const token = await named(b, tendy);
     const over = b.roster.startOver(tendy, PERSON);
@@ -9058,6 +9131,7 @@ describe("a security blocker's lock on a Tendy's model lasts until the Tendy is 
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(b, tendy);
     b.program.play([{ kind: "say", text: "second answer" }]);
@@ -9071,6 +9145,7 @@ describe("a security blocker's lock on a Tendy's model lasts until the Tendy is 
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(b, tendy);
     const left = b.choices.decide(
@@ -9229,6 +9304,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await idle(b, tendy, 1);
     b.program.play([{ kind: "say", text: "still fixing" }]);
@@ -9242,6 +9318,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await idle(b, tendy, 2);
     const plans = b.program.launches();
@@ -9286,6 +9363,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await taking;
     await idle(b, tendy, 1);
@@ -9330,6 +9408,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await taking;
     await idle(b, tendy, 1);
@@ -9367,6 +9446,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const taken = await b.roster.takeRole(
@@ -9385,6 +9465,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     b.program.play([{ kind: "say", text: "fixing" }]);
     b.fake.processes.scriptArgs("/bun", [], ENDS);
@@ -9437,6 +9518,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (b.program.launches().length < 2) await settle();
     const plans = b.program.launches().map((plan) => plan.programTools);
@@ -9472,6 +9554,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const taken = await b.roster.takeRole(
@@ -9491,6 +9574,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (b.program.launches().length < 2) await settle();
     const plans = b.program.launches().map((plan) => plan.programTools);
@@ -9554,6 +9638,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     code.swap(
@@ -9577,6 +9662,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (b.program.launches().length < 2) await settle();
     const plans = b.program.launches().map((plan) => plan.programTools);
@@ -9611,6 +9697,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     code.swap(changed(REGISTRY, BUILDER, () => null));
@@ -9651,6 +9738,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     code.swap(REGISTRY);
@@ -9666,6 +9754,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     b.program.play([{ kind: "say", text: "building" }]);
     b.fake.processes.scriptArgs("/bun", [], ENDS);
@@ -9703,6 +9792,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (again.program.deliveries().length === 0) await settle();
     const plans = again.program.launches();
@@ -9739,6 +9829,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER);
@@ -9753,6 +9844,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     b.program.play([{ kind: "say", text: "reviewing" }]);
     b.fake.processes.scriptArgs("/bun", [], ENDS);
@@ -9790,6 +9882,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (again.program.deliveries().length === 0) await settle();
     const plan = again.program.launches()[0]!;
@@ -9851,6 +9944,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     expect([
       recordOf(b, tendy).routes,
@@ -10096,6 +10190,7 @@ describe("a Tendy changes its own role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (b.program.deliveries().length === 0) await settle();
     const plan = b.program.launches().at(-1)!;
@@ -10150,6 +10245,7 @@ describe("a Tendy changes its own role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (b.program.deliveries().length === 0) await settle();
     const roles = [deeper, tendy].map(
@@ -10187,6 +10283,7 @@ describe("a Tendy changes its own role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (b.program.deliveries().length === 0) await settle();
     await b.stop();
@@ -10219,6 +10316,7 @@ describe("a Tendy changes its own role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (b.program.deliveries().length === 0) await settle();
     await b.stop();
@@ -10246,6 +10344,7 @@ describe("a Tendy changes its own role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const taken = await b.roster.takeRole(
@@ -10268,6 +10367,7 @@ describe("a Tendy changes its own role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     b.program.play([{ kind: "say", text: "fixing" }]);
     b.fake.processes.scriptArgs("/bun", [], ENDS);
@@ -11155,6 +11255,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
             pointed: [],
           },
           [],
+          "here",
         ),
       ),
       kindOf(await again.roster.end(old, PERSON, "again")),
@@ -11241,6 +11342,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
           pointed: [],
         },
         [],
+        "here",
       );
       await idle(b, tendy, 1);
       await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER);
@@ -11255,6 +11357,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
           pointed: [],
         },
         [],
+        "here",
       );
       await idle(b, tendy, 2);
       await b.stop();
@@ -11314,6 +11417,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
         pointed: [],
       },
       [],
+      "here",
     );
     await idle(b, tendy, 1);
     await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER);
@@ -11328,6 +11432,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
         pointed: [],
       },
       [],
+      "here",
     );
     await idle(b, tendy, 2);
     const plan = b.program.launches().at(-1)!;
@@ -11409,6 +11514,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
         pointed: [],
       },
       [],
+      "here",
     );
     await idle(b, tendy, 1);
     const held = recordOf(b, tendy).conversation;
@@ -11425,6 +11531,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
         pointed: [],
       },
       [],
+      "here",
     );
     const text = again.program.deliveries().at(-1)?.text ?? "";
     expect([
@@ -11476,6 +11583,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
         pointed: [],
       },
       [],
+      "here",
     );
     const plan = b.program.launches().at(-1)!;
     expect([
@@ -11580,6 +11688,7 @@ describe("the person restores an ended Tendy", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const plan = b.program.launches().at(-1)!;
     expect([
@@ -11804,6 +11913,7 @@ describe("a restore brings its worktree back by what its end left", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     expect([
       was,
@@ -12699,7 +12809,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "on the shelf now", ended: { kind: "whole" } },
     ]);
@@ -12984,6 +13094,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: null,
     });
     await idle(b, helper, 1);
@@ -13054,7 +13165,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
           id: null,
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         },
       ],
     ]);
@@ -13095,6 +13206,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await idle(b, tendy, 1);
     await b.stop();
@@ -13128,6 +13240,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(b, tendy);
     await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER);
@@ -13141,6 +13254,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(b, tendy);
     await b.roster.stop(tendy, PERSON);
@@ -13161,6 +13275,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(b, tendy);
     await b.stop();
@@ -13189,7 +13304,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
         id: words === BRIEF ? null : sayOf(words),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       })),
     );
   });
@@ -13214,6 +13329,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(again, tendy);
     await again.stop();
@@ -13262,6 +13378,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     await until(() => edgeOf(b, tendy) === "opened");
@@ -13294,6 +13411,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await until(() => edgeOf(b, tendy) === "opened");
     const during = b.talks.edge(tendy);
@@ -13343,6 +13461,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(again.roster, tendy);
     const revived = await again.roster.revive(tendy);
@@ -13409,6 +13528,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(first.roster, child);
     await until(() => edgeOf(first, child) === "opened");
@@ -13567,6 +13687,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const revived = await again.roster.revive(tendy);
     await said;
@@ -13701,6 +13822,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await until(() => edgeOf(first, tendy) === "opened");
     await first.stop();
@@ -13811,6 +13933,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await until(() => first.roster.state(tendy).kind === "idle");
     const record = recordOf(first, tendy);
@@ -13893,6 +14016,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(first, tendy);
     await until(() => edgeOf(first, tendy) === "ended");
@@ -13927,6 +14051,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(first.roster, tendy);
     await until(() => edgeOf(first, tendy) === "opened");
@@ -13983,6 +14108,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await until(() => edgeOf(first, tendy) === "opened");
     await first.stop();
@@ -14079,6 +14205,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await until(() => edgeOf(first, tendy) === "opened");
     await first.stop();
@@ -14196,6 +14323,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await until(() => edgeOf(first, tendy) === "opened");
     await first.stop();
@@ -14231,6 +14359,7 @@ describe("a start with fifty resting Tendies", () => {
           pointed: [],
         },
         [],
+        "here",
       );
       await rested(first, tendy);
       await until(() => first.talks.edge(tendy)?.edge === "ended");
@@ -14343,6 +14472,7 @@ describe("an interrupted turn, offered and carried on", () => {
         pointed: [],
       },
       [],
+      "here",
     );
 
   const stoppedMidTurn = async (
@@ -14428,6 +14558,7 @@ describe("an interrupted turn, offered and carried on", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: null,
     });
     b.program.play([{ kind: "say", text: "carrying on" }]);
@@ -14572,6 +14703,7 @@ describe("the person's words to a Tendy the daemon stopped mid-turn", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(first.roster, tendy);
     await until(
@@ -14600,6 +14732,7 @@ describe("the person's words to a Tendy the daemon stopped mid-turn", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await Promise.all([reviving, said]);
     await until(
@@ -14635,6 +14768,7 @@ describe("the person's words to a Tendy the daemon stopped mid-turn", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await until(
       () =>
@@ -14684,6 +14818,7 @@ describe("a Tendy's widgets, served with its hosting", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(b, tendy);
     const hosted = b.roster.hosting(tendy);
@@ -14728,6 +14863,7 @@ describe("the turns a Tendy has ended", () => {
         pointed: [],
       },
       [],
+      "here",
     );
 
   test("none at its start; a turn the person's words start, one a letter starts, one Tend's wake starts and one the program begins by itself each count once, on the roster entry and the line", async () => {
@@ -14748,6 +14884,7 @@ describe("the turns a Tendy has ended", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: null,
     });
     const byMail = await counted(b, tendy, 2);
@@ -14761,6 +14898,7 @@ describe("the turns a Tendy has ended", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: null,
     });
     const byWake = await counted(b, tendy, 3);
@@ -16453,6 +16591,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, starter);
     return { starter, held };
@@ -16502,6 +16641,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await named(b, home);
     await working(b.roster, home);
@@ -16533,6 +16673,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await turnEnds(b, starter);
     await until(() => texts(b).length === 2);
@@ -16650,6 +16791,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await b.roster.say(
       {
@@ -16661,6 +16803,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await turnEnds(b, starter);
     await until(() => texts(b).length === 2);
@@ -16848,6 +16991,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, starter);
     const forked = startedTendy(await forkUnder(b, starter, starter));
@@ -16945,6 +17089,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await turnEnds(b, starter);
     await until(() => texts(b).length === 3);
@@ -17031,6 +17176,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
         pointed: [],
       },
       [],
+      "here",
     );
   const modes = (b: Bench): readonly (readonly [string, string])[] =>
     b.program.deliveries().map((one) => [one.mode, one.text] as const);
@@ -17507,6 +17653,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
     await b.roster.say(
       { tendy, words, id: sayOf(words), goes: "now", files: [], pointed: [] },
       [],
+      "here",
     );
     await rested(b, tendy);
   };
@@ -17522,6 +17669,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
     await b.roster.say(
       { tendy, words, id: sayOf(words), goes: "now", files: [], pointed: [] },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const fork = await forkOf(b, tendy);
@@ -17707,6 +17855,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, fern);
     const unforked = await forkOf(b, fern);
@@ -17740,6 +17889,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, fern);
     const moss = await forkOf(b, fern);
@@ -18637,6 +18787,7 @@ describe("the garden of a job no loaded toolkit declares", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     jobs.declared(false);
     await b.roster.plantKept();
@@ -18698,6 +18849,7 @@ describe("the garden of a job no loaded toolkit declares", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     for (const work of later) await work();
     await settled();
@@ -18761,6 +18913,7 @@ describe("the garden of a job no loaded toolkit declares", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const held = recordOf(b, pots).worktree;
     jobs.declared(false);
@@ -18839,6 +18992,7 @@ describe("the garden of a job no loaded toolkit declares", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     jobs.declared(false);
     await b.roster.plantKept();

@@ -217,7 +217,7 @@ describe("the tracer: the program's own commands wait on Tend's gate through its
         id: SayId.spelled("say-let-in"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       thought("run `touch let-in`"),
       {
@@ -249,7 +249,7 @@ describe("the tracer: the program's own commands wait on Tend's gate through its
         id: SayId.spelled("say-kept-out"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       thought("run `touch kept-out`"),
       {
@@ -283,7 +283,7 @@ describe("the tracer: the program's own commands wait on Tend's gate through its
         id: SayId.spelled("say-shelf"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       thought("put jam on the shelf"),
       {
@@ -308,7 +308,7 @@ describe("the tracer: the program's own commands wait on Tend's gate through its
         id: SayId.spelled("say-false"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       thought("run `false`"),
       {

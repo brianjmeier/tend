@@ -360,7 +360,7 @@ describe("the tracer: Home is started on devbox from the machine you sit at, on 
           id: SAID_NEAR,
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         },
         {
           kind: "agent",
@@ -375,7 +375,7 @@ describe("the tracer: Home is started on devbox from the machine you sit at, on 
           id: SAID_FAR,
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         },
         {
           kind: "agent",

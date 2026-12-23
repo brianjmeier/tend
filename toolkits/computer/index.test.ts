@@ -67,7 +67,7 @@ const say = (g: Garden, tend: Tend, line: string) =>
     line,
     answered: null,
     at: new Date(g.clock.now()).toISOString(),
-    how: { kind: "typed" },
+    how: { kind: "typed", from: "here" },
   } as Parameters<typeof g.words.say>[1]);
 const without =
   (...silent: readonly string[]): Answers =>

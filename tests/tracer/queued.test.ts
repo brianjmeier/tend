@@ -219,7 +219,7 @@ describe("two messages queued on a busy program, one taken back and one steered,
         id: SayId.spelled("say-begin"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "person",
@@ -227,7 +227,7 @@ describe("two messages queued on a busy program, one taken back and one steered,
         id: SayId.spelled("say-steer"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
     expect(rows.at(-1)).toEqual({

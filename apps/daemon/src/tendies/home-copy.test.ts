@@ -145,6 +145,7 @@ test("what waits for Home leaves this machine without what the person's screen s
     pointed: [],
     letter: null,
     pressed: null,
+    from: "here",
     seen: null,
     ...over,
   });
@@ -358,7 +359,7 @@ test("while Home is cut off, its conversation, draft and pages are read from the
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     },
   ]);
   const rows = btoa(

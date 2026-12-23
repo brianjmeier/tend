@@ -19,6 +19,8 @@ import {
   type Json,
   type MovedSetting,
   type Refusal,
+  type SaidFrom,
+  type Telling,
   type SettingId,
   type SettingsChange,
   type TendyId,
@@ -36,6 +38,28 @@ export const isFromHere = (as: Caller): boolean =>
   as.kind === "tendy" ||
   as.from === "here" ||
   as.from.machine === DIALING_MACHINE;
+
+export const saidFrom = (as: Caller): SaidFrom =>
+  isFromHere(as) ? "here" : "linked";
+
+/** What a machine tells of a Tendy it hosts, as this machine takes it. What the machine the person sits at says they typed or pressed, they did. What another one says is its own word. */
+export const believed = (machine: MachineId, telling: Telling): Telling =>
+  machine === DIALING_MACHINE || telling.kind === "refused"
+    ? telling
+    : {
+        kind: "told",
+        told: {
+          ...telling.told,
+          said: telling.told.said.map((line) => ({
+            ...line,
+            how:
+              line.how.kind === "pressed"
+                ? line.how
+                : { ...line.how, from: "linked" },
+          })),
+          pressed: [],
+        },
+      };
 
 const AT_THE_COMPUTER = "in Tend on the computer you sit at";
 

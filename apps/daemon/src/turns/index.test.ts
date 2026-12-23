@@ -128,6 +128,7 @@ const person = (words: string): Delivery => ({
   pointed: [],
   letter: null,
   pressed: null,
+  from: "here",
   seen: null,
 });
 const mail = (words: string): Delivery => ({
@@ -140,6 +141,7 @@ const mail = (words: string): Delivery => ({
   pointed: [],
   letter: null,
   pressed: null,
+  from: "here",
   seen: null,
 });
 const wake = (words: string): Delivery => ({
@@ -152,6 +154,7 @@ const wake = (words: string): Delivery => ({
   pointed: [],
   letter: null,
   pressed: null,
+  from: "here",
   seen: null,
 });
 const say = (words: string, id: string): Delivery => ({
@@ -165,6 +168,7 @@ const say = (words: string, id: string): Delivery => ({
   pointed: [],
   letter: null,
   pressed: null,
+  from: "here",
   seen: null,
 });
 const letter = (words: string, id: string): Delivery => ({
@@ -177,6 +181,7 @@ const letter = (words: string, id: string): Delivery => ({
   pointed: [],
   letter: { words, about: { kind: "nothing" } },
   pressed: null,
+  from: "here",
   seen: null,
 });
 const sayAfter = (words: string, id: string): Delivery => ({
@@ -190,6 +195,7 @@ const sayAfter = (words: string, id: string): Delivery => ({
   pointed: [],
   letter: null,
   pressed: null,
+  from: "here",
   seen: null,
 });
 
@@ -428,7 +434,7 @@ describe("a conversation's rows come from the one assembler", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "tool",
@@ -466,7 +472,7 @@ describe("a conversation's rows come from the one assembler", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "tool",
@@ -484,7 +490,7 @@ describe("a conversation's rows come from the one assembler", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "still here", ended: { kind: "whole" } },
     ]);
@@ -589,7 +595,7 @@ describe("deliveries go in the way the program can take them", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "person",
@@ -597,7 +603,7 @@ describe("deliveries go in the way the program can take them", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
   });
@@ -621,6 +627,7 @@ describe("deliveries go in the way the program can take them", () => {
     pointed: [],
     letter: null,
     pressed: null,
+    from: "here",
     seen: { app: "Terminal", title, text: "error" },
   });
 
@@ -744,7 +751,7 @@ describe("deliveries go in the way the program can take them", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "tool",
@@ -762,7 +769,7 @@ describe("deliveries go in the way the program can take them", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
     expect(conversation.state()).toEqual({ kind: "idle" });
@@ -798,7 +805,7 @@ describe("deliveries go in the way the program can take them", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "person",
@@ -806,7 +813,7 @@ describe("deliveries go in the way the program can take them", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "tool",
@@ -952,7 +959,7 @@ describe("stop", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "note", words: "Stopped.", detail: null },
     ]);
@@ -1150,7 +1157,7 @@ describe("stop", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "tool",
@@ -1389,7 +1396,7 @@ describe("notices, wakes and notes", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
   });
@@ -1556,7 +1563,7 @@ describe("pages", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "one", ended: { kind: "whole" } },
       {
@@ -1565,7 +1572,7 @@ describe("pages", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "two", ended: { kind: "whole" } },
     ]);
@@ -1574,13 +1581,13 @@ describe("pages", () => {
         line: "a",
         answered: null,
         at: new Date(FAKE_START).toISOString(),
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         line: "b",
         answered: "one",
         at: new Date(FAKE_START).toISOString(),
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
   });
@@ -1989,7 +1996,7 @@ describe("a switch moves the conversation to another route between turns", () =>
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "on two", ended: { kind: "whole" } },
     ]);
@@ -2253,7 +2260,7 @@ describe("a switch moves the conversation to another route between turns", () =>
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "agent",
@@ -2297,7 +2304,7 @@ describe("a switch moves the conversation to another route between turns", () =>
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "still here", ended: { kind: "whole" } },
     ]);
@@ -2575,7 +2582,7 @@ describe("asking a turn again", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "built", ended: { kind: "whole" } },
     ]);
@@ -2673,7 +2680,7 @@ describe("a hand-off: the conversation's history owed to a fresh program as its 
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
       {
@@ -2682,7 +2689,7 @@ describe("a hand-off: the conversation's history owed to a fresh program as its 
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "still here", ended: { kind: "whole" } },
     ]);
@@ -2777,7 +2784,7 @@ describe("a hand-off: the conversation's history owed to a fresh program as its 
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "ok", ended: { kind: "whole" } },
     ]);
@@ -3061,7 +3068,7 @@ describe("one id per send", () => {
         id: SayId.spelled("say-1"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
   });
@@ -3200,6 +3207,7 @@ describe("what waits queued is on the line", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: screen,
     });
     await settle();
@@ -3859,6 +3867,7 @@ describe("a message steered into a live run", () => {
       pointed: [],
       letter: { words: "pears are low", about: { kind: "fyi" } },
       pressed: null,
+      from: "here",
       seen: null,
     });
     await diesUnread(conversation, fed, say("put jam on the shelf", "say-jam"));
@@ -3966,6 +3975,7 @@ describe("a message steered into a live run", () => {
     pointed: [],
     letter: { words: "pears are low", about: { kind: "fyi" } },
     pressed: null,
+    from: "here",
     seen: null,
   };
 
@@ -5874,7 +5884,7 @@ describe("files said with words", () => {
         { name: "dot.png", mimeType: "image/png", sizeBytes: 3 },
       ],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     });
   });
 
@@ -6473,7 +6483,7 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
         id: SayId.spelled("s-1"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "first answer", ended: { kind: "whole" } },
       { kind: "wentBack", before: second },
@@ -6822,6 +6832,7 @@ describe("an fyi: words a Tendy reads when it next wakes, which wake nobody", ()
     pointed: [],
     letter: { words, about: { kind: "fyi" } },
     pressed: null,
+    from: "here",
     seen: null,
   });
   const read = (words: string): string => `FYI from peer (t-peer):\n\n${words}`;

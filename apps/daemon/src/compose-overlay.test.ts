@@ -778,7 +778,7 @@ test("the person's spoken words reach Home with what the screen showed: the word
           id: "say-spoken-1",
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         },
         { kind: "screen", ...spoken.seen, files: [] },
       ],

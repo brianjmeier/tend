@@ -315,6 +315,7 @@ const listing = async (
         pointed: [],
         letter: null,
         pressed: null,
+        from: "here",
         seen: null,
       });
       await settle();
@@ -372,7 +373,7 @@ describe("a Tendy is moved when its route is spent", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       "stand-in → stand-in: stand-in on the account one's usage is used up, so this conversation moved to stand-in on the account two.",
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
@@ -461,7 +462,7 @@ describe("a Tendy is moved when its route is spent", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "back on one", ended: { kind: "whole" } },
     ]);
@@ -827,7 +828,7 @@ describe("a move to another program", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       "stand-in → pi: stand-in on the account one's usage is used up, so this conversation moved to pi on the account two. Handed: Moved from stand-in to pi. pi gets this conversation's history with the next message.",
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
@@ -885,7 +886,7 @@ describe("a pin takes effect at once", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "on pi", ended: { kind: "whole" } },
     ]);
@@ -989,7 +990,7 @@ describe("a warning near a limit", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "on it", ended: { kind: "whole" } },
       {
@@ -1010,7 +1011,7 @@ describe("a warning near a limit", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "carried on", ended: { kind: "whole" } },
     ]);
@@ -1420,6 +1421,7 @@ describe("a turn that ends well on an account", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: null,
     });
     await settle();
@@ -1575,6 +1577,7 @@ describe("a refusal is charged to the account that gave it", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: null,
     });
     void conversation.deliver({
@@ -1587,6 +1590,7 @@ describe("a refusal is charged to the account that gave it", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: null,
     });
     await settle();
@@ -2019,6 +2023,7 @@ describe("a Tendy standing on an account marked signed out", () => {
     pointed: [],
     letter: null,
     pressed: null,
+    from: "here" as const,
     seen: null,
   });
 
@@ -2229,6 +2234,7 @@ describe("a Tendy held with no account of its map free", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: null,
     });
     await settle();

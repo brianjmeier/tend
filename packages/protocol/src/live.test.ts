@@ -16,7 +16,7 @@ const PAGE = {
         id: "say-1",
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     },
   ],

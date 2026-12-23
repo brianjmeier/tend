@@ -96,6 +96,7 @@ const deliveryOf = (by: Hand, words: string, id: string | null): Delivery => ({
   pointed: [],
   letter: by.kind === "tendy" ? { words, about: ABOUT_NOTHING } : null,
   pressed: null,
+  from: "here",
   seen: null,
 });
 

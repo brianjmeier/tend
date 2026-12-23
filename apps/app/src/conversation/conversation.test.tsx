@@ -99,7 +99,7 @@ const ROWS: readonly TranscriptRow[] = [
     id: null,
     files: [],
     pointed: [],
-    how: { kind: "typed" },
+    how: { kind: "typed", from: "here" },
   },
   {
     kind: "tool",
@@ -445,7 +445,7 @@ const sentRow = (
   id,
   pointed,
   files: [],
-  how: { kind: "typed" },
+  how: { kind: "typed", from: "here" },
 });
 
 const box = async (): Promise<HTMLTextAreaElement> =>
@@ -1197,7 +1197,7 @@ describe("the conversation region", () => {
               id: ID_1,
               files: [],
               pointed: [],
-              how: { kind: "typed" },
+              how: { kind: "typed", from: "here" },
             },
           },
         },
@@ -1673,7 +1673,7 @@ describe("the conversation region", () => {
               id: ID_1,
               files: [],
               pointed: [],
-              how: { kind: "typed" },
+              how: { kind: "typed", from: "here" },
             },
           },
         },
@@ -1698,7 +1698,7 @@ describe("the conversation region", () => {
               id: ID_2,
               files: [],
               pointed: [],
-              how: { kind: "typed" },
+              how: { kind: "typed", from: "here" },
             },
           },
         },
@@ -1768,7 +1768,7 @@ describe("the conversation region", () => {
               id: ID_1,
               files: [],
               pointed: [],
-              how: { kind: "typed" },
+              how: { kind: "typed", from: "here" },
             },
           },
         },
@@ -3605,7 +3605,7 @@ describe("the conversation region", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
     const log = await body().findByRole("log", {
@@ -4290,7 +4290,7 @@ describe("going back to an earlier message", () => {
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     },
     { kind: "agent", words: "Jam is on the shelf.", ended: { kind: "whole" } },
     {
@@ -4305,7 +4305,7 @@ describe("going back to an earlier message", () => {
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     },
     { kind: "agent", words: "Honey is up.", ended: { kind: "whole" } },
   ];
@@ -4398,7 +4398,7 @@ describe("going back to an earlier message", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "startedOver" },
       ...TALK,
@@ -5238,7 +5238,7 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     },
     {
       kind: "agent",

@@ -344,7 +344,7 @@ describe("the tracer: a daemon, a program and its helper as real processes", () 
         id: SayId.spelled("say-103"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "thinking",

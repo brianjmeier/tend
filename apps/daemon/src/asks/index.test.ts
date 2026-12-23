@@ -8,6 +8,7 @@ import {
   NO_QUESTIONS,
   questionsOf,
   PERSON,
+  SAVE_REVIEW,
   TEND_HAND,
   CallId,
   pickedReply,
@@ -470,11 +471,14 @@ describe("raising an ask", () => {
       "reminder",
     );
     const open = b.asks.open().map((ask) => [ask.id, ask.from, ask.askedBy]);
-    await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Nightly", "")],
-    });
+    await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Nightly", "")],
+      },
+      "here",
+    );
     await settle();
     expect([
       open,
@@ -499,11 +503,14 @@ describe("raising an ask", () => {
       mailer.send,
     );
     const answeredOnce = (id: CallId) =>
-      b.asks.answer({
-        ask: id,
-        version: 1,
-        replies: [pickedReply("Nightly", "after the backup")],
-      });
+      b.asks.answer(
+        {
+          ask: id,
+          version: 1,
+          replies: [pickedReply("Nightly", "after the backup")],
+        },
+        "here",
+      );
     const id = await raised(b, FERN, BLOCKS);
     const early = await b.asks.answeredFrom(id, child.id);
     await answeredOnce(id);
@@ -555,11 +562,14 @@ describe("raising an ask", () => {
     b.fake.clock.advance(60 * 60_000);
     await settle();
     const overdue = b.asks.open().map(overdueOf);
-    await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Nightly", "")],
-    });
+    await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Nightly", "")],
+      },
+      "here",
+    );
     await settle();
     expect([overdue, b.asks.open(), mailer.sent, b.resumed]).toEqual([
       [false],
@@ -624,11 +634,14 @@ describe("answering an ask", () => {
     b.fake.clock.advance(5 * 60_000);
     const at = new Date(FAKE_START + 5 * 60_000).toISOString();
     expect(
-      await b.asks.answer({
-        ask: id,
-        version: 1,
-        replies: [pickedReply("Hourly", "")],
-      }),
+      await b.asks.answer(
+        {
+          ask: id,
+          version: 1,
+          replies: [pickedReply("Hourly", "")],
+        },
+        "here",
+      ),
     ).toEqual({
       kind: "answered",
       answered: {
@@ -664,11 +677,14 @@ describe("answering an ask", () => {
       kind: "assumption",
       assumption: "nightly is fine",
     });
-    await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Nightly", "")],
-    });
+    await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Nightly", "")],
+      },
+      "here",
+    );
     await settle();
     expect(mail.sent.map((one) => one.body.split("\n").slice(1))).toEqual([
       [
@@ -683,16 +699,22 @@ describe("answering an ask", () => {
     const mail = recording();
     const b = await bench(mail.send);
     const id = await raised(b, FERN, BLOCKS);
-    const wrong = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Weekly", "")],
-    });
-    const many = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Nightly", ""), pickedReply("Hourly", "")],
-    });
+    const wrong = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Weekly", "")],
+      },
+      "here",
+    );
+    const many = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Nightly", ""), pickedReply("Hourly", "")],
+      },
+      "here",
+    );
     expect(wrong).toEqual({
       kind: "refused",
       refusal: {
@@ -714,21 +736,30 @@ describe("answering an ask", () => {
   test("an ask that is settled stays settled: a second answer is gone, saying how it was settled; an ask never raised is unknown", async () => {
     const b = await bench(recording().send);
     const id = await raised(b, FERN, BLOCKS);
-    await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Nightly", "")],
-    });
-    const again = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Hourly", "")],
-    });
-    const never = await b.asks.answer({
-      ask: CallId.spelled("ask-never"),
-      version: 1,
-      replies: [pickedReply("Hourly", "")],
-    });
+    await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Nightly", "")],
+      },
+      "here",
+    );
+    const again = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Hourly", "")],
+      },
+      "here",
+    );
+    const never = await b.asks.answer(
+      {
+        ask: CallId.spelled("ask-never"),
+        version: 1,
+        replies: [pickedReply("Hourly", "")],
+      },
+      "here",
+    );
     expect(again).toEqual({
       kind: "refused",
       refusal: {
@@ -745,11 +776,14 @@ describe("answering an ask", () => {
     const b = await bench(recording().send);
     const id = await raised(b, FERN, BLOCKS);
     const open = await b.asks.undo(id);
-    await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Nightly", "")],
-    });
+    await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Nightly", "")],
+      },
+      "here",
+    );
     expect(await b.asks.undo(id)).toEqual({
       kind: { kind: "gone" },
       why: "the answer has already gone to quiet fern",
@@ -833,7 +867,8 @@ describe("words the person writes under an option of a Tendy's question", () => 
     const b = await bench(mail.send);
     const id = idOf(await b.asks.raise(handOf(FERN), threeQuestions(FERN)));
     expect(
-      (await b.asks.answer({ ask: id, version: 1, replies: ANSWER })).kind,
+      (await b.asks.answer({ ask: id, version: 1, replies: ANSWER }, "here"))
+        .kind,
     ).toBe("answered");
     await settle();
     expect(
@@ -856,7 +891,7 @@ describe("words the person writes under an option of a Tendy's question", () => 
   test("the whole answer is kept in the asker's conversation at once, as one set of picks with the words of each", async () => {
     const b = await bench(recording().send);
     const id = idOf(await b.asks.raise(handOf(FERN), threeQuestions(FERN)));
-    await b.asks.answer({ ask: id, version: 1, replies: ANSWER });
+    await b.asks.answer({ ask: id, version: 1, replies: ANSWER }, "here");
     await settle();
     expect(
       b.kept.map((one) => [
@@ -883,16 +918,22 @@ describe("words the person writes under an option of a Tendy's question", () => 
     const mail = recording();
     const b = await bench(mail.send);
     const id = await raised(b, FERN, BLOCKS);
-    const blank = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [{ kind: "words", words: "  " }],
-    });
-    const both = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [{ kind: "picked", labels: ["Nightly", "Hourly"], words: "" }],
-    });
+    const blank = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [{ kind: "words", words: "  " }],
+      },
+      "here",
+    );
+    const both = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [{ kind: "picked", labels: ["Nightly", "Hourly"], words: "" }],
+      },
+      "here",
+    );
     expect(
       [blank, both].map((one) =>
         one.kind === "refused" ? one.refusal.why : one.kind,
@@ -917,9 +958,9 @@ describe("words the person writes under an option of a Tendy's question", () => 
       { kind: "words", words: "Only once the payouts page ships" },
       pickedReply("Moss", ""),
     ] as const;
-    expect((await b.asks.answer({ ask: id, version: 1, replies })).kind).toBe(
-      "answered",
-    );
+    expect(
+      (await b.asks.answer({ ask: id, version: 1, replies }, "here")).kind,
+    ).toBe("answered");
     await settle();
     expect(mail.sent.map((one) => one.body.split("\n").slice(1))).toEqual([
       [
@@ -945,7 +986,7 @@ describe("words the person writes under an option of a Tendy's question", () => 
         { kind: "skipped", words: "" } as const,
         { kind: "words", words: "weekly" } as const,
       ].map((reply) =>
-        b.asks.answer({ ask: id, version: 1, replies: [reply] }),
+        b.asks.answer({ ask: id, version: 1, replies: [reply] }, "here"),
       ),
     );
     expect(answers.map((one) => one.kind)).toEqual(["refused", "refused"]);
@@ -978,11 +1019,14 @@ describe("an ask past the time its asker gave", () => {
   test("an ask answered in time is never marked overdue", async () => {
     const b = await bench(recording().send);
     const id = idOf(await b.asks.raise(handOf(FERN), due(FERN, 30)));
-    await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Nightly", "")],
-    });
+    await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Nightly", "")],
+      },
+      "here",
+    );
     b.fake.clock.advance(60 * 60_000);
     await settle();
     expect(partOf(b.writer, id)).toMatchObject({
@@ -1122,11 +1166,14 @@ describe("revising an ask", () => {
     const b = await bench(recording().send);
     const asked = askOf(FERN, BLOCKS);
     const id = idOf(await b.asks.raise(handOf(FERN), asked));
-    await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Nightly", "")],
-    });
+    await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Nightly", "")],
+      },
+      "here",
+    );
     const late = await b.asks.revise(
       handOf(FERN),
       revisionOf(asked, "the release moved", ["Nightly", "Weekly"]),
@@ -1149,11 +1196,14 @@ describe("revising an ask", () => {
       handOf(FERN),
       revisionOf(asked, "Hourly was measured too slow", ["Nightly", "Weekly"]),
     );
-    const stale = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Nightly", "")],
-    });
+    const stale = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Nightly", "")],
+      },
+      "here",
+    );
     expect(stale).toEqual({
       kind: "refused",
       refusal: {
@@ -1161,11 +1211,14 @@ describe("revising an ask", () => {
         why: `Your answer was not sent, because quiet fern changed this question since you read it at ${NOW.slice(11, 16)} UTC: Hourly was measured too slow. The card now shows the question as it stands; answer that one.`,
       },
     });
-    const withdrawn = await b.asks.answer({
-      ask: id,
-      version: 2,
-      replies: [pickedReply("Hourly", "")],
-    });
+    const withdrawn = await b.asks.answer(
+      {
+        ask: id,
+        version: 2,
+        replies: [pickedReply("Hourly", "")],
+      },
+      "here",
+    );
     expect(
       withdrawn.kind === "refused"
         ? withdrawn.refusal.kind.kind
@@ -1173,11 +1226,14 @@ describe("revising an ask", () => {
     ).toBe("invalid");
     expect(
       (
-        await b.asks.answer({
-          ask: id,
-          version: 2,
-          replies: [pickedReply("Weekly", "")],
-        })
+        await b.asks.answer(
+          {
+            ask: id,
+            version: 2,
+            replies: [pickedReply("Weekly", "")],
+          },
+          "here",
+        )
       ).kind,
     ).toBe("answered");
     await settle();
@@ -1381,11 +1437,14 @@ describe("withdrawing and closing an ask", () => {
     const other = await b.asks.withdraw(handOf(MOSS), id, "mine now");
     const own = await b.asks.withdraw(handOf(FERN), id, "found it in the docs");
     const again = await b.asks.withdraw(handOf(FERN), id, "again");
-    const answered = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Nightly", "")],
-    });
+    const answered = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Nightly", "")],
+      },
+      "here",
+    );
     await settle();
     expect([other, own]).toEqual([
       refused(
@@ -1725,7 +1784,10 @@ describe("a look, which calls the person to see something and asks nothing", () 
     const b = await bench(mail.send);
     await b.asks.show(handOf(FERN), DEMO);
     const id = b.asks.open()[0]!.id;
-    const answered = await b.asks.answer({ ask: id, version: 1, replies: [] });
+    const answered = await b.asks.answer(
+      { ask: id, version: 1, replies: [] },
+      "here",
+    );
     const seen = await b.asks.dismiss(id);
     await settle();
     expect([
@@ -1957,11 +2019,14 @@ describe("when the asker ends", () => {
     const kept = await raised(b, MOSS, BLOCKS);
     b.roster.remove(FERN.id);
     await settle();
-    const answered = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Nightly", "")],
-    });
+    const answered = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Nightly", "")],
+      },
+      "here",
+    );
     expect(b.asks.open().map((ask) => ask.id)).toEqual([kept]);
     expect(answered).toEqual({
       kind: "refused",
@@ -1980,11 +2045,14 @@ describe("when the asker ends", () => {
     b.asks.stays(FERN.id);
     b.roster.remove(FERN.id);
     await settle();
-    const answered = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Nightly", "")],
-    });
+    const answered = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Nightly", "")],
+      },
+      "here",
+    );
     expect(answered).toEqual({
       kind: "refused",
       refusal: {
@@ -2017,11 +2085,14 @@ describe("what is kept", () => {
     const first = await opened(fake, roster, failing);
     const open = await raised(first, FERN, BLOCKS);
     const answeredId = await raised(first, MOSS, BLOCKS);
-    await first.asks.answer({
-      ask: answeredId,
-      version: 1,
-      replies: [pickedReply("Nightly", "")],
-    });
+    await first.asks.answer(
+      {
+        ask: answeredId,
+        version: 1,
+        replies: [pickedReply("Nightly", "")],
+      },
+      "here",
+    );
     await settle();
     expect(reported.splice(0)).toEqual([
       `the answer to ${answeredId} was not handed to mail`,
@@ -2095,17 +2166,23 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
     const mailer = recording();
     const second = await opened(fake, roster, mailer.send);
     second.runs.push(async () => refused("invalid", "the shelf is jammed"));
-    const jammed = await second.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Nightly", "")],
-    });
+    const jammed = await second.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Nightly", "")],
+      },
+      "here",
+    );
     const stillOpen = second.asks.open().map((ask) => ask.id);
-    const hourly = await second.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Hourly", "")],
-    });
+    const hourly = await second.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Hourly", "")],
+      },
+      "here",
+    );
     await settle();
     const expected: [
       readonly (readonly CallOption[])[],
@@ -2251,11 +2328,14 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
         await b.asks.raiseFor(SHELF, FERN.id, leavable(), "garden"),
       );
       expect(questionsOf(b.asks.open()[0]!)[0]!.ownWords).toBe("none");
-      const read = await b.asks.answer({
-        ask: id,
-        version: 1,
-        replies: [reply],
-      });
+      const read = await b.asks.answer(
+        {
+          ask: id,
+          version: 1,
+          replies: [reply],
+        },
+        "here",
+      );
       expect(read.kind).toBe("answered");
       await settle();
       expect(b.picked).toEqual([
@@ -2332,11 +2412,14 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
             ? refused("gone", "it has ended")
             : done("ran", "nightly");
         });
-        const read = await b.asks.answer({
-          ask: id,
-          version: 1,
-          replies: [pickedReply("Nightly", "")],
-        });
+        const read = await b.asks.answer(
+          {
+            ask: id,
+            version: 1,
+            replies: [pickedReply("Nightly", "")],
+          },
+          "here",
+        );
         await settle();
         expect(read.kind).toBe(isRefused ? "refused" : "answered");
         expect(b.gone).toHaveLength(isRefused ? 1 : 0);
@@ -2405,11 +2488,14 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
     b.runs.push(async () => {
       blocking.push(b.asks.waiting(FERN.id)?.ask);
       meanwhile.push(
-        await b.asks.answer({
-          ask: id,
-          version: 1,
-          replies: [pickedReply("Hourly", "")],
-        }),
+        await b.asks.answer(
+          {
+            ask: id,
+            version: 1,
+            replies: [pickedReply("Hourly", "")],
+          },
+          "here",
+        ),
       );
       meanwhile.push(
         await b.asks.close(handOf(MOSS), other, "the shelf is done", null),
@@ -2421,11 +2507,14 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
       );
       return done("ran", "shelf.nightly");
     });
-    const answered = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Nightly", "")],
-    });
+    const answered = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Nightly", "")],
+      },
+      "here",
+    );
     await settle();
     const underWay = {
       kind: "refused" as const,
@@ -2519,11 +2608,14 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
     );
     b.roster.remove(FERN.id);
     await settle();
-    const answered = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Nightly", "")],
-    });
+    const answered = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Nightly", "")],
+      },
+      "here",
+    );
     expect([answered.kind, b.picked]).toEqual(["refused", []]);
   });
 });
@@ -2628,7 +2720,10 @@ describe("a question a Tendy's program asks", () => {
     ]);
     await b.asks.took(FERN.id);
     expect(b.asks.waiting(FERN.id)?.ask).toBe(program);
-    await b.asks.answer({ ask: program, version: 1, replies: repliesOf(FITS) });
+    await b.asks.answer(
+      { ask: program, version: 1, replies: repliesOf(FITS) },
+      "here",
+    );
     expect(b.asks.waiting(FERN.id)?.ask).toBe(own);
     await b.asks.withdraw(handOf(FERN), own, "found it");
     expect([b.asks.waiting(FERN.id), b.asks.waiting(MOSS.id)?.ask]).toEqual([
@@ -2700,11 +2795,14 @@ describe("a question a Tendy's program asks", () => {
     const mail = recording();
     const b = await bench(mail.send);
     const id = await fromProgram(b, FERN, programAsked("toolu_2", null));
-    const read = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: repliesOf(FITS),
-    });
+    const read = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: repliesOf(FITS),
+      },
+      "here",
+    );
     await settle();
     const kept: readonly KeptReply[] = [
       { kind: "picked", labels: ["Yes"], words: "" },
@@ -2750,20 +2848,26 @@ describe("a question a Tendy's program asks", () => {
   test("an answer that does not fit is refused in words before the program hears it, and the ask stays open", async () => {
     const b = await bench(recording().send);
     const id = await fromProgram(b, FERN, programAsked("toolu_3", null));
-    const wrong = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [
-        pickedReply("Maybe", ""),
-        pickedReply("Unit", ""),
-        { kind: "words", words: "t" },
-      ],
-    });
-    const short = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Yes", "")],
-    });
+    const wrong = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [
+          pickedReply("Maybe", ""),
+          pickedReply("Unit", ""),
+          { kind: "words", words: "t" },
+        ],
+      },
+      "here",
+    );
+    const short = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Yes", "")],
+      },
+      "here",
+    );
     expect([wrong, short]).toEqual([
       {
         kind: "refused",
@@ -2810,11 +2914,14 @@ describe("a question a Tendy's program asks", () => {
         .open()
         .flatMap((ask) => questionsOf(ask).map((one) => one.ownWords)),
     ).toEqual(["each option"]);
-    await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [pickedReply("Nightly", "after the backup ends")],
-    });
+    await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [pickedReply("Nightly", "after the backup ends")],
+      },
+      "here",
+    );
     expect(b.programs.handed).toEqual([
       {
         tendy: FERN.id,
@@ -2842,14 +2949,17 @@ describe("a question a Tendy's program asks", () => {
       deadlineMs: null,
     };
     const id = await fromProgram(b, FERN, asked);
-    await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [
-        { kind: "skipped", words: "" },
-        { kind: "words", words: "on the devbox" },
-      ],
-    });
+    await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [
+          { kind: "skipped", words: "" },
+          { kind: "words", words: "on the devbox" },
+        ],
+      },
+      "here",
+    );
     expect(b.programs.handed.map((one) => one.answer)).toEqual([
       {
         kind: "replies",
@@ -2864,15 +2974,18 @@ describe("a question a Tendy's program asks", () => {
   test("words under an option of a question that takes its options alone are refused by the program, and the ask stays open", async () => {
     const b = await bench(recording().send);
     const id = await fromProgram(b, FERN, programAsked("toolu_alone", null));
-    const under = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [
-        pickedReply("Yes", "only today"),
-        pickedReply("Unit", ""),
-        { kind: "words", words: "t" },
-      ],
-    });
+    const under = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [
+          pickedReply("Yes", "only today"),
+          pickedReply("Unit", ""),
+          { kind: "words", words: "t" },
+        ],
+      },
+      "here",
+    );
     expect([under, b.asks.open().map((ask) => ask.id)]).toEqual([
       {
         kind: "refused",
@@ -2898,22 +3011,31 @@ describe("a question a Tendy's program asks", () => {
         why: "Claude Code no longer waits on the question toolu_4",
       },
     );
-    const refusedByProgram = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: repliesOf(FITS),
-    });
+    const refusedByProgram = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: repliesOf(FITS),
+      },
+      "here",
+    );
     const stillOpen = b.asks.open().map((ask) => ask.id);
-    const gone = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: repliesOf(FITS),
-    });
-    const again = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: repliesOf(FITS),
-    });
+    const gone = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: repliesOf(FITS),
+      },
+      "here",
+    );
+    const again = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: repliesOf(FITS),
+      },
+      "here",
+    );
     expect([refusedByProgram, stillOpen]).toEqual([
       {
         kind: "refused",
@@ -2988,11 +3110,14 @@ describe("a question a Tendy's program asks", () => {
         because,
       });
       await settle();
-      const answer = await b.asks.answer({
-        ask: id,
-        version: 1,
-        replies: repliesOf(FITS),
-      });
+      const answer = await b.asks.answer(
+        {
+          ask: id,
+          version: 1,
+          replies: repliesOf(FITS),
+        },
+        "here",
+      );
       settled.push(
         answer.kind === "refused" ? answer.refusal.why : answer.kind,
       );
@@ -3016,11 +3141,14 @@ describe("a question a Tendy's program asks", () => {
     const before = b.programs.handed.length;
     b.fake.clock.advance(1);
     await settle();
-    const answer = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: repliesOf(FITS),
-    });
+    const answer = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: repliesOf(FITS),
+      },
+      "here",
+    );
     expect([before, b.programs.handed]).toEqual([
       0,
       [{ tendy: FERN.id, asked: "toolu_6", answer: { kind: "dismissed" } }],
@@ -3040,11 +3168,14 @@ describe("a question a Tendy's program asks", () => {
     const id = await fromProgram(b, FERN, programAsked("toolu_7", null));
     const other = await fromProgram(b, MOSS, programAsked("toolu_8", null));
     await b.asks.dismissAll(FERN.id, SAID_INSTEAD);
-    const answer = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: repliesOf(FITS),
-    });
+    const answer = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: repliesOf(FITS),
+      },
+      "here",
+    );
     expect(b.asks.open().map((ask) => ask.id)).toEqual([own, other]);
     expect([b.programs.handed, answer]).toEqual([
       [{ tendy: FERN.id, asked: "toolu_7", answer: { kind: "dismissed" } }],
@@ -3152,14 +3283,20 @@ describe("the asks the person answered", () => {
   test("are listed newest first with when and what he answered, each pick with the words under it, a program's masked words as withheld, one he cleared as cleared, and never one withdrawn, closed or still open", async () => {
     const b = await bench(recording().send);
     const picked = await raised(b, FERN, BLOCKS);
-    await b.asks.answer({
-      ask: picked,
-      version: 1,
-      replies: [pickedReply("Hourly", "after the backup ends")],
-    });
+    await b.asks.answer(
+      {
+        ask: picked,
+        version: 1,
+        replies: [pickedReply("Hourly", "after the backup ends")],
+      },
+      "here",
+    );
     b.fake.clock.advance(60_000);
     const program = await fromProgram(b, FERN, programAsked("toolu_9", null));
-    await b.asks.answer({ ask: program, version: 1, replies: repliesOf(FITS) });
+    await b.asks.answer(
+      { ask: program, version: 1, replies: repliesOf(FITS) },
+      "here",
+    );
     const withdrawn = await raised(b, FERN, BLOCKS);
     await b.asks.withdraw(handOf(FERN), withdrawn, "found it");
     const closed = await raised(b, FERN, BLOCKS);
@@ -3213,11 +3350,14 @@ describe("the asks the person answered", () => {
   test("never lists one whose asker ended before it was answered", async () => {
     const b = await bench(recording().send);
     const picked = await raised(b, MOSS, BLOCKS);
-    await b.asks.answer({
-      ask: picked,
-      version: 1,
-      replies: [pickedReply("Hourly", "")],
-    });
+    await b.asks.answer(
+      {
+        ask: picked,
+        version: 1,
+        replies: [pickedReply("Hourly", "")],
+      },
+      "here",
+    );
     const ended = await raised(b, FERN, BLOCKS);
     b.roster.remove(FERN.id);
     await settle();
@@ -3235,11 +3375,14 @@ describe("the asks the person answered", () => {
   test("never lists one settled for another reason, as its program taking it back", async () => {
     const b = await bench(recording().send);
     const picked = await raised(b, MOSS, BLOCKS);
-    await b.asks.answer({
-      ask: picked,
-      version: 1,
-      replies: [pickedReply("Hourly", "")],
-    });
+    await b.asks.answer(
+      {
+        ask: picked,
+        version: 1,
+        replies: [pickedReply("Hourly", "")],
+      },
+      "here",
+    );
     const settledOne = await fromProgram(
       b,
       FERN,
@@ -3292,15 +3435,21 @@ const everyPart = (writer: Writer): string =>
   );
 
 describe("what an answer does", () => {
-  test("a Tendy's own question and its look only tell that Tendy something; a card of a program, of a toolkit, for a secret or in Tend's name has Tend act on the answer", async () => {
+  test("a Tendy's own question and a notice only tell something; a card of a program, of a toolkit, for a secret, to save code or in Tend's name has Tend act on the answer", async () => {
     const b = await bench(recording().send);
     await b.asks.show(handOf(FERN), DEMO);
+    await b.asks.showAs(FERN.id, { ...DEMO, key: "woke" }, "reminder");
+    await b.asks.show(handOf(FERN), { ...DEMO, key: SAVE_REVIEW });
+    const shown = (key: string): CallId =>
+      b.asks.open().find((one) => one.key === key)!.id;
     const tells = {
-      look: b.asks.open()[0]!.id,
+      look: shown(DEMO.key),
+      notice: shown("woke"),
       question: await raised(b, FERN, BLOCKS),
       nobody: CallId.spelled("ask-never-raised"),
     };
     const acts = {
+      save: shown(SAVE_REVIEW),
       program: await fromProgram(b, FERN, programAsked("toolu_acts", null)),
       toolkit: idOf(
         await b.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN), "tendy"),
@@ -3342,11 +3491,14 @@ describe("an ask for secrets, opened by secrets.ask", () => {
           one.ownWords,
         ]),
       ]);
-    const read = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [...TYPED],
-    });
+    const read = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [...TYPED],
+      },
+      "here",
+    );
     await settle();
     const seen =
       JSON.stringify([
@@ -3391,27 +3543,36 @@ describe("an ask for secrets, opened by secrets.ask", () => {
   test("an empty entry, a pick or too few answers are refused without naming what was typed, nothing is held and the ask stays open", async () => {
     const b = await bench(recording().send);
     const id = idOf(await b.asks.raiseSecrets(FERN.id, SECRETS));
-    const blank = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [
-        { kind: "words", words: "lin_made_up_1" },
-        { kind: "words", words: "  " },
-      ],
-    });
-    const short = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [{ kind: "words", words: "lin_made_up_1" }],
-    });
-    const picked = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [
-        pickedReply("Keep", "lin_made_up_1"),
-        { kind: "words", words: "x" },
-      ],
-    });
+    const blank = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [
+          { kind: "words", words: "lin_made_up_1" },
+          { kind: "words", words: "  " },
+        ],
+      },
+      "here",
+    );
+    const short = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [{ kind: "words", words: "lin_made_up_1" }],
+      },
+      "here",
+    );
+    const picked = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [
+          pickedReply("Keep", "lin_made_up_1"),
+          { kind: "words", words: "x" },
+        ],
+      },
+      "here",
+    );
     const whys = [blank, short, picked].map((one) =>
       one.kind === "refused" ? one.refusal.why : one.kind,
     );
@@ -3430,11 +3591,14 @@ describe("an ask for secrets, opened by secrets.ask", () => {
   test("words answered to an ask the Tendy raised itself are the person's own answer, and nothing of them is held as a secret", async () => {
     const b = await bench(recording().send);
     const id = await raised(b, FERN, BLOCKS);
-    const read = await b.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [{ kind: "words", words: "lin_made_up_1" }],
-    });
+    const read = await b.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [{ kind: "words", words: "lin_made_up_1" }],
+      },
+      "here",
+    );
     expect([read.kind, b.held]).toEqual(["answered", []]);
   });
 
@@ -3455,11 +3619,14 @@ describe("an ask for secrets, opened by secrets.ask", () => {
     await first.writer.close();
     const second = await opened(fake, roster, recording().send);
     const open = second.asks.open().map((one) => one.id);
-    const read = await second.asks.answer({
-      ask: id,
-      version: 1,
-      replies: [...TYPED],
-    });
+    const read = await second.asks.answer(
+      {
+        ask: id,
+        version: 1,
+        replies: [...TYPED],
+      },
+      "here",
+    );
     expect([open, read.kind, second.held.map((one) => one.id)]).toEqual([
       [id],
       "answered",

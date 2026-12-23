@@ -96,7 +96,7 @@ describe("FakeWords", () => {
       line: "count the cups",
       answered: null,
       at: "2026-01-05T09:00:00Z",
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     });
     expect(await words.told(tendy("t-1"))).toEqual({
       kind: "told",
@@ -107,7 +107,7 @@ describe("FakeWords", () => {
             line: "count the cups",
             answered: null,
             at: "2026-01-05T09:00:00Z",
-            how: { kind: "typed" },
+            how: { kind: "typed", from: "here" },
           },
         ],
         pressed: [],

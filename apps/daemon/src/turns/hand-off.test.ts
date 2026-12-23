@@ -29,7 +29,7 @@ const person = (words: string): TurnRow => ({
   id: null,
   files: [],
   pointed: [],
-  how: { kind: "typed" },
+  how: { kind: "typed", from: "here" },
 });
 const agent = (words: string): TurnRow => ({
   kind: "agent",
