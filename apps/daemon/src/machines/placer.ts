@@ -136,6 +136,9 @@ mv -- "$t" "$f" || whole
 rm -rf -- "$f/\${t##*/}"
 `;
 
+/** What the scripts exit with when what they hold is not to be unpacked. */
+const NOT_THE_ARCHIVE = 75;
+
 export const PLACE = `set -eu
 umask 077
 a=$1
@@ -144,11 +147,9 @@ f=$3
 ${DIGEST}if [ "$h" != "$s" ]; then
   rm -f -- "$a"
   printf 'the archive handed to %s has sha256 %s, where the machine you sit at sent %s\\n' "$a" "$h" "$s" >&2
-  exit 1
+  exit ${NOT_THE_ARCHIVE}
 fi
 ${UNPACK}`;
-
-const FETCH_MISSED = 75;
 
 const SLOW_S = 20;
 
@@ -162,7 +163,7 @@ s=$2
 n=$3
 f=$4
 p="$1.tend-handing"
-missed() { printf '%s\\n' "$1" >&2; exit ${FETCH_MISSED}; }
+missed() { printf '%s\\n' "$1" >&2; exit ${NOT_THE_ARCHIVE}; }
 command -v curl >/dev/null 2>&1 || missed 'it has no curl'
 mkdir -p -- "\${1%/*}/"
 a=$(mktemp "$1.tend-handing.XXXXXXXX")
@@ -516,7 +517,7 @@ export const placer = ({
       if (ended.kind === "refused") return unranOf(ended);
       const { output } = ended;
       if (ranOk(output)) return { kind: "placed" };
-      return output.exit.kind === "code" && output.exit.code === FETCH_MISSED
+      return output.exit.kind === "code" && output.exit.code === NOT_THE_ARCHIVE
         ? { kind: "missed", why: said(output) }
         : refusal(`Tend could not be put on ${machine}: ${said(output)}`);
     };
@@ -642,7 +643,11 @@ export const placer = ({
           scriptOf(PLACE, [handedTo(place), resolved.sha256, place.folder]),
           signal,
         );
-        return unpacked.kind === "missed" ? refusal(unpacked.why) : unpacked;
+        if (unpacked.kind !== "missed") return unpacked;
+        // What was there already was wrong, and is gone now: send it whole.
+        return resumeAt > 0
+          ? tried()
+          : refusal(`Tend could not be put on ${machine}: ${unpacked.why}`);
       };
 
       let most = 0;
