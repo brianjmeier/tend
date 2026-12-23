@@ -3,6 +3,7 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 import ImageIO
+import LightweightCodeRequirements
 import NaturalLanguage
 import Security
 import UniformTypeIdentifiers
@@ -221,7 +222,39 @@ struct Maker: Equatable {
         var file: SecStaticCode?
         guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &code) == errSecSuccess, let code,
               SecCodeCopyStaticCode(code, [], &file) == errSecSuccess, let file else { return .nobody }
-        return read(file) { SecCodeCheckValidity(code, [], $0) }
+        let maker = read(file) { SecCodeCheckValidity(code, [], $0) }
+        guard maker == .nobody, SecCodeCheckValidity(code, [], nil) == errSecCSStaticCodeChanged else { return maker }
+        // An app that updated itself runs on while its next version lies there. The file only gives the name to ask about.
+        let next = read(file) { SecStaticCodeCheckValidity(file, SecCSFlags(rawValue: kSecCSDoNotValidateResources), $0) }
+        return next != .nobody && runs(pid, as: next) ? next : .nobody
+    }
+
+    /// Whether a running program was signed as that app by that developer, whatever its file is by now. Older macOS cannot tell, so there it was not.
+    static func runs(_ pid: pid_t, as maker: Maker) -> Bool {
+        guard #available(macOS 14.4, *), let task = task(pid) else { return false }
+        let wanted = try? ProcessCodeRequirement.allOf {
+            SigningIdentifier(maker.bundle)
+            ProcessCodeSigningFlags.isSuperset(of: .isDynamicallyValid)
+            if maker.team == APPLE {
+                ValidationCategory(.platform)
+            } else {
+                TeamIdentifier(maker.team)
+                ValidationCategory(maker.store ? .appStore : .developerID)
+            }
+        }
+        return wanted.flatMap { try? SecTaskValidateForRequirement(task: task, requirement: $0) } == true
+    }
+
+    private static func task(_ pid: pid_t) -> SecTask? {
+        var name = mach_port_t(MACH_PORT_NULL)
+        guard task_name_for_pid(mach_task_self_, pid, &name) == KERN_SUCCESS else { return nil }
+        defer { mach_port_deallocate(mach_task_self_, name) }
+        var token = audit_token_t()
+        var count = mach_msg_type_number_t(MemoryLayout<audit_token_t>.size / MemoryLayout<natural_t>.size)
+        let said = withUnsafeMutablePointer(to: &token) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(name, task_flavor_t(TASK_AUDIT_TOKEN), $0, &count) }
+        }
+        return said == KERN_SUCCESS ? SecTaskCreateWithAuditToken(nil, token) : nil
     }
 
     static func of(app: URL) -> Maker {

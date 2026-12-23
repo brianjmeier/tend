@@ -139,6 +139,14 @@ built yourself without a certificate, cannot be allowed. Nor can a web app
 installed from Chrome, which Chrome signs without a developer: use the page in a
 browser window instead.
 
+An app may update itself while it runs, as Chrome does. Its file is then another
+one than the program that runs. It is still the app you allowed when macOS says
+that the running program was signed as that app by that developer, and the new file
+is signed the same way. When something else lies there, or nothing, Tend cannot
+tell whose the program is and leaves it alone until it is started again. macOS
+before 14.4 cannot answer that, so there an updated app has to be started again
+too.
+
 Apps you leave out in Settings are never listed, seen, used or opened, even when
 they are also allowed. Tend's own windows are never open to a Tendy, so it
 cannot answer for you there.
