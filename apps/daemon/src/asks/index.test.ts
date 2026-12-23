@@ -264,6 +264,7 @@ const opened = async (
   const informed: Bench["informed"] = [];
   const late: CallId[] = [];
   const made = await openAsks({
+    machine: MAC,
     world: fake.world,
     writer: writing.writer,
     lookup: fakeLookup(roster),

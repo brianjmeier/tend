@@ -885,6 +885,7 @@ const daemon = async (
     });
     const typed = secretHandles(world);
     const asks = await openAsks({
+      machine: "local" as MachineId,
       world,
       writer,
       lookup,

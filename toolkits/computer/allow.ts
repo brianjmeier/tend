@@ -285,10 +285,12 @@ export const askFor = async (
     answerBy: stampOf(tend.world.clock.now() + ANSWER_WITHIN_MS),
   });
   const isItsOwn = tend.caller.kind === "tendy";
+  const hearsItself =
+    isItsOwn || (tend.sender === tend.machine && garden.id === who.tendy);
   // The Tendy whose card it is hears the answer with it.
   await tend.store.put(waitingAt(key), {
-    by: isItsOwn ? who.tendy : "",
-    others: isItsOwn ? [] : [who.tendy],
+    by: hearsItself ? who.tendy : "",
+    others: hearsItself ? [] : [who.tendy],
   });
   const raised = await (isItsOwn
     ? tend.trouble(card)

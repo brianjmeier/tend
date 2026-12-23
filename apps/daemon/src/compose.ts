@@ -2165,6 +2165,7 @@ const composeIn = async (
   const typedSecrets = secretHandles(world);
   runtime.scope("serve").own(() => typedSecrets.stop());
   const asks = await openAsks({
+    machine,
     world,
     writer,
     lookup,
