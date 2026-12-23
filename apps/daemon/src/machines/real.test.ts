@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -19,6 +19,14 @@ import {
 import { BuildId } from "../../../../packages/protocol/src/index";
 import type { Entry } from "../diagnostics/index";
 import { linking, toldReach, type Linking } from "./linking";
+import {
+  ENDS_WITHIN_MS,
+  processes,
+  runningFrom,
+  scratch,
+  type Scratch,
+  type Seen,
+} from "../../../../tests/tracer/scratch";
 
 const ENTRY = resolve(import.meta.dir, "../tend-daemon.ts");
 const FAR = resolve(import.meta.dir, "far.ts");
@@ -49,38 +57,12 @@ process.stdout.write(\`\${serving.kind === "serving" ? LISTENING : serving.why}\
 const world = realWorld();
 const credential = mintLinkCredential(world);
 const life = new AbortController();
+let cleared: Scratch | null = null;
 let folder = "";
 let machines: Linking | null = null;
 const logged: Entry[] = [];
 
-const processes = (): {
-  readonly pid: number;
-  readonly pgid: number;
-  readonly command: string;
-}[] =>
-  Bun.spawnSync([
-    Bun.which("ps") ?? "/bin/ps",
-    "-ax",
-    "-o",
-    "pid=,pgid=,command=",
-  ])
-    .stdout.toString()
-    .split("\n")
-    .flatMap((line) => {
-      const found = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
-      return found === null
-        ? []
-        : [
-            {
-              pid: Number(found[1]),
-              pgid: Number(found[2]),
-              command: found[3] ?? "",
-            },
-          ];
-    });
-
-const ours = (): ReturnType<typeof processes> =>
-  processes().filter((one) => folder !== "" && one.command.includes(folder));
+const ours = (): readonly Seen[] => (folder === "" ? [] : runningFrom(folder));
 
 const connected = (watched: Link): Promise<boolean> =>
   within(
@@ -103,7 +85,8 @@ const reach = (socket: string) => (alias: string) =>
   });
 
 beforeAll(async () => {
-  folder = await mkdtemp(join(tmpdir(), "tend-machines-"));
+  cleared = await scratch(join(tmpdir(), "tend-machines-"));
+  folder = cleared.root;
   await writeFile(join(folder, "ssh"), standInSsh({ "tend-far": RUNS_HERE }));
   await chmod(join(folder, "ssh"), 0o755);
   await writeFile(join(folder, "daemon.ts"), STAND_IN_DAEMON);
@@ -139,24 +122,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   life.abort();
-  for (const group of new Set(ours().map((one) => one.pgid))) {
-    try {
-      process.kill(-group, "SIGKILL");
-    } catch {
-      expect(ours().filter((one) => one.pgid === group)).toEqual([]);
-    }
-  }
-  await within(
-    world.clock,
-    5_000,
-    (async () => {
-      while (ours().length > 0) await Bun.sleep(50);
-    })(),
-    () => undefined,
-  );
-  expect(ours()).toEqual([]);
-  await rm(folder, { recursive: true, force: true });
-});
+  await cleared?.end();
+}, ENDS_WITHIN_MS);
 
 describe("Home links a machine over the real ssh pipe and starts its daemon there", () => {
   test("the machine named in the setting is linked, its daemon started apart from ssh with the credential on no command line, and its link connects with that credential", async () => {

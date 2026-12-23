@@ -1,8 +1,12 @@
 import { mkdtemp, rm } from "node:fs/promises";
 
 const GUARDS = "--guards";
+/** As `mkdtemp` names one of these tests' folders. */
+const SCRATCH = /\/tend-[a-z-]+-[A-Za-z0-9]{6}$/;
 const LOOK_MS = 50;
 const GONE_WITHIN_MS = 5_000;
+/** For the hook that ends it: longer than the guard tries, so its words are seen. */
+export const ENDS_WITHIN_MS = 10_000;
 
 export type Seen = {
   readonly pid: number;
@@ -43,9 +47,11 @@ const cleared = async (root: string): Promise<boolean> => {
   const until = Date.now() + GONE_WITHIN_MS;
   let left = runningFrom(root);
   while (left.length > 0 && Date.now() < until) {
-    for (const group of new Set(left.map((one) => one.pgid)))
+    // A daemon may share the group of whoever ran the test, so a group goes only with a leader from here.
+    const led = new Set(left.map((one) => one.pid));
+    for (const { pid, pgid } of left)
       try {
-        process.kill(-group, "SIGKILL");
+        process.kill(led.has(pgid) ? -pgid : pid, "SIGKILL");
       } catch {
         // It ended by itself since the look.
       }
@@ -79,18 +85,21 @@ export const scratch = async (prefix: string): Promise<Scratch> => {
     root,
     end: async () => {
       await guard.stdin.end();
-      if ((await guard.exited) !== 0)
-        throw new Error(
-          `something still runs from ${root}: ${runningFrom(root)
-            .map((one) => one.command)
-            .join("\n")}`,
-        );
+      if ((await guard.exited) === 0) return;
+      const left = runningFrom(root).map((one) => one.command);
+      throw new Error(
+        left.length === 0
+          ? `${root} could not be cleared`
+          : `something still runs from ${root}: ${left.join("\n")}`,
+      );
     },
   };
 };
 
 if (import.meta.main) {
-  const root = process.argv.at(-1)!;
+  const [asked, root] = process.argv.slice(2);
+  if (asked !== GUARDS || root === undefined || !SCRATCH.test(root))
+    throw new Error("only a scratch folder is guarded");
   for await (const _ of Bun.stdin.stream());
   process.exit((await cleared(root)) ? 0 : 1);
 }

@@ -25,7 +25,7 @@ import {
   waiting,
   type Waiting,
 } from "./daemon";
-import { scratch, type Scratch } from "./scratch";
+import { ENDS_WITHIN_MS, scratch, type Scratch } from "./scratch";
 
 const HOST = "devbox";
 const SAID = SayId.spelled("say-set-up");
@@ -247,7 +247,7 @@ afterAll(async () => {
   await dialing?.daemon.exited;
   dialing = null;
   await folder?.end();
-});
+}, ENDS_WITHIN_MS);
 
 describe("the tracer: set up from the ssh hosts the Mac knows, on two real daemons", () => {
   test("the dialing daemon reads the plain aliases of its own scratch HOME's ssh config and the file it includes, and nothing else of them", () => {

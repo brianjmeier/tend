@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 
 import { lines } from "../../packages/programs/src/lines";
-import { runningFrom, scratch } from "./scratch";
+import { processes, runningFrom, scratch } from "./scratch";
 
 const PREFIX = `${tmpdir()}/tend-scratch-`;
 
@@ -46,4 +46,49 @@ test("a test killed halfway leaves neither its daemons nor its folder", async ()
   cut.kill("SIGKILL");
   await cut.exited;
   expect(await gone(root)).toBe(true);
+});
+
+/** A test cut off beside something of the person's, with a daemon in the group they all share. */
+const SHARES_ITS_GROUP = `
+import { scratch } from ${JSON.stringify(`${import.meta.dir}/scratch.ts`)};
+const { root } = await scratch(${JSON.stringify(PREFIX)});
+const beside = Bun.spawn(["/bin/sleep", "600"], { stdio: ["ignore", "ignore", "ignore"] });
+Bun.spawn([process.execPath, "-e", "setInterval(() => {}, 1000)", root], { stdio: ["ignore", "ignore", "ignore"] });
+console.log(JSON.stringify([root, beside.pid]));
+await new Promise(() => setInterval(() => {}, 1000));
+`;
+
+test("what only shares a group with a daemon from the folder lives on", async () => {
+  const cut = Bun.spawn([process.execPath, "-e", SHARES_ITS_GROUP], {
+    detached: true,
+    stdout: "pipe",
+    stderr: "inherit",
+  });
+  const said = await lines(cut.stdout).next();
+  const [root, beside] = JSON.parse(String(said.value)) as [string, number];
+  try {
+    expect(runningFrom(root).map((one) => one.pgid)).toEqual([cut.pid]);
+    cut.kill("SIGKILL");
+    await cut.exited;
+    expect(await gone(root)).toBe(true);
+    expect(processes().map((one) => one.pid)).toContain(beside);
+  } finally {
+    process.kill(beside, "SIGKILL");
+  }
+});
+
+test("the guard clears nothing but a scratch folder", () => {
+  for (const asked of [
+    [],
+    ["--guards"],
+    ["--guards", ""],
+    ["--guards", "/tmp"],
+  ])
+    expect(
+      Bun.spawnSync(
+        [process.execPath, `${import.meta.dir}/scratch.ts`, ...asked],
+        { stdin: "ignore", stderr: "ignore" },
+      ).exitCode,
+    ).toBe(1);
+  expect(existsSync(`${import.meta.dir}/scratch.ts`)).toBe(true);
 });
