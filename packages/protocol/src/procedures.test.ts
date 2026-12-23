@@ -1902,3 +1902,78 @@ describe("what the window reads of a press's open fields", () => {
     ]);
   });
 });
+
+describe("what the person alone does, from the machine they sit at", () => {
+  const names = Object.keys(PROCEDURES) as ProcedureName[];
+
+  test("what is taken in their hand only from there is named here, so nothing joins or leaves it unseen", () => {
+    expect(
+      names.filter((name) => PROCEDURES[name].personAt === "theirMachine"),
+    ).toEqual([
+      "settings.writeOn",
+      "settings.changeOn",
+      "accounts.add",
+      "accounts.remove",
+      "accounts.schedule",
+      "accounts.signIn.begin",
+      "accounts.signIn.complete",
+      "accounts.signIn.cancel",
+      "mcpProxy.signIn.begin",
+      "mcpProxy.signIn.complete",
+      "mcpProxy.signOut",
+      "mcpProxy.client.keep",
+      "overlay.screen",
+      "overlay.say",
+      "phone.state",
+      "phone.pair",
+      "phone.revoke",
+      "phone.rekey",
+      "phone.approve",
+      "phone.decline",
+      "memory.configure",
+      "boards.press",
+      "boards.tell",
+      "boards.again",
+      "words.open",
+      "words.press",
+      "gardens.press",
+      "boards.layout",
+      "tendies.startHome",
+      "tendies.moveHome",
+      "tendies.stopMove",
+      "tendies.claimHome",
+      "tendies.putHomeOnHaiku",
+      "resources.press",
+      "worktrees.giveUp",
+      "terminals.open",
+      "terminals.read",
+      "terminals.write",
+      "terminals.resize",
+      "terminals.close",
+    ]);
+  });
+
+  test("whatever changes a machine itself is among them, but for starting a Tendy there and asking its models again", () => {
+    const named = { kind: "machine", machine: "devbox" };
+    const aMachine = { ...named, on: named, of: named };
+    const isAboutAMachine = (name: ProcedureName): boolean => {
+      const { addresses } = PROCEDURES[name] as {
+        readonly addresses: (input: unknown) => { readonly kind: string };
+      };
+      try {
+        return addresses(aMachine).kind === "machine";
+      } catch {
+        return false;
+      }
+    };
+    expect(
+      names.filter(
+        (name) =>
+          isAboutAMachine(name) &&
+          PROCEDURES[name].changes !== "nothing" &&
+          PROCEDURES[name].changes !== "asItsTool" &&
+          PROCEDURES[name].personAt === "anyMachine",
+      ),
+    ).toEqual(["tendies.start", "models.askAgain"]);
+  });
+});

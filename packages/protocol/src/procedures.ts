@@ -862,6 +862,9 @@ export type Silent = "refused" | "kept";
 export type Changes =
   "nothing" | "nothingTheNextCallReads" | "whatTheNextCallReads" | "asItsTool";
 
+// Where a call in the person's hand is believed from. What acts for the person on a machine itself, such as its settings, accounts, phones and terminals, or presses what a window draws, counts only from the machine they sit at. A linked machine can say anything in their hand.
+export type PersonAt = "theirMachine" | "anyMachine";
+
 export type ToolOf = {
   readonly calls: readonly string[];
   readonly says: string;
@@ -874,6 +877,7 @@ export type Procedure<I, A, S extends Silent> = {
   readonly addresses: (input: I) => Addressing;
   readonly silent: S;
   readonly changes: Changes;
+  readonly personAt: PersonAt;
   readonly tool: ToolOf | null;
 };
 
@@ -894,6 +898,7 @@ const procedure = <I, A, S extends Silent>(
   addresses,
   silent,
   changes: "whatTheNextCallReads",
+  personAt: "anyMachine",
   tool: null,
 });
 
@@ -923,6 +928,7 @@ const withTool = <I, A, S extends Silent, const T extends ToolOf>(
   addresses,
   silent,
   changes: tool.onlyReads ? "nothing" : "whatTheNextCallReads",
+  personAt: "anyMachine",
   tool,
 });
 
@@ -930,6 +936,10 @@ const unreadNext = <P extends { readonly changes: Changes }>(one: P): P => ({
   ...one,
   changes: "nothingTheNextCallReads",
 });
+
+const fromTheirMachine = <P extends { readonly personAt: PersonAt }>(
+  one: P,
+): P => ({ ...one, personAt: "theirMachine" });
 
 const unkept = "refused";
 
@@ -1078,24 +1088,31 @@ export const PROCEDURES = {
   "machines.signIn.underWay": reading(accountsOn, nullable(signInOpen), daemon),
   "machines.programs": reading(programsOf, list(programFound), itsMachine),
   "settings.listOn": reading(accountsOn, list(listedSetting), itsMachine),
-  "settings.writeOn": procedure(settingOn, answer, itsMachine, unkept),
-  "settings.changeOn": procedure(settingChangedOn, answer, itsMachine, unkept),
-  "accounts.list": reading(accountsOn, list(programAccounts), itsMachine),
-  "accounts.add": procedure(accountOn, answer, itsMachine, unkept),
-  "accounts.remove": procedure(accountOn, answer, itsMachine, unkept),
-  "accounts.schedule": procedure(accountSchedule, answer, itsMachine, unkept),
-  "accounts.signIn.begin": unreadNext(
-    procedure(signInOn, signInStarted, itsMachine, unkept),
+  "settings.writeOn": fromTheirMachine(
+    procedure(settingOn, answer, itsMachine, unkept),
   ),
-  "accounts.signIn.complete": procedure(
-    signInCodeOn,
-    signInStanding,
-    itsMachine,
-    unkept,
+  "settings.changeOn": fromTheirMachine(
+    procedure(settingChangedOn, answer, itsMachine, unkept),
+  ),
+  "accounts.list": reading(accountsOn, list(programAccounts), itsMachine),
+  "accounts.add": fromTheirMachine(
+    procedure(accountOn, answer, itsMachine, unkept),
+  ),
+  "accounts.remove": fromTheirMachine(
+    procedure(accountOn, answer, itsMachine, unkept),
+  ),
+  "accounts.schedule": fromTheirMachine(
+    procedure(accountSchedule, answer, itsMachine, unkept),
+  ),
+  "accounts.signIn.begin": fromTheirMachine(
+    unreadNext(procedure(signInOn, signInStarted, itsMachine, unkept)),
+  ),
+  "accounts.signIn.complete": fromTheirMachine(
+    procedure(signInCodeOn, signInStanding, itsMachine, unkept),
   ),
   "accounts.signIn.status": reading(signInKeyOn, signInStanding, itsMachine),
-  "accounts.signIn.cancel": unreadNext(
-    procedure(signInKeyOn, signInStanding, itsMachine, unkept),
+  "accounts.signIn.cancel": fromTheirMachine(
+    unreadNext(procedure(signInKeyOn, signInStanding, itsMachine, unkept)),
   ),
   "mcpProxy.list": reading(mcpProxyOn, list(mcpProxyServerRow), itsMachine),
   "mcpProxy.tools": reading(
@@ -1103,17 +1120,19 @@ export const PROCEDURES = {
     list(mcpProxyToolListed),
     itsMachine,
   ),
-  "mcpProxy.signIn.begin": unreadNext(
-    procedure(mcpProxyServerOn, mcpProxySignInStarted, itsMachine, unkept),
+  "mcpProxy.signIn.begin": fromTheirMachine(
+    unreadNext(
+      procedure(mcpProxyServerOn, mcpProxySignInStarted, itsMachine, unkept),
+    ),
   ),
-  "mcpProxy.signIn.complete": unreadNext(
-    procedure(mcpProxyLanding, answer, itsMachine, unkept),
+  "mcpProxy.signIn.complete": fromTheirMachine(
+    unreadNext(procedure(mcpProxyLanding, answer, itsMachine, unkept)),
   ),
-  "mcpProxy.signOut": unreadNext(
-    procedure(mcpProxyServerOn, answer, itsMachine, unkept),
+  "mcpProxy.signOut": fromTheirMachine(
+    unreadNext(procedure(mcpProxyServerOn, answer, itsMachine, unkept)),
   ),
-  "mcpProxy.client.keep": unreadNext(
-    procedure(mcpProxyClientSecret, answer, itsMachine, unkept),
+  "mcpProxy.client.keep": fromTheirMachine(
+    unreadNext(procedure(mcpProxyClientSecret, answer, itsMachine, unkept)),
   ),
   "overlay.glance": reading(glanceAsked, glance, daemon),
   "overlay.allow": procedure(allowAsked, allowed, daemon, unkept),
@@ -1121,28 +1140,40 @@ export const PROCEDURES = {
   "overlay.heard": reading(heardAfter, hearing, daemon),
   "overlay.here": procedure(overlayHere, overlayChanges, daemon, unkept),
   "overlay.there": reading(noInput, overlayThere, daemon),
-  "overlay.screen": unreadNext(
-    procedure(screenSaying, answer, theRoot, unkept),
+  "overlay.screen": fromTheirMachine(
+    unreadNext(procedure(screenSaying, answer, theRoot, unkept)),
   ),
   "overlay.look": withTool(heldInput, answer, whereThePersonSits, unkept, {
     calls: ["overlay.look"],
     says: LOOK_SAYS,
     onlyReads: true,
   }),
-  "overlay.say": unreadNext(procedure(spokenSaying, answer, theRoot, "kept")),
+  "overlay.say": fromTheirMachine(
+    unreadNext(procedure(spokenSaying, answer, theRoot, "kept")),
+  ),
   "code.draft": reading(saveFrom, answer, itsTendy),
   "code.review": procedure(saveAsked, answer, daemon, unkept),
   "code.decide": procedure(saveDecided, answer, daemon, unkept),
   "code.yours": reading(yourFolderOn, yourFolder, itsMachine),
   "plugins.look": procedure(pluginAsking, answer, daemon, unkept),
   "plugins.press": procedure(pluginPressing, answer, daemon, unkept),
-  "phone.state": reading(phoneOn, phoneShown, itsMachine),
-  "phone.pair": unreadNext(procedure(phoneOn, pairing, itsMachine, unkept)),
+  "phone.state": fromTheirMachine(reading(phoneOn, phoneShown, itsMachine)),
+  "phone.pair": fromTheirMachine(
+    unreadNext(procedure(phoneOn, pairing, itsMachine, unkept)),
+  ),
   "phone.devices": reading(phoneOn, list(phoneDevice), itsMachine),
-  "phone.revoke": unreadNext(procedure(deviceOn, answer, itsMachine, unkept)),
-  "phone.rekey": unreadNext(procedure(phoneOn, answer, itsMachine, unkept)),
-  "phone.approve": unreadNext(procedure(askOn, answer, itsMachine, unkept)),
-  "phone.decline": unreadNext(procedure(askOn, answer, itsMachine, unkept)),
+  "phone.revoke": fromTheirMachine(
+    unreadNext(procedure(deviceOn, answer, itsMachine, unkept)),
+  ),
+  "phone.rekey": fromTheirMachine(
+    unreadNext(procedure(phoneOn, answer, itsMachine, unkept)),
+  ),
+  "phone.approve": fromTheirMachine(
+    unreadNext(procedure(askOn, answer, itsMachine, unkept)),
+  ),
+  "phone.decline": fromTheirMachine(
+    unreadNext(procedure(askOn, answer, itsMachine, unkept)),
+  ),
   "phone.push": procedure(pushChoice, answer, daemon, unkept),
   "person.activity": procedure(
     struct({
@@ -1177,7 +1208,9 @@ export const PROCEDURES = {
   "stored.next": reading(storedNext, storedChange, daemon),
   "folders.list": reading(foldersAsked, folderListing, foldersAddress),
   "folders.look": reading(folderLookAsked, folderLooked, foldersAddress),
-  "memory.configure": procedure(memoryFloor, doneCodec, itsMachine, unkept),
+  "memory.configure": fromTheirMachine(
+    procedure(memoryFloor, doneCodec, itsMachine, unkept),
+  ),
   "boards.saveFilter": unreadNext(
     procedure(boardFilter, doneCodec, itsBoard, unkept),
   ),
@@ -1194,27 +1227,35 @@ export const PROCEDURES = {
   ),
   "boards.page": reading(pageAsked, pageRead, itsTendy),
   "boards.phonePage": reading(pageAsked, phonePage, itsTendy),
-  "boards.press": procedure(boardPress, answer, itsBoard, unkept),
-  "boards.tell": unreadNext(procedure(boardTell, answer, itsBoard, unkept)),
-  "boards.again": unreadNext(
-    procedure(boardAgain, againAnswer, itsBoard, unkept),
+  "boards.press": fromTheirMachine(
+    procedure(boardPress, answer, itsBoard, unkept),
   ),
-  "words.open": reading(
-    wordAsked,
-    wordOpened,
-    (input: { readonly garden: TendyId }): Address => ({
-      kind: "tendy",
-      tendy: input.garden,
-    }),
+  "boards.tell": fromTheirMachine(
+    unreadNext(procedure(boardTell, answer, itsBoard, unkept)),
   ),
-  "words.press": procedure(
-    wordPressed,
-    answer,
-    (input: { readonly garden: TendyId }): Address => ({
-      kind: "tendy",
-      tendy: input.garden,
-    }),
-    unkept,
+  "boards.again": fromTheirMachine(
+    unreadNext(procedure(boardAgain, againAnswer, itsBoard, unkept)),
+  ),
+  "words.open": fromTheirMachine(
+    reading(
+      wordAsked,
+      wordOpened,
+      (input: { readonly garden: TendyId }): Address => ({
+        kind: "tendy",
+        tendy: input.garden,
+      }),
+    ),
+  ),
+  "words.press": fromTheirMachine(
+    procedure(
+      wordPressed,
+      answer,
+      (input: { readonly garden: TendyId }): Address => ({
+        kind: "tendy",
+        tendy: input.garden,
+      }),
+      unkept,
+    ),
   ),
   "words.find": reading(
     wordsAsked,
@@ -1224,7 +1265,9 @@ export const PROCEDURES = {
       tendy: input.garden,
     }),
   ),
-  "gardens.press": unreadNext(procedure(gardenPress, answer, itsTendy, unkept)),
+  "gardens.press": fromTheirMachine(
+    unreadNext(procedure(gardenPress, answer, itsTendy, unkept)),
+  ),
   "boards.fields": reading(fieldsAsked, nullable(list(inputField)), itsBoard),
   "boards.view": unreadNext(
     withTool(
@@ -1248,8 +1291,8 @@ export const PROCEDURES = {
     procedure(dropping, boardChanged, itsBoard, "kept"),
   ),
   "boards.erase": unreadNext(procedure(erasing, answer, itsTendy, unkept)),
-  "boards.layout": unreadNext(
-    procedure(layoutRequest, boardLayout, itsTendy, unkept),
+  "boards.layout": fromTheirMachine(
+    unreadNext(procedure(layoutRequest, boardLayout, itsTendy, unkept)),
   ),
   "boards.place": unreadNext(procedure(placing, answer, itsTendy, unkept)),
   "boards.discard": unreadNext(
@@ -1270,10 +1313,18 @@ export const PROCEDURES = {
     says: START_SAYS,
     onlyReads: false,
   }),
-  "tendies.startHome": procedure(homeStart, answer, itsMachine, unkept),
-  "tendies.moveHome": procedure(homeMove, answer, theRoot, unkept),
-  "tendies.stopMove": procedure(homeMoveStop, answer, theRoot, unkept),
-  "tendies.claimHome": procedure(heldInput, answer, daemon, unkept),
+  "tendies.startHome": fromTheirMachine(
+    procedure(homeStart, answer, itsMachine, unkept),
+  ),
+  "tendies.moveHome": fromTheirMachine(
+    procedure(homeMove, answer, theRoot, unkept),
+  ),
+  "tendies.stopMove": fromTheirMachine(
+    procedure(homeMoveStop, answer, theRoot, unkept),
+  ),
+  "tendies.claimHome": fromTheirMachine(
+    procedure(heldInput, answer, daemon, unkept),
+  ),
   "tendies.end": procedure(tendyEnding, answer, itsTendy, "kept"),
   "tendies.say": unreadNext(procedure(saying, answer, itsTendy, "kept")),
   "tendies.draft": reading(tendyOf, text, itsTendy),
@@ -1314,7 +1365,9 @@ export const PROCEDURES = {
   "tendies.pin": unreadNext(procedure(pinning, answer, itsTendy, "kept")),
   "tendies.unpin": unreadNext(procedure(tendyOf, answer, itsTendy, "kept")),
   "tendies.homeOnHaiku": reading(noInput, homeHaiku, theRoot),
-  "tendies.putHomeOnHaiku": procedure(puttingOnHaiku, answer, theRoot, unkept),
+  "tendies.putHomeOnHaiku": fromTheirMachine(
+    procedure(puttingOnHaiku, answer, theRoot, unkept),
+  ),
   "tendies.stop": unreadNext(procedure(tendyOf, stopping, itsTendy, unkept)),
   "tendies.withdraw": unreadNext(procedure(sayOf, takenBack, itsTendy, unkept)),
   "tendies.steer": unreadNext(procedure(sayOf, answer, itsTendy, unkept)),
@@ -1448,12 +1501,16 @@ export const PROCEDURES = {
   "tools.published": reading(noInput, list(published), daemon),
   "daemon.report": reading(reportAsked, daemonReport, itsMachine),
   "resources.read": reading(resourcesAsked, machineResources, itsMachine),
-  "resources.press": procedure(resourcePress, answer, itsMachine, unkept),
-  "worktrees.giveUp": withTool(worktreeGiveUp, answer, itsMachine, unkept, {
-    calls: ["worktrees.giveUp"],
-    says: GIVE_UP_SAYS,
-    onlyReads: false,
-  }),
+  "resources.press": fromTheirMachine(
+    procedure(resourcePress, answer, itsMachine, unkept),
+  ),
+  "worktrees.giveUp": fromTheirMachine(
+    withTool(worktreeGiveUp, answer, itsMachine, unkept, {
+      calls: ["worktrees.giveUp"],
+      says: GIVE_UP_SAYS,
+      onlyReads: false,
+    }),
+  ),
   "mail.deliver": unreadNext(
     procedure(
       mailing,
@@ -1463,18 +1520,20 @@ export const PROCEDURES = {
     ),
   ),
   "waiting.drop": procedure(waitingOf, answer, daemon, unkept),
-  "terminals.open": unreadNext(
-    procedure(terminalOpening, terminalOpened, itsTendy, unkept),
+  "terminals.open": fromTheirMachine(
+    unreadNext(procedure(terminalOpening, terminalOpened, itsTendy, unkept)),
   ),
-  "terminals.read": reading(terminalLease, terminalRead, itsTendy),
-  "terminals.write": unreadNext(
-    procedure(terminalWriting, doneCodec, itsTendy, unkept),
+  "terminals.read": fromTheirMachine(
+    reading(terminalLease, terminalRead, itsTendy),
   ),
-  "terminals.resize": unreadNext(
-    procedure(terminalOpening, doneCodec, itsTendy, unkept),
+  "terminals.write": fromTheirMachine(
+    unreadNext(procedure(terminalWriting, doneCodec, itsTendy, unkept)),
   ),
-  "terminals.close": unreadNext(
-    procedure(terminalLease, doneCodec, itsTendy, unkept),
+  "terminals.resize": fromTheirMachine(
+    unreadNext(procedure(terminalOpening, doneCodec, itsTendy, unkept)),
+  ),
+  "terminals.close": fromTheirMachine(
+    unreadNext(procedure(terminalLease, doneCodec, itsTendy, unkept)),
   ),
 } as const;
 

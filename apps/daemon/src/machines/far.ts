@@ -58,43 +58,17 @@ export const callerOf = (by: Hand, made: Made, claim: Claim | null): Caller =>
     ? { kind: "app", made, claim }
     : { kind: "runtime", hand: by, made, claim };
 
-const RELAYED_ONLY: Readonly<Record<string, (from: MachineId) => string>> = {
-  "words.open": (from) =>
-    `${from} tried to open a card outside the person's window`,
-  "words.press": (from) =>
-    `${from} sent a card action outside the person's window, so nothing was pressed`,
-  "boards.press": (from) =>
-    `${from} sent a press in the person's hand, and a press is the person's only when the machine they sit at relays it from their window: nothing was pressed`,
-  "resources.press": (from) =>
-    `${from} sent a press in the person's hand, and a press is the person's only when the machine they sit at relays it from their window: nothing was pressed`,
-  "gardens.press": (from) =>
-    `${from} sent a press in the person's hand, and a press is the person's only when the machine they sit at relays it from their window: nothing was told`,
-  "tendies.stopMove": (from) =>
-    `${from} sent a stop of Home's move in the person's hand, and a stop is the person's only when the machine they sit at relays it from their window: nothing was stopped`,
-  "tendies.moveHome": (from) =>
-    `${from} sent a move of Home in the person's hand, and a move is the person's only when the machine they sit at relays it from their window: nothing was moved`,
-  "tendies.claimHome": (from) =>
-    `${from} sent Move Home here in the person's hand, which is the person's only from the window of the machine they sit at: nothing was moved`,
-  "boards.layout": (from) =>
-    `${from} asked to change a board layout outside the person’s window.`,
-  "boards.again": (from) =>
-    `${from} sent Again in the person's hand, and Again is the person's only when the machine they sit at relays it from their window: nothing was read`,
-  "boards.tell": (from) =>
-    `${from} sent a page's words in the person's hand, and a page sends its words only from the window that shows it, relayed by the machine the person sits at: nothing was sent`,
-};
-
+/** A linked machine can state any hand, so what counts only from where the person sits is refused from any other. */
 const unrelayed = (
   by: Hand,
-  procedure: string,
+  procedure: ProcedureName,
   from: MachineId,
-): string | null => {
-  const words = Object.hasOwn(RELAYED_ONLY, procedure)
-    ? RELAYED_ONLY[procedure]
-    : undefined;
-  return by.kind === "person" && words !== undefined && from !== DIALING_MACHINE
-    ? words(from)
+): string | null =>
+  by.kind === "person" &&
+  from !== DIALING_MACHINE &&
+  PROCEDURES[procedure].personAt === "theirMachine"
+    ? `${from} asked for ${procedure} in the person's hand, which counts only from the machine they sit at: nothing was done`
     : null;
-};
 
 export type RunsOn = (tendy: TendyId) => readonly MachineId[];
 
@@ -234,7 +208,7 @@ export const farServed = (
       const door = doorOf(socket, procedure, as);
       if (door.kind === "none") return unserved();
       if (door.kind === "closed") return failed(door.why);
-      const relayed = unrelayed(by, procedure, from);
+      const relayed = unrelayed(by, door.handler.name, from);
       if (relayed !== null) return failed(relayed);
       if (
         !readsLocalSnapshot(
