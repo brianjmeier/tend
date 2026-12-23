@@ -3450,7 +3450,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
   const mailBy = async (
     daemon: Daemon,
     token: string,
-    to: TendyId,
+    to: string,
     body: string,
   ): Promise<Answer> =>
     await rpcAnswer(daemon, "tools.call", token, {
@@ -3504,6 +3504,43 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
       ["the shelf is ready"],
       ["the shelf is stocked"],
       [["the shelf is ready"], ["the shelf is stocked"]],
+    ]);
+    expect(pair.reports).toEqual([]);
+  });
+
+  test("a Tendy on devbox renamed through Home is mailed at once by its new name: the rename is answered only when Home has listed that name", async () => {
+    const pair = await linkedPair("yolo");
+    const { far, nearToken } = await mailers(pair);
+    const before = await nameOn(pair.home, far);
+    pair.holdListingsOut();
+    let answered = false;
+    const renaming = rpc(pair.home, "tendies.rename", pair.home.app, {
+      tendy: far,
+      name: "Shelf Keeper",
+    }).then((answer) => {
+      answered = true;
+      return answer;
+    });
+    await until(
+      () => nameOn(pair.far(), far),
+      (name) => name === "Shelf Keeper",
+    );
+    for (let trip = 0; trip < 5; trip += 1)
+      await rpc(pair.home, "tendies.state", pair.home.app, { tendy: far });
+    const early = [answered, await nameOn(pair.home, far)];
+    pair.letListingsOutGo();
+    const renamed = await renaming;
+    const mailed = await mailBy(
+      pair.home,
+      nearToken,
+      "Shelf Keeper",
+      "The jam is in.",
+    );
+    await pair.stop();
+    expect([early, kindOfBody(renamed.body), kindOfBody(mailed)]).toEqual([
+      [false, before],
+      "done",
+      "done",
     ]);
     expect(pair.reports).toEqual([]);
   });
