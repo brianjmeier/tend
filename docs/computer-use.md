@@ -104,6 +104,16 @@ An action that was sent is not proof that it worked, and the driver says when
 it could not tell. Some apps ignore input while they are in the background.
 Look again after acting.
 
+Right before it types, presses keys, sets a value or chooses from a menu, Tend
+asks macOS what has the keyboard in that window. It refuses a password field,
+and anything macOS cannot name. It also refuses to type at a point of a look
+that left rows out. Shortcuts that macOS or Tend takes for itself, whatever the
+person set Tend's to, are never sent. While taking over, no key is sent while a
+window of Tend's floats over the desktop that could take it.
+
+`computer.screen` and `computer.move` do nothing now. They stay for one release
+so that a role that picks them still loads.
+
 ## How it works
 
 The driver is [cua-driver](https://github.com/trycua/cua), an MIT-licensed

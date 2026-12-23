@@ -3,6 +3,7 @@ import { isRecord, thrownWords, type Json, type World } from "tend";
 // Under the minute Tend gives a call, so a driver that hangs is replaced and not only waited for.
 const ANSWER_MS = 50_000;
 const GREETING_MS = 10_000;
+const CLOSING_MS = 2_000;
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -144,6 +145,12 @@ export const openDriver = async (
   };
   const close = async (): Promise<void> => {
     lost();
+    // One that ignores its closed input does not outlive it.
+    const late = world.clock.setTimeout(
+      () => void piped.group.kill(),
+      CLOSING_MS,
+    );
+    void piped.group.wait().then(() => world.clock.clearTimeout(late));
     await piped.input.close().catch(() => piped.group.kill());
   };
   void eachLine(piped.output, (line) => {

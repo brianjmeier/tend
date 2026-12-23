@@ -317,6 +317,29 @@ enum Tests {
         try refused("only runs from the Tend daemon") { try fromDaemon(helper: helper, parent: URL(fileURLWithPath: "/bin/sh")) }
     }
 
+    static func keyboard() throws {
+        precondition(Field(.success, role: "AXTextField", subrole: "AXSecureTextField") == .password)
+        precondition(Field(.success, role: "AXSecureTextField", subrole: nil) == .password)
+        precondition(Field(.success, role: "AXTextField", subrole: nil) == .other)
+        precondition(Field(.success, role: nil, subrole: nil) == .unknown)
+        precondition(Field(.noValue, role: nil, subrole: nil) == .nothing && Field(.cannotComplete, role: nil, subrole: nil) == .unknown)
+        func made(_ isPassword: Bool, _ isFocused: Bool, _ children: [Part] = []) -> Part {
+            Part(isPassword: isPassword, isFocused: { isFocused }, children: { children })
+        }
+        func finds(_ parts: [Part]) -> Field { searched([made(false, false, parts)], atMost: 10, late: { false }) }
+        precondition(finds([made(false, false), made(true, true)]) == .password)
+        precondition(finds([made(true, false), made(false, true)]) == .other)
+        precondition(finds([made(false, false), made(true, false)]) == .unknown)
+        precondition(finds([made(false, false)]) == .nothing)
+        precondition(finds((0..<20).map { _ in made(false, false) }) == .unknown)
+        precondition(searched([made(false, false)], atMost: 10, late: { true }) == .unknown)
+        precondition(takesKeys(owner: "Tend", program: "tend-window", layer: 3, width: 520) && !takesKeys(owner: "Tend", program: "tend-window", layer: 3, width: 112))
+        precondition(!takesKeys(owner: "Tend", program: "tend-window", layer: 0, width: 1200) && !takesKeys(owner: "Tend", program: "tend-computer", layer: 25, width: 1500))
+        let sent = try Request(Data(#"{"action":"keyboard","pids":[4],"at":{"x":3,"y":5}}"#.utf8))
+        let at = try sent.at()
+        precondition(at == Act.Spot(x: 3, y: 5))
+    }
+
     static func leftOut() throws {
         let vault = URL(fileURLWithPath: "/Applications/Vault.app")
         func asks(_ app: String?, _ excluded: [String]) -> LeftOut {
@@ -384,6 +407,7 @@ enum Tests {
         precondition(portrait.width == 800 && portrait.height == 1280)
         try bar()
         try leftOut()
+        try keyboard()
         let context = CGContext(data: nil, width: view.width, height: view.height, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
         let shot = try jpeg(context.makeImage()!)
