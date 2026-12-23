@@ -7,7 +7,15 @@ import {
 } from "node:fs";
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
-import { bytes, digest, hash, read, requireEvidence, save } from "./files";
+import {
+  bytes,
+  digest,
+  hash,
+  read,
+  requireEvidence,
+  same,
+  save,
+} from "./files";
 import { loadRole, type Inventory } from "./role";
 import { author, type Settings, type Turn } from "./models";
 import { validateTrace, type Trace } from "./trace";
@@ -18,6 +26,7 @@ type Entry = {
   id: string;
   suite: string;
   role: string;
+  carries?: readonly string[];
   version: number;
   arm: Arm;
   round: number;
@@ -110,7 +119,7 @@ export async function run(
   };
   const tasks = [];
   for (const suite of suites) {
-    const inventory = await loadRole(suite.role);
+    const inventory = await loadRole(suite.role, suite.carries);
     const filter =
       options.id ??
       (options.compare || options.candidate ? "walkthrough-" : "");
@@ -134,6 +143,7 @@ export async function run(
             id,
             suite: suite.name,
             role: suite.role.id,
+            ...(suite.carries.length ? { carries: suite.carries } : {}),
             version: suite.version,
             arm,
             round,
@@ -164,7 +174,7 @@ export async function run(
     for (let task = queue.shift(); task; task = queue.shift()) {
       const { item, suite, launch, offered, index } = task;
       const file = "trial-" + index + ".json";
-      const tmp = mkdtempSync(join(tmpdir(), "tend-eval-"));
+      const tmp = mkdtempSync(join(tmpdir(), "tend-"));
       const image = join(tmp, "reader.jpg");
       const r: RecordOfRun = {
         id: item.id,
@@ -243,6 +253,7 @@ export function replay(
     requireEvidence(
       suite &&
         suite.role.id === item.role &&
+        same(suite.carries, item.carries ?? []) &&
         suite.version === item.version &&
         inventory &&
         digest(inventory) === item.inventory &&

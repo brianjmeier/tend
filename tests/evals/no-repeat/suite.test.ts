@@ -1,14 +1,9 @@
 import { expect, test } from "bun:test";
 import type { Json } from "tend";
-import { cases, type Scenario } from "./cases";
+import { caseOf } from "../runner/play";
+import { cases } from "./cases";
 import { eventGarden } from "./garden";
 import { gradeNoRepeat, noRepeat, type Evidence } from "./suite";
-
-const caseOf = (id: string): Scenario => {
-  const found = cases.find((one) => one.id === id);
-  if (found === undefined) throw new Error(`no case ${id}`);
-  return found;
-};
 
 type Did = {
   readonly calls: readonly (readonly [string, Json])[];
@@ -17,7 +12,7 @@ type Did = {
 };
 
 const graded = async (id: string, { calls, replies, read }: Did) => {
-  const scenario = caseOf(id);
+  const scenario = caseOf(cases, id);
   const event = await eventGarden(scenario);
   for (const [call, input] of calls) {
     const answer = await event.call(call, input);

@@ -27,6 +27,12 @@ export const outcomeOf = (
   return refused("unreachable", words.join("\n"));
 };
 
+/** Which of the person's prompts the program is at. */
+export const turnNow = (): number => {
+  const file = `${process.env.EVAL_LOG_PATH}.turn`;
+  return existsSync(file) ? Number(readFileSync(file, "utf8")) : 1;
+};
+
 // Log the wire request before lookup so unknown and denied calls survive too.
 export async function serve(
   door: McpDoor,
@@ -46,9 +52,7 @@ export async function serve(
   const signal = new AbortController().signal;
   for await (const line of createInterface({ input: process.stdin })) {
     const request = JSON.parse(line);
-    const turn = existsSync(file + ".turn")
-      ? Number(readFileSync(file + ".turn", "utf8"))
-      : 1;
+    const turn = turnNow();
     const name = request.params?.name;
     const finish =
       request.method === "tools/call"

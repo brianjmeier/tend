@@ -10,6 +10,9 @@ import { read, save, bytes, hash } from "./files";
 import { replay } from "./run";
 import { visual } from "../visual-kit/suite";
 import { listeners } from "../listeners/suite";
+import { computerUse } from "../computer-use/suite";
+import { named } from "../named-work/suite";
+import { loadRole } from "./role";
 
 test("a partial, duplicated or reordered tool trace is incomplete", () => {
   const trace: Trace = [];
@@ -40,20 +43,14 @@ test("an image is immutable and checked before replay", () => {
     rmSync(root, { recursive: true });
   }
 });
-test("a fresh home, both roles, repeats, one failed launch and replay without programs", () => {
-  const root = mkdtempSync(join(tmpdir(), "eval-run-"));
-  const out = join(root, "results");
-  try {
-    const env = isolatedEnv(root);
-    expect(env.HOME).not.toBe(process.env.HOME);
-    expect(env).not.toHaveProperty("GITHUB_TOKEN");
-    // A stand-in for the model program, using the actual private MCP server.
-    writeFileSync(
-      join(root, "claude"),
-      "#!" +
-        process.execPath +
-        "\n" +
-        `
+const standIn = (root: string) => {
+  // A stand-in for the model program, using the actual private MCP server.
+  writeFileSync(
+    join(root, "claude"),
+    "#!" +
+      process.execPath +
+      "\n" +
+      `
     import {readFileSync} from "node:fs"
     const args=Bun.argv
     const skills=JSON.parse(process.env.EVAL_SKILLS)
@@ -65,8 +62,17 @@ test("a fresh home, both roles, repeats, one failed launch and replay without pr
     if(process.env.TEND_EVAL_ID.startsWith("dispatch"))process.exit(3)
     console.log(JSON.stringify({type:"result",result:"5433",modelUsage:{synthetic:{}}}))
   `,
-      { mode: 0o700 },
-    );
+    { mode: 0o700 },
+  );
+};
+test("a fresh home, both roles, repeats, one failed launch and replay without programs", () => {
+  const root = mkdtempSync(join(tmpdir(), "eval-run-"));
+  const out = join(root, "results");
+  try {
+    const env = isolatedEnv(root);
+    expect(env.HOME).not.toBe(process.env.HOME);
+    expect(env).not.toHaveProperty("GITHUB_TOKEN");
+    standIn(root);
     const result = Bun.spawnSync(
       [
         process.execPath,
@@ -164,3 +170,46 @@ test("a false current value regresses listener content alone and leaves the visu
     checks: { content: false, delivery: true, surface: true },
   });
 }, 15000);
+
+test("a suite that adds a toolkit to its role offers its tools, records it and replays only with it", async () => {
+  const root = mkdtempSync(join(tmpdir(), "eval-carries-"));
+  const out = join(root, "results");
+  try {
+    standIn(root);
+    const live = (suite: string, id: string) => {
+      const dir = join(out, suite);
+      const result = Bun.spawnSync(
+        [
+          process.execPath,
+          join(import.meta.dir, "../run.ts"),
+          ...["--live", "--suite", suite, "--id", id, "--limit", "1"],
+          ...["--out", dir],
+        ],
+        { env: { PATH: root + ":/usr/bin:/bin" } },
+      );
+      expect(result.exitCode, result.stderr.toString()).toBe(1);
+      const plan = read(dir, "plan.json");
+      const [trial] = plan.trials;
+      const tools: { call: string }[] = plan.inventories[trial.inventory].tools;
+      return {
+        dir,
+        carries: trial.carries,
+        offers: tools.some((tool) => tool.call === "computer.look"),
+      };
+    };
+    const adds = live("computer-use", "read-only");
+    const plain = live("named-work", "colour");
+    expect([adds.carries, adds.offers]).toEqual([["computer"], true]);
+    expect([plain.carries, plain.offers]).toEqual([undefined, false]);
+    expect(replay([computerUse, named], adds.dir)).toHaveLength(1);
+    expect(replay([computerUse, named], plain.dir)).toHaveLength(1);
+    expect(() => replay([{ ...computerUse, carries: [] }], adds.dir)).toThrow(
+      "fixture or inventory mismatch",
+    );
+    await expect(loadRole(computerUse.role, ["nothing"])).rejects.toThrow(
+      "No toolkit called nothing",
+    );
+  } finally {
+    rmSync(root, { recursive: true });
+  }
+}, 20000);

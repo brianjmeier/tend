@@ -23,6 +23,24 @@ export type Reply = {
   at: number;
 };
 export type Trace = (Attempt | Reply)[];
+export type Call = Attempt & { reply: Reply | undefined };
+/** Each call with its answer, in the order they were made. */
+export const callsIn = (trace: Trace): readonly Call[] =>
+  trace.flatMap((event) =>
+    "operation" in event
+      ? [
+          {
+            ...event,
+            reply: trace.find(
+              (one): one is Reply =>
+                "outcome" in one &&
+                one.id === event.id &&
+                one.attempt === event.attempt,
+            ),
+          },
+        ]
+      : [],
+  );
 export function start(
   trace: Trace,
   actor: string,

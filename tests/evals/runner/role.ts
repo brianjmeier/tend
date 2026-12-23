@@ -2,13 +2,21 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { launchGuidance } from "../../../apps/daemon/src/runs/index";
 import { renderGuidance } from "../../../packages/programs/src/guidance";
-import { loadRegistry } from "../../../apps/daemon/src/registry/index";
+import {
+  listedOf,
+  loadRegistry,
+} from "../../../apps/daemon/src/registry/index";
 import { forInspection } from "../../../apps/daemon/src/registry/provided";
 import { realWorld } from "../../../packages/world/src/real";
 import { roleHeld } from "../../../packages/tend/src/holding";
+import { ToolkitId } from "../../../packages/tend/src/ids";
 import type { Role } from "../../../packages/tend/src/role";
+import { TendyId } from "../../../packages/protocol/src/index";
 
-export const loadRole = async (role: Role) => {
+const GARDEN = TendyId.spelled("t-home");
+
+// What a garden adds to a role under "Each role's toolkits here".
+export const loadRole = async (role: Role, carries: readonly string[] = []) => {
   const loaded = await loadRegistry(
     realWorld().files,
     (path) => import(path),
@@ -17,8 +25,15 @@ export const loadRole = async (role: Role) => {
   );
   if (loaded.kind === "refused") throw new Error(loaded.why);
   const { registry } = loaded;
-  const held = roleHeld(registry, role.id);
-  return { skills: held.skills, tools: registry.listing(role.id) };
+  const added = carries.map(ToolkitId.spelled);
+  const missing = added.find((id) => registry.toolkit(id) === null);
+  if (missing !== undefined) throw new Error("No toolkit called " + missing);
+  const held = roleHeld(
+    registry,
+    role.id,
+    added.map((toolkit) => ({ role: role.id, toolkit, at: GARDEN })),
+  );
+  return { skills: held.skills, tools: listedOf(held) };
 };
 
 export const installRole = (
