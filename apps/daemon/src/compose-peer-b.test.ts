@@ -185,7 +185,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     ]);
     expect(fromDevbox).toEqual([
       "machine",
-      "the machine you sit at refused it: devbox asked for tendies.moveHome in the person's hand, which counts only from the machine they sit at: nothing was done",
+      "the machine you sit at refused it: this can only be done in Tend on that computer, so nothing was done",
     ]);
     expect(unlinked).toEqual([
       "unknown",
@@ -1659,8 +1659,8 @@ test("a linked machine asks nothing of the Mac's own in the person's hand: it pa
       said.push(against((await rpc(devbox, name, devbox.app, input)).body));
     expect(said).toEqual(
       asked.map(
-        ([name]) =>
-          `the machine you sit at refused it: devbox asked for ${name} in the person's hand, which counts only from the machine they sit at: nothing was done`,
+        () =>
+          "the machine you sit at refused it: this can only be done in Tend on that computer, so nothing was done",
       ),
     );
     expect((await rpc(home, "phone.state", home.app, mac)).body).toMatchObject({

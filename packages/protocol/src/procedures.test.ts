@@ -1953,7 +1953,7 @@ describe("what the person alone does, from the machine they sit at", () => {
     ]);
   });
 
-  test("whatever changes a machine itself is among them, but for starting a Tendy there and asking its models again", () => {
+  test("whatever is addressed to a machine and changes something is among them, but for starting a Tendy there and asking its models again", () => {
     const named = { kind: "machine", machine: "devbox" };
     const aMachine = { ...named, on: named, of: named };
     const isAboutAMachine = (name: ProcedureName): boolean => {

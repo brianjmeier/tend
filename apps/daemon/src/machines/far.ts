@@ -67,7 +67,7 @@ const unrelayed = (
   by.kind === "person" &&
   from !== DIALING_MACHINE &&
   PROCEDURES[procedure].personAt === "theirMachine"
-    ? `${from} asked for ${procedure} in the person's hand, which counts only from the machine they sit at: nothing was done`
+    ? "this can only be done in Tend on that computer, so nothing was done"
     : null;
 
 export type RunsOn = (tendy: TendyId) => readonly MachineId[];
