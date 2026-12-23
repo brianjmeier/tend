@@ -27,6 +27,7 @@ import {
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import type { ProposalView } from "../../../../packages/view/src/index";
+import { LOOK_SHOWS } from "../asks/keys";
 import { CardComments } from "../comments/card";
 import { Dimmed } from "../comments/dots";
 import { onIn, selectedOn } from "../comments/element";
@@ -864,7 +865,8 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     if (
       mine ||
       !(event.target instanceof Element) ||
-      event.target.closest("a[href]") === null
+      event.target.closest("a[href]") === null ||
+      event.target.closest(`[${LOOK_SHOWS}]`) !== null
     )
       return;
     event.preventDefault();
