@@ -91,7 +91,7 @@ and `y` for something that has no row.
 | ------------------- | ------------------------------------------------------------------------- |
 | `computer.open`     | Opens an app in the background.                                           |
 | `computer.click`    | Clicks an element or a point, left or right, once or twice.               |
-| `computer.type`     | Types text. The clipboard stays untouched.                                |
+| `computer.type`     | Types one line into one field. The clipboard stays untouched.             |
 | `computer.key`      | Presses one key or a shortcut, such as `["command", "s"]`.                |
 | `computer.set`      | Sets a field, a slider or a pop-up menu.                                  |
 | `computer.menu`     | Chooses from the app's menu bar.                                          |

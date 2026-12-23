@@ -878,6 +878,25 @@ describe("the person's Mac", () => {
       expect(sent(mac)).toEqual([]);
     });
 
+    test("text that leaves the field it began in, by Tab, Return or another control character", async () => {
+      const { tend, mac } = ready();
+      await look(tend);
+      const type = async (text: string) =>
+        why(await tend.call("computer.type", { ...click, text }));
+      for (const text of [
+        "alice\thunter2\n",
+        "alice\nhunter2",
+        "alice\r\nhunter2",
+        "alice\n\n",
+        "alice\u0019",
+        "alice\u2028hunter2",
+      ])
+        expect(await type(text)).toContain("one field at a time");
+      expect(sent(mac)).toEqual([]);
+      expect(await type("búsqueda 🌱 — ok\n")).toBeNull();
+      expect(sent(mac)).toEqual(["type_text"]);
+    });
+
     test("a look with find, then typing at the field's point", async () => {
       const { tend, mac } = ready();
       await tend.call("computer.look", { window: 7, find: "Add" });
@@ -981,6 +1000,9 @@ describe("the person's Mac", () => {
       ["cmd", "tab"],
       ["shift", "command", "tab"],
       ["control", "command", "q"],
+      ["option", "shift", "command", "q"],
+      ["alt", "cmd", "Escape"],
+      ["control", "shift", "command", "4"],
     ])
       expect(await press(...keys)).toContain("belong to macOS or to Tend");
     g.choose("overlay.keys", "Shift+Command+KeyJ");

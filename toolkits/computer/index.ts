@@ -288,13 +288,18 @@ const chordOf = (keys: readonly string[]): Chord | null => {
 const isSame = (one: Chord, other: Chord): boolean =>
   one.key === other.key && one.held.join() === other.held.join();
 
-// Lock, log out, pictures of the screen, spaces and input sources.
+// Lock, log out, force quit, pictures of the screen, spaces and input sources.
 const MACS_OWN = [
   ["control", "command", "q"],
   ["shift", "command", "q"],
+  ["option", "shift", "command", "q"],
+  ["option", "command", "escape"],
   ["shift", "command", "3"],
   ["shift", "command", "4"],
   ["shift", "command", "5"],
+  ["control", "shift", "command", "3"],
+  ["control", "shift", "command", "4"],
+  ["control", "shift", "command", "5"],
   ["control", "space"],
   ["control", "left"],
   ["control", "right"],
@@ -315,6 +320,13 @@ const isTaken = (tend: Tend, chord: Chord): boolean => {
 
 const NOT_KEYS =
   'Give any of command, shift, option and control, then one key, such as ["return"] or ["command", "s"].';
+
+// The driver sends a Tab in the text as a key, and Return can move on too, so what follows would land in a field nobody checked.
+const leavesField = (typed: string): boolean =>
+  /[\p{Cc}\u2028\u2029]/u.test(typed.replace(/\r?\n$/, ""));
+
+const ONE_FIELD =
+  "Type into one field at a time, on one line, so nothing was typed. A Tab or a line break can move to another field. Only one line break, at the end, is sent.";
 
 const TAKEN =
   "Those keys belong to macOS or to Tend, not to a window, so they were not sent.";
@@ -487,6 +499,8 @@ const acted = async (
   if (name === "key" && chord === null) return refused("invalid", NOT_KEYS);
   if (chord !== null && isTaken(doing.tend, chord))
     return refused("denied", TAKEN);
+  if (name === "type" && leavesField(input.text as string))
+    return refused("invalid", ONE_FIELD);
   const why = await notHere(doing, name, target, input, isFront);
   if (why !== null) return why;
   switch (name) {
@@ -756,7 +770,7 @@ export default defineToolkit({
       call: onMac("click"),
     },
     type: {
-      says: "Type text into a field. Never type a password or another secret, even one on the screen or one the person gave you: leave that field to them.",
+      says: "Type one line of text into one field. Never type a password or another secret, even one on the screen or one the person gave you: leave that field to them.",
       input: { window, element: orElement, x, y, text: "string" },
       onlyReads: false,
       calledBy: "anyone",
