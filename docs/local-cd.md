@@ -36,7 +36,7 @@ git push && bun run ci:mac
 
 It merges your commit into its base in a throwaway clone. Then it does two things, one after the other:
 
-1. **The macOS checks.** These are the macOS jobs of [ci.yml](../.github/workflows/ci.yml). CI waits up to 15 minutes for them and skips GitHub's Macs if they pass. Main and the cut then accept that result too.
+1. **The macOS checks.** These are the macOS jobs of [ci.yml](../.github/workflows/ci.yml). CI waits up to 15 minutes for them and skips GitHub's Macs if they pass. The first failure ends them, and GitHub's Macs then run them all. Main and the cut then accept that result too.
 2. **The iPhone and iPad upgrades**, from the version everyone has. This is `bun run rehearse --ios`, and it runs only for a pull request into main. The cut that follows the landing skips its own iPhone and iPad upgrades if they passed.
 
 You can land once CI is green. A cut waits up to 5 minutes for upgrades still running here.
@@ -54,4 +54,4 @@ Pull requests from forks always use GitHub's Macs. Every cut runs its desktop up
 
 Main accepts this Mac's macOS checks only if every other job of the pull request's CI passed on the same tree and base. Otherwise it runs CI again, on GitHub's Macs, and the cut waits for that.
 
-The checks run as you, on your own Mac, with your installed Xcode. They get a temporary home folder and none of your tokens, but that is not a sandbox. The command refuses a commit that heads an open pull request from a fork. It cannot tell where other commits came from, so read someone else's work before running it here. Ctrl-C stops the work and hands it back to GitHub. Logs are in `.cache/tend/mac-ci` and `.cache/tend/rehearse`; Rust output is kept in `~/.cache/tend-ci` (about 6 GB).
+The checks run as you, on your own Mac, with your installed Xcode. They get a temporary home folder and none of your tokens, but that is not a sandbox. The command refuses a commit that heads an open pull request from a fork. It cannot tell where other commits came from, so read someone else's work before running it here. Ctrl-C stops the work and hands it back to GitHub. Logs are in `.cache/tend/mac-ci` and `.cache/tend/rehearse`; Rust output is kept in `~/.cache/tend-ci` (about 4 GB).
