@@ -83,6 +83,7 @@ import {
 } from "../../../../packages/world/src/index";
 import {
   listedAt,
+  type Arriving,
   type Forwarded,
   type Link,
   type ListedAt,
@@ -586,6 +587,15 @@ const UNREAD: FarListing = {
   listed: { instance: "", revision: 0 },
 };
 
+const outOfDown = (link: Link, signal: AbortSignal): Promise<void> =>
+  new Promise((resolve) => {
+    if (signal.aborted || link.state().kind !== "down") return resolve();
+    signal.addEventListener("abort", () => resolve(), { once: true });
+    link.watch((state) => {
+      if (state.kind !== "down") resolve();
+    }, signal);
+  });
+
 export const listings = (options: ListingsOptions): Listings => {
   const { writer, clock, ids, report, touched, stopping, holdsRoot } = options;
   const held = new Map<MachineId, FarListing>();
@@ -597,6 +607,7 @@ export const listings = (options: ListingsOptions): Listings => {
   const begun = new Map<MachineId, number>();
   const kept = new Map<MachineId, number>();
   const links = new Map<MachineId, LinkRead>();
+  const cameWhole = new Set<MachineId>();
 
   const linkOf = (machine: MachineId): LinkRead =>
     links.get(machine) ?? FIRST_LINK;
@@ -738,28 +749,54 @@ export const listings = (options: ListingsOptions): Listings => {
   ): Promise<Forwarded | null> => {
     const stop = new AbortController();
     const reading = AbortSignal.any([signal, stop.signal]);
-    const timer = clock.setTimeout(() => stop.abort(), HAND_FLOOR_MS);
     const result = Promise.withResolvers<Forwarded | null>();
+    const limit = () => clock.setTimeout(() => stop.abort(), HAND_FLOOR_MS);
+    let timer = limit();
+    let arrivedAt: number | null = null;
+    const arriving = (): void => {
+      if (reading.aborted) return;
+      arrivedAt = clock.monotonic();
+      clock.clearTimeout(timer);
+      timer = limit();
+    };
     let pending = 0;
     const finish = (reply: Forwarded | null) => {
       pending -= 1;
       if (reply?.kind === "answered" || pending === 0) result.resolve(reply);
     };
     const asked = askedSince(READS, before);
-    const ask = async (): Promise<Forwarded | null> =>
-      link.request(ids.mint(), HOME_READS, FAR_LISTED, asked, reading);
-    const attempt = () => {
+    const ask = (large?: Arriving): Promise<Forwarded | null> =>
+      link.request(ids.mint(), HOME_READS, FAR_LISTED, asked, reading, large);
+    // Its lane takes as long to open as the control lane, so it is asked for as soon as the link dials.
+    const askWhole = async (): Promise<Forwarded | null> => {
+      let reply: Forwarded | null = null;
+      do {
+        await outOfDown(link, reading);
+        reply = await ask(arriving);
+      } while (reply?.kind === "fault" && link.state().kind === "down");
+      return reply;
+    };
+    const attempt = (asking: () => Promise<Forwarded | null>) => {
       pending += 1;
-      void ask().then(finish, () => finish(null));
+      void asking().then(finish, () => finish(null));
     };
     const retry = () => {
+      if (
+        arrivedAt !== null &&
+        clock.monotonic() - arrivedAt < LISTED_WAIT_MS / 2
+      )
+        return;
       retrying.delete(machine);
-      if (!reading.aborted) attempt();
+      if (!reading.aborted) attempt(ask);
     };
     retrying.set(machine, retry);
+    // A machine whose whole listing came and did not read is tried over the control lane, not over a new lane each time.
+    const whole = before === null && !cameWhole.has(machine);
+    if (before !== null) cameWhole.delete(machine);
     try {
-      attempt();
+      attempt(whole ? askWhole : ask);
       const reply = await result.promise;
+      if (whole && reply?.kind === "answered") cameWhole.add(machine);
       return reading.aborted ? null : reply;
     } finally {
       if (retrying.get(machine) === retry) retrying.delete(machine);

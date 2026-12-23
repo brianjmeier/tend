@@ -68,6 +68,8 @@ export type Away = {
   readonly why: string;
 };
 
+export type Arriving = () => void;
+
 export type Link = {
   state(): LinkState;
   watch(heard: (state: LinkState) => void, signal: AbortSignal): void;
@@ -79,6 +81,8 @@ export type Link = {
     procedure: string,
     input: Json,
     signal: AbortSignal | null,
+    // Given when the answer may be large, so it comes over a lane of its own. Told each time more of it lands.
+    arriving?: Arriving,
   ): Promise<Forwarded>;
   frames(from: number, signal: AbortSignal): AsyncIterable<Frame>;
 };
@@ -497,6 +501,8 @@ export const link = (
     report,
     life,
   );
+
+type OverBulk = Forwarded | { readonly kind: "lost"; readonly why: string };
 
 type SentPing = { readonly at: number; readonly asked: boolean };
 
@@ -988,21 +994,21 @@ export const linkServing = (
     id: string,
     line: Uint8Array,
     signal: AbortSignal | null,
-  ): Promise<Forwarded> => {
+    arriving: Arriving,
+  ): Promise<OverBulk> => {
     const both = AbortSignal.any(signal === null ? [life] : [life, signal]);
-    const dropped = (): Forwarded => {
+    const dropped = (): OverBulk => {
       if (life.aborted) return fault(procedure, stoppedWhy, null);
       if (signal !== null && signal.aborted) throw signal.reason;
-      return fault(
-        procedure,
-        `the bulk connection to ${machine} dropped before ${procedure} was answered`,
-        null,
-      );
+      return {
+        kind: "lost",
+        why: `the bulk connection to ${machine} dropped before ${procedure} was answered`,
+      };
     };
     const opened = await pipe.open(machine, "bulk", both).catch(() => null);
     if (opened === null) return dropped();
     if (opened.kind !== "opened")
-      return fault(procedure, whyOf(machine, opened), null);
+      return { kind: "lost", why: whyOf(machine, opened) };
     const { channel } = opened;
     const reader = channel.incoming.getReader();
     const onAbort = (): void => {
@@ -1021,6 +1027,7 @@ export const linkServing = (
       await channel.outgoing.send(line);
       let bytes = await readOr(reader);
       while (bytes !== null && answer === null) {
+        arriving();
         const message = said
           .push(bytes)
           .map((each) => parsed(fromFar, each))
@@ -1049,6 +1056,7 @@ export const linkServing = (
     procedure: string,
     input: Json,
     signal: AbortSignal | null,
+    arriving?: Arriving,
   ): Promise<Forwarded> => {
     if (signal !== null && signal.aborted) return Promise.reject(signal.reason);
     if (life.aborted)
@@ -1073,7 +1081,20 @@ export const linkServing = (
       by,
       listed: served.listedAt(),
     });
-    if (line.length >= BULK_AT) return overBulk(procedure, id, line, signal);
+    if (line.length >= BULK_AT || arriving !== undefined)
+      return overBulk(
+        procedure,
+        id,
+        line,
+        signal,
+        arriving ?? (() => undefined),
+      ).then((answer) => {
+        if (answer.kind !== "lost") return answer;
+        // The far end keeps its answer under this id, so asking again over the control lane runs nothing twice.
+        return arriving === undefined
+          ? fault(procedure, answer.why, null)
+          : request(id, by, procedure, input, signal);
+      });
     return new Promise<Forwarded>((resolve, reject) => {
       const onAbort = (): void => {
         if (!pending.delete(id)) return;

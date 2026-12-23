@@ -833,6 +833,169 @@ describe("a large request", () => {
   });
 });
 
+describe("a request whose answer may be large", () => {
+  const large = "y".repeat(BULK_AT);
+
+  test("opens its lane alongside the control lane, and its answer holds up nothing on that one", async () => {
+    const { near, far: farEnd, pipe, life } = await bench(() => undefined);
+    let arrived = 0;
+    const asked = near.request(nextId(), tendy, "slow", null, null, () => {
+      arrived += 1;
+    });
+    await settle();
+    expect([pipe.opens("control"), pipe.opens("bulk")]).toEqual([1, 1]);
+    expect(await near.request(nextId(), tendy, "echo", "small", null)).toEqual(
+      answered("small"),
+    );
+    expect(arrived).toBe(0);
+    farEnd.release("slow", large);
+    expect(await asked).toEqual(answered(large));
+    expect(arrived).toBeGreaterThan(0);
+    life.abort();
+  });
+
+  test("asked while the link still dials, it does not wait for the control lane", async () => {
+    const clock = manualClock(FAKE_START);
+    const fake = fakePipe();
+    const credential = mintLinkCredential({ random: seededRandom(41n) });
+    const life = new AbortController();
+    void serveLink(
+      fake.serve(devbox),
+      laptop,
+      credential,
+      far().served,
+      { clock },
+      report,
+      life.signal,
+    );
+    const pipe: Pipe = {
+      ...fake,
+      open: (machine, lane, signal) =>
+        lane === "control"
+          ? new Promise(() => {})
+          : fake.open(machine, lane, signal),
+    };
+    const near = link(devbox, pipe, credential, { clock }, report, life.signal);
+    const asked = near.request(
+      nextId(),
+      tendy,
+      "echo",
+      large,
+      null,
+      () => undefined,
+    );
+    expect([await asked, near.state().kind]).toEqual([
+      answered(large),
+      "dialing",
+    ]);
+    life.abort();
+  });
+
+  test.each(["is refused", "cannot be opened", "drops before the answer"])(
+    "is answered over the control lane when its own lane %s, and runs once",
+    async (how) => {
+      const clock = manualClock(FAKE_START);
+      const fake = fakePipe();
+      const credential = mintLinkCredential({ random: seededRandom(42n) });
+      const life = new AbortController();
+      const farEnd = far();
+      void serveLink(
+        fake.serve(devbox),
+        laptop,
+        credential,
+        farEnd.served,
+        { clock },
+        report,
+        life.signal,
+      );
+      let drop = async (): Promise<void> => undefined;
+      const pipe: Pipe = {
+        ...fake,
+        open: async (machine, lane, signal) => {
+          if (lane === "bulk" && how === "is refused")
+            return { kind: "refused", why: "no more lanes" };
+          if (lane === "bulk" && how === "cannot be opened")
+            throw new Error("no process could start");
+          const opened = await fake.open(machine, lane, signal);
+          if (lane !== "bulk" || opened.kind !== "opened") return opened;
+          const reader = opened.channel.incoming.getReader();
+          const dropped = Promise.withResolvers<void>();
+          drop = async () => dropped.resolve();
+          return {
+            kind: "opened",
+            channel: {
+              outgoing: opened.channel.outgoing,
+              incoming: new ReadableStream<Uint8Array>({
+                start: (to) => void dropped.promise.then(() => to.close()),
+                cancel: () => reader.cancel(),
+              }),
+            },
+          };
+        },
+      };
+      const near = link(
+        devbox,
+        pipe,
+        credential,
+        { clock },
+        report,
+        life.signal,
+      );
+      await settle();
+      const asked = near.request(
+        nextId(),
+        tendy,
+        "slow",
+        null,
+        null,
+        () => undefined,
+      );
+      await settle();
+      await drop();
+      await settle();
+      farEnd.release("slow", large);
+      expect(await asked).toEqual(answered(large));
+      expect(farEnd.heard.map((one) => one.procedure)).toEqual(["slow"]);
+      life.abort();
+    },
+  );
+
+  test("a refusal in its answer stands, and is not asked again over the control lane", async () => {
+    const { near, far: farEnd, life } = await up();
+    const asked = await near.request(
+      nextId(),
+      tendy,
+      "fail",
+      null,
+      null,
+      () => undefined,
+    );
+    expect(asked.kind === "fault" && asked.fault.reason).toBe(
+      "the worktree is held by t-birch",
+    );
+    expect(farEnd.heard).toHaveLength(1);
+    life.abort();
+  });
+
+  test("one its caller drops is cancelled at the far end, and is not asked again", async () => {
+    const { near, far: farEnd, life } = await up();
+    const caller = new AbortController();
+    const asked = near.request(
+      nextId(),
+      tendy,
+      "slow",
+      null,
+      caller.signal,
+      () => undefined,
+    );
+    await settle();
+    caller.abort();
+    expect(await settled(asked)).toEqual({ kind: "rejected" });
+    expect([farEnd.aborted, farEnd.heard.length]).toEqual([["slow"], 1]);
+    life.abort();
+  });
+});
+
 describe("a fault", () => {
   test("a far end's refusal crosses with machine, procedure and reason, and no wait", async () => {
     const { near } = await up();
