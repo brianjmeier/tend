@@ -27,6 +27,12 @@ let
     pkgs.pango
   ];
 
+  # GTK ends an app that opens a file dialog and finds none of these, so NixOS wraps every app with them.
+  schemas = lib.concatMapStringsSep ":" (one: "${one}/share/gsettings-schemas/${one.name}") [
+    pkgs.gtk3
+    pkgs.gsettings-desktop-schemas
+  ];
+
   entry =
     name:
     pkgs.makeDesktopItem {
@@ -59,7 +65,7 @@ let
         wrapProgram $out/bin/probe-${name} \
           --set PYTHONPATH ${python}/${python.sitePackages} \
           --set GI_TYPELIB_PATH ${typelibs} \
-          --prefix XDG_DATA_DIRS : ${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name} \
+          --prefix XDG_DATA_DIRS : ${schemas} \
           --set QT_PLUGIN_PATH ${pkgs.qt6.qtbase}/${pkgs.qt6.qtbase.qtPluginPrefix}
         runHook postInstall
       '';
@@ -105,7 +111,7 @@ let
       runHook preInstall
       mkdir -p $out/lib $out/bin
       cp -r . $out/lib/probe-electron
-      makeWrapper $out/lib/probe-electron/probe-electron $out/bin/probe-electron
+      makeWrapper $out/lib/probe-electron/probe-electron $out/bin/probe-electron --prefix XDG_DATA_DIRS : ${schemas}
       runHook postInstall
     '';
   };
