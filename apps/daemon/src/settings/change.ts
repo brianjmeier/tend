@@ -1526,7 +1526,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       changed({ kind: "tendy", tendy }, input),
     );
     if (answer.kind === "refused")
-      options.followers.refused(tendy, answer.refusal.why);
+      await options.followers.refused(tendy, answer.refusal.why);
     return answer;
   };
 

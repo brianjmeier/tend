@@ -481,7 +481,7 @@ import {
   writtenByNewer,
   type PartKey,
 } from "./state/index";
-import { AT_WORK, openTendies, type Tendies } from "./tendies/index";
+import { openTendies, type Tendies } from "./tendies/index";
 import { snoozesShown } from "./tendies/snoozes";
 import { movesKept, movesOn } from "./tendies/moves";
 import { recoverHomeInstall } from "./tendies/home-install";
@@ -1858,7 +1858,6 @@ const composeIn = async (
     named: (tendy) => tendyNamed(tendy),
     keeps: (tendy) => roster.keptHere(tendy).kind !== "none",
     home: roster.root,
-    works: (tendy) => AT_WORK.includes(roster.state(tendy).kind),
     waits: (tendy) =>
       asking
         ?.open()
@@ -2335,7 +2334,7 @@ const composeIn = async (
         toldBy(code, "mail"),
       );
       if (from.kind === "tendy" && sent.kind !== "refused")
-        followers.answered(from.tendy, to);
+        await followers.answered(from.tendy, to);
       return sent;
     },
     assign: async (from, to, words, about) => {

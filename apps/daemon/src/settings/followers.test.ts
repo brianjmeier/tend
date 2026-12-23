@@ -4,16 +4,16 @@ import {
   ProgramName,
   TendyId,
   type Answer,
+  type Json,
 } from "../../../../packages/protocol/src/index";
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake";
 import {
-  type Begun,
   type Route,
   type TurnEvent,
 } from "../../../../packages/programs/src/index";
 import { done, refused } from "../../../../packages/tend/src/answers";
 import { fakeWorld } from "../../../../packages/world/src/fake";
-import { openWriter } from "../state/index";
+import { openWriter, parsePartKey, type PartKey } from "../state/index";
 import {
   droppedWords,
   lateWords,
@@ -58,7 +58,6 @@ const bench = async () => {
   const reported: string[] = [];
   const gone = new Set<TendyId>();
   const asking = new Set<TendyId>();
-  const working = new Set<TendyId>();
   const opened = () => {
     const life = new AbortController();
     lives.push(life);
@@ -75,25 +74,29 @@ const bench = async () => {
       keeps: (tendy) => tendy === KEEPER,
       home: () => HOME,
       waits: (tendy) => asking.has(tendy),
-      works: (tendy) => working.has(tendy),
       report: (what) => {
         reported.push(what);
       },
     });
     void followers.follow(life.signal);
-    const endedEarlier = async (): Promise<void> => {
-      turns.send(KEEPER, ENDED);
+    const ended = async (...from: readonly TendyId[]): Promise<void> => {
+      turns.send(KEEPER, {
+        ...ENDED,
+        mail: from.map((tendy) => ({ kind: "tendy", tendy })),
+      });
       await settle();
     };
-    const starts = (begun: Begun): void =>
-      turns.send(KEEPER, { kind: "started", of: "work", begun });
-    const ended = (): Promise<void> => {
-      starts({ kind: "tendy", tendy: ROWAN });
-      return endedEarlier();
-    };
-    return { followers, ended, endedEarlier, starts };
+    return { followers, ended, turns };
   };
-  return { ...opened(), opened, told, reported, gone, asking, working };
+  return {
+    ...opened(),
+    opened,
+    told,
+    reported,
+    gone,
+    asking,
+    writer: writing.writer,
+  };
 };
 
 const ON: Route = {
@@ -103,7 +106,7 @@ const ON: Route = {
   effort: null,
 };
 
-const ENDED: TurnEvent = {
+const ENDED: Extract<TurnEvent, { readonly kind: "ended" }> = {
   kind: "ended",
   of: "work",
   how: "itself",
@@ -128,7 +131,7 @@ describe("who follows what a keeper proposes", () => {
     await mails(b.followers, ROWAN);
     await mails(b.followers, SORREL);
     await b.followers.proposed(KEEPER, HOME, SET, false);
-    await b.ended();
+    await b.ended(ROWAN, ROWAN, SORREL);
     const later = b.opened();
     for (const _ of [1, 2])
       await later.followers.settled(
@@ -177,8 +180,8 @@ describe("who follows what a keeper proposes", () => {
   test("a turn that ends with nothing proposed tells the asker and Home once, and only Home why the change was refused", async () => {
     const b = await bench();
     await mails(b.followers, ROWAN);
-    b.followers.refused(KEEPER, "the map names a banned model");
-    await b.ended();
+    await b.followers.refused(KEEPER, "the map names a banned model");
+    await b.ended(ROWAN);
     await b.ended();
     expect(b.told).toEqual([
       [ROWAN, unproposedWords("Models", "Rowan", "not said")],
@@ -202,7 +205,7 @@ describe("who follows what a keeper proposes", () => {
       "Please raise my reprogramsize limit.",
     );
     await b.followers.proposed(KEEPER, HOME, SET, false);
-    await b.ended();
+    await b.ended(ROWAN, SORREL);
     expect(b.told.filter(([tendy]) => tendy !== HOME)).toEqual([
       [ROWAN, proposedWords("Models", SET.words, "Home", false)],
       [SORREL, otherProposedWords("Models")],
@@ -232,10 +235,10 @@ describe("who follows what a keeper proposes", () => {
 
   test("a refusal of a turn nobody asked for is not given as why a later request came to nothing", async () => {
     const b = await bench();
-    b.followers.refused(KEEPER, "the map names a banned model");
+    await b.followers.refused(KEEPER, "the map names a banned model");
     await b.ended();
     await mails(b.followers, ROWAN);
-    await b.ended();
+    await b.ended(ROWAN);
     expect(b.told[0]).toEqual([
       ROWAN,
       unproposedWords("Models", "Rowan", "none"),
@@ -246,49 +249,78 @@ describe("who follows what a keeper proposes", () => {
     const b = await bench();
     await mails(b.followers, ROWAN);
     b.asking.add(KEEPER);
-    await b.ended();
+    await b.ended(ROWAN);
     b.asking.delete(KEEPER);
-    b.followers.answered(KEEPER, ROWAN);
+    await b.followers.answered(KEEPER, ROWAN);
     await b.ended();
     expect(b.told).toEqual([]);
   });
 
-  test("the end of an earlier turn, heard after the mail that came at rest, tells nothing, and the end of the turn that read it does", async () => {
+  test("the end of a turn whose work goes on in a later one tells nothing, nor does one that leaves work running, and the end after them does", async () => {
     const b = await bench();
     await mails(b.followers, ROWAN);
-    b.starts({ kind: "person" });
-    await b.endedEarlier();
+    b.turns.send(KEEPER, {
+      ...ENDED,
+      mail: [{ kind: "tendy", tendy: ROWAN }],
+      goesOn: true,
+    });
+    b.turns.send(KEEPER, {
+      ...ENDED,
+      mail: [{ kind: "tendy", tendy: ROWAN }],
+      after: "background",
+    });
+    await settle();
     const early = b.told.length;
     await b.ended();
     expect([early, b.told.map(([tendy]) => tendy)]).toEqual([0, [ROWAN, HOME]]);
   });
 
-  test("mail that waited and is read by a turn someone else began is answered for too", async () => {
-    const b = await bench();
-    await mails(b.followers, ROWAN);
-    b.starts({ kind: "person" });
-    await b.endedEarlier();
-    b.starts({ kind: "person" });
-    await b.endedEarlier();
-    expect(b.told.map(([tendy]) => tendy)).toEqual([ROWAN, HOME]);
-  });
-
   test("a turn that ends while the mail is still being handed over tells nothing", async () => {
     const b = await bench();
-    b.working.add(KEEPER);
-    await b.followers.mailed(ROWAN, KEEPER, ASKS, async () => {
-      await b.endedEarlier();
-      return done("mailed", KEEPER);
-    });
+    const mailed = mails(b.followers, ROWAN);
+    await Promise.all([mailed, b.ended()]);
     expect(b.told).toEqual([]);
   });
 
-  test("mail into a turn under way is answered for when that turn ends", async () => {
+  test("Home that asked is told once, with why it was refused", async () => {
     const b = await bench();
-    b.working.add(KEEPER);
-    await mails(b.followers, ROWAN);
-    await b.endedEarlier();
-    expect(b.told.map(([tendy]) => tendy)).toEqual([ROWAN, HOME]);
+    await mails(b.followers, HOME);
+    await b.followers.refused(KEEPER, "the map names a banned model");
+    await b.ended(HOME);
+    expect(b.told).toEqual([
+      [
+        HOME,
+        unproposedWords("Models", "Home", {
+          why: "the map names a banned model",
+        }),
+      ],
+    ]);
+  });
+
+  test("who asked and who follows a waiting set, as Tend 0.0.25 kept them, still hear", async () => {
+    const b = await bench();
+    const kept: Json = {
+      asked: [{ tendy: ROWAN, said: ASKS }],
+      set: { told: [{ tendy: SORREL, said: "", named: true }], late: false },
+    };
+    await b.writer.commit(
+      () =>
+        new Map([
+          [parsePartKey(`settings-followed/${KEEPER}`) as PartKey, kept],
+        ]),
+    );
+    await b.ended();
+    await b.followers.settled(
+      KEEPER,
+      SET.words,
+      (set) => droppedWords("Models", set),
+      "no more",
+    );
+    expect(b.told).toEqual([
+      [ROWAN, unproposedWords("Models", "Rowan", "none")],
+      [HOME, unproposedWords("Models", "Rowan", "none")],
+      [SORREL, droppedWords("Models", SET.words)],
+    ]);
   });
 
   test("a later mail that was not delivered leaves the request before it standing", async () => {

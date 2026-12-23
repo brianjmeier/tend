@@ -535,7 +535,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
         proposed: async (_by, garden, set, replaces) => {
           followed.push(proposedWords(garden, set.words, "Home", replaces));
         },
-        refused: (_by, why) => {
+        refused: async (_by, why) => {
           followed.push(why);
         },
         settled: async (_by, set, words, waits) => {
