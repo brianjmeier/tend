@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { versionOfBuild } from "../../../../packages/protocol/src/index";
+import { buildCalled } from "../../../../packages/protocol/src/index";
 import { Icon } from "../kit/icons";
 import { pressClass } from "../kit/primitives";
 import {
@@ -58,11 +58,7 @@ export function BehindData({
     (snapshot === null || step !== null || snapshot.phase === "idle"
       ? null
       : snapshot.message);
-  const shown = behindShown(
-    versionOfBuild(ours),
-    versionOfBuild(data),
-    snapshot,
-  );
+  const shown = behindShown(buildCalled(ours), buildCalled(data), snapshot);
   const progress = snapshot === null ? null : progressOf(snapshot);
   const busy = updating && stuck === null;
   return (

@@ -15,7 +15,6 @@ import {
   fakeWorld,
   type FakeWorld,
 } from "../../../packages/world/src/fake";
-import { VERSION_PIN } from "../../../packages/world/src/install";
 import type {
   Command,
   Output,

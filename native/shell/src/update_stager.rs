@@ -351,8 +351,8 @@ impl Stager {
             Shape::MacBundle => self.layout.previous(),
             Shape::LinuxDirectory => swap::rollback_slot(&self.layout)?,
         };
-        let version = self.layout.shape.kept_version(&slot)?;
-        is_newer_build(&version, current).then_some(version)
+        let build = self.layout.shape.own_build(&slot).ok()?;
+        is_newer_build(&build, current).then_some(build)
     }
 
     // The updater plugin replaces a Mac bundle; on Linux it knows only AppImage, deb and rpm, so Tend swaps its own folder.
@@ -735,6 +735,7 @@ pub(crate) mod fixture {
 mod tests {
     use super::*;
     use super::fixture::*;
+    use crate::update_choice::{Offers, Standing};
     use crate::updater::{Asked, Backend, Checked, Hold, Holding, Installing, Phase, Preparing, Progress, Snapshot, Updater, Waited, Work};
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -835,8 +836,8 @@ mod tests {
         assert_eq!(stager.kept("0.0.1-alpha.86"), None);
         let contents = world.layout.data.join("installs/previous/Tend.app/Contents");
         std::fs::create_dir_all(&contents).unwrap();
-        std::fs::write(contents.join("Info.plist"), "<dict>\n\t<key>CFBundleShortVersionString</key>\n\t<string>0.0.1-alpha.85</string>\n</dict>").unwrap();
-        assert_eq!(stager.kept("0.0.1-alpha.86").as_deref(), Some("0.0.1-alpha.85"));
+        std::fs::write(contents.join("Info.plist"), "<dict>\n\t<key>TendBuild</key>\n\t<string>0.0.1-alpha.85+bbbbbbbbbbbb</string>\n</dict>").unwrap();
+        assert_eq!(stager.kept("0.0.1-alpha.86").as_deref(), Some("0.0.1-alpha.85+bbbbbbbbbbbb"));
         assert_eq!(stager.kept("0.0.1-alpha.85"), None);
         std::fs::write(contents.join("Info.plist"), "running").unwrap();
         assert_eq!(stager.kept("0.0.1-alpha.86"), None);
@@ -1103,7 +1104,7 @@ mod tests {
         type Artifact = ();
         type InstallPermit = ();
         fn check(&self) -> Work<Option<Checked<()>>> {
-            Box::pin(async { Ok(Some(Checked { version: "0.0.1-alpha.90".into(), notes: None, build: build(STAGED_ID), artifact: () })) })
+            Box::pin(async { Ok(Some(Checked { standing: Standing::Released, version: "0.0.1-alpha.90".into(), notes: None, build: build(STAGED_ID), artifact: () })) })
         }
         fn download(&self, _: Arc<()>, build: Build, _: Progress) -> Work<Download> {
             self.downloads.fetch_add(1, Ordering::SeqCst);
@@ -1129,6 +1130,18 @@ mod tests {
         }
         fn commit_install(&self, (): &()) -> Work<()> {
             Box::pin(async { Ok(()) })
+        }
+        fn offers(&self) -> Offers {
+            Offers::Released
+        }
+        fn choose(&self, _: Offers) -> Result<(), String> {
+            Ok(())
+        }
+        fn running(&self) -> Standing {
+            Standing::Released
+        }
+        fn running_build(&self) -> String {
+            RUNNING_ID.into()
         }
     }
 
@@ -1274,7 +1287,7 @@ mod tests {
         assert_eq!(read(&previous.join("bin/tend-window")), "running window");
         assert_eq!(build_document(&previous).unwrap().build, RUNNING_ID);
         assert!(!world.staged(STAGED_ID).exists());
-        assert_eq!(stager.kept("0.0.1-alpha.90").as_deref(), Some("0.0.1-alpha.89"));
+        assert_eq!(stager.kept("0.0.1-alpha.90").as_deref(), Some("0.0.1-alpha.89+aaaaaaaaaaaa"));
     }
 
     #[test]
@@ -1374,7 +1387,7 @@ mod tests {
         assert!(untouched(stager.install(&build(STAGED_ID), &download, |_| Ok(()))).contains("exchange refused"));
         assert_eq!(read(&world.layout.executable), "running window");
         assert_eq!(read(&previous.join("share/tend/code/precious")), "kept");
-        assert_eq!(stager.kept("0.0.1-alpha.89").as_deref(), Some("0.0.1-alpha.88"));
+        assert_eq!(stager.kept("0.0.1-alpha.89").as_deref(), Some("0.0.1-alpha.88+bbbbbbbbbbbb"));
     }
 
     #[test]
@@ -1392,14 +1405,14 @@ mod tests {
         let interrupted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| stager.install(&build(STAGED_ID), &download, |_| Ok(()))));
         assert!(interrupted.is_err());
         assert_eq!(read(&world.layout.executable), "new window");
-        assert_eq!(stager.kept("0.0.1-alpha.90").as_deref(), Some("0.0.1-alpha.89"));
+        assert_eq!(stager.kept("0.0.1-alpha.90").as_deref(), Some("0.0.1-alpha.89+aaaaaaaaaaaa"));
         let incoming = world.layout.application.with_file_name(".app.incoming");
         assert_eq!(read(&incoming.join("bin/tend-window")), "running window");
 
         let discard = world.layout.application.with_file_name(".app.discard");
         std::fs::rename(&previous, &discard).unwrap();
         std::fs::remove_file(discard.join("bin/tend-window")).unwrap();
-        assert_eq!(stager.kept("0.0.1-alpha.90").as_deref(), Some("0.0.1-alpha.89"));
+        assert_eq!(stager.kept("0.0.1-alpha.90").as_deref(), Some("0.0.1-alpha.89+aaaaaaaaaaaa"));
         swap::recover(&world.layout, &incoming).unwrap();
         assert_eq!(read(&previous.join("bin/tend-window")), "running window");
         assert_eq!(read(&world.layout.executable), "new window");

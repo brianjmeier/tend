@@ -6041,6 +6041,10 @@ describe("a sidebar update that cannot draw", () => {
       staged: null,
       waiting: null,
       kept: null,
+      build: "",
+      running: "released",
+      offered: null,
+      offers: "released",
     } satisfies UpdateSnapshot;
     const port: UpdatesPort = {
       state: async () => unreadable,
@@ -6049,6 +6053,7 @@ describe("a sidebar update that cannot draw", () => {
       install: async () => unreadable,
       switchNow: async () => unreadable,
       retry: async () => unreadable,
+      choose: async () => unreadable,
       subscribe: async () => () => {},
       builds: async () => ({ kind: "same", build: "0.1.1+aaaaaaaaaaaa" }),
       restart: async () => {},

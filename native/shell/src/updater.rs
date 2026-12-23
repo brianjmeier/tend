@@ -1,3 +1,4 @@
+use crate::update_choice::{Offers, Standing};
 use crate::update_state::{Candidate, Next, Prepared, State};
 use serde::Serialize;
 use std::future::Future;
@@ -62,6 +63,7 @@ pub struct Checked<A> {
     pub version: String,
     pub notes: Option<String>,
     pub build: Build,
+    pub standing: Standing,
     pub artifact: A,
 }
 
@@ -81,6 +83,10 @@ pub trait Backend: Send + Sync + 'static {
     fn prepare_install(&self, hold: Hold, waited: Waited) -> Holding<Self::InstallPermit>;
     fn install(&self, artifact: Arc<Self::Artifact>, build: Build, download: Download, permit: Self::InstallPermit) -> Installing<Self::InstallPermit>;
     fn commit_install(&self, permit: &Self::InstallPermit) -> Work<()>;
+    fn offers(&self) -> Offers;
+    fn choose(&self, offers: Offers) -> Result<(), String>;
+    fn running(&self) -> Standing;
+    fn running_build(&self) -> String;
 }
 
 pub const ARTIFACT_CAP: u64 = 512 * 1024 * 1024;
@@ -91,6 +97,16 @@ fn commits_of(version: &semver::Version) -> Option<u64> {
     let (commits, commit, digest) = (parts.next()?, parts.next()?, parts.next()?);
     let counted = (1..=18).contains(&commits.len()) && !commits.starts_with('0') && commits.bytes().all(|byte| byte.is_ascii_digit());
     (counted && hex(commit, 8) && hex(digest, 12) && parts.next().is_none()).then(|| commits.parse().ok()).flatten()
+}
+
+pub fn commits_in(build: &str) -> Option<u64> {
+    commits_of(&semver::Version::parse(build).ok()?)
+}
+
+pub fn commit_in(build: &str) -> Option<String> {
+    let version = semver::Version::parse(build).ok()?;
+    commits_of(&version)?;
+    version.build.as_str().split('.').nth(1).map(str::to_owned)
 }
 
 pub fn build_order(one: &str, other: &str) -> Option<std::cmp::Ordering> {
@@ -159,6 +175,10 @@ pub struct Snapshot {
     pub staged: Option<StagedBuild>,
     pub waiting: Option<Waiting>,
     pub kept: Option<String>,
+    pub build: String,
+    pub running: Standing,
+    pub offered: Option<Standing>,
+    pub offers: Offers,
 }
 
 pub struct Updater<B: Backend> {
@@ -179,6 +199,7 @@ impl<B: Backend> Updater<B> {
         installed: Arc<dyn Fn() + Send + Sync>,
         next_check: NextCheck,
     ) -> Arc<Self> {
+        let (build, running, offers) = (backend.running_build(), backend.running(), backend.offers());
         Arc::new(Self {
             backend,
             emit,
@@ -202,6 +223,10 @@ impl<B: Backend> Updater<B> {
                     staged: None,
                     waiting: None,
                     kept,
+                    build,
+                    running,
+                    offered: None,
+                    offers,
                 },
                 generation: 0,
                 asked: Asked::Person,
@@ -310,9 +335,41 @@ impl<B: Backend> Updater<B> {
 
     async fn refresh(owner: Weak<Self>, backend: Arc<B>, generation: u64, flow: Flow) {
         let checked = backend.check().await;
-        if let Some(next) = Self::step(&owner, generation, |state| state.after_check(checked, generation, flow == Flow::Interactive)) {
+        let running = backend.running();
+        if let Some(next) = Self::step(&owner, generation, |state| {
+            state.view.running = running;
+            state.after_check(checked, generation, flow == Flow::Interactive)
+        }) {
             Self::proceed(owner, backend, generation, flow, next).await;
         }
+    }
+
+    pub async fn choose(self: &Arc<Self>, offers: Offers) -> Result<Snapshot, String> {
+        let view = {
+            let mut task = self.task.lock().await;
+            {
+                let mut state = self.lock()?;
+                if state.closed || state.view.phase == Phase::Unavailable {
+                    return Err("Updates are unavailable for this build.".into());
+                }
+                if state.install_entered || state.view.phase == Phase::Waiting {
+                    return Err("An update is about to be installed. Cancel it first, then choose again.".into());
+                }
+                self.backend.choose(offers)?;
+                state.generation += 1;
+            }
+            Self::join(&mut task, true).await.map_err(|error| format!("The update check could not be stopped: {error}"))?;
+            let mut state = self.lock()?;
+            state.advance()?;
+            state.forget();
+            state.view.phase = Phase::Idle;
+            state.view.message = None;
+            state.view.offers = offers;
+            state.view.running = self.backend.running();
+            state.view.clone()
+        };
+        (self.emit)(view);
+        self.discover(Asked::Person).await
     }
 
     pub async fn prepare_update(self: &Arc<Self>, token: &str, step: Preparation) -> Result<Snapshot, String> {
@@ -648,6 +705,7 @@ pub(crate) mod tests {
         hold_waits: Mutex<Option<Waiting>>,
         pub(crate) holds: Mutex<Vec<Hold>>,
         checks: AtomicUsize,
+        offers: Mutex<Offers>,
         refuse_commit: AtomicBool,
         permit_drops: Arc<AtomicUsize>,
         fail_install: bool,
@@ -674,6 +732,7 @@ pub(crate) mod tests {
                     version,
                     notes: Some(build.id.clone()),
                     artifact: build.id.clone(),
+                    standing: Standing::Released,
                     build,
                 }))
             })
@@ -744,6 +803,19 @@ pub(crate) mod tests {
             let refused = self.refuse_commit.load(Ordering::SeqCst);
             Box::pin(async move { if refused { Err("handoff refused".into()) } else { Ok(()) } })
         }
+        fn offers(&self) -> Offers {
+            *self.offers.lock().unwrap()
+        }
+        fn choose(&self, offers: Offers) -> Result<(), String> {
+            *self.offers.lock().unwrap() = offers;
+            Ok(())
+        }
+        fn running(&self) -> Standing {
+            Standing::Released
+        }
+        fn running_build(&self) -> String {
+            "1.0.0".into()
+        }
     }
     pub(crate) fn world(fail_install: bool) -> (Arc<Updater<Fake>>, Arc<Fake>, Arc<AtomicUsize>) {
         let backend = Arc::new(Fake {
@@ -765,6 +837,7 @@ pub(crate) mod tests {
             hold_waits: Mutex::new(None),
             holds: Mutex::new(Vec::new()),
             checks: AtomicUsize::new(0),
+            offers: Mutex::new(Offers::Released),
             refuse_commit: AtomicBool::new(false),
             permit_drops: Arc::new(AtomicUsize::new(0)),
             fail_install,
@@ -814,6 +887,30 @@ pub(crate) mod tests {
         let staged = settled(owner).await;
         assert_eq!(staged.phase, Phase::Staged, "{staged:?}");
         staged.token.unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_candidate_that_was_downloaded_is_not_installed_after_switching_back() {
+        let (owner, backend, _) = world(false);
+        assert_eq!(owner.choose(Offers::Candidates).await.unwrap().offers, Offers::Candidates);
+        phase(&owner, Phase::Available).await;
+        let token = staged(&owner).await;
+        *backend.refuse_check.lock().unwrap() = Some("The update channel could not be reached".into());
+        owner.choose(Offers::Released).await.unwrap();
+        let after = phase(&owner, Phase::Failed).await;
+        assert_eq!((after.offers, after.version, after.staged), (Offers::Released, None, None));
+        assert!(owner.install(&token).await.is_err());
+        assert!(backend.installs.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_choice_waits_while_an_update_is_about_to_be_installed() {
+        let (owner, backend, _) = world(false);
+        backend.hold_gate.held.store(true, Ordering::SeqCst);
+        let token = staged(&owner).await;
+        owner.install(&token).await.unwrap();
+        assert!(owner.choose(Offers::Candidates).await.unwrap_err().contains("Cancel it first"));
+        assert_eq!(*backend.offers.lock().unwrap(), Offers::Released);
     }
 
     #[test]

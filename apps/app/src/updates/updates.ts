@@ -1,6 +1,7 @@
 import {
+  buildCalled,
+  candidateIdOf,
   newerVersion,
-  versionOfBuild,
   type BuildId,
 } from "../../../../packages/protocol/src/index";
 import type { IconName } from "../kit/icons";
@@ -34,6 +35,10 @@ export type UpdateWaiting = {
   readonly deploy: string | null;
 };
 
+export type Standing = "released" | "candidate";
+
+export type Offers = "released" | "candidates";
+
 type Basis = {
   readonly revision: number;
   readonly currentVersion: string;
@@ -42,6 +47,10 @@ type Basis = {
   readonly notes: string | null;
   readonly staged: StagedBuild | null;
   readonly kept: string | null;
+  readonly build: string;
+  readonly running: Standing;
+  readonly offered: Standing | null;
+  readonly offers: Offers;
 };
 
 type Offered = { readonly version: string; readonly token: string };
@@ -116,6 +125,7 @@ export type UpdatesPort = {
   readonly install: (token: string) => Promise<UpdateSnapshot>;
   readonly switchNow: () => Promise<UpdateSnapshot>;
   readonly retry: () => Promise<UpdateSnapshot>;
+  readonly choose: (offers: Offers) => Promise<UpdateSnapshot>;
   readonly subscribe: (
     listener: (snapshot: UpdateSnapshot) => void,
   ) => Promise<() => void>;
@@ -137,6 +147,10 @@ const FIELDS = [
   "staged",
   "waiting",
   "kept",
+  "build",
+  "running",
+  "offered",
+  "offers",
 ];
 const STAGED_FIELDS = ["buildId", "untested"];
 const WAITING_FIELDS = ["conversations", "remote", "deploy"];
@@ -195,6 +209,15 @@ export const decodeUpdateSnapshot = (value: unknown): UpdateSnapshot => {
     !["version", "token", "message", "notes", "kept"].every((key) =>
       textOrNull(row[key]),
     )
+  )
+    throw refused();
+  const isStanding = (value: unknown): boolean =>
+    value === "released" || value === "candidate";
+  if (
+    typeof row.build !== "string" ||
+    !isStanding(row.running) ||
+    (row.offered !== null && !isStanding(row.offered)) ||
+    (row.offers !== "released" && row.offers !== "candidates")
   )
     throw refused();
   if (!countOrNull(row.downloaded) || !countOrNull(row.total)) throw refused();
@@ -280,6 +303,7 @@ export const updatesPortOf = (shell: ShellCommands): UpdatesPort => {
     install: (token) => command("native_update_install", { token }),
     switchNow: () => command("native_update_switch_now", {}),
     retry: () => command("native_update_check", {}),
+    choose: (offers) => command("native_update_choose", { offers }),
     builds: async () => decodeBuilds(await shell.invoke("native_builds", {})),
     restart: async () => {
       await shell.invoke("native_restart", {});
@@ -371,6 +395,55 @@ export const releaseName = (version: string): string => {
   return dash === -1 ? version : version.slice(dash + 1);
 };
 
+const calledAs = (
+  version: string,
+  build: string | null,
+  standing: Standing | null,
+): string => {
+  const cut = build === null ? null : candidateIdOf(build);
+  return standing === "candidate" && cut !== null
+    ? `Candidate ${cut.commit}`
+    : `Tend ${releaseName(version)}`;
+};
+
+const offeredBuild = (snapshot: UpdateSnapshot): string | null =>
+  snapshot.staged?.buildId ?? snapshot.notes?.split(" ")[0] ?? null;
+
+export const runningName = (snapshot: UpdateSnapshot): string =>
+  calledAs(snapshot.currentVersion, snapshot.build, snapshot.running);
+
+export const offeredName = (
+  snapshot: UpdateSnapshot & { readonly version: string },
+): string =>
+  calledAs(snapshot.version, offeredBuild(snapshot), snapshot.offered);
+
+const shortName = (
+  snapshot: UpdateSnapshot & { readonly version: string },
+): string => offeredName(snapshot).replace(/^Tend /, "");
+
+export const isNewer = (
+  snapshot: UpdateSnapshot & { readonly version: string },
+): boolean => {
+  const build = offeredBuild(snapshot);
+  return build !== null && candidateIdOf(build) !== null
+    ? newerVersion(build, snapshot.build)
+    : newerVersion(snapshot.version, snapshot.currentVersion);
+};
+
+/** The 8 characters a person releases a candidate by. */
+export const candidateId = (snapshot: UpdateSnapshot): string | null =>
+  snapshot.running === "candidate"
+    ? (candidateIdOf(snapshot.build)?.commit ?? null)
+    : null;
+
+export const staysWords = (snapshot: UpdateSnapshot): string | null =>
+  snapshot.running === "candidate" && snapshot.offers === "released"
+    ? `You keep ${runningName(snapshot)} until a newer version is released.`
+    : null;
+
+export const PHONES_FOLLOW =
+  "Your phone needs the same candidate: take it from TestFlight, or the APK on the candidate’s page.";
+
 const counted = (count: number, one: string, many: string): string =>
   `${count} ${count === 1 ? one : many}`;
 
@@ -394,7 +467,7 @@ const waitedFor = (waiting: UpdateWaiting): string[] => [
 
 const runningLineOf = (snapshot: UpdateSnapshot): UpdateLine => ({
   kind: "running",
-  words: `${releaseName(snapshot.currentVersion)} is running`,
+  words: `${runningName(snapshot).replace(/^Tend /, "")} is running`,
 });
 
 const news = (words: string, press: UpdatePress | null): UpdateLine => ({
@@ -406,24 +479,21 @@ const news = (words: string, press: UpdatePress | null): UpdateLine => ({
 export const updateLineOf = (snapshot: UpdateSnapshot): UpdateLine => {
   switch (snapshot.phase) {
     case "available":
-      return news(`Tend ${releaseName(snapshot.version)} is available`, {
+      return news(`${offeredName(snapshot)} is available`, {
         label: "Download",
         icon: "download",
         act: "download",
         token: snapshot.token,
       });
     case "downloaded":
-      return news(
-        snapshot.message ?? `Tend ${releaseName(snapshot.version)} downloaded`,
-        {
-          label: "Install",
-          icon: "package",
-          act: "stage",
-          token: snapshot.token,
-        },
-      );
+      return news(snapshot.message ?? `${offeredName(snapshot)} downloaded`, {
+        label: "Install",
+        icon: "package",
+        act: "stage",
+        token: snapshot.token,
+      });
     case "staged": {
-      const name = releaseName(snapshot.version);
+      const name = shortName(snapshot);
       const ready = snapshot.staged.untested
         ? `${name} ready, untested`
         : `${name} ready`;
@@ -433,7 +503,7 @@ export const updateLineOf = (snapshot: UpdateSnapshot): UpdateLine => {
       );
     }
     case "waiting": {
-      const name = releaseName(snapshot.version);
+      const name = shortName(snapshot);
       if (snapshot.waiting === null) return news(`${name} waits`, null);
       const reasons = waitedFor(snapshot.waiting);
       return news(
@@ -444,7 +514,7 @@ export const updateLineOf = (snapshot: UpdateSnapshot): UpdateLine => {
       );
     }
     case "installing":
-      return news(`Switching to ${releaseName(snapshot.version)}`, null);
+      return news(`Switching to ${shortName(snapshot)}`, null);
     case "ready":
     case "failed":
       return news(snapshot.message, RETRY);
@@ -462,7 +532,7 @@ export const updateLineOf = (snapshot: UpdateSnapshot): UpdateLine => {
 };
 
 export const versionWordsOf = (snapshot: UpdateSnapshot): string =>
-  `Tend ${releaseName(snapshot.currentVersion)}`;
+  runningName(snapshot);
 
 export type MachineRunning = {
   readonly name: string;
@@ -477,7 +547,7 @@ export const machinesRunningOf = (
   const others = machines.flatMap((one) =>
     one.build === null || one.build === ours
       ? []
-      : [`${one.name} runs ${releaseName(versionOfBuild(one.build))}`],
+      : [`${one.name} runs ${releaseName(buildCalled(one.build))}`],
   );
   if (others.length > 0) return others.join(" · ");
   return machines.every((one) => one.build !== null)
@@ -534,10 +604,10 @@ export const progressOf = (snapshot: UpdateSnapshot): string | null => {
       return "Looking for a new build";
     case "downloading":
       return snapshot.downloaded === null
-        ? `${releaseName(snapshot.version)} offered`
-        : `Downloading ${releaseName(snapshot.version)}: ${downloadedOf(snapshot.downloaded, snapshot.total)}`;
+        ? `${shortName(snapshot)} offered`
+        : `Downloading ${shortName(snapshot)}: ${downloadedOf(snapshot.downloaded, snapshot.total)}`;
     case "staging":
-      return `Preparing ${releaseName(snapshot.version)}`;
+      return `Preparing ${shortName(snapshot)}`;
     case "unavailable":
     case "idle":
     case "incomplete":
@@ -556,7 +626,7 @@ export const keptLineOf = (snapshot: UpdateSnapshot): UpdateLine | null =>
   snapshot.kept === null
     ? null
     : news(
-        `${releaseName(snapshot.kept)} is kept: bun run rollback:local`,
+        `${releaseName(buildCalled(snapshot.kept))} is kept: bun run rollback:local`,
         null,
       );
 
@@ -623,9 +693,9 @@ export type BuildsShown = {
 };
 
 export const buildsShown = (window: string, daemon: string): BuildsShown => {
-  const ours = versionOfBuild(window);
-  const theirs = versionOfBuild(daemon);
-  const remedy = remedyOf(ours, theirs);
+  const ours = buildCalled(window);
+  const theirs = buildCalled(daemon);
+  const remedy = remedyOf(window, daemon);
   const runs =
     ours === theirs
       ? `${theirs}, the same version as this app but another build`

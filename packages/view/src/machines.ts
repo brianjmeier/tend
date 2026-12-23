@@ -1,6 +1,7 @@
 import {
   placeWordsOf,
   SAT_AT_WORDS,
+  buildCalled,
   versionOfBuild,
   type At,
   type BuildId,
@@ -45,10 +46,10 @@ export const namedMachinesOf = (
 };
 
 export const buildWords = (runs: BuildId, here: BuildId | null): string => {
-  const version = versionOfBuild(runs);
+  const version = buildCalled(runs);
   if (here === null || here === runs) return version;
-  const ours = versionOfBuild(here);
-  if (ours === version)
+  const ours = buildCalled(here);
+  if (versionOfBuild(here) === versionOfBuild(runs))
     return `${version}, the same version as this computer but another build`;
   return `${version}, another build than this computer (${ours})`;
 };

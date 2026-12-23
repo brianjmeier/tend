@@ -95,18 +95,6 @@ impl Shape {
             Shape::LinuxDirectory => crate::updates::linux_window_build(application),
         }
     }
-
-    pub fn kept_version(self, previous: &Path) -> Option<String> {
-        match self {
-            Shape::MacBundle => {
-                let plist = std::fs::read_to_string(previous.join("Contents").join("Info.plist")).ok()?;
-                let (_, after) = plist.split_once("<key>CFBundleShortVersionString</key>")?;
-                let value = after.trim_start().strip_prefix("<string>")?;
-                Some(value.split_once("</string>")?.0.trim().to_owned())
-            }
-            Shape::LinuxDirectory => build_document(previous).ok().map(|document| document.version),
-        }
-    }
 }
 
 fn share(application: &Path) -> PathBuf {

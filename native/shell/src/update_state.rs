@@ -1,4 +1,5 @@
-use crate::updater::{Asked, Backend, Build, Checked, Download, NextCheck, Phase, Snapshot, StageFailure, StagedBuild, is_newer_build};
+use crate::update_choice::Standing;
+use crate::updater::{Asked, Backend, Build, Checked, Download, NextCheck, Phase, Snapshot, StageFailure, StagedBuild, commit_in, is_newer_build};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -6,10 +7,18 @@ fn release_name(version: &str) -> &str {
     version.split_once('-').map_or(version, |(_, prerelease)| prerelease)
 }
 
+fn called(version: &str, build: &Build, standing: Standing) -> String {
+    match (standing, commit_in(&build.id)) {
+        (Standing::Candidate, Some(commit)) => format!("candidate {commit}"),
+        _ => release_name(version).to_owned(),
+    }
+}
+
 pub(crate) struct Candidate<A> {
     pub(crate) version: String,
     pub(crate) notes: Option<String>,
     pub(crate) build: Build,
+    pub(crate) standing: Standing,
     pub(crate) artifact: Arc<A>,
     pub(crate) token: String,
     pub(crate) prepared: Prepared,
@@ -36,6 +45,9 @@ impl Prepared {
 }
 
 impl<A> Candidate<A> {
+    fn called(&self) -> String {
+        called(&self.version, &self.build, self.standing)
+    }
     fn staged(&self) -> Option<StagedBuild> {
         matches!(self.prepared, Prepared::Staged(..)).then(|| StagedBuild {
             build_id: self.build.id.clone(),
@@ -79,6 +91,7 @@ impl<B: Backend> State<B> {
             .or_else(|| self.fallback.as_ref().and_then(Candidate::staged));
         let Some(candidate) = &self.candidate else {
             self.view.version = None;
+            self.view.offered = None;
             self.view.token = None;
             self.view.downloaded = None;
             self.view.total = None;
@@ -86,6 +99,7 @@ impl<B: Backend> State<B> {
             return;
         };
         self.view.version = Some(candidate.version.clone());
+        self.view.offered = Some(candidate.standing);
         self.view.token = Some(candidate.token.clone());
         self.view.notes = candidate.notes.clone();
         if let Some(download) = candidate.prepared.download() {
@@ -154,10 +168,11 @@ impl<B: Backend> State<B> {
             }
             Ok(Some(checked)) => checked,
         };
-        if let Some(candidate) = &self.candidate
+        if let Some(candidate) = &mut self.candidate
             && !is_newer_build(&candidate.build.id, &checked.build.id)
         {
             if candidate.build.id == checked.build.id {
+                candidate.standing = checked.standing;
                 match &candidate.prepared {
                     Prepared::Offered if !interactive => {
                         self.view.phase = Phase::Downloading;
@@ -184,6 +199,7 @@ impl<B: Backend> State<B> {
             version: checked.version,
             notes: checked.notes,
             build: checked.build.clone(),
+            standing: checked.standing,
             artifact: artifact.clone(),
             token: format!("update-{generation}"),
             prepared: if interactive { Prepared::Offered } else { Prepared::Fetching },
@@ -214,14 +230,15 @@ impl<B: Backend> State<B> {
                 None
             }
             (Err(message), _) if self.fallback.is_some() => {
-                let failed = self.view.version.take();
+                let failed = self.candidate.as_ref().map(Candidate::called);
                 self.candidate = self.fallback.take();
                 self.rest();
-                if let (Asked::Person, Some(from), Some(to)) = (self.asked, failed, &self.view.version) {
+                let kept = self.candidate.as_ref().map(Candidate::called);
+                if let (Asked::Person, Some(from), Some(to)) = (self.asked, failed, kept) {
                     let reason = self.view.message.as_deref().unwrap_or_default();
                     self.view.message = Some(format!(
                         "Could not download {}. {message} Kept {}.{}",
-                        release_name(&from), release_name(to),
+                        from, to,
                         if reason.is_empty() { String::new() } else { format!(" {reason}") }
                     ));
                 }
@@ -246,7 +263,8 @@ impl<B: Backend> State<B> {
             self.rest();
             return;
         };
-        let sentence = |message: String| format!("Could not prepare {}: {message}", release_name(&candidate.version));
+        let name = candidate.called();
+        let sentence = |message: String| format!("Could not prepare {name}: {message}");
         let retried = |sentence: String| match (self.next_check)() {
             Some(at) => format!("{sentence} Trying again at {at}."),
             None => sentence,

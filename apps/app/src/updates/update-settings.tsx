@@ -1,4 +1,3 @@
-import { newerVersion } from "../../../../packages/protocol/src/index";
 import { needsSdkReview } from "../../../../packages/protocol/src/toolkit-help";
 import { hereMachineOf } from "../../../../packages/view/src/machines";
 import { useLive } from "../descriptions/live";
@@ -8,21 +7,28 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { Clock } from "../../../../packages/world/src/index";
 import { StandingBanner } from "../kit/banner";
 import { cx, Icon } from "../kit/icons";
-import { EmptyState, NAV_GLYPH, pressClass } from "../kit/primitives";
+import { EmptyState, NAV_GLYPH, Press, pressClass } from "../kit/primitives";
 import { glyphPressClass } from "../kit/glyph-press";
 import { Tip } from "../kit/tip";
+import { Segmented } from "../kit/segmented";
 import { Status } from "../kit/status";
 import { ROW } from "../settings/row";
 import { RowLabel, subLine } from "../settings/row-label";
 import {
   buildsShown,
+  candidateId,
   downloadedOf,
-  releaseName,
+  isNewer,
+  offeredName,
+  PHONES_FOLLOW,
+  runningName,
+  staysWords,
   keptLineOf,
   progressOf,
   updateLineOf,
   updateStatusOf,
   versionWordsOf,
+  type Offers,
   type UpdateLine,
   type UpdatePress,
   type UpdateSnapshot,
@@ -320,7 +326,7 @@ const hasSidebarRelease = (
   snapshot: UpdateSnapshot | null,
 ): snapshot is SidebarRelease =>
   snapshot?.version != null &&
-  newerVersion(snapshot.version, snapshot.currentVersion) &&
+  isNewer({ ...snapshot, version: snapshot.version }) &&
   snapshot.phase !== "idle" &&
   snapshot.phase !== "unavailable";
 
@@ -438,10 +444,10 @@ function SidebarUpdate({
             </span>
             <div className="min-w-0 flex-1 break-words">
               <div className="text-ui font-semibold">
-                Tend {releaseName(snapshot.version)}
+                {offeredName(snapshot)}
               </div>
               <div className="text-meta text-muted">
-                Running {releaseName(snapshot.currentVersion)}
+                Running {runningName(snapshot)}
               </div>
             </div>
             <button
@@ -526,18 +532,95 @@ function SdkHelp() {
   );
 }
 
+const OFFERS = [
+  { value: "released", label: "Released versions" },
+  { value: "candidates", label: "Candidates too" },
+] as const satisfies readonly {
+  readonly value: Offers;
+  readonly label: string;
+}[];
+
+function CopyCandidate({
+  id,
+  copy,
+}: {
+  readonly id: string;
+  readonly copy: (text: string) => Promise<void>;
+}) {
+  const [said, setSaid] = useState<string | null>(null);
+  return (
+    <>
+      <Press
+        kind="ghost"
+        icon="copy"
+        onClick={() => {
+          copy(id).then(
+            () => setSaid("Copied."),
+            () => setSaid("The clipboard refused."),
+          );
+        }}
+      >
+        Copy {id}
+      </Press>
+      {said === null ? null : (
+        <span role="status" className="text-meta text-muted">
+          {said}
+        </span>
+      )}
+    </>
+  );
+}
+
+function OffersChoice({
+  snapshot,
+  actions,
+  phones,
+}: {
+  readonly snapshot: UpdateSnapshot;
+  readonly actions: Actions;
+  readonly phones: boolean;
+}) {
+  const stays = staysWords(snapshot);
+  return (
+    <div data-update-offers="" className={cx(ROW, "flex-wrap")}>
+      <RowLabel
+        label="Versions Tend offers on this computer"
+        sub={
+          stays ??
+          (snapshot.offers === "released"
+            ? null
+            : `Candidates are new builds still being tested.${phones ? ` ${PHONES_FOLLOW}` : ""}`)
+        }
+      />
+      <Segmented
+        label="Versions Tend offers on this computer"
+        value={snapshot.offers}
+        options={OFFERS}
+        onChange={(offers) => {
+          void actions.port.choose(offers).then(actions.accept, actions.fail);
+        }}
+      />
+    </div>
+  );
+}
+
 export function UpdateSettings({
   port,
   machines,
+  phones,
+  copy,
 }: {
   readonly port: UpdatesPort;
   readonly machines: string | null;
+  readonly phones: boolean;
+  readonly copy: (text: string) => Promise<void>;
 }) {
   const { snapshot, failure, accept, fail, reconnect } =
     useUpdateSnapshot(port);
   const line = snapshot === null ? null : updateLineOf(snapshot);
   const kept = snapshot === null ? null : keptLineOf(snapshot);
   const progress = snapshot === null ? null : progressOf(snapshot);
+  const id = snapshot === null ? null : candidateId(snapshot);
   const detail =
     snapshot?.phase === "unavailable"
       ? (snapshot.message ?? "Updates are unavailable for this build.")
@@ -557,6 +640,7 @@ export function UpdateSettings({
             words={updateStatusOf(snapshot).words}
           />
         )}
+        {id === null ? null : <CopyCandidate id={id} copy={copy} />}
         {snapshot?.phase === "ready" && needsSdkReview(snapshot.message) ? (
           <SdkHelp />
         ) : null}
@@ -578,6 +662,13 @@ export function UpdateSettings({
           </button>
         )}
       </div>
+      {snapshot === null || snapshot.phase === "unavailable" ? null : (
+        <OffersChoice
+          snapshot={snapshot}
+          actions={{ port, accept, fail }}
+          phones={phones}
+        />
+      )}
       {kept === null || snapshot === null || snapshot.kept === null ? null : (
         <div
           data-update-kept=""

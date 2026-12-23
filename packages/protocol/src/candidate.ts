@@ -21,3 +21,10 @@ export const candidateDigest = (cut: CandidateId, digest: string): string =>
   `${cut.commits}.${cut.commit}.${digest}`;
 
 export const candidateTag = (commit: string): string => `candidate-${commit}`;
+
+/** A build as people read it where nothing says whether it was released: its number and the commit it came from. */
+export const buildCalled = (build: string): string => {
+  const cut = candidateIdOf(build);
+  const version = versionOfBuild(build);
+  return cut === null ? version : `${version} (${cut.commit})`;
+};

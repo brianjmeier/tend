@@ -17,7 +17,7 @@ import {
   UpdateSettings,
   UpdateSlot,
 } from "./update-settings";
-import type { Builds, UpdateSnapshot, UpdatesPort } from "./updates";
+import type { Builds, Offers, UpdateSnapshot, UpdatesPort } from "./updates";
 import { TimersContext } from "../kit/timers";
 import { pressClass } from "../kit/primitives";
 import {
@@ -53,6 +53,10 @@ const idle: UpdateSnapshot = {
   staged: null,
   waiting: null,
   kept: null,
+  build: "",
+  running: "released",
+  offered: null,
+  offers: "released",
 };
 const staged: UpdateSnapshot = {
   ...idle,
@@ -106,6 +110,10 @@ const fixture = (initial: UpdateSnapshot) => {
       calls.push("retry");
       return (current = { ...idle, revision: 9, phase: "checking" });
     },
+    choose: async (offers: Offers) => {
+      calls.push(`choose:${offers}`);
+      return (current = { ...current, revision: current.revision + 1, offers });
+    },
     builds: async (): Promise<Builds> => ({
       kind: "same",
       build: "0.0.1-alpha.85+aaaaaaaaaaaa",
@@ -139,7 +147,14 @@ const pressOf = (
 
 test("the row names the running version, each state reads as its words and a status beside one press that carries a glyph", async () => {
   const world = fixture(staged);
-  const view = render(<UpdateSettings port={world.port} machines={null} />);
+  const view = render(
+    <UpdateSettings
+      port={world.port}
+      machines={null}
+      phones
+      copy={async () => {}}
+    />,
+  );
   await view.findByText("alpha.86 ready");
   expect([
     view.container.querySelector("[data-update-row] [data-row-label]")
@@ -197,7 +212,14 @@ test("pressing Refresh calls the port's install once with the staged build's tok
     world.calls.push(`install:${token}`);
     return install.promise;
   };
-  const view = render(<UpdateSettings port={world.port} machines={null} />);
+  const view = render(
+    <UpdateSettings
+      port={world.port}
+      machines={null}
+      phones
+      copy={async () => {}}
+    />,
+  );
   await view.findByText("alpha.86 ready");
   const press = pressOf(view, "Refresh");
   fireEvent.click(press);
@@ -224,7 +246,14 @@ test("Retry asks the shell to prepare again, and a refused press says why", asyn
     message:
       "Could not prepare alpha.86: The prepared download changed on disk.",
   });
-  const view = render(<UpdateSettings port={world.port} machines={null} />);
+  const view = render(
+    <UpdateSettings
+      port={world.port}
+      machines={null}
+      phones
+      copy={async () => {}}
+    />,
+  );
   fireEvent.click(await view.findByRole("button", { name: "Retry" }));
   await waitFor(() => expect(world.calls).toEqual(["retry"]));
   world.emit({ ...staged, revision: 12 });
@@ -243,7 +272,14 @@ test("the panel names the kept previous build, with no press to go back to it", 
     currentVersion: "0.0.1-alpha.86",
     kept: "0.0.1-alpha.85",
   });
-  const view = render(<UpdateSettings port={world.port} machines={null} />);
+  const view = render(
+    <UpdateSettings
+      port={world.port}
+      machines={null}
+      phones
+      copy={async () => {}}
+    />,
+  );
   await view.findByText("alpha.85 is kept: bun run rollback:local");
   expect(view.getByText("Tend alpha.86")).toBeTruthy();
   expect(pressOf(view, "Check for updates")).toBeTruthy();
@@ -337,7 +373,12 @@ test("a build on its way shows real progress in both update surfaces", async () 
   const view = render(
     <>
       <Slot port={world.port} daemon="up" />
-      <UpdateSettings port={world.port} machines={null} />
+      <UpdateSettings
+        port={world.port}
+        machines={null}
+        phones
+        copy={async () => {}}
+      />
     </>,
   );
   await openUpdate(view);
@@ -399,7 +440,12 @@ test("a shell that never answered reports the problem in Settings without a side
   const view = render(
     <>
       <Slot port={world.port} daemon="up" />
-      <UpdateSettings port={world.port} machines={null} />
+      <UpdateSettings
+        port={world.port}
+        machines={null}
+        phones
+        copy={async () => {}}
+      />
     </>,
   );
   expect((await view.findByRole("alert")).textContent).toBe(
@@ -416,7 +462,14 @@ test.each(["subscribe", "state"] as const)(
     port[which] = async () => {
       throw new Error("Updater offline");
     };
-    const view = render(<UpdateSettings port={port} machines={null} />);
+    const view = render(
+      <UpdateSettings
+        port={port}
+        machines={null}
+        phones
+        copy={async () => {}}
+      />,
+    );
     await view.findByRole("alert");
     Object.assign(port, world.port);
     fireEvent.click(pressOf(view, "Retry"));
@@ -445,6 +498,8 @@ test("a late subscription is released after unmount", async () => {
     <UpdateSettings
       port={{ ...world.port, subscribe: () => subscribed.promise }}
       machines={null}
+      phones
+      copy={async () => {}}
     />,
   );
   late.unmount();
@@ -772,7 +827,12 @@ test("the sidebar only adds a fourth button for a newer release, and forgets an 
   const view = render(
     <>
       <Slot port={world.port} daemon="up" />
-      <UpdateSettings port={world.port} machines={null} />
+      <UpdateSettings
+        port={world.port}
+        machines={null}
+        phones
+        copy={async () => {}}
+      />
     </>,
   );
   const button = () => view.queryByRole("button", { name: "Updates" });
@@ -969,4 +1029,109 @@ test("a copy that cannot update itself, or has nothing new enough to update to, 
     "This copy is 0.0.22, which is older. No published Tend is new enough to update it to. Open the copy you used last.",
   );
   expect(none.view.queryByRole("button")).toBeNull();
+});
+
+const CANDIDATE: UpdateSnapshot = {
+  ...idle,
+  currentVersion: "0.0.26",
+  build: "0.0.26+872.ab12cd34.0123456789ab",
+  running: "candidate",
+  offers: "candidates",
+};
+
+const settings = (
+  snapshot: UpdateSnapshot,
+  phones: boolean,
+  copy: (text: string) => Promise<void>,
+) => {
+  const world = fixture(snapshot);
+  return {
+    ...world,
+    view: render(
+      <UpdateSettings
+        port={world.port}
+        machines={null}
+        phones={phones}
+        copy={copy}
+      />,
+    ),
+  };
+};
+
+test("Settings offers released versions first, and choosing candidates asks the window at once", async () => {
+  const { view, calls } = settings(idle, true, async () => {});
+  const choice = await view.findByRole("radiogroup", {
+    name: "Versions Tend offers on this computer",
+  });
+  const [released, candidates] = within(choice).getAllByRole("radio");
+  expect([
+    released!.getAttribute("aria-checked"),
+    candidates!.getAttribute("aria-checked"),
+  ]).toEqual(["true", "false"]);
+  expect(view.queryByText(/phone/)).toBeNull();
+  await act(async () => {
+    fireEvent.click(candidates!);
+  });
+  expect(calls).toContain("choose:candidates");
+  await view.findByText(/still being tested\. Your phone needs the same/);
+});
+
+test("without a paired phone nothing is said about phones", async () => {
+  const { view } = settings(CANDIDATE, false, async () => {});
+  await view.findByText("Candidates are new builds still being tested.");
+});
+
+test("a running candidate goes by its 8 characters, which one press copies, and never by a bare number", async () => {
+  const copied: string[] = [];
+  const { view } = settings(CANDIDATE, false, async (text) => {
+    copied.push(text);
+  });
+  await view.findByText("Candidate ab12cd34");
+  expect(view.container.textContent).not.toContain("0.0.26");
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "Copy ab12cd34" }));
+  });
+  expect(copied).toEqual(["ab12cd34"]);
+  await view.findByText("Copied.");
+});
+
+test("back on released versions a candidate says it stays, and a released build never does", async () => {
+  const stays =
+    "You keep Candidate ab12cd34 until a newer version is released.";
+  const { view, emit } = settings(
+    { ...CANDIDATE, offers: "released" },
+    true,
+    async () => {},
+  );
+  await view.findByText(stays);
+  emit({ ...CANDIDATE, revision: 9, offers: "released", running: "released" });
+  expect(view.queryByText(stays)).toBeNull();
+  await view.findByText("Tend 0.0.26");
+  expect(view.queryByRole("button", { name: /^Copy/ })).toBeNull();
+});
+
+test("the update card names a candidate as one, even when it has the running number", async () => {
+  const offer: UpdateSnapshot = {
+    ...CANDIDATE,
+    revision: 2,
+    phase: "available",
+    version: "0.0.26",
+    token: "update-2",
+    notes: "0.0.26+880.bbbbbbbb.0123456789ab",
+    offered: "candidate",
+  };
+  const { port, emit } = fixture(offer);
+  const view = render(<Slot port={port} daemon="up" />);
+  await openUpdate(view);
+  const card = await view.findByRole("dialog", { name: "Tend updates" });
+  expect(card.textContent).toContain("Candidate bbbbbbbb");
+  expect(card.textContent).toContain("Running Candidate ab12cd34");
+  emit({ ...offer, revision: 3, offered: "released" });
+  expect(card.textContent).toContain("Tend 0.0.26");
+  emit({
+    ...offer,
+    revision: 4,
+    notes: "0.0.26+860.cccccccc.0123456789ab",
+  });
+  expect(view.queryByRole("button", { name: "Updates" })).toBeNull();
 });
