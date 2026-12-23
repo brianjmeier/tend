@@ -897,6 +897,17 @@ describe("the person's Mac", () => {
       expect(sent(mac)).toEqual(["type_text"]);
     });
 
+    test("a value with a Tab, which a menu can take as a key, while lines are kept", async () => {
+      const { tend, mac } = ready();
+      await look(tend);
+      const set = async (value: string) =>
+        why(await tend.call("computer.set", { ...click, value }));
+      expect(await set("EU\thunter2")).toContain("no Tab");
+      expect(sent(mac)).toEqual([]);
+      expect(await set("one\ntwo")).toBeNull();
+      expect(sent(mac)).toEqual(["set_value"]);
+    });
+
     test("a look with find, then typing at the field's point", async () => {
       const { tend, mac } = ready();
       await tend.call("computer.look", { window: 7, find: "Add" });

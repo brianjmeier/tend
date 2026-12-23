@@ -328,6 +328,10 @@ const leavesField = (typed: string): boolean =>
 const ONE_FIELD =
   "Type into one field at a time, on one line, so nothing was typed. A Tab or a line break can move to another field. Only one line break, at the end, is sent.";
 
+// In some menus the driver types the value, and a Tab in it is a key.
+const NO_TAB =
+  "A value holds no Tab or other control character, so nothing was set. Set one field at a time.";
+
 const TAKEN =
   "Those keys belong to macOS or to Tend, not to a window, so they were not sent.";
 
@@ -501,6 +505,8 @@ const acted = async (
     return refused("denied", TAKEN);
   if (name === "type" && leavesField(input.text as string))
     return refused("invalid", ONE_FIELD);
+  if (name === "set" && /[^\P{Cc}\r\n]/u.test(input.value as string))
+    return refused("invalid", NO_TAB);
   const why = await notHere(doing, name, target, input, isFront);
   if (why !== null) return why;
   switch (name) {
