@@ -1,13 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 
 import { lines } from "../../packages/programs/src/lines";
@@ -40,15 +32,16 @@ import {
 } from "./daemon";
 import { installUnder } from "../../packages/world/src/install";
 import { WAITING } from "../../apps/daemon/src/machines/waiting";
+import {
+  processes,
+  runningFrom,
+  scratch,
+  type Scratch,
+  type Seen,
+} from "./scratch";
 
 const ALIAS = "devbox-host";
 const LOOK_MS = 50;
-
-type Seen = {
-  readonly pid: number;
-  readonly pgid: number;
-  readonly command: string;
-};
 
 type Home = {
   readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">;
@@ -56,34 +49,12 @@ type Home = {
   send(procedure: string, input: unknown): Promise<unknown>;
 };
 
+let folder: Scratch | null = null;
 let root = "";
 let home: Home | null = null;
 let tendy = "";
 
-const processes = (): readonly Seen[] =>
-  Bun.spawnSync([
-    Bun.which("ps") ?? "/bin/ps",
-    "-ax",
-    "-o",
-    "pid=,pgid=,command=",
-  ])
-    .stdout.toString()
-    .split("\n")
-    .flatMap((line) => {
-      const found = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
-      return found === null
-        ? []
-        : [
-            {
-              pid: Number(found[1]),
-              pgid: Number(found[2]),
-              command: found[3] ?? "",
-            },
-          ];
-    });
-
-const ours = (): readonly Seen[] =>
-  processes().filter((one) => root !== "" && one.command.includes(root));
+const ours = (): readonly Seen[] => (root === "" ? [] : runningFrom(root));
 
 const farDaemons = (): readonly Seen[] =>
   ours().filter(
@@ -270,7 +241,8 @@ const tokenOf = async (under: string, of: string): Promise<string> => {
 let farTendy = "";
 
 beforeAll(async () => {
-  root = await mkdtemp(`${tmpdir()}/tend-machines-`);
+  folder = await scratch(`${tmpdir()}/tend-machines-`);
+  root = folder.root;
   await mkdir(`${root}/bin`);
   await writeFile(`${root}/bin/ssh`, standInSsh({ [ALIAS]: RUNS_HERE }));
   await chmod(`${root}/bin/ssh`, 0o755);
@@ -308,16 +280,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await stopHome();
-  for (const group of new Set(ours().map((one) => one.pgid))) {
-    try {
-      process.kill(-group, "SIGKILL");
-    } catch {
-      expect(ours().filter((one) => one.pgid === group)).toEqual([]);
-    }
-  }
-  const left = await until(ours, (seen) => seen.length === 0, 5_000);
-  await rm(root, { recursive: true, force: true });
-  expect(left).toEqual([]);
+  await folder?.end();
 });
 
 describe("the tracer: Home links a second daemon on this Mac, starts it and keeps it started", () => {

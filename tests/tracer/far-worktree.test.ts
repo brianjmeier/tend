@@ -2,10 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   chmod,
   mkdir,
-  mkdtemp,
   readdir,
   readFile,
-  rm,
   stat,
   writeFile,
 } from "node:fs/promises";
@@ -31,6 +29,7 @@ import {
   waiting,
 } from "./daemon";
 import { installUnder } from "../../packages/world/src/install";
+import { scratch, type Scratch } from "./scratch";
 
 const ROOT = resolve(import.meta.dir, "../..");
 const ALIAS = "devbox-host";
@@ -295,41 +294,22 @@ const ran = async (root: string): Promise<Seen> => {
   } finally {
     daemon.kill("SIGTERM");
     await daemon.exited;
-    const left = Bun.spawnSync([
-      Bun.which("ps") ?? "/bin/ps",
-      "-ax",
-      "-o",
-      "pgid=,command=",
-    ])
-      .stdout.toString()
-      .split("\n")
-      .flatMap((one) => {
-        const found = /^\s*(\d+)\s+(.*)$/.exec(one);
-        return found !== null && found[2]!.includes(root)
-          ? [Number(found[1])]
-          : [];
-      });
-    for (const group of new Set(left)) {
-      try {
-        process.kill(-group, "SIGKILL");
-      } catch {
-        expect(group).toBeGreaterThan(0);
-      }
-    }
   }
 };
 
 describe("the tracer: a Builder on devbox works in a worktree of the repository chosen at Home, on two real daemons", () => {
+  let folder: Scratch | null = null;
   let root = "";
   let seen: Seen;
 
   beforeAll(async () => {
-    root = await mkdtemp(`${tmpdir()}/tend-far-worktree-`);
+    folder = await scratch(`${tmpdir()}/tend-far-worktree-`);
+    root = folder.root;
     seen = await ran(root);
   }, 120_000);
 
   afterAll(async () => {
-    await rm(root, { recursive: true, force: true });
+    await folder?.end();
   });
 
   test("before the repository is chosen at Home the start is refused in words that name Home's board", () => {

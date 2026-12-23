@@ -2,10 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   chmod,
   mkdir,
-  mkdtemp,
   readdir,
   readFile,
-  rm,
   stat,
   writeFile,
 } from "node:fs/promises";
@@ -46,20 +44,20 @@ import {
   waiting,
   type Waiting,
 } from "./daemon";
+import {
+  processes,
+  runningFrom,
+  scratch,
+  type Scratch,
+  type Seen,
+} from "./scratch";
 
 const REPO = resolve(import.meta.dir, "../..");
 const ALIAS = "devbox-host";
 const LOOK_MS = 50;
 const WAIT_MS = 60_000;
 const SYSTEM = hostTarget(process.platform, process.arch)!.folder;
-const PS = Bun.which("ps") ?? "/bin/ps";
 const SYS_PATH = process.env.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin";
-
-type Seen = {
-  readonly pid: number;
-  readonly pgid: number;
-  readonly command: string;
-};
 
 type Home = {
   readonly daemon: Bun.Subprocess<"ignore", "pipe", "inherit">;
@@ -67,6 +65,7 @@ type Home = {
   send(procedure: string, input: unknown): Promise<unknown>;
 };
 
+let folder: Scratch | null = null;
 let root = "";
 let farHome = "";
 let first: Packed = { kind: "refused", why: "not built" };
@@ -74,25 +73,7 @@ let again: Packed = { kind: "refused", why: "not built" };
 let other: Packed = { kind: "refused", why: "not built" };
 let home: Home | null = null;
 
-const processes = (): readonly Seen[] =>
-  Bun.spawnSync([PS, "-ax", "-o", "pid=,pgid=,command="])
-    .stdout.toString()
-    .split("\n")
-    .flatMap((line) => {
-      const found = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
-      return found === null
-        ? []
-        : [
-            {
-              pid: Number(found[1]),
-              pgid: Number(found[2]),
-              command: found[3] ?? "",
-            },
-          ];
-    });
-
-const ours = (): readonly Seen[] =>
-  processes().filter((one) => root !== "" && one.command.includes(root));
+const ours = (): readonly Seen[] => (root === "" ? [] : runningFrom(root));
 
 const farDaemons = (): readonly Seen[] =>
   ours().filter(
@@ -304,7 +285,8 @@ const rowsOf = async (tendy: string): Promise<readonly TranscriptRow[]> =>
     .filter((row) => row.kind !== "turn");
 
 beforeAll(async () => {
-  root = await mkdtemp("/tmp/tend-placed-");
+  folder = await scratch("/tmp/tend-placed-");
+  root = folder.root;
   farHome = `${root}/far`;
   await mkdir(farHome);
   await mkdir(`${root}/near`);
@@ -340,16 +322,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await stopHome();
-  for (const group of new Set(ours().map((one) => one.pgid))) {
-    try {
-      process.kill(-group, "SIGKILL");
-    } catch {
-      expect(ours().filter((one) => one.pgid === group)).toEqual([]);
-    }
-  }
-  const left = await until(ours, (seen) => seen.length === 0, 5_000);
-  await rm(root, { recursive: true, force: true });
-  expect(left).toEqual([]);
+  await folder?.end();
 });
 
 describe("the tracer: Home puts its own build on the machine it links, starts it there, and a Home of another build replaces it", () => {

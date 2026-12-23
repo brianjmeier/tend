@@ -205,15 +205,15 @@ describe("the page's address", () => {
   });
 });
 
-test("what serves and builds the page reads its folders as paths, so a folder with a space works", async () => {
+test("folders are read as paths, so a folder with a space works", async () => {
   const root = resolve(import.meta.dir, "../..");
   const lost: string[] = [];
-  for await (const file of new Bun.Glob("{apps/app,tooling}/**/*.ts").scan({
-    cwd: root,
-  })) {
-    if (/\.test\.ts$/.test(file)) continue;
+  for await (const file of new Bun.Glob(
+    "{apps,packages,roles,toolkits,tests,tooling}/**/*.{ts,tsx}",
+  ).scan({ cwd: root })) {
+    if (/node_modules|\/target\//.test(file)) continue;
     const text = await Bun.file(`${root}/${file}`).text();
-    if (/import\.meta\.url\)\.pathname/.test(text)) lost.push(file);
+    if (/import\.meta\.url,?\s*\)\s*\.pathname/.test(text)) lost.push(file);
   }
   expect(lost).toEqual([]);
 });

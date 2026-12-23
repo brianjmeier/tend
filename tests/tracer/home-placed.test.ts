@@ -1,12 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 
 import { lines } from "../../packages/programs/src/lines";
@@ -33,6 +26,7 @@ import {
   type Waiting,
 } from "./daemon";
 import { installUnder } from "../../packages/world/src/install";
+import { scratch, type Scratch } from "./scratch";
 
 const ALIAS = "devbox-host";
 
@@ -43,6 +37,7 @@ type Dialing = {
   send(procedure: string, input: unknown): Promise<unknown>;
 };
 
+let folder: Scratch | null = null;
 let root = "";
 let dialing: Dialing | null = null;
 
@@ -297,7 +292,8 @@ const ran = async (): Promise<Seen> => {
 let seen: Seen;
 
 beforeAll(async () => {
-  root = await mkdtemp(`${tmpdir()}/tend-home-placed-`);
+  folder = await scratch(`${tmpdir()}/tend-home-placed-`);
+  root = folder.root;
   await mkdir(`${root}/bin`);
   await writeFile(`${root}/bin/ssh`, standInSsh({ [ALIAS]: RUNS_HERE }));
   await chmod(`${root}/bin/ssh`, 0o755);
@@ -326,28 +322,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await stopDialing();
-  const left = Bun.spawnSync([
-    Bun.which("ps") ?? "/bin/ps",
-    "-ax",
-    "-o",
-    "pgid=,command=",
-  ])
-    .stdout.toString()
-    .split("\n")
-    .flatMap((one) => {
-      const found = /^\s*(\d+)\s+(.*)$/.exec(one);
-      return found !== null && found[2]!.includes(root)
-        ? [Number(found[1])]
-        : [];
-    });
-  for (const group of new Set(left)) {
-    try {
-      process.kill(-group, "SIGKILL");
-    } catch {
-      expect(group).toBeGreaterThan(0);
-    }
-  }
-  await rm(root, { recursive: true, force: true });
+  await folder?.end();
 });
 
 describe("the tracer: Home is started on devbox from the machine you sit at, on two real daemons", () => {

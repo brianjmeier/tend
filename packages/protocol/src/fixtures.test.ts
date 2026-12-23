@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 
 import { answer, hand, refusalRecord } from "./answer";
 import { answered, ask } from "./ask";
@@ -237,7 +238,7 @@ describe("a Tendy's line and its result", () => {
   test("no work state is done: the decoder refuses it and no fixture holds one", async () => {
     const names = [
       ...new Bun.Glob("*.json").scanSync(
-        new URL("../fixtures", import.meta.url).pathname,
+        fileURLToPath(new URL("../fixtures", import.meta.url)),
       ),
     ];
     const texts = await Promise.all(
