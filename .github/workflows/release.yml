@@ -1,0 +1,144 @@
+name: Release to everyone
+
+run-name: Release candidate ${{ inputs.candidate }} to everyone
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: The candidate's 8 characters, as Tend shows them in Settings and on the candidate's page
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: tend-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  DISTRIBUTION: ${{ vars.TEND_RELEASE_REPOSITORY }}
+
+jobs:
+  release:
+    name: Release this candidate
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      commit: ${{ steps.check.outputs.commit }}
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, token: "${{ secrets.RELEASE_TOKEN }}" }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.5.0 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - id: check
+        name: Check the candidate and say what goes out
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+          CHANNEL_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASES: ${{ runner.temp }}/releases.json
+          NOTES: ${{ runner.temp }}/notes.md
+        run: |
+          gh api --paginate --slurp "repos/$DISTRIBUTION/releases?per_page=100" > "$RELEASES"
+          bun tooling/release/release.ts
+      - name: Give the same files their number and make them the latest release
+        env:
+          ID: ${{ steps.check.outputs.id }}
+          VERSION: ${{ steps.check.outputs.version }}
+          COMMIT: ${{ steps.check.outputs.commit }}
+          NOTES: ${{ runner.temp }}/notes.md
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          mkdir "$RUNNER_TEMP/files"
+          cd "$RUNNER_TEMP/files"
+          gh release download "candidate-$ID" --repo "$DISTRIBUTION"
+          sort "$RUNNER_TEMP/tested/tested.txt" | diff - <(shasum -a 256 -- * | sort)
+          cd "$GITHUB_WORKSPACE"
+          if ! git rev-parse --verify --quiet "refs/tags/v$VERSION" >/dev/null; then
+            git tag "v$VERSION" "$COMMIT"
+            git push origin "refs/tags/v$VERSION"
+          fi
+          for id in $(gh api --paginate "repos/$DISTRIBUTION/releases?per_page=100" --jq ".[] | select(.tag_name == \"v$VERSION\" and .draft) | .id"); do
+            gh api --method DELETE "repos/$DISTRIBUTION/releases/$id"
+          done
+          gh release create "v$VERSION" --draft --verify-tag --repo "$DISTRIBUTION" --title "Tend $VERSION" --notes-file "$NOTES" "$RUNNER_TEMP"/files/*
+          mkdir "$RUNNER_TEMP/compare"
+          gh release download "v$VERSION" --repo "$DISTRIBUTION" --dir "$RUNNER_TEMP/compare"
+          diff -r "$RUNNER_TEMP/files" "$RUNNER_TEMP/compare"
+          gh release edit "v$VERSION" --repo "$DISTRIBUTION" --draft=false --latest
+          echo "Tend $VERSION is out: https://github.com/$DISTRIBUTION/releases/tag/v$VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+  next:
+    name: Give main the next number
+    needs: [release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+      GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.release.outputs.commit }}
+          token: ${{ secrets.RELEASE_TOKEN }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.5.0 }
+      - name: Record what the released Tendies read, then move main on
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun run --silent guidance released "$VERSION" > "$RUNNER_TEMP/released.json"
+          git switch --quiet --create codex/public/next-number origin/main
+          bun install --frozen-lockfile --ignore-scripts
+          next=$(bun tooling/release/next-number.ts)
+          cp "$RUNNER_TEMP/released.json" apps/daemon/src/launched-with/released.json
+          title="chore(release): Move main to $next after releasing Tend $VERSION"
+          git -c user.name="Brian Meier" -c user.email=129860790+brianjmeier@users.noreply.github.com commit --quiet --all --message "$title"
+          git push --force-with-lease origin codex/public/next-number
+          gh pr create --base main --head codex/public/next-number --title "$title" --body "Tend $VERSION is released, so the next candidate needs the number after it."
+          gh pr merge codex/public/next-number --rebase --delete-branch
+
+  # Off until TEND_PLAY_DELIVERY is set. `check` stops before Play changes.
+  play:
+    name: Deliver to Google Play testing
+    needs: [release]
+    if: vars.TEND_PLAY_DELIVERY != '' && vars.TEND_PLAY_DELIVERY != 'off'
+    runs-on: ubuntu-24.04
+    environment: deliver-android
+    timeout-minutes: 40
+    env:
+      SOURCE: ${{ needs.release.outputs.commit }}
+      VERSION: ${{ needs.release.outputs.version }}
+      RUN: ${{ needs.release.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.5.0 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Deliver the candidate's own bundle to internal testing, then Alpha
+        env:
+          CHANNEL_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          PLAY_DELIVERY: ${{ vars.TEND_PLAY_DELIVERY }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          bundle="$RUNNER_TEMP/play-bundle"
+          gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --pattern 'tend-play-*' --dir "$RUNNER_TEMP/play"
+          mv "$RUNNER_TEMP"/play/tend-play-* "$bundle"
+          BUILD_NUMBER=$(basename "$bundle"/*.aab .aab | cut -d- -f2)
+          BUNDLE_DIGEST=$(cut -d' ' -f1 "$bundle/Tend-$BUILD_NUMBER.aab.sha256")
+          ANDROID_CERT_SHA256=$(cat "$bundle/certificate")
+          export BUILD_NUMBER BUNDLE_DIGEST ANDROID_CERT_SHA256
+          bun tooling/release/google-play.ts "$bundle"

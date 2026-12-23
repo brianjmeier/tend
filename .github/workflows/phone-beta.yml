@@ -56,7 +56,7 @@ defaults:
     shell: bash
 
 env:
-  SOURCE: ${{ github.event.workflow_run.head_sha || github.sha }}
+  SOURCE: ${{ github.sha }}
   BUILD_NUMBER: ${{ inputs.build_number }}
   CARGO_BUILD_JOBS: "4"
   CARGO_INCREMENTAL: "0"
@@ -65,7 +65,7 @@ env:
 
 jobs:
   protections:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_run')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -75,6 +75,7 @@ jobs:
       - env:
           CHANNEL_TOKEN: ${{ github.token }}
           PLATFORM: ${{ inputs.platform }}
+          REQUEST: ${{ inputs.verified && 'candidate' || 'manual' }}
         run: bun tooling/release/protection.ts phones "$PLATFORM"
 
   verify:
@@ -105,7 +106,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -193,7 +193,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.5.0 }
@@ -236,6 +235,8 @@ jobs:
         run: bun tooling/release/verify-apk.ts ".cache/tend/phone/android/Tend-$BUILD_NUMBER.apk" "$VERSION" "$BUILD_NUMBER"
       - id: checked
         name: Check the signed files against their checksums
+        env:
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
         run: |
           out="$RUNNER_TEMP/phone-android"
           mkdir "$out"
@@ -244,6 +245,7 @@ jobs:
           mkdir "$RUNNER_TEMP/play-bundle"
           cp ".cache/tend/phone/android/Tend-$BUILD_NUMBER.aab" ".cache/tend/phone/android/Tend-$BUILD_NUMBER.aab.sha256" "$RUNNER_TEMP/play-bundle/"
           (cd "$RUNNER_TEMP/play-bundle" && shasum -a 256 -c "Tend-$BUILD_NUMBER.aab.sha256")
+          echo "$ANDROID_CERT_SHA256" > "$RUNNER_TEMP/play-bundle/certificate"
           awk '{print "bundle_digest="$1}' "$RUNNER_TEMP/play-bundle/Tend-$BUILD_NUMBER.aab.sha256" >> "$GITHUB_OUTPUT"
       - id: signed
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -261,7 +263,7 @@ jobs:
           name: tend-play-${{ inputs.build_number }}
           path: ${{ runner.temp }}/play-bundle/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
           compression-level: 0
 
   phone-ios:
@@ -281,7 +283,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:

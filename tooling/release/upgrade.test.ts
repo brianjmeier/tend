@@ -8,7 +8,7 @@ import {
   previousAndroidRelease,
   previousRelease,
   publicManifest,
-  tagOnMain,
+  phoneNumberOf,
   type Input,
   type ReleaseFeed,
 } from "./upgrade";
@@ -26,7 +26,9 @@ test("the public series starts at 0.0.1 over the rehearsal only snapshot and kee
   const first: Input = {
     current: "0.0.0",
     pinned: Array(3).fill("0.0.1"),
-    tag: "v0.0.1",
+    release: true,
+    commits: 871,
+    previous: 2000,
     sha,
     baseline: base,
     onMain: true,
@@ -36,29 +38,27 @@ test("the public series starts at 0.0.1 over the rehearsal only snapshot and kee
     current: "0.0.0",
     version: "0.0.1",
     previous: "2000",
-    number: "2001",
+    number: "10871",
     release: true,
     repin: false,
   });
-  expect(plan({ ...first, tag: null, onMain: false })).toMatchObject({
+  expect(plan({ ...first, release: false, onMain: false })).toMatchObject({
     version: "0.0.1",
     repin: false,
     release: false,
   });
-  const second = { ...first, current: "0.0.1" };
-  expect(plan({ ...second, tag: null, onMain: false })).toMatchObject({
+  const second = { ...first, current: "0.0.1", previous: 10871, commits: 872 };
+  expect(plan({ ...second, release: false, onMain: false })).toMatchObject({
     version: "0.0.2",
-    previous: "2001",
-    number: "2002",
+    previous: "10871",
+    number: "10872",
     release: false,
     repin: true,
   });
-  expect(
-    plan({ ...second, pinned: Array(3).fill("0.0.2"), tag: "v0.0.2" }),
-  ).toMatchObject({
+  expect(plan({ ...second, pinned: Array(3).fill("0.0.2") })).toMatchObject({
     version: "0.0.2",
-    previous: "2001",
-    number: "2002",
+    previous: "10871",
+    number: "10872",
     release: true,
   });
   expect(
@@ -69,36 +69,34 @@ test("the public series starts at 0.0.1 over the rehearsal only snapshot and kee
   ).toBe("v0.0.1");
   expect(() => plan(second)).toThrow();
   expect(() => plan({ ...first, current: "0.1.78" })).toThrow();
-  expect(() =>
-    plan({ ...first, pinned: Array(3).fill("0.0.0"), tag: "v0.0.0" }),
-  ).toThrow();
+  expect(() => plan({ ...first, pinned: Array(3).fill("0.0.0") })).toThrow();
   expect(followingPatch(Array(3).fill("0.0.999"), "0.0.999")).toBe("0.1.0");
   expect(mobileCode("2099.998.0")).toBe(2100000000);
   expect(() => mobileCode("2099.998.1")).toThrow();
 });
 
 const initial: Input = {
-  tag: "v0.2.1",
+  release: true,
+  commits: 900,
+  previous: 4000,
   current: "0.2.0",
   pinned: ["0.2.1", "0.2.1", "0.2.1"],
   sha,
   onMain: true,
   baseline: base,
 };
-test("only the exact pinned forward tag on main can request release, including annotated tags resolved to their commits", () => {
+test("only a new commit on main, pinned above the released version, becomes a candidate", () => {
   expect(plan(initial)).toMatchObject({
     current: "0.2.0",
     version: "0.2.1",
     release: true,
     baseline: base,
-    number: "4001",
+    number: "10900",
   });
   for (const patch of [
-    { tag: "v0.2.0" },
-    { tag: "v0.02.1" },
-    { tag: "v0.2.1-rc" },
-    { tag: "v0.2.2" },
-    { tag: "v0.2.1\nfoo" },
+    { commits: 0 },
+    { commits: Number.NaN },
+    { previous: 10900 },
     { pinned: ["0.2.1"] },
     { pinned: ["0.2.1", "0.2.0", "0.2.1"] },
     { current: "0.3.0" },
@@ -113,7 +111,7 @@ test("ordinary CI can rehearse the next patch from the same version, without giv
   expect(
     plan({
       ...initial,
-      tag: null,
+      release: false,
       pinned: Array(3).fill("0.2.0"),
       onMain: false,
     }),
@@ -122,7 +120,7 @@ test("ordinary CI can rehearse the next patch from the same version, without giv
     plan({
       ...initial,
       current: "0.2.1",
-      tag: null,
+      release: false,
       pinned: Array(3).fill("0.2.0"),
     }),
   ).toThrow();
@@ -232,35 +230,20 @@ test("only consistent candidate pins advance to a disposable next build", () => 
   }
 });
 
-test("a release tag must name its commit, which may sit below main's tip so landing during delivery spends nothing", () => {
-  const TAGGED = "c".repeat(40);
-  const TIP = "d".repeat(40);
-  const refs = (tagAt: string, onMain: boolean, toolingMoved: boolean) => ({
-    commitOf: (ref: string) =>
-      ref === "refs/tags/v0.2.1^{commit}" ? tagAt : "none",
-    contains: (ancestor: string, ref: string) =>
-      onMain && ancestor === TAGGED && ref === "origin/main",
-    same: (one: string, other: string, paths: readonly string[]) =>
-      !toolingMoved &&
-      one === TAGGED &&
-      other === TIP &&
-      paths.join() ===
-        ".github/workflows/update.yml,.github/workflows/mobile-release.yml,.github/workflows/ci.yml,.github/workflows/phone-beta.yml,tooling/release",
+test("phone numbers grow with main and stay above every number a version gave", () => {
+  const apk = (tag_name: string, name: string) => ({
+    tag_name,
+    draft: false,
+    prerelease: false,
+    assets: [{ name }],
   });
-  expect(() =>
-    tagOnMain(refs(TAGGED, true, false), "v0.2.1", TAGGED, TIP),
-  ).not.toThrow();
-  expect(() =>
-    tagOnMain(refs(TAGGED, false, false), "v0.2.1", TAGGED, TIP),
-  ).toThrow("on main");
-  expect(() =>
-    tagOnMain(refs(base, true, false), "v0.2.1", TAGGED, TIP),
-  ).toThrow();
-  expect(() =>
-    tagOnMain(refs(TAGGED, true, true), "v0.2.1", TAGGED, TIP),
-  ).toThrow(
-    ".github/workflows/update.yml, .github/workflows/mobile-release.yml, .github/workflows/ci.yml, .github/workflows/phone-beta.yml, tooling/release changed on main after v0.2.1",
-  );
+  const releases = [
+    apk("v0.0.26", "Tend-10872.apk"),
+    apk("v0.0.25", "Tend-2025.apk"),
+  ];
+  expect(phoneNumberOf(releases, "v0.0.26")).toBe(10872);
+  expect(phoneNumberOf(releases, "v0.0.25")).toBe(2025);
+  expect(phoneNumberOf([], "v0.0.24")).toBe(2024);
   expect(nextVersion("0.0.11")).toBe("0.0.12");
   expect(nextVersion("0.0.999")).toBe("0.1.0");
 });

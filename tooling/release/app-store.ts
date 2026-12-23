@@ -2,6 +2,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { appStoreConnect, needed } from "./app-store-connect";
 import { appStoreListing, releaseNotes } from "./listing";
 import { mobileCode } from "./mobile-code";
+import { phoneNumberOf } from "./upgrade";
 import { repositoryReader, verifyDeployment } from "./protection";
 import { replaceScreenshots, stageScreenshots } from "../app-store/screenshots";
 import { buildFilters } from "./testflight";
@@ -11,11 +12,12 @@ type Release = {
   draft: boolean;
   prerelease: boolean;
   body: string | null;
+  assets?: { name: string }[];
 };
 
 export class NotOnTestFlight extends Error {
   constructor(tag: string) {
-    super(`Missing successful testflight job for ${tag}`);
+    super(`No candidate of ${tag} was completed with its TestFlight build`);
   }
 }
 
@@ -33,50 +35,33 @@ export function updatesAfter(releases: Release[], live: string) {
     )
       return [];
     const version = release.tag_name.slice(1);
-    const number = mobileCode(version);
-    if (number <= current) return [];
+    if (mobileCode(version) <= current) return [];
+    const number = phoneNumberOf([release], release.tag_name);
     return [{ version, number, sha: source[1]! }];
   });
-  return candidates.sort((a, b) => b.number - a.number);
+  return candidates.sort(
+    (a, b) => mobileCode(b.version) - mobileCode(a.version),
+  );
 }
 
-// A release page can be edited. Check the trusted desktop and mobile workflows too.
+// A release page can be edited, so the run that cut its candidate answers for it.
 export async function requireSignedDelivery(
   get: ReturnType<typeof repositoryReader>,
   tag: string,
+  sha: string,
 ) {
-  type Runs = { workflow_runs: { id: number; display_title: string }[] };
-  type Jobs = { jobs: { name: string; conclusion: string }[] };
-  const hasJob = (jobs: Jobs["jobs"], name: string) =>
-    jobs.some((job) => job.name === name && job.conclusion === "success");
-
-  const desktopRuns: Runs = await get(
-    "actions/workflows/update.yml/runs?event=workflow_run&branch=main&status=success&per_page=100",
+  type Runs = {
+    workflow_runs: { head_branch: string; conclusion: string | null }[];
+  };
+  const { workflow_runs }: Runs = await get(
+    `actions/workflows/cut-release.yml/runs?head_sha=${sha}&per_page=100`,
   );
-  const desktopRun = desktopRuns.workflow_runs.find(
-    (one) => one.display_title === tag,
-  );
-  if (!desktopRun) throw new Error("No successful release workflow for " + tag);
-  const desktopJobs: Jobs = await get(
-    `actions/runs/${desktopRun.id}/jobs?per_page=100`,
-  );
-  if (!hasJob(desktopJobs.jobs, "publish"))
-    throw new Error(`Missing successful publish job for ${tag}`);
-  if (hasJob(desktopJobs.jobs, "testflight")) return;
-
-  // Split delivery runs iOS signing and TestFlight in mobile-release.yml so
-  // desktop releases are never blocked by mobile, and iOS is never blocked by Android.
-  const mobileRuns: Runs = await get(
-    "actions/workflows/mobile-release.yml/runs?event=workflow_run&branch=main&per_page=100",
-  );
-  const mobileRun = mobileRuns.workflow_runs.find(
-    (one) => one.display_title === tag,
-  );
-  if (!mobileRun) throw new NotOnTestFlight(tag);
-  const mobileJobs: Jobs = await get(
-    `actions/runs/${mobileRun.id}/jobs?per_page=100`,
-  );
-  if (!hasJob(mobileJobs.jobs, "testflight")) throw new NotOnTestFlight(tag);
+  if (
+    !workflow_runs.some(
+      (run) => run.head_branch === "main" && run.conclusion === "success",
+    )
+  )
+    throw new NotOnTestFlight(tag);
 }
 
 type Version = {
@@ -308,7 +293,7 @@ export async function submitUpdate(
     draft.attributes.versionString !== version &&
     draft.attributes.appVersionState === "PREPARE_FOR_SUBMISSION" &&
     draft.attributes.releaseType === "AFTER_APPROVAL" &&
-    mobileCode(draft.attributes.versionString) < number &&
+    mobileCode(draft.attributes.versionString) < mobileCode(version) &&
     mobileCode(draft.attributes.versionString) > mobileCode(current);
   if (
     drafts.length > 1 ||
@@ -499,10 +484,9 @@ if (import.meta.main) {
       const repo = needed("GITHUB_REPOSITORY");
       const tag = "v" + version;
       await verifyDeployment(repo, sha, ["deliver-app-store"], {
-        kind: "tag",
-        version: tag,
+        kind: "candidate",
       });
-      await requireSignedDelivery(repositoryReader(repo), tag);
+      await requireSignedDelivery(repositoryReader(repo), tag, sha);
     },
     event === "workflow_dispatch",
     event === "workflow_run",

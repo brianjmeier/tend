@@ -189,7 +189,6 @@ test("only a first release can use its own unsigned bootstrap APK, verified befo
 
 const desktop = "${{ needs.sign.outputs.artifact }}";
 const apk = "${{ needs.mobile-android.outputs.apk }}";
-const playBundle = "${{ needs.mobile-android.outputs.bundle }}";
 const ipa = "${{ needs.mobile-ios.outputs.ipa }}";
 const linuxX64PackageId = "${{ needs.package-linux-x64.outputs.linux-x64 }}";
 const linuxArm64PackageId =
@@ -211,12 +210,11 @@ for (const [sourceWorkflow, name, expected] of [
   [update, "linux-arm64", [linuxArm64PackageId]],
   [update, "sign", [allPackages]],
   [update, "remote", [remotePackageId, desktop]],
-  [update, "draft", [desktop]],
+  [update, "stage", [desktop]],
   [phones, "phone-android", ["${{ needs.android.outputs.artifact }}"]],
   [mobile, "android", [androidOld, androidNew]],
   [mobile, "signed-android", [apk, bootstrap]],
   [mobile, "publish-android", [apk]],
-  [mobile, "play", [playBundle]],
   [mobile, "testflight", [ipa]],
 ] as const) {
   test(

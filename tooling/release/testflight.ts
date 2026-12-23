@@ -25,28 +25,6 @@ export const buildFilters = (app: string, version: string, number: string) => {
   };
 };
 
-/** App Store Connect can hand every new build to a group, whatever the upload asked for. */
-export const requireManualGroups = (
-  groups: readonly {
-    readonly attributes?: {
-      readonly isInternalGroup?: boolean;
-      readonly hasAccessToAllBuilds?: boolean;
-    };
-  }[],
-) => {
-  if (
-    !groups.some((group) => group.attributes?.isInternalGroup === true) ||
-    groups.some(
-      (group) =>
-        group.attributes?.hasAccessToAllBuilds !== false ||
-        typeof group.attributes.isInternalGroup !== "boolean",
-    )
-  )
-    throw new Error(
-      "A Candidate needs an internal TestFlight group, and no group that gets every build by itself",
-    );
-};
-
 export const requireUnusedBuild = async (number: string, find: Find) => {
   if ((await find()).length !== 0)
     throw new Error(
@@ -82,8 +60,8 @@ export const waitForTestFlight = async (
 
 if (import.meta.main) {
   const mode = process.argv[2];
-  if (mode !== "check" && mode !== "private" && mode !== "wait")
-    throw new Error("Expected check, private or wait");
+  if (mode !== "check" && mode !== "wait")
+    throw new Error("Expected check or wait");
   const key = readFileSync(needed("ASC_KEY_PATH"), "utf8");
   const number = needed("BUILD_NUMBER");
   const api = appStoreConnect(key);
@@ -91,12 +69,6 @@ if (import.meta.main) {
   const filters = buildFilters(app, needed("VERSION"), number);
   const find = () => api.list<Build>("builds", filters);
   if (mode === "check") await requireUnusedBuild(number, find);
-  else if (mode === "private")
-    requireManualGroups(
-      await api.list(`apps/${app}/betaGroups`, {
-        "fields[betaGroups]": "isInternalGroup,hasAccessToAllBuilds",
-      }),
-    );
   else {
     await waitForTestFlight(number, find, () => Bun.sleep(10000));
     console.log("TestFlight processed build " + number);

@@ -3,7 +3,6 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { needed } from "./app-store-connect";
 import { releaseNotes } from "./listing";
-import { mobileCode } from "./mobile-code";
 import { verifyDeployment } from "./protection";
 
 // https://developers.google.com/android-publisher/api-ref/rest/v3
@@ -221,6 +220,7 @@ export async function deliver(
   api: Api,
   release: {
     version: string;
+    number: number;
     bundle: Buffer;
     digest: string;
     certificate: string;
@@ -229,8 +229,7 @@ export async function deliver(
   mode: "check" | "on",
   { now, pause }: Pick<Work, "now" | "pause">,
 ) {
-  const { version, bundle, digest, certificate, notes } = release;
-  const number = mobileCode(version);
+  const { version, number, bundle, digest, certificate, notes } = release;
   const name = `Tend ${version} (${number})`;
   if (createHash("sha256").update(bundle).digest("hex") !== digest)
     throw new Error(`The bundle for ${name} does not match the digest signed`);
@@ -332,20 +331,22 @@ export async function deliver(
 
 if (import.meta.main) {
   const event = needed("GITHUB_EVENT_NAME");
-  if (needed("GITHUB_REF") !== "refs/heads/main" || event !== "workflow_run")
+  if (
+    needed("GITHUB_REF") !== "refs/heads/main" ||
+    event !== "workflow_dispatch"
+  )
     throw new Error("Google Play delivery requires a release on main");
   const mode = needed("PLAY_DELIVERY");
   if (mode !== "check" && mode !== "on")
     throw new Error("Set TEND_PLAY_DELIVERY to check, on or off");
   const version = needed("VERSION");
   const number = needed("BUILD_NUMBER");
-  if (String(mobileCode(version)) !== number)
-    throw new Error(`Build ${number} is not the one for Tend ${version}`);
+  if (!/^[1-9]\d*$/.test(number)) throw new Error("Invalid BUILD_NUMBER");
   await verifyDeployment(
     needed("GITHUB_REPOSITORY"),
     needed("SOURCE"),
     ["deliver-android"],
-    { kind: "tag", version: "v" + version },
+    { kind: "candidate" },
   );
   const work: Work = {
     send: fetch,
@@ -356,6 +357,7 @@ if (import.meta.main) {
     googlePlay(needed("PLAY_SERVICE_ACCOUNT_JSON"), work),
     {
       version,
+      number: Number(number),
       bundle: readFileSync(join(process.argv[2]!, `Tend-${number}.aab`)),
       digest: needed("BUNDLE_DIGEST"),
       certificate: needed("ANDROID_CERT_SHA256"),

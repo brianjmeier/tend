@@ -1,104 +1,103 @@
-name: Cut a release
+name: Cut a candidate
 
 on:
-  schedule:
-    - cron: "17 6 * * *"
+  push:
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      retry:
-        description: Delete the release branch already tried on this main and cut again
-        type: boolean
-        required: true
 
-permissions: {}
+permissions:
+  contents: read
+  actions: read
 
+# One cut at a time. GitHub keeps only the newest one waiting, so landings during a cut become one more.
 concurrency:
-  group: tend-cut-release
+  group: tend-cut-candidate
   cancel-in-progress: false
 
 defaults:
   run:
     shell: bash
 
-env:
-  DISTRIBUTION: ${{ vars.TEND_RELEASE_REPOSITORY }}
-  RELEASE_AUTHOR: Brian Meier <129860790+brianjmeier@users.noreply.github.com>
-
 jobs:
-  bump:
-    name: Pin the next version and open its pull request
+  decide:
+    name: Look for something new to cut
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 10
     outputs:
-      state: ${{ steps.bump.outputs.state }}
-      version: ${{ steps.bump.outputs.version }}
-      branch: ${{ steps.bump.outputs.branch }}
-      main: ${{ steps.bump.outputs.main }}
-      head: ${{ steps.bump.outputs.head }}
-      pr: ${{ steps.bump.outputs.pr }}
+      kind: ${{ steps.decide.outputs.kind }}
+      commit: ${{ steps.decide.outputs.commit }}
     steps:
-      - name: Require the RELEASE_TOKEN secret
-        env:
-          TOKEN: ${{ secrets.RELEASE_TOKEN }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.5.0 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - id: decide
+        run: bun tooling/release/cut.ts
+
+  desktop:
+    name: Desktop
+    needs: [decide]
+    if: needs.decide.outputs.kind == 'cut'
+    permissions: { contents: write, actions: read, packages: read }
+    uses: ./.github/workflows/update.yml
+    with: { release: true }
+    # Environment-only secrets still need a named binding across workflow_call.
+    secrets:
+      PUBLIC_UPDATER_SIGNING_KEY: ${{ secrets.PUBLIC_UPDATER_SIGNING_KEY }}
+      PUBLIC_UPDATER_PASSWORD: ${{ secrets.PUBLIC_UPDATER_PASSWORD }}
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      NOTARY_API_PRIVATE_KEY: ${{ secrets.NOTARY_API_PRIVATE_KEY }}
+      TEND_RELEASE_TOKEN: ${{ secrets.TEND_RELEASE_TOKEN }}
+
+  phones:
+    name: Phones
+    needs: [decide]
+    if: needs.decide.outputs.kind == 'cut'
+    permissions: { contents: write, actions: read }
+    uses: ./.github/workflows/mobile-release.yml
+    with: { release: true }
+    secrets:
+      ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
+      IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+      IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
+      IOS_WIDGET_PROVISION: ${{ secrets.IOS_WIDGET_PROVISION }}
+      IOS_SHARE_PROVISION: ${{ secrets.IOS_SHARE_PROVISION }}
+      TESTFLIGHT_API_PRIVATE_KEY: ${{ secrets.TESTFLIGHT_API_PRIVATE_KEY }}
+      TEND_RELEASE_TOKEN: ${{ secrets.TEND_RELEASE_TOKEN }}
+
+  complete:
+    name: Offer the complete candidate
+    needs: [decide, desktop, phones]
+    permissions: { contents: write }
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      DISTRIBUTION: ${{ vars.TEND_RELEASE_REPOSITORY }}
+      TAG: candidate-${{ needs.decide.outputs.commit }}
+      GH_TOKEN: ${{ vars.TEND_RELEASE_REPOSITORY == github.repository && github.token || secrets.TEND_RELEASE_TOKEN }}
+    steps:
+      - name: Record every tested file
         run: |
-          if [[ -z "$TOKEN" ]]; then
-            message="Add the repository secret RELEASE_TOKEN: a fine-grained personal access token for this repository, acting as the maintainer who may create v* tags, with Contents, Pull requests and Actions read and write."
-            echo "::error::$message"
-            echo "$message" >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0, token: "${{ secrets.RELEASE_TOKEN }}" }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
-      - run: bun install --frozen-lockfile --ignore-scripts
-      - id: bump
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-          RETRY: ${{ github.event_name == 'workflow_dispatch' && inputs.retry }}
-        run: bun tooling/release/cut.ts bump
-
-  land:
-    name: Land the pin, rehearse that commit and tag it
-    needs: [bump]
-    if: needs.bump.outputs.state == 'gating'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 360
-    outputs:
-      state: ${{ steps.land.outputs.state }}
-      version: ${{ steps.land.outputs.version }}
-      sha: ${{ steps.land.outputs.sha }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0, token: "${{ secrets.RELEASE_TOKEN }}" }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
-      - run: bun install --frozen-lockfile --ignore-scripts
-      - id: land
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-          VERSION: ${{ needs.bump.outputs.version }}
-          BRANCH: ${{ needs.bump.outputs.branch }}
-          MAIN: ${{ needs.bump.outputs.main }}
-          HEAD_SHA: ${{ needs.bump.outputs.head }}
-          PR: ${{ needs.bump.outputs.pr }}
-        run: bun tooling/release/cut.ts land
-
-  watch:
-    name: Watch the trusted release
-    needs: [land]
-    if: needs.land.outputs.state == 'tagged'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 360
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
-      - run: bun install --frozen-lockfile --ignore-scripts
-      - env:
-          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-          VERSION: ${{ needs.land.outputs.version }}
-          SHA: ${{ needs.land.outputs.sha }}
-        run: bun tooling/release/cut.ts watch
+          mkdir files
+          gh release download "$TAG" --repo "$DISTRIBUTION" --dir files
+          cd files
+          shasum -a 256 -c SHA256SUMS ./*.apk.sha256
+          shasum -a 256 -- * > ../tested.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-files
+          path: tested.txt
+          if-no-files-found: error
+          retention-days: 90
+      - name: Publish it for people on candidates
+        run: |
+          gh release edit "$TAG" --repo "$DISTRIBUTION" --draft=false --prerelease --latest=false
+          echo "Candidate \`${TAG#candidate-}\` is out: https://github.com/$DISTRIBUTION/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"

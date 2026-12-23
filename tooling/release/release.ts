@@ -1,0 +1,185 @@
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+
+import {
+  candidateIdOf,
+  candidateTag,
+} from "../../packages/protocol/src/candidate";
+import { newerVersion } from "../../packages/protocol/src/health";
+import { $, Failed, needed, Refused, runCheck } from "./gate";
+import { repositoryReader } from "./protection";
+
+/** Check that one candidate may go to everyone, and say what goes out, before anything changes. */
+
+type Asset = { readonly name: string; readonly digest: string | null };
+export type Release = {
+  readonly tag_name: string;
+  readonly draft: boolean;
+  readonly prerelease: boolean;
+  readonly published_at: string | null;
+  readonly body: string | null;
+  readonly assets: readonly Asset[];
+};
+export type Run = {
+  readonly id: number;
+  readonly status: string;
+  readonly conclusion: string | null;
+  readonly head_branch: string;
+  readonly html_url: string;
+};
+export type Feed = {
+  readonly version: string;
+  readonly notes: string;
+  readonly commit: string;
+};
+export type Known = {
+  readonly releases: readonly Release[];
+  readonly feedOf: (tag: string) => Promise<Feed>;
+  readonly runsOf: (commit: string) => Promise<readonly Run[]>;
+  readonly testedIn: (run: number) => Promise<string>;
+  readonly commitOf: (tag: string) => Promise<string | null>;
+  readonly landed: (from: string, to: string) => Promise<readonly string[]>;
+};
+export type Going = {
+  readonly id: string;
+  readonly version: string;
+  readonly commit: string;
+  readonly run: number;
+  readonly summary: string;
+};
+
+const SOURCE = /^Source commit ([a-f0-9]{40})$/m;
+const STABLE = /^v(\d+\.\d+\.\d+)$/;
+
+const requireTested = (candidate: Release, tested: string): void => {
+  const expected = tested.trim().split("\n").sort();
+  const held = candidate.assets
+    .map(({ name, digest }) => `${digest?.replace(/^sha256:/, "")}  ${name}`)
+    .sort();
+  if (held.join("\n") !== expected.join("\n"))
+    throw new Refused(
+      `${candidate.tag_name} no longer holds exactly the files that were tested`,
+    );
+};
+
+export const going = async (id: string, known: Known): Promise<Going> => {
+  if (!/^[0-9a-f]{8}$/.test(id))
+    throw new Refused(
+      `"${id}" is not a candidate. Its 8 characters are in Tend under Settings, Updates, and on its page here.`,
+    );
+  const tag = candidateTag(id);
+  const candidate = known.releases.find(
+    (one) => one.tag_name === tag && !one.draft,
+  );
+  const commit = SOURCE.exec(candidate?.body ?? "")?.[1];
+  if (!candidate || !commit?.startsWith(id))
+    throw new Refused(`There is no candidate ${id}`);
+
+  const runs = await known.runsOf(commit);
+  const run = runs.find(
+    (one) => one.head_branch === "main" && one.conclusion === "success",
+  );
+  if (!run)
+    throw new Refused(
+      `The checks of candidate ${id} did not finish${runs[0] ? `: ${runs[0].html_url}` : ""}`,
+    );
+  requireTested(candidate, await known.testedIn(run.id));
+
+  const feed = await known.feedOf(tag);
+  const { version } = feed;
+  if (feed.commit !== commit || candidateIdOf(feed.notes)?.commit !== id)
+    throw new Refused(`${tag} was not built from ${commit}`);
+
+  const released = known.releases
+    .filter((one) => !one.draft && !one.prerelease && STABLE.test(one.tag_name))
+    .map((one) => one.tag_name.slice(1))
+    .reduce((one, other) => (newerVersion(other, one) ? other : one), "0.0.0");
+  const named = await known.commitOf(`v${version}`);
+  if (released === version || (named !== null && named !== commit))
+    throw new Refused(
+      named === commit
+        ? `Candidate ${id} is already released as Tend ${version}`
+        : `Tend ${version} is already released from another candidate. Choose one cut after it.`,
+    );
+  if (!newerVersion(version, released))
+    throw new Refused(
+      `Candidate ${id} is older than Tend ${released}, which everyone already has`,
+    );
+
+  const landed = await known.landed(`v${released}`, commit);
+  return {
+    id,
+    version,
+    commit,
+    run: run.id,
+    summary: [
+      `## Candidate ${id} becomes Tend ${version} for everyone`,
+      "",
+      `It was built on ${candidate.published_at?.replace("T", " at ").replace(/:\d\dZ$/, " UTC")}. Everyone now has Tend ${released}.`,
+      "",
+      `### What landed since Tend ${released}`,
+      "",
+      ...(landed.length === 0
+        ? ["Nothing."]
+        : landed.slice(0, 200).map((title) => `- ${title}`)),
+      ...(landed.length > 200 ? [`- and ${landed.length - 200} more`] : []),
+      "",
+    ].join("\n"),
+  };
+};
+
+const real = async (): Promise<Known> => {
+  const distribution = needed("DISTRIBUTION");
+  const get = repositoryReader(needed("GITHUB_REPOSITORY"));
+  const releases: Release[] = JSON.parse(
+    readFileSync(needed("RELEASES"), "utf8"),
+  ).flat();
+  return {
+    releases,
+    feedOf: async (tag) => {
+      const answer = await fetch(
+        `https://github.com/${distribution}/releases/download/${tag}/latest.json`,
+        { signal: AbortSignal.timeout(30_000) },
+      );
+      if (!answer.ok) throw new Failed(`${tag} has no update file`);
+      return answer.json();
+    },
+    runsOf: async (commit) =>
+      (
+        await get(
+          `actions/workflows/cut-release.yml/runs?head_sha=${commit}&per_page=100`,
+        )
+      ).workflow_runs,
+    testedIn: async (run) => {
+      const folder = `${needed("RUNNER_TEMP")}/tested`;
+      await $`gh run download ${run} --repo ${needed("GITHUB_REPOSITORY")} --name tested-files --dir ${folder}`;
+      return readFileSync(`${folder}/tested.txt`, "utf8");
+    },
+    commitOf: async (tag) => {
+      const found =
+        await $`git rev-parse --verify --quiet ${`refs/tags/${tag}^{commit}`}`.nothrow();
+      return found.exitCode === 0 ? found.stdout.toString().trim() : null;
+    },
+    landed: async (from, to) => {
+      await $`git merge-base --is-ancestor ${to} refs/remotes/origin/main`;
+      const log =
+        await $`git log --no-merges --format=%s ${`${from}..${to}`}`.text();
+      return log.split("\n").filter((line) => line !== "");
+    },
+  };
+};
+
+if (import.meta.main)
+  await runCheck("release", async () => {
+    const summary = needed("GITHUB_STEP_SUMMARY");
+    try {
+      const found = await going(needed("CANDIDATE").trim(), await real());
+      appendFileSync(summary, found.summary);
+      writeFileSync(needed("NOTES"), `Source commit ${found.commit}\n`);
+      for (const key of ["id", "version", "commit", "run"] as const)
+        appendFileSync(needed("GITHUB_OUTPUT"), `${key}=${found[key]}\n`);
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      appendFileSync(summary, `## Nothing was released\n\n${why}.\n`);
+      throw error;
+    }
+  });

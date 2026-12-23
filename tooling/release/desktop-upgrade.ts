@@ -539,8 +539,8 @@ export const askedOf = (words: readonly string[]): Asked => {
     throw new Error("Unexpected desktop upgrade options");
   if (!VERSION.test(previous!) || !VERSION.test(version!))
     throw new Error("invalid release version");
-  if (Bun.semver.order(previous!, version!) >= 0)
-    throw new Error("The proposed version must advance");
+  if (Bun.semver.order(previous!, version!) > 0)
+    throw new Error("The proposed version must not go back");
   for (const path of [
     `${old}/${APP}`,
     `${next}/${APP}`,

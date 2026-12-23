@@ -78,8 +78,11 @@ export const buildIn = (source: string, version: string): string => {
 };
 
 /** A build lists every file it ships, so only its last words are shown. */
-const build = async (source: string): Promise<void> => {
-  const made = await $`bun run build`.cwd(source).nothrow().quiet();
+const build = async (
+  source: string,
+  ...named: readonly "--candidate"[]
+): Promise<void> => {
+  const made = await $`bun run build ${named}`.cwd(source).nothrow().quiet();
   const said = made.stdout.toString().trimEnd();
   if (made.exitCode !== 0)
     throw new Failed(
@@ -217,7 +220,7 @@ const buildCandidate = async (
   out: string,
 ): Promise<void> => {
   const { app, bin } = TARGETS[target];
-  if (needed("RELEASE") !== "true") await build(process.cwd());
+  if (needed("RELEASE") !== "true") await build(process.cwd(), "--candidate");
   else if (target === "macos-arm64") {
     await $`bun apps/channel/src/release-main.ts build ${needed("DISTRIBUTION")} ${needed("SOURCE")} ${version}`;
     copyFileSync(
@@ -388,7 +391,7 @@ const probe = async (closers: Closers): Promise<void> => {
   );
 };
 
-/** The candidate updates itself to a patch after it, before anyone has to rely on that. */
+/** The candidate updates itself to the next one of the same number, before anyone has to rely on that. */
 const forward = async (closers: Closers): Promise<void> => {
   const target = targetFor();
   const { app } = TARGETS[target];
@@ -406,21 +409,18 @@ const forward = async (closers: Closers): Promise<void> => {
   shareCargo(dir);
   const driver = join(dir, ".cache/driver");
   await buildDriver(here, driver);
-  const next = (
-    await $`bun tooling/release/upgrade.ts next ${version}`.cwd(dir).text()
-  ).trim();
-  await $`git -c user.name=${"Upgrade rehearsal"} -c user.email=ci@tend.invalid -c commit.gpgsign=false commit --quiet -m ${"CI only: test leaving the candidate"} -- packages/world/src/install.ts native/shell/Cargo.toml native/shell/Cargo.lock`.cwd(
+  await $`git -c user.name=${"Upgrade rehearsal"} -c user.email=ci@tend.invalid -c commit.gpgsign=false commit --quiet --allow-empty -m ${"CI only: the next candidate"}`.cwd(
     dir,
   );
-  await build(dir);
+  await build(dir, "--candidate");
   const after = join(dir, ".cache/next");
   mkdirSync(after);
-  await $`mv ${join(buildIn(dir, next), app)} ${after}`;
+  await $`mv ${join(buildIn(dir, version), app)} ${after}`;
   await requestsBeside(here, after);
   await packed(join(after, "update.tar.gz"), after, app);
   await upgradeBoth(
     target,
-    { from: candidate, to: after, old: version, next, driver },
+    { from: candidate, to: after, old: version, next: version, driver },
     null,
     closers,
   );

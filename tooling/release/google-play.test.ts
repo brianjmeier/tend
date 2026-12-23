@@ -17,6 +17,7 @@ const certificate = "ab".repeat(32);
 const asPlayWritesIt = certificate.toUpperCase().match(/../g)!.join(":");
 const release = {
   version: "0.0.22",
+  number: 2022,
   bundle,
   digest,
   certificate,
@@ -295,7 +296,6 @@ test("the wrong bundle, version, certificate setting or tracks stop before the u
   for (const [changes, said] of [
     [{ bundle: Buffer.from("another") }, "does not match the digest"],
     [{ digest: "" }, "does not match the digest"],
-    [{ version: "0.0" }, "major.minor.patch"],
     [{ certificate: "abc" }, "ANDROID_CERT_SHA256"],
   ] as const) {
     const play = fakePlay();
