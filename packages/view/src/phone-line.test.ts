@@ -324,6 +324,19 @@ test("two builds of one number name the computer first, since the phone may be t
   );
 });
 
+test("a computer's build without a candidate's name is not offered as the one to install", () => {
+  expect(
+    outdatedWords({
+      kind: "differs",
+      behind: "unknown",
+      ours: "0.0.26",
+      theirs: "0.0.26+0123456789ab",
+    }),
+  ).toBe(
+    "This phone's app (0.0.26) and Tend on the computer (0.0.26) speak different wires: install both from the same Tend.",
+  );
+});
+
 test("a line that is up shows nothing; one that is down says why, what the app is doing about it, and the one press that fits", () => {
   const waiting = (
     down: Extract<RelayState, { readonly kind: "waiting" }>["down"],
