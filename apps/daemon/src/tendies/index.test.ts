@@ -847,7 +847,11 @@ const opening = async (
       left.splice(0, left.length, ...left.filter(([one]) => one !== tendy));
     },
     background: (_what, work) => {
-      setup.background(() => work(new AbortController().signal));
+      setup.background(() => {
+        const working = work(life.signal);
+        runtime.scope("runs").own(() => working.catch(() => undefined));
+        return working;
+      });
     },
     holds: () => HOLDS_NOTHING,
     holding: holding(

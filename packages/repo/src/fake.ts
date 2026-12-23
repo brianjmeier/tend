@@ -527,7 +527,10 @@ export const fakeRepo = (): FakeRepo => {
           )
             return { kind: "ensured", dir: { path } };
       }
-      await stalled.get(remote)?.until;
+      const cutOff = Promise.withResolvers<void>();
+      signal?.addEventListener("abort", () => cutOff.resolve(), { once: true });
+      if (signal?.aborted) cutOff.resolve();
+      await Promise.race([stalled.get(remote)?.until, cutOff.promise]);
       signal?.throwIfAborted();
       return ensure(remote);
     },
