@@ -1510,7 +1510,7 @@ describe("the person clearing an ask without answering it", () => {
         from: TEND_HAND,
         to: FERN.id,
         key: `ask-cleared-${id}`,
-        body: `[cleared ask] ${id} — asked ${NOW.slice(11, 16)} UTC, while: choosing when refunds go out\nThe person will not answer this question and cleared it: none of its options is taken, your lean included. Do not wait on an answer, and do not go ahead as if you had one; ask again only if you still need one.\nYou went on assuming: nightly is fine.`,
+        body: `[cleared ask] ${id} — asked ${NOW.slice(11, 16)} UTC, while: choosing when refunds go out\nThe person will not answer this question and cleared it: none of its options is taken, your lean and what you assumed included. You went on assuming: nightly is fine. Reconsider what you did under that, and do not build further on it. Do not wait on an answer; ask again only if you still need one.`,
       },
     ]);
   });
