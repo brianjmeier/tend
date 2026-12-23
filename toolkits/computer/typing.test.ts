@@ -609,6 +609,31 @@ describe("a reading after an action that nobody waits for any more", () => {
     expect(wordsOf(clicked.answer)).toContain(SLOW);
   });
 
+  test("marks the window when the question about a panel before it took that long", async () => {
+    let clicks = 0;
+    let isHung = false;
+    const isAboutPanel = (asked: Parameters<Answers>[0]) =>
+      asked.tool === "get_window_state" &&
+      String(asked.input.session).endsWith("-panel");
+    const { g, mac, tend } = await ready((asked) => {
+      if (asked.input.since !== undefined) return READ;
+      if (asked.tool === "click") clicks += 1;
+      if (!isAboutPanel(asked) || clicks === 0 || isHung) return calmMac(asked);
+      isHung = true;
+      return "never";
+    });
+    mac.now({ panel: "unsure" });
+    const first = await timed(g, tend.call("computer.click", field), 5_000);
+    expect(wordsOf(first.answer)).toContain(SLOW);
+    expect(first.took).toBeLessThan(2_100);
+    const { id } = mac.asked.filter(isAboutPanel).at(-1)!;
+    const seen = calmMac({ id, tool: "get_window_state", input: {} });
+    await mac.driverSays(`${JSON.stringify({ id, result: seen })}\n`);
+    const again = await timed(g, tend.call("computer.click", field), 5_000);
+    expect(wordsOf(again.answer)).toContain("takes long to read");
+    expect(mac.after).toEqual([]);
+  });
+
   test("marks the window when it began late and was given up, or when it failed, until one is answered quickly", async () => {
     for (const how of ["given up", "failed"] as const) {
       let isHeavy = true;
