@@ -384,7 +384,7 @@ export const SHAPES: readonly (readonly [
   ["Standing", 48, "cd16f2bdb70ecd98"],
   ["Stands", 23, "2fb2a40e69dd8890"],
   ["StartAsked", 54, "15498a867ce1ce2d"],
-  ["Startable", 55, "3371b3ad62cb47da"],
+  ["Startable", 76, "16e427bf23b2ede1"],
   ["Store", 44, "0586d06334dc4368"],
   ["Stored", 44, "c95cdaeaeec061cd"],
   ["Supervising", 23, "e39cb58b79c09ca6"],

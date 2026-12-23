@@ -10,8 +10,11 @@ mkdirSync(out, { recursive: true });
 const compile = (sources: readonly string[], to: string) =>
   $`swiftc -parse-as-library -target arm64-apple-macosx14.0 ${sources.map((name) => join(import.meta.dir, name))} -o ${join(out, to)}`;
 await Promise.all([
-  compile(["Computer.swift", "Tests.swift"], "tests"),
-  compile(["Computer.swift", "Main.swift"], "tend-computer"),
+  compile(["Computer.swift", "Acting.swift", "Tests.swift"], "tests"),
+  compile(
+    ["Computer.swift", "Acting.swift", "Bar.swift", "Main.swift"],
+    "tend-computer",
+  ),
 ]);
 await $`${join(out, "tests")}`;
 const answer = await $`${join(out, "tend-computer")} < ${Buffer.from("{}")}`
