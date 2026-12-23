@@ -218,6 +218,7 @@ import {
   type KeptByTendy,
   type Relayed,
 } from "./machines/listings";
+import { listingsSent } from "./machines/listing-changes";
 import { knownByIn, type KnownByOf } from "./tendies/known-by";
 import { farEntriesOf, shown } from "./machines/shown";
 import {
@@ -4405,6 +4406,7 @@ const composeIn = async (
   };
   const liveHere = (tendy: TendyId): LiveNext | null =>
     roster.known(tendy) ? talks.live(tendy) : null;
+  const sentListings = listingsSent(instance);
   const servedBoth: Readonly<Record<string, Procedure>> = {
     [FAR_LIVE]: farLive(liveHere),
     [FAR_HOME]: async (_by, input, _signal, from) => ({
@@ -4460,7 +4462,14 @@ const composeIn = async (
           listed,
         }),
       );
-      return { kind: "snapshot", value: listing as unknown as Json };
+      return {
+        kind: "snapshot",
+        value: sentListings.answer(
+          from,
+          input,
+          listing as unknown as { readonly [key: string]: Json },
+        ),
+      };
     },
   };
   const readyAtOnce: Readonly<Record<string, Procedure>> =

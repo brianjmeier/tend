@@ -54,6 +54,7 @@ import {
   STOPPED_ANSWERING,
   appliedUnwritten,
   boardBeside,
+  bothRead,
   briefedOn,
   arrived,
   cleanupScratch,
@@ -1375,7 +1376,7 @@ describe("Always allow on a Safety ask of a Builder on the far machine keeps the
 
   test("with the link silent once Home has the send, Always allow on the far machine says Home's machine stopped answering so it may not have been kept, and Home has kept it", async () => {
     const { pair, ask } = await refusedOnFar();
-    await pair.clock.rest();
+    await bothRead(pair);
     pair.silenceAfter('"procedure":"settings.add"');
     const answering = rpc(pair.far(), "asks.answer", pair.far().app, {
       ask,
@@ -3859,7 +3860,7 @@ describe("with the link down, a change waits in the router's list, which the app
   test("words whose first send landed on devbox while the answer was lost are kept, and said once", async () => {
     const pair = await linkedPair("yolo");
     const far = await farOf(pair);
-    await pair.clock.rest();
+    await bothRead(pair);
     pair.stall();
     const sent = await arrived(pair.home, "tendies.say", pair.home.app, {
       tendy: far,
@@ -3942,7 +3943,7 @@ describe("with the link down, a change waits in the router's list, which the app
     await appliedUnwritten(async () => {
       const pair = await linkedPair("yolo");
       const far = await farOf(pair);
-      await pair.clock.rest();
+      await bothRead(pair);
       pair.stall();
       const sent = await arrived(pair.home, "tendies.rename", pair.home.app, {
         tendy: far,

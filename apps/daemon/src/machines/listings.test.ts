@@ -70,6 +70,7 @@ import { pulse, type Pulse } from "../serve/pulse";
 import type { GardenValue } from "../settings/index";
 import { openWriter, type Writer } from "../state/index";
 import { ticksOf } from "./far";
+import { askedSince, listingsSent } from "./listing-changes";
 import { partKey } from "../runtime/stores";
 import type {
   Drawn,
@@ -86,6 +87,8 @@ import {
   READ_AGAIN_MS,
   READS,
   READS_STALLS,
+  RESTS_AT_MOST_MS,
+  RESTS_PER_LANDING,
   type FarArchived,
   type FarListing,
   type FarTendy,
@@ -1047,10 +1050,113 @@ describe("Home keeps the last listing of each linked machine", () => {
     expect([
       b.far.inputs.length > 0,
       b.far.inputs.every(
-        (one) => JSON.stringify(one) === JSON.stringify(READS),
+        (one) =>
+          JSON.stringify(one) === JSON.stringify({ ...READS, since: null }),
       ),
     ]).toEqual([true, true]);
   });
+
+  test("a machine that sends what changed is asked from the listing kept, its change is kept, and one that does not fit is reported and asked for whole", async () => {
+    const b = await bench();
+    const sent = listingsSent("i");
+    const answered = (since: string | null, line: string): Json =>
+      sent.answer(home, askedSince(READS, { at: since, listing: null }), {
+        ...liveOnly([{ ...tendy("t-a"), line }, tendy("t-b")]),
+      } as unknown as { readonly [key: string]: Json });
+    const lines = () => b.listings.tendies().map((one) => [one.id, one.line]);
+    b.far.listed = answered(null, "");
+    b.listings.follow(devbox, b.link, b.life.signal);
+    await settle();
+    b.far.listed = answered("i/1", "Tests pass.");
+    b.far.moved.touch();
+    await settle();
+    const changed = lines();
+    b.far.listed = {
+      kind: "changed",
+      from: "i/9",
+      at: "i/10",
+      change: { kind: "set", value: null },
+    };
+    b.far.moved.touch();
+    await settle();
+    b.clock.advance(READ_AGAIN_MS);
+    await settle();
+    b.life.abort();
+    expect(changed).toEqual([
+      ["t-a", "Tests pass."],
+      ["t-b", ""],
+    ]);
+    expect(lines()).toEqual(changed);
+    expect(reported.splice(0)).toEqual([
+      "devbox listed its Tendies in a shape this daemon does not read: it changes the listing at i/9, which is not the one held",
+    ]);
+    const since = b.far.inputs.map(
+      (one) => (one as { readonly since: Json }).since,
+    );
+    expect([since.at(0), since.at(-2), since.at(-1)]).toEqual([
+      null,
+      "i/2",
+      null,
+    ]);
+  });
+
+  test.each([
+    ["10 ms", 10, 10 * RESTS_PER_LANDING],
+    ["1 s", 1_000, RESTS_AT_MOST_MS],
+  ])(
+    "a machine whose listings take %s to land is read again only after a rest, and at once when a call waits for its listing",
+    async (_words, landsIn, rests) => {
+      const b = await benchHolding(() => false);
+      b.listings = listings({
+        writer: {
+          ...b.writer,
+          commit: async (...change: Parameters<Writer["commit"]>) => {
+            b.clock.advance(landsIn);
+            return b.writer.commit(...change);
+          },
+        } as Writer,
+        clock: b.clock,
+        ids: seqIds(),
+        report,
+        touched: () => {},
+        stopping: b.stopping.signal,
+        holdsRoot: () => false,
+      });
+      const listedAt = (revision: number, id: string): FarListing => ({
+        ...liveOnly([tendy(id)]),
+        listed: { instance: "i-devbox", revision },
+      });
+      b.far.listed = listedAt(1, "t-a");
+      b.listings.follow(devbox, b.link, b.life.signal);
+      await settle();
+      b.far.listed = listedAt(2, "t-b");
+      b.far.moved.touch();
+      await settle();
+      b.clock.advance(rests - 1);
+      await settle();
+      const resting = ids(b.listings);
+      b.clock.advance(1);
+      await settle();
+      const rested = ids(b.listings);
+      b.far.listed = listedAt(3, "t-c");
+      b.far.moved.touch();
+      await settle();
+      const restingAgain = ids(b.listings);
+      const caughtUp = await b.listings.caughtUp(
+        devbox,
+        { instance: "i-devbox", revision: 3 },
+        b.life.signal,
+      );
+      b.life.abort();
+      expect([
+        resting,
+        rested,
+        restingAgain,
+        caughtUp,
+        ids(b.listings),
+      ]).toEqual([["t-a"], ["t-b"], ["t-b"], true, ["t-c"]]);
+    },
+  );
 
   test("a line the machine says runs elsewhere is not kept: a machine lists only what it runs", async () => {
     const b = await bench();
