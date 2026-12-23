@@ -341,7 +341,7 @@ describe("a Gardener's one-off, such as the order of its projects and a table of
     expect([
       noted.kind,
       JSON.stringify(g.described(g.home)).includes(
-        "[asks, waiting, plan, gardens, databases, safety, regions, comments]",
+        "[asks, waiting, plan, gardens, resources, databases, safety, regions, comments]",
       ),
       g.board(g.home).proposals,
     ]).toEqual(["done", true, []] as never);
