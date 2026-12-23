@@ -6,6 +6,7 @@ import {
   type Output,
   type World,
 } from "../../../../packages/world/src/index";
+import { MACHINE_PART } from "../loader/sdk";
 import { clipped } from "../prepare/code";
 import type { Committed, FolderState } from "./index";
 
@@ -177,6 +178,7 @@ export const gitFolder = (
           "--no-renames",
           "--",
           ".",
+          `:(exclude,literal)${MACHINE_PART}`,
         ],
         folder,
       );
