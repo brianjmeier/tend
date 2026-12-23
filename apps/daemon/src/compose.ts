@@ -1736,6 +1736,8 @@ const composeIn = async (
     stayAsks: (tendy) => asking?.stays(tendy),
     background: (what, work) =>
       ownTask(runtime.scope("runs"), what, report, work),
+    mail: (to, words, key) =>
+      letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),
     holding: held,
     owes: (role, reach, under) =>
       resultsHeld(registry(), held.starting(role, reach, under)).length > 0,

@@ -776,6 +776,8 @@ const daemon = async (
       proposed: () => {},
       pointedLines: (to, pointed) => commenting.pointedLines(to, pointed),
       pacedWords: () => "a free turn",
+      mail: (to, words, key) =>
+        letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),
       log: () => undefined,
       report,
     });

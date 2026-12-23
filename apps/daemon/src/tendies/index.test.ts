@@ -159,7 +159,11 @@ import {
   type Roster,
   type RosterEntry,
 } from "../../../../packages/tend/src/ports";
-import { PREPARING_AFTER_MS, preparingKey } from "./preparing";
+import {
+  PREPARED_AGAIN_MS,
+  PREPARING_AFTER_MS,
+  preparingKey,
+} from "./preparing";
 import { BACKYARD_NAME } from "./snoozes";
 import {
   BACK_ASKED,
@@ -307,6 +311,7 @@ type Bench = {
   readonly choices: Models;
   readonly talks: Conversations;
   readonly forgotten: readonly TendyId[];
+  readonly mailed: readonly (readonly [TendyId, string, string])[];
   readonly proposed: readonly TendyId[];
   readonly repinned: readonly TendyId[];
   readonly trees: Worktrees;
@@ -326,13 +331,15 @@ type Bench = {
   forkRead(): void;
 };
 
+type HeldLaunch = { readonly reached: () => void; readonly go: Promise<void> };
+
 type Setup = {
   readonly machine: MachineId;
   readonly can: Capabilities;
   readonly fence: Fence;
   readonly name: ProgramName;
   readonly names: boolean;
-  readonly launches: "every" | "first" | "none" | "where-held";
+  readonly launches: "every" | "first" | "none" | "where-held" | HeldLaunch;
   readonly registry: Registry;
   readonly elsewhere: readonly RosterEntry[];
   readonly endedElsewhere: ReadonlyMap<TendyId, string>;
@@ -514,6 +521,15 @@ const launchesOf = (
   program: FakeProgram,
   files: Files,
 ): FakeProgram => {
+  if (typeof launches === "object")
+    return {
+      ...program,
+      launch: async (plan, signal) => {
+        launches.reached();
+        await launches.go;
+        return program.launch(plan, signal);
+      },
+    };
   if (launches === "none") return refusing(program);
   if (launches === "where-held") return inFolders(program, files);
   return launches === "first" ? onceOnly(program) : program;
@@ -761,6 +777,7 @@ const opening = async (
     },
   });
   const forgotten: TendyId[] = [];
+  const mailed: (readonly [TendyId, string, string])[] = [];
   const proposed: TendyId[] = [];
   const repinned: TendyId[] = [];
   const asked: (readonly [TendyId, SettingId])[] = [];
@@ -863,6 +880,10 @@ const opening = async (
     pointedLines: (_to, pointed) =>
       pointed.map((one) => `${one.tendy} ${one.about.kind}`),
     pacedWords: () => "a free turn",
+    mail: async (to, words, key) => {
+      mailed.push([to, words, key]);
+      return done("mailed", to);
+    },
     log: () => undefined,
     report: (what, error) => {
       if (setup.reported === null) throw new Error(`${what}: ${String(error)}`);
@@ -913,6 +934,7 @@ const opening = async (
       choices,
       talks: kept,
       forgotten,
+      mailed,
       proposed,
       repinned,
       trees,
@@ -8021,7 +8043,7 @@ describe("a role whose Tendies work in a worktree", () => {
     const begun = (
       b: Bench,
       by: Hand,
-      over: { readonly brief?: string } = {},
+      over: Partial<Parameters<Tendies["start"]>[0]> = {},
     ): Promise<Answer> =>
       b.roster.start(
         {
@@ -8051,7 +8073,9 @@ describe("a role whose Tendies work in a worktree", () => {
       return start;
     };
 
-    const stalled = async (): Promise<{
+    const stalled = async (
+      launches: Setup["launches"] = "every",
+    ): Promise<{
       readonly b: Bench;
       readonly setup: Setup;
       readonly fake: FakeWorld;
@@ -8059,6 +8083,7 @@ describe("a role whose Tendies work in a worktree", () => {
       const setup: Setup = {
         ...worktreeSetup(),
         can: { ...STEERS, fork: true },
+        launches,
         reported: [],
       };
       const fake = fakeWorld(FAKE_START);
@@ -8219,9 +8244,74 @@ describe("a role whose Tendies work in a worktree", () => {
         setup.repo.cut(REMOTE);
         setup.repo.release(REMOTE);
         await settled();
-        expect([recordOf(b, tendy).kind, saidTo(b)]).toEqual(["ended", [told]]);
+        expect([recordOf(b, tendy).kind, b.mailed]).toEqual([
+          "ended",
+          [[b.roster.root()!, told, `unbegun/${tendy}`]],
+        ]);
         await b.stop();
       });
+
+    test("one that cannot begin and holds a Tendy of its own is not left waiting: it is tried again until it begins", async () => {
+      const { b, setup } = await stalled();
+      const tendy = startedTendy(await late(b, begun(b, PERSON)));
+      choose(setup, tendy, REMOTE);
+      const under = await late(
+        b,
+        begun(b, PERSON, { parent: tendy, name: "Paint work" }),
+      );
+      expect(under.kind).toBe("done");
+      setup.repo.cut(REMOTE);
+      setup.repo.release(REMOTE);
+      await settled();
+      expect(b.roster.state(tendy).kind).toBe("waits");
+      setup.repo.mend(REMOTE);
+      b.fake.clock.advance(PREPARED_AGAIN_MS);
+      await settled();
+      expect(saidTo(b)).toEqual(["build the shelf"]);
+      await b.stop();
+    });
+
+    test("one whose brief had arrived when the daemon stopped is not briefed again", async () => {
+      const { b, setup, fake } = await stalled();
+      const tendy = startedTendy(await late(b, begun(b, PERSON)));
+      setup.repo.mend(REMOTE);
+      await settled();
+      await b.writer.commit(
+        () => new Map([[preparingKey(tendy), String(REMOTE)]]),
+      );
+      expect(b.roster.state(tendy).kind).not.toBe("waits");
+      await b.stop();
+      const again = await bench(fake, setup);
+      await settled();
+      expect([
+        saidTo(again),
+        recordOf(again, tendy).kind,
+        again.writer.doc().part(preparingKey(tendy)),
+      ]).toEqual([[], "live", null]);
+      await again.stop();
+    });
+
+    test("one whose program is gone before its brief arrives, as the daemon stops, is briefed by the next", async () => {
+      const reached = Promise.withResolvers<void>();
+      const go = Promise.withResolvers<void>();
+      const { b, setup, fake } = await stalled({
+        reached: reached.resolve,
+        go: go.promise,
+      });
+      const tendy = startedTendy(await late(b, begun(b, PERSON)));
+      setup.repo.mend(REMOTE);
+      await reached.promise;
+      const stopped = b.stop();
+      go.resolve();
+      await stopped;
+      const again = await bench(fake, { ...setup, launches: "every" });
+      await settled();
+      expect([saidTo(again), recordOf(again, tendy).kind]).toEqual([
+        ["build the shelf"],
+        "live",
+      ]);
+      await again.stop();
+    });
 
     test("a fork waits for its repository too, and begins as a fork once it is ready", async () => {
       const { b, setup } = await stalled();

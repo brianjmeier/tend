@@ -10,6 +10,8 @@ import type { Doc, PartKey } from "../state/index";
 
 export const PREPARING_AFTER_MS = 10_000;
 
+export const PREPARED_AGAIN_MS = 60_000;
+
 export const preparingKey = (tendy: TendyId): PartKey =>
   partKey(["preparing", tendy]);
 

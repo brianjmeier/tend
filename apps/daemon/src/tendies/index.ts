@@ -308,6 +308,7 @@ import { givenFolderIn, folderPart } from "./folder";
 import {
   couldNotBeginWords,
   notReadyWords,
+  PREPARED_AGAIN_MS,
   personsCouldNotBeginWords,
   PREPARING_AFTER_MS,
   preparingIn,
@@ -489,6 +490,7 @@ export type TendiesOptions = {
     pointed: readonly Pointed[],
   ) => readonly string[];
   readonly pacedWords: () => string;
+  readonly mail: (to: TendyId, words: string, key: string) => Promise<Answer>;
   readonly report: Report;
   readonly log: (entry: Entry) => void;
 };
@@ -1485,7 +1487,9 @@ const roster = (
   const launching = new RevisedMap<TendyId, Live>([], revised);
   const preparing = new RevisedMap<TendyId, Preparing>([], revised);
   const preparesFor = (id: TendyId): Remote | null =>
-    preparing.get(id)?.remote ?? preparingIn(writer.doc(), id);
+    conversations.edge(id) === null
+      ? (preparing.get(id)?.remote ?? preparingIn(writer.doc(), id))
+      : null;
   const stillStarting = (id: TendyId): boolean =>
     launching.has(id) || preparesFor(id) !== null;
   const archiveAfterLaunch = new Set<TendyId>();
@@ -1771,7 +1775,7 @@ const roster = (
     if (of !== null)
       return { kind: "waits", forStep: turnToEnd(starterName(of)) };
     const open = conversations.of(tendy);
-    const remote = open === null ? preparesFor(tendy) : null;
+    const remote = preparesFor(tendy);
     if (remote !== null)
       return { kind: "waits", forStep: repositoryReady(remote) };
     if (open === null && cutHere(find(tendy)))
@@ -2433,7 +2437,12 @@ const roster = (
       );
     touched();
     if (waitsFor !== null) {
-      beginsOnceReady(latest, checkingOut, asked.pressed);
+      beginsOnceReady(
+        latest,
+        { remote: waitsFor, asked: start, stop },
+        checkingOut,
+        asked.pressed,
+      );
       return answeredPreparing(latest, waitsFor);
     }
     if (asked.fork === null) await briefed(latest, asked.pressed);
@@ -2441,25 +2450,50 @@ const roster = (
     return done("started", entry.id);
   };
 
+  const placedOnceReady = (
+    entry: Live,
+    remote: Remote,
+    signal: AbortSignal,
+  ): Promise<CheckedOut> =>
+    checkedOut(
+      entry,
+      { kind: reads(entry.role) ? "reading" : "worktree", remote },
+      notStarted(entry),
+      "kept-or-default",
+      readsIn(writer.doc(), entry.id),
+      signal,
+    );
+
   const beginsOnceReady = (
     entry: Live,
+    { remote, stop }: Preparing,
     checkingOut: Promise<CheckedOut>,
     pressed: Pressed | null,
   ): void =>
     options.background(`starting ${entry.name}`, async (signal) => {
-      const own = preparing.get(entry.id)!;
-      const stopping = (): void => own.stop.abort(signal.reason);
+      const stopping = (): void => stop.abort(signal.reason);
       signal.addEventListener("abort", stopping, { once: true });
       if (signal.aborted) stopping();
+      const begins = async (
+        placing: Promise<CheckedOut>,
+      ): Promise<"over" | "again"> =>
+        begunWhenReady(entry, await placing, pressed);
       try {
-        const checkout = await checkingOut;
-        if (preparing.get(entry.id) === own)
-          await begunWhenReady(entry, checkout, pressed);
-        else if (checkout.kind !== "refused" && !isLive(live(entry.id)))
-          await releasing({ ...entry, worktree: checkout.at });
+        let placing = checkingOut;
+        while (
+          (await begins(placing).catch((error: unknown) => {
+            report(`starting ${entry.name} once ${remote} is ready`, error);
+            return "again";
+          })) === "again"
+        ) {
+          await sleep(world.clock, PREPARED_AGAIN_MS, stop.signal);
+          placing = placedOnceReady(entry, remote, stop.signal);
+        }
+      } catch (error) {
+        if (!stop.signal.aborted) throw error;
       } finally {
         signal.removeEventListener("abort", stopping);
-        if (preparing.get(entry.id) === own) preparing.delete(entry.id);
+        preparing.delete(entry.id);
         touched();
       }
     });
@@ -2468,67 +2502,88 @@ const roster = (
     asked: Live,
     checkout: CheckedOut,
     pressed: Pressed | null,
-  ): Promise<void> => {
+  ): Promise<"over" | "again"> => {
     const { id } = asked;
+    const giveBack = async (): Promise<"over"> => {
+      if (checkout.kind !== "refused")
+        await releasing({ ...asked, worktree: checkout.at });
+      return "over";
+    };
     // A daemon that is stopping leaves it to the next, which finds its part.
-    if (!runs.accepting()) return;
+    if (!runs.accepting()) return "over";
+    if (!isLive(live(id))) return giveBack();
+    if (preparingIn(writer.doc(), id) === null) return "over";
+    if (conversations.edge(id) !== null) return begunAlready(id);
     if (checkout.kind === "refused")
       return couldNotBegin(asked, checkout.refusal.why);
     await keep(id, (was) => ({ ...was, worktree: checkout.at }));
     const entry = live(id);
-    if (!isLive(entry)) return releasing({ ...asked, worktree: checkout.at });
-    const ready = async (): Promise<void> => {
-      await writer.commit(() => new Map([[preparingKey(id), null]]));
-    };
+    if (!isLive(entry)) return giveBack();
     const starter = forkIn(writer.doc(), id);
     if (starter !== null) {
-      await ready();
+      await begunAlready(id);
       preparing.delete(id);
       if (!turnRuns(starter)) waitForForks(starter);
-      return;
+      return "over";
     }
-    const woken = await relaunch(entry, "new");
-    if (woken.kind === "asleep") {
-      if (runs.accepting()) await couldNotBegin(entry, woken.why);
-      return;
+    if (runs.live(id) === null) {
+      const woken = await relaunch(entry, "new");
+      if (!runs.accepting()) return "over";
+      if (woken.kind === "asleep") return couldNotBegin(entry, woken.why);
     }
     await briefed(entry, pressed);
-    await ready();
+    return runs.accepting() || conversations.edge(id) !== null
+      ? begunAlready(id)
+      : "over";
   };
 
-  const couldNotBegin = async (entry: Live, why: string): Promise<void> => {
-    await conversations.note(entry.id, why);
-    const ended = await endedUnbegun(entry.id, why);
+  const begunAlready = async (id: TendyId): Promise<"over"> => {
+    await writer.commit(() => new Map([[preparingKey(id), null]]));
+    return "over";
+  };
+
+  const couldNotBegin = async (
+    entry: Live,
+    why: string,
+  ): Promise<"over" | "again"> => {
+    const ended = await end(entry.id, TEND_HAND, why);
+    if (ended.kind === "refused") {
+      report(
+        `ending ${entry.name}, which could not begin, so Tend tries again`,
+        new Error(ended.refusal.why),
+      );
+      return "again";
+    }
     const { startedBy: by } = entry;
     const own = by.kind === "tendy";
     const tells = own ? by.tendy : entry.parent;
-    if (!ended || tells === null) return;
-    await wake(tells);
-    await toldUnbegun(
-      entry,
-      tells,
-      own
-        ? couldNotBeginWords(entry.role, why)
-        : personsCouldNotBeginWords(entry.role, why),
-    );
+    if (tells === null) return "over";
+    const words = own
+      ? couldNotBeginWords(entry.role, why)
+      : personsCouldNotBeginWords(entry.role, why);
+    const told = await options
+      .mail(tells, words, `unbegun/${entry.id}`)
+      .catch((error: unknown) => refused("unreachable", thrownWords(error)));
+    if (told.kind === "refused")
+      report(
+        `telling ${tells} that ${entry.name} could not begin`,
+        new Error(told.refusal.why),
+      );
+    return "over";
   };
 
   const goesOnPreparing = (): void =>
     alive().forEach((entry) => {
       const remote = preparingIn(writer.doc(), entry.id);
       if (remote === null || preparing.has(entry.id)) return;
-      const stop = new AbortController();
-      preparing.set(entry.id, { remote, asked: null, stop });
+      const own = { remote, asked: null, stop: new AbortController() };
+      preparing.set(entry.id, own);
       beginsOnceReady(
         entry,
-        checkedOut(
-          entry,
-          { kind: reads(entry.role) ? "reading" : "worktree", remote },
-          notStarted(entry),
-          "kept-or-default",
-          readsIn(writer.doc(), entry.id),
-          stop.signal,
-        ),
+        own,
+        conversations.edge(entry.id) === null
+          ? placedOnceReady(entry, remote, own.stop.signal)
+          : Promise.resolve({ kind: "checked-out", at: entry.worktree }),
         null,
       );
     });
@@ -2572,7 +2627,7 @@ const roster = (
             from: "here",
             seen: null,
           });
-    if (delivered.kind !== "refused") return;
+    if (delivered.kind !== "refused" || !runs.accepting()) return;
     await conversations.note(
       entry.id,
       `Tend did not send ${entry.name} its brief, so it rests until it is told something: ${delivered.refusal.why}`,
@@ -2817,41 +2872,20 @@ const roster = (
     taken: Extract<Taken, { readonly kind: "unbegun" }>,
   ): Promise<void> => {
     const entry = live(tendy);
-    if (!isLive(entry) || !(await endedUnbegun(tendy, taken.note))) return;
-    await toldUnbegun(
-      entry,
-      of,
-      unbegunWords(entry.name, entry.role, taken.why),
-    );
-  };
-
-  const endedUnbegun = async (
-    tendy: TendyId,
-    why: string,
-  ): Promise<boolean> => {
-    const entry = live(tendy);
-    if (!isLive(entry)) return false;
-    const ended = await end(tendy, TEND_HAND, why);
+    if (!isLive(entry)) return;
+    const ended = await end(tendy, TEND_HAND, taken.note);
     if (ended.kind === "refused")
-      report(
+      return report(
         `ending ${entry.name}, which could not begin`,
         new Error(ended.refusal.why),
       );
-    return ended.kind !== "refused";
-  };
-
-  const toldUnbegun = async (
-    entry: Live,
-    starter: TendyId,
-    words: string,
-  ): Promise<void> => {
-    const conversation = conversations.of(starter);
+    const conversation = conversations.of(of);
     const told =
       conversation === null
         ? refusedWith("gone", "its program ended")
         : await conversation.deliver({
             by: TEND_HAND,
-            words,
+            words: unbegunWords(entry.name, entry.role, taken.why),
             kind: "words",
             id: null,
             goes: "now",
@@ -2864,7 +2898,7 @@ const roster = (
           });
     if (told.kind === "refused")
       report(
-        `telling ${starterName(starter)} that ${entry.name} could not begin`,
+        `telling ${starterName(of)} that ${entry.name} could not begin`,
         new Error(told.refusal.why),
       );
   };
