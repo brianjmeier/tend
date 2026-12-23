@@ -4200,7 +4200,7 @@ const composeIn = async (
       const by = handOf(as);
       const deliver = () => letters.deliver(by, input);
       return by.kind === "tendy" && input.about.kind === "nothing"
-        ? followers.mailed(by.tendy, input.to, deliver)
+        ? followers.mailed(by.tendy, input.to, input.body, deliver)
         : deliver();
     }),
     procedure("waiting.drop", "app", (input) => waits.drop(input.id)),

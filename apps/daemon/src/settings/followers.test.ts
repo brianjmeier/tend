@@ -17,6 +17,7 @@ import {
   droppedWords,
   lateWords,
   proposedWords,
+  savedWords,
   settingsFollowers,
   unproposedWords,
   type Followers,
@@ -32,7 +33,11 @@ const NAMES = new Map<TendyId, string>([
   [ROWAN, "Rowan"],
   [SORREL, "Sorrel"],
 ]);
-const SET = "Change 1 setting in Home: Programs";
+const SET = {
+  words: "Change 1 setting in Home: Programs",
+  names: ["programs.commands", "Programs"],
+};
+const ASKS = "Please propose programs for shed.";
 
 const lives: AbortController[] = [];
 
@@ -101,7 +106,8 @@ const mails = (
   followers: Followers,
   from: TendyId,
   answer: Answer = done("mailed", KEEPER),
-): Promise<Answer> => followers.mailed(from, KEEPER, async () => answer);
+  said: string = ASKS,
+): Promise<Answer> => followers.mailed(from, KEEPER, said, async () => answer);
 
 describe("who follows what a keeper proposes", () => {
   test("each Tendy that mailed it and Home are told once when it waits and once when it is dropped, also after a restart, and no one after that", async () => {
@@ -115,19 +121,20 @@ describe("who follows what a keeper proposes", () => {
     for (const _ of [1, 2])
       await later.followers.settled(
         KEEPER,
-        droppedWords("Models", SET),
+        SET.words,
+        (set) => droppedWords("Models", set),
         "no more",
       );
     await settle();
-    const waits = proposedWords("Models", SET, "Home", false);
-    const dropped = droppedWords("Models", SET);
+    const waits = proposedWords("Models", SET.words, "Home", false);
+    const dropped = droppedWords("Models", SET.words);
     expect(b.told).toEqual([
+      [HOME, waits],
       [ROWAN, waits],
       [SORREL, waits],
-      [HOME, waits],
+      [HOME, dropped],
       [ROWAN, dropped],
       [SORREL, dropped],
-      [HOME, dropped],
     ]);
   });
 
@@ -136,40 +143,79 @@ describe("who follows what a keeper proposes", () => {
     await b.followers.proposed(HOME, ROWAN, SET, false);
     await b.followers.proposed(SORREL, SORREL, SET, false);
     expect(b.told).toEqual([
-      [ROWAN, proposedWords("Home", SET, "Home", false)],
+      [ROWAN, proposedWords("Home", SET.words, "Home", false)],
     ]);
   });
 
   test("a set that waits a day is told once, and again only for the set that replaces it", async () => {
     const b = await bench();
     await b.followers.proposed(KEEPER, HOME, SET, false);
-    for (const _ of [1, 2]) await b.followers.late(KEEPER, () => SET);
+    for (const _ of [1, 2]) await b.followers.late(KEEPER, () => SET.words);
     await b.followers.proposed(KEEPER, HOME, SET, true);
-    await b.followers.late(KEEPER, () => SET);
-    const late = lateWords("Models", SET, "Home");
+    await b.followers.late(KEEPER, () => SET.words);
+    const late = lateWords("Models", SET.words, "Home");
     expect(b.told.map(([, words]) => words)).toEqual([
-      proposedWords("Models", SET, "Home", false),
+      proposedWords("Models", SET.words, "Home", false),
       late,
-      proposedWords("Models", SET, "Home", true),
+      proposedWords("Models", SET.words, "Home", true),
       late,
     ]);
   });
 
-  test("a turn that ends with nothing proposed tells the asker and Home once, with why the change was refused", async () => {
+  test("a turn that ends with nothing proposed tells the asker and Home once, and only Home why the change was refused", async () => {
     const b = await bench();
     await mails(b.followers, ROWAN);
     b.followers.refused(KEEPER, "the map names a banned model");
     await b.ended();
     await b.ended();
-    const words = unproposedWords(
-      "Models",
-      "Rowan",
-      "the map names a banned model",
-    );
     expect(b.told).toEqual([
-      [ROWAN, words],
-      [HOME, words],
+      [ROWAN, unproposedWords("Models", "Rowan", "not said")],
+      [
+        HOME,
+        unproposedWords("Models", "Rowan", {
+          why: "the map names a banned model",
+        }),
+      ],
     ]);
+    expect(b.told[0]![1]).not.toContain("banned");
+  });
+
+  test("of two that asked, only the one whose mail names what the set changes is told of it, and the other hears nothing was proposed for it", async () => {
+    const b = await bench();
+    await mails(b.followers, ROWAN);
+    await mails(
+      b.followers,
+      SORREL,
+      done("mailed", KEEPER),
+      "Please raise my reprogramsize limit.",
+    );
+    await b.followers.proposed(KEEPER, HOME, SET, false);
+    await b.ended();
+    expect(b.told.filter(([tendy]) => tendy !== HOME)).toEqual([
+      [ROWAN, proposedWords("Models", SET.words, "Home", false)],
+      [SORREL, unproposedWords("Models", "Sorrel", "none")],
+    ]);
+  });
+
+  test("one whose mail names no setting of the set is told that it waits and what became of it, without what it changes", async () => {
+    const b = await bench();
+    await mails(b.followers, ROWAN, done("mailed", KEEPER), "Is shed on yet?");
+    await b.followers.proposed(KEEPER, HOME, SET, false);
+    await b.followers.settled(
+      KEEPER,
+      SET.words,
+      (set) =>
+        savedWords("Models", set, { altered: false, unkept: ["Programs"] }),
+      "no more",
+    );
+    const said = b.told
+      .filter(([tendy]) => tendy === ROWAN)
+      .map(([, words]) => words);
+    expect(said).toEqual([
+      proposedWords("Models", null, "Home", false),
+      savedWords("Models", null, { altered: false, unkept: ["Programs"] }),
+    ]);
+    expect(said.join()).not.toMatch(/Programs|Change 1 setting/);
   });
 
   test("a refusal of a turn nobody asked for is not given as why a later request came to nothing", async () => {
@@ -180,7 +226,7 @@ describe("who follows what a keeper proposes", () => {
     await b.ended();
     expect(b.told[0]).toEqual([
       ROWAN,
-      unproposedWords("Models", "Rowan", null),
+      unproposedWords("Models", "Rowan", "none"),
     ]);
   });
 

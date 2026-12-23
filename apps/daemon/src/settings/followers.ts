@@ -4,6 +4,7 @@ import {
   list,
   nullable,
   struct,
+  text,
   TendyId,
   type Answer,
   type Json,
@@ -13,18 +14,28 @@ import type { Report } from "../scope/task";
 import { serially } from "../scope/serial";
 import { parsePartKey, type PartKey, type Writer } from "../state/index";
 
+type Asked = { readonly tendy: TendyId; readonly said: string };
+
+// `named` when it may read which settings the set changes: it looks after their garden, or its own mail named one of them.
+type Told = Asked & { readonly named: boolean };
+
 // Who hears of a set beside the Tendy that proposed it: `asked` mailed that Tendy and no set was proposed since, `set` is told what becomes of the one that waits.
 type Followed = {
-  readonly asked: readonly TendyId[];
+  readonly asked: readonly Asked[];
   readonly set: {
-    readonly told: readonly TendyId[];
+    readonly told: readonly Told[];
     readonly late: boolean;
   } | null;
 };
 
 const followed = struct<Followed>({
-  asked: list(TendyId),
-  set: nullable(struct({ told: list(TendyId), late: flag })),
+  asked: list(struct({ tendy: TendyId, said: text })),
+  set: nullable(
+    struct({
+      told: list(struct({ tendy: TendyId, said: text, named: flag })),
+      late: flag,
+    }),
+  ),
 });
 
 const NOBODY: Followed = { asked: [], set: null };
@@ -32,45 +43,79 @@ const NOBODY: Followed = { asked: [], set: null };
 const keyOf = (proposer: TendyId): PartKey =>
   parsePartKey(`settings-followed/${proposer}`) as PartKey;
 
+// The set in words, and the names a mail that asked for it could hold.
+export type SettingsSet = {
+  readonly words: string;
+  readonly names: readonly string[];
+};
+
+const UNNAMED =
+  "You named none of the settings it changes, so they are not named here. If you asked for something, ask by mail whether this is it.";
+
+const saidOf = (set: string | null): string => set ?? UNNAMED;
+
+const namesOne = (said: string, names: readonly string[]): boolean =>
+  names.some((name) =>
+    new RegExp(
+      `(?<![\\p{L}\\p{N}_])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_])`,
+      "iu",
+    ).test(said),
+  );
+
 export const proposedWords = (
   name: string,
-  set: string,
+  set: string | null,
   card: string,
   replaces: boolean,
 ): string =>
-  `${name} proposed settings, and nothing of them is written until the person saves them. ${set}\n${replaces ? `It replaces what ${name} proposed before, of which nothing was written.\n` : ""}The card stands under Needs you at ${card}, where the person answers it. You are told when they answer it, and when it has waited a day.`;
+  `${name} proposed settings, and nothing of them is written until the person saves them. ${saidOf(set)}\n${replaces ? `It replaces what ${name} proposed before, of which nothing was written.\n` : ""}The card stands under Needs you at ${card}, where the person answers it. You are told when they answer it, and when it has waited a day.`;
 
 export const savedWords = (
   name: string,
-  set: string,
+  set: string | null,
   {
     altered,
     unkept,
   }: { readonly altered: boolean; readonly unkept: readonly string[] },
 ): string =>
   [
-    `The person saved what ${name} proposed. ${set}`,
+    `The person saved what ${name} proposed. ${saidOf(set)}`,
     ...(altered ? ["They changed part of it before they saved it."] : []),
     ...(unkept.length === 0
       ? []
-      : [`Not kept, and waiting on the card again: ${unkept.join(", ")}`]),
+      : [
+          set === null
+            ? "Part of it was not kept, and waits on the card again."
+            : `Not kept, and waiting on the card again: ${unkept.join(", ")}`,
+        ]),
   ].join("\n");
 
-export const droppedWords = (name: string, set: string): string =>
-  `What ${name} proposed was dropped, and nothing of it was written. ${set}`;
+export const droppedWords = (name: string, set: string | null): string =>
+  `What ${name} proposed was dropped, and nothing of it was written. ${saidOf(set)}`;
 
-export const withdrawnWords = (name: string, set: string): string =>
-  `${name} took back what it proposed, and nothing of it was written. ${set}`;
+export const withdrawnWords = (name: string, set: string | null): string =>
+  `${name} took back what it proposed, and nothing of it was written. ${saidOf(set)}`;
 
-export const lateWords = (name: string, set: string, card: string): string =>
-  `What ${name} proposed has waited a day for the person's answer, and still waits under Needs you at ${card}. ${set}`;
+export const lateWords = (
+  name: string,
+  set: string | null,
+  card: string,
+): string =>
+  `What ${name} proposed has waited a day for the person's answer, and still waits under Needs you at ${card}. ${saidOf(set)}`;
 
 export const unproposedWords = (
   name: string,
   asked: string,
-  refusal: string | null,
-): string =>
-  `${name} ended its turn and proposed no settings for ${asked}, so no card waits for the person.${refusal === null ? "" : ` Its last settings.change was refused: ${refusal}`}`;
+  refusal: "none" | "not said" | { readonly why: string },
+): string => {
+  const refused =
+    refusal === "none"
+      ? ""
+      : refusal === "not said"
+        ? ` Its last settings.change was refused. ${name} can say why, so ask it by mail.`
+        : ` Its last settings.change was refused: ${refusal.why}`;
+  return `${name} ended its turn and proposed no settings for ${asked}, so no card waits for the person.${refused}`;
+};
 
 export type FollowersOptions = {
   readonly writer: Pick<Writer, "doc" | "commit">;
@@ -88,6 +133,7 @@ export type Followers = {
   mailed(
     from: TendyId,
     to: TendyId,
+    said: string,
     deliver: () => Promise<Answer>,
   ): Promise<Answer>;
   answered(proposer: TendyId, to: TendyId): void;
@@ -95,12 +141,13 @@ export type Followers = {
   proposed(
     proposer: TendyId,
     garden: TendyId,
-    set: string,
+    set: SettingsSet,
     replaces: boolean,
   ): Promise<void>;
   settled(
     proposer: TendyId,
-    words: string,
+    set: string,
+    words: (set: string | null) => string,
     waits: "again" | "no more",
   ): Promise<void>;
   late(proposer: TendyId, set: () => string | null): Promise<void>;
@@ -133,17 +180,23 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
       ? "Home"
       : named(proposer);
 
-  const tellEach = (to: readonly TendyId[], words: string): void =>
-    to.forEach((tendy) => {
-      const what = `telling ${tendy} what became of a proposal`;
-      void options.tell(tendy, words).then(
-        (told) => {
-          if (told.kind === "refused" && told.refusal.kind.kind !== "gone")
-            report(what, new Error(told.refusal.why));
-        },
-        (error: unknown) => report(what, error),
-      );
-    });
+  const tell = (tendy: TendyId, words: string): void => {
+    const what = `telling ${tendy} what became of a proposal`;
+    void options.tell(tendy, words).then(
+      (told) => {
+        if (told.kind === "refused" && told.refusal.kind.kind !== "gone")
+          report(what, new Error(told.refusal.why));
+      },
+      (error: unknown) => report(what, error),
+    );
+  };
+
+  const tellEach = (
+    to: readonly Told[],
+    set: string,
+    words: (set: string | null) => string,
+  ): void =>
+    to.forEach((one) => tell(one.tendy, words(one.named ? set : null)));
 
   // The person's answer stands whether or not anyone could be told of it.
   const kept = (proposer: TendyId, work: () => Promise<void>): Promise<void> =>
@@ -151,13 +204,18 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
       report(`keeping who follows what ${proposer} proposes`, error),
     );
 
-  const mailed: Followers["mailed"] = async (from, to, deliver) => {
+  const mailed: Followers["mailed"] = async (from, to, said, deliver) => {
     if (from === to || !options.keeps(to)) return deliver();
     await kept(to, async () => {
       answers.get(to)?.delete(from);
       const now = of(to);
-      if (!now.asked.includes(from))
-        await keep(to, { ...now, asked: [...now.asked, from] });
+      const before = now.asked.find((one) => one.tendy === from);
+      const others = now.asked.filter((one) => one !== before);
+      const all = before === undefined ? said : `${before.said}\n${said}`;
+      await keep(to, {
+        ...now,
+        asked: [...others, { tendy: from, said: all }],
+      });
     });
     const delivered = await deliver();
     if (delivered.kind === "refused")
@@ -165,7 +223,7 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
         const now = of(to);
         await keep(to, {
           ...now,
-          asked: now.asked.filter((one) => one !== from),
+          asked: now.asked.filter((one) => one.tendy !== from),
         });
       });
     return delivered;
@@ -175,18 +233,37 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
     kept(proposer, async () => {
       refusals.delete(proposer);
       const now = of(proposer);
+      const read = ({ tendy, said }: Asked): Told => ({
+        tendy,
+        said,
+        named: namesOne(said, set.names),
+      });
+      const asked = now.asked.map(read);
+      const meant = asked.filter((one) => one.named);
+      // Only when no mail named what it changes can it be for any of them.
+      const hears = meant.length === 0 ? asked : meant;
       const told = [
-        ...new Set([...(now.set?.told ?? []), ...now.asked, garden]),
-      ].filter((one) => one !== proposer);
+        { tendy: garden, said: "", named: true },
+        ...hears,
+        ...(now.set?.told ?? []).map(read),
+      ].filter(
+        (one, at, all) =>
+          one.tendy !== proposer &&
+          all.findIndex((each) => each.tendy === one.tendy) === at,
+      );
       if (told.length === 0) return;
-      await keep(proposer, { asked: [], set: { told, late: false } });
-      tellEach(
-        told,
-        proposedWords(named(proposer), set, cardOf(proposer), replaces),
+      await keep(proposer, {
+        asked: now.asked.filter(
+          ({ tendy }) => !told.some((one) => one.tendy === tendy),
+        ),
+        set: { told, late: false },
+      });
+      tellEach(told, set.words, (shown) =>
+        proposedWords(named(proposer), shown, cardOf(proposer), replaces),
       );
     });
 
-  const settled: Followers["settled"] = (proposer, words, waits) =>
+  const settled: Followers["settled"] = (proposer, set, words, waits) =>
     kept(proposer, async () => {
       const now = of(proposer);
       if (now.set === null) return;
@@ -194,7 +271,7 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
         ...now,
         set: waits === "again" ? { ...now.set, late: false } : null,
       });
-      tellEach(now.set.told, words);
+      tellEach(now.set.told, set, words);
     });
 
   const late: Followers["late"] = (proposer, setOf) =>
@@ -204,7 +281,9 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
       const set = setOf();
       if (set === null) return;
       await keep(proposer, { ...now, set: { ...now.set, late: true } });
-      tellEach(now.set.told, lateWords(named(proposer), set, cardOf(proposer)));
+      tellEach(now.set.told, set, (shown) =>
+        lateWords(named(proposer), shown, cardOf(proposer)),
+      );
     });
 
   const idled = (proposer: TendyId): Promise<void> =>
@@ -217,15 +296,35 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
       answers.delete(proposer);
       if (now.asked.length === 0) return;
       await keep(proposer, { ...now, asked: [] });
-      const unheard = now.asked.filter((one) => !heard.has(one));
+      const unheard = now.asked
+        .map((one) => one.tendy)
+        .filter((one) => !heard.has(one));
       const home = options.home();
-      const asked = now.asked.map(named).join(", ");
+      const asked = now.asked.map((one) => named(one.tendy)).join(", ");
       // A Tendy that only had its question answered is no failed proposal.
       if (unheard.length === 0 && refusal === null) return;
-      tellEach(
-        [...new Set([...unheard, ...(home === null ? [] : [home])])],
-        unproposedWords(named(proposer), asked, refusal),
-      );
+      // Why it was refused can hold a setting's value, which only Home may read.
+      unheard
+        .filter((one) => one !== home)
+        .forEach((one) =>
+          tell(
+            one,
+            unproposedWords(
+              named(proposer),
+              named(one),
+              refusal === null ? "none" : "not said",
+            ),
+          ),
+        );
+      if (home !== null)
+        tell(
+          home,
+          unproposedWords(
+            named(proposer),
+            asked,
+            refusal === null ? "none" : { why: refusal },
+          ),
+        );
     });
 
   return {
