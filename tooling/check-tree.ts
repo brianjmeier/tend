@@ -48,7 +48,7 @@ export type TreeCheck =
     };
 
 const FOLDERS = ["apps", "packages", "native", "roles", "toolkits", "tests"];
-const APART = ["apps/site"];
+export const APART = ["apps/site"];
 const GENERATED = ["native/shell/gen"];
 const TREE = "apps/, packages/, native/, roles/, toolkits/ and tests/";
 const ROOT_SETTINGS = "tsconfig.json";
