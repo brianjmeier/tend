@@ -607,7 +607,7 @@ export const listings = (options: ListingsOptions): Listings => {
   const begun = new Map<MachineId, number>();
   const kept = new Map<MachineId, number>();
   const links = new Map<MachineId, LinkRead>();
-  const cameWhole = new Set<MachineId>();
+  const laneTried = new Set<MachineId>();
 
   const linkOf = (machine: MachineId): LinkRead =>
     links.get(machine) ?? FIRST_LINK;
@@ -790,13 +790,18 @@ export const listings = (options: ListingsOptions): Listings => {
       if (!reading.aborted) attempt(ask);
     };
     retrying.set(machine, retry);
-    // A machine whose whole listing came and did not read is tried over the control lane, not over a new lane each time.
-    const whole = before === null && !cameWhole.has(machine);
-    if (before !== null) cameWhole.delete(machine);
+    // A whole listing that came and did not read, or never came, is tried over the control lane, not over a new lane each time.
+    const whole = before === null && !laneTried.has(machine);
+    if (before !== null) laneTried.delete(machine);
     try {
       attempt(whole ? askWhole : ask);
       const reply = await result.promise;
-      if (whole && reply?.kind === "answered") cameWhole.add(machine);
+      if (
+        whole &&
+        (reply?.kind === "answered" ||
+          (stop.signal.aborted && link.state().kind === "connected"))
+      )
+        laneTried.add(machine);
       return reading.aborted ? null : reply;
     } finally {
       if (retrying.get(machine) === retry) retrying.delete(machine);

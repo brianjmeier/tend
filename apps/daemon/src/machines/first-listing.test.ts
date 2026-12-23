@@ -378,6 +378,30 @@ describe("the first listing of a linked machine", () => {
     b.life.abort();
   });
 
+  test("whose lane goes quiet for a minute comes over the control lane next, and opens no second lane", async () => {
+    const b = await bench({ rate: null, line: "", answers: whatChanged() });
+    b.gate.stuck = true;
+    b.follow();
+    await pass(b.clock, (HAND_FLOOR_MS + READ_AGAIN_MS) / 1_000 + 1);
+    expect([b.lines(), b.opens("bulk")]).toEqual([[0], 1]);
+    b.life.abort();
+  });
+
+  test("of a machine out of reach for minutes still takes a lane of its own once it is back", async () => {
+    const b = await bench({ rate: null, line: "", answers: whatChanged() });
+    b.fake.refuse(devbox, { kind: "unreachable" });
+    b.near.redial();
+    await settle();
+    b.follow();
+    b.fake.cut(devbox);
+    await pass(b.clock, (2 * HAND_FLOOR_MS) / 1_000);
+    const before = b.opens("bulk");
+    b.fake.admit(devbox);
+    await pass(b.clock, Math.max(...REDIAL_MS) / 1_000 + 5);
+    expect([b.lines(), b.opens("bulk") - before]).toEqual([[0], 1]);
+    b.life.abort();
+  });
+
   test("that stops partway is asked for again once nothing more of it has come for a minute", async () => {
     const b = await bench({
       rate: SLOW_LANE,
