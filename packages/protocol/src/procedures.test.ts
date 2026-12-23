@@ -11,9 +11,11 @@ import {
   startedBy,
   type Address,
   type Addressing,
+  type Changes,
   type InputOf,
   type KeptName,
   type ProcedureName,
+  type ToolOf,
 } from "./procedures";
 import { runsOn } from "./transcript";
 import type { Subject } from "./view";
@@ -1692,6 +1694,51 @@ describe("what a link that gives no answer means", () => {
     expect(judging.map((name) => [name, PROCEDURES[name].silent])).toEqual(
       judging.map((name) => [name, "refused"]),
     );
+  });
+});
+
+describe("what a call leaves changed on the machine that answers it", () => {
+  const names = Object.keys(PROCEDURES) as ProcedureName[];
+  const changing = (changes: Changes): readonly ProcedureName[] =>
+    names.filter((name) => PROCEDURES[name].changes === changes);
+
+  test("only file pieces, a draft, steering and a terminal change something no listing shows, and only a toolkit's tool changes what that tool does", () => {
+    expect([changing("unlisted"), changing("asItsTool")]).toEqual([
+      [
+        "shares.begin",
+        "shares.append",
+        "shares.complete",
+        "tendies.keepDraft",
+        "tendies.steer",
+        "files.write",
+        "files.begin",
+        "files.append",
+        "files.complete",
+        "files.discard",
+        "terminals.open",
+        "terminals.write",
+        "terminals.resize",
+        "terminals.close",
+      ],
+      ["tools.run"],
+    ]);
+  });
+
+  test("a call kept to be asked again may show in a listing, and a tool changes nothing exactly when it says it only reads", () => {
+    const tools: Readonly<Record<string, { readonly tool: ToolOf | null }>> =
+      PROCEDURES;
+    expect(
+      KEPT_NAMES.filter((name) => PROCEDURES[name].changes !== "listed"),
+    ).toEqual([]);
+    expect(
+      names.filter((name) => {
+        const tool = tools[name]!.tool;
+        return (
+          tool !== null &&
+          tool.onlyReads !== (PROCEDURES[name].changes === "nothing")
+        );
+      }),
+    ).toEqual([]);
   });
 });
 
