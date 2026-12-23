@@ -112,7 +112,9 @@ export const HELD = `set -eu
 if [ "$#" -eq 3 ]; then
   bytes=0
   if [ ! -L "$3.tend-handing" ] && [ -f "$3.tend-handing" ]; then bytes=$(wc -c < "$3.tend-handing"); fi
-  free=$(df -Pk "$HOME" 2>/dev/null | awk 'NR > 1 { for (i = 2; i <= NF; i++) if ($i ~ /%$/) { print $(i - 1); exit } }') || free=
+  d=\${3%/*}
+  while [ ! -d "$d" ] && [ -n "$d" ]; do d=\${d%/*}; done
+  free=$(df -Pk "\${d:-/}" 2>/dev/null | awk 'NR > 1 { for (i = 2; i <= NF; i++) if ($i ~ /%$/) { print $(i - 1); exit } }') || free=
   printf 'partial %d free %s\\n' "$bytes" "\${free:-unsaid}"
 fi
 if [ -f "$1" ] && [ -f "$2" ]; then cat -- "$2"; fi
@@ -127,7 +129,13 @@ h=\${h%% *}
 const UNPACK = `t=$(mktemp -d "$f.unpacking.XXXXXXXX")
 trap 'rm -rf -- "$t" "$t.old" "$a"' EXIT
 trap 'exit 1' HUP INT TERM
-tar -xzf "$a" -C "$t"
+e=$(tar -xzf "$a" -C "$t" 2>&1) || {
+  case "$e" in
+    *"No space left"*) echo 'its disk is full: free some space there' >&2 ;;
+    *) printf '%s\\n' "$e" | head -n 3 >&2 ;;
+  esac
+  exit 1
+}
 printf '%s\\n' "$s" > "$t/${PLACED}"
 whole() { [ -f "$f/${PROGRAM}" ] && [ -f "$f/${PLACED}" ] && [ "$(cat -- "$f/${PLACED}")" = "$s" ]; }
 if whole; then exit 0; fi

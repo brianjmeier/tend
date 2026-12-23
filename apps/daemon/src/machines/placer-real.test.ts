@@ -165,6 +165,7 @@ esac`;
       "tend-cut-off": linux(`${root}/cut-off:${SYS_PATH}`),
       "tend-full": linux(`${root}/full:${SYS_PATH}`),
       "tend-little": linux(`${root}/little:${SYS_PATH}`),
+      "tend-fills": linux(`${root}/fills:${SYS_PATH}`),
       "tend-shasum": linux(SYS_PATH),
       "tend-mac": as(`${root}/mac:${SYS_PATH}`),
       "tend-measure": transfer(receive),
@@ -216,8 +217,11 @@ esac`;
     wc: `n=$(${Bun.which("wc", { PATH: SYS_PATH })} "$@"); echo "$n"; if [ "$n" -eq 31 ]; then : > "${root}/counted"; fi`,
   });
   await stub("full", { curl: "echo 'Failure writing output' >&2; exit 23" });
+  await stub("fills", {
+    tar: 'for n in 1 2 3 4 5; do echo "tar: file $n: Cannot write: No space left on device" >&2; done; exit 2',
+  });
   await stub("little", {
-    df: "printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/a b 900 900 0 100%% /home\\n'",
+    df: '[ -d "$2" ] || exit 1; case "$2" in */dev.tend) ;; *) exit 1 ;; esac; printf \'Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/a b 900 900 0 100%% /home\\n\'',
   });
 });
 
@@ -755,6 +759,18 @@ describe("a machine downloading a released build by itself", () => {
       [0, []],
       [0, []],
     ]);
+  });
+
+  test("a disk that fills up while the build is unpacked is said in one line, and nothing is left", async () => {
+    expect(
+      await tried({ ...ships, build: BuildId.spelled("fills") }, "tend-fills"),
+    ).toEqual({
+      answer:
+        "Tend could not be put on devbox: its disk is full: free some space there",
+      handed: 1,
+      asked: [],
+      left: [],
+    });
   });
 
   test("two links putting the same build there at once both end with it, whole", async () => {
