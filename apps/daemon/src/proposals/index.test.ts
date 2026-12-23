@@ -181,6 +181,7 @@ const bench = async (names: readonly string[]): Promise<Bench> => {
       throw new Error("no option on a proposals card names a tool");
     },
     inName: { proposal: proposals, safety: proposals, reminder: proposals },
+    overdue: () => {},
     report: (what) => {
       reported.push(what);
     },

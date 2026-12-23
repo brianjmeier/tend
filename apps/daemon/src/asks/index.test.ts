@@ -225,6 +225,7 @@ type Bench = {
     readonly picks: readonly AnswerPick[];
   }[];
   readonly resumed: TendyId[];
+  readonly late: readonly CallId[];
   readonly picked: {
     readonly tendy: TendyId;
     readonly toolkit: ToolkitId;
@@ -258,6 +259,7 @@ const opened = async (
   const picked: Bench["picked"] = [];
   const runs: (() => Promise<Answer>)[] = [];
   const informed: Bench["informed"] = [];
+  const late: CallId[] = [];
   const made = await openAsks({
     world: fake.world,
     writer: writing.writer,
@@ -291,6 +293,9 @@ const opened = async (
       return (runs.shift() ?? (async () => done("ran", call.tool)))();
     },
     inName: { proposal: UNHELD, safety: UNHELD, reminder: UNHELD },
+    overdue: (ask) => {
+      late.push(ask.id);
+    },
     report: (what) => {
       reported.push(what);
     },
@@ -309,6 +314,7 @@ const opened = async (
     picked,
     runs,
     informed,
+    late,
   };
 };
 
@@ -943,7 +949,7 @@ describe("an ask past the time its asker gave", () => {
     answerBy: new Date(FAKE_START + minutes * 60_000).toISOString(),
   });
 
-  test("is marked overdue by the daemon's clock once its time passes, and its asker is not woken", async () => {
+  test("is marked overdue by the daemon's clock once its time passes, which is said once, and its asker is not woken", async () => {
     const mail = recording();
     const b = await bench(mail.send);
     const id = idOf(await b.asks.raise(handOf(FERN), due(FERN, 30)));
@@ -954,8 +960,9 @@ describe("an ask past the time its asker gave", () => {
     await settle();
     expect([
       b.asks.open().map((one) => [one.id, overdueOf(one)]),
+      b.late,
       mail.sent,
-    ]).toEqual([[[id, true]], []]);
+    ]).toEqual([[[id, true]], [id], []]);
   });
 
   test("an ask answered in time is never marked overdue", async () => {

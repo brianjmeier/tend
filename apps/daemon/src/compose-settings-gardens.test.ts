@@ -27,6 +27,7 @@ import {
 } from "./tendies/kept";
 import { JOB_SKILLS } from "./settings/job-skills";
 import { fakeSecretStore } from "./settings/fake";
+import { proposedWords, savedWords } from "./settings/followers";
 import { NO_SET_WAITS, SETTINGS_WITHDRAWN } from "./settings/change";
 import {
   answerCard,
@@ -51,8 +52,10 @@ import {
   realRolesCode,
   refusedWhy,
   rpc,
+  rowsOf,
   rpcAnswer,
   sayOf,
+  tendyToken,
   scratch,
   settingsIn,
   until,
@@ -401,6 +404,75 @@ const reachesGeneral = (role: string, job: string): Answer =>
 
 const notThisGardens = (label: string): string =>
   `${label} is not this garden's to change: it keeps only Home's settings for Safety, and the Settings page or Home's Tendy changes this one, so nothing was changed`;
+
+describe("who hears of a proposal beside the Tendy that made it", () => {
+  const lettersOf = async (
+    daemon: Builders,
+    tendy: TendyId,
+  ): Promise<readonly string[]> =>
+    (await rowsOf(daemon, tendy)).flatMap((row) =>
+      row.kind === "mail" && row.from.kind === "tend" ? [row.words] : [],
+    );
+
+  const mails = (daemon: Builders, body: string): Promise<Answer> =>
+    rpcAnswer(daemon, "tools.call", tendyToken(daemon, 0), {
+      call: "messages.mail",
+      input: { to: "Safety", body },
+    });
+
+  test("a Tendy mails a keeper by its name, and it and Home's Tendy are each told once that the set waits and where, and once that the person saved it", async () => {
+    const { daemon, safety, safetyCall } = await keptCallers();
+    daemon.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }]);
+    const mailed = await mails(daemon, "Please propose the gate.");
+    await toldOf(daemon, safety, "on it");
+    const set = { garden: "home", changes: [await gateFlipped(daemon)] };
+    await safetyCall("settings.change", set);
+    const followers = [daemon.builder, daemon.home];
+    await answerCard(daemon, safety, [SETTINGS_SAVE]);
+    const letters = await until(
+      async () => {
+        daemon.program.carryOn();
+        return Promise.all(followers.map((one) => lettersOf(daemon, one)));
+      },
+      (seen) =>
+        seen.every((each) =>
+          each.some((one) => one.startsWith("The person saved")),
+        ),
+    );
+    await daemon.stop();
+    const expected = [
+      proposedWords(
+        "Safety",
+        "Change 1 setting in Home: Safety",
+        "Home",
+        false,
+      ),
+      savedWords("Safety", "Change 1 setting in Home: Safety", {
+        altered: false,
+        unkept: [],
+      }),
+    ];
+    expect([mailed, letters]).toEqual([
+      done("mailed", safety),
+      [expected, expected],
+    ]);
+  });
+
+  test("a keeper whose turn ends with nothing proposed leaves the Tendy that asked told so, once", async () => {
+    const { daemon } = await keptCallers();
+    daemon.program.play([{ kind: "say", text: "I will not" }]);
+    await mails(daemon, "Propose the gate.");
+    await toldOf(daemon, daemon.builder, "Safety ended its turn");
+    const letters = await lettersOf(daemon, daemon.builder);
+    const builder = (await linesOf(daemon)).find(
+      (one) => one.id === daemon.builder,
+    );
+    await daemon.stop();
+    expect(letters).toEqual([
+      `Safety ended its turn and proposed no settings for ${builder?.name}, so no card waits for the person.`,
+    ]);
+  });
+});
 
 describe("what a keeper is launched with", () => {
   test("each job's Tendy holds the opening and its own job's skill and no other job's, and the Settings garden's Tendy holds the opening alone", async () => {

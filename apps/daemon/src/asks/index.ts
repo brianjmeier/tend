@@ -268,6 +268,7 @@ export type AsksOptions = {
     call: OfferedCall,
   ) => Promise<Answer>;
   readonly inName: Readonly<Record<RaisedInName, InName>>;
+  readonly overdue: (ask: Call) => void;
   readonly report: Report;
   readonly life: AbortSignal;
 };
@@ -1285,13 +1286,14 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     void serial(async () => {
       const part = openOf(id);
       const answers = part === null ? null : answersOf(part.ask.wants);
-      if (part !== null && answers !== null && !answers.overdue)
-        await keep([
-          {
-            ...part,
-            ask: { ...part.ask, wants: { ...answers, overdue: true } },
-          },
-        ]);
+      if (part === null || answers === null || answers.overdue) return;
+      await keep([
+        {
+          ...part,
+          ask: { ...part.ask, wants: { ...answers, overdue: true } },
+        },
+      ]);
+      options.overdue(part.ask);
     }).catch((error: unknown) =>
       report(`${id} was not marked past its time`, error),
     );
