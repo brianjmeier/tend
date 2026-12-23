@@ -293,7 +293,9 @@ before moving to signed builds.
 5. Add the repository secret `RELEASE_TOKEN` for [Release to everyone](../.github/workflows/release.yml):
    a fine-grained personal access token for this repository only, owned by
    the maintainer the tag ruleset lets create `v*` tags, with Contents,
-   Pull requests, Actions and Workflows read and write. GitHub needs
+   Pull requests, Actions and Workflows read and write. Do not give it Commit
+   statuses: a status posted by the owner counts as [the maintainer's Mac](local-cd.md#before-landing-one-command)
+   saying the checks passed. GitHub needs
    [Workflows](https://docs.github.com/en/rest/releases/releases#create-a-release)
    when main's workflow files changed after the commit being released, and its own
    job token can never have it. [Cut a candidate](../.github/workflows/cut-release.yml)

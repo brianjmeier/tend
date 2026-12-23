@@ -48,8 +48,10 @@ Each result is posted to the pull request with the exact tree it tested. Only a 
 - another version has been released to everyone since,
 - this Mac has no Xcode, XcodeGen or iOS simulator.
 
-A cut does not wait for a Mac that is off. Pull requests from forks always use GitHub's Macs. Every cut runs its desktop upgrades, and all checks of the signed files, on GitHub.
+A Mac that posted nothing costs no time. If it posted that it is running and then stopped, a cut waits up to 5 minutes, provided the work began within the last hour. A pull request's CI waits up to 15 minutes.
+
+Pull requests from forks always use GitHub's Macs. Every cut runs its desktop upgrades, and all checks of the signed files, on GitHub.
 
 Main accepts this Mac's macOS checks only if every other job of the pull request's CI passed on the same tree and base. Otherwise it runs CI again, on GitHub's Macs, and the cut waits for that.
 
-The checks run as you, on your own Mac, with your installed Xcode. They get none of your tokens, and the macOS checks get a temporary home folder, but that is not a sandbox. The command refuses a commit that heads an open pull request from a fork. It cannot tell where other commits came from, so read someone else's work before running it here. Ctrl-C stops the work and hands it back to GitHub. Logs are in `.cache/tend/mac-ci` and `.cache/tend/rehearse`; Rust output is kept in `~/.cache/tend-ci` (about 6 GB).
+The checks run as you, on your own Mac, with your installed Xcode. They get a temporary home folder and none of your tokens, but that is not a sandbox. The command refuses a commit that heads an open pull request from a fork. It cannot tell where other commits came from, so read someone else's work before running it here. Ctrl-C stops the work and hands it back to GitHub. Logs are in `.cache/tend/mac-ci` and `.cache/tend/rehearse`; Rust output is kept in `~/.cache/tend-ci` (about 6 GB).
