@@ -2370,7 +2370,7 @@ const composeIn = async (
           await askedAs(
             "tendies.start",
             input,
-            callerOf(by, made, null),
+            callerOf(by, made, null, "here"),
             signal,
           ),
         ),
@@ -4400,7 +4400,13 @@ const composeIn = async (
     ),
     procedure("tools.run", "runtime", async (input, as, signal) =>
       as.kind === "runtime" && as.hand.kind === "tend"
-        ? running.run(input.within, input.call, input.input, signal, as.from)
+        ? running.run(
+            input.within,
+            input.call,
+            input.input,
+            signal,
+            as.from === "here" ? undefined : as.from.machine,
+          )
         : refused("denied", RUN_IN_TENDS_HAND),
     ),
     procedure("mail.deliver", "runtime", (input, as) => {
@@ -4525,7 +4531,7 @@ const composeIn = async (
     ...handler,
     run: async (input, as, signal) => {
       const to =
-        as.kind === "app" && as.from === undefined
+        as.kind === "app" && as.from === "here"
           ? writtenTo(handler.name, input, {
               asks: () => [...asks.open(), ...farListings.asks()],
               root: roster.root,
@@ -4547,7 +4553,7 @@ const composeIn = async (
     by: Hand,
     signal: AbortSignal,
   ): Promise<Answered<AnswerOf<N>>> =>
-    askedAs(name, input, callerOf(by, ASKED, null), signal);
+    askedAs(name, input, callerOf(by, ASKED, null, "here"), signal);
 
   const askedAs = async <N extends ProcedureName>(
     name: N,

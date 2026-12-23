@@ -323,6 +323,7 @@ const bench = async (
           hand: by as Extract<Hand, { readonly kind: "tendy" | "tend" }>,
           made: { kind: "asked" },
           claim: null,
+          from: "here",
         },
         life.signal,
       );
@@ -339,7 +340,7 @@ const bench = async (
             files: [],
             pointed: [],
           },
-          { kind: "app", made: { kind: "asked" }, claim: null },
+          { kind: "app", made: { kind: "asked" }, claim: null, from: "here" },
           life.signal,
         ),
     stop: (to) =>
@@ -347,7 +348,7 @@ const bench = async (
         .find((one) => one.name === "tendies.stop")!
         .run(
           { tendy: to },
-          { kind: "app", made: { kind: "asked" }, claim: null },
+          { kind: "app", made: { kind: "asked" }, claim: null, from: "here" },
           life.signal,
         ),
     follow: () => {

@@ -46,13 +46,15 @@ export type Made =
       readonly owner: TendyId;
     };
 
+/** This machine's own socket, or the machine at the other end of a link. */
+export type CameFrom = "here" | { readonly machine: MachineId };
+
 export type Caller =
   | {
       readonly kind: "app";
       readonly made: Made;
       readonly claim: Claim | null;
-      // The linked machine it came from. Left out for this machine's own socket.
-      readonly from?: MachineId;
+      readonly from: CameFrom;
     }
   | { readonly kind: "tendy"; readonly tendy: TendyId }
   | {
@@ -60,14 +62,19 @@ export type Caller =
       readonly hand: RuntimeHand;
       readonly made: Made;
       readonly claim: Claim | null;
-      readonly from?: MachineId;
+      readonly from: CameFrom;
     };
 
 export type Opens = Caller["kind"];
 
 export const ASKED: Made = { kind: "asked" };
 
-export const APP: Caller = { kind: "app", made: ASKED, claim: null };
+export const APP: Caller = {
+  kind: "app",
+  made: ASKED,
+  claim: null,
+  from: "here",
+};
 
 export const madeBy = (caller: Caller): Made =>
   caller.kind === "tendy" ? ASKED : caller.made;

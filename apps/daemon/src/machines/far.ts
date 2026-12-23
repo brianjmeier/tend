@@ -27,6 +27,7 @@ import {
   ASKED,
   doorOf,
   type Caller,
+  type CameFrom,
   type Handler,
   type Made,
 } from "../serve/index";
@@ -57,10 +58,11 @@ export const callerOf = (
   by: Hand,
   made: Made,
   claim: Claim | null,
+  from: CameFrom,
 ): Exclude<Caller, { readonly kind: "tendy" }> =>
   by.kind === "person"
-    ? { kind: "app", made, claim }
-    : { kind: "runtime", hand: by, made, claim };
+    ? { kind: "app", made, claim, from }
+    : { kind: "runtime", hand: by, made, claim, from };
 
 const unrelayed = (procedure: ProcedureName, as: Caller): string | null =>
   as.kind === "app" &&
@@ -173,7 +175,7 @@ export const farServed = (
   >();
   return {
     call: async (id, by, procedure, input, signal, from, sent) => {
-      const as: Caller = { ...callerOf(by, ASKED, null), from };
+      const as = callerOf(by, ASKED, null, { machine: from });
       // The window can review and approve local code. A peer can only
       // supply the draft the window requested, never act as that window.
       if (

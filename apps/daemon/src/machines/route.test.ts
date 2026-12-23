@@ -55,7 +55,12 @@ const NEAR = TendyId.spelled("t-near");
 const FAR = TendyId.spelled("t-far");
 const GONE = TendyId.spelled("t-gone");
 const ASKER = TendyId.spelled("t-asker");
-const APP: Caller = { kind: "app", made: { kind: "asked" }, claim: null };
+const APP: Caller = {
+  kind: "app",
+  made: { kind: "asked" },
+  claim: null,
+  from: "here",
+};
 const reported: string[] = [];
 const report = (what: string): void => {
   reported.push(what);
@@ -776,6 +781,7 @@ describe("the runtime's door", () => {
         hand: { kind: "tendy", tendy: ASKER },
         made: { kind: "asked" },
         claim: null,
+        from: "here",
       },
     );
     await b.run(
@@ -786,6 +792,7 @@ describe("the runtime's door", () => {
         hand: { kind: "tend" },
         made: { kind: "asked" },
         claim: null,
+        from: "here",
       },
     );
     await b.run(
@@ -796,6 +803,7 @@ describe("the runtime's door", () => {
         hand: { kind: "tend" },
         made: { kind: "asked" },
         claim: null,
+        from: "here",
       },
     );
     b.life.abort();
@@ -812,6 +820,7 @@ describe("the runtime's door", () => {
             hand: { kind: "tend" },
             made: { kind: "asked" },
             claim: null,
+            from: "here",
           },
         },
       ],
@@ -896,6 +905,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
       hand: { kind: "tend" },
       made: { kind: "asked" },
       claim: null,
+      from: "here",
     } as const;
     const run = {
       machine: devbox,
@@ -986,6 +996,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
         hand: { kind: "tend" },
         made: { kind: "asked" },
         claim: null,
+        from: "here",
       },
       life.signal,
     );
@@ -1601,6 +1612,7 @@ describe("what a daemon answers a peer", () => {
           hand: { kind: "tendy", tendy: ROOTS_CHILD },
           made: { kind: "asked" },
           claim: null,
+          from: "here",
         },
         signal,
       );
@@ -1611,6 +1623,7 @@ describe("what a daemon answers a peer", () => {
           hand: { kind: "tend" },
           made: { kind: "asked" },
           claim: null,
+          from: "here",
         },
         signal,
       );
@@ -1814,6 +1827,7 @@ describe("a machine that is linked and does not answer", () => {
     hand: { kind: "tend" },
     made: { kind: "asked" },
     claim: null,
+    from: "here",
   };
 
   test("a call Tend keeps is kept under the id it was sent by once the machine has not answered in time, and the call sent goes on", async () => {
