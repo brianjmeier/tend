@@ -79,24 +79,32 @@ const saidBy = ({ said, unread }: Asked): string =>
 const keyOf = (proposer: TendyId): PartKey =>
   parsePartKey(`settings-followed/${proposer}`) as PartKey;
 
-// The set in words, and the names a mail that asked for it could hold.
+// The set in words, and what a mail that asked for it could call its settings: their ids and their labels.
 export type SettingsSet = {
   readonly words: string;
   readonly names: readonly string[];
 };
 
 const UNNAMED =
-  "You named none of the settings it changes, so they are not named here. If you asked for something, ask by mail whether this is it.";
+  "What it changes is not said here, because your mail names none of its settings by its id or its full label. If you asked for something, ask by mail whether this is it.";
 
 const saidOf = (set: string | null): string => set ?? UNNAMED;
 
+const JOINED = "[\\p{L}\\p{N}_]";
+
+const namedAs = (name: string): RegExp => {
+  const spelled = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // One word alone is a word of any sentence, so an id of one word counts only in quotes.
+  return /[.\s]/.test(name)
+    ? new RegExp(
+        `(?<!${JOINED}|${JOINED}[.-])${spelled}(?!${JOINED}|[.-]${JOINED})`,
+        "iu",
+      )
+    : new RegExp(`(["'\`])${spelled}\\1`, "u");
+};
+
 const namesOne = (said: string, names: readonly string[]): boolean =>
-  names.some((name) =>
-    new RegExp(
-      `(?<![\\p{L}\\p{N}_])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_])`,
-      "iu",
-    ).test(said),
-  );
+  names.some((name) => namedAs(name).test(said));
 
 export const proposedWords = (
   name: string,
@@ -152,9 +160,6 @@ export const unproposedWords = (
         : ` Its last settings.change was refused: ${refusal.why}`;
   return `${name} ended its turn and proposed no settings for ${asked}, so no card waits for the person.${refused}`;
 };
-
-export const otherProposedWords = (name: string): string =>
-  `${name} ended its turn. It proposed settings, but your mail names none of them. If you asked for something, ask by mail whether that was it.`;
 
 export type FollowersOptions = {
   readonly writer: Pick<Writer, "doc" | "commit">;
@@ -294,12 +299,9 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
         named: namesOne(said, set.names),
       });
       const asked = now.asked.map((one) => read(one.tendy, saidBy(one)));
-      const meant = asked.filter((one) => one.named);
-      // Only when no mail named what it changes can it be for any of them.
-      const hears = meant.length === 0 ? asked : meant;
       const told = [
         { tendy: garden, said: "", named: true },
-        ...hears,
+        ...asked,
         ...(now.set?.told ?? []).map((one) => read(one.tendy, one.said)),
       ].filter(
         (one, at, all) =>
@@ -308,8 +310,11 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
       );
       if (told.length === 0) return;
       await keep(proposer, {
+        // One whose mail names none of it may have asked for something else, which a later turn can still answer.
         asked: now.asked
-          .filter(({ tendy }) => !told.some((one) => one.tendy === tendy))
+          .filter(
+            ({ tendy }) => !told.find((one) => one.tendy === tendy)?.named,
+          )
           .map((one) => ({ ...one, refused: null, proposed: true })),
         set: { told, late: false },
       });
@@ -362,11 +367,8 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
   const tellUnproposed = (proposer: TendyId, ended: readonly Asked[]): void => {
     const name = named(proposer);
     const home = options.home();
-    const other = ended.filter((one) => one.proposed && one.refused === null);
-    other
-      .filter((one) => !one.answered)
-      .forEach((one) => tell(one.tendy, otherProposedWords(name)));
-    const none = ended.filter((one) => !other.includes(one));
+    // One that heard of a set when it was proposed knows that a card waits.
+    const none = ended.filter((one) => !one.proposed);
     // Why it was refused can hold a setting's value, which only Home may read.
     none
       .filter((one) => !one.answered && one.tendy !== home)
@@ -382,7 +384,11 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
       );
     const why = none.find((one) => one.refused !== null)?.refused ?? null;
     // A Tendy that only had its question answered is no failed proposal.
-    if (home === null || (why === null && none.every((one) => one.answered)))
+    if (
+      home === null ||
+      none.length === 0 ||
+      (why === null && none.every((one) => one.answered))
+    )
       return;
     tell(
       home,
