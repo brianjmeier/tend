@@ -15,7 +15,7 @@ import { keepDroppedToolkits } from "../settings/kept-toolkits";
 import { openWriter } from "../state/index";
 import { drawsKey } from "../draws/index";
 import { transcript, WHOLES_BYTES } from "../turns/transcript";
-import { homeCopy, type Copy } from "./home-copy";
+import { homeCopy, type Copy, type HomeCopy } from "./home-copy";
 
 const STATE = "/loft/tend/state";
 
@@ -396,6 +396,74 @@ test("while Home is cut off, its conversation, draft and pages are read from the
     { kind: "read", answer: "water at dusk" },
     "missing",
   ]);
+});
+
+const drafted = (revision: string, draft: string): Copy => ({
+  revision,
+  home: {
+    ...copyAt(revision, "", 0).home,
+    files: [{ path: "draft.txt", bytes: btoa(draft) }],
+  },
+});
+
+const draftOf = (copy: HomeCopy): Promise<unknown> =>
+  copy.reads("tendies.draft", { tendy: FERN });
+
+test("a read while a copy is being kept is answered from that copy, also when it is the first", async () => {
+  const world = fakeWorld(FAKE_START);
+  let held = Promise.withResolvers<void>();
+  let written = Promise.withResolvers<void>();
+  held.resolve();
+  const { copy } = await benchOn({
+    ...world.files,
+    flushFolder: async (folder) => {
+      written.resolve();
+      await held.promise;
+      await world.files.flushFolder(folder);
+    },
+  });
+  for (const [revision, draft] of [
+    ["r-1", "water at dusk"],
+    ["r-2", "water at dawn"],
+  ] as const) {
+    held = Promise.withResolvers();
+    written = Promise.withResolvers();
+    const keeping = copy.keep(drafted(revision, draft), "the shed");
+    await written.promise;
+    const reading = draftOf(copy);
+    held.resolve();
+    expect(await keeping).toBe(revision);
+    expect(await reading).toEqual({ kind: "read", answer: draft });
+  }
+});
+
+test("a copy whose file is gone answers nothing, and the same copy kept again is read", async () => {
+  const world = fakeWorld(FAKE_START);
+  const { copy } = await benchOn(world.files);
+  const kept = drafted("r-1", "water at dusk");
+  await copy.keep(kept, "the shed");
+  await world.files.remove(`${STATE}/home-copy.json`);
+  expect(await draftOf(copy)).toBeNull();
+  await copy.keep(kept, "the shed");
+  expect(await draftOf(copy)).toEqual({
+    kind: "read",
+    answer: "water at dusk",
+  });
+});
+
+test("copies that come one after another never leave a read without an answer", async () => {
+  const { copy } = await benchOn(fakeWorld(FAKE_START).files);
+  await copy.keep(drafted("r-0", "0"), "the shed");
+  const reads: Promise<unknown>[] = [];
+  const keeps: Promise<string>[] = [];
+  for (let n = 1; n <= 40; n += 1) {
+    keeps.push(copy.keep(drafted(`r-${n}`, String(n)), "the shed"));
+    reads.push(draftOf(copy));
+  }
+  await Promise.all(keeps);
+  expect(await Promise.all(reads)).toEqual(
+    reads.map((_, n) => ({ kind: "read", answer: String(n + 1) })),
+  );
 });
 
 test("a newer copy is read from its own folder and the older one's folder is cleared, and a copy naming no Home is refused and never offered to move", async () => {
