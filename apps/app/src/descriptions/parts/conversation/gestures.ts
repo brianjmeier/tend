@@ -302,7 +302,7 @@ export function useBoardGestures({ ground, world, now, moveTo, pin }: Board) {
       return;
     if (
       !stop.hasAttribute("data-stop") &&
-      !stop.matches("[data-ask] :focus-visible")
+      !stop.matches("[data-call] :focus-visible")
     )
       return;
     moveTo(

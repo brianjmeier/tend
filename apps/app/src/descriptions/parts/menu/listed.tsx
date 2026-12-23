@@ -3,9 +3,9 @@ import type { Glyph } from "../../../../../../packages/kit/src/parts/press/press
 import { cx, Icon } from "../../../kit/icons";
 import { ITEM, POPUP } from "../../../kit/menu";
 import { useOpener } from "../../../kit/use-overlay-focus";
-import type { Acting, Setting } from "../drawing";
+import type { Setting } from "../drawing";
 import { useField } from "../fields";
-import { Sentence } from "../press/press";
+import { Sentence, type Acting } from "../../../kit/press-button";
 
 export type Row =
   | { readonly kind: "press"; readonly glyph: Glyph; readonly press: Acting }

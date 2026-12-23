@@ -2,12 +2,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type {
   Act,
+  Acts,
   ClearAll,
   ClearOne,
 } from "../../../../packages/view/src/index";
 import { useCanvasSeat } from "../descriptions/selection";
 import { Icon, type IconName } from "../kit/icons";
-import { Press, labelledPress, pressClass } from "../kit/primitives";
+import { PressButton } from "../kit/press-button";
+import { Press, labelledPress } from "../kit/primitives";
 import {
   RETURNS_WHEN_LOST,
   focusKept,
@@ -74,6 +76,9 @@ function ClearAsked({
   );
 }
 
+export const clearTogether = (acts: readonly Act[], onAct: Acts) =>
+  Promise.allSettled(acts.map((act) => Promise.resolve(onAct(act))));
+
 export type ClearSaid = "press" | "named";
 
 export type ClearingAll = {
@@ -89,9 +94,7 @@ export const useClearAll = (
   const [asking, setAsking] = useState(false);
   const clear = (sure: ClearAll) => {
     setAsking(false);
-    void Promise.allSettled(
-      sure.acts.map((act) => Promise.resolve(onAct(act))),
-    );
+    void clearTogether(sure.acts, onAct);
   };
   const confirm =
     all === null || !asking ? null : (
@@ -150,17 +153,15 @@ export function ClearPress({
   const clearing = useClearOne(clear, run);
   return (
     <>
-      <button
-        type="button"
+      <PressButton
+        look="ghost"
+        glyph={CLEAR_GLYPH[clear.word]}
+        word={clear.word}
         title={clear.says}
         aria-label={clear.says}
         disabled={disabled}
-        className={pressClass("ghost")}
-        onClick={clearing.press}
-      >
-        <Icon name={CLEAR_GLYPH[clear.word]} size={14} />
-        {clear.word}
-      </button>
+        onPress={clearing.press}
+      />
       {clearing.confirm}
     </>
   );

@@ -46,6 +46,7 @@ import {
   type Data,
   type ShownPage,
   type Tendy,
+  type CallOf,
 } from "./index";
 import { partsIn } from "../../kit/src/presses";
 import { ageOf, whenWords } from "./age";
@@ -295,6 +296,43 @@ const clearAllOf = (data: Data, tendy: Tendy, ask: Call): ClearAll | null => {
 
 const seenWords = (name: string): string =>
   `Seen: it clears, and ${name} is not told`;
+
+export type LookView = CallOf<"look">;
+
+export const isLook = (view: AskView): view is LookView =>
+  view.wants.kind === "look";
+
+export type Group<T> = readonly [T, ...T[]];
+
+export const grouped = <T>(
+  all: readonly T[],
+  keyOf: (one: T) => string,
+): readonly Group<T>[] => {
+  const groups = new Map<string, Group<T>>();
+  for (const one of all) {
+    const key = keyOf(one);
+    const before = groups.get(key);
+    groups.set(key, before === undefined ? [one] : [...before, one]);
+  }
+  return [...groups.values()];
+};
+
+export const lookCardKey = (look: LookView): string =>
+  look.wants.shows.kind === "save"
+    ? `look ${look.key}`
+    : `tendy ${look.who.id}`;
+
+export const lookCardsOf = (
+  looks: readonly LookView[],
+): readonly Group<LookView>[] => grouped(looks, lookCardKey);
+
+export const seenAllOf = (looks: Group<LookView>) => ({
+  word: `Seen all ${looks.length}`,
+  says: `Seen: all ${looks.length} clear, and ${looks[0].who.name} is not told`,
+  acts: looks
+    .filter((look) => look.waitsFor === null)
+    .map((look) => look.clear.act),
+});
 
 const clearOne = (tendy: Tendy, ask: Call): ClearOne => {
   if (ask.wants.kind === "look")

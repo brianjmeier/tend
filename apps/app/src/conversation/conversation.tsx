@@ -1620,7 +1620,7 @@ export function Talk({
   const goToAsk = (ask: (typeof asks)[number]): void => {
     if (cards !== null) return cards.goAsk(ask.ask);
     const root = surface.current?.closest('[role="tabpanel"]') ?? document;
-    const card = root.querySelector<HTMLElement>(`[data-ask="${ask.key}"]`);
+    const card = root.querySelector<HTMLElement>(`[data-call="${ask.key}"]`);
     if (card === null) return;
     card.tabIndex = -1;
     card.scrollIntoView?.({ block: "nearest" });

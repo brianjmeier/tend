@@ -14,7 +14,7 @@ import {
 import { HOME_NAME, listedAt } from "../../../../../../packages/view/src/index";
 import { FOCUS_RING, ROW_PRESS } from "../../../kit/primitives";
 import { drawn } from "../drawing";
-import { PressButton } from "../press/press";
+import { PressButton } from "../../../kit/press-button";
 import { OpensWith } from "../../frame-state";
 
 export function AlertMark({ size }: { readonly size: number }) {

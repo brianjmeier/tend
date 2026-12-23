@@ -2,8 +2,8 @@ import { useId, type ReactNode } from "react";
 
 import { Confirm } from "../../../../../../packages/kit/src/parts/confirm/confirm";
 import { useSheetDismiss } from "../../../kit/modal-layer";
-import { drawn, type Acting } from "../drawing";
-import { PressButton } from "../press/press";
+import { drawn } from "../drawing";
+import { PressButton, type Acting } from "../../../kit/press-button";
 import { Cover } from "../../place";
 
 export const DIALOG = "[role=alertdialog]";

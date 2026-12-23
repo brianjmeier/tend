@@ -1,7 +1,7 @@
 import { FilePart } from "../../../../../../packages/kit/src/parts/file/file";
 import { Icon } from "../../../kit/icons";
 import { drawn } from "../drawing";
-import { PressButton } from "../press/press";
+import { PressButton } from "../../../kit/press-button";
 
 export const DrawnFile = drawn(
   FilePart,

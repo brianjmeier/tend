@@ -35,6 +35,7 @@ import { ModalLayer, ModalPanel } from "../kit/modal-layer";
 import { choiceClass, labelledPress } from "../kit/primitives";
 import { useCover } from "../kit/use-overlay-focus";
 import { COMMIT_SHORTCUTS, isCommit, TEND_ACTION } from "../shell/keys";
+import { WaitsForLink } from "./call-parts";
 import {
   glyphOf,
   useDraftAnswering,
@@ -487,12 +488,7 @@ function Answer({ view, act, drafts, onHeld, onClose, onNext }: AnswerProps) {
         ))}
       </div>
       <footer className="flex min-w-0 flex-col gap-2 border-t border-line px-4 pt-3 pb-[max(var(--safe-area-inset-bottom,0px),12px)]">
-        {view.waitsFor === null ? null : (
-          <p
-            role="status"
-            className="m-0 text-meta text-muted"
-          >{`Your answer waits for the link to ${view.waitsFor}.`}</p>
-        )}
+        <WaitsForLink view={view} />
         {sent !== null && !held ? (
           <p
             role="status"

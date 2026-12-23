@@ -63,6 +63,9 @@ How a change reaches main is in `docs/agents/landing.md`.
 - Shared packages may not import application implementations. Only
   `packages/programs/src/adapters.ts` imports a program's adapter. Run
   `bun run check-deps` after changing boundaries.
+- A boundary is never a reason for a copy. When one refuses an import of
+  something both sides need, that thing is in the wrong module: move it to
+  where both may import it, and update its importers.
 - Role-specific behavior belongs in role and toolkit code, never Tend core.
 - Agents do the work; role code makes the flow work. If code can decide it,
   code decides it. An agent never picks, finds or remembers who receives its

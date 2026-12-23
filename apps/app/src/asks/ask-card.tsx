@@ -2,7 +2,6 @@ import { useId } from "react";
 
 import { gardenProposal } from "../../../../packages/protocol/src/index";
 import {
-  askerWords,
   heldWords,
   leftOf,
   NOTHING_CHOSEN,
@@ -13,7 +12,6 @@ import type {
   AskOptionView,
   AskQuestionView,
   AskView,
-  ShownPage,
 } from "../../../../packages/view/src/index";
 import {
   glyphOf,
@@ -22,23 +20,22 @@ import {
   type HeldDrawing,
 } from "./answering";
 import { QUESTION_FOCUS, useAskKeys } from "./keys";
+import {
+  AnswerPress,
+  CallFoot,
+  OpenPress,
+  WaitsForLink,
+  ShowPress,
+} from "./call-parts";
+import { CallRow } from "./call-row";
 import { ClearPress } from "./clear-all";
 import { AsideChoices, OptionWords, QuestionWords } from "./question-words";
 import { QuestionDetails } from "./question-details";
 import { AskStanding } from "./standing";
-import { Sprite } from "../face/sprite";
 import { cx, Icon } from "../kit/icons";
 import { Loader } from "../kit/loader";
-import { choiceClass, FOCUS_RING, pressClass } from "../kit/primitives";
-import { RoleChip } from "../kit/role-chip";
+import { choiceClass } from "../kit/primitives";
 import { KeyHint } from "../shell/key-hint";
-import { COMMIT_SHORTCUTS } from "../shell/keys";
-import { Tip } from "../kit/tip";
-import { useShowWords } from "./shown-page";
-import { LiveText } from "../transcript/live-words";
-import { NO_TENDY_REFS } from "../transcript/tendy-refs";
-
-const FACT = "font-mono text-fact text-muted";
 
 export type QuestionProps = {
   readonly view: AskView;
@@ -269,30 +266,6 @@ function QuestionBlock(
   );
 }
 
-export function ShowPress({
-  shown,
-  asker,
-  onAct,
-}: {
-  readonly shown: ShownPage;
-  readonly asker: string;
-  readonly onAct: (act: Act) => Promise<void> | void;
-}) {
-  const { word, sentence } = useShowWords(shown, asker);
-  return (
-    <Tip detail={null} keys={null} text={sentence}>
-      <button
-        type="button"
-        className={pressClass("quiet")}
-        onClick={() => onAct(shown.show)}
-      >
-        <Icon name="file" size={14} />
-        {word}
-      </button>
-    </Tip>
-  );
-}
-
 export function AskCard({
   ask,
   onAct,
@@ -306,60 +279,21 @@ export function AskCard({
 }) {
   const answering = useAnswering(ask, onAct);
   const { chosen, pressed, held, replies, send, clear } = answering;
-  const keys = useAskKeys(ask, answering);
-  const who = ask.who;
   const argument = ask.argument;
   const sendable =
     (!ask.sendsOnPick && ask.questions.length > 0) ||
     chosen.some((one) => one.aside !== "none" || one.picked.length > 0);
   const left = ask.questions.length > 1 ? leftOf(ask, chosen) : 0;
   return (
-    <article
-      data-ask={ask.key}
-      tabIndex={0}
-      aria-label={`${askerWords(who.name, ask.wants.kind)}: ${ask.title}`}
-      {...keys}
-      className={cx(
-        "grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 rounded-press py-3 first:pt-1 last:pb-1 touch:grid-cols-[minmax(0,1fr)] touch:[&>[data-sprite]]:hidden",
-        FOCUS_RING,
-      )}
-    >
-      <Sprite palette={who.palette} size="mini" pose="attentive" ahead={null} />
-      <div className="min-w-0">
-        <div className="flex min-h-[18px] min-w-0 flex-wrap items-center gap-x-2 text-meta text-muted">
-          <span className="min-w-0 font-medium text-ink [overflow-wrap:anywhere]">
-            {who.name}
-          </span>
-          <RoleChip role={who.role} palette={who.palette} />
-          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-            {who.garden}
-          </span>
-          <span className={cx(FACT, "flex-none")}>{ask.at}</span>
-        </div>
-        <p className="m-0 mt-1 text-ui font-semibold text-ink [overflow-wrap:anywhere]">
-          <LiveText
-            garden={null}
-            text={ask.title}
-            keyPrefix="title"
-            tendies={NO_TENDY_REFS}
-          />
-        </p>
-        {ask.why === null ? null : (
-          <p
-            data-ask-why=""
-            className="m-0 mt-1 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]"
-          >
-            <LiveText
-              garden={null}
-              text={ask.why}
-              keyPrefix="why"
-              tendies={NO_TENDY_REFS}
-            />
-          </p>
-        )}
-        <div className="mt-1">
-          <AskStanding view={ask} />
-        </div>
+    <>
+      <CallRow
+        view={ask}
+        why={ask.why}
+        framed={false}
+        stop={false}
+        keys={useAskKeys(ask, answering)}
+      >
+        <AskStanding view={ask} />
         <div className="flex min-w-0 flex-col divide-y divide-line touch:px-0.5">
           {ask.questions.map((question, at) => (
             <QuestionBlock
@@ -373,37 +307,16 @@ export function AskCard({
             />
           ))}
         </div>
-        {ask.waitsFor === null ? null : (
-          <p
-            role="status"
-            className="m-0 mt-1 flex items-center gap-[6px] text-meta text-muted"
-          >
-            <span className="text-faint">
-              <Icon name="clock" size={14} />
-            </span>
-            Your answer waits for the link to {ask.waitsFor}.
-          </p>
-        )}
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-line pt-2">
+        <WaitsForLink view={ask} />
+        <CallFoot ref={null} lined>
           {sendable ? (
-            <button
-              type="button"
-              aria-busy={(pressed === "send" && !held) || undefined}
-              aria-keyshortcuts={`Enter ${COMMIT_SHORTCUTS}`}
-              disabled={held || replies === null || pressed !== null}
-              className={pressClass("primary")}
-              onClick={send}
-            >
-              {pressed === "send" && !held ? (
-                <span data-press-icon="" className="-mx-[3px] inline-flex">
-                  <Loader />
-                </span>
-              ) : (
-                <Icon name="send" size={14} />
-              )}
-              {left === 0 ? "Send answer" : `Send answer · ${left} left`}
-              {replies === null ? null : <KeyHint keys="↵" />}
-            </button>
+            <AnswerPress
+              word={left === 0 ? "Send answer" : `Send answer · ${left} left`}
+              ready={replies !== null}
+              going={pressed === "send" && !held}
+              disabled={held || pressed !== null}
+              onPress={send}
+            />
           ) : null}
           <ClearPress
             clear={ask.clear}
@@ -411,22 +324,17 @@ export function AskCard({
             disabled={held || pressed !== null}
           />
           {argument === null ? null : (
-            <ShowPress shown={argument} asker={who.name} onAct={onAct} />
+            <ShowPress
+              shown={argument}
+              asker={ask.who.name}
+              hint={null}
+              onAct={onAct}
+            />
           )}
-          {opens ? (
-            <button
-              type="button"
-              aria-label={`Open ${who.name}`}
-              className={cx(pressClass("ghost"), "ml-auto")}
-              onClick={() => onAct(ask.open)}
-            >
-              <Icon name="external" size={14} />
-              Open
-            </button>
-          ) : null}
-        </div>
-      </div>
+          {opens ? <OpenPress view={ask} onAct={onAct} /> : null}
+        </CallFoot>
+      </CallRow>
       {answering.asking}
-    </article>
+    </>
   );
 }

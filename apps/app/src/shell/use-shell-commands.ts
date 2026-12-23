@@ -8,7 +8,7 @@ import { inGardenBody, nextFrom, opensOn } from "../frame/reach";
 import {
   heldBack,
   ownerOf,
-  ownsLetters,
+  lettersOf,
   shellCommandOf,
   shortcutOf,
   type Platform,
@@ -36,7 +36,7 @@ export const useShellCommands = (
     if (!enabled) return;
     const answer = (event: KeyboardEvent) => {
       const where = {
-        letters: ownsLetters(event.target),
+        letters: lettersOf(event.target),
         owner: ownerOf(event.target),
         row: rowTendyOf(event.target) !== null,
         garden: inGardenBody(event.target),

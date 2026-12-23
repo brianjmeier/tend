@@ -13,8 +13,8 @@ import { OverlaysIn, IN_THE_WINDOW } from "../../place";
 import { CanvasSeatContext, useCanvasSeat } from "../../selection";
 import { COUNT_VOICE } from "../../region-kinds/count-voice";
 import { Hides } from "../overlay/covering";
-import { drawn, Nothing, type Acting, type Kept } from "../drawing";
-import { PressButton } from "../press/press";
+import { drawn, Nothing, type Kept } from "../drawing";
+import { PressButton, type Acting } from "../../../kit/press-button";
 import { Sheeted } from "../sheet/sheet";
 
 const OWN_HIDING = { hidden: false, hide: () => {} };

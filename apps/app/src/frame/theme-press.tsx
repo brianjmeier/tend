@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from "react";
 
-import { PressButton, usePressShape } from "../descriptions/parts/press/press";
+import { PressButton, usePressShape } from "../kit/press-button";
 import type { Appearances, Face } from "../settings/appearance";
 import { GlyphPress } from "../kit/glyph-press";
 import { cx } from "../kit/icons";

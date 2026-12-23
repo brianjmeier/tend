@@ -1,5 +1,5 @@
 import { ModalLayer, ModalPanel } from "../kit/modal-layer";
-import { PressButton } from "../descriptions/parts/press/press";
+import { PressButton } from "../kit/press-button";
 import { KeyHint } from "../shell/key-hint";
 import { useCover } from "../kit/use-overlay-focus";
 import type { Waiting } from "./next";

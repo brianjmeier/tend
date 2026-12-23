@@ -1145,12 +1145,12 @@ function Canvas({
         ) === null,
     );
     const asks = [
-      ...content.querySelectorAll<HTMLElement>("[data-ask]"),
+      ...content.querySelectorAll<HTMLElement>("[data-call]"),
     ].flatMap((ask) => {
       const card = ask.closest<HTMLElement>("[data-card]");
-      return ask.dataset.ask === undefined || card === null
+      return ask.dataset.call === undefined || card === null
         ? []
-        : [{ region: ask.dataset.ask, box: scroll.box(card, content) }];
+        : [{ region: ask.dataset.call, box: scroll.box(card, content) }];
     });
     const before = lastCards.current;
     lastCards.current = flowing;
@@ -1313,7 +1313,7 @@ function Canvas({
     const element =
       world.current === null
         ? null
-        : (world.current.querySelector<HTMLElement>(`[data-ask="${ask}"]`) ??
+        : (world.current.querySelector<HTMLElement>(`[data-call="${ask}"]`) ??
           world.current.querySelector<HTMLElement>("[data-asks]"));
     const card =
       element === null ? null : element.closest<HTMLElement>("[data-card]");
@@ -1388,7 +1388,7 @@ function Canvas({
       if (askIn(live, wished.ask) === null) return shows.drop(tendy);
       if (covering) return bubble.keep({ ...bubble.keptIn(pane), open: false });
       if (!measured.asks.some((one) => one.region === wished.ask)) {
-        if (!world.current?.querySelector("[data-asks], [data-ask]"))
+        if (!world.current?.querySelector("[data-asks], [data-call]"))
           shows.drop(tendy);
         return;
       }

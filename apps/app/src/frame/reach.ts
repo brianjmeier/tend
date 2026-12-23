@@ -101,10 +101,23 @@ export const openStop = (target: EventTarget | null, acts: FrameActs): void =>
 export const alongFrom = (target: EventTarget | null, acts: FrameActs): void =>
   actIn(target, "[data-tie]", acts.ties);
 
+const needAt = (target: EventTarget | null): HTMLElement | null => {
+  if (!(target instanceof Element)) return null;
+  const stop = stopAt(target);
+  if (stop?.hasAttribute("data-need")) return stop;
+  for (const holder of ["[data-question]", "[data-ask]"]) {
+    const need = target
+      .closest(holder)
+      ?.querySelector<HTMLElement>("[data-need]");
+    if (need) return need;
+  }
+  return null;
+};
+
 export const nextNeedFrom = (target: EventTarget | null): boolean => {
   const needs = stopsHere().filter((stop) => stop.hasAttribute("data-need"));
   if (needs.length === 0) return false;
-  const from = stopAt(target);
+  const from = needAt(target);
   const at = from === null ? -1 : needs.indexOf(from);
   const to = needs[(at + 1) % needs.length];
   if (to !== undefined) focusOn(to);
