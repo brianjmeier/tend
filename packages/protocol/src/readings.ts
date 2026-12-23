@@ -283,7 +283,7 @@ const referencedSince = (decoder: Shaped<ListedRow>): Shaped<ListedRow> =>
     ),
   );
 
-const listedRow: Shaped<ListedRow> = referencedSince(
+export const listedRow: Shaped<ListedRow> = referencedSince(
   filledSince(LEFT_OUT, rowStruct),
 );
 

@@ -65,6 +65,8 @@ const RELAYED_ONLY: Readonly<Record<string, (from: MachineId) => string>> = {
     `${from} sent a card action outside the person's window, so nothing was pressed`,
   "boards.press": (from) =>
     `${from} sent a press in the person's hand, and a press is the person's only when the machine they sit at relays it from their window: nothing was pressed`,
+  "resources.press": (from) =>
+    `${from} sent a press in the person's hand, and a press is the person's only when the machine they sit at relays it from their window: nothing was pressed`,
   "gardens.press": (from) =>
     `${from} sent a press in the person's hand, and a press is the person's only when the machine they sit at relays it from their window: nothing was told`,
   "tendies.stopMove": (from) =>
@@ -147,7 +149,8 @@ const readsLocalSnapshot = (
   )
     return false;
   return (
-    (name === "daemon.report" && by.kind === "person") ||
+    ((name === "daemon.report" || name === "resources.read") &&
+      by.kind === "person") ||
     (name === "files.given" && by.kind === "tend")
   );
 };

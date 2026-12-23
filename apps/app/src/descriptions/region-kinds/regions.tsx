@@ -68,6 +68,7 @@ import {
   type ListedLine,
 } from "./lines";
 import { useListing } from "../listing";
+import { Resources } from "./resources";
 
 import { PageFrame } from "./page-frame";
 import { CARD, FRAMES, type Width } from "./frames";
@@ -1373,6 +1374,7 @@ export const WIDTHS: { readonly [C in ComponentName]: Width } = {
   conversation: "reading",
   canvas: "reading",
   holds: "reading",
+  resources: "reading",
 };
 
 export const RENDERS: Renders = {
@@ -1389,4 +1391,5 @@ export const RENDERS: Renders = {
   conversation: Conversation,
   canvas: CanvasShown,
   holds: Holds,
+  resources: Resources,
 };

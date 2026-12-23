@@ -187,6 +187,7 @@ describe("the board filled for Home", () => {
       "gardens",
       "asks",
       "looks",
+      "resources",
       "databases",
     ]);
     expect(home.layout).toEqual({ kind: "locked" });

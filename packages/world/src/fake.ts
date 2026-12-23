@@ -276,6 +276,8 @@ export const resting = (
     stamp: (path) => count(`files.stamp ${path}`, () => files.stamp(path)),
     size: (path) => count(`files.size ${path}`, () => files.size(path)),
     free: (path) => count(`files.free ${path}`, () => files.free(path)),
+    capacity: (path) =>
+      count(`files.capacity ${path}`, () => files.capacity(path)),
     isSymlink: (path) =>
       count(`files.isSymlink ${path}`, () => files.isSymlink(path)),
     canonicalize: (path) =>
@@ -481,8 +483,18 @@ export type Reading =
 export type FakeGauges = Gauges & {
   heap(reading: Reading): void;
   cpu(reading: Reading): void;
+  machine(readings: MachineReadings): void;
   heapReads(): number;
 };
+
+export type MachineReadings = {
+  readonly load: Reading;
+  readonly cores: Reading;
+  readonly memoryBytes: Reading;
+  readonly memoryFreeBytes: Reading;
+};
+
+const reads = (value: number): Reading => ({ kind: "reads", value });
 
 const readingOf = (reading: Reading): number => {
   if (reading.kind === "fails") throw new Error(reading.why);
@@ -492,6 +504,12 @@ const readingOf = (reading: Reading): number => {
 export const fakeGauges = (): FakeGauges => {
   let heap: Reading = { kind: "reads", value: 0 };
   let cpu: Reading = { kind: "reads", value: 0 };
+  let machine: MachineReadings = {
+    load: reads(1),
+    cores: reads(8),
+    memoryBytes: reads(32 * 2 ** 30),
+    memoryFreeBytes: reads(16 * 2 ** 30),
+  };
   let heapReads = 0;
   const heapBytes = gauge(() => {
     heapReads += 1;
@@ -500,6 +518,13 @@ export const fakeGauges = (): FakeGauges => {
   return {
     heapBytes,
     cpuMs: gauge(() => readingOf(cpu)),
+    load: gauge(() => readingOf(machine.load)),
+    cores: gauge(() => readingOf(machine.cores)),
+    memoryBytes: gauge(() => readingOf(machine.memoryBytes)),
+    memoryFreeBytes: gauge(() => readingOf(machine.memoryFreeBytes)),
+    machine: (readings) => {
+      machine = readings;
+    },
     heap: (reading) => {
       heap = reading;
     },
@@ -923,6 +948,8 @@ export type MemFiles = Files & {
 
 export const MEM_FREE_BYTES = 64 * 1024 * 1024 * 1024;
 
+const MEM_CAPACITY_BYTES = 10 * MEM_FREE_BYTES;
+
 const MOST_LINKS = 40;
 
 const hasBytes = (
@@ -1179,6 +1206,7 @@ export const memFiles = (): MemFiles => {
       return hasBytes(entry) ? entry.bytes.length : null;
     },
     free: async () => spared,
+    capacity: async () => MEM_CAPACITY_BYTES,
     isSymlink: async (path) => (await files.kind(path)).kind === "symlink",
     canonicalize: async (path) => {
       const at = reach(path, true);

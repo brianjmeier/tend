@@ -87,6 +87,7 @@ export type Published = {
   readonly shape: PublishedShape;
   readonly every: number;
   readonly readsFor: ReadsFor;
+  readonly lists: "leases" | "rows";
   read(tend: Tend, params: Params): Promise<Json>;
 };
 
@@ -225,6 +226,13 @@ export type PublishDeclaration =
       readonly every: number;
       readonly params: readonly string[];
       readonly read: PublishRead;
+    }
+  | {
+      readonly shape: "list";
+      readonly every: number;
+      readonly params: readonly [];
+      readonly read: PublishRead;
+      readonly lists: "leases";
     };
 
 type Supervisors<Ss extends readonly unknown[]> = {
@@ -780,6 +788,23 @@ const atLeastAMinute = (every: number, field: string, fault: Fault): number =>
         `is ${every} ms, under the floor of ${SOURCE_FLOOR_MS} ms (${SOURCE_FLOOR_MS / 1000} s) a published value is read at most once in: write ${SOURCE_FLOOR_MS} or more`,
       );
 
+const LISTS_LEASES =
+  'is "leases", for a list source with params: [] whose rows are the resources this toolkit leases, or left out';
+
+const listsOf = (
+  published: PublishDeclaration,
+  field: string,
+  fault: Fault,
+): Published["lists"] => {
+  if (!("lists" in published)) return "rows";
+  return published.lists === "leases" &&
+    published.shape === "list" &&
+    Array.isArray(published.params) &&
+    published.params.length === 0
+    ? "leases"
+    : fault(`${field}.lists`, LISTS_LEASES);
+};
+
 const publishesOf = (
   declared: { readonly [name: string]: PublishDeclaration },
   fault: Fault,
@@ -800,6 +825,7 @@ const publishesOf = (
         fault,
       ),
       readsFor: readsForOf(published, field, fault),
+      lists: listsOf(published, field, fault),
       read,
     };
   });

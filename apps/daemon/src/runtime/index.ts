@@ -507,7 +507,14 @@ export type Runtime = {
     sent: Sent,
     signal: AbortSignal | null,
   ): Promise<Answer>;
+  pressHeld(
+    tendy: TendyId,
+    region: RegionId,
+    held: PressHeld,
+    signal: AbortSignal | null,
+  ): Promise<Answer>;
   tellOn(board: Subject, region: RegionId, words: string): Promise<Answer>;
+  readonly inputOf: InputOf;
   fields(tool: string): readonly InputField[] | null;
   run(
     within: ToolkitId,
@@ -1687,7 +1694,20 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         "invalid",
         `a press is made on a Tendy's board, and the ${board.kind} board ${board.kind === "home" ? "has no Home known to this daemon yet" : "holds none"}`,
       );
-    const held = pressHeld(tendy, sent, inputOf);
+    return pressedHeld(
+      tendy,
+      sent.region,
+      pressHeld(tendy, sent, inputOf),
+      from,
+    );
+  };
+
+  const pressedHeld = async (
+    tendy: TendyId,
+    region: RegionId,
+    held: PressHeld,
+    from: AbortSignal | null,
+  ): Promise<Answer> => {
     if (held.kind === "refused") return held.answer;
     const { label, tool } = held.press;
     const input = held.input;
@@ -1695,7 +1715,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       label,
       tool,
       input,
-      region: sent.region,
+      region,
       drawnBy: held.drawnBy,
       at: nowAt(world.clock),
     };
@@ -2060,6 +2080,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       );
     },
     pressOn,
+    pressHeld: pressedHeld,
+    inputOf,
     tellOn,
     fields: (tool) => {
       const schema = inputOf(tool);

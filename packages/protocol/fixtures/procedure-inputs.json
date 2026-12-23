@@ -592,6 +592,18 @@
   "daemon.report": {
     "machine": "mac"
   },
+  "resources.read": {
+    "machine": "mac"
+  },
+  "resources.press": {
+    "machine": "mac",
+    "toolkit": "databases",
+    "label": "Release",
+    "tool": "databases.releaseFor",
+    "input": {
+      "tendy": "t-moss"
+    }
+  },
   "worktrees.giveUp": {
     "machine": "mac",
     "owner": "t-moss"

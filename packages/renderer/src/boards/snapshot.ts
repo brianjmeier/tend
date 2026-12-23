@@ -149,6 +149,7 @@ export const snapshot = (
       case "conversation":
       case "drawing":
       case "canvas":
+      case "resources":
         return [];
     }
   };

@@ -62,6 +62,7 @@ import {
   TendyId,
   ToolkitId,
   type DaemonReport,
+  type MachineResources,
   type FoundWord,
   type WordsFound,
   type MoveWaiting,
@@ -614,6 +615,13 @@ const KIT_REPORT: DaemonReport = {
   ],
 };
 
+const KIT_RESOURCES: MachineResources = {
+  load: { average: 23, cores: 8 },
+  memory: { total: 32 * 2 ** 30, free: 5 * 2 ** 30 },
+  disk: { total: 500e9, free: 19e9 },
+  kinds: [],
+};
+
 const KIT_PULL = /(?<![\w/#])#\d+\b/g;
 
 const kitCard = (said: string, checks: string, waits: string): string =>
@@ -692,6 +700,11 @@ const kitAnswers = (did: (words: string) => void): Answering => ({
   ),
   readLinks: async () => ({ kind: "read", links: [] }),
   readReport: async () => ({ kind: "read", report: KIT_REPORT }),
+  readResources: async () => ({ kind: "read", resources: KIT_RESOURCES }),
+  pressResource: async ({ label }) => (
+    did(`press "${label}"`),
+    { kind: "ran" }
+  ),
   giveUpWorktree: async ({ owner }) => (
     did(`give up the worktree of ${owner}`),
     { kind: "done" }

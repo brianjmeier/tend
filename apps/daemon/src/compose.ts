@@ -369,6 +369,8 @@ import {
   type SecretStore,
 } from "./settings/index";
 import { keepAutomations } from "./settings/kept-automations";
+import { turnLeaseLists } from "./boards/lease-lists";
+import { openResources } from "./resources/index";
 import { keepDroppedToolkits } from "./settings/kept-toolkits";
 import {
   chosenAt,
@@ -2537,6 +2539,16 @@ const composeIn = async (
       ),
   });
   schedule = looking;
+  const resources = openResources({
+    world,
+    under,
+    toolkits: () => registry().toolkits(),
+    root: roster.root,
+    hand: running.toolkitHand,
+    inputOf: running.inputOf,
+    press: running.pressHeld,
+    report,
+  });
   // The listener's roster watcher already follows every changes pulse,
   // including edits that only affect a board or note.
   loaded.code.watch(() => looking.reload(), loading.signal);
@@ -3598,6 +3610,10 @@ const composeIn = async (
     procedure("daemon.report", "app", async () =>
       reportOf(buildId, startedAt, phases(), troubleGroups()),
     ),
+    procedure("resources.read", "app", () => resources.read()),
+    procedure("resources.press", "app", (input, _as, signal) =>
+      resources.press(input, signal),
+    ),
     procedure("worktrees.giveUp", "app", async (input) =>
       givenAnswer(await unowned.release(input.owner, null)),
     ),
@@ -4281,6 +4297,15 @@ const composeIn = async (
     by: Hand,
   ): Promise<Answered<AnswerOf<N>>> =>
     askedIn(name, input, by, unrouting.signal);
+
+  try {
+    await turnLeaseLists(writer);
+  } catch (error) {
+    report(
+      "turning a board's lists of leases into Resources could not finish; Tend will retry on restart",
+      error,
+    );
+  }
 
   if (roster.homeOn() === machine) {
     try {

@@ -67,8 +67,9 @@ export const HOME_TEMPLATE = statements(
   "strips = Strips()",
   'asks = Asks("own")',
   'waiting = Proposals("asks")',
-  'talk = Conversation("Talk", [asks, waiting, gardens, databases, safety, regions, comments])',
+  'talk = Conversation("Talk", [asks, waiting, gardens, resources, databases, safety, regions, comments])',
   'gardens = Plots("Growing here", "cards")',
+  'resources = Listed("resources")',
   'databases = Listed("databases")',
   'safety = Listed("safety")',
   "regions = Regions()",
@@ -201,6 +202,8 @@ const CARRIES: { readonly [S in Shape]: string } = {
   conversation: "a conversation",
   canvas: "a page",
   holds: "what is held here",
+  resources:
+    "every leased resource by the machine it is on, with that machine's load, memory and disk",
 };
 
 const namedAll = (params: readonly string[]): string =>

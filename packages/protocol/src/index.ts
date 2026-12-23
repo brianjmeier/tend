@@ -21,6 +21,7 @@ export * from "./page-look";
 export * from "./press-input";
 export * from "./tendies";
 export * from "./machines";
+export * from "./resources";
 export * from "./health";
 export * from "./filters";
 export * from "./workflows";

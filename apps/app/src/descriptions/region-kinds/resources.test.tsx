@@ -1,0 +1,307 @@
+import "../../../test-support/dom";
+
+import { afterEach, expect, test } from "bun:test";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react";
+
+import { answered, fakeClient } from "../../../../../packages/client/src/fake";
+import type { Call } from "../../../../../packages/client/src/index";
+import {
+  RESOURCES_REGION,
+  shippedBoard,
+  TendyId,
+  ToolkitId,
+  type ListedRow,
+  type MachineResources,
+} from "../../../../../packages/protocol/src/index";
+import {
+  FIXTURE_NOW,
+  fixture,
+  linkDownFixture,
+} from "../../../../../packages/view/src/fake";
+import type { Data } from "../../../../../packages/view/src/index";
+import { drawnLiveCalling } from "../../../test-support/descriptions/seen-live";
+import { resourcesShown } from "./resources-shown";
+
+afterEach(cleanup);
+
+const MOSS = TendyId.spelled("t-moss");
+const REED = TendyId.spelled("t-reed");
+
+const row = (opens: TendyId, title: string, toolkit: string): ListedRow => ({
+  id: opens,
+  reference: null,
+  title,
+  end: "full",
+  word: "ready",
+  tone: "ok",
+  address: "127.0.0.1:54322",
+  opens,
+  asks: null,
+  press: {
+    label: "Release",
+    tool: `${toolkit}.releaseFor`,
+    input: { tendy: opens },
+    open: [],
+    glyph: "trash",
+  },
+  also: {
+    label: "Keep",
+    tool: `${toolkit}.keep`,
+    input: { tendy: opens, kept: true },
+    open: [],
+    glyph: "on",
+  },
+  group: toolkit,
+  tags: [],
+  progress: null,
+});
+
+const kindOf = (
+  toolkit: string,
+  name: string,
+  ...rows: readonly ListedRow[]
+): MachineResources["kinds"][number] => ({
+  toolkit: ToolkitId.spelled(toolkit),
+  name,
+  leases: { kind: "read", rows },
+});
+
+const QUIET: MachineResources = {
+  load: { average: 3.1, cores: 12 },
+  memory: { total: 36 * 2 ** 30, free: 15 * 2 ** 30 },
+  disk: { total: 1000e9, free: 388e9 },
+  kinds: [],
+};
+
+const BUSY: MachineResources = {
+  load: { average: 23.2, cores: 8 },
+  memory: { total: 32 * 2 ** 30, free: 5 * 2 ** 30 },
+  disk: { total: 500e9, free: 19e9 },
+  kinds: [
+    kindOf("databases", "Databases", row(REED, "Thistle", "databases")),
+    kindOf("kilns", "Kilns", row(REED, "Thistle", "kilns")),
+  ],
+};
+
+const onHome = (data: Data): Data => ({
+  ...data,
+  tendies: data.tendies.map((tendy) =>
+    tendy.parent === null
+      ? { ...tendy, board: shippedBoard("home"), readings: [] }
+      : tendy,
+  ),
+});
+
+const TEXT = 'root = Stack("stack", [Listed("resources")])';
+
+type Machines = Readonly<Record<string, MachineResources | "never answers">>;
+
+const drawn = (data: Data, machines: Machines) => {
+  const client = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "resources.read": ({ machine }) =>
+        answered(machines[machine] as MachineResources),
+      "resources.press": () =>
+        answered({ kind: "done", done: { released: true } }),
+    },
+  });
+  const call: Call = (name, input) =>
+    name === "resources.read" &&
+    machines[(input as { readonly machine: string }).machine] ===
+      "never answers"
+      ? new Promise(() => {})
+      : client.call(name, input);
+  return drawnLiveCalling(TEXT, onHome(data), call);
+};
+
+const machineNamed = (container: HTMLElement, machine: string) =>
+  container.querySelector<HTMLElement>(`[data-resources-machine="${machine}"]`);
+
+const textOf = (element: Element | null): string => element?.textContent ?? "";
+
+test("each machine shows its room above what it holds by kind, a kind nobody wrote a drawing for among them, and only what is high is marked", async () => {
+  const { view } = drawn(fixture(), {
+    local: QUIET,
+    devbox: BUSY,
+  });
+  await waitFor(() =>
+    expect(machineNamed(view.container, "devbox")).toBeTruthy(),
+  );
+  const devbox = machineNamed(view.container, "devbox")!;
+  await waitFor(() =>
+    expect(
+      [...devbox.querySelectorAll("[data-gauge]")].map((one) => [
+        textOf(one),
+        one.hasAttribute("data-high"),
+      ]),
+    ).toEqual([
+      ["Load23 on 8 cores", true],
+      ["Memory27 of 32 GB", false],
+      ["Disk96% full, 19 GB left", true],
+    ]),
+  );
+  expect([
+    [...devbox.querySelectorAll("h5")].map(textOf),
+    textOf(machineNamed(view.container, "local")).includes(
+      "Nothing is leased here.",
+    ),
+  ]).toEqual([["Databases1", "Kilns1"], true]);
+});
+
+test("Release goes to the machine and toolkit that hold the lease, and that machine is read again", async () => {
+  const { view, seen } = drawn(fixture(), {
+    local: QUIET,
+    devbox: BUSY,
+  });
+  const kilns = await view.findByRole("region", { name: "Kilns" });
+  const read = () =>
+    seen.acts.filter(
+      (one) => one.kind === "readResources" && one.machine === "devbox",
+    ).length;
+  const before = read();
+  await act(
+    async () =>
+      void fireEvent.click(
+        within(kilns).getByRole("button", { name: /^Release/ }),
+      ),
+  );
+  await waitFor(() => expect(read()).toBe(before + 1));
+  expect(seen.acts.filter((one) => one.kind === "pressResource")).toEqual([
+    {
+      kind: "pressResource",
+      machine: "devbox",
+      toolkit: ToolkitId.spelled("kilns"),
+      label: "Release",
+      tool: "kilns.releaseFor",
+      input: { tendy: REED },
+    },
+  ]);
+});
+
+test("a machine that goes out of reach keeps what it last held, says since when, and offers no press", async () => {
+  const { view, movedTo } = drawn(fixture(), {
+    local: QUIET,
+    devbox: BUSY,
+  });
+  await view.findByRole("region", { name: "Kilns" });
+  await act(async () => movedTo(onHome(linkDownFixture()), FIXTURE_NOW));
+  const devbox = machineNamed(view.container, "devbox")!;
+  expect([
+    textOf(devbox.querySelector("[role=status]")),
+    devbox.querySelectorAll("[data-list-row]").length,
+    within(devbox).queryAllByRole("button", { name: /Release|Keep/ }).length,
+    devbox.querySelectorAll("[data-gauge]").length,
+  ]).toEqual([
+    expect.stringMatching(/^Out of reach since .*This is what it held at /),
+    2,
+    0,
+    0,
+  ]);
+});
+
+test("a machine that has not answered yet is waited for by name, and does not hold up the others", async () => {
+  const { view } = drawn(fixture(), {
+    local: BUSY,
+    devbox: "never answers",
+  });
+  await view.findByRole("region", { name: "Kilns" });
+  expect(
+    textOf(
+      machineNamed(view.container, "devbox")!.querySelector("[role=status]"),
+    ),
+  ).toBe("Waiting for devbox to answer.");
+});
+
+test("nothing is drawn while nothing is leased and no machine runs high", async () => {
+  const { view, seen } = drawn(fixture(), {
+    local: QUIET,
+    devbox: QUIET,
+  });
+  await waitFor(() => expect(seen.acts.length).toBe(2));
+  await act(async () => {});
+  expect(view.container.querySelector("[data-resources]")).toBeNull();
+});
+
+const shownFor = (
+  over: Partial<Parameters<typeof resourcesShown>[0]>,
+): ReturnType<typeof resourcesShown> =>
+  resourcesShown({
+    view: { of: "every garden" },
+    machines: fixture().machines,
+    reads: new Map([
+      [
+        "local",
+        {
+          heard: {
+            resources: {
+              ...QUIET,
+              kinds: [
+                kindOf(
+                  "databases",
+                  "Databases",
+                  row(MOSS, "Moss", "databases"),
+                ),
+              ],
+            },
+            at: FIXTURE_NOW,
+          },
+          refused: null,
+        },
+      ],
+      [
+        "devbox",
+        { heard: { resources: BUSY, at: FIXTURE_NOW }, refused: null },
+      ],
+    ]),
+    nameOf: (machine) => machine,
+    mayPress: true,
+    now: FIXTURE_NOW,
+    viewer: { timeZone: "UTC", locale: "en-US" },
+    ...over,
+  });
+
+test("a garden's own board shows only what its Tendies hold", () => {
+  expect(
+    shownFor({ view: { of: "this garden", tendies: new Set([MOSS]) } }).map(
+      (one) => [one.machine, one.count],
+    ),
+  ).toEqual([["local", 1]]);
+});
+
+test("a reading that grows old is said to be, by its time", () => {
+  expect(
+    shownFor({ now: FIXTURE_NOW + 5 * 60_000 }).map((one) => one.said),
+  ).toEqual([
+    "local is slow to answer. This is what it held at 11:30 AM.",
+    "devbox is slow to answer. This is what it held at 11:30 AM.",
+  ]);
+});
+
+test("where presses are not offered, as on a phone, the leases are shown without them", () => {
+  expect(
+    shownFor({ mayPress: false }).flatMap((one) =>
+      one.kinds.flatMap((kind) =>
+        kind.items.map((item) => [item.title, item.press, item.also]),
+      ),
+    ),
+  ).toEqual([
+    ["Moss", null, null],
+    ["Thistle", null, null],
+    ["Thistle", null, null],
+  ]);
+});
+
+test("Home's shipped board holds Resources", () => {
+  expect(shippedBoard("home").template.regions).toContainEqual(
+    RESOURCES_REGION,
+  );
+});

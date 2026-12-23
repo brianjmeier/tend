@@ -24,6 +24,7 @@ export const SHAPES = [
   "canvas",
   "holds",
   "graph",
+  "resources",
 ] as const;
 
 export type Shape = (typeof SHAPES)[number];
@@ -49,6 +50,7 @@ export const COMPONENTS = {
   canvas: "canvas",
   holds: "holds",
   "bound-graph": "graph",
+  resources: "resources",
 } as const satisfies Record<string, Shape>;
 
 export type ComponentName = keyof typeof COMPONENTS;
@@ -70,6 +72,7 @@ const PLAIN_NAMES: Readonly<Record<ComponentName, string>> = {
   canvas: "Page",
   holds: "Held here",
   "bound-graph": "Graph",
+  resources: "Resources",
 };
 
 const declaredWords = (component: string): string => {

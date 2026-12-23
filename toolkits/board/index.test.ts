@@ -39,6 +39,7 @@ import { problemsIn } from "../../packages/kit/src/check";
 import { partsIn } from "../../packages/kit/src/presses";
 
 import { MAIN_REGIONS } from "../../packages/protocol/test-support/garden-boards";
+import { RESOURCES_REGION } from "../../packages/protocol/src/index";
 
 import builder from "../../roles/builder/index";
 import gardener from "../../roles/gardener/index";
@@ -1921,10 +1922,10 @@ describe("admission", () => {
 });
 
 describe("the board toolkit's components", () => {
-  test("holds the five boards a Tendy starts from, each region for region the board main started it from, Home's with the refused calls below and no Databases on any, a lead's, whose regions are Home's and a canvas, and the Backyard's snoozed board", () => {
+  test("holds the five boards a Tendy starts from, each region for region the board main started it from, Home's with Resources and the refused calls below and no Databases on any, a lead's, whose regions are Home's and a canvas, and the Backyard's snoozed board", () => {
     const names = ["home", "garden", "blank", "agent", "code-tendy"] as const;
     const held = {
-      home: [SAFETY_ON],
+      home: [RESOURCES_REGION, SAFETY_ON],
       garden: [],
       blank: [],
       agent: [],

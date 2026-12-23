@@ -28,6 +28,7 @@ export const CORE_SOURCES: SourceCatalogue = {
   "garden.conversation": { shape: "conversation", params: [] },
   "garden.canvas": { shape: "canvas", params: [] },
   "garden.holds": { shape: "holds", params: [] },
+  "garden.resources": { shape: "resources", params: [] },
 };
 
 export const coreSourceOf = (name: string): SourceCatalogue[string] | null =>
@@ -72,6 +73,13 @@ const HOME_REGIONS: readonly Region[] = [
   ...BOARD_CALL_REGIONS,
 ];
 
+export const RESOURCES_REGION: BoundRegion = {
+  id: "resources",
+  title: "Resources",
+  component: "resources",
+  source: own("garden.resources"),
+};
+
 export const CANVAS_REGION: Region = {
   id: "canvas",
   title: null,
@@ -82,7 +90,7 @@ export const CANVAS_REGION: Region = {
 export const BOARD_COMPONENTS: Readonly<
   Record<BoardComponentName, readonly Region[]>
 > = {
-  home: HOME_REGIONS,
+  home: [...HOME_REGIONS, RESOURCES_REGION],
   garden: [
     CANVAS_REGION,
     ...BOARD_CALL_REGIONS,

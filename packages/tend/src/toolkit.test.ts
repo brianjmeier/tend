@@ -1593,6 +1593,29 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     ).toEqual([60_000]);
   });
 
+  test("a published list says when its rows are leases, and nothing but a list with no parameters may", () => {
+    const read = async () => [];
+    const listing = (published: Record<string, unknown>) =>
+      defineToolkit(
+        toolkit({
+          words: {},
+          publishes: {
+            leases: { every: 60_000, read, ...published } as never,
+          },
+        }),
+      ).publishes.map((one) => one.lists);
+    expect([
+      listing({ shape: "list", params: [], lists: "leases" }),
+      listing({ shape: "list", params: [] }),
+    ]).toEqual([["leases"], ["rows"]]);
+    for (const wrong of [
+      { shape: "graph", params: [], lists: "leases" },
+      { shape: "list", params: ["kind"], lists: "leases" },
+      { shape: "list", params: [], lists: "chairs" },
+    ])
+      expect(() => listing(wrong)).toThrow("publishes.leases.lists");
+  });
+
   test("a published value that names parameters is read for each garden whose board shows it, with what the region gave; one that names none is read once for everyone, as before", async () => {
     const kept = defineToolkit(
       toolkit({

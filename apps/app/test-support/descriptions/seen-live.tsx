@@ -90,6 +90,14 @@ const noted = (answering: Answering, seen: Pressed[]): Answering => ({
     seen.push(question),
     answering.readReport(question)
   ),
+  readResources: (question) => (
+    seen.push(question),
+    answering.readResources(question)
+  ),
+  pressResource: (question) => (
+    seen.push(question),
+    answering.pressResource(question)
+  ),
   giveUpWorktree: (question) => (
     seen.push(question),
     answering.giveUpWorktree(question)

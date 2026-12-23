@@ -112,6 +112,7 @@ import {
   sshHosts,
   storageLine,
 } from "./machines";
+import { machineResources, resourcePress, resourcesAsked } from "./resources";
 import {
   listedSetting,
   rolesCarried,
@@ -1440,6 +1441,13 @@ export const PROCEDURES = {
   "gate.judge": procedure(programCall, gateAnswer, caller, unkept),
   "tools.published": procedure(noInput, list(published), daemon, unkept),
   "daemon.report": procedure(reportAsked, daemonReport, itsMachine, unkept),
+  "resources.read": procedure(
+    resourcesAsked,
+    machineResources,
+    itsMachine,
+    unkept,
+  ),
+  "resources.press": procedure(resourcePress, answer, itsMachine, unkept),
   "worktrees.giveUp": withTool(worktreeGiveUp, answer, itsMachine, unkept, {
     calls: ["worktrees.giveUp"],
     says: GIVE_UP_SAYS,

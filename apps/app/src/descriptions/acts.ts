@@ -5,6 +5,8 @@ import type {
   BoardView,
   LayoutRequest,
   DaemonReport,
+  MachineResources,
+  ResourcePress,
   Goes,
   Json,
   ListedSetting,
@@ -74,6 +76,10 @@ export type ReportAnswer =
   | { readonly kind: "read"; readonly report: DaemonReport }
   | { readonly kind: "refused"; readonly why: string };
 
+export type ResourcesAnswer =
+  | { readonly kind: "read"; readonly resources: MachineResources }
+  | { readonly kind: "refused"; readonly why: string };
+
 export type SettingsOf = "home" | TendyId;
 
 export type SettingsAnswer =
@@ -98,6 +104,8 @@ export type Answers = {
   readonly sayTo: SayAnswer;
   readonly readLinks: LinksAnswer;
   readonly readReport: ReportAnswer;
+  readonly readResources: ResourcesAnswer;
+  readonly pressResource: PressAnswer;
   readonly giveUpWorktree: ArchivedAnswer;
   readonly readArchive: ArchiveAnswer;
   readonly restoreTendy: ArchivedAnswer;
@@ -143,6 +151,8 @@ type Asks = {
   };
   readonly readLinks: Record<never, never>;
   readonly readReport: { readonly machine: string };
+  readonly readResources: { readonly machine: string };
+  readonly pressResource: ResourcePress;
   readonly giveUpWorktree: {
     readonly machine: string;
     readonly owner: TendyId;

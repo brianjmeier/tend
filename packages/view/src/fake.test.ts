@@ -163,6 +163,7 @@ describe("the fixture", () => {
       "garden.asks": data.asks.length > 0,
       "garden.calls": data.asks.length > 0,
       "garden.canvas": true,
+      "garden.resources": data.machines.length > 0,
       "garden.conversation": true,
       "garden.drawing": data.drawn.length > 0,
       [LEASES]: data.tendies.some((tendy) =>

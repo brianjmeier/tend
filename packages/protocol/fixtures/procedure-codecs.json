@@ -5608,6 +5608,211 @@
         }
       }
     },
+    "resources.press": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "toolkit": {
+            "id": "ToolkitId"
+          },
+          "label": "text",
+          "tool": "text",
+          "input": "json"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "resources.read": {
+      "input": {
+        "struct": {
+          "machine": "text"
+        }
+      },
+      "answer": {
+        "struct": {
+          "load": {
+            "nullable": {
+              "struct": {
+                "average": "real",
+                "cores": "whole"
+              }
+            }
+          },
+          "memory": {
+            "nullable": {
+              "struct": {
+                "total": "whole",
+                "free": "whole"
+              }
+            }
+          },
+          "disk": {
+            "nullable": {
+              "struct": {
+                "total": "whole",
+                "free": "whole"
+              }
+            }
+          },
+          "kinds": {
+            "list": {
+              "struct": {
+                "toolkit": {
+                  "id": "ToolkitId"
+                },
+                "name": "text",
+                "leases": {
+                  "union": {
+                    "read": {
+                      "rows": {
+                        "list": {
+                          "keptSince": "reference read from id",
+                          "of": {
+                            "filledSince": {
+                              "press": null,
+                              "also": null,
+                              "address": null,
+                              "opens": null,
+                              "asks": null
+                            },
+                            "of": {
+                              "struct": {
+                                "id": "text",
+                                "reference": {
+                                  "nullable": "text"
+                                },
+                                "title": "text",
+                                "end": "text",
+                                "word": {
+                                  "nullable": "text"
+                                },
+                                "tone": {
+                                  "words": ["ok", "plain", "waits", "warn"]
+                                },
+                                "press": {
+                                  "nullable": {
+                                    "keptSince": "action read as tool",
+                                    "of": {
+                                      "filledSince": {
+                                        "open": []
+                                      },
+                                      "of": {
+                                        "struct": {
+                                          "label": "text",
+                                          "tool": "text",
+                                          "input": "json",
+                                          "open": {
+                                            "list": "text"
+                                          },
+                                          "glyph": {
+                                            "nullable": {
+                                              "words": [
+                                                "off",
+                                                "on",
+                                                "play",
+                                                "trash"
+                                              ]
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "also": {
+                                  "nullable": {
+                                    "keptSince": "action read as tool",
+                                    "of": {
+                                      "filledSince": {
+                                        "open": []
+                                      },
+                                      "of": {
+                                        "struct": {
+                                          "label": "text",
+                                          "tool": "text",
+                                          "input": "json",
+                                          "open": {
+                                            "list": "text"
+                                          },
+                                          "glyph": {
+                                            "nullable": {
+                                              "words": [
+                                                "off",
+                                                "on",
+                                                "play",
+                                                "trash"
+                                              ]
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "address": {
+                                  "nullable": "text"
+                                },
+                                "opens": {
+                                  "nullable": {
+                                    "id": "TendyId"
+                                  }
+                                },
+                                "asks": {
+                                  "nullable": {
+                                    "struct": {
+                                      "question": "text",
+                                      "says": "text"
+                                    }
+                                  }
+                                },
+                                "group": {
+                                  "nullable": "text"
+                                },
+                                "tags": {
+                                  "list": {
+                                    "struct": {
+                                      "word": "text",
+                                      "tone": {
+                                        "words": [
+                                          "ok",
+                                          "plain",
+                                          "waits",
+                                          "warn"
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                "progress": {
+                                  "nullable": {
+                                    "refined": {
+                                      "struct": {
+                                        "done": "whole",
+                                        "of": "whole",
+                                        "words": "text"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "failed": {
+                      "why": "text"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "roles.list": {
       "input": {
         "struct": {}

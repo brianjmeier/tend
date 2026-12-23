@@ -822,6 +822,9 @@ export const filesContract = (
         await files.size(`${root}/sized`),
       ]).toEqual([5, null, null]);
       expect(await files.free(`${root}/sized`)).toBeGreaterThan(0);
+      expect(await files.capacity(`${root}/sized`)).toBeGreaterThanOrEqual(
+        await files.free(`${root}/sized`),
+      );
     });
 
     test("a ranged read answers the bytes from its offset, fewer at the end, none past it, and a missing file is refused as missing", async () => {
