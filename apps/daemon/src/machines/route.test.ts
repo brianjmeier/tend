@@ -603,6 +603,24 @@ describe("a write that crosses to another machine answers once this machine has 
     expect([written, caught]).toEqual([REFUSED_WRITE, []]);
   });
 
+  test("a Tendy started or restored on devbox is answered once this machine has listed devbox after it, since it is asked for here next", async () => {
+    const { run, life, caught, catchUp } = await bench({ reachable: true });
+    catchUp(async () => true);
+    await run("tendies.start", {
+      name: null,
+      role: "builder",
+      parent: NEAR,
+      brief: "",
+      machine: devbox,
+      route: null,
+      works: { kind: "garden" },
+    });
+    const started = caught.length;
+    await run("tendies.restore", { tendy: GONE });
+    life.abort();
+    expect([started, caught.length]).toEqual([1, 2]);
+  });
+
   test("when this machine's listing of devbox is not read again within the wait on the clock, the write that landed is answered with devbox's answer", async () => {
     const { run, life, catchUp, clock } = await bench({ reachable: true });
     const opened = await openWriter(

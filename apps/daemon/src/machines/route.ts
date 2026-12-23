@@ -257,6 +257,7 @@ const notTaken = (
 // What these leave there is asked for here next, so the answer waits until this machine has listed it.
 const LISTED_NEXT: readonly ProcedureName[] = [
   "tendies.start",
+  "tendies.restore",
   "settings.write",
   "settings.add",
   "settings.change",
