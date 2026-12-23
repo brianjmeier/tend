@@ -275,7 +275,7 @@ const shownFor = (
             at: FIXTURE_NOW,
           },
           refused: null,
-          slow: false,
+          late: "no",
         },
       ],
       [
@@ -283,7 +283,7 @@ const shownFor = (
         {
           heard: { resources: BUSY, at: FIXTURE_NOW },
           refused: null,
-          slow: false,
+          late: "no",
         },
       ],
     ]),
@@ -304,7 +304,7 @@ test("a garden's own board leaves out a machine where it holds nothing", () => {
           {
             heard: { resources: QUIET, at: FIXTURE_NOW },
             refused: null,
-            slow: false,
+            late: "no",
           },
         ],
         [
@@ -312,7 +312,7 @@ test("a garden's own board leaves out a machine where it holds nothing", () => {
           {
             heard: { resources: BUSY, at: FIXTURE_NOW },
             refused: null,
-            slow: false,
+            late: "no",
           },
         ],
       ]),
@@ -338,14 +338,14 @@ const saidFor = (devbox: Partial<MachineRead>, everyMachine: boolean) =>
     one.said,
   ]);
 
-test("a connected machine that cannot be read or is slow is said to be, on Home and on a garden's own board, though all the rest is quiet", () => {
+test("a connected machine that cannot be read or never answers is said to be, on Home and on a garden's own board, though all the rest is quiet", () => {
   const unread = `devbox could not be read: ${OLDER}`;
   const slow = "devbox is slow to answer.";
   expect([
     saidFor({ refused: OLDER }, true),
     saidFor({ refused: OLDER }, false),
-    saidFor({ slow: true }, true),
-    saidFor({ slow: true }, false),
+    saidFor({ late: "unanswered" }, true),
+    saidFor({ late: "unanswered" }, false),
   ]).toEqual([
     [
       ["local", null],
@@ -378,7 +378,7 @@ test("a machine whose last read was refused shows what it held before without pr
       });
   expect([
     shownWhen({ refused: "devbox did not answer within 15 s" }),
-    shownWhen({ slow: true }),
+    shownWhen({ late: "slow" }),
   ]).toEqual([
     [
       [
@@ -626,4 +626,83 @@ test("a double click on Keep keeps the lease, though the row turns to Stop keepi
   await waitFor(() => expect(keep.textContent).toBe("Stop keeping"));
   await act(async () => void fireEvent.click(keep, { detail: 2 }));
   expect([pressed, kept]).toEqual([[{ tendy: REED, kept: true }], true]);
+});
+
+test("with nothing leased, a waking machine that answers after 12 seconds never brings Home's list up", async () => {
+  let wake = (): void => {};
+  const client = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: { "resources.read": () => answered(QUIET) },
+  });
+  const call: Call = (name, input) =>
+    name === "resources.read" &&
+    (input as { readonly machine: string }).machine === "devbox"
+      ? new Promise((answer) => {
+          wake = () => void client.call(name, input).then(answer);
+        })
+      : client.call(name, input);
+  const { view, clock } = drawnLiveStoring(
+    TEXT,
+    onHome(fixture()),
+    call,
+    fakeStored(),
+  );
+  const list = () => view.queryByRole("region", { name: "Resources" });
+  await act(async () => {});
+  await act(async () => clock.advance(9_000));
+  const before = list() !== null;
+  await act(async () => clock.advance(3_000));
+  const waking = list() !== null;
+  await act(async () => wake());
+  expect([before, waking, list() !== null]).toEqual([false, false, false]);
+});
+
+test("with nothing leased, a machine that never answers brings Home's list up after 30 seconds, and one that refuses at once", async () => {
+  const { view, clock } = drawn(fixture(), {
+    local: QUIET,
+    devbox: "never answers",
+  });
+  const list = () => view.queryByRole("region", { name: "Resources" }) !== null;
+  await act(async () => {});
+  await act(async () => clock.advance(29_000));
+  const waking = list();
+  await act(async () => clock.advance(1_000));
+  expect([waking, list(), saidFor({ refused: OLDER }, true).length]).toEqual([
+    false,
+    true,
+    2,
+  ]);
+});
+
+test("a slow machine is named only in a list that already shows, and what it held before a reload brings none up by itself", () => {
+  const held = {
+    devbox: { kinds: BUSY.kinds, at: FIXTURE_NOW - 60_000 },
+  };
+  const quiet = answering({ late: "slow" });
+  const busy = new Map(quiet).set("local", {
+    ...UNREAD,
+    heard: { resources: BUSY, at: FIXTURE_NOW },
+  });
+  const said = (
+    reads: typeof quiet,
+    everyMachine: boolean,
+    kept: typeof held | {},
+  ) =>
+    shownFor({ everyMachine, reads, held: kept }).map((one) => [
+      one.machine,
+      one.said?.split(".")[0] ?? null,
+    ]);
+  const named = [
+    ["local", null],
+    ["devbox", "devbox is slow to answer"],
+  ];
+  expect(
+    [true, false].flatMap((every) => [
+      said(quiet, every, {}),
+      said(quiet, every, held),
+      said(busy, every, {}),
+    ]),
+  ).toEqual([[], [], named, [], [], named]);
 });
