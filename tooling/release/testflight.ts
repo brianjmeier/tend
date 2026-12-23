@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { appStoreConnect, needed } from "./app-store-connect";
 
 type Build = {
@@ -45,28 +45,56 @@ export const isUploaded = async (
   return true;
 };
 
+/** Apple will never offer this build, so waiting longer or running again cannot help. */
+export class Hopeless extends Error {}
+
+const ATTEMPTS = 180;
+const UNANSWERED_IN_A_ROW = 5;
+
 export const waitForTestFlight = async (
   number: string,
   find: Find,
   sleep: () => Promise<void>,
 ) => {
-  for (let attempt = 0; attempt < 180; attempt++) {
-    const builds = await find();
-    if (builds.length > 1)
-      throw new Error("Ambiguous TestFlight build identity");
-    const build = builds[0]?.attributes;
-    if (build) {
-      if (build.version !== number || build.expired !== false)
-        throw new Error("Unexpected or expired TestFlight build");
-      if (build.processingState === "VALID") return;
-      if (build.processingState !== "PROCESSING")
-        throw new Error("Apple rejected the build: " + build.processingState);
+  let isSeen = false;
+  let unanswered = 0;
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+    const builds = await find().catch((error: unknown) => {
+      unanswered += 1;
+      if (unanswered >= UNANSWERED_IN_A_ROW) throw error;
+      return null;
+    });
+    if (builds !== null) {
+      unanswered = 0;
+      if (builds.length > 1)
+        throw new Hopeless("Ambiguous TestFlight build identity");
+      const build = builds[0]?.attributes;
+      if (build) {
+        isSeen = true;
+        if (build.version !== number || build.expired !== false)
+          throw new Hopeless("Unexpected or expired TestFlight build");
+        if (build.processingState === "VALID") return;
+        if (build.processingState !== "PROCESSING")
+          throw new Hopeless(
+            "Apple rejected the build: " + build.processingState,
+          );
+      }
     }
     await sleep();
   }
+  if (!isSeen) throw new Hopeless("TestFlight never showed the build");
   throw new Error(
     "TestFlight did not finish processing the build within 30 minutes",
   );
+};
+
+export const notReleased = (number: string, error: unknown): string => {
+  const why = error instanceof Error ? error.message : String(error);
+  const next =
+    error instanceof Hopeless
+      ? "This candidate cannot be released. Look at the build in App Store Connect, land what it needs, and release the next candidate."
+      : "Run this again later with the same candidate.";
+  return `\n## Nothing was released\n\niPhone build ${number}: ${why}. ${next}\n`;
 };
 
 if (import.meta.main) {
@@ -82,7 +110,15 @@ if (import.meta.main) {
   if (mode === "check")
     console.log((await isUploaded(number, find)) ? "uploaded" : "missing");
   else {
-    await waitForTestFlight(number, find, () => Bun.sleep(10000));
+    await waitForTestFlight(number, find, () => Bun.sleep(10000)).catch(
+      (error: unknown) => {
+        appendFileSync(
+          needed("GITHUB_STEP_SUMMARY"),
+          notReleased(number, error),
+        );
+        throw error;
+      },
+    );
     console.log("TestFlight processed build " + number);
   }
 }

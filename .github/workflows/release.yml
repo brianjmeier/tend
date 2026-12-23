@@ -81,10 +81,7 @@ jobs:
           trap 'rm -f "$key"' EXIT
           printf '%s\n' "$ASC_PRIVATE_KEY" > "$key"
           unset ASC_PRIVATE_KEY
-          if ! ASC_KEY_PATH="$key" bun tooling/release/testflight.ts wait; then
-            printf '\n## Nothing was released\n\nApple has not finished iPhone build %s, or refused it. Look at it in App Store Connect, then run this again.\n' "$BUILD_NUMBER" >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
+          ASC_KEY_PATH="$key" bun tooling/release/testflight.ts wait
 
   release:
     name: Release this candidate
