@@ -50,7 +50,7 @@ test("a daemon from before phones asked for their wire refuses the asked health 
           kind: "differs",
           behind: "daemon",
           ours: "0.1.2",
-          theirs: "0.1.1",
+          theirs: "0.1.1+scene",
         },
       },
     },

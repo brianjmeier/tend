@@ -175,8 +175,7 @@ test("a rehearsal is refused before anything starts when it could not be one", (
     ...more,
   ];
   for (const [asked, why] of [
-    [words("0.2.0", "0.2.0"), "must advance"],
-    [words("0.2.1", "0.2.0"), "must advance"],
+    [words("0.2.1", "0.2.0"), "must not go back"],
     [words("0.2.9", "0.2.10"), "missing fixture"],
     [words("0.2", "0.3.0"), "invalid release version"],
     [words("0.2.0", "0.2.1", "--other"), "Unexpected"],

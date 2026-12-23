@@ -81,7 +81,7 @@ export type SurfaceAsk =
   | { readonly kind: "push"; readonly on: boolean }
   | { readonly kind: "stopNearby" }
   | { readonly kind: "clear" }
-  | { readonly kind: "update"; readonly version: string };
+  | { readonly kind: "update"; readonly page: string };
 
 export type Asked =
   | { readonly kind: "done" }

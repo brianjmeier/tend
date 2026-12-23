@@ -1029,7 +1029,7 @@ describe("the phone with a pairing", () => {
       ),
     );
     expect(asks.filter((ask) => ask.kind === "update")).toEqual([
-      { kind: "update", version: "0.1.1" },
+      { kind: "update", page: "v0.1.1" },
     ]);
   });
 

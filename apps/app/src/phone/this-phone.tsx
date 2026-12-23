@@ -1,7 +1,10 @@
 import { useId, useState } from "react";
 
 import {
+  buildCalled,
   newerVersion,
+  releasePage,
+  versionOfBuild,
   type SettingId,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
@@ -248,7 +251,9 @@ function NativeRows({
 }
 
 export const behindBy = ({ here, computer }: Versions): string | null =>
-  computer !== null && newerVersion(computer, here) ? computer : null;
+  computer !== null && newerVersion(versionOfBuild(computer), here)
+    ? computer
+    : null;
 
 const downloads = (native: NativePhone): native is Native =>
   native.kind === "native" && native.read.update;
@@ -266,10 +271,10 @@ function DownloadPress({
       <button
         type="button"
         className={cx(pressClass("primary"), "self-start")}
-        onClick={() => ask({ kind: "update", version })}
+        onClick={() => ask({ kind: "update", page: releasePage(version) })}
       >
         <Icon name="download" size={14} />
-        Download Tend {releaseName(version)}
+        Download Tend {releaseName(buildCalled(version))}
       </button>
       <Refused why={refused} />
     </span>
@@ -290,9 +295,12 @@ export function Download({
 
 const versionWords = (versions: Versions, download: boolean): string => {
   const here = `Tend ${releaseName(versions.here)}`;
-  if (versions.computer === null || versions.computer === versions.here)
+  if (
+    versions.computer === null ||
+    versionOfBuild(versions.computer) === versions.here
+  )
     return here;
-  const there = `The computer runs Tend ${releaseName(versions.computer)}`;
+  const there = `The computer runs Tend ${releaseName(buildCalled(versions.computer))}`;
   if (behindBy(versions) === null) return `${here}. ${there}.`;
   return `${here}. ${there}: ${download ? "download" : "install"} it here to match.`;
 };

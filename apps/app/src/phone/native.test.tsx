@@ -722,7 +722,7 @@ describe("alerts on this phone", () => {
         within(row).getByRole("button", { name: "Download Tend 0.1.1" }),
       );
       await waitFor(() =>
-        expect(surface.asks).toEqual([{ kind: "update", version: "0.1.1" }]),
+        expect(surface.asks).toEqual([{ kind: "update", page: "v0.1.1" }]),
       );
     });
 
