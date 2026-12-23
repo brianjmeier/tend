@@ -26,7 +26,7 @@ import {
   type Waiting,
 } from "./daemon";
 import { installUnder } from "../../packages/world/src/install";
-import { scratch, type Scratch } from "./scratch";
+import { ENDS_WITHIN_MS, scratch, type Scratch } from "./scratch";
 
 const ALIAS = "devbox-host";
 
@@ -323,7 +323,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await stopDialing();
   await folder?.end();
-});
+}, ENDS_WITHIN_MS);
 
 describe("the tracer: Home is started on devbox from the machine you sit at, on two real daemons", () => {
   test("a fresh dialing daemon opens with no Home: its roster lists no Tendy", () => {

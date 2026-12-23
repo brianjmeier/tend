@@ -29,7 +29,7 @@ import {
   waiting,
 } from "./daemon";
 import { installUnder } from "../../packages/world/src/install";
-import { scratch, type Scratch } from "./scratch";
+import { ENDS_WITHIN_MS, scratch, type Scratch } from "./scratch";
 
 const ROOT = resolve(import.meta.dir, "../..");
 const ALIAS = "devbox-host";
@@ -310,7 +310,7 @@ describe("the tracer: a Builder on devbox works in a worktree of the repository 
 
   afterAll(async () => {
     await folder?.end();
-  });
+  }, ENDS_WITHIN_MS);
 
   test("before the repository is chosen at Home the start is refused in words that name Home's board", () => {
     expect(seen.unchosen).toEqual({

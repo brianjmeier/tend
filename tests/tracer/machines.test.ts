@@ -33,6 +33,7 @@ import {
 import { installUnder } from "../../packages/world/src/install";
 import { WAITING } from "../../apps/daemon/src/machines/waiting";
 import {
+  ENDS_WITHIN_MS,
   processes,
   runningFrom,
   scratch,
@@ -281,7 +282,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await stopHome();
   await folder?.end();
-});
+}, ENDS_WITHIN_MS);
 
 describe("the tracer: Home links a second daemon on this Mac, starts it and keeps it started", () => {
   let first = 0;

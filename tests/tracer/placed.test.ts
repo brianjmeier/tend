@@ -45,6 +45,7 @@ import {
   type Waiting,
 } from "./daemon";
 import {
+  ENDS_WITHIN_MS,
   processes,
   runningFrom,
   scratch,
@@ -323,7 +324,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await stopHome();
   await folder?.end();
-});
+}, ENDS_WITHIN_MS);
 
 describe("the tracer: Home puts its own build on the machine it links, starts it there, and a Home of another build replaces it", () => {
   let farPid = 0;
