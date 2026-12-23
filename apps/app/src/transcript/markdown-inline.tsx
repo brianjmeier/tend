@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { Icon } from "../kit/icons";
 import {
@@ -261,6 +261,26 @@ const gap = (
       ]
     : [];
 
+// The site a named link opens, unless its own words are that site already.
+const siteBeside = (token: string): string | null => {
+  const split = token.indexOf("](");
+  const destination = hrefOf(token.slice(split + 2, -1));
+  if (!token.startsWith("[") || !URL.canParse(destination)) return null;
+  const { host } = new URL(destination);
+  const words = token.slice(1, split).toLowerCase();
+  const alone = words.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  return alone === host ? null : host;
+};
+
+const withSite = (key: string, link: ReactNode, site: string | null) =>
+  site === null ? (
+    link
+  ) : (
+    <Fragment key={key}>
+      {link} <span className="text-faint">({site})</span>
+    </Fragment>
+  );
+
 const renderTokens = (
   source: string,
   text: string,
@@ -281,7 +301,13 @@ const renderTokens = (
             token.link.file,
             links,
           )
-        : markOf(text.slice(token.from, token.to), key, links),
+        : withSite(
+            key,
+            markOf(text.slice(token.from, token.to), key, links),
+            source === PLAIN_LINKS
+              ? siteBeside(text.slice(token.from, token.to))
+              : null,
+          ),
     );
     last = token.to;
   });
