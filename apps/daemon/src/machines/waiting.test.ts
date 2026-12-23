@@ -277,6 +277,8 @@ const bench = async (start: Start): Promise<Bench> => {
     neverWritten: (_name, input) =>
       JSON.stringify(input).includes(HIDDEN) ? "a hidden answer" : null,
     readAfter: async () => true,
+    onlyReads: () => false,
+    report,
     keptFor: () => null,
     moving: () => null,
     copied: async () => null,

@@ -7,6 +7,7 @@ import {
   type Address,
   type Addressing,
   type Decoder,
+  type InputOf,
   type Json,
   type KeptName,
   type MachineReason,
@@ -23,6 +24,7 @@ import {
   type MachineId,
 } from "../../../../packages/world/src/index";
 import type { Link } from "../link/index";
+import type { Report } from "../scope/task";
 import {
   ASKED,
   doorOf,
@@ -76,6 +78,8 @@ export type RouteOptions = {
     machine: MachineId,
     signal: AbortSignal,
   ) => Promise<boolean>;
+  readonly onlyReads: (call: string) => boolean;
+  readonly report: Report;
   readonly keptFor: (what: KeptByTendy, id: string) => TendyId | null;
   readonly moving: (tendy: TendyId) => string | null;
   readonly copied: (
@@ -254,19 +258,22 @@ const notTaken = (
     refusing.kind.fault.reason.why,
   );
 
-// What these leave there is asked for here next, so the answer waits until this machine has listed it.
-const LISTED_NEXT: readonly ProcedureName[] = [
-  "tendies.start",
-  "tendies.restore",
-  "settings.write",
-  "settings.add",
-  "settings.change",
-];
+const refusedIn = (read: Read<unknown>): boolean =>
+  read.kind === "refused" ||
+  (read.kind === "read" &&
+    isRecord(read.answer) &&
+    read.answer.kind === "refused");
 
-const writtenThere = (carried: Read<unknown>): boolean =>
-  carried.kind === "read" &&
-  isRecord(carried.answer) &&
-  carried.answer.kind === "done";
+const mayShowInListing = (
+  name: ProcedureName,
+  input: unknown,
+  onlyReads: RouteOptions["onlyReads"],
+): boolean => {
+  const { changes } = PROCEDURES[name];
+  return changes === "asItsTool"
+    ? !onlyReads((input as InputOf<"tools.run">).call)
+    : changes === "listed";
+};
 
 const LIMITED: Partial<Record<ProcedureName, number>> = {
   "tendies.picks": FAR_READ_MS,
@@ -307,12 +314,6 @@ const tried = async (
     ),
     { clock: options.clock, limitMs: LIMITED[handler.name] ?? null },
   );
-  if (
-    sent.kind === "answered" &&
-    LISTED_NEXT.includes(handler.name) &&
-    writtenThere(sent.value)
-  )
-    await options.readAfter(target.machine, signal);
   if (sent.kind === "answered") return { kind: "answered", read: sent.value };
   if (
     landsOnce(handler.name, input as Json) &&
@@ -322,6 +323,30 @@ const tried = async (
   return reached !== null && unanswered(sent.refusal)
     ? { kind: "silent", refusal: sent.refusal }
     : answeredAs(handler.name, sent.refusal);
+};
+
+// The answer waits here and not in tried, so the time it waits is never counted as the machine not answering.
+const onceListed = async (
+  name: ProcedureName,
+  target: Target,
+  input: unknown,
+  answer: Tried,
+  signal: AbortSignal,
+  options: RouteOptions,
+): Promise<void> => {
+  if (
+    target.kind !== "away" ||
+    answer.kind !== "answered" ||
+    refusedIn(answer.read) ||
+    !mayShowInListing(name, input, options.onlyReads)
+  )
+    return;
+  const listed = await options.readAfter(target.machine, signal);
+  if (listed || signal.aborted || options.life.aborted) return;
+  options.report(
+    `${target.machine} answered ${name}, and what is shown of ${target.machine} here may be from before it`,
+    new Error(`${target.machine} was not listed again in time`),
+  );
 };
 
 type KeptIn = Keeping | { readonly kind: "unwritten"; readonly why: string };
@@ -443,6 +468,7 @@ const keptOrTried = async (
     }
   }
   const answer = await asked;
+  await onceListed(name, target, input, answer, signal, options);
   if (answer.kind === "answered") return answer.read;
   const next = answer.kind === "notTaken" ? options.ids.mint() : id;
   return target.kind === "away"
@@ -514,6 +540,7 @@ const routed = (handler: Handler, options: RouteOptions): Handler => ({
       signal,
       options,
     );
+    await onceListed(handler.name, target, input, answer, signal, options);
     return answer.kind === "answered"
       ? answer.read
       : refusedAs(handler.name, answer.refusal);

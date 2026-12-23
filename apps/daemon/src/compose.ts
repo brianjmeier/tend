@@ -96,6 +96,7 @@ import {
 } from "../../../packages/programs/src/index";
 import type { Repo } from "../../../packages/repo/src/index";
 import { checkBranch } from "../../../packages/tend/src/branch";
+import type { CallName } from "../../../packages/tend/src/ids";
 import { admission } from "../../../packages/tend/src/admission";
 import {
   knownBySources,
@@ -4247,6 +4248,8 @@ const composeIn = async (
     waits,
     neverWritten,
     readAfter: farListings.readAfter,
+    onlyReads: (call) => registry().tool(call as CallName)?.onlyReads === true,
+    report,
     keptFor: keptHere,
     moving: (tendy) => roster.homeStill(tendy),
     copied: copy.reads,

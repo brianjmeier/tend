@@ -46,7 +46,7 @@ import { farServed } from "./far";
 import { unservedWords } from "./forwarded";
 import { openWriter } from "../state/index";
 import { forPeers, route, type Host, type RouteOptions } from "./route";
-import { listings, LISTED_WAIT_MS } from "./listings";
+import { FAR_LISTED, listings, LISTED_WAIT_MS } from "./listings";
 import { openWaits } from "./waiting";
 
 const devbox = "devbox" as MachineId;
@@ -307,6 +307,8 @@ const bench = async (options: { readonly reachable: boolean }) => {
       caught.push(machine);
       return catching();
     },
+    onlyReads: (call) => call === "shelf.count",
+    report,
     keptFor: () => null,
     moving: () => null,
     copied: async () => null,
@@ -567,29 +569,6 @@ describe("a write that crosses to another machine answers once this machine has 
     expect([read, caught.length]).toEqual([AWAY_ANSWERS["tendies.state"]!, 1]);
   });
 
-  test("every other kept write about a Tendy on devbox answers with devbox's answer at once, and reads no listing", async () => {
-    const { run, life, caught, catchUp } = await bench({ reachable: true });
-    catchUp(() => new Promise<boolean>(() => {}));
-    const said = await run("tendies.say", {
-      tendy: FAR,
-      words: "hello",
-      id: "say-301",
-      goes: "now",
-      files: [],
-      pointed: [],
-    });
-    const roled = await run("tendies.takeRole", {
-      tendy: FAR,
-      role: "builder",
-    });
-    life.abort();
-    expect([said, roled, caught]).toEqual([
-      AWAY_ANSWERS["tendies.say"]!,
-      AWAY_ANSWERS["tendies.takeRole"]!,
-      [],
-    ]);
-  });
-
   test("a setting devbox refuses to write answers with devbox's refusal at once, and reads no listing", async () => {
     const { run, life, caught, catchUp } = await bench({ reachable: true });
     catchUp(() => new Promise<boolean>(() => {}));
@@ -601,66 +580,6 @@ describe("a write that crosses to another machine answers once this machine has 
     });
     life.abort();
     expect([written, caught]).toEqual([REFUSED_WRITE, []]);
-  });
-
-  test("a Tendy started or restored on devbox is answered once this machine has listed devbox after it, since it is asked for here next", async () => {
-    const { run, life, caught, catchUp } = await bench({ reachable: true });
-    catchUp(async () => true);
-    await run("tendies.start", {
-      name: null,
-      role: "builder",
-      parent: NEAR,
-      brief: "",
-      machine: devbox,
-      route: null,
-      works: { kind: "garden" },
-    });
-    const started = caught.length;
-    await run("tendies.restore", { tendy: GONE });
-    life.abort();
-    expect([started, caught.length]).toEqual([1, 2]);
-  });
-
-  test("when this machine's listing of devbox is not read again within the wait on the clock, the write that landed is answered with devbox's answer", async () => {
-    const { run, life, catchUp, clock } = await bench({ reachable: true });
-    const opened = await openWriter(
-      fakeWorld(FAKE_START).world,
-      "/tend/state",
-      "the route test",
-    );
-    if (opened.kind !== "opened") throw new Error(opened.kind);
-    const far = listings({
-      writer: opened.writer,
-      clock,
-      ids: seqIds(),
-      report,
-      touched: () => {},
-      drawing: () => 0,
-      stopping: life.signal,
-      holdsRoot: () => false,
-    });
-    catchUp(() => far.readAfter(devbox, life.signal));
-    const seen: { answer: unknown } = { answer: null };
-    const writing = run("settings.write", {
-      tendy: FAR,
-      id: "hours.zone",
-      path: [],
-      value: "utc",
-    }).then((answer) => {
-      seen.answer = answer;
-    });
-    for (let tick = 0; tick < 30; tick += 1)
-      await new Promise((resolve) => {
-        setImmediate(resolve);
-      });
-    const waited = seen.answer;
-    clock.advance(LISTED_WAIT_MS);
-    await writing;
-    life.abort();
-    expect([waited, seen.answer]).toEqual([
-      null,
-      AWAY_ANSWERS["settings.write"]!,
-    ]);
   });
 });
 
@@ -1037,6 +956,8 @@ describe("a procedure addressed to a machine runs on that machine", () => {
         },
         neverWritten: () => null,
         readAfter: async () => true,
+        onlyReads: () => false,
+        report,
         keptFor: () => null,
         moving: () => null,
         copied: async () => null,
@@ -1145,6 +1066,8 @@ describe("a procedure addressed to a machine runs on that machine", () => {
         },
         neverWritten: () => null,
         readAfter: async () => true,
+        onlyReads: () => false,
+        report,
         keptFor: () => null,
         moving: () => null,
         copied: async () => null,
@@ -1332,6 +1255,8 @@ describe("on a daemon that is not Home", () => {
         },
         neverWritten: () => null,
         readAfter: async () => true,
+        onlyReads: () => false,
+        report,
         keptFor: () => null,
         moving: () => null,
         copied: async () => null,
@@ -2011,6 +1936,8 @@ describe("with the link down, what each entry of the table says", () => {
         waits,
         neverWritten: () => null,
         readAfter: async () => true,
+        onlyReads: () => false,
+        report,
         keptFor: () => null,
         moving: () => null,
         copied: async () => null,
@@ -2173,6 +2100,8 @@ describe("every verb on a Tendy runs on the machine that hosts it, over a link t
       },
       neverWritten: () => null,
       readAfter: async () => true,
+      onlyReads: () => false,
+      report,
       keptFor: () => null,
       moving: () => null,
       copied: async () => null,
@@ -2555,6 +2484,8 @@ describe("a read of this machine's own settings waits on no other machine", () =
         },
         neverWritten: () => null,
         readAfter: async () => true,
+        onlyReads: () => false,
+        report,
         keptFor: () => null,
         moving: () => null,
         copied: async () => null,
@@ -2642,6 +2573,8 @@ describe("with the link to Home's machine down, what the copy of Home kept here 
         waits,
         neverWritten: () => null,
         readAfter: async () => true,
+        onlyReads: () => false,
+        report,
         keptFor: () => null,
         moving: () => null,
         copied: async (name) => {
@@ -2671,5 +2604,338 @@ describe("with the link to Home's machine down, what the copy of Home kept here 
       said.kind,
     ]).toEqual(["dialing", FROM_THE_COPY, "machine", "waits"]);
     expect(asked).toEqual(["boards.page", "tendies.state"]);
+  });
+});
+
+describe("what changes something on a linked machine answers once this machine has listed it after the answer", () => {
+  const ALL = Object.keys(PROCEDURES) as ProcedureName[];
+  const fixture = async (name: string): Promise<Record<string, unknown>> =>
+    JSON.parse(
+      await Bun.file(
+        new URL(
+          `../../../../packages/protocol/fixtures/${name}.json`,
+          import.meta.url,
+        ),
+      ).text(),
+    ) as Record<string, Record<string, unknown>>;
+  const inputs = fixture("procedure-inputs");
+  const answers = fixture("procedure-answers");
+
+  const LISTED: Json = {
+    live: [],
+    archived: [],
+    settings: [],
+    asks: [],
+    answered: [],
+    drawn: [],
+    pages: [],
+    threads: [],
+    relayed: null,
+    listed: { instance: "i-devbox", revision: 1 },
+  };
+
+  const isRefused = (value: unknown): boolean =>
+    isRecord(value) && value.kind === "refused";
+
+  const accepting = async (name: ProcedureName): Promise<Json> => {
+    const found = [
+      (await answers)[name],
+      { kind: "done", done: { did: name } },
+      { kind: "changed" },
+      { kind: "discarded" },
+    ].find(
+      (one) =>
+        !isRefused(one) &&
+        decodeWith(PROCEDURES[name].answer as Decoder<unknown>, one).kind ===
+          "decoded",
+    );
+    if (found === undefined)
+      throw new Error(`no answer that accepts ${name} is known to this test`);
+    return found as Json;
+  };
+
+  const inputOf = async (name: ProcedureName): Promise<unknown> => {
+    const read = decodeWith(
+      PROCEDURES[name].input as Decoder<unknown>,
+      (await inputs)[name],
+    );
+    if (read.kind !== "decoded") throw new Error(`${name}: ${read.why}`);
+    return read.value;
+  };
+
+  const crosses = async (name: ProcedureName): Promise<boolean> => {
+    const to = (PROCEDURES[name].addresses as (input: unknown) => Addressing)(
+      await inputOf(name),
+    );
+    return (
+      to.kind === "tendy" ||
+      to.kind === "root" ||
+      to.kind === "machine" ||
+      (to.kind === "kept" && (to.what === "ask" || to.what === "thread"))
+    );
+  };
+
+  const settle = async (): Promise<void> => {
+    for (let tick = 0; tick < 300; tick += 1) await Promise.resolve();
+  };
+
+  const listedBench = async () => {
+    const clock = manualClock(FAKE_START);
+    const credential = mintLinkCredential({ random: seededRandom(9n) });
+    const pipe = fakePipe();
+    const life = new AbortController();
+    const ids = seqIds();
+    const ran: string[] = [];
+    const kept: string[] = [];
+    const told: string[] = [];
+    const listing = { begun: 0, held: Promise.resolve() };
+    const answer: { read: Read<unknown> | null } = { read: null };
+    const late: { until: Promise<void> } = { until: Promise.resolve() };
+    void serveLink(
+      pipe.serve(devbox),
+      home,
+      credential,
+      {
+        call: async (_id, _by, name) => {
+          if (name === FAR_LISTED) {
+            listing.begun += 1;
+            await listing.held;
+            return { kind: "answered", value: LISTED };
+          }
+          await late.until;
+          ran.push(name);
+          return {
+            kind: "answered",
+            value: (answer.read ?? {
+              kind: "read",
+              answer: await accepting(name as ProcedureName),
+            }) as Json,
+          };
+        },
+        frames: async function* () {},
+        listedAt: () => LISTS_NOTHING,
+      },
+      { clock },
+      report,
+      life.signal,
+    );
+    const near = link(devbox, pipe, credential, { clock }, report, life.signal);
+    const opened = await openWriter(
+      fakeWorld(FAKE_START).world,
+      "/tend/state",
+      "the route test",
+    );
+    if (opened.kind !== "opened") throw new Error(opened.kind);
+    const far = listings({
+      writer: opened.writer,
+      clock,
+      ids,
+      report,
+      touched: () => {},
+      drawing: () => 0,
+      stopping: life.signal,
+      holdsRoot: () => false,
+    });
+    const options: RouteOptions = {
+      jobOf: () => null,
+      machine: "here" as MachineId,
+      host: () => ({ kind: "away", machine: devbox }),
+      keeps: () => devbox,
+      root: () => FAR,
+      link: () => near,
+      linked: () => [devbox],
+      clock,
+      ids,
+      waits: {
+        holds: () => false,
+        keep: async (call) => {
+          kept.push(call.procedure);
+          return { kind: "kept" };
+        },
+      },
+      neverWritten: () => null,
+      readAfter: (_machine, signal) => far.readAfter(devbox, signal),
+      onlyReads: (call) => call === "shelf.count",
+      report: (what) => told.push(what),
+      keptFor: () => null,
+      moving: () => null,
+      copied: async () => null,
+      life: life.signal,
+    };
+    const handlers = route(
+      ALL.map((name) =>
+        reading(name, "app", async () => {
+          throw new Error(`${name} ran here`);
+        }),
+      ),
+      options,
+    );
+    far.follow(devbox, near, life.signal);
+    await connected(near);
+    await settle();
+    const listedFirst = listing.begun;
+    const holdListing = (): (() => void) => {
+      const held = Promise.withResolvers<void>();
+      listing.held = held.promise;
+      return held.resolve;
+    };
+    const asked = (name: ProcedureName, input: unknown) => {
+      const seen: { read: Read<unknown> | null } = { read: null };
+      const call = handlers
+        .find((one) => one.name === name)!
+        .run(input, APP, life.signal)
+        .then((read) => {
+          seen.read = read;
+        });
+      return { seen, call };
+    };
+    return {
+      clock,
+      pipe,
+      life,
+      ran,
+      kept,
+      told,
+      answer,
+      late,
+      holdListing,
+      asked,
+      listingsBegun: () => listing.begun - listedFirst,
+    };
+  };
+
+  const RENAME = { tendy: FAR, name: "Shelf Lead" };
+
+  test("every procedure that crosses waits for that listing, but for one that only reads and one whose change no listing shows", async () => {
+    const seen: (readonly [string, string, string])[] = [];
+    const wanted: (readonly [string, string, string])[] = [];
+    for (const name of ALL) {
+      if (!(await crosses(name))) continue;
+      const b = await listedBench();
+      const letGo = b.holdListing();
+      const { seen: got, call } = b.asked(name, await inputOf(name));
+      await settle();
+      const held = got.read === null ? "waits" : "answered";
+      letGo();
+      await call;
+      b.life.abort();
+      expect([name, b.ran, b.told]).toEqual([name, [name], []]);
+      seen.push([name, held, (got.read as Read<unknown> | null)?.kind ?? ""]);
+      const { changes } = PROCEDURES[name];
+      wanted.push([
+        name,
+        changes === "nothing" || changes === "unlisted" ? "answered" : "waits",
+        "read",
+      ]);
+    }
+    expect(seen).toEqual(wanted);
+    expect(seen.filter(([, held]) => held === "waits").length).toBeGreaterThan(
+      50,
+    );
+  });
+
+  test("a toolkit's tool run there waits only when the tool changes something", async () => {
+    const outcomes: string[] = [];
+    for (const call of ["shelf.count", "shelf.put"]) {
+      const b = await listedBench();
+      const letGo = b.holdListing();
+      const { seen, call: running } = b.asked("tools.run", {
+        machine: devbox,
+        within: "shelf",
+        call,
+        input: {},
+      });
+      await settle();
+      outcomes.push(`${call} ${seen.read === null ? "waits" : "answered"}`);
+      letGo();
+      await running;
+      b.life.abort();
+    }
+    expect(outcomes).toEqual(["shelf.count answered", "shelf.put waits"]);
+  });
+
+  test("a refusal changed nothing, so it is answered at once in every shape a refusal comes in", async () => {
+    const why = "nothing on the shelf has that name";
+    const refusals: readonly (readonly [ProcedureName, Read<unknown>])[] = [
+      ["tendies.rename", { kind: "read", answer: refused("invalid", why) }],
+      [
+        "boards.lock",
+        { kind: "read", answer: { kind: "refused", reasons: [why] } },
+      ],
+      ["asks.dismiss", { kind: "refused", error: "gone", why }],
+    ];
+    for (const [name, refusal] of refusals) {
+      const b = await listedBench();
+      b.holdListing();
+      b.answer.read = refusal;
+      const { seen } = b.asked(name, await inputOf(name));
+      await settle();
+      b.life.abort();
+      expect([name, seen.read, b.listingsBegun()]).toEqual([name, refusal, 0]);
+    }
+  });
+
+  test("ten writes at once share two listings, and ten more answered while one is read share the one after it", async () => {
+    const b = await listedBench();
+    const writes = (count: number) =>
+      Array.from({ length: count }, () => b.asked("tendies.rename", RENAME));
+    await Promise.all(writes(10).map(({ call }) => call));
+    const atOnce = b.listingsBegun();
+    const letGo = b.holdListing();
+    const first = b.asked("tendies.rename", RENAME);
+    await settle();
+    const during = writes(10);
+    await settle();
+    const whileHeld = b.listingsBegun() - atOnce;
+    letGo();
+    await Promise.all([first, ...during].map(({ call }) => call));
+    const after = b.listingsBegun() - atOnce;
+    b.life.abort();
+    expect([atOnce, whileHeld, after]).toEqual([2, 1, 2]);
+  });
+
+  test("with no listing landed in ten seconds, a write that took fourteen to be answered still says what was done, is not kept to be sent again, and the log says the list may be behind", async () => {
+    const b = await listedBench();
+    b.holdListing();
+    const slow = Promise.withResolvers<void>();
+    b.late.until = slow.promise;
+    const { seen, call } = b.asked("tendies.rename", RENAME);
+    await settle();
+    b.clock.advance(FAR_READ_MS - 1_000);
+    await settle();
+    slow.resolve();
+    await settle();
+    b.clock.advance(LISTED_WAIT_MS - 1);
+    await settle();
+    const before = seen.read;
+    b.clock.advance(1);
+    await call;
+    b.life.abort();
+    expect([before, seen.read, b.kept, b.told]).toEqual([
+      null,
+      { kind: "read", answer: await accepting("tendies.rename") },
+      [],
+      [
+        "devbox answered tendies.rename, and what is shown of devbox here may be from before it",
+      ],
+    ]);
+  });
+
+  test("with the link cut while the listing is waited for, the write still says what was done", async () => {
+    const b = await listedBench();
+    b.holdListing();
+    const { seen, call } = b.asked("tendies.rename", RENAME);
+    await settle();
+    b.pipe.refuse(devbox, { kind: "unreachable" });
+    b.pipe.cut(devbox);
+    await settle();
+    b.clock.advance(LISTED_WAIT_MS);
+    await call;
+    b.life.abort();
+    expect([seen.read, b.kept, b.told.length]).toEqual([
+      { kind: "read", answer: await accepting("tendies.rename") },
+      [],
+      1,
+    ]);
   });
 });
