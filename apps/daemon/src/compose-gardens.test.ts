@@ -4401,7 +4401,7 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
     expect([
       page.error.kind,
       parts.filter((key) => key.includes(stray)),
-    ]).toEqual(["gone", []]);
+    ]).toEqual(["gone", [`machines/kept/devbox/archived.${stray}`]]);
   });
 
   test("an ended Tendy's conversation on devbox is read through Home as devbox reads it, page by page, and each line of the archive names the machine that keeps it", async () => {
