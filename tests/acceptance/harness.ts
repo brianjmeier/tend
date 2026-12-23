@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import type {
   AnswerOf,
   Hand,
@@ -116,11 +117,11 @@ const machineNamed = (name: string): MachineId => {
   return parsed;
 };
 
-const source = new URL("./code/", import.meta.url).pathname;
+const source = fileURLToPath(new URL("./code/", import.meta.url));
 
-const ownToolkits = new URL("../own/", import.meta.url).pathname;
+const ownToolkits = fileURLToPath(new URL("../own/", import.meta.url));
 
-const ownRoles = new URL("./own/", import.meta.url).pathname;
+const ownRoles = fileURLToPath(new URL("./own/", import.meta.url));
 
 export const textsIn = async (
   folder: string,

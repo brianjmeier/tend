@@ -1,10 +1,12 @@
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import type { Build, BuiltEntry } from "../../apps/daemon/src/loader/index";
 import { thrownWords, type Files } from "../../packages/world/src/index";
 
-const SDK = new URL("../../packages/tend/src/index.ts", import.meta.url)
-  .pathname;
+const SDK = fileURLToPath(
+  new URL("../../packages/tend/src/index.ts", import.meta.url),
+);
 
 const TEND = /from\s+["']tend["']/g;
 

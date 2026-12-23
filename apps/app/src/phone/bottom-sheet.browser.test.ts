@@ -1,4 +1,5 @@
 import { expect } from "bun:test";
+import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { compile } from "tailwindcss";
@@ -21,7 +22,7 @@ browserTest(
       ),
     );
     const { build } = await compile(await Bun.file(SHEET).text(), {
-      base: new URL(".", SHEET).pathname,
+      base: fileURLToPath(new URL(".", SHEET)),
       loadStylesheet: read,
     });
     const styles = build(

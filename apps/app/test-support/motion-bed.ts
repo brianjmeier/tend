@@ -1,11 +1,14 @@
 import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { Window } from "happy-dom";
 import { compile } from "tailwindcss";
 
 import { millisecondsOf } from "../src/browser-window";
 
-const SHEET = new URL("../src/design-system.css", import.meta.url);
+const SHEET = fileURLToPath(
+  new URL("../src/design-system.css", import.meta.url),
+);
 
 export const MOVES = [
   "press-feedback",
@@ -94,7 +97,7 @@ export const read = async (id: string, from: string) => {
 
 const built = async (): Promise<string> => {
   const compiler = await compile(await Bun.file(SHEET).text(), {
-    base: dirname(SHEET.pathname),
+    base: dirname(SHEET),
     loadStylesheet: read,
   });
   return flattened(

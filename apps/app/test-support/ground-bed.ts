@@ -1,18 +1,21 @@
 import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { Window } from "happy-dom";
 import { compile } from "tailwindcss";
 
 import { flattened, read } from "./motion-bed";
 
-const SHEET = new URL("../src/design-system.css", import.meta.url);
+const SHEET = fileURLToPath(
+  new URL("../src/design-system.css", import.meta.url),
+);
 
 export type Appearance = "light" | "dark";
 
 type Rgba = { readonly channels: readonly number[]; readonly alpha: number };
 
 const compiler = await compile(await Bun.file(SHEET).text(), {
-  base: dirname(SHEET.pathname),
+  base: dirname(SHEET),
   loadStylesheet: read,
 });
 

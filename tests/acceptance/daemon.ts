@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { gzipDeterministic, tarOf, untarGz } from "../../apps/pack/src/archive";
 import { compose, NO_MODEL_SETTINGS } from "../../apps/daemon/src/compose";
 import { NO_SECRET_CARRIED } from "../../apps/daemon/src/mcp-proxy/fake-server";
@@ -194,7 +195,7 @@ const composedOn = async (
     machine,
     under,
     code: code.folder,
-    sdk: new URL("../..", import.meta.url).pathname.replace(/\/$/, ""),
+    sdk: fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, ""),
     home: HOME_FOLDER,
     models: NO_MODEL_SETTINGS,
     secrets: fakeSecretStore(),

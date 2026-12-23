@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 
 import { WHOLE } from "./comments";
 import {
@@ -166,7 +167,7 @@ test("anything near the asked health that is not exactly one mark of 13 base32 l
 test("every fixture of a shape is part of the mark, and the procedures' fixtures only through the calls a phone makes", () => {
   const names = [
     ...new Bun.Glob("*.json").scanSync(
-      new URL("../fixtures", import.meta.url).pathname,
+      fileURLToPath(new URL("../fixtures", import.meta.url)),
     ),
   ].map((name) => name.replace(/\.json$/, ""));
   expect(Object.keys(WIRE_SHAPES).sort()).toEqual(

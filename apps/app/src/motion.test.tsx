@@ -3,6 +3,7 @@ import "../test-support/dom";
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import { fixture } from "../../../packages/view/src/fake";
 import { drawnLive } from "../test-support/descriptions/seen-live";
@@ -342,7 +343,10 @@ describe("the sidebar's sprout", () => {
     const sheet = (
       await compile(
         await Bun.file(new URL("./design-system.css", import.meta.url)).text(),
-        { base: new URL("./", import.meta.url).pathname, loadStylesheet: read },
+        {
+          base: fileURLToPath(new URL("./", import.meta.url)),
+          loadStylesheet: read,
+        },
       )
     )
       .build(["leaf"])
@@ -376,7 +380,10 @@ describe("the sidebar's sprout", () => {
     const sheet = (
       await compile(
         await Bun.file(new URL("./design-system.css", import.meta.url)).text(),
-        { base: new URL("./", import.meta.url).pathname, loadStylesheet: read },
+        {
+          base: fileURLToPath(new URL("./", import.meta.url)),
+          loadStylesheet: read,
+        },
       )
     ).build(["leaf"]);
     const lifted = sheet.lastIndexOf("@media (prefers-contrast: more)");

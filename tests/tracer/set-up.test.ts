@@ -1,12 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 
 import { lines } from "../../packages/programs/src/lines";
@@ -32,6 +25,7 @@ import {
   waiting,
   type Waiting,
 } from "./daemon";
+import { scratch, type Scratch } from "./scratch";
 
 const HOST = "devbox";
 const SAID = SayId.spelled("say-set-up");
@@ -43,6 +37,7 @@ type Dialing = {
   send(procedure: string, input: unknown): Promise<unknown>;
 };
 
+let folder: Scratch | null = null;
 let root = "";
 let dialing: Dialing | null = null;
 
@@ -213,7 +208,8 @@ const ran = async (): Promise<Seen> => {
 let seen: Seen;
 
 beforeAll(async () => {
-  root = await mkdtemp(`${tmpdir()}/tend-set-up-`);
+  folder = await scratch(`${tmpdir()}/tend-set-up-`);
+  root = folder.root;
   await mkdir(`${root}/bin`);
   await mkdir(`${root}/home/.ssh`, { recursive: true });
   await writeFile(
@@ -250,28 +246,7 @@ afterAll(async () => {
   dialing?.daemon.kill("SIGTERM");
   await dialing?.daemon.exited;
   dialing = null;
-  const left = Bun.spawnSync([
-    Bun.which("ps") ?? "/bin/ps",
-    "-ax",
-    "-o",
-    "pgid=,command=",
-  ])
-    .stdout.toString()
-    .split("\n")
-    .flatMap((one) => {
-      const found = /^\s*(\d+)\s+(.*)$/.exec(one);
-      return found !== null && found[2]!.includes(root)
-        ? [Number(found[1])]
-        : [];
-    });
-  for (const group of new Set(left)) {
-    try {
-      process.kill(-group, "SIGKILL");
-    } catch {
-      expect(group).toBeGreaterThan(0);
-    }
-  }
-  await rm(root, { recursive: true, force: true });
+  await folder?.end();
 });
 
 describe("the tracer: set up from the ssh hosts the Mac knows, on two real daemons", () => {
