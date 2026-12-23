@@ -377,7 +377,12 @@ test("a phone on 0.1.76's wire, or on the wire from before calls said what they 
     kind: "down",
     down: {
       kind: "outdated",
-      met: { kind: "differs", behind: "phone", ours: "0.1.0", theirs: "0.1.1" },
+      met: {
+        kind: "differs",
+        behind: "phone",
+        ours: "0.1.0",
+        theirs: "0.1.1+client-test",
+      },
     },
   };
   expect([outcomes, await side.owner.devices()]).toEqual([
@@ -406,7 +411,7 @@ test("a phone on a wire this daemon neither serves nor was proven against is tol
           kind: "differs",
           behind: "phone",
           ours: "0.1.0",
-          theirs: "0.1.1",
+          theirs: "0.1.1+client-test",
         },
       },
     },
@@ -573,7 +578,12 @@ test("a daemon on another wire is outdated before the phone proves anything, in 
   expect([behind.state(), ahead.state()]).toEqual([
     {
       kind: "outdated",
-      met: { kind: "differs", behind: "phone", ours: "0.1.0", theirs: "0.1.1" },
+      met: {
+        kind: "differs",
+        behind: "phone",
+        ours: "0.1.0",
+        theirs: "0.1.1+client-test",
+      },
     },
     {
       kind: "outdated",
@@ -581,7 +591,7 @@ test("a daemon on another wire is outdated before the phone proves anything, in 
         kind: "differs",
         behind: "daemon",
         ours: "0.2.0",
-        theirs: "0.1.1",
+        theirs: "0.1.1+client-test",
       },
     },
   ]);
