@@ -51,6 +51,7 @@ import {
   workState,
   keptPlace,
   NOT_KEPT,
+  leftOptionOf,
   questionsOf,
   withQuestions,
   type AnsweredCall,
@@ -175,6 +176,8 @@ export type Listed = {
 export type Listings = Listed & {
   follow(machine: MachineId, link: Link, signal: AbortSignal): void;
   homeAnswered(machine: MachineId): boolean;
+  /** Whether a listing over the link the machine is connected by leaves a Tendy out. */
+  lacks(machine: MachineId, tendy: TendyId): boolean;
   keepOnly(machines: readonly MachineId[]): Promise<void>;
   caughtUp(
     machine: MachineId,
@@ -352,6 +355,7 @@ export const READS = {
   jobs: true,
   runs: true,
   says: true,
+  leaves: true,
 } as const;
 
 const linesThen = (
@@ -447,18 +451,46 @@ const askBefore = (ask: Call): Call => ({
   ),
 });
 
-const beforeSays = (listing: FarListing): FarListing => ({
+const asksThen = (
+  listing: FarListing,
+  then: (ask: Call) => Call,
+): FarListing => ({
   ...listing,
-  asks: listing.asks.map(askBefore),
-  answered: listing.answered.map((one) => ({
-    ...one,
-    ask: askBefore(one.ask),
-  })),
+  asks: listing.asks.map(then),
+  answered: listing.answered.map((one) => ({ ...one, ask: then(one.ask) })),
 });
+
+// A daemon from before leaving a card could be an answer refuses the option that says so, and that a card was left.
+const askWithoutLeaving = (ask: Call): Call =>
+  leftOptionOf(ask) === null
+    ? ask
+    : {
+        ...ask,
+        wants: withQuestions(
+          ask.wants,
+          questionsOf(ask).map((question) => ({
+            ...question,
+            options: question.options.map(
+              ({ whenLeft: _whenLeft, ...option }) => option,
+            ),
+          })),
+        ),
+      };
+
+const beforeLeaving = (listing: FarListing): FarListing => {
+  const then = asksThen(listing, askWithoutLeaving);
+  return {
+    ...then,
+    answered: then.answered.map((one) =>
+      one.closed === "left" ? { ...one, closed: "cleared" } : one,
+    ),
+  };
+};
 
 export const listingFor = (asked: Json, current: FarListing) => {
   const reads = isRecord(asked) ? asked : {};
-  const listing = reads["says"] === true ? current : beforeSays(current);
+  const said = reads["says"] === true ? current : asksThen(current, askBefore);
+  const listing = reads["leaves"] === true ? said : beforeLeaving(said);
   const shaped =
     reads["quiet"] === "working"
       ? listing
@@ -1004,6 +1036,9 @@ export const listings = (options: ListingsOptions): Listings => {
         ? null
         : { machine: found.machine, name: found.name };
     },
+    lacks: (machine, tendy) =>
+      linkOf(machine).heard === "read" &&
+      !(held.get(machine)?.live ?? []).some((one) => one.id === tendy),
     endedNamed: (ref) => tendiesNamed(ref, archived()).length > 0,
     settings: (garden) => {
       const hosting = all().filter((one) =>

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   defineRole,
+  defineToolkit,
   done,
   doneAll,
   getTendy,
@@ -239,6 +240,54 @@ describe("garden.about", () => {
       "You can start these roles:",
       ...STARTABLE,
     ]);
+  });
+
+  test("a role this garden gave a toolkit is told with the calls the one asking does not hold", async () => {
+    const eyes = defineToolkit({
+      id: "eyes",
+      name: "Eyes on the shelf",
+      needs: "Needs nothing beside it.",
+      jobs: [],
+      base: false,
+      settings: [],
+      secrets: [],
+      tools: {
+        look: {
+          says: "Look at the shelf.",
+          input: {},
+          onlyReads: true,
+          calledBy: "anyone",
+          call: async () => done("seen", true),
+        },
+      },
+      listens: [],
+      words: {},
+      publishes: {},
+      supervises: null,
+      skills: [],
+      components: {},
+      results: [],
+      ended: async () => {},
+    });
+    const g = planting({
+      toolkits: [gardenToolkit, eyes],
+      roles: [role("builder", []), role("helper", [])],
+    });
+    const linesOf = async (): Promise<readonly string[]> =>
+      aboutOf(
+        await g.tendOf(g.home).call("garden.about", { word: "you" }),
+      ).split("\n");
+    expect((await linesOf()).join("\n")).not.toContain("eyes.look");
+    g.carry(g.home, "builder", "eyes");
+    const lines = await linesOf();
+    expect(lines[lines.indexOf("- builder") + 1]).toBe(
+      "  It can do here what you cannot: eyes.look.",
+    );
+    expect(lines.filter((line) => line.includes("eyes.look")).length).toBe(1);
+    const asBuilder = aboutOf(
+      await g.wear("builder").call("garden.about", { word: "you" }),
+    );
+    expect(asBuilder).not.toContain("eyes.look");
   });
 
   test("a Tendy with no worktree is told it works in a folder of its own, one with a worktree is told its path, and each that a Tendy it starts works in a folder of its own, not in the caller's", async () => {

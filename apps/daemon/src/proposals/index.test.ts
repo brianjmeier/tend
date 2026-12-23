@@ -180,6 +180,10 @@ const bench = async (names: readonly string[]): Promise<Bench> => {
     pick: async () => {
       throw new Error("no option on a proposals card names a tool");
     },
+    hasLeft: () => false,
+    gone: async () => {
+      throw new Error("no proposals card names whom it is for");
+    },
     inName: { proposal: proposals, safety: proposals, reminder: proposals },
     overdue: () => {},
     report: (what) => {

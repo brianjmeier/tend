@@ -1,3 +1,6 @@
+import { refusal as refusalOf } from "../../../packages/tend/src/answers";
+import { ToolkitId } from "../../../packages/tend/src/ids";
+import { openAllowedApps } from "./allowed-apps/index";
 import { writtenForIn } from "./runtime/written";
 import {
   DIALING_MACHINE,
@@ -231,6 +234,7 @@ import {
   route,
   type RouteOptions,
 } from "./machines/route";
+import { writtenTo, wroteFromHere } from "./tendies/wrote";
 import { heardKept } from "./machines/heard";
 import {
   handedCredential,
@@ -396,6 +400,7 @@ import {
   appearanceOf,
   AUTOMATIONS,
   AUTOMATIONS_SETTING,
+  OVERLAY_ALLOWED,
   OVERLAY_EXCLUDED,
   OVERLAY_HERE,
   OVERLAY_ON,
@@ -771,6 +776,11 @@ const changedRead = (changed: Changed): Answered<Download> =>
   changed.kind === "download"
     ? answered(changed.download)
     : { kind: "refused", error: "invalid", why: changed.why };
+
+const COMPUTER = ToolkitId.spelled("computer");
+
+const allowedHereWords = (from: MachineId): string =>
+  `An app of this computer is allowed in Tend's window on it, or on a phone paired with it. This answer came from ${from}, so nothing was allowed.`;
 
 const RUN_IN_TENDS_HAND =
   "tools.run is asked in Tend's hand alone: a toolkit runs one of its own tools on a machine through its own code, never in a Tendy's hand";
@@ -1736,6 +1746,7 @@ const composeIn = async (
           ])
         : new Map(),
     gardenAlone: [ROLE_LISTENERS],
+    onlyShrink: [OVERLAY_ALLOWED],
     inUse: () =>
       new Set(toolkitsInUse(registry(), held, roster.roster().entries)),
     hosts: (garden) => roster.known(garden),
@@ -1987,10 +1998,26 @@ const composeIn = async (
   });
   const offers = toolkitOffers({
     pick: (garden, toolkit, call) =>
-      running.pickOffered(garden, toolkit, call, null),
+      running.pickOffered(garden, toolkit, call, null, ""),
     alive: (tendy) => getTendy(roster.roster(), tendy) !== null,
     changed: (tendy) => proposals.changed(tendy),
   });
+  const wrote = wroteFromHere(
+    writer,
+    (tendy) => getTendy(lookup.now(), tendy) !== null,
+    report,
+  );
+  const apps = openAllowedApps({ lookup, settings });
+  lookup.watch(() => {
+    void apps
+      .giveBack()
+      .catch((error: unknown) =>
+        report(
+          "the apps allowed to an ended garden were not given back",
+          error,
+        ),
+      );
+  }, life.signal);
   const nativeMcps = programMcps({
     world,
     machine,
@@ -2097,8 +2124,14 @@ const composeIn = async (
     programAsks,
     wakes: (tendy) => snoozing.wakes(tendy),
     touched: changes.touch,
-    pick: (tendy, toolkit, call) =>
-      running.pickOffered(tendy, toolkit, call, null),
+    pick: (tendy, toolkit, call, words) =>
+      running.pickOffered(tendy, toolkit, call, null, words),
+    hasLeft: (tendy, on) =>
+      lookup.ended(tendy) ||
+      on === machine ||
+      !machines.reaches().includes(on as MachineId) ||
+      farListings.lacks(on as MachineId, tendy),
+    gone: (toolkit, call) => running.run(toolkit, call.tool, call.input, null),
     inName: {
       proposal: proposals,
       safety: refusedHeld,
@@ -2532,6 +2565,8 @@ const composeIn = async (
       asks.raiseFor(toolkit, owner, trouble, named),
     offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
     offered: (toolkit, by) => offers.offered(toolkit, by),
+    allowApp: apps.allow,
+    lastWrote: (tendy) => wrote.at(tendy),
     troubles: () => troubleGroups(),
     openAsks: () => asks.open(),
     linked: () => machines.entries(),
@@ -3609,6 +3644,14 @@ const composeIn = async (
       await tell(input.tendy, words, null);
     },
   });
+  /** Why a card that allows an app is not answered or closed by a request from another machine. */
+  const answeredAfar = (ask: CallId, as: Caller): Refusal | null =>
+    as.kind === "app" &&
+    as.from !== undefined &&
+    asks.troubleOpen(COMPUTER).some((one) => one.id === ask)
+      ? refusalOf("denied", allowedHereWords(as.from))
+      : null;
+
   const table: readonly Handler[] = [
     procedure("roles.list", "app", async () => registry().roles()),
     reading("roles.words", "app", async (input) => {
@@ -4026,7 +4069,7 @@ const composeIn = async (
     procedure("words.press", "app", (input, _as, signal) =>
       pressWord(wordsFor(input.garden), input, (toolkit, call, by) => {
         signal.throwIfAborted();
-        return running.pickOffered(input.garden, toolkit, call, by);
+        return running.pickOffered(input.garden, toolkit, call, by, "");
       }),
     ),
     procedure("gardens.press", "app", (input) => describing.press(input)),
@@ -4062,7 +4105,9 @@ const composeIn = async (
       finished.unstall(input.tendy, input.how),
     ),
     procedure("asks.list", "app", async () => asks.open()),
-    reading("asks.answer", "app", async (input) => {
+    reading("asks.answer", "app", async (input, as) => {
+      const afar = answeredAfar(input.ask, as);
+      if (afar !== null) return unread(afar);
       const read = await asks.answer(input);
       return read.kind === "answered"
         ? answered(read.answered)
@@ -4074,9 +4119,12 @@ const composeIn = async (
     reading("asks.undo", "app", async (input) =>
       unread(await asks.undo(input.ask)),
     ),
-    reading("asks.dismiss", "app", async (input) =>
-      doneRead(await asks.dismiss(input.ask)),
-    ),
+    reading("asks.dismiss", "app", async (input, as) => {
+      const afar = answeredAfar(input.ask, as);
+      return afar === null
+        ? doneRead(await asks.dismiss(input.ask))
+        : unread(afar);
+    }),
     reading("comments.send", "app", async (input) =>
       doneRead(await commenting.deliver(PERSON, input.letter, input.key)),
     ),
@@ -4211,7 +4259,7 @@ const composeIn = async (
     ),
     procedure("tools.run", "runtime", async (input, as, signal) =>
       as.kind === "runtime" && as.hand.kind === "tend"
-        ? running.run(input.within, input.call, input.input, signal)
+        ? running.run(input.within, input.call, input.input, signal, as.from)
         : refused("denied", RUN_IN_TENDS_HAND),
     ),
     procedure("mail.deliver", "runtime", (input, as) => {
@@ -4332,7 +4380,25 @@ const composeIn = async (
       },
     };
   };
-  const handlers = route(table, tableRoute).map(homeKnownFirst).map(startsKept);
+  const writingNoted = (handler: Handler): Handler => ({
+    ...handler,
+    run: async (input, as, signal) => {
+      const to =
+        as.kind === "app" && as.from === undefined
+          ? writtenTo(handler.name, input, {
+              asks: () => [...asks.open(), ...farListings.asks()],
+              root: roster.root,
+            })
+          : null;
+      // Before it is sent, so that a Tendy that acts on the words is not held by an older Stop.
+      if (to !== null) await wrote.note(to, nowAt(world.clock));
+      return handler.run(input, as, signal);
+    },
+  });
+  const handlers = route(table, tableRoute)
+    .map(homeKnownFirst)
+    .map(startsKept)
+    .map(writingNoted);
 
   const askedIn = <N extends ProcedureName>(
     name: N,

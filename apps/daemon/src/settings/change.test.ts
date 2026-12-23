@@ -1,3 +1,5 @@
+import { ALLOWED_APPS } from "../../../../packages/tend/src/allowed-apps";
+import { ALLOWED_BY_THE_PERSON } from "./change";
 import { describe, expect, test } from "bun:test";
 import type { ShownOn } from "../../../../packages/tend/src/declare";
 
@@ -185,6 +187,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     job: tendJobListed("gardens"),
   });
   const DECLARED = [
+    shownOf(ALLOWED_APPS, "Allowed apps", { kind: "json" }, null, true),
     shownOf("garden.kit", "Kit", { kind: "toolkit" }, null),
     {
       ...shownOf(
@@ -1390,6 +1393,24 @@ describe("a Tendy's set with a setting the question says as code or not in words
       waiting?.question.includes("/notes"),
       writtenHere,
     ]).toEqual([SHOWN_SET_GONE, "decided", true, []]);
+  });
+
+  test("no Tendy proposes which apps are allowed, not even with every call let through, and nothing waits for the person", async () => {
+    const changing = changingOf(new Map([["gate.safety", "yolo"]]));
+    const answer = await changing.change(
+      { kind: "tendy", tendy: HOME },
+      {
+        garden: HOME,
+        changes: [
+          { id: SettingId.spelled(ALLOWED_APPS), value: [{}], was: null },
+        ],
+      },
+    );
+    expect([
+      answer.kind === "refused" ? answer.refusal.why : answer.kind,
+      await changing.choices(HOME),
+      writtenHere,
+    ]).toEqual([ALLOWED_BY_THE_PERSON, [], []]);
   });
 
   const GATE = SettingId.spelled("gate.safety");

@@ -4763,7 +4763,8 @@ export default defineToolkit({
   secrets: [],
   tools: {
     here: { says: "This machine, its build, and the commit that build was made from.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("here", { machine: tend.machine, build: tend.build, builtFrom: tend.builtFrom }) },
-    atHome: { says: "The machine keeping Home and its build.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => tend.onMachine("local", "facts.here", {}) },
+    where: { says: "This machine and its build, for the toolkit on another machine.", input: {}, onlyReads: true, calledBy: "toolkits", call: async (tend) => done("here", { machine: tend.machine, build: tend.build, builtFrom: tend.builtFrom }) },
+    atHome: { says: "The machine keeping Home and its build.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => tend.onMachine("local", "facts.where", {}) },
     runsOn: { says: "What each Tendy on the roster runs on.", input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => done("runsOn", tend.roster().entries.map((entry) => [entry.id, entry.runsOn])) },
     troubles: {
       says: "Health's troubles on this machine.",

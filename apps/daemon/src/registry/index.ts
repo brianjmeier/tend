@@ -74,6 +74,7 @@ import {
   thrownWords,
   type Files,
 } from "../../../../packages/world/src/index";
+import { unknownCallWords } from "../settings/old-calls";
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version";
 import { JOB_SKILLS } from "../settings/job-skills";
 import { SETTINGS_ROLE, TEND_PLANTS } from "../tendies/kept";
@@ -943,7 +944,7 @@ const problemsOf = (
       missing,
       toolkitOf(call),
       `${role.id} picks ${call}`,
-      ", which no toolkit has",
+      unknownCallWords(call, ", which no toolkit has"),
     );
   const declared = componentCatalogue(toolkits.values());
   const stages: readonly (() => readonly Problem[])[] = [

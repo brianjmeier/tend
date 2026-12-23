@@ -64,8 +64,8 @@ describe("a call the person did not make by hand acts as the person only from th
   test("the person's own call and the toolkit's own offer act as the person; another toolkit's offer does not", async () => {
     expect([
       await asked({ kind: "caller" }),
-      await asked({ kind: "offered", toolkit: OWN, by: MOSS }),
-      await asked({ kind: "offered", toolkit: OTHER, by: MOSS }),
+      await asked({ kind: "offered", toolkit: OWN, by: MOSS, words: "" }),
+      await asked({ kind: "offered", toolkit: OTHER, by: MOSS, words: "" }),
     ]).toEqual([
       done("by", "person"),
       done("by", "person"),

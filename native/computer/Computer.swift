@@ -29,25 +29,30 @@ enum Grant: String {
         return SecStaticCodeCheckValidity(program, identityOnly, rule) == errSecSuccess
     }
 
-    func steps(for holder: URL, covered: Bool) -> String {
+    static func names(_ grants: [Grant]) -> String { grants.map(\.rawValue).joined(separator: " and ") }
+
+    static func steps(_ missing: [Grant], for holder: URL, covered: Bool) -> String {
         guard covered else {
             return "This build of \(holder.path) is signed so that macOS does not apply its permissions to Tend's daemon. Changing System Settings will not help. Install a signed release of Tend."
         }
-        return "In System Settings, under Privacy & Security, \(rawValue), turn on \(holder.path). If it is already on, remove it with the minus button and add that same path again. Then try again: every try asks macOS afresh."
+        return "In System Settings, under Privacy & Security, \(names(missing)), turn on \(holder.path). If it is already on, remove it with the minus button and add that same path again. Then try again: every try asks macOS afresh."
     }
 }
 
 struct Failure: Error {
     let reason: String
-    let missing: Grant?
-    init(_ reason: String, missing: Grant? = nil) {
+    let missing: [Grant]
+    init(_ reason: String, missing: [Grant] = []) {
         self.reason = reason
         self.missing = missing
     }
+    static func refused(_ missing: [Grant]) -> Failure {
+        Failure("macOS has not allowed Tend \(Grant.names(missing)). Only the person can allow it.", missing: missing)
+    }
     func words(daemon: URL, covers: (URL, URL) -> Bool) -> String {
-        guard let missing else { return reason }
+        guard !missing.isEmpty else { return reason }
         let holder = Grant.holder(daemon: daemon)
-        return "\(reason) \(missing.steps(for: holder, covered: covers(holder, daemon)))"
+        return "\(reason) \(Grant.steps(missing, for: holder, covered: covers(holder, daemon)))"
     }
 }
 
@@ -97,72 +102,186 @@ enum Sense: String, Decodable {
 
 let TEND_BUNDLE = "dev.tend.window"
 
-/// What would get the keys: a password field, something else, nothing that could be one, or no way to tell.
-enum Field: String, Encodable {
-    case password, other, nothing, unknown
+/// Frames read in two ways can differ by less than a point.
+func near(_ one: CGRect, _ other: CGRect) -> Bool {
+    abs(one.minX - other.minX) < 2 && abs(one.minY - other.minY) < 2 && abs(one.width - other.width) < 2 && abs(one.height - other.height) < 2
+}
 
-    init(_ read: AXError, role: String?, subrole: String?) {
-        switch read {
-        case .success:
-            let isPassword = role == "AXSecureTextField" || subrole == kAXSecureTextFieldSubrole as String
-            self = isPassword ? .password : role == nil ? .unknown : .other
-        case .noValue: self = .nothing
-        default: self = .unknown
-        }
+/// The one window at a frame. macOS gives a window of accessibility no number, so two in the same place are told apart by their titles.
+func only<Window>(_ windows: [(window: Window, frame: CGRect?, title: String?)], at frame: CGRect?, titled title: String?) -> Window? {
+    guard let frame else { return nil }
+    let there = windows.filter { $0.frame.map { near($0, frame) } == true }
+    if there.count == 1 { return there[0].window }
+    let named = there.filter { title != nil && $0.title == title }
+    return named.count == 1 ? named[0].window : nil
+}
+
+/// An Open or Save panel, or another sheet, which macOS draws from a program of its own.
+func isServiceProgram(_ path: String) -> Bool { path.contains(".xpc/Contents/MacOS/") }
+
+/// A window on the screen, as the list from front to back has it.
+struct Pane {
+    let number: UInt32
+    let pid: pid_t
+    let layer: Int
+    let bounds: CGRect?
+    /// The path of the program that draws it, or "" when nobody can tell.
+    let program: String
+    var isService: Bool { isServiceProgram(program) }
+}
+
+/// The windows of the bar and of the driver's own drawings.
+func drawings(_ panes: [Pane]) -> Set<UInt32> {
+    Set(panes.filter { ["tend-computer", "cua-driver"].contains(URL(fileURLWithPath: $0.program).lastPathComponent) }.map(\.number))
+}
+
+/// Whether a pointer at each of these points inside a window reaches it, where the window is now.
+/// `taking` is what macOS says takes the pointer there, below the window it is given, or from the top for 0. Windows of `ours` let a program's pointer through.
+func lands(_ points: [CGPoint], in window: UInt32, at frame: CGRect?, ours: Set<UInt32>, taking: (CGPoint, UInt32) -> UInt32) -> Bool {
+    guard let frame else { return false }
+    return points.allSatisfy { inside in
+        let point = CGPoint(x: frame.minX + inside.x, y: frame.minY + inside.y)
+        var takes = taking(point, 0)
+        var passed = ours
+        while passed.remove(takes) != nil { takes = taking(point, takes) }
+        return takes == window
     }
 }
 
-/// One element of an app, as the search for its keyboard reads it.
-struct Part {
-    let isPassword: Bool
-    let isFocused: () -> Bool
-    let children: () -> [Part]
-}
-
-/// macOS names no focused field for an app in the background, so its windows are searched for one.
-/// Without one, a password field anywhere, or too much to read, means nobody can tell where keys go.
-func searched(_ windows: [Part], atMost: Int, late: () -> Bool) -> Field {
-    var left = windows
-    var read = 0
-    var hasPassword = false
-    while let part = left.popLast() {
-        read += 1
-        if read > atMost || late() { return .unknown }
-        if part.isPassword { hasPassword = true }
-        let children = part.children()
-        if children.isEmpty || part.isPassword, part.isFocused() { return part.isPassword ? .password : .other }
-        left += children
+/// Whether a panel macOS draws from another program may have the keys meant for a window.
+/// A panel belongs to the first window under it. Another app's stops nothing, unless it covers the whole window.
+func panelStops(_ panes: [Pane], over target: CGRect, of app: pid_t) -> Bool {
+    let own = panes.firstIndex { $0.pid == app && $0.bounds.map { near($0, target) } == true } ?? panes.count
+    return panes.indices.contains { at in
+        let panel = panes[at]
+        guard at < own, panel.isService, panel.pid != app, [0, 8].contains(panel.layer) else { return false }
+        guard let place = panel.bounds else { return true }
+        guard place.intersects(target) else { return false }
+        let host = panes[(at + 1)...].first { !$0.isService && $0.layer == 0 && $0.bounds?.intersects(place) == true }
+        return host == nil || host?.pid == app || place.contains(target)
     }
-    return hasPassword ? .unknown : .nothing
 }
 
-struct Keyboard: Encodable {
-    let focused: Field
-    let at: Field?
-    /// Whether a window of Tend's own could take keys sent to the front.
+/// Whether a window is this Tend's, which may be installed under another name: its program lies beside this one.
+func isTends(program: URL?, beside folder: URL?) -> Bool {
+    folder != nil && program?.deletingLastPathComponent().path == folder?.path
+}
+
+/// Who made a program, as its signature proves it. Without one that leads to Apple nobody is named.
+struct Maker: Equatable {
+    let bundle: String
+    let team: String
+    let developer: String
+    /// Whether Apple signed it for the App Store, where the certificate names no developer.
+    let store: Bool
+
+    static let nobody = Maker(bundle: "", team: "", developer: "", store: false)
+    static let APPLE = "apple"
+    static let STORE = "Apple Mac OS Application Signing"
+
+    /// Another developer's team needs that developer's own certificate, or Apple's for the App Store.
+    static func rule(_ id: String, team: String?) -> String {
+        guard let team else { return "anchor apple and identifier \"\(id)\"" }
+        return "anchor apple generic and identifier \"\(id)\" and (certificate leaf[subject.OU] = \"\(team)\" or certificate leaf[field.1.2.840.113635.100.6.1.9] exists)"
+    }
+
+    /// The name in a developer's certificate, without its kind and team.
+    private static func named(_ certificate: String?, team: String) -> String {
+        let name = certificate?.split(separator: ":", maxSplits: 1).last.map(String.init) ?? ""
+        let bare = name.replacingOccurrences(of: " (\(team))", with: "").trimmingCharacters(in: .whitespaces)
+        return certificate?.contains(":") == true && !bare.isEmpty ? bare : "team \(team)"
+    }
+
+    private static func isPlain(_ words: String) -> Bool {
+        !words.isEmpty && words.unicodeScalars.allSatisfy { $0.isASCII && ($0.properties.isAlphabetic || $0.properties.numericType != nil || "._-".unicodeScalars.contains($0)) }
+    }
+
+    /// The signature is held to the rule before anything it says is believed.
+    private static func read(_ file: SecStaticCode, holds: (SecRequirement) -> OSStatus) -> Maker {
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(file, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let said = info as? [String: Any], let id = said[kSecCodeInfoIdentifier as String] as? String, isPlain(id) else { return .nobody }
+        let team = said[kSecCodeInfoTeamIdentifier as String] as? String
+        guard team.map(isPlain) ?? true else { return .nobody }
+        var wanted: SecRequirement?
+        guard SecRequirementCreateWithString(rule(id, team: team) as CFString, [], &wanted) == errSecSuccess, let wanted, holds(wanted) == errSecSuccess else { return .nobody }
+        guard let team else { return Maker(bundle: id, team: APPLE, developer: "Apple", store: false) }
+        let leaf = (said[kSecCodeInfoCertificates as String] as? [SecCertificate])?.first.flatMap { SecCertificateCopySubjectSummary($0) as String? }
+        return Maker(bundle: id, team: team, certificate: leaf)
+    }
+
+    static func of(running pid: pid_t) -> Maker {
+        var code: SecCode?
+        var file: SecStaticCode?
+        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &code) == errSecSuccess, let code,
+              SecCodeCopyStaticCode(code, [], &file) == errSecSuccess, let file else { return .nobody }
+        return read(file) { SecCodeCheckValidity(code, [], $0) }
+    }
+
+    static func of(app: URL) -> Maker {
+        var file: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(app as CFURL, [], &file) == errSecSuccess, let file else { return .nobody }
+        return read(file) { SecStaticCodeCheckValidity(file, SecCSFlags(rawValue: kSecCSDoNotValidateResources), $0) }
+    }
+}
+
+extension Maker {
+    init(bundle: String, team: String, certificate: String?) {
+        self.init(bundle: bundle, team: team, developer: Maker.named(certificate, team: team), store: certificate == Maker.STORE)
+    }
+}
+
+/// An app of this Mac: by whom it was made, what a person calls it, and whether it is Tend or one they leave out.
+struct Identity: Encodable {
+    let bundle: String
+    let team: String
+    let developer: String
+    let store: Bool
+    let name: String
     let tend: Bool
-}
+    let left: Bool
+    /// Whether macOS draws it for other apps, as it does an Open or Save panel.
+    let service: Bool
 
-/// Home's Tendy at rest holds nothing to type in. Its open chat and its bubble may. The bar and its edge are this program's.
-func takesKeys(owner: String, program: String, layer: Int, width: CGFloat) -> Bool {
-    owner == "Tend" && program != "tend-computer" && layer > 0 && width > 150
-}
-
-/// Which of the asked processes are in an app the person leaves out, and whether the app to open is one.
-struct LeftOut: Encodable, Equatable {
-    let pids: [pid_t]
-    let app: Bool
-
-    init(_ asked: [pid_t], app: String?, excluded: [String], hides: (pid_t) -> Bool, find: (String) -> URL?) {
-        pids = asked.filter(hides)
-        self.app = app.map { wanted in
-            let found = find(wanted)
-            let bundle = found.flatMap { Bundle(url: $0) }
-            let names = [URL(fileURLWithPath: wanted).lastPathComponent, wanted] + (found.map { [$0.lastPathComponent, FileManager.default.displayName(atPath: $0.path)] } ?? [])
-                + ["CFBundleName", "CFBundleDisplayName"].compactMap { bundle?.infoDictionary?[$0] as? String }
-            return leavesOut(excluded, bundle: bundle?.bundleIdentifier ?? "", name: "", apps: names + (found.map { enclosingApps($0) { _ in [] } } ?? []))
-        } ?? false
+    init(_ maker: Maker, name: String, tend: Bool, left: Bool, service: Bool) {
+        (bundle, team, developer, store) = (maker.bundle, maker.team, maker.developer, maker.store)
+        (self.name, self.tend, self.left, self.service) = (name, tend, left, service)
     }
+}
+
+/// Whose a window is.
+struct Owned: Encodable {
+    let window: UInt32
+    let pid: pid_t
+    let app: Identity
+    /// Whether it is an Open or Save panel.
+    let panel: Bool
+}
+
+/// A window right before it is acted in.
+struct Standing: Encodable {
+    let pid: pid_t
+    let app: Identity
+    /// Whether macOS hides keys from listeners, as it does while a password is typed anywhere.
+    let secure: Bool
+    /// Whether an Open or Save panel of its app is up, or another panel that macOS draws lies over it.
+    let panel: Over
+    /// Read only when points were asked about.
+    let pointer: Pointer?
+}
+
+/// What a pointer sent to a window would meet.
+struct Pointer: Encodable {
+    /// Whether the window's app is the one in front.
+    let front: Bool
+    /// Whether a pointer at every point asked about reaches the window.
+    let lands: Bool
+}
+
+/// An app that is to be opened.
+struct Found: Encodable {
+    let path: String
+    let app: Identity
 }
 
 struct Hidden: Encodable {
@@ -204,6 +323,11 @@ func apps(_ pid: pid_t) -> [String]? {
     return enclosingApps(path) { NSRunningApplication.runningApplications(withBundleIdentifier: $0).compactMap(\.localizedName) }
 }
 
+// Bundle keeps what it first read for as long as the program runs, and the bar runs on while apps are replaced.
+func appInfo(_ app: URL) -> [String: Any] {
+    CFBundleCopyInfoDictionaryInDirectory(app as CFURL) as? [String: Any] ?? [:]
+}
+
 // The caller has the names of an app macOS lists, so only the apps around it are opened.
 func enclosingApps(_ path: URL, running: (String) -> [String]) -> [String] {
     var names: [String] = []
@@ -213,9 +337,9 @@ func enclosingApps(_ path: URL, running: (String) -> [String]) -> [String] {
             names.append(folder.lastPathComponent)
             if folder != path {
                 names.append(FileManager.default.displayName(atPath: folder.path))
-                let bundle = Bundle(url: folder)
-                names += ["CFBundleName", "CFBundleDisplayName"].compactMap { bundle?.infoDictionary?[$0] as? String }
-                if let id = bundle?.bundleIdentifier { names += [id] + running(id) }
+                let info = appInfo(folder)
+                names += ["CFBundleName", "CFBundleDisplayName"].compactMap { info[$0] as? String }
+                if let id = info["CFBundleIdentifier"] as? String { names += [id] + running(id) }
             }
         }
         folder.deleteLastPathComponent()
@@ -521,7 +645,7 @@ func checkListening(microphone: Bool, speech: Bool) throws {
 }
 
 enum Action: String, Decodable {
-    case glance, shot, listen, allow, bar, hidden, keyboard
+    case glance, shot, listen, allow, grants, bar
 }
 
 struct Request: Decodable {
@@ -529,7 +653,7 @@ struct Request: Decodable {
     private let fields: KeyedDecodingContainer<Field>
 
     private enum Field: CodingKey {
-        case action, exclude, senses, hints, pids, app, at
+        case action, exclude, senses, hints
     }
 
     init(_ data: Data) throws {
@@ -547,20 +671,6 @@ struct Request: Decodable {
 
     func senses() throws -> [Sense] {
         try fields.decode([Sense].self, forKey: .senses)
-    }
-
-    func pids() throws -> [pid_t] {
-        try fields.decode([pid_t].self, forKey: .pids)
-    }
-
-    /// A point keys would be sent to, from the top left of the main screen.
-    func at() throws -> Act.Spot? {
-        try fields.decodeIfPresent(Act.Spot.self, forKey: .at)
-    }
-
-    /// An app a Tendy wants to open, by name, bundle id or path.
-    func app() throws -> String? {
-        try fields.decodeIfPresent(String.self, forKey: .app)
     }
 
     func hints() throws -> [String] {
@@ -593,6 +703,54 @@ struct Sent: Decodable {
     let act: Act?
 }
 
+/// What the daemon asks the bar about the Mac. The number it asked with comes back with the answer.
+struct Question: Decodable {
+    enum Action: String, Decodable { case menus, owners, window, app, release }
+    let ask: Int
+    let action: Action
+    private let fields: KeyedDecodingContainer<Field>
+
+    private enum Field: CodingKey { case ask, action, exclude, pid, app, raise, window, windows, points }
+
+    init(from decoder: Decoder) throws {
+        fields = try decoder.container(keyedBy: Field.self)
+        ask = try fields.decode(Int.self, forKey: .ask)
+        action = try fields.decode(Action.self, forKey: .action)
+    }
+
+    func excluded() throws -> [String] { try fields.decode([String].self, forKey: .exclude) }
+    func pid() throws -> pid_t { try fields.decode(pid_t.self, forKey: .pid) }
+    /// The window that is acted in.
+    func window() throws -> UInt32 { try fields.decode(UInt32.self, forKey: .window) }
+    func points() throws -> [CGPoint]? { try fields.decodeIfPresent([Act.Spot].self, forKey: .points)?.map { CGPoint(x: $0.x, y: $0.y) } }
+    func windows() throws -> [UInt32] { try fields.decode([UInt32].self, forKey: .windows) }
+    /// Whether to bring it to the front first.
+    func raise() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .raise) ?? false }
+    /// An app a Tendy wants to open, by name, bundle id or path.
+    func app() throws -> String { try fields.decode(String.self, forKey: .app) }
+}
+
+private let saying = NSLock()
+
+/// One line at a time, since answers come from many threads.
+func say(_ line: Data) {
+    saying.withLock { FileHandle.standardOutput.write(line) }
+}
+
+private struct Answered<Said: Encodable>: Encodable {
+    let kind = "answer"
+    let ask: Int
+    let said: Said?
+}
+
+func answerLine<Said: Encodable>(_ ask: Int, _ said: Said) throws -> Data {
+    try JSONEncoder().encode(Answered(ask: ask, said: said)) + Data("\n".utf8)
+}
+
+func noAnswerLine(_ ask: Int) -> Data {
+    Data("{\"kind\":\"answer\",\"ask\":\(ask)}\n".utf8)
+}
+
 func stopLine(_ tendy: String) throws -> Data {
     try JSONEncoder().encode(["kind": "stop", "tendy": tendy]) + Data("\n".utf8)
 }
@@ -602,4 +760,27 @@ let ESCAPE: UInt16 = 53
 /// An event a program posted names that program. One from the keyboard or the mouse names none.
 func byHand(_ event: CGEvent?) -> Bool {
     event?.getIntegerValueField(.eventSourceUnixProcessID) == 0
+}
+
+/// Who made the last press of each mouse button, as far as anyone heard. It keeps no place, no app and no time.
+struct Presses {
+    private var isByHand: [CGMouseButton: Bool] = [:]
+
+    mutating func hear(_ event: CGEvent?) {
+        let hand = byHand(event)
+        switch event?.type {
+        case .leftMouseDown: isByHand[.left] = hand
+        case .rightMouseDown: isByHand[.right] = hand
+        case .leftMouseUp: up(.left, byHand: hand)
+        case .rightMouseUp: up(.right, byHand: hand)
+        default: break
+        }
+    }
+
+    mutating func up(_ button: CGMouseButton, byHand hand: Bool) {
+        if hand || isByHand[button] == false { isByHand[button] = nil }
+    }
+
+    /// Those that are down, but the ones a hand pressed last. One of which no press was heard is let go too: a button that stays down is worse than a drag of the person's that ends early.
+    func toLetGo(of down: Set<CGMouseButton>) -> Set<CGMouseButton> { down.filter { isByHand[$0] != true } }
 }

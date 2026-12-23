@@ -175,6 +175,15 @@ export const personCaller = (garden: TendyId): Caller => ({
   garden,
 });
 
+/** In whose hand mail goes out. The tool a picked option runs is the toolkit's code, so what it mails is Tend's, not the person's words. */
+export const mailHandOf = (caller: Caller, madeBy: MadeBy): Hand =>
+  caller.kind === "person" && madeBy.kind === "offered"
+    ? { kind: "tend" }
+    : caller.who;
+
+export const PERSON_MAILS_NOTHING =
+  "the person's words go to a Tendy as their own prompt, never as mail";
+
 const HEAD_AT_LEAST = 8;
 
 export const nameKey = (name: string): string =>
@@ -469,6 +478,8 @@ export type MadeBy =
       readonly kind: "offered";
       readonly toolkit: ToolkitId;
       readonly by: TendyId;
+      /** What the person added to the option in their own words, or "". */
+      readonly words: string;
     }
   | { readonly kind: "toolkit"; readonly toolkit: ToolkitId }
   | (KeptIn & {

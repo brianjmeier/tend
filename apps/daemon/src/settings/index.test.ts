@@ -275,7 +275,8 @@ type Across = Pick<
   | "report"
   | "inUse"
   | "safety"
->;
+> &
+  Partial<Pick<SettingsOptions, "onlyShrink">>;
 
 const NOTHING_ELSEWHERE: ReadonlyMap<SettingId, string> = new Map();
 
@@ -303,6 +304,7 @@ const settingsWith = (
     secrets,
     thisMachine: [DEFAULTS],
     gardenAlone: [SAFETY],
+    onlyShrink: [],
     ...across,
   });
 
@@ -631,6 +633,7 @@ describe("declarations", () => {
       secrets: fakeSecretStore(),
       thisMachine: [],
       gardenAlone: [],
+      onlyShrink: [],
       ...ALL_HERE,
     });
     expect(
@@ -701,6 +704,7 @@ describe("declarations", () => {
       secrets: fakeSecretStore(),
       thisMachine: [DEFAULTS],
       gardenAlone: [],
+      onlyShrink: [],
       ...ALL_HERE,
     });
     expect(
@@ -1423,6 +1427,7 @@ describe("secrets", () => {
       secrets: unreadable,
       thisMachine: [],
       gardenAlone: [],
+      onlyShrink: [],
       ...ALL_HERE,
     });
     expect(opening).toEqual({
@@ -1578,6 +1583,7 @@ describe("a garden hosted on another machine", () => {
       secrets,
       thisMachine: [DEFAULTS],
       gardenAlone: [SAFETY],
+      onlyShrink: [],
       safety: () => "reviewing",
       hosts: (at) => HOSTED.includes(at),
       far: (at) => listed.get(at) ?? null,
@@ -1742,6 +1748,7 @@ describe("on a daemon that hosts no root", () => {
       secrets,
       thisMachine: [DEFAULTS],
       gardenAlone: [SAFETY],
+      onlyShrink: [],
       safety: () => "reviewing",
       hosts: (at) => at === MINE,
       far: (at) => listed.get(at) ?? null,
@@ -1904,6 +1911,75 @@ describe("a declaration says what it accepts", () => {
   };
   const why = (answer: Answer): string =>
     answer.kind === "refused" ? answer.refusal.why : "";
+
+  test("a list that only shrinks takes a new item from settings.add alone, and lets any be taken out", async () => {
+    const NOTES = id("hours.notes");
+    const settings = await settingsWith(
+      await writerOn(fakeWorld(FAKE_START)),
+      fakeSecretStore(),
+      () => checking([]),
+      { ...ALL_HERE, onlyShrink: [NOTES] },
+    );
+    const held = () => settings.own(HOME, NOTES);
+    const [one, two] = [{ says: "one" }, { says: "two" }];
+    const write = async (value: Json) =>
+      kindOf(await settings.write(HOME_SCOPE, NOTES, [], value));
+    const writeAll = async (value: Json) =>
+      kindOf(
+        await settings.writeAll(
+          HOME_SCOPE,
+          [{ id: NOTES, value, was: held() }],
+          String,
+        ),
+      );
+    expect([await write([one]), await writeAll([one]), held()]).toEqual([
+      "refused denied",
+      "refused denied",
+      null,
+    ]);
+    for (const item of [one, two])
+      expect(kindOf(await settings.add(HOME_SCOPE, NOTES, item))).toBe("done");
+    const had = held();
+    expect([await write([one, { says: "three" }]), held()]).toEqual([
+      "refused denied",
+      had,
+    ]);
+    expect([await writeAll([two]), held()]).toEqual(["done", [two]]);
+    expect([await write(null), held()]).toEqual(["done", null]);
+  });
+
+  test("a kept item that is refused now keeps no other from being added to a list that only shrinks, or taken out of it", async () => {
+    const NOTES = id("hours.notes");
+    const writer = await writerOn(fakeWorld(FAKE_START));
+    const settings = await settingsWith(
+      writer,
+      fakeSecretStore(),
+      () => checking([]),
+      { ...ALL_HERE, onlyShrink: [NOTES] },
+    );
+    const held = () => settings.own(HOME, NOTES);
+    const add = async (item: Json) =>
+      kindOf(await settings.add(HOME_SCOPE, NOTES, item));
+    const [bad, one, two] = ["bad", { says: "one" }, { says: "two" }];
+    await add(one);
+    await writer.commit((doc) => {
+      const [key] = [...doc.keys()].filter((part) =>
+        JSON.stringify(doc.part(part)).includes('"hours.notes"'),
+      );
+      return new Map([[key!, { [NOTES]: [bad, one] }]]);
+    });
+
+    expect(await add(two)).toBe("done");
+    expect(await add({ says: 7 })).toBe("refused invalid");
+    expect(held()).toEqual([bad, one, "from the code", two]);
+    for (const value of [[bad, two], [two]]) {
+      const chosen = { id: NOTES, value, was: held() };
+      expect(
+        kindOf(await settings.writeAll(HOME_SCOPE, [chosen], String)),
+      ).toBe("done");
+      expect(held()).toEqual(value);
+    }
+  });
 
   test("a write the declaration refuses is answered invalid in its words as a sentence, naming the setting by the title its page shows, and keeps nothing", async () => {
     const { settings, writer } = await checkBench([]);
@@ -2355,6 +2431,7 @@ describe("a list grows down the gardens", () => {
       secrets: fakeSecretStore(),
       thisMachine: [DEFAULTS],
       gardenAlone: [SAFETY],
+      onlyShrink: [],
       safety: () => "reviewing",
       hosts: (one) => one === HOME || one === LOCAL,
       far: (one) => listed.get(one) ?? null,
@@ -3294,6 +3371,7 @@ describe("a setting of this machine's chosen on another machine", () => {
       secrets: fakeSecretStore(),
       thisMachine: [DEFAULTS],
       gardenAlone: [SAFETY],
+      onlyShrink: [],
       ...ALL_HERE,
       chosenElsewhere: new Map([[DEFAULTS, words]]),
     });
@@ -3507,6 +3585,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
       secrets: fakeSecretStore(),
       thisMachine: [],
       gardenAlone: [],
+      onlyShrink: [],
       safety: () => "reviewing",
       hosts: (one) => one === MINE,
       far: (one) => listed.get(one) ?? null,
@@ -3558,6 +3637,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
         secrets: fakeSecretStore(),
         thisMachine: [],
         gardenAlone: [],
+        onlyShrink: [],
         safety: () => "reviewing",
         hosts: () => true,
         far: () => null,
@@ -3611,6 +3691,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
       secrets: fakeSecretStore(),
       thisMachine: [],
       gardenAlone: [],
+      onlyShrink: [],
       safety: () => "reviewing",
       hosts: () => true,
       far: () => null,
@@ -3656,6 +3737,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
       secrets: fakeSecretStore(),
       thisMachine: [],
       gardenAlone: [],
+      onlyShrink: [],
       safety: () => "reviewing",
       hosts: () => true,
       far: () => null,

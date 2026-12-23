@@ -44,6 +44,8 @@ import { HeldNumber } from "./held-number";
 import { pickedField } from "./kind-fields";
 import type { DeclaredState, Listing } from "./use-declared";
 import { ROW_LINE, SETTING, WIDE_FIELD } from "./row";
+import { OVERLAY_ALLOWED_SETTING } from "../../../../packages/protocol/src/overlay";
+import { readsAsAllowed } from "../../../../packages/tend/src/allowed-apps";
 import { addsToWords, SAFETY_RULES } from "./safety-row";
 import { ImportRules } from "./import-rules";
 import {
@@ -438,6 +440,9 @@ const addsToLine = (
 const UNREADABLE =
   "These rules cannot be read, because they were kept in an older shape that holds something other than rules.";
 
+const UNREAD_APP =
+  "Tend cannot read this one, so it allows nothing. Remove it. A card asks you again when a Tendy needs the app.";
+
 const removedWords = (above: From, at: RowAt): string => {
   const after =
     above.kind === "chosen"
@@ -467,6 +472,7 @@ export function ListRow({
   const replaced = replacedLine(listed, at);
   const adds = addsToLine(listed, at, replaced);
   const own = isHere(listed.from, at.here);
+  const isAllowedApps = setting.id === OVERLAY_ALLOWED_SETTING;
   if (unreadable(listed))
     return (
       <div data-setting={setting.id} className={SETTING}>
@@ -507,6 +513,10 @@ export function ListRow({
               onImport={(value) => state.save(setting, value)}
             />
           ) : null
+        }
+        grows={!isAllowedApps}
+        unread={(item) =>
+          isAllowedApps && !readsAsAllowed(item) ? UNREAD_APP : null
         }
         label={setting.label}
         titledBy={control.titledBy}

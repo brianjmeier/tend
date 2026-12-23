@@ -121,6 +121,7 @@ import {
   type OpenAsksRead,
   type TroublesOpenRead,
 } from "./open-asks";
+import type { AllowedApp } from "./allowed-apps";
 import { LANDED_BY_ITS_TENDY, PERSON_LANDS_NOTHING } from "./land";
 
 export type Written =
@@ -222,6 +223,11 @@ export const answeredByThePerson = (tend: Tend, toolkit: string): boolean =>
   tend.madeBy.kind === "offered" &&
   String(tend.madeBy.toolkit) === toolkit &&
   tend.madeBy.by === tend.caller.garden;
+
+const COMPUTER = "computer";
+
+export const APP_ALLOWED_BY_THE_PERSON =
+  "an app is allowed only by the person's own Allow on the card computer use raised, so nothing was allowed";
 
 export const asItsTendy = async (
   tend: Tend,
@@ -366,6 +372,8 @@ export type Tend = {
   readonly caller: Caller;
   readonly madeBy: MadeBy;
   readonly machine: MachineId;
+  // The machine this call was sent from: another one when a toolkit runs its own tool here over a link.
+  readonly sender: MachineId;
   readonly build: BuildId;
   readonly builtFrom: BuiltFrom;
   readonly world: World;
@@ -441,6 +449,9 @@ export type Tend = {
   sources(): readonly PublishedSource[];
   code(): Promise<CodeHere>;
   setting<T>(id: string, as: Decoder<T>): SettingRead<T>;
+  allowApp(app: AllowedApp): Promise<Answer>;
+  // When the person last wrote to a Tendy from this machine, or "". What another machine says they wrote does not count.
+  lastWrote(tendy: TendyId): string;
   items(id: string): readonly ListItem[];
   listen(listener: ListenerText): Promise<Answer>;
   unlisten(id: string): Promise<Answer>;
@@ -660,6 +671,8 @@ export type Host = {
   fetch(tend: Tend, by: TendyId, url: string): Promise<Answer>;
   step<T>(tend: Tend, name: string, work: () => Promise<T>): Promise<T>;
   setting(tend: Tend, id: SettingId): SettingValue | null;
+  allowApp(app: AllowedApp): Promise<Answer>;
+  lastWrote(tendy: TendyId): string;
   items(tend: Tend, id: SettingId): readonly ListItem[];
   roster(tend: Tend): Roster;
   linked(tend: Tend): readonly LinkedMachine[];
@@ -681,6 +694,8 @@ export type Opening = {
   readonly caller: Caller;
   readonly madeBy: MadeBy;
   readonly machine: MachineId;
+  // Left out where the call was made on this machine.
+  readonly sender?: MachineId;
   readonly build: BuildId;
   readonly builtFrom: BuiltFrom;
   readonly world: World;
@@ -817,6 +832,9 @@ export const TROUBLES_BY_A_TOOLKIT =
 
 export const notItsOwnWords = (toolkit: ToolkitId, call: CallName): string =>
   `${toolkit} runs only its own tools on a machine, and ${call} is ${toolkitOf(call)}'s`;
+
+export const notForAMachineWords = (call: CallName): string =>
+  `${call} is not run for another machine: a machine runs there only the tools a toolkit keeps for toolkits`;
 
 export const GIVEN_BY_A_TENDY =
   "a file is given to the person by a Tendy, in its own call, its own listener, or the person's press of a card it drew: the person's own call, a press of a card no Tendy drew, a supervisor and a toolkit's own hand give none";
@@ -1093,6 +1111,7 @@ export const openTend = (opening: Opening): Opened => {
     caller,
     madeBy,
     machine: opening.machine,
+    sender: opening.sender ?? opening.machine,
     build: opening.build,
     builtFrom: opening.builtFrom,
     world,
@@ -1202,7 +1221,12 @@ export const openTend = (opening: Opening): Opened => {
     gardenTrouble: (trouble) =>
       toolkit === null || (caller.kind !== "tendy" && caller.kind !== "toolkit")
         ? Promise.resolve(refused("denied", GARDEN_TROUBLE_BY_ITS_TOOLKIT))
-        : shown(toolkit, caller.garden, trouble, "garden"),
+        : shown(
+            toolkit,
+            caller.garden,
+            trouble,
+            tend.sender === tend.machine ? "garden" : "machine",
+          ),
     offer: (choices) =>
       toolkit === null || caller.kind !== "tendy"
         ? Promise.resolve(refused("denied", OFFERED_BY_ITS_TOOLKIT))
@@ -1352,6 +1376,11 @@ export const openTend = (opening: Opening): Opened => {
       if (value === null) throw new Error(`nothing declares the setting ${id}`);
       return settingRead(setting, value, as);
     },
+    allowApp: (app) =>
+      toolkit === COMPUTER && answeredByThePerson(tend, COMPUTER)
+        ? act(() => host.allowApp(app))
+        : Promise.resolve(refused("denied", APP_ALLOWED_BY_THE_PERSON)),
+    lastWrote: (tendy) => host.lastWrote(tendy),
     items: (id) => host.items(tend, SettingId.spelled(id)),
     listen: (listener) =>
       notThePerson(PERSON_LISTENS_TO_NOTHING, () => listening(listener)),

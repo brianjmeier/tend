@@ -337,6 +337,7 @@ const computerBuild = (
     `arm64-apple-macosx${MAC_MINIMUM}`,
     "-O",
     `${repo}/native/computer/Computer.swift`,
+    `${repo}/native/computer/Panels.swift`,
     `${repo}/native/computer/Acting.swift`,
     `${repo}/native/computer/Bar.swift`,
     `${repo}/native/computer/Main.swift`,

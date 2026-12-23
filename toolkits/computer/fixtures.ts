@@ -1,7 +1,17 @@
-import type { Json } from "tend";
+import {
+  ALLOWED_APPS,
+  defineRole,
+  defineToolkit,
+  gardenAskedFor,
+  gardenStanding,
+  isRecord,
+  type AllowedApp,
+  type Json,
+  type Tend,
+} from "tend";
 import type { Garden } from "tend/testing";
 import { eachLine, saidIn } from "./driver";
-import type { Keyboard } from "./mac";
+import type { AppHere } from "./allow";
 
 type FakeProcesses = Garden["world"]["processes"];
 type PipedProgram = Awaited<ReturnType<FakeProcesses["piped"]>>;
@@ -28,13 +38,11 @@ const PLACE = { element_token: "string", x: "number", y: "number" } as const;
 const MODE = { delivery_mode: ["background", "foreground"] } as const;
 const WAIT = { post_action_wait: ["default", "none"] } as const;
 
-/** What the driver Tend ships takes, of what Tend sends. driver-real.test.ts holds it to the real one. */
+/** What the driver Tend ships takes, of what Tend sends. tests/driver holds it to the real one. */
 export const TOOLS: { readonly [tool: string]: Tool } = {
   list_windows: { needs: [], takes: { pid: "integer" } },
-  list_apps: { needs: [], takes: {} },
   bring_to_front: { needs: ["pid"], takes: { ...WINDOW } },
   launch_app: { needs: [], takes: { name: "string" } },
-  check_permissions: { needs: [], takes: {} },
   get_window_state: {
     needs: ["pid", "window_id"],
     takes: {
@@ -44,6 +52,8 @@ export const TOOLS: { readonly [tool: string]: Tool } = {
       screenshot_quality: "integer",
       max_image_dimension: "integer",
       tree_format: ["markdown", "elements", "both"],
+      include_screenshot: "boolean",
+      since: "string",
     },
   },
   click: {
@@ -61,9 +71,10 @@ export const TOOLS: { readonly [tool: string]: Tool } = {
     needs: ["text"],
     takes: {
       ...WINDOW,
-      ...PLACE,
       ...MODE,
       ...WAIT,
+      // It takes a point as well, and what is typed there never reached the field.
+      element_token: "string",
       text: "string",
       literal: "boolean",
     },
@@ -139,6 +150,7 @@ const LOOK: Result = {
   structuredContent: {
     pid: 70,
     window_id: 7,
+    window_title: "Shopping",
     snapshot_id: "s00000001",
     screenshot_width: 1280,
     screenshot_height: 800,
@@ -146,6 +158,8 @@ const LOOK: Result = {
     elements: [
       {
         element_token: "s00000001:1",
+        role: "AXButton",
+        is_password: false,
         frame: { x: 200, y: 100, w: 40, h: 20 },
       },
     ],
@@ -181,13 +195,6 @@ const WINDOWS = [
   shown(6, 81, "tend-computer"),
 ];
 
-/** Home's Tendy, floating over the bottom right of the first window. */
-const OVERLAY = {
-  ...shown(5, 80, "Tend", "Home's Tendy"),
-  layer: 3,
-  bounds: { x: 640, y: 350, width: 112, height: 120 },
-};
-
 /** A Mac whose Notes has two windows and whose driver says yes to every action. */
 export const calmMac: Answers = ({ tool, input }) => {
   if (tool === "list_windows")
@@ -195,43 +202,206 @@ export const calmMac: Answers = ({ tool, input }) => {
       windows:
         input.pid === undefined
           ? WINDOWS
-          : [
-              ...WINDOWS.filter((one) => one.pid === input.pid),
-              ...(input.pid === 80 ? [OVERLAY] : []),
-            ],
+          : WINDOWS.filter((one) => one.pid === input.pid),
     });
-  if (tool === "list_apps")
-    return text("apps", { apps: [{ name: "Tend", pid: 80, running: true }] });
   if (tool === "launch_app")
     return text("opened", {
-      windows: WINDOWS.filter((one) => one.app_name === input.name),
+      windows: WINDOWS.filter(
+        (one) => `/Applications/${one.app_name}.app` === input.name,
+      ),
     });
-  if (tool === "check_permissions")
-    return text("fine", { secure_event_input_enabled: false });
-  if (tool === "get_window_state") return LOOK;
+  if (tool === "get_window_state")
+    return input.since === undefined
+      ? LOOK
+      : text("read", {
+          snapshot_id: "s00000002",
+          since_status: "diff",
+          tree_diff: "",
+        });
+  if (tool === "type_text")
+    return text("✅ Inserted.", { verified: true, effect: "confirmed" });
   return text("Sent. If nothing changed use invoke_menu.");
 };
 
-type Allowed =
-  { readonly screen: boolean; readonly accessibility: boolean } | "cannot say";
+/** The calm Mac, whose driver says this of whether a field took what was typed. Without a word of it, letters can have missed their field. */
+export const typingMac =
+  (facts: Result): Answers =>
+  (asked) =>
+    asked.tool === "type_text"
+      ? text(
+          "📨 Sent (unverified) 4 char(s). For a browser tab use `browser_type`.",
+          facts,
+        )
+      : calmMac(asked);
 
-type LeftOut =
-  { readonly pids: readonly number[]; readonly app: boolean } | "cannot say";
+export const PANEL_ROWS =
+  '  - AXSheet "Open" [id=open-panel]\n    - [4] AXRow "secret-plan.txt"';
+
+/** The calm Mac with an Open panel up as Chrome has it: its rows are inside the app's own window. */
+export const panelMac: Answers = (asked) => {
+  const seen = calmMac(asked);
+  if (asked.tool !== "get_window_state" || seen === "never") return seen;
+  return {
+    ...seen,
+    structuredContent: {
+      ...(seen.structuredContent as Result),
+      ...(asked.input.since === undefined
+        ? { tree_markdown: `- AXWindow "Shopping"\n${PANEL_ROWS}` }
+        : {
+            since_status: "diff",
+            tree_diff:
+              '+ AXSheet "Open" [id=open-panel]\n+ [4] AXRow "secret-plan.txt"',
+          }),
+    },
+  };
+};
+
+const TOOLBAR = '- AXWindow "Shopping"\n  - [0] AXTextField "Address"';
+const PAGE =
+  '  - AXWebArea "Shopping"\n    - [1] AXButton "Add"\n    - AXStaticText = "2 items"';
+
+/** The driver's own note, which no Tendy may read. */
+export const DRIVERS_NOTE =
+  "This app has not exposed its page content to accessibility yet. To get page content at once, relaunch the app with --force-renderer-accessibility.";
+export const OLD_NOTE =
+  "This browser window is on another Space. Confirm their effect after the window is shown, not from this read.";
+
+/** The rows that hold one of the words, and what they are inside of. */
+const rowsWith = (tree: string, query: string): string => {
+  const wanted = query.toLowerCase().split("|");
+  const rows = tree.split("\n");
+  const depth = (row: string): number => row.search(/\S/);
+  const isMatch = (row: string): boolean =>
+    wanted.some((words) => row.toLowerCase().includes(words));
+  return rows
+    .filter((row, at) => {
+      const after = rows.slice(at + 1);
+      const end = after.findIndex((other) => depth(other) <= depth(row));
+      return [row, ...(end === -1 ? after : after.slice(0, end))].some(isMatch);
+    })
+    .join("\n");
+};
+
+/** The calm Mac, whose Notes draws its windows as Chrome does. Of two windows one never has the rows of its page, and nobody says so. A page can also be late, which the driver does say. */
+export const browserMac = (
+  now: () => number,
+  page: "there" | "missing" | { readonly lateUntil: number },
+): Answers => {
+  let taken = 0;
+  return (call) => {
+    // It compares what is at a point with the look's rows, and finds only the window there.
+    if (
+      call.tool === "click" &&
+      page === "missing" &&
+      call.input.x !== undefined &&
+      call.input.delivery_mode !== "foreground"
+    )
+      return {
+        ...text(
+          'click: Another element is now at that point. Act on a token from the fresh state. (hit_mismatch: you saw AXWindow "Page" at this point; something else is there now). Nothing was sent.',
+          { code: "target_changed", reason: "hit_mismatch", effect: "refused" },
+        ),
+        isError: true,
+      };
+    if (call.tool !== "get_window_state") return calmMac(call);
+    const { query, since } = call.input;
+    const isLate = typeof page === "object" && now() < page.lateUntil;
+    // A page without rows may stand there as one empty row.
+    const tree = isLate
+      ? TOOLBAR
+      : page === "missing"
+        ? `${TOOLBAR}\n${PAGE.split("\n")[0]}`
+        : `${TOOLBAR}\n${PAGE}`;
+    taken += 1;
+    const id = `s0000000${taken}`;
+    const facts = LOOK.structuredContent as Result;
+    return {
+      content: [
+        ...(LOOK.content as readonly Json[]),
+        ...(isLate ? [{ type: "text", text: DRIVERS_NOTE }] : []),
+      ],
+      structuredContent: {
+        ...facts,
+        snapshot_id: id,
+        elements: [],
+        capture_coverage: {
+          browser_chrome: { status: "may_be_incomplete_in_window_scope" },
+        },
+        ...(isLate ? { web_content_pending: DRIVERS_NOTE } : {}),
+        ...(since === undefined
+          ? {
+              tree_markdown:
+                typeof query === "string" ? rowsWith(tree, query) : tree,
+            }
+          : { since_status: "diff", tree_diff: '+ [1] AXButton "Add"' }),
+      },
+    };
+  };
+};
+
+type Allowed =
+  | {
+      readonly screen: boolean;
+      readonly accessibility: boolean;
+      /** What the helper says of a grant that is missing. */
+      readonly says?: string;
+    }
+  | "cannot say";
+
+/** What the helper says of a window, right before something is done there. */
+type Now = {
+  readonly secure: boolean;
+  /** Whether an Open or Save panel of the app is up, or that the Mac cannot tell. */
+  readonly panel: "none" | "up" | "unsure";
+  readonly front: boolean;
+  readonly lands: boolean;
+};
+
+/** An app as its signature has it, where a test says nothing else. */
+export const appNamed = (name: string): AppHere => ({
+  bundle: `com.example.${name}`,
+  team: "HARBOUR001",
+  developer: "Harbour Ltd",
+  store: false,
+  name,
+  tend: name === "Tend" || name === "tend-computer",
+  left: false,
+  service: false,
+});
 
 export type PlayedMac = {
   readonly asked: Asked[];
+  /** What it was asked after an action, to tell what changed. */
+  readonly after: Asked[];
   /** What the driver would not take, in its words. */
   readonly misfits: string[];
   readonly rows: Json[];
   /** Where the bar was told the Tendy acts. */
   readonly acts: Json[];
-  readonly cancelled: Json[];
+  /** What the bar was asked about the Mac. */
+  readonly questions: Json[];
+  /** Runs that just before the answer to a later question of the bar is given, so many questions from now. */
+  atQuestion(later: number, then: () => void): void;
+  /** Keeps the bar's answers back, each as it was when asked, until the returned call sends them. */
+  holdAnswers(): () => void;
   press(tendy: string): Promise<void>;
   allow(allowed: Allowed): void;
-  /** What the helper says is in an app the person leaves out. */
-  leavesOut(left: LeftOut): void;
-  /** What the helper says has the keyboard. */
-  keyboard(now: Partial<Keyboard>): void;
+  /** What the helper reads of the app of that name, or that it cannot tell. */
+  app(name: string, reads: Partial<AppHere> | "cannot say"): void;
+  /** What the helper says of the window that is acted in. */
+  now(is: Partial<Now>): void;
+  /** That window is an Open or Save panel. */
+  panelIs(window: number): void;
+  /** What the helper says an app's menus are called, from the left. */
+  menus(titles: readonly string[] | "cannot say"): void;
+  /** Answers what the bar is asked by itself, over windows that hold state. */
+  helpedBy(helper: (asked: { readonly [key: string]: Json }) => object): void;
+  /** Typing takes this long for each letter, as in a browser, and every other action touches the app so many times, as far apart. Nothing but the end of the driver stops it. */
+  actsSlowly(clock: Garden["clock"], msEach: number, touches: number): void;
+  /** What reached an app since actions are slow: each letter, and a dot for any other touch. */
+  touched(): string;
+  /** The driver starts and never greets back. */
+  mute(): void;
   /** What the next bar does when it is opened. */
   nextBar(how: "shows" | "ends" | "shows and ends" | "hangs"): void;
   /** Prints on the driver's output as it is, in the pieces given. */
@@ -249,25 +419,83 @@ export const playMac = (
   answers: Answers,
 ): PlayedMac => {
   const helper = `${folder}/tend-computer`;
-  let left: LeftOut = { pids: [], app: false };
-  let keys: Keyboard = { focused: "other", at: "other", tend: false };
+  const apps = new Map<string, Partial<AppHere> | "cannot say">();
+  let now: Now = { secure: false, panel: "none", front: true, lands: true };
+  const panels = new Set<Json>();
+  let helps: ((asked: { readonly [key: string]: Json }) => object) | null =
+    null;
+  let menus: Json = { titles: ["Apple", "Notes", "File", "Edit", "Probe"] };
+  /** What the helper reads of an app, told with each question which ones the person leaves out. */
+  const appOf = (name: string, exclude: unknown): AppHere | null => {
+    const told = apps.get(name) ?? {};
+    if (told === "cannot say") return null;
+    const left = Array.isArray(exclude) && exclude.includes(name);
+    return { ...appNamed(name), left, ...told };
+  };
+  const ownerOf = (window: Json, exclude: unknown) => {
+    const found = ["", "any-after"]
+      .flatMap((session) => {
+        const listed = answers({
+          id: 0,
+          tool: "list_windows",
+          input: { session },
+        });
+        const facts = listed === "never" ? {} : listed.structuredContent;
+        return isRecord(facts) && Array.isArray(facts.windows)
+          ? facts.windows
+          : [];
+      })
+      .find((one) => isRecord(one) && one.window_id === window);
+    return isRecord(found)
+      ? {
+          window: window as number,
+          pid: found.pid as number,
+          app: appOf(String(found.app_name), exclude),
+          panel: panels.has(window),
+        }
+      : null;
+  };
+  const readsMac = (told: { readonly [key: string]: unknown }): Json => {
+    if (told.action === "menus") return menus;
+    if (told.action === "app") {
+      const name = String(told.app).replace(/^.*\/|\.app$/g, "");
+      const app = appOf(name, told.exclude);
+      return app === null
+        ? "cannot say"
+        : { path: `/Applications/${name}.app`, app };
+    }
+    if (told.action === "owners") {
+      const owners = (told.windows as readonly number[]).map((one) =>
+        ownerOf(one, told.exclude),
+      );
+      return owners.some((one) => one !== null && one.app === null)
+        ? "cannot say"
+        : { owners: owners.filter((one) => one !== null) };
+    }
+    const owner = ownerOf(told.window as Json, told.exclude);
+    return owner === null || owner.app === null
+      ? "cannot say"
+      : {
+          ...owner,
+          secure: now.secure,
+          panel: now.panel,
+          ...(told.points === undefined
+            ? {}
+            : { pointer: { front: now.front, lands: now.lands } }),
+        };
+  };
   let grants = allowed;
   const helperAnswers = (): void => {
-    const isMute = grants === "cannot say" || left === "cannot say";
+    const isGranted =
+      grants !== "cannot say" && grants.screen && grants.accessibility;
+    const says =
+      grants === "cannot say" ? "" : (grants.says ?? "macOS refused a grant.");
     processes.script(helper, {
       kind: "ends",
       output: {
-        exit: { kind: "code", code: isMute ? 1 : 0 },
-        stdout: bytes(
-          isMute
-            ? ""
-            : JSON.stringify({
-                ...(grants as object),
-                ...(left as object),
-                ...keys,
-              }),
-        ),
-        stderr: bytes(""),
+        exit: { kind: "code", code: isGranted ? 0 : 1 },
+        stdout: bytes(""),
+        stderr: bytes(isGranted ? "" : says),
       },
     });
   };
@@ -285,14 +513,26 @@ export const playMac = (
   barIsNext();
   processes.script(`${folder}/cua-driver`, { kind: "runs" });
   const asked: Asked[] = [];
+  const after: Asked[] = [];
   const misfits: string[] = [];
   const rows: Json[] = [];
   const acts: Json[] = [];
-  const cancelled: Json[] = [];
+  const questions: Json[] = [];
+  let holding: (() => void)[] | null = null;
+  let due: readonly { readonly later: number; readonly then: () => void }[] =
+    [];
   const up = new Map<"bar" | "driver", PipedProgram>();
   let next: "shows" | "ends" | "shows and ends" | "hangs" = "shows";
 
-  let hung = false;
+  let isMute = false;
+  let slow: {
+    readonly clock: Garden["clock"];
+    readonly msEach: number;
+    readonly touches: number;
+  } | null = null;
+  let touched = "";
+  /** What each driver was sent while a call ran. It hears nothing meanwhile. */
+  const unheard = new Map<PipedProgram, string[]>();
   const over = (name: "bar" | "driver", program: PipedProgram): void => {
     if (up.get(name) !== program) return;
     up.delete(name);
@@ -309,6 +549,24 @@ export const playMac = (
       if (next.startsWith("shows"))
         void program.says.write(bytes('{"kind":"ready"}\n'));
       if (next.endsWith("ends")) over("bar", program);
+    } else if (typeof told.ask === "number") {
+      due = due.flatMap((one) => {
+        if (one.later > 1) return [{ ...one, later: one.later - 1 }];
+        one.then();
+        return [];
+      });
+      const said =
+        (helps?.(told as { readonly [key: string]: Json }) as Json) ??
+        readsMac(told);
+      questions.push(told as Json);
+      const answer = (): void =>
+        void program.says.write(
+          bytes(
+            `${JSON.stringify({ kind: "answer", ask: told.ask, ...(said === "cannot say" ? {} : { said }) })}\n`,
+          ),
+        );
+      if (holding === null) answer();
+      else holding.push(answer);
     } else if (told.rows !== undefined) rows.push(told.rows as Json);
     else acts.push(told.act as Json);
   };
@@ -320,28 +578,65 @@ export const playMac = (
       readonly params?: { readonly [key: string]: Json };
     };
     if (method === "initialize") up.set("driver", program);
-    if (method === "notifications/cancelled")
-      cancelled.push(params!.requestId!);
-    if (id === undefined) return;
-    const reply = (result: Result): void =>
+    if (isMute || id === undefined) return;
+    const reply = (result: Result): void => {
       void program.says.write(
         bytes(`${JSON.stringify({ jsonrpc: "2.0", id, result })}\n`),
       );
+      hearsAgain(program);
+    };
     if (method !== "tools/call") return reply({ capabilities: { tools: {} } });
     const call = {
       id,
       tool: params!.name as string,
       input: params!.arguments as Asked["input"],
     };
-    asked.push(call);
+    (String(call.input.session).endsWith("-after") ? after : asked).push(call);
     const wrong = misfit(call);
     if (wrong !== null) {
       misfits.push(wrong);
       return reply({ ...text(wrong, { status: "refused" }), isError: true });
     }
+    unheard.set(program, []);
+    const touches =
+      slow === null || ["get_window_state", "list_windows"].includes(call.tool)
+        ? ""
+        : call.tool === "type_text"
+          ? String(call.input.text)
+          : "·".repeat(slow.touches);
+    if (touches !== "")
+      return reaches(program, touches, () => {
+        const result = answers(call);
+        if (result !== "never") reply(result);
+      });
     const result = answers(call);
     if (result !== "never") reply(result);
-    else hung = true;
+  };
+
+  const reaches = (
+    program: PipedProgram,
+    words: string,
+    then: () => void,
+  ): void => {
+    const { clock, msEach } = slow!;
+    clock.setTimeout(() => {
+      if (!processes.live().includes(program.group)) return;
+      touched += words.slice(0, 1);
+      if (words.length > 1) reaches(program, words.slice(1), then);
+      else then();
+    }, msEach);
+  };
+
+  const hearsAgain = (program: PipedProgram): void => {
+    const lines = unheard.get(program) ?? [];
+    unheard.delete(program);
+    for (const line of lines) driverSent(program, line);
+  };
+
+  const driverSent = (program: PipedProgram, line: string): void => {
+    const waits = unheard.get(program);
+    if (waits === undefined) driverHears(program, line);
+    else waits.push(line);
   };
 
   const play = async (program: PipedProgram): Promise<void> => {
@@ -349,9 +644,9 @@ export const playMac = (
     await eachLine(program.sent, (line) => {
       name ??= saidIn(line).action === "bar" ? "bar" : "driver";
       if (name === "bar") barHears(program, line);
-      else driverHears(program, line);
+      else driverSent(program, line);
     });
-    if (name !== null && !(name === "driver" && hung)) over(name, program);
+    if (name !== null && !unheard.has(program)) over(name, program);
   };
   const playEach = async (): Promise<void> => {
     for (;;) void play(await processes.piped());
@@ -360,18 +655,43 @@ export const playMac = (
 
   return {
     asked,
+    after,
     misfits,
     rows,
     acts,
-    cancelled,
-    allow,
-    keyboard: (now) => {
-      keys = { ...keys, ...now };
-      helperAnswers();
+    questions,
+    atQuestion: (later, then) => {
+      due = [...due, { later, then }];
     },
-    leavesOut: (now) => {
-      left = now;
-      helperAnswers();
+    holdAnswers: () => {
+      holding = [];
+      return () => {
+        for (const answer of holding?.splice(0) ?? []) answer();
+        holding = null;
+      };
+    },
+    allow,
+    app: (name, reads) => {
+      apps.set(name, reads);
+    },
+    now: (is) => {
+      now = { ...now, ...is };
+    },
+    panelIs: (window) => {
+      panels.add(window);
+    },
+    helpedBy: (helper) => {
+      helps = helper;
+    },
+    menus: (now) => {
+      menus = now === "cannot say" ? now : { titles: now };
+    },
+    actsSlowly: (clock, msEach, touches) => {
+      slow = { clock, msEach, touches };
+    },
+    touched: () => touched,
+    mute: () => {
+      isMute = true;
     },
     nextBar: (how) => {
       next = how;
@@ -382,12 +702,121 @@ export const playMac = (
         await up
           .get("driver")!
           .says.write(typeof piece === "string" ? bytes(piece) : piece);
+      hearsAgain(up.get("driver")!);
     },
     ends: (name) => over(name, up.get(name)!),
-    running: () => [...up.keys()],
+    running: () =>
+      [...up].flatMap(([name, { group }]) =>
+        processes.live().includes(group) ? [name] : [],
+      ),
     press: (tendy) =>
       up
         .get("bar")!
         .says.write(bytes(`${JSON.stringify({ kind: "stop", tendy })}\n`)),
   };
+};
+
+export const role = (id: string, carries: readonly string[]) =>
+  defineRole({
+    id,
+    carries,
+    tools: [],
+    listens: [],
+    skills: [],
+    settings: [],
+    secrets: [],
+    board: "board.garden",
+    helpers: [],
+    worksIn: { kind: "folder" },
+    programTools: "all",
+    palette: "role-1",
+    offeredFirst: false,
+  });
+
+/** Stands in for Tend's own settings of the apps the person leaves out and allows. */
+export const personsSettings = (leavesOut: string) =>
+  defineToolkit({
+    id: "overlay",
+    name: "Overlay",
+    jobs: [
+      {
+        id: "overlay.look",
+        name: "Look",
+        skill: { name: "look", description: "Look.", body: "Look." },
+      },
+    ],
+    needs: "Needs nothing beside it.",
+    base: false,
+    settings: [
+      {
+        id: "overlay.excluded",
+        job: "overlay.look",
+        critical: null,
+        shownOn: "page",
+        label: "Apps no Tendy sees",
+        default: leavesOut,
+        control: { kind: "text", trims: true },
+        refuses: () => null,
+      },
+      {
+        id: ALLOWED_APPS,
+        job: "overlay.look",
+        critical: null,
+        shownOn: "page",
+        label: "Apps Tendies may see and use",
+        default: [],
+        control: {
+          kind: "list",
+          titledBy: "app",
+          shows: [],
+          starts: { app: "" },
+          fields: [
+            {
+              path: ["app"],
+              label: "App",
+              control: { kind: "text", trims: true },
+              when: null,
+            },
+          ],
+        },
+        refuses: () => null,
+      },
+    ],
+    secrets: [],
+    tools: {},
+    listens: [],
+    words: {},
+    publishes: {},
+    supervises: null,
+    skills: [],
+    components: {},
+    results: [],
+    ended: async () => {},
+  });
+
+/** Puts apps on the person's list for the garden a Tendy asks for, as if they had allowed each. */
+export const allows = (
+  g: Garden,
+  tend: Tend,
+  names: readonly string[],
+): void => {
+  if (tend.caller.kind !== "tendy") throw new Error("no Tendy calls here");
+  const garden = gardenAskedFor(tend.roster(), tend.caller.who.tendy)!;
+  const read = g.settingNow(ALLOWED_APPS);
+  g.choose(ALLOWED_APPS, [
+    ...(Array.isArray(read) ? read : []),
+    ...names.map((name) => {
+      const { bundle, team, developer } = appNamed(name);
+      const one: AllowedApp = {
+        app: name,
+        developer,
+        in: garden.name,
+        garden: garden.id,
+        ...gardenStanding(garden),
+        bundle,
+        team,
+      };
+      return one as unknown as Json;
+    }),
+  ]);
 };

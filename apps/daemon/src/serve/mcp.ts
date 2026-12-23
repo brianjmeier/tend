@@ -1,4 +1,4 @@
-import { unknownCallWords } from "../settings/renamed-toolkits";
+import { unknownCallWords } from "../settings/old-calls";
 import {
   closest,
   isRecord,

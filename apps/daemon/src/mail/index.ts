@@ -42,6 +42,7 @@ import {
   FYI_SAYS_SOMETHING,
   gardenCalled,
   nameKey,
+  PERSON_MAILS_NOTHING,
   type RoleBook,
   type RosterEntry,
   type TendyLookup,
@@ -483,11 +484,7 @@ export const mail = (options: MailOptions): Mail => {
     key: string | null,
     about: MailAbout,
   ): Promise<Answer> => {
-    if (from.kind === "person")
-      return refused(
-        "invalid",
-        "the person's words go to a Tendy as their own prompt, never as mail",
-      );
+    if (from.kind === "person") return refused("invalid", PERSON_MAILS_NOTHING);
     const resolved = resolve(to);
     if (resolved.kind === "refused") return resolved;
     const recipient = resolved.entry.id;
@@ -539,10 +536,7 @@ export const mail = (options: MailOptions): Mail => {
 
   const deliver = async (by: Hand, letter: Mailing): Promise<Answer> => {
     if (by.kind === "person" && letter.about.kind !== "fyi")
-      return refused(
-        "invalid",
-        "the person's words go to a Tendy as their own prompt, never as mail",
-      );
+      return refused("invalid", PERSON_MAILS_NOTHING);
     const { to, from, body, key } = letter;
     const entry = lookup.get(to);
     if (entry === null) return { kind: "refused", refusal: missing(to) };

@@ -37,20 +37,28 @@ struct Stance: Equatable {
 private let GLIDE = 0.12
 private let TYPES_FOR = 0.9
 
-/// The Tendy that has this Mac: it flies to what it acts on, jabs at it or types, and breathes in between.
+/// A point of all screens, as a panel that covers one of them has it. Outside that panel nothing of it shows.
+func inside(_ stage: CGRect, _ spot: CGPoint) -> CGPoint { CGPoint(x: spot.x - stage.minX, y: spot.y - stage.minY) }
+
+/// The Tendy that has this Mac, as one screen shows it: it flies to what it acts on, jabs at it or types, and breathes in between.
+/// Each screen has one and all are told the same, so it flies from one screen into the next.
 @MainActor
 final class Actor {
-    private let stage: NSPanel
+    let stage: NSPanel
     private let place = CALayer()
     private let body = CALayer()
     private let pulse = CALayer()
     private var isMirrored = false
     private var still: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
+    /// With no drawings of that face there is nothing to show, and the panel goes.
     init?(_ face: String, on stage: NSPanel, accent: NSColor) {
         let faces = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/faces")
         guard let sheet = NSImage(contentsOf: faces.appendingPathComponent("\(face).webp"))?.cgImage(forProposedRect: nil, context: nil, hints: nil),
-              let root = stage.contentView?.layer else { return nil }
+              let root = stage.contentView?.layer else {
+            stage.orderOut(nil)
+            return nil
+        }
         self.stage = stage
         body.contents = sheet
         body.contentsRect = Sheet.cell(Sheet.standing)
@@ -121,15 +129,15 @@ final class Actor {
     func leave() {
         place.removeFromSuperlayer()
         pulse.removeFromSuperlayer()
+        stage.orderOut(nil)
     }
 
     /// Goes to stand by the spot, and says how long that takes.
     @discardableResult
     private func stand(by spot: CGPoint, over seconds: Double) -> Double {
-        let screen = NSScreen.screens.first { $0.frame.contains(spot) }?.frame ?? stage.frame
+        let screen = NSScreen.screens.first { $0.frame.contains(spot) }?.frame ?? NSScreen.screens.first?.frame ?? stage.frame
         let stance = Stance(by: spot, in: screen)
-        let origin = stage.frame.origin
-        let to = CGPoint(x: stance.feet.x - origin.x, y: stance.feet.y + Stance.size.height * 0.09 - origin.y)
+        let to = inside(stage.frame, CGPoint(x: stance.feet.x, y: stance.feet.y + Stance.size.height * 0.09))
         let from = place.presentation()?.position ?? place.position
         isMirrored = stance.mirrored
         CATransaction.begin()
@@ -196,7 +204,7 @@ final class Actor {
         guard let spot else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        pulse.position = CGPoint(x: spot.x - stage.frame.origin.x, y: spot.y - stage.frame.origin.y)
+        pulse.position = inside(stage.frame, spot)
         CATransaction.commit()
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = 1

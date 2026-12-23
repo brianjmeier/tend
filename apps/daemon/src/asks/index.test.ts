@@ -95,8 +95,7 @@ const lives: AbortController[] = [];
 
 afterEach(() => {
   lives.splice(0).forEach((life) => life.abort());
-  expect(reported).toEqual([]);
-  reported.length = 0;
+  expect(reported.splice(0)).toEqual([]);
 });
 
 const HOME_ID = TendyId.spelled("t-sorrel");
@@ -231,7 +230,9 @@ type Bench = {
     readonly tendy: TendyId;
     readonly toolkit: ToolkitId;
     readonly call: OfferedCall;
+    readonly words: string;
   }[];
+  readonly gone: { readonly toolkit: ToolkitId; readonly call: OfferedCall }[];
   readonly runs: (() => Promise<Answer>)[];
   readonly informed: { readonly garden: TendyId; readonly words: string }[];
 };
@@ -258,6 +259,7 @@ const opened = async (
   const resumed: TendyId[] = [];
   const held: Bench["held"] = [];
   const picked: Bench["picked"] = [];
+  const gone: Bench["gone"] = [];
   const runs: (() => Promise<Answer>)[] = [];
   const informed: Bench["informed"] = [];
   const late: CallId[] = [];
@@ -289,9 +291,14 @@ const opened = async (
       touched += 1;
     },
     wakes,
-    pick: async (tendy, toolkit, call) => {
-      picked.push({ tendy, toolkit, call });
+    pick: async (tendy, toolkit, call, words) => {
+      picked.push({ tendy, toolkit, call, words });
       return (runs.shift() ?? (async () => done("ran", call.tool)))();
+    },
+    hasLeft: (tendy) => fakeLookup(roster).ended(tendy),
+    gone: async (toolkit, call) => {
+      gone.push({ toolkit, call });
+      return done("told", call.tool);
     },
     inName: { proposal: UNHELD, safety: UNHELD, reminder: UNHELD },
     overdue: (ask) => {
@@ -313,6 +320,7 @@ const opened = async (
     resumed,
     held,
     picked,
+    gone,
     runs,
     informed,
     late,
@@ -2108,7 +2116,7 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
       { kind: "refused", refusal: refusal("invalid", "the shelf is jammed") },
       [id],
       "answered",
-      [{ tendy: FERN.id, toolkit: SHELF, call: NIGHTLY }],
+      [{ tendy: FERN.id, toolkit: SHELF, call: NIGHTLY, words: "" }],
       [FERN.id],
     ];
     expect([
@@ -2119,6 +2127,265 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
       second.picked,
       mailer.sent.map((one) => one.to),
     ]).toEqual(expected as never);
+  });
+
+  const leavable = (): Trouble => {
+    const trouble = troubleOf(FERN);
+    return {
+      ...trouble,
+      questions: trouble.questions.map((one) => ({
+        ...one,
+        options: one.options.map((option, at) =>
+          at === 0 ? { ...option, whenLeft: true as const } : option,
+        ),
+      })),
+    };
+  };
+
+  test.each(["closed", "past its time", "past its time while Tend was off"])(
+    "a card %s runs the option that stands for leaving it, and is kept as what became of it",
+    async (how) => {
+      const fake = fakeWorld(FAKE_START);
+      const roster = fakeRoster([FERN, MOSS]);
+      const mailer = recording();
+      let b = await opened(fake, roster, mailer.send);
+      await b.asks.resume();
+      const id = idOf(
+        await b.asks.raiseFor(SHELF, FERN.id, leavable(), "garden"),
+      );
+      if (how === "closed")
+        expect((await b.asks.dismiss(id)).kind).toBe("done");
+      else {
+        if (how !== "past its time") {
+          await b.asks.stop();
+          await b.writer.close();
+        }
+        fake.clock.advance(30 * 24 * 60 * 60 * 1000);
+        if (how !== "past its time") {
+          b = await opened(fake, roster, mailer.send);
+          fake.clock.advance(1);
+          await settle();
+          // What an option runs is not up before the daemon says so.
+          expect(b.picked).toEqual([]);
+          await b.asks.resume();
+          fake.clock.advance(1);
+        }
+      }
+      await settle();
+      expect(b.picked).toEqual([
+        { tendy: FERN.id, toolkit: SHELF, call: NIGHTLY, words: "" },
+      ]);
+      expect(b.asks.open()).toEqual([]);
+      expect(b.late).toEqual([]);
+      // Nobody picked it when its time ran out, so nothing is kept as the person's answer.
+      const isAnswer = how === "closed";
+      expect(b.asks.answered()).toMatchObject([
+        isAnswer
+          ? {
+              closed: "answered",
+              replies: [{ kind: "picked", labels: ["Nightly"] }],
+            }
+          : { closed: "left", replies: [] },
+      ]);
+      expect(b.kept).toHaveLength(isAnswer ? 1 : 0);
+      expect(mailer.sent).toHaveLength(1);
+      expect(mailer.sent[0]!.body).toContain("→ Nightly");
+      expect(mailer.sent[0]!.body.includes("did not answer in time")).toBe(
+        !isAnswer,
+      );
+    },
+  );
+
+  test("a snoozed garden's card waits for the wake, over a restart too, and then has a day", async () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const fake = fakeWorld(FAKE_START);
+    const roster = fakeRoster([FERN, MOSS]);
+    let isAsleep = false;
+    const wakes = () => (isAsleep ? { name: "Fern", when: "Monday" } : null);
+    const turns = (asleep: boolean) => {
+      isAsleep = asleep;
+      roster.put(FERN);
+    };
+    const start = async () => {
+      const b = await opened(fake, roster, recording().send, programs(), wakes);
+      await b.asks.resume();
+      return b;
+    };
+    const passes = async (ms: number) => {
+      fake.clock.advance(ms);
+      await settle();
+    };
+    let b = await start();
+    const id = idOf(
+      await b.asks.raiseFor(SHELF, FERN.id, leavable(), "garden"),
+    );
+    await passes(DAY / 2);
+    turns(true);
+    await passes(3 * DAY);
+    lives.splice(0).forEach((life) => life.abort());
+    await b.asks.stop();
+    await b.writer.close();
+    b = await start();
+    await passes(3 * DAY);
+    expect(b.asks.open().map((ask) => ask.id)).toEqual([id]);
+    turns(false);
+    await settle();
+    await passes(DAY - 1);
+    expect(b.asks.open().map((ask) => ask.id)).toEqual([id]);
+    await passes(1);
+    expect(b.asks.open()).toEqual([]);
+    expect(b.picked).toHaveLength(1);
+  });
+
+  test("a card whose leaving is an answer offers no words of their own, and a reply in words or none counts as leaving it", async () => {
+    for (const reply of [
+      { kind: "words", words: "never for this one" },
+      { kind: "skipped", words: "" },
+    ] as const) {
+      const mailer = recording();
+      const b = await bench(mailer.send);
+      const id = idOf(
+        await b.asks.raiseFor(SHELF, FERN.id, leavable(), "garden"),
+      );
+      expect(questionsOf(b.asks.open()[0]!)[0]!.ownWords).toBe("none");
+      const read = await b.asks.answer({
+        ask: id,
+        version: 1,
+        replies: [reply],
+      });
+      expect(read.kind).toBe("answered");
+      await settle();
+      expect(b.picked).toEqual([
+        {
+          tendy: FERN.id,
+          toolkit: SHELF,
+          call: NIGHTLY,
+          words: reply.words,
+        },
+      ]);
+      expect(b.asks.answered()[0]!.replies).toEqual([
+        { kind: "picked", labels: ["Nightly"], words: reply.words },
+      ]);
+      expect(mailer.sent[0]!.body).toContain(reply.words);
+    }
+  });
+
+  describe("a card that names whom it is for", () => {
+    const TELL = { tool: "shelf.tell", input: { of: "Nightly" } } as const;
+    const forMoss = (): Trouble => ({
+      ...leavable(),
+      whenGone: { tendies: [MOSS.id], call: TELL },
+    });
+
+    test("closes once one of them has ended, over a restart too, and its toolkit is told", async () => {
+      for (const isOff of [false, true]) {
+        const fake = fakeWorld(FAKE_START);
+        const roster = fakeRoster([FERN, MOSS]);
+        let b = await opened(fake, roster, recording().send);
+        await b.asks.resume();
+        idOf(await b.asks.raiseFor(SHELF, FERN.id, forMoss(), "garden"));
+        if (isOff) {
+          lives.splice(0).forEach((life) => life.abort());
+          await b.asks.stop();
+          await b.writer.close();
+        }
+        roster.remove(MOSS.id);
+        if (isOff) {
+          b = await opened(fake, roster, recording().send);
+          expect(b.gone).toEqual([]);
+          await b.asks.resume();
+        }
+        await settle();
+        expect(b.asks.open()).toEqual([]);
+        expect(b.gone).toEqual([{ toolkit: SHELF, call: TELL }]);
+        expect(b.picked).toEqual([]);
+        expect(b.asks.answered()).toEqual([]);
+      }
+    });
+
+    test("closes once the Tendy it was raised for has ended, whoever else it names", async () => {
+      const roster = fakeRoster([FERN, MOSS]);
+      const b = await opened(fakeWorld(FAKE_START), roster, recording().send);
+      await b.asks.resume();
+      idOf(await b.asks.raiseFor(SHELF, FERN.id, forMoss(), "garden"));
+      roster.remove(FERN.id);
+      await settle();
+      expect(b.asks.open()).toEqual([]);
+      expect(b.gone).toEqual([{ toolkit: SHELF, call: TELL }]);
+    });
+
+    test("an answer under way when one of them ends is carried out first, and one that is refused then closes the card", async () => {
+      for (const isRefused of [false, true]) {
+        const fake = fakeWorld(FAKE_START);
+        const roster = fakeRoster([FERN, MOSS]);
+        const b = await opened(fake, roster, recording().send);
+        await b.asks.resume();
+        const id = idOf(
+          await b.asks.raiseFor(SHELF, FERN.id, forMoss(), "garden"),
+        );
+        b.runs.push(async () => {
+          roster.remove(MOSS.id);
+          return isRefused
+            ? refused("gone", "it has ended")
+            : done("ran", "nightly");
+        });
+        const read = await b.asks.answer({
+          ask: id,
+          version: 1,
+          replies: [pickedReply("Nightly", "")],
+        });
+        await settle();
+        expect(read.kind).toBe(isRefused ? "refused" : "answered");
+        expect(b.gone).toHaveLength(isRefused ? 1 : 0);
+        expect(b.asks.open()).toEqual([]);
+      }
+    });
+  });
+
+  test("no Tendy withdraws, closes or rewords a card whose leaving is an answer", async () => {
+    const b = await bench(recording().send);
+    const id = idOf(
+      await b.asks.raiseFor(SHELF, FERN.id, leavable(), "garden"),
+    );
+    const { context, questions, wait, holdsUp, key, answerBy } = leavable();
+    const answers = [
+      await b.asks.withdraw(handOf(FERN), id, "found it"),
+      await b.asks.close(handOf(FERN), id, "found it", null),
+      await b.asks.close(handOf(MOSS), id, "it is stale", null),
+      await b.asks.revise(handOf(FERN), {
+        context: `${context} It is safe.`,
+        questions,
+        wait,
+        holdsUp,
+        key,
+        answerBy,
+        argument: { kind: "none" },
+        change: "clearer",
+      }),
+    ];
+    expect(answers.map(({ kind }) => kind)).toEqual(
+      answers.map(() => "refused"),
+    );
+    expect(b.asks.open()).toMatchObject([{ id, version: 1, context }]);
+    expect(b.picked).toEqual([]);
+  });
+
+  test("a card whose leaving could not be carried out stays, past its time", async () => {
+    const b = await bench(recording().send);
+    await b.asks.resume();
+    const id = idOf(
+      await b.asks.raiseFor(SHELF, FERN.id, leavable(), "garden"),
+    );
+    const jams = async () => refused("invalid", "the shelf is jammed");
+    b.runs.push(jams, jams);
+    expect((await b.asks.dismiss(id)).kind).toBe("refused");
+    b.fake.clock.advance(30 * 24 * 60 * 60 * 1000);
+    await settle();
+    expect(b.asks.open().map((ask) => ask.id)).toEqual([id]);
+    expect(b.late).toEqual([id]);
+    expect(reported.splice(0)).toEqual([
+      `${id} was left past its time, and what that picks was not run`,
+    ]);
   });
 
   test("a picked tool that settles asks while it runs never waits on the answer it runs for: the ask it answers is settled by nobody else meanwhile, so the Tendy hears what the person picked", async () => {

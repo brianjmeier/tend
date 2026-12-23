@@ -210,7 +210,7 @@ describe("a procedure forwarded over the link", () => {
     expect(ran).toEqual([
       {
         name: "tendies.state",
-        as: { kind: "app", made: { kind: "asked" }, claim: null },
+        as: { kind: "app", made: { kind: "asked" }, claim: null, from: home },
         input: { tendy: ASH },
       },
       {
@@ -220,6 +220,7 @@ describe("a procedure forwarded over the link", () => {
           hand: { kind: "tendy", tendy: BIRCH },
           made: { kind: "asked" },
           claim: null,
+          from: home,
         },
         input: { tendy: ASH, why: "done" },
       },
@@ -230,6 +231,7 @@ describe("a procedure forwarded over the link", () => {
           hand: { kind: "tend" },
           made: { kind: "asked" },
           claim: null,
+          from: home,
         },
         input: { tendy: ASH },
       },
@@ -283,12 +285,14 @@ describe("a procedure forwarded over the link", () => {
         hand: { kind: "tendy", tendy: BIRCH },
         made: { kind: "asked" },
         claim: null,
+        from: home,
       },
       {
         kind: "runtime",
         hand: { kind: "tendy", tendy: BIRCH },
         made: { kind: "asked" },
         claim: null,
+        from: home,
       },
     ]);
   });
@@ -324,7 +328,10 @@ describe("a procedure forwarded over the link", () => {
       },
     ]);
     expect(ran.map((one) => [one.name, one.as])).toEqual([
-      ["boards.press", { kind: "app", made: { kind: "asked" }, claim: null }],
+      [
+        "boards.press",
+        { kind: "app", made: { kind: "asked" }, claim: null, from: home },
+      ],
     ]);
   });
 
@@ -357,7 +364,10 @@ describe("a procedure forwarded over the link", () => {
       },
     ]);
     expect(ran.map((one) => [one.name, one.as])).toEqual([
-      ["gardens.press", { kind: "app", made: { kind: "asked" }, claim: null }],
+      [
+        "gardens.press",
+        { kind: "app", made: { kind: "asked" }, claim: null, from: home },
+      ],
     ]);
   });
 
@@ -389,7 +399,10 @@ describe("a procedure forwarded over the link", () => {
       },
     ]);
     expect(ran.map((one) => [one.name, one.as])).toEqual([
-      ["boards.tell", { kind: "app", made: { kind: "asked" }, claim: null }],
+      [
+        "boards.tell",
+        { kind: "app", made: { kind: "asked" }, claim: null, from: home },
+      ],
     ]);
   });
 

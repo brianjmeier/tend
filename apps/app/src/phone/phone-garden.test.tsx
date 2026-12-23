@@ -39,11 +39,22 @@ import {
   ProgramName,
   RegionId,
   TendyId,
+  type Call,
   type PageBody,
   type PhonePage,
   type ProcedureName,
+  type Question,
   type TendyHosting,
 } from "../../../../packages/protocol/src/index";
+import { garden } from "../../../../packages/tend/src/testing/index";
+import { getTendy } from "../../../../packages/tend/src/ports";
+import {
+  calmMac,
+  personsSettings,
+  playMac,
+  role,
+} from "../../../../toolkits/computer/fixtures";
+import computer from "../../../../toolkits/computer/index";
 import type { Data } from "../../../../packages/view/src/index";
 import {
   FIXTURE_NOW,
@@ -241,6 +252,30 @@ const templated = (data: Data): Data => ({
           : GARDEN_TEMPLATE,
   })),
 });
+/** The card computer use raises on the Mac when a Tendy of Moss, on a linked machine, needs Chrome. */
+const appCard = async (): Promise<Call> => {
+  const g = garden({
+    toolkits: [computer, personsSettings("")],
+    roles: [role("driver", ["computer"])],
+  });
+  const mac = playMac(
+    g.world.processes,
+    "/opt/tend",
+    { screen: true, accessibility: true },
+    calmMac,
+  );
+  mac.app("Notes", { name: "Google Chrome", developer: "Google LLC" });
+  const { caller } = g.wear("driver");
+  if (caller.kind !== "tendy") throw new Error("no Tendy calls here");
+  const [home, moss] = [g.home, caller.who.tendy].map((one) =>
+    getTendy(g.roster.roster(), one)!,
+  );
+  g.roster.put({ ...home!, machine: "local" as never });
+  g.roster.put({ ...moss!, name: "Moss", machine: "devbox" as never });
+  await g.tendOf(moss!.id).call("computer.look", { window: 7 });
+  return g.record().asks[0]!;
+};
+
 const gardenLine = (id: TendyId): HTMLElement | null =>
   document.querySelector(
     `[data-shell-side] [role="treeitem"][data-garden="${id}"]`,
@@ -293,6 +328,42 @@ describe("the garden through the phone's door", () => {
       document.querySelector("[data-question-sheet]"),
       body().getByRole("tabpanel", { name: "Thistle" }) !== null,
     ]).toEqual(["ask-cap", "ask-gate", null, true]);
+  });
+
+  test("the card that asks to allow an app is shown whole: the app, who made it, the garden, and what each answer covers, with no words of the person's own", async () => {
+    const data = templated(fixture());
+    const card = await appCard();
+    const { context } = card;
+    const [{ question, options }] = questionsOf(card) as [Question];
+    expect(question).toBe(
+      'Let Tendies in "Moss" on devbox see and use "Google Chrome"?',
+    );
+    mountedOnPhone({
+      ...data,
+      asks: data.asks.map((one) =>
+        one.id === "ask-cap" ? { ...card, id: one.id, from: one.from } : one,
+      ),
+    });
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
+    fireEvent.click(
+      within(
+        document.querySelector<HTMLElement>("[data-shell-top]")!,
+      ).getByRole("button", { name: "Tend: go to what waits on you" }),
+    );
+    await settled();
+    const sheet = within(body().getByRole("dialog"));
+    for (const words of [
+      context,
+      question,
+      ...options.flatMap(({ label, consequence }) => [label, consequence]),
+    ]) {
+      const shown = sheet.getByText(words);
+      expect(
+        shown.closest("[class*=truncate], [class*=line-clamp]"),
+      ).toBeNull();
+    }
+    for (const name of ["My own answer", "Add a note"])
+      expect(sheet.queryByRole("button", { name })).toBeNull();
   });
 
   test("when the next thing waiting is another question, Tend inside the card swaps the card to it and keeps the first question's draft", async () => {

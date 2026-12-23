@@ -2,6 +2,7 @@ import {
   SAVE_REVIEW,
   answersOf,
   isKept,
+  leftOptionOf,
   questionsOf,
   waitOf,
   asidesOf,
@@ -350,6 +351,17 @@ const clearOne = (tendy: Tendy, ask: Call): ClearOne => {
       says: IN_NAME[kind].alone(tendy.name),
       asks: null,
     };
+  const left = leftOptionOf(ask);
+  if (left !== null)
+    return {
+      act: clearing(ask),
+      word: "Clear",
+      says: `Clear: this answers ${left.label}, and ${tendy.name} is told`,
+      asks: {
+        title: "Clear this card?",
+        body: `That answers ${left.label}, and ${tendy.name} is told.`,
+      },
+    };
   return {
     act: clearing(ask),
     word: "Clear",
@@ -635,19 +647,24 @@ export type AnsweredView = {
   readonly questions: readonly AnsweredQuestionView[];
 };
 
-const CLEARED: Readonly<Record<Exclude<CallClosed, "answered">, string>> = {
+const CLEARED: Readonly<
+  Record<Exclude<CallClosed, "answered" | "left">, string>
+> = {
   cleared: "Cleared by you",
   wrote: "Cleared when you wrote again",
   ran: "Cleared: Safety let the same call through",
 };
 
-const saidOf = (answered: AnsweredCall): string =>
-  answered.closed === "answered"
+const saidOf = (answered: AnsweredCall): string => {
+  if (answered.closed === "left")
+    return `You did not answer in time, which counts as ${leftOptionOf(answered.ask)?.label ?? "no answer"}`;
+  return answered.closed === "answered"
     ? `You answered: ${answered.replies
         .map(replyWords)
         .filter((words) => words !== "")
         .join("; ")}`
     : CLEARED[answered.closed];
+};
 
 const atOf = (answered: AnsweredCall, now: number): string =>
   answered.closed === "answered"

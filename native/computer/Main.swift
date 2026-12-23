@@ -236,7 +236,7 @@ enum Mac {
                     window: window ?? kCGNullWindowID)
     }
 
-    static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+    nonisolated static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
     }
@@ -261,7 +261,7 @@ enum Mac {
         return readText(readable(window as! AXUIElement))
     }
 
-    static func row(_ window: CGWindowID) -> [String: Any]? {
+    nonisolated static func row(_ window: CGWindowID) -> [String: Any]? {
         (CGWindowListCopyWindowInfo([.optionIncludingWindow], window) as? [[String: Any]])?.first
     }
 
@@ -320,49 +320,162 @@ enum Mac {
         return Allowed(screen: screen, accessibility: accessibility, microphone: microphone, speech: speech)
     }
 
-    static func field(_ read: AXError, _ value: AXUIElement?) -> Field {
-        Field(read, role: value.flatMap { attribute($0, kAXRoleAttribute) as? String }, subrole: value.flatMap { attribute($0, kAXSubroleAttribute) as? String })
+    nonisolated static func element(_ value: CFTypeRef?) -> AXUIElement? {
+        value.flatMap { CFGetTypeID($0) == AXUIElementGetTypeID() ? ($0 as! AXUIElement) : nil }
     }
 
-    static func part(_ element: AXUIElement) -> Part {
-        Part(isPassword: field(.success, element) == .password,
-             isFocused: { attribute(element, kAXFocusedAttribute) as? Bool == true },
-             children: { (attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []).map(part) })
+    nonisolated static func placeOf(_ window: AXUIElement) -> CGRect? {
+        var place = CGRect.zero
+        guard let origin = attribute(window, kAXPositionAttribute), let size = attribute(window, kAXSizeAttribute),
+              CFGetTypeID(origin) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID(),
+              AXValueGetValue(origin as! AXValue, .cgPoint, &place.origin), AXValueGetValue(size as! AXValue, .cgSize, &place.size) else { return nil }
+        return place
     }
 
-    static func keyboard(of pids: [pid_t], at spot: Act.Spot?) -> Keyboard {
+    nonisolated static func onScreen() -> [[String: Any]]? {
+        CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]
+    }
+
+    nonisolated static func frontApp() -> pid_t {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 1)
-        var fronted: CFTypeRef?
         var front: pid_t = 0
-        if AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute as CFString, &fronted) == .success, let fronted, CFGetTypeID(fronted) == AXUIElementGetTypeID() {
-            AXUIElementGetPid(fronted as! AXUIElement, &front)
+        if let app = element(attribute(system, kAXFocusedApplicationAttribute)) { AXUIElementGetPid(app, &front) }
+        return front
+    }
+
+    /// The window keys sent to the front would reach, when it is this app's and macOS leaves no doubt.
+    nonisolated static func keyWindow(of pid: pid_t, _ app: AXUIElement) -> CGWindowID? {
+        guard frontApp() == pid, let focused = element(attribute(app, kAXFocusedWindowAttribute)).flatMap(windowOf), let place = placeOf(focused) else { return nil }
+        let own = (onScreen() ?? []).filter { $0[kCGWindowOwnerPID as String] as? pid_t == pid && $0[kCGWindowLayer as String] as? Int == 0 }
+        return only(own.map { ($0, bounds($0), $0[kCGWindowName as String] as? String) }, at: place, titled: titleOf(focused))?[kCGWindowNumber as String] as? CGWindowID
+    }
+
+    nonisolated static func titleOf(_ window: AXUIElement) -> String? { attribute(window, kAXTitleAttribute) as? String }
+
+    /// The window of accessibility that is the one with this number.
+    nonisolated static func found(_ window: CGWindowID, in windows: [AXUIElement]) -> AXUIElement? {
+        let there = row(window)
+        return only(windows.map { ($0, placeOf($0), titleOf($0)) }, at: there.flatMap(bounds), titled: there?[kCGWindowName as String] as? String)
+    }
+
+    /// Brings a window to the front and waits until it has the keyboard. The caller is told which window does, never that this worked.
+    nonisolated static func raise(_ window: CGWindowID, of pid: pid_t, _ app: AXUIElement) {
+        guard let one = found(window, in: attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []) else { return }
+        AXUIElementPerformAction(one, kAXRaiseAction as CFString)
+        AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        let until = ProcessInfo.processInfo.systemUptime + 0.5
+        while ProcessInfo.processInfo.systemUptime < until, keyWindow(of: pid, app) != window {
+            usleep(10_000)
         }
-        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]
-        let floats = windows?.contains { row in
-            let bounds = (row[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) }
-            let program = (row[kCGWindowOwnerPID as String] as? pid_t).flatMap { try? executable($0) }?.lastPathComponent ?? ""
-            return takesKeys(owner: row[kCGWindowOwnerName as String] as? String ?? "", program: program, layer: row[kCGWindowLayer as String] as? Int ?? 0, width: bounds?.width ?? 0)
-        } ?? true
-        let tend = floats || NSRunningApplication(processIdentifier: front)?.bundleIdentifier == TEND_BUNDLE
-        guard let pid = pids.first, AXIsProcessTrusted() else { return Keyboard(focused: .unknown, at: spot.map { _ in .unknown }, tend: tend) }
+    }
+
+    /// The window an element is in. A sheet belongs to the window it hangs from.
+    nonisolated static func windowOf(_ element: AXUIElement) -> AXUIElement? {
+        var one = self.element(attribute(element, kAXWindowAttribute)) ?? element
+        for _ in 0..<4 {
+            guard attribute(one, kAXRoleAttribute) as? String == kAXSheetRole as String, let around = self.element(attribute(one, kAXParentAttribute)) else { break }
+            one = around
+        }
+        return attribute(one, kAXRoleAttribute) as? String == kAXWindowRole as String ? one : nil
+    }
+
+    nonisolated static func folder() -> URL? { (try? executable(getpid()))?.deletingLastPathComponent() }
+
+    nonisolated static func identity(of pid: pid_t, leaving excluded: [String]) -> Identity {
+        let running = App(running: pid)
+        let program = try? executable(pid)
+        let maker = Maker.of(running: pid)
+        return Identity(maker, name: running.name.isEmpty ? program?.lastPathComponent ?? "" : running.name,
+                        tend: [maker.bundle, running.bundle].contains(TEND_BUNDLE) || isTends(program: program, beside: folder()),
+                        left: leavesOut(excluded, bundle: running.bundle, name: running.name, apps: apps(pid)), service: isServiceProgram(program?.path ?? ""))
+    }
+
+    nonisolated static func owner(_ window: CGWindowID) throws -> pid_t {
+        guard let pid = row(window)?[kCGWindowOwnerPID as String] as? pid_t else { throw Failure("That window is gone.") }
+        return pid
+    }
+
+    nonisolated static func owners(_ question: Question) throws -> [String: [Owned]] {
+        let excluded = try question.excluded()
+        let panels = filePanels(panes(onScreen() ?? []), drawnBy: panes(everyWindow()))
+        var read: [pid_t: Identity] = [:]
+        return ["owners": try question.windows().compactMap { window in
+            guard let pid = try? owner(window) else { return nil }
+            let app = read[pid] ?? identity(of: pid, leaving: excluded)
+            read[pid] = app
+            return Owned(window: window, pid: pid, app: app, panel: panels.contains(window))
+        }]
+    }
+
+    /// The front is read last, since raising takes a moment, and whose the window is after that.
+    nonisolated static func ready(_ question: Question) throws -> Standing {
+        let window = try question.window()
+        let pid = try owner(window)
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 1)
-        var focused: CFTypeRef?
-        let read = AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &focused)
-        let has = focused.flatMap { CFGetTypeID($0) == AXUIElementGetTypeID() ? ($0 as! AXUIElement) : nil }
-        let there = spot.map { spot -> Field in
-            var under: AXUIElement?
-            let read = AXUIElementCopyElementAtPosition(app, Float(spot.x), Float(spot.y), &under)
-            return field(read, under)
+        if try question.raise(), keyWindow(of: pid, app) != window { raise(window, of: pid, app) }
+        guard let rows = onScreen() else { throw Failure("The Mac could not list its windows.") }
+        let shown = panes(rows)
+        let frame = row(window).flatMap(bounds)
+        let isUnder = frame.map { panelStops(shown, over: $0, of: pid) } ?? true
+        let panel = isUnder ? .up : overApp(panels: filePanels(shown.filter { $0.pid == pid }, drawnBy: panes(everyWindow())),
+                                            marks: marks(app), isShown: shown.contains { $0.number == window })
+        return Standing(pid: pid, app: identity(of: try owner(window), leaving: try question.excluded()), secure: IsSecureEventInputEnabled(), panel: panel,
+                     pointer: try question.points().map { Pointer(front: frontApp() == pid, lands: lands($0, in: window, at: frame, ours: drawings(shown), taking: takesPointer)) })
+    }
+
+    nonisolated static func takesPointer(_ point: CGPoint, below window: UInt32) -> UInt32 {
+        let height = CGDisplayBounds(CGMainDisplayID()).height
+        return DispatchQueue.main.sync {
+            UInt32(clamping: NSWindow.windowNumber(at: NSPoint(x: point.x, y: height - point.y), belowWindowWithWindowNumber: Int(window)))
         }
-        var focus = field(read, has)
-        if focus == .nothing {
-            let until = ProcessInfo.processInfo.systemUptime + 2
-            let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement]
-            focus = windows.map { searched($0.map(part), atMost: 4000, late: { ProcessInfo.processInfo.systemUptime > until }) } ?? .unknown
+    }
+
+    nonisolated static func placed(_ wanted: String) -> URL? {
+        if wanted.hasPrefix("/") { return URL(fileURLWithPath: wanted) }
+        let bare = plainApp(wanted)
+        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: wanted)
+            ?? NSWorkspace.shared.runningApplications.first { plainApp($0.localizedName ?? "") == bare }?.bundleURL
+            ?? ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", "\(NSHomeDirectory())/Applications"].map { URL(fileURLWithPath: "\($0)/\(bare).app") }.first { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    nonisolated static func found(_ question: Question) throws -> Found {
+        guard let app = placed(try question.app())?.resolvingSymlinksInPath(), app.pathExtension.lowercased() == "app",
+              FileManager.default.fileExists(atPath: app.path) else { throw Failure("No app of that name is installed.") }
+        let info = appInfo(app)
+        let bundle = info["CFBundleIdentifier"] as? String ?? ""
+        let names = ["CFBundleDisplayName", "CFBundleName"].compactMap { info[$0] as? String }
+        let shown = names.first ?? app.deletingPathExtension().lastPathComponent
+        let maker = Maker.of(app: app)
+        return Found(path: app.path, app: Identity(maker, name: shown, tend: [maker.bundle, bundle].contains(TEND_BUNDLE),
+            left: leavesOut(try question.excluded(), bundle: bundle, name: shown, apps: names + enclosingApps(app) { _ in [] }), service: false))
+    }
+
+    /// The titles of an app's menus from the left. The first is always the Apple menu, whatever it is called.
+    nonisolated static func menus(of pid: pid_t) throws -> [String: [String]] {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 1)
+        guard let bar = element(attribute(app, kAXMenuBarAttribute)), let menus = attribute(bar, kAXChildrenAttribute) as? [AXUIElement], !menus.isEmpty else {
+            throw Failure("The Mac could not read the app's menus.")
         }
-        return Keyboard(focused: focus, at: there, tend: tend)
+        let titles = menus.map { attribute($0, kAXTitleAttribute) as? String }
+        guard titles.first != .some(nil) else { throw Failure("The Mac could not read the app's first menu.") }
+        return ["titles": titles.map { $0 ?? "" }]
+    }
+
+    /// Reads the Mac afresh for each question. One it cannot answer gets a line with no answer in it.
+    nonisolated static func answer(_ question: Question) -> Data {
+        let answered: Data?
+        switch question.action {
+        case .menus: answered = try? answerLine(question.ask, menus(of: question.pid()))
+        case .owners: answered = try? answerLine(question.ask, owners(question))
+        case .window: answered = try? answerLine(question.ask, ready(question))
+        case .app: answered = try? answerLine(question.ask, found(question))
+        // The bar does that itself, since it alone heard who pressed.
+        case .release: answered = nil
+        }
+        return answered ?? noAnswerLine(question.ask)
     }
 
     static func perform(_ request: Request) async throws {
@@ -378,24 +491,13 @@ enum Mac {
             FileHandle.standardOutput.write(try JSONEncoder().encode(await allowed(try request.senses())))
             return
         }
-        if request.action == .keyboard {
-            FileHandle.standardOutput.write(try JSONEncoder().encode(keyboard(of: try request.pids(), at: try request.at())))
+        if request.action == .grants {
+            let now = await allowed([.seeing])
+            let missing: [Grant] = (now.screen ? [] : [.screen]) + (now.accessibility ? [] : [.accessibility])
+            guard missing.isEmpty else { throw Failure.refused(missing) }
             return
         }
-        if request.action == .hidden {
-            let excluded = try request.excluded()
-            let look = Look(leavingOut: excluded, apps: apps)
-            let left = LeftOut(try request.pids(), app: try request.app(), excluded: excluded, hides: { look.hides(App(running: $0)) }, find: { wanted in
-                if wanted.hasPrefix("/") { return URL(fileURLWithPath: wanted) }
-                let bare = plainApp(wanted)
-                return NSWorkspace.shared.urlForApplication(withBundleIdentifier: wanted)
-                    ?? NSWorkspace.shared.runningApplications.first { plainApp($0.localizedName ?? "") == bare }?.bundleURL
-                    ?? ["/Applications", "/Applications/Utilities", "/System/Applications", "\(NSHomeDirectory())/Applications"].map { URL(fileURLWithPath: "\($0)/\(bare).app") }.first { FileManager.default.fileExists(atPath: $0.path) }
-            })
-            FileHandle.standardOutput.write(try JSONEncoder().encode(left))
-            return
-        }
-        guard CGPreflightScreenCaptureAccess() else { throw Failure("macOS refused Screen Recording.", missing: .screen) }
+        guard CGPreflightScreenCaptureAccess() else { throw Failure("macOS refused Screen Recording.", missing: [.screen]) }
         let view = try currentView()
         if request.action == .glance {
             FileHandle.standardOutput.write(try await glance(view, Look(leavingOut: request.excluded(), apps: apps)))

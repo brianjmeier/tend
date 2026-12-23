@@ -1,0 +1,256 @@
+import { describe, expect, test } from "bun:test";
+import type { Answer, Json } from "tend";
+import { garden, type Garden } from "tend/testing";
+import {
+  allows,
+  personsSettings,
+  calmMac,
+  playMac,
+  role,
+  text,
+  type Answers,
+} from "./fixtures";
+import computer from "./index";
+
+/** The rule: this long after Stop, nothing more reaches an app. */
+const STOPS_WITHIN_MS = 1_000;
+const STEP_MS = 19;
+// More than any action takes that ends by itself.
+const TOUCHES = 2_000;
+
+/** What a Tendy may call that sends nothing to an app. Every other tool that changes something falls under the rule. */
+const SENDS_NOTHING = ["takeOver", "giveBack", "allow", "notNow", "cardGone"];
+
+type Field = {
+  readonly type?: string;
+  readonly enum?: readonly Json[];
+  readonly optional?: boolean;
+};
+const NAMED: { readonly [field: string]: Json } = {
+  window: 7,
+  element: "s00000001:1",
+  app: "Notes",
+  keys: ["command", "s"],
+  path: ["File", "Close"],
+  text: "a line of words ".repeat(100),
+};
+const valueOf = (name: string, field: Field | string): Json => {
+  if (NAMED[name] !== undefined) return NAMED[name];
+  const { type, enum: one }: Field =
+    typeof field === "string" ? { type: field } : field;
+  if (one !== undefined) return one[0]!;
+  if (type === "number") return 20;
+  if (type === "boolean") return true;
+  return type === "array" ? ["a"] : "a";
+};
+/** An input made from what the tool says it takes, so that a new one needs no line here. */
+const inputOf = (fields: object): Json =>
+  Object.fromEntries(
+    Object.entries(fields as { readonly [name: string]: Field | string })
+      .filter(
+        ([name, field]) =>
+          name === "element" || typeof field === "string" || !field.optional,
+      )
+      .map(([name, field]) => [name, valueOf(name, field)]),
+  );
+
+const acting = Object.entries(computer.tools).filter(
+  ([name, tool]) =>
+    !tool.onlyReads &&
+    tool.calledBy === "anyone" &&
+    !SENDS_NOTHING.includes(name),
+);
+
+const turns = async () => {
+  for (let turn = 0; turn < 300; turn += 1) await Promise.resolve();
+};
+const pass = async (g: Garden, ms: number) => {
+  for (let gone = 0; gone < ms; gone += STEP_MS) {
+    await turns();
+    g.clock.advance(Math.min(STEP_MS, ms - gone));
+  }
+  await turns();
+};
+
+const plays = async (isFront: boolean, answers: Answers = calmMac) => {
+  const g = garden({
+    toolkits: [computer, personsSettings("")],
+    roles: [role("driver", ["computer"])],
+  });
+  const mac = playMac(
+    g.world.processes,
+    "/opt/tend",
+    { screen: true, accessibility: true },
+    answers,
+  );
+  const wear = () => {
+    const tend = g.wear("driver");
+    allows(g, tend, ["Notes"]);
+    return tend;
+  };
+  const [tend, other] = [wear(), wear()];
+  await tend.call("computer.look", { window: 7 });
+  if (isFront) await tend.call("computer.takeOver", { why: "sorting" });
+  return { g, mac, tend, other };
+};
+const playsSlowly = async (isFront: boolean) => {
+  const all = await plays(isFront);
+  all.mac.actsSlowly(all.g.clock, STEP_MS, TOUCHES);
+  return all;
+};
+
+describe("a second after Stop nothing more reaches an app, and the next look does not wait behind it", () => {
+  test("the rule covers the tools that act", () => {
+    expect(acting.length).toBeGreaterThan(7);
+  });
+
+  test.each(acting.map(([name, tool]) => [name, inputOf(tool.input)] as const))(
+    "computer.%s",
+    async (name, input) => {
+      let reachedOnce = false;
+      for (const isFront of [false, true])
+        // Before it is sent, as it begins, in the middle, and in Tend's own waits between two pieces.
+        for (const after of [0, STEP_MS, 330, 2_000]) {
+          const { g, mac, tend, other } = await playsSlowly(isFront);
+          let answer: Answer | null = null;
+          void tend
+            .call(`computer.${name}`, input)
+            .then((one) => (answer = one));
+          await pass(g, after);
+          reachedOnce ||= mac.touched() !== "";
+          if (tend.caller.kind !== "tendy") throw new Error("no Tendy");
+          await mac.press(String(tend.caller.who.tendy));
+          let looked: Answer | null = null;
+          void other
+            .call("computer.look", { window: 9 })
+            .then((one) => (looked = one));
+          await pass(g, STOPS_WITHIN_MS);
+          const reached = mac.touched();
+          expect(answer).not.toBeNull();
+          expect((looked as Answer | null)?.kind).toBe("done");
+          await pass(g, 6_000);
+          expect(mac.touched()).toBe(reached);
+        }
+      // One that never got there shows nothing: say above what it takes, or that it sends nothing.
+      expect(reachedOnce).toBe(true);
+    },
+  );
+
+  test.each([
+    ["Stop ends the driver in front", true, "Stop", 1],
+    ["the driver ends by itself in front", true, "itself", 1],
+    ["Stop ends the driver behind the person's windows", false, "Stop", 0],
+    ["the driver ends by itself between two calls", true, "idle", 0],
+  ] as const)(
+    "the bar is asked to let go of a button only when a call in front was cut off: %s",
+    async (_when, isFront, how, asked) => {
+      const { g, mac, tend } = await playsSlowly(isFront);
+      if (tend.caller.kind !== "tendy") throw new Error("no Tendy");
+      if (how !== "idle")
+        void tend.call("computer.click", { window: 7, x: 10, y: 20 });
+      await pass(g, 100);
+      const releases = () =>
+        mac.questions.filter(
+          (one) => (one as { readonly action: string }).action === "release",
+        ).length;
+      expect(releases()).toBe(0);
+      if (how === "Stop") await mac.press(String(tend.caller.who.tendy));
+      else mac.ends("driver");
+      await pass(g, STOPS_WITHIN_MS);
+      expect(releases()).toBe(asked);
+      expect(mac.running()).toEqual(["bar"]);
+      await pass(g, 6_000);
+      expect(releases()).toBe(asked);
+    },
+  );
+});
+
+describe("no answer names a tool or an argument of the driver, which a Tendy does not have", () => {
+  /** A name in the driver's way of writing, outside what it quotes of an app. */
+  const theirs = (answer: Answer) =>
+    JSON.stringify(answer.kind === "refused" ? answer.refusal : answer)
+      .replaceAll(/\\"[^"]*\\"/g, "")
+      .match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g) ?? [];
+  /** What it says beside the reason, as in its own refusals, and with a tool that it may get one day. */
+  const SAYS = [
+    "Background input refused (window_not_key): the window did not take the keyboard.",
+    'Find the item with a get_window_state query and act on it by element_token, or make the window taller with set_window_frame. If the user allows it, retry with delivery_mode:"foreground" (same window_id, element_token or x,y).',
+    "For a browser tab use `browser_type` (it drives the DOM), `set_value` on the field, or `press_key`.",
+    'Call bring_to_front first, then use_some_new_tool. It has no option "my_file".',
+  ];
+
+  test.each(acting.map(([name, tool]) => [name, inputOf(tool.input)] as const))(
+    "computer.%s",
+    async (name, input) => {
+      for (const isFront of [false, true])
+        for (const isError of [false, true])
+          for (const words of [...SAYS, SAYS.join(" "), SAYS[2]!])
+            for (const code of ["", "background_unavailable"]) {
+              const { tend } = await plays(isFront, (asked) =>
+                asked.tool === "get_window_state" ||
+                asked.tool === "list_windows"
+                  ? calmMac(asked)
+                  : { ...text(words, { code }), isError },
+              );
+              const answer = await tend.call(`computer.${name}`, {
+                ...(input as object),
+                ...(name === "type" ? { text: "Ana" } : {}),
+              });
+              expect({ words, theirs: theirs(answer) }).toEqual({
+                words,
+                theirs: [],
+              });
+              expect(JSON.stringify(answer)).not.toMatch(
+                /"(?:why|said)":"\s*"/,
+              );
+            }
+    },
+  );
+
+  test("the reason is kept, and what an app calls something", async () => {
+    const { tend } = await plays(false, (asked) =>
+      asked.tool === "click"
+        ? { ...text(`${SAYS[0]} ${SAYS[3]}`), isError: true }
+        : calmMac(asked),
+    );
+    const answer = await tend.call("computer.click", {
+      window: 7,
+      element: "s00000001:1",
+    });
+    expect(answer).toMatchObject({
+      refusal: {
+        why: 'Background input refused: the window did not take the keyboard. It has no option "my_file".',
+      },
+    });
+  });
+
+  test.each([
+    ["scroll", { direction: "down", notches: 3 }],
+    ["click", {}],
+  ] as const)(
+    "a %s that an app takes only in front says to take over",
+    async (name, more) => {
+      const { tend } = await plays(false, (asked) =>
+        asked.tool === name
+          ? {
+              ...text(
+                "Background scroll is unavailable for this Electron/Chromium window on macOS: it drops background wheel events and keystrokes.",
+                { code: "background_unavailable", effect: "refused" },
+              ),
+              isError: true,
+            }
+          : calmMac(asked),
+      );
+      const answer = await tend.call(`computer.${name}`, {
+        window: 7,
+        element: "s00000001:1",
+        ...more,
+      });
+      const why = answer.kind === "refused" ? answer.refusal.why : "";
+      expect(why).toStartWith(`This app takes no ${name} from behind`);
+      expect(why).toContain("nothing was done");
+      expect(why).toContain("computer.takeOver");
+      expect(why).not.toMatch(/Electron|wheel/);
+    },
+  );
+});

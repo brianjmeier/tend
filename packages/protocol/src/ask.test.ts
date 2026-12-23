@@ -8,6 +8,7 @@ import {
   askPage,
   lookRefusal,
   opensOutside,
+  question,
   questionsOf,
   questionsRefusal,
   NO_OPTIONS,
@@ -466,4 +467,22 @@ test("a look nobody could open is refused in words that name the address, cut sh
     lookRefusal({ kind: "link", url: "https://example.com" }),
     lookRefusal({ kind: "none" }),
   ]).toEqual([true, true, true, null, null]);
+});
+
+test("an option says that leaving the card picks it, or nothing of it, so an older Tend reads every other card", () => {
+  const plain = { label: "Not now", consequence: "", lean: false, whole: null };
+  const asked = (option: object) =>
+    decodeWith(question, {
+      question: "Let them?",
+      options: [option],
+      several: false,
+      ownWords: "none",
+      settings: null,
+    });
+  const options = [plain, { ...plain, whenLeft: true }];
+  expect(options.map((one) => asked(one))).toMatchObject(
+    options.map((one) => ({ kind: "decoded", value: { options: [one] } })),
+  );
+  expect(JSON.stringify(asked(plain))).not.toContain("whenLeft");
+  expect(asked({ ...plain, whenLeft: false }).kind).toBe("refused");
 });

@@ -1,7 +1,13 @@
 import { isRecord, thrownWords, type Json, type World } from "tend";
+import { tryAgain, whyRefused } from "./words";
 
-// Under the minute Tend gives a call, so a driver that hangs is replaced and not only waited for.
-const ANSWER_MS = 50_000;
+// The driver runs one call at a time and hears nothing meanwhile, so whoever comes next waits this long at most.
+const ANSWER_MS = 20_000;
+// Once the person stopped a call or its Tendy gave the Mac back. Only the end of the driver stops what it does, and nothing reaches an app a second after Stop.
+const ENDS_MS = 800;
+// A reading reaches no app, and the end of the driver costs everyone their looks. The first one of a browser took 2.2 s.
+const READING_ENDS_MS = 3_000;
+const READINGS = ["get_window_state", "list_windows"];
 const GREETING_MS = 10_000;
 const CLOSING_MS = 2_000;
 
@@ -41,20 +47,30 @@ export type Piece =
       readonly data: string;
     };
 
-export type Told =
-  | {
-      readonly kind: "told";
-      readonly pieces: readonly Piece[];
-      readonly facts: { readonly [key: string]: unknown };
-    }
-  | { readonly kind: "refused"; readonly why: string };
+export type Told = {
+  readonly facts: { readonly [key: string]: unknown };
+} & (
+  | { readonly kind: "told"; readonly pieces: readonly Piece[] }
+  | { readonly kind: "refused"; readonly why: string }
+);
+
+export const refusedFor = (why: string): Told => ({
+  kind: "refused",
+  why,
+  facts: {},
+});
 
 export type Driver = {
   call(
     tool: string,
     input: { readonly [key: string]: Json },
+    /** Ends the wait for it. The call itself goes on, to its own limit. */
     signal: AbortSignal,
+    /** Cuts the call itself short. */
+    stop: AbortSignal,
   ): Promise<Told>;
+  /** Comes back once it runs no call, also none that its caller gave up. */
+  free(): Promise<void>;
   readonly ended: () => boolean;
   close(): Promise<void>;
 };
@@ -75,31 +91,29 @@ const pieceOf = (value: unknown): readonly Piece[] => {
 const toldOf = (message: { readonly [key: string]: unknown }): Told => {
   const { result, error } = message;
   if (!isRecord(result) || !Array.isArray(result.content))
-    return {
-      kind: "refused",
-      why:
-        isRecord(error) && typeof error.message === "string"
-          ? error.message
-          : "The Mac driver gave no readable answer.",
-    };
+    return refusedFor(
+      isRecord(error) && typeof error.message === "string"
+        ? error.message
+        : "The Mac driver gave no readable answer.",
+    );
   const pieces = result.content.flatMap(pieceOf);
+  const facts = isRecord(result.structuredContent)
+    ? result.structuredContent
+    : {};
   return result.isError === true
     ? {
         kind: "refused",
-        why: pieces
-          .flatMap((piece) => (piece.type === "text" ? [piece.text] : []))
-          .join("\n"),
+        why:
+          whyRefused(facts) ??
+          pieces
+            .flatMap((piece) => (piece.type === "text" ? [piece.text] : []))
+            .join("\n"),
+        facts,
       }
-    : {
-        kind: "told",
-        pieces,
-        facts: isRecord(result.structuredContent)
-          ? result.structuredContent
-          : {},
-      };
+    : { kind: "told", pieces, facts };
 };
 
-const LOST =
+export const LOST =
   "The Mac driver stopped before it answered, so the action may or may not have happened. Look again before you retry.";
 
 // The driver starts with the environment it is given and nothing else.
@@ -123,6 +137,8 @@ const environmentOf = (
 export const openDriver = async (
   world: World,
   program: string,
+  /** Lets go of the mouse button, when the driver ended while it may have held it. */
+  letGo: () => void,
 ): Promise<Driver | string> => {
   const started = await world.processes.pipe({
     program,
@@ -134,14 +150,19 @@ export const openDriver = async (
   if (started.kind !== "started")
     return "Computer use needs the Mac app with its cua-driver program.";
   const { piped } = started;
-  const waiting = new Map<number, (told: Told) => void>();
+  const waiting = new Map<
+    number,
+    { readonly settle: (told: Told) => void; readonly isInFront: boolean }
+  >();
+  let free: Promise<unknown> = Promise.resolve();
   let asked = 0;
   let over = false;
   const lost = (): void => {
     over = true;
-    for (const settle of waiting.values())
-      settle({ kind: "refused", why: LOST });
-    waiting.clear();
+    const cutOff = [...waiting.values()];
+    if (cutOff.some((one) => one.isInFront))
+      void piped.group.wait().then(letGo);
+    for (const { settle } of cutOff) settle(refusedFor(LOST));
   };
   const close = async (): Promise<void> => {
     lost();
@@ -153,10 +174,14 @@ export const openDriver = async (
     void piped.group.wait().then(() => world.clock.clearTimeout(late));
     await piped.input.close().catch(() => piped.group.kill());
   };
+  const kill = (): void => {
+    void close();
+    void piped.group.kill();
+  };
   void eachLine(piped.output, (line) => {
     const message = saidIn(line);
     if (typeof message.id === "number")
-      waiting.get(message.id)?.(toldOf(message));
+      waiting.get(message.id)?.settle(toldOf(message));
   }).then(lost, close);
 
   const write = (message: { readonly [key: string]: Json }): Promise<void> =>
@@ -169,40 +194,42 @@ export const openDriver = async (
     params: { readonly [key: string]: Json },
     signal: AbortSignal,
     withinMs: number,
+    stop: AbortSignal,
+    endsMs: number,
+    isInFront: boolean,
   ): Promise<Told> => {
-    if (over) return Promise.resolve({ kind: "refused", why: LOST });
+    if (over) return Promise.resolve(refusedFor(LOST));
     if (signal.aborted) return Promise.reject(signal.reason);
     asked += 1;
     const id = asked;
+    const answered = Promise.withResolvers<Told>();
+    free = answered.promise;
     return new Promise((resolve, reject) => {
-      const done = (): void => {
+      const until = world.clock.now() + withinMs;
+      let timer = world.clock.setTimeout(kill, withinMs);
+      const cutShort = (): void => {
+        world.clock.clearTimeout(timer);
+        const left = Math.max(0, until - world.clock.now());
+        timer = world.clock.setTimeout(kill, Math.min(endsMs, left));
+      };
+      const giveUp = (): void => reject(signal.reason);
+      const settle = (told: Told): void => {
         waiting.delete(id);
         world.clock.clearTimeout(timer);
-        signal.removeEventListener("abort", cancel);
-      };
-      const settle = (told: Told): void => {
-        done();
+        signal.removeEventListener("abort", giveUp);
+        stop.removeEventListener("abort", cutShort);
+        answered.resolve(told);
         resolve(told);
       };
-      const cancel = (): void => {
-        done();
-        void write({
-          method: "notifications/cancelled",
-          params: { requestId: id },
-        }).catch(close);
-        reject(signal.reason);
-      };
-      const timer = world.clock.setTimeout(() => {
-        void close();
-        void piped.group.kill();
-      }, withinMs);
-      signal.addEventListener("abort", cancel, { once: true });
-      waiting.set(id, settle);
+      signal.addEventListener("abort", giveUp, { once: true });
+      stop.addEventListener("abort", cutShort, { once: true });
+      waiting.set(id, { settle, isInFront });
       write({ id, method, params }).catch((error: unknown) =>
-        settle({
-          kind: "refused",
-          why: `The Mac driver could not be reached: ${thrownWords(error)}`,
-        }),
+        settle(
+          refusedFor(
+            `The Mac driver could not be reached: ${thrownWords(error)}`,
+          ),
+        ),
       );
     });
   };
@@ -217,18 +244,27 @@ export const openDriver = async (
     },
     never,
     GREETING_MS,
+    never,
+    GREETING_MS,
+    false,
   );
   await write({ method: "notifications/initialized" }).catch(close);
   await greeted;
-  if (over) return "The Mac driver did not start. Try again.";
+  if (over) return tryAgain("The Mac driver did not start");
   return {
-    call: (tool, input, signal) =>
+    call: (tool, input, signal, stop) =>
       request(
         "tools/call",
         { name: tool, arguments: input },
         signal,
         ANSWER_MS,
+        stop,
+        READINGS.includes(tool) ? READING_ENDS_MS : ENDS_MS,
+        input.delivery_mode === "foreground",
       ),
+    free: async () => {
+      await free;
+    },
     ended: () => over,
     close,
   };
