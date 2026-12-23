@@ -136,6 +136,7 @@ const HANDED_ON = [
   "TMPDIR",
   "CARGO_HOME",
   "RUSTUP_HOME",
+  "BUN_INSTALL_CACHE_DIR",
 ] as const;
 
 const TEST = /\.test\.ts$/;

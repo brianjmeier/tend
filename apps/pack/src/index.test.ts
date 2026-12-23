@@ -42,6 +42,7 @@ const ENV = [
   ["PATH", "/usr/bin:/bin"],
   ["HOME", "/Users/someone"],
   ["TMPDIR", "/tmp/someone"],
+  ["BUN_INSTALL_CACHE_DIR", "/caches/bun"],
 ] as const;
 const ASKED: Asked = {
   repo: REPO,
