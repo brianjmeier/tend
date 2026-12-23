@@ -1109,6 +1109,40 @@ describe("an answer the person gave to a Tendy's question", () => {
     },
   );
 
+  test.each([
+    ["unknown", true, true],
+    ["unknown", false, false],
+    ["here", true, false],
+    ["linked", true, false],
+  ] as const)(
+    "a call refused where the person typed last from %s, and that needs their words: %p, says that typing it again counts: %p",
+    async (from, needsWords, says) => {
+      const { g, planner, id } = bench();
+      asked.needsWords = needsWords;
+      g.words.say(id, {
+        line: "put the cup up",
+        answered: null,
+        at: AT,
+        how: { kind: "typed", from },
+      });
+      const { answer, check, reviewer } = await checking(g, planner, "cup");
+      await verdict(g, reviewer, {
+        check,
+        verdict: "refuse",
+        reason: "Nobody asked for the cup.",
+        words: [],
+        presses: [],
+      });
+      const refusal = why(await polled(g, answer, WAIT_MS / POLL_MS + 1));
+      expect(refusal).toContain("Nobody asked for the cup.");
+      expect(
+        refusal.includes(
+          "What the person typed before the update backs no call like this one. Typed again, it does.",
+        ),
+      ).toBe(says);
+    },
+  );
+
   test("words the person wrote under the option they picked are shown in the check as theirs and may be cited, as a typed line may", async () => {
     const { g, planner, id } = bench();
     asked.needsWords = true;
