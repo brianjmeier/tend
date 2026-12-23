@@ -143,7 +143,18 @@ describe("what a linked machine's row says Tend is doing there", () => {
   const STARTS: readonly MachineStart[] = [
     { kind: "steady" },
     { kind: "asking" },
-    { kind: "placing", build: "abc1234" as never },
+    { kind: "placing", build: "abc1234" as never, step: { kind: "preparing" } },
+    { kind: "placing", build: "abc1234" as never, step: { kind: "fetching" } },
+    {
+      kind: "placing",
+      build: "abc1234" as never,
+      step: { kind: "sending", arrived: 51_380_224, bytes: 170_515_338 },
+    },
+    {
+      kind: "placing",
+      build: "abc1234" as never,
+      step: { kind: "resuming", arrived: 146_219_008, bytes: 170_515_338 },
+    },
     { kind: "starting" },
     {
       kind: "failed",
@@ -235,7 +246,10 @@ describe("what a linked machine's row says Tend is doing there", () => {
     expect(STARTS.map((start) => machineStartWords("devbox", start))).toEqual([
       null,
       "asking devbox what it runs",
-      "putting Tend abc1234 on devbox",
+      "getting Tend abc1234 for devbox",
+      "devbox is downloading Tend abc1234",
+      "sending Tend abc1234 to devbox: 49 of 163 MB",
+      "the link to devbox stopped, and Tend abc1234 goes on from 139 of 163 MB soon",
       "starting Tend on devbox",
       "Tend did not start on devbox: devbox runs Linux aarch64, and the machine you sit at has Tend for linux-x64, macos-arm64 only",
       "This machine has nothing to put on devbox: it was started with neither --ships nor --far",

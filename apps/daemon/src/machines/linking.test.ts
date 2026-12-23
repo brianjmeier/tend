@@ -886,7 +886,11 @@ describe("a machine Home puts its own build on", () => {
           await new Promise<void>((resolve) => {
             seen.asked = resolve;
           });
-        doing({ kind: "placing", build: HOME_BUILD });
+        doing({
+          kind: "placing",
+          build: HOME_BUILD,
+          step: { kind: "fetching" },
+        });
         if (seen.holds)
           await new Promise<void>((resolve) => {
             seen.held = resolve;
@@ -935,7 +939,7 @@ describe("a machine Home puts its own build on", () => {
       seen.readied,
       b.host("tend-devbox").scripts.length,
     ]).toEqual([
-      { kind: "placing", build: HOME_BUILD },
+      { kind: "placing", build: HOME_BUILD, step: { kind: "fetching" } },
       { kind: "steady" },
       ["devbox"],
       1,

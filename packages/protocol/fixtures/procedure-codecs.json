@@ -4360,6 +4360,20 @@
                 "placing": {
                   "build": {
                     "id": "build's name"
+                  },
+                  "step": {
+                    "union": {
+                      "preparing": {},
+                      "fetching": {},
+                      "sending": {
+                        "arrived": "whole",
+                        "bytes": "whole"
+                      },
+                      "resuming": {
+                        "arrived": "whole",
+                        "bytes": "whole"
+                      }
+                    }
                   }
                 },
                 "starting": {},

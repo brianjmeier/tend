@@ -121,7 +121,7 @@ const hereEntry = (
 
 const reachOf = (
   far: Exclude<Told, { readonly kind: "not-told" }>,
-  { world, own, report }: MachinesOptions,
+  { world, own, report, log }: MachinesOptions,
 ): ((machine: MachineId, alias: string) => Reached) =>
   far.kind === "told"
     ? toldReach(far.reach, far.far)
@@ -132,6 +132,8 @@ const reachOf = (
         lanes: far.lanes,
         own,
         report,
+        log,
+        clock: world.clock,
         local: far.local,
         cache: far.cache,
         fetchArchive: far.fetchArchive,

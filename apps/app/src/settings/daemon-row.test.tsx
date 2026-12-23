@@ -145,7 +145,11 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
       daemonView(
         "devbox",
         DOWN,
-        linkOf({ kind: "placing", build: "b1d2" as never }),
+        linkOf({
+          kind: "placing",
+          build: "b1d2" as never,
+          step: { kind: "sending", arrived: 51_380_224, bytes: 170_515_338 },
+        }),
         null,
         NOW,
         TEST_VIEWER,
@@ -204,7 +208,7 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
         ownHandOff: null,
       },
       {
-        words: "Starting",
+        words: "sending Tend b1d2 to devbox: 49 of 163 MB",
         status: { tone: "off", words: "starting" },
         presses: [],
         ownHandOff: null,

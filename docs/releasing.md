@@ -32,10 +32,24 @@ digest. Otherwise the helper rebuilds it. The package includes regular
 files from the source directory under `code/`. A symlink to an external
 role or toolkit can reload on Home, but its target stays on that machine.
 
-For other platforms, a helper streams the release archive into a private
-temporary file. It verifies size and SHA-256 before renaming the file into
-the cache. Concurrent links share preparation. Each SSH process reads
-the verified file from disk, and the peer checks the digest again.
+A linked machine downloads its archive itself, with `curl`, from the release
+or candidate page in the signed manifest. It checks the size and SHA-256 the
+manifest lists before it unpacks anything, and it is given no sign-in. This
+is also how a machine on the desktop's own platform gets it, when the pair
+packed there has the release's digest.
+
+The desktop sends the archive over SSH when the machine has no `curl`, cannot
+reach the page, downloads less than 256 KiB a second for 20 seconds or gets
+other bytes than the manifest lists. The upload goes on from what a slow
+download brought. A build with no page, such as a local or development build,
+always goes this way.
+
+For that upload a helper on the desktop streams the release archive into a
+private temporary file. It verifies size and SHA-256 before renaming the file
+into the cache. Concurrent links share preparation. Each SSH process reads
+the verified file from disk, and the peer checks the digest again. A transfer
+ends only when nothing more has arrived for a minute, and Tend then goes on
+from what is there by itself.
 The [cross-platform benchmark](backend-cross.md) exercises that path.
 
 The companion supplies the Bun CLI for SDK checks and toolkit tests.

@@ -17,6 +17,7 @@ import {
   nullable,
   candidateIdOf,
   candidateTag,
+  megabytes,
   refined,
   struct,
   text,
@@ -24,6 +25,7 @@ import {
   whole,
   type MachineStart,
   type OwnHandOff,
+  type PlacingStep,
 } from "../../../../packages/protocol/src/index";
 import {
   installForHome,
@@ -33,10 +35,13 @@ import {
 } from "../../../../packages/world/src/install";
 import {
   shellWord,
+  sleep,
   type Files,
   type MachineId,
   type Output,
+  type Timers,
 } from "../../../../packages/world/src/index";
+import type { Entry } from "../diagnostics/index";
 import type { Report } from "../scope/task";
 import type { FarFile } from "./far-file";
 import type { Reached, Swept } from "./linking";
@@ -81,6 +86,8 @@ export type PlacerOptions = {
   readonly lanes: (far: FarFile) => (alias: string) => Pipe;
   readonly own: Own;
   readonly report: Report;
+  readonly log: (entry: Entry) => void;
+  readonly clock: Timers;
   readonly local: LocalHostArchive | null;
   readonly cache: string | null;
   readonly fetchArchive: FetchArchive | null;
@@ -105,9 +112,28 @@ export const HELD = `set -eu
 if [ "$#" -eq 3 ]; then
   bytes=0
   if [ ! -L "$3.tend-handing" ] && [ -f "$3.tend-handing" ]; then bytes=$(wc -c < "$3.tend-handing"); fi
-  printf 'partial %d\\n' "$bytes"
+  free=$(df -Pk "$HOME" 2>/dev/null | awk 'NR > 1 { for (i = 2; i <= NF; i++) if ($i ~ /%$/) { print $(i - 1); exit } }') || free=
+  printf 'partial %d free %s\\n' "$bytes" "\${free:-unsaid}"
 fi
 if [ -f "$1" ] && [ -f "$2" ]; then cat -- "$2"; fi
+`;
+
+const DIGEST = `if command -v sha256sum >/dev/null 2>&1; then h=$(sha256sum < "$a"); else h=$(shasum -a 256 < "$a"); fi
+h=\${h%% *}
+`;
+
+// Two links can unpack one build at the same time, so each unpacks in a
+// folder of its own, and the later one leaves a finished place alone.
+const UNPACK = `t=$(mktemp -d "$f.unpacking.XXXXXXXX")
+trap 'rm -rf -- "$t" "$t.old" "$a"' EXIT
+trap 'exit 1' HUP INT TERM
+tar -xzf "$a" -C "$t"
+printf '%s\\n' "$s" > "$t/${PLACED}"
+whole() { [ -f "$f/${PROGRAM}" ] && [ -f "$f/${PLACED}" ] && [ "$(cat -- "$f/${PLACED}")" = "$s" ]; }
+if whole; then exit 0; fi
+if [ -d "$f" ]; then mv -- "$f" "$t.old" 2>/dev/null || :; fi
+mv -- "$t" "$f" || whole
+rm -rf -- "$f/\${t##*/}"
 `;
 
 export const PLACE = `set -eu
@@ -115,22 +141,53 @@ umask 077
 a=$1
 s=$2
 f=$3
-t="$f.unpacking"
-if command -v sha256sum >/dev/null 2>&1; then h=$(sha256sum < "$a"); else h=$(shasum -a 256 < "$a"); fi
-h=\${h%% *}
-if [ "$h" != "$s" ]; then
+${DIGEST}if [ "$h" != "$s" ]; then
   rm -f -- "$a"
   printf 'the archive handed to %s has sha256 %s, where the machine you sit at sent %s\\n' "$a" "$h" "$s" >&2
   exit 1
 fi
-rm -rf -- "$t"
-mkdir -p -- "$t"
-tar -xzf "$a" -C "$t"
-printf '%s\\n' "$s" > "$t/${PLACED}"
-rm -rf -- "$f"
-mv -- "$t" "$f"
-rm -f -- "$a"
-`;
+${UNPACK}`;
+
+const FETCH_MISSED = 75;
+
+const SLOW_S = 20;
+
+// Far below what a machine with a way out reaches. What a slower download has
+// brought by then is kept, and the upload goes on from there.
+const SLOW_BYTES_A_SECOND = 256 * 1024;
+
+export const FETCH = `set -eu
+umask 077
+s=$2
+n=$3
+f=$4
+p="$1.tend-handing"
+missed() { printf '%s\\n' "$1" >&2; exit ${FETCH_MISSED}; }
+command -v curl >/dev/null 2>&1 || missed 'it has no curl'
+mkdir -p -- "\${1%/*}/"
+a=$(mktemp "$1.tend-handing.XXXXXXXX")
+trap 'rm -f -- "$a"' EXIT
+trap 'exit 1' HUP INT TERM
+shift 4
+for u; do
+  c=0
+  w=$(curl -q -fsSL --proto =https --proto-redir =https --max-redirs 5 --connect-timeout 10 --speed-limit ${SLOW_BYTES_A_SECOND} --speed-time ${SLOW_S} --max-filesize "$n" -o "$a" --url "$u" 2>&1 </dev/null) || c=$?
+  if [ "$c" -ne 22 ]; then break; fi
+done
+if [ "$c" -eq 23 ]; then
+  printf 'the download could not be written there: %s\\n' "$w" >&2
+  exit 1
+fi
+case "$c" in 18 | 28 | 56)
+  if [ ! -d "$p" ]; then
+    kept=0
+    if [ ! -L "$p" ] && [ -f "$p" ]; then kept=$(wc -c < "$p"); fi
+    if [ "$(wc -c < "$a")" -gt "$kept" ]; then mv -f -- "$a" "$p"; fi
+  fi ;;
+esac
+if [ "$c" -ne 0 ]; then missed "$w"; fi
+${DIGEST}if [ "$h" != "$s" ]; then missed "what it downloaded has sha256 $h, and the release lists $s"; fi
+${UNPACK}`;
 
 export const HANDED = "handed";
 
@@ -330,13 +387,18 @@ export type ResolvedArchive =
     }
   | { readonly kind: "refused"; readonly why: string };
 
-type Handing = {
-  readonly folder: string;
-  readonly handedTo: string;
-  readonly sha256: string | null;
-  readonly resolve: () => Promise<ResolvedArchive>;
-  readonly what: string;
-};
+type Refusal = { readonly kind: "refused"; readonly why: string };
+
+/** How one try at putting Tend there ended. A stopped one goes on by itself. */
+type Tried =
+  { readonly kind: "placed" } | { readonly kind: "stopped" } | Refusal;
+
+const GOES_ON_AFTER_MS = [5_000, 15_000, 30_000, 60_000, 60_000, 60_000];
+
+// The archive, and what it unpacks to beside it.
+const ROOM_FOR_ONE_BYTE = 3.5;
+
+const handedTo = (place: ProgramPlace): string => `${place.folder}${ARCHIVE}`;
 
 const ownPlace = (place: ProgramPlace): string => `${place.folder}/own`;
 
@@ -367,6 +429,24 @@ const releasedCopyOf = (from: string, build: string): string | null => {
     : null;
 };
 
+type Pages =
+  | { readonly kind: "none" }
+  | { readonly kind: "pages"; readonly urls: readonly string[] }
+  | { readonly kind: "refused"; readonly why: string };
+
+const pagesOf = ({ from, build }: Ships, archive: Archive): Pages => {
+  if (from === null) return { kind: "none" };
+  if (!from.startsWith("https://") || archive.path !== archive.system + ARCHIVE)
+    return refusal("Expected an HTTPS release and a platform archive name");
+  const released = releasedCopyOf(from, build);
+  return {
+    kind: "pages",
+    urls: [from, ...(released === null ? [] : [released])].map(
+      (page) => `${page}/${archive.path}`,
+    ),
+  };
+};
+
 export const placer = ({
   files,
   ships,
@@ -374,6 +454,8 @@ export const placer = ({
   lanes,
   own,
   report,
+  log,
+  clock,
   local,
   cache,
   fetchArchive,
@@ -392,12 +474,15 @@ export const placer = ({
       signal: AbortSignal,
     ): Promise<
       | { readonly kind: "ran"; readonly output: Output }
-      | { readonly kind: "refused"; readonly why: string }
+      | (Refusal & { readonly stopped: boolean })
     > => {
       const answer = await sh.run(machine, script, signal);
       return answer.kind === "ran"
         ? answer
-        : refusal(faultWords(machine, answer));
+        : {
+            ...refusal(faultWords(machine, answer)),
+            stopped: answer.kind === "unreachable",
+          };
     };
 
     const asked = async (signal: AbortSignal): Promise<Asked> => {
@@ -417,67 +502,177 @@ export const placer = ({
       return { kind: "asked", home: home.replace(/\/+$/, "") || "/", system };
     };
 
-    const put = async (
-      program: string,
-      handing: Handing,
+    const note = (reason: string, words: string): void =>
+      log({ kind: "link", reason, subject: machine, words });
+
+    const unranOf = (unran: Refusal & { readonly stopped: boolean }): Tried =>
+      unran.stopped ? { kind: "stopped" } : refusal(unran.why);
+
+    const unpackedThere = async (
+      script: Uint8Array,
       signal: AbortSignal,
-    ): Promise<string | null> => {
+    ): Promise<Tried | { readonly kind: "missed"; readonly why: string }> => {
+      const ended = await ran(script, signal);
+      if (ended.kind === "refused") return unranOf(ended);
+      const { output } = ended;
+      if (ranOk(output)) return { kind: "placed" };
+      return output.exit.kind === "code" && output.exit.code === FETCH_MISSED
+        ? { kind: "missed", why: said(output) }
+        : refusal(`Tend could not be put on ${machine}: ${said(output)}`);
+    };
+
+    const heldThere = async (
+      place: ProgramPlace,
+      signal: AbortSignal,
+    ): Promise<
+      | {
+          readonly kind: "held";
+          readonly placed: string;
+          readonly partial: number;
+          readonly free: number | null;
+        }
+      | (Refusal & { readonly stopped: boolean })
+    > => {
       const held = await ran(
         scriptOf(HELD, [
-          program,
-          `${handing.folder}/${PLACED}`,
-          handing.handedTo,
+          place.program,
+          `${place.folder}/${PLACED}`,
+          handedTo(place),
         ]),
         signal,
       );
-      if (held.kind === "refused") return held.why;
+      if (held.kind === "refused") return held;
       const status = ranOk(held.output)
         ? decoder.decode(held.output.stdout)
         : "";
-      const partial = /^partial (\d+)\n/.exec(status);
-      const current = status.slice(partial?.[0].length ?? 0).trim();
-      if (current !== "" && current === handing.sha256) return null;
-      const resolved = await handing.resolve();
-      if (resolved.kind === "refused") return resolved.why;
-      if (current !== "" && current === resolved.sha256) return null;
-      signal.throwIfAborted();
-      const bytes = Number(partial?.[1] ?? 0);
-      const handed =
-        resolved.kind === "file" && sh.handFile
-          ? await sh.handFile(
-              machine,
-              { ...resolved, resumeAt: bytes <= resolved.bytes ? bytes : 0 },
-              handing.handedTo,
-              () => {},
-              signal,
-            )
-          : await sh.hand(
-              machine,
-              resolved.kind === "file"
-                ? await files.read(resolved.path)
-                : resolved.bytes,
-              handing.handedTo,
-              signal,
-            );
-      if (handed.kind === "unreachable")
-        return `The SSH transfer of the Tend archive to ${machine} stopped. Retry the transfer.`;
-      if (handed.kind !== "handed") return faultWords(machine, handed);
-      const unpacked = await ran(
-        scriptOf(PLACE, [handing.handedTo, resolved.sha256, handing.folder]),
-        signal,
-      );
-      if (unpacked.kind === "refused") return unpacked.why;
-      return ranOk(unpacked.output)
-        ? null
-        : `${handing.what} could not be put on ${machine}: ${said(unpacked.output)}`;
+      const read = /^partial (\d+) free (\d+|unsaid)\n/.exec(status);
+      return {
+        kind: "held",
+        placed: status.slice(read?.[0].length ?? 0).trim(),
+        partial: Number(read?.[1] ?? 0),
+        free:
+          read === null || read[2] === "unsaid" ? null : Number(read[2]) * 1024,
+      };
+    };
+
+    const put = async (
+      place: ProgramPlace,
+      archive: Archive,
+      step: (step: PlacingStep) => void,
+      signal: AbortSignal,
+    ): Promise<string | null> => {
+      let fetches = true;
+      let arrived = 0;
+      let bytes = archive.bytes;
+
+      const tried = async (): Promise<Tried> => {
+        const held = await heldThere(place, signal);
+        if (held.kind === "refused") return unranOf(held);
+        // The local source can change without a new release manifest.
+        const packed =
+          local?.system === archive.system
+            ? await local.prepare(archive.sha256, signal)
+            : null;
+        if (packed?.kind === "refused") return packed;
+        const wanted = packed?.sha256 ?? archive.sha256;
+        if (held.placed !== "" && held.placed === wanted)
+          return { kind: "placed" };
+        const room = Math.ceil(archive.bytes * ROOM_FOR_ONE_BYTE);
+        if (held.free !== null && held.free < room)
+          return refusal(
+            `${machine} has ${megabytes(held.free)} MB free, and putting Tend there needs ${megabytes(room)} MB: free some space on ${machine}`,
+          );
+        let { partial } = held;
+        const pages = pagesOf(ships, archive);
+        if (fetches && pages.kind === "pages" && wanted === archive.sha256) {
+          step({ kind: "fetching" });
+          const fetched = await unpackedThere(
+            scriptOf(FETCH, [
+              handedTo(place),
+              archive.sha256,
+              String(archive.bytes),
+              place.folder,
+              ...pages.urls,
+            ]),
+            signal,
+          );
+          if (fetched.kind !== "missed") return fetched;
+          fetches = false;
+          note(
+            "sent from here",
+            `${machine} did not download Tend itself, so the machine you sit at sends it: ${fetched.why}`,
+          );
+          step({ kind: "preparing" });
+          const kept = await heldThere(place, signal);
+          if (kept.kind === "refused") return unranOf(kept);
+          partial = kept.partial;
+        }
+        const resolved = packed ?? (await resolveArchive(archive, signal));
+        if (resolved.kind === "refused") return resolved;
+        signal.throwIfAborted();
+        bytes =
+          resolved.kind === "file" ? resolved.bytes : resolved.bytes.length;
+        const resumeAt = partial <= bytes ? partial : 0;
+        const heard = (there: number): void => {
+          arrived = there;
+          step({ kind: "sending", arrived, bytes });
+        };
+        heard(resumeAt);
+        const handed =
+          resolved.kind === "file" && sh.handFile
+            ? await sh.handFile(
+                machine,
+                { ...resolved, resumeAt },
+                handedTo(place),
+                heard,
+                signal,
+              )
+            : await sh.hand(
+                machine,
+                resolved.kind === "file"
+                  ? await files.read(resolved.path)
+                  : resolved.bytes,
+                handedTo(place),
+                signal,
+              );
+        if (handed.kind === "unreachable") return { kind: "stopped" };
+        if (handed.kind !== "handed")
+          return refusal(faultWords(machine, handed));
+        const unpacked = await unpackedThere(
+          scriptOf(PLACE, [handedTo(place), resolved.sha256, place.folder]),
+          signal,
+        );
+        return unpacked.kind === "missed" ? refusal(unpacked.why) : unpacked;
+      };
+
+      let most = 0;
+      let waits = 0;
+      for (;;) {
+        const ended = await tried();
+        if (ended.kind === "placed") return null;
+        if (ended.kind === "refused") return ended.why;
+        if (arrived > most) {
+          most = arrived;
+          waits = 0;
+        }
+        const wait = GOES_ON_AFTER_MS[waits];
+        const there = `${megabytes(most)} of ${megabytes(bytes)} MB of Tend are there`;
+        if (wait === undefined)
+          return `the link to ${machine} keeps stopping: ${there}, and Tend goes on from there on its next try`;
+        waits += 1;
+        note(
+          "stopped on the way",
+          `the link to ${machine} stopped: ${there}, going on in ${wait / 1000} s`,
+        );
+        step({ kind: "resuming", arrived: most, bytes });
+        await sleep(clock, wait, signal);
+      }
     };
 
     const resolveArchive = async (
       archive: Archive,
       signal: AbortSignal,
     ): Promise<ResolvedArchive> => {
-      if (local && local.system === archive.system)
-        return local.prepare(archive.sha256, signal);
       const onDisk = `${ships.folder}/${archive.path}`;
       if ((await files.kind(onDisk)).kind === "file") {
         return {
@@ -487,22 +682,14 @@ export const placer = ({
           sha256: archive.sha256,
         };
       }
-      if (ships.from !== null && fetchArchive !== null && cache !== null) {
-        if (
-          !ships.from.startsWith("https://") ||
-          archive.path !== archive.system + ARCHIVE
-        )
-          return refusal(
-            "Expected an HTTPS release and a platform archive name",
-          );
-        const pages = [ships.from, releasedCopyOf(ships.from, ships.build)];
+      const pages = pagesOf(ships, archive);
+      if (pages.kind !== "none" && fetchArchive !== null && cache !== null) {
+        if (pages.kind === "refused") return pages;
         const path = `${cache}/${ships.build}/${archive.path}`;
         return downloads(path, signal, async (stop) => {
           let refused: ResolvedArchive | null = null;
-          for (const page of pages) {
-            if (page === null) continue;
+          for (const url of pages.urls) {
             try {
-              const url = `${page}/${archive.path}`;
               const result = await fetchArchive(url, path, archive, stop);
               if (result.kind !== "refused")
                 return {
@@ -583,12 +770,12 @@ export const placer = ({
       const there = await handedThere(place, signal);
       if (there.kind === "refused") return there.why;
       if (there.sha256 === packed.sha256) return null;
-      const handedTo = `${place.folder}/own-${packed.sha256}${ARCHIVE}`;
-      const handed = await sh.hand(machine, packed.bytes, handedTo, signal);
+      const ownAt = `${place.folder}/own-${packed.sha256}${ARCHIVE}`;
+      const handed = await sh.hand(machine, packed.bytes, ownAt, signal);
       if (handed.kind !== "handed") return faultWords(machine, handed);
       const unpacked = await ran(
         scriptOf(PLACE_OWN, [
-          handedTo,
+          ownAt,
           packed.sha256,
           ownPlace(place),
           packed.folder,
@@ -669,24 +856,15 @@ export const placer = ({
       otherBuild: "replaced",
       ready: async (doing: (start: MachineStart) => void, signal) => {
         const found = await where(signal);
-        if (found.kind === "refused") return found;
+        if (found.kind === "refused") return refusal(found.why);
         const { archive } = found;
         const install = installForHome(found.home, found.install);
         if (install.kind === "refused") return install;
         const place = programPlace(found.home, ships.build);
-        doing({ kind: "placing", build: ships.build });
-        const why = await put(
-          place.program,
-          {
-            folder: place.folder,
-            handedTo: `${place.folder}${ARCHIVE}`,
-            // The local source can change without a new release manifest.
-            sha256: local?.system === archive.system ? null : archive.sha256,
-            resolve: () => resolveArchive(archive, signal),
-            what: "Tend",
-          },
-          signal,
-        );
+        const step = (step: PlacingStep): void =>
+          doing({ kind: "placing", build: ships.build, step });
+        step({ kind: "preparing" });
+        const why = await put(place, archive, step, signal);
         if (why !== null) return refusal(why);
         nothingThere = false;
         await putOwn(place, signal);

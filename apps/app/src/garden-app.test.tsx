@@ -3795,8 +3795,12 @@ describe("the garden shell on the daemon's data", () => {
         "asking studio what it runs",
       );
       await look(
-        linkOf("studio", DOWN, { kind: "placing", build: "tracer.4" }),
-        "putting Tend tracer.4 on studio",
+        linkOf("studio", DOWN, {
+          kind: "placing",
+          build: "tracer.4",
+          step: { kind: "fetching" },
+        }),
+        "studio is downloading Tend tracer.4",
       );
       await look(
         linkOf("studio", DOWN, { kind: "starting" }),
@@ -3804,7 +3808,7 @@ describe("the garden shell on the daemon's data", () => {
       );
       expect(seen).toEqual([
         ["asking studio what it runs", "Start Home on studio", true],
-        ["putting Tend tracer.4 on studio", "Start Home on studio", true],
+        ["studio is downloading Tend tracer.4", "Start Home on studio", true],
         ["starting Tend on studio", "Start Home on studio", true],
       ]);
       at.link = linkOf("studio", { kind: "connected" }, { kind: "steady" });

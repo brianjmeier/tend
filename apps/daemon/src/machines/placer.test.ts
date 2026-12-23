@@ -18,6 +18,7 @@ import type { FarFile } from "./far-file";
 import { ownPacked, type Own, type OwnPacked } from "./own";
 import {
   ASK,
+  FETCH,
   HELD,
   PLACE,
   PLACE_OWN,
@@ -88,6 +89,8 @@ type Far = {
   home: string;
   readonly placed: Map<string, string>;
   failsPlacing: string | null;
+  readonly fetched: string[];
+  fetches: () => Output | "stopped";
   minted: number;
 };
 
@@ -100,6 +103,8 @@ const machine = (): Far => {
     home: HOME,
     placed: new Map(),
     failsPlacing: null,
+    fetched: [],
+    fetches: () => output(75, "", "it has no curl\n"),
     minted: 0,
   };
   pipe.shell(devbox, (bytes) => {
@@ -117,6 +122,15 @@ const machine = (): Far => {
           : "",
         "",
       );
+    }
+    if (body === FETCH) {
+      const [, wanted, , folder, ...urls] = words;
+      far.fetched.push(...urls);
+      const said = far.fetches();
+      if (said === "stopped") throw new Error("not reached");
+      if (said.exit.kind === "code" && said.exit.code === 0)
+        far.placed.set(`${folder}/placed`, `${wanted}\n`);
+      return said;
     }
     if (body === PLACE) {
       const [archive, wanted, folder] = words;
@@ -210,6 +224,8 @@ const bench = async (): Promise<Bench> => {
     local: null,
     cache: null,
     fetchArchive: null,
+    log: () => {},
+    clock: here.clock,
   })(devbox, "tend-devbox");
   return {
     far,
@@ -337,7 +353,14 @@ describe("placing Tend on a machine before it is started", () => {
     expect([...b.far.pipe.landed(devbox)]).toEqual([
       [`${FOLDER}.tar.gz`, LINUX],
     ]);
-    expect(b.doing).toEqual([{ kind: "placing", build: BUILD }]);
+    expect(b.doing).toEqual([
+      { kind: "placing", build: BUILD, step: { kind: "preparing" } },
+      {
+        kind: "placing",
+        build: BUILD,
+        step: { kind: "sending", arrived: 0, bytes: LINUX.length },
+      },
+    ]);
   });
 
   test("a Mac is handed the macOS archive, and its daemon's folder is the Mac's", async () => {
@@ -351,7 +374,7 @@ describe("placing Tend on a machine before it is started", () => {
   });
 
   test("Home checks its current daemon and code even with a bundled archive and matching remote release marker", async () => {
-    const { files } = fakeWorld(FAKE_START);
+    const { files, clock } = fakeWorld(FAKE_START);
     await files.writeProgram("/app/tend-daemon", encoded("signed-mac-daemon"));
     await files.writeProgram("/app/tend-runtime", encoded("cli"));
     await files.writeAtomic(
@@ -370,6 +393,8 @@ describe("placing Tend on a machine before it is started", () => {
       lanes: () => () => far.pipe,
       own: async () => ({ kind: "none" }),
       report: () => {},
+      log: () => {},
+      clock,
       local: {
         system: "macos-arm64",
         prepare: async () => ({
@@ -413,7 +438,7 @@ describe("placing Tend on a machine before it is started", () => {
   });
 
   test("when a remote target archive is not on disk in ships/, Home downloads it from the release URL, verifies sha256, and caches it locally", async () => {
-    const { files } = fakeWorld(FAKE_START);
+    const { files, clock } = fakeWorld(FAKE_START);
     const far = machine();
     const fetchedUrls: string[] = [];
     const reached = placer({
@@ -426,6 +451,8 @@ describe("placing Tend on a machine before it is started", () => {
       lanes: () => () => far.pipe,
       own: async () => ({ kind: "none" }),
       report: () => {},
+      log: () => {},
+      clock,
       local: null,
       cache: "/cache/ships",
       fetchArchive: async (url, path) => {
@@ -454,7 +481,7 @@ describe("placing Tend on a machine before it is started", () => {
   });
 
   test("when a released candidate's page is gone, its files come from the release", async () => {
-    const { files } = fakeWorld(FAKE_START);
+    const { files, clock } = fakeWorld(FAKE_START);
     const far = machine();
     const asked: string[] = [];
     const downloads = "https://github.com/owner/tend/releases/download";
@@ -469,6 +496,8 @@ describe("placing Tend on a machine before it is started", () => {
       lanes: () => () => far.pipe,
       own: async () => ({ kind: "none" }),
       report: () => {},
+      log: () => {},
+      clock,
       local: null,
       cache: "/cache/ships",
       fetchArchive: async (url, path) => {
@@ -487,7 +516,7 @@ describe("placing Tend on a machine before it is started", () => {
   });
 
   test("four concurrent links share a download and pass a file to SSH for each peer", async () => {
-    const { files } = fakeWorld(FAKE_START);
+    const { files, clock } = fakeWorld(FAKE_START);
     const peers = Array.from({ length: 4 }, () => machine());
     let downloads = 0;
     const sent: string[] = [];
@@ -510,6 +539,8 @@ describe("placing Tend on a machine before it is started", () => {
       lanes: () => (alias) => peers[Number(alias)]!.pipe,
       own: async () => ({ kind: "none" }),
       report: () => {},
+      log: () => {},
+      clock,
       local: null,
       cache: "/cache",
       fetchArchive: async (_url, path) => {
@@ -533,8 +564,73 @@ describe("placing Tend on a machine before it is started", () => {
     );
   });
 
+  test("a link that stops on the way is gone on with by itself from what arrived, and is said to have failed only once it keeps stopping with nothing more there", async () => {
+    const { files, clock } = fakeWorld(FAKE_START);
+    await files.writeAtomic("/ships/linux-x64.tar.gz", LINUX);
+    const far = machine();
+    const there = [4, 9];
+    const resumed: number[] = [];
+    const steps: MachineStart[] = [];
+    let partial = 0;
+    const reached = placer({
+      files,
+      ships: SHIPS,
+      shell: () => ({
+        ...far.pipe,
+        run: async (id, script, signal) => {
+          const ran = await far.pipe.run(id, script, signal);
+          return decoded(script).endsWith(HELD) && ran.kind === "ran"
+            ? {
+                kind: "ran",
+                output: output(0, `partial ${partial} free unsaid\n`, ""),
+              }
+            : ran;
+        },
+        handFile: async (_id, file, _path, arrived) => {
+          resumed.push(file.resumeAt);
+          partial = there.shift() ?? partial;
+          arrived(partial);
+          return { kind: "unreachable" };
+        },
+      }),
+      lanes: () => () => far.pipe,
+      own: async () => ({ kind: "none" }),
+      report: () => {},
+      log: () => {},
+      clock,
+      local: null,
+      cache: null,
+      fetchArchive: null,
+    })(devbox, "tend-devbox");
+    let ended: string | null = null;
+    void reached
+      .ready((start) => steps.push(start), new AbortController().signal)
+      .then((answer) => {
+        ended = answer.kind === "refused" ? answer.why : answer.kind;
+      });
+    const settle = async () => {
+      for (let tick = 0; tick < 100; tick += 1) await Promise.resolve();
+    };
+    await settle();
+    expect([ended, steps.at(-1)]).toEqual([
+      null,
+      {
+        kind: "placing",
+        build: BUILD,
+        step: { kind: "resuming", arrived: 4, bytes: LINUX.length },
+      },
+    ]);
+    for (let minute = 0; minute < 10; minute += 1) {
+      clock.advance(60_000);
+      await settle();
+    }
+    expect(resumed).toEqual([0, 4, 9, 9, 9, 9, 9, 9]);
+    expect(ended ?? "").toContain("the link to devbox keeps stopping");
+    expect(clock.pending()).toEqual([]);
+  });
+
   test("a downloaded archive whose sha256 does not match ships/manifest.json is refused and never handed or cached", async () => {
-    const { files } = fakeWorld(FAKE_START);
+    const { files, clock } = fakeWorld(FAKE_START);
     const far = machine();
     const reached = placer({
       files,
@@ -546,6 +642,8 @@ describe("placing Tend on a machine before it is started", () => {
       lanes: () => () => far.pipe,
       own: async () => ({ kind: "none" }),
       report: () => {},
+      log: () => {},
+      clock,
       local: null,
       cache: "/cache/ships",
       fetchArchive: async () => ({
@@ -837,17 +935,13 @@ describe("your folder on a machine Home puts its build on", () => {
       b.far.scripts.at(-1)?.endsWith(UNPLACE_OWN),
     ]).toEqual([{ kind: "done" }, false, [OWN_AT], true]);
     const taken = b.far.scripts.length;
+    const placing = [...b.doing];
     expect([
       await handOwn(b),
       await handOwn(b),
       b.far.scripts.length - taken,
       b.doing,
-    ]).toEqual([
-      { kind: "done" },
-      { kind: "done" },
-      0,
-      [{ kind: "placing", build: BUILD }],
-    ]);
+    ]).toEqual([{ kind: "done" }, { kind: "done" }, 0, placing]);
   });
 
   test("two hand-offs at once leave the folder as it was packed last, whichever pack ends first", async () => {
@@ -855,7 +949,7 @@ describe("your folder on a machine Home puts its build on", () => {
     const OWN_B = encoded("your folder, changed and packed again");
     const OWN_C = encoded("your folder, changed once more");
     const far = machine();
-    const files = fakeWorld(FAKE_START).files;
+    const { files, clock } = fakeWorld(FAKE_START);
     await files.writeAtomic("/ships/linux-x64.tar.gz", LINUX);
     const packing: {
       readonly bytes: Uint8Array;
@@ -883,6 +977,8 @@ describe("your folder on a machine Home puts its build on", () => {
       lanes: () => () => far.pipe,
       own,
       report: () => {},
+      log: () => {},
+      clock,
       local: null,
       cache: null,
       fetchArchive: null,

@@ -82,6 +82,10 @@ medians were 6.83 s, 7.76 s and 7.86 s for Portable, Core and Native.
 
 ## What the test measures
 
+Linked machines now download a released archive themselves, and the desktop
+sends it only when that fails. The containers here do not trust the test's
+certificate, so the test still measures the desktop's download and upload.
+
 Each trial starts a fresh macOS ARM64 Home, 100 persistent local agent
 stand-ins and their MCP helpers. The [mixed role configuration](backend-review.md)
 assigns 34 Agents, 33 Readers and 33 Reviewers. The harness checks roles,
