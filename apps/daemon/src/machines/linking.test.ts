@@ -29,6 +29,7 @@ import type { Entry } from "../diagnostics/index";
 import {
   FAR_BUILD,
   linking,
+  OWN_RETRY_MOST_MS,
   OWN_RETRY_MS,
   toldReach,
   type Linking,
@@ -855,6 +856,8 @@ describe("a machine Home puts its own build on", () => {
     readonly builds: string[];
     handOff: OwnHandOff;
     throws: Error | null;
+    sending: (() => void) | null;
+    slow: boolean;
   };
 
   const placingOn = (): { readonly b: Bench; readonly seen: Placing } => {
@@ -870,6 +873,8 @@ describe("a machine Home puts its own build on", () => {
       builds: [],
       handOff: { kind: "clear" },
       throws: null,
+      sending: null,
+      slow: false,
     };
     const at: { bench: Bench | null } = { bench: null };
     const shape: Shape = (reach) => (machine, alias) => ({
@@ -898,6 +903,10 @@ describe("a machine Home puts its own build on", () => {
       },
       handOwn: async () => {
         seen.handed.push(machine);
+        if (seen.slow)
+          await new Promise<void>((resolve) => {
+            seen.sending = resolve;
+          });
         if (seen.throws !== null) throw seen.throws;
         return seen.handOff.kind === "failed"
           ? { kind: "refused", why: seen.handOff.why }
@@ -1082,36 +1091,86 @@ describe("a machine Home puts its own build on", () => {
     why: "your folder /own could not be put on devbox: devbox is signed out: sign in to it again",
   };
 
-  test("a hand-off of your folder that failed is tried again until it lands, and then no more", async () => {
+  const failing = async () => {
     const { b, seen } = placingOn();
     seen.builds.push("home-1");
     seen.handOff = NOT_PUT;
     await b.machines.follow({ devbox: "tend-devbox" });
     await pass(b.clock, 2_000);
-    const first = seen.handed.length;
+    return { b, seen, sent: () => seen.handed.length };
+  };
+
+  test("a hand-off of your folder that failed is tried again until it lands, which is told, and then no more", async () => {
+    const { b, seen, sent } = await failing();
+    const first = sent();
     await pass(b.clock, OWN_RETRY_MS);
-    const failedAgain = seen.handed.length;
+    const again = sent();
     seen.handOff = { kind: "clear" };
-    await pass(b.clock, OWN_RETRY_MS);
-    const landed = seen.handed.length;
-    await pass(b.clock, 5 * OWN_RETRY_MS);
-    expect([first, failedAgain, landed, seen.handed.length]).toEqual([
-      1, 2, 3, 3,
-    ]);
+    const touches = b.touches;
+    await pass(b.clock, 2 * OWN_RETRY_MS);
+    const landed = sent();
+    expect(b.touches).toBeGreaterThan(touches);
+    await pass(b.clock, 2 * OWN_RETRY_MOST_MS);
+    expect([first, again, landed, sent()]).toEqual([1, 2, 3, 3]);
     b.life.abort();
   });
 
-  test("a reload while a failed hand-off waits to be tried again takes its place", async () => {
-    const { b, seen } = placingOn();
-    seen.builds.push("home-1");
-    seen.handOff = NOT_PUT;
-    await b.machines.follow({ devbox: "tend-devbox" });
-    await pass(b.clock, 2_000);
+  test("the wait between tries grows to five minutes, and a reload is handed at once and starts it over", async () => {
+    const { b, sent } = await failing();
+    await pass(b.clock, 15 * OWN_RETRY_MS);
+    const grown = sent();
+    await pass(b.clock, OWN_RETRY_MOST_MS - 5_000);
+    const waiting = sent();
     b.machines.codeReloaded();
     await settle();
-    const reloaded = seen.handed.length;
+    const reloaded = sent();
     await pass(b.clock, OWN_RETRY_MS);
-    expect([reloaded, seen.handed.length]).toEqual([2, 3]);
+    expect([grown, waiting, reloaded, sent()]).toEqual([5, 5, 6, 7]);
+    b.life.abort();
+  });
+
+  test("reloads while a slow hand-off is under way leave one more to do, however many they are", async () => {
+    const { b, seen, sent } = await failing();
+    seen.slow = true;
+    await pass(b.clock, OWN_RETRY_MS);
+    for (let n = 0; n < 5; n += 1) b.machines.codeReloaded();
+    await settle();
+    const underWay = sent();
+    seen.sending?.();
+    await settle();
+    const next = sent();
+    seen.sending?.();
+    await settle();
+    expect([underWay, next, sent()]).toEqual([2, 3, 3]);
+    b.life.abort();
+  });
+
+  test("a reload while a hand-off that lands is under way is handed too", async () => {
+    const { b, seen, sent } = await failing();
+    seen.handOff = { kind: "clear" };
+    seen.slow = true;
+    await pass(b.clock, OWN_RETRY_MS);
+    b.machines.codeReloaded();
+    seen.slow = false;
+    seen.sending?.();
+    await settle();
+    expect(sent()).toBe(3);
+    b.life.abort();
+  });
+
+  test("no try goes out while the machine is being started", async () => {
+    const { b, seen, sent } = await failing();
+    seen.asks = true;
+    const restarted = b.machines.press({ machine: devbox, verb: "restart" });
+    await pass(b.clock, 3 * OWN_RETRY_MS);
+    const starting = sent();
+    seen.asks = false;
+    seen.refuses = "devbox is signed out: sign in to it again";
+    seen.asked?.();
+    await restarted;
+    await pass(b.clock, 2 * OWN_RETRY_MS);
+    expect([starting, sent()]).toEqual([1, 2]);
+    reported.length = 0;
     b.life.abort();
   });
 
@@ -1131,22 +1190,18 @@ describe("a machine Home puts its own build on", () => {
   });
 
   test("a failed hand-off is not tried again while the link is down, nor once the machine is unlinked", async () => {
-    const { b, seen } = placingOn();
-    seen.builds.push("home-1");
-    seen.handOff = NOT_PUT;
-    await b.machines.follow({ devbox: "tend-devbox" });
-    await pass(b.clock, 2_000);
+    const { b, sent } = await failing();
     b.host("tend-devbox").lanes = false;
     b.host("tend-devbox").pipe.cut(devbox);
     await pass(b.clock, 2 * OWN_RETRY_MS);
-    const down = seen.handed.length;
+    const down = sent();
     b.host("tend-devbox").lanes = true;
     await b.machines.press({ machine: devbox, verb: "reconnect" });
     await pass(b.clock, 2_000);
-    const up = seen.handed.length;
+    const up = sent();
     await b.machines.follow({});
-    await pass(b.clock, 2 * OWN_RETRY_MS);
-    expect([down, up, seen.handed.length]).toEqual([1, 2, 2]);
+    await pass(b.clock, 2 * OWN_RETRY_MOST_MS);
+    expect([down, up, sent()]).toEqual([1, 2, 2]);
     b.life.abort();
   });
 
