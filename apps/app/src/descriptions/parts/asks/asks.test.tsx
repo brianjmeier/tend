@@ -1513,3 +1513,20 @@ test("W goes into a secret's field, as into any answer to write, and the row and
     seen.acts,
   ]).toEqual([true, "W", "W", true, []]);
 });
+
+test("a double click on Open link opens it once", () => {
+  const { view, seen } = drawnLook(LOOK_IN);
+  const link = view.getByRole("link", { name: "Open link" });
+  fireEvent.click(link, { detail: 1 });
+  fireEvent.click(link, { detail: 2 });
+  expect(seen.opened).toEqual(["https://example.com/refunds-demo"]);
+});
+
+test("a stall line is a group a reader names by who stopped and why", () => {
+  const { view } = drawnStall([]);
+  expect(
+    within(
+      view.getByRole("group", { name: /^Linden: Stopped with this owed/ }),
+    ).getAllByRole("button").length,
+  ).toBeGreaterThan(1);
+});

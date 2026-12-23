@@ -20,7 +20,7 @@ export function OutsideLink({
       className={className}
       onClick={(event) => {
         event.preventDefault();
-        open(href);
+        if (event.detail <= 1) open(href);
       }}
     >
       {children}
