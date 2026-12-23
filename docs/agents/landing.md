@@ -47,3 +47,14 @@ Change only the ticket and its row in `backlog/README.md`. Set the ticket
 to `Status: done` and write the approved fix's commit ID on its `Landed:`
 line. If main moves, repeat the checks on the new
 base and get a new review for any changed patch. Never force a push.
+
+## Closing a report
+
+End a commit that fixes a trouble an agent reported with one line for each
+report, giving at least the first 12 characters of the report's key:
+
+    Fixes-report: 0123456789ab
+
+A toolkit that collects reports can then close them once the Tend it runs
+in was built with that commit. Write the line only for a fix the commit
+holds, or that main already holds.
