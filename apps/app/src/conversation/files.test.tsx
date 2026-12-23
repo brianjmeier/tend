@@ -604,7 +604,7 @@ describe("a sent message's files", () => {
         id: null,
         files,
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
     const row = await shown("[data-entry-key]");

@@ -6916,7 +6916,7 @@ describe("a row that cannot draw, in the bubble", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     },
     { n: 1, at: "2026-11-11T11:31:00.000Z", row: BROKEN },

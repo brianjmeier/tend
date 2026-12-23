@@ -307,8 +307,14 @@ export const pickPage = union<PickPage>({
   unkept: { region: RegionId },
 });
 
+/** Where the person's words came from, as the machine that kept them says: its own window or a phone paired with it, a machine linked to it, or not known for words kept before this was. */
+export type SaidFrom = "here" | "linked" | "unknown";
+
+const saidFrom = words<SaidFrom>(["here", "linked", "unknown"]);
+
 export type PickedHow = {
   readonly kind: "answered";
+  readonly from: SaidFrom;
   readonly ask: CallId;
   readonly context: string;
   readonly question: string;
@@ -319,11 +325,12 @@ export type PickedHow = {
 };
 
 export type HowSaid =
-  | { readonly kind: "typed" }
+  | { readonly kind: "typed"; readonly from: SaidFrom }
   | { readonly kind: "pressed"; readonly pressed: Pressed }
   | PickedHow;
 
 const pickedFields = {
+  from: saidFrom,
   ask: CallId,
   context: text,
   question: text,
@@ -334,25 +341,29 @@ const pickedFields = {
 };
 
 const howSaidKinds = union<HowSaid>({
-  typed: {},
+  typed: { from: saidFrom },
   pressed: { pressed },
   answered: pickedFields,
 });
 
 export const howSaid: Shaped<HowSaid> = kindFilledSince(
-  "answered",
-  { words: "" },
-  howSaidKinds,
+  "typed",
+  { from: "unknown" },
+  kindFilledSince("answered", { words: "", from: "unknown" }, howSaidKinds),
 );
 
 export type AnswerPick = { readonly line: string; readonly how: PickedHow };
 
 const answerPick = struct<AnswerPick>({
   line: text,
-  how: union<PickedHow>({ answered: pickedFields }),
+  how: kindFilledSince(
+    "answered",
+    { from: "unknown" },
+    union<PickedHow>({ answered: pickedFields }),
+  ),
 });
 
-export const TYPED: HowSaid = { kind: "typed" };
+export const TYPED: HowSaid = { kind: "typed", from: "unknown" };
 
 export type TurnEdge = "opened" | "ended" | "stopped";
 

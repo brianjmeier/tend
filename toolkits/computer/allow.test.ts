@@ -81,7 +81,7 @@ const write = (g: Garden, tendy: TendyId) => {
     line: "the total is wrong",
     answered: null,
     at: new Date(g.clock.now()).toISOString(),
-    how: { kind: "typed" },
+    how: { kind: "typed", from: "here" },
   } as Parameters<typeof g.words.say>[1]);
   g.clock.advance(1_000);
 };

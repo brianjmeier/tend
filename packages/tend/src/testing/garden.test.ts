@@ -1165,7 +1165,7 @@ describe("Tendies", () => {
       line: "skip Friday",
       answered: null,
       at: "2026-01-05T09:00:00Z",
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     });
     expect(await lead.told(tendy)).toEqual({
       kind: "told",
@@ -1176,7 +1176,7 @@ describe("Tendies", () => {
             line: "skip Friday",
             answered: null,
             at: "2026-01-05T09:00:00Z",
-            how: { kind: "typed" },
+            how: { kind: "typed", from: "here" },
           },
         ],
         pressed: [],

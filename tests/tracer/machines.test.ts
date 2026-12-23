@@ -378,7 +378,7 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
         id: SayId.spelled("say-171"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "agent",

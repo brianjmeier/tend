@@ -168,6 +168,7 @@ const personSays = (words: string, over: Partial<Delivery> = {}): Delivery => ({
   pointed: [],
   letter: null,
   pressed: null,
+  from: "here",
   seen: null,
   ...over,
 });

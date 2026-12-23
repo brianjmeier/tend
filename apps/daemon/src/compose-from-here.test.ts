@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { cp, readFile, writeFile } from "node:fs/promises";
 import {
   SettingId,
   TEND_HAND,
@@ -28,7 +29,11 @@ import {
   rpcAnswer,
   jamRefused,
   kindOfBody,
+  MESSAGES,
+  raiseAsk,
+  RULES_CHECK,
   rulesCode,
+  sayOf,
   SDK,
   shaping,
   SIGN_IN_PAGE,
@@ -209,6 +214,99 @@ describe("a card of a Tendy on this machine, answered on the linked one", () => 
     expect(open.map((one) => one.id)).toEqual([card.id]);
     expect([here.status, kept]).toEqual([200, []]);
   });
+});
+
+test("what the person says and picks on the linked machine reaches a Tendy here, and what they say here is what backs a call Safety holds", async () => {
+  const code = await rulesCode();
+  await cp(MESSAGES, `${code}/toolkits/messages.ts`);
+  const builder = `${code}/roles/builder.ts`;
+  await writeFile(
+    builder,
+    (await readFile(builder, "utf8")).replace(
+      '"shelf.put"',
+      '"shelf.put", "messages.ask"',
+    ),
+  );
+  const { pair, root } = await paired(code, "reviewing");
+  await rpcAnswer(pair.home, "settings.write", pair.home.app, {
+    tendy: root,
+    id: SettingId.spelled("safety-rules.rules"),
+    path: [],
+    value: [{ kind: "tool", tier: "allow", pattern: "messages.*" }],
+  });
+  const near = await startOn(pair.home, root, "local", "reviewing");
+  await until(
+    () => linesOf(pair.far()),
+    (lines) => lines.some((one) => one.id === near),
+  );
+  const token = tendyToken(pair.home, 0);
+  const says = (daemon: Daemon, words: string) =>
+    rpcAnswer(daemon, "tendies.say", daemon.app, {
+      tendy: near,
+      words,
+      id: sayOf(words),
+      goes: "now",
+      files: [],
+      pointed: [],
+    });
+  await says(pair.far(), "put jam on the shelf");
+  await raiseAsk(pair.home, token);
+  const card = await cardFrom(pair.far(), near);
+  const answered = await rpc(
+    pair.far(),
+    "asks.answer",
+    pair.far().app,
+    picks(card, "No"),
+  );
+  const put = rpc(pair.home, "tools.call", token, {
+    call: "shelf.put",
+    input: { item: "jam" },
+  });
+  const [mailed] = await until(
+    async () =>
+      pair.home.program
+        .deliveries()
+        .map((one) => one.text)
+        .filter((text) => RULES_CHECK.test(text)),
+    (seen) => seen.length > 0,
+  );
+  const cites = async (quote: string) =>
+    whyOfBody(
+      (
+        await rpc(pair.home, "tools.call", tendyToken(pair.home, 1), {
+          call: "safety-rules.verdict",
+          input: {
+            check: RULES_CHECK.exec(mailed!)![1]!,
+            verdict: "allow",
+            reason: "The person asked for it.",
+            words: [{ tendy: near, quote }],
+            presses: [],
+          },
+        })
+      ).body,
+    );
+  const there = [await cites("put jam on the shelf"), await cites("No")];
+  await says(pair.home, "yes, stock the jam now");
+  const here = await cites("stock the jam now");
+  const done = (await put).body;
+  const rows = (
+    await rpcAnswer(pair.home, "tendies.transcript", pair.home.app, {
+      tendy: near,
+      at: null,
+    })
+  ).rows.flatMap(({ row }) =>
+    row.kind === "person"
+      ? [[row.words, row.how.kind === "typed" ? row.how.from : ""]]
+      : [],
+  );
+  await pair.stop();
+  expect(answered.status).toBe(200);
+  for (const why of there) expect(why).toContain("the person typed no line");
+  expect([here, kindOfBody(done)]).toEqual(["", "done"]);
+  expect(rows).toEqual([
+    ["put jam on the shelf", "linked"],
+    ["yes, stock the jam now", "here"],
+  ]);
 });
 
 describe("a card of a Tendy on the linked machine, answered here", () => {

@@ -10,10 +10,10 @@ import {
   MODEL_FACT,
   sameHand,
   shownModel,
-  TYPED,
   type Fact,
   type At,
   type HowSaid,
+  type SaidFrom,
   type SwitchWhy,
   type AnswerPick,
   type CallId,
@@ -157,6 +157,7 @@ export type Delivery = {
   readonly pointed: readonly string[];
   readonly letter: LetterRow | null;
   readonly pressed: Pressed | null;
+  readonly from: SaidFrom;
   readonly seen: Seen | null;
 };
 
@@ -436,8 +437,8 @@ const refusedBy = (fault: DeliveryFault): Delivered =>
         `the program refused the words: ${faultWords(fault)}`,
       );
 
-const howOf = (pressed: Pressed | null): HowSaid =>
-  pressed === null ? TYPED : { kind: "pressed", pressed };
+const howOf = ({ pressed, from }: Delivery): HowSaid =>
+  pressed === null ? { kind: "typed", from } : { kind: "pressed", pressed };
 
 const said = (delivery: Delivery): readonly TurnRow[] => {
   const files = delivery.files.map(factsOf);
@@ -453,7 +454,7 @@ const said = (delivery: Delivery): readonly TurnRow[] => {
       id: delivery.id,
       files,
       pointed: delivery.pointed,
-      how: howOf(delivery.pressed),
+      how: howOf(delivery),
     },
     ...(seen === null ? [] : [{ kind: "screen", ...seen, files: [] } as const]),
   ];
@@ -515,6 +516,7 @@ const wakeOf = (words: string): Delivery => ({
   pointed: [],
   letter: null,
   pressed: null,
+  from: "here",
   seen: null,
 });
 

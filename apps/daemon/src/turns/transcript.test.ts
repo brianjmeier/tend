@@ -97,7 +97,7 @@ describe("a transcript", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
     expect((await kept.page(null)).rows.map((row) => row.row)).toEqual([
@@ -109,7 +109,7 @@ describe("a transcript", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
     const fresh = transcript(
@@ -136,7 +136,7 @@ describe("a transcript", () => {
           id: null,
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         },
         { kind: "note", words: "Stopped.", detail: null },
       ]),
@@ -150,7 +150,7 @@ describe("a transcript", () => {
           id: null,
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         },
       },
       { n: 3, at: AT, row: { kind: "note", words: "Stopped.", detail: null } },
@@ -226,7 +226,7 @@ describe("a transcript", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "one", ended: WHOLE },
       { kind: "thinking", words: "hm", cut: WHOLE },
@@ -253,7 +253,7 @@ describe("a transcript", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "person",
@@ -261,14 +261,29 @@ describe("a transcript", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ];
     await kept.append(rows);
     expect(await kept.personLines()).toEqual([
-      { line: "first", answered: null, at: AT, how: { kind: "typed" } },
-      { line: long, answered: "two", at: AT, how: { kind: "typed" } },
-      { line: "third", answered: null, at: AT, how: { kind: "typed" } },
+      {
+        line: "first",
+        answered: null,
+        at: AT,
+        how: { kind: "typed", from: "here" },
+      },
+      {
+        line: long,
+        answered: "two",
+        at: AT,
+        how: { kind: "typed", from: "here" },
+      },
+      {
+        line: "third",
+        answered: null,
+        at: AT,
+        how: { kind: "typed", from: "here" },
+      },
     ]);
   });
 
@@ -281,6 +296,7 @@ describe("a transcript", () => {
     );
     const how = (question: string, label: string, words: string) => ({
       kind: "answered" as const,
+      from: "here" as const,
       ask: "ask-7" as never,
       context: "choosing",
       question,
@@ -363,7 +379,7 @@ describe("the whole of a text a row cut", () => {
             id: null,
             files: [],
             pointed: [],
-            how: { kind: "typed" },
+            how: { kind: "typed", from: "here" },
           },
           wholes: [],
         },
@@ -517,7 +533,7 @@ describe("which rows stand after going back to an earlier message", () => {
     id: null,
     files: [],
     pointed: [],
-    how: { kind: "typed" },
+    how: { kind: "typed", from: "here" },
   });
   const answered = (words: string): TurnRow => ({
     kind: "agent",
@@ -805,7 +821,7 @@ describe("a conversation's last turn edge, read from its end", () => {
     id: null,
     files: [],
     pointed: [],
-    how: { kind: "typed" },
+    how: { kind: "typed", from: "here" },
   };
   const AGENT: TurnRow = {
     kind: "agent",

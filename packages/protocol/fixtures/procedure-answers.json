@@ -562,7 +562,8 @@
           ],
           "pointed": [],
           "how": {
-            "kind": "typed"
+            "kind": "typed",
+            "from": "here"
           }
         }
       },
@@ -809,7 +810,8 @@
           "answered": "Kept.",
           "at": "2026-11-16T09:00:00.000Z",
           "how": {
-            "kind": "typed"
+            "kind": "typed",
+            "from": "here"
           }
         }
       ],

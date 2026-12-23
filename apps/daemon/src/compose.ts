@@ -217,7 +217,12 @@ import {
   type Procedure,
 } from "./machines/far";
 import { endedRefusal } from "./machines/forwarded";
-import { isFromHere, personHere } from "./machines/from-here";
+import {
+  isFromHere,
+  personHere,
+  saidFrom,
+  believed,
+} from "./machines/from-here";
 import {
   FAR_LISTED,
   farLine,
@@ -2152,6 +2157,7 @@ const composeIn = async (
       roster.say(
         { tendy, words, id, goes: "after", files: [], pointed: [] },
         [],
+        "here",
       ),
     report,
   });
@@ -2164,7 +2170,7 @@ const composeIn = async (
         ? roster.root()
         : null,
     folder: () => (here.kind === "dialing" ? (named()[0] ?? null) : null),
-    say: (input) => roster.say(input, []),
+    say: (input) => roster.say(input, [], "here"),
   });
   const typedSecrets = secretHandles(world);
   runtime.scope("serve").own(() => typedSecrets.stop());
@@ -2482,8 +2488,14 @@ const composeIn = async (
     },
     fyi: (from, to, body, code) => letters.fyi(from, to, body, code),
     unfyi: (by, to, id) => letters.unfyi(by, to, id),
-    told: async (tendy) =>
-      toldIn(outcomeIn(await asked("tendies.told", { tendy }, TEND_HAND))),
+    told: async (tendy) => {
+      const telling = toldIn(
+        outcomeIn(await asked("tendies.told", { tendy }, TEND_HAND)),
+      );
+      return roster.known(tendy)
+        ? telling
+        : believed(standsOn(tendy) as MachineId, telling);
+    },
     ask: (by, ask) => asks.raise(by, ask),
     revise: (by, revision) => asks.revise(by, revision),
     show: async (by, look) => {
@@ -3294,7 +3306,7 @@ const composeIn = async (
         };
 
   const tendyVerbs: readonly Handler[] = [
-    procedure("tendies.say", "app", async (input) => {
+    procedure("tendies.say", "app", async (input, as) => {
       const held = await handed.held(input.tendy, input.files);
       if (held.kind === "refused") return refused("invalid", held.why);
       const answer = await roster.say(
@@ -3305,6 +3317,7 @@ const composeIn = async (
           mimeType: file.mimeType,
           sizeBytes: file.sizeBytes,
         })),
+        saidFrom(as),
       );
       if (answer.kind !== "refused")
         await handed.mark(input.tendy, input.files, "sent");
@@ -4002,6 +4015,7 @@ const composeIn = async (
                 pointed: [],
               },
               files,
+              "here",
             ),
         );
         if (answer.kind !== "refused")
@@ -4084,6 +4098,7 @@ const composeIn = async (
           mimeType: file.mimeType,
           sizeBytes: file.sizeBytes,
         })),
+        "here",
       );
       if (answer.kind !== "refused") await handed.mark(entry.id, files, "sent");
       return answer;
@@ -4110,6 +4125,7 @@ const composeIn = async (
               spokenAt: seen,
             },
             [],
+            "here",
           );
     }),
     procedure("code.yours", "app", yoursHere),
@@ -4249,7 +4265,7 @@ const composeIn = async (
     reading("asks.answer", "app", async (input, as) => {
       const afar = person.answerRefusal(as, input.ask);
       if (afar !== null) return unread(afar);
-      const read = await asks.answer(input);
+      const read = await asks.answer(input, saidFrom(as));
       return read.kind === "answered"
         ? answered(read.answered)
         : unread(read.refusal);

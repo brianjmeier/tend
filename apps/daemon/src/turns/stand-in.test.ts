@@ -129,6 +129,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
         pointed: [],
         letter: null,
         pressed: null,
+        from: "here",
         seen: null,
       }),
     ).toEqual({ kind: "started" });
@@ -141,7 +142,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "thinking",

@@ -3,6 +3,7 @@ import {
   GATE_SAFETY,
   GATE_WORDS,
   PERSON,
+  RegionId,
   SettingId,
   TEND_HAND,
   TendyId,
@@ -10,9 +11,12 @@ import {
   type Answering,
   type Call,
   type CallReply,
+  type HowSaid,
   type Json,
+  type Pressed,
   type Question,
   type SettingChange,
+  type Telling,
   type TypedChange,
 } from "../../../../packages/protocol/src/index";
 import type { MachineId } from "../../../../packages/world/src/index";
@@ -20,7 +24,13 @@ import { CallId } from "../../../../packages/protocol/src/ids";
 import type { Link } from "../link/index";
 import { ASKED } from "../serve/index";
 import type { SettingShown } from "../settings/index";
-import { isFromHere, personHere, type Writing } from "./from-here";
+import {
+  believed,
+  isFromHere,
+  personHere,
+  saidFrom,
+  type Writing,
+} from "./from-here";
 
 const devbox = "devbox" as MachineId;
 const attic = "attic" as MachineId;
@@ -204,6 +214,47 @@ test("the person's hand counts from this machine's own window and phone, and fro
 
 const whyOf = (answer: Answer | null): string | null =>
   answer?.kind === "refused" ? answer.refusal.why : null;
+
+describe("what the person said", () => {
+  const at = "2026-01-01T00:00:00.000Z";
+  const pressed: Pressed = {
+    region: RegionId.spelled("canvas"),
+    at,
+    label: "Go",
+    tool: "shelf.put",
+    input: {},
+    drawnBy: { kind: "tendy", tendy: SHED },
+  };
+  const said = (how: HowSaid) => ({ line: "go on", answered: null, at, how });
+  const telling = (...hows: readonly HowSaid[]): Telling => ({
+    kind: "told",
+    told: { brief: "Stack the shelf.", said: hows.map(said), pressed: [] },
+  });
+
+  test("is kept as said here from this machine's window, its phone and the machine they sit at, and as said on a linked machine from any other", () => {
+    expect([app(), app(local), app(devbox)].map(saidFrom)).toEqual([
+      "here",
+      "here",
+      "linked",
+    ]);
+  });
+
+  test("on a machine linked to this one, as that machine tells it, was said there; the machine they sit at is taken at its word", () => {
+    const told = telling(
+      { kind: "typed", from: "here" },
+      { kind: "typed", from: "unknown" },
+      { kind: "pressed", pressed },
+    );
+    expect([believed(local, told), believed(devbox, told)]).toEqual([
+      told,
+      telling(
+        { kind: "typed", from: "linked" },
+        { kind: "typed", from: "linked" },
+        { kind: "pressed", pressed },
+      ),
+    ]);
+  });
+});
 
 describe("a request in the person's hand from a linked machine", () => {
   const value = (id: SettingId, garden = ROOT): Writing => ({

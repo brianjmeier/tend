@@ -334,7 +334,7 @@ describe("the tracer: what a tool keeps survives a restart", () => {
         id: SayId.spelled("say-back"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "agent",
@@ -358,7 +358,7 @@ describe("the tracer: what a tool keeps survives a restart", () => {
         id: SayId.spelled("say-hello"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "I heard: hello", ended: { kind: "whole" } },
     ]);

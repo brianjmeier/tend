@@ -595,6 +595,7 @@ describe("delivery is through the receiver's conversation", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: null,
     });
     await settle();
@@ -1315,6 +1316,7 @@ describe("a letter waiting in a Tendy's queue", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: null,
     });
     await settle();
@@ -1359,6 +1361,7 @@ describe("a letter waiting in a Tendy's queue", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: null,
     });
     await settle();

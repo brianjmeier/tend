@@ -16,6 +16,7 @@ import {
   text,
   words,
   whole,
+  type SaidFrom,
   type Decoder,
   type LetterFrom,
 } from "../../../../packages/protocol/src/index";
@@ -73,11 +74,12 @@ const fields = struct<Delivery>({
   pointed: list(text),
   letter: nullable(letterRow),
   pressed: nullable(pressed),
+  from: words<SaidFrom>(["here", "linked", "unknown"]),
   seen: nullable(struct(seenFields)),
 });
 
 const delivery: Decoder<Delivery> = filledSince(
-  { pressed: null, pointed: [], seen: null, reminder: null },
+  { pressed: null, from: "unknown", pointed: [], seen: null, reminder: null },
   fields,
 );
 

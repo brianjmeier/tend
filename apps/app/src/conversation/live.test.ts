@@ -35,7 +35,7 @@ const PERSON = rowOf(0, {
   id: null,
   files: [],
   pointed: [],
-  how: { kind: "typed" },
+  how: { kind: "typed", from: "here" },
 });
 
 const standOf = (

@@ -4,7 +4,8 @@
     "answered": null,
     "at": "2026-11-14T09:00:00.000Z",
     "how": {
-      "kind": "typed"
+      "kind": "typed",
+      "from": "here"
     }
   },
   {
@@ -12,7 +13,8 @@
     "answered": "I put jam on the shelf.",
     "at": "2026-11-14T09:01:00.000Z",
     "how": {
-      "kind": "typed"
+      "kind": "typed",
+      "from": "here"
     }
   },
   {
@@ -42,6 +44,7 @@
     "at": "2026-11-14T09:02:00.000Z",
     "how": {
       "kind": "answered",
+      "from": "linked",
       "ask": "ask-shelf-1",
       "context": "shipping the shelf",
       "question": "Ship the shelf tonight?",
@@ -68,6 +71,7 @@
     "at": "2026-11-14T09:03:00.000Z",
     "how": {
       "kind": "answered",
+      "from": "linked",
       "ask": "ask-shelf-2",
       "context": "shipping the shelf",
       "question": "Ship what the page lists?",
@@ -95,6 +99,7 @@
     "at": "2026-11-14T09:04:00.000Z",
     "how": {
       "kind": "answered",
+      "from": "linked",
       "ask": "ask-shelf-3",
       "context": "shipping the shelf",
       "question": "Ship what the page lists?",

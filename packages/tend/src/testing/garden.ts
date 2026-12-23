@@ -4092,6 +4092,7 @@ export const gardenDescribedBy = (
         at: at(),
         how: {
           kind: "answered",
+          from: "here",
           ask,
           context: raised.context,
           question: questionsOf(raised)[0]!.question,

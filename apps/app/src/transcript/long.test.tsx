@@ -790,7 +790,7 @@ describe("a long message the person sent as a file", () => {
         },
       ],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
   };
 

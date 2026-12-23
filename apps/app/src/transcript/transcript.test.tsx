@@ -163,7 +163,7 @@ describe("the person's own words", () => {
           id: null,
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         }}
         nameOf={nameOf}
         programOf={NO_PROGRAMS}
@@ -196,7 +196,7 @@ describe("the person's own words", () => {
           id: null,
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         }}
         nameOf={nameOf}
         programOf={NO_PROGRAMS}
@@ -217,6 +217,7 @@ describe("the person's own words", () => {
   test("an option they picked on an ask is drawn under its question as their pick, and offers no going back to it", () => {
     const how = {
       kind: "answered" as const,
+      from: "here" as const,
       ask: "ask-five" as never,
       context: "starting the project gardens",
       question: "Start these five project gardens, with these words?",
@@ -260,6 +261,7 @@ describe("the person's own words", () => {
   test("an answer to a three-question ask is one card with each question, its pick and the words under it, and the letter Tend sent with it draws no row of its own", () => {
     const how = (question: string, label: string, words: string) => ({
       kind: "answered" as const,
+      from: "here" as const,
       ask: "ask-three" as never,
       context: "laying the shelf",
       question,
@@ -303,6 +305,7 @@ describe("the person's own words", () => {
     const question = "Start these five project gardens, with these words?";
     const how = {
       kind: "answered" as const,
+      from: "here" as const,
       ask: "ask-five" as never,
       context: "starting the project gardens",
       question,
@@ -446,7 +449,7 @@ describe("an agent's answer", () => {
           id: null,
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         },
         {
           kind: "agent",
@@ -542,7 +545,7 @@ describe("the transcript's page", () => {
           id: null,
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         },
         {
           kind: "tool",
@@ -602,7 +605,7 @@ describe("the transcript's page", () => {
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
     const two: TranscriptRow = {
       kind: "agent",
@@ -730,7 +733,7 @@ describe("the transcript's page", () => {
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
     const two: TranscriptRow = {
       kind: "agent",
@@ -832,7 +835,7 @@ describe("the transcript's page", () => {
               id: null,
               files: [],
               pointed: [],
-              how: { kind: "typed" },
+              how: { kind: "typed", from: "here" },
             },
             { kind: "agent", words: "four", ended: { kind: "whole" } },
           ])}
@@ -862,7 +865,7 @@ describe("the transcript's page", () => {
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
     const two: TranscriptRow = {
       kind: "agent",
@@ -928,7 +931,7 @@ describe("the transcript's page", () => {
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
     const two: TranscriptRow = {
       kind: "agent",
@@ -994,7 +997,7 @@ describe("the transcript's page", () => {
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
     const elsewhere: Mine = {
       kind: "words",
@@ -1065,7 +1068,7 @@ describe("the transcript's page", () => {
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
     const queued: Mine = {
       kind: "words",
@@ -1144,7 +1147,7 @@ describe("the transcript's page", () => {
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
     const two: TranscriptRow = {
       kind: "agent",
@@ -1211,7 +1214,7 @@ describe("the transcript's page", () => {
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
     const two: TranscriptRow = {
       kind: "agent",
@@ -1310,7 +1313,7 @@ describe("the transcript's page", () => {
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
     const two: TranscriptRow = {
       kind: "agent",
@@ -1375,7 +1378,7 @@ describe("the transcript's page", () => {
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
     const two: TranscriptRow = {
       kind: "agent",
@@ -1440,7 +1443,7 @@ describe("the transcript's page", () => {
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
     const two: TranscriptRow = {
       kind: "agent",
@@ -1507,7 +1510,7 @@ describe("the transcript's page", () => {
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
     const two: TranscriptRow = {
       kind: "agent",
@@ -1577,7 +1580,7 @@ describe("the transcript's page", () => {
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
     const two: TranscriptRow = {
       kind: "agent",
@@ -1647,7 +1650,7 @@ describe("the transcript's page", () => {
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
     const two: TranscriptRow = {
       kind: "agent",
@@ -1718,7 +1721,7 @@ describe("the transcript's page", () => {
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
     const view = wrapped(
       <TranscriptView
@@ -1760,7 +1763,7 @@ describe("the transcript's page", () => {
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
     const view = wrapped(
       <TranscriptView
@@ -3183,7 +3186,7 @@ describe("what is still being written", () => {
             id: null,
             files: [],
             pointed: [],
-            how: { kind: "typed" },
+            how: { kind: "typed", from: "here" },
           },
         ])}
         open={[

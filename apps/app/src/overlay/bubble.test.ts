@@ -27,7 +27,7 @@ const person = (n: number, words: string): Row =>
     id: null,
     files: [],
     pointed: [],
-    how: { kind: "typed" },
+    how: { kind: "typed", from: "here" },
   });
 
 const read = (n: number, words: string): Replies => ({

@@ -413,7 +413,7 @@ describe("the words of a check", () => {
       line: "put the ```cup``` up",
       answered: "Where?",
       at: AT,
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     });
     const { body, check } = await checking(g, planner, "````cup");
     const fence = "````";
@@ -530,7 +530,7 @@ describe("the reviewer's verdict", () => {
       line: "Please   put the cup\non the shelf",
       answered: null,
       at: AT,
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     });
     const { answer, check, reviewer } = await checking(g, planner, "cup");
     const bare = await verdict(g, reviewer, allow(check, []));
@@ -553,7 +553,7 @@ describe("the reviewer's verdict", () => {
       line: "put the cup up",
       answered: null,
       at: AT,
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     });
     const { check, reviewer } = await checking(g, planner, "cup");
     expect(
@@ -589,7 +589,7 @@ describe("the reviewer's verdict", () => {
       line: "put the cup up",
       answered: null,
       at: AT,
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     });
     const { body, check, reviewer } = await checking(g, planner, "cup");
     const fromPress = await verdict(
@@ -642,7 +642,7 @@ describe("the reviewer's verdict", () => {
       line: "Shelve every cup today.",
       answered: "Shall I?",
       at: AT,
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     });
     const { answer, check, reviewer } = await checking(g, planner, "cup");
     await verdict(
@@ -681,13 +681,13 @@ describe("the reviewer's verdict", () => {
             line: `older line ${level}`,
             answered: null,
             at: AT,
-            how: { kind: "typed" as const },
+            how: { kind: "typed" as const, from: "here" as const },
           },
           {
             line: `newer line ${level}`,
             answered: null,
             at: AT,
-            how: { kind: "typed" as const },
+            how: { kind: "typed" as const, from: "here" as const },
           },
         ],
         pressed: [],
@@ -762,6 +762,7 @@ describe("the reviewer's verdict", () => {
       at: AT,
       how: {
         kind: "answered" as const,
+        from: "here" as const,
         ask: `ask-${n}`,
         context: "c".repeat(9_000),
         question: `Shall I ${n}?`,
@@ -827,7 +828,7 @@ describe("the reviewer's verdict", () => {
     line,
     answered: null,
     at: AT,
-    how: { kind: "typed" as const },
+    how: { kind: "typed" as const, from: "here" as const },
   });
   const toldOf = (tendy: string, brief: string, said: readonly unknown[]) => ({
     tendy: tendy as TendyId,
@@ -844,6 +845,7 @@ describe("the reviewer's verdict", () => {
       at: AT,
       how: {
         kind: "answered" as const,
+        from: "here" as const,
         ask: "ask-many",
         context: "choosing a shelf",
         question: "Which shelf?",
@@ -1031,7 +1033,7 @@ describe("an answer the person gave to a Tendy's question", () => {
       line: "only on weekdays, and put the cup up first",
       answered: null,
       at: AT,
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     });
     const { check, reviewer } = await checking(g, planner, "cup");
     expect(
@@ -1052,11 +1054,67 @@ describe("an answer the person gave to a Tendy's question", () => {
     ).toEqual(done("kept", check));
   });
 
+  test.each([
+    ["here", true, true],
+    ["unknown", true, false],
+    ["linked", false, false],
+  ] as const)(
+    "a line and a pick that came from %s back an allow: %p, and one that needs the person's words: %p; what backs none is shown as such",
+    async (from, plain, needed) => {
+      const typed = {
+        line: "put the cup up",
+        answered: null,
+        at: AT,
+        how: { kind: "typed" as const, from },
+      };
+      const wrote = {
+        line: "Daily",
+        answered: null,
+        at: AT,
+        how: {
+          kind: "answered" as const,
+          from,
+          ask: "ask-shelf" as never,
+          context: "When the shelf is filled",
+          question: "Fill it daily?",
+          options: [{ label: "Daily", consequence: "every morning" }],
+          picked: ["Daily"],
+          words: "put the cup up",
+          page: { kind: "none" as const },
+        },
+      };
+      const seen: unknown[] = [];
+      for (const needsWords of [false, true])
+        for (const line of [typed, wrote]) {
+          const { g, planner, id } = bench();
+          asked.needsWords = needsWords;
+          g.words.say(id, line);
+          const { body, check, reviewer } = await checking(g, planner, "cup");
+          const answered = await verdict(
+            g,
+            reviewer,
+            allow(check, [{ tendy: id, quote: "put the cup up" }]),
+          );
+          seen.push([
+            answered.kind === "done",
+            !body.includes("which no allow may cite"),
+          ]);
+        }
+      expect(seen).toEqual([
+        [plain, plain],
+        [plain, plain],
+        [needed, needed],
+        [needed, needed],
+      ]);
+    },
+  );
+
   test("words the person wrote under the option they picked are shown in the check as theirs and may be cited, as a typed line may", async () => {
     const { g, planner, id } = bench();
     asked.needsWords = true;
     const how = {
       kind: "answered" as const,
+      from: "here" as const,
       ask: "ask-shelf" as never,
       context: "When the shelf is filled",
       question: "Fill it daily?",
@@ -1455,7 +1513,7 @@ describe("an option the person picked on a question the Tendy asked them", () =>
       line: "Start nothing else, no Tendy and no work, until I answer",
       answered: null,
       at: AT,
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     });
     await pickedOn(g, planner, "five");
     const { answer, body, check, reviewer } = await checking(g, planner, "cup");
@@ -1637,7 +1695,7 @@ describe("a line the person typed holds its place in the person's half, whatever
     line,
     answered,
     at: AT,
-    how: { kind: "typed" as const },
+    how: { kind: "typed" as const, from: "here" as const },
   });
   const tellingOf = (
     tendy: string,
@@ -1775,6 +1833,7 @@ describe("a line the person typed holds its place in the person's half, whatever
       at: AT,
       how: {
         kind: "answered" as const,
+        from: "here" as const,
         ask: `ask-${tendy}.${at}`,
         context: hostileOf(draw, told),
         question: `Q${tendy}.${at} ${hostileOf(draw, told)}`,
@@ -2021,6 +2080,7 @@ describe("a line the person typed holds its place in the person's half, whatever
       at: AT,
       how: {
         kind: "answered" as const,
+        from: "here" as const,
         ask: `ask-${n}`,
         context: ticks,
         question: `Q${n} ${ticks} shall I push?`,

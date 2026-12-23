@@ -39,14 +39,14 @@ describe("how the person said a line", () => {
     at: "2026-01-05T09:00:00.000Z",
   };
 
-  test("a person's row is typed or pressed with the record it came from, and one kept before rows said how reads as typed", () => {
+  test("a person's row is typed or pressed with the record it came from, and one kept before rows said how reads as typed, from a place not known", () => {
     const typed = {
       kind: "person",
       words: "ship it",
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
     const fromPress = { ...typed, how: { kind: "pressed", pressed } };
     const before = { kind: "person", words: "ship it", id: null, files: [] };
@@ -57,7 +57,13 @@ describe("how the person said a line", () => {
     ]).toEqual([
       { kind: "decoded", value: typed as TranscriptRow },
       { kind: "decoded", value: fromPress as TranscriptRow },
-      { kind: "decoded", value: typed as TranscriptRow },
+      {
+        kind: "decoded",
+        value: {
+          ...typed,
+          how: { kind: "typed", from: "unknown" },
+        } as TranscriptRow,
+      },
     ]);
   });
 
@@ -68,14 +74,14 @@ describe("how the person said a line", () => {
       id: null,
       files: [],
       pointed: ["Plan", "Notes, drawn by Moss"],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
     const before = {
       kind: "person",
       words: "these",
       id: null,
       files: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
     expect([
       decodeWith(transcriptRow, pointing),
@@ -86,7 +92,7 @@ describe("how the person said a line", () => {
     ]);
   });
 
-  test("a line the person said, and a line told to a Tendy, read as typed when they say nothing of how", () => {
+  test("a line the person said, and a line told to a Tendy, read as typed, from a place not known, when they say nothing of how", () => {
     const told = PROCEDURES["tendies.told"].answer;
     const line = {
       line: "ship it",
@@ -98,14 +104,17 @@ describe("how the person said a line", () => {
       told: { brief: null, said: [line] },
     });
     expect([decodeWith(personLine, line), toldBefore]).toEqual([
-      { kind: "decoded", value: { ...line, how: { kind: "typed" } } },
+      {
+        kind: "decoded",
+        value: { ...line, how: { kind: "typed", from: "unknown" } },
+      },
       {
         kind: "decoded",
         value: {
           kind: "told",
           told: {
             brief: null,
-            said: [{ ...line, how: { kind: "typed" } }],
+            said: [{ ...line, how: { kind: "typed", from: "unknown" } }],
             pressed: [],
           },
         },
