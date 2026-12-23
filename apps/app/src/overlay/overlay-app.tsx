@@ -40,7 +40,8 @@ import type { StartNotes } from "../descriptions/starts";
 import { GARDEN_IN_VIEW, LiveData } from "../descriptions/live";
 import { windowOf, WindowGiven } from "../descriptions/window";
 import { usePageBook } from "../pages/context";
-import type { Notice } from "../kit/refusal";
+import { TOAST_MS, type Notice } from "../kit/refusal";
+import { useNoticeTimer } from "../kit/use-notice-timer";
 import { everyOf } from "../kit/timers";
 import { cx, Icon } from "../kit/icons";
 import { FOCUS_RING } from "../kit/primitives";
@@ -579,6 +580,21 @@ const OUTSIDE_FROM_HERE = (notice: (notice: Notice) => void): Outside => ({
   file: async () => ({ kind: "refused", why: FROM_TEND }),
 });
 
+function TrayNotice({
+  notice,
+  onGone,
+}: {
+  readonly notice: Notice;
+  readonly onGone: () => void;
+}) {
+  const { events } = useNoticeTimer(notice, TOAST_MS, onGone);
+  return (
+    <p {...events} role="status" className="m-0 text-meta text-muted">
+      {notice.words}
+    </p>
+  );
+}
+
 export function OverlayApp({
   client,
   clock,
@@ -864,9 +880,7 @@ export function OverlayApp({
               />
             </LiveData>
             {notice === null ? null : (
-              <p role="status" className="m-0 text-meta text-muted">
-                {notice.words}
-              </p>
+              <TrayNotice notice={notice} onGone={() => setNotice(null)} />
             )}
           </div>
         ) : null}
