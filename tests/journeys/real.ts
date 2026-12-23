@@ -57,7 +57,6 @@ export const strangerEnv = (
 
 const PORTS_TRIED = 3;
 
-/** Another program on the port may answer something else, or never answer. */
 export const answersAsTend = (
   url: string,
   given: AbortSignal,
@@ -68,6 +67,34 @@ export const answersAsTend = (
       (page) => page.includes("/src/main.tsx"),
       () => false,
     );
+
+/**
+ * False once `given` ends first. Tend says where it serves only when the port is its own, and until
+ * then another program may hold it, so nothing is asked before.
+ */
+export const servesTend = async (
+  url: string,
+  said: () => Promise<string>,
+  given: AbortSignal,
+  pause: () => Promise<void>,
+): Promise<boolean> => {
+  while (!given.aborted) {
+    if ((await said()).includes(url) && (await answersAsTend(url, given)))
+      return true;
+    await pause();
+  }
+  return false;
+};
+
+export const howEnded = async (child: {
+  readonly exited: Promise<number>;
+  readonly signalCode: string | number | null;
+}): Promise<string> => {
+  const code = await child.exited;
+  return child.signalCode === null
+    ? `ended with ${code}`
+    : `ended by ${child.signalCode}`;
+};
 
 class PortTaken extends Error {}
 
@@ -123,20 +150,13 @@ const developmentOn = async (
     await end();
   };
   begun(stop);
-  while (!(await answersAsTend(url, given))) {
-    if (!given.aborted) {
-      await Bun.sleep(LOOK_MS);
-      continue;
-    }
-    const why = !ended.signal.aborted
-      ? `did not answer within ${STARTS_WITHIN_MS / 1000} s`
-      : `ended with ${dev.exitCode}`;
+  const said = (): Promise<string> => Bun.file(log).text();
+  if (!(await servesTend(url, said, given, () => Bun.sleep(LOOK_MS)))) {
+    const why = ended.signal.aborted
+      ? await howEnded(dev)
+      : `did not answer within ${STARTS_WITHIN_MS / 1000} s`;
     await stop();
-    if (
-      new RegExp(`Port ${port} is already in use`).test(
-        await Bun.file(log).text(),
-      )
-    )
+    if (new RegExp(`Port ${port} is already in use`).test(await said()))
       throw new PortTaken(`port ${port} was taken`);
     throw new Error(`Tend in development ${why}: ${log}`);
   }
