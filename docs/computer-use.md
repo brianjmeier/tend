@@ -96,19 +96,20 @@ The helper takes eleven actions. `screen`, `move`, `click`, `drag`, `scroll`,
 `key` and `type` serve the toolkit above. The other four serve Home's
 overlay and take no lock, so input actions still run beside them.
 
-| Action   | Takes                                    | Answers                                                                                                                                                                                                                                                                                             |
-| -------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `glance` | `exclude`, app names and bundle ids      | A 16×16 grey fingerprint of the main display, the front app, its window title and up to 4 KB of the focused window's accessibility text, with secure fields skipped. `hidden`, with no picture taken, when the front app is excluded. Also `hidden` when an excluded app opened during the capture. |
-| `shot`   | `exclude`                                | A JPEG of the main display without the excluded apps' windows, its long edge at most 1280 pixels. Refused, with no picture taken, when an excluded app other than Tend itself is in front. Also refused when an excluded app opened during the capture.                                             |
-| `listen` | `hints`, the wake words the person chose | One line of JSON at a time until stdin closes or SIGTERM.                                                                                                                                                                                                                                           |
-| `allow`  | `senses`, any of `hearing` and `seeing`  | What macOS allows now: Screen Recording, Accessibility, Microphone and Speech Recognition.                                                                                                                                                                                                          |
+| Action   | Takes                                    | Answers                                                                                                                                                                                                                                                                                                                  |
+| -------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `glance` | `exclude`, app names and bundle ids      | A 16×16 grey fingerprint of the main display, the front app, its window title and up to 4 KB of the focused window's accessibility text, with secure fields skipped. `hidden`, with no picture taken, when the front app is excluded. Also `hidden` when an excluded app opened or came to the front during the capture. |
+| `shot`   | `exclude`                                | A JPEG of the main display without the excluded apps' windows, its long edge at most 1280 pixels. Refused, with no picture taken, when an excluded app other than Tend itself is in front. Also refused when an excluded app opened or came to the front during the capture.                                             |
+| `listen` | `hints`, the wake words the person chose | One line of JSON at a time until stdin closes or SIGTERM.                                                                                                                                                                                                                                                                |
+| `allow`  | `senses`, any of `hearing` and `seeing`  | What macOS allows now: Screen Recording, Accessibility, Microphone and Speech Recognition.                                                                                                                                                                                                                               |
 
 The helper alone decides what is left out. It places a process by its app, or
 by its program's path when macOS does not list it as a running app. While any
 app is excluded, a process it cannot place is left out too, and `glance` is
 `hidden` when that process is in front. One look reads the apps around each
-process once, and lists the screen's apps again after the picture, so an
-excluded app that opened meanwhile is still seen.
+process once, and lists the screen's apps and reads the front one again after
+the picture, so an excluded app that opened or came to the front meanwhile is
+still seen.
 
 **Notification banners can still show.** macOS draws the menu bar, the Dock
 and notification banners itself, so leaving an app out does not leave out its

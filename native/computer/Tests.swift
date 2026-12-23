@@ -178,7 +178,7 @@ enum Tests {
 
         var pictures = 0
         let picture = { (front: App, opened: Bool) async throws -> Int? in
-            try await look.picture(behind: front) {
+            try await look.picture(behind: front, after: { front }) {
                 pictures += 1
                 return opened ? nil : 1
             }
@@ -194,7 +194,7 @@ enum Tests {
 
         pictures = 0
         let shot = { (front: App, opened: Bool) async throws -> Int in
-            try await look.shot(behind: front) {
+            try await look.shot(behind: front, after: { front }) {
                 pictures += 1
                 return opened ? nil : 1
             }
@@ -203,12 +203,18 @@ enum Tests {
             try await refusedLater("is in front") { _ = try await shot(front, false) }
         }
         precondition(pictures == 0, "No shot is taken while an excluded app, or one nobody can place, is in front")
-        try await refusedLater("opened while") { _ = try await shot(notes, true) }
+        try await refusedLater("opened or came to the front while") { _ = try await shot(notes, true) }
         let clear = try await shot(notes, false)
         precondition(clear == 1 && pictures == 2)
         let tend = App(pid: 4, bundle: TEND_BUNDLE, name: "Tend")
-        let besideTend = try await Look(leavingOut: ["Vault", TEND_BUNDLE], apps: { _ in ["Tend.app"] }).shot(behind: tend) { 1 }
+        let besideTend = try await Look(leavingOut: ["Vault", TEND_BUNDLE], apps: { _ in ["Tend.app"] }).shot(behind: tend, after: { tend }) { 1 }
         precondition(besideTend == 1, "Home still looks while Tend itself is in front")
+
+        for (first, then) in [(notes, vault), (tend, vault), (notes, App(pid: 9, bundle: "", name: ""))] {
+            let seen = try await look.picture(behind: first, after: { then }) { 1 }
+            precondition(seen == nil, "A picture is dropped when an excluded app came to the front while it was taken")
+            try await refusedLater("came to the front") { _ = try await look.shot(behind: first, after: { then }) { 1 } }
+        }
     }
 
     static func listen() throws {

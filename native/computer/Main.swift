@@ -327,9 +327,13 @@ enum Mac {
         return opened ? nil : image
     }
 
+    static func inFront() -> App {
+        App(running: NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1)
+    }
+
     static func glance(_ view: View, _ look: Look) async throws -> Data {
         let front = App(running: view.application)
-        let image = try await look.picture(behind: front) {
+        let image = try await look.picture(behind: front, after: inFront) {
             try await captured(view, look, width: FINGERPRINT_SIDE * 2, height: FINGERPRINT_SIDE * 2)
         }
         guard let image else { return try JSONEncoder().encode(Hidden()) }
@@ -367,7 +371,7 @@ enum Mac {
         }
         if request.action == .shot {
             let look = Look(leavingOut: try request.excluded(), apps: apps)
-            let image = try await look.shot(behind: App(running: view.application)) {
+            let image = try await look.shot(behind: App(running: view.application), after: inFront) {
                 try await captured(view, look, width: view.width, height: view.height)
             }
             FileHandle.standardOutput.write(try jpeg(image))
