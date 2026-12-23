@@ -2034,8 +2034,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       words: `${titleOf(input)}: ${labels.join(", ")}`,
       names: [
         ...input.changes.map((change) => String(change.id)),
-        ...labels,
-        ...(input.garden === options.root() ? [] : [nameOf(input.garden)]),
+        ...labels.filter((label) => /\s/.test(label)),
       ],
     };
   };

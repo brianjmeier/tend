@@ -430,7 +430,7 @@ describe("who hears of a proposal beside the Tendy that made it", () => {
     // Tend may remind the Builder of its result first, and that takes a turn too.
     for (const _ of [daemon.builder, safety])
       daemon.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }]);
-    const mailed = await mails(daemon, "Please propose the gate of Safety.");
+    const mailed = await mails(daemon, "Please propose gate.safety.");
     await toldOf(daemon, safety, "on it");
     const set = { garden: "home", changes: [await gateFlipped(daemon)] };
     await safetyCall("settings.change", set);
