@@ -319,7 +319,7 @@ const LOOK_AGAIN =
   "That is not in your latest look at this window. Look again with computer.look, and use an element or a point from it.";
 
 const OUT_OF_SIGHT =
-  "That row is out of sight in its window, so nothing was done. Bring it into view with computer.scroll, then look again and use its new element.";
+  "That row is out of sight in its window, so nothing was done. Bring it into view with computer.scroll, or open what it is in, then look again and use its new element.";
 
 const APPLE =
   "That is the Apple menu, which can lock, log out, restart or shut down the person's Mac and change its settings. Only the person uses it, so nothing was chosen. Do not look for another way.";

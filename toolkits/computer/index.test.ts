@@ -1390,6 +1390,8 @@ describe("the person's Mac", () => {
       const clicked = async (element: string) =>
         why(await tend.call("computer.click", { window: 7, element }));
       expect(await clicked("s00000001:3")).toContain("out of sight");
+      // A row inside something folded never comes into view by scrolling.
+      expect(await clicked("s00000001:3")).toContain("or open what it is in");
       expect(await clicked("s00000001:3")).not.toContain("latest look");
       expect(await clicked("s00000001:4")).toContain("computer.menu");
       expect(await clicked("s00000001:5")).toContain("latest look");
