@@ -286,7 +286,7 @@ export const keepStarted = async (
         : await starts.start(signal);
     if (answer.kind === "refused") {
       failures += 1;
-      if (!signal.aborted)
+      if (!signal.aborted && !parked.parked())
         report(
           `${machine}: ${SAID[decision]} refused`,
           new Error(answer.refusal.why),

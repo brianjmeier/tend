@@ -880,7 +880,7 @@ describe("a machine Home puts its own build on", () => {
     const shape: Shape = (reach) => (machine, alias) => ({
       ...toldReach(reach, FAR)(machine, alias),
       otherBuild: "replaced",
-      ready: async (doing) => {
+      ready: async (doing, signal) => {
         seen.readied.push(machine);
         if (seen.asks)
           await new Promise<void>((resolve) => {
@@ -892,8 +892,11 @@ describe("a machine Home puts its own build on", () => {
           step: { kind: "fetching" },
         });
         if (seen.holds)
-          await new Promise<void>((resolve) => {
+          await new Promise<void>((resolve, reject) => {
             seen.held = resolve;
+            signal.addEventListener("abort", () => reject(signal.reason), {
+              once: true,
+            });
           });
         if (seen.refuses !== null)
           return { kind: "refused", why: seen.refuses };
@@ -943,6 +946,40 @@ describe("a machine Home puts its own build on", () => {
       { kind: "steady" },
       ["devbox"],
       1,
+    ]);
+    b.life.abort();
+  });
+
+  test("Stop while the build is on its way ends that, stops the daemon there, and is no failure; Start puts it there again", async () => {
+    const { b, seen } = placingOn();
+    seen.builds.push("home-1");
+    seen.holds = true;
+    await b.machines.follow({ devbox: "tend-devbox" });
+    await settle();
+    expect(await b.machines.press({ machine: "devbox", verb: "stop" })).toEqual(
+      done("nothingRunning", "devbox"),
+    );
+    await pass(b.clock, 3 * START_PATIENCE_MS);
+    expect([
+      seen.readied,
+      b.host("tend-devbox").stops.length,
+      b.host("tend-devbox").scripts.length,
+      b.machines.links()[0]?.start,
+      b.machines.entries()[0],
+    ]).toMatchObject([
+      ["devbox"],
+      1,
+      0,
+      { kind: "steady" },
+      { kind: "notConnected", reach: { kind: "stopped" } },
+    ]);
+    seen.holds = false;
+    expect(
+      await b.machines.press({ machine: "devbox", verb: "start" }),
+    ).toEqual(done("started", "devbox"));
+    await pass(b.clock, 2_000);
+    expect(b.machines.entries()).toEqual([
+      { kind: "connected", machine: "devbox" },
     ]);
     b.life.abort();
   });

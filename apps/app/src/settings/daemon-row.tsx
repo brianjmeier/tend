@@ -87,8 +87,6 @@ const RUNNING: readonly DaemonPress[] = ["stop", "restart"];
 
 const LINKED = "Linked over ssh";
 
-const STARTING = new Set(["asking", "placing", "starting"]);
-
 const stateView = (
   machine: string,
   entry: MachineEntry | null,
@@ -104,15 +102,14 @@ const stateView = (
   const start = link?.start ?? null;
   if (start?.kind === "stopping")
     return { words: "Stopping", status: HALTING, presses: [] };
-  if (start !== null && STARTING.has(start.kind))
+  if (start?.kind === "placing")
     return {
-      words:
-        start.kind === "placing"
-          ? (machineStartWords(machine, start) ?? "")
-          : "Starting",
+      words: machineStartWords(machine, start) ?? "",
       status: MOVING,
-      presses: [],
+      presses: offered(["stop"]),
     };
+  if (start?.kind === "asking" || start?.kind === "starting")
+    return { words: "Starting", status: MOVING, presses: [] };
   if (start?.kind === "stillHeld")
     return {
       words: machineStartWords(machine, start) ?? "",

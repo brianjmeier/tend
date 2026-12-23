@@ -166,7 +166,7 @@ const pressOn = (
       refused("invalid", `${machine}'s daemon is being stopped already`),
     );
   if (verb === "stop")
-    return one.starting
+    return one.starting && one.doing.kind !== "placing"
       ? Promise.resolve(
           refused(
             "invalid",
@@ -309,14 +309,32 @@ export const linking = (options: LinkingOptions): Linking => {
         report(`keeping your folder on ${machine} failed`, error),
       );
     };
+    let placing = new AbortController();
     const begun = async <A extends Started>(
       by: AbortSignal,
       run: (far: FarCommand) => Promise<A>,
     ): Promise<A | Answer> => {
       one.starting = true;
+      const stop = new AbortController();
+      placing = stop;
       try {
         doing({ kind: "asking" });
-        const ready = await reached.ready(doing, by);
+        const ready = await reached
+          .ready(
+            (start) => {
+              if (!stop.signal.aborted) doing(start);
+            },
+            AbortSignal.any([by, stop.signal]),
+          )
+          .catch((error: unknown) => {
+            if (stop.signal.aborted) return null;
+            throw error;
+          });
+        if (ready === null || stop.signal.aborted)
+          return refused(
+            "invalid",
+            `${machine} was stopped before Tend was put there`,
+          );
         if (ready.kind === "refused") {
           doing({ kind: "failed", why: ready.why });
           return refused("invalid", ready.why);
@@ -350,7 +368,11 @@ export const linking = (options: LinkingOptions): Linking => {
         doing({ kind: "stopping" });
         touched();
         try {
-          if (how.kind === "ask") await one.mark(true);
+          if (how.kind === "ask") {
+            const marked = one.mark(true);
+            placing.abort();
+            await marked;
+          }
           return await stopped(how);
         } finally {
           if (one.doing.kind === "stopping") doing({ kind: "steady" });
@@ -391,7 +413,7 @@ export const linking = (options: LinkingOptions): Linking => {
       one.replacedFrom = other;
       void one.start(signal).then(
         (answer) => {
-          if (answer.kind === "refused" && !signal.aborted)
+          if (answer.kind === "refused" && !signal.aborted && !parked.parked())
             report(
               `the build of the machine you sit at was not put in place of another on ${machine}`,
               new Error(answer.refusal.why),
