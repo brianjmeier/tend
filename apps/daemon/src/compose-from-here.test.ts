@@ -324,6 +324,9 @@ describe("a card of a Tendy on the linked machine, answered here", () => {
     const { pair, root } = await paired(await rulesCode(), "reviewing");
     const { far } = await farBuilder(pair, "reviewing");
     const { card } = await jamRefused(pair.far(), far, pair.home);
+    expect(card.context).toEndWith(
+      'The call Always allow lets through from now on:\n│ shelf.put {"item":"jam"}',
+    );
     for (const [id, value] of [
       ["phone.relay", "https://relay.test"],
       ["phone.on", "on"],

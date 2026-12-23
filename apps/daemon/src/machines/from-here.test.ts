@@ -22,6 +22,7 @@ import {
 import type { MachineId } from "../../../../packages/world/src/index";
 import { CallId } from "../../../../packages/protocol/src/ids";
 import type { Link } from "../link/index";
+import { keepsWords } from "../gate/asked";
 import { ASKED } from "../serve/index";
 import type { SettingShown } from "../settings/index";
 import {
@@ -90,7 +91,10 @@ const card = (
 const row = (id: SettingId, value: Json) =>
   ({ kind: "setting", id, value, now: "", says: null }) as const;
 
-const SAFETY = card("safety", ["Allow once", "Always allow", "Refuse"], null);
+const SAFETY: Call = {
+  ...card("safety", ["Allow once", "Always allow", "Refuse"], null),
+  context: `Fern made a call, and Safety refused it.${keepsWords("ls -l\npwd")}`,
+};
 
 const PROPOSAL = card("proposal", ["Save", "Drop"], {
   kind: "garden",
@@ -375,29 +379,35 @@ describe("a request in the person's hand from a linked machine", () => {
 });
 
 describe("an answer the person gave here, on its way to the machine that asked", () => {
-  test("Always allow lets that machine add one decision, about one exact call, and only until the answer is through", async () => {
-    const taken = decision("ls");
+  test("Always allow lets that machine add one decision, about the very call the card shows, and only until the answer is through", async () => {
+    const taken = decision("ls -l\npwd");
     const writes: readonly (readonly [MachineId, Writing])[] = [
-      [attic, decision("ls")],
-      [devbox, decision("ls", {}, SHED)],
+      [attic, taken],
+      [devbox, decision("ls -l\npwd", {}, SHED)],
+      [devbox, decision("ls -l")],
+      [devbox, decision("pwd")],
+      [devbox, decision("ls -l\n│ pwd")],
+      [devbox, decision("ls -l\npwd\u200b")],
       [devbox, change([[ON, "on"]])],
       [devbox, decision("ls *")],
       [devbox, decision("cat {cwd}/notes")],
       [devbox, decision("~/bin/sync")],
       [
         devbox,
-        decision("ls", {
-          grants: { kind: "refuse", on: "command", pattern: "ls" },
+        decision("ls -l\npwd", {
+          grants: { kind: "refuse", on: "command", pattern: "ls -l\npwd" },
         }),
       ],
-      [devbox, decision("ls", { grants: { kind: "readOnlyGit" } })],
+      [devbox, decision("ls -l\npwd", { grants: { kind: "readOnlyGit" } })],
       [devbox, taken],
       [devbox, decision("pwd")],
     ];
     expect(
       await during(SAFETY, answering(picked("Always allow")), writes),
     ).toEqual({
-      relayed: writes.map(([, write]) => write === taken),
+      relayed: writes.map(
+        ([from, write]) => from === devbox && write === taken,
+      ),
       after: writes.map(() => false),
     });
   });

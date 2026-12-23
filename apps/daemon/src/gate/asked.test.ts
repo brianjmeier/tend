@@ -14,7 +14,11 @@ import {
   type View,
   type Wait,
 } from "../../../../packages/protocol/src/index";
-import { doneAll, queued } from "../../../../packages/tend/src/answers";
+import {
+  doneAll,
+  queued,
+  refused,
+} from "../../../../packages/tend/src/answers";
 import { defineRole } from "../../../../packages/tend/src/role";
 import type { Tend } from "../../../../packages/tend/src/tend";
 import { defineToolkit } from "../../../../packages/tend/src/toolkit";
@@ -880,7 +884,8 @@ describe("only that exact call, by that Tendy, closes its Safety ask", () => {
       clear: async (ask, how) => {
         closed.push([ask, how]);
       },
-      alwaysAllow: async () => doneAll({}),
+      decided: async () => refused("invalid", "no decision is kept here"),
+      keep: async () => doneAll({}),
       report: () => {},
     });
     const refuse = async (tendy: TendyId, gated: Gated, n: number) => {

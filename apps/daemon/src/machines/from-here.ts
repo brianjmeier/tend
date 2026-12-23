@@ -2,10 +2,8 @@ import {
   DIALING_MACHINE,
   gardenProposal,
   isPhoneJob,
-  isRecord,
   isSecretChange,
   questionsOf,
-  readsAsPattern,
   sameJson,
   SETTINGS_SAVE,
   typedIn,
@@ -28,7 +26,7 @@ import {
 import { refusal, refused } from "../../../../packages/tend/src/answers";
 import type { MachineId } from "../../../../packages/world/src/index";
 import type { Asks } from "../asks/index";
-import { ALWAYS_ALLOW } from "../gate/asked";
+import { ALWAYS_ALLOW, callKeptBy, keepsWords } from "../gate/asked";
 import type { Link } from "../link/index";
 import type { Caller } from "../serve/index";
 import type { Settings } from "../settings/index";
@@ -121,14 +119,14 @@ export const personHere = ({
     readonly finishes: Finishes;
   }>();
 
-  const allowsOneCall: Finishes = (writing) =>
-    writing.kind === "decision" &&
-    writing.garden === root() &&
-    isRecord(writing.item) &&
-    isRecord(writing.item.grants) &&
-    writing.item.grants.kind === "allow" &&
-    typeof writing.item.grants.pattern === "string" &&
-    !readsAsPattern(writing.item.grants.pattern);
+  const allowsItsCall =
+    (card: Call): Finishes =>
+    (writing) => {
+      if (writing.kind !== "decision" || writing.garden !== root())
+        return false;
+      const call = callKeptBy(writing.item);
+      return call !== null && card.context.endsWith(keepsWords(call));
+    };
 
   const kept = (id: SettingId, value: Json): Json =>
     value === null ? null : settings.written(id, value);
@@ -168,7 +166,7 @@ export const personHere = ({
       const reply = answering.replies[at];
       if (reply?.kind !== "picked" && reply?.kind !== "edited") return [];
       if (card.askedBy === "safety" && reply.labels.includes(ALWAYS_ALLOW))
-        return [allowsOneCall];
+        return [allowsItsCall(card)];
       const proposal = gardenProposal(question.settings);
       return proposal !== null && reply.labels.includes(SETTINGS_SAVE)
         ? [savesWhatIsShown(proposal, reply)]

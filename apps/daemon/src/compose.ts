@@ -159,7 +159,7 @@ import {
   type InName,
 } from "./asks/index";
 import {
-  alwaysAllowing,
+  decidedOf,
   DECISIONS,
   HOME_STOPPED,
   HOME_UNREACHED,
@@ -3016,10 +3016,10 @@ const composeIn = async (
     dismiss: (check, by) => running.dismiss(check, by),
     answerKept: (value, allows, by) => running.answerKept(value, allows, by),
     clear: (ask, how) => asks.cleared(ask, how),
-    alwaysAllow: alwaysAllowing(
-      (garden, call, input) => running.press(garden, call, input, null),
-      (decision) => atHome((home) => decidedAtHome(home, decision)),
+    decided: decidedOf((garden, call, input) =>
+      running.press(garden, call, input, null),
     ),
+    keep: (decision) => atHome((home) => decidedAtHome(home, decision)),
     chose: choseIn(settings),
     report,
   });

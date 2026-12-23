@@ -169,7 +169,7 @@ import { openProposals } from "../../proposals/index";
 import { toolkitOffers } from "../../proposals/toolkits";
 import { secretHandles } from "../../settings/handles";
 import {
-  alwaysAllowing,
+  decidedOf,
   DECISIONS,
   REFUSED,
   refusalAsks,
@@ -1233,11 +1233,11 @@ const daemon = async (
       dismiss: (check, by) => calls.dismiss(check, by),
       answerKept: (value, allows, by) => calls.answerKept(value, allows, by),
       clear: (ask, how) => asks.cleared(ask, how),
-      alwaysAllow: alwaysAllowing(
-        (garden, call, input) => calls.press(garden, call, input, null),
-        (decision) =>
-          settings.add({ kind: "home" }, DECISIONS_SETTING, decision),
+      decided: decidedOf((garden, call, input) =>
+        calls.press(garden, call, input, null),
       ),
+      keep: (decision) =>
+        settings.add({ kind: "home" }, DECISIONS_SETTING, decision),
       chose: choseIn(settings),
       report,
     });
