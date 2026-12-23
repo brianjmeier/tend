@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 
 import type { HomeSees, Overlay, ScreenRead } from "./index";
 import { FAKE_START, manualClock } from "../../../../packages/world/src/fake";
-import { LATE, sightsOn, TOLD_WITHIN_MS } from "./sights";
+import { SOON_MS } from "./forgotten";
+import { sightsOn } from "./sights";
 
 const NOTES = { bundle: "com.example.notes", team: "HARBOUR" };
 const MAIL = { bundle: "com.example.mail", team: "HARBOUR" };
@@ -43,8 +44,8 @@ const seeing = (reads: ScreenRead = NOTES_READ) => {
     clock,
     sees: () => sees,
     saw: {
-      followed: () => {
-        did.push("followed");
+      soon: () => {
+        did.push("soon");
         return undropped();
       },
       went: async (before) => {
@@ -89,8 +90,6 @@ const seeing = (reads: ScreenRead = NOTES_READ) => {
   };
 };
 
-type Seeing = ReturnType<typeof seeing>;
-
 const settle = async (): Promise<void> => {
   for (let tick = 0; tick < 10; tick += 1)
     await new Promise((resolve) => setImmediate(resolve));
@@ -109,7 +108,7 @@ test("what is sent of the screen goes once what went before is dropped, and is l
   });
   expect([sent, s.did]).toEqual([
     [NOTES_SEEN, null],
-    ["followed", "sent", ["went", SCREENS]],
+    ["soon", "sent", ["went", SCREENS]],
   ]);
   const alone = seeing();
   expect([await alone.sending(null), alone.did]).toEqual([
@@ -136,30 +135,7 @@ test("while what went before is not dropped, words go with the app's name alone,
   expect(await s.sending(n)).toEqual([NAME_ONLY, "devbox runs an older Tend"]);
 });
 
-test("words wait two seconds at most for the screen beside them, then go with the app's name alone", async () => {
-  const never = () => new Promise<never>(() => {});
-  for (const [hangs, why] of [
-    [(s: Seeing) => s.asks(never), null],
-    [(s: Seeing) => s.undropped(never), LATE],
-  ] as const) {
-    const s = seeing();
-    const n = numberOf(await s.glance());
-    hangs(s);
-    let sent: unknown = null;
-    void s.sending(n).then((one) => {
-      sent = one;
-    });
-    await settle();
-    s.clock.advance(TOLD_WITHIN_MS - 1);
-    await settle();
-    expect(sent).toBeNull();
-    s.clock.advance(1);
-    await settle();
-    expect(sent).toEqual([NAME_ONLY, why]);
-  }
-});
-
-test("a helper that does not answer in time is let go", async () => {
+test("words wait two seconds at most for a helper that does not answer, which is let go, and take the app's name alone", async () => {
   const s = seeing();
   const n = numberOf(await s.glance());
   let letGo = false;
@@ -174,7 +150,10 @@ test("a helper that does not answer in time is let go", async () => {
   );
   const told = s.told(n);
   await settle();
-  s.clock.advance(TOLD_WITHIN_MS);
+  s.clock.advance(SOON_MS - 1);
+  await settle();
+  expect(letGo).toBe(false);
+  s.clock.advance(1);
   expect([await told, letGo]).toEqual([NAME_ONLY, true]);
 });
 

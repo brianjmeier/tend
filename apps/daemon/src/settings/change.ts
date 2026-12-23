@@ -1,4 +1,5 @@
 import {
+  leftOf,
   appliesTo,
   closest,
   GATE_SAFETY,
@@ -1956,6 +1957,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const valueEdits = edits.filter((edit) =>
       values.some((change) => change.id === edit.id),
     );
+    let left: string | null = null;
     if (values.length > 0) {
       const by: Changer = { kind: "proposed", by: tendy };
       const mixed = mixedRefusal(by, editedSet(input, valueEdits));
@@ -1965,6 +1967,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         typedSet(editedSet({ ...input, changes: values }, valueEdits), words),
       );
       if (written.kind === "refused") return decidedBy(written);
+      left = leftOf(written);
     }
     const leftOut = secrets.filter((change) =>
       edits.some((edit) => edit.id === change.id),
@@ -2003,6 +2006,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       said: [
         ...(await changedLines(input.garden, values, valueEdits)),
         ...secretLines(secrets, leftOut, unkept),
+        ...(left === null ? [] : [left]),
       ],
     };
   };

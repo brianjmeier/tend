@@ -90,6 +90,8 @@ export type SettingsAnswer =
 
 export type ChangeAnswer =
   | { readonly kind: "done" }
+  /** Saved as well, with what it still leaves to do. */
+  | { readonly kind: "doneLeaving"; readonly left: string }
   | { readonly kind: "waits"; readonly machine: string }
   | { readonly kind: "refused"; readonly why: string };
 

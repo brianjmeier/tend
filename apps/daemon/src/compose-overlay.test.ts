@@ -8,9 +8,11 @@ import {
   ModelId,
   ProgramName,
   SPOKEN_SIGHT,
+  startedBy,
   type Json,
   type TendyId,
 } from "../../../packages/protocol/src/index";
+import { SOON_MS } from "./overlay/forgotten";
 import { NEEDS_MAC } from "./overlay/index";
 import { LOOKED, OVERLAY_AWAY, OVERLAY_OFF } from "./overlay/look";
 import {
@@ -23,6 +25,9 @@ import {
   launched,
   leapedUntil,
   leaping,
+  mcpCalled,
+  pressCard,
+  settingsCard,
   linkedPairOn,
   mcpListed,
   realBuild,
@@ -380,10 +385,10 @@ test("each app the person takes back is forgotten, not only the first", async ()
 });
 
 /** Home on devbox, and the person at a Mac whose Terminal they allowed it. */
-const homeOnDevbox = async () => {
+const homeOnDevbox = async (over = (world: World): World => world) => {
   const code = await homeLooks();
   shaping.world = (world, machine) =>
-    machine.kind === "dialing" ? onTheMac([], world) : world;
+    machine.kind === "dialing" ? over(onTheMac([], world)) : world;
   const pair = await linkedPairOn(
     code,
     (under) => realBuild(`${under}/builds`, SDK),
@@ -439,7 +444,9 @@ const homeOnDevbox = async () => {
   });
   return {
     pair,
+    home,
     leapt,
+    call,
     say,
     card: card!,
     looks: () => looked(pair.far(), token, "Terminal"),
@@ -448,7 +455,7 @@ const homeOnDevbox = async () => {
         `${pair.far().under}/conversations/${home}/held.json`,
         "utf8",
       ).catch(() => ""),
-    removes: () =>
+    removes: (): Promise<{ readonly kind: string; readonly done?: Json }> =>
       call("settings.writeHere", {
         id: "overlay.allowed",
         path: [],
@@ -496,12 +503,15 @@ test("an app taken back while Home's machine cannot be asked is taken back all t
       if (isCut) await m.cut();
       else m.pair.older(true);
 
-      const saved = await m.removes();
-      expect(saved).toMatchObject({ kind: "refused" });
-      expect(JSON.stringify(saved)).toContain("Saved.");
-      expect(JSON.stringify(saved)).toContain(
-        isCut ? "the link to devbox is down" : "devbox runs an older Tend",
-      );
+      expect(await m.removes()).toEqual({
+        kind: "done",
+        done: {
+          written: "overlay.allowed",
+          left: expect.stringContaining(
+            isCut ? "the link to devbox is down" : "devbox runs an older Tend",
+          ),
+        },
+      });
       expect(await m.held()).toContain(seen.title);
       expect(await m.say("Still there?")).toMatchObject(
         isCut ? { waits: { machine: "devbox" } } : { kind: "queued" },
@@ -514,10 +524,79 @@ test("an app taken back while Home's machine cannot be asked is taken back all t
         (now) => now.includes("Still there?") && !now.includes(seen.title),
       );
       expect(all).toContain("What is this?");
-      expect(await m.removes()).toMatchObject({ kind: "done" });
+      expect(await m.removes()).toEqual({
+        kind: "done",
+        done: { written: "overlay.allowed" },
+      });
     } finally {
       await m.stop();
     }
+  }
+});
+
+test("a Tendy's proposal the person saves stops listening before it asks Home's machine, waits no longer than their words do when that hangs, and says what is left with their answer", async () => {
+  const helper = fakeProcesses();
+  helper.script("/test/tend-computer", { kind: "runs" });
+  const m = await homeOnDevbox((world) => ({
+    ...world,
+    processes: {
+      ...world.processes,
+      pipe: (cmd) =>
+        cmd.program === "/test/tend-computer"
+          ? helper.pipe(cmd)
+          : world.processes.pipe(cmd),
+    },
+  }));
+  try {
+    const { home: mac, clock } = m.pair;
+    const shop = startedBy(
+      (await m.call("tendies.start", {
+        name: "Shop",
+        role: "gardener",
+        parent: m.home,
+        brief: "Mind the shop.",
+        machine: "local",
+        route: null,
+        works: { kind: "garden" },
+        once: null,
+        reads: { kind: "tip" },
+        tells: "nobody",
+      })) as never,
+    )!;
+    await launched(mac, 1);
+    const proposed = await leaping(
+      clock,
+      mcpCalled(mac, tendyToken(mac, 0), "settings_change", {
+        garden: shop,
+        changes: [
+          { id: "overlay.on", value: "off", was: "on" },
+          { id: "overlay.excluded", value: "Vault", was: null },
+        ],
+      }),
+    );
+    expect(proposed).toMatchObject({ kind: "done" });
+    const [save] = (await settingsCard(mac, shop)).presses;
+    await m.call("overlay.listen", { listening: true });
+    const heard = (await helper.piped()).sent.getReader();
+    await heard.read();
+    m.pair.stall();
+    const pressedAt = clock.now();
+    const saving = pressCard(mac, shop, save!);
+    expect((await heard.read()).done).toBe(true);
+    // Nothing leaps the clock meanwhile, so a wait for that machine would have taken its two seconds.
+    expect(clock.now() - pressedAt).toBeLessThan(SOON_MS);
+    expect(await leaping(clock, saving)).toMatchObject({ kind: "done" });
+    const told = await m.leapt(
+      async () =>
+        mac.program
+          .deliveries()
+          .map((one) => one.text)
+          .join("\n"),
+      (all) => all.includes("tend answer"),
+    );
+    expect(told).toContain("it did not answer in time");
+  } finally {
+    await m.stop();
   }
 });
 

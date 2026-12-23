@@ -3,7 +3,7 @@ import type { Seen } from "../../../../packages/protocol/src/transcript";
 import { within, type Timers } from "../../../../packages/world/src/index";
 import { plain } from "../../../../toolkits/computer/words";
 import type { Read } from "../serve/index";
-import type { HomeSaw } from "./forgotten";
+import { SOON_MS, type HomeSaw } from "./forgotten";
 import type { HomeSees, Overlay, ScreenRead } from "./index";
 import { LISTS_UNREAD } from "./look";
 import { isSame, mayAll } from "./may";
@@ -23,11 +23,6 @@ export type Sights = {
 
 const KEPT = 16;
 
-/** How long the person's words may wait for what goes beside them. */
-export const TOLD_WITHIN_MS = 2_000;
-
-export const LATE = "it did not answer in time";
-
 type Kept = {
   readonly read: Exclude<ScreenRead, { readonly kind: "hidden" }>;
   readonly exclude: readonly string[];
@@ -42,7 +37,7 @@ export const sightsOn = ({
   readonly overlay: Pick<Overlay, "glance" | "still">;
   readonly clock: Timers;
   readonly sees: () => HomeSees | null;
-  readonly saw: Pick<HomeSaw, "followed" | "went">;
+  readonly saw: Pick<HomeSaw, "soon" | "went">;
 }): Sights => {
   const kept = new Map<number, Kept>();
   let count = 0;
@@ -69,7 +64,7 @@ export const sightsOn = ({
     const letGo = new AbortController();
     return within(
       clock,
-      TOLD_WITHIN_MS,
+      SOON_MS,
       work(AbortSignal.any([signal, letGo.signal])),
       () => {
         letGo.abort();
@@ -102,7 +97,7 @@ export const sightsOn = ({
       const before = sees();
       const seen = await told(n, signal);
       if (seen === null) return send(null, null);
-      const undropped = await inTime(signal, saw.followed, LATE);
+      const undropped = await saw.soon();
       const sent = await send(
         undropped === null ? seen : { app: seen.app, title: "", text: "" },
         undropped,
