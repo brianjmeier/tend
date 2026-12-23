@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import {
   answersOf,
   ARGUMENT_WITHOUT_PAGE,
+  LOOK_NEVER_OPENS,
   NO_ASK_KEYED,
   NO_QUESTIONS,
   questionsOf,
@@ -1689,6 +1690,23 @@ describe("a look, which calls the person to see something and asks nothing", () 
       refused("invalid", ARGUMENT_WITHOUT_PAGE("notes")),
       "done",
       [FERN.id],
+    ]);
+  });
+
+  test("a look the person could not open is refused to its Tendy and to a toolkit's code, and leaves the look already open as it was", async () => {
+    const b = await bench(recording().send);
+    await b.asks.show(handOf(FERN), DEMO);
+    const at = { kind: "link", url: "javascript:alert(1)" } as const;
+    const refusals = [
+      await b.asks.show(handOf(FERN), { ...DEMO, at }),
+      await b.asks.showAs(FERN.id, { ...DEMO, at }, "reminder"),
+    ];
+    expect([refusals, b.asks.open().map((one) => one.wants)]).toEqual([
+      refusals.map(() => ({
+        kind: "refused",
+        refusal: refusal("invalid", LOOK_NEVER_OPENS(at.url)),
+      })),
+      [{ kind: "look", what: DEMO.what, at: DEMO.at }],
     ]);
   });
 

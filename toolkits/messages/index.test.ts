@@ -820,6 +820,29 @@ describe("messages.show", () => {
     expect(g.record().asks).toEqual([]);
   });
 
+  test("a link Tend will not open is refused, and nothing is shown", async () => {
+    const g = planted();
+    const talker = g.wear("talker");
+    const answers: string[] = [];
+    for (const url of [
+      "javascript:alert(1)",
+      "file:///etc/hosts",
+      "data:text/html,x",
+    ])
+      answers.push(
+        kindOf(
+          await talker.call("messages.show", {
+            ...DEMO,
+            at: { kind: "link", url },
+          }),
+        ),
+      );
+    expect([answers, g.record().asks]).toEqual([
+      ["invalid", "invalid", "invalid"],
+      [],
+    ]);
+  });
+
   test("the caller withdraws its look by the id it answered, once", async () => {
     const g = planted();
     const talker = g.wear("talker");

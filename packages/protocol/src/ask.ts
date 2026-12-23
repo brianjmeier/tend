@@ -195,6 +195,27 @@ export type Showing = {
   readonly at: LookAt;
 };
 
+const OUTSIDE_LINK_BOUND = 8 * 1024;
+
+// What the window hands to the browser, as native/shell/src/outside.rs decides it.
+export const opensOutside = (address: string): boolean =>
+  new TextEncoder().encode(address).length <= OUTSIDE_LINK_BOUND &&
+  /^(?:https?:\/\/[^/?#]|mailto:.)/.test(address) &&
+  !/[\s\p{Cc}]/u.test(address);
+
+const NAMED_ADDRESS_BOUND = 80;
+
+const cutAddress = (address: string): string =>
+  address.length <= NAMED_ADDRESS_BOUND
+    ? address
+    : `${address.slice(0, NAMED_ADDRESS_BOUND)}…`;
+
+export const LOOK_NEVER_OPENS = (address: string): string =>
+  `the person could not open ${JSON.stringify(cutAddress(address))}: a link starts with https://, http:// or mailto: and has no spaces. For a file give at the kind file with its absolute path, for something you made put it up with board.page and give the kind page, then show again`;
+
+export const lookRefusal = (at: LookAt): string | null =>
+  at.kind === "link" && !opensOutside(at.url) ? LOOK_NEVER_OPENS(at.url) : null;
+
 export const plainShowing = (
   key: string,
   what: string,
