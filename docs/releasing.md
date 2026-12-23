@@ -3,18 +3,11 @@
 [CI](../.github/workflows/ci.yml) checks pull requests except components targeting `codex/public/pre-main`.
 On a push to main, [the main workflow](../.github/workflows/main.yml) reuses a successful PR check
 only for the same tree and base commit. Otherwise it runs CI again.
-[Upgrade and release](../.github/workflows/update.yml) runs the desktop platform upgrade
-checks and delivers desktop releases independently of mobile. [Mobile upgrade and release](../.github/workflows/mobile-release.yml)
-runs the Android and iOS upgrade checks and delivers signed phone builds on separate,
-non-blocking tracks triggered by the same version tag, so a mobile failure never blocks a
-desktop release and Android and iOS never block each other. A maintainer can also start a manual rehearsal
-without signing or publishing. Only a new stable version tag starts delivery. The maintainer’s push is the approval,
-unless you turn on [Candidate and Stable](#candidate-and-stable) to test the signed files first.
-No separate GitHub App or second approver is needed for a tagged release.
-Upgrade and release never creates a source tag. [Cut a release](../.github/workflows/cut-release.yml)
-pushes it with the maintainer's token on a main commit that has passed a rehearsal.
-For fast local pre-tag rehearsals on Apple Silicon (without touching release signing credentials),
-see [Local CD Rehearsals](local-cd.md).
+
+Every landing that changes what people install becomes a **candidate** by itself.
+A candidate is for the maintainer and testers. It reaches everyone only when the
+maintainer [releases it](#release-a-candidate-to-everyone).
+For local rehearsals on Apple Silicon, see [Local CD Rehearsals](local-cd.md).
 Local installs use `local/vX.Y.Z` tags and a separate loopback feed.
 
 Each desktop runner builds `tend-daemon` with `bun compile` on its own
@@ -50,20 +43,8 @@ sent only the portable executable retain their original upgrade checks.
 [Backend benchmarks](backend-benchmark.md) compare the three daemon builds,
 including a run with 100 simultaneous agents.
 
-The [tag request](../.github/workflows/request-release.yml) has no token
-permissions, checkout, signing environment or artifacts. Its successful
-completion starts the [default branch workflow](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run).
-That workflow verifies the request came from this repository, the workflow
-path and the event. The workflow and the jobs that decide whether to trust a
-request, _plan_ and the phones' _protections_, run main's own commit. Every
-later job checks out and builds the tagged commit (`SOURCE`), so main keeps
-moving while a release is cut. From main's code, plan requires the tag to
-resolve to that commit, the commit to be on main, and the three delivery
-workflows and `tooling/release` to be unchanged between it and main's tip, so
-main's workflow never drives older release scripts. Protections checks again,
-through the API, that the tag names that commit and that it is on main. A
-request that fails these checks spends its tag. Every build and artifact
-transfer takes place in the trusted run.
+One run builds, tests and signs the commit that started it, so later landings
+cannot change what it makes. A tag starts nothing.
 
 ## Git for managed worktrees
 
@@ -178,16 +159,16 @@ at 0.0.0. This fixture is the reviewed 0.1.77 source with only its three
 version pins changed. It lives on the separate branch `codex/public-zero-base`
 and must never be tagged or distributed. The first delivery rehearses
 an upgrade from this fixture to the pinned version, then a second desktop
-upgrade from the candidate to the following patch.
+upgrade from the candidate to a later one of the same number.
 A checkout missing the exact pinned commit fails before packaging.
 The first APK pair uses the same signing identity. A manual run can exercise an
 unchanged version pin by incrementing the patch in its disposable checkout.
-Tag runs require the actual pinned version to advance.
+A candidate requires a pinned version above the released one.
 
 The desktop probe uses the old release's Tauri updater and staging code,
 driven by a test host alongside the running window. It redirects the
 download to a local fixture server. Ordinary checks use a disposable key.
-A separate disposable clone increments the candidate's patch once more.
+A separate disposable clone makes one more candidate.
 The Mac and both Linux builds then run the candidate's own updater and
 verify the next launch, saved settings, edited toolkit and linked conversation.
 This extra build never enters the download channel.
@@ -238,24 +219,16 @@ version and build of the main app, widget and share extension.
 Only private runs outside pull requests retain the unsigned archive.
 An unsigned archive cannot go to TestFlight or directly onto a phone.
 
-For a manually tagged release without Apple distribution credentials,
-set the repository variable `TEND_APPLE_DISTRIBUTION` to `unsigned` before
-pushing the tag. This explicitly selects the ad hoc Mac package and omits
+To cut candidates without Apple distribution credentials,
+set the repository variable `TEND_APPLE_DISTRIBUTION` to `unsigned`. This explicitly selects the ad hoc Mac package and omits
 TestFlight. Apple has not notarized that Mac app and Gatekeeper can stop it
 from opening. The release notes must say so. All three desktop archives
 still require verified production updater signatures, and the Android APK
 requires its normal release key. The five protected environments for
 release, Android and the three signed upgrade jobs remain mandatory.
 
-With `signed`, desktop signing and notarization gate the desktop GitHub Release, while
-iOS signing and TestFlight gate mobile iOS delivery independently in
-[Mobile upgrade and release](../.github/workflows/mobile-release.yml). Android signing,
-emulator verification, and APK attachment to the published release run on their own
-independent track, resolving the latest release with a published APK as the Android
-baseline when an earlier release shipped desktop-only.
-Apple Developer enrollment alone does not select this mode or populate the
-protected environments. Check for any separate release freeze that still
-blocks tag creation before scheduling a release.
+With `signed`, a candidate is offered only when notarization, TestFlight and the
+signed Android upgrade all passed.
 Missing and unrecognized values fail. An Apple failure can never select the unsigned path.
 Review the release configuration and user-facing download instructions
 before moving to signed builds.
@@ -274,7 +247,7 @@ before moving to signed builds.
 
    For each signing, remote and delivery environment, allow exactly one
    deployment branch named `main`. Leave required reviewers unset for the
-   one-step tag flow. If an environment has required reviewers, those
+   automatic cut. If an environment has required reviewers, those
    reviews still apply. Enable prevention of self-review and disable admin
    bypass for those reviews. The [environment API](https://docs.github.com/en/rest/deployments/environments)
    must then report `can_admins_bypass: false`. Standalone phone beta
@@ -282,7 +255,7 @@ before moving to signed builds.
 
    Keep signing secrets in the corresponding environments only. Remove
    any old repository or organization copies after verifying backups.
-   The [mobile release caller](../.github/workflows/mobile-release.yml) must pass each
+   The [phone candidate workflow](../.github/workflows/mobile-release.yml) must pass each
    [phone workflow](../.github/workflows/phone-beta.yml) secret by name
    even when the secret only exists in the job's environment. GitHub
    [resolves omitted secrets to empty strings](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows).
@@ -304,9 +277,8 @@ before moving to signed builds.
    own environment and keep key IDs distinct.
    Set distinct repository variables `NOTARY_API_KEY_ID` and
    `TESTFLIGHT_API_KEY_ID`. Set `NOTARY_API_ISSUER` and the PEM secret
-   `NOTARY_API_PRIVATE_KEY` in `release`. When source and downloads share one repository, only the draft and
-   promotion jobs have `contents: write`. They use the job token and require
-   the tag to exist. A separate downloads repository requires a
+   `NOTARY_API_PRIVATE_KEY` in `release`. When source and downloads share one repository, only the jobs
+   that stage, complete and attach to a candidate have `contents: write`. A separate downloads repository requires a
    `TEND_RELEASE_TOKEN` secret with contents write access only there. Back up signing keys securely.
 
 4. Configure [phone signing and store access](phone-betas.md) in
@@ -314,19 +286,14 @@ before moving to signed builds.
    `deliver-ios` and `deliver-app-store`. Google Play delivery is separate and
    off until you [set it up](phone-betas.md#google-play) with `deliver-android`
    and the repository variable `TEND_PLAY_DELIVERY`. The phone build number
-   is 2,000 + major × 1,000,000 + minor × 1,000 + patch. Minor and patch
-   must each be below 1,000. This reserves a positive build for the test
-   fixture and leaves the first public build (2001) above the development
-   rehearsals (1077 and 1078). Keep a single signing identity for each
+   is 10,000 plus main's number of commits. Keep a single signing identity for each
    platform and verify that the code exceeds all prior distributed builds.
-5. Add the repository secret `RELEASE_TOKEN` for [Cut a release](../.github/workflows/cut-release.yml):
+5. Add the repository secret `RELEASE_TOKEN` for [Release to everyone](../.github/workflows/release.yml):
    a fine-grained personal access token for this repository only, owned by
    the maintainer the tag ruleset lets create `v*` tags, with Contents,
-   Pull requests and Actions read and write. Its pushes start workflows,
-   which the job token's pushes do not. Without the secret the cut fails at once.
+   Pull requests and Actions read and write.
 6. Restrict `upgrade-macos-arm64`, `upgrade-linux-x64` and
-   `upgrade-linux-arm64` to main. These environments require no secrets, except
-   the transfer key of a [Candidate](#candidate-and-stable).
+   `upgrade-linux-arm64` to main. These environments require no secrets.
    Each signed upgrade uses a new hosted runner of the target architecture.
    It checks the archive signature, checksum, prior trust root and release
    manifest before running the actual update against a disposable profile.
@@ -356,196 +323,76 @@ The Mac archive uses the same updater key in addition to its separate Apple
 signature and notarization in signed mode. This workflow does not produce
 a signed Debian or RPM repository.
 
-## Candidate and Stable
+## Candidates
 
-A **Candidate** is a signed release that waits for a person. **Stable** is the
-same files, published. This is off unless the repository variable
-`TEND_RELEASE_TRACK` is `candidate`. Unset or `direct` delivers as described
-above, and any other value stops a delivery before anything is built.
+[Cut a candidate](../.github/workflows/cut-release.yml) starts on every push to
+main, or by hand. It
 
-The desktop and the iPhone build each wait on their own, like the rest of their
-delivery:
+1. looks for something new. It stops if nothing a person installs changed since
+   the last candidate or release, judged by [what the build takes in](../tooling/release/installed.ts),
+2. tests the upgrade from the latest release, and from this candidate to a later
+   one, then signs and notarizes the desktop,
+3. does the same for the phones and sends the iPhone build to TestFlight,
+4. publishes one GitHub prerelease with all files, once everything passed.
 
-| Waits                            | Where                                   | What it holds back                                                               |
-| -------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------- |
-| Desktop, in `stable`             | Upgrade and release, after the draft    | The published release and the update feed.                                       |
-| iPhone build, in `candidate-ios` | Mobile upgrade and release, once signed | TestFlight. App Store delivery also waits, because it needs both to have passed. |
+One cut runs at a time. Landings during a cut become one more cut of the newest
+main. If a cut fails, nothing is offered and no number is used. The next landing
+tries again, or run it by hand.
 
-**Android does not wait.** Its signed APK and Play bundle are Actions artifacts
-that anyone who can read the repository can download, as in a direct release,
-and [Google Play](phone-betas.md#google-play) delivery runs if it is on. The job
-that attaches the APK waits three hours for the desktop release. If approval
-takes longer, rerun that failed job after publishing, within the seven days its
-artifact is kept.
+Main carries the number of the next release, such as 0.0.26. A candidate is
+called by the first 8 characters of its commit, such as `ab12cd34`. Its build is
+`0.0.26+872.ab12cd34.<source digest>`, where 872 counts main's commits. That count
+decides which of two builds is newer. Phones use 10,000 plus the same count as
+their build number.
 
-The source, the tag, the logs, the unsigned builds, the signed iPhone archive and
-the approval comments stay readable too. Only an App Store or TestFlight
-install can use that archive. Sealed files protect the signed desktop
-downloads between jobs, and the draft is visible to people who can push to the
-downloads repository.
+### Get candidates
 
-### Turn it on
+In **Settings**, under **Updates**, choose **Candidates too**. This applies to that
+computer. Released versions are the default, also when the choice cannot be read.
+Tend then offers the newest of both, and never an older build. Someone who switches
+back keeps the candidate until a newer version is released.
 
-1. Create the environment `stable`, and for signed Apple delivery
-   `candidate-ios`. In each, allow only the branch `main`, disable
-   administrator bypass and add the reviewers as people, not teams. They hold no
-   secrets. Whoever reviews `stable` needs push access to the downloads
-   repository.
-2. Generate 32 random bytes as 64 lowercase hex characters, for example with
-   `openssl rand -hex 32`, and keep them in a password manager. Set them as the
-   environment secret `TEND_CANDIDATE_KEY` in `release`, `upgrade-macos-arm64`,
-   `upgrade-linux-x64` and `upgrade-linux-arm64`. A missing or different key
-   fails only after signing, when the tag is already spent.
-3. For signed Apple delivery, check [who TestFlight lets in](phone-betas.md#candidates).
-4. With no release running, set `TEND_RELEASE_TRACK` to `candidate`. The daily
-   cut then waits for a person as well.
+Tend 0.0.25 and older have no such choice. Install the first candidate by hand from
+its page under [Releases](https://github.com/brianjmeier/tend/releases).
 
-### Review the desktop
+A phone needs its computer's candidate, from TestFlight or the APK on the
+candidate's page.
 
-**Cut a release** ends at the draft and links to the waiting run. Its summary has
-a command for a trusted checkout with Bun, the packages installed and `gh`
-signed in:
+## Release a candidate to everyone
 
-```sh
-bun tooling/release/candidate.ts fetch <repository> <tag> <commit> <draft> <digest>
-```
+1. Copy the candidate's 8 characters from **Settings**, **Updates**, or its page.
+2. Open [Release to everyone](../.github/workflows/release.yml), choose **Run
+   workflow** and paste them. This works on a phone too.
 
-It checks that the draft still holds exactly the tested files, says where it put
-them and prints the comment that approves them. It installs nothing. These
-files carry Tend's real identity, so try them in a separate account or virtual
-machine, never on a live profile.
+The run first says which candidate goes out, the number it becomes, when it was
+built and what landed since the last release. It stops, and changes nothing, if the
+id is wrong or old, if its checks did not finish, or if its files are not the ones
+that were tested. It can check this for 90 days after the cut.
 
-Then open **Review deployments** in the run, choose `stable` and paste that
-comment. The gate accepts it only from a named reviewer, for that repository,
-tag, commit, draft and digest, while the published release is still the one
-the upgrade was tested from. Publishing then checks the draft once more and
-makes that same draft the latest release.
+It then publishes the same files as `v0.0.26` and makes that the latest release.
+Nothing is built or signed again. Nix, the App Store check and, when on, Google Play
+follow. Last, it moves main to the next number. Until that lands, no candidate is cut.
 
-To approve the iPhone build, use the comment in the summary of the mobile run
-and choose `candidate-ios`. Approve it within 7 days: the signed build is kept
-no longer, although GitHub leaves the approval open for 30.
+Never delete the page of a released candidate. Its app downloads the files for
+linked machines from there.
 
-### Reject or recover
-
-**Reject** ends the run for good, whatever was approved before. Nothing is
-published and the tag is spent. Delete the draft, fix the problem on main and
-run Cut a release with `retry`. If a build did reach TestFlight, expire it in App
-Store Connect.
-
-A mistyped comment fails the gate without ending the run: rerun the failed job
-and approve again with the right line. GitHub drops a deployment nobody reviews
-within 30 days. Until a waiting run ends, no other release can start.
-
-To go back, finish or reject every waiting run, then set `TEND_RELEASE_TRACK` to
-`direct` or delete it.
-
-## Cut a release
-
-[Cut a release](../.github/workflows/cut-release.yml) runs once a day and can
-be run by hand. When main has commits since the latest published release, it
-
-1. takes the patch after the highest `v*` tag or main's pins, whichever is later,
-   so a spent tag is never reused and a version never goes backwards,
-2. pins that version on `codex/public/release-X.Y.Z` from main's exact commit
-   and records what its Tendies read (`released.json`), in one commit, and
-   opens a pull request for it,
-3. waits for CI's own pull request run to pass and rebase-merges it like any
-   other pull request, wherever main has moved,
-4. rehearses the desktop checks in [Upgrade and release](../.github/workflows/update.yml)
-   on the commit it landed as, through `codex/public/rehearse-X.Y.Z`,
-5. pushes `vX.Y.Z` on that same commit and watches the trusted desktop release,
-   found by the tag it is named after. The cut neither rehearses nor watches
-   [Mobile upgrade and release](../.github/workflows/mobile-release.yml), which
-   starts from the same tag. Follow that run for the APK and TestFlight.
-
-The cut never holds main: other pull requests land while it runs, and the
-tag still names exactly the commit that was rehearsed.
-
-Each step that fails stops the cut and names the failing jobs and run in the
-job summary. Until the tag is pushed nothing is released and nothing is spent.
-Each job has one time budget shared by all its waits, inside its timeout; when
-it runs out, the summary says what was still pending.
-
-`retry` overrides three refusals: it deletes a release branch already tried
-on this main, cuts past a spent tag and re-pins over main's untagged pin.
-A retry's summary lists, by name, each one that run overrode.
-
-When the cut stops, its summary says why. Rows marked failed turn the run red:
-
-| Summary                                                                   | What to do                                                                                                                                                                                                      |
-| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Nothing new since vX.Y.Z                                                  | Nothing.                                                                                                                                                                                                        |
-| A release is still running                                                | Nothing. The next run cuts once it ends.                                                                                                                                                                        |
-| Failed: the release branch was already tried on this main                 | Read the earlier failed run. Once fixed on main, the next daily run cuts again. To retry the same main, run Cut a release by hand with `retry`, which deletes the branch first.                                 |
-| Failed: CI on the pull request failed, or the merge was refused           | Nothing was merged; the pull request stays open for inspection. Fix on main, or rerun by hand with `retry`.                                                                                                     |
-| Failed: the rehearsal of the landed commit failed, or the tag push failed | Nothing was tagged, and main now pins the version untagged. Run Cut a release by hand with `retry`: it pins the next patch on top of main and rehearses it. Never tag an unrehearsed commit by hand.            |
-| Failed: main pins X.Y.Z without its tag                                   | As above: run by hand with `retry`.                                                                                                                                                                             |
-| Failed: vX.Y.Z is above the latest published release                      | That tag is spent: its trusted run failed. Each daily run fails the same way until a person looks at the run, any draft release and any TestFlight build, then runs by hand with `retry` to cut the next patch. |
-| Failed: the trusted release run failed                                    | The tag is spent. Inspect any draft or TestFlight build, then run by hand with `retry`.                                                                                                                         |
-| Candidate vX.Y.Z is ready for QA and not published                        | [Review it](#review-the-desktop) in the linked run.                                                                                                                                                             |
-| Failed: out of time                                                       | The summary names what was still pending. A trusted run may still publish; follow its link.                                                                                                                     |
-
-### Tagging by hand
-
-Use this only when the cut cannot. Choose the reviewed current tip of main
-whose three [version pins](../apps/channel/src/pins.ts) agree. A maintainer
-creates and pushes the matching stable source tag on that commit, which
-must stay on main. For example, for a reviewed commit pinned at 0.0.2,
-the commands would be
-
-```sh
-git tag -a v0.0.2 <reviewed-commit> -m 'Tend 0.0.2'
-git push origin refs/tags/v0.0.2
-```
-
-Land the pins with a record of what the release's Tendies read. A Tendy with
-no record of what it read when it started, because it started before Tend
-kept one or its record was lost, is told what changed since this file. Run
-
-```sh
-bun run guidance released 0.0.2 > apps/daemon/src/launched-with/released.json
-```
-
-after setting the pins. A test refuses a file newer than the pinned version.
-The cut does both in its release commit.
-
-### Delivery
-
-After the desktop checks, CD notarizes the Mac app in signed Apple mode, signs
-each desktop archive, runs the fresh-runner signed desktop and linked upgrades,
-stages a GitHub draft, compares the downloaded draft to the tested bytes, and
-promotes the desktop release as latest (`*.tar.gz`, `*.sig`, `latest.json`,
-`SHA256SUMS`) without waiting for mobile. A [Candidate](#candidate-and-stable) waits
-for a person between the draft and the promotion. In parallel,
-[Mobile upgrade and release](../.github/workflows/mobile-release.yml) runs Android
-and iOS on separate tracks: Android signs, verifies in-place on the emulator, and
-attaches `Tend-$BUILD_NUMBER.apk` and its checksum to the published release; iOS
-signs, validates, and uploads the IPA to TestFlight without blocking desktop or Android.
-With [Google Play delivery](phone-betas.md#google-play) on, the signed bundle also goes
-to Play's internal track, then Alpha. A person promotes production.
-
-A failure blocks subsequent steps. A late failure may leave a draft or
-an already uploaded TestFlight build. Inspect those before retrying.
-GitHub and Apple cannot publish atomically. Never promote a partial draft
-or move a release tag. Use a higher version for a corrected build.
+If a run stops halfway, run it again with the same id. If only **Give main the next
+number** failed, rerun that job.
 
 ### App Store updates
 
 [Publish iOS updates](../.github/workflows/app-store.yml) runs on main
-after **Mobile upgrade and release** succeeds for a signed release. It also checks
+after **Release to everyone** succeeds. It also checks
 every three hours so a second update can wait for Apple to finish reviewing
 the first. Running the workflow manually on main checks eligibility without
-changing App Store Connect. Rehearsals and manual phone betas cannot publish.
+changing App Store Connect. Candidates and manual phone betas cannot publish.
 
 Apple can report multiple iOS versions as ready for distribution. The
 workflow uses the highest ready version by mobile build number. It excludes
 all ready versions from the draft check. A missing ready version, a
-malformed number or a duplicate stops submission. It submits the newest signed
-GitHub release newer than that baseline whose TestFlight job succeeded, passing
-over a newer release that never reached TestFlight. It checks the tag and source
-commit on protected main, the main-only deployment environment, and the
-successful publish job in Upgrade and release and the successful TestFlight job
-in Mobile upgrade and release for that tag. It requires a single
+malformed number or a duplicate stops submission. It submits the newest
+released version newer than that baseline whose candidate was completed, with the
+build number its APK carries. It requires a single
 valid, unexpired iOS build matching the app, version, build number and
 existing encryption declaration.
 
