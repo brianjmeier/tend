@@ -1029,7 +1029,11 @@ test("a job's garden archived before Home moves goes with Home as archived, stay
         .map((one) => one.machine);
     const away = [
       (await stateValuesOf(pair.home)).has("roster/tendies/" + pots.id),
-      await archivedOn(pair.far()),
+      // The far machine may still hold what it last heard from here.
+      await until(
+        () => archivedOn(pair.far()),
+        (machines) => machines.length === 1,
+      ),
     ];
     await potsHanded(farOwn);
     const back = (
