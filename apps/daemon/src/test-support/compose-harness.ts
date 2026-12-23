@@ -2083,7 +2083,12 @@ export const heldOutIn = (
     outgoing: { send, close: () => channel.outgoing.close() },
   };
 };
-export const OLDER_SERVED = [FAR_HOME, FAR_HOME_COPY, "resources.read"];
+export const OLDER_SERVED = [
+  FAR_HOME,
+  FAR_HOME_COPY,
+  "resources.read",
+  "overlay.forget",
+];
 export const olderIn = (
   channel: Channel,
   older: () => boolean,

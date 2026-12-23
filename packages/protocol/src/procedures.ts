@@ -1294,7 +1294,7 @@ export const PROCEDURES = {
     procedure("theirMachine", screenSaying, answer, theRoot, unkept),
   ),
   "overlay.forget": unreadNext(
-    procedure("theirMachine", noInput, answer, theRoot, "kept"),
+    procedure("theirMachine", noInput, answer, theRoot, unkept),
   ),
   "overlay.look": withTool(
     "anyMachine",

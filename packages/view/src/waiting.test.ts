@@ -48,7 +48,6 @@ const ABOUT: { readonly [N in KeptName]: Address } = {
   "boards.keep": toFern,
   "tendies.end": toFern,
   "tendies.say": toFern,
-  "overlay.forget": toFern,
   "overlay.say": toFern,
   "tendies.takeRole": toFern,
   "tendies.rename": toFern,
@@ -83,7 +82,7 @@ describe("the words for a call that waits", () => {
         ),
       ),
     ]);
-    expect(KEPT_NAMES).toHaveLength(24);
+    expect(KEPT_NAMES).toHaveLength(23);
     expect(Object.fromEntries(worded)).toEqual({
       "settings.write": "A setting for Fern",
       "boards.propose": "A change proposed to Fern's board",
@@ -91,7 +90,6 @@ describe("the words for a call that waits", () => {
       "boards.keep": "A proposal kept on Fern's board",
       "tendies.end": "End Fern",
       "tendies.say": "Words to Fern",
-      "overlay.forget": "Taking an app back from Fern",
       "overlay.say": "Words to Fern",
       "tendies.takeRole": "A new role for Fern",
       "tendies.rename": "Rename Fern",

@@ -202,6 +202,7 @@ const HERE_ANSWERS: Readonly<Record<string, unknown>> = {
 const bench = async (options: {
   readonly reachable: boolean;
   readonly root?: TendyId;
+  readonly moving?: string;
 }) => {
   const clock = manualClock(FAKE_START);
   const credential = mintLinkCredential({ random: seededRandom(9n) });
@@ -318,7 +319,7 @@ const bench = async (options: {
     keepStarted: async () => {},
     report,
     keptFor: () => null,
-    moving: () => null,
+    moving: () => options.moving ?? null,
     copied: async () => null,
     life: life.signal,
   };
@@ -1829,13 +1830,33 @@ describe("a machine that is linked and does not answer", () => {
     b.life.abort();
   });
 
-  test("taking an app back waits for a machine that does not answer, so what Home still holds there goes once it does", async () => {
+  test("dropping what waits of the screen is refused in the time a read has, and not kept, since Tend asks it again itself", async () => {
     const b = await hung("overlay.forget", {}, APP, FAR);
     await b.wait(FAR_READ_MS);
-    expect([b.kept.map((one) => one.procedure), b.written]).toEqual([
-      ["overlay.forget"],
-      [{}],
+    expect([b.seen, b.kept]).toEqual([
+      [
+        {
+          kind: "read",
+          answer: expect.objectContaining({ kind: "refused" }),
+        },
+      ],
+      [],
     ]);
+    b.life.abort();
+  });
+
+  test("what waits of the screen may be dropped while Home is on the move, though nothing else may be written to it", async () => {
+    const b = await bench({
+      reachable: true,
+      root: NEAR,
+      moving: "Home is moving to devbox.",
+    });
+    const refusing = async (name: ProcedureName, input: unknown) =>
+      JSON.stringify(await b.run(name, input, APP)).includes("Home is moving");
+    expect([
+      await refusing("overlay.forget", {}),
+      await refusing("tendies.say", { ...SAY_FAR, tendy: NEAR }),
+    ]).toEqual([false, true]);
     b.life.abort();
   });
 

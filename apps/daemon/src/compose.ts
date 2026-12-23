@@ -263,8 +263,8 @@ import { openHere } from "./machines/take-over";
 import { openWaits } from "./machines/waiting";
 import { mail } from "./mail/index";
 import { overlayOn, type HomeSees } from "./overlay/index";
-import { forgetsWhenLess } from "./overlay/forgotten";
-import { sightsOn } from "./overlay/sights";
+import { homeSawOn, UNDROPPED, undroppedWords } from "./overlay/forgotten";
+import { LATE, sightsOn } from "./overlay/sights";
 import { homeOnHaiku, type HomeOnHaiku } from "./models/home-haiku";
 import { LOOKING, lookingOn, NOT_SEEN_NOW } from "./overlay/look";
 import { overlayPageOn } from "./overlay/page";
@@ -1454,14 +1454,27 @@ const composeIn = async (
       exclude: listedWords(left),
     };
   };
-  const forgetScreen = async (): Promise<void> => {
-    if (roster.root() !== null) await asked("overlay.forget", {}, PERSON);
-  };
+  const homeSaw = homeSawOn({
+    writer,
+    clock: world.clock,
+    // A linked machine shows Home nothing of a screen, so only where Home runs does it hold what waits.
+    isHome: () =>
+      roster.root() !== null &&
+      (here.kind !== "linked" || roster.homeOn() === machine),
+    sees: homeSees,
+    forget: async () => {
+      const read = await asked("overlay.forget", {}, PERSON);
+      if (read.kind === "refused") return read.why;
+      if (read.kind === "waits") return LATE;
+      return read.answer.kind === "refused" ? read.answer.refusal.why : null;
+    },
+    report,
+  });
   const sights = sightsOn({
     overlay,
+    clock: world.clock,
     sees: homeSees,
-    notes: () => screenForgotten(),
-    forget: forgetScreen,
+    saw: homeSaw,
   });
   const lookAtScreen = lookingOn({
     root: () => roster.root(),
@@ -3061,26 +3074,23 @@ const composeIn = async (
   ): Promise<Answer | null> => {
     if (ids.includes(MCP_PROXY_SERVERS)) await proxyFollowed(before);
     if (ids.some((id) => OVERLAY_HERE.includes(id))) overlayPage.changed();
-    if (ids.includes(OVERLAY_ALLOWED) || ids.includes(OVERLAY_EXCLUDED))
-      await screenForgotten();
+    const undropped =
+      ids.includes(OVERLAY_ALLOWED) || ids.includes(OVERLAY_EXCLUDED)
+        ? await homeSaw.followed()
+        : null;
     if (ids.includes(OVERLAY_ON) && valueOf(settings.here(OVERLAY_ON)) !== "on")
       await overlay.listen(false);
     if (ids.includes(OVERLAY_WAKE_WORDS)) await overlay.rehear();
-    if (!ids.includes(MACHINES_LINKED)) return null;
-    const followed = await machines.follow(
-      valueOf(settings.here(MACHINES_LINKED)),
-    );
-    return followed.kind === "refused" ? followed : null;
+    if (ids.includes(MACHINES_LINKED)) {
+      const followed = await machines.follow(
+        valueOf(settings.here(MACHINES_LINKED)),
+      );
+      if (followed.kind === "refused") return followed;
+    }
+    return undropped === null
+      ? null
+      : refused("unreachable", `Saved. ${undroppedWords(undropped)}`);
   };
-
-  const SCREEN_KEPT =
-    "what waits for Home may still hold the screen of an app it may not see; Tend will retry on restart";
-  /** Once Home may see less than before, nothing of the screen still waits for it. */
-  const screenForgotten = forgetsWhenLess({
-    writer,
-    sees: homeSees,
-    forget: forgetScreen,
-  });
 
   const writeHere = async (
     id: SettingId,
@@ -3969,9 +3979,14 @@ const composeIn = async (
       sights.glance(signal),
     ),
     reading("overlay.tell", "app", ({ id, sight }, _as, signal) =>
-      sights.sending(sight, signal, async (seen) =>
+      sights.sending(sight, signal, async (seen, undropped) =>
         seen === null || (seen.title === "" && seen.text === "")
-          ? answered(refused("denied", NOT_SEEN_NOW))
+          ? answered(
+              refused(
+                "denied",
+                undropped === null ? NOT_SEEN_NOW : undroppedWords(undropped),
+              ),
+            )
           : asked("overlay.screen", { ...seen, id, files: [] }, PERSON),
       ),
     ),
@@ -4530,11 +4545,8 @@ const composeIn = async (
   }
 
   if (roster.homeOn() === machine) {
-    try {
-      await screenForgotten();
-    } catch (error) {
-      report(SCREEN_KEPT, error);
-    }
+    // Before Home runs again. A linked machine cannot know which apps were taken back while it was cut off, so nothing of the screen waits over its start.
+    await (here.kind === "linked" ? homeSaw.went(null) : homeSaw.followed());
     try {
       await keepDroppedToolkits({ writer, root: roster.root, tell: inform });
       await tellRenamedToolkits({ writer, root: roster.root, tell: inform });
@@ -4544,9 +4556,7 @@ const composeIn = async (
         error,
       );
     }
-  } else
-    // The start does not wait for a link.
-    ownTask(runtime.scope("serve"), SCREEN_KEPT, report, screenForgotten);
+  }
 
   ownTask(
     runtime.scope("serve"),
@@ -5028,6 +5038,7 @@ const composeIn = async (
     report,
     (signal) => moves.follow(machines.connected, signal),
   );
+  ownTask(runtime.scope("serve"), UNDROPPED, report, homeSaw.follow);
   const zoneTold = (): void =>
     ownTask(
       runtime.scope("serve"),
