@@ -2655,7 +2655,10 @@ describe("devbox judges a Tendy it hosts by its own record, and Home shows it as
     const fixer = await relaunched(pair, far);
     const count = await callAs(pair, fixer, "shelf.count", {});
     const put = await callAs(pair, fixer, "shelf.put", { item: "jam" });
-    const line = await lineOn(pair.home, far);
+    const line = await until(
+      () => lineOn(pair.home, far),
+      (seen) => String(seen?.role) === "fixer",
+    );
     await pair.stop();
     expect([
       kindOfBody(before),
