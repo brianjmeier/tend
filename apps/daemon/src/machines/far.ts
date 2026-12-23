@@ -4,7 +4,6 @@ import {
   isRecord,
   placeWordsOf,
   PROCEDURES,
-  ROLE_LISTENERS,
   type Decoder,
   type Hand,
   type Json,
@@ -22,6 +21,7 @@ import {
   type Served,
 } from "../link/index";
 import { unservedWords } from "./forwarded";
+import { isFromHere } from "./from-here";
 import type { Report } from "../scope/task";
 import {
   ASKED,
@@ -62,14 +62,9 @@ export const callerOf = (
     ? { kind: "app", made, claim }
     : { kind: "runtime", hand: by, made, claim };
 
-/** A linked machine can state any hand, so what counts only from where the person sits is refused from any other. */
-const unrelayed = (
-  by: Hand,
-  procedure: ProcedureName,
-  from: MachineId,
-): string | null =>
-  by.kind === "person" &&
-  from !== DIALING_MACHINE &&
+const unrelayed = (procedure: ProcedureName, as: Caller): string | null =>
+  as.kind === "app" &&
+  !isFromHere(as) &&
   PROCEDURES[procedure].personAt === "theirMachine"
     ? "this can only be done in Tend on that computer, so nothing was done"
     : null;
@@ -178,16 +173,13 @@ export const farServed = (
   >();
   return {
     call: async (id, by, procedure, input, signal, from, sent) => {
+      const as: Caller = { ...callerOf(by, ASKED, null), from };
       // The window can review and approve local code. A peer can only
       // supply the draft the window requested, never act as that window.
       if (
         procedure === "code.review" ||
         procedure === "code.decide" ||
-        (procedure === "code.draft" && from !== DIALING_MACHINE) ||
-        (procedure === "settings.add" &&
-          isRecord(input) &&
-          input.id === ROLE_LISTENERS &&
-          from !== DIALING_MACHINE)
+        (procedure === "code.draft" && !isFromHere(as))
       )
         return failed(
           "Only the computer you sit at can review or approve a code save.",
@@ -208,11 +200,10 @@ export const farServed = (
         failed(
           `${unservedWords(procedure)}: it serves ${Object.keys(procedures).join(", ")} and its socket's own procedures`,
         );
-      const as: Caller = { ...callerOf(by, ASKED, null), from };
       const door = doorOf(socket, procedure, as);
       if (door.kind === "none") return unserved();
       if (door.kind === "closed") return failed(door.why);
-      const relayed = unrelayed(by, door.handler.name, from);
+      const relayed = unrelayed(door.handler.name, as);
       if (relayed !== null) return failed(relayed);
       if (
         !readsLocalSnapshot(

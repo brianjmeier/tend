@@ -1,0 +1,199 @@
+import {
+  DIALING_MACHINE,
+  gardenProposal,
+  isPhoneJob,
+  isRecord,
+  isSecretChange,
+  questionsOf,
+  readsAsPattern,
+  sameJson,
+  SETTINGS_SAVE,
+  typedIn,
+  typesGateWords,
+  type Answer,
+  type Answering,
+  type Call,
+  type CallId,
+  type CallReply,
+  type GardenProposal,
+  type Json,
+  type Refusal,
+  type SettingId,
+  type SettingsChange,
+  type TendyId,
+} from "../../../../packages/protocol/src/index";
+import { refusal, refused } from "../../../../packages/tend/src/answers";
+import type { MachineId } from "../../../../packages/world/src/index";
+import type { Asks } from "../asks/index";
+import { ALWAYS_ALLOW } from "../gate/asked";
+import type { Link } from "../link/index";
+import type { Caller } from "../serve/index";
+import type { Settings } from "../settings/index";
+
+/** The person's hand counts from the window of the machine they sit at, from a phone paired with it, which comes in at that window's door, and where that machine passes it on. From any other linked machine it does not. */
+export const isFromHere = (as: Caller): boolean =>
+  as.kind === "tendy" || as.from === undefined || as.from === DIALING_MACHINE;
+
+const AT_THE_COMPUTER = "in Tend on the computer you sit at";
+
+const OR_ON_A_PHONE = ", or on a phone paired with it";
+
+export type Writing =
+  | {
+      readonly kind: "value";
+      readonly garden: TendyId;
+      readonly id: SettingId;
+    }
+  | { readonly kind: "set"; readonly input: SettingsChange }
+  | {
+      readonly kind: "decision";
+      readonly garden: TendyId;
+      readonly id: SettingId;
+      readonly item: Json;
+    };
+
+type Finishes = (writing: Writing) => boolean;
+
+export type PersonHere = {
+  answerRefusal(as: Caller, ask: CallId): Refusal | null;
+  writeRefusal(as: Caller, writing: Writing): Answer | null;
+  /** The machine that asked carries out the person's answer, and may have to write the outcome here: while the answer is on its way to it, it writes what they answered, once. */
+  relaying(to: MachineId, link: Link | null): Link | null;
+};
+
+export const personHere = ({
+  asks,
+  afar,
+  settings,
+  root,
+}: {
+  readonly asks: Pick<Asks, "onlyTells">;
+  readonly afar: () => readonly Call[];
+  readonly settings: Pick<Settings, "declared" | "written">;
+  readonly root: () => TendyId | null;
+}): PersonHere => {
+  const answered = new Set<{
+    readonly to: MachineId;
+    readonly finishes: Finishes;
+  }>();
+
+  const allowsOneCall: Finishes = (writing) =>
+    writing.kind === "decision" &&
+    writing.garden === root() &&
+    isRecord(writing.item) &&
+    isRecord(writing.item.grants) &&
+    writing.item.grants.kind === "allow" &&
+    typeof writing.item.grants.pattern === "string" &&
+    !readsAsPattern(writing.item.grants.pattern);
+
+  const kept = (id: SettingId, value: Json): Json =>
+    value === null ? null : settings.written(id, value);
+
+  const savesWhatIsShown =
+    (
+      { garden, rows }: GardenProposal,
+      reply: Extract<CallReply, { readonly kind: "picked" | "edited" }>,
+    ): Finishes =>
+    (writing) => {
+      if (writing.kind !== "set" || writing.input.garden !== garden)
+        return false;
+      const edits = reply.kind === "edited" ? reply.edits : [];
+      const shown = new Map(
+        [...rows.filter((row) => row.kind === "setting"), ...edits].map(
+          ({ id, value }) => [id, value],
+        ),
+      );
+      return writing.input.changes.every((change) => {
+        const value = shown.get(change.id);
+        return (
+          value !== undefined &&
+          !isSecretChange(change) &&
+          sameJson(kept(change.id, change.value), kept(change.id, value)) &&
+          (typedIn(change) === "" || typesGateWords(reply.words))
+        );
+      });
+    };
+
+  const finishesOf = (answering: Answering): readonly Finishes[] => {
+    const card = afar().find(
+      ({ id, version }) =>
+        id === answering.ask && version === answering.version,
+    );
+    if (card === undefined) return [];
+    return questionsOf(card).flatMap((question, at) => {
+      const reply = answering.replies[at];
+      if (reply?.kind !== "picked" && reply?.kind !== "edited") return [];
+      if (card.askedBy === "safety" && reply.labels.includes(ALWAYS_ALLOW))
+        return [allowsOneCall];
+      const proposal = gardenProposal(question.settings);
+      return proposal !== null && reply.labels.includes(SETTINGS_SAVE)
+        ? [savesWhatIsShown(proposal, reply)]
+        : [];
+    });
+  };
+
+  const finishesOne = (as: Caller, writing: Writing): boolean => {
+    const from = as.kind === "app" ? as.from : undefined;
+    const one = [...answered].find(
+      ({ to, finishes }) => to === from && finishes(writing),
+    );
+    return one !== undefined && answered.delete(one);
+  };
+
+  return {
+    answerRefusal: (as, ask) =>
+      isFromHere(as) || asks.onlyTells(ask)
+        ? null
+        : refusal(
+            "denied",
+            `This is answered ${AT_THE_COMPUTER}${OR_ON_A_PHONE}, so nothing was done`,
+          ),
+    writeRefusal: (as, writing) => {
+      if (isFromHere(as)) return null;
+      const [garden, ids] =
+        writing.kind === "set"
+          ? [writing.input.garden, writing.input.changes.map(({ id }) => id)]
+          : [writing.garden, [writing.id]];
+      const critical = ids
+        .map((id) => ({ id, declared: settings.declared(id) }))
+        .find(
+          ({ declared }) => declared === null || declared.critical !== null,
+        );
+      if (critical === undefined || finishesOne(as, writing)) return null;
+      const { id, declared } = critical;
+      const onAPhone =
+        declared !== null && isPhoneJob(declared.job.id) && garden === root();
+      return refused(
+        "denied",
+        `${declared?.label ?? id} is changed ${AT_THE_COMPUTER}${onAPhone ? OR_ON_A_PHONE : ""}, so nothing was changed`,
+      );
+    },
+    relaying: (to, link) =>
+      link === null
+        ? null
+        : {
+            ...link,
+            request: async (id, by, procedure, input, signal, arriving) => {
+              const mine =
+                procedure === "asks.answer" && by.kind === "person"
+                  ? finishesOf(input as unknown as Answering).map(
+                      (finishes) => ({ to, finishes }),
+                    )
+                  : [];
+              mine.forEach((one) => answered.add(one));
+              try {
+                return await link.request(
+                  id,
+                  by,
+                  procedure,
+                  input,
+                  signal,
+                  arriving,
+                );
+              } finally {
+                mine.forEach((one) => answered.delete(one));
+              }
+            },
+          },
+  };
+};

@@ -26,6 +26,7 @@ import {
   startedBy,
   TendyId,
   type Answer,
+  type Hand,
   type Json,
   type ListedSetting,
   type TendyLine,
@@ -1927,7 +1928,9 @@ export type Severable = Pair & {
   mend(): void;
   stall(): void;
   dropReplyTo(procedure: string): () => boolean;
-  silenceAfter(heard: string): void;
+  silence(): void;
+  /** Puts a call on the link as the far machine would, and gives what this one answers. */
+  farCalls(by: Hand, procedure: string, input: Json): Promise<string>;
   older(on: boolean): void;
   readsOld(on: boolean): void;
   holdCopiesOut(): void;
@@ -2165,7 +2168,6 @@ export const linkedPairWith = async (
   let severed = false;
   let stalled = false;
   let drop: DroppedReply | null = null;
-  let silencedAfter: string | null = null;
   let silenced = false;
   let older = false;
   let readsOld = false;
@@ -2181,7 +2183,10 @@ export const linkedPairWith = async (
   const clock = restingLeaps();
   const linkSockets = clock.world(realWorld()).sockets;
   const lanes = new Set<Channel>();
-  const heardUnlessStalled = (channel: Channel): Channel => ({
+  let putOnControl: (line: string) => void = () => {
+    throw new Error("the link to devbox is not open");
+  };
+  const heardUnlessStalled = (channel: Channel, lane: string): Channel => ({
     outgoing: {
       send: (bytes) =>
         silenced
@@ -2191,12 +2196,14 @@ export const linkedPairWith = async (
     },
     incoming: channel.incoming.pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
+        start: (onward) => {
+          if (lane !== "control") return;
+          putOnControl = (line) =>
+            onward.enqueue(new TextEncoder().encode(`${line}\n`));
+        },
         transform: (bytes, onward) => {
           if (stalled || silenced) return;
           onward.enqueue(bytes);
-          silenced =
-            silencedAfter !== null &&
-            new TextDecoder().decode(bytes).includes(silencedAfter);
         },
       }),
     ),
@@ -2222,7 +2229,7 @@ export const linkedPairWith = async (
             olderIn(
               listingHeldIn(
                 listingHeldIn(
-                  heardUnlessStalled(opened.channel),
+                  heardUnlessStalled(opened.channel, lane),
                   holding,
                   LISTING_ASKED,
                 ),
@@ -2353,7 +2360,6 @@ export const linkedPairWith = async (
       stalled = false;
       drop = null;
       silenced = false;
-      silencedAfter = null;
     },
     stall: () => {
       stalled = true;
@@ -2363,8 +2369,23 @@ export const linkedPairWith = async (
       drop = reply;
       return () => reply.lost;
     },
-    silenceAfter: (heard) => {
-      silencedAfter = heard;
+    silence: () => {
+      silenced = true;
+    },
+    farCalls: async (by, procedure, input) => {
+      const id = `far-${procedure}`;
+      const listed = heard
+        .filter((line) => line.includes('"kind":"call"'))
+        .map((line) => JSON.parse(line).listed)
+        .at(-1);
+      putOnControl(
+        JSON.stringify({ kind: "call", id, procedure, input, by, listed }),
+      );
+      const answers = await until(
+        async () => sent.filter((line) => line.includes(`"id":"${id}"`)),
+        (lines) => lines.length > 0,
+      );
+      return answers[0]!;
     },
     readsOld: (on) => {
       readsOld = on;
@@ -2576,6 +2597,41 @@ export const farBuilder = async (
   const far = await startOn(pair.home, home, "devbox", safety);
   await listedOn(pair.home, far);
   return { home, far, token: tendyToken(pair.far(), 0) };
+};
+/** A Tendy asks to put jam on the shelf, and Safety refuses it: what the Tendy hears, and the card about it once the daemon given last shows it. */
+export const jamRefused = async (
+  daemon: Daemon,
+  tendy: TendyId,
+  shownAt: Daemon,
+): Promise<{ readonly refused: Json; readonly card: Call }> => {
+  const jam = rpc(daemon, "tools.call", tendyToken(daemon, 0), {
+    call: "shelf.put",
+    input: { item: "jam" },
+  });
+  const mailed = await until(
+    async () =>
+      daemon.program
+        .deliveries()
+        .map((one) => one.text)
+        .filter((text) => RULES_CHECK.test(text)),
+    (seen) => seen.length > 0,
+  );
+  await rpc(daemon, "tools.call", tendyToken(daemon, 1), {
+    call: "safety-rules.verdict",
+    input: {
+      check: RULES_CHECK.exec(mailed[0] ?? "")?.[1] ?? "",
+      verdict: "refuse",
+      reason: "Jam waits for the person.",
+      words: [],
+      presses: [],
+    },
+  });
+  const refused = (await jam).body;
+  const { data } = await until(
+    () => firstData(shownAt),
+    (seen) => seen.data.asks.some((one) => one.from === tendy),
+  );
+  return { refused, card: data.asks.find((one) => one.from === tendy)! };
 };
 export const COMMAND = {
   tool: "Bash",

@@ -1,4 +1,3 @@
-import { refusal as refusalOf } from "../../../packages/tend/src/answers";
 import { ToolkitId } from "../../../packages/tend/src/ids";
 import { openAllowedApps } from "./allowed-apps/index";
 import { allowedApps, appsFor } from "../../../packages/tend/src/allowed-apps";
@@ -218,6 +217,7 @@ import {
   type Procedure,
 } from "./machines/far";
 import { endedRefusal } from "./machines/forwarded";
+import { personHere } from "./machines/from-here";
 import {
   FAR_LISTED,
   farLine,
@@ -788,9 +788,6 @@ const changedRead = (changed: Changed): Answered<Download> =>
     : { kind: "refused", error: "invalid", why: changed.why };
 
 const COMPUTER = ToolkitId.spelled("computer");
-
-const allowedHereWords = (from: MachineId): string =>
-  `An app of this computer is allowed in Tend's window on it, or on a phone paired with it. This answer came from ${from}, so nothing was allowed.`;
 
 const RUN_IN_TENDS_HAND =
   "tools.run is asked in Tend's hand alone: a toolkit runs one of its own tools on a machine through its own code, never in a Tendy's hand";
@@ -3524,8 +3521,13 @@ const composeIn = async (
           )
         : unread(ended);
     }),
-    reading("settings.write", "app", async (input) => {
-      const refusal = unrostered(input.tendy);
+    reading("settings.write", "app", async (input, as) => {
+      const refusal =
+        person.writeRefusal(as, {
+          kind: "value",
+          garden: input.tendy,
+          id: input.id,
+        }) ?? unrostered(input.tendy);
       return answered(
         refusal === null
           ? await writeSetting(input.tendy, input.id, input.path, input.value)
@@ -3535,8 +3537,12 @@ const composeIn = async (
     procedure("settings.read", "app", async (input) =>
       changing.read({ kind: "page" }, input),
     ),
-    procedure("settings.change", "app", (input) =>
-      changing.change({ kind: "page" }, input),
+    procedure(
+      "settings.change",
+      "app",
+      async (input, as) =>
+        person.writeRefusal(as, { kind: "set", input }) ??
+        changing.change({ kind: "page" }, input),
     ),
     procedure("settings.add", "runtime", async (input, as) => {
       if (
@@ -3548,9 +3554,15 @@ const composeIn = async (
           "denied",
           "Only a reviewed listener can be locked at Home.",
         );
-      return settings.add({ kind: "home" }, ROLE_LISTENERS, input.item);
+      return (
+        person.writeRefusal(as, {
+          kind: "value",
+          garden: input.tendy,
+          id: input.id,
+        }) ?? settings.add({ kind: "home" }, ROLE_LISTENERS, input.item)
+      );
     }),
-    reading("settings.add", "app", async (input) => {
+    reading("settings.add", "app", async (input, as) => {
       if (input.id !== DECISIONS_SETTING)
         return answered(
           refused(
@@ -3558,7 +3570,13 @@ const composeIn = async (
             `settings.add only adds a decision the person's Always allow made to ${DECISIONS}, so it adds nothing to ${input.id}: change that setting with settings.write`,
           ),
         );
-      const refusal = unrostered(input.tendy);
+      const refusal =
+        person.writeRefusal(as, {
+          kind: "decision",
+          garden: input.tendy,
+          id: input.id,
+          item: input.item,
+        }) ?? unrostered(input.tendy);
       if (refusal !== null) return answered(refusal);
       return answered(
         await settings.add(
@@ -3715,13 +3733,12 @@ const composeIn = async (
       await tell(input.tendy, words, null);
     },
   });
-  /** Why a card that allows an app is not answered or closed by a request from another machine. */
-  const answeredAfar = (ask: CallId, as: Caller): Refusal | null =>
-    as.kind === "app" &&
-    as.from !== undefined &&
-    asks.troubleOpen(COMPUTER).some((one) => one.id === ask)
-      ? refusalOf("denied", allowedHereWords(as.from))
-      : null;
+  const person = personHere({
+    asks,
+    afar: farListings.asks,
+    settings,
+    root: roster.root,
+  });
 
   const table: readonly Handler[] = [
     procedure("roles.list", "app", async () => registry().roles()),
@@ -4209,7 +4226,7 @@ const composeIn = async (
     ),
     procedure("asks.list", "app", async () => asks.open()),
     reading("asks.answer", "app", async (input, as) => {
-      const afar = answeredAfar(input.ask, as);
+      const afar = person.answerRefusal(as, input.ask);
       if (afar !== null) return unread(afar);
       const read = await asks.answer(input);
       return read.kind === "answered"
@@ -4223,7 +4240,7 @@ const composeIn = async (
       unread(await asks.undo(input.ask)),
     ),
     reading("asks.dismiss", "app", async (input, as) => {
-      const afar = answeredAfar(input.ask, as);
+      const afar = person.answerRefusal(as, input.ask);
       return afar === null
         ? doneRead(await asks.dismiss(input.ask))
         : unread(afar);
@@ -4407,7 +4424,7 @@ const composeIn = async (
     host: showing.host,
     keeps,
     root: roster.root,
-    link: machines.link,
+    link: (to) => person.relaying(to, machines.link(to)),
     linked: machines.reaches,
     clock: world.clock,
     ids: world.ids,
