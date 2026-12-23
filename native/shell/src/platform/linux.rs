@@ -2,7 +2,7 @@ use std::ffi::CString;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
-use tauri::{AppHandle, Builder, RunEvent, WebviewWindowBuilder, Window, Wry};
+use tauri::{AppHandle, Builder, RunEvent, Runtime, WebviewWindowBuilder, Window, Wry};
 
 use crate::daemon_start::{Stopped, data_ahead};
 use crate::daemon_start::systemd::{self, Environment, Facts};
@@ -127,3 +127,7 @@ pub fn on_window_destroyed(_app: &AppHandle, _label: &str) {}
 pub fn on_window_moved(_window: &Window) {}
 
 pub fn on_run_event(_app: &AppHandle, _event: &RunEvent) {}
+
+pub fn restart<R: Runtime>(app: &AppHandle<R>) {
+    app.request_restart();
+}
