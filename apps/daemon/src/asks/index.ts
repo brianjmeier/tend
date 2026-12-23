@@ -786,18 +786,27 @@ const typedOf = (
 
 const WITHHELD: KeptReply = { kind: "withheld" };
 
-const UNTAKEN = "none of its options is taken, your lean included";
+const CLEARED = "The person will not answer this question and cleared it";
 
-const clearedTold = (ask: Call): string =>
-  questionsOf(ask).some((one) => one.options.length > 0)
-    ? `The person will not answer this question and cleared it: ${UNTAKEN}. Do not wait on an answer, and do not go ahead as if you had one; ask again only if you still need one.`
-    : "The person will not answer this question and cleared it. Do not wait on an answer, and do not go ahead as if you had one; ask again only if you still need one.";
+const ASK_AGAIN = "ask again only if you still need one";
+
+const untaken = (ask: Call, assumed: boolean): string => {
+  if (questionsOf(ask).some((one) => one.options.length > 0))
+    return `: none of its options is taken, your lean${assumed ? " and what you assumed" : ""} included`;
+  return assumed ? ", so what you assumed is not agreed either" : "";
+};
+
+// One message for the whole of it: what a Tendy did under an assumption is as unanswered as its options are.
+const clearedTold = (ask: Call): string => {
+  const waited = waitOf(ask);
+  if (waited.kind !== "assumption")
+    return `${CLEARED}${untaken(ask, false)}. Do not wait on an answer, and do not go ahead as if you had one; ${ASK_AGAIN}.`;
+  const assumption = waited.assumption.trim().replace(/\.$/, "");
+  return `${CLEARED}${untaken(ask, true)}. You went on assuming: ${assumption}. Reconsider what you did under that, and do not build further on it. Do not wait on an answer; ${ASK_AGAIN}.`;
+};
 
 const clearedLetter = (ask: Call): Pick<Letter, "body" | "about"> =>
-  endedLetter(ask, "cleared ask", "askCleared", [
-    clearedTold(ask),
-    ...assumed(ask),
-  ]);
+  endedLetter(ask, "cleared ask", "askCleared", [clearedTold(ask)]);
 
 const CLEARED_WORDS: Readonly<Record<Cleared, (part: Part, at: At) => string>> =
   {
