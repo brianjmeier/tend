@@ -28,6 +28,9 @@ default the root sits beside Tend's own state.
 - A first start, with no worktree kept, makes the root as today.
 - An empty root, as an unmounted disk can leave behind, counts as away too: the
   first worktree placed in it would make the absent ones look deleted.
+- A stray file in a mount folder, such as a `.DS_Store`, does not make every
+  worktree on that disk look deleted. `inReach` in `packages/repo/src/real.ts`
+  takes any folder that is not empty for a disk that is there.
 
 **How to verify**:
 
