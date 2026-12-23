@@ -486,6 +486,65 @@ test("Home on another machine asks for an app by name, the card opens on the Mac
   }
 });
 
+test("an app taken back while Home's machine cannot be asked is taken back all the same: the answer says what is not done yet, the person's words go on without the screen, and it is done as soon as it can be", async () => {
+  for (const isCut of [true, false]) {
+    const m = await homeOnDevbox();
+    try {
+      await m.say("What is this?");
+      await m.leapt(m.held, (all) => all.includes(seen.title));
+      if (isCut) await m.cut();
+      else m.pair.older(true);
+
+      const saved = await m.removes();
+      expect(saved).toMatchObject({ kind: "refused" });
+      expect(JSON.stringify(saved)).toContain("Saved.");
+      expect(JSON.stringify(saved)).toContain(
+        isCut ? "the link to devbox is down" : "devbox runs an older Tend",
+      );
+      expect(await m.held()).toContain(seen.title);
+      expect(await m.say("Still there?")).toMatchObject(
+        isCut ? { waits: { machine: "devbox" } } : { kind: "queued" },
+      );
+
+      if (isCut) await m.mend();
+      else m.pair.older(false);
+      const all = await m.leapt(
+        m.held,
+        (now) => now.includes("Still there?") && !now.includes(seen.title),
+      );
+      expect(all).toContain("What is this?");
+      expect(await m.removes()).toMatchObject({ kind: "done" });
+    } finally {
+      await m.stop();
+    }
+  }
+});
+
+test("Tend that starts again after it could not say so goes on, and Home's machine, which starts with it, gives Home the words that waited without the screen", async () => {
+  const m = await homeOnDevbox();
+  try {
+    await m.say("What is this?");
+    await m.leapt(m.held, (all) => all.includes(seen.title));
+    await m.cut();
+    await m.removes();
+    await m.restart();
+    m.pair.mend();
+    const heard = await m.leapt(
+      async () =>
+        m.pair
+          .far()
+          .program.deliveries()
+          .map((one) => one.text)
+          .join("\n"),
+      (all) => all.includes("What is this?"),
+    );
+    expect(heard).not.toContain(seen.title);
+    await m.leapt(m.removes, (answer) => answer.kind === "done");
+  } finally {
+    await m.stop();
+  }
+});
+
 const hearingMac = async () => {
   const mac = onTheMac();
   const helper = fakeProcesses();
