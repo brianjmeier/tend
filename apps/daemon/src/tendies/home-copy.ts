@@ -23,6 +23,7 @@ import type { Clock, Files } from "../../../../packages/world/src/index";
 import type { Asks } from "../asks/index";
 import { drawsKey, pagesInPart } from "../draws/index";
 import type { CopiedStand } from "../machines/live";
+import { serially } from "../scope/serial";
 import { answered } from "../serve/answers";
 import type { Read } from "../serve/index";
 import { DRAFT_FILE, readDraft } from "../turns/draft";
@@ -373,9 +374,14 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
   };
 
   let known: Known | null = null;
+  // Keeping a copy and reading one take turns, so what is known here is what stands on disk.
+  const inTurn = serially();
 
-  const read = async (): Promise<Copy | null> => {
-    if ((await files.kind(kept)).kind !== "file") return null;
+  const readNow = async (): Promise<Copy | null> => {
+    if ((await files.kind(kept)).kind !== "file") {
+      known = null;
+      return null;
+    }
     const decoded = decodeWith(
       copyCodec,
       JSON.parse(new TextDecoder().decode(await files.read(kept))) as Json,
@@ -396,8 +402,9 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
           };
     return copy;
   };
+  const read = (): Promise<Copy | null> => inTurn(readNow);
 
-  const keep = async (input: Json, sender: string): Promise<string> => {
+  const keepNow = async (input: Json, sender: string): Promise<string> => {
     const decoded = decodeWith(copyCodec, input);
     if (decoded.kind === "refused")
       throw new Error(`the copy of Home does not read: ${decoded.why}`);
@@ -408,7 +415,7 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     const home = homeIn(copy);
     if (unsound !== null || home === null)
       throw new Error(unsound ?? "the copy of Home names no Home");
-    if (known === null) await read();
+    if (known === null) await readNow();
     const was = known;
     if (
       was !== null &&
@@ -428,6 +435,8 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     };
     return copy.revision;
   };
+  const keep = (input: Json, sender: string): Promise<string> =>
+    inTurn(() => keepNow(input, sender));
 
   const acked = new Map<string, string>();
 
@@ -506,16 +515,16 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
 
   let opened: {
     readonly revision: string;
-    readonly read: Promise<Map<TendyId, CopyRead>>;
+    readonly views: ReadonlyMap<TendyId, CopyRead>;
   } | null = null;
 
   const openedOf = async (
     revision: string,
     home: TendyId,
-  ): Promise<Map<TendyId, CopyRead>> => {
-    const copy = await read();
+  ): Promise<ReadonlyMap<TendyId, CopyRead> | null> => {
+    const copy = await readNow();
+    if (copy === null || copy.revision !== revision) return null;
     const views = new Map<TendyId, CopyRead>();
-    if (copy === null || copy.revision !== revision) return views;
     const root = `${unpackedUnder}/${Bun.hash(revision).toString(36)}`;
     for (const member of [
       { id: home, files: copy.home.files },
@@ -545,21 +554,28 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     return views;
   };
 
-  const reader = async (id: TendyId): Promise<CopyRead | null> => {
+  const viewOf = async (id: TendyId): Promise<CopyRead | null> => {
     if (known === null || (known.home !== id && !known.gardens.includes(id)))
       return null;
-    if (opened === null || opened.revision !== known.revision) {
-      const opening = {
-        revision: known.revision,
-        read: openedOf(known.revision, known.home),
-      };
-      opened = opening;
-      opening.read.catch(() => {
-        if (opened === opening) opened = null;
-      });
+    if (opened?.revision !== known.revision) {
+      const { revision, home } = known;
+      opened = null;
+      const views = await openedOf(revision, home);
+      if (views === null) return null;
+      opened = { revision, views };
     }
-    return (await opened.read).get(id) ?? null;
+    return opened?.views.get(id) ?? null;
   };
+
+  // The answer is read in the same turn, since the next copy clears this one's folder.
+  const fromCopy = <A>(
+    id: TendyId,
+    work: (copy: CopyRead) => Promise<A>,
+  ): Promise<A | null> =>
+    inTurn(async () => {
+      const copy = await viewOf(id);
+      return copy === null ? null : work(copy);
+    });
 
   const reads = async (
     name: ProcedureName,
@@ -572,21 +588,16 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
       typeof input.tendy !== "string"
     )
       return null;
-    const copy = await reader(input.tendy as TendyId);
-    return copy === null
-      ? null
-      : answering(input as { readonly tendy: TendyId }, copy);
+    return fromCopy(input.tendy as TendyId, (copy) =>
+      answering(input as { readonly tendy: TendyId }, copy),
+    );
   };
 
-  const stand = async (tendy: TendyId): Promise<CopiedStand | null> => {
-    const copy = await reader(tendy);
-    return copy === null
-      ? null
-      : {
-          epoch: `copy-${copy.revision}`,
-          page: await copy.transcript.page(null),
-        };
-  };
+  const stand = (tendy: TendyId): Promise<CopiedStand | null> =>
+    fromCopy(tendy, async (copy) => ({
+      epoch: `copy-${copy.revision}`,
+      page: await copy.transcript.page(null),
+    }));
 
   const unreached = (others: readonly MachineEntry[]): Unreached | null => {
     const listed = options.entries();
