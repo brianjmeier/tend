@@ -4,6 +4,7 @@ import { resolve as pathFrom } from "node:path";
 import {
   branchRef,
   elsewhereWords,
+  FileError,
   folderOf as parentOf,
   nameOf as lastOf,
   standsAt,
@@ -736,17 +737,16 @@ export const gitRepo = (
     );
   };
 
-  // A disk that is away leaves its mount folder missing or empty. A folder
-  // Tend may not list cannot tell, so it counts as away.
+  // A disk that is away leaves its mount folder missing or empty.
   const inReach = async (folder: string): Promise<boolean> =>
     (await files.kind(`${folder}/.`)).kind === "folder" &&
-    (await files.list(folder).catch(() => [])).length > 0;
+    (await files.list(folder)).length > 0;
 
   type Fate = "standing" | "waited-for" | "deleted" | "unrecorded";
 
   const FATES_HELD: ReadonlySet<Fate> = new Set(["standing", "waited-for"]);
 
-  const fateOf = async (kept: Reading): Promise<Fate> => {
+  const fateRead = async (kept: Reading): Promise<Fate> => {
     if ((await files.kind(kept.at)).kind !== "missing") return "standing";
     if ((await files.kind(kept.gitdir)).kind === "missing") return "unrecorded";
     if (!(await inReach(parentOf(kept.at)))) return "waited-for";
@@ -756,6 +756,13 @@ export const gitRepo = (
       ? "waited-for"
       : "deleted";
   };
+
+  // What cannot be read cannot be told from what is away, so it is kept.
+  const fateOf = (kept: Reading): Promise<Fate> =>
+    fateRead(kept).catch((error: unknown) => {
+      if (error instanceof FileError) return "waited-for";
+      throw error;
+    });
 
   // Git prunes every worktree it cannot see, so one on a disk that is away
   // would come back unknown to it. Then only the deleted ones go.

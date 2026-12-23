@@ -40,7 +40,7 @@ import {
 import { RESTING, WorkStretch, type Working } from "./work-stretch";
 import { Quoting } from "./quote";
 import { useScroll, type Anchor, type ScrollAnchor } from "./scroll";
-import { useFollowedWhenShown } from "./visibility";
+import { useWhenShownAgain } from "./visibility";
 import { AT_THE_END, readingAt, revealedTo, useKeptReading } from "./reading";
 import type { Place } from "../shell/tabs";
 import type { Caption } from "./turns";
@@ -693,7 +693,7 @@ export const TranscriptView = memo(function TranscriptView({
     ];
     return () => unwatched.forEach((unwatch) => unwatch());
   }, [scroll, following, placing]);
-  useFollowedWhenShown(following, () => {
+  useWhenShownAgain(following, () => {
     const log = scroller.current;
     anchor.current = null;
     setFollowing(true);

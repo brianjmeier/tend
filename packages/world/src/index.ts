@@ -468,6 +468,10 @@ export const pathOf = (url: string): string => {
   return `${parsed.pathname}${parsed.search}`;
 };
 
+export const REDIRECTS: ReadonlySet<number> = new Set([
+  301, 302, 303, 307, 308,
+]);
+
 const LOOPBACK_V4 = /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
 
 export const isLoopback = (url: string): boolean => {
