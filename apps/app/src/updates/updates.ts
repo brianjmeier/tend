@@ -444,7 +444,9 @@ export const candidateId = (snapshot: UpdateSnapshot): string | null =>
     : null;
 
 export const staysWords = (snapshot: UpdateSnapshot): string | null =>
-  snapshot.running === "candidate" && snapshot.offers === "released"
+  snapshot.running === "candidate" &&
+  snapshot.offers === "released" &&
+  snapshot.version === null
     ? `You keep ${runningName(snapshot)} until a newer version is released.`
     : null;
 

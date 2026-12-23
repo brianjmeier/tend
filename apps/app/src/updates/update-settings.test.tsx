@@ -1155,6 +1155,24 @@ test("with one candidate prepared, a newer one is offered by its own name", asyn
   expect(card.textContent).not.toContain("bbbbbbbb");
 });
 
+test("once a newer version is released, a candidate no longer says that it stays until then", async () => {
+  const { view } = settings(
+    {
+      ...CANDIDATE,
+      offers: "released",
+      phase: "available",
+      version: "0.0.26",
+      token: "update-4",
+      notes: "0.0.26+900.dddddddd.0123456789ab",
+      offered: "released",
+    },
+    false,
+    async () => {},
+  );
+  await view.findByText("Tend 0.0.26 is available");
+  expect(view.queryByText(/You keep/)).toBeNull();
+});
+
 test("a build nobody has said is released or a candidate goes by its number and commit", async () => {
   const { view } = settings(
     { ...CANDIDATE, currentVersion: "0.0.26", running: "unknown" },
