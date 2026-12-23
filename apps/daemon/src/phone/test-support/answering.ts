@@ -68,6 +68,8 @@ export type FrontDoor = {
 
 export const frontDoor = (door: FrontDoor, served: string[]): Serve => {
   const inner = serve({
+    clock: { monotonic: () => 0 },
+    drew: () => {},
     held: (_name, work) => work(),
     holds: async () => ({
       kind: "whole",

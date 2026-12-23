@@ -21,6 +21,7 @@ import { WIRE_MARK } from "../../../../packages/protocol/src/wire";
 import type { Data } from "../../../../packages/view/src/index";
 import type {
   Arrived,
+  Clock,
   MachineId,
   Serve,
   Served,
@@ -215,6 +216,8 @@ export type ServeOptions = {
   readonly mcp: McpDoor;
   readonly leases?: LeaseDoor;
   readonly data: () => Data;
+  readonly clock: Pick<Clock, "monotonic">;
+  readonly drew: (tookMs: number) => void;
   readonly live: (ask: LiveAsk, signal: AbortSignal) => LiveFollow;
   readonly terminal: (
     ask: TerminalLease,
@@ -339,8 +342,11 @@ export const serve = (options: ServeOptions): Serve => {
     );
   };
 
-  const lines = dataLines(pulse, () =>
-    options.held("the window's data", options.data),
+  const lines = dataLines(
+    pulse,
+    () => options.held("the window's data", options.data),
+    options.clock,
+    options.drew,
   );
 
   const stream = (arrived: Arrived): Served => {

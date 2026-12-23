@@ -1198,6 +1198,7 @@ const composeIn = async (
   });
   const life = new AbortController();
   runtime.scope("runs").own(() => life.abort());
+  let drawingTook = 0;
   const farListings = listings({
     writer,
     clock: world.clock,
@@ -1207,6 +1208,7 @@ const composeIn = async (
       changes.touch();
       catalogued?.heard();
     },
+    drawing: () => drawingTook,
     stopping: unrouting.signal,
     holdsRoot: (listed) =>
       roster.homeOn() === machine && roster.root() !== listed,
@@ -4552,6 +4554,10 @@ const composeIn = async (
         running.call(tendy, listed.call, targetedInput(listed, input), signal),
     },
     data: joinedData,
+    clock: world.clock,
+    drew: (tookMs) => {
+      drawingTook = tookMs;
+    },
     live: liveFollow({
       local: liveHere,
       host: showing.host,

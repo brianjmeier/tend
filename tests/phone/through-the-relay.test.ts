@@ -159,6 +159,8 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
     ],
   };
   const front = serve({
+    clock: { monotonic: () => 0 },
+    drew: () => {},
     held: (_name, work) => work(),
     holds: async () => ({
       kind: "whole",
