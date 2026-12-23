@@ -1,49 +1,23 @@
-import { readFileSync } from "node:fs";
+type SigningRequest = { kind: "candidate" } | { kind: "manual" };
 
-type Trigger = {
-  head_repository: { full_name: string };
-  event: string;
-  path: string;
-  head_sha: string;
-  conclusion: string;
-  display_title: string;
-};
-
-export const requestedVersion = (run: Trigger, repository: string) => {
-  if (
-    run.event !== "push" ||
-    run.conclusion !== "success" ||
-    run.path !== ".github/workflows/request-release.yml" ||
-    run.head_repository.full_name !== repository ||
-    !/^v\d+\.\d+\.\d+$/.test(run.display_title)
-  ) {
-    throw new Error(
-      "Only a successful version tag request from this repository can release",
-    );
-  }
-  return run.display_title;
-};
-
-type SigningRequest = { kind: "tag"; version: string } | { kind: "manual" };
-
+/** A candidate signs without a reviewer because its run already builds what landed on main. */
 export const signingRequest = (
   purpose: string,
+  asked: string,
   event: string,
-  repository: string,
-  commit: string,
-  readRun: () => Trigger,
 ): SigningRequest => {
-  if (event === "workflow_run") {
-    const run = readRun();
-    if (run.head_sha !== commit)
-      throw new Error("Signing builds only the commit the tag request names");
-    return { kind: "tag", version: requestedVersion(run, repository) };
-  }
-  if (event === "workflow_dispatch" && purpose === "phones")
+  if (
+    asked === "candidate" &&
+    (event === "push" || event === "workflow_dispatch")
+  )
+    return { kind: "candidate" };
+  if (
+    asked === "manual" &&
+    event === "workflow_dispatch" &&
+    purpose === "phones"
+  )
     return { kind: "manual" };
-  throw new Error(
-    "Signing requires a successful version tag request or a manual phone beta",
-  );
+  throw new Error("Signing requires a candidate cut or a manual phone beta");
 };
 
 type Ruleset = {
@@ -118,7 +92,7 @@ export const checkProtection = (
   }
   requireMainOnly(environment.deployment_branch_policy, policies);
   if (
-    request.kind === "tag" &&
+    request.kind === "candidate" &&
     !environment.protection_rules.some(
       (rule) => rule.type === "required_reviewers",
     )
@@ -188,21 +162,6 @@ export async function verifyDeployment(
   );
   if (compared.status !== "identical" && compared.status !== "ahead")
     throw new Error("The source commit is not on main");
-  if (request.kind === "tag") {
-    const ref: { object: { type: string; sha: string } } = await get(
-      `git/ref/tags/${request.version}`,
-    );
-    const tagged =
-      ref.object.type === "tag"
-        ? (
-            (await get(`git/tags/${ref.object.sha}`)) as {
-              object: { sha: string };
-            }
-          ).object.sha
-        : ref.object.sha;
-    if (tagged !== sha)
-      throw new Error(`${request.version} does not name the source commit`);
-  }
   const sets: { id: number; target: string; enforcement: string }[] = await get(
     "rulesets?per_page=100",
   );
@@ -236,14 +195,8 @@ if (import.meta.main) {
   if (!repo || !sha) throw new Error("Missing repository or source commit");
   const request = signingRequest(
     purpose,
+    process.env.REQUEST ?? "",
     process.env.GITHUB_EVENT_NAME ?? "",
-    repo,
-    sha,
-    () => {
-      const path = process.env.GITHUB_EVENT_PATH;
-      if (!path) throw new Error("Missing request event");
-      return JSON.parse(readFileSync(path, "utf8")).workflow_run;
-    },
   );
   await verifyDeployment(repo, sha, targets, request);
 }

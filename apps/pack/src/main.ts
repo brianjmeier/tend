@@ -4,10 +4,13 @@ import { realWorld } from "../../../packages/world/src/real";
 import { packApp, startWindowBuild } from "./app";
 import { built, hostTarget, MANIFEST, planOf } from "./index";
 
-const USAGE = "usage: bun run build [--dirty]";
+const USAGE = "usage: bun run build [--dirty | --candidate]";
 
 const args = process.argv.slice(2);
-if (args.length > 1 || (args.length === 1 && args[0] !== "--dirty")) {
+if (
+  args.length > 1 ||
+  (args.length === 1 && args[0] !== "--dirty" && args[0] !== "--candidate")
+) {
   process.stderr.write(`${USAGE}\n`);
   process.exit(2);
 }
@@ -27,7 +30,7 @@ const planned = await planOf(world, {
   out: `${repo}/.cache/tend/build`,
   bun: process.execPath,
   dirty: args[0] === "--dirty",
-  named: "by-source",
+  named: args[0] === "--candidate" ? "by-cut" : "by-source",
 });
 if (planned.kind === "refused") {
   process.stderr.write(`${planned.why}\n`);

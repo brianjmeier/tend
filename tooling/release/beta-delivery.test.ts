@@ -3,14 +3,13 @@ import { resolve } from "node:path";
 import { readdirSync } from "node:fs";
 import {
   buildFilters,
-  requireManualGroups,
   requireUnusedBuild,
   waitForTestFlight,
 } from "./testflight";
 
 const workflows = resolve(import.meta.dir, "../../.github/workflows");
 
-test("only the tag-gated release workflows can distribute releases, attach APKs or upload to TestFlight", async () => {
+test("only a candidate cut and a release to everyone can distribute files or upload to TestFlight", async () => {
   const delivery = [];
   for (const file of readdirSync(workflows).filter((name) =>
     /\.ya?ml$/.test(name),
@@ -19,7 +18,11 @@ test("only the tag-gated release workflows can distribute releases, attach APKs 
     if (/gh release (create|upload)|--upload-app/.test(text))
       delivery.push(file);
   }
-  expect(delivery.sort()).toEqual(["mobile-release.yml", "update.yml"]);
+  expect(delivery.sort()).toEqual([
+    "mobile-release.yml",
+    "release.yml",
+    "update.yml",
+  ]);
 });
 
 test("TestFlight must finish processing exactly one non-expired build", async () => {
@@ -104,23 +107,4 @@ test("the TestFlight query distinguishes a build number from the app's marketing
     expect(() => buildFilters(id, "0.0.1", "2001")).toThrow();
   expect(() => buildFilters("12345", "", "2001")).toThrow();
   expect(() => buildFilters("12345", "0.0.1", "2001,2002")).toThrow();
-});
-
-test("a Candidate refuses a TestFlight group that gets every build, or does not say", () => {
-  const group = (isInternalGroup: boolean, hasAccessToAllBuilds: boolean) => ({
-    attributes: { isInternalGroup, hasAccessToAllBuilds },
-  });
-  const internal = group(true, false);
-  const external = group(false, false);
-  expect(() => requireManualGroups([internal, external])).not.toThrow();
-  for (const bad of [
-    {},
-    { attributes: { isInternalGroup: true } },
-    { attributes: { hasAccessToAllBuilds: false } },
-    group(true, true),
-    group(false, true),
-  ])
-    expect(() => requireManualGroups([internal, bad])).toThrow();
-  expect(() => requireManualGroups([external])).toThrow();
-  expect(() => requireManualGroups([])).toThrow();
 });

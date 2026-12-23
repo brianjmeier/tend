@@ -1,11 +1,16 @@
-name: Upgrade and release
-
-run-name: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.display_title || github.ref_name }}
+name: Desktop upgrade and candidate
 
 on:
-  workflow_run:
-    workflows: [Request Tend release]
-    types: [completed]
+  workflow_call:
+    inputs:
+      release: { required: true, type: boolean }
+    secrets:
+      PUBLIC_UPDATER_SIGNING_KEY: { required: true }
+      PUBLIC_UPDATER_PASSWORD: { required: true }
+      APPLE_CERTIFICATE: { required: true }
+      APPLE_CERTIFICATE_PASSWORD: { required: true }
+      NOTARY_API_PRIVATE_KEY: { required: true }
+      TEND_RELEASE_TOKEN: { required: false }
   workflow_dispatch:
 
 permissions:
@@ -13,7 +18,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: tend-upgrade-${{ github.event_name == 'workflow_run' && 'release' || github.run_id }}
+  group: tend-upgrade-${{ github.run_id }}
   cancel-in-progress: false
 
 defaults:
@@ -21,7 +26,7 @@ defaults:
     shell: bash
 
 env:
-  SOURCE: ${{ github.event.workflow_run.head_sha || github.sha }}
+  SOURCE: ${{ github.sha }}
   DISTRIBUTION: ${{ vars.TEND_RELEASE_REPOSITORY }}
   TEND_UPDATER_PUBLIC_KEY: ${{ vars.TEND_UPDATER_PUBLIC_KEY }}
   CARGO_BUILD_JOBS: "4"
@@ -36,7 +41,6 @@ jobs:
     timeout-minutes: 10
     outputs:
       apple: ${{ steps.mode.outputs.apple }}
-      candidate: ${{ steps.mode.outputs.candidate }}
       tag: ${{ steps.plan.outputs.tag }}
       current: ${{ steps.plan.outputs.current }}
       baseline: ${{ steps.plan.outputs.baseline }}
@@ -53,12 +57,12 @@ jobs:
         with: { bun-version: 1.5.0 }
       - run: bun install --frozen-lockfile --ignore-scripts
       - id: mode
-        if: github.event_name == 'workflow_run'
+        if: inputs.release
         env:
           TEND_APPLE_DISTRIBUTION: ${{ vars.TEND_APPLE_DISTRIBUTION }}
-          TEND_RELEASE_TRACK: ${{ vars.TEND_RELEASE_TRACK }}
           CHANNEL_TOKEN: ${{ github.token }}
           NOTARY_ID: ${{ vars.NOTARY_API_KEY_ID }}
+          REQUEST: candidate
           TESTFLIGHT_ID: ${{ vars.TESTFLIGHT_API_KEY_ID }}
         run: |
           apple=${TEND_APPLE_DISTRIBUTION:?}
@@ -66,18 +70,18 @@ jobs:
             [[ -n "$NOTARY_ID" && -n "$TESTFLIGHT_ID" && "$NOTARY_ID" != "$TESTFLIGHT_ID" ]] || exit 1
           fi
           bun tooling/release/protection.ts release "$apple"
-          bun tooling/release/candidate.ts plan stable
           echo "apple=$apple" >> "$GITHUB_OUTPUT"
           bun tooling/release/desktop.ts key >/dev/null
       - id: plan
         env:
           CHANNEL_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release || false }}
         run: bun tooling/release/upgrade.ts plan
 
   ci:
     name: Verify source
     needs: [plan]
-    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
+    if: inputs.release && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     uses: ./.github/workflows/ci.yml
 
   package-mac:
@@ -99,7 +103,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           {
-            ref: "${{ github.event.workflow_run.head_sha }}",
             fetch-depth: 0,
             persist-credentials: false,
           }
@@ -160,7 +163,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           {
-            ref: "${{ github.event.workflow_run.head_sha }}",
             fetch-depth: 0,
             persist-credentials: false,
           }
@@ -222,7 +224,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           {
-            ref: "${{ github.event.workflow_run.head_sha }}",
             fetch-depth: 0,
             persist-credentials: false,
           }
@@ -293,7 +294,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           {
-            ref: "${{ github.event.workflow_run.head_sha }}",
             persist-credentials: false,
           }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -345,7 +345,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           {
-            ref: "${{ github.event.workflow_run.head_sha }}",
             persist-credentials: false,
           }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -391,7 +390,7 @@ jobs:
   sign:
     needs:
       [plan, ready, ci, package-mac, package-linux-x64, package-linux-arm64]
-    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
+    if: inputs.release && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     runs-on: macos-26
     outputs:
       artifact: ${{ steps.signed.outputs.artifact-id }}
@@ -401,14 +400,12 @@ jobs:
       VERSION: ${{ needs.plan.outputs.version }}
       BASELINE: ${{ needs.plan.outputs.baseline }}
       CURRENT: ${{ needs.plan.outputs.current }}
-      RELEASE_TAG: ${{ needs.plan.outputs.tag }}
       APPLE_MODE: ${{ needs.plan.outputs.apple }}
       APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           {
-            ref: "${{ github.event.workflow_run.head_sha }}",
             persist-credentials: false,
           }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -435,7 +432,7 @@ jobs:
           mkdir -p .cache/tend/release
           cp "$RUNNER_TEMP/macos-arm64/built.json" .cache/tend/release/
           build=$(jq -er .build .cache/tend/release/built.json)
-          [[ "$build" =~ ^"${VERSION}"\+[0-9a-f]{12}$ ]] || exit 1
+          [[ "$build" =~ ^"${VERSION}"\+[1-9][0-9]*\."${SOURCE:0:8}"\.[0-9a-f]{12}$ ]] || exit 1
           for target in linux-x64 linux-arm64; do
             tar -xOzf "$RUNNER_TEMP/$target/new/update.tar.gz" Tend/share/tend/build.json |
               jq -e --arg expected "$build" '.build == $expected'
@@ -468,17 +465,11 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.PUBLIC_UPDATER_SIGNING_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.PUBLIC_UPDATER_PASSWORD }}
         run: bun tooling/release/sign-desktop.ts
-      - id: seal
-        name: Seal a Candidate's signed files before they leave this job
-        if: needs.plan.outputs.candidate == 'true'
-        env:
-          CANDIDATE_KEY: ${{ secrets.TEND_CANDIDATE_KEY }}
-        run: bun tooling/release/candidate-transfer.ts seal ".cache/tend/release/$RELEASE_TAG"
       - id: signed
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed-desktop
-          path: .cache/tend/release/${{ needs.plan.outputs.tag }}/
+          path: .cache/tend/release/v${{ needs.plan.outputs.version }}/
           if-no-files-found: error
           retention-days: 3
           compression-level: 0
@@ -487,7 +478,7 @@ jobs:
     name: Signed desktop and linked upgrade on a fresh runner · ${{ matrix.target }}
     needs:
       [plan, ready, sign, package-mac, package-linux-x64, package-linux-arm64]
-    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
+    if: inputs.release && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -513,7 +504,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           {
-            ref: "${{ github.event.workflow_run.head_sha }}",
             persist-credentials: false,
           }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -533,12 +523,6 @@ jobs:
           artifact-ids: ${{ needs.sign.outputs.artifact }}
           merge-multiple: true
           path: ${{ runner.temp }}/signed
-      - id: unseal
-        name: Open a Candidate's signed files for the upgrade
-        if: needs.plan.outputs.candidate == 'true'
-        env:
-          CANDIDATE_KEY: ${{ secrets.TEND_CANDIDATE_KEY }}
-        run: bun tooling/release/candidate-transfer.ts open "$RUNNER_TEMP/signed"
       - run: |
           bun install --frozen-lockfile --ignore-scripts
           bun tooling/release/desktop-release.ts restore "$TARGET"
@@ -546,18 +530,14 @@ jobs:
         run: bun tooling/release/hosted-linux.ts
       - run: bun tooling/release/desktop-release.ts signed
 
-  draft:
+  stage:
+    name: Stage the candidate
     permissions: { contents: write, actions: read }
     needs: [plan, ready, sign, remote]
-    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
+    if: inputs.release && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true'
     runs-on: ubuntu-24.04
     environment: release
     timeout-minutes: 30
-    outputs:
-      notes: ${{ steps.stage.outputs.notes }}
-      release_id: ${{ steps.stage.outputs.id }}
-      digest: ${{ steps.stage.outputs.digest }}
-      assets: ${{ steps.stage.outputs.assets }}
     steps:
       - id: require-artifacts
         name: Require the signing jobs’ artifact IDs
@@ -570,141 +550,31 @@ jobs:
           artifact-ids: ${{ needs.sign.outputs.artifact }}
           merge-multiple: true
           path: out
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.plan.outputs.candidate == 'true'
-        with:
-          {
-            ref: "${{ github.event.workflow_run.head_sha }}",
-            persist-credentials: false,
-            path: source,
-          }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: needs.plan.outputs.candidate == 'true'
-        with: { bun-version: 1.5.0 }
-      - id: unseal
-        name: Open a Candidate's signed files for the private draft
-        if: needs.plan.outputs.candidate == 'true'
-        env:
-          CANDIDATE_KEY: ${{ secrets.TEND_CANDIDATE_KEY }}
-        run: bun source/tooling/release/candidate-transfer.ts open out
-      - id: stage
+      - name: Upload the tested files to a draft and compare them
         env:
           APPLE_MODE: ${{ needs.plan.outputs.apple }}
-          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          TAG: ${{ needs.plan.outputs.tag }}
           GH_TOKEN: ${{ env.DISTRIBUTION == github.repository && github.token || secrets.TEND_RELEASE_TOKEN }}
         run: |
           cd out
           shasum -a 256 -c SHA256SUMS
-          jq -e --arg sha "$SOURCE" --arg tag "$RELEASE_TAG" '.commit == $sha and ("v" + .version) == $tag and (.platforms | length == 3)' latest.json
+          jq -e --arg sha "$SOURCE" --arg version "$VERSION" '.commit == $sha and .version == $version and (.platforms | length == 3)' latest.json
+          [[ "$TAG" == "candidate-${SOURCE:0:8}" ]] || exit 1
           [[ "$(gh api "repos/$DISTRIBUTION" --jq '.visibility')" == public ]] || exit 1
-          notes="Source commit $SOURCE"
-          if [[ "$APPLE_MODE" == unsigned ]]; then
-            notes="$notes. Mac build is ad hoc and not notarized by Apple. No TestFlight build in this release."
-          fi
-          echo "notes=$notes" >> "$GITHUB_OUTPUT"
-          verify=()
-          if [[ "${{ env.DISTRIBUTION == github.repository }}" == true ]]; then verify=(--verify-tag); fi
-          gh release create "$RELEASE_TAG" --draft "${verify[@]}" --repo "$DISTRIBUTION" --title "Tend ${RELEASE_TAG#v}" \
-            --notes "$notes" ./*.tar.gz ./*.sig latest.json SHA256SUMS
-          compare=$(mktemp -d)
-          gh release download "$RELEASE_TAG" --repo "$DISTRIBUTION" --dir "$compare"
-          for name in *; do cmp "$name" "$compare/$name"; done
-          echo "assets=$(printf '%s\n' * | jq -R . | jq -sc 'sort')" >> "$GITHUB_OUTPUT"
-          export LC_ALL=C
-          echo "digest=$(shasum -a 256 ./* | shasum -a 256 | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-          id=$(gh release view "$RELEASE_TAG" --repo "$DISTRIBUTION" --json databaseId --jq '.databaseId')
-          [[ "$id" =~ ^[0-9]+$ ]] || exit 1
-          echo "id=$id" >> "$GITHUB_OUTPUT"
-
-  candidate:
-    name: Candidate ready for QA
-    needs: [plan, draft]
-    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true' && needs.plan.outputs.candidate == 'true'
-    permissions: { contents: read }
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+          notes=$(mktemp)
           {
-            ref: "${{ github.event.workflow_run.head_sha }}",
-            persist-credentials: false,
-          }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
-      - run: bun install --frozen-lockfile --ignore-scripts
-      - name: Tell the reviewer how to fetch and check the private draft
-        env:
-          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
-          ID: ${{ needs.draft.outputs.release_id }}
-          DIGEST: ${{ needs.draft.outputs.digest }}
-        run: bun tooling/release/candidate.ts summary stable
-
-  stable:
-    name: Promote the Candidate after QA
-    needs: [plan, draft, candidate]
-    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true' && needs.plan.outputs.candidate == 'true'
-    runs-on: ubuntu-24.04
-    environment: stable
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0, persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
-      - run: bun install --frozen-lockfile --ignore-scripts
-      - name: Require approval of exactly this draft, over the same published release
-        env:
-          CHANNEL_TOKEN: ${{ github.token }}
-          EXPECT_CURRENT: v${{ needs.plan.outputs.current }}
-          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
-          APPLE_MODE: ${{ needs.plan.outputs.apple }}
-          ID: ${{ needs.draft.outputs.release_id }}
-          DIGEST: ${{ needs.draft.outputs.digest }}
-        run: |
-          bun tooling/release/candidate.ts approve stable
-          bun tooling/release/protection.ts release "$APPLE_MODE"
-          bun tooling/release/upgrade.ts plan
-
-  publish:
-    permissions: { contents: write, actions: read }
-    needs: [plan, ready, draft, stable]
-    if: >-
-      !cancelled() &&
-      github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' && needs.plan.outputs.release == 'true' &&
-      needs.plan.result == 'success' && needs.ready.result == 'success' && needs.draft.result == 'success' &&
-      ((needs.plan.outputs.candidate == 'false' && needs.stable.result == 'skipped') ||
-       (needs.plan.outputs.candidate == 'true' && needs.stable.result == 'success'))
-    runs-on: ubuntu-24.04
-    environment: release
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0, persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
-      - env:
-          CHANNEL_TOKEN: ${{ github.token }}
-          EXPECT_CURRENT: v${{ needs.plan.outputs.current }}
-        run: |
-          bun install --frozen-lockfile --ignore-scripts
-          bun tooling/release/upgrade.ts plan
-      - name: Promote only the checked draft
-        env:
-          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
-          GH_TOKEN: ${{ env.DISTRIBUTION == github.repository && github.token || secrets.TEND_RELEASE_TOKEN }}
-          ID: ${{ needs.draft.outputs.release_id }}
-          NOTES: ${{ needs.draft.outputs.notes }}
-          DIGEST: ${{ needs.draft.outputs.digest }}
-          ASSETS: ${{ needs.draft.outputs.assets }}
-        run: |
-          [[ "$ID" =~ ^[0-9]+$ ]] || exit 1
-          gh api "repos/$DISTRIBUTION/releases/$ID" | jq -e --arg tag "$RELEASE_TAG" --arg notes "$NOTES" --argjson assets "$ASSETS" \
-            '.tag_name == $tag and .draft and .prerelease == false and .body == $notes and ([.assets[].name] | sort) == $assets'
+            echo "Source commit $SOURCE"
+            echo
+            echo "Candidate \`${SOURCE:0:8}\` is for testing. It becomes Tend $VERSION if it is released to everyone."
+            if [[ "$APPLE_MODE" == unsigned ]]; then echo; echo "Mac build is ad hoc and not notarized by Apple. No TestFlight build in this candidate."; fi
+            echo
+            echo "[Release it to everyone](https://github.com/$GITHUB_REPOSITORY/actions/workflows/release.yml) · [its checks](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+          } > "$notes"
+          held=$(gh api --paginate "repos/$DISTRIBUTION/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\" and .draft) | .id")
+          for id in $held; do gh api --method DELETE "repos/$DISTRIBUTION/releases/$id"; done
+          gh release create "$TAG" --draft --prerelease --target "$SOURCE" --repo "$DISTRIBUTION" --title "Candidate ${SOURCE:0:8}" \
+            --notes-file "$notes" ./*.tar.gz ./*.sig latest.json SHA256SUMS
           compare=$(mktemp -d)
-          gh release download "$RELEASE_TAG" --repo "$DISTRIBUTION" --dir "$compare"
-          [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
-          export LC_ALL=C
-          [[ "$(cd "$compare" && shasum -a 256 ./* | shasum -a 256 | cut -d' ' -f1)" == "$DIGEST" ]] || exit 1
-          gh api --method PATCH "repos/$DISTRIBUTION/releases/$ID" -F draft=false -f make_latest=true |
-            jq -e --arg tag "$RELEASE_TAG" '.tag_name == $tag and .draft == false and .prerelease == false'
+          gh release download "$TAG" --repo "$DISTRIBUTION" --dir "$compare"
+          diff -r . "$compare"

@@ -273,7 +273,7 @@ test("only the job a person approves holds the nixpkgs token, and only a publish
   expect(jobs["submit"]?.needs).toEqual(["prepare"]);
   expect(jobs["prepare"]?.needs).toEqual(["release", "build"]);
   for (const words of [
-    "github.event.workflow_run.event == 'workflow_run'",
+    "github.event.workflow_run.event == 'workflow_dispatch'",
     "github.event.workflow_run.conclusion == 'success'",
     "github.event.workflow_run.head_repository.full_name == github.repository",
   ])

@@ -14,7 +14,7 @@ import {
 import { realWorld } from "../../packages/world/src/real";
 import { PINS, pinnedIn } from "../../apps/channel/src/pins";
 import { productionKey } from "../../apps/channel/src/index";
-import { LINUX, plan, publicManifest, type Linux } from "./upgrade";
+import { LINUX, publicManifest, type Cutting, type Linux } from "./upgrade";
 
 const fail = (why: string): never => {
   throw new Error(why);
@@ -99,7 +99,7 @@ const linux = async (publicKey: string) => {
 };
 
 export const assemble = (
-  request: ReturnType<typeof plan>,
+  request: Cutting,
   mac: unknown,
   distribution: string,
   key: string,
@@ -128,19 +128,11 @@ export const assemble = (
 
 const writeManifest = (folder: string, key: string) => {
   const version = env("VERSION");
-  const pinned = desktopPins(version, (path) => readFileSync(path, "utf8"));
-  const request = plan({
-    tag: env("RELEASE_TAG"),
-    current: env("CURRENT"),
-    sha: env("SOURCE"),
-    baseline: env("BASELINE"),
-    onMain: true,
-    pinned,
-  });
+  desktopPins(version, (path) => readFileSync(path, "utf8"));
   const file = join(folder, "latest.json");
   const mac = JSON.parse(readFileSync(file, "utf8"));
   const manifest = assemble(
-    request,
+    { version, sha: env("SOURCE") },
     mac,
     env("DISTRIBUTION"),
     key,

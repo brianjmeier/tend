@@ -1,8 +1,6 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
-import { requiredEnvironments } from "./protection";
 
 const root = resolve(import.meta.dir, "../..");
 const source = await Bun.file(root + "/.github/workflows/update.yml").text();
@@ -48,21 +46,19 @@ const lineageIn = (table: typeof jobs, name: string): string[] =>
 const lineage = (name: string): string[] => lineageIn(jobs, name);
 const mobileLineage = (name: string): string[] => lineageIn(mobileJobs, name);
 
-test("upgrade jobs run for delivery or an explicit rehearsal, never on pull requests or branch pushes", () => {
+test("upgrade jobs run for a candidate or an explicit rehearsal, and a rehearsal can never sign", () => {
   for (const [text, parsed, table] of [
     [source, workflow, jobs],
     [mobileSource, mobileWorkflow, mobileJobs],
   ] as const) {
     expect(Object.keys(parsed.on).sort()).toEqual([
+      "workflow_call",
       "workflow_dispatch",
-      "workflow_run",
     ]);
-    expect(parsed.on.workflow_run).toEqual({
-      workflows: ["Request Tend release"],
-      types: ["completed"],
+    expect(parsed.on.workflow_call).toMatchObject({
+      inputs: { release: { required: true, type: "boolean" } },
     });
-    expect(parsed.on).not.toHaveProperty("pull_request");
-    expect(parsed.on).not.toHaveProperty("push");
+    expect(parsed.on.workflow_dispatch).toBeNull();
     expect(parsed.permissions).toEqual({ contents: "read", actions: "read" });
     expect(parsed.concurrency["cancel-in-progress"]).toBe(false);
     expect(runsIn(table, "plan")).toContain("protection.ts release");
@@ -79,7 +75,7 @@ test("upgrade jobs run for delivery or an explicit rehearsal, never on pull requ
   expect(mobileSource).toContain("secrets.TESTFLIGHT_API_PRIVATE_KEY");
 });
 
-test("desktop and mobile releases are split: desktop promotion never blocks on mobile, and iOS and Android ship independently", () => {
+test("desktop and phones are checked apart: neither the desktop's draft, iOS nor Android waits for another", () => {
   for (const gate of [
     "ci",
     "package-mac",
@@ -90,9 +86,8 @@ test("desktop and mobile releases are split: desktop promotion never blocks on m
     "ready",
     "remote",
     "sign",
-    "draft",
   ]) {
-    expect(lineage("publish")).toContain(gate);
+    expect(lineage("stage")).toContain(gate);
   }
   for (const mobileJob of [
     "android-build",
@@ -104,12 +99,10 @@ test("desktop and mobile releases are split: desktop promotion never blocks on m
     "mobile-ios",
     "signed-android",
     "publish-android",
-    "play",
     "testflight",
-    "candidate-ios",
   ]) {
     expect(jobs).not.toHaveProperty(mobileJob);
-    expect(lineage("publish")).not.toContain(mobileJob);
+    expect(lineage("stage")).not.toContain(mobileJob);
   }
   for (const gate of [
     "ci",
@@ -137,8 +130,6 @@ test("desktop and mobile releases are split: desktop promotion never blocks on m
   }
   expect(mobileLineage("publish-android")).not.toContain("ios");
   expect(mobileLineage("publish-android")).not.toContain("testflight");
-  for (const name of Object.keys(mobileJobs))
-    expect(mobileLineage(name)).not.toContain("play");
 
   for (const target of [
     "macos-arm64",
@@ -180,22 +171,8 @@ test("desktop and mobile releases are split: desktop promotion never blocks on m
   );
   expect(mobileJobs["mobile-ios"]!.needs).toContain("ci");
   expect(mobileRuns("testflight")).toContain("--upload-app");
-  expect(runs("publish")).toContain("make_latest=true");
-  expect(runs("publish")).toContain("gh release download");
-  expect(runs("publish")).toContain("$DIGEST");
+  expect(runs("stage")).toContain("gh release download");
   expect(mobileRuns("testflight")).toContain("testflight.ts");
-  expect(runs("publish")).toContain("upgrade.ts plan");
-});
-
-test("publish expects exactly the files the draft uploaded, never a fixed count", () => {
-  expect(jobs.draft!.outputs?.assets).toBe("${{ steps.stage.outputs.assets }}");
-  expect(runs("draft")).toContain('echo "assets=');
-  const promote = jobs.publish!.steps!.find(
-    (one) => one.name === "Promote only the checked draft",
-  )!;
-  expect(promote.env!.ASSETS).toBe("${{ needs.draft.outputs.assets }}");
-  expect(promote.run).toContain("([.assets[].name] | sort) == $assets");
-  expect(promote.run).not.toMatch(/length ==/);
 });
 
 test("the release passes each protected phone secret by its exact name and nothing else", async () => {
@@ -231,7 +208,7 @@ test("the release passes each protected phone secret by its exact name and nothi
   );
 });
 
-test("credentials are scoped to protected jobs, signing and final promotion are separate", () => {
+test("credentials are scoped to protected jobs, and signing never touches a release", () => {
   const protectedDesktop = Object.entries(jobs).filter(([, config]) =>
     JSON.stringify(config).includes("secrets."),
   );
@@ -259,12 +236,8 @@ test("credentials are scoped to protected jobs, signing and final promotion are 
   }
   expect(jobs.sign?.environment).toBe("release");
   expect(jobs.sign?.["runs-on"]).toBe("macos-26");
-  expect(mobileJobs["mobile-android"]?.if).toContain(
-    "github.event_name == 'workflow_run'",
-  );
-  expect(mobileJobs["mobile-ios"]?.if).toContain(
-    "github.event_name == 'workflow_run'",
-  );
+  expect(mobileJobs["mobile-android"]?.if).toContain("inputs.release");
+  expect(mobileJobs["mobile-ios"]?.if).toContain("inputs.release");
   expect(jobs.ready?.needs?.sort()).toEqual([
     "linux-arm64",
     "linux-x64",
@@ -286,8 +259,8 @@ test("credentials are scoped to protected jobs, signing and final promotion are 
   expect(mobileRuns("ios-ready")).toContain("length == 3");
   expect(runs("sign")).toContain("notarize.ts");
   expect(runs("sign")).toContain("sign-desktop.ts");
-  expect(runs("draft")).toContain("--draft");
-  expect(runs("draft")).toContain("cmp ");
+  expect(runs("stage")).toContain("--draft --prerelease");
+  expect(runs("stage")).toContain("diff -r");
   expect(mobileRuns("testflight")).toContain("--validate-app");
   expect(mobileRuns("testflight")).not.toContain("gh release");
   expect(runs("sign")).not.toContain("gh release");
@@ -302,50 +275,6 @@ test("credentials are scoped to protected jobs, signing and final promotion are 
   ]);
 });
 
-test("Google Play delivery stays off until its variable is set, and never holds a tag's other deliveries", () => {
-  const play = mobileJobs.play!;
-  expect(play.needs).toEqual([
-    "plan",
-    "android-ready",
-    "mobile-android",
-    "signed-android",
-  ]);
-  expect(play.environment).toBe("deliver-android");
-  for (const condition of [
-    "github.event_name == 'workflow_run'",
-    "github.ref == 'refs/heads/main'",
-    "needs.plan.outputs.release == 'true'",
-    "vars.TEND_PLAY_DELIVERY != ''",
-    "vars.TEND_PLAY_DELIVERY != 'off'",
-  ])
-    expect(play.if).toContain(condition);
-  expect(play.if).not.toContain("||");
-  // Until someone creates the environment, naming it here would stop every tag.
-  for (const mode of ["signed", "unsigned"])
-    expect(requiredEnvironments("release", mode)).not.toContain(
-      "deliver-android",
-    );
-
-  const deliver = play.steps!.at(-1)!;
-  expect(deliver.run).toBe(
-    'bun tooling/release/google-play.ts "$RUNNER_TEMP/play-bundle"',
-  );
-  expect(deliver.env).toEqual({
-    CHANNEL_TOKEN: "${{ github.token }}",
-    PLAY_DELIVERY: "${{ vars.TEND_PLAY_DELIVERY }}",
-    PLAY_SERVICE_ACCOUNT_JSON: "${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}",
-    BUNDLE_DIGEST: "${{ needs.mobile-android.outputs.bundle_digest }}",
-    ANDROID_CERT_SHA256: "${{ needs.signed-android.outputs.certificate }}",
-  });
-  expect(mobileSource.split("secrets.PLAY_SERVICE_ACCOUNT_JSON")).toHaveLength(
-    2,
-  );
-  // The fingerprint is the signing environment's own, never a second copy.
-  expect(mobileJobs["signed-android"]!.outputs).toEqual({
-    certificate: "${{ vars.ANDROID_CERT_SHA256 }}",
-  });
-});
-
 test("the daemon and Computer Use may both hear the microphone", async () => {
   const script = (name: string) =>
     Bun.file(resolve(import.meta.dir, name)).text();
@@ -354,19 +283,6 @@ test("the daemon and Computer Use may both hear the microphone", async () => {
   );
   expect(await script("daemon.plist")).toContain(
     "<key>com.apple.security.device.audio-input</key>",
-  );
-});
-
-test("a version tag can only make a request without credentials or checkout", async () => {
-  const tag = await Bun.file(
-    root + "/.github/workflows/request-release.yml",
-  ).text();
-  expect(Bun.YAML.parse(tag)).toMatchObject({ on: { push: { tags: ["v*"] } } });
-  expect(tag).toContain("github.event.created");
-  expect(tag).toContain("!github.event.forced");
-  expect(tag).toContain("permissions: {}");
-  expect(tag).not.toMatch(
-    /uses:|secrets\.|environment:|upload-artifact|checkout/,
   );
 });
 
@@ -414,10 +330,7 @@ test("unsigned Apple builds stay distinct from OTA signing and TestFlight, inclu
   expect(mobileJobs.testflight!.if).toContain(
     "needs.plan.outputs.apple == 'signed'",
   );
-  const promote = jobs.publish!.if!;
-  expect(promote).toContain("!cancelled()");
-  expect(promote).toContain("needs.draft.result == 'success'");
-  expect(runs("draft")).toContain("not notarized");
+  expect(runs("stage")).toContain("not notarized");
 });
 
 test("the hosted upgrade checks exercise personal edits and exact release inputs", async () => {
@@ -613,13 +526,13 @@ test("Linux distro checks depend only on their own Linux desktop build and every
   }
 });
 
-test("only release staging, promotion and Android attachment can write the source repository's releases", () => {
+test("only staging a candidate and attaching its APK can write the source repository's releases", () => {
   const desktopWrites = Object.entries(jobs).filter(
     ([, job]) =>
       (job.permissions as { contents?: string } | undefined)?.contents ===
       "write",
   );
-  expect(desktopWrites.map(([name]) => name)).toEqual(["draft", "publish"]);
+  expect(desktopWrites.map(([name]) => name)).toEqual(["stage"]);
   const mobileWrites = Object.entries(mobileJobs).filter(
     ([, job]) =>
       (job.permissions as { contents?: string } | undefined)?.contents ===
@@ -628,7 +541,7 @@ test("only release staging, promotion and Android attachment can write the sourc
   expect(mobileWrites.map(([name]) => name)).toEqual(["publish-android"]);
   for (const [, job] of [...desktopWrites, ...mobileWrites]) {
     expect(job.environment).toBe("release");
-    expect(job.if).toContain("github.event_name == 'workflow_run'");
+    expect(job.if).toContain("inputs.release");
     expect(job.if).toContain("needs.plan.outputs.release == 'true'");
     expect(job.permissions).toEqual({ contents: "write", actions: "read" });
     const token = job.steps!.find((step) => step.env?.GH_TOKEN)?.env?.GH_TOKEN;
@@ -636,7 +549,7 @@ test("only release staging, promotion and Android attachment can write the sourc
       "${{ env.DISTRIBUTION == github.repository && github.token || secrets.TEND_RELEASE_TOKEN }}",
     );
   }
-  expect(runs("draft")).toContain("--verify-tag");
+  expect(runs("stage")).toContain('--target "$SOURCE"');
 });
 
 test("signed upgrades run on fresh native runners and exercise real SSH without long-lived host keys", async () => {
@@ -653,9 +566,7 @@ test("signed upgrades run on fresh native runners and exercise real SSH without 
       .filter(([, job]) => JSON.stringify(job).includes("TEND_GATE_GIT")),
   ).toEqual([]);
   expect(remote["runs-on"]).toBe("${{ matrix.runner }}");
-  expect(JSON.stringify(remote).match(/secrets\.\w+/g)).toEqual([
-    "secrets.TEND_CANDIDATE_KEY",
-  ]);
+  expect(JSON.stringify(remote)).not.toContain("secrets.");
   expect(JSON.stringify(remote)).not.toMatch(/TEND_UPGRADE_|REMOTE_HOST/);
   const preflight = "bun tooling/release/hosted-linux.ts";
   expect(runs("package-linux-x64")).toContain(preflight);
@@ -710,57 +621,26 @@ test("every job that runs Bun sets it up first, at the version this repository p
   expect(missing).toEqual([]);
 });
 
-test("delivery builds the tagged commit, while every job that checks whether to trust it runs main's own commit", async () => {
-  const TAGGED = "${{ github.event.workflow_run.head_sha }}";
-  const MAIN = "main's own commit";
+test("every job builds, tests and signs the one commit that started the run", async () => {
   for (const file of [
+    "cut-release.yml",
     "update.yml",
     "mobile-release.yml",
     "phone-beta.yml",
     "ci.yml",
   ]) {
-    const parsed = z
-      .looseObject({
-        env: z.record(z.string(), z.string()).optional(),
-        jobs: z.record(
-          z.string(),
-          z.looseObject({ steps: z.array(step).optional() }),
-        ),
-      })
+    const text = await Bun.file(`${root}/.github/workflows/${file}`).text();
+    expect(text).not.toMatch(/^\s+(ref:|\{ ref:)/m);
+    expect(text).not.toContain("workflow_run");
+  }
+  for (const file of ["update.yml", "mobile-release.yml", "phone-beta.yml"]) {
+    const { env } = z
+      .looseObject({ env: z.record(z.string(), z.string()) })
       .parse(
         Bun.YAML.parse(
           await Bun.file(`${root}/.github/workflows/${file}`).text(),
         ),
       );
-    const checks = (steps: readonly { run?: string }[]): boolean =>
-      steps.some((each) =>
-        /tooling\/release\/(upgrade\.ts plan|protection\.ts)/.test(
-          each.run ?? "",
-        ),
-      );
-    const refs = Object.values(parsed.jobs).flatMap((one) =>
-      (one.steps ?? [])
-        .filter((each) => each.uses?.startsWith("actions/checkout@"))
-        .map((each) => [
-          String(each.with?.ref ?? MAIN),
-          checks(one.steps ?? []) ? MAIN : TAGGED,
-        ]),
-    );
-    expect(refs.length).toBeGreaterThan(0);
-    expect(refs.map(([ref]) => ref)).toEqual(refs.map(([, wanted]) => wanted));
-    if (file !== "ci.yml")
-      expect(parsed.env?.SOURCE).toBe(
-        "${{ github.event.workflow_run.head_sha || github.sha }}",
-      );
+    expect(env.SOURCE).toBe("${{ github.sha }}");
   }
-  const scripts = new Bun.Glob("tooling/release/*.ts").scanSync(root);
-  const readers = [...scripts].filter(
-    (path) =>
-      !path.endsWith(".test.ts") &&
-      readFileSync(`${root}/${path}`, "utf8").includes("GITHUB_SHA") &&
-      path !== "tooling/release/upgrade.ts",
-  );
-  expect(readers).toEqual([]);
-  expect(source).not.toContain("$GITHUB_SHA");
-  expect(mobileSource).not.toContain("$GITHUB_SHA");
 });

@@ -40,42 +40,32 @@ test("the newest signed release above the store's comes first, never drafts, uns
   ]);
 });
 
-test("a published tag must have passed desktop promotion and TestFlight across split or combined runs", async () => {
-  const splitApi = (flight: string) => async (path: string) => {
-    if (path.includes("update.yml/runs"))
-      return { workflow_runs: [{ id: 42, display_title: ready.tag_name }] };
-    if (path.includes("runs/42/jobs"))
-      return { jobs: [{ name: "publish", conclusion: "success" }] };
-    if (path.includes("mobile-release.yml/runs"))
-      return { workflow_runs: [{ id: 84, display_title: ready.tag_name }] };
-    if (path.includes("runs/84/jobs"))
-      return {
-        jobs: [
-          { name: "testflight", conclusion: flight },
-          { name: "publish-android", conclusion: "failure" },
-        ],
-      };
-    throw new Error("Unexpected query " + path);
-  };
-  await requireSignedDelivery(splitApi("success"), ready.tag_name);
-  await expect(
-    requireSignedDelivery(splitApi("skipped"), ready.tag_name),
-  ).rejects.toThrow("testflight");
-  await expect(
-    requireSignedDelivery(splitApi("success"), "v0.0.18"),
-  ).rejects.toThrow("No successful");
+test("a released version answers through the run that completed its candidate, never by its page alone", async () => {
+  const cutOn =
+    (head_branch: string, conclusion: string | null) =>
+    async (path: string) => {
+      expect(path).toBe(
+        `actions/workflows/cut-release.yml/runs?head_sha=${sha}&per_page=100`,
+      );
+      return { workflow_runs: [{ head_branch, conclusion }] };
+    };
+  await requireSignedDelivery(cutOn("main", "success"), ready.tag_name, sha);
+  for (const get of [
+    cutOn("main", "failure"),
+    cutOn("main", null),
+    cutOn("elsewhere", "success"),
+  ])
+    await expect(
+      requireSignedDelivery(get, ready.tag_name, sha),
+    ).rejects.toBeInstanceOf(NotOnTestFlight);
+});
 
-  // Historical tags released before the desktop/mobile split ran both jobs in update.yml.
-  const legacyApi = async (path: string) =>
-    path.includes("/jobs?")
-      ? {
-          jobs: [
-            { name: "testflight", conclusion: "success" },
-            { name: "publish", conclusion: "success" },
-          ],
-        }
-      : { workflow_runs: [{ id: 42, display_title: ready.tag_name }] };
-  await requireSignedDelivery(legacyApi, ready.tag_name);
+test("the App Store gets the build that was released, by the number its APK carries", () => {
+  const cut = { ...release("0.0.26"), assets: [{ name: "Tend-10872.apk" }] };
+  expect(updatesAfter([cut, ready], "0.0.16")).toEqual([
+    { version: "0.0.26", number: 10872, sha },
+    { version: "0.0.17", number: 2017, sha },
+  ]);
 });
 
 const app = "6847770979";
@@ -604,12 +594,14 @@ test("store delivery uses protected main after successful CD or a scheduled retr
     new URL("../../.github/workflows/app-store.yml", import.meta.url),
     "utf8",
   );
-  expect(source).toContain("workflows: [Mobile upgrade and release]");
+  expect(source).toContain("workflows: [Release to everyone]");
   expect(source).toContain("github.ref == 'refs/heads/main'");
   expect(source).toContain("github.event.workflow_run.conclusion == 'success'");
-  expect(source).toContain("github.event.workflow_run.event == 'workflow_run'");
   expect(source).toContain(
-    "github.event.workflow_run.path == '.github/workflows/mobile-release.yml'",
+    "github.event.workflow_run.event == 'workflow_dispatch'",
+  );
+  expect(source).toContain(
+    "github.event.workflow_run.path == '.github/workflows/release.yml'",
   );
   expect(source).toContain("environment: deliver-app-store");
   expect(source).toContain("secrets.APP_STORE_API_PRIVATE_KEY");

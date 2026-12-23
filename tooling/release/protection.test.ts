@@ -2,33 +2,8 @@ import { expect, test } from "bun:test";
 import {
   requiredEnvironments,
   checkProtection,
-  requestedVersion,
   signingRequest,
 } from "./protection";
-
-const sha = "a".repeat(40);
-const source = "team/tend";
-const request = {
-  head_repository: { full_name: source },
-  event: "push",
-  path: ".github/workflows/request-release.yml",
-  head_sha: sha,
-  conclusion: "success",
-  display_title: "v0.1.78",
-};
-
-test("only this repository's successful tag push requests delivery", () => {
-  expect(requestedVersion(request, source)).toBe("v0.1.78");
-  for (const change of [
-    { head_repository: { full_name: "fork/tend" } },
-    { event: "pull_request" },
-    { path: "other.yml" },
-    { conclusion: "skipped" },
-    { display_title: "v0.1.78-alpha" },
-  ]) {
-    expect(() => requestedVersion({ ...request, ...change }, source)).toThrow();
-  }
-});
 
 const manual = { kind: "manual" } as const;
 const config = {
@@ -144,20 +119,14 @@ test("unsigned Apple mode still protects the Android key, updater and every remo
   expect(() => requiredEnvironments("phones", "unsigned")).toThrow();
 });
 
-test("one authorized tag push approves desktop and phone delivery without a second reviewer", () => {
+test("a candidate signs desktop and phones without a reviewer, behind the same protections", () => {
   const environment = {
     deployment_branch_policy: config.environment.deployment_branch_policy,
     protection_rules: [],
   };
   for (const purpose of ["release", "phones"]) {
-    const tag = signingRequest(
-      purpose,
-      "workflow_run",
-      source,
-      sha,
-      () => request,
-    );
-    expect(tag).toEqual({ kind: "tag", version: "v0.1.78" });
+    const tag = signingRequest(purpose, "candidate", "push");
+    expect(tag).toEqual({ kind: "candidate" });
     expect(() =>
       checkProtection({ ...config, environment }, tag),
     ).not.toThrow();
@@ -239,34 +208,21 @@ test("one authorized tag push approves desktop and phone delivery without a seco
   ).toThrow("independent");
 });
 
-test("a dispatch, a fork or a stale request cannot supply tag approval", () => {
-  for (const purpose of ["release", "phones"]) {
-    for (const update of [
-      { event: "pull_request" },
-      { head_repository: { full_name: "fork/tend" } },
-      { head_sha: "b".repeat(40) },
-      { path: ".github/workflows/ci.yml" },
-      { conclusion: "failure" },
-      { display_title: "local/v0.1.78" },
-    ]) {
-      expect(() =>
-        signingRequest(purpose, "workflow_run", source, sha, () => ({
-          ...request,
-          ...update,
-        })),
-      ).toThrow();
-    }
-    for (const event of ["push", "pull_request", ""])
-      expect(() =>
-        signingRequest(purpose, event, source, sha, () => request),
-      ).toThrow();
-  }
-  expect(() =>
-    signingRequest("release", "workflow_dispatch", source, sha, () => request),
-  ).toThrow();
-  expect(
-    signingRequest("phones", "workflow_dispatch", source, sha, () => {
-      throw new Error("unexpected event read");
-    }),
-  ).toEqual(manual);
+test("only a landing or a person on main starts signing, and a manual beta stays a phone beta", () => {
+  for (const purpose of ["release", "phones"])
+    for (const event of ["push", "workflow_dispatch"])
+      expect(signingRequest(purpose, "candidate", event)).toEqual({
+        kind: "candidate",
+      });
+  expect(signingRequest("phones", "manual", "workflow_dispatch")).toEqual(
+    manual,
+  );
+  for (const [purpose, asked, event] of [
+    ["release", "candidate", "pull_request"],
+    ["release", "candidate", "workflow_run"],
+    ["release", "manual", "workflow_dispatch"],
+    ["phones", "manual", "push"],
+    ["phones", "", "push"],
+  ] as const)
+    expect(() => signingRequest(purpose, asked, event)).toThrow();
 });

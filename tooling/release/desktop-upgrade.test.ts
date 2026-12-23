@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { testSigner } from "../../apps/channel/src/test-signer";
 import { assemble, desktopPins } from "./desktop";
-import { plan } from "./upgrade";
 
 test("the desktop command can be imported without a checkout and validates each actual pin before assembly", () => {
   const pins = new Map([
@@ -21,14 +20,7 @@ test("assembly verifies every archive against the public key and the Mac's sourc
   const signer = testSigner();
   const sha = "a".repeat(40);
   const version = "0.2.3";
-  const request = plan({
-    tag: "v" + version,
-    current: "0.2.2",
-    baseline: "b".repeat(40),
-    sha,
-    onMain: true,
-    pinned: Array(3).fill(version),
-  });
+  const request = { version, sha };
   const macName = "Tend-0.2.3-macos-arm64.app.tar.gz";
   const assets = new Map<string, Uint8Array>();
   for (const name of [

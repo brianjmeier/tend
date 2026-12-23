@@ -14,3 +14,12 @@ export const mobileCode = (version: string): number => {
     );
   return code;
 };
+
+const CANDIDATE_BUILDS = 10000;
+
+/** The number a phone build carries: it grows with main, above every number the versions gave until 0.0.25. */
+export const phoneBuild = (commits: number): number => {
+  if (!Number.isSafeInteger(commits) || commits < 1 || commits > 2000000000)
+    throw new Error("Expected main's number of commits");
+  return CANDIDATE_BUILDS + commits;
+};

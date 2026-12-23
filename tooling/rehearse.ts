@@ -612,7 +612,9 @@ if (import.meta.main) {
     ),
   );
   const { current, version } = plan({
-    tag: null,
+    release: false,
+    commits: Number(await said($`git rev-list --count ${head}`)),
+    previous: 0,
     current: tag.slice(1),
     pinned,
     sha: head,

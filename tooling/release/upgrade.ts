@@ -6,14 +6,15 @@ import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { PINS, pinnedIn, repinned } from "../../apps/channel/src/pins";
 import { updaterAsset } from "../../apps/channel/src/index";
 import { updateManifest } from "../../packages/protocol/src/update";
-import { requestedVersion } from "./protection";
 import { decodeWith } from "../../packages/protocol/src/decode";
 
-import { mobileCode, PHONE_BUILD_BASE } from "./mobile-code";
+import { mobileCode, PHONE_BUILD_BASE, phoneBuild } from "./mobile-code";
 export { mobileCode } from "./mobile-code";
 
 export type Input = {
-  readonly tag: string | null;
+  readonly release: boolean;
+  readonly commits: number;
+  readonly previous: number;
   readonly current: string;
   readonly pinned: readonly string[];
   readonly sha: string;
@@ -61,7 +62,9 @@ export const nextVersion = (current: string): string => {
 };
 
 export const plan = ({
-  tag,
+  release,
+  commits,
+  previous,
   current,
   pinned,
   sha,
@@ -77,16 +80,12 @@ export const plan = ({
     pinned.some((each) => each !== pin)
   )
     throw new Error("The desktop and mobile version pins must agree");
-  const release = tag !== null;
-  if (release && (!onMain || tag !== "v" + pin || sha === baseline))
-    throw new Error(
-      "A release needs a new tag matching a reviewed main commit and all three version pins",
-    );
+  if (release && (!onMain || sha === baseline))
+    throw new Error("A candidate is cut only from a new commit on main");
   const repin = !release && pin === current;
   const version = repin ? followingPatch(pinned, pin) : pin;
-  const number = mobileCode(version);
-  const previous = mobileCode(current);
-  if (number <= previous)
+  const number = phoneBuild(commits);
+  if (mobileCode(version) <= mobileCode(current) || number <= previous)
     throw new Error("Upgrade must advance past the current release");
   return {
     current,
@@ -98,43 +97,6 @@ export const plan = ({
     repin,
     release,
   };
-};
-
-export type Refs = {
-  readonly commitOf: (ref: string) => string;
-  readonly contains: (ancestor: string, ref: string) => boolean;
-  readonly same: (
-    one: string,
-    other: string,
-    paths: readonly string[],
-  ) => boolean;
-};
-
-export const RELEASE_TOOLING = [
-  ".github/workflows/update.yml",
-  ".github/workflows/mobile-release.yml",
-  ".github/workflows/ci.yml",
-  ".github/workflows/phone-beta.yml",
-  "tooling/release",
-] as const;
-
-export const tagOnMain = (
-  refs: Refs,
-  tag: string,
-  sha: string,
-  workflow: string,
-): void => {
-  if (
-    refs.commitOf(`refs/tags/${tag}^{commit}`) !== sha ||
-    !refs.contains(sha, "origin/main")
-  )
-    throw new Error(
-      "Release requires a pushed tag at this commit, and the commit on main",
-    );
-  if (!refs.same(sha, workflow, RELEASE_TOOLING))
-    throw new Error(
-      `${RELEASE_TOOLING.join(", ")} changed on main after ${tag}, so main's release workflow cannot build it: cut a new release`,
-    );
 };
 
 type Release = {
@@ -159,6 +121,18 @@ export const previousRelease = (
   );
 };
 
+const APK = /^Tend-(\d+)\.apk$/;
+
+/** The number a release's phones carry: its APK names it, and before candidates the version gave it. */
+export const phoneNumberOf = (
+  releases: readonly Release[],
+  tag: string,
+): number => {
+  const names = releases.find((one) => one.tag_name === tag)?.assets ?? [];
+  const found = names.flatMap(({ name }) => APK.exec(name)?.[1] ?? []);
+  return found[0] === undefined ? mobileCode(tag.slice(1)) : Number(found[0]);
+};
+
 export const previousAndroidRelease = (
   releases: readonly Release[],
   initial: string,
@@ -167,7 +141,7 @@ export const previousAndroidRelease = (
     (one) =>
       !one.draft &&
       !one.prerelease &&
-      (one.assets ?? []).some((asset) => /^Tend-\d+\.apk$/.test(asset.name)),
+      (one.assets ?? []).some((asset) => APK.test(asset.name)),
   );
   if (withApk.length === 0) return { current: initial, published: false };
   return { current: previousRelease(withApk, initial), published: true };
@@ -183,10 +157,12 @@ const feed = (value: unknown) => {
   return decoded.value;
 };
 
+export type Cutting = { readonly version: string; readonly sha: string };
+
 export const publicManifest = (
   input: unknown,
   distribution: string,
-  request: ReturnType<typeof plan>,
+  request: Cutting,
   signatures: Record<Linux, string>,
 ) => {
   const mac = feed(input);
@@ -194,7 +170,6 @@ export const publicManifest = (
   const prefix = `https://github.com/${distribution}/releases/download/${candidateTag(sha.slice(0, 8))}/`;
   const apple = mac.platforms["darwin-aarch64"];
   if (
-    !request.release ||
     version !== mac.version ||
     mac.commit !== sha ||
     !mac.notes.startsWith(version + "+") ||
@@ -246,6 +221,8 @@ const fromChannel = async (repo: string) => {
       published: false,
       androidCurrent: BOOTSTRAP,
       androidPublished: false,
+      previous: mobileCode(BOOTSTRAP.slice(1)),
+      androidPrevious: mobileCode(BOOTSTRAP.slice(1)),
     };
   if (
     !/^[a-z0-9-]+\/[a-z0-9][a-z0-9_.-]*$/i.test(repo) ||
@@ -295,95 +272,50 @@ const fromChannel = async (repo: string) => {
     published,
     androidCurrent: android.current,
     androidPublished: android.published,
+    previous: phoneNumberOf(releases, current),
+    androidPrevious: phoneNumberOf(releases, android.current),
   };
 };
 
 const workflowPlan = async () => {
-  if (process.env.GITHUB_REF_TYPE === "tag")
-    throw new Error("Tagged code cannot run delivery");
-  const trusted = process.env.GITHUB_EVENT_NAME === "workflow_run";
-  if (trusted && needed("GITHUB_REF") !== "refs/heads/main")
-    throw new Error("Release requires the trusted default branch");
-  const tag = trusted
-    ? requestedVersion(
-        JSON.parse(readFileSync(needed("GITHUB_EVENT_PATH"), "utf8"))
-          .workflow_run,
-        needed("GITHUB_REPOSITORY"),
-      )
-    : null;
-  const workflow = git("rev-parse", "HEAD");
-  if (workflow !== needed("GITHUB_SHA"))
-    throw new Error(
-      "The plan must run the workflow's own commit, never the commit it releases",
-    );
+  const release = needed("RELEASE") === "true";
   const sha = needed("SOURCE");
-  if (!COMMIT.test(sha))
-    throw new Error("Expected a resolved source commit id");
-  const answered = (argv: string[]): boolean => {
-    const code = Bun.spawnSync(argv, {
-      stdin: "ignore",
-      stdout: "ignore",
-      stderr: "ignore",
-    }).exitCode;
-    if (code !== 0 && code !== 1)
-      throw new Error("Could not verify " + argv.join(" "));
-    return code === 0;
-  };
-  if (tag)
-    tagOnMain(
-      {
-        commitOf: (ref) => git("rev-parse", "--verify", ref),
-        contains: (ancestor, ref) =>
-          answered(["git", "merge-base", "--is-ancestor", ancestor, ref]),
-        same: (one, other, paths) =>
-          answered(["git", "diff", "--quiet", one, other, "--", ...paths]),
-      },
-      tag,
-      sha,
-      workflow,
-    );
-  const distribution = tag
-    ? needed("DISTRIBUTION")
-    : (process.env.DISTRIBUTION ?? "");
-  const { current, published, androidCurrent, androidPublished } =
-    await fromChannel(distribution);
-  const ref = baselineRef(current, published);
-  const baseline = git("rev-parse", "--verify", `${ref}^{commit}`);
-  if (!published && baseline !== ref)
-    throw new Error("The bootstrap must be a commit");
-  if (published) git("merge-base", "--is-ancestor", baseline, sha);
-  const androidRef = baselineRef(androidCurrent, androidPublished);
-  const androidBaseline = git(
-    "rev-parse",
-    "--verify",
-    `${androidRef}^{commit}`,
+  if (!COMMIT.test(sha) || git("rev-parse", "HEAD") !== sha)
+    throw new Error("The plan must run the commit it plans for");
+  if (release) {
+    if (needed("GITHUB_REF") !== "refs/heads/main")
+      throw new Error("A candidate is cut only from main");
+    git("merge-base", "--is-ancestor", sha, "refs/remotes/origin/main");
+  }
+  const channel = await fromChannel(
+    release ? needed("DISTRIBUTION") : (process.env.DISTRIBUTION ?? ""),
   );
-  if (!androidPublished && androidBaseline !== androidRef)
-    throw new Error("The Android bootstrap must be a commit");
-  if (androidPublished)
-    git("merge-base", "--is-ancestor", androidBaseline, sha);
+  const { current, published, androidCurrent, androidPublished } = channel;
+  const commitOf = (tag: string, isPublished: boolean): string => {
+    const ref = baselineRef(tag, isPublished);
+    const commit = git("rev-parse", "--verify", `${ref}^{commit}`);
+    if (isPublished) git("merge-base", "--is-ancestor", commit, sha);
+    else if (commit !== ref) throw new Error("The bootstrap must be a commit");
+    return commit;
+  };
   const request = plan({
-    tag,
+    release,
+    commits: Number(git("rev-list", "--count", sha)),
+    previous: Math.max(channel.previous, channel.androidPrevious),
     current: current.slice(1),
     pinned: pinTexts((path) => git("show", `${sha}:${path}`)),
     sha,
-    baseline,
-    onMain: tag !== null,
+    baseline: commitOf(current, published),
+    onMain: release,
   });
-  if (
-    tag &&
-    process.env.EXPECT_CURRENT &&
-    process.env.EXPECT_CURRENT !== current
-  )
-    throw new Error("Release channel advanced during checks");
   const fields = {
     ...request,
     published,
     android_current: androidCurrent.slice(1),
-    android_baseline: androidBaseline,
-    android_previous: String(mobileCode(androidCurrent.slice(1))),
+    android_baseline: commitOf(androidCurrent, androidPublished),
+    android_previous: String(channel.androidPrevious),
     android_published: androidPublished,
-    tag: tag ?? "",
+    tag: candidateTag(sha.slice(0, 8)),
   };
   console.log(fields);
   for (const [key, value] of Object.entries(fields))
@@ -393,7 +325,7 @@ const workflowPlan = async () => {
 const rehearse = (version: string) => {
   if (
     process.env.GITHUB_REF_TYPE === "tag" ||
-    process.env.GITHUB_EVENT_NAME === "workflow_run" ||
+    process.env.RELEASE === "true" ||
     process.env.GITHUB_ACTIONS !== "true"
   )
     throw new Error("Only disposable branch CI can adjust the test version");
@@ -412,30 +344,9 @@ export const setTestPins = (version: string, checkout = ".") => {
   }
 };
 
-const nextInClone = (current: string) => {
-  const parent = needed("GITHUB_WORKSPACE");
-  const copy = git("rev-parse", "--show-toplevel");
-  if (
-    process.env.GITHUB_ACTIONS !== "true" ||
-    !copy.startsWith(needed("RUNNER_TEMP") + "/tend-next-") ||
-    copy === parent ||
-    git("remote", "get-url", "origin") !== parent ||
-    git("rev-parse", "HEAD") !== git("-C", parent, "rev-parse", "HEAD")
-  ) {
-    throw new Error("Only the disposable copy of the candidate may change");
-  }
-  const version = followingPatch(
-    pinTexts((path) => readFileSync(path, "utf8")),
-    current,
-  );
-  setTestPins(version);
-  console.log(version);
-};
-
 if (import.meta.main) {
   const [verb, arg] = process.argv.slice(2);
   if (verb === "plan") await workflowPlan();
   else if (verb === "rehearse" && arg) rehearse(arg);
-  else if (verb === "next" && arg) nextInClone(arg);
-  else throw new Error("Expected plan, rehearse VERSION or next VERSION");
+  else throw new Error("Expected plan or rehearse VERSION");
 }

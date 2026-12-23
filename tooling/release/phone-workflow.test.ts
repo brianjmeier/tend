@@ -294,7 +294,7 @@ describe("a phone beta is built only from the main commit that passed CI", () =>
             "retention-days"
           ],
         ),
-      ).toBeLessThanOrEqual(7);
+      ).toBeLessThanOrEqual(one.id === "play" ? 30 : 7);
     const named =
       "TEND_RELEASE_REPOSITORY: ${{ vars.TEND_RELEASE_REPOSITORY }}";
     expect(source.split(named).length).toBe(2);
