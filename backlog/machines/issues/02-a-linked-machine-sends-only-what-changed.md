@@ -47,8 +47,7 @@ for its listing ends the rest.
 - A large answer from the machine that is dialed does not delay calls, chats
   or pings on the control lane.
 
-- Each listing that lands is still decoded, compared and written whole, however
-  little of it changed.
+What a listing costs to land and to draw is LINK-5 and LINK-6.
 
 **A smaller step to weigh first**: do not drop the lane while one line is still
 arriving and growing. That alone would let a slow link finish a large answer,
