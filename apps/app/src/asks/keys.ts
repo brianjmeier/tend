@@ -7,7 +7,7 @@ import { ARROW_WAYS } from "../kit/primitives";
 import type { Answering } from "./answering";
 
 export const QUESTION_FOCUS =
-  "rounded-press focus-within:outline-1 focus-within:outline-line-strong focus-within:outline-offset-4";
+  "rounded-press focus-within:outline-1 focus-within:outline-line-strong focus-within:outline-offset-6";
 
 const CHOICES =
   "button[data-option]:not([disabled]), button[data-aside]:not([disabled])";
@@ -21,11 +21,12 @@ const choicesOf = (row: HTMLElement) => [
 const currentChoice = (row: HTMLElement) =>
   choicesOf(row).find((one) => one.getAttribute("aria-checked") === "true");
 
+const optionOf = (row: HTMLElement) =>
+  currentChoice(row) ?? row.querySelector<HTMLElement>(CHOICES);
+
 const focusQuestion = (row: HTMLElement) => {
   const first =
-    currentChoice(row) ??
-    row.querySelector<HTMLElement>(CHOICES) ??
-    row.querySelector<HTMLElement>("[data-question-words]");
+    optionOf(row) ?? row.querySelector<HTMLElement>("[data-question-words]");
   first?.focus();
 };
 
@@ -68,10 +69,31 @@ const ownTarget = (event: KeyboardEvent<HTMLElement>): HTMLElement | null => {
     : target;
 };
 
+const PLAIN_ENTER = (event: KeyboardEvent<HTMLElement>): boolean =>
+  event.key === "Enter" &&
+  !event.metaKey &&
+  !event.ctrlKey &&
+  !event.altKey &&
+  !event.shiftKey;
+
+// Enter on what holds the focus only moves into it. It never presses, and never goes into a field, where the next T would be typed.
+export const entersAt =
+  (first: (from: HTMLElement) => HTMLElement | null | undefined) =>
+  (event: KeyboardEvent<HTMLElement>): void => {
+    const target = ownTarget(event);
+    if (target !== event.currentTarget || !PLAIN_ENTER(event)) return;
+    const into = first(target);
+    if (!into) return;
+    event.preventDefault();
+    if (!event.repeat) into.focus();
+  };
+
 const leave = (event: KeyboardEvent<HTMLElement>, target: HTMLElement) => {
   event.preventDefault();
   target.blur();
 };
+
+export const SENDS = "data-sends";
 
 export const useAskKeys = (ask: AskView, answering: Answering) => {
   const ref = useRef<HTMLElement>(null);
@@ -118,7 +140,10 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
         )
           return focusQuestion(rows[next]!);
       }
-      stay.focus();
+      const sends = stay.matches(QUESTION)
+        ? currentTarget.querySelector<HTMLElement>(`[${SENDS}]:not(:disabled)`)
+        : null;
+      (sends ?? stay).focus();
     };
     if (writing) {
       event.preventDefault();
@@ -157,6 +182,7 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
     if (key === "Enter") {
       event.preventDefault();
       if (event.repeat || shiftKey) return;
+      if (target.matches(QUESTION)) return optionOf(target)?.focus();
       if (answering.replies !== null) return answering.send();
       if (onCard || target.getAttribute("aria-checked") === "true")
         return advance(target);

@@ -1188,7 +1188,7 @@ test("opening a second question hands its card the keys without changing the fir
   ).toBe("true");
 });
 
-test("W reaches a free answer and the last field in a group leaves final confirmation on its own question", () => {
+test("W reaches a free answer, and the last field in a group hands the focus to Answer, which sends", () => {
   const { seen } = keyboardAsk([
     {},
     { question: "What time?", ownWords: "shown", options: [] },
@@ -1202,9 +1202,9 @@ test("W reaches a free answer and the last field in a group leaves final confirm
   pressKey("w");
   writeHere("Tomorrow");
   pressKey("Enter");
-  expect(activeQuestion()).toBe("1");
+  expect(document.activeElement?.textContent).toStartWith("Answer");
   expect(seen.acts).toEqual([]);
-  pressKey("Enter");
+  fireEvent.click(document.activeElement!);
   expect(seen.acts).toEqual([
     answering("ask-keys", [
       { kind: "picked", labels: ["Per plan"], words: "" },

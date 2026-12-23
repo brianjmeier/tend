@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useState } from "react";
 
 import type {
   Act,
@@ -12,26 +12,11 @@ import { Loader } from "../kit/loader";
 import { FACT } from "../kit/list-row";
 import { useOffered } from "../kit/offered";
 import { FOCUS_RING, pressClass } from "../kit/primitives";
+import { entersAt } from "./keys";
 
-const toFirstPress = (event: KeyboardEvent<HTMLElement>): void => {
-  const { currentTarget, target, key, nativeEvent } = event;
-  if (
-    target !== currentTarget ||
-    key !== "Enter" ||
-    event.metaKey ||
-    event.ctrlKey ||
-    event.altKey ||
-    event.shiftKey ||
-    nativeEvent.isComposing
-  )
-    return;
-  const first = currentTarget.querySelector<HTMLElement>(
-    "button:not(:disabled)",
-  );
-  if (first === null) return;
-  event.preventDefault();
-  if (!event.repeat) first.focus();
-};
+const toFirstPress = entersAt((line) =>
+  line.querySelector<HTMLElement>("button:not(:disabled)"),
+);
 
 function TroubleLine({
   call,

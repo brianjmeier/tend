@@ -1325,8 +1325,9 @@ function Canvas({
       if (card?.dataset.cardKey === key)
         select({ card: key, tendy: asker, about, inner: null });
     }
-    element.tabIndex = -1;
-    element.focus({ preventScroll: true });
+    const lands = element.querySelector<HTMLElement>("[data-need]") ?? element;
+    lands.tabIndex = -1;
+    lands.focus({ preventScroll: true });
     const box =
       found?.box ??
       (card === null || world.current === null

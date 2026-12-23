@@ -37,6 +37,8 @@ import {
   RegionId,
   RoleId,
   TendyId,
+  type Call,
+  type Question,
   type Row,
   type TranscriptRow,
   type ViewAsked,
@@ -2755,6 +2757,162 @@ describe("Tend goes to the next thing that needs you", () => {
     ]);
   });
 
+  // A real page presses a focused button on Enter; a made-up keydown does not, so this does.
+  const enter = () =>
+    act(async () => {
+      const on = document.activeElement as HTMLElement;
+      const left = fireEvent.keyDown(on, { key: "Enter" });
+      if (left && on.tagName === "BUTTON") fireEvent.click(on);
+      await frame();
+    });
+  const tees = () =>
+    act(async () => {
+      fireEvent.keyDown(document.activeElement!, { key: "t" });
+      await frame();
+    });
+
+  const CAP_ASK = fixture().asks.find((ask) => ask.from === WREN)!;
+  const askingFor = (
+    questions: readonly Partial<Question>[],
+    askedBy: Call["askedBy"] = "tendy",
+  ): Call => ({
+    ...CAP_ASK,
+    askedBy,
+    wants: withQuestions(
+      CAP_ASK.wants,
+      questions.map((change) => ({ ...questionsOf(CAP_ASK)[0]!, ...change })),
+    ),
+  });
+  const FREE = { options: [], ownWords: "shown" } as const;
+  const option = (label: string) => ({
+    label,
+    consequence: "",
+    lean: false,
+    whole: null,
+  });
+  const secrets = askingFor([
+    { question: "The first key", options: [], ownWords: "masked" },
+    { question: "The second key", options: [], ownWords: "masked" },
+  ]);
+  const KINDS = {
+    "one choice": askingFor([{}]),
+    "a choice with words under each option": askingFor([
+      { ownWords: "each option" },
+    ]),
+    "several picks": askingFor([{ several: true }]),
+    "several questions": askingFor([
+      {},
+      { question: "And the free tier?", several: true },
+      { question: "Say why.", ...FREE },
+    ]),
+    "free text": askingFor([FREE]),
+    "a program's approval": askingFor(
+      [{ question: "Let the tool run?", ownWords: "none" }],
+      "program",
+    ),
+    "a proposed settings change": askingFor(
+      [
+        {
+          question: "Change two settings?",
+          options: [option("Save"), option("Drop")],
+          ownWords: "each option",
+          settings: { kind: "garden", garden: MOSS, rows: [] },
+        },
+      ],
+      "proposal",
+    ),
+    "two secrets": {
+      ...secrets,
+      wants: { ...answersOf(secrets.wants)!, kind: "secret", signIn: null },
+    },
+  } satisfies Readonly<Record<string, Call>>;
+
+  const onOneAsk = async (ask: Call) => {
+    const mount = mountedIn(WREN, {
+      stream: [
+        describedAs({ ...fixture(), waiting: [], asks: [ask] }, WREN, OWN_ASKS),
+      ],
+      script: NO_TRANSCRIPT,
+    });
+    await waitFor(() =>
+      expect(gardenOf().querySelector("[data-question]")).not.toBeNull(),
+    );
+    return mount;
+  };
+
+  for (const [kind, ask] of Object.entries(KINDS))
+    test(`T lands on ${kind} by its words, and T and Enter in turn write, pick and send nothing`, async () => {
+      const { client } = await onOneAsk(ask);
+      const words = questionsOf(ask).map((one) => one.question);
+      const landed: (string | null)[] = [];
+      await tend();
+      for (let round = 0; round < 2 * words.length + 1; round += 1) {
+        const on = document.activeElement!;
+        landed.push(on.getAttribute("aria-label"));
+        await enter();
+        await tees();
+      }
+      const card = gardenOf().querySelector<HTMLElement>("[data-ask]")!;
+      expect([
+        landed.map((one) => words.findIndex((each) => one?.endsWith(each))),
+        card.querySelectorAll('[aria-checked="true"]').length,
+        [...card.querySelectorAll("input, textarea")].map(
+          (field) => (field as HTMLInputElement).value,
+        ),
+        client.calls.filter((call) => call.name.startsWith("asks.")).length,
+      ]).toEqual([
+        landed.map((_, round) => round % words.length),
+        0,
+        [...card.querySelectorAll("input, textarea")].map(() => ""),
+        0,
+      ]);
+    });
+
+  test("right after T a letter picks, and a drafted pick keeps its place when T comes back, where Enter goes to it and sends nothing until pressed again", async () => {
+    const { client } = await onOneAsk(KINDS["one choice"]);
+    await tend();
+    fireEvent.keyDown(document.activeElement!, { key: "b" });
+    await tees();
+    const back = document.activeElement?.hasAttribute("data-question");
+    await enter();
+    const on = document.activeElement!;
+    const before = callsTo(client, "asks.answer").length;
+    await enter();
+    expect([
+      back,
+      on.textContent?.startsWith("Per plan"),
+      on.getAttribute("aria-checked"),
+      before,
+      callsTo(client, "asks.answer").length,
+    ]).toEqual([true, true, "true", 0, 1]);
+  });
+
+  test("T and Enter pressed in turn never answer a question nobody read", async () => {
+    const data = fixture();
+    const { client } = mountedIn(WREN, {
+      stream: [
+        describedAs(
+          {
+            ...data,
+            waiting: [],
+            asks: data.asks.filter((ask) => ask.from === WREN),
+          },
+          WREN,
+          OWN_ASKS,
+        ),
+      ],
+      script: NO_TRANSCRIPT,
+    });
+    await body().findByRole("radio", { name: /Per endpoint/ });
+    const pressed = (key: string) =>
+      act(async () => void fireEvent.keyDown(document.activeElement!, { key }));
+    await tend();
+    await pressed("Enter");
+    await pressed("t");
+    await pressed("Enter");
+    expect(callsTo(client, "asks.answer")).toEqual([]);
+  });
+
   test("with nothing waiting anywhere it says so, and offers only to stay", async () => {
     mounted({
       stream: [
@@ -5192,8 +5350,10 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     expect(link.querySelector("[data-glyph]")).not.toBeNull();
     fireEvent.click(link);
     const card = main().querySelector<HTMLElement>('[data-ask="ask-moss"]')!;
-    expect(document.activeElement).toBe(card);
-    fireEvent.keyDown(card, { key: "b" });
+    expect(document.activeElement).toBe(
+      card.querySelector<HTMLElement>("[data-question]"),
+    );
+    fireEvent.keyDown(document.activeElement!, { key: "b" });
     expect(
       within(card)
         .getByRole("radio", { name: "Per plan" })

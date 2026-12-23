@@ -23,7 +23,7 @@ import type {
   AskView,
 } from "../../../../../../packages/view/src/index";
 import { useAnswering, type Answering } from "../../../asks/answering";
-import { QUESTION_FOCUS, useAskKeys } from "../../../asks/keys";
+import { entersAt, QUESTION_FOCUS, useAskKeys } from "../../../asks/keys";
 import {
   QuestionInputs,
   type QuestionProps,
@@ -45,7 +45,7 @@ import {
 import { AskStanding } from "../../../asks/standing";
 import { cx, Icon } from "../../../kit/icons";
 import { ownAskIn, Reading, settledIn, useLive, type Live } from "../../live";
-import { FOCUS_RING } from "../../../kit/primitives";
+import { FOCUS_RING, RING_ROUND } from "../../../kit/primitives";
 import { FIELD } from "../../../kit/field";
 import { GlyphPress } from "../../../kit/glyph-press";
 import { menuGroups, MenuButton, type MenuItem } from "../../../kit/menu";
@@ -93,6 +93,20 @@ const askedOf = (live: Live, id: string): Asked | null => {
       };
 };
 
+// Where T lands: the question as a whole, said by its name, never on what answers it.
+const questionStop = (
+  view: AskView,
+  taken: boolean,
+  what: string,
+  words: string,
+) => ({
+  role: "group",
+  "aria-label": `${what}: ${linksByName(words)}`,
+  "data-need": taken ? undefined : "",
+  "data-need-from": view.who.id,
+  tabIndex: -1,
+});
+
 function Question(props: QuestionProps) {
   const {
     view,
@@ -101,6 +115,7 @@ function Question(props: QuestionProps) {
     held,
     answering: { pressed },
   } = props;
+  const taken = held || (view.sendsOnPick && pressed !== null);
   const words = heldWords(question);
   const single = view.questions.length === 1;
   const body =
@@ -109,22 +124,31 @@ function Question(props: QuestionProps) {
       : words;
   const shown = !single || body !== view.title;
   const details = view.raisedBy === "tend" && body.includes("\t");
-  const pressOf = (option: AskOptionView, index: number): OptionPress => ({
+  const pressOf = (option: AskOptionView): OptionPress => ({
     sending: view.sendsOnPick && pressed === option.key,
-    disabled: held || (view.sendsOnPick && pressed !== null),
-    press: { "data-stop": "", "data-need": index === 0 ? "" : undefined },
+    disabled: taken,
+    press: { "data-stop": "" },
     holder: {
       "data-comment-element": `option ${option.label} of question ${at + 1}`,
     },
   });
   return (
     <div
+      {...questionStop(
+        view,
+        taken,
+        view.questions.length === 1
+          ? "Question"
+          : `Question ${at + 1} of ${view.questions.length}`,
+        question.words,
+      )}
       data-question={at}
-      tabIndex={-1}
+      data-stop={question.options.length === 0 ? "" : undefined}
       data-comment-element={`question ${at + 1}`}
       className={cx(
         "flex min-w-0 flex-col gap-2",
         view.questions.length > 1 && QUESTION_FOCUS,
+        RING_ROUND,
       )}
     >
       {shown && details && <QuestionDetails text={body} />}
@@ -252,6 +276,12 @@ const PROPOSAL = {
   clear: "Clear without answering",
 } as const;
 
+const toItsPresses = entersAt((question) =>
+  question
+    .closest("[data-call]")
+    ?.querySelector<HTMLElement>("[data-first-press]:not(:disabled)"),
+);
+
 type ProposalProps = {
   readonly view: AskView;
   readonly own: boolean;
@@ -313,7 +343,13 @@ function Proposal({
         <div className="pt-2 empty:hidden">
           <AskStanding view={view} />
         </div>
-        <div data-question={0} className="min-w-0 self-stretch">
+        <div
+          {...questionStop(view, busy, "Proposed", view.title)}
+          data-question={0}
+          data-stop=""
+          className={cx("my-2.5 min-w-0 self-stretch", RING_ROUND)}
+          onKeyDown={toItsPresses}
+        >
           {proposed === null ? null : (
             <HeldSettings
               settings={proposed}
@@ -383,6 +419,7 @@ function Proposal({
                   act: () => answer(drop.label),
                 }}
                 data-stop=""
+                data-first-press={change === undefined ? "" : undefined}
                 aria-busy={pressed === drop.key || undefined}
                 disabled={busy}
               />
@@ -397,7 +434,7 @@ function Proposal({
                   act: () => answer(change.label),
                 }}
                 data-stop=""
-                data-need=""
+                data-first-press=""
                 aria-busy={pressed === change.key || undefined}
                 disabled={busy}
               />
@@ -424,6 +461,7 @@ const heardWords = (who: string, count: number): string =>
     : `${who} hears that you typed them, never what they are.`;
 
 function SecretLine({
+  view,
   at,
   question,
   chosen,
@@ -431,6 +469,7 @@ function SecretLine({
   answering,
   onEnter,
 }: {
+  readonly view: AskView;
   readonly at: number;
   readonly question: AskQuestionView;
   readonly chosen: Chosen;
@@ -440,40 +479,47 @@ function SecretLine({
 }) {
   const id = useId();
   return (
-    <div
-      data-question={at}
-      className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-t border-line px-3.5 py-2 first:border-t-0"
-    >
-      <label
-        htmlFor={id}
-        className="flex min-w-[180px] flex-1 items-start gap-1.5 break-words text-row-title font-semibold text-ink"
-      >
-        <span className="mt-[calc(0.5lh-6.5px)] flex flex-none">
-          <Icon name="key" size={13} />
-        </span>
-        <span className="min-w-0">
-          <Linked text={question.words} />
-        </span>
-      </label>
-      <input
-        id={id}
-        type="password"
-        autoComplete="off"
-        spellCheck={false}
-        placeholder={SECRETS.field}
-        disabled={held}
+    <div className="border-t border-line px-3.5 py-2.5 first:border-t-0">
+      <div
+        {...questionStop(view, held, "Secret", question.words)}
+        data-question={at}
+        data-stop=""
         className={cx(
-          FIELD,
-          "min-w-[200px] flex-1 font-mono text-fact placeholder:font-sans placeholder:text-ui placeholder:text-faint",
+          "flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5",
+          RING_ROUND,
         )}
-        value={chosen.words}
-        onChange={(event) => answering.write(at, event.currentTarget.value)}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          onEnter();
-        }}
-      />
+      >
+        <label
+          htmlFor={id}
+          className="flex min-w-[180px] flex-1 items-start gap-1.5 break-words text-row-title font-semibold text-ink"
+        >
+          <span className="mt-[calc(0.5lh-6.5px)] flex flex-none">
+            <Icon name="key" size={13} />
+          </span>
+          <span className="min-w-0">
+            <Linked text={question.words} />
+          </span>
+        </label>
+        <input
+          id={id}
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={SECRETS.field}
+          disabled={held}
+          className={cx(
+            FIELD,
+            "min-w-[200px] flex-1 font-mono text-fact placeholder:font-sans placeholder:text-ui placeholder:text-faint",
+          )}
+          value={chosen.words}
+          onChange={(event) => answering.write(at, event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            onEnter();
+          }}
+        />
+      </div>
     </div>
   );
 }
@@ -525,6 +571,7 @@ function SecretsAsk({
           {view.questions.map((question, at) => (
             <SecretLine
               key={question.key}
+              view={view}
               at={at}
               question={question}
               chosen={chosen[at] ?? NOTHING_CHOSEN}
@@ -562,7 +609,6 @@ function SecretsAsk({
               glyph={sending ? "busy" : "check"}
               word={SECRETS.keep}
               data-stop=""
-              data-need=""
               aria-busy={sending || undefined}
               disabled={replies === null || busy}
               onPress={send}
@@ -679,7 +725,7 @@ function Deciding({
             ? null
             : asked.why
         }
-        stop={written(view)}
+        stop={view.questions.length === 0}
         ring={FOCUS_RING}
         keys={keys}
       >

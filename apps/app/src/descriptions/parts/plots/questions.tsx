@@ -10,7 +10,11 @@ import {
   type Act,
   type AskView,
 } from "../../../../../../packages/view/src/index";
-import { answersHere, useSheeted } from "../../../asks/answer-sheet";
+import {
+  ANSWER_FOCUS,
+  answersHere,
+  useSheeted,
+} from "../../../asks/answer-sheet";
 import { CallCard } from "../../../asks/call-card";
 import { Sprite } from "../../../face/sprite";
 import { cx } from "../../../kit/icons";
@@ -106,9 +110,6 @@ function Asked({
   );
 }
 
-const PANEL_FOCUS =
-  "[data-question-panel] textarea, [data-question-panel] input, [data-question-panel] button";
-
 function Beside({
   list,
   children,
@@ -118,7 +119,7 @@ function Beside({
   readonly children: ReactNode;
   readonly onClose: () => void;
 }) {
-  const cover = useCover(PANEL_FOCUS, onClose);
+  const cover = useCover(ANSWER_FOCUS, onClose);
   useSheetBack(onClose);
   return createPortal(
     <div

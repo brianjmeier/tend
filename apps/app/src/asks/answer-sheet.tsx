@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type KeyboardEvent,
   type ReactNode,
 } from "react";
 
@@ -33,8 +34,14 @@ import { cx, Icon, type IconName } from "../kit/icons";
 import { MenuButton, menuGroups, type MenuItem } from "../kit/menu";
 import { ModalLayer, ModalPanel } from "../kit/modal-layer";
 import { choiceClass, labelledPress } from "../kit/primitives";
-import { useCover } from "../kit/use-overlay-focus";
-import { COMMIT_SHORTCUTS, isCommit, TEND_ACTION } from "../shell/keys";
+import { focusKept, useCover } from "../kit/use-overlay-focus";
+import {
+  COMMIT_SHORTCUTS,
+  isCommit,
+  isEditable,
+  TEND_ACTION,
+} from "../shell/keys";
+import { entersAt } from "./keys";
 import { WaitsForLink } from "./call-parts";
 import {
   glyphOf,
@@ -45,6 +52,9 @@ import {
 import { useClearOne } from "./clear-all";
 import { SKIP_QUESTION } from "./question-words";
 import { useShowWords } from "./shown-page";
+
+// It opens on the question itself, never on what answers it.
+export const ANSWER_FOCUS = "[data-answering]";
 
 type Drafts = Map<string, Draft>;
 
@@ -367,6 +377,25 @@ function ShowPress({
   );
 }
 
+const toFirstOption = entersAt(
+  (answer) =>
+    answer.querySelector<HTMLElement>(
+      '[data-option][aria-checked="true"]:not(:disabled)',
+    ) ?? answer.querySelector<HTMLElement>("[data-option]:not(:disabled)"),
+);
+
+const isTend = (event: KeyboardEvent<HTMLElement>): boolean =>
+  event.key.toLowerCase() === "t" &&
+  !event.metaKey &&
+  !event.ctrlKey &&
+  !event.altKey &&
+  !event.shiftKey &&
+  !event.nativeEvent.isComposing &&
+  event.target instanceof Element &&
+  event.currentTarget.contains(event.target) &&
+  event.target.closest('[role="menu"], [role="alertdialog"]') === null &&
+  !isEditable(event.target);
+
 type AnswerProps = {
   readonly view: AskView;
   readonly act: Live["act"];
@@ -391,7 +420,16 @@ function Answer({ view, act, drafts, onHeld, onClose, onNext }: AnswerProps) {
   }, [view, chosen, sent]);
   useEffect(() => onHeld(held || pressed !== null), [held, pressed]);
   useEffect(() => () => onHeld(false), []);
+  const section = useRef<HTMLElement | null>(null);
+  useEffect(() => focusKept(section.current), []);
   const busy = pressed !== null && !held;
+  const keyed = (event: KeyboardEvent<HTMLElement>): void => {
+    if (!isTend(event)) return toFirstOption(event);
+    event.preventDefault();
+    if (event.repeat) return;
+    if (onNext !== null && !held && !busy) return onNext();
+    event.currentTarget.focus();
+  };
   const items: MenuItem[] = [
     {
       kind: "glyph",
@@ -414,9 +452,12 @@ function Answer({ view, act, drafts, onHeld, onClose, onNext }: AnswerProps) {
   const skipping = single && chosen[0]?.aside === "skip";
   return (
     <section
+      ref={section}
       aria-labelledby={heading}
       data-answering={view.key}
-      className="flex max-h-full min-h-0 w-full min-w-0 flex-col"
+      tabIndex={-1}
+      className="flex max-h-full min-h-0 w-full min-w-0 flex-col focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2"
+      onKeyDown={keyed}
     >
       <header className="flex min-w-0 items-center gap-3 border-b border-line px-4 py-3">
         <Sprite
@@ -534,7 +575,7 @@ function Sheet({
   readonly children: ReactNode;
   readonly onClose: () => void;
 }) {
-  const cover = useCover("textarea, input, button", onClose);
+  const cover = useCover(ANSWER_FOCUS, onClose);
   return (
     <ModalLayer
       over="window"

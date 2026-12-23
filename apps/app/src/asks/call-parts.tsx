@@ -7,6 +7,7 @@ import type {
   ShownPage,
 } from "../../../../packages/view/src/index";
 import { waitsWords } from "../../../../packages/view/src/waiting";
+import { SENDS } from "./keys";
 import { useShowWords } from "./shown-page";
 import { cx, Icon } from "../kit/icons";
 import { PressButton } from "../kit/press-button";
@@ -72,6 +73,7 @@ export function AnswerPress({
       look="primary"
       glyph={going ? "busy" : "send"}
       word={word}
+      {...{ [SENDS]: "" }}
       aria-keyshortcuts={`Enter ${COMMIT_SHORTCUTS}`}
       aria-busy={going || undefined}
       disabled={!ready || disabled}
