@@ -26,6 +26,7 @@ import {
 } from "../../test-support/garden-app-harness";
 import { WINDOW_REACH } from "../kit/offered";
 import { openingOf } from "../shell/tabs";
+import { WordsContext, type Words } from "../transcript/words-context";
 
 afterEach(cleanup);
 
@@ -56,6 +57,7 @@ const idle: UpdateSnapshot = {
   build: "",
   running: "released",
   offered: null,
+  page: null,
   offers: "released",
 };
 const staged: UpdateSnapshot = {
@@ -1134,4 +1136,58 @@ test("the update card names a candidate as one, even when it has the running num
     notes: "0.0.26+860.cccccccc.0123456789ab",
   });
   expect(view.queryByRole("button", { name: "Updates" })).toBeNull();
+});
+
+test("with one candidate prepared, a newer one is offered by its own name", async () => {
+  const { port } = fixture({
+    ...CANDIDATE,
+    phase: "available",
+    version: "0.0.26",
+    token: "update-3",
+    notes: "0.0.26+890.cccccccc.0123456789ab",
+    offered: "candidate",
+    staged: { buildId: "0.0.26+880.bbbbbbbb.0123456789ab", untested: false },
+  });
+  const view = render(<Slot port={port} daemon="up" />);
+  await openUpdate(view);
+  const card = await view.findByRole("dialog", { name: "Tend updates" });
+  expect(card.textContent).toContain("Candidate cccccccc");
+  expect(card.textContent).not.toContain("bbbbbbbb");
+});
+
+test("a build nobody has said is released or a candidate goes by its number and commit", async () => {
+  const { view } = settings(
+    { ...CANDIDATE, currentVersion: "0.0.26", running: "unknown" },
+    false,
+    async () => {},
+  );
+  await view.findByText("Tend 0.0.26 (ab12cd34)");
+  expect(view.queryByText(/You keep/)).toBeNull();
+});
+
+test("the card opens the candidate's page, which lists what landed, and a released version has no such link", async () => {
+  const opened: string[] = [];
+  const page =
+    "https://github.com/example/tend/releases/tag/candidate-bbbbbbbb";
+  const offer: UpdateSnapshot = {
+    ...CANDIDATE,
+    phase: "available",
+    version: "0.0.26",
+    token: "update-4",
+    notes: "0.0.26+880.bbbbbbbb.0123456789ab",
+    offered: "candidate",
+    page,
+  };
+  const { port, emit } = fixture(offer);
+  const words = { open: (href: string) => opened.push(href) };
+  const view = render(
+    <WordsContext.Provider value={words as unknown as Words}>
+      <Slot port={port} daemon="up" />
+    </WordsContext.Provider>,
+  );
+  await openUpdate(view);
+  fireEvent.click(await view.findByRole("button", { name: "See what’s new" }));
+  expect(opened).toEqual([page]);
+  emit({ ...offer, revision: 5, offered: "released", page: null });
+  expect(view.queryByRole("button", { name: "See what’s new" })).toBeNull();
 });

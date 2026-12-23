@@ -37,6 +37,8 @@ export type UpdateWaiting = {
 
 export type Standing = "released" | "candidate";
 
+export type RunningStanding = Standing | "unknown";
+
 export type Offers = "released" | "candidates";
 
 type Basis = {
@@ -48,8 +50,9 @@ type Basis = {
   readonly staged: StagedBuild | null;
   readonly kept: string | null;
   readonly build: string;
-  readonly running: Standing;
+  readonly running: RunningStanding;
   readonly offered: Standing | null;
+  readonly page: string | null;
   readonly offers: Offers;
 };
 
@@ -150,6 +153,7 @@ const FIELDS = [
   "build",
   "running",
   "offered",
+  "page",
   "offers",
 ];
 const STAGED_FIELDS = ["buildId", "untested"];
@@ -215,7 +219,8 @@ export const decodeUpdateSnapshot = (value: unknown): UpdateSnapshot => {
     value === "released" || value === "candidate";
   if (
     typeof row.build !== "string" ||
-    !isStanding(row.running) ||
+    (!isStanding(row.running) && row.running !== "unknown") ||
+    !textOrNull(row.page) ||
     (row.offered !== null && !isStanding(row.offered)) ||
     (row.offers !== "released" && row.offers !== "candidates")
   )
@@ -398,16 +403,18 @@ export const releaseName = (version: string): string => {
 const calledAs = (
   version: string,
   build: string | null,
-  standing: Standing | null,
+  standing: RunningStanding | null,
 ): string => {
   const cut = build === null ? null : candidateIdOf(build);
-  return standing === "candidate" && cut !== null
+  if (cut === null || standing === "released")
+    return `Tend ${releaseName(version)}`;
+  return standing === "candidate"
     ? `Candidate ${cut.commit}`
-    : `Tend ${releaseName(version)}`;
+    : `Tend ${releaseName(version)} (${cut.commit})`;
 };
 
 const offeredBuild = (snapshot: UpdateSnapshot): string | null =>
-  snapshot.staged?.buildId ?? snapshot.notes?.split(" ")[0] ?? null;
+  snapshot.notes?.split(" ")[0] ?? snapshot.staged?.buildId ?? null;
 
 export const runningName = (snapshot: UpdateSnapshot): string =>
   calledAs(snapshot.currentVersion, snapshot.build, snapshot.running);

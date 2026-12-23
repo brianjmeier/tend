@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 
 import {
   buildCalled,
+  candidateIdOf,
   newerVersion,
   releasePage,
   versionOfBuild,
@@ -255,6 +256,19 @@ export const behindBy = ({ here, computer }: Versions): string | null =>
     ? computer
     : null;
 
+/** Two builds of one number tell the phone nothing until their line is refused. */
+export const downloadFor = (
+  versions: Versions,
+  outdated: boolean,
+): string | null => {
+  const { here, computer } = versions;
+  const isSameNumber =
+    computer !== null &&
+    versionOfBuild(computer) === here &&
+    candidateIdOf(computer) !== null;
+  return behindBy(versions) ?? (outdated && isSameNumber ? computer : null);
+};
+
 const downloads = (native: NativePhone): native is Native =>
   native.kind === "native" && native.read.update;
 
@@ -293,11 +307,11 @@ export function Download({
   ) : null;
 }
 
-const versionWords = (versions: Versions, download: boolean): string => {
+export const versionWords = (versions: Versions, download: boolean): string => {
   const here = `Tend ${releaseName(versions.here)}`;
   if (
     versions.computer === null ||
-    versionOfBuild(versions.computer) === versions.here
+    buildCalled(versions.computer) === versions.here
   )
     return here;
   const there = `The computer runs Tend ${releaseName(buildCalled(versions.computer))}`;

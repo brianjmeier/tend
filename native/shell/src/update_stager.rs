@@ -219,6 +219,10 @@ impl Stager {
         Ok(Download { tarball, bytes: size, sha256: Sha256::digest(bytes).into() })
     }
 
+    pub fn drop_staged(&self) -> Result<(), String> {
+        remove_tree(&self.layout.staged_root())
+    }
+
     fn keep_only(&self, build: &Build) -> Result<(), String> {
         let root = self.layout.staged_root();
         let unreadable = |error: std::io::Error| format!("{} could not be read: {error}", root.display());
@@ -1104,7 +1108,7 @@ mod tests {
         type Artifact = ();
         type InstallPermit = ();
         fn check(&self) -> Work<Option<Checked<()>>> {
-            Box::pin(async { Ok(Some(Checked { standing: Standing::Released, version: "0.0.1-alpha.90".into(), notes: None, build: build(STAGED_ID), artifact: () })) })
+            Box::pin(async { Ok(Some(Checked { standing: Standing::Released, page: None, version: "0.0.1-alpha.90".into(), notes: None, build: build(STAGED_ID), artifact: () })) })
         }
         fn download(&self, _: Arc<()>, build: Build, _: Progress) -> Work<Download> {
             self.downloads.fetch_add(1, Ordering::SeqCst);
@@ -1136,6 +1140,9 @@ mod tests {
         }
         fn choose(&self, _: Offers) -> Result<(), String> {
             Ok(())
+        }
+        fn drop_staged(&self) -> Work<()> {
+            Box::pin(async { Ok(()) })
         }
         fn running(&self) -> Standing {
             Standing::Released

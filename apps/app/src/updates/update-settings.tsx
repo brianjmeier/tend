@@ -1,8 +1,16 @@
 import { needsSdkReview } from "../../../../packages/protocol/src/toolkit-help";
 import { hereMachineOf } from "../../../../packages/view/src/machines";
 import { useLive } from "../descriptions/live";
+import { WordsContext } from "../transcript/words-context";
 import { AskHome } from "../settings/ask-home";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import type { Clock } from "../../../../packages/world/src/index";
 import { StandingBanner } from "../kit/banner";
@@ -279,6 +287,17 @@ const isCancelable = (snapshot: UpdateSnapshot) =>
   snapshot.phase === "downloading" ||
   (snapshot.phase === "waiting" && snapshot.waiting !== null);
 
+function WhatsNew({ page }: { readonly page: string }) {
+  const words = useContext(WordsContext);
+  return words === null ? null : (
+    <span>
+      <Press kind="ghost" icon="external" onClick={() => words.open(page)}>
+        See what’s new
+      </Press>
+    </span>
+  );
+}
+
 function UpdateControl({
   snapshot,
   actions,
@@ -307,6 +326,7 @@ function UpdateControl({
         if (event.detail > 1) event.stopPropagation();
       }}
     >
+      {snapshot.page === null ? null : <WhatsNew page={snapshot.page} />}
       <UpdateSteps snapshot={snapshot} sidebar={sidebar} />
       {hint && <p className="m-0 text-meta leading-snug text-muted">{hint}</p>}
       <UpdateActions

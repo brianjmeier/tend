@@ -5922,6 +5922,7 @@ describe("a window whose page is older than its daemon", () => {
     build: "",
     running: "released",
     offered: null,
+    page: null,
     offers: "released",
   };
   const answering = (first: Builds) => {
@@ -6731,6 +6732,7 @@ describe("the top strip of every page the desktop window shows", () => {
     build: "",
     running: "released",
     offered: null,
+    page: null,
     offers: "released",
   };
   const differing: UpdatesPort = {

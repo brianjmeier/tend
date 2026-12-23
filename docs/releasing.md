@@ -356,7 +356,9 @@ Tend 0.0.25 and older have no such choice. Install the first candidate by hand f
 its page under [Releases](https://github.com/brianjmeier/tend/releases).
 
 A phone needs its computer's candidate, from TestFlight or the APK on the
-candidate's page.
+candidate's page. An Android phone on 0.0.25 or older cannot open that page itself:
+open it by hand. **See what’s new** on the update card opens the page, which lists
+what landed since the last release.
 
 ## Release a candidate to everyone
 

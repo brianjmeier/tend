@@ -6044,6 +6044,7 @@ describe("a sidebar update that cannot draw", () => {
       build: "",
       running: "released",
       offered: null,
+      page: null,
       offers: "released",
     } satisfies UpdateSnapshot;
     const port: UpdatesPort = {

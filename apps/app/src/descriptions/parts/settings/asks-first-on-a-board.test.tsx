@@ -87,6 +87,7 @@ const STAGED: UpdateSnapshot = {
   build: "",
   running: "released",
   offered: null,
+  page: null,
   offers: "released",
 };
 

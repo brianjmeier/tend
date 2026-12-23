@@ -64,6 +64,7 @@ pub struct Checked<A> {
     pub notes: Option<String>,
     pub build: Build,
     pub standing: Standing,
+    pub page: Option<String>,
     pub artifact: A,
 }
 
@@ -85,6 +86,7 @@ pub trait Backend: Send + Sync + 'static {
     fn commit_install(&self, permit: &Self::InstallPermit) -> Work<()>;
     fn offers(&self) -> Offers;
     fn choose(&self, offers: Offers) -> Result<(), String>;
+    fn drop_staged(&self) -> Work<()>;
     fn running(&self) -> Standing;
     fn running_build(&self) -> String;
 }
@@ -178,6 +180,7 @@ pub struct Snapshot {
     pub build: String,
     pub running: Standing,
     pub offered: Option<Standing>,
+    pub page: Option<String>,
     pub offers: Offers,
 }
 
@@ -226,6 +229,7 @@ impl<B: Backend> Updater<B> {
                     build,
                     running,
                     offered: None,
+                    page: None,
                     offers,
                 },
                 generation: 0,
@@ -355,10 +359,16 @@ impl<B: Backend> Updater<B> {
                 if state.install_entered || state.view.phase == Phase::Waiting {
                     return Err("An update is about to be installed. Cancel it first, then choose again.".into());
                 }
+                if state.view.phase == Phase::Staging {
+                    return Err("An update is being prepared. Choose again when that is done.".into());
+                }
                 self.backend.choose(offers)?;
                 state.generation += 1;
             }
             Self::join(&mut task, true).await.map_err(|error| format!("The update check could not be stopped: {error}"))?;
+            if let Err(message) = self.backend.drop_staged().await {
+                eprintln!("[tend] the dropped update stays: {message}");
+            }
             let mut state = self.lock()?;
             state.advance()?;
             state.forget();
@@ -733,6 +743,7 @@ pub(crate) mod tests {
                     notes: Some(build.id.clone()),
                     artifact: build.id.clone(),
                     standing: Standing::Released,
+                    page: None,
                     build,
                 }))
             })
@@ -809,6 +820,9 @@ pub(crate) mod tests {
         fn choose(&self, offers: Offers) -> Result<(), String> {
             *self.offers.lock().unwrap() = offers;
             Ok(())
+        }
+        fn drop_staged(&self) -> Work<()> {
+            Box::pin(async { Ok(()) })
         }
         fn running(&self) -> Standing {
             Standing::Released
@@ -901,6 +915,19 @@ pub(crate) mod tests {
         assert_eq!((after.offers, after.version, after.staged), (Offers::Released, None, None));
         assert!(owner.install(&token).await.is_err());
         assert!(backend.installs.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_choice_waits_while_an_update_is_being_prepared() {
+        let (owner, backend, _) = world(false);
+        backend.stage_gate.held.store(true, Ordering::SeqCst);
+        owner.check(Asked::Person).await.unwrap();
+        phase(&owner, Phase::Staging).await;
+        assert!(owner.choose(Offers::Candidates).await.is_err(), "a second preparation could overlap the first");
+        assert_eq!(*backend.offers.lock().unwrap(), Offers::Released);
+        backend.stage_gate.release();
+        phase(&owner, Phase::Staged).await;
+        assert!(owner.choose(Offers::Candidates).await.is_ok());
     }
 
     #[tokio::test]
