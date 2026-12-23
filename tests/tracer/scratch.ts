@@ -1,4 +1,5 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtempSync } from "node:fs";
+import { rm } from "node:fs/promises";
 
 const GUARDS = "--guards";
 /** As `mkdtemp` names one of these tests' folders. */
@@ -75,7 +76,8 @@ export type Scratch = {
 export const scratch = async (prefix: string): Promise<Scratch> => {
   if (guardedIn([GUARDS, `${prefix}aaaaaa`]) === null)
     throw new Error(`no guard would clear a folder named ${prefix}`);
-  const root = await mkdtemp(prefix);
+  // At once with its guard, or a run cut off between the two would leave the folder.
+  const root = mkdtempSync(prefix);
   const guard = Bun.spawn([process.execPath, import.meta.path, GUARDS, root], {
     detached: true,
     stdin: "pipe",

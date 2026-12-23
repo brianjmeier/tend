@@ -7,7 +7,7 @@ import { walked, type Journey, type Result } from "./journey";
 import { browser, CHECKOUT, development, freePort } from "./real";
 
 let stopTend = async (): Promise<void> => {};
-for (const signal of ["SIGINT", "SIGTERM"] as const)
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
   process.once(signal, () => void stopTend().then(() => process.exit(1)));
 
 const ran = async (journey: Journey): Promise<Result> => {

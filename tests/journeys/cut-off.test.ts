@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
 
 import { lines } from "../../packages/programs/src/lines";
 import { runningFrom } from "../tracer/scratch";
@@ -36,4 +36,31 @@ test("a journey killed halfway leaves neither its Tend nor its home", async () =
   process.kill(-cut.pid, "SIGKILL");
   await cut.exited;
   expect(await gone(home)).toBe(true);
+});
+
+/** A run that exits as soon as its folder is there, as Ctrl+C can make it. */
+const CUT_AT_ONCE = `
+import { readdirSync } from "node:fs";
+import { scratch } from ${JSON.stringify(`${import.meta.dir}/../tracer/scratch.ts`)};
+void scratch(process.argv[1]);
+const [parent, name] = [process.argv[1].slice(0, 4), process.argv[1].slice(5)];
+while (!readdirSync(parent).some((one) => one.startsWith(name)));
+process.exit(0);
+`;
+
+test("a run that exits the moment its folder is made leaves no folder", async () => {
+  // A guard takes letters alone, and another run may do this now.
+  const mark = String(process.pid).replace(/\d/g, (one) => "abcdefghij"[+one]!);
+  const prefix = `/tmp/tend-${mark}-`;
+  const left = (): readonly string[] =>
+    readdirSync("/tmp").filter((one) => one.startsWith(`tend-${mark}-`));
+  const cut = Bun.spawn([process.execPath, "-e", CUT_AT_ONCE, prefix], {
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+  expect(await cut.exited).toBe(0);
+  for (let look = 0; look < 30 && left().length > 0; look += 1)
+    await Bun.sleep(50);
+  const folders = left();
+  for (const one of folders) rmSync(`/tmp/${one}`, { recursive: true });
+  expect(folders).toEqual([]);
 });
