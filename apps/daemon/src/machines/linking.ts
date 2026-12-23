@@ -16,6 +16,7 @@ import type { Pipe } from "../../../../packages/pipe/src/index";
 import { done, refused } from "../../../../packages/tend/src/answers";
 import {
   nowAt,
+  sleep,
   type MachineId,
   type World,
 } from "../../../../packages/world/src/index";
@@ -270,26 +271,19 @@ export const linking = (options: LinkingOptions): Linking => {
       if (answer.kind === "refused") return refused("invalid", answer.why);
       return done(answer.kind, machine);
     };
-    let ownRetry: unknown = null;
-    const dropRetry = (): void => world.clock.clearTimeout(ownRetry);
-    const retryOwn = (): void => {
-      dropRetry();
-      if (signal.aborted) return;
-      ownRetry = world.clock.setTimeout(() => {
-        if (one.build === build) handOwn();
-      }, OWN_RETRY_MS);
-    };
-    const handOwn = (): void => {
-      dropRetry();
-      void reached.handOwn(signal).then(
-        (put) => (put.kind === "refused" ? retryOwn() : dropRetry()),
-        (error: unknown) => {
+    let handOffs = 0;
+    const handOwn = async (): Promise<void> => {
+      handOffs += 1;
+      const mine = handOffs;
+      while (mine === handOffs && one.build === build && !signal.aborted) {
+        try {
+          if ((await reached.handOwn(signal)).kind === "done") return;
+        } catch (error) {
           report(`putting your folder on ${machine} failed`, error);
-          retryOwn();
-        },
-      );
+        }
+        await sleep(world.clock, OWN_RETRY_MS, signal).catch(() => undefined);
+      }
     };
-    signal.addEventListener("abort", dropRetry, { once: true });
     const begun = async <A extends Started>(
       by: AbortSignal,
       run: (far: FarCommand) => Promise<A>,
@@ -340,7 +334,7 @@ export const linking = (options: LinkingOptions): Linking => {
       },
       starting: false,
       heard: heardOver(machine, added, touched, signal, heard, report, true),
-      handOwn,
+      handOwn: () => void handOwn(),
       ownHandOff: () => reached.ownHandOff(),
       build: null,
       doing: { kind: "steady" },
