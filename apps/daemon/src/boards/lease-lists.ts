@@ -22,16 +22,20 @@ const LISTS: readonly string[] = [
 const isLeaseList = (region: Region): boolean =>
   bindsSource(region) && LISTS.includes(region.source.name);
 
+// A garden's board draws this one only under its Details, so a card that stood in the open gives Resources its place.
+const IN_DETAILS = "databases";
+
 export const withResources = (board: GardenBoard): GardenBoard | null => {
   const { regions } = board.template;
-  const first = regions.findIndex(isLeaseList);
-  if (first === -1) return null;
+  const lists = regions.filter(isLeaseList);
+  const place = lists.find((one) => one.id !== IN_DETAILS) ?? lists[0];
+  if (place === undefined) return null;
   const shown = regions.some(
     (one) => one.component === RESOURCES_REGION.component,
   );
-  const next = regions.flatMap((region, at) => {
+  const next = regions.flatMap((region) => {
     if (!isLeaseList(region)) return [region];
-    return at === first && !shown
+    return region === place && !shown
       ? [{ ...RESOURCES_REGION, id: region.id }]
       : [];
   });

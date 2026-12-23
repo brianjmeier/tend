@@ -68,7 +68,22 @@ describe("a kept board's lists of leases become Resources", () => {
     expect([
       next?.template.regions.map((one) => one.id),
       next?.proposals.map((one) => one.id),
-    ]).toEqual([["databases"], ["drop-databases"]]);
+    ]).toEqual([["browsers"], ["drop-browsers"]]);
+  });
+
+  test("in the place of a list that stood in the open, not of the databases a garden draws under its Details", () => {
+    const next = withResources(
+      boardOf(
+        listOf("databases", "Databases", "databases.leases"),
+        SAFETY,
+        listOf("web", "Web", "browsers.leases"),
+        listOf("servers", "Servers", "servers.leases"),
+      ),
+    );
+    expect(next?.template.regions).toEqual([
+      SAFETY,
+      { id: "web", title: "Resources", ...RESOURCES },
+    ]);
   });
 
   test("a board that lists no leases is left as it is", () => {
