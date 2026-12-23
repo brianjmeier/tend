@@ -31,6 +31,7 @@ function TroubleLine({
   const acts = offers.unstallTendies ? trouble.acts : [];
   return (
     <div
+      role="group"
       data-call={call}
       data-trouble={trouble.who}
       data-stop=""
