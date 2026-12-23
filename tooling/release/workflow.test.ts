@@ -367,7 +367,7 @@ test("each Apple family gets a separate runner and both must pass before any iOS
     step.run?.includes("ios-upgrade.ts upgrade"),
   )!;
   expect(upgrade.run).toContain('upgrade "${{ matrix.family }}"');
-  expect(upgrade.if).toBeUndefined();
+  expect(upgrade.if).toBe("needs.ios-on-mac.outputs.verified != 'true'");
   expect(mobileJobs["ios-device"]!.needs).toEqual(["plan"]);
   expect(mobileJobs["ios-device"]!.strategy).toBeUndefined();
   expect(
@@ -415,7 +415,7 @@ test("both simulators consume the same two checked builds by artifact ID without
   expect(build.needs).toEqual(["plan"]);
   expect(mobileRuns("ios-build")).toContain("source.ts");
   expect(mobileRuns("ios-build")).toContain("ios-upgrade.ts build");
-  expect(mobileJobs.ios!.needs).toEqual(["plan", "ios-build"]);
+  expect(mobileJobs.ios!.needs).toEqual(["plan", "ios-build", "ios-on-mac"]);
   expect(mobileRuns("ios")).not.toMatch(
     /rustup|build:phone-sim|source\.ts (new|both)/,
   );

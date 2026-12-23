@@ -6,6 +6,11 @@ import { repositoryReader } from "./release/protection";
 export const CONTEXT = "local-mac";
 export const describes = (tree: string): string => `tree ${tree}`;
 
+/** The same for the iPhone and iPad upgrades, which start from the version everyone has. */
+export const UPGRADES = "local-mac-upgrades";
+export const describesUpgrades = (tree: string, from: string): string =>
+  `${describes(tree)} from ${from}`;
+
 export type State = "pending" | "success" | "failure";
 
 type Status = {
@@ -13,6 +18,7 @@ type Status = {
   readonly context: string;
   readonly description: string | null;
   readonly creator: { readonly login: string } | null;
+  readonly created_at: string;
 };
 type Run = {
   readonly id: number;
@@ -27,6 +33,13 @@ export type GitHub = (path: string) => Promise<unknown>;
 const WAIT_MS = 15 * 60_000;
 const LOOK_AGAIN_MS = 10_000;
 
+const treeOf = async (github: GitHub, commit: string): Promise<string> =>
+  (
+    (await github(`git/commits/${commit}`)) as {
+      readonly tree: { readonly sha: string };
+    }
+  ).tree.sha;
+
 /** Whether the owner's Mac passed exactly this tree, waiting for it while it is running. */
 export const passedOnMac = async (
   github: GitHub,
@@ -37,9 +50,7 @@ export const passedOnMac = async (
     readonly head: string;
   },
 ): Promise<boolean> => {
-  const { tree } = (await github(`git/commits/${at.tested}`)) as {
-    readonly tree: { readonly sha: string };
-  };
+  const tree = await treeOf(github, at.tested);
   for (let waited = 0; waited < WAIT_MS; waited += LOOK_AGAIN_MS) {
     const statuses = (await github(
       `commits/${at.head}/statuses?per_page=100`,
@@ -47,11 +58,58 @@ export const passedOnMac = async (
     const latest = statuses.find(
       (one) => one.context === CONTEXT && one.creator?.login === at.owner,
     );
-    if (latest?.description !== describes(tree.sha)) return false;
+    if (latest?.description !== describes(tree)) return false;
     if (latest.state !== "pending") return latest.state === "success";
     await sleep(LOOK_AGAIN_MS);
   }
   return false;
+};
+
+type Clock = {
+  readonly now: () => number;
+  readonly sleep: (ms: number) => Promise<void>;
+};
+
+const UPGRADES_WAIT_MS = 5 * 60_000;
+/** A Mac that has said it is running for longer than this has gone away. */
+const UPGRADES_LAST_MS = 60 * 60_000;
+
+/** Whether the owner's Mac ran the upgrades of exactly this tree before it landed. */
+export const upgradedOnMac = async (
+  github: GitHub,
+  clock: Clock,
+  at: {
+    readonly repository: string;
+    readonly owner: string;
+    readonly commit: string;
+    readonly from: string;
+  },
+): Promise<boolean> => {
+  const pulls = (await github(`commits/${at.commit}/pulls`)) as readonly {
+    readonly head: {
+      readonly sha: string;
+      readonly repo: { readonly full_name: string } | null;
+    };
+  }[];
+  const head = pulls.find((one) => one.head.repo?.full_name === at.repository)
+    ?.head.sha;
+  if (head === undefined) return false;
+  const wanted = describesUpgrades(await treeOf(github, at.commit), at.from);
+  const end = clock.now() + UPGRADES_WAIT_MS;
+  for (;;) {
+    const statuses = (await github(
+      `commits/${head}/statuses?per_page=100`,
+    )) as readonly Status[];
+    const latest = statuses.find(
+      (one) => one.context === UPGRADES && one.creator?.login === at.owner,
+    );
+    if (latest?.description !== wanted) return false;
+    if (latest.state !== "pending") return latest.state === "success";
+    const isGone =
+      clock.now() - Date.parse(latest.created_at) > UPGRADES_LAST_MS;
+    if (isGone || clock.now() >= end) return false;
+    await clock.sleep(LOOK_AGAIN_MS);
+  }
 };
 
 /** Whether a pull request's run already tested this tree on this base, with GitHub's own Macs. */
@@ -136,6 +194,17 @@ if (import.meta.main) {
       });
     if (process.argv[2] === "cut")
       return provenOnMain(github, Bun.sleep, env("GITHUB_SHA"));
+    if (process.argv[2] === "upgrades")
+      return upgradedOnMac(
+        github,
+        { now: Date.now, sleep: Bun.sleep },
+        {
+          repository,
+          owner: env("GITHUB_REPOSITORY_OWNER"),
+          commit: env("GITHUB_SHA"),
+          from: env("CURRENT"),
+        },
+      );
     return passedOnMac(github, Bun.sleep, {
       owner: env("GITHUB_REPOSITORY_OWNER"),
       tested: env("GITHUB_SHA"),
