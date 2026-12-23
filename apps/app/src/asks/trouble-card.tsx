@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 
 import type {
   Act,
@@ -13,36 +13,69 @@ import { FACT } from "../kit/list-row";
 import { useOffered } from "../kit/offered";
 import { FOCUS_RING, pressClass } from "../kit/primitives";
 
+const toFirstPress = (event: KeyboardEvent<HTMLElement>): void => {
+  const { currentTarget, target, key, nativeEvent } = event;
+  if (
+    target !== currentTarget ||
+    key !== "Enter" ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.shiftKey ||
+    nativeEvent.isComposing
+  )
+    return;
+  const first = currentTarget.querySelector<HTMLElement>(
+    "button:not(:disabled)",
+  );
+  if (first === null) return;
+  event.preventDefault();
+  if (!event.repeat) first.focus();
+};
+
 function TroubleLine({
+  call,
   trouble,
 }: {
+  readonly call: string;
   readonly trouble: Extract<TroubleShown, { readonly kind: "state" }>;
 }) {
   const offers = useOffered();
+  const { going, press } = usePressedOnce();
   const acts = offers.unstallTendies ? trouble.acts : [];
   return (
     <div
+      data-call={call}
       data-trouble={trouble.who}
       data-stop=""
       data-need=""
       tabIndex={0}
       aria-label={`${trouble.who}: ${trouble.words}`}
       className={cx(
-        "flex min-h-8 min-w-0 flex-wrap items-center gap-2 rounded-press py-1 text-ui",
+        "flex min-h-8 min-w-0 flex-wrap items-center gap-2 rounded-press py-1 text-ui touch:p-2",
         FOCUS_RING,
       )}
+      onKeyDown={toFirstPress}
     >
       <span className="flex w-[30px] flex-none justify-center text-amber">
         <Icon name="wrench" size={14} />
       </span>
-      <b className="ml-1 flex-none font-medium text-ink">{trouble.who}</b>
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere] text-amber">
+      <b className="ml-1 max-w-1/3 flex-none font-medium text-ink [overflow-wrap:anywhere] touch:max-w-none touch:min-w-0 touch:flex-1">
+        {trouble.who}
+      </b>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere] text-amber touch:basis-full">
         {trouble.words}
       </span>
       {acts.length === 0 ? null : (
-        <span className="flex flex-none gap-2">
+        <span className="flex flex-none gap-2 touch:basis-full touch:flex-wrap">
           {acts.map((one) => (
-            <TroublePress key={one.word} word={one.word} act={one.act} />
+            <TroublePress
+              key={one.word}
+              word={one.word}
+              going={going === one.word}
+              disabled={going !== null && going !== one.word}
+              onPress={() => press(one.word, one.act)}
+            />
           ))}
         </span>
       )}
@@ -52,18 +85,22 @@ function TroubleLine({
 
 function TroublePress({
   word,
-  act,
+  going,
+  disabled,
+  onPress,
 }: {
   readonly word: string;
-  readonly act: Act;
+  readonly going: boolean;
+  readonly disabled: boolean;
+  readonly onPress: () => void;
 }) {
-  const { going, press } = usePressedOnce();
   return (
     <button
       type="button"
       aria-busy={going || undefined}
+      disabled={disabled}
       className={pressClass("ghost")}
-      onClick={() => press(act)}
+      onClick={onPress}
     >
       {going ? (
         <span className="-mx-[3px] inline-flex">
@@ -76,21 +113,21 @@ function TroublePress({
 }
 
 type PressedOnce = {
-  readonly going: boolean;
-  readonly press: (chosen: Act) => void;
+  readonly going: string | null;
+  readonly press: (word: string, chosen: Act) => void;
 };
 
 const usePressedOnce = (): PressedOnce => {
   const act = usePresses().send;
   const latch = useRef(false);
-  const [going, setGoing] = useState(false);
-  const press = (chosen: Act) => {
+  const [going, setGoing] = useState<string | null>(null);
+  const press = (word: string, chosen: Act) => {
     if (latch.current) return;
     latch.current = true;
-    setGoing(true);
+    setGoing(word);
     Promise.resolve(act(chosen)).catch(() => {
       latch.current = false;
-      setGoing(false);
+      setGoing(null);
     });
   };
   return { going, press };
@@ -131,11 +168,11 @@ export function WaitingCallLine({ line }: { readonly line: WaitingLine }) {
         <button
           type="button"
           aria-label={`Drop ${line.what}`}
-          aria-busy={going || undefined}
+          aria-busy={going !== null || undefined}
           className={cx(pressClass("ghost"), "flex-none")}
-          onClick={() => press(line.drop)}
+          onClick={() => press("Drop", line.drop)}
         >
-          {going ? (
+          {going !== null ? (
             <span className="-mx-[3px] inline-flex">
               <Loader />
             </span>
@@ -152,7 +189,7 @@ export function WaitingCallLine({ line }: { readonly line: WaitingLine }) {
 export function TroubleCard({ trouble }: { readonly trouble: TroubleView }) {
   const { shown } = trouble.wants;
   return shown.kind === "state" ? (
-    <TroubleLine trouble={shown} />
+    <TroubleLine call={trouble.key} trouble={shown} />
   ) : (
     <WaitingCallLine line={shown.line} />
   );
