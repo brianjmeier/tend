@@ -31,7 +31,8 @@ import { Sprite } from "../face/sprite";
 import { FIELD } from "../kit/field";
 import { GlyphPress } from "../kit/glyph-press";
 import { cx, Icon, type IconName } from "../kit/icons";
-import { MenuButton, menuGroups, type MenuItem } from "../kit/menu";
+import { MenuButton, type MenuItem } from "../kit/menu";
+import { PressButton } from "../kit/press-button";
 import { ModalLayer, ModalPanel } from "../kit/modal-layer";
 import { choiceClass, labelledPress } from "../kit/primitives";
 import { focusKept, useCover } from "../kit/use-overlay-focus";
@@ -45,32 +46,31 @@ import { entersAt } from "./keys";
 import { WaitsForLink } from "./call-parts";
 import {
   glyphOf,
-  useDraftAnswering,
+  draftKey,
+  KeptDrafts,
+  useAnswering,
   type Answering,
   type Draft,
+  type Drafts,
 } from "./answering";
 import { useClearOne } from "./clear-all";
-import { SKIP_QUESTION } from "./question-words";
+import { LEAVE_OUT, OWN_ANSWER } from "./question-words";
+import { Skipping, SkipPress } from "./skip";
 import { useShowWords } from "./shown-page";
 
 // It opens on the question itself, never on what answers it.
 export const ANSWER_FOCUS = "[data-answering]";
 
-type Drafts = Map<string, Draft>;
-
 const WORDS = {
-  own: "My own answer",
+  own: OWN_ANSWER,
   note: "Add a note",
-  skip: SKIP_QUESTION,
+  out: LEAVE_OUT,
   ownField: "Your answer",
   noteField: "Your note",
-  skipField: "Why you skip",
   several: "Pick any that apply.",
-  clear: "Clear without answering",
+  clear: "Clear",
   open: "Open",
 } as const;
-
-const draftKey = (view: AskView): string => `${view.who.id}\u0000${view.key}`;
 
 export const answersHere = (data: Data, view: AskView): boolean => {
   const ask = data.asks.find((one) => one.id === view.key);
@@ -214,8 +214,7 @@ const writingOf = (
     chosen.words !== ""
   )
     return "own";
-  if (chosen.aside === "skip")
-    return chosen.skipWords !== "" || asked === "note" ? "note" : "none";
+  if (chosen.aside === "out") return "none";
   if (chosen.picked.some((label) => wordsUnder(chosen, label) !== ""))
     return "note";
   return asked;
@@ -246,8 +245,7 @@ function Question({
     question.asides !== "none" ||
     (question.ownWords !== "none" && question.ownWords !== "each option");
   const notable =
-    (question.ownWords === "each option" && chosen.picked.length > 0) ||
-    chosen.aside === "skip";
+    question.ownWords === "each option" && chosen.picked.length > 0;
   const own = () => {
     if (question.asides !== "none") answering.chooseAside(at, "own");
     setAsked("own");
@@ -255,7 +253,7 @@ function Question({
   const writeOwn = (words: string) =>
     question.asides === "none"
       ? answering.write(at, words)
-      : answering.writeAside(at, "own", words);
+      : answering.writeOwn(at, words);
   const choose = (option: AskOptionView) => {
     if (question.asides === "none" && chosen.words !== "")
       answering.write(at, "");
@@ -316,11 +314,14 @@ function Question({
         ) : null}
         {view.questions.length === 1 || question.asides === "none" ? null : (
           <Aside
-            glyph="skip"
-            word={WORDS.skip}
-            on={chosen.aside === "skip"}
+            glyph="minus"
+            word={WORDS.out}
+            on={chosen.aside === "out"}
             disabled={held}
-            onPress={() => answering.chooseAside(at, "skip")}
+            onPress={() => {
+              answering.chooseAside(at, "out");
+              setAsked("none");
+            }}
           />
         )}
       </div>
@@ -329,14 +330,6 @@ function Question({
           label={`${WORDS.ownField}: ${question.words}`}
           words={chosen.words}
           onWrite={writeOwn}
-          onCommit={answering.send}
-        />
-      ) : null}
-      {writing === "note" && chosen.aside === "skip" ? (
-        <Field
-          label={WORDS.skipField}
-          words={chosen.skipWords}
-          onWrite={(words) => answering.writeAside(at, "skip", words)}
           onCommit={answering.send}
         />
       ) : null}
@@ -384,8 +377,8 @@ const toFirstOption = entersAt(
     ) ?? answer.querySelector<HTMLElement>("[data-option]:not(:disabled)"),
 );
 
-const isTend = (event: KeyboardEvent<HTMLElement>): boolean =>
-  event.key.toLowerCase() === "t" &&
+const isLetter = (event: KeyboardEvent<HTMLElement>, letter: string): boolean =>
+  event.key.toLowerCase() === letter &&
   !event.metaKey &&
   !event.ctrlKey &&
   !event.altKey &&
@@ -399,38 +392,35 @@ const isTend = (event: KeyboardEvent<HTMLElement>): boolean =>
 type AnswerProps = {
   readonly view: AskView;
   readonly act: Live["act"];
-  readonly drafts: Drafts;
   readonly onHeld: (held: boolean) => void;
   readonly onClose: () => void;
   readonly onNext: (() => void) | null;
 };
 
-function Answer({ view, act, drafts, onHeld, onClose, onNext }: AnswerProps) {
+function Answer({ view, act, onHeld, onClose, onNext }: AnswerProps) {
   const heading = useId();
-  const answering = useDraftAnswering(
-    view,
-    act,
-    drafts.get(draftKey(view)) ?? null,
-  );
+  const answering = useAnswering(view, act);
   const { chosen, pressed, held, replies, sent, send, clear } = answering;
   const clearing = useClearOne(view.clear, clear);
-  useEffect(() => {
-    if (sent === null) drafts.set(draftKey(view), { seen: view, chosen });
-    else drafts.delete(draftKey(view));
-  }, [view, chosen, sent]);
   useEffect(() => onHeld(held || pressed !== null), [held, pressed]);
   useEffect(() => () => onHeld(false), []);
+  const skips = useContext(Skipping);
   const section = useRef<HTMLElement | null>(null);
   useEffect(() => focusKept(section.current), []);
   const busy = pressed !== null && !held;
   const keyed = (event: KeyboardEvent<HTMLElement>): void => {
-    if (!isTend(event)) return toFirstOption(event);
+    const skipping = skips !== null && isLetter(event, "s");
+    if (!skipping && !isLetter(event, "t")) return toFirstOption(event);
     event.preventDefault();
     if (event.repeat) return;
+    if (skipping) {
+      event.currentTarget.focus();
+      return skips(view.key);
+    }
     if (onNext !== null && !held && !busy) return onNext();
     event.currentTarget.focus();
   };
-  const items: MenuItem[] = [
+  const items: readonly MenuItem[] = [
     {
       kind: "glyph",
       icon: "external",
@@ -441,15 +431,6 @@ function Answer({ view, act, drafts, onHeld, onClose, onNext }: AnswerProps) {
       },
     },
   ];
-  const single = view.questions.length === 1;
-  if (single && view.questions[0]?.asides === "offered")
-    items.push({
-      kind: "glyph",
-      icon: "skip",
-      label: WORDS.skip,
-      onSelect: () => answering.chooseAside(0, "skip"),
-    });
-  const skipping = single && chosen[0]?.aside === "skip";
   return (
     <section
       ref={section}
@@ -476,14 +457,7 @@ function Answer({ view, act, drafts, onHeld, onClose, onNext }: AnswerProps) {
           label={`More for ${view.who.name}`}
           width={244}
           disabled={held || busy}
-          items={menuGroups(items, [
-            {
-              kind: "danger",
-              icon: "x",
-              label: WORDS.clear,
-              onSelect: clearing.press,
-            },
-          ])}
+          items={items}
         />
         <GlyphPress
           glyph="inbox"
@@ -550,10 +524,20 @@ function Answer({ view, act, drafts, onHeld, onClose, onNext }: AnswerProps) {
           onClick={send}
         >
           <Icon name="send" size={16} />
-          {skipping
-            ? `${WORDS.skip} for ${view.who.name}`
-            : `Answer ${view.who.name}`}
+          {`Answer ${view.who.name}`}
         </button>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
+          <SkipPress call={view.key} />
+          <PressButton
+            look="ghost"
+            glyph="x"
+            word={WORDS.clear}
+            title={view.clear.says}
+            aria-label={view.clear.says}
+            disabled={held || busy}
+            onPress={clearing.press}
+          />
+        </div>
         {view.argument === null ? null : (
           <ShowPress
             shown={view.argument}
@@ -681,7 +665,6 @@ export function AnswerSheetHost({
           key={draftKey(shown)}
           view={shown}
           act={act}
-          drafts={drafts.current}
           onHeld={setLocked}
           onClose={close}
           onNext={
@@ -699,10 +682,12 @@ export function AnswerSheetHost({
   );
   return (
     <SheetedContext.Provider value={sheeted}>
-      {children}
-      {answer !== null && !wide ? (
-        <Sheet onClose={close}>{answer}</Sheet>
-      ) : null}
+      <KeptDrafts.Provider value={drafts.current}>
+        {children}
+        {answer !== null && !wide ? (
+          <Sheet onClose={close}>{answer}</Sheet>
+        ) : null}
+      </KeptDrafts.Provider>
     </SheetedContext.Provider>
   );
 }

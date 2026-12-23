@@ -1916,7 +1916,7 @@ test("an Ask taller than the canvas brings keyboard picks and their fields into 
   expect(cameraOf(view).y + 740).toBeLessThanOrEqual(600);
   press("Escape");
   press("ArrowRight");
-  expect(document.activeElement?.getAttribute("data-aside")).toBe("skip");
+  expect(document.activeElement?.getAttribute("data-aside")).toBe("own");
   expect(document.activeElement?.hasAttribute("data-stop")).toBe(false);
   expect(cameraOf(view).y + 1532).toBeLessThanOrEqual(600);
   press("w");

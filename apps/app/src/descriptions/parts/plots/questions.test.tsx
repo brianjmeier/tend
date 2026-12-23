@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { frame, openMenu } from "../../../../test-support/dom";
+import { frame } from "../../../../test-support/dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
 import {
@@ -719,41 +719,11 @@ describe("questions first on the phone's garden board", () => {
     await act(async () => frame());
   });
 
-  test("choosing Skip in More puts aside my own answer until I explicitly submit", async () => {
-    const { acts } = onPhone(fixture());
-    openAsk(/^Linden/);
-    fireEvent.click(sheet().getByRole("button", { name: "My own answer" }));
-    fireEvent.change(sheet().getByRole("textbox"), {
-      target: { value: "Only at night" },
-    });
-    openMenu(sheet().getByRole("button", { name: "More for Linden" }));
-    await act(async () => frame());
-    fireEvent.click(sheet().getByRole("menuitem", { name: "Skip question" }));
-    expect(answers(acts)).toEqual([]);
-    expect(sheet().queryByRole("textbox")).toBeNull();
-    await act(async () => {
-      fireEvent.click(
-        sheet().getByRole("button", { name: "Skip question for Linden" }),
-      );
-    });
-    expect(answers(acts)).toEqual([
-      {
-        kind: "answer",
-        ask: ASK_CAP,
-        version: 2,
-        replies: [{ kind: "skipped", words: "" }],
-      },
-    ]);
-    await act(async () => frame());
-  });
-
   test("Clear still asks for its usual confirmation and then clears the question through its own act", async () => {
     const { acts } = onPhone(fixture());
     openAsk(/^Maple/);
-    openMenu(sheet().getByRole("button", { name: "More for Maple" }));
-    await act(async () => frame());
     fireEvent.click(
-      sheet().getByRole("menuitem", { name: /Clear without answering/ }),
+      sheet().getByRole("button", { name: /^Clear without answering/ }),
     );
     expect(acts).toEqual([]);
     fireEvent.click(page().getAllByRole("button", { name: /Clear/ }).at(-1)!);

@@ -278,7 +278,7 @@ test("on a phone a question waiting as a line keeps room for its words, so its p
   )!;
   expect(
     within(line).getByText("Which caps?").parentElement!.className.split(" "),
-  ).toContain("basis-[16rem]");
+  ).toContain("touch:basis-[16rem]");
 });
 
 test("a Tendy's own questions are cleared one at a time, with no press clearing several", () => {
@@ -1029,7 +1029,9 @@ test("single picks advance, Shift opens the right words field, and all four answ
   writeHere("After lunch");
   pressKey("Enter");
   expect(activeQuestion()).toBe("2");
-  pressKey("s");
+  pressKey("ArrowLeft");
+  expect(document.activeElement?.textContent).toBe("Leave this one out");
+  pressKey(" ");
   expect(activeQuestion()).toBe("3");
   pressKey("w");
   expect(document.activeElement?.getAttribute("data-aside-words")).toBe("own");
@@ -1044,20 +1046,6 @@ test("single picks advance, Shift opens the right words field, and all four answ
       { kind: "skipped", words: "" },
       { kind: "words", words: "Neither" },
     ]),
-  ]);
-});
-
-test("Shift+S edits a skip before a one-question ask can send it", () => {
-  const { seen, view } = keyboardAsk([{}]);
-  pressKey("S", true);
-  expect(seen.acts).toEqual([]);
-  expect(
-    document.activeElement === view.getByLabelText("Your words: Which cap?"),
-  ).toBe(true);
-  writeHere("Waiting for Fern");
-  pressKey("Enter");
-  expect(seen.acts).toEqual([
-    answering("ask-keys", [{ kind: "skipped", words: "Waiting for Fern" }]),
   ]);
 });
 
@@ -1132,19 +1120,34 @@ test("M leaves the Clear confirm on the card in control of the keyboard", () => 
   expect(view.queryByRole("textbox", { name: "Comment" })).toBeNull();
 });
 
-test("skipping after writing an own answer does not send the abandoned draft as a comment", () => {
-  const { seen } = keyboardAsk([{}]);
+test("leaving a question out after writing an own answer does not send the abandoned draft as a comment", () => {
+  const { seen, view } = keyboardAsk([{}, { question: "Second?" }]);
   pressKey("w");
   writeHere("Not ready to share");
-  pressKey("Escape");
-  pressKey("s");
-  pressKey("Enter");
+  fireEvent.click(
+    view.getAllByRole("radio", { name: "Leave this one out" })[0]!,
+  );
+  fireEvent.click(view.getAllByRole("radio", { name: /Per plan/ })[1]!);
+  fireEvent.click(view.getByRole("button", { name: "Answer" }));
   expect(seen.acts).toEqual([
-    answering("ask-keys", [{ kind: "skipped", words: "" }]),
+    answering("ask-keys", [
+      { kind: "skipped", words: "" },
+      { kind: "picked", labels: ["Per plan"], words: "" },
+    ]),
   ]);
 });
 
-test("an ask with a long list reserves Skip, My own answer and the board comment shortcut", () => {
+test("a card of one question offers no way to leave it out, and S picks nothing on it", () => {
+  const { seen, view } = keyboardAsk([{}]);
+  expect(pressKey("s")).toBe(true);
+  expect([
+    view.queryByRole("radio", { name: "Leave this one out" }),
+    view.container.querySelectorAll('[aria-checked="true"]').length,
+    seen.acts,
+  ]).toEqual([null, 0, []]);
+});
+
+test("an ask with a long list reserves the skip, My own answer and the board comment shortcut", () => {
   const options = Array.from({ length: 36 }, (_, index) => ({
     ...CHOICES[0]!,
     label: String(index + 1),
@@ -1155,10 +1158,10 @@ test("an ask with a long list reserves Skip, My own answer and the board comment
     .flatMap((option) => option.getAttribute("aria-keyshortcuts") ?? []);
   expect(new Set(keys).size).toBe(keys.length);
   expect(keys).not.toContain("M");
+  expect(keys).not.toContain("S");
   expect(keys.every((key) => key.length === 1)).toBe(true);
   const last = view.getByRole("radio", { name: "36" });
   expect(last.querySelector("kbd")).toBeNull();
-  pressKey("ArrowLeft");
   pressKey("ArrowLeft");
   pressKey("ArrowLeft");
   pressKey(" ");
@@ -1231,7 +1234,6 @@ test("the action comes first, with the sidebar's key hint after its name and out
   const actions = [
     ["Per endpoint", "A"],
     ["Per plan", "B"],
-    ["Skip question", "S"],
     ["My own answer", "W"],
   ] as const;
   for (const [name, key] of actions) {

@@ -271,7 +271,7 @@ test("the Tendy's words show as a tooltip when it takes the keyboard's focus", a
   fireEvent.focus(tendyOf(view));
   expect(tipSaid(await view.findByRole("tooltip"))).toEqual([
     "Say something to Moss",
-    "S",
+    "H",
   ]);
 });
 

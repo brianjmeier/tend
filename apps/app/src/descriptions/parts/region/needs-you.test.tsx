@@ -62,7 +62,7 @@ describe("Region of a garden's Needs you", () => {
       alternatives
         .getAllByRole("radio")
         .map((radio) => radio.getAttribute("aria-keyshortcuts")),
-    ).toEqual(["S", "W"]);
+    ).toEqual(["W"]);
     expect(
       cap.getAllByRole("button").map((button) => button.textContent),
     ).toEqual(["Clear", "Open"]);

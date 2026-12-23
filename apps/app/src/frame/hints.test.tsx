@@ -49,7 +49,7 @@ test("each of the frame's presses says its key in its tip as the keys' one table
     [false, false],
   ]);
   expect([printedFor("talk", "none"), printedFor("next", "none")]).toEqual([
-    "S",
+    "H",
     "T",
   ]);
 });

@@ -42,6 +42,7 @@ import {
   WaitsForLink,
   ShowPress,
 } from "../../../asks/call-parts";
+import { SkipPress } from "../../../asks/skip";
 import { AskStanding } from "../../../asks/standing";
 import { cx, Icon } from "../../../kit/icons";
 import { ownAskIn, Reading, settledIn, useLive, type Live } from "../../live";
@@ -299,13 +300,15 @@ function Proposal({
   clearing,
   live,
 }: ProposalProps) {
-  const [words, setWords] = useState<string | null>(null);
+  const [writing, setWriting] = useState(false);
   const question = view.questions[0]!;
   const proposed = gardenProposal(question.settings);
   const change = question.options.find((one) => one.label === SETTINGS_SAVE);
   const drop = question.options.find((one) => one !== change);
   const { chosen, pressed, held } = answering;
   const busy = held || pressed !== null;
+  const written = chosen[0]?.words ?? "";
+  const words = writing || written !== "" ? written : null;
   const answer = (label: string) => answering.answerWith(0, label, words ?? "");
   const clears: readonly MenuItem[] =
     view.clearAll === null
@@ -372,7 +375,7 @@ function Proposal({
               "my-2.5 h-auto min-h-7 w-full resize-none py-1 field-sizing-content",
             )}
             value={words}
-            onChange={(event) => setWords(event.currentTarget.value)}
+            onChange={(event) => answering.write(0, event.currentTarget.value)}
           />
         )}
         <div className="pt-2 empty:hidden">
@@ -400,7 +403,7 @@ function Proposal({
                 look="row"
                 current={false}
                 disabled={busy}
-                onPress={() => setWords("")}
+                onPress={() => setWriting(true)}
               />
             ) : null}
             <MenuButton
@@ -409,6 +412,7 @@ function Proposal({
               width={240}
               disabled={busy}
             />
+            <SkipPress call={view.key} />
             {drop === undefined ? null : (
               <PressButton
                 look="plain"
@@ -546,15 +550,6 @@ function SecretsAsk({
             onSelect: clearing.ask,
           },
         ];
-  const items = menuGroups([
-    {
-      kind: "glyph",
-      label: PROPOSAL.clear,
-      icon: "x",
-      onSelect: clearingOne.press,
-    },
-    ...clears,
-  ]);
   return (
     <CardFace stop={false}>
       <section
@@ -597,12 +592,24 @@ function SecretsAsk({
             {heardWords(view.who.name, view.questions.length)}
           </p>
           <InContext ask={view.ask} />
-          <span className="ml-auto flex flex-none items-center gap-2">
-            <MenuButton
-              items={items}
-              label={SECRETS.more}
-              width={240}
+          <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+            {clears.length === 0 ? null : (
+              <MenuButton
+                items={clears}
+                label={SECRETS.more}
+                width={240}
+                disabled={busy}
+              />
+            )}
+            <SkipPress call={view.key} />
+            <PressButton
+              look="ghost"
+              glyph="x"
+              word="Clear"
+              title={view.clear.says}
+              aria-label={view.clear.says}
               disabled={busy}
+              onPress={clearingOne.press}
             />
             <PressButton
               look="primary"
@@ -759,6 +766,7 @@ function Deciding({
               onPress={send}
             />
           ) : null}
+          <SkipPress call={view.key} />
           <PressButton
             look="ghost"
             glyph="x"

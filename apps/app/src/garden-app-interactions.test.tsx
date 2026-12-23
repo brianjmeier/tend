@@ -792,7 +792,7 @@ describe("the frame round the gardens", () => {
     expect(await body().findByRole("dialog", { name: "Second" })).toBeDefined();
   });
 
-  test("a Theme in a Tendy's description seats nothing, its Tendy stands once in its corner, and S opens that one bubble", async () => {
+  test("a Theme in a Tendy's description seats nothing, its Tendy stands once in its corner, and H opens that one bubble", async () => {
     const seating = 'root = Stack("stack", [Theme()])';
     mounted({
       stream: [
@@ -815,7 +815,7 @@ describe("the frame round the gardens", () => {
       within(main).queryByRole("button", { name: /^(Dark|Light)$/ }),
     ).toBeNull();
     act(() => {
-      fireEvent.keyDown(document.body, { key: "s" });
+      fireEvent.keyDown(document.body, { key: "h" });
     });
     const talk = body().getAllByRole("dialog", { name: "Talking to Moss" });
     expect(talk).toHaveLength(1);
@@ -980,14 +980,14 @@ describe("the design's keys", () => {
     });
   };
 
-  test("S opens the bubble as pressing the Tendy does, C opens the start, K the kit and / the jump", async () => {
+  test("H opens the bubble as pressing the Tendy does, C opens the start, K the kit and / the jump", async () => {
     mounted({ script: NO_TRANSCRIPT });
     await waitFor(() =>
       within(frameOf()).getByRole("button", {
         name: "Say something to Juniper",
       }),
     );
-    await pressed("s");
+    await pressed("h");
     expect(
       body().getByRole("dialog", { name: "Talking to Juniper" }),
     ).toBeDefined();
@@ -1031,7 +1031,7 @@ describe("the design's keys", () => {
         name: "Say something to Linden",
       }),
     );
-    await pressed("s");
+    await pressed("h");
     const talk = body().getByRole("dialog", { name: "Talking to Linden" });
     const asks = await waitFor(() =>
       talk.querySelector<HTMLElement>("[data-conversation-asks]")!,
@@ -1057,7 +1057,7 @@ describe("the design's keys", () => {
         name: "Say something to Juniper",
       }),
     );
-    await pressed("s");
+    await pressed("h");
     const talk = body().getByRole("dialog", { name: "Talking to Juniper" });
     const composer = await waitFor(() =>
       talk.querySelector<HTMLElement>("[data-composer-column]")!,
@@ -2264,7 +2264,7 @@ describe("the design's keys", () => {
         ),
       ).getByRole("treeitem", { name: "Fern" }),
     );
-    await pressed("s", gardenOf());
+    await pressed("h", gardenOf());
     expect(
       body().getByRole("dialog", { name: "Talking to Fern" }),
     ).toBeDefined();
@@ -2279,7 +2279,7 @@ describe("the design's keys", () => {
     const quiet = [body().queryByRole("tooltip"), selected()];
     await pressed("Escape", gardenOf());
     expect([folded, quiet, selected()]).toEqual([
-      [null, "Fern", "Say something to Fern", ["Say something to Fern", "S"]],
+      [null, "Fern", "Say something to Fern", ["Say something to Fern", "H"]],
       [null, "Fern"],
       "Home",
     ]);
@@ -2339,8 +2339,8 @@ describe("the design's keys", () => {
     ]);
   });
 
-  test("the letters t, c, s, r, k, l, [ and / typed in the bubble's field are written there and start nothing; once Esc leaves the field, C and T act", async () => {
-    const LETTERS = ["t", "c", "s", "r", "k", "l", "[", "/"];
+  test("the letters t, c, s, h, r, k, l, [ and / typed in the bubble's field are written there and start nothing; once Esc leaves the field, C and T act", async () => {
+    const LETTERS = ["t", "c", "s", "h", "r", "k", "l", "[", "/"];
     mounted({ script: NO_TRANSCRIPT });
     fireEvent.click(
       await waitFor(() =>
@@ -2370,7 +2370,7 @@ describe("the design's keys", () => {
       focus: document.activeElement === box,
     }).toEqual({
       written: LETTERS.map(() => true),
-      value: "tcsrkl[/",
+      value: "tcshrkl[/",
       where: "Home",
       opened: [null, null, null],
       side: "by width",
@@ -2504,7 +2504,7 @@ describe("Tend goes to the next thing that needs you", () => {
     ]);
   });
 
-  test("T reaches the board ask, which owns C and S until Escape gives the garden its keys back", async () => {
+  test("T reaches the board ask, which owns C until Escape gives the garden its keys back, and S skips it", async () => {
     const data = fixture();
     const asks = data.asks.map((ask) =>
       ask.from !== WREN
@@ -2547,19 +2547,12 @@ describe("Tend goes to the next thing that needs you", () => {
         .getAttribute("aria-checked"),
     ).toBe("true");
     expect(body().queryByRole("region", { name: /^New Tendy/ })).toBeNull();
-    key("s");
-    expect(
-      within(card)
-        .getByRole("radio", { name: "Skip question" })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
-    expect(body().queryByRole("dialog", { name: /^Talking to/ })).toBeNull();
     key("Escape");
     expect([
       card.hasAttribute("data-selected"),
       callsTo(client, "asks.answer"),
     ]).toEqual([false, []]);
-    key("s");
+    key("h");
     expect(
       await body().findByRole("dialog", { name: "Talking to Linden" }),
     ).toBeDefined();
@@ -2731,7 +2724,7 @@ describe("Tend goes to the next thing that needs you", () => {
         within(line)
           .getAllByRole("button")
           .map((button) => button.textContent),
-      ).toEqual(["Remind it", "Let it rest"]);
+      ).toEqual(["Remind it", "Let it rest", "Skip for nowS"]);
       visited.push(selected());
       await tend();
       expect(document.activeElement).toBe(line);
@@ -2912,6 +2905,208 @@ describe("Tend goes to the next thing that needs you", () => {
     await pressed("Enter");
     expect(callsTo(client, "asks.answer")).toEqual([]);
   });
+
+  const lookFrom = (id: string): Call => ({
+    ...CAP_ASK,
+    id: CallId.spelled(id),
+    key: id,
+    wants: { kind: "look", what: "The refunds page", at: { kind: "none" } },
+  });
+  const onBoard = async (
+    asks: readonly Call[],
+    others: readonly Call[] = [],
+  ) => {
+    const mount = mountedIn(WREN, {
+      stream: [
+        describedAs(
+          { ...fixture(), waiting: [], asks: [...asks, ...others] },
+          WREN,
+          OWN_ASKS,
+        ),
+      ],
+      script: NO_TRANSCRIPT,
+    });
+    await waitFor(() =>
+      expect(gardenOf().querySelector("[data-need]")).not.toBeNull(),
+    );
+    return mount;
+  };
+  const skips = (on: EventTarget = document.activeElement!) =>
+    act(async () => {
+      fireEvent.keyDown(on as Element, { key: "s" });
+      await frame();
+    });
+  const callHeld = () =>
+    document.activeElement
+      ?.closest("[data-call], [data-call-line]")
+      ?.getAttribute("data-call") ?? null;
+  const answersOut = (client: Awaited<ReturnType<typeof onBoard>>["client"]) =>
+    client.calls.filter((call) => call.name.startsWith("asks.")).length;
+
+  test("S passes the whole card from any of its questions, leaves it and its draft as they are, and T goes on from there", async () => {
+    const many = askingFor([{}, { question: "And the free tier?" }]);
+    const { client } = await onBoard([
+      many,
+      lookFrom("look-one"),
+      lookFrom("look-two"),
+    ]);
+    await tend();
+    fireEvent.keyDown(document.activeElement!, { key: "b" });
+    await skips();
+    const passed = callHeld();
+    await tees();
+    expect([
+      passed,
+      callHeld(),
+      gardenOf().querySelector('[aria-checked="true"]')?.textContent,
+      answersOut(client),
+    ]).toEqual(["look-one", "look-two", expect.stringMatching(/^Per plan/), 0]);
+  });
+
+  test("the press beside Clear skips the same way, and stands on every kind of card T can land on", async () => {
+    const offered: string[] = [];
+    for (const [kind, ask] of Object.entries({
+      ...KINDS,
+      "a look": lookFrom("look-alone"),
+    })) {
+      await onBoard([ask, lookFrom("look-next")]);
+      const card = gardenOf().querySelector<HTMLElement>("[data-call]")!;
+      await clicked(within(card).getByRole("button", { name: "Skip for now" }));
+      offered.push(`${kind}: ${callHeld()}`);
+      cleanup();
+    }
+    expect(offered).toEqual(
+      [...Object.keys(KINDS), "a look"].map((kind) => `${kind}: look-next`),
+    );
+  });
+
+  test("on the last of a board a skip goes on to the next garden that waits, as T does, and the draft is there on the way back", async () => {
+    const elsewhere = { ...lookFrom("look-reed"), from: REED };
+    const { client } = await onBoard([KINDS["one choice"]], [elsewhere]);
+    await tend();
+    fireEvent.keyDown(document.activeElement!, { key: "b" });
+    await skips();
+    expect(dialog()?.textContent).toContain("The next one is Thistle's");
+    await act(
+      async () =>
+        void fireEvent.click(
+          within(dialog()!).getByRole("button", { name: /^Go there/ }),
+        ),
+    );
+    expect(selected()).toBe("Thistle");
+    fireEvent.click(
+      within(sideTree()).getByRole("treeitem", { name: /^Linden/ }),
+    );
+    await waitFor(() => expect(selected()).toBe("Linden"));
+    expect([
+      gardenOf().querySelector('[aria-checked="true"]')?.textContent,
+      answersOut(client),
+    ]).toEqual([expect.stringMatching(/^Per plan/), 0]);
+  });
+
+  test("a press on Skip on a stall line, which stands on the bare canvas, hands the next card the keys and the canvas does not take them back", async () => {
+    mountedIn(WREN, {
+      stream: [
+        describedAs(
+          {
+            ...fixture(),
+            waiting: [],
+            asks: [KINDS["one choice"]],
+            tendies: fixture().tendies.map((one) =>
+              one.id === WREN
+                ? {
+                    ...one,
+                    state: {
+                      kind: "missed" as const,
+                      owes: "the rebase",
+                      owedTo: null,
+                      failure: "it went idle again after its reminder",
+                      at: one.activeAt,
+                    },
+                  }
+                : one,
+            ),
+          },
+          WREN,
+          GARDEN_TEMPLATE,
+        ),
+      ],
+      script: NO_TRANSCRIPT,
+    });
+    await waitFor(() =>
+      expect(gardenOf().querySelector("[data-call]")).not.toBeNull(),
+    );
+    await tend();
+    await clicked(
+      within(gardenOf().querySelector<HTMLElement>("[data-call]")!).getByRole(
+        "button",
+        { name: "Skip for now" },
+      ),
+    );
+    expect([
+      callHeld(),
+      document.activeElement
+        ?.closest("[data-card]")
+        ?.hasAttribute("data-selected"),
+    ]).toEqual([CAP_ASK.id, true]);
+  });
+
+  test("with nothing else waiting a skip says so and stays", async () => {
+    const { client } = await onBoard([KINDS["one choice"]]);
+    await tend();
+    const on = document.activeElement;
+    await skips();
+    expect([
+      strip()?.textContent,
+      document.activeElement === on,
+      dialog(),
+      answersOut(client),
+    ]).toEqual([
+      expect.stringContaining("Nothing else needs you."),
+      true,
+      null,
+      0,
+    ]);
+  });
+
+  test("S skips from outside the board too, never opens the chat, and with nothing waiting does nothing", async () => {
+    await onBoard([KINDS["one choice"], lookFrom("look-one")]);
+    const row = within(sideTree()).getByRole("treeitem", { name: "Moss" });
+    row.focus();
+    await skips(row);
+    const first = callHeld();
+    cleanup();
+    mountedIn(WREN, {
+      stream: [
+        describedAs({ ...fixture(), waiting: [], asks: [] }, WREN, OWN_ASKS),
+      ],
+      script: NO_TRANSCRIPT,
+    });
+    await waitFor(sideTree);
+    await skips(document.body);
+    expect([
+      first,
+      strip(),
+      dialog(),
+      body().queryByRole("dialog", { name: /^Talking to/ }),
+    ]).toEqual([CAP_ASK.id, null, null, null]);
+  });
+
+  for (const [kind, ask] of Object.entries(KINDS))
+    test(`T, S and Enter in any order answer nothing on ${kind}`, async () => {
+      const { client } = await onBoard([ask]);
+      await tend();
+      for (const key of "setsesttesestsetssetet")
+        await (key === "e" ? enter() : key === "t" ? tees() : skips());
+      const card = gardenOf().querySelector<HTMLElement>("[data-ask]")!;
+      expect([
+        card.querySelectorAll('[aria-checked="true"]').length,
+        [...card.querySelectorAll("input, textarea")]
+          .map((field) => (field as HTMLInputElement).value)
+          .join(""),
+        answersOut(client),
+      ]).toEqual([0, "", 0]);
+    });
 
   test("with nothing waiting anywhere it says so, and offers only to stay", async () => {
     mounted({
@@ -4359,7 +4554,7 @@ describe("each pane says where it is, under its tabs", () => {
     ]).toEqual([true, "Fern"]);
   });
 
-  test("a terminal tab has no corner of its own: S there opens its Tendy's garden with the bubble open, and what is said there goes to that Tendy", async () => {
+  test("a terminal tab has no corner of its own: H there opens its Tendy's garden with the bubble open, and what is said there goes to that Tendy", async () => {
     const terminal = { kind: "terminal", tendy: LINDEN } as const;
     const script: Script = {
       ...NO_TRANSCRIPT,
@@ -4376,7 +4571,7 @@ describe("each pane says where it is, under its tabs", () => {
     await waitFor(() => expect(selected()).toBe("Terminal · Linden"));
     await act(async () => {});
     const cornered = document.querySelector("[data-tendy-press]");
-    await act(async () => void fireEvent.keyDown(document.body, { key: "s" }));
+    await act(async () => void fireEvent.keyDown(document.body, { key: "h" }));
     const box = (await within(
       await body().findByRole("dialog", { name: "Talking to Linden" }),
     ).findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement;
@@ -4406,7 +4601,7 @@ describe("each pane says where it is, under its tabs", () => {
       { runs: [] },
     );
     await waitFor(() => expect(shownIn()).toEqual(["Linden", "Moss"]));
-    await act(async () => void fireEvent.keyDown(document.body, { key: "s" }));
+    await act(async () => void fireEvent.keyDown(document.body, { key: "h" }));
     const field = (n: number) =>
       within(panes()[n]!).getByRole("textbox", {
         name: "Message",
@@ -4435,7 +4630,7 @@ describe("each pane says where it is, under its tabs", () => {
     expect(document.activeElement).toBe(field(0));
   });
 
-  test("S focuses the selected copy of a split garden and refocuses an already open chat", async () => {
+  test("H focuses the selected copy of a split garden and refocuses an already open chat", async () => {
     mountedOn(described, splitOpening(MOSS_TAB, MOSS_TAB), { runs: [] });
     await waitFor(() => expect(shownIn()).toEqual(["Moss", "Moss"]));
     await act(
@@ -4443,31 +4638,31 @@ describe("each pane says where it is, under its tabs", () => {
         void fireEvent.keyDown(document.body, { key: "1", ctrlKey: true }),
     );
     await act(
-      async () => void fireEvent.keyDown(document.activeElement!, { key: "s" }),
+      async () => void fireEvent.keyDown(document.activeElement!, { key: "h" }),
     );
     const field = within(panes()[0]!).getByRole("textbox", { name: "Message" });
     expect(document.activeElement).toBe(field);
     expect(panes()[1]!.querySelector("[data-bubble]")).toBeNull();
     const press = panes()[0]!.querySelector<HTMLElement>("[data-tendy-press]")!;
     await act(async () => press.focus());
-    await act(async () => void fireEvent.keyDown(press, { key: "s" }));
+    await act(async () => void fireEvent.keyDown(press, { key: "h" }));
     expect(document.activeElement).toBe(field);
     const resize = within(panes()[0]!).getByRole("button", {
       name: /^Make it /,
     });
     await act(async () => resize.focus());
-    fireEvent.keyDown(resize, { key: "s" });
+    fireEvent.keyDown(resize, { key: "h" });
     expect(document.activeElement).toBe(field);
   });
 
-  test("with a split, each pane's own Tendy stands in its corner, and S opens the focused pane's bubble", async () => {
+  test("with a split, each pane's own Tendy stands in its corner, and H opens the focused pane's bubble", async () => {
     mountedOn(described, splitOpening(LINDEN_TAB, MOSS_TAB), { runs: [] });
     await waitFor(() => expect(shownIn()).toEqual(["Linden", "Moss"]));
     await act(async () => {});
     const standing = panes().map((pane) =>
       pane.querySelector("[data-tendy-press]")?.getAttribute("aria-label"),
     );
-    await act(async () => void fireEvent.keyDown(document.body, { key: "s" }));
+    await act(async () => void fireEvent.keyDown(document.body, { key: "h" }));
     const first = [
       selected(),
       panes().map(
@@ -4477,7 +4672,7 @@ describe("each pane says where it is, under its tabs", () => {
       ),
     ];
     await pressedIn(panes()[0]!);
-    await act(async () => void fireEvent.keyDown(document.body, { key: "s" }));
+    await act(async () => void fireEvent.keyDown(document.body, { key: "h" }));
     expect([
       standing,
       first,
@@ -5178,7 +5373,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     ]);
   });
 
-  test("folded, a garden's body holds its board and its Tendy, no conversation; S opens the bubble with the cursor in its composer, and what is typed there reaches the Tendy", async () => {
+  test("folded, a garden's body holds its board and its Tendy, no conversation; H opens the bubble with the cursor in its composer, and what is typed there reaches the Tendy", async () => {
     const { client, scroll } = mountedIn(MOSS, {
       stream: [described(fixture(), [[MOSS, GARDEN_TEMPLATE]])],
       script: said,
@@ -5192,7 +5387,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
       within(main()).queryByRole("region", { name: "Conversation with Moss" }),
       shell().querySelector("[data-shell-foot]"),
     ]).toEqual([true, null, null]);
-    await act(async () => void fireEvent.keyDown(document.body, { key: "s" }));
+    await act(async () => void fireEvent.keyDown(document.body, { key: "h" }));
     const box = (await within(bubble()!).findByRole("textbox", {
       name: "Message",
     })) as HTMLTextAreaElement;

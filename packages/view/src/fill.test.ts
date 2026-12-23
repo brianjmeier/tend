@@ -251,7 +251,7 @@ describe("the board filled for Home", () => {
             says: "Clear without answering: Linden is told you cleared it",
             asks: {
               title: "Clear Linden's question?",
-              body: "It closes without an answer, and Linden is told you cleared it.",
+              body: "It closes for good, and Linden is told you will not answer it.",
             },
           },
           clearAll: null,

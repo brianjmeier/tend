@@ -332,6 +332,61 @@ describe("the garden through the phone's door", () => {
     ]).toEqual(["ask-cap", "ask-gate", "ask-cap", "true"]);
   });
 
+  test("Skip on the card goes to the same Tendy's next question, then to the next Tendy's, keeps the draft, and with nothing else waiting says so and stays", async () => {
+    const data = fixture();
+    const [cap] = data.asks;
+    const second = { ...cap!, id: CallId.spelled("ask-second"), key: "second" };
+    const shown = (asks: Data["asks"]) =>
+      mountedOnPhone({ ...templated(data), waiting: [], asks });
+    const answering = () =>
+      document
+        .querySelector("[data-question-sheet] [data-answering]")
+        ?.getAttribute("data-answering") ?? null;
+    const skip = async () => {
+      fireEvent.click(
+        within(body().getByRole("dialog")).getByRole("button", {
+          name: "Skip for now",
+        }),
+      );
+      await settled();
+    };
+    const opened = async () => {
+      await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
+      fireEvent.keyDown(document.body, { key: "t" });
+      await settled();
+    };
+    const client = shown([...data.asks, second]);
+    await opened();
+    fireEvent.click(
+      within(body().getByRole("dialog")).getByRole("radio", {
+        name: "Per plan",
+      }),
+    );
+    const went = [answering()];
+    await skip();
+    went.push(answering());
+    fireEvent.keyDown(document.activeElement!, { key: "s" });
+    await settled();
+    went.push(answering());
+    await skip();
+    expect([
+      went,
+      answering(),
+      within(body().getByRole("dialog"))
+        .getByRole("radio", { name: "Per plan" })
+        .getAttribute("aria-checked"),
+      client.calls.filter((call) => call.name.startsWith("asks.")).length,
+    ]).toEqual([["ask-cap", "ask-second", "ask-gate"], "ask-cap", "true", 0]);
+    cleanup();
+    shown([cap!]);
+    await opened();
+    await skip();
+    expect([
+      answering(),
+      body().queryByText("Nothing else needs you.") !== null,
+    ]).toEqual(["ask-cap", true]);
+  });
+
   test("with a keyboard, T opens the card on the question, Enter goes to its options, T goes on to the next question, and the two in turn pick and send nothing", async () => {
     const client = mountedOnPhone({
       ...templated(fixture()),

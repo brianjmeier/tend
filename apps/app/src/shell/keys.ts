@@ -24,6 +24,7 @@ export type ShellCommand =
   | { readonly kind: "sidebar" }
   | { readonly kind: "along" }
   | { readonly kind: "next" }
+  | { readonly kind: "skip" }
   | { readonly kind: "out" }
   | { readonly kind: "move"; readonly direction: Direction }
   | { readonly kind: "open" };
@@ -53,6 +54,7 @@ export type Reach =
   | "page-held"
   | "page-or-palette"
   | "no-text"
+  | "no-field"
   | "row"
   | "box"
   | "conversation"
@@ -318,9 +320,9 @@ const SHELL_KEYS: readonly Shortcut[] = [
     command: () => ({ kind: "rename" }),
   },
   {
-    keys: chord("none", "S", ["s"]),
+    keys: chord("none", "H", ["h"]),
     group: "Garden",
-    words: "Say something to this garden's Tendy",
+    words: "Hey: say something to this garden's Tendy",
     reach: "garden",
     command: () => ({ kind: "talk" }),
   },
@@ -365,6 +367,13 @@ const SHELL_KEYS: readonly Shortcut[] = [
     words: "Tend",
     reach: "garden-or-ask",
     command: () => ({ kind: "next" }),
+  },
+  {
+    keys: chord("none", "S", ["s"]),
+    group: "Garden",
+    words: "Skip for now: leave it waiting, and go to the next",
+    reach: "no-field",
+    command: () => ({ kind: "skip" }),
   },
   {
     keys: chord("none", "Esc", ["escape"]),
@@ -427,16 +436,6 @@ const LISTED_ONLY: readonly KeyRow[] = [
     keys: chord("none", "⇧A, ⇧B, …", []),
     group: "Questions",
     words: "Pick an option and add words",
-  },
-  {
-    keys: chord("none", "S", []),
-    group: "Questions",
-    words: "Skip the question",
-  },
-  {
-    keys: chord("none", "⇧S", []),
-    group: "Questions",
-    words: "Skip and add words",
   },
   {
     keys: chord("none", "W", []),
@@ -589,6 +588,7 @@ const reaches = (reach: Reach, where: Where): boolean => {
   if (reach === "garden-or-ask")
     return where.garden && where.letters !== "field";
   if (reach === "opens") return where.garden && where.opens;
+  if (reach === "no-field") return where.letters !== "field";
   if (where.letters !== "page") return false;
   return reach === "no-text" || where.row;
 };

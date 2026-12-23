@@ -14,6 +14,7 @@ import { CallFoot, OpenPress, WaitsForLink, ShowPress } from "./call-parts";
 import { CLEAR_GLYPH } from "./clear-all";
 import { LOOK_SHOWS, useLookKeys } from "./keys";
 import { SaveCard } from "./save-review";
+import { SkipPress } from "./skip";
 
 function CopyPath({ path }: { readonly path: string }) {
   const { copy } = useWords();
@@ -128,6 +129,7 @@ export function LookBody({
             </span>
           </>
         )}
+        <SkipPress call={look.key} />
         {opens ? <OpenPress view={look} onAct={onAct} /> : null}
       </CallFoot>
     </>

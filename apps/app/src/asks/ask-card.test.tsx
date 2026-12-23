@@ -193,7 +193,7 @@ test("every option of a Tendy's question has its own words field, words typed un
   ]);
 });
 
-test("a Tendy's Skip option and Tend's Skip question send distinct replies", async () => {
+test("a Tendy's own Skip option and leaving a question out send distinct replies", async () => {
   const question = {
     ...CARD.questions[0]!,
     asides: "offered" as const,
@@ -216,12 +216,12 @@ test("a Tendy's Skip option and Tend's Skip question send distinct replies", asy
     />,
   );
   const option = view.getAllByRole("radio", { name: "Skip" })[0]!;
-  const skip = view.getAllByRole("radio", { name: "Skip question" })[1]!;
+  const out = view.getAllByRole("radio", { name: "Leave this one out" })[1]!;
   expect(
-    [option, skip].map((button) => button.getAttribute("aria-keyshortcuts")),
-  ).toEqual(["B", "S"]);
+    [option, out].map((button) => button.getAttribute("aria-keyshortcuts")),
+  ).toEqual(["B", null]);
   fireEvent.click(option);
-  fireEvent.click(skip);
+  fireEvent.click(out);
   expect(acts).toEqual([]);
   await act(
     async () =>
@@ -240,7 +240,7 @@ test("a Tendy's Skip option and Tend's Skip question send distinct replies", asy
   ]);
 });
 
-test("a card of a Tendy's question offers Skip question and My own answer: skipping answers at once, and an own answer is sent with Enter once it has words", () => {
+test("a card of a Tendy's question offers My own answer, sent with Enter once it has words", () => {
   const offered: AskView = {
     ...CARD,
     questions: CARD.questions.map((one) => ({
@@ -249,25 +249,6 @@ test("a card of a Tendy's question offers Skip question and My own answer: skipp
       asides: "offered",
     })),
   };
-  const skipping: Act[] = [];
-  const skip = render(
-    <AskCard
-      ask={offered}
-      onAct={(act) => void skipping.push(act)}
-      opens={false}
-      rows={null}
-    />,
-  );
-  fireEvent.click(skip.getByRole("radio", { name: "Skip question" }));
-  expect(skipping).toEqual([
-    {
-      kind: "answer",
-      ask: CAP,
-      version: 3,
-      replies: [{ kind: "skipped", words: "" }],
-    },
-  ]);
-  cleanup();
   const acts: Act[] = [];
   const view = render(
     <AskCard
