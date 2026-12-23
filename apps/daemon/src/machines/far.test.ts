@@ -4,14 +4,27 @@ import { TEND_HAND, type Hand } from "../../../../packages/protocol/src/answer";
 import { BuildId } from "../../../../packages/protocol/src/health";
 import { TendyId } from "../../../../packages/protocol/src/ids";
 import {
+  at,
+  CallId,
   decodeWith,
+  flag,
   JobId,
+  json,
+  list,
+  nullable,
   PROCEDURES,
+  SayId,
   SettingId,
+  struct,
+  text,
+  union,
+  whole,
+  type Decoder,
   type Json,
   tendJobListed,
 } from "../../../../packages/protocol/src/index";
 import { FAR_LISTED, READS } from "./listings";
+import { FAR_LIVE } from "./said-rows";
 import { peerRows } from "./settings-rows";
 import {
   FAKE_START,
@@ -1513,7 +1526,8 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
     default: false,
     items: null,
   } as const;
-  const { job: _job, ...prior } = row;
+  const { passes: _passes, ...shown } = row;
+  const { job: _job, ...prior } = shown;
   test("only the requesting legacy daemon instance receives rows without jobs", async () => {
     const peer = farServed(
       { [FAR_LISTED]: async () => ({ kind: "snapshot", value: {} }) },
@@ -1554,7 +1568,7 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
     expect(await ask("settings.listOn")).toEqual(expectRows(prior));
     expect(
       await ask("tendies.settings", { ...LISTED, instance: "restarted" }),
-    ).toEqual(expectRows(row));
+    ).toEqual(expectRows(shown));
     await advertise(READS);
     expect(await ask("tendies.settings")).toEqual(expectRows(row));
   });
@@ -1596,8 +1610,8 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
         value: {
           kind: "read",
           answer: [
-            { ...row, job: "look" },
-            { ...pots, job: "gardens" },
+            { ...shown, job: "look" },
+            { ...shown, job: "gardens" },
           ],
         },
       },
@@ -1655,7 +1669,7 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
     ...row,
     critical: { why: "it names the script run on this Mac", runs: "later" },
   } as const;
-  const said = { ...script, critical: "it names the script run on this Mac" };
+  const said = { ...shown, critical: "it names the script run on this Mac" };
   test("a peer from before Tend said what it runs later receives a critical row's reason alone; one that reads it receives the whole record", async () => {
     const peer = farServed(
       { [FAR_LISTED]: async () => ({ kind: "snapshot", value: {} }) },
@@ -1723,5 +1737,256 @@ describe("reading a peer's settings across the addition of setting jobs", () => 
         value: [script],
       });
     }
+  });
+});
+
+describe("what a peer on Tend 0.0.25 is sent", () => {
+  const READS_0_0_25 = {
+    reads: "stalls",
+    quiet: "working",
+    kept: true,
+    jobs: true,
+    runs: true,
+    says: true,
+  };
+  // As 0.0.25 read them: a field it does not name is refused.
+  const pickedBefore = {
+    ask: CallId,
+    context: text,
+    question: text,
+    options: list(struct({ label: text, consequence: text })),
+    picked: list(text),
+    words: text,
+    page: union({ none: {}, shown: { words: text } }),
+  };
+  const howBefore = union({ typed: {}, answered: pickedBefore });
+  const rowBefore = struct({
+    n: whole,
+    at,
+    row: union({
+      person: {
+        words: text,
+        id: nullable(SayId),
+        files: list(json),
+        pointed: list(text),
+        how: howBefore,
+      },
+      answer: {
+        picks: list(
+          struct({ line: text, how: union({ answered: pickedBefore }) }),
+        ),
+      },
+      tool: { input: json },
+    }),
+  });
+  const pageBefore = struct({
+    rows: list(rowBefore),
+    older: nullable(json),
+    newer: nullable(json),
+  });
+  const settingBefore = struct({
+    setting: json,
+    heading: text,
+    job: json,
+    chosen: flag,
+    from: json,
+    above: json,
+    aboveValue: json,
+    default: json,
+    items: nullable(json),
+    critical: nullable(json),
+  });
+  const BEFORE: Readonly<Record<string, Decoder<unknown>>> = {
+    "tendies.transcript": pageBefore,
+    "tendies.above": union({
+      read: {
+        starter: TendyId,
+        name: text,
+        at,
+        rows: list(rowBefore),
+        older: nullable(json),
+      },
+    }),
+    "tendies.told": union({
+      told: {
+        told: struct({
+          brief: nullable(text),
+          said: list(
+            struct({
+              line: text,
+              answered: nullable(text),
+              at,
+              how: howBefore,
+            }),
+          ),
+          pressed: list(json),
+        }),
+      },
+    }),
+    "tendies.settings": list(settingBefore),
+    [FAR_LIVE]: list(
+      union({
+        stand: {
+          epoch: text,
+          n: whole,
+          page: pageBefore,
+          open: list(json),
+          queued: list(json),
+        },
+        change: { n: whole, change: union({ row: { row: rowBefore } }) },
+      }),
+    ),
+  };
+
+  const AT = stampOf(FAKE_START);
+  const typed = { kind: "typed", from: "here" } as const;
+  const picked = {
+    kind: "answered",
+    from: "linked",
+    ask: CallId.spelled("c-1"),
+    context: "",
+    question: "Which jam?",
+    options: [{ label: "Plum", consequence: "" }],
+    picked: ["Plum"],
+    words: "",
+    page: { kind: "none" },
+  } as const;
+  const person = {
+    kind: "person",
+    words: "stock the shelf",
+    id: null,
+    files: [],
+    pointed: [],
+    how: typed,
+  } as const;
+  // What a tool was given is the tool's own, whatever its fields are called.
+  const given = { how: typed, rows: [{ row: person }] };
+  const rows = [
+    { n: 0, at: AT, row: person },
+    {
+      n: 1,
+      at: AT,
+      row: { kind: "answer", picks: [{ line: "Plum", how: picked }] },
+    },
+    { n: 2, at: AT, row: { kind: "tool", input: given } },
+  ];
+  const page = { rows, older: null, newer: null };
+  const SENT: Readonly<Record<string, unknown>> = {
+    "tendies.transcript": page,
+    "tendies.above": {
+      kind: "read",
+      starter: ASH,
+      name: "ash",
+      at: AT,
+      rows,
+      older: null,
+    },
+    "tendies.told": {
+      kind: "told",
+      told: {
+        brief: null,
+        said: [
+          { line: "stock the shelf", answered: null, at: AT, how: typed },
+          { line: "Plum", answered: null, at: AT, how: picked },
+        ],
+        pressed: [],
+      },
+    },
+    "tendies.settings": [
+      {
+        setting: null,
+        heading: "Tend",
+        job: tendJobListed("look"),
+        chosen: false,
+        from: { kind: "default" },
+        above: { kind: "default" },
+        aboveValue: null,
+        default: null,
+        items: null,
+        critical: null,
+        passes: BIRCH,
+      },
+    ],
+    [FAR_LIVE]: [
+      { kind: "stand", epoch: "e", n: 0, page, open: [], queued: [] },
+      { kind: "change", n: 1, change: { kind: "row", row: rows[0] } },
+    ],
+  };
+  const names = Object.keys(SENT);
+  const INPUTS: Readonly<Record<string, Json>> = {
+    "tendies.transcript": { tendy: ASH, at: null },
+    "tendies.above": { tendy: ASH, at: null },
+  };
+
+  const peerServed = () =>
+    farServed(
+      {
+        [FAR_LISTED]: async () => ({ kind: "answered", value: null }),
+        [FAR_LIVE]: async () => ({
+          kind: "answered",
+          value: SENT[FAR_LIVE] as Json,
+        }),
+      },
+      (["app", "runtime"] as const).flatMap((opens) =>
+        names
+          .filter((name) => name !== FAR_LIVE)
+          .map((name) =>
+            reading(name as "tendies.told", opens, async () => ({
+              kind: "read",
+              answer: SENT[name] as never,
+            })),
+          ),
+      ),
+      noFrames,
+      nobodyClaims,
+      freshApplied(),
+      CAUGHT_UP,
+    );
+
+  const sentTo = async (says: Json | null) => {
+    const peer = peerServed();
+    const signal = new AbortController().signal;
+    if (says !== null)
+      await peer.call("r", TEND_HAND, FAR_LISTED, says, signal, home, LISTED);
+    return Promise.all(
+      names.map(async (name) => {
+        const sent = await peer.call(
+          "s",
+          { kind: "person" },
+          name,
+          INPUTS[name] ?? { tendy: ASH },
+          signal,
+          home,
+          LISTED,
+        );
+        if (sent.kind !== "answered") throw new Error(JSON.stringify(sent));
+        const { value } = sent;
+        return [
+          name,
+          name === FAR_LIVE ? value : (value as { answer: Json }).answer,
+        ] as const;
+      }),
+    );
+  };
+
+  test.each([
+    ["one that says what 0.0.25 said", READS_0_0_25],
+    ["one that said nothing yet", null],
+  ])(
+    "reads there: conversations, what a Tendy was told and settings, to %s",
+    async (_who, says) => {
+      const read = (await sentTo(says)).map(([name, value]) => [
+        name,
+        decodeWith(BEFORE[name]!, value),
+      ]);
+      expect(
+        read.filter(([, one]) => (one as { kind: string }).kind === "refused"),
+      ).toEqual([]);
+      expect(JSON.stringify(read)).toContain(JSON.stringify(given));
+    },
+  );
+
+  test("is whole to one that says it knows where words came from", async () => {
+    expect<unknown>(Object.fromEntries(await sentTo(READS))).toEqual(SENT);
   });
 });

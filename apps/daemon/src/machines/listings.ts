@@ -356,6 +356,7 @@ export const READS = {
   runs: true,
   says: true,
   leaves: true,
+  origins: true,
 } as const;
 
 const linesThen = (
@@ -507,6 +508,7 @@ export const listingFor = (asked: Json, current: FarListing) => {
       return beforeJobRecords(shaped);
     case "records":
     case "runs":
+    case "origins":
       return shaped;
   }
 };

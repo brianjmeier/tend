@@ -41,6 +41,7 @@ import {
   settingsRead,
   type RowsRead,
 } from "./settings-rows";
+import { linesFor } from "./said-rows";
 
 export type Procedure = (
   by: Hand,
@@ -173,6 +174,11 @@ export const farServed = (
     MachineId,
     { readonly instance: string; readonly rows: RowsRead }
   >();
+  // One that has not said what it reads is sent what Tend 0.0.25 reads.
+  const readBy = (from: MachineId, sent: ListedAt): RowsRead => {
+    const peer = reads.get(from);
+    return peer?.instance === sent.instance ? peer.rows : "runs";
+  };
   return {
     call: async (id, by, procedure, input, signal, from, sent) => {
       const as = callerOf(by, ASKED, null, { machine: from });
@@ -186,7 +192,11 @@ export const farServed = (
             rows: rowsReadOf(input as Json),
           });
         }
-        return own(by, input, signal, from);
+        return linesFor(
+          readBy(from, sent),
+          procedure,
+          await own(by, input, signal, from),
+        );
       }
       const unserved = (): Answered =>
         failed(
@@ -211,12 +221,12 @@ export const farServed = (
       const doubted = unbelieved(by, from, runsOn);
       if (doubted !== null) return failed(doubted);
       const { handler } = door;
-      const peer = reads.get(from);
-      if (settingsRead(procedure) && peer?.instance === sent.instance)
-        return rowsFor(peer.rows, await answering(handler, as, input, signal));
-      return isKept(handler.name)
-        ? applied.once(from, id, () => answering(handler, as, input, signal))
-        : answering(handler, as, input, signal);
+      const run = () => answering(handler, as, input, signal);
+      if (isKept(handler.name)) return applied.once(from, id, run);
+      const read = readBy(from, sent);
+      return settingsRead(procedure)
+        ? rowsFor(read, await run())
+        : linesFor(read, procedure, await run());
     },
     frames,
     listedAt: listed.at,
