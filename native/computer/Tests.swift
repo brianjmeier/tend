@@ -13,8 +13,7 @@ enum Tests {
         do {
             try await attempt()
         } catch let failure as Failure {
-            precondition(failure.reason.contains(words), failure.reason)
-            return
+            return worded(failure, words)
         }
         preconditionFailure("Expected a refusal about \(words).")
     }
@@ -24,13 +23,17 @@ enum Tests {
             try attempt()
             preconditionFailure("Expected a refusal about \(words).")
         } catch let failure as Failure {
-            precondition(failure.reason.contains(words), failure.reason)
-            if failure.reason.contains("Accessibility") {
-                precondition(!failure.reason.contains("Look again with computer.screen"), failure.reason)
-            }
-            if ["keyboard focus", "foreground window", "moved or resized", "display bounds"].contains(words) {
-                precondition(failure.reason.contains("Look again with computer.screen"), failure.reason)
-            }
+            worded(failure, words)
+        }
+    }
+
+    static func worded(_ failure: Failure, _ words: String) {
+        precondition(failure.reason.contains(words), failure.reason)
+        if failure.reason.contains("Accessibility") {
+            precondition(!failure.reason.contains("Look again with computer.screen"), failure.reason)
+        }
+        if ["keyboard focus", "foreground window", "moved or resized", "display bounds"].contains(words) {
+            precondition(failure.reason.contains("Look again with computer.screen"), failure.reason)
         }
     }
 
@@ -203,8 +206,8 @@ enum Tests {
         try await refusedLater("opened while") { _ = try await shot(notes, true) }
         let clear = try await shot(notes, false)
         precondition(clear == 1 && pictures == 2)
-        let tend = App(pid: 4, bundle: "dev.tend.window", name: "Tend")
-        let besideTend = try await Look(leavingOut: ["Vault", "dev.tend.window"], apps: { _ in ["Tend.app"] }).shot(behind: tend) { 1 }
+        let tend = App(pid: 4, bundle: TEND_BUNDLE, name: "Tend")
+        let besideTend = try await Look(leavingOut: ["Vault", TEND_BUNDLE], apps: { _ in ["Tend.app"] }).shot(behind: tend) { 1 }
         precondition(besideTend == 1, "Home still looks while Tend itself is in front")
     }
 

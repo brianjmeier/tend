@@ -21,16 +21,16 @@ export const useVisibility = (): Visibility => {
   return visibility;
 };
 
-export const useFollowedWhenShown = (
-  following: boolean,
-  follow: () => void,
+export const useWhenShownAgain = (
+  active: boolean,
+  shownAgain: () => void,
 ): void => {
   const visibility = useVisibility();
-  const now = useRef(following);
-  const back = useRef(follow);
+  const now = useRef(active);
+  const back = useRef(shownAgain);
   useEffect(() => {
-    now.current = following;
-    back.current = follow;
+    now.current = active;
+    back.current = shownAgain;
   });
   useEffect(() => {
     let left = false;
