@@ -180,7 +180,7 @@ export const SDK_SOURCES: readonly string[] = [
   "packages/world/src",
 ];
 
-const SDK_PARTS: readonly Part[] = [
+export const SDK_PARTS: readonly Part[] = [
   ...SDK_SOURCES.map((folder) => ({
     folder,
     keep: /^(?!.*\.test\.ts$)/,
