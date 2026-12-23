@@ -1,6 +1,7 @@
 import { message, type MessageOf } from "./message";
 import {
   at,
+  filledSince,
   flag,
   list,
   nullable,
@@ -12,6 +13,7 @@ import {
   whole,
   words,
   type At,
+  type Schemed,
 } from "./decode";
 import { pointed, type Pointed } from "./comments";
 import { FileId } from "./files";
@@ -331,12 +333,18 @@ export const LOOK_SAYS =
 
 export type LookAsked = { readonly app: string | null };
 
-export const lookAsked = struct<LookAsked>({
+const looksFor = struct<LookAsked>({
   app: said(
     nullable(text),
     "An app to ask the person for, by its name, such as Safari. null looks at what you may see already.",
   ),
 });
+
+/** Home on a linked machine with an older Tend names no app. */
+export const lookAsked: Schemed<LookAsked> = {
+  ...filledSince({ app: null }, looksFor),
+  schema: looksFor.schema,
+};
 
 /** Words of the person's, beside a reading of the screen. */
 export type Speaking = {

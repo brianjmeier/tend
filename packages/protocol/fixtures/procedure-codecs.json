@@ -5207,9 +5207,14 @@
     },
     "overlay.look": {
       "input": {
-        "struct": {
-          "app": {
-            "nullable": "text"
+        "filledSince": {
+          "app": null
+        },
+        "of": {
+          "struct": {
+            "app": {
+              "nullable": "text"
+            }
           }
         }
       },
