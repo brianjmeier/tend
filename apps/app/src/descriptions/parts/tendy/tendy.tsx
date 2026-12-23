@@ -479,7 +479,7 @@ export const Corner = memo(function Corner({
                 className="flex min-w-0 flex-none items-center gap-1 border-b border-line pt-3 pr-2 pb-2 pl-5 touch:pr-1 touch:pl-4"
                 onKeyDown={(event) => {
                   if (
-                    event.key.toLowerCase() !== "s" ||
+                    event.key.toUpperCase() !== printedFor("talk", "none") ||
                     event.metaKey ||
                     event.ctrlKey ||
                     event.shiftKey ||

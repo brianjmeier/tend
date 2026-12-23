@@ -28,7 +28,7 @@ import {
   repliesOf,
   tendyAsks,
   tookAside,
-  wroteAside,
+  wroteOwn,
   wroteUnder,
 } from "./asks";
 import type { AskQuestionView } from "./index";
@@ -154,7 +154,7 @@ describe("a program's question, seen as an ask", () => {
         says: "Clear without answering: Linden is told you cleared it",
         asks: {
           title: "Clear Linden's question?",
-          body: "It closes without an answer, and Linden is told you cleared it.",
+          body: "It closes for good, and Linden is told you will not answer it.",
         },
       },
       clearAll: null,
@@ -275,7 +275,7 @@ describe("clearing a question without answering it", () => {
       says: "Clear without answering: Linden is told you cleared it",
       asks: {
         title: "Clear Linden's question?",
-        body: "It closes without an answer, and Linden is told you cleared it.",
+        body: "It closes for good, and Linden is told you will not answer it.",
       },
     };
     expect(
@@ -393,40 +393,35 @@ describe("what the person chose becomes one reply per question", () => {
     expect(token?.ownWords).toBe("masked");
   });
 
-  test("a skip or the person's own answer takes the place of a pick, and an own answer left blank is no reply", () => {
+  test("leaving a question out or the person's own answer takes the place of a pick, and an own answer left blank is no reply", () => {
     const offered = { ...checks!, several: false, asides: "offered" as const };
     const token = { ...NOTHING_CHOSEN, words: "t" };
-    const skipped = wroteAside(
-      chose(offered, NOTHING_CHOSEN, "Unit"),
-      "skip",
-      "see my comment",
-    );
-    expect(skipped.picked).toEqual([]);
-    expect(repliesOf(view!, [skipped, token])?.[0]).toEqual({
+    const out = tookAside(chose(offered, NOTHING_CHOSEN, "Unit"), "out");
+    expect(out.picked).toEqual([]);
+    expect(repliesOf(view!, [out, token])?.[0]).toEqual({
       kind: "skipped",
-      words: "see my comment",
+      words: "",
     });
     expect(
       repliesOf(view!, [tookAside(NOTHING_CHOSEN, "own"), token]),
     ).toBeNull();
     expect(
       repliesOf(view!, [
-        wroteAside(NOTHING_CHOSEN, "own", "only the API ones"),
+        wroteOwn(NOTHING_CHOSEN, "only the API ones"),
         token,
       ])?.[0],
     ).toEqual({ kind: "words", words: "only the API ones" });
-    expect(chose(offered, skipped, "Lint")).toEqual({
+    expect(chose(offered, out, "Lint")).toEqual({
       ...NOTHING_CHOSEN,
       picked: ["Lint"],
-      skipWords: "see my comment",
     });
   });
 
-  test("a skipped reply reads as skipped, with the person's words when they wrote some", () => {
+  test("a question left out reads so, with the words an older page sent along", () => {
     expect([
       replyWords({ kind: "skipped", words: "" }),
       replyWords({ kind: "skipped", words: "see my comment" }),
-    ]).toEqual(["Skipped", "Skipped, “see my comment”"]);
+    ]).toEqual(["Left out", "Left out, “see my comment”"]);
   });
 
   test("an ask with nothing to pick has no reply to send", () => {

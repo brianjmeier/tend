@@ -31,6 +31,7 @@ import { CallRow } from "./call-row";
 import { ClearPress } from "./clear-all";
 import { AsideChoices, OptionWords, QuestionWords } from "./question-words";
 import { QuestionDetails } from "./question-details";
+import { SkipPress } from "./skip";
 import { AskStanding } from "./standing";
 import { cx, Icon } from "../kit/icons";
 import { Loader } from "../kit/loader";
@@ -208,6 +209,7 @@ export function QuestionInputs({
       )}
       <AsideChoices
         {...fields}
+        alone={view.questions.length === 1}
         held={held || (view.sendsOnPick && answering.pressed !== null)}
         className=""
       />
@@ -322,6 +324,7 @@ export function AskCard({
               onPress={send}
             />
           ) : null}
+          <SkipPress call={ask.key} />
           <ClearPress
             clear={ask.clear}
             run={clear}

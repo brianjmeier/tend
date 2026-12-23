@@ -52,7 +52,7 @@ import { partsIn } from "../../kit/src/presses";
 import { ageOf, whenWords } from "./age";
 import { isAboutKept, isWaiting } from "./waiting";
 
-// M comments on the card. S and W belong to Skip and My own answer.
+// M comments on the card, S skips it, and W is for My own answer.
 const LETTERS = "ABCDEFGHIJKLNOPQRTUVXYZ1234567890";
 
 export const letterOf = (index: number): string =>
@@ -356,7 +356,7 @@ const clearOne = (tendy: Tendy, ask: Call): ClearOne => {
     says: `Clear without answering: ${tendy.name} is told you cleared it`,
     asks: {
       title: `Clear ${tendy.name}'s question?`,
-      body: `It closes without an answer, and ${tendy.name} is told you cleared it.`,
+      body: `It closes for good, and ${tendy.name} is told you will not answer it.`,
     },
   };
 };
@@ -415,13 +415,12 @@ export const tendyAsks = (
     .map((ask) => askViewOf(data, found, ask, now));
 };
 
-export type Aside = "none" | "skip" | "own";
+export type Aside = "none" | "out" | "own";
 
 export type Chosen = {
   readonly picked: readonly string[];
   readonly aside: Aside;
   readonly words: string;
-  readonly skipWords: string;
   readonly underOptions: Readonly<Record<string, string>>;
   readonly edits: readonly SettingEdit[];
 };
@@ -430,7 +429,6 @@ export const NOTHING_CHOSEN: Chosen = {
   picked: [],
   aside: "none",
   words: "",
-  skipWords: "",
   underOptions: {},
   edits: [],
 };
@@ -513,8 +511,7 @@ export const replyOf = (
   question: AskQuestionView,
   chosen: Chosen,
 ): CallReply | null => {
-  if (chosen.aside === "skip")
-    return { kind: "skipped", words: chosen.skipWords };
+  if (chosen.aside === "out") return { kind: "skipped", words: "" };
   if (chosen.aside === "own")
     return chosen.words.trim() === ""
       ? null
@@ -587,13 +584,9 @@ export const tookAside = (
   aside: Exclude<Aside, "none">,
 ): Chosen => ({ ...chosen, picked: [], aside });
 
-export const wroteAside = (
-  chosen: Chosen,
-  aside: Exclude<Aside, "none">,
-  words: string,
-): Chosen => ({
-  ...tookAside(chosen, aside),
-  ...(aside === "skip" ? { skipWords: words } : { words }),
+export const wroteOwn = (chosen: Chosen, words: string): Chosen => ({
+  ...tookAside(chosen, "own"),
+  words,
 });
 
 export const boxAnswerOf = (data: Data, tendy: TendyId): BoxAnswer | null => {
@@ -667,13 +660,13 @@ const ownWordsOf = (reply: KeptReply): string | null => {
   return words === "" ? null : words;
 };
 
-export const SKIPPED_WORDS = "Skipped";
+export const LEFT_OUT_WORDS = "Left out";
 
 export const replyWords = (reply: KeptReply): string => {
   const words = ownWordsOf(reply);
   if (reply.kind === "words" || reply.kind === "withheld") return words ?? "";
   if (reply.kind === "skipped")
-    return words === null ? SKIPPED_WORDS : `${SKIPPED_WORDS}, “${words}”`;
+    return words === null ? LEFT_OUT_WORDS : `${LEFT_OUT_WORDS}, “${words}”`;
   const labels = reply.labels.join(", ");
   return words === null ? labels : `${labels}, “${words}”`;
 };

@@ -5,6 +5,7 @@ import { askViewOf } from "../../../../../../packages/view/src/asks";
 import { pathTo } from "../../../../../../packages/view/src/fill";
 import { callsReach } from "../../../../../../packages/view/src/snooze";
 import { CallCard } from "../../../asks/call-card";
+import { Skipping } from "../../../asks/skip";
 import { SaidSettings } from "../../../asks/said-settings";
 import { useOffered } from "../../../kit/offered";
 import { tendyIn, type Live } from "../../live";
@@ -55,46 +56,48 @@ export function Approvals({ live }: { readonly live: Live }) {
           word="Approvals"
           onClose={() => setOpen(false)}
           held={
-            <div className="flex w-full min-w-0 flex-col gap-3">
-              {pending.length === 0 && (
-                <p role="status" className="m-0 py-3 text-ui text-muted">
-                  No approvals waiting.
-                </p>
-              )}
-              {pending.map(({ call, owner }) => {
-                const view = askViewOf(live.data, owner, call, live.now);
-                if (view.wants.kind === "look")
-                  return (
-                    <CallCard
-                      key={call.id}
-                      call={view}
-                      onAct={live.act}
-                      rows={null}
-                      opens={false}
-                    />
-                  );
-                if (
-                  (!offered.readSettings || settings.kind === "none") &&
-                  view.questions.some((q) => q.settings !== null)
-                )
-                  return (
-                    <div
-                      key={call.id}
-                      className="min-w-0 rounded-card border border-line bg-card p-3.5"
-                    >
+            <Skipping.Provider value={null}>
+              <div className="flex w-full min-w-0 flex-col gap-3">
+                {pending.length === 0 && (
+                  <p role="status" className="m-0 py-3 text-ui text-muted">
+                    No approvals waiting.
+                  </p>
+                )}
+                {pending.map(({ call, owner }) => {
+                  const view = askViewOf(live.data, owner, call, live.now);
+                  if (view.wants.kind === "look")
+                    return (
                       <CallCard
+                        key={call.id}
                         call={view}
                         onAct={live.act}
-                        rows={SaidSettings}
+                        rows={null}
                         opens={false}
                       />
-                    </div>
+                    );
+                  if (
+                    (!offered.readSettings || settings.kind === "none") &&
+                    view.questions.some((q) => q.settings !== null)
+                  )
+                    return (
+                      <div
+                        key={call.id}
+                        className="min-w-0 rounded-card border border-line bg-card p-3.5"
+                      >
+                        <CallCard
+                          call={view}
+                          onAct={live.act}
+                          rows={SaidSettings}
+                          opens={false}
+                        />
+                      </div>
+                    );
+                  return (
+                    <ProposalDecision key={call.id} live={live} view={view} />
                   );
-                return (
-                  <ProposalDecision key={call.id} live={live} view={view} />
-                );
-              })}
-            </div>
+                })}
+              </div>
+            </Skipping.Provider>
           }
         />
       )}

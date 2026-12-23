@@ -307,7 +307,7 @@ describe("the shell's keys", () => {
     });
   });
 
-  test("in the garden's body the design's single keys act: talk on S, start, the kit, the sidebar, the jump, along a tie, Tend on T, out, and the arrows; N does nothing", () => {
+  test("in the garden's body the design's single keys act: talk on H, skip on S, start, the kit, the sidebar, the jump, along a tie, Tend on T, out, and the arrows; N does nothing", () => {
     const GARDEN: Where = {
       letters: "page",
       owner: "page",
@@ -317,11 +317,12 @@ describe("the shell's keys", () => {
     };
     expect(shellCommandOf("other", press("n"), GARDEN)).toBeNull();
     expect(
-      ["s", "c", "k", "[", "/", "l", "t", "Escape"].map((key) =>
+      ["h", "s", "c", "k", "[", "/", "l", "t", "Escape"].map((key) =>
         shellCommandOf("other", press(key), GARDEN),
       ),
     ).toEqual([
       { kind: "talk" },
+      { kind: "skip" },
       { kind: "start", noGarden: "nothing" },
       { kind: "kit" },
       { kind: "sidebar" },
@@ -363,11 +364,30 @@ describe("the shell's keys", () => {
     };
     for (const where of [PAGE, TEXT, ROW, DIALOG, PALETTE, TYPING, HELD]) {
       expect(
-        ["s", "c", "k", "[", "/", "l", "t", "Escape", "ArrowDown"].map((key) =>
+        ["h", "c", "k", "[", "/", "l", "t", "Escape", "ArrowDown"].map((key) =>
           shellCommandOf("other", press(key), where),
         ),
       ).toEqual([null, null, null, null, null, null, null, null, null]);
     }
+  });
+
+  test("S skips wherever the focus is on the page but in a field, and never under a dialog", () => {
+    const at = (letters: Where["letters"], owner: Where["owner"]): Where => ({
+      letters,
+      owner,
+      row: false,
+      garden: false,
+      opens: false,
+    });
+    expect(
+      [
+        at("page", "page"),
+        at("ask", "page"),
+        at("field", "page"),
+        at("page", "dialog"),
+        at("page", "palette"),
+      ].map((where) => shellCommandOf("other", press("s"), where)),
+    ).toEqual([{ kind: "skip" }, { kind: "skip" }, null, null, null]);
   });
 
   test("from an ask T still goes on to what needs you, and no other single key of the garden acts", () => {
@@ -379,7 +399,7 @@ describe("the shell's keys", () => {
       opens: false,
     };
     expect(
-      ["s", "c", "k", "[", "/", "l", "r", "Escape", "ArrowDown", "t"].map(
+      ["h", "c", "k", "[", "/", "l", "r", "Escape", "ArrowDown", "t"].map(
         (key) => shellCommandOf("other", press(key), ASKED),
       ),
     ).toEqual([...Array(9).fill(null), { kind: "next" }]);
@@ -413,13 +433,14 @@ describe("the shell's keys", () => {
     );
     expect(garden).toEqual([
       "R Rename",
-      "S Say something to this garden's Tendy",
+      "H Hey: say something to this garden's Tendy",
       "C New Tendy",
       "K The kit",
       "[ Hide or show the sidebar",
       "/ Jump to…",
       "L Along a tie",
       "T Tend",
+      "S Skip for now: leave it waiting, and go to the next",
       "Esc Stop the run, put talk away, or step out",
       "← ↑ → ↓ Move between what is here",
       "↵ · Space Open what is focused",

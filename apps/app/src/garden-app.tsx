@@ -100,6 +100,7 @@ import {
 } from "../../../packages/world/src/index";
 import type { Alerts } from "./asks/alerts";
 import { AskNotices } from "./asks/notices";
+import { Skipping, type Skips } from "./asks/skip";
 import { tendyAsks, turnOpen } from "../../../packages/view/src/asks";
 import {
   footOf,
@@ -231,10 +232,15 @@ import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands";
 import {
   alongFrom,
   askersDrawn,
+  callAt,
+  callNamed,
+  enterCall,
   firstNeed,
   moveFrom,
   nextNeedFrom,
   openStop,
+  passCall,
+  roundFrom,
 } from "./frame/reach";
 import { useFrameActs, useFrameState } from "./descriptions/frame-state";
 import {
@@ -478,6 +484,8 @@ type Nexting =
     };
 
 const NOT_NEXTING: Nexting = { kind: "closed" };
+
+const NOTHING_ELSE = "Nothing else needs you.";
 
 type Undo =
   | {
@@ -1341,6 +1349,8 @@ function Shell(props: ShellProps) {
     shows.want({ tendy: act.tendy, view: { kind: "ask", ask: act.ask } });
     gardenOpened(act.tendy);
   };
+  const skipRef = useRef<Skips>(() => {});
+  const skips = useCallback<Skips>((call) => skipRef.current(call), []);
   const nextLive = () => ({
     data,
     now,
@@ -1761,6 +1771,8 @@ function Shell(props: ShellProps) {
     if (order.kind === "along") return alongFrom(target, frameActs);
     if (order.kind === "next")
       return foot === null ? undefined : nextThatNeedsYou(target);
+    if (order.kind === "skip")
+      return foot === null ? undefined : skipCall(callAt(target));
     if (order.kind === "out") return stepOut();
     const tendy = tendyHere(target);
     if (order.kind === "composer")
@@ -1817,10 +1829,7 @@ function Shell(props: ShellProps) {
     if (step === "went") return;
     const live = nextLive();
     if (step === "at the last") {
-      const beyond = nextWaiting(
-        live,
-        new Set([...askersDrawn(), ...helpersOf(data, live.here)]),
-      );
+      const beyond = elsewhere();
       if (beyond === null) return firstNeed();
       return beyond.inside
         ? askerOpened(beyond.asker.id)
@@ -1836,6 +1845,47 @@ function Shell(props: ShellProps) {
       here:
         own === null ? { kind: "nothing" } : { kind: "only", name: own.name },
     });
+  };
+  const nothingElse = (): void =>
+    setNotice({ words: NOTHING_ELSE, tone: "info" });
+  // Back on the question, never left on what answers it, where the next Enter would pick.
+  const staysOn = (passed: HTMLElement | null): void => {
+    if (passed !== null) enterCall(passed);
+    nothingElse();
+  };
+  const elsewhere = (): Waiting | null => {
+    const live = nextLive();
+    return nextWaiting(
+      live,
+      new Set([...askersDrawn(), ...helpersOf(data, live.here)]),
+    );
+  };
+  const skipCall = (passed: HTMLElement | null): void => {
+    if (passCall(passed) === "at the last") skipOn(passed);
+  };
+  const skipOn = (passed: HTMLElement | null): void => {
+    const beyond = elsewhere();
+    if (beyond === null) return roundFrom(passed) ? undefined : staysOn(passed);
+    return beyond.inside || phoneApp
+      ? askerOpened(beyond.asker.id)
+      : setNexting({ kind: "open", waiting: beyond, here: { kind: "last" } });
+  };
+  // The phone's card stands over the board, so the next one is found in the data: the asker's own first, then T's round.
+  const skipOpened = (opened: CallId): void => {
+    const asker = data.asks.find((one) => one.id === opened)?.from;
+    if (asker === undefined) return;
+    const own = tendyAsks(data, asker, now);
+    const at = own.findIndex((one) => one.ask === opened);
+    const after = own[at + 1];
+    if (after !== undefined) return openAsk(after.open);
+    const beyond = nextWaiting(nextLive(), NONE_DRAWN);
+    if (beyond !== null) return askerOpened(beyond.asker.id);
+    return at > 0 ? openAsk(own[0]!.open) : nothingElse();
+  };
+  skipRef.current = (call) => {
+    if (questions.opened !== null) return skipOpened(questions.opened);
+    const drawn = callNamed(call);
+    return drawn === null ? skipOn(null) : skipCall(drawn);
   };
   const stepOut = (): void => {
     if (foot !== null && runInBox(foot, { kind: "abort" })) return;
@@ -2658,130 +2708,132 @@ function Shell(props: ShellProps) {
   );
 
   const workspace = (
-    <WindowGiven window={windowPorts}>
-      <AnswerSheetHost
-        sheet={questions}
-        data={data}
-        now={now}
-        wide={wide}
-        nextWaits={
-          questions.opened !== null &&
-          nextWaiting(nextLive(), NONE_DRAWN) !== null
-        }
-        act={onAct}
-      >
-        <div
-          className={cx(
-            "relative flex h-full flex-col",
-            layout === "panes" ? "" : SAFE_EDGES,
-          )}
-          data-app=""
+    <Skipping.Provider value={skips}>
+      <WindowGiven window={windowPorts}>
+        <AnswerSheetHost
+          sheet={questions}
+          data={data}
+          now={now}
+          wide={wide}
+          nextWaits={
+            questions.opened !== null &&
+            nextWaiting(nextLive(), NONE_DRAWN) !== null
+          }
+          act={onAct}
         >
-          <AboveTheFrame
-            at={layout === "panes" ? "in the strip" : "in the page"}
+          <div
+            className={cx(
+              "relative flex h-full flex-col",
+              layout === "panes" ? "" : SAFE_EDGES,
+            )}
+            data-app=""
           >
-            {lost === null ? (
-              <OutOfReachBanners
+            <AboveTheFrame
+              at={layout === "panes" ? "in the strip" : "in the page"}
+            >
+              {lost === null ? (
+                <OutOfReachBanners
+                  machines={data.machines}
+                  naming={naming}
+                  redial={offered.reconnectMachines ? redial : null}
+                  signIn={
+                    offered.signInMachines
+                      ? (machine) => machineSignInCalls(client.call, machine)
+                      : null
+                  }
+                  onRefuse={setRefusal}
+                />
+              ) : null}
+            </AboveTheFrame>
+            <GardenDraft.Provider value={gardenDraftValue}>
+              <div
+                data-frame-host=""
+                className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full"
+              >
+                <Surface
+                  text={frame}
+                  ports={portsOf(
+                    drawing,
+                    "tend",
+                    { data, now, here: onScreen, inView },
+                    NOTHING_TOLD,
+                    frameSeats,
+                    IN_THE_WINDOW,
+                    NOTHING_COVERED,
+                    sharedFrame,
+                    frameListing,
+                    NO_SETTINGS,
+                  )}
+                />
+              </div>
+            </GardenDraft.Provider>
+            {jumping === null ? null : (
+              <JumpPalette
+                platform={platform}
+                layout={layout}
+                offered={offered}
+                view={paletteView(jumping.query, {
+                  data,
+                  home,
+                  onScreen,
+                  history: remembered.history,
+                  archived,
+                  now,
+                  offered,
+                  arrange: arrangeOf(
+                    layout,
+                    focusedLeaf(tabs.tabs.workspace).active,
+                  ),
+                  moves:
+                    foot !== null &&
+                    offered.tendTendies &&
+                    movableRow(data, now, foot) !== null
+                      ? foot
+                      : null,
+                  settings: findable,
+                })}
+                query={jumping.query}
+                onQuery={(query) => setJumping({ query })}
+                draftingGarden={draftingGarden}
+                onRun={(row, opens) => chooseJump({ row, opens })}
+                onCommand={(order) => chooseJump({ order })}
+                onClose={() => setJumping(null)}
+              />
+            )}
+            {nexting.kind === "closed" ? null : (
+              <NextDialog
+                waiting={nexting.waiting}
+                here={nexting.here}
+                onGo={(waiting) => {
+                  setNexting(NOT_NEXTING);
+                  askerOpened(waiting.asker.id);
+                }}
+                onStay={() => setNexting(NOT_NEXTING)}
+              />
+            )}
+            {lost === null || !tellsTheLine ? null : (
+              <LostLine lost={lost} now={now} viewer={viewer} />
+            )}
+            {alerts.kind === "none" ? null : (
+              <OutOfReachNotes
                 machines={data.machines}
+                notifier={alerts.notifier}
                 naming={naming}
-                redial={offered.reconnectMachines ? redial : null}
-                signIn={
-                  offered.signInMachines
-                    ? (machine) => machineSignInCalls(client.call, machine)
-                    : null
-                }
+              />
+            )}
+            {alerts.kind === "none" || !offered.readSettings ? null : (
+              <PhoneAsks
+                call={client.call}
+                machines={phoneMachines}
+                notifier={alerts.pairing}
+                focus={alerts.focus}
                 onRefuse={setRefusal}
               />
-            ) : null}
-          </AboveTheFrame>
-          <GardenDraft.Provider value={gardenDraftValue}>
-            <div
-              data-frame-host=""
-              className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full"
-            >
-              <Surface
-                text={frame}
-                ports={portsOf(
-                  drawing,
-                  "tend",
-                  { data, now, here: onScreen, inView },
-                  NOTHING_TOLD,
-                  frameSeats,
-                  IN_THE_WINDOW,
-                  NOTHING_COVERED,
-                  sharedFrame,
-                  frameListing,
-                  NO_SETTINGS,
-                )}
-              />
-            </div>
-          </GardenDraft.Provider>
-          {jumping === null ? null : (
-            <JumpPalette
-              platform={platform}
-              layout={layout}
-              offered={offered}
-              view={paletteView(jumping.query, {
-                data,
-                home,
-                onScreen,
-                history: remembered.history,
-                archived,
-                now,
-                offered,
-                arrange: arrangeOf(
-                  layout,
-                  focusedLeaf(tabs.tabs.workspace).active,
-                ),
-                moves:
-                  foot !== null &&
-                  offered.tendTendies &&
-                  movableRow(data, now, foot) !== null
-                    ? foot
-                    : null,
-                settings: findable,
-              })}
-              query={jumping.query}
-              onQuery={(query) => setJumping({ query })}
-              draftingGarden={draftingGarden}
-              onRun={(row, opens) => chooseJump({ row, opens })}
-              onCommand={(order) => chooseJump({ order })}
-              onClose={() => setJumping(null)}
-            />
-          )}
-          {nexting.kind === "closed" ? null : (
-            <NextDialog
-              waiting={nexting.waiting}
-              here={nexting.here}
-              onGo={(waiting) => {
-                setNexting(NOT_NEXTING);
-                askerOpened(waiting.asker.id);
-              }}
-              onStay={() => setNexting(NOT_NEXTING)}
-            />
-          )}
-          {lost === null || !tellsTheLine ? null : (
-            <LostLine lost={lost} now={now} viewer={viewer} />
-          )}
-          {alerts.kind === "none" ? null : (
-            <OutOfReachNotes
-              machines={data.machines}
-              notifier={alerts.notifier}
-              naming={naming}
-            />
-          )}
-          {alerts.kind === "none" || !offered.readSettings ? null : (
-            <PhoneAsks
-              call={client.call}
-              machines={phoneMachines}
-              notifier={alerts.pairing}
-              focus={alerts.focus}
-              onRefuse={setRefusal}
-            />
-          )}
-        </div>
-      </AnswerSheetHost>
-    </WindowGiven>
+            )}
+          </div>
+        </AnswerSheetHost>
+      </WindowGiven>
+    </Skipping.Provider>
   );
   return (
     <>

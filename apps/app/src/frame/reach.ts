@@ -31,8 +31,14 @@ const boxOf = (element: HTMLElement): Box => {
   return { left, top, right, bottom };
 };
 
+const RINGED: FocusOptions & { readonly focusVisible: boolean } = {
+  preventScroll: true,
+  focusVisible: true,
+};
+
 const focusOn = (element: HTMLElement): void => {
-  element.focus({ preventScroll: true });
+  // Ringed after a press with the pointer too: what the focus went to is all that says where it is.
+  element.focus(RINGED);
   element.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 };
 
@@ -134,6 +140,61 @@ export const nextNeedFrom = (target: EventTarget | null): NeedStep => {
   if (to === undefined) return "at the last";
   focusOn(to);
   return "went";
+};
+
+const CALL = "[data-call], [data-call-line]";
+
+const keyOf = (call: HTMLElement): string | null =>
+  call.dataset.call ?? call.dataset.callLine ?? null;
+
+// What a skip passes: the whole call that holds the focus, or the line that stands for one.
+export const callAt = (target: EventTarget | null): HTMLElement | null =>
+  target instanceof Element
+    ? (target.closest<HTMLElement>(CALL) ??
+      target.closest<HTMLElement>(NEED) ??
+      target.closest("[data-card]")?.querySelector<HTMLElement>(CALL) ??
+      null)
+    : null;
+
+export const callNamed = (key: string): HTMLElement | null =>
+  [...(gardenBody()?.querySelectorAll<HTMLElement>(CALL) ?? [])].find(
+    (call) => keyOf(call) === key,
+  ) ?? null;
+
+const needsPast = (passed: HTMLElement | null): readonly HTMLElement[] => {
+  if (passed === null) return needsHere();
+  const key = keyOf(passed);
+  return needsHere().filter((need) => {
+    const call = callAt(need) ?? need;
+    return call !== passed && (key === null || keyOf(call) !== key);
+  });
+};
+
+export const passCall = (passed: HTMLElement | null): NeedStep => {
+  if (needsHere().length === 0 && passed === null) return "none here";
+  const next = needsPast(passed).find(
+    (need) =>
+      passed === null ||
+      (passed.compareDocumentPosition(need) &
+        Node.DOCUMENT_POSITION_FOLLOWING) !==
+        0,
+  );
+  if (next === undefined) return "at the last";
+  focusOn(next);
+  return "went";
+};
+
+export const enterCall = (call: HTMLElement): void => {
+  const need = needsHere().find((one) => call === one || call.contains(one));
+  if (need !== undefined) focusOn(need);
+};
+
+// Round to the first of this board's others, once nothing waits anywhere else.
+export const roundFrom = (passed: HTMLElement | null): boolean => {
+  const [first] = needsPast(passed);
+  if (first === undefined) return false;
+  focusOn(first);
+  return true;
 };
 
 export const askersDrawn = (): ReadonlySet<string> =>

@@ -786,9 +786,16 @@ const typedOf = (
 
 const WITHHELD: KeptReply = { kind: "withheld" };
 
+const UNTAKEN = "none of its options is taken, your lean included";
+
+const clearedTold = (ask: Call): string =>
+  questionsOf(ask).some((one) => one.options.length > 0)
+    ? `The person will not answer this question and cleared it: ${UNTAKEN}. Do not wait on an answer, and do not go ahead as if you had one; ask again only if you still need one.`
+    : "The person will not answer this question and cleared it. Do not wait on an answer, and do not go ahead as if you had one; ask again only if you still need one.";
+
 const clearedLetter = (ask: Call): Pick<Letter, "body" | "about"> =>
   endedLetter(ask, "cleared ask", "askCleared", [
-    "The person cleared this question without answering it. Do not wait on an answer; ask again only if you still need one.",
+    clearedTold(ask),
     ...assumed(ask),
   ]);
 
@@ -912,7 +919,7 @@ const asideRefusal = (
   reply: Extract<CallReply, { readonly kind: "words" | "skipped" }>,
 ): string | null =>
   reply.kind === "words" && reply.words.trim() === ""
-    ? `${JSON.stringify(one.question)} was answered in your own words, and none were given: write them, or skip it`
+    ? `${JSON.stringify(one.question)} was answered in your own words, and none were given: write them, or leave the question out`
     : null;
 
 const pickRefusal = (one: Question, reply: CallReply): string | null => {

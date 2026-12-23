@@ -1,4 +1,12 @@
-import { useRef, useState, type ComponentType, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from "react";
 
 import type {
   CallReply,
@@ -13,7 +21,7 @@ import {
   NOTHING_CHOSEN,
   repliesOf,
   tookAside,
-  wroteAside,
+  wroteOwn,
   wroteUnder,
   type Aside,
   type Chosen,
@@ -65,7 +73,6 @@ const carriedOver = (
     : {
         ...NOTHING_CHOSEN,
         words: kept.words,
-        skipWords: kept.skipWords,
         underOptions: kept.underOptions,
       };
 };
@@ -95,8 +102,7 @@ export type Answering = {
   readonly write: (at: number, words: string) => void;
   readonly writeUnder: (at: number, label: string, words: string) => void;
   readonly chooseAside: (at: number, taken: Taken) => void;
-  readonly aside: (at: number, taken: Taken) => void;
-  readonly writeAside: (at: number, taken: Taken, words: string) => void;
+  readonly writeOwn: (at: number, words: string) => void;
   readonly hold: (at: number, row: ProposedRow, value: Json) => void;
   readonly send: () => void;
   readonly clear: () => void;
@@ -108,10 +114,32 @@ export type Draft = {
   readonly chosen: readonly Chosen[];
 };
 
-export const useAnswering = (ask: AskView, act: Acts): Answering =>
-  useDraftAnswering(ask, act, null);
+export type Drafts = Map<string, Draft>;
 
-export const useDraftAnswering = (
+export const draftKey = (view: AskView): string =>
+  `${view.who.id}\u0000${view.key}`;
+
+// Where a window keeps what is picked and written, so leaving a card waiting and coming back finds it as it was.
+export const KeptDrafts = createContext<Drafts | null>(null);
+
+const isHidden = (ask: AskView): boolean =>
+  ask.questions.some((question) => question.ownWords === "masked");
+
+export const useAnswering = (ask: AskView, act: Acts): Answering => {
+  const drafts = useContext(KeptDrafts);
+  const kept = isHidden(ask) ? null : drafts;
+  const key = draftKey(ask);
+  const [start] = useState(() => kept?.get(key) ?? null);
+  const answering = useDraftAnswering(ask, act, start);
+  const { chosen, sent } = answering;
+  useEffect(() => {
+    if (sent === null) kept?.set(key, { seen: ask, chosen });
+    else kept?.delete(key);
+  }, [kept, key, ask, chosen, sent]);
+  return answering;
+};
+
+const useDraftAnswering = (
   ask: AskView,
   act: Acts,
   start: Draft | null,
@@ -214,32 +242,13 @@ export const useDraftAnswering = (
         index === at ? wroteUnder(one, label, words) : one,
       ),
     );
-  const chooseAside = (at: number, taken: Taken) => {
-    const next = chosen.map((one, index) =>
-      index === at ? tookAside(one, taken) : one,
-    );
-    setChosen(next);
-    return next;
-  };
-  const aside = (at: number, taken: Taken) => {
-    const skipped = repliesOf(ask, chooseAside(at, taken));
-    if (ask.sendsOnPick && taken === "skip" && skipped !== null)
-      acting(
-        taken,
-        {
-          kind: "answer",
-          ask: ask.ask,
-          version: ask.version,
-          replies: skipped,
-        },
-        () => setSent(skipped),
-      );
-  };
-  const writeAside = (at: number, taken: Taken, words: string) =>
+  const chooseAside = (at: number, taken: Taken) =>
     setChosen((was) =>
-      was.map((one, index) =>
-        index === at ? wroteAside(one, taken, words) : one,
-      ),
+      was.map((one, index) => (index === at ? tookAside(one, taken) : one)),
+    );
+  const writeOwn = (at: number, words: string) =>
+    setChosen((was) =>
+      was.map((one, index) => (index === at ? wroteOwn(one, words) : one)),
     );
   const hold = (at: number, row: ProposedRow, value: Json) =>
     setChosen((was) =>
@@ -258,8 +267,7 @@ export const useDraftAnswering = (
     write,
     writeUnder,
     chooseAside,
-    aside,
-    writeAside,
+    writeOwn,
     hold,
     send,
     clear,

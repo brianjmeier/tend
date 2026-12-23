@@ -196,11 +196,13 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
     if (event.repeat) return;
     if (button.hasAttribute("data-question-words")) return button.focus();
     const aside = button.dataset.aside;
-    if (aside === "skip" || aside === "own") {
-      if (shiftKey || aside === "own") editAside.current = row;
+    if (aside === "own") {
+      editAside.current = row;
+      return answering.chooseAside(at, aside);
+    }
+    if (aside === "out") {
       answering.chooseAside(at, aside);
-      if (editAside.current === null) advance(button);
-      return;
+      return advance(button);
     }
     const option = question.options.find(
       (one) => one.key === button.dataset.option,

@@ -80,41 +80,60 @@ export function QuestionWords({
   );
 }
 
-export const SKIP_QUESTION = "Skip question";
+export const OWN_ANSWER = "My own answer";
 
-const ASIDES: Readonly<
-  Record<
-    Taken,
-    {
-      readonly key: string;
-      readonly word: string;
-      readonly glyph: IconName;
-      readonly field: string;
-    }
-  >
-> = {
-  skip: { key: "S", word: SKIP_QUESTION, glyph: "skip", field: WORDS_UNDER },
-  own: {
-    key: "W",
-    word: "My own answer",
-    glyph: "pencil",
-    field: "Your answer",
-  },
-};
-
-const TAKEN: readonly Taken[] = ["skip", "own"];
+export const LEAVE_OUT = "Leave this one out";
 
 type AsideProps = {
   readonly at: number;
+  readonly alone: boolean;
   readonly question: AskQuestionView;
   readonly chosen: Chosen;
   readonly held: boolean;
   readonly className: string;
-  readonly answering: Pick<Answering, "aside" | "writeAside">;
+  readonly answering: Pick<Answering, "chooseAside" | "writeOwn">;
 };
+
+function AsideChoice({
+  taken,
+  on,
+  held,
+  glyph,
+  word,
+  shortcut,
+  onChoose,
+}: {
+  readonly taken: Taken;
+  readonly on: boolean;
+  readonly held: boolean;
+  readonly glyph: IconName;
+  readonly word: string;
+  readonly shortcut: string | null;
+  readonly onChoose: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      data-aside={taken}
+      aria-keyshortcuts={shortcut ?? undefined}
+      aria-checked={on}
+      disabled={held}
+      className={
+        on ? cx(choiceClass(true), "press-label") : labelledPress("ghost")
+      }
+      onClick={onChoose}
+    >
+      <Icon name={glyph} size={14} />
+      {word}
+      {shortcut === null ? null : <KeyHint keys={shortcut} />}
+    </button>
+  );
+}
 
 export function AsideChoices({
   at,
+  alone,
   question,
   chosen,
   held,
@@ -133,49 +152,47 @@ export function AsideChoices({
         aria-label={`Instead of an option: ${linksByName(question.words)}`}
         className="flex min-w-0 flex-wrap gap-1.5"
       >
-        {TAKEN.map((one) => (
-          <button
-            key={one}
-            type="button"
-            role="radio"
-            data-aside={one}
-            aria-keyshortcuts={ASIDES[one].key}
-            aria-checked={taken === one}
-            disabled={held}
-            className={
-              taken === one
-                ? cx(choiceClass(true), "press-label")
-                : labelledPress("ghost")
-            }
-            onClick={() => answering.aside(at, one)}
-          >
-            <Icon name={ASIDES[one].glyph} size={14} />
-            {ASIDES[one].word}
-            <KeyHint keys={ASIDES[one].key} />
-          </button>
-        ))}
+        <AsideChoice
+          taken="own"
+          on={taken === "own"}
+          held={held}
+          glyph="pencil"
+          word={OWN_ANSWER}
+          shortcut="W"
+          onChoose={() => answering.chooseAside(at, "own")}
+        />
+        {alone ? null : (
+          <AsideChoice
+            taken="out"
+            on={taken === "out"}
+            held={held}
+            glyph="minus"
+            word={LEAVE_OUT}
+            shortcut={null}
+            onChoose={() => answering.chooseAside(at, "out")}
+          />
+        )}
       </div>
-      {taken === "none" ? null : (
+      {taken === "own" ? (
         <textarea
-          key={taken}
           rows={1}
-          data-aside-words={taken}
-          aria-keyshortcuts={taken === "skip" ? "Shift+S" : "W"}
-          aria-label={`${ASIDES[taken].field}: ${linksByName(question.words)}`}
+          data-aside-words="own"
+          aria-keyshortcuts="W"
+          aria-label={`Your answer: ${linksByName(question.words)}`}
           autoComplete="off"
-          autoFocus={taken === "own"}
-          placeholder={ASIDES[taken].field}
+          autoFocus
+          placeholder="Your answer"
           disabled={held}
           className={cx(
             FIELD,
             "h-auto min-h-7 w-full resize-none py-1 field-sizing-content",
           )}
-          value={taken === "skip" ? chosen.skipWords : chosen.words}
+          value={chosen.words}
           onChange={(event) =>
-            answering.writeAside(at, taken, event.currentTarget.value)
+            answering.writeOwn(at, event.currentTarget.value)
           }
         />
-      )}
+      ) : null}
     </div>
   );
 }

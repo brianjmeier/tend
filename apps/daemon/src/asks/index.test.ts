@@ -889,7 +889,7 @@ describe("words the person writes under an option of a Tendy's question", () => 
         one.kind === "refused" ? one.refusal.why : one.kind,
       ),
     ).toEqual([
-      `"Ship the refunds page nightly?" was answered in your own words, and none were given: write them, or skip it`,
+      `"Ship the refunds page nightly?" was answered in your own words, and none were given: write them, or leave the question out`,
       `Pick one option, with any words of yours under it, to answer "Ship the refunds page nightly?": answer Nightly or Hourly`,
     ]);
     expect([b.asks.open().map((one) => one.id), b.kept, mail.sent]).toEqual([
@@ -1510,7 +1510,7 @@ describe("the person clearing an ask without answering it", () => {
         from: TEND_HAND,
         to: FERN.id,
         key: `ask-cleared-${id}`,
-        body: `[cleared ask] ${id} — asked ${NOW.slice(11, 16)} UTC, while: choosing when refunds go out\nThe person cleared this question without answering it. Do not wait on an answer; ask again only if you still need one.\nYou went on assuming: nightly is fine.`,
+        body: `[cleared ask] ${id} — asked ${NOW.slice(11, 16)} UTC, while: choosing when refunds go out\nThe person will not answer this question and cleared it: none of its options is taken, your lean included. Do not wait on an answer, and do not go ahead as if you had one; ask again only if you still need one.\nYou went on assuming: nightly is fine.`,
       },
     ]);
   });
@@ -1528,7 +1528,7 @@ describe("the person clearing an ask without answering it", () => {
         kind: "askCleared",
         questions: ["Ship the refunds page nightly?"],
         told: [
-          "The person cleared this question without answering it. Do not wait on an answer; ask again only if you still need one.",
+          "The person will not answer this question and cleared it: none of its options is taken, your lean included. Do not wait on an answer, and do not go ahead as if you had one; ask again only if you still need one.",
         ],
       },
     ]);

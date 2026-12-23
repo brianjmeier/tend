@@ -46,6 +46,7 @@ import {
 import { Decided, InContext } from "../decision/decision";
 import { DrawnLook, DrawnLooks } from "../decision/look";
 import { useGoesOn } from "../../../asks/goes-on";
+import { SkipPress } from "../../../asks/skip";
 import { useWindowPorts } from "../../window";
 import { TroubleCard } from "../../../asks/trouble-card";
 import { stateTroublesOf } from "../../../../../../packages/view/src/calls";
@@ -147,10 +148,11 @@ function Closed({
   return (
     <div
       data-asks-line={ask.title}
+      data-call-line={ask.key}
       className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-card border border-line bg-card px-3 py-2.5"
     >
       <AlertMark size={15} />
-      <span className="flex min-w-0 flex-1 basis-[16rem] flex-col">
+      <span className="flex min-w-0 flex-1 basis-[11rem] flex-col touch:basis-[16rem]">
         <span className="text-ui font-semibold text-ink [overflow-wrap:anywhere]">
           <Linked text={ask.title} />
         </span>
@@ -160,8 +162,9 @@ function Closed({
           </span>
         )}
       </span>
+      <SkipPress call={ask.key} />
       <PressButton
-        look="plain"
+        look="ghost"
         glyph={CLEAR_GLYPH[ask.clear.word]}
         word={ask.clear.word}
         title={ask.clear.says}

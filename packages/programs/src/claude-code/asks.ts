@@ -27,7 +27,7 @@ import {
 export const ASK_USER_QUESTION = "AskUserQuestion";
 
 export const DISMISSED =
-  "The person dismissed the request without answering it.";
+  "The person dismissed the request without answering it: none of its options is taken, a recommended one included, so do not go ahead as if you had an answer.";
 
 export const DECLINED = "The person declined this request.";
 

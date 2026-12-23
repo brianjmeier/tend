@@ -13,6 +13,7 @@ import { FACT } from "../kit/list-row";
 import { useOffered } from "../kit/offered";
 import { FOCUS_RING, pressClass } from "../kit/primitives";
 import { entersAt } from "./keys";
+import { SkipPress } from "./skip";
 
 const toFirstPress = entersAt((line) =>
   line.querySelector<HTMLElement>("button:not(:disabled)"),
@@ -48,22 +49,21 @@ function TroubleLine({
       <b className="ml-1 max-w-1/3 flex-none font-medium text-ink [overflow-wrap:anywhere] touch:max-w-none touch:min-w-0 touch:flex-1">
         {trouble.who}
       </b>
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere] text-amber touch:basis-full">
+      <span className="min-w-0 flex-1 basis-[14rem] [overflow-wrap:anywhere] text-amber touch:basis-full">
         {trouble.words}
       </span>
-      {acts.length === 0 ? null : (
-        <span className="flex flex-none gap-2 touch:basis-full touch:flex-wrap">
-          {acts.map((one) => (
-            <TroublePress
-              key={one.word}
-              word={one.word}
-              going={going === one.word}
-              disabled={going !== null && going !== one.word}
-              onPress={() => press(one.word, one.act)}
-            />
-          ))}
-        </span>
-      )}
+      <span className="ml-auto flex flex-none gap-2 empty:hidden touch:ml-0 touch:basis-full touch:flex-wrap">
+        {acts.map((one) => (
+          <TroublePress
+            key={one.word}
+            word={one.word}
+            going={going === one.word}
+            disabled={going !== null && going !== one.word}
+            onPress={() => press(one.word, one.act)}
+          />
+        ))}
+        <SkipPress call={call} />
+      </span>
     </div>
   );
 }

@@ -281,15 +281,12 @@ test("arrows move between an ask's options, across its questions, and wrap", () 
   expect(document.activeElement).toBe(second!);
 });
 
-test("arrows reach Skip and My own answer after a question's options, and wrap back to its first option", () => {
+test("arrows reach My own answer after a question's options, and wrap back to its first option", () => {
   const { view } = drawnLive(DECIDES, asking(reshaped({ several: true })));
   const [first, second] = view.getAllByRole("checkbox");
-  const skip = view.getByRole("radio", { name: "Skip question" });
   const own = view.getByRole("radio", { name: "My own answer" });
   second!.focus();
   fireEvent.keyDown(second!, { key: "ArrowDown" });
-  expect(document.activeElement === skip).toBe(true);
-  fireEvent.keyDown(skip, { key: "ArrowDown" });
   expect(document.activeElement === own).toBe(true);
   fireEvent.keyDown(own, { key: "ArrowDown" });
   expect(document.activeElement === first).toBe(true);
@@ -638,7 +635,7 @@ test("a Tendy's question has a words field under every option, and the pick send
   ]);
 });
 
-test("a Tendy's question can always be skipped or answered in the person's own words: a single choice sends a skip at once, and an own answer waits for its words", () => {
+test("a Tendy's question can always be answered in the person's own words, and that waits for its words", () => {
   const { view, seen } = drawnLive(
     DECIDES,
     asking(reshaped({ ownWords: "each option" })),
@@ -666,26 +663,10 @@ test("a Tendy's question can always be skipped or answered in the person's own w
   ]);
 });
 
-test("Skip on a single choice answers at once, as skipped", () => {
-  const { view, seen } = drawnLive(
-    DECIDES,
-    asking(reshaped({ ownWords: "each option" })),
-  );
-  fireEvent.click(view.getByRole("radio", { name: "Skip question" }));
-  expect(seen.acts).toEqual([
-    {
-      kind: "answer",
-      ask: CAP,
-      version: 2,
-      replies: [{ kind: "skipped", words: "" }],
-    },
-  ]);
-});
-
-test("a question that takes its options alone offers no skip and no own answer", () => {
+test("a question that takes its options alone offers no own answer and no way to leave it out", () => {
   const { view } = drawnLive(DECIDES, asking(reshaped({ ownWords: "none" })));
   expect([
-    view.queryAllByRole("radio", { name: "Skip question" }).length,
+    view.queryAllByRole("radio", { name: "Leave this one out" }).length,
     view.queryAllByRole("radio", { name: "My own answer" }).length,
     view.getAllByRole("radio").length,
   ]).toEqual([0, 0, 2]);
