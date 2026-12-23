@@ -23,16 +23,22 @@ const READ_EVERY_MS = 60_000;
 
 const SLOW_AFTER_MS = 10_000;
 
+// After a sleep a link can take longer than slow to come back.
+const UNANSWERED_AFTER_MS = 30_000;
+
+// How long a read has had no answer: slow is said where a list already shows, and only unanswered brings one up.
+export type Late = "no" | "slow" | "unanswered";
+
 export type MachineRead = {
   readonly heard: {
     readonly resources: MachineResources;
     readonly at: number;
   } | null;
   readonly refused: string | null;
-  readonly slow: boolean;
+  readonly late: Late;
 };
 
-export const UNREAD: MachineRead = { heard: null, refused: null, slow: false };
+export const UNREAD: MachineRead = { heard: null, refused: null, late: "no" };
 
 type Held = Readonly<Record<string, LeasesHeld>>;
 
@@ -133,16 +139,18 @@ export const useResources = (
           new Map(was).set(machine, next(was.get(machine) ?? UNREAD)),
         );
       };
-      const late = timers.setTimeout(
-        () => known((was) => ({ ...was, slow: true })),
-        SLOW_AFTER_MS,
-      );
+      const lateAs = (late: Late, after: number) =>
+        timers.setTimeout(() => known((was) => ({ ...was, late })), after);
+      const waits = [
+        lateAs("slow", SLOW_AFTER_MS),
+        lateAs("unanswered", UNANSWERED_AFTER_MS),
+      ];
       const answer = await latest.current.ask({
         kind: "readResources",
         machine,
         garden,
       });
-      timers.clearTimeout(late);
+      waits.forEach((wait) => timers.clearTimeout(wait));
       const at = latest.current.now;
       known(({ heard }) =>
         answer.kind === "read"
@@ -155,9 +163,9 @@ export const useResources = (
                 at,
               },
               refused: null,
-              slow: false,
+              late: "no",
             }
-          : { heard, refused: answer.why, slow: false },
+          : { heard, refused: answer.why, late: "no" },
       );
       if (underWay.current.get(machine) === turn)
         underWay.current.delete(machine);

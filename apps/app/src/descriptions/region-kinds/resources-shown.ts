@@ -35,6 +35,8 @@ export type MachineShown = {
   readonly name: string;
   readonly said: string | null;
   readonly unread: boolean;
+  readonly waited: "no" | "quietly" | "slowly";
+  readonly heard: boolean;
   readonly unmeasured: string | null;
   readonly gauges: readonly GaugeShown[];
   readonly kinds: readonly KindShown[];
@@ -127,7 +129,7 @@ const saidOf = (
     return `${outWords({ ...entry, machine: name }, null, now, viewer)}${then}`;
   if (read.refused !== null)
     return `${name} could not be read: ${read.refused}${then}`;
-  if (read.slow) return `${name} is slow to answer.${then}`;
+  if (read.late !== "no") return `${name} is slow to answer.${then}`;
   return read.heard === null ? `Waiting for ${name} to answer.` : null;
 };
 
@@ -149,8 +151,15 @@ const keptOf = (
 ): Kept | null => {
   if (read.heard !== null)
     return { kinds: read.heard.resources.kinds, at: read.heard.at };
-  const waiting = reached && read.refused === null && !read.slow;
+  const waiting = reached && read.refused === null && read.late === "no";
   return waiting ? null : (held ?? null);
+};
+
+// A machine that is only waking brings no list up, and is named in one that already shows.
+const waitedOf = (read: MachineRead): MachineShown["waited"] => {
+  if (read.refused !== null || read.late === "unanswered") return "no";
+  if (read.late === "slow") return "slowly";
+  return read.heard === null ? "quietly" : "no";
 };
 
 const machineShown = (entry: MachineEntry, showing: Showing): MachineShown => {
@@ -172,7 +181,9 @@ const machineShown = (entry: MachineEntry, showing: Showing): MachineShown => {
     machine,
     name,
     said: saidOf(entry, read, kept, name, showing),
-    unread: reached && (read.refused !== null || read.slow),
+    waited: reached ? waitedOf(read) : "no",
+    heard: read.heard !== null,
+    unread: reached && (read.refused !== null || read.late === "unanswered"),
     unmeasured: fresh === null ? null : unmeasuredOf(fresh),
     gauges:
       fresh === null
@@ -190,8 +201,11 @@ const machineShown = (entry: MachineEntry, showing: Showing): MachineShown => {
 const needsLook = (shown: MachineShown): boolean =>
   shown.unread ||
   shown.unmeasured !== null ||
-  shown.kinds.length > 0 ||
-  shown.gauges.some((gauge) => gauge.high);
+  shown.gauges.some((gauge) => gauge.high) ||
+  holdsKnown(shown);
+
+const holdsKnown = ({ kinds, waited, heard }: MachineShown): boolean =>
+  kinds.length > 0 && (heard || waited === "no");
 
 export const resourcesShown = (showing: Showing): readonly MachineShown[] => {
   const { everyMachine, machines, runsOn } = showing;
@@ -203,12 +217,22 @@ export const resourcesShown = (showing: Showing): readonly MachineShown[] => {
     return all.some(({ shown }) => needsLook(shown))
       ? all.map(({ shown }) => shown)
       : [];
+  const runs = (entry: MachineEntry): boolean => runsOn.has(entry.machine);
+  const brings = all.some(
+    ({ entry, shown }) =>
+      (shown.count > 0 && holdsKnown(shown)) ||
+      (runs(entry) && (!asked(entry) || shown.unread || holdsKnown(shown))),
+  );
+  if (!brings) return [];
   return all
     .filter(
       ({ entry, shown }) =>
         shown.count > 0 ||
-        (runsOn.has(entry.machine) &&
-          (!asked(entry) || shown.unread || shown.kinds.length > 0)),
+        (runs(entry) &&
+          (!asked(entry) ||
+            shown.unread ||
+            shown.waited === "slowly" ||
+            shown.kinds.length > 0)),
     )
     .map(({ shown }) => shown);
 };
