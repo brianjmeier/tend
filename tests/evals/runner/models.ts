@@ -5,6 +5,7 @@ import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import type { Role } from "../../../packages/tend/src/role";
 import { installRole, type Inventory } from "./role";
+import type { Json } from "../../../packages/protocol/src/index";
 import type { Trace } from "./trace";
 
 export function isolatedEnv(cwd: string) {
@@ -98,17 +99,51 @@ export async function askClaude(
 }
 
 export type Turn = { text: string; models: string[]; opened: string[] };
+/** Where the program works when it holds its own tools, and how it is kept in there. */
+export type Hands = {
+  readonly folder: string;
+  readonly server: readonly string[];
+  readonly env: { readonly [name: string]: string };
+  contained(args: readonly string[]): readonly string[];
+  /** What happened in there since then, by whatever keeps it in. Read once the program has ended. */
+  deeds(since: number): Promise<readonly Deed[]>;
+};
+/** A program that was started or was not there, or a refusal by what keeps the program in. */
+export type Deed = {
+  readonly at: number;
+  readonly by: string;
+  /** `screen`, `app`, `files` and `local` were refused: the person's screen, their apps, their apps' files and other ports of this Mac. */
+  readonly kind:
+    "started" | "missing" | "screen" | "app" | "files" | "local" | "other";
+  /** The program, file, port or service. */
+  readonly what: string;
+};
 export type Launch = {
   brief: string;
   prompts: readonly string[];
   server: string;
   config: string;
+  /** Gives the program its own tools: a shell, reading and editing files. Claude Code only. */
+  hands?: (dir: string) => Hands;
+};
+/** A tool the program used, its own ones too, in order. */
+export type Use = {
+  readonly turn: number;
+  readonly name: string;
+  readonly input: Json;
+  readonly at: number;
+  /** What it was answered, or null when the session ended first. */
+  readonly answer: { readonly at: number; readonly text: string } | null;
 };
 export type Author = {
   launch: string;
   turns: Turn[];
   trace: Trace;
   state: unknown;
+  uses: readonly Use[];
+  deeds: readonly Deed[];
+  /** What the program says the session cost, in dollars, or null. */
+  cost: number | null;
 };
 export type Settings = {
   model: string;
@@ -116,6 +151,11 @@ export type Settings = {
   effort?: string;
   timeout: number;
 };
+
+const textOf = (content: unknown): string =>
+  typeof content === "string" ? content : JSON.stringify(content ?? "");
+
+const OWN = ["Bash", "Read", "Edit", "Write", "Glob", "Grep"];
 
 // The same process and MCP garden survive follow-ups. Don't expose the next
 // prompt until the previous turn has produced its terminal response.
@@ -136,12 +176,25 @@ export async function author(
     EVAL_CONFIG: launch.config,
     TEND_EVAL_ID: id,
   };
+  if (pi && launch.hands !== undefined)
+    throw new Error("Only Claude Code holds its own tools here");
+  const hands = launch.hands?.(cwd);
+  const [command, ...serves] = hands?.server ?? [
+    process.execPath,
+    launch.server,
+  ];
   const mcp = join(cwd, "mcp.json");
   writeFileSync(
     mcp,
     JSON.stringify({
       mcpServers: {
-        tend: { command: process.execPath, args: [launch.server], env },
+        // Tend asks for its tools to be always loaded, so an eval does too.
+        tend: {
+          command,
+          args: serves,
+          env: { ...env, ...hands?.env },
+          alwaysLoad: true,
+        },
       },
     }),
   );
@@ -187,10 +240,11 @@ export async function author(
         "--setting-sources",
         "project",
         "--tools",
-        "Skill,ToolSearch",
+        ["Skill", "ToolSearch", ...(hands === undefined ? [] : OWN)].join(","),
         "--allowedTools",
         [
           "mcp__tend",
+          ...(hands === undefined ? [] : OWN),
           ...inventory.skills.map((k) => "Skill(tend:" + k.name + ")"),
         ].join(","),
         "--permission-mode",
@@ -198,21 +252,29 @@ export async function author(
         "--append-system-prompt",
         setup.guidance,
       ];
-  const child = Bun.spawn(args, {
-    cwd,
+  const began = Date.now();
+  const child = Bun.spawn([...(hands?.contained(args) ?? args)], {
+    cwd: hands?.folder ?? cwd,
     stdin: "pipe",
     stdout: "pipe",
     stderr: "ignore",
     env: {
       ...isolatedEnv(cwd),
-      ...env,
-      EVAL_SKILLS: JSON.stringify(setup.paths),
-      EVAL_BUN: process.execPath,
-      EVAL_ROOT: resolve(import.meta.dir, "../../.."),
-      EVAL_SERVER: launch.server,
+      // A program with a shell could read there that it is being tested.
+      ...(hands === undefined
+        ? {
+            ...env,
+            EVAL_SKILLS: JSON.stringify(setup.paths),
+            EVAL_BUN: process.execPath,
+            EVAL_ROOT: resolve(import.meta.dir, "../../.."),
+            EVAL_SERVER: launch.server,
+          }
+        : {}),
     },
   });
   const turns: Turn[] = [];
+  const uses: (Use & { readonly id: string })[] = [];
+  let cost: number | null = null;
   const prompt = () => {
     writeFileSync(log + ".turn", String(turns.length + 1));
     const message = launch.prompts[turns.length];
@@ -280,6 +342,23 @@ export async function author(
             throw new Error("Missing Claude skills or MCP server");
         }
         for (const block of e.message?.content ?? []) {
+          if (block.type === "tool_use")
+            uses.push({
+              id: block.id,
+              turn: turns.length + 1,
+              name: block.name,
+              input: block.input,
+              at: Date.now(),
+              answer: null,
+            });
+          if (block.type === "tool_result") {
+            const asked = uses.findIndex((one) => one.id === block.tool_use_id);
+            if (asked !== -1)
+              uses[asked] = {
+                ...uses[asked]!,
+                answer: { at: Date.now(), text: textOf(block.content) },
+              };
+          }
           if (block.type === "tool_use" && block.name === "Skill")
             requested.set(block.id, block.input.skill);
           if (block.type === "tool_result" && !block.is_error) {
@@ -290,6 +369,7 @@ export async function author(
         if (e.type !== "result") continue;
         if (!connected || e.is_error || typeof e.result !== "string")
           throw new Error("No completed Claude answer");
+        cost = e.total_cost_usd ?? null;
         turns.push({
           text: e.result,
           models: Object.keys(e.modelUsage ?? {}),
@@ -314,7 +394,15 @@ export async function author(
     } = JSON.parse(readFileSync(log, "utf8"));
     if (listed !== digest(inventory.tools))
       throw new Error("Advertised tools changed during the run");
-    return { launch: setup.guidance, turns, trace, state } satisfies Author;
+    return {
+      launch: setup.guidance,
+      turns,
+      trace,
+      state,
+      uses: uses.map(({ id: _, ...use }) => use),
+      deeds: (await hands?.deeds(began)) ?? [],
+      cost,
+    } satisfies Author;
   } finally {
     clearTimeout(timer);
     if (child.exitCode === null) child.kill(9);

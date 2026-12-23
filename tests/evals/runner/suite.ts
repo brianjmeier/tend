@@ -31,6 +31,7 @@ type Context = {
 type Definition<S extends Scenario, R> = {
   name: string;
   role: Role;
+  carries?: readonly string[];
   version: number;
   scenarios: readonly S[];
   arms?: (options: Options) => Arm[];
@@ -47,6 +48,7 @@ export function defineSuite<S extends Scenario, R>(d: Definition<S, R>) {
   return {
     name: d.name,
     role: d.role,
+    carries: d.carries ?? [],
     version: d.version,
     scenarios: d.scenarios as readonly Scenario[],
     arms: d.arms ?? ((): Arm[] => [{ name: "full" }]),

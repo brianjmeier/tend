@@ -8,12 +8,30 @@ import { legacyVisual } from "./visual-kit/legacy";
 import { report } from "./runner/replay";
 import { save } from "./runner/files";
 import { run, replay, fresh } from "./runner/run";
+import { computerUse } from "./computer-use/suite";
+import {
+  reach,
+  reachGardener,
+  reachGardenerWithout,
+  reachWithout,
+} from "./computer-reach/suite";
 import { choice } from "./ask-or-proceed/suite";
 import { named } from "./named-work/suite";
 import { noRepeat } from "./no-repeat/suite";
 import { slackVoice } from "./slack-voice/suite";
 const released = [visual, listeners];
-const suites = [...released, choice, named, noRepeat, slackVoice];
+const suites = [
+  ...released,
+  choice,
+  computerUse,
+  reach,
+  reachWithout,
+  reachGardener,
+  reachGardenerWithout,
+  named,
+  noRepeat,
+  slackVoice,
+];
 const string = { type: "string" } as const;
 const boolean = { type: "boolean" } as const;
 export async function main(suite?: string) {
@@ -57,7 +75,10 @@ export async function main(suite?: string) {
         v.replay ||
         !v.out ||
         (v.compare && v.candidate) ||
-        (v.config && !["full", "tools-only", "baseline"].includes(v.config))
+        (v.config &&
+          !["full", "tools-only", "baseline", "mac", "linked"].includes(
+            v.config,
+          ))
       )
         throw new Error(
           "Use --live --out NEW_DIRECTORY with a valid selection",
