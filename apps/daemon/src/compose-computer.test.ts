@@ -1,20 +1,20 @@
 import { afterEach, expect, test } from "bun:test";
 import { cp } from "node:fs/promises";
-import type { Json } from "../../../packages/protocol/src/index";
-import { done } from "../../../packages/tend/src/answers";
+import { fakeProcesses } from "../../../packages/world/src/fake";
+import { calmMac, playMac } from "../../../toolkits/computer/fixtures";
 import {
   ACCEPTANCE,
   cleanupScratch,
   FAKE_REPO,
   homeOf,
   linkedPairOn,
+  linesOf,
   listedOn,
   mcpCalled,
   mcpListed,
   realBuild,
   ROOT,
   rpc,
-  said,
   scratch,
   SDK,
   send,
@@ -26,38 +26,40 @@ import {
 
 afterEach(cleanupScratch);
 
-test("the same MCP tools return an inline image and act on the person's Mac from either side of a link", async () => {
+const FOLDER = "/Applications/Tend.app/Contents/MacOS";
+
+test("Tendies on both sides of a link use the person's Mac by name, and never Tend's own window", async () => {
   const code = await scratch();
   await cp(ACCEPTANCE, code, { recursive: true });
   await cp(`${ROOT}/toolkits/computer`, `${code}/toolkits/computer`, {
     recursive: true,
-    filter: (path) => !path.endsWith(".test.ts"),
+    filter: (path) => !/(\.test|fixtures)\.ts$/.test(path),
   });
-  const ran: [string, Json][] = [];
-  const image = btoa("\xff\xd8\xff" + "A".repeat(262_500) + "\xff\xd9");
-  shaping.world = (world, machine) => ({
-    ...world,
-    program: "/test/tend-daemon",
-    processes: {
-      ...world.processes,
-      run: async (cmd, signal) => {
-        if (cmd.program !== "/test/tend-computer")
-          return world.processes.run(cmd, signal);
-        const input = JSON.parse(new TextDecoder().decode(cmd.stdin));
-        ran.push([machine.kind, input]);
-        return said(
-          input.action === "screen"
-            ? JSON.stringify({
-                width: 1280,
-                height: 800,
-                target: "front",
-                image,
-              })
-            : "posted",
-        );
+  const onMac = fakeProcesses();
+  const mac = playMac(
+    onMac,
+    FOLDER,
+    { screen: true, accessibility: true },
+    calmMac,
+  );
+  const ran = new Set<string>();
+  shaping.world = (world, machine) => {
+    const isMac = (program: string) => {
+      if (!program.startsWith(FOLDER)) return false;
+      ran.add(machine.kind);
+      return true;
+    };
+    return {
+      ...world,
+      program: `${FOLDER}/tend-daemon`,
+      processes: {
+        ...world.processes,
+        run: (cmd, signal) =>
+          (isMac(cmd.program) ? onMac : world.processes).run(cmd, signal),
+        pipe: (cmd) => (isMac(cmd.program) ? onMac : world.processes).pipe(cmd),
       },
-    },
-  });
+    };
+  };
   const pair = await linkedPairOn(
     code,
     (under) => realBuild(`${under}/builds`, SDK),
@@ -76,68 +78,90 @@ test("the same MCP tools return an inline image and act on the person's Mac from
     expect(granted.status).toBe(200);
     const far = await startOn(pair.home, home, "devbox", "yolo");
     await listedOn(pair.home, far);
-    await startOn(pair.home, home, "local", "yolo");
+    const near = await startOn(pair.home, home, "local", "yolo");
     const listings = [];
-    for (const daemon of [pair.far(), pair.home]) {
+    for (const [daemon, tendy] of [
+      [pair.far(), far],
+      [pair.home, near],
+    ] as const) {
       const token = tendyToken(daemon, 0);
       const tools = (await mcpListed(daemon, token)).filter((tool) =>
         tool.name.startsWith("computer_"),
       );
-      expect(tools.map((tool) => tool.name).sort()).toEqual([
-        "computer_click",
-        "computer_drag",
-        "computer_key",
-        "computer_move",
-        "computer_screen",
-        "computer_scroll",
-        "computer_type",
-      ]);
       listings.push(tools);
+      expect(
+        await mcpCalled(daemon, token, "computer_windows", {}),
+      ).toMatchObject({
+        done: {
+          windows: [
+            { window: 7, app: "Notes", title: "Shopping" },
+            { window: 9, app: "Notes", title: "Recipes" },
+          ],
+        },
+      });
       const response = await send(daemon, "POST", "/v1/mcp", token, {
         jsonrpc: "2.0",
         id: 1,
         method: "tools/call",
-        params: { name: "computer_screen", arguments: {} },
+        params: { name: "computer_look", arguments: { window: 7 } },
       });
-      const { result } = response.body as {
+      expect(response.body).toMatchObject({
         result: {
           content: [
-            { text: string },
-            { type: string; mimeType: string; data: string },
-          ];
-        };
-      };
-      expect(result.content[1]).toEqual({
-        type: "image",
-        mimeType: "image/jpeg",
-        data: image,
+            { type: "text" },
+            { type: "image", mimeType: "image/jpeg", data: "/9j/2Q==" },
+          ],
+        },
       });
-      const { frame } = JSON.parse(result.content[0].text);
-      const input = { frame, x: 9, y: 48, count: 1, button: "left" };
-      expect(await mcpCalled(daemon, token, "computer_click", input)).toEqual(
-        done("posted", "click"),
+      const click = { element: "s00000001:1" };
+      expect(
+        await mcpCalled(daemon, token, "computer_click", {
+          ...click,
+          window: 7,
+        }),
+      ).toMatchObject({ kind: "done" });
+      const { name } = (await linesOf(pair.home)).find(
+        (one) => one.id === tendy,
+      )!;
+      expect(JSON.stringify(mac.rows.at(-1))).toContain(
+        `${name} is working in Notes in the background`,
       );
       expect(
-        (await mcpCalled(daemon, token, "computer_click", input)).kind,
+        (
+          await mcpCalled(daemon, token, "computer_click", {
+            ...click,
+            window: 8,
+          })
+        ).kind,
       ).toBe("refused");
+      await mcpCalled(daemon, token, "computer_giveBack", {});
     }
     expect(listings[0]).toEqual(listings[1]);
-    expect(ran).toEqual(
-      [0, 1].flatMap(() => [
-        ["dialing", { action: "screen" }],
-        [
-          "dialing",
-          {
-            action: "click",
-            target: "front",
-            x: 9,
-            y: 48,
-            count: 1,
-            button: "left",
-          },
-        ],
-      ]),
+    expect(listings[0]!.map((tool) => tool.name).sort()).toEqual(
+      [
+        "windows",
+        "look",
+        "open",
+        "click",
+        "type",
+        "key",
+        "set",
+        "menu",
+        "scroll",
+        "drag",
+        "takeOver",
+        "giveBack",
+      ]
+        .map((name) => `computer_${name}`)
+        .sort(),
     );
+    expect(
+      mac.asked.flatMap((one) =>
+        one.tool === "click" ? [one.input.session] : [],
+      ),
+    ).toEqual([far, near]);
+    expect(mac.misfits).toEqual([]);
+    expect([...ran]).toEqual(["dialing"]);
   } finally {
     await pair.stop();
   }

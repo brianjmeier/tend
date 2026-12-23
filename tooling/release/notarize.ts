@@ -99,6 +99,8 @@ if (import.meta.main)
       await sign(
         ...["--entitlements", `tooling/release/${entitlements}`, program(name)],
       );
+    // It is another maker's program, signed again so the app holds one team's code. It needs no entitlement.
+    await sign(program("cua-driver"));
     await run(["bun", "tooling/release/native-peers.ts", app]);
     // macOS files the daemon's privacy grants under Tend.app and checks the daemon against the app's requirement.
     await sign(

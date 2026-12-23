@@ -1,0 +1,228 @@
+import { isRecord, thrownWords, type Json, type World } from "tend";
+
+// Under the minute Tend gives a call, so a driver that hangs is replaced and not only waited for.
+const ANSWER_MS = 50_000;
+const GREETING_MS = 10_000;
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+
+export const eachLine = async (
+  stream: ReadableStream<Uint8Array>,
+  hear: (line: string) => void,
+): Promise<void> => {
+  const decoder = new TextDecoder();
+  let held = "";
+  for await (const chunk of stream) {
+    const lines = (held + decoder.decode(chunk, { stream: true })).split("\n");
+    held = lines.pop()!;
+    for (const line of lines) hear(line);
+  }
+};
+
+const parsed = (line: string): unknown => {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return null;
+  }
+};
+
+export const saidIn = (line: string): { readonly [key: string]: unknown } => {
+  const said = parsed(line);
+  return isRecord(said) ? said : {};
+};
+
+export type Piece =
+  | { readonly type: "text"; readonly text: string }
+  | {
+      readonly type: "image";
+      readonly mimeType: string;
+      readonly data: string;
+    };
+
+export type Told =
+  | {
+      readonly kind: "told";
+      readonly pieces: readonly Piece[];
+      readonly facts: { readonly [key: string]: unknown };
+    }
+  | { readonly kind: "refused"; readonly why: string };
+
+export type Driver = {
+  call(
+    tool: string,
+    input: { readonly [key: string]: Json },
+    signal: AbortSignal,
+  ): Promise<Told>;
+  readonly ended: () => boolean;
+  close(): Promise<void>;
+};
+
+const pieceOf = (value: unknown): readonly Piece[] => {
+  if (!isRecord(value)) return [];
+  if (value.type === "text" && typeof value.text === "string")
+    return [{ type: "text", text: value.text }];
+  if (
+    value.type === "image" &&
+    typeof value.data === "string" &&
+    typeof value.mimeType === "string"
+  )
+    return [{ type: "image", mimeType: value.mimeType, data: value.data }];
+  return [];
+};
+
+const toldOf = (message: { readonly [key: string]: unknown }): Told => {
+  const { result, error } = message;
+  if (!isRecord(result) || !Array.isArray(result.content))
+    return {
+      kind: "refused",
+      why:
+        isRecord(error) && typeof error.message === "string"
+          ? error.message
+          : "The Mac driver gave no readable answer.",
+    };
+  const pieces = result.content.flatMap(pieceOf);
+  return result.isError === true
+    ? {
+        kind: "refused",
+        why: pieces
+          .flatMap((piece) => (piece.type === "text" ? [piece.text] : []))
+          .join("\n"),
+      }
+    : {
+        kind: "told",
+        pieces,
+        facts: isRecord(result.structuredContent)
+          ? result.structuredContent
+          : {},
+      };
+};
+
+const LOST =
+  "The Mac driver stopped before it answered, so the action may or may not have happened. Look again before you retry.";
+
+// The driver starts with the environment it is given and nothing else.
+const environmentOf = (
+  world: World,
+): readonly (readonly [string, string])[] => [
+  ...["HOME", "TMPDIR"].flatMap((name) => {
+    const value = world.env.var(name);
+    return typeof value === "string" ? [[name, value] as const] : [];
+  }),
+  ["PATH", "/usr/bin:/bin"],
+  ["CUA_DRIVER_EMBEDDED", "1"],
+  ["CUA_DRIVER_RS_TELEMETRY_ENABLED", "false"],
+  ["CUA_TELEMETRY_ENABLED", "false"],
+  ["CUA_DRIVER_RS_UPDATE_CHECK", "false"],
+  ["CUA_DRIVER_DISABLE_SCREENCAPTURE", "1"],
+  // Refuses a click in front that another window would catch.
+  ["CUA_DRIVER_FAST_PATH", "guard"],
+];
+
+export const openDriver = async (
+  world: World,
+  program: string,
+): Promise<Driver | string> => {
+  const started = await world.processes.pipe({
+    program,
+    args: ["mcp", "--direct", "--embedded"],
+    cwd: "/",
+    env: environmentOf(world),
+    stdin: new Uint8Array(),
+  });
+  if (started.kind !== "started")
+    return "Computer use needs the Mac app with its cua-driver program.";
+  const { piped } = started;
+  const waiting = new Map<number, (told: Told) => void>();
+  let asked = 0;
+  let over = false;
+  const lost = (): void => {
+    over = true;
+    for (const settle of waiting.values())
+      settle({ kind: "refused", why: LOST });
+    waiting.clear();
+  };
+  const close = async (): Promise<void> => {
+    lost();
+    await piped.input.close().catch(() => piped.group.kill());
+  };
+  void eachLine(piped.output, (line) => {
+    const message = saidIn(line);
+    if (typeof message.id === "number")
+      waiting.get(message.id)?.(toldOf(message));
+  }).then(lost, close);
+
+  const write = (message: { readonly [key: string]: Json }): Promise<void> =>
+    piped.input.write(
+      bytes(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`),
+    );
+
+  const request = (
+    method: string,
+    params: { readonly [key: string]: Json },
+    signal: AbortSignal,
+    withinMs: number,
+  ): Promise<Told> => {
+    if (over) return Promise.resolve({ kind: "refused", why: LOST });
+    if (signal.aborted) return Promise.reject(signal.reason);
+    asked += 1;
+    const id = asked;
+    return new Promise((resolve, reject) => {
+      const done = (): void => {
+        waiting.delete(id);
+        world.clock.clearTimeout(timer);
+        signal.removeEventListener("abort", cancel);
+      };
+      const settle = (told: Told): void => {
+        done();
+        resolve(told);
+      };
+      const cancel = (): void => {
+        done();
+        void write({
+          method: "notifications/cancelled",
+          params: { requestId: id },
+        }).catch(close);
+        reject(signal.reason);
+      };
+      const timer = world.clock.setTimeout(() => {
+        void close();
+        void piped.group.kill();
+      }, withinMs);
+      signal.addEventListener("abort", cancel, { once: true });
+      waiting.set(id, settle);
+      write({ id, method, params }).catch((error: unknown) =>
+        settle({
+          kind: "refused",
+          why: `The Mac driver could not be reached: ${thrownWords(error)}`,
+        }),
+      );
+    });
+  };
+
+  const never = new AbortController().signal;
+  const greeted = request(
+    "initialize",
+    {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "tend", version: "1" },
+    },
+    never,
+    GREETING_MS,
+  );
+  await write({ method: "notifications/initialized" }).catch(close);
+  await greeted;
+  if (over) return "The Mac driver did not start. Try again.";
+  return {
+    call: (tool, input, signal) =>
+      request(
+        "tools/call",
+        { name: tool, arguments: input },
+        signal,
+        ANSWER_MS,
+      ),
+    ended: () => over,
+    close,
+  };
+};
