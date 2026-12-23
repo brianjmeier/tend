@@ -3108,6 +3108,90 @@ describe("Tend goes to the next thing that needs you", () => {
       ]).toEqual([0, "", 0]);
     });
 
+  // The key's own repeat presses whatever button holds the focus by then, as a real page does.
+  const heldEnter = () =>
+    act(async () => {
+      for (const repeat of [false, true, true]) {
+        const on = document.activeElement as HTMLElement;
+        const left = fireEvent.keyDown(on, { key: "Enter", repeat });
+        if (left && on.tagName === "BUTTON") fireEvent.click(on);
+        await frame();
+      }
+    });
+
+  test("a held Enter that moves the focus to a press never presses it: not on a question, a proposal, or the last field of a card", async () => {
+    const picked: number[] = [];
+    const sent: number[] = [];
+    for (const ask of [
+      KINDS["one choice"],
+      KINDS["a proposed settings change"],
+      KINDS["several questions"],
+    ]) {
+      const { client } = await onBoard([ask]);
+      await tend();
+      if (ask === KINDS["several questions"]) {
+        for (const pick of ["a", "a"])
+          fireEvent.keyDown(document.activeElement!, { key: pick });
+        const field = gardenOf().querySelector<HTMLInputElement>(
+          "[data-question-words]",
+        )!;
+        await act(async () => field.focus());
+        fireEvent.change(field, { target: { value: "Because." } });
+      }
+      const before = gardenOf().querySelectorAll(
+        '[aria-checked="true"]',
+      ).length;
+      await heldEnter();
+      picked.push(
+        gardenOf().querySelectorAll('[aria-checked="true"]').length - before,
+      );
+      sent.push(answersOut(client));
+      cleanup();
+    }
+    expect([picked, sent]).toEqual([
+      [0, 0, 0],
+      [0, 0, 0],
+    ]);
+  });
+
+  test("a held Enter on a stall line reminds nobody", async () => {
+    const data = fixture();
+    const { client } = mountedIn(WREN, {
+      stream: [
+        {
+          ...data,
+          asks: [],
+          waiting: [],
+          tendies: data.tendies.map((one) =>
+            one.id === WREN
+              ? {
+                  ...one,
+                  state: {
+                    kind: "missed" as const,
+                    owes: "the rebase",
+                    owedTo: null,
+                    failure: "it went idle again after its reminder",
+                    at: one.activeAt,
+                  },
+                }
+              : one,
+          ),
+          descriptions: [{ tendy: WREN, text: OWN_ASKS, kit: 1 }],
+        },
+      ],
+      script: NO_TRANSCRIPT,
+    });
+    await waitFor(() =>
+      expect(gardenOf().querySelector("[data-trouble]")).not.toBeNull(),
+    );
+    await tend();
+    await heldEnter();
+    expect([
+      document.activeElement?.textContent,
+      callsTo(client, "tendies.unstall"),
+    ]).toEqual(["Remind it", []]);
+  });
+
   test("with nothing waiting anywhere it says so, and offers only to stay", async () => {
     mounted({
       stream: [

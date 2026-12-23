@@ -101,6 +101,7 @@ import {
 import type { Alerts } from "./asks/alerts";
 import { AskNotices } from "./asks/notices";
 import { Skipping, type Skips } from "./asks/skip";
+import "./shell/held-enter";
 import { tendyAsks, turnOpen } from "../../../packages/view/src/asks";
 import {
   footOf,
