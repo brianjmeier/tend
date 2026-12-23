@@ -548,6 +548,23 @@ describe("the opening and the emoji of a message sent to Slack", () => {
     ]);
   });
 
+  test("a message longer than Slack takes is refused in words before anything is read or sent, and the longest it takes goes out", async () => {
+    const { moss, slack: pretend } = planted([]);
+    await send(moss, inThread("Hi.", false));
+    const asked = pretend.asked.length;
+    const why = whyOf(await send(moss, inThread("*_".repeat(16_000), false)));
+    expect([why, pretend.asked.length - asked]).toEqual([
+      "Not sent: the message is 32000 characters, and Slack takes 12000 at most. Shorten it, or send it in parts.",
+      0,
+    ]);
+    const longest = "a".repeat(12_000 - "🌱 Tendy: ".length);
+    expect([
+      (await send(moss, inThread(`${longest}a`, false))).kind,
+      (await send(moss, inThread(longest, false))).kind,
+      pretend.sent(),
+    ]).toEqual(["refused", "done", [`🌱 Tendy: ${longest}`]]);
+  });
+
   test("a message that arrives while Tend looks up the emoji still holds the send back", async () => {
     const { moss, slack: pretend } = planted(HERE_AND_PARTY);
     await send(moss, inThread("Yes, Friday.", false));
