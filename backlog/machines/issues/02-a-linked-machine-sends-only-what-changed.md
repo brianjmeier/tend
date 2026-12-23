@@ -38,14 +38,35 @@ still works with whole listings. The reader rests after each listing, for ten
 times as long as it took to land and two seconds at most, and a call that waits
 for its listing ends the rest.
 
+The first whole listing comes over a bulk lane, opened as the link dials, so
+chats, calls and pings on the control lane do not wait behind it. If that lane
+does not open or drops, the listing is asked for again over the control lane
+under the same id. A machine whose whole listing did not read is asked over the
+control lane, so it does not cost an SSH process for each try. This needs
+nothing new on the wire, so it works with daemons already released. Until such a
+machine is first reached, each dial opens a bulk lane as well.
+
+Measured on 22 December with a 2.8 MB listing, 270 ms there and back, 4 s to
+open a lane and one pipe shared by all lanes:
+
+| Case                                                  | Before                | After        |
+| ----------------------------------------------------- | --------------------- | ------------ |
+| Slowest chat asked during the first listing, 1.6 MB/s | 2,364 ms              | 352 ms       |
+| First listing lands, 1.6 MB/s                         | 6.6 s                 | 6.4 s        |
+| First listing lands after a first dial that failed    | 11.5 s                | 11.4 s       |
+| First listing lands, each lane held to 40 KB/s        | not in 150 s, 2 dials | 75 s, 1 dial |
+
 **What is left**:
 
-- The first listing after a daemon starts is still sent whole over the control
-  lane, so chats, calls and pings wait behind it. `overBulk` in the link already
-  takes a large call and its answer over a lane of their own: a reader that holds
-  no listing could ask that way.
-- A large answer from the machine that is dialed does not delay calls, chats
-  or pings on the control lane.
+- After the machine that is read restarts, its reader still names a listing the
+  new daemon does not have, so it is sent the whole one over the control lane.
+- A daemon from before changes were sent answers every read with the whole
+  listing. Only the first of them leaves the control lane.
+- Any other large answer from the machine that is dialed still delays calls,
+  chats and pings on the control lane.
+- The machine that is dialed gives up on a listing after 60 seconds, so under
+  about 50 KB/s it may never read one of 3 MB from the machine that dials. This
+  is from reading the code, not from a measurement.
 
 What a listing costs to land and to draw is LINK-5 and LINK-6.
 
