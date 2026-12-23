@@ -57,6 +57,7 @@ const bench = async () => {
   const reported: string[] = [];
   const gone = new Set<TendyId>();
   const asking = new Set<TendyId>();
+  const working = new Set<TendyId>();
   const opened = () => {
     const life = new AbortController();
     lives.push(life);
@@ -73,18 +74,23 @@ const bench = async () => {
       keeps: (tendy) => tendy === KEEPER,
       home: () => HOME,
       waits: (tendy) => asking.has(tendy),
+      works: (tendy) => working.has(tendy),
       report: (what) => {
         reported.push(what);
       },
     });
     void followers.follow(life.signal);
-    const ended = async (): Promise<void> => {
+    const endedEarlier = async (): Promise<void> => {
       turns.send(KEEPER, ENDED);
       await settle();
     };
-    return { followers, ended };
+    const ended = (): Promise<void> => {
+      turns.send(KEEPER, STARTED);
+      return endedEarlier();
+    };
+    return { followers, ended, endedEarlier };
   };
-  return { ...opened(), opened, told, reported, gone, asking };
+  return { ...opened(), opened, told, reported, gone, asking, working };
 };
 
 const ON: Route = {
@@ -92,6 +98,12 @@ const ON: Route = {
   credential: { kind: "own" },
   model: null,
   effort: null,
+};
+
+const STARTED: TurnEvent = {
+  kind: "started",
+  of: "work",
+  begun: { kind: "tend" },
 };
 
 const ENDED: TurnEvent = {
@@ -240,6 +252,23 @@ describe("who follows what a keeper proposes", () => {
     b.followers.answered(KEEPER, ROWAN);
     await b.ended();
     expect(b.told).toEqual([]);
+  });
+
+  test("the end of an earlier turn, heard after the mail that came at rest, tells nothing, and the end of the turn that read it does", async () => {
+    const b = await bench();
+    await mails(b.followers, ROWAN);
+    await b.endedEarlier();
+    const early = b.told.length;
+    await b.ended();
+    expect([early, b.told.map(([tendy]) => tendy)]).toEqual([0, [ROWAN, HOME]]);
+  });
+
+  test("mail into a turn under way is answered for when that turn ends", async () => {
+    const b = await bench();
+    b.working.add(KEEPER);
+    await mails(b.followers, ROWAN);
+    await b.endedEarlier();
+    expect(b.told.map(([tendy]) => tendy)).toEqual([ROWAN, HOME]);
   });
 
   test("a later mail that was not delivered leaves the request before it standing", async () => {
