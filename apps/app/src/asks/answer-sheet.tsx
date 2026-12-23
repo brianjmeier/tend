@@ -47,11 +47,11 @@ import { WaitsForLink } from "./call-parts";
 import {
   glyphOf,
   draftKey,
+  draftsOf,
   KeptDrafts,
   useAnswering,
   type Answering,
   type Draft,
-  type Drafts,
 } from "./answering";
 import { useClearOne } from "./clear-all";
 import { LEAVE_OUT, OWN_ANSWER } from "./question-words";
@@ -84,8 +84,8 @@ export const answersHere = (data: Data, view: AskView): boolean => {
   );
 };
 
-const draftedIn = (draft: Draft | undefined): boolean =>
-  draft !== undefined &&
+const draftedIn = (draft: Draft | null): boolean =>
+  draft !== null &&
   draft.chosen.some(
     (one) =>
       one.picked.length > 0 ||
@@ -644,7 +644,7 @@ export function AnswerSheetHost({
   readonly children: ReactNode;
 }) {
   const [locked, setLocked] = useState(false);
-  const drafts = useRef<Drafts>(new Map());
+  const [drafts] = useState(draftsOf);
   const { opened, close } = sheet;
   const shown = useMemo(
     () => (opened === null ? null : askIn({ data, now }, opened)),
@@ -655,8 +655,9 @@ export function AnswerSheetHost({
     if (gone) close();
   }, [gone]);
   const drafted = useCallback(
-    (view: AskView) => draftedIn(drafts.current.get(draftKey(view))),
-    [],
+    (view: AskView) =>
+      view.waitsFor === null && draftedIn(drafts.get(draftKey(view))),
+    [drafts],
   );
   const answer = useMemo(
     () =>
@@ -682,7 +683,7 @@ export function AnswerSheetHost({
   );
   return (
     <SheetedContext.Provider value={sheeted}>
-      <KeptDrafts.Provider value={drafts.current}>
+      <KeptDrafts.Provider value={drafts}>
         {children}
         {answer !== null && !wide ? (
           <Sheet onClose={close}>{answer}</Sheet>

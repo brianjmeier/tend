@@ -332,6 +332,46 @@ describe("the garden through the phone's door", () => {
     ]).toEqual(["ask-cap", "ask-gate", "ask-cap", "true"]);
   });
 
+  test("a draft on the answer card stays through the board's next update, though the board draws the same question, and both show it", async () => {
+    const data = { ...templated(fixture()), waiting: [] };
+    const client = mountedOnPhone(data);
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
+    const wren = TendyId.spelled("t-tidal-wren");
+    fireEvent.click(gardenLine(wren)!);
+    await settled();
+    for (const _ of ["the next Tendy's", "round to this one's"]) {
+      fireEvent.keyDown(document.activeElement!, { key: "t" });
+      await settled();
+    }
+    const picks = () =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          '[role="radio"][aria-checked="true"]',
+        ),
+      ].map((one) =>
+        one.closest("[data-question-sheet]") === null ? "board" : "sheet",
+      );
+    fireEvent.click(
+      within(body().getByRole("dialog")).getByRole("radio", {
+        name: "Per plan",
+      }),
+    );
+    const at = picks();
+    await act(async () => client.show({ ...data }));
+    await settled();
+    const updated = picks();
+    fireEvent.click(
+      within(body().getByRole("dialog")).getByRole("button", { name: "Close" }),
+    );
+    await act(async () => client.show({ ...data }));
+    await settled();
+    expect([at.sort(), updated.sort(), picks()]).toEqual([
+      ["board", "sheet"],
+      ["board", "sheet"],
+      ["board"],
+    ]);
+  });
+
   test("Skip on the card goes to the same Tendy's next question, then to the next Tendy's, keeps the draft, and with nothing else waiting says so and stays", async () => {
     const data = fixture();
     const [cap] = data.asks;
