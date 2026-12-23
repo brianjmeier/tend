@@ -127,7 +127,7 @@ h=\${h%% *}
 // Two links can unpack one build at the same time, so each unpacks in a
 // folder of its own, and the later one leaves a finished place alone.
 const UNPACK = `t=$(mktemp -d "$f.unpacking.XXXXXXXX")
-trap 'rm -rf -- "$t" "$t.old" "$a"' EXIT
+trap 'rm -rf -- "$t" "$t".old* "$a"' EXIT
 trap 'exit 1' HUP INT TERM
 e=$(tar -xzf "$a" -C "$t" 2>&1) || {
   case "$e" in
@@ -138,10 +138,18 @@ e=$(tar -xzf "$a" -C "$t" 2>&1) || {
 }
 printf '%s\\n' "$s" > "$t/${PLACED}"
 whole() { [ -f "$f/${PROGRAM}" ] && [ -f "$f/${PLACED}" ] && [ "$(cat -- "$f/${PLACED}")" = "$s" ]; }
-if whole; then exit 0; fi
-if [ -d "$f" ]; then mv -- "$f" "$t.old" 2>/dev/null || :; fi
-mv -- "$t" "$f" || whole
-rm -rf -- "$f/\${t##*/}"
+# Your folder can land in the place between the two moves, and the build would
+# then be moved inside it: take the build out again and swap once more.
+for i in 1 2 3 4; do
+  if whole; then exit 0; fi
+  if [ -d "$f" ]; then mv -- "$f" "$t.old$i" 2>/dev/null || :; fi
+  mv -- "$t" "$f" || :
+  if [ -d "$f/\${t##*/}" ]; then mv -- "$f/\${t##*/}" "$t" || :; fi
+done
+if ! whole; then
+  printf 'something else kept writing to %s while Tend was put there\\n' "$f" >&2
+  exit 1
+fi
 `;
 
 /** What the scripts exit with when what they hold is not to be unpacked. */
