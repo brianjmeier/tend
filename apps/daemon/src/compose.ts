@@ -2379,6 +2379,7 @@ const composeIn = async (
         exportsFolder,
         joinedData(),
         drawing.pageIn,
+        () => resources.kinds(by),
         by,
         format,
         scope,

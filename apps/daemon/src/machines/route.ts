@@ -268,6 +268,7 @@ const writtenThere = (carried: Read<unknown>): boolean =>
 const LIMITED: Partial<Record<ProcedureName, number>> = {
   "tendies.picks": FAR_READ_MS,
   "tendies.told": FAR_READ_MS,
+  "resources.read": FAR_READ_MS,
   "settings.change": FAR_CALL_MS,
   "tools.run": FAR_CALL_MS,
 };

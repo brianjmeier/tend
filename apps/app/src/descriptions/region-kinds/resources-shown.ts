@@ -1,9 +1,13 @@
-import type {
-  Load,
-  MachineEntry,
-  ResourceKind,
-  Room,
-  ToolkitId,
+import {
+  andJoined,
+  declaredIn,
+  type LeasesHeld,
+  type MachineResources,
+  type Load,
+  type MachineEntry,
+  type ResourceKind,
+  type Room,
+  type ToolkitId,
 } from "../../../../../packages/protocol/src/index";
 import type { ListItem } from "../../../../../packages/view/src/index";
 import { presser } from "../../../../../packages/view/src/press";
@@ -31,14 +35,13 @@ export type MachineShown = {
   readonly name: string;
   readonly said: string | null;
   readonly unread: boolean;
+  readonly unmeasured: string | null;
   readonly gauges: readonly GaugeShown[];
   readonly kinds: readonly KindShown[];
   readonly count: number;
 };
 
 const HIGH = 0.9;
-
-const SLOW_MS = 150_000;
 
 const GB = 1e9;
 
@@ -97,54 +100,86 @@ const countOf = ({ leases }: KindShown): number =>
 
 export type Showing = {
   readonly everyMachine: boolean;
+  readonly runsOn: ReadonlySet<string>;
   readonly machines: readonly MachineEntry[];
   readonly reads: ReadonlyMap<string, MachineRead>;
+  readonly held: Readonly<Record<string, LeasesHeld>>;
   readonly nameOf: (machine: string) => string;
   readonly mayPress: boolean;
   readonly now: number;
   readonly viewer: ViewerClock;
 };
 
+type Kept = { readonly kinds: readonly ResourceKind[]; readonly at: number };
+
 const saidOf = (
   entry: MachineEntry,
   read: MachineRead,
+  kept: Kept | null,
   name: string,
   { now, viewer }: Showing,
 ): string | null => {
-  const at =
-    read.heard === null ? null : instantWords(read.heard.at, now, viewer);
-  if (entry.kind === "notConnected") {
-    const out = outWords({ ...entry, machine: name }, null, now, viewer);
-    return at === null ? out : `${out} This is what it held at ${at}.`;
-  }
+  const then =
+    kept === null
+      ? ""
+      : ` This is what it held at ${instantWords(kept.at, now, viewer)}.`;
+  if (entry.kind === "notConnected")
+    return `${outWords({ ...entry, machine: name }, null, now, viewer)}${then}`;
   if (read.refused !== null)
-    return `${name} could not be read: ${read.refused}${at === null ? "" : ` This is what it held at ${at}.`}`;
-  if (read.heard === null) return `Waiting for ${name} to answer.`;
-  return now - read.heard.at > SLOW_MS
-    ? `${name} is slow to answer. This is what it held at ${at}.`
-    : null;
+    return `${name} could not be read: ${read.refused}${then}`;
+  if (read.slow) return `${name} is slow to answer.${then}`;
+  return read.heard === null ? `Waiting for ${name} to answer.` : null;
+};
+
+const unmeasuredOf = ({ load, memory, disk }: MachineResources) => {
+  const missing = [
+    ...(load === null ? ["load"] : []),
+    ...(memory === null ? ["memory"] : []),
+    ...(disk === null ? ["disk"] : []),
+  ];
+  if (missing.length === 0) return null;
+  const words = andJoined(missing);
+  return `${words[0]!.toUpperCase()}${words.slice(1)} could not be read.`;
+};
+
+const keptOf = (
+  read: MachineRead,
+  reached: boolean,
+  held: LeasesHeld | undefined,
+): Kept | null => {
+  if (read.heard !== null)
+    return { kinds: read.heard.resources.kinds, at: read.heard.at };
+  const waiting = reached && read.refused === null && !read.slow;
+  return waiting ? null : (held ?? null);
 };
 
 const machineShown = (entry: MachineEntry, showing: Showing): MachineShown => {
-  const read = showing.reads.get(entry.machine) ?? UNREAD;
+  const { machine } = entry;
+  const read = showing.reads.get(machine) ?? UNREAD;
   const reached = asked(entry);
-  const heard = read.heard?.resources ?? null;
-  const name = showing.nameOf(entry.machine);
-  const kinds = (heard?.kinds ?? [])
-    .map((kind) => kindShown(kind, reached && showing.mayPress))
+  const fresh = reached ? (read.heard?.resources ?? null) : null;
+  const kept = keptOf(
+    read,
+    reached,
+    declaredIn(showing.held, machine) ?? undefined,
+  );
+  const name = showing.nameOf(machine);
+  const kinds = (kept?.kinds ?? [])
+    .map((kind) => kindShown(kind, fresh !== null && showing.mayPress))
     .filter((kind) => kind.leases.kind === "failed" || countOf(kind) > 0);
   return {
-    machine: entry.machine,
+    machine,
     name,
-    said: saidOf(entry, read, name, showing),
-    unread: reached && read.refused !== null,
+    said: saidOf(entry, read, kept, name, showing),
+    unread: reached && (read.refused !== null || read.slow),
+    unmeasured: fresh === null ? null : unmeasuredOf(fresh),
     gauges:
-      heard === null || !reached
+      fresh === null
         ? []
         : [
-            ...(heard.load === null ? [] : [loadShown(heard.load)]),
-            ...(heard.memory === null ? [] : [memoryShown(heard.memory)]),
-            ...(heard.disk === null ? [] : [diskShown(heard.disk)]),
+            ...(fresh.load === null ? [] : [loadShown(fresh.load)]),
+            ...(fresh.memory === null ? [] : [memoryShown(fresh.memory)]),
+            ...(fresh.disk === null ? [] : [diskShown(fresh.disk)]),
           ],
     kinds,
     count: kinds.reduce((sum, kind) => sum + countOf(kind), 0),
@@ -153,13 +188,26 @@ const machineShown = (entry: MachineEntry, showing: Showing): MachineShown => {
 
 const needsLook = (shown: MachineShown): boolean =>
   shown.unread ||
+  shown.unmeasured !== null ||
   shown.kinds.length > 0 ||
   shown.gauges.some((gauge) => gauge.high);
 
 export const resourcesShown = (showing: Showing): readonly MachineShown[] => {
-  const shown = inOrder(showing.machines).map((entry) =>
-    machineShown(entry, showing),
-  );
-  if (!showing.everyMachine) return shown.filter((one) => one.count > 0);
-  return shown.some(needsLook) ? shown : [];
+  const { everyMachine, machines, runsOn } = showing;
+  const all = inOrder(machines).map((entry) => ({
+    entry,
+    shown: machineShown(entry, showing),
+  }));
+  if (everyMachine)
+    return all.some(({ shown }) => needsLook(shown))
+      ? all.map(({ shown }) => shown)
+      : [];
+  return all
+    .filter(
+      ({ entry, shown }) =>
+        shown.count > 0 ||
+        (runsOn.has(entry.machine) &&
+          (!asked(entry) || shown.unread || shown.kinds.length > 0)),
+    )
+    .map(({ shown }) => shown);
 };

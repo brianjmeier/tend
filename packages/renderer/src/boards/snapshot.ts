@@ -1,16 +1,21 @@
 import {
+  andJoined,
   isToolkitCard,
+  type ListedRow,
+  type ResourceKind,
   type PageBody,
   type RegionId,
   type TendyId,
   type View,
 } from "../../../protocol/src/index";
+import { hereMachineOf, machineWordsAt } from "../../../view/src/machines";
 import { fillBoard } from "../../../view/src/fill";
 import {
   faceOf,
   isTroubleView,
   type BoardRegion,
   type Data,
+  type ResourcesView,
   type SourceView,
 } from "../../../view/src/index";
 import { descriptionBlocks, graph, group, text, type Block } from "./content";
@@ -65,6 +70,25 @@ const drawing = (view: View, now: number): Block[] => {
   }
 };
 
+type Row = Pick<
+  ListedRow,
+  "title" | "end" | "word" | "address" | "tags" | "progress"
+>;
+
+const rowBlock = (row: Row): Block =>
+  text(
+    [
+      row.title,
+      row.end,
+      row.word,
+      row.address,
+      ...row.tags.map((tag) => tag.word),
+      row.progress?.words,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  );
+
 export type PageIn = (tendy: TendyId, region: RegionId) => PageBody | null;
 
 export const snapshot = (
@@ -72,6 +96,7 @@ export const snapshot = (
   by: TendyId,
   pageIn: PageIn,
   now: number,
+  heldHere: readonly ResourceKind[],
 ): readonly Block[] => {
   const owner = data.tendies.find((one) => one.id === by);
   if (!owner) return [];
@@ -79,21 +104,39 @@ export const snapshot = (
     data.tendies.find((one) => one.id === id)?.name ?? id;
   const description = data.descriptions.find((one) => one.tendy === by);
   const board = fillBoard({ kind: "tendy", tendy: by }, owner.board, data, now);
+  const resourceBlocks = (view: ResourcesView): readonly Block[] => {
+    const named = machineWordsAt(hereMachineOf(data));
+    const left = data.machines
+      .filter(
+        ({ kind, machine }) =>
+          kind !== "here" && (view.everyMachine || view.machines.has(machine)),
+      )
+      .map(({ machine }) => named(machine));
+    return [
+      ...heldHere.flatMap(({ name, leases }) => {
+        if (leases.kind === "failed")
+          return [text(`${name} could not be read: ${leases.why}`)];
+        return leases.rows.length === 0
+          ? []
+          : [group([], name, leases.rows.map(rowBlock), false)];
+      }),
+      ...(left.length === 0
+        ? []
+        : [text(`Not listed here: what ${andJoined(left)} holds.`)]),
+    ];
+  };
   const source = (shown: SourceView): readonly Block[] => {
     switch (shown.shape) {
       case "component":
         return shown.view.regions.flatMap(regionBlocks);
       case "list":
-        return shown.view.items.map((row) => {
-          const details = [
-            row.group,
-            row.end,
-            row.word,
-            ...row.tags.map((tag) => tag.word),
-            row.progress?.words,
-          ].filter(Boolean);
-          return text([row.title, ...details].join(" · "));
-        });
+        return shown.view.items.map((row) =>
+          rowBlock({
+            ...row,
+            title: [row.title, row.group].filter(Boolean).join(" · "),
+            address: null,
+          }),
+        );
       case "graph": {
         const { name, drawn, none } = shown.view;
         return [drawn === null ? text(none) : graph(name, drawn, nameOf)];
@@ -149,8 +192,9 @@ export const snapshot = (
       case "conversation":
       case "drawing":
       case "canvas":
-      case "resources":
         return [];
+      case "resources":
+        return resourceBlocks(shown.view);
     }
   };
   const regionBlocks = ({ region, view }: BoardRegion): Block[] => {

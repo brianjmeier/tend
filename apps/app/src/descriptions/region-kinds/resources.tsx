@@ -173,6 +173,9 @@ function Machine({
           {shown.said}
         </p>
       )}
+      {shown.unmeasured === null ? null : (
+        <p className="m-0 text-meta text-amber">{shown.unmeasured}</p>
+      )}
       {shown.gauges.length === 0 ? null : (
         <div className="grid grid-cols-1 gap-x-5 gap-y-2 @min-[520px]/resources:grid-cols-3">
           {shown.gauges.map((gauge) => (
@@ -204,11 +207,12 @@ function Reading({
   readonly view: ResourcesView;
 }) {
   const live = useLive();
-  const { viewer, visibility } = useWindowPorts();
+  const { stored, viewer, visibility } = useWindowPorts();
   const { ask } = usePresses();
   const { pressResources } = useOffered();
-  const { reads, again } = useResources(
+  const { reads, held, again } = useResources(
     ask,
+    stored,
     view.garden,
     live.data.machines,
     live.now,
@@ -217,8 +221,10 @@ function Reading({
   const named = useMachineWords()(live.data);
   const shown = resourcesShown({
     everyMachine: view.everyMachine,
+    runsOn: view.machines,
     machines: live.data.machines,
     reads,
+    held,
     nameOf: (machine) => machineHeadingOf(named(machine)),
     mayPress: pressResources,
     now: live.now,

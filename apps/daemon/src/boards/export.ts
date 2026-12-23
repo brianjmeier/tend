@@ -2,6 +2,7 @@ import {
   MCP_PROXY_RESULT,
   type Answer,
   type Json,
+  type ResourceKind,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import { selectBlocks } from "../../../../packages/renderer/src/boards/content";
@@ -26,6 +27,7 @@ export const exportBoard = async (
   under: string,
   data: Data,
   pageIn: PageIn,
+  leases: () => Promise<readonly ResourceKind[]>,
   by: TendyId,
   format: BoardFormat,
   scope: BoardScope,
@@ -34,7 +36,7 @@ export const exportBoard = async (
   const folder = `${under}/${by}/${world.ids.mint()}`;
   try {
     const selected = selectBlocks(
-      snapshot(data, by, pageIn, world.clock.now()),
+      snapshot(data, by, pageIn, world.clock.now(), await leases()),
       scope,
     );
     if (selected.kind === "refused") return refused("invalid", selected.why);

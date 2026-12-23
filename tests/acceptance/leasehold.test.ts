@@ -198,6 +198,16 @@ for (const [id, toolkit, variant, input] of [
       };
     }
 
+    const listed = async (
+      w: ReturnType<typeof fixture>["w"],
+      client: ReturnType<typeof fixture>["client"],
+    ): Promise<string> =>
+      JSON.stringify(
+        await toolkit.publishes
+          .find((one) => one.lists === "leases")!
+          .read({ ...w, resources: client }, {}),
+      );
+
     test("forwards the authenticated owner and trusted worktree to MCP", async () => {
       const { g, w, owner, calls } = fixture();
       const result = await w.call(id + ".lease", input);
@@ -662,6 +672,19 @@ for (const [id, toolkit, variant, input] of [
         context: { owner },
       });
     });
+    test("a row's Release names the lease it was drawn for, so a newer one of the same Tendy is left alone", async () => {
+      const { client, w, owner, calls } = fixture();
+      await w.call(id + ".lease", input);
+      expect(await listed(w, client)).toContain(
+        JSON.stringify({ tendy: owner, lease: "l-11223344" }),
+      );
+      await w.call(id + ".releaseFor", { tendy: owner, lease: "l-11223344" });
+      expect(calls.at(-1)).toMatchObject({
+        name: "release",
+        args: { lease: "l-11223344" },
+        context: { owner },
+      });
+    });
     test("an unprivileged caller cannot manage a different Tendy", async () => {
       const { w, calls } = fixture();
       for (const tool of ["using", "releaseFor"])
@@ -681,13 +704,12 @@ for (const [id, toolkit, variant, input] of [
       expect(JSON.stringify(result)).not.toContain("private");
     });
     test("the board uses a redacted inventory and does not expose login material", async () => {
-      const { g, w, calls } = fixture();
+      const { client, w, calls } = fixture();
       await w.call(id + ".lease", input);
-      await g.advance(60_000);
-      await g.acted();
-      const board = g.published(id + ".leases");
+      const board = await listed(w, client);
+      expect(board).toContain("127.0.0.1:19000");
       expect(calls.some((one) => one.context.summary === true)).toBe(true);
-      expect(JSON.stringify(board)).not.toContain("postgres://");
-      expect(JSON.stringify(board)).not.toContain("private");
+      expect(board).not.toContain("postgres://");
+      expect(board).not.toContain("private");
     });
   });

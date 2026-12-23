@@ -170,10 +170,13 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       if (action.kind === "release") {
         const leases = await tend.resources(
           "release",
-          { all: true },
+          action.lease === null ? { all: true } : { lease: action.lease },
           { owner, temporary },
         );
-        return done("released", Array.isArray(leases) && leases.length > 0);
+        return done(
+          "released",
+          Array.isArray(leases) ? leases.length > 0 : leases !== null,
+        );
       }
       if (action.kind === "lease") {
         if (!options.variants.includes(action.needs))
@@ -365,7 +368,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
           press: {
             label: "Release",
             tool: id + ".releaseFor",
-            input: { tendy: owner },
+            input: { tendy: owner, lease: String(row.id) },
             open: [],
             glyph: "trash",
           },
@@ -467,7 +470,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         call: async (tend) => {
           const who = caller(tend);
           return who
-            ? execute(tend, who, { kind: "release" })
+            ? execute(tend, who, { kind: "release", lease: null })
             : refused("denied", "Only a Tendy holds a lease.");
         },
       },
@@ -488,10 +491,22 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       },
       releaseFor: {
         says: "Release a lease for a Tendy you supervise.",
-        input: { tendy: "string" },
+        input: {
+          tendy: "string",
+          lease: {
+            type: "string",
+            optional: true,
+            description:
+              "The one lease to release; left out, every lease that Tendy holds here.",
+          },
+        },
         onlyReads: false,
         calledBy: "anyone",
-        call: (tend, input) => manage(tend, input.tendy, { kind: "release" }),
+        call: (tend, input) =>
+          manage(tend, input.tendy, {
+            kind: "release",
+            lease: input.lease ?? null,
+          }),
       },
     },
     listens: [

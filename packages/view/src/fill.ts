@@ -1297,7 +1297,11 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
       case "resources":
         return {
           shape: "resources",
-          view: { garden: owner.id, everyMachine: owner.parent === null },
+          view: {
+            garden: owner.id,
+            everyMachine: isHome,
+            machines: new Set(members.map((one) => one.machine)),
+          },
         };
       case "list":
       case "graph":

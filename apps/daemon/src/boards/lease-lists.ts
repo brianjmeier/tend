@@ -2,7 +2,6 @@ import {
   bindsSource,
   RESOURCES_REGION,
   settled,
-  type BoundRegion,
   type GardenBoard,
   type Json,
   type Region,
@@ -13,23 +12,14 @@ import { keptBoards } from "./index";
 
 export const LEASE_LISTS_TURNED = partKey(["upgrades", "lease-lists"]);
 
-const LISTS: Readonly<Record<string, string>> = {
-  "databases.leases": "Databases",
-  "browsers.leases": "Browsers",
-  "servers.leases": "Servers",
-};
+const LISTS: readonly string[] = [
+  "databases.leases",
+  "browsers.leases",
+  "servers.leases",
+];
 
-const isLeaseList = (region: Region): region is BoundRegion =>
-  bindsSource(region) && Object.hasOwn(LISTS, region.source.name);
-
-const turned = (region: BoundRegion): Region => ({
-  ...RESOURCES_REGION,
-  id: region.id,
-  title:
-    region.title === LISTS[region.source.name]
-      ? RESOURCES_REGION.title
-      : region.title,
-});
+const isLeaseList = (region: Region): boolean =>
+  bindsSource(region) && LISTS.includes(region.source.name);
 
 export const withResources = (board: GardenBoard): GardenBoard | null => {
   const { regions } = board.template;
@@ -40,18 +30,29 @@ export const withResources = (board: GardenBoard): GardenBoard | null => {
   );
   const next = regions.flatMap((region, at) => {
     if (!isLeaseList(region)) return [region];
-    return at === first && !shown ? [turned(region)] : [];
+    return at === first && !shown
+      ? [{ ...RESOURCES_REGION, id: region.id }]
+      : [];
   });
   return settled(board, { ...board.template, regions: next }, board.proposals);
 };
 
+// The marker holds each board as it was, by its key, so what this replaced can be put back.
 export const turnLeaseLists = async (writer: Writer): Promise<void> => {
   if (writer.doc().part(LEASE_LISTS_TURNED) !== null) return;
   await writer.commit((doc) => {
-    const boards = keptBoards(doc).flatMap(([key, board]) => {
+    const turned = keptBoards(doc).flatMap(([key, board]) => {
       const next = withResources(board);
-      return next === null ? [] : [[key, next as unknown as Json] as const];
+      return next === null
+        ? []
+        : [{ key, was: doc.part(key)!, next: next as unknown as Json }];
     });
-    return new Map<PartKey, Json>([...boards, [LEASE_LISTS_TURNED, true]]);
+    return new Map<PartKey, Json>([
+      ...turned.map(({ key, next }) => [key, next] as const),
+      [
+        LEASE_LISTS_TURNED,
+        Object.fromEntries(turned.map(({ key, was }) => [key, was])),
+      ],
+    ]);
   });
 };

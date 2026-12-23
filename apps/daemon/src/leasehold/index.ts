@@ -64,8 +64,9 @@ function operation(
         : null;
     case "held":
     case "using":
-    case "release":
       return { kind: action };
+    case "release":
+      return { kind: "release", lease: null };
     default:
       return null;
   }
