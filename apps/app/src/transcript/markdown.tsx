@@ -162,7 +162,11 @@ export function Linked({ text }: { readonly text: string }) {
   const links = useLinks();
   return (
     <>
-      {renderPlainLinks(text, "linked", { ...links, tendies: NO_TENDY_REFS })}
+      {renderPlainLinks(text, "linked", {
+        ...links,
+        file: null,
+        tendies: NO_TENDY_REFS,
+      })}
     </>
   );
 }
