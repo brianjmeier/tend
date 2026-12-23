@@ -495,6 +495,11 @@ enum Tests {
         precondition(bare.contains("Accessibility, turn on /opt/tend/tend-daemon."), bare)
         let both = Failure.refused([.screen, .accessibility]).words(daemon: installed, covers: { _, _ in true })
         precondition(both.contains("has not allowed Tend Screen & System Audio Recording and Accessibility. Only the person can") && both.contains("Screen & System Audio Recording and Accessibility, turn on /Applications/Tend.app."), both)
+        func may(_ screen: Bool, _ accessibility: Bool) -> Allowed { Allowed(screen: screen, accessibility: accessibility, microphone: false, speech: false) }
+        try may(true, true).orRefuses()
+        try refused("has not allowed Tend Accessibility.") { try may(true, false).orRefuses() }
+        try refused("has not allowed Tend Screen & System Audio Recording.") { try may(false, true).orRefuses() }
+        try refused("Screen & System Audio Recording and Accessibility") { try may(false, false).orRefuses() }
         let asking = try Request(Data(#"{"action":"grants"}"#.utf8))
         precondition(asking.action == .grants)
         precondition(Failure("Refused.").words(daemon: installed, covers: { _, _ in preconditionFailure() }) == "Refused.")

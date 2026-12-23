@@ -378,8 +378,8 @@ writes these lines:
 
 ### Who asks for permission
 
-`glance`, `shot` and `listen` never prompt. Without the grant they fail and
-name it. Only two actions prompt. `grants` does when computer use starts. `allow`
+`glance`, `shot` and `listen` never prompt. Without a grant they need they fail
+and name it: Screen Recording and Accessibility for the first two. Only two actions prompt. `grants` does when computer use starts. `allow`
 does with `hearing` for Microphone and Speech Recognition, and with `seeing` for
 Screen Recording and Accessibility. With no sense it only reads. Tend calls it,
 and names what macOS refused, when
@@ -387,8 +387,8 @@ and names what macOS refused, when
 - setup or a switch in Settings turns watching or listening on,
 - the person says "start watching", before that setting is written,
 - the person first presses to talk, for the microphone, and then, in the
-  overlay's chat, for Screen Recording if the window beside their words
-  cannot be read.
+  overlay's chat, for Screen Recording and Accessibility if the window beside
+  their words cannot be read.
 
 The wake word and the watch loop try again quietly in the background and
 never prompt. Home's `overlay.look` never prompts either, because nobody may
