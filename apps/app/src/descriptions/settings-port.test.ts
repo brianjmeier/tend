@@ -84,6 +84,7 @@ const SNAPSHOT: UpdateSnapshot = {
   build: "",
   running: "released",
   offered: null,
+  page: null,
   offers: "released",
 };
 

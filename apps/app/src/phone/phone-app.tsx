@@ -73,7 +73,7 @@ import {
   TendyBubble,
   usePushTold,
 } from "./native";
-import { behindBy, Download, ForgetPairing } from "./this-phone";
+import { downloadFor, Download, ForgetPairing } from "./this-phone";
 import {
   NO_SURFACE,
   openedOf,
@@ -263,7 +263,7 @@ function Paired(props: PairedProps) {
   const [computer, setComputer] = useState<string | null>(null);
   if (met !== null && met !== computer) setComputer(met);
   const versions = useMemo(() => ({ here, computer }), [here, computer]);
-  const update = state.kind === "outdated" ? behindBy(versions) : null;
+  const update = state.kind === "outdated" ? downloadFor(versions, true) : null;
   const shown = useLineNotice(state, seen, props);
   const read = native.kind === "native" ? native.read : null;
   const keyOf = useCallback(

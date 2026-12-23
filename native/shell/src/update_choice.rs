@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 const CHOICE_FILE: &str = "update-choice";
 const RELEASED_FILE: &str = "released-builds";
+const CHECKED_FILE: &str = "update-checked-by";
 const REMEMBERED: usize = 8;
 
 /// Which versions this computer is offered. Anything but a clear choice of candidates means released versions.
@@ -21,6 +22,7 @@ pub enum Standing {
     #[default]
     Released,
     Candidate,
+    Unknown,
 }
 
 /// What the window keeps beside the daemon's data about updates, so it can read it while no daemon runs.
@@ -59,7 +61,14 @@ impl Choice {
     }
 
     /// The released build is the same file as the candidate it was, so only the released feed can say which one this is.
-    pub fn heard_released(&self, build: &str) {
+    pub fn heard_released(&self, build: &str, running: &str) {
+        self.remember_released(build);
+        if let Err(message) = written(&self.folder.join(CHECKED_FILE), running) {
+            eprintln!("[tend] {message}");
+        }
+    }
+
+    fn remember_released(&self, build: &str) {
         let mut known = self.released();
         if known.iter().any(|one| one == build) {
             return;
@@ -76,12 +85,14 @@ impl Choice {
         if known.iter().any(|one| one == build) || crate::updater::commits_in(build).is_none() {
             return Standing::Released;
         }
-        let ahead = known.iter().all(|one| build_order(build, one).is_some_and(std::cmp::Ordering::is_gt));
-        match (known.is_empty(), ahead, self.offers()) {
-            (true, _, Offers::Released) => Standing::Released,
-            (false, false, Offers::Released) => Standing::Released,
-            _ => Standing::Candidate,
+        let version = |build: &str| build.split('+').next().map(str::to_owned);
+        if known.iter().any(|one| version(one) == version(build)) {
+            return Standing::Candidate;
         }
+        // A release made after the last check may be this very build, so only a check by this build tells.
+        let checked = std::fs::read_to_string(self.folder.join(CHECKED_FILE)).is_ok_and(|by| by == build);
+        let ahead = known.iter().all(|one| build_order(build, one).is_some_and(std::cmp::Ordering::is_gt));
+        if checked && ahead { Standing::Candidate } else { Standing::Unknown }
     }
 }
 
@@ -124,28 +135,45 @@ mod tests {
     fn a_candidate_becomes_the_release_once_the_released_feed_names_it() {
         let (_folder, choice) = choice();
         choice.choose(Offers::Candidates).unwrap();
-        choice.heard_released("0.0.25+31efaa674eee");
+        choice.heard_released("0.0.25+31efaa674eee", RUNNING);
         assert_eq!(choice.standing(RUNNING), Standing::Candidate);
-        choice.heard_released(RUNNING);
+        choice.heard_released(RUNNING, RUNNING);
         assert_eq!(choice.standing(RUNNING), Standing::Released);
-        choice.heard_released("0.0.27+901.cccccccc.0123456789ab");
+        choice.heard_released("0.0.27+901.cccccccc.0123456789ab", RUNNING);
         assert_eq!(choice.standing(RUNNING), Standing::Released);
     }
 
     #[test]
     fn switching_back_does_not_turn_a_candidate_into_a_release() {
         let (_folder, choice) = choice();
-        choice.heard_released("0.0.25+31efaa674eee");
+        choice.heard_released("0.0.25+31efaa674eee", RUNNING);
         assert_eq!(choice.offers(), Offers::Released);
         assert_eq!(choice.standing(RUNNING), Standing::Candidate);
     }
 
     #[test]
-    fn before_any_check_a_build_goes_by_the_choice() {
+    fn a_candidate_stays_one_when_another_build_of_its_number_is_released() {
         let (_folder, choice) = choice();
-        assert_eq!(choice.standing(RUNNING), Standing::Released);
-        choice.choose(Offers::Candidates).unwrap();
+        choice.heard_released("0.0.26+880.bbbbbbbb.0123456789ab", RUNNING);
         assert_eq!(choice.standing(RUNNING), Standing::Candidate);
-        assert_eq!(choice.standing("0.0.26+0123456789ab"), Standing::Released);
+    }
+
+    #[test]
+    fn a_build_no_check_was_made_from_is_not_called_a_candidate() {
+        let (_folder, choice) = choice();
+        choice.choose(Offers::Candidates).unwrap();
+        assert_eq!(choice.standing(RUNNING), Standing::Unknown);
+        choice.heard_released("0.0.25+31efaa674eee", RUNNING);
+        assert_eq!(choice.standing("0.0.27+901.cccccccc.0123456789ab"), Standing::Unknown);
+    }
+
+    #[test]
+    fn before_any_check_nobody_can_say_which_it_is() {
+        let (_folder, choice) = choice();
+        for offers in [Offers::Released, Offers::Candidates] {
+            choice.choose(offers).unwrap();
+            assert_eq!(choice.standing(RUNNING), Standing::Unknown);
+            assert_eq!(choice.standing("0.0.26+0123456789ab"), Standing::Released);
+        }
     }
 }

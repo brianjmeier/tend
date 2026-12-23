@@ -19,6 +19,7 @@ pub(crate) struct Candidate<A> {
     pub(crate) notes: Option<String>,
     pub(crate) build: Build,
     pub(crate) standing: Standing,
+    pub(crate) page: Option<String>,
     pub(crate) artifact: Arc<A>,
     pub(crate) token: String,
     pub(crate) prepared: Prepared,
@@ -92,6 +93,7 @@ impl<B: Backend> State<B> {
         let Some(candidate) = &self.candidate else {
             self.view.version = None;
             self.view.offered = None;
+            self.view.page = None;
             self.view.token = None;
             self.view.downloaded = None;
             self.view.total = None;
@@ -100,6 +102,7 @@ impl<B: Backend> State<B> {
         };
         self.view.version = Some(candidate.version.clone());
         self.view.offered = Some(candidate.standing);
+        self.view.page = candidate.page.clone();
         self.view.token = Some(candidate.token.clone());
         self.view.notes = candidate.notes.clone();
         if let Some(download) = candidate.prepared.download() {
@@ -173,6 +176,7 @@ impl<B: Backend> State<B> {
         {
             if candidate.build.id == checked.build.id {
                 candidate.standing = checked.standing;
+                candidate.page = checked.page;
                 match &candidate.prepared {
                     Prepared::Offered if !interactive => {
                         self.view.phase = Phase::Downloading;
@@ -200,6 +204,7 @@ impl<B: Backend> State<B> {
             notes: checked.notes,
             build: checked.build.clone(),
             standing: checked.standing,
+            page: checked.page,
             artifact: artifact.clone(),
             token: format!("update-{generation}"),
             prepared: if interactive { Prepared::Offered } else { Prepared::Fetching },

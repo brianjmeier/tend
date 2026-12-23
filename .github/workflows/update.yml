@@ -530,6 +530,8 @@ jobs:
         env:
           APPLE_MODE: ${{ needs.plan.outputs.apple }}
           VERSION: ${{ needs.plan.outputs.version }}
+          CURRENT: ${{ needs.plan.outputs.current }}
+          BASELINE: ${{ needs.plan.outputs.baseline }}
           TAG: ${{ needs.plan.outputs.tag }}
           GH_TOKEN: ${{ env.DISTRIBUTION == github.repository && github.token || secrets.TEND_RELEASE_TOKEN }}
         run: |
@@ -538,6 +540,9 @@ jobs:
           jq -e --arg sha "$SOURCE" --arg version "$VERSION" '.commit == $sha and .version == $version and (.platforms | length == 3)' latest.json
           [[ "$TAG" == "candidate-${SOURCE:0:8}" ]] || exit 1
           [[ "$(gh api "repos/$DISTRIBUTION" --jq '.visibility')" == public ]] || exit 1
+          commits=$(jq -er '.notes | capture("^[^+]+[+](?<commits>[1-9][0-9]*)[.]").commits' latest.json)
+          landed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/compare/$BASELINE...$SOURCE?per_page=100" \
+            --jq '.commits[] | select(.parents | length == 1) | "- " + (.commit.message | split("\n")[0] | gsub("@"; "@\u200b") | gsub("(?<c>[<`])"; "\\\(.c)"))')
           notes=$(mktemp)
           {
             echo "Source commit $SOURCE"
@@ -546,10 +551,14 @@ jobs:
             if [[ "$APPLE_MODE" == unsigned ]]; then echo; echo "Mac build is ad hoc and not notarized by Apple. No TestFlight build in this candidate."; fi
             echo
             echo "[Release it to everyone](https://github.com/$GITHUB_REPOSITORY/actions/workflows/release.yml) · [its checks](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+            echo
+            echo "### What landed since Tend $CURRENT"
+            echo
+            echo "${landed:-Nothing.}" | tail -n 200
           } > "$notes"
           held=$(gh api --paginate "repos/$DISTRIBUTION/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\" and .draft) | .id")
           for id in $held; do gh api --method DELETE "repos/$DISTRIBUTION/releases/$id"; done
-          gh release create "$TAG" --draft --prerelease --target "$SOURCE" --repo "$DISTRIBUTION" --title "Candidate ${SOURCE:0:8}" \
+          gh release create "$TAG" --draft --prerelease --target "$SOURCE" --repo "$DISTRIBUTION" --title "Candidate ${SOURCE:0:8}, commit $commits on main" \
             --notes-file "$notes" ./*.tar.gz ./*.sig latest.json SHA256SUMS
           compare=$(mktemp -d)
           gh release download "$TAG" --repo "$DISTRIBUTION" --dir "$compare"

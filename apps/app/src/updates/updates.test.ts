@@ -34,6 +34,7 @@ const idle: UpdateSnapshot = {
   build: "",
   running: "released",
   offered: null,
+  page: null,
   offers: "released",
 };
 const staged: UpdateSnapshot = {

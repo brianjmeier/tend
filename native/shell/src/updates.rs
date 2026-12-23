@@ -80,6 +80,7 @@ pub fn linux_window_build(application: &Path) -> Result<String, String> {
 struct Releases {
     list: String,
     downloads: String,
+    pages: String,
 }
 
 fn github_releases(config: &tauri::Config) -> Option<Releases> {
@@ -91,14 +92,23 @@ fn github_releases(config: &tauri::Config) -> Option<Releases> {
     (valid(owner) && valid(name)).then(|| Releases {
         list: format!("https://api.github.com/repos/{repo}/releases?per_page=30"),
         downloads: format!("https://github.com/{repo}/releases/download"),
+        pages: format!("https://github.com/{repo}/releases/tag"),
     })
 }
 
 #[derive(serde::Deserialize)]
 struct Listed {
     tag_name: String,
+    #[serde(default)]
+    name: Option<String>,
     draft: bool,
     created_at: String,
+}
+
+impl Listed {
+    fn commits(&self) -> Option<u64> {
+        self.name.as_deref()?.rsplit_once(", commit ")?.1.strip_suffix(" on main")?.parse().ok()
+    }
 }
 
 async fn listed(url: &str) -> Result<Vec<Listed>, String> {
@@ -116,10 +126,10 @@ async fn listed(url: &str) -> Result<Vec<Listed>, String> {
     response.json().await.map_err(unread)
 }
 
-/// GitHub dates a release by the commit its tag names, so the latest date is the candidate furthest along main.
+/// A candidate's title counts its commits on main. The date only decides between titles without a count.
 fn newest_candidate(list: Vec<Listed>) -> Option<String> {
     let named = |tag: &str| tag.strip_prefix("candidate-").is_some_and(|id| id.len() == 8 && id.bytes().all(|byte| byte.is_ascii_hexdigit()));
-    list.into_iter().filter(|one| !one.draft && named(&one.tag_name)).max_by(|one, other| one.created_at.cmp(&other.created_at)).map(|one| one.tag_name)
+    list.into_iter().filter(|one| !one.draft && named(&one.tag_name)).max_by(|one, other| one.commits().cmp(&other.commits()).then_with(|| one.created_at.cmp(&other.created_at))).map(|one| one.tag_name)
 }
 
 fn newer_of<A>(released: Result<Option<Checked<A>>, String>, candidate: Result<Option<Checked<A>>, String>) -> Result<Option<Checked<A>>, String> {
@@ -171,7 +181,8 @@ struct Feed<R: Runtime> {
 impl<R: Runtime> Feed<R> {
     async fn candidate(&self, releases: &Releases) -> Result<Option<Checked<Update>>, String> {
         let Some(tag) = newest_candidate(listed(&releases.list).await?) else { return Ok(None) };
-        self.read(Some(format!("{}/{tag}/latest.json", releases.downloads)), Standing::Candidate).await
+        let found = self.read(Some(format!("{}/{tag}/latest.json", releases.downloads)), Standing::Candidate).await?;
+        Ok(found.map(|checked| Checked { page: Some(format!("{}/{tag}", releases.pages)), ..checked }))
     }
 
     async fn read(&self, address: Option<String>, standing: Standing) -> Result<Option<Checked<Update>>, String> {
@@ -197,7 +208,7 @@ impl<R: Runtime> Feed<R> {
         if standing == Standing::Released
             && let Ok(Some(build)) = named.lock().map(|named| named.clone())
         {
-            self.choice.heard_released(&build.id);
+            self.choice.heard_released(&build.id, &self.running);
         }
         let Some(update) = found else { return Ok(None) };
         let build = update.body.as_deref().and_then(build_of).ok_or_else(|| "The update channel named no build.".to_string())?;
@@ -206,6 +217,7 @@ impl<R: Runtime> Feed<R> {
             notes: update.body.clone().filter(|notes| !notes.trim().is_empty()),
             build,
             standing,
+            page: None,
             artifact: update,
         }))
     }
@@ -332,6 +344,11 @@ impl<R: Runtime> Backend for PluginBackend<R> {
 
     fn choose(&self, offers: Offers) -> Result<(), String> {
         self.choice.choose(offers)
+    }
+
+    fn drop_staged(&self) -> Work<()> {
+        let stager = self.stager.clone();
+        blocking("The dropped update could not be removed", move || stager?.drop_staged())
     }
 
     fn running(&self) -> Standing {
@@ -687,7 +704,7 @@ mod tests {
     fn only_a_single_github_release_feed_has_a_public_release_list() {
         let list = |endpoints| github_releases(&config(serde_json::json!({ "endpoints": endpoints })));
         let feed = "https://github.com/example/tend/releases/latest/download/latest.json";
-        assert_eq!(list(vec![feed]), Some(Releases { list: "https://api.github.com/repos/example/tend/releases?per_page=30".into(), downloads: "https://github.com/example/tend/releases/download".into() }));
+        assert_eq!(list(vec![feed]), Some(Releases { list: "https://api.github.com/repos/example/tend/releases?per_page=30".into(), downloads: "https://github.com/example/tend/releases/download".into(), pages: "https://github.com/example/tend/releases/tag".into() }));
         assert_eq!(list(vec![feed, feed]), None);
         assert_eq!(list(vec!["http://127.0.0.1:5197/latest.json"]), None);
         assert_eq!(list(vec!["https://example.com/owner/repo/releases/latest/download/latest.json"]), None);
@@ -749,7 +766,7 @@ mod tests {
                 running_build_id: running.into(),
                 stager: Ok(Arc::new(world.stager())),
                 choice: Choice::in_folder(&world.layout.data),
-                releases: Some(Releases { list: format!("{}/list", channel.base), downloads: format!("{}/download", channel.base) }),
+                releases: Some(Releases { list: format!("{}/list", channel.base), downloads: format!("{}/download", channel.base), pages: "https://github.com/example/tend/releases/tag".into() }),
                 door: Door { socket: world.layout.data.join("daemon.sock"), credential: world.layout.data.join("app") },
             };
             let owner = Updater::new(running.split('+').next().unwrap().into(), None, Arc::new(backend), None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|| None));
@@ -787,6 +804,7 @@ mod tests {
 
         let offer = here.chose(Offers::Candidates).await;
         assert_eq!((offer.phase, offer.offered, offer.notes.as_deref()), (Phase::Available, Some(Standing::Candidate), Some(LATER)));
+        assert_eq!(offer.page.as_deref(), Some("https://github.com/example/tend/releases/tag/candidate-bbbbbbbb"));
 
         let back = here.chose(Offers::Released).await;
         assert_eq!((back.phase, back.version, back.token), (Phase::Idle, None, None));
@@ -806,6 +824,27 @@ mod tests {
             let offer = here.chose(Offers::Candidates).await;
             assert_eq!(offer.notes.as_deref().zip(offer.offered), expected, "{running}: {released} and {candidate}");
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn dropping_a_candidate_removes_its_files() {
+        let here = Reader::on(&github(both(HERE, HERE)), HERE);
+        let kept = here.world.staged(LATER);
+        std::fs::create_dir_all(&kept).unwrap();
+        std::fs::write(kept.join("Tend-0.0.26.app.tar.gz"), "a candidate").unwrap();
+        here.chose(Offers::Released).await;
+        assert!(!kept.exists());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_newest_candidate_is_the_one_furthest_along_main_whatever_its_date() {
+        let mut pages = both("0.0.25+31efaa674eee", LATER);
+        pages[1].1 = serde_json::json!([
+            { "tag_name": "candidate-ab12cd34", "name": "Candidate ab12cd34, commit 872 on main", "draft": false, "created_at": "2026-12-25T00:00:00Z" },
+            { "tag_name": "candidate-bbbbbbbb", "name": "Candidate bbbbbbbb, commit 880 on main", "draft": false, "created_at": "2026-12-24T00:00:00Z" },
+        ]).to_string();
+        let offer = Reader::on(&github(pages), HERE).chose(Offers::Candidates).await;
+        assert_eq!(offer.notes.as_deref(), Some(LATER));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
