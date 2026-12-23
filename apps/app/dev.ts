@@ -181,6 +181,7 @@ export const WHILE_HELD = "--while-held";
 
 if (import.meta.main) {
   const checkout = resolve(import.meta.dir, "../..");
+  const isHeld = process.argv.includes(WHILE_HELD);
   const dev = devOf({
     env: process.env,
     home: process.env.HOME ?? "",
@@ -195,7 +196,7 @@ if (import.meta.main) {
     Bun.spawn([...command], {
       cwd: checkout,
       env: { ...dev.env },
-      stdio: ["ignore", "inherit", "inherit"],
+      stdio: [isHeld ? "ignore" : "inherit", "inherit", "inherit"],
     });
   const stops: (() => void)[] = [];
   let stopping = false;
@@ -205,7 +206,7 @@ if (import.meta.main) {
   };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
-  if (process.argv.includes(WHILE_HELD)) {
+  if (isHeld) {
     process.stdin.on("end", stop);
     process.stdin.resume();
   }

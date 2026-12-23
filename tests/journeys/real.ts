@@ -2,6 +2,7 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  open,
   realpath,
   rm,
   symlink,
@@ -57,8 +58,11 @@ export const strangerEnv = (
 const PORTS_TRIED = 3;
 
 /** Another program on the port may answer something else, or never answer. */
-const answersAsTend = (url: string): Promise<boolean> =>
-  fetch(url, { signal: AbortSignal.timeout(1_000) })
+export const answersAsTend = (
+  url: string,
+  given: AbortSignal,
+): Promise<boolean> =>
+  fetch(url, { signal: given })
     .then((answer) => answer.text())
     .then(
       (page) => page.includes("/src/main.tsx"),
@@ -96,32 +100,42 @@ const developmentOn = async (
   await symlink(process.execPath, `${bin}/bun`);
   await symlink(process.execPath, `${bin}/node`);
   const url = `http://127.0.0.1:${port}/`;
-  const output = Bun.file(log);
+  // One handle for both, or what one says is written over the other.
+  const output = await open(log, "w");
   const dev = Bun.spawn([process.execPath, "apps/app/dev.ts", WHILE_HELD], {
     cwd: CHECKOUT,
     env: strangerEnv(home, port),
     stdin: "pipe",
-    stdout: output,
-    stderr: output,
+    stdout: output.fd,
+    stderr: output.fd,
   });
+  await output.close();
+  const ended = new AbortController();
+  void dev.exited.then(() => ended.abort());
+  const given = AbortSignal.any([
+    ended.signal,
+    AbortSignal.timeout(STARTS_WITHIN_MS),
+  ]);
   const stop = async (): Promise<void> => {
     dev.kill("SIGTERM");
     await dev.exited;
     await rm(home, { recursive: true, force: true });
   };
   begun(stop);
-  const until = performance.now() + STARTS_WITHIN_MS;
-  while (!(await answersAsTend(url))) {
-    if (dev.exitCode === null && performance.now() < until) {
+  while (!(await answersAsTend(url, given))) {
+    if (!given.aborted) {
       await Bun.sleep(LOOK_MS);
       continue;
     }
-    const why =
-      dev.exitCode === null
-        ? `did not answer within ${STARTS_WITHIN_MS / 1000} s`
-        : `ended with ${dev.exitCode}`;
+    const why = !ended.signal.aborted
+      ? `did not answer within ${STARTS_WITHIN_MS / 1000} s`
+      : `ended with ${dev.exitCode}`;
     await stop();
-    if (new RegExp(`Port ${port} is already in use`).test(await output.text()))
+    if (
+      new RegExp(`Port ${port} is already in use`).test(
+        await Bun.file(log).text(),
+      )
+    )
       throw new PortTaken(`port ${port} was taken`);
     throw new Error(`Tend in development ${why}: ${log}`);
   }

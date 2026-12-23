@@ -8,7 +8,7 @@ import {
   installForHome,
   launchAgentOf,
 } from "../../packages/world/src/install";
-import { CHECKOUT, strangerEnv } from "./real";
+import { answersAsTend, CHECKOUT, strangerEnv } from "./real";
 
 const HOME = "/home/fern";
 
@@ -69,4 +69,33 @@ test("the app carries neither the journeys nor what starts a Tend in development
       reaching.push(file);
   }
   expect(reaching).toEqual([]);
+});
+
+test("a page slow to answer is asked once and waited for, and given up on when its Tend ends", async () => {
+  const asked = Promise.withResolvers<void>();
+  const page = Promise.withResolvers<Response>();
+  let times = 0;
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => {
+      times += 1;
+      asked.resolve();
+      return times === 1 ? page.promise : new Promise<Response>(() => {});
+    },
+  });
+  try {
+    const url = server.url.href;
+    const ended = new AbortController();
+    const slow = answersAsTend(url, ended.signal);
+    await asked.promise;
+    page.resolve(new Response('<script src="/src/main.tsx"></script>'));
+    expect(await slow).toBe(true);
+    expect(times).toBe(1);
+    const never = answersAsTend(url, ended.signal);
+    ended.abort();
+    expect(await never).toBe(false);
+  } finally {
+    await server.stop(true);
+  }
 });
