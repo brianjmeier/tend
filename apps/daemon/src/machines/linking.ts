@@ -210,6 +210,12 @@ const pressOn = (
 
 export const OWN_RETRY_MS = 30_000;
 
+// Signing in to the machine again wakes nothing here while the link is up, so this stays short.
+export const OWN_RETRY_MOST_MS = 5 * 60_000;
+
+const ownWaitOf = (failures: number): number =>
+  Math.min(OWN_RETRY_MS * 2 ** (failures - 1), OWN_RETRY_MOST_MS);
+
 type Twice = {
   readonly host: string;
   readonly since: string;
@@ -271,18 +277,46 @@ export const linking = (options: LinkingOptions): Linking => {
       if (answer.kind === "refused") return refused("invalid", answer.why);
       return done(answer.kind, machine);
     };
-    let handOffs = 0;
-    const handOwn = async (): Promise<void> => {
-      handOffs += 1;
-      const mine = handOffs;
-      while (mine === handOffs && one.build === build && !signal.aborted) {
-        try {
-          if ((await reached.handOwn(signal)).kind === "done") return;
-        } catch (error) {
+    let asked = 0;
+    let handing = false;
+    let waiting = new AbortController();
+    const landed = (): Promise<boolean> =>
+      reached.handOwn(signal).then(
+        (put) => put.kind === "done",
+        (error: unknown) => {
           report(`putting your folder on ${machine} failed`, error);
+          return false;
+        },
+      );
+    const waited = async (failures: number): Promise<void> => {
+      waiting = new AbortController();
+      const either = AbortSignal.any([signal, waiting.signal]);
+      do
+        await sleep(world.clock, ownWaitOf(failures), either).catch(
+          () => undefined,
+        );
+      while (one.starting && !either.aborted);
+    };
+    const keepHanding = async (): Promise<void> => {
+      handing = true;
+      let failures = 0;
+      while (one.build === build && !signal.aborted) {
+        const at = asked;
+        const done = await landed();
+        if (done && at === asked) {
+          touched();
+          break;
         }
-        await sleep(world.clock, OWN_RETRY_MS, signal).catch(() => undefined);
+        failures += 1;
+        if (at === asked) await waited(failures);
+        if (at !== asked) failures = 0;
       }
+      handing = false;
+    };
+    const handOwn = (): void => {
+      asked += 1;
+      waiting.abort();
+      if (!handing) void keepHanding();
     };
     const begun = async <A extends Started>(
       by: AbortSignal,
@@ -334,7 +368,7 @@ export const linking = (options: LinkingOptions): Linking => {
       },
       starting: false,
       heard: heardOver(machine, added, touched, signal, heard, report, true),
-      handOwn: () => void handOwn(),
+      handOwn,
       ownHandOff: () => reached.ownHandOff(),
       build: null,
       doing: { kind: "steady" },
