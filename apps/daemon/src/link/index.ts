@@ -91,7 +91,8 @@ export type Answer =
   | { readonly kind: "answered"; readonly value: Json }
   | { readonly kind: "failed"; readonly why: string };
 
-type Reply = Answer | { readonly kind: "snapshot"; readonly value: Json };
+export type Reply =
+  Answer | { readonly kind: "snapshot"; readonly value: Json };
 
 export type ListedAt = { readonly instance: string; readonly revision: number };
 

@@ -15,12 +15,13 @@ export type JobOf = (id: SettingId) => ListedJob | null;
 export const settingsRead = (name: string) =>
   name === "tendies.settings" || name === "settings.listOn";
 
-export type RowsRead = "none" | "words" | "records" | "runs";
+export type RowsRead = "none" | "words" | "records" | "runs" | "origins";
 
 export const rowsReadOf = (asked: Json): RowsRead => {
   if (!isRecord(asked) || asked.kept !== true) return "none";
   if (asked.jobs !== true) return "words";
-  return asked.runs === true ? "runs" : "records";
+  if (asked.runs !== true) return "records";
+  return asked.origins === true ? "origins" : "runs";
 };
 
 const jobWord = (job: Json): Json => {
@@ -35,10 +36,14 @@ const criticalWhy = (critical: Json): Json =>
     : critical;
 
 const rowFor = (read: RowsRead, row: Json): Json => {
-  if (!isRecord(row) || read === "runs") return row;
+  if (!isRecord(row)) return row;
+  const { passes: _passes, ...before } = row as {
+    readonly [key: string]: Json;
+  };
+  if (read === "runs") return before;
   const said: { readonly [key: string]: Json } = {
-    ...row,
-    critical: criticalWhy(row.critical ?? null),
+    ...before,
+    critical: criticalWhy(before.critical ?? null),
   };
   if (read === "records") return said;
   const { job, ...rest } = said;
@@ -47,7 +52,7 @@ const rowFor = (read: RowsRead, row: Json): Json => {
 
 export const rowsFor = (read: RowsRead, answer: Answer): Answer => {
   if (
-    read === "runs" ||
+    read === "origins" ||
     answer.kind !== "answered" ||
     !isRecord(answer.value) ||
     answer.value.kind !== "read" ||

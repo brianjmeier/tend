@@ -16,8 +16,7 @@ import { reachedAgain, type Link } from "../link/index";
 import { followed, sinceAfter, type LiveNext } from "../turns/live";
 import type { Procedure } from "./far";
 import { cutOff, type Host } from "./route";
-
-export const FAR_LIVE = "tendies.live";
+import { FAR_LIVE } from "./said-rows";
 
 export type CopiedStand = {
   readonly epoch: string;
