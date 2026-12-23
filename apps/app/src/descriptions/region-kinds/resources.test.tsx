@@ -768,3 +768,16 @@ test("a machine that refuses, as an older Tend does, still brings the list up at
   await act(async () => {});
   expect(older.list()).toBe(true);
 });
+
+test("Again on a list that came up for a machine that never answers keeps the list up", async () => {
+  const silent = linkedAnswering(() => new Promise(() => {}));
+  await act(async () => {});
+  await silent.passing(31);
+  const before = silent.list();
+  await act(
+    async () =>
+      void fireEvent.click(silent.view.getByRole("button", { name: "Again" })),
+  );
+  await silent.passing(12);
+  expect([before, silent.list()]).toEqual([true, true]);
+});
