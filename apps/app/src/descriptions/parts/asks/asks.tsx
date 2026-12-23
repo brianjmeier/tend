@@ -31,6 +31,7 @@ import {
   type AskView,
   type Data,
   type DrawingView,
+  type TroubleView,
 } from "../../../../../../packages/view/src/index";
 import { callsReach } from "../../../../../../packages/view/src/snooze";
 import { CLEAR_GLYPH, useClearAll, useClearOne } from "../../../asks/clear-all";
@@ -46,6 +47,8 @@ import { Decided, InContext } from "../decision/decision";
 import { DrawnLook, DrawnLooks } from "../decision/look";
 import { useGoesOn } from "../../../asks/goes-on";
 import { useWindowPorts } from "../../window";
+import { TroubleCard } from "../../../asks/trouble-card";
+import { stateTroublesOf } from "../../../../../../packages/view/src/calls";
 import { drawn } from "../drawing";
 import { AlertMark, NeedLine } from "../need/need";
 import { PressButton } from "../../../kit/press-button";
@@ -61,6 +64,7 @@ type Reached = { readonly ask: AskView; readonly reach: Reach };
 type Placed = { readonly place: CallPlace; readonly asks: readonly Reached[] };
 
 type Waiting = {
+  readonly troubles: readonly TroubleView[];
   readonly cards: readonly DrawingView[];
   readonly placed: readonly Placed[];
 };
@@ -93,6 +97,10 @@ const waitingIn = (live: Live, reach: Reach): Waiting | null => {
   const tendy = tendyIn(live.data, live.here);
   if (tendy === null) return null;
   const own = [tendy.id, ...helpersOf(live.data, tendy.id)];
+  const troubles = own.flatMap((id) => {
+    const one = tendyIn(live.data, id);
+    return one === null ? [] : stateTroublesOf(live.data, one);
+  });
   const asksOf = (ids: readonly TendyId[]) =>
     ids.flatMap((id) => tendyAsks(live.data, id, live.now));
   const inside =
@@ -108,6 +116,7 @@ const waitingIn = (live: Live, reach: Reach): Waiting | null => {
     ...inside.filter((ask) => ask.wentAheadOn !== null),
   ];
   return {
+    troubles,
     cards: toolkitCardsOf(live.data, tendy.id, live.now),
     placed: placed([
       ...asksOf(own).map(reachedAs("own")),
@@ -401,13 +410,20 @@ function Waits({
         was.has(target.key) ? was : new Set([...was, target.key]),
       );
   }, [target?.key]);
-  if (waiting.cards.length + waiting.placed.length === 0) return null;
+  if (
+    waiting.troubles.length + waiting.cards.length + waiting.placed.length ===
+    0
+  )
+    return null;
   const opens: Opens = {
     isOpen: (asks, at) => at === 0 || asks.some((ask) => opened.has(ask.key)),
     opening: (ask) => () => setOpened(new Set([...opened, ask.key])),
   };
   return (
     <section {...goesOn} data-asks="" className="flex min-w-0 flex-col gap-3">
+      {waiting.troubles.map((trouble) => (
+        <TroubleCard key={trouble.key} trouble={trouble} />
+      ))}
       {waiting.cards.map((card) => (
         <DrawingCard
           key={

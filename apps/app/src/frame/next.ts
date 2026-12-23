@@ -1,6 +1,6 @@
 import type { Tendy } from "../../../../packages/view/src/index";
 import { pathTo } from "../../../../packages/view/src/fill";
-import { waitersIn, type Live } from "../descriptions/live";
+import { inTreeOrder, waitersIn, type Live } from "../descriptions/live";
 
 export type Waiting = {
   readonly asker: Tendy;
@@ -8,40 +8,28 @@ export type Waiting = {
   readonly inside: boolean;
 };
 
-type Placed = Waiting & { readonly apart: number };
+export const NONE_DRAWN: ReadonlySet<string> = new Set();
 
-const shared = (one: readonly Tendy[], other: readonly Tendy[]): number => {
-  const mismatch = one.findIndex((tendy, at) => other[at]?.id !== tendy.id);
-  return mismatch < 0 ? Math.min(one.length, other.length) : mismatch;
-};
-
-export const nearestWaiting = (live: Live): Waiting | null => {
-  const { data } = live;
-  const from = pathTo(data, live.here);
-  const placed = waitersIn(live)
-    .filter((waiter) => waiter !== live.here)
-    .flatMap((waiter): readonly Placed[] => {
-      const to = pathTo(data, waiter);
-      const asker = to.at(-1);
-      const top = to[1] ?? to[0];
-      if (asker === undefined || top === undefined) return [];
-      const common = shared(from, to);
-      return [
-        {
-          asker,
-          top,
-          inside: common === from.length,
-          apart: from.length - common + (to.length - common),
-        },
-      ];
-    });
-  const nearest = placed.reduce<Placed | null>(
-    (kept, each) => (kept === null || each.apart < kept.apart ? each : kept),
-    null,
+// One fixed round over the garden tree: going to the nearest one instead bounces between two that wait.
+export const nextWaiting = (
+  live: Live,
+  drawn: ReadonlySet<string>,
+): Waiting | null => {
+  const waiters = new Set(waitersIn(live));
+  const placed = inTreeOrder(live).map((asker) => {
+    const path = pathTo(live.data, asker.id);
+    return {
+      asker,
+      top: path[1] ?? asker,
+      inside: path.some((tendy) => tendy.id === live.here),
+    };
+  });
+  const at = placed.findIndex(({ asker }) => asker.id === live.here);
+  const round = [...placed.slice(at + 1), ...placed.slice(0, Math.max(at, 0))];
+  return (
+    round.find(({ asker }) => waiters.has(asker.id) && !drawn.has(asker.id)) ??
+    null
   );
-  return nearest === null
-    ? null
-    : { asker: nearest.asker, top: nearest.top, inside: nearest.inside };
 };
 
 // The Tendy here, when it is one that waits on the person: T must not say nothing here needs them.

@@ -2432,7 +2432,7 @@ describe("Tend goes to the next thing that needs you", () => {
     expect(dialog()).toBeNull();
   });
 
-  test("with nothing waiting in this garden it says where the nearest one is, and Go there opens it", async () => {
+  test("with nothing waiting in this garden it says where the next one is, and Go there opens it", async () => {
     mounted({ script: NO_TRANSCRIPT });
     await stepped("Fern");
     await tend();
@@ -2440,7 +2440,7 @@ describe("Tend goes to the next thing that needs you", () => {
       "Nothing in this garden needs you.",
     );
     expect(dialog()?.textContent).toContain(
-      "The nearest other one is Linden's, in Moss.",
+      "The next one is Linden's, in Moss.",
     );
     await act(
       async () =>
@@ -2612,7 +2612,7 @@ describe("Tend goes to the next thing that needs you", () => {
     mountedIn(MOSS, {
       stream: [
         describedAs(
-          { ...data, asks: [...data.asks, look] },
+          { ...data, waiting: [], asks: [...data.asks, look] },
           MOSS,
           lines('root = Stack("stack", [Asks("inside")])'),
         ),
@@ -2681,6 +2681,78 @@ describe("Tend goes to the next thing that needs you", () => {
         .filter((call) => call.name === "asks.dismiss")
         .map((call) => call.input),
     ).toEqual([{ ask: CallId.spelled("ask-look") }]);
+  });
+
+  test("T then Enter goes once round everyone who needs you, and never back and forth between two", async () => {
+    const data = fixture();
+    const owing = [WREN, REED, JUNIPER];
+    const stalled: Data = {
+      ...data,
+      asks: [],
+      waiting: [],
+      tendies: data.tendies.map((one) =>
+        owing.includes(one.id)
+          ? {
+              ...one,
+              state: {
+                kind: "missed" as const,
+                owes: "the rebase",
+                owedTo: null,
+                failure: "it went idle again after its reminder",
+                at: one.activeAt,
+              },
+            }
+          : one,
+      ),
+    };
+    mountedIn(WREN, {
+      stream: [
+        {
+          ...stalled,
+          descriptions: owing.map((tendy) => ({
+            tendy,
+            text: OWN_ASKS,
+            kit: 1,
+          })),
+        },
+      ],
+      script: NO_TRANSCRIPT,
+    });
+    const visited: string[] = [];
+    const stoppedAtItsStall = async () => {
+      const line = await waitFor(() => {
+        const found = gardenOf().querySelector<HTMLElement>("[data-trouble]");
+        expect(found).not.toBeNull();
+        return found!;
+      });
+      expect(
+        within(line)
+          .getAllByRole("button")
+          .map((button) => button.textContent),
+      ).toEqual(["Remind it", "Let it rest"]);
+      visited.push(selected());
+      await tend();
+      expect(document.activeElement).toBe(line);
+      await act(async () => void fireEvent.keyDown(line, { key: "t" }));
+    };
+    for (const next of ["Thistle's, in Moss", "Juniper's"]) {
+      await stoppedAtItsStall();
+      expect(dialog()?.textContent).toContain(
+        `That was the last one here.The next one is ${next}.`,
+      );
+      await act(
+        async () =>
+          void fireEvent.click(
+            within(dialog()!).getByRole("button", { name: /^Go there/ }),
+          ),
+      );
+    }
+    await stoppedAtItsStall();
+    expect([visited, dialog(), selected()]).toEqual([
+      ["Linden", "Thistle", "Home"],
+      null,
+      "Linden",
+    ]);
   });
 
   test("with nothing waiting anywhere it says so, and offers only to stay", async () => {
