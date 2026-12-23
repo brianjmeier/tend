@@ -1,12 +1,14 @@
 #!/bin/bash
 # Tries computer use on a real Linux desktop in Docker, then removes the container. Nothing here touches this machine's own desktop.
 #
-#   run.sh promises debian openbox          one combination, as CI runs it
+#   run.sh promises debian openbox          one combination, with all it needs built first
 #   run.sh bench debian xfwm4 task behind 20
+#   run.sh helper                           compiles the helper alone, and with CHECK=1 holds it to its own tests
+#   run.sh image debian                     builds that distro's desktop alone
 #   run.sh clean                            removes the images and what the builds kept
 #
-# combinations.ts names every combination and what it must end in. What was found lands in .cache/computer-linux.
-# With IMAGES set to a folder, images are kept there as files, and one that is there is not built.
+# With PREPARED=1 the first two build nothing. tries.ts tries every desktop of a distro that way, as GitHub does.
+# combinations.ts names every combination and what it must end in. What was found lands in .cache/computer-linux, in a folder for each NTH try.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../.." && pwd)
@@ -19,34 +21,41 @@ if [ "$1" = clean ]; then
   exit
 fi
 
-what=$1 distro=$2 manager=$3
-shift 3
+what=$1
 case "$(uname -m)" in x86_64) here_is=amd64 ;; *) here_is=arm64 ;; esac
 arch=${ARCH:-$here_is}
-tag=$image:$distro-$arch
-name=$image-$distro-$manager-$$
-out=$repo/.cache/computer-linux/$distro-$manager-$arch
-built=$repo/.cache/computer-linux/built-$arch
-rm -f "$out/result.json"
-mkdir -p "$out" "$built"
+kept=$repo/.cache/computer-linux
+built=$kept/built-$arch
+mkdir -p "$built"
 
 build() { docker build --quiet --platform "linux/$arch" ${BASE:+--build-arg "BASE=$BASE"} --build-context "repo=$repo" --file "$here/images/$1.Dockerfile" --tag "$2" "$here" >/dev/null; }
-image_of() {
-  local kept=${IMAGES:+$IMAGES/${2//[:\/]/-}.tar.zst}
-  if [ -n "$kept" ] && [ -f "$kept" ]; then
-    zstd -dc "$kept" | docker load --quiet >/dev/null
-    return
-  fi
-  [ "$1" != "$distro" ] || build assets "$image-assets"
-  build "$1" "$2"
-  [ -z "$kept" ] || { mkdir -p "$IMAGES" && docker save "$2" | zstd -q -T0 -3 -o "$kept"; }
+helper() {
+  build builder "$image-builder:$arch"
+  docker run --rm --name "$image-build-$$" --platform "linux/$arch" ${CHECK:+--env CHECK=1} \
+    --volume "$repo:/repo" --volume "$built:/out" \
+    --volume "$image-target-$arch:/target" --volume "$image-registry-$arch:/opt/cargo/registry" \
+    "$image-builder:$arch" bash /repo/native/computer-linux/desktop/build.sh /repo
 }
-image_of builder "$image-builder:$arch"
-image_of "$distro" "$tag"
-docker run --rm --name "$name-build" --platform "linux/$arch" ${CHECK:+--env CHECK=1} \
-  --volume "$repo:/repo" --volume "$built:/out" \
-  --volume "$image-target-$arch:/target" --volume "$image-registry-$arch:/opt/cargo/registry" \
-  "$image-builder:$arch" bash /repo/native/computer-linux/desktop/build.sh /repo
+desktop() {
+  build assets "$image-assets"
+  build "$1" "$image:$1-$arch"
+}
+case "$what" in
+  helper) helper && exit ;;
+  image) desktop "$2" && exit ;;
+esac
+
+distro=$2 manager=$3
+shift 3
+if [ -z "${PREPARED:-}" ]; then
+  helper
+  desktop "$distro"
+fi
+tag=$image:$distro-$arch
+name=$image-$distro-$manager-$$
+out=$kept/$distro-$manager-$arch/${NTH:-1}
+rm -f "$out/result.json"
+mkdir -p "$out"
 
 trap 'docker rm -f "$name" >/dev/null 2>&1' EXIT
 docker run --detach --name "$name" --init --platform "linux/$arch" --shm-size=512m --user person \
@@ -54,6 +63,9 @@ docker run --detach --name "$name" --init --platform "linux/$arch" --shm-size=51
 docker cp --quiet "$built/." "$name:/opt/tend/"
 as_root() { docker exec --user root "$name" "$@"; }
 as_root chown -R root:root /opt/tend
+# A helper that came from another job has lost its right to run.
+as_root chmod -R a+rX /opt/tend
+as_root chmod a+x /opt/tend/bin/tend-computer
 if [ "$distro" = nixos ]; then
   as_root fit-tend
   # A person asks the store through this, which every NixOS runs.

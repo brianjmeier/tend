@@ -3,9 +3,12 @@ import { resolve } from "node:path";
 
 import {
   COMBINATIONS,
+  machines,
   missing,
+  nameOf,
   PROMISES,
   type Result,
+  tableOf,
   tries,
   type Try,
 } from "../native/computer-linux/desktop/combinations";
@@ -48,7 +51,7 @@ describe("a Linux desktop nobody checked never passes for one that was", () => {
   });
 
   test("whole results pass, and one that is gone, short, broken or of the other kind does not", () => {
-    expect(missing("all", whole)).toEqual([]);
+    expect(missing("all", 2, whole)).toEqual([]);
     const first = tries("all")[0]!;
     const wrong: readonly (Result | null)[] = [
       null,
@@ -58,7 +61,8 @@ describe("a Linux desktop nobody checked never passes for one that was", () => {
     ];
     for (const result of wrong)
       expect(
-        missing("often", (one) =>
+        missing("often", 2, (one, nth) =>
+          nth === 2 &&
           one.manager === first.manager &&
           one.distro === first.distro &&
           one.arch === first.arch
@@ -66,6 +70,18 @@ describe("a Linux desktop nobody checked never passes for one that was", () => {
             : whole(one),
         ),
       ).toHaveLength(1);
+  });
+
+  test("the table for people counts whole tries only, and each machine of CI is listed once", () => {
+    const [first] = tries("all");
+    const table = tableOf("all", 3, (one, nth) =>
+      nameOf(one) === nameOf(first!) && nth === 1 ? null : whole(one),
+    );
+    expect(table.match(/\| 2 of 3 \|/g)).toHaveLength(1);
+    expect(table.match(/\| 3 of 3 \|/g)).toHaveLength(tries("all").length - 1);
+    const names = machines("all").map(({ distro, arch }) => distro + arch);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).toHaveLength(7);
   });
 
   test("the script counts as many promises as it has to keep", async () => {

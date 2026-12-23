@@ -19,6 +19,10 @@ on:
   schedule:
     - cron: "23 4 * * *"
   workflow_dispatch:
+    inputs:
+      times:
+        description: How often each desktop is tried
+        default: "1"
 
 permissions:
   contents: read
@@ -34,14 +38,15 @@ defaults:
 env:
   # A change tries what people use most. Every night, and by hand, all of them.
   WHICH: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'all' || 'often' }}
+  TIMES: ${{ inputs.times || '1' }}
 
 jobs:
   list:
-    name: List the desktops
+    name: List the machines
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      tries: ${{ steps.list.outputs.tries }}
+      machines: ${{ steps.list.outputs.machines }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,19 +55,43 @@ jobs:
         with:
           bun-version: 1.5.0
       - id: list
-        run: echo "tries=$(bun native/computer-linux/desktop/combinations.ts "$WHICH")" >> "$GITHUB_OUTPUT"
+        run: echo "machines=$(bun native/computer-linux/desktop/combinations.ts "$WHICH")" >> "$GITHUB_OUTPUT"
 
-  try:
-    name: ${{ matrix.try.distro }} · ${{ matrix.try.manager }} · ${{ matrix.try.arch }}
-    needs: list
+  helper:
+    name: The helper on ${{ matrix.arch }}
     strategy:
       fail-fast: false
       matrix:
-        try: ${{ fromJSON(needs.list.outputs.tries) }}
-    runs-on: ${{ matrix.try.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 25
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compile it on the oldest Linux Tend ships for, and hold it to its own tests
+        run: CHECK=1 bash native/computer-linux/desktop/run.sh helper
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: helper-${{ matrix.arch }}
+          path: .cache/computer-linux/built-${{ matrix.arch }}
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 7
+
+  try:
+    name: ${{ matrix.machine.distro }} · ${{ matrix.machine.arch }}
+    needs: [list, helper]
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: ${{ fromJSON(needs.list.outputs.machines) }}
+    runs-on: ${{ matrix.machine.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    # Room for five tries of every window manager.
+    timeout-minutes: 90
     env:
-      NAME: ${{ matrix.try.distro }}-${{ matrix.try.manager }}-${{ matrix.try.arch }}
+      DISTRO: ${{ matrix.machine.distro }}
+      ARCH: ${{ matrix.machine.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,22 +101,24 @@ jobs:
           bun-version: 1.5.0
       - id: install
         run: bun install --frozen-lockfile
-      - name: Hold every promise on this desktop
-        env:
-          DISTRO: ${{ matrix.try.distro }}
-          MANAGER: ${{ matrix.try.manager }}
-        run: bash native/computer-linux/desktop/run.sh promises "$DISTRO" "$MANAGER"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: helper-${{ matrix.machine.arch }}
+          path: .cache/computer-linux/built-${{ matrix.machine.arch }}
+      - name: Hold every promise on each of its desktops
+        run: bun native/computer-linux/desktop/tries.ts "$DISTRO" "$WHICH" "$TIMES"
       - name: Keep what was found, with pictures of the screen
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: tried-${{ env.NAME }}
-          path: .cache/computer-linux/${{ env.NAME }}
+          name: tried-${{ matrix.machine.distro }}-${{ matrix.machine.arch }}
+          path: .cache/computer-linux/${{ matrix.machine.distro }}-*
+          include-hidden-files: true
           retention-days: 14
 
   every:
     name: Every desktop was tried whole
-    needs: [list, try]
+    needs: [list, helper, try]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -102,6 +133,5 @@ jobs:
         with:
           pattern: tried-*
           path: tried
-      - run: |
-          for one in tried/tried-*; do mv "$one" "tried/${one#tried/tried-}"; done
-          bun native/computer-linux/desktop/combinations.ts "$WHICH" tried
+          merge-multiple: true
+      - run: bun native/computer-linux/desktop/combinations.ts "$WHICH" "$TIMES" tried | tee -a "$GITHUB_STEP_SUMMARY"

@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 /**
  * Every desktop computer use is tried on, and how a try must end.
  *
- *   combinations.ts debian openbox      says what that one must end in
- *   combinations.ts often|all           lists them for CI, as JSON
- *   combinations.ts often|all FOLDER    fails unless each has its whole result in there
+ *   combinations.ts debian openbox            says what that one must end in
+ *   combinations.ts often|all                 lists each distro on each architecture for CI, as JSON
+ *   combinations.ts often|all TIMES FOLDER    fails unless each has that many whole results in there
  */
 
 type Distro = "debian" | "ubuntu" | "arch" | "nixos";
@@ -87,7 +87,9 @@ export type Try = {
   readonly arch: Arch;
 };
 
-export const tries = (which: "often" | "all"): readonly Try[] =>
+export type Which = "often" | "all";
+
+export const tries = (which: Which): readonly Try[] =>
   COMBINATIONS.filter((one) => which === "all" || one.often).flatMap(
     ({ distro, manager }) =>
       ARCHES[distro].map((arch) => ({ distro, manager, arch })),
@@ -96,26 +98,78 @@ export const tries = (which: "often" | "all"): readonly Try[] =>
 const endOf = (distro: string, manager: string): Combination | undefined =>
   COMBINATIONS.find((one) => one.distro === distro && one.manager === manager);
 
-/** What is wrong with the results, one line for each combination that did not pass whole. */
-export const missing = (
-  which: "often" | "all",
-  read: (one: Try) => Result | null,
-): readonly string[] =>
-  tries(which).flatMap((one) => {
-    const name = `${one.distro} ${one.manager} ${one.arch}`;
-    const { ends } = endOf(one.distro, one.manager)!;
-    const result = read(one);
-    if (result === null) return [`${name}: no result, so nobody checked it.`];
-    if (result.ends !== ends)
-      return [`${name}: was tried as ${result.ends}, and must be ${ends}.`];
-    if (result.broken > 0 || result.kept !== PROMISES[ends])
-      return [
-        `${name}: ${result.kept} of ${PROMISES[ends]} promises kept, ${result.broken} broken.`,
-      ];
-    return [];
-  });
+/** Each distro on each architecture, which CI gives a machine of its own. */
+export const machines = (
+  which: Which,
+): readonly Pick<Try, "distro" | "arch">[] => {
+  const all = tries(which);
+  return all
+    .filter(
+      (one, at) =>
+        all.findIndex(
+          (other) => other.distro === one.distro && other.arch === one.arch,
+        ) === at,
+    )
+    .map(({ distro, arch }) => ({ distro, arch }));
+};
 
-const main = (first: string | undefined, second: string | undefined): void => {
+export const nameOf = ({ distro, manager, arch }: Try): string =>
+  `${distro}-${manager}-${arch}`;
+
+/** What is wrong with one result, or null when it is whole. */
+const wrongOf = (one: Try, result: Result | null): string | null => {
+  const { ends } = endOf(one.distro, one.manager)!;
+  if (result === null) return "no result, so nobody checked it";
+  if (result.ends !== ends)
+    return `was tried as ${result.ends}, and must be ${ends}`;
+  return result.broken > 0 || result.kept !== PROMISES[ends]
+    ? `${result.kept} of ${PROMISES[ends]} promises kept, ${result.broken} broken`
+    : null;
+};
+
+type Read = (one: Try, nth: number) => Result | null;
+const nths = (times: number): readonly number[] =>
+  Array.from({ length: times }, (_, at) => at + 1);
+
+/** What is wrong with the results, one line for each try that did not pass whole. */
+export const missing = (
+  which: Which,
+  times: number,
+  read: Read,
+): readonly string[] =>
+  tries(which).flatMap((one) =>
+    nths(times).flatMap((nth) => {
+      const wrong = wrongOf(one, read(one, nth));
+      return wrong === null ? [] : [`${nameOf(one)}, try ${nth}: ${wrong}.`];
+    }),
+  );
+
+/** How often each passed whole, as a table for people. */
+export const tableOf = (which: Which, times: number, read: Read): string =>
+  [
+    "| Distro | Window manager | Architecture | Must be | Whole tries |",
+    "| --- | --- | --- | --- | --- |",
+    ...tries(which).map((one) => {
+      const whole = nths(times).filter(
+        (nth) => wrongOf(one, read(one, nth)) === null,
+      );
+      const { ends } = endOf(one.distro, one.manager)!;
+      return `| ${one.distro} | ${one.manager} | ${one.arch} | ${ends} | ${whole.length} of ${times} |`;
+    }),
+  ].join("\n");
+
+const readIn =
+  (folder: string): Read =>
+  (one, nth) => {
+    try {
+      const file = `${folder}/${nameOf(one)}/${nth}/result.json`;
+      return JSON.parse(readFileSync(file, "utf8")) as Result;
+    } catch {
+      return null;
+    }
+  };
+
+const main = ([first, second, folder]: readonly string[]): void => {
   if (first !== "often" && first !== "all") {
     const found = endOf(first ?? "", second ?? "");
     if (found === undefined) {
@@ -127,24 +181,19 @@ const main = (first: string | undefined, second: string | undefined): void => {
     console.log(`${found.ends} ${found.names}`.trim());
     return;
   }
-  if (second === undefined) {
-    console.log(JSON.stringify(tries(first)));
+  if (second === undefined || folder === undefined) {
+    console.log(JSON.stringify(machines(first)));
     return;
   }
-  const wrong = missing(first, ({ distro, manager, arch }) => {
-    try {
-      const file = `${second}/${distro}-${manager}-${arch}/result.json`;
-      return JSON.parse(readFileSync(file, "utf8")) as Result;
-    } catch {
-      return null;
-    }
-  });
+  const [times, read] = [Number(second), readIn(folder)];
+  const wrong = missing(first, times, read);
+  console.log(`${tableOf(first, times, read)}\n`);
   console.log(
     wrong.length === 0
-      ? `All ${tries(first).length} combinations passed whole.`
-      : wrong.join("\n"),
+      ? `All ${tries(first).length} combinations passed whole, ${times} of ${times} tries each.`
+      : wrong.map((one) => `- ${one}`).join("\n"),
   );
   process.exit(wrong.length === 0 ? 0 : 1);
 };
 
-if (import.meta.main) main(process.argv[2], process.argv[3]);
+if (import.meta.main) main(process.argv.slice(2));
