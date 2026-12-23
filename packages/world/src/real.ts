@@ -996,10 +996,16 @@ const realHttp: Http = {
   },
 };
 
+/** Without this, Bun joins the browser a person has open. */
+export const OWN_BROWSER =
+  process.platform === "darwin"
+    ? "webkit"
+    : ({ type: "chrome", url: false } as const);
+
 type Browser = new (options: {
   width: number;
   height: number;
-  backend: "webkit" | { type: "chrome"; url: false };
+  backend: typeof OWN_BROWSER;
 }) => import("./index").WebView;
 
 export const realWorld = (): World => ({
@@ -1007,10 +1013,7 @@ export const realWorld = (): World => ({
     new (Bun as typeof Bun & { WebView: Browser }).WebView({
       width,
       height,
-      backend:
-        process.platform === "darwin"
-          ? "webkit"
-          : { type: "chrome", url: false },
+      backend: OWN_BROWSER,
     }),
   program: process.execPath,
   clock: realClock,
