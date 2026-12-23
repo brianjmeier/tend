@@ -62,22 +62,24 @@ export const useCards = (
   const raised = data === null ? [] : cardsSince(data, since, now);
   const waiting = raised.filter(({ card }) => !skipped.includes(card.ask));
   const unread = waiting.filter(({ card }) => !read.includes(card.ask));
-  const readAll = (): void => {
-    if (unread.length > 0)
-      setRead((was) => [...was, ...unread.map(({ card }) => card.ask)]);
+  const held = cardOf(
+    waiting,
+    waiting.find(({ card }) => card.ask === opened) ?? waiting[0],
+  );
+  const reads = (seen: readonly Raised[]): void => {
+    const news = seen.filter((one) => unread.includes(one));
+    if (news.length > 0)
+      setRead((was) => [...was, ...news.map(({ card }) => card.ask)]);
   };
   useEffect(() => {
-    if (open) readAll();
+    if (open) reads(waiting.filter(({ card }) => card === held?.card));
   });
   return {
     raised: raised.map(({ card }) => card.ask),
     told: open ? null : cardOf(waiting, unread[0]),
-    held: cardOf(
-      waiting,
-      waiting.find(({ card }) => card.ask === opened) ?? waiting[0],
-    ),
+    held,
     open: (card: AskView) => setOpened(card.ask),
-    dismiss: readAll,
+    dismiss: () => reads(unread),
     skip: (card: AskView) => setSkipped((was) => [...was, card.ask]),
   };
 };

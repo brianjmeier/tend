@@ -2276,6 +2276,23 @@ describe("a card that a Tendy in Home raises after words over your other windows
     expect([line(), reply()]).toEqual([undefined, "Perilla is on it."]);
   });
 
+  test("a second card that comes while the chat holds the first is named once the chat is closed, and the first is not named again", async () => {
+    const m = await withCards([FIRST]);
+    await m.popped();
+    m.opens();
+    expect(m.cards()).toEqual(["ask-chrome"]);
+    await m.show([FIRST, SECOND]);
+    expect(m.cards()).toEqual(["ask-chrome"]);
+    m.told({ kind: "away", left: true, up: true });
+    await m.popped();
+    expect(line()).toBe(
+      `${PERILLA.name} asks: Which footer?Another card waits.`,
+    );
+    await m.stands();
+    hides("Hide this: the card still waits");
+    await waitFor(() => expect(m.asked.at(-1)).toBe("tell false"));
+  });
+
   test("a card answered elsewhere takes its line away at once", async () => {
     const m = await withCards([FIRST]);
     await m.popped();
