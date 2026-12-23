@@ -1176,6 +1176,28 @@ describe("a machine Home puts its own build on", () => {
     b.life.abort();
   });
 
+  test("a reload that waited behind a slow hand-off does not go out while the machine is being started", async () => {
+    const { b, seen, sent } = await failing();
+    seen.slow = true;
+    await pass(b.clock, OWN_RETRY_MS);
+    b.machines.codeReloaded();
+    seen.asks = true;
+    const restarted = b.machines.press({ machine: devbox, verb: "restart" });
+    await settle();
+    seen.slow = false;
+    seen.sending?.();
+    await pass(b.clock, OWN_RETRY_MS);
+    const starting = sent();
+    seen.asks = false;
+    seen.refuses = "devbox is signed out: sign in to it again";
+    seen.asked?.();
+    await restarted;
+    await pass(b.clock, OWN_RETRY_MS);
+    expect([starting, sent()]).toEqual([2, 3]);
+    reported.length = 0;
+    b.life.abort();
+  });
+
   test("a hand-off that throws is reported and tried again", async () => {
     const { b, seen } = placingOn();
     seen.builds.push("home-1");
