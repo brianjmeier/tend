@@ -80,6 +80,44 @@ export const testedByGitHub = async (
   return macs.length > 0 && macs.every((job) => job.conclusion === "success");
 };
 
+type Landed = {
+  readonly event: string;
+  readonly head_branch: string;
+  readonly head_sha: string;
+  readonly status: string;
+  readonly conclusion: string | null;
+};
+
+const APPEARS_MS = 60_000;
+
+/**
+ * Whether main's own check of this commit passed, which reused its pull request's
+ * run or ran CI itself. Waits for one that is running, since a landing starts it
+ * together with the cut.
+ */
+export const provenOnMain = async (
+  github: GitHub,
+  sleep: (ms: number) => Promise<void>,
+  commit: string,
+): Promise<boolean> => {
+  for (let waited = 0; ; waited += LOOK_AGAIN_MS) {
+    const { workflow_runs: runs } = (await github(
+      `actions/workflows/main.yml/runs?head_sha=${commit}&per_page=100`,
+    )) as { readonly workflow_runs: readonly Landed[] };
+    const ours = runs.filter(
+      (run) =>
+        run.event === "push" &&
+        run.head_branch === "main" &&
+        run.head_sha === commit,
+    );
+    if (ours.some((run) => run.conclusion === "success")) return true;
+    const isRunning = ours.some((run) => run.status !== "completed");
+    if (ours.length > 0 && !isRunning) return false;
+    if (waited >= (isRunning ? WAIT_MS : APPEARS_MS)) return false;
+    await sleep(LOOK_AGAIN_MS);
+  }
+};
+
 if (import.meta.main) {
   const env = (name: string): string => {
     const value = process.env[name];
@@ -96,6 +134,8 @@ if (import.meta.main) {
         tree: env("TREE"),
         base: env("BASE"),
       });
+    if (process.argv[2] === "cut")
+      return provenOnMain(github, Bun.sleep, env("GITHUB_SHA"));
     return passedOnMac(github, Bun.sleep, {
       owner: env("GITHUB_REPOSITORY_OWNER"),
       tested: env("GITHUB_SHA"),
@@ -103,7 +143,7 @@ if (import.meta.main) {
     });
   };
   const verified = await answer().catch((error: unknown) => {
-    console.error(`${error}; GitHub's Macs will run the checks`);
+    console.error(`${error}; GitHub will run the checks`);
     return false;
   });
   console.log(`verified=${verified}`);

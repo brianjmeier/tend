@@ -40,7 +40,7 @@ jobs:
     name: Verify source
     needs: [decide]
     if: needs.decide.outputs.kind == 'cut'
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/source.yml
 
   desktop:
     name: Desktop

@@ -87,12 +87,12 @@ test("TestFlight gets a build only after the desktop, Android and CI passed", as
 
 test("CI runs once for a cut", async () => {
   const found = await Promise.all(
-    ["cut-release", "update", "mobile-release"].map(
+    ["source", "cut-release", "update", "mobile-release"].map(
       async (name) =>
         (await text(name)).split("uses: ./.github/workflows/ci.yml").length - 1,
     ),
   );
-  expect(found).toEqual([1, 0, 0]);
+  expect(found).toEqual([1, 0, 0, 0]);
 });
 
 test("a token that may touch workflow files makes every release", async () => {

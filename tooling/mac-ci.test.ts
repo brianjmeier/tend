@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 
 import { failureIn, holdCache } from "./local-run";
 import { checkEnv, macJobs } from "./mac-ci";
-import { passedOnMac, testedByGitHub } from "./mac-result";
+import { passedOnMac, provenOnMain, testedByGitHub } from "./mac-result";
 
 const CI = await Bun.file(
   resolve(import.meta.dir, "../.github/workflows/ci.yml"),
@@ -233,4 +233,89 @@ test("a failed step shows the cause a script named before its long evidence, onc
     ).split("\n"),
   ).toEqual(["ios-upgrade failed: no space left", ...evidence.slice(-25)]);
   expect(failureIn("one\nx failed: y")).toBe("one\nx failed: y");
+});
+
+describe("a cut reuses what already proved the commit it cuts", () => {
+  const COMMIT = "c".repeat(40);
+  const landed = {
+    event: "push",
+    head_branch: "main",
+    head_sha: COMMIT,
+    status: "completed",
+    conclusion: "success",
+  };
+  const proven = async (reads: readonly (readonly unknown[])[]) => {
+    let looks = 0;
+    let slept = 0;
+    const verdict = await provenOnMain(
+      async (path) => {
+        expect(path).toBe(
+          `actions/workflows/main.yml/runs?head_sha=${COMMIT}&per_page=100`,
+        );
+        return { workflow_runs: reads[Math.min(looks++, reads.length - 1)] };
+      },
+      async (ms) => {
+        slept += ms;
+      },
+      COMMIT,
+    );
+    return [verdict, slept];
+  };
+
+  test("the landing's own check counts, also after waiting for one that started together with the cut", async () => {
+    const running = { ...landed, status: "in_progress", conclusion: null };
+    expect(await proven([[landed]])).toEqual([true, 0]);
+    expect(await proven([[], [running], [landed]])).toEqual([true, 20_000]);
+    expect(
+      await proven([[{ ...landed, conclusion: "failure" }, landed]]),
+    ).toEqual([true, 0]);
+  });
+
+  test("a failed, foreign or missing check is no proof, and a missing one costs a minute at most", async () => {
+    for (const change of [
+      { conclusion: "failure" },
+      { conclusion: "cancelled" },
+      { event: "workflow_dispatch" },
+      { head_branch: "elsewhere" },
+      { head_sha: "d".repeat(40) },
+    ])
+      expect((await proven([[{ ...landed, ...change }]]))[0]).toBe(false);
+    expect(await proven([[]])).toEqual([false, 60_000]);
+    const [verdict, slept] = await proven([
+      [{ ...landed, status: "queued", conclusion: null }],
+    ]);
+    expect([verdict, slept]).toEqual([false, 900_000]);
+  });
+
+  test("CI still runs in a cut that found no proof, and nothing is signed before either", async () => {
+    const read = async (name: string) =>
+      Bun.YAML.parse(
+        await Bun.file(
+          resolve(import.meta.dir, `../.github/workflows/${name}.yml`),
+        ).text(),
+      ) as {
+        jobs: Record<
+          string,
+          {
+            needs?: string | string[];
+            if?: string;
+            uses?: string;
+            steps?: { run?: string }[];
+          }
+        >;
+      };
+    const { jobs } = await read("source");
+    expect(jobs["evidence"]!.steps!.at(-1)!.run).toBe(
+      "bun tooling/mac-result.ts cut",
+    );
+    expect(jobs["verify"]).toMatchObject({
+      needs: "evidence",
+      if: "${{ !cancelled() && needs.evidence.outputs.verified != 'true' }}",
+      uses: "./.github/workflows/ci.yml",
+    });
+    const cut = (await read("cut-release")).jobs;
+    expect(cut["ci"]!.uses).toBe("./.github/workflows/source.yml");
+    for (const name of ["desktop", "phones", "testflight", "complete"])
+      expect(cut[name]!.needs).toContain("ci");
+  });
 });
