@@ -792,7 +792,7 @@ describe("the guards before anything changes (from tooling/release/local-channel
   });
 });
 
-describe("bun run test:landed: the landing lane's receipt for its commit", () => {
+describe("bun run test landed: the landing lane's receipt for its commit", () => {
   const MAIN = "/main";
   const landedWith = async (
     change: (held: Bench) => void,
@@ -816,15 +816,15 @@ describe("bun run test:landed: the landing lane's receipt for its commit", () =>
     };
   };
 
-  test("a green check-types, check-deps, check-words and whole suite on a clean commit leaves a receipt in the main checkout", async () => {
+  test("green types, deps and words checks and a whole suite on a clean commit leaves a receipt in the main checkout", async () => {
     const { held, ok } = await landedWith(() => {});
     expect(ok).toBe(true);
     expect(
       commands(held.ran).filter((one) => one.startsWith("bun run")),
     ).toEqual([
-      "bun run check-types",
-      "bun run check-deps",
-      "bun run check-words",
+      "bun run check types",
+      "bun run check deps",
+      "bun run check words",
       "bun run test",
     ]);
     expect(

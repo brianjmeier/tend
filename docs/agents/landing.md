@@ -10,24 +10,22 @@ that repository before enabling any automatic landing.
    configuration are left alone.
 3. Rebase on current main. Review how the change interacts with new work
    even when Git can combine it automatically.
-4. Run the checks on that exact commit. In Tend, run `bun run verify`
-   (or `bun run verify --auto` to also include `test:shell`, `test:seal` or
-   `test:computer` when those paths changed; pass `--seal` or `--shell`
-   explicitly when needed). `bun run verify` automatically resolves the pinned
-   Bun and Rust toolchains, runs `check-types`, `check-deps` (which already
-   covers `check-tree` and `check-runtime`), `check-lint` and `check-format`
-   in parallel, runs the test suite with concise failure output, saves per-step
-   logs under `.cache/tend/verify/`, and reports `HEAD`/`END` and tree status.
-   When the commit changes shipped code in `roles/` or `toolkits/`, run
-   `bun run verify --auto`: it also runs `check-words`, which asks a signed-in
-   `claude` whether a line added since `origin/main` names a real person, a
-   login or a private repository. It reads committed lines only, and it fails
-   when `claude` cannot answer. An agent whose `claude` is not signed in stops
+4. Run the checks on that exact commit. In Tend, run `bun run verify`. It
+   finds the pinned Bun, runs `bun run check` (types, lint, format and
+   architecture), then every test, then the shell, seal and Computer Use
+   tests that the change since `origin/main` touches. It keeps each step's
+   log under `.cache/tend/verify/latest/` and reports `HEAD`, `END` and the
+   state of the tree.
+   When the commit changes shipped code in `roles/` or `toolkits/`, it also
+   runs `check words`, which asks a signed-in `claude` whether a line added
+   since `origin/main` names a real person, a login or a private repository.
+   It reads committed lines only, and it fails when `claude` cannot answer.
+   An agent whose `claude` is not signed in stops
    there: it does not count the check as passed or leave it out. It names the
-   commit and asks the person to run `bun run check-words` on it, from a
+   commit and asks the person to run `bun run check words` on it, from a
    terminal where `claude` is signed in.
-   For fast iteration while editing, use `bun run check`,
-   `bun run verify --changed`, or `bun run verify --fast`. If a check fails,
+   While editing, use `bun run check`, `bun run verify --changed` or
+   `bun run verify --fast`. If a check fails,
    reproduce and fix the cause, then repeat the checks.
 5. Push the branch and hand the tested commit to the reviewer. Resolve
    findings on the same branch. Record the accepted commit in the ticket

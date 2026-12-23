@@ -11,21 +11,30 @@ move themselves onto the pinned Bun when `mise` installed it.
 ## Checks and tests
 
 ```sh
-bun run check             # types, lint, format and architecture deps in parallel
-bun run verify --changed main  # gates + tests affected since main
-bun run verify --fast     # gates + non-tracer test suite
-bun run verify            # gates + full Bun test suite (suite + lane)
-bun run verify --auto     # gates + full suite + shell/seal/computer/words when touched
-bun run verify --all      # everything including shell, seal and computer tests
+bun run verify                 # check, then test, then what else your change needs
+bun run verify --fast          # checks and the quick suite
+bun run verify --changed main  # checks and the tests a change since main reaches
+bun run verify --all           # also the shell, seal and Computer Use tests
+
+bun run check                  # types, lint, format and deps, together
+bun run check types            # one of them, or words or clippy
+bun run test                   # every Bun test
+bun run test seal              # one suite: suite, lane, mac, shell, seal, computer
+bun run test ./packages/kit    # some files
 ```
 
-Each suite also runs alone: `bun run test`, `bun run test:fast`,
-`bun run test:shell`, `bun run test:seal` and `bun run test:computer`.
-`bun run check-deps` already runs `check-tree`, `check-boundaries` and
-`check-runtime`. The full Mac suite needs the Xcode command line tools and a
+`verify` adds the shell, seal and Computer Use tests when the change since
+`origin/main` touches them. When it touches shipped roles or toolkits, it
+also runs `check words`, which needs a signed-in `claude`.
+`bun tooling/verify-mcp.ts` checks inherited MCP servers against the agent
+programs installed on this Mac.
+
+The checks and tests move themselves onto the pinned Bun when `mise`
+installed it. The full Mac suite needs the Xcode command line tools and a
 graphical login. The Computer Use tests need macOS.
 
-`bun run dev:kit 5299` shows the UI kit with no daemon.
+`bun run dev:kit 5299` shows the UI kit with no daemon, and
+`bun run dev:scenes 5299` shows the app on made-up data.
 
 ## The Mac's local update channel
 
@@ -45,12 +54,12 @@ and update channels differ.
 
 ## Benchmarks
 
-`bun run bench:backend` runs the [backend benchmarks](backend-benchmark.md)
+`bun run bench` runs the [backend benchmarks](backend-benchmark.md)
 with local stand-ins. The second argument sets the agent count, so
-`bun run bench:backend 3 100` runs three rounds with 100 agents.
+`bun run bench 3 100` runs three rounds with 100 agents.
 Use `--mixed` for inherited tools, `--boards` for a distinct board per
 agent or `--cold` to [measure peer linking](backend-review.md).
-On Apple silicon with Docker, `bun run bench:cross 3 100` measures
+On Apple silicon with Docker, `bun run bench cross 3 100` measures
 [concurrent macOS to Linux links](backend-cross.md) over OpenSSH.
 
 ## CI and releases

@@ -17,7 +17,7 @@ shell is zsh.
 - `ios_webkit_debug_proxy` (Homebrew). It is how this scenario reads the page
   and presses in it: Web Inspector on the simulator's web view, through the
   socket the simulator opens on this Mac.
-- The two devices `bun run start:phone-sim` makes, "Tend iPhone" and
+- The two devices `bun run phone start` makes, "Tend iPhone" and
   "Tend iPad". Touch no other device and erase none.
 
 What it cannot do on its own: tap iOS's own "Open in 'Tend'?" prompt,
@@ -63,7 +63,7 @@ heard: keep the shelf".
 1. **A cold start with no pairing.**
 
    ```sh
-   bun run start:phone-sim iphone
+   bun run phone start iphone
    ```
 
    It prints the device's id; call it `$U`. Screenshot it: "Pair this phone
@@ -81,7 +81,7 @@ heard: keep the shelf".
 
    The last line prints "Pair this phone with Tend".
 
-   **By the link, as a phone would.** `bun run open:phone-sim iphone '<link>'`
+   **By the link, as a phone would.** `bun run phone open iphone '<link>'`
    makes iOS ask "Open in 'Tend'?", whether or not the app is running.
    A person presses Open in the Simulator app. A link never pairs by itself:
    the app shows "A pairing link arrived" with the Mac's pairing code and the
@@ -170,7 +170,7 @@ $U dev.tend.window`: the app opens on the list, the Builder marked, still
    the sheet goes, and words sent with `say` read on.
 
 8. **A second link while paired.** Make one with `pair` and open it with
-   `bun run open:phone-sim iphone '<link>'`; a person presses Open. A sheet
+   `bun run phone open iphone '<link>'`; a person presses Open. A sheet
    offers "Pair with this instead", and the kept pairing stays until it is
    pressed: `read` lists no new phone. This needs the tap on Open: the app
    takes a link only from its shell, and the page's own call to the shell
@@ -199,7 +199,7 @@ $U dev.tend.window`: the app opens on the list, the Builder marked, still
    the same way, and ends on the pairing screen with the same words.
 
 10. **The iPad.** Shut the iPhone down (`xcrun simctl shutdown $U`), then
-    `bun run start:phone-sim ipad`, start the proxy again on the iPad's socket
+    `bun run phone start ipad`, start the proxy again on the iPad's socket
     (the socket changes with the device), and pair it as in step 2. Upright
     (820 wide) it is one pane: the list, then a Tendy's page with a back. On
     its side (1180 wide) the list stands beside the conversation; turning it

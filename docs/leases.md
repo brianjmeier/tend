@@ -129,7 +129,7 @@ The toolkit SDK excludes the worker.
 Check both the toolkit behavior and the copy installed outside the checkout.
 
 ```sh
-bun run check-types
+bun run check types
 bun test ./packages/tend ./toolkits/browsers ./toolkits/databases ./apps/pack
 bun test ./apps/daemon/src/leasehold ./apps/daemon/src/serve/leasehold.test.ts
 bun test ./tests/tracer/your-folder-sdk.test.ts

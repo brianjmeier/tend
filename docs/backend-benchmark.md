@@ -55,7 +55,7 @@ the bundled roles and toolkits, with live loading available after edits.
 
 ### How the comparison works
 
-Run `bun run bench:backend 12 100` with Bun 1.5.0. All three builds include
+Run `bun run bench 12 100` with Bun 1.5.0. All three builds include
 the stall fix and use the same source tree. Each of the six possible
 orders ran twice. Each trial started a fresh Home daemon on the Apple
 M4 Max with 48 GiB of memory, launched 100 local stand-ins with their
@@ -256,12 +256,12 @@ variant in a fresh process. The starting variant rotates each round, and the dae
 
 ```sh
 bun install --frozen-lockfile
-bun run bench:backend 12 1
-bun run bench:backend 3 100
+bun run bench 12 1
+bun run bench 3 100
 ```
 
 To collect a CPU profile and a 20 ms timer report for one source run, use
-`bun run bench:backend --profile 100`. The command prints the path to
+`bun run bench --profile 100`. The command prints the path to
 the CPU profile under `.cache/tend/profiles`. Open it in a CPU profile
 viewer to inspect the call stacks during a long gap.
 

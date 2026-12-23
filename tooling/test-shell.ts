@@ -1,45 +1,46 @@
-import { resolve } from "node:path";
+import { run } from "./toolchain";
+import { withCargoCache } from "./worktree-cache";
 
-import { ensurePinnedBun, withBunOnPath } from "./toolchain";
-import { publishCargoCache, seedCargoCache } from "./worktree-cache";
+/** The window's Rust tests, and the seal and kept tests that run its page in real windows. */
 
-const REPO_ROOT = resolve(import.meta.dir, "..");
+const BUN = process.execPath;
+const CARGO_TEST = [
+  ...["cargo", "test", "--manifest-path", "native/shell/Cargo.toml"],
+];
 
-if (import.meta.main) {
-  await ensurePinnedBun();
-  const env = withBunOnPath();
-  const extraArgs = process.argv.slice(2);
+/** Run commands together and give the first failure, in the order they are written. */
+const together = async (
+  commands: readonly (readonly string[])[],
+): Promise<number> =>
+  (await Promise.all(commands.map(run))).find((code) => code !== 0) ?? 0;
 
-  const seeded = await seedCargoCache(REPO_ROOT);
-  if (seeded.seeded) {
-    console.log(
-      `Seeded .cache/cargo from worktree cache via APFS clone (${(seeded.ms / 1000).toFixed(1)}s)`,
-    );
-  }
-
-  const page = Bun.spawn([process.execPath, "run", "build:page"], {
-    cwd: REPO_ROOT,
-    env,
-    stdio: ["inherit", "inherit", "inherit"],
-  });
-  const pageCode = await page.exited;
-  if (pageCode !== 0) process.exit(pageCode);
-
-  const tests = Bun.spawn(
-    [
-      "cargo",
-      "test",
-      "--manifest-path",
-      "native/shell/Cargo.toml",
-      ...extraArgs,
-    ],
-    {
-      cwd: REPO_ROOT,
-      env,
-      stdio: ["inherit", "inherit", "inherit"],
-    },
+export const testShell = (args: readonly string[]): Promise<number> =>
+  withCargoCache(
+    async () =>
+      (await run([BUN, "run", "build:page"])) ||
+      (await run([...CARGO_TEST, ...args])),
   );
-  const code = await tests.exited;
-  if (code === 0) await publishCargoCache(REPO_ROOT);
-  if (code !== 0) process.exit(code);
-}
+
+/** With names, only those windows are tested, and the kept tests are left out. */
+export const testSeal = (windows: readonly string[]): Promise<number> =>
+  withCargoCache(
+    async () =>
+      (await together([
+        [BUN, "run", "build:page"],
+        [BUN, "native/shell/tests/seal/build.ts"],
+        [
+          ...[BUN, "build", "native/shell/tests/kept/starts.ts"],
+          ...["--format=iife", "--target=browser"],
+          "--outfile=.cache/seal/kept.js",
+        ],
+      ])) ||
+      (await run([BUN, "tooling/check-built.ts", ".cache/seal/framing.js"])) ||
+      (await run(
+        windows.length > 0
+          ? [...CARGO_TEST, "--test", "seal", "--", ...windows]
+          : [
+              ...[...CARGO_TEST, "--no-fail-fast"],
+              ...["--test", "seal", "--test", "kept"],
+            ],
+      )),
+  );

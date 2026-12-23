@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 
 import { MINIMUM_BUN_VERSION } from "./bun-version";
+import { everyChange } from "./checks";
+import { BUN_SUITES } from "./tests";
 
 type Step = {
   readonly id?: string;
@@ -40,11 +42,6 @@ type Workflow = {
 const ROOT = resolve(import.meta.dir, "..");
 const TEXT = await Bun.file(`${ROOT}/.github/workflows/ci.yml`).text();
 const WORKFLOW = Bun.YAML.parse(TEXT) as Workflow;
-const SCRIPTS = (
-  (await Bun.file(`${ROOT}/package.json`).json()) as {
-    readonly scripts: Readonly<Record<string, string>>;
-  }
-).scripts;
 const MISE = await Bun.file(`${ROOT}/mise.toml`).text();
 
 const CACHE = "actions/cache@";
@@ -53,18 +50,13 @@ const SETUP_BUN = "oven-sh/setup-bun@";
 const uses = (step: Step, action: string): boolean =>
   step.uses?.startsWith(action) === true;
 const MAC_ARM = "macos-26";
-const GATES = [
-  "check-types",
-  "check-lint",
-  "check-format",
-  "check-deps",
-] as const;
-const LINUX_SUITES = ["test:suite", "test:lane"] as const;
+const GATE = "check";
+const LINUX_SUITES = ["test suite", "test lane"] as const;
 const MAC_SUITES = [
-  "test:mac",
-  "test:shell",
-  "test:computer",
-  "test:seal",
+  "test mac",
+  "test shell",
+  "test computer",
+  "test seal",
 ] as const;
 
 const jobs = Object.entries(WORKFLOW.jobs);
@@ -75,14 +67,14 @@ const runs = steps.flatMap((step) =>
 );
 const suiteStep = (script: string): RegExp =>
   new RegExp(
-    `^bun run ${script.replace(":", "\\:")}(?:\\s+--shard=\\$\\{\\{ matrix\\.shard \\}\\})?$`,
+    `^bun run ${script}(?:\\s+--shard=\\$\\{\\{ matrix\\.shard \\}\\})?$`,
   );
 const jobRunning = (script: string): readonly [string, Job] | undefined =>
   jobs.find(([, job]) =>
     job.steps.some((step) => suiteStep(script).test(step.run ?? "")),
   );
 const isSuite = (step: Step): boolean =>
-  [...GATES, ...LINUX_SUITES, ...MAC_SUITES].some((script) =>
+  [GATE, ...LINUX_SUITES, ...MAC_SUITES].some((script) =>
     suiteStep(script).test(step.run ?? ""),
   );
 
@@ -154,7 +146,7 @@ describe("CI reads the repository and holds nothing it could leak", () => {
 describe("CI runs every gate and suite on the Bun and Rust the repository names", () => {
   test("the Linux digest tests start with the pinned Rust compiler already available", () => {
     const rust = /^rust = \{ version = "([^"]+)"/m.exec(MISE)![1];
-    const commands = jobRunning("test:suite")![1].steps.map(
+    const commands = jobRunning("test suite")![1].steps.map(
       (step) => step.run ?? "",
     );
     const ready = commands.findIndex(
@@ -164,12 +156,12 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
     );
     expect(ready).toBeGreaterThan(-1);
     expect(ready).toBeLessThan(
-      commands.findIndex((run) => suiteStep("test:suite").test(run)),
+      commands.findIndex((run) => suiteStep("test suite").test(run)),
     );
   });
 
   test("both Linux compilers are ready before the Mac suite starts packing concurrent daemons", () => {
-    const commands = jobRunning("test:mac")![1].steps.map(
+    const commands = jobRunning("test mac")![1].steps.map(
       (step) => step.run ?? "",
     );
     const warm = commands.findIndex((step) =>
@@ -179,7 +171,7 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
       commands.indexOf("bun install --frozen-lockfile"),
     );
     expect(warm).toBeLessThan(
-      commands.findIndex((run) => suiteStep("test:mac").test(run)),
+      commands.findIndex((run) => suiteStep("test mac").test(run)),
     );
     expect(commands[warm]).toContain(
       "bun build --compile --target=bun-linux-arm64",
@@ -188,7 +180,7 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
   });
 
   test("the tracer reuses a built window and bridge probe instead of compiling them beside the other suites", () => {
-    const job = jobRunning("test:mac")![1];
+    const job = jobRunning("test mac")![1];
     expect(job.env?.CARGO_PROFILE_RELEASE_LTO).toBe("thin");
     expect(job.env?.CARGO_PROFILE_RELEASE_CODEGEN_UNITS).toBe("16");
     expect(job.strategy?.["fail-fast"]).toBe(false);
@@ -203,7 +195,7 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
     );
     expect(window).toBeGreaterThan(page);
     expect(
-      commands.indexOf("bun run test:mac --shard=${{ matrix.shard }}"),
+      commands.indexOf("bun run test mac --shard=${{ matrix.shard }}"),
     ).toBeGreaterThan(window);
     expect(commands[window]).toContain("--example door");
   });
@@ -214,14 +206,14 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
         "cargo check --locked --lib --target aarch64-apple-ios-sim",
       ),
     );
-    expect(phone).toBeGreaterThan(runs.indexOf("bun run test:shell"));
+    expect(phone).toBeGreaterThan(runs.indexOf("bun run test shell"));
     expect(runs[phone]).toContain("rustup target add aarch64-apple-ios-sim");
   });
 
   test("Cargo caches include the Rust version, platform, lockfile and build profile", () => {
     const named = /^rust = \{ version = "([^"]+)"/m.exec(MISE)?.[1];
     expect(named).toBeDefined();
-    const cache = jobRunning("test:shell")![1].steps.find((step) =>
+    const cache = jobRunning("test shell")![1].steps.find((step) =>
       uses(step, CACHE),
     );
     expect(cache?.with?.key).toBe(
@@ -256,12 +248,15 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
     expect(/^channel = "([^"]+)"/m.exec(toolchain)?.[1]).toBe(named);
   });
 
-  test("each gate and suite is a package script, run as itself, exactly once, and the split scripts cover every test root", () => {
-    for (const script of [...GATES, ...LINUX_SUITES, ...MAC_SUITES]) {
-      expect(SCRIPTS[script]).toBeDefined();
+  test("the checks and each suite run exactly once, and the suites together cover every folder", () => {
+    expect(everyChange.map((step) => step.name)).toEqual([
+      "check types",
+      "check lint",
+      "check format",
+      "check deps",
+    ]);
+    for (const script of [GATE, ...LINUX_SUITES, ...MAC_SUITES])
       expect(runs.filter((run) => suiteStep(script).test(run))).toHaveLength(1);
-    }
-    const split = `${SCRIPTS["test:suite"]} ${SCRIPTS["test:mac"]}`;
     for (const root of [
       "./apps",
       "./packages",
@@ -270,10 +265,10 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
       "./tests",
       "./tooling",
     ])
-      expect(split).toContain(root);
-    expect(SCRIPTS["test:suite"]).toContain("**/tests/tracer/**");
-    expect(SCRIPTS["test:mac"]).toContain("./tests/tracer");
-    const suiteJob = jobRunning("test:suite")![1];
+      expect(BUN_SUITES.suite).toContain(root);
+    expect(BUN_SUITES.suite.join()).toContain("**/tests/tracer/**");
+    expect(BUN_SUITES.mac).toContain("./tests/tracer");
+    const suiteJob = jobRunning("test suite")![1];
     expect(suiteJob.strategy?.["fail-fast"]).toBe(false);
     expect(suiteJob.strategy?.matrix?.shard).toEqual(["1/3", "2/3", "3/3"]);
   });
@@ -285,9 +280,7 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
   });
 
   test("every test job waits for the gates, so a failed type check costs no runner minutes", () => {
-    const gateJobs = [
-      ...new Set(GATES.map((script) => jobRunning(script)?.[0])),
-    ];
+    const gateJobs = [jobRunning(GATE)![0]];
     for (const script of LINUX_SUITES)
       expect([jobRunning(script)![1].needs].flat()).toEqual(gateJobs);
     for (const script of MAC_SUITES)
@@ -308,7 +301,7 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
   });
 
   test("tests commit as a CI identity with signing off", () => {
-    for (const script of [...LINUX_SUITES, "test:mac"]) {
+    for (const script of [...LINUX_SUITES, "test mac"]) {
       const setup = jobRunning(script)![1]
         .steps.map((step) => step.run ?? "")
         .join("\n");
@@ -362,7 +355,7 @@ describe("a failure is never swallowed and no suite is skipped", () => {
 });
 
 test("the Linux gates check the release workflow and updater refusals before the Mac suites", () => {
-  const gates = jobRunning("check-types")![1]
+  const gates = jobRunning(GATE)![1]
     .steps.map((step) => step.run ?? "")
     .join("\n");
   expect(gates).toContain("sha256sum -c");
@@ -389,7 +382,7 @@ test("every file a script or workflow names is there, since bun test says nothin
     ...new Bun.Glob("*.yml").scanSync(`${ROOT}/.github/workflows`),
   ];
   for (const file of [
-    "package.json",
+    ...["package.json", "tooling/checks.ts", "tooling/tests.ts"],
     ...workflows.map((name) => `.github/workflows/${name}`),
   ])
     for (const [path] of (await Bun.file(`${ROOT}/${file}`).text()).matchAll(

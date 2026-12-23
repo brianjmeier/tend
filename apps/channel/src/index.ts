@@ -659,9 +659,9 @@ const testsRan = async (
 };
 
 export const LANDED_SUITE: readonly (readonly string[])[] = [
-  ["run", "check-types"],
-  ["run", "check-deps"],
-  ["run", "check-words"],
+  ["run", "check", "types"],
+  ["run", "check", "deps"],
+  ["run", "check", "words"],
   ["run", "test"],
 ];
 
