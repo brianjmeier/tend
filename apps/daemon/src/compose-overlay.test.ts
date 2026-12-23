@@ -72,8 +72,8 @@ type Asks = {
 };
 
 /** A Mac with Terminal in front. Its helper shows only the windows of the apps it is given. */
-const onTheMac = (asked: Asks[] = []): World => {
-  const world = helperStandIn(realWorld());
+const onTheMac = (asked: Asks[] = [], on: World = realWorld()): World => {
+  const world = helperStandIn(on);
   const answers: { readonly [action: string]: (sees: boolean) => object } = {
     glance: (sees) =>
       sees
@@ -373,6 +373,114 @@ test("each app the person takes back is forgotten, not only the first", async ()
       await m.removed();
       expect(await kept()).not.toContain(seen.title);
     }
+  } finally {
+    await m.stop();
+  }
+});
+
+/** Home on devbox, and the person at a Mac whose Terminal they allowed it. */
+const homeOnDevbox = async () => {
+  const code = await homeLooks();
+  shaping.world = (world, machine) =>
+    machine.kind === "dialing" ? onTheMac([], world) : world;
+  const pair = await linkedPairOn(
+    code,
+    (under) => realBuild(`${under}/builds`, SDK),
+    FAKE_REPO,
+    "yolo",
+    "devbox",
+  ).finally(unshaped);
+  let mac = pair.home;
+  const quits = overlayOpened(mac);
+  const home = await homeOf(mac);
+  const leapt = <T>(look: () => Promise<T>, holds: (seen: T) => boolean) =>
+    leapedUntil(pair.clock, look, holds);
+  const call = async (name: string, input: Json) =>
+    (
+      await leaping(
+        pair.clock,
+        rpc(mac, name as never, mac.app, input as never),
+      )
+    ).body as { readonly kind: string; readonly n: number };
+  const say = async (words: string) =>
+    call("overlay.speak", {
+      words,
+      id: sayOf(words),
+      pointed: [],
+      sight: (await call("overlay.glance", {})).n,
+    });
+  const linked = (up: boolean) =>
+    leapt(
+      () => rpcAnswer(mac, "machines.links", mac.app, {}),
+      (seen) => seen.every((one) => (one.link.kind === "connected") === up),
+    );
+  await call("settings.writeHere", {
+    id: "overlay.on",
+    path: [],
+    value: "on",
+  });
+  pair.far().program.play([{ kind: "pause" }]);
+  await say("Water the ferns.");
+  await launched(pair.far(), 1);
+  const token = tendyToken(pair.far(), 0);
+  await leapt(
+    () => looked(pair.far(), token, "Terminal"),
+    (one) => !JSON.stringify(one).includes(OVERLAY_AWAY),
+  );
+  const [card] = await leapt(
+    () => rpcAnswer(mac, "asks.list", mac.app, {}),
+    (asks) => asks.length > 0,
+  );
+  await call("asks.answer", {
+    ask: card!.id,
+    version: card!.version,
+    replies: [{ kind: "picked", labels: ["Allow"], words: "" }],
+  });
+  return {
+    pair,
+    leapt,
+    say,
+    card: card!,
+    looks: () => looked(pair.far(), token, "Terminal"),
+    held: () =>
+      readFile(
+        `${pair.far().under}/conversations/${home}/held.json`,
+        "utf8",
+      ).catch(() => ""),
+    removes: () =>
+      call("settings.writeHere", {
+        id: "overlay.allowed",
+        path: [],
+        value: [],
+      }),
+    cut: async () => {
+      await pair.cut();
+      await linked(false);
+    },
+    mend: async () => {
+      pair.mend();
+      await linked(true);
+    },
+    restart: async () => {
+      shaping.world = (world) => onTheMac([], world);
+      mac = await pair.restartHome().finally(unshaped);
+    },
+    stop: async () => {
+      quits();
+      await pair.stop();
+    },
+  };
+};
+
+test("Home on another machine asks for an app by name, the card opens on the Mac, and its Allow opens the picture there", async () => {
+  const m = await homeOnDevbox();
+  try {
+    expect(m.card.wants).toMatchObject({
+      questions: [
+        { question: expect.stringContaining("Home's Tendy on devbox") },
+      ],
+    });
+    expect((await m.looks()).content).toHaveLength(2);
   } finally {
     await m.stop();
   }

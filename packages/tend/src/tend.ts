@@ -49,6 +49,7 @@ import {
 } from "../../protocol/src/index";
 import type { WrittenBy } from "./drawn-asks";
 import {
+  getTendy,
   inReach,
   reaches,
   rulingOf,
@@ -965,6 +966,12 @@ export const openTend = (opening: Opening): Opened => {
           host.trouble(tend, own, as, trouble, named),
         );
   };
+  /** A toolkit's own code here, over a garden another machine keeps. What it raises is this machine's own. */
+  const isOverAGardenElsewhere = (): boolean => {
+    if (caller.kind !== "toolkit") return false;
+    const garden = getTendy(host.roster(tend), caller.garden);
+    return garden !== null && garden.machine !== tend.machine;
+  };
   const spelled = <T>(
     kind: IdKind<T>,
     text: string,
@@ -1225,7 +1232,9 @@ export const openTend = (opening: Opening): Opened => {
             toolkit,
             caller.garden,
             trouble,
-            tend.sender === tend.machine ? "garden" : "machine",
+            tend.sender === tend.machine && !isOverAGardenElsewhere()
+              ? "garden"
+              : "machine",
           ),
     offer: (choices) =>
       toolkit === null || caller.kind !== "tendy"
