@@ -144,6 +144,10 @@ jobs:
       TAG: candidate-${{ needs.decide.outputs.commit }}
       SOURCE: ${{ github.sha }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.5.0 }
       - id: require-artifacts
         name: Require the artifact IDs of both sides
         env:
@@ -165,7 +169,24 @@ jobs:
           jq -e --arg sha "$SOURCE" --arg version "$VERSION" '.commit == $sha and .version == $version and (.platforms | length == 3)' latest.json
           [[ "$TAG" == "candidate-${SOURCE:0:8}" ]] || exit 1
           shasum -a 256 -- * | LC_ALL=C sort > ../tested.txt
+      - id: out
+        name: See whether a run before this one already published them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if held=$(gh api "repos/$DISTRIBUTION/releases/tags/$TAG" --jq '.assets[] | (.digest | ltrimstr("sha256:")) + "  " + .name' 2>/dev/null); then
+            LC_ALL=C sort <<<"$held" | diff tested.txt -
+            echo "out=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-files
+          path: tested.txt
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: true
       - name: Upload them as a draft, hold it to the record, then publish it
+        if: steps.out.outputs.out != 'true'
         env:
           APPLE_MODE: ${{ needs.phones.outputs.apple }}
           VERSION: ${{ needs.desktop.outputs.version }}
@@ -175,8 +196,7 @@ jobs:
         run: |
           [[ "$(gh api "repos/$DISTRIBUTION" --jq '.visibility')" == public ]] || exit 1
           commits=$(jq -er '.notes | capture("^[^+]+[+](?<commits>[1-9][0-9]*)[.]").commits' files/latest.json)
-          landed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/compare/$BASELINE...$SOURCE?per_page=100" \
-            --jq '.commits[] | select(.parents | length == 1) | "- " + (.commit.message | split("\n")[0] | gsub("@"; "@\u200b") | gsub("(?<c>[<`])"; "\\\(.c)"))')
+          landed=$(bun tooling/release/landed.ts)
           {
             echo "Source commit $SOURCE"
             echo
@@ -189,7 +209,7 @@ jobs:
             echo
             echo "### What landed since Tend $CURRENT"
             echo
-            echo "${landed:-Nothing.}" | tail -n 200
+            echo "$landed"
           } > notes.md
           drafts() { gh api --paginate "repos/$DISTRIBUTION/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\" and .draft) | .id"; }
           for id in $(drafts); do gh api --method DELETE "repos/$DISTRIBUTION/releases/$id"; done
@@ -200,9 +220,3 @@ jobs:
           gh api "repos/$DISTRIBUTION/releases/$id" --jq '.assets[] | (.digest | ltrimstr("sha256:")) + "  " + .name' | LC_ALL=C sort | diff tested.txt -
           gh release edit "$TAG" --repo "$DISTRIBUTION" --draft=false --prerelease --latest=false
           echo "Candidate \`${SOURCE:0:8}\` is out: https://github.com/$DISTRIBUTION/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: tested-files
-          path: tested.txt
-          if-no-files-found: error
-          retention-days: 90

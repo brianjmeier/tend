@@ -327,7 +327,17 @@ The Mac archive uses the same updater key in addition to its separate Apple
 signature and notarization in signed mode. This workflow does not produce
 a signed Debian or RPM repository.
 
-## Candidates
+## Candidates and releases
+
+| You want to                   | Do this                                                                                              |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Cut a candidate               | Nothing: a landing on main does it. To start one yourself, run **Cut a candidate**.                  |
+| Try it                        | Choose **Candidates too** in **Settings**, **Updates**.                                              |
+| Release it to everyone        | Run **Release to everyone** with its 8 characters.                                                   |
+| Go on after a stopped cut     | Rerun the failed jobs, or run **Cut a candidate** again. The next landing also tries again.          |
+| Go on after a stopped release | Run **Release to everyone** again with the same 8 characters. What is done already is left as it is. |
+
+### How a candidate is cut
 
 [Cut a candidate](../.github/workflows/cut-release.yml) starts on every push to
 main, or by hand. It
@@ -341,8 +351,11 @@ main, or by hand. It
 5. publishes one GitHub prerelease with exactly the files that were tested.
 
 One cut runs at a time. Landings during a cut become one more cut of the newest
-main. If a cut fails, nothing is offered and no number is used. The next landing
-tries again, or run it by hand.
+main.
+
+If a cut stops, nothing is offered and no number is used. An iPhone build that
+already reached TestFlight is used again for the same commit. If the page was
+published before the stop, rerunning only checks that it holds the tested files.
 
 Main carries the number of the next release, such as 0.0.26. A candidate is
 called by the first 8 characters of its commit, such as `ab12cd34`. Its build is
@@ -365,7 +378,7 @@ candidate's page. An Android phone on 0.0.25 or older cannot open that page itse
 open it by hand. **See what’s new** on the update card opens the page, which lists
 what landed since the last release.
 
-## Release a candidate to everyone
+### Release a candidate to everyone
 
 1. Copy the candidate's 8 characters from **Settings**, **Updates**, or its page.
 2. Open [Release to everyone](../.github/workflows/release.yml), choose **Run
@@ -384,8 +397,9 @@ Keep a candidate's page while anyone runs that candidate: Tend downloads files f
 linked machines from it. Once released, the release holds the same files, and Tend
 uses those if the candidate's page is gone.
 
-If a run stops halfway, run it again with the same id. A version that is already
-out is left alone, and main still moves to the next number.
+If a run stops halfway, run it again with the same id. It goes on from where it
+stopped: a version that is out is not published twice, Google Play gets the bundle
+if it has not, and main moves to the next number unless it already has.
 
 An older candidate can be released too. What landed after it is then cut again
 under the next number.

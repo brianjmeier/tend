@@ -19,7 +19,7 @@ type Work = {
 };
 type Track = {
   track: string;
-  releases?: { versionCodes?: string[] }[];
+  releases?: { versionCodes?: string[]; status?: string }[];
 };
 type SigningKey = {
   certificateSha256Hash: string;
@@ -176,8 +176,8 @@ const inEdit = async <T>(api: Api, change: (path: string) => Promise<T>) => {
   }
 };
 
-// Where this release goes, unless Play already holds its version code or a
-// higher one anywhere.
+// Where this release goes, unless Play already holds a higher version code. A run
+// that stopped may have left this very one on some of the tracks.
 const planFor = (tracks: Track[], number: number, name: string) => {
   const names = tracks.map((one) => one.track);
   // Google's guide calls the internal testing track "qa", and its API has long
@@ -192,16 +192,35 @@ const planFor = (tracks: Track[], number: number, name: string) => {
         (names.join(", ") || "none"),
     );
   const held = tracks.flatMap(({ track, releases = [] }) =>
-    releases
-      .flatMap((one) => one.versionCodes ?? [])
-      .map((code) => ({ track, code: Number(code) })),
+    releases.flatMap(({ versionCodes = [], status }) =>
+      versionCodes.map((code) => ({
+        code: Number(code),
+        track,
+        // A draft, or a track this never delivers to, is a person's own work.
+        isOurs:
+          status !== "draft" &&
+          [internal, "alpha", "production"].includes(track),
+      })),
+    ),
   );
-  const above = held.find(({ code }) => code >= number);
+  const above = held.find(
+    ({ code, isOurs }) => code > number || (code === number && !isOurs),
+  );
   if (above)
     throw new Error(
       `Google Play already has ${above.code} on ${above.track}, so ${name} cannot be delivered. Look at that release in Play Console, or deliver a higher version.`,
     );
-  return { internal, newest: Math.max(0, ...held.map(({ code }) => code)) };
+  const on = held.filter(({ code }) => code === number);
+  return {
+    internal,
+    newest: Math.max(0, ...held.map(({ code }) => code)),
+    standing:
+      on.length === 0
+        ? ("missing" as const)
+        : on.every(({ track }) => track === internal)
+          ? ("internal" as const)
+          : ("delivered" as const),
+  };
 };
 
 const requireCertificate = (
@@ -287,9 +306,15 @@ export async function deliver(
     }
   };
 
+  let delivered = false;
   const checked = await inEdit(api, async (edit) => {
     const { tracks = [] } = await api.request("GET", edit + "/tracks");
-    const { internal, newest } = planFor(tracks, number, name);
+    const { internal, newest, standing } = planFor(tracks, number, name);
+    if (standing !== "missing") {
+      delivered = standing === "delivered";
+      await api.request("DELETE", edit);
+      return `Play already has it on ${delivered ? "Alpha or production" : "the internal track only"}.`;
+    }
     const received: { versionCode?: number; sha256?: string } =
       await api.request("POST", edit + "/bundles?uploadType=media", bundle);
     if (received.versionCode !== number || received.sha256 !== digest)
@@ -312,6 +337,7 @@ export async function deliver(
   });
   if (mode === "check")
     return `Checked ${name} with Google Play. ${checked} Nothing was committed.`;
+  if (delivered) return `${name} is already on Google Play. Nothing changed.`;
 
   try {
     requireCertificate(number, await generated(), certificate);

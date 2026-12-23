@@ -311,6 +311,19 @@ test("the outdated sentence says which side is behind and what to do, or that ne
   ]);
 });
 
+test("two builds of one number name the computer first, since the phone may be the newer one", () => {
+  expect(
+    outdatedWords({
+      kind: "differs",
+      behind: "unknown",
+      ours: "0.0.26",
+      theirs: "0.0.26+872.ab12cd34.0123456789ab",
+    }),
+  ).toBe(
+    "This phone's app and Tend on the computer are different builds of 0.0.26. Update Tend on the computer. If it has no update, install the app that belongs to its build, 0.0.26 (ab12cd34).",
+  );
+});
+
 test("a line that is up shows nothing; one that is down says why, what the app is doing about it, and the one press that fits", () => {
   const waiting = (
     down: Extract<RelayState, { readonly kind: "waiting" }>["down"],

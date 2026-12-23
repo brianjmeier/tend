@@ -70,7 +70,7 @@ const THROUGH_A_RELAY = relayReach({
   name: "Fern's phone",
   relay: "https://relay.invalid",
   words: phoneWordsFor("phone"),
-  versions: { here: "0.0.1", computer: null },
+  versions: { here: "0.0.1", computer: null, outdated: false },
   forget: async () => {},
 });
 

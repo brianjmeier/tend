@@ -102,11 +102,11 @@ jobs:
           git switch --quiet --create codex/public/next-number origin/main
           bun install --frozen-lockfile --ignore-scripts
           next=$(bun tooling/release/next-number.ts)
-          cp "$RUNNER_TEMP/released.json" apps/daemon/src/launched-with/released.json
-          if git diff --quiet; then
-            echo "Main already carries $next." >> "$GITHUB_STEP_SUMMARY"
+          if [[ -z "$next" ]]; then
+            echo "Main has already moved on from $VERSION." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          cp "$RUNNER_TEMP/released.json" apps/daemon/src/launched-with/released.json
           branch=codex/public/next-number
           title="chore(release): Move main to $next after releasing Tend $VERSION"
           git -c user.name="Brian Meier" -c user.email=129860790+brianjmeier@users.noreply.github.com commit --quiet --all --message "$title"
@@ -121,7 +121,7 @@ jobs:
   play:
     name: Deliver to Google Play testing
     needs: [release]
-    if: needs.release.outputs.done != 'true' && vars.TEND_PLAY_DELIVERY != '' && vars.TEND_PLAY_DELIVERY != 'off'
+    if: vars.TEND_PLAY_DELIVERY != '' && vars.TEND_PLAY_DELIVERY != 'off'
     runs-on: ubuntu-24.04
     environment: deliver-android
     timeout-minutes: 40

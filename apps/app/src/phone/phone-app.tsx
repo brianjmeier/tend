@@ -262,8 +262,12 @@ function Paired(props: PairedProps) {
         : null;
   const [computer, setComputer] = useState<string | null>(null);
   if (met !== null && met !== computer) setComputer(met);
-  const versions = useMemo(() => ({ here, computer }), [here, computer]);
-  const update = state.kind === "outdated" ? downloadFor(versions, true) : null;
+  const outdated = state.kind === "outdated";
+  const versions = useMemo(
+    () => ({ here, computer, outdated }),
+    [here, computer, outdated],
+  );
+  const update = outdated ? downloadFor(versions) : null;
   const shown = useLineNotice(state, seen, props);
   const read = native.kind === "native" ? native.read : null;
   const keyOf = useCallback(

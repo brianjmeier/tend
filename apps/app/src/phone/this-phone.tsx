@@ -256,18 +256,15 @@ export const behindBy = ({ here, computer }: Versions): string | null =>
     ? computer
     : null;
 
+const isOneNumber = ({ here, computer }: Versions): boolean =>
+  computer !== null &&
+  versionOfBuild(computer) === here &&
+  candidateIdOf(computer) !== null;
+
 /** Two builds of one number tell the phone nothing until their line is refused. */
-export const downloadFor = (
-  versions: Versions,
-  outdated: boolean,
-): string | null => {
-  const { here, computer } = versions;
-  const isSameNumber =
-    computer !== null &&
-    versionOfBuild(computer) === here &&
-    candidateIdOf(computer) !== null;
-  return behindBy(versions) ?? (outdated && isSameNumber ? computer : null);
-};
+export const downloadFor = (versions: Versions): string | null =>
+  behindBy(versions) ??
+  (versions.outdated && isOneNumber(versions) ? versions.computer : null);
 
 const downloads = (native: NativePhone): native is Native =>
   native.kind === "native" && native.read.update;
@@ -311,7 +308,8 @@ export const versionWords = (versions: Versions, download: boolean): string => {
   const here = `Tend ${releaseName(versions.here)}`;
   if (
     versions.computer === null ||
-    buildCalled(versions.computer) === versions.here
+    (versionOfBuild(versions.computer) === versions.here &&
+      !(versions.outdated && isOneNumber(versions)))
   )
     return here;
   const there = `The computer runs Tend ${releaseName(buildCalled(versions.computer))}`;
@@ -339,7 +337,7 @@ function VersionRow({
           {versionWords(versions, downloads(native))}
         </p>
       </div>
-      <Download native={native} version={behindBy(versions)} />
+      <Download native={native} version={downloadFor(versions)} />
     </div>
   );
 }

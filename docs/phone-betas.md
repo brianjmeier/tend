@@ -1,6 +1,6 @@
 # Phone betas
 
-[Candidates](releasing.md#candidates) build both phone platforms and test upgrades
+[Candidates](releasing.md#candidates-and-releases) build both phone platforms and test upgrades
 before delivery. Manual builds from main stop at CI artifacts for QA.
 Anyone signed in with repository read access can
 [download those artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts).
@@ -79,7 +79,7 @@ The job
 
 1. downloads the bundle by artifact ID and checks the digest the signing job
    passed on,
-2. stops if Play already holds that version code, or a higher one, on any track,
+2. stops if Play already holds a higher version code, and goes on from where Play is if it holds this one,
 3. uploads the bundle, sets the internal track to it with the
    [release notes](releasing.md#app-store-updates) both stores share, and commits,
 4. waits up to 15 minutes for the APKs Play generates, through any outage in that
@@ -101,9 +101,8 @@ When the job fails, its log says which step stopped it.
 - **Google Play did not say.** The answer to a commit was lost, so the release
   may or may not be on the track the log names. Look in Play Console first.
 - **On the internal track only.** The certificate check or the Alpha step
-  stopped, or a review started while CD waited for Play's APKs. A rerun is
-  refused, because Play now holds the version code. Look at the error, then
-  promote that release to Alpha in Play Console or wait for the next version. If
+  stopped, or a review started while CD waited for Play's APKs. Look at
+  the error, then run it again: it goes on with Alpha without a second upload. If
   Play signed with another certificate, do not promote it.
 
 A Play failure does not touch the APK on GitHub or TestFlight. It does fail the

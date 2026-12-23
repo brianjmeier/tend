@@ -265,7 +265,7 @@ test("Play's own name for the internal track is used, whichever one it lists", a
   expect(play.on("qa")).toEqual(["2022"]);
 });
 
-test("a version code at or below one Play holds on any track is refused before the upload", async () => {
+test("a version code below one Play holds, or one a person has as a draft, is refused before the upload", async () => {
   for (const [track, code] of [
     ["internal", "2022"],
     ["alpha", "2022"],
@@ -512,4 +512,28 @@ test("a check runs the whole edit and commits none of it", async () => {
   expect(await first.run("check")).toContain(
     "Play has no APKs to compare certificates with yet",
   );
+});
+
+test("a delivery that stopped goes on from where Play is, and one that is through changes nothing", async () => {
+  const internalOnly = fakePlay();
+  internalOnly.hold([
+    { track: "alpha", releases: [{ versionCodes: ["2019"] }] },
+    { track: "internal", releases: [{ versionCodes: ["2022"] }] },
+  ]);
+  expect(await internalOnly.run("on")).toContain("internal and Alpha");
+  expect(internalOnly.on("alpha")).toEqual(["2022"]);
+  for (const track of ["alpha", "production"]) {
+    const through = fakePlay();
+    through.hold([
+      { track: "production" },
+      { track: "alpha" },
+      { track: "internal" },
+      { track, releases: [{ versionCodes: ["2022"] }] },
+    ]);
+    expect(await through.run("on")).toContain("already on Google Play");
+    expect([through.commits(), through.edits.size]).toEqual([[], 0]);
+  }
+  expect(
+    internalOnly.calls.some((call) => call.path.startsWith("upload/")),
+  ).toBe(false);
 });

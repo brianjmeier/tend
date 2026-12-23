@@ -51,7 +51,7 @@ const RELAY = relayReach({
   name: "iPhone",
   relay: "https://relay.test",
   words: phoneWordsFor("phone"),
-  versions: { here: "0.0.1", computer: null },
+  versions: { here: "0.0.1", computer: null, outdated: false },
   forget: async () => {},
 });
 const ASK_CAP = CallId.spelled("ask-cap");

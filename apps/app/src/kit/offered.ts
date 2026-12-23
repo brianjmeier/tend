@@ -24,6 +24,7 @@ import type { Asked, SurfaceAsk, SurfaceRead } from "../phone/surface";
 export type Versions = {
   readonly here: string;
   readonly computer: string | null;
+  readonly outdated: boolean;
 };
 
 export type ThisPhone = {
