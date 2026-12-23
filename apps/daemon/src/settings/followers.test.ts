@@ -7,6 +7,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake";
 import {
+  type Begun,
   type Route,
   type TurnEvent,
 } from "../../../../packages/programs/src/index";
@@ -84,11 +85,13 @@ const bench = async () => {
       turns.send(KEEPER, ENDED);
       await settle();
     };
+    const starts = (begun: Begun): void =>
+      turns.send(KEEPER, { kind: "started", of: "work", begun });
     const ended = (): Promise<void> => {
-      turns.send(KEEPER, STARTED);
+      starts({ kind: "tendy", tendy: ROWAN });
       return endedEarlier();
     };
-    return { followers, ended, endedEarlier };
+    return { followers, ended, endedEarlier, starts };
   };
   return { ...opened(), opened, told, reported, gone, asking, working };
 };
@@ -98,12 +101,6 @@ const ON: Route = {
   credential: { kind: "own" },
   model: null,
   effort: null,
-};
-
-const STARTED: TurnEvent = {
-  kind: "started",
-  of: "work",
-  begun: { kind: "tend" },
 };
 
 const ENDED: TurnEvent = {
@@ -257,10 +254,31 @@ describe("who follows what a keeper proposes", () => {
   test("the end of an earlier turn, heard after the mail that came at rest, tells nothing, and the end of the turn that read it does", async () => {
     const b = await bench();
     await mails(b.followers, ROWAN);
+    b.starts({ kind: "person" });
     await b.endedEarlier();
     const early = b.told.length;
     await b.ended();
     expect([early, b.told.map(([tendy]) => tendy)]).toEqual([0, [ROWAN, HOME]]);
+  });
+
+  test("mail that waited and is read by a turn someone else began is answered for too", async () => {
+    const b = await bench();
+    await mails(b.followers, ROWAN);
+    b.starts({ kind: "person" });
+    await b.endedEarlier();
+    b.starts({ kind: "person" });
+    await b.endedEarlier();
+    expect(b.told.map(([tendy]) => tendy)).toEqual([ROWAN, HOME]);
+  });
+
+  test("a turn that ends while the mail is still being handed over tells nothing", async () => {
+    const b = await bench();
+    b.working.add(KEEPER);
+    await b.followers.mailed(ROWAN, KEEPER, ASKS, async () => {
+      await b.endedEarlier();
+      return done("mailed", KEEPER);
+    });
+    expect(b.told).toEqual([]);
   });
 
   test("mail into a turn under way is answered for when that turn ends", async () => {
