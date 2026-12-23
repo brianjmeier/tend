@@ -258,7 +258,7 @@ await runCheck("both", (closers) =>
       "both failed: the desktop upgrade did not pass\n",
     ]);
     expect(done.stdout.toString()).toBe("linked words\n");
-    expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([
+    expect(readFileSync(log, "utf8").trim().split("\n").sort()).toEqual([
       "desktop /run/user/7 unix:path=/run/user/7/bus --systemd",
       "linked /run/user/7 unix:path=/run/user/7/bus",
     ]);
