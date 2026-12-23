@@ -30,6 +30,7 @@ export type MachineShown = {
   readonly machine: string;
   readonly name: string;
   readonly said: string | null;
+  readonly unread: boolean;
   readonly gauges: readonly GaugeShown[];
   readonly kinds: readonly KindShown[];
   readonly count: number;
@@ -136,6 +137,7 @@ const machineShown = (entry: MachineEntry, showing: Showing): MachineShown => {
     machine: entry.machine,
     name,
     said: saidOf(entry, read, name, showing),
+    unread: reached && read.refused !== null,
     gauges:
       heard === null || !reached
         ? []
@@ -150,7 +152,9 @@ const machineShown = (entry: MachineEntry, showing: Showing): MachineShown => {
 };
 
 const needsLook = (shown: MachineShown): boolean =>
-  shown.kinds.length > 0 || shown.gauges.some((gauge) => gauge.high);
+  shown.unread ||
+  shown.kinds.length > 0 ||
+  shown.gauges.some((gauge) => gauge.high);
 
 export const resourcesShown = (showing: Showing): readonly MachineShown[] => {
   const shown = inOrder(showing.machines).map((entry) =>

@@ -295,6 +295,25 @@ test("a garden's own board leaves out a machine where it holds nothing", () => {
   ]);
 });
 
+test("a connected machine that cannot be read, as one on an older Tend, is shown with why though every other is quiet", () => {
+  const why =
+    "devbox runs an older Tend, which serves no resources.read: update Tend there";
+  expect(
+    shownFor({
+      reads: new Map([
+        [
+          "local",
+          { heard: { resources: QUIET, at: FIXTURE_NOW }, refused: null },
+        ],
+        ["devbox", { heard: null, refused: why }],
+      ]),
+    }).map((one) => [one.machine, one.said]),
+  ).toEqual([
+    ["local", null],
+    ["devbox", `devbox could not be read: ${why}`],
+  ]);
+});
+
 test("machines are read each minute while the window is seen, and not while it is hidden", async () => {
   const { seen, clock, visibility } = drawn(fixture(), {
     local: QUIET,
