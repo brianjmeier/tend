@@ -62,7 +62,6 @@ jobs:
     runs-on: ${{ matrix.try.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 25
     env:
-      IMAGES: ${{ github.workspace }}/.cache/images
       NAME: ${{ matrix.try.distro }}-${{ matrix.try.manager }}-${{ matrix.try.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -73,11 +72,6 @@ jobs:
           bun-version: 1.5.0
       - id: install
         run: bun install --frozen-lockfile
-      - name: Keep the images from one run to the next
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/images
-          key: computer-linux-${{ matrix.try.distro }}-${{ matrix.try.arch }}-${{ hashFiles('native/computer-linux/desktop/images/**', 'native/computer-linux/desktop/probe/**', 'flake.lock') }}
       - name: Hold every promise on this desktop
         env:
           DISTRO: ${{ matrix.try.distro }}
