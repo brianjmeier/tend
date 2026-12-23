@@ -133,6 +133,54 @@ describe("a machine that holds a listing is sent what changed since", () => {
   });
 });
 
+test("each row goes by the name released daemons know it by, so another version changes the same row", () => {
+  const rows = (words: string): Listing => ({
+    live: [{ id: "t-a", line: words }],
+    archived: [{ id: "t-old", why: words }],
+    settings: [
+      { garden: "t-a", values: [{ id: "agents.sound", value: words }] },
+    ],
+    asks: [{ id: "c-1", from: "t-a", context: words }],
+    answered: [{ ask: { id: "c-2", from: "t-a" }, words }],
+    drawn: [{ by: "t-a", region: "canvas", view: words }],
+    pages: [{ tendy: "t-a", page: "plan", format: words }],
+    threads: [{ id: "th-1", tendy: "t-a", body: words }],
+    descriptions: [{ tendy: "t-a", text: words }],
+    views: [{ garden: "t-a", id: "v-1", view: words }],
+    roles: [{ id: "builder", name: words }],
+    snoozes: [{ garden: "t-a", until: words }],
+  });
+  const sent = listingsSent("i-one");
+  const held = read(null, asks(sent, null, rows("before")));
+  const answer = asks(sent, held, rows("after")) as unknown as {
+    readonly change: {
+      readonly changed: readonly {
+        readonly key: string;
+        readonly to: { readonly changed: readonly { readonly key: string }[] };
+      }[];
+    };
+  };
+  expect(
+    answer.change.changed.map((part) => [
+      part.key,
+      part.to.changed.map((row) => row.key),
+    ]),
+  ).toEqual([
+    ["live", ["t-a"]],
+    ["archived", ["t-old"]],
+    ["settings", ["t-a"]],
+    ["asks", ["c-1"]],
+    ["answered", ["c-2"]],
+    ["drawn", ["t-a/canvas"]],
+    ["pages", ["t-a/plan"]],
+    ["threads", ["th-1/t-a"]],
+    ["descriptions", ["t-a"]],
+    ["views", ["v-1/t-a"]],
+    ["roles", ["builder"]],
+    ["snoozes", ["t-a"]],
+  ]);
+});
+
 describe("a daemon from before changes were sent", () => {
   test("is answered with the listing itself when it asks", () => {
     const listing = { live: [line("t-a")] };
