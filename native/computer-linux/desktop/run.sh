@@ -1,0 +1,82 @@
+#!/bin/bash
+# Tries computer use on a real Linux desktop in Docker, then removes the container. Nothing here touches this machine's own desktop.
+#
+#   run.sh promises debian openbox          one combination, as CI runs it
+#   run.sh bench debian xfwm4 task behind 20
+#   run.sh clean                            removes the images and what the builds kept
+#
+# combinations.ts names every combination and what it must end in. What was found lands in .cache/computer-linux.
+# With IMAGES set to a folder, images are kept there as files, and one that is there is not built.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../../.." && pwd)
+image=tend-cu-linux
+
+if [ "$1" = clean ]; then
+  docker ps -aq --filter "name=^$image" | xargs -r docker rm -f
+  docker volume ls -q --filter "name=^$image" | xargs -r docker volume rm
+  docker images --format '{{.Repository}}:{{.Tag}}' | grep "^$image" | xargs -r docker rmi -f
+  exit
+fi
+
+what=$1 distro=$2 manager=$3
+shift 3
+case "$(uname -m)" in x86_64) here_is=amd64 ;; *) here_is=arm64 ;; esac
+arch=${ARCH:-$here_is}
+tag=$image:$distro-$arch
+name=$image-$distro-$manager-$$
+out=$repo/.cache/computer-linux/$distro-$manager-$arch
+built=$repo/.cache/computer-linux/built-$arch
+rm -f "$out/result.json"
+mkdir -p "$out" "$built"
+
+build() { docker build --quiet --platform "linux/$arch" ${BASE:+--build-arg "BASE=$BASE"} --build-context "repo=$repo" --file "$here/images/$1.Dockerfile" --tag "$2" "$here" >/dev/null; }
+image_of() {
+  local kept=${IMAGES:+$IMAGES/${2//[:\/]/-}.tar.zst}
+  if [ -n "$kept" ] && [ -f "$kept" ]; then
+    zstd -dc "$kept" | docker load --quiet >/dev/null
+    return
+  fi
+  [ "$1" != "$distro" ] || build assets "$image-assets"
+  build "$1" "$2"
+  [ -z "$kept" ] || { mkdir -p "$IMAGES" && docker save "$2" | zstd -q -T0 -3 -o "$kept"; }
+}
+image_of builder "$image-builder:$arch"
+image_of "$distro" "$tag"
+docker run --rm --name "$name-build" --platform "linux/$arch" ${CHECK:+--env CHECK=1} \
+  --volume "$repo:/repo" --volume "$built:/out" \
+  --volume "$image-target-$arch:/target" --volume "$image-registry-$arch:/opt/cargo/registry" \
+  "$image-builder:$arch" bash /repo/native/computer-linux/desktop/build.sh /repo
+
+trap 'docker rm -f "$name" >/dev/null 2>&1' EXIT
+docker run --detach --name "$name" --init --platform "linux/$arch" --shm-size=512m --user person \
+  --volume "$repo:/repo:ro" --volume "$here:/desk:ro" "$tag" /desk/desktop.sh "$manager" >/dev/null
+docker cp --quiet "$built/." "$name:/opt/tend/"
+as_root() { docker exec --user root "$name" "$@"; }
+as_root chown -R root:root /opt/tend
+if [ "$distro" = nixos ]; then
+  as_root fit-tend
+  # A person asks the store through this, which every NixOS runs.
+  docker exec --detach --user root "$name" nix-daemon
+fi
+inside() { docker exec --user person --workdir /repo "$name" "$@"; }
+ended=0
+if inside timeout 60 bash -c 'until [ -s /tmp/desktop.env ]; do sleep 0.2; done; sleep 2'; then
+  probes="terminal gtk qt electron secret"
+  if [ "$what" = promises ]; then
+    read -r expects words <<<"$(bun "$here/combinations.ts" "$distro" "$manager")"
+    [ "$expects" = refused ] && probes=gtk
+    # shellcheck disable=SC2086
+    set -- "$expects" $words
+  fi
+  # shellcheck disable=SC2086
+  inside /desk/probes.sh $probes
+  sleep "${SETTLES:-6}"
+  inside timeout 240 /desk/in.sh /opt/tend/bin/tend-daemon "native/computer-linux/desktop/$what.ts" "$@" || ended=$?
+else
+  echo "$manager did not start on $distro, so nothing was checked." >&2
+  inside tail -n 20 /tmp/log/desktop.log >&2 || true
+  ended=1
+fi
+docker cp --quiet "$name:/tmp/log/." "$out"
+exit "$ended"

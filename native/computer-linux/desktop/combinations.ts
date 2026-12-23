@@ -1,0 +1,150 @@
+import { readFileSync } from "node:fs";
+
+/**
+ * Every desktop computer use is tried on, and how a try must end.
+ *
+ *   combinations.ts debian openbox      says what that one must end in
+ *   combinations.ts often|all           lists them for CI, as JSON
+ *   combinations.ts often|all FOLDER    fails unless each has its whole result in there
+ */
+
+type Distro = "debian" | "ubuntu" | "arch" | "nixos";
+type Arch = "amd64" | "arm64";
+type Ends = "supported" | "refused";
+type Combination = {
+  readonly distro: Distro;
+  readonly manager: string;
+  readonly ends: Ends;
+  /** What the refusal must name. */
+  readonly names: string;
+  /** Whether it runs on every change, and not only at night. */
+  readonly often: boolean;
+};
+export type Result = {
+  readonly ends: string;
+  readonly kept: number;
+  readonly broken: number;
+};
+
+/** How many promises a whole run checks. One that leaves some out does not pass. */
+export const PROMISES: Readonly<Record<Ends, number>> = {
+  supported: 77,
+  refused: 16,
+};
+
+/** Arch publishes no image for arm64. */
+const ARCHES: Readonly<Record<Distro, readonly Arch[]>> = {
+  debian: ["amd64", "arm64"],
+  ubuntu: ["amd64", "arm64"],
+  arch: ["amd64"],
+  nixos: ["amd64", "arm64"],
+};
+
+const often = (
+  distro: Distro,
+  manager: string,
+  ends: Ends,
+  names = "",
+): Combination => ({ distro, manager, ends, names, often: true });
+const nightly = (manager: string, ends: Ends, names = ""): Combination => ({
+  distro: "debian",
+  manager,
+  ends,
+  names,
+  often: false,
+});
+
+const WAYLAND = "runs on Wayland";
+
+export const COMBINATIONS: readonly Combination[] = [
+  // One X11 and one Wayland desktop for each distro.
+  often("debian", "openbox", "supported"),
+  often("debian", "labwc", "refused", WAYLAND),
+  often("ubuntu", "xfwm4", "supported"),
+  often("ubuntu", "mutter-wayland", "refused", WAYLAND),
+  often("arch", "i3", "supported"),
+  // Hyprland starts only with a graphics device, which GitHub's machines and containers lack.
+  often("arch", "sway", "refused", WAYLAND),
+  often("nixos", "xfwm4", "supported"),
+  often("nixos", "sway", "refused", WAYLAND),
+  // Every other window manager, on Debian. Mutter paints for itself and draws its frames in another process, i3 tiles.
+  nightly("xfwm4", "supported"),
+  nightly("i3", "supported"),
+  nightly("mutter", "supported"),
+  // Cinnamon's, MATE's and KDE's, and one that people start by hand.
+  nightly("marco", "refused", "Marco"),
+  nightly("muffin", "refused", "Muffin"),
+  nightly("kwin", "refused", "KWin"),
+  nightly("icewm", "refused", "IceWM"),
+  nightly("sway", "refused", WAYLAND),
+  nightly("kwin-wayland", "refused", WAYLAND),
+  nightly("mutter-wayland", "refused", WAYLAND),
+];
+
+export type Try = {
+  readonly distro: Distro;
+  readonly manager: string;
+  readonly arch: Arch;
+};
+
+export const tries = (which: "often" | "all"): readonly Try[] =>
+  COMBINATIONS.filter((one) => which === "all" || one.often).flatMap(
+    ({ distro, manager }) =>
+      ARCHES[distro].map((arch) => ({ distro, manager, arch })),
+  );
+
+const endOf = (distro: string, manager: string): Combination | undefined =>
+  COMBINATIONS.find((one) => one.distro === distro && one.manager === manager);
+
+/** What is wrong with the results, one line for each combination that did not pass whole. */
+export const missing = (
+  which: "often" | "all",
+  read: (one: Try) => Result | null,
+): readonly string[] =>
+  tries(which).flatMap((one) => {
+    const name = `${one.distro} ${one.manager} ${one.arch}`;
+    const { ends } = endOf(one.distro, one.manager)!;
+    const result = read(one);
+    if (result === null) return [`${name}: no result, so nobody checked it.`];
+    if (result.ends !== ends)
+      return [`${name}: was tried as ${result.ends}, and must be ${ends}.`];
+    if (result.broken > 0 || result.kept !== PROMISES[ends])
+      return [
+        `${name}: ${result.kept} of ${PROMISES[ends]} promises kept, ${result.broken} broken.`,
+      ];
+    return [];
+  });
+
+const main = (first: string | undefined, second: string | undefined): void => {
+  if (first !== "often" && first !== "all") {
+    const found = endOf(first ?? "", second ?? "");
+    if (found === undefined) {
+      console.error(
+        `${second} on ${first} is no combination Tend is tried on.`,
+      );
+      process.exit(2);
+    }
+    console.log(`${found.ends} ${found.names}`.trim());
+    return;
+  }
+  if (second === undefined) {
+    console.log(JSON.stringify(tries(first)));
+    return;
+  }
+  const wrong = missing(first, ({ distro, manager, arch }) => {
+    try {
+      const file = `${second}/${distro}-${manager}-${arch}/result.json`;
+      return JSON.parse(readFileSync(file, "utf8")) as Result;
+    } catch {
+      return null;
+    }
+  });
+  console.log(
+    wrong.length === 0
+      ? `All ${tries(first).length} combinations passed whole.`
+      : wrong.join("\n"),
+  );
+  process.exit(wrong.length === 0 ? 0 : 1);
+};
+
+if (import.meta.main) main(process.argv[2], process.argv[3]);

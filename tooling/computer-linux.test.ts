@@ -1,0 +1,121 @@
+import { describe, expect, test } from "bun:test";
+import { resolve } from "node:path";
+
+import {
+  COMBINATIONS,
+  missing,
+  PROMISES,
+  type Result,
+  tries,
+  type Try,
+} from "../native/computer-linux/desktop/combinations";
+
+const ROOT = resolve(import.meta.dir, "..");
+const read = (file: string): Promise<string> =>
+  Bun.file(`${ROOT}/${file}`).text();
+const TEXT = await read(".github/workflows/computer-linux.yml");
+const WORKFLOW = Bun.YAML.parse(TEXT) as {
+  readonly permissions: unknown;
+  readonly on: Readonly<
+    Record<string, { readonly paths?: readonly string[] } | null>
+  >;
+  readonly jobs: Readonly<
+    Record<
+      string,
+      { readonly if?: string; readonly "continue-on-error"?: true }
+    >
+  >;
+};
+
+const whole = ({ distro, manager }: Try): Result => {
+  const { ends } = COMBINATIONS.find(
+    (one) => one.distro === distro && one.manager === manager,
+  )!;
+  return { ends, kept: PROMISES[ends], broken: 0 };
+};
+
+describe("a Linux desktop nobody checked never passes for one that was", () => {
+  test("each distro is tried on X11 and on Wayland with every change", () => {
+    for (const distro of ["debian", "ubuntu", "arch", "nixos"])
+      expect(
+        COMBINATIONS.filter((one) => one.often && one.distro === distro).map(
+          ({ ends, names }) => [ends, names],
+        ),
+      ).toEqual([
+        ["supported", ""],
+        ["refused", "runs on Wayland"],
+      ]);
+  });
+
+  test("whole results pass, and one that is gone, short, broken or of the other kind does not", () => {
+    expect(missing("all", whole)).toEqual([]);
+    const first = tries("all")[0]!;
+    const wrong: readonly (Result | null)[] = [
+      null,
+      { ...whole(first), kept: PROMISES.supported - 1 },
+      { ...whole(first), kept: PROMISES.supported - 1, broken: 1 },
+      { ends: "refused", kept: PROMISES.refused, broken: 0 },
+    ];
+    for (const result of wrong)
+      expect(
+        missing("often", (one) =>
+          one.manager === first.manager &&
+          one.distro === first.distro &&
+          one.arch === first.arch
+            ? result
+            : whole(one),
+        ),
+      ).toHaveLength(1);
+  });
+
+  test("the script counts as many promises as it has to keep", async () => {
+    const script = await read("native/computer-linux/desktop/promises.ts");
+    expect(script).toContain('over("supported")');
+    expect(script).toContain('over("refused")');
+  });
+});
+
+describe("GitHub tries them, and a person's Mac never does", () => {
+  test("a change to computer use starts it, on a pull request and on main", () => {
+    for (const event of ["pull_request", "push"])
+      expect(WORKFLOW.on[event]?.paths).toEqual(
+        expect.arrayContaining([
+          "toolkits/computer/**",
+          "native/computer-linux/**",
+          ".github/workflows/computer-linux.yml",
+        ]),
+      );
+    expect(WORKFLOW.on).toHaveProperty("schedule");
+  });
+
+  test("nothing may fail unseen, and the last job looks even when a try failed", () => {
+    expect(TEXT).not.toContain("continue-on-error");
+    expect(WORKFLOW.jobs.every?.if).toBe("${{ !cancelled() }}");
+    expect(TEXT).not.toMatch(/secrets\.|pull_request_target|id-token/);
+    expect(WORKFLOW.permissions).toEqual({ contents: "read" });
+  });
+
+  test("every action and every image is pinned", async () => {
+    const used = [...TEXT.matchAll(/uses: (\S+)/g)].map((found) => found[1]!);
+    expect(used.filter((one) => !/@[a-f0-9]{40}$/.test(one))).toEqual([]);
+    const files = new Bun.Glob(
+      "native/computer-linux/desktop/images/*.Dockerfile",
+    );
+    for await (const file of files.scan(ROOT)) {
+      const from = [
+        ...(await read(file)).matchAll(/^(?:FROM|ARG BASE=)\s*(\S+)/gm),
+      ]
+        .map((found) => found[1]!)
+        .filter((one) => one !== "$BASE");
+      expect(from.length).toBeGreaterThan(0);
+      expect(from.filter((one) => !/@sha256:[a-f0-9]{64}$/.test(one))).toEqual(
+        [],
+      );
+    }
+  });
+
+  test("neither the checks a person runs nor their Mac's run for GitHub starts a desktop", async () => {
+    for (const file of ["verify", "tests", "checks", "mac-ci"])
+      expect(await read(`tooling/${file}.ts`)).not.toContain("computer-linux");
+  });
+});
