@@ -129,6 +129,7 @@ export type FollowersOptions = {
   readonly home: () => TendyId | null;
   // Whether it asked the person something and waits for the answer.
   readonly waits: (tendy: TendyId) => boolean;
+  readonly works: (tendy: TendyId) => boolean;
   readonly report: Report;
 };
 
@@ -163,6 +164,8 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
   const answers = new Map<TendyId, Set<TendyId>>();
   const refusals = new Map<TendyId, string>();
   const proposedInTurn = new Set<TendyId>();
+  // Mailed while at rest: the turn that reads the mail has yet to start, so an end heard before that is of an earlier one.
+  const unread = new Set<TendyId>();
 
   const of = (proposer: TendyId): Followed => {
     const read = decodeWith(followed, writer.doc().part(keyOf(proposer)));
@@ -211,6 +214,7 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
   const mailed: Followers["mailed"] = async (from, to, said, deliver) => {
     if (from === to || !options.keeps(to)) return deliver();
     let before: Asked | undefined;
+    if (!options.works(to)) unread.add(to);
     await kept(to, async () => {
       answers.get(to)?.delete(from);
       const now = of(to);
@@ -297,7 +301,7 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
 
   const idled = (proposer: TendyId): Promise<void> =>
     kept(proposer, async () => {
-      if (options.waits(proposer)) return;
+      if (options.waits(proposer) || unread.has(proposer)) return;
       const now = of(proposer);
       const refusal = refusals.get(proposer) ?? null;
       const heard = answers.get(proposer) ?? new Set<TendyId>();
@@ -357,7 +361,8 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
     settled,
     late,
     follow: async (signal) => {
-      for await (const { tendy, event } of options.turns.subscribe(signal))
+      for await (const { tendy, event } of options.turns.subscribe(signal)) {
+        if (event.kind === "started") unread.delete(tendy);
         if (
           event.kind === "ended" &&
           event.of === "work" &&
@@ -365,6 +370,7 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
           options.keeps(tendy)
         )
           await idled(tendy);
+      }
     },
   };
 };

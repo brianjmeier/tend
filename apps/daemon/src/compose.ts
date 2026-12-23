@@ -1858,6 +1858,7 @@ const composeIn = async (
     named: (tendy) => tendyNamed(tendy),
     keeps: (tendy) => roster.keptHere(tendy).kind !== "none",
     home: roster.root,
+    works: (tendy) => roster.state(tendy).kind === "working",
     waits: (tendy) =>
       asking
         ?.open()
