@@ -360,6 +360,40 @@ test("a connected machine that cannot be read or is slow is said to be, on Home 
   ]);
 });
 
+test("a machine whose last read was refused shows what it held before without presses or gauges, and one that is only slow keeps both", () => {
+  const heard = { resources: BUSY, at: FIXTURE_NOW };
+  const shownWhen = (devbox: Partial<MachineRead>) =>
+    shownFor({ reads: answering({ heard, ...devbox }) })
+      .filter((one) => one.machine === "devbox")
+      .map((one) => {
+        const rows = one.kinds.flatMap(({ leases }) =>
+          leases.kind === "read" ? leases.items : [],
+        );
+        return [
+          one.said,
+          rows.length,
+          rows.filter((row) => row.press !== null || row.also !== null).length,
+          one.gauges.length,
+        ];
+      });
+  expect([
+    shownWhen({ refused: "devbox did not answer within 15 s" }),
+    shownWhen({ slow: true }),
+  ]).toEqual([
+    [
+      [
+        expect.stringMatching(
+          /^devbox could not be read: .*This is what it held at /,
+        ),
+        2,
+        0,
+        0,
+      ],
+    ],
+    [[expect.stringMatching(/^devbox is slow to answer\./), 2, 2, 3]],
+  ]);
+});
+
 test("a garden's own board says which of a machine's lists could not be read", () => {
   const broken: MachineResources = {
     ...QUIET,

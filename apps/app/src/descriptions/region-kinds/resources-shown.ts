@@ -157,7 +157,8 @@ const machineShown = (entry: MachineEntry, showing: Showing): MachineShown => {
   const { machine } = entry;
   const read = showing.reads.get(machine) ?? UNREAD;
   const reached = asked(entry);
-  const fresh = reached ? (read.heard?.resources ?? null) : null;
+  const fresh =
+    reached && read.refused === null ? (read.heard?.resources ?? null) : null;
   const kept = keptOf(
     read,
     reached,
