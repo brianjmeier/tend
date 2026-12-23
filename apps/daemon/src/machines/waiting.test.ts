@@ -141,11 +141,13 @@ const REFUSED = {
 
 const servedBy = (
   heard: Heard[],
+  inputs: Json[],
   plan: How[],
   held: (() => void)[],
 ): Served => ({
   call: async (id, by, name, input, signal) => {
     heard.push({ id, name, by, body: bodyOf(input) });
+    inputs.push(input);
     const how = plan.shift() ?? "answer";
     if (how === "answer") return MAILED;
     if (how === "refuse") return REFUSED;
@@ -179,6 +181,7 @@ type Bench = {
   readonly w: FakeWorld;
   readonly pipe: FakePipe;
   readonly heard: Heard[];
+  readonly inputs: readonly Json[];
   readonly here: string[];
   readonly told: Told[];
   readonly touches: number[];
@@ -203,20 +206,24 @@ type Bench = {
   linkOver(pipe: FakePipe): Link;
 };
 
-const bench = async (start: Start): Promise<Bench> => {
+const bench = async (
+  start: Start,
+  root: TendyId | null = null,
+): Promise<Bench> => {
   const w = fakeWorld(FAKE_START);
   const life = new AbortController();
   lives.push(life);
   const pipe = fakePipe();
   const credential = mintLinkCredential({ random: seededRandom(9n) });
   const heard: Heard[] = [];
+  const inputs: Json[] = [];
   const plan: How[] = [];
   const held: (() => void)[] = [];
   void serveLink(
     pipe.serve(devbox),
     home,
     credential,
-    servedBy(heard, plan, held),
+    servedBy(heard, inputs, plan, held),
     { clock: w.clock },
     report,
     life.signal,
@@ -262,13 +269,17 @@ const bench = async (start: Start): Promise<Bench> => {
       kind: "read",
       answer: { kind: "stopped" as const, withdrawn: [] },
     })),
+    reading("overlay.say", "app", async () => ({
+      kind: "read",
+      answer: done("said", "here"),
+    })),
   ];
   const options = (): RouteOptions => ({
     jobOf: () => null,
     machine: home,
     host: (tendy) => HOSTS[tendy]!,
     keeps: () => null,
-    root: () => null,
+    root: () => root,
     link: (machine) => (machine === devbox ? b.linkNow : null),
     linked: () => [devbox],
     clock: w.clock,
@@ -290,6 +301,7 @@ const bench = async (start: Start): Promise<Bench> => {
     w,
     pipe,
     heard,
+    inputs,
     here,
     told,
     touches,
@@ -386,6 +398,40 @@ const mend = async (b: Bench): Promise<void> => {
 const AT = new Date(FAKE_START).toISOString();
 
 const HIDDEN = "the passcode 4471";
+
+test("words an older version kept with what was on the screen go without it once the link is back", async () => {
+  const b = await bench("down", FAR);
+  const spoken = { words: "What is this?", id: "say-old", pointed: [] };
+  await b.writer.commit(
+    () =>
+      new Map([
+        [
+          WAITING,
+          [
+            {
+              id: "call-old",
+              procedure: "overlay.say",
+              about: { kind: "tendy", tendy: FAR },
+              input: {
+                ...spoken,
+                seen: { app: "Notes", title: "Ferns", text: "Water on Monday" },
+              },
+              hand: { kind: "person" },
+              machine: devbox,
+              at: AT,
+              refused: null,
+            },
+          ],
+        ],
+      ]),
+  );
+  await b.restart();
+  b.follow();
+  await mend(b);
+  expect(b.inputs).toEqual([
+    { ...spoken, seen: { app: "Notes", title: "", text: "" } },
+  ]);
+});
 
 describe("a call that must never be written is not kept", () => {
   test("with its link giving no answer it is refused in words that say to send it again, and the state document never holds it", async () => {
@@ -733,7 +779,7 @@ describe("a kept call is asked again, in order, through the same routed handler"
       other.serve(devbox),
       home,
       mintLinkCredential({ random: seededRandom(9n) }),
-      servedBy(heardThere, [], []),
+      servedBy(heardThere, [], [], []),
       { clock: b.w.clock },
       report,
       life.signal,
@@ -793,7 +839,7 @@ describe("a kept call is asked again, in order, through the same routed handler"
       other.serve(devbox),
       home,
       mintLinkCredential({ random: seededRandom(9n) }),
-      servedBy(heardThere, [], []),
+      servedBy(heardThere, [], [], []),
       { clock: b.w.clock },
       report,
       life.signal,
