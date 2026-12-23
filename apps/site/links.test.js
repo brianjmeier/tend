@@ -244,11 +244,11 @@ test("each of Tendy's eyes holds one highlight at most, alike in both and never 
 
 const RELEASES = "https://github.com/brianjmeier/tend/releases/latest";
 
-/** A page with two downloads and Docs, and a timer that runs when the test says so. */
+/** A page with two downloads, other things to press and an empty part, and a timer that runs when the test says so. */
 const downloadLink = ({ show, attributes = "" }) => {
   const window = new Window();
   const { document, MouseEvent } = window;
-  document.body.innerHTML = `<a id="download" href="${RELEASES}" ${attributes}>Download</a><a id="phone" href="phone/">Phone</a><a id="docs" href="docs/">Docs</a>`;
+  document.body.innerHTML = `<a id="download" href="${RELEASES}" ${attributes}>Download</a><a id="phone" href="phone/">Phone</a><a id="docs" href="docs/"><b>Docs</b></a><button id="theme"><svg></svg></button><div id="custom" role="button">More</div><details><summary id="summary">More</summary></details><input id="field" /><main id="empty"><p>Tendy</p></main>`;
   const left = [];
   let timer = null;
   const leaving = createLeaving({
@@ -263,6 +263,7 @@ const downloadLink = ({ show, attributes = "" }) => {
   });
   document.body.addEventListener("click", (event) => {
     const link = event.target.closest("a");
+    if (link === null) return;
     if (link.id !== "docs") leaving.press(event, link, show, SEEN);
     if (!event.defaultPrevented) left.push(link.getAttribute("href"));
     event.preventDefault();
@@ -283,7 +284,8 @@ const downloadLink = ({ show, attributes = "" }) => {
     passWait: () => timer.done(),
     press: pressOn("#download"),
     pressPhone: pressOn("#phone"),
-    pressDocs: pressOn("#docs"),
+    pressDocs: pressOn("#docs b"),
+    pressOn: (id) => pressOn(id)(),
   };
 };
 
@@ -354,6 +356,34 @@ test("a visitor who presses another link, or leaves another way, is not pulled t
     page.press();
     leave(page);
     expect(page.waits()).toBe(null);
+    expect(page.left).not.toContain(RELEASES);
+  }
+});
+
+test("a stray tap on an empty part of the page leaves the waiting download alone", () => {
+  for (const empty of ["#empty", "#empty p", "body"]) {
+    const page = downloadLink({ show: () => true });
+    page.press();
+    page.pressOn(empty);
+    expect([empty, page.waits()]).toEqual([empty, SEEN]);
+    page.passWait();
+    expect(page.left).toEqual([RELEASES]);
+  }
+});
+
+test("pressing anything that does something ends the wait", () => {
+  for (const pressed of [
+    "#docs b",
+    "#theme",
+    "#theme svg",
+    "#custom",
+    "#summary",
+    "#field",
+  ]) {
+    const page = downloadLink({ show: () => true });
+    page.press();
+    page.pressOn(pressed);
+    expect([pressed, page.waits()]).toEqual([pressed, null]);
     expect(page.left).not.toContain(RELEASES);
   }
 });
