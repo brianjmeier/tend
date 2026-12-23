@@ -114,3 +114,14 @@ fn the_native_launch_targets_never_replace_a_pairing_offer() {
     opened.keep(vec![url(PAIRING), url("tend://pinned"), url("tend://ask?ticket=opaque")]);
     assert_eq!(opened.take().as_deref(), Some(PAIRING));
 }
+
+// apps/app/src/phone/surface.test.ts holds the page to the same list.
+#[test]
+fn the_shell_reads_everything_the_page_asks_of_the_phone() {
+    use tend_window::phone::SurfaceRequest;
+    let requests: Vec<serde_json::Value> = serde_json::from_str(include_str!("../../../apps/app/src/phone/surface-requests.json")).expect("the list of requests");
+    for request in requests {
+        let read = serde_json::from_value::<SurfaceRequest>(request.clone()).unwrap_or_else(|why| panic!("{request}: {why}"));
+        assert_eq!(serde_json::to_value(read).expect("a request written again"), request);
+    }
+}

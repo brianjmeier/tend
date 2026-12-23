@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Shell } from "../shell-bridge";
-import { NO_SURFACE, shellSurface, type NearbyComputer } from "./surface";
+import { TendyId } from "../../../../packages/protocol/src/ids";
+import {
+  NO_SURFACE,
+  shellSurface,
+  type NearbyComputer,
+  type SurfaceAsk,
+} from "./surface";
+import REQUESTS from "./surface-requests.json";
 
 const DESK: NearbyComputer = {
   name: "Studio desk",
@@ -35,6 +42,32 @@ const answering = (answer: (request: unknown) => unknown) => {
 
 const found = (computers: readonly unknown[]) =>
   answering(() => ({ kind: "searching", computers })).surface.nearby();
+
+const SHARE = "0f8fad5b-d9cb-469f-a165-70867728950e";
+
+const ASKS: {
+  readonly [K in SurfaceAsk["kind"]]: Extract<SurfaceAsk, { readonly kind: K }>;
+} = {
+  ack: { kind: "ack", id: SHARE },
+  pin: { kind: "pin", id: TendyId.spelled("t-moss"), name: "Moss" },
+  bubble: { kind: "bubble", on: true },
+  push: { kind: "push", on: true },
+  stopNearby: { kind: "stopNearby" },
+  clear: { kind: "clear" },
+  update: { kind: "update", page: "candidate-ab12cd34" },
+};
+
+// The phone's shell reads the same list in native/shell/tests/phone.rs.
+test("everything the page asks of the phone is on the list its shell can read", async () => {
+  const host = answering(() => ({}));
+  await host.surface.read();
+  await host.surface
+    .piece({ id: SHARE, index: 0, offset: 0, length: 3 })
+    .catch(() => null);
+  await host.surface.nearby();
+  for (const ask of Object.values(ASKS)) await host.surface.ask(ask);
+  expect(host.asked).toEqual(REQUESTS.map((request) => ({ request })));
+});
 
 describe("the computers the phone finds on the Wi-Fi", () => {
   test("asking for them sends one nearby request and hands back every computer the phone could pair with", async () => {

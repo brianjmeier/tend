@@ -1,0 +1,42 @@
+[
+  {
+    "kind": "read"
+  },
+  {
+    "kind": "piece",
+    "id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+    "index": 0,
+    "offset": 0,
+    "length": 3
+  },
+  {
+    "kind": "nearby"
+  },
+  {
+    "kind": "ack",
+    "id": "0f8fad5b-d9cb-469f-a165-70867728950e"
+  },
+  {
+    "kind": "pin",
+    "id": "t-moss",
+    "name": "Moss"
+  },
+  {
+    "kind": "bubble",
+    "on": true
+  },
+  {
+    "kind": "push",
+    "on": true
+  },
+  {
+    "kind": "stopNearby"
+  },
+  {
+    "kind": "clear"
+  },
+  {
+    "kind": "update",
+    "page": "candidate-ab12cd34"
+  }
+]
