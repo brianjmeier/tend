@@ -5,7 +5,12 @@ import { join, resolve } from "node:path";
 
 import { failureIn, holdCache } from "./local-run";
 import { checkEnv, macJobs } from "./mac-ci";
-import { passedOnMac, provenOnMain, testedByGitHub } from "./mac-result";
+import {
+  passedOnMac,
+  provenOnMain,
+  testedByGitHub,
+  upgradedOnMac,
+} from "./mac-result";
 
 const CI = await Bun.file(
   resolve(import.meta.dir, "../.github/workflows/ci.yml"),
@@ -317,5 +322,118 @@ describe("a cut reuses what already proved the commit it cuts", () => {
     expect(cut["ci"]!.uses).toBe("./.github/workflows/source.yml");
     for (const name of ["desktop", "phones", "testflight", "complete"])
       expect(cut[name]!.needs).toContain("ci");
+  });
+});
+
+describe("a cut takes the owner's Mac's word for the upgrades that only prove", () => {
+  const NOW = Date.parse("2026-12-24T12:00:00Z");
+  const said = {
+    state: "success",
+    context: "local-mac-upgrades",
+    description: `tree ${TREE} from 0.0.25`,
+    creator: { login: "owner" },
+    created_at: "2026-12-24T11:55:00Z",
+  };
+  const pull = {
+    head: { sha: "head", repo: { full_name: "owner/tend" } },
+  };
+  const word = async (
+    reads: readonly (readonly unknown[])[],
+    pulls: readonly unknown[] = [pull],
+  ) => {
+    let looks = 0;
+    let slept = 0;
+    const verdict = await upgradedOnMac(
+      async (path) => {
+        if (path === "git/commits/cut") return { tree: { sha: TREE } };
+        if (path === "commits/cut/pulls") return pulls;
+        if (path === "commits/head/statuses?per_page=100")
+          return reads[Math.min(looks++, reads.length - 1)];
+        throw new Error(path);
+      },
+      {
+        now: () => NOW + slept,
+        sleep: async (ms) => {
+          slept += ms;
+        },
+      },
+      {
+        repository: "owner/tend",
+        owner: "owner",
+        commit: "cut",
+        from: "0.0.25",
+      },
+    );
+    return [verdict, slept];
+  };
+
+  test("a success for this tree and the version everyone has is taken, also once a running one ends", async () => {
+    const running = { ...said, state: "pending" };
+    expect(await word([[said]])).toEqual([true, 0]);
+    expect(await word([[running], [said]])).toEqual([true, 10_000]);
+    expect(await word([[running], [{ ...said, state: "failure" }]])).toEqual([
+      false,
+      10_000,
+    ]);
+  });
+
+  test("a Mac that is off costs nothing, and one that went away costs five minutes at most", async () => {
+    expect(await word([[]])).toEqual([false, 0]);
+    expect(await word([[]], [])).toEqual([false, 0]);
+    expect(await word([[{ ...said, state: "pending" }]])).toEqual([
+      false,
+      300_000,
+    ]);
+    expect(
+      await word([
+        [{ ...said, state: "pending", created_at: "2026-12-24T10:00:00Z" }],
+      ]),
+    ).toEqual([false, 0]);
+  });
+
+  test("anything else leaves the upgrades to GitHub", async () => {
+    for (const change of [
+      { state: "failure" },
+      { description: `tree ${OTHER} from 0.0.25` },
+      { description: `tree ${TREE} from 0.0.24` },
+      { description: `tree ${TREE}` },
+      { creator: { login: "someone-else" } },
+      { creator: null },
+      { context: "local-mac" },
+    ])
+      expect(await word([[{ ...said, ...change }]])).toEqual([false, 0]);
+    expect(await word([[{ ...said, state: "failure" }, said]])).toEqual([
+      false,
+      0,
+    ]);
+    expect(
+      await word(
+        [[said]],
+        [{ head: { sha: "head", repo: { full_name: "fork/tend" } } }],
+      ),
+    ).toEqual([false, 0]);
+  });
+
+  test("GitHub runs both upgrades unless that word was taken, and no job is skipped as a whole, which could skip signing", async () => {
+    type Step = { if?: string; run?: string };
+    type Job = { if?: string; "runs-on"?: string; steps?: Step[] };
+    const { jobs } = Bun.YAML.parse(
+      await Bun.file(
+        resolve(import.meta.dir, "../.github/workflows/mobile-release.yml"),
+      ).text(),
+    ) as { jobs: Record<string, Job> };
+    const asking = Object.entries(jobs).filter(([, job]) =>
+      job.steps?.some((step) => step.run?.includes("mac-result.ts")),
+    );
+    expect(asking.map(([name]) => name)).toEqual(["ios-on-mac"]);
+    const { "ios-on-mac": ask, ios } = jobs;
+    expect([ask!.if, ios!.if]).toEqual([undefined, undefined]);
+    expect(ask!.steps!.at(-1)!.if).toBe("inputs.release");
+    expect(ios!["runs-on"]).toBe(
+      "${{ needs.ios-on-mac.outputs.verified == 'true' && 'ubuntu-24.04' || 'xcode-27' }}",
+    );
+    expect(new Set(ios!.steps!.map((step) => step.if))).toEqual(
+      new Set(["needs.ios-on-mac.outputs.verified != 'true'"]),
+    );
   });
 });
