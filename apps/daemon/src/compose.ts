@@ -1,5 +1,6 @@
 import { writtenForIn } from "./runtime/written";
 import {
+  DIALING_MACHINE,
   movedSinceRead,
   GATE_SAFETY,
   isApproval,
@@ -162,7 +163,7 @@ import {
   toolWordsIn,
 } from "./gate/asked";
 import { openPaletteRuns } from "./palette/index";
-import { reviveCut } from "./boot/revive";
+import { reviveCut, reviveHeard } from "./boot/revive";
 import { madeHere, refusedUnder } from "./boot/folder";
 import { catalogs, type Catalogs } from "./catalogs/index";
 import { exportBoard } from "./boards/export";
@@ -1766,6 +1767,21 @@ const composeIn = async (
   };
   const automationsFor = (tendy: TendyId): Automations =>
     lookingFor(tendy).kind === "looks" ? "on" : "off";
+  const automationsKeptOn = (tendy: TendyId): MachineId | null => {
+    const above =
+      here.kind === "linked" ? (DIALING_MACHINE as MachineId) : null;
+    const standing = showing.gardenOf(tendy);
+    if (standing.kind === "off") return above;
+    const { garden } = standing;
+    const from = settings.one(garden, AUTOMATIONS)?.from;
+    if (from?.kind === "chosen" && roster.known(from.at)) return null;
+    const far = [garden, ...showing.grownAbove(garden)].find(
+      (one) => !roster.known(one),
+    );
+    if (far === undefined) return null;
+    const host = showing.host(far);
+    return above ?? (host.kind === "away" ? host.machine : null);
+  };
   const paced = pacing({
     sleepers: () => roster.sleepers(),
     cut: () => new Set(roster.cut().map((one) => one.tendy)),
@@ -4795,7 +4811,7 @@ const composeIn = async (
     "reviving the Tendies a restart cut off",
     report,
     (signal) =>
-      reviveCut(
+      reviveHeard(
         {
           cut: () => roster.cut(),
           revive: async (tendy) => {
@@ -4804,9 +4820,10 @@ const composeIn = async (
             return revived;
           },
         },
-        automationsFor,
-        world.clock,
-        report,
+        automationsKeptOn,
+        farListings.readAfter,
+        (reviving) =>
+          reviveCut(reviving, automationsFor, world.clock, report, signal),
         signal,
       ),
   );

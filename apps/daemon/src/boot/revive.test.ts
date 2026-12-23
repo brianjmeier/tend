@@ -5,7 +5,15 @@ import {
   type Automations,
 } from "../../../../packages/protocol/src/index";
 import { FAKE_START, manualClock } from "../../../../packages/world/src/fake";
-import { REVIVE_SPACING_MS, reviveCut, type Cut, type Revived } from "./revive";
+import type { MachineId } from "../../../../packages/world/src/index";
+import {
+  CHOICE_WAIT_MS,
+  REVIVE_SPACING_MS,
+  reviveCut,
+  reviveHeard,
+  type Cut,
+  type Revived,
+} from "./revive";
 
 const at = (seconds: number): string =>
   new Date(FAKE_START + seconds * 1_000).toISOString();
@@ -158,5 +166,92 @@ describe("the revive after a restart", () => {
     const b = bench([]);
     await b.done;
     expect([b.asked, b.clock.pending(), b.reports]).toEqual([[], [], []]);
+  });
+});
+
+describe("a cut turn whose choice of Automations is kept on another machine", () => {
+  const HOME = "local" as MachineId;
+
+  const heardBench = (
+    cuts: readonly Cut[],
+    keptOn: (tendy: TendyId) => MachineId | null,
+  ) => {
+    let now = cuts;
+    const reads: ((read: boolean) => void)[] = [];
+    const revived: (readonly string[])[] = [];
+    const stop = new AbortController();
+    const done = reviveHeard(
+      { cut: () => now, revive: async () => ({ kind: "revived" }) },
+      keptOn,
+      () =>
+        new Promise((resolve) => {
+          reads.push(resolve);
+        }),
+      async (reviving) => {
+        revived.push(reviving.cut().map((one) => one.tendy));
+      },
+      stop.signal,
+    );
+    return {
+      done,
+      stop,
+      reads,
+      revived,
+      cutNow: (next: readonly Cut[]): void => {
+        now = next;
+      },
+      answers: async (read: boolean): Promise<void> => {
+        reads.at(-1)!(read);
+        await settle();
+      },
+    };
+  };
+
+  test("waits for that machine to be read, while one whose choice is kept here goes on at once", async () => {
+    const b = heardBench(
+      [cut("t-a", "fern", 10), cut("t-b", "moss", 20)],
+      (tendy) => (tendy === "t-a" ? HOME : null),
+    );
+    await settle();
+    const before = [...b.revived];
+    await b.answers(true);
+    await b.done;
+    expect([before, b.revived, b.reads.length]).toEqual([
+      [["t-b"]],
+      [["t-b"], ["t-a"]],
+      1,
+    ]);
+  });
+
+  test("goes by the last choice heard once that machine stayed silent for a minute", async () => {
+    const b = heardBench([cut("t-a", "fern", 10)], () => HOME);
+    await settle();
+    const tries = CHOICE_WAIT_MS / 10_000;
+    for (let at = 1; at < tries; at += 1) await b.answers(false);
+    const before = [...b.revived];
+    await b.answers(false);
+    await b.done;
+    expect([before, b.revived, b.reads.length]).toEqual([[], [["t-a"]], tries]);
+  });
+
+  test("leaves alone a turn that was carried on meanwhile, and one that was cut only since", async () => {
+    const b = heardBench(
+      [cut("t-a", "fern", 10), cut("t-b", "moss", 20)],
+      () => HOME,
+    );
+    await settle();
+    b.cutNow([cut("t-b", "moss", 90)]);
+    await b.answers(true);
+    await b.done;
+    expect(b.revived).toEqual([[]]);
+  });
+
+  test("is not revived once the daemon stops", async () => {
+    const b = heardBench([cut("t-a", "fern", 10)], () => HOME);
+    await settle();
+    b.stop.abort();
+    await b.answers(false);
+    await b.done;
+    expect([b.revived, b.reads.length]).toEqual([[], 1]);
   });
 });
