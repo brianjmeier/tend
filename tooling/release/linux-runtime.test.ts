@@ -12,6 +12,7 @@ import { join } from "node:path";
 import {
   type Asked,
   type Machine,
+  nixImport,
   refusedRun,
   upgradeIn,
 } from "./linux-runtime";
@@ -182,7 +183,7 @@ describe("the Nix runtime has its own loader, WebKit and libraries", () => {
     expect(why).toBeNull();
     expect(ran).toHaveLength(3);
     expect(ran[0]).toMatch(
-      /^nix build --no-write-lock-file --no-link --print-out-paths --impure --expr import \S+\/nix-runtime[.]nix [{][}]$/,
+      /^nix build --no-write-lock-file --no-link --print-out-paths --impure --expr import "\/[^"]+\/nix-runtime[.]nix" [{][}]$/,
     );
     expect(ran[1]).toBe(
       "docker build --platform linux/amd64 --tag tend-linux-runtime:nix -f - /nix/store/abc-tend-nix-runtime",
@@ -193,6 +194,15 @@ describe("the Nix runtime has its own loader, WebKit and libraries", () => {
       ` --volume ${fixture}:/fixture:ro --volume /nix/store:/nix/store:ro tend-linux-runtime:nix dbus-run-session `,
     );
     expect(ran[2]!.match(/--volume/g)).toHaveLength(2);
+  });
+
+  test("its path is one to Nix, whatever the checkout's folder is called", () => {
+    expect(nixImport("/my code/tend/a.nix")).toBe(
+      'import "/my code/tend/a.nix" {}',
+    );
+    expect(nixImport('/a"b\\c${d}/a.nix')).toBe(
+      'import "/a\\"b\\\\c\\${d}/a.nix" {}',
+    );
   });
 
   test("an unavailable Nix closure blocks the check", async () => {
