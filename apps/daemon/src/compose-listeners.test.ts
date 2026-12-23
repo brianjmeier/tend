@@ -3669,6 +3669,15 @@ export default defineToolkit({
     daemon.program.deliveries().filter((one) => one.text.includes(words))
       .length;
 
+  const mailedTo = async (
+    daemon: Daemon,
+    tendy: TendyId,
+    words: string,
+  ): Promise<number> =>
+    (await rowsOf(daemon, tendy)).filter(
+      (row) => row.kind === "mail" && row.words === words,
+    ).length;
+
   test("a Tendy here leaves a result while the machine its starter runs on has not read this one's listing for longer than it waits, and its starter is woken with it once the listing is read, with no reconnect", async () => {
     const pair = await resultPair();
     try {
@@ -3737,10 +3746,16 @@ export default defineToolkit({
       const home = await pair.restartHome();
       const seen = await leapedUntil(
         pair.clock,
+        // Read from the conversations: a result can land right before the restart, which starts new programs.
         async () => [
-          deliveredTo(home, finishedWords("Near hand", "done", "Shelf built.")),
-          deliveredTo(
+          await mailedTo(
+            home,
+            near,
+            finishedWords("Near hand", "done", "Shelf built."),
+          ),
+          await mailedTo(
             pair.far(),
+            far,
             finishedWords("Far hand", "done", "Shelf built."),
           ),
         ],
