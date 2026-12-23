@@ -137,8 +137,9 @@ fn pressed(desk: &Desk, window: Window, pid: u32, point: Spot, presses: &[u8], l
             Ok(at) => at,
             Err(why) => return Ok(Err(why)),
         };
-        moves(desk, at)?;
         for number in presses {
+            // A press goes where the pointer is, and the person's hand can still nudge that. Nothing but the hand comes between these two.
+            moves(desk, at)?;
             button(desk, *number, true)?;
             if lets_go {
                 button(desk, *number, false)?;
@@ -170,15 +171,13 @@ fn dragged(desk: &Desk, window: Window, pid: u32, from: Spot, to: Spot, before: 
             sleep(EACH);
         }
         holding(desk, || {
-            let why = if stops() == before { aimed(desk, window, pid, to)?.err() } else { Some(Stopped::ByPerson) };
-            if why.is_some() {
-                moves(desk, start)?;
-            }
+            let ends = if stops() == before { aimed(desk, window, pid, to)? } else { Err(Stopped::ByPerson) };
+            moves(desk, ends.unwrap_or(start))?;
             button(desk, 1, false)?;
-            Ok(match why {
-                None => Ok(()),
-                Some(Stopped::Covered) => Err(Stopped::TakenBack),
-                Some(why) => Err(why),
+            Ok(match ends {
+                Ok(_) => Ok(()),
+                Err(Stopped::Covered) => Err(Stopped::TakenBack),
+                Err(why) => Err(why),
             })
         })
     };
