@@ -4,7 +4,7 @@ import { $ } from "bun";
 
 import { JOURNEYS } from "./index";
 import { walked, type Journey, type Result } from "./journey";
-import { browser, CHECKOUT, development } from "./real";
+import { browser, CHECKOUT, development, freePort } from "./real";
 
 let stopTend = async (): Promise<void> => {};
 for (const signal of ["SIGINT", "SIGTERM"] as const)
@@ -36,9 +36,13 @@ const ran = async (journey: Journey): Promise<Result> => {
           await rm(`${runs}/${other}`, { recursive: true, force: true });
     return result;
   };
-  const tend = await development(log, (stop) => {
-    stopTend = stop;
-  }).catch((error: unknown) => String(error));
+  const tend = await development(
+    log,
+    (stop) => {
+      stopTend = stop;
+    },
+    freePort,
+  ).catch((error: unknown) => String(error));
   if (typeof tend === "string")
     return kept({
       ...about,

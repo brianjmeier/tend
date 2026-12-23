@@ -22,7 +22,7 @@ const WALKED_WITHIN_MS = 25_000;
 const KEPT_WITHIN_MS = 3_000;
 const LOOK_MS = 50;
 
-const freePort = (): Promise<number> =>
+export const freePort = (): Promise<number> =>
   new Promise((settled, failed) => {
     const server = createServer();
     server.once("error", failed);
@@ -53,10 +53,38 @@ export const strangerEnv = (
   [PORT]: String(port),
 });
 
-/** `bun run dev` for a person who does not exist: an empty home, and one stand-in agent program. */
+const PORTS_TRIED = 3;
+
+/** Another program on the port may answer something else, or never answer. */
+const answersAsTend = (url: string): Promise<boolean> =>
+  fetch(url, { signal: AbortSignal.timeout(1_000) })
+    .then((answer) => answer.text())
+    .then(
+      (page) => page.includes("/src/main.tsx"),
+      () => false,
+    );
+
+class PortTaken extends Error {}
+
+/** Another program can take a free port first. That is no fault of Tend's, so another port is tried. */
 export const development = async (
   log: string,
   begun: (stop: () => Promise<void>) => void,
+  port: () => Promise<number>,
+): Promise<Development> => {
+  for (let tried = 1; ; tried += 1)
+    try {
+      return await developmentOn(log, begun, await port());
+    } catch (error) {
+      if (!(error instanceof PortTaken) || tried === PORTS_TRIED) throw error;
+    }
+};
+
+/** `bun run dev` for a person who does not exist: an empty home, and one stand-in agent program. */
+const developmentOn = async (
+  log: string,
+  begun: (stop: () => Promise<void>) => void,
+  port: number,
 ): Promise<Development> => {
   // A socket's path is short, and the usual temporary folder on a Mac is not.
   const home = await realpath(await mkdtemp("/tmp/tend-qa-"));
@@ -66,7 +94,6 @@ export const development = async (
   await chmod(`${bin}/claude`, 0o755);
   await symlink(process.execPath, `${bin}/bun`);
   await symlink(process.execPath, `${bin}/node`);
-  const port = await freePort();
   const url = `http://127.0.0.1:${port}/`;
   const output = Bun.file(log);
   const dev = Bun.spawn([process.execPath, "apps/app/dev.ts"], {
@@ -83,12 +110,7 @@ export const development = async (
   };
   begun(stop);
   const until = performance.now() + STARTS_WITHIN_MS;
-  while (
-    !(await fetch(url).then(
-      (answer) => answer.ok,
-      () => false,
-    ))
-  ) {
+  while (!(await answersAsTend(url))) {
     if (dev.exitCode === null && performance.now() < until) {
       await Bun.sleep(LOOK_MS);
       continue;
@@ -98,6 +120,8 @@ export const development = async (
         ? `did not answer within ${STARTS_WITHIN_MS / 1000} s`
         : `ended with ${dev.exitCode}`;
     await stop();
+    if (new RegExp(`Port ${port} is already in use`).test(await output.text()))
+      throw new PortTaken(`port ${port} was taken`);
     throw new Error(`Tend in development ${why}: ${log}`);
   }
   return { url, stop };

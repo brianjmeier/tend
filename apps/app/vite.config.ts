@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 
 import tailwindcss from "@tailwindcss/vite";
@@ -24,8 +25,8 @@ import {
   unreached,
 } from "./proxy";
 
-const root = new URL("./", import.meta.url).pathname;
-const repository = new URL("../../", import.meta.url).pathname;
+const root = fileURLToPath(new URL("./", import.meta.url));
+const repository = fileURLToPath(new URL("../../", import.meta.url));
 
 const PORT = portOf(process.env);
 
