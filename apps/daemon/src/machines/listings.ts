@@ -659,8 +659,9 @@ export const listings = (options: ListingsOptions): Listings => {
     machine: MachineId,
     reached: () => boolean,
     signal: AbortSignal,
+    pointless: () => boolean,
   ): Promise<boolean> => {
-    if (reached()) return Promise.resolve(true);
+    if (reached() || pointless()) return Promise.resolve(reached());
     return new Promise<boolean>((resolve) => {
       const bound = new AbortController();
       const retry = clock.setTimeout(
@@ -677,7 +678,7 @@ export const listings = (options: ListingsOptions): Listings => {
         resolve(reached());
       };
       const look = (): void => {
-        if (reached()) settle();
+        if (reached() || pointless()) settle();
       };
       listenedFor.set(look, machine);
       void sleep(
@@ -694,14 +695,24 @@ export const listings = (options: ListingsOptions): Listings => {
     listed: ListedAt,
     signal: AbortSignal,
   ): Promise<boolean> =>
-    waited(machine, () => reached(machine, listed), signal);
+    waited(
+      machine,
+      () => reached(machine, listed),
+      signal,
+      () => false,
+    );
 
   const readAfter = (
     machine: MachineId,
     signal: AbortSignal,
   ): Promise<boolean> => {
     const after = begun.get(machine) ?? 0;
-    return waited(machine, () => (kept.get(machine) ?? 0) > after, signal);
+    return waited(
+      machine,
+      () => (kept.get(machine) ?? 0) > after,
+      signal,
+      () => refusedWith.has(machine),
+    );
   };
 
   const requestListing = async (
@@ -794,6 +805,7 @@ export const listings = (options: ListingsOptions): Listings => {
           new Error(read.why),
         );
       refusedWith.set(machine, read.why);
+      heardUpTo();
       return null;
     }
     refusedWith.delete(machine);

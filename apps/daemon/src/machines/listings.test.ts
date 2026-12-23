@@ -2985,6 +2985,42 @@ describe("a write that crossed waits for a listing read begun after its answer",
     b.life.abort();
     expect([before, seen.read]).toEqual([null, false]);
   });
+
+  test("while the machine lists in a shape this daemon does not read, nothing waits for a listing: what waited is let go as that listing comes, and what comes after does not wait, until one reads", async () => {
+    const b = await benchHolding(() => false);
+    b.far.listed = listedAs(["t-a"]);
+    b.listings.follow(devbox, b.link, b.life.signal);
+    await settle();
+    const { listed: _listed, ...unknown } = listedAs(["t-a", "t-b"]);
+    b.far.listed = unknown;
+    const seen: boolean[] = [];
+    const wait = () =>
+      b.listings.readAfter(devbox, b.life.signal).then((read) => {
+        seen.push(read);
+      });
+    void wait();
+    await settle();
+    void wait();
+    await settle();
+    const whileUnread = [...seen];
+    b.far.listed = listedAs(["t-a", "t-b"]);
+    b.clock.advance(READ_AGAIN_MS);
+    await settle();
+    const held = Promise.withResolvers<void>();
+    b.far.held = held.promise;
+    void wait();
+    await settle();
+    const onceRead = seen.length;
+    held.resolve();
+    await settle();
+    b.life.abort();
+    expect([whileUnread, onceRead, seen, reported.splice(0).length]).toEqual([
+      [false, false],
+      2,
+      [false, false, true],
+      1,
+    ]);
+  });
 });
 
 describe("a listing that lands costs what changed in it", () => {
