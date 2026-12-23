@@ -244,7 +244,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     expect(pair.reports).toEqual([]);
   });
 
-  test("a question a Tendy at Home's program asks is in devbox's data as asked by the program; answered on devbox, the answer reaches the program at Home and never goes by mail, and a second one dismissed on devbox reaches it as a dismissal", async () => {
+  test("a question a Tendy at Home's program asks is in devbox's data as asked by the program; answered or dismissed on devbox it stays open, answered at Home the answer reaches the program and never goes by mail, and a second one dismissed at Home reaches it as a dismissal", async () => {
     const pair = await keptPair();
     const { near } = await atHome(pair);
     const asked = async (words: string): Promise<Data> => {
@@ -262,15 +262,22 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     };
     const first = await asked("ask the person whether to go on");
     const one = first.asks.find((ask) => ask.askedBy === "program")!.id;
-    const answer = await rpc(pair.far(), "asks.answer", pair.far().app, {
+    const yes = {
       ask: one,
       version: 1,
       replies: [{ kind: "picked", labels: ["Yes"], words: "" }],
-    });
+    } as const;
+    const tried = [
+      await rpc(pair.far(), "asks.answer", pair.far().app, yes),
+      await rpc(pair.far(), "asks.dismiss", pair.far().app, { ask: one }),
+    ];
+    const open = (await firstData(pair.home)).data.asks.map((ask) => ask.id);
+    const unheard = pair.home.program.answers().length;
+    const answer = await rpc(pair.home, "asks.answer", pair.home.app, yes);
     await dataUntil(pair.far(), (data) => data.asks.length === 0);
     const second = await asked("ask the person again");
     const two = second.asks.find((ask) => ask.askedBy === "program")!.id;
-    const dismissed = await rpc(pair.far(), "asks.dismiss", pair.far().app, {
+    const dismissed = await rpc(pair.home, "asks.dismiss", pair.home.app, {
       ask: two,
     });
     const left = await dataUntil(pair.far(), (data) => data.asks.length === 0);
@@ -286,6 +293,14 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       dismissed.status,
       dismissed.body,
     ]).toEqual([[[near, "program"]], 200, 200, { dismissed: two }]);
+    expect(tried.map(({ body }) => JSON.stringify(body))).toEqual(
+      tried.map(() =>
+        expect.stringContaining(
+          "answered in Tend on the computer you sit at, or on a phone paired with it",
+        ),
+      ),
+    );
+    expect([open, unheard]).toEqual([[one], 0]);
     expect(answers).toEqual([
       { kind: "replies", replies: [{ kind: "picked", labels: ["Yes"] }] },
       { kind: "dismissed" },

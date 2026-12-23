@@ -1,0 +1,347 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import {
+  TEND_HAND,
+  type Answer,
+  type Call,
+  type Json,
+  type TendyId,
+} from "../../../packages/protocol/src/index";
+import { fakeLines } from "../../../packages/world/src/fake";
+import { realWorld } from "../../../packages/world/src/real";
+import { relayInProcess } from "../../relay/test-support/recording";
+import type { Safety } from "./gate/index";
+import { sealedClient } from "./phone/test-support/phone";
+import {
+  ACCEPTANCE,
+  cleanupScratch,
+  FAKE_REPO,
+  farBuilder,
+  firstData,
+  homeOf,
+  linkedPairOn,
+  listedOf,
+  realBuild,
+  rpc,
+  rpcAnswer,
+  jamRefused,
+  rulesCode,
+  SDK,
+  shaping,
+  startOn,
+  stateValuesOf,
+  tendyToken,
+  until,
+  unshaped,
+  whyOfBody,
+  type Daemon,
+  type Severable,
+} from "./test-support/compose-harness";
+
+afterEach(async () => {
+  unshaped();
+  await cleanupScratch();
+});
+
+const paired = async (
+  code: string,
+  safety: Safety,
+): Promise<{ readonly pair: Severable; readonly root: TendyId }> => {
+  const pair = await linkedPairOn(
+    code,
+    (under) => realBuild(`${under}/builds`, SDK),
+    FAKE_REPO,
+    safety,
+    "dialing",
+  );
+  return { pair, root: await homeOf(pair.home) };
+};
+
+const settingAt = async (
+  daemon: Daemon,
+  tendy: TendyId,
+  id: string,
+): Promise<Json> =>
+  listedOf(
+    (await rpc(daemon, "tendies.settings", daemon.app, { tendy })).body,
+  ).find(([one]) => one === id)?.[1] ?? null;
+
+const cardFrom = (daemon: Daemon, from: TendyId): Promise<Call> =>
+  until(
+    async () =>
+      (await firstData(daemon)).data.asks.find(
+        (one) => one.from === from && one.wants.kind === "answer",
+      ),
+    (seen) => seen !== undefined,
+  ) as Promise<Call>;
+
+const picks = (ask: Pick<Call, "id" | "version">, label: string): Json => ({
+  ask: ask.id,
+  version: ask.version,
+  replies: [{ kind: "picked", labels: [label], words: "" }],
+});
+
+const patternsAt = async (daemon: Daemon, tendy: TendyId) =>
+  (
+    (await settingAt(daemon, tendy, "safety-rules.decisions")) as readonly {
+      readonly grants: { readonly pattern: string };
+    }[]
+  ).map((one) => one.grants.pattern);
+
+describe("settings of a garden on this machine", () => {
+  test("a critical one is changed only on this computer, and each other one from the linked machine too", async () => {
+    const { pair, root } = await paired(ACCEPTANCE, "reviewing");
+    const devbox = pair.far();
+    const before = await settingAt(pair.home, root, "automations");
+    const change = (id: string, value: Json): Json => ({
+      id,
+      value,
+      was: null,
+    });
+    const tried = [
+      await rpc(devbox, "settings.write", devbox.app, {
+        tendy: root,
+        id: "gate.safety",
+        path: [],
+        value: "yolo",
+      }),
+      await rpc(devbox, "settings.change", devbox.app, {
+        garden: root,
+        changes: [change("automations", "off")],
+      }),
+      await rpc(devbox, "settings.change", devbox.app, {
+        garden: root,
+        changes: [change("models.release", "60"), change("automations", "off")],
+      }),
+      await rpc(devbox, "settings.add", devbox.app, {
+        tendy: root,
+        id: "safety-rules.decisions",
+        item: {},
+      }),
+    ].map(({ body }) => whyOfBody(body));
+    const free = await rpc(devbox, "settings.write", devbox.app, {
+      tendy: root,
+      id: "models.release",
+      path: [],
+      value: "60",
+    });
+    const now = [
+      await settingAt(pair.home, root, "gate.safety"),
+      await settingAt(pair.home, root, "automations"),
+      await settingAt(pair.home, root, "models.release"),
+    ];
+    await pair.stop();
+    for (const why of tried)
+      expect(why).toContain("is changed in Tend on the computer you sit at");
+    expect(tried[1]).toStartWith("Automations is changed");
+    expect(free.status).toBe(200);
+    expect(now).toEqual(["reviewing", before, "60"]);
+  });
+
+  test("a listener is locked at Home only on this computer", async () => {
+    const { pair, root } = await paired(ACCEPTANCE, "yolo");
+    await startOn(pair.home, root, "devbox", "yolo");
+    const answered = await pair.farCalls(TEND_HAND, "settings.add", {
+      tendy: root,
+      id: "roles.listeners",
+      item: {
+        id: "watch-files",
+        every: 10_000,
+        when: "async () => null",
+        then: "async () => {}",
+        role: "builder",
+        sdk: 65,
+      },
+    });
+    const kept = JSON.stringify([...(await stateValuesOf(pair.home))]);
+    await pair.stop();
+    expect(answered).toContain(
+      "Locked Builder listeners is changed in Tend on the computer you sit at, so nothing was changed",
+    );
+    expect(kept).not.toContain("watch-files");
+  });
+
+  test("the person at this computer changes the critical settings of a garden on the linked machine", async () => {
+    const { pair, root } = await paired(ACCEPTANCE, "yolo");
+    const far = await startOn(pair.home, root, "devbox", "yolo");
+    const written = await rpc(pair.home, "settings.write", pair.home.app, {
+      tendy: far,
+      id: "gate.safety",
+      path: [],
+      value: "reviewing",
+    });
+    const kept = await settingAt(pair.far(), far, "gate.safety");
+    await pair.stop();
+    expect([written.status, kept]).toEqual([200, "reviewing"]);
+  });
+});
+
+describe("a card of a Tendy on this machine, answered on the linked one", () => {
+  test("a call that Safety holds is let go or closed only here", async () => {
+    const { pair, root } = await paired(await rulesCode(), "reviewing");
+    const near = await startOn(pair.home, root, "local", "reviewing");
+    const { card } = await jamRefused(pair.home, near, pair.far());
+    const devbox = pair.far();
+    const tried = [
+      await rpc(devbox, "asks.answer", devbox.app, picks(card, "Allow once")),
+      await rpc(devbox, "asks.answer", devbox.app, picks(card, "Always allow")),
+      await rpc(devbox, "asks.dismiss", devbox.app, { ask: card.id }),
+    ].map(({ body }) => JSON.stringify(body));
+    const open = await rpcAnswer(pair.home, "asks.list", pair.home.app, {});
+    const here = await rpc(
+      pair.home,
+      "asks.answer",
+      pair.home.app,
+      picks(card, "Allow once"),
+    );
+    const kept = await patternsAt(pair.home, root);
+    await pair.stop();
+    for (const said of tried)
+      expect(said).toContain(
+        "answered in Tend on the computer you sit at, or on a phone paired with it",
+      );
+    expect(open.map((one) => one.id)).toEqual([card.id]);
+    expect([here.status, kept]).toEqual([200, []]);
+  });
+});
+
+describe("a card of a Tendy on the linked machine, answered here", () => {
+  test("Always allow on a phone paired with this computer is kept in Home's settings here", async () => {
+    const lines = fakeLines();
+    shaping.world = (world, machine) =>
+      machine.kind === "dialing" ? { ...world, lines } : world;
+    const { clock, random, crypto } = realWorld();
+    const relay = relayInProcess(lines, "https://relay.test", {
+      clock,
+      random,
+      crypto,
+    });
+    const { pair, root } = await paired(await rulesCode(), "reviewing");
+    const { far } = await farBuilder(pair, "reviewing");
+    const { card } = await jamRefused(pair.far(), far, pair.home);
+    for (const [id, value] of [
+      ["phone.relay", "https://relay.test"],
+      ["phone.on", "on"],
+    ] as const)
+      await rpcAnswer(pair.home, "settings.writeHere", pair.home.app, {
+        id,
+        path: [],
+        value,
+      });
+    await until(
+      () =>
+        rpcAnswer(pair.home, "phone.state", pair.home.app, {
+          machine: "local",
+        }),
+      ({ line }) => line.kind === "up",
+    );
+    const started = await rpc(pair.home, "phone.pair", pair.home.app, {
+      machine: "local",
+    });
+    const link = new URL((started.body as { link: string }).link);
+    const part = (name: string) => link.searchParams.get(name)!;
+    const phone = await sealedClient(
+      lines,
+      crypto,
+      `https://relay.test/r/${part("route")}`,
+      part("seal"),
+    );
+    await phone.pair(
+      part("code"),
+      await crypto.mint("sign"),
+      "the test phone",
+      part("seal"),
+    );
+    const answered = await phone.request(
+      "POST",
+      "/v1/rpc/asks.answer",
+      picks(card, "Always allow"),
+    );
+    const kept = await patternsAt(pair.home, root);
+    await pair.stop();
+    relay.stop();
+    expect([answered.status, kept]).toEqual([
+      200,
+      ['shelf.put {"item":"jam"}'],
+    ]);
+  });
+
+  test("Always allow is kept in Home's settings here when it is answered here, and not from the linked machine's own window", async () => {
+    const { pair, root } = await paired(await rulesCode(), "reviewing");
+    const { far } = await farBuilder(pair, "reviewing");
+    const { card } = await jamRefused(pair.far(), far, pair.far());
+    const answered = await rpc(
+      pair.far(),
+      "asks.answer",
+      pair.far().app,
+      picks(card, "Always allow"),
+    );
+    const kept = await patternsAt(pair.home, root);
+    await pair.stop();
+    expect(JSON.stringify(answered.body)).toContain(
+      "is changed in Tend on the computer you sit at",
+    );
+    expect(kept).toEqual([]);
+  });
+
+  test("saving what a Tendy there proposed for a garden here writes it here, as edited on the card", async () => {
+    const { pair, root } = await paired(ACCEPTANCE, "yolo");
+    const started = await rpcAnswer(pair.home, "tendies.start", pair.home.app, {
+      name: null,
+      role: "gardener",
+      parent: root,
+      brief: "",
+      machine: "devbox",
+      route: null,
+      works: { kind: "garden" },
+      once: null,
+      reads: { kind: "tip" },
+      tells: "nobody",
+    });
+    const gardener = (started as Extract<Answer, { kind: "done" }>).done
+      .started as TendyId;
+    await until(
+      () => firstData(pair.home),
+      ({ data }) => data.tendies.some((one) => one.id === gardener),
+    );
+    const near = await startOn(pair.home, gardener, "local", "yolo");
+    await until(
+      () => firstData(pair.far()),
+      ({ data }) => data.tendies.some((one) => one.id === near),
+    );
+    const proposed = await rpc(
+      pair.far(),
+      "tools.call",
+      tendyToken(pair.far(), 0),
+      {
+        call: "settings.change",
+        input: {
+          garden: near,
+          changes: [
+            { id: "automations", value: "off", was: null },
+            { id: "models.release", value: "60", was: null },
+          ],
+        },
+      },
+    );
+    expect(JSON.stringify(proposed.body)).toContain("proposed");
+    const card = await cardFrom(pair.home, gardener);
+    const saved = await rpc(pair.home, "asks.answer", pair.home.app, {
+      ask: card.id,
+      version: card.version,
+      replies: [
+        {
+          kind: "edited",
+          labels: ["Save"],
+          words: "",
+          edits: [{ id: "models.release", value: "15" }],
+        },
+      ],
+    });
+    const kept = [
+      await settingAt(pair.home, near, "automations"),
+      await settingAt(pair.home, near, "models.release"),
+    ];
+    await pair.stop();
+    expect([saved.status, kept]).toEqual([200, ["off", "15"]]);
+  });
+});

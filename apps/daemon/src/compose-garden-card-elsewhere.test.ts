@@ -69,7 +69,7 @@ const codeWithLeft = async (): Promise<string> => {
 };
 
 test.each(["a garden", "Home"] as const)(
-  "a card that a toolkit raises itself on the Mac, over %s on another machine, opens there, and that garden hears its answer once",
+  "a card that a toolkit raises itself on the Mac, over %s on another machine, opens and is answered only there, and that garden hears its answer once",
   async (over) => {
     const pair = await linkedPairOn(
       await codeWithLeft(),
@@ -101,6 +101,18 @@ test.each(["a garden", "Home"] as const)(
         (asks) => asks.length > 0,
       );
       expect(card!.from).toBe(garden);
+      const far = pair.far();
+      await leaping(
+        clock,
+        rpc(far, "asks.answer", far.app, {
+          ask: card!.id,
+          version: card!.version,
+          replies: [{ kind: "picked", labels: ["Later"], words: "" }],
+        }),
+      );
+      expect(
+        (await rpcAnswer(mac, "asks.list", mac.app, {})).map((one) => one.id),
+      ).toContain(card!.id);
       expect(
         await call("asks.answer", {
           ask: card!.id,

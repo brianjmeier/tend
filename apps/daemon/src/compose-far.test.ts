@@ -50,6 +50,7 @@ import {
   POST_TOOL,
   QUIET_MS,
   RULES_CHECK,
+  jamRefused,
   SDK,
   STOPPED_ANSWERING,
   appliedUnwritten,
@@ -1284,48 +1285,35 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
   });
 });
 
-describe("Always allow on a Safety ask of a Builder on the far machine keeps the person's decision at Home", () => {
-  const refusedOnFar = async () => {
-    const pair = await linkedPairOn(
+describe("Always allow on a Safety ask keeps the person's decision at Home, wherever Home and the Builder run", () => {
+  const pairWith = async (homeOn: "dialing" | "devbox") =>
+    linkedPairOn(
       await rulesCode(),
       (under) => realBuild(`${under}/builds`, SDK),
       FAKE_REPO,
       "reviewing",
-      "dialing",
+      homeOn,
     );
+
+  const refusedOnFar = async () => {
+    const pair = await pairWith("dialing");
     const { far, token } = await farBuilder(pair, "reviewing");
-    const jam = rpc(pair.far(), "tools.call", token, {
-      call: "shelf.put",
-      input: { item: "jam" },
-    });
-    const mailed = await until(
-      async () =>
-        pair
-          .far()
-          .program.deliveries()
-          .map((one) => one.text)
-          .filter((text) => RULES_CHECK.test(text)),
-      (seen) => seen.length > 0,
+    const { refused, card } = await jamRefused(pair.far(), far, pair.home);
+    return { pair, far, token, refused, ask: card.id };
+  };
+
+  /** Home on devbox, and the Builder where the person sits. */
+  const refusedHere = async () => {
+    const pair = await pairWith("devbox");
+    const near = await startOn(
+      pair.home,
+      await homeOf(pair.home),
+      "local",
+      "reviewing",
     );
-    const check = RULES_CHECK.exec(mailed[0] ?? "")?.[1] ?? "";
-    await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 1), {
-      call: "safety-rules.verdict",
-      input: {
-        check,
-        verdict: "refuse",
-        reason: "Jam waits for the person.",
-        words: [],
-        presses: [],
-      },
-    });
-    const refused = (await jam).body;
-    const ask = (
-      await until(
-        () => firstData(pair.home),
-        (seen) => seen.data.asks.some((one) => one.from === far),
-      )
-    ).data.asks.find((one) => one.from === far)!.id;
-    return { pair, far, token, refused, ask };
+    const token = tendyToken(pair.home, 0);
+    const { card } = await jamRefused(pair.home, near, pair.home);
+    return { pair, token, ask: card.id };
   };
 
   const decisionsAt = async (daemon: Daemon): Promise<Json> =>
@@ -1390,41 +1378,41 @@ describe("Always allow on a Safety ask of a Builder on the far machine keeps the
         )
       : [];
 
-  test("with Home's decisions changed at Home after the far machine last heard them, Always allow on the far machine adds only its decision to the list Home holds then, and a decision removed at Home stays removed", async () => {
-    const { pair, ask } = await refusedOnFar();
+  test("with Home on the far machine and its decisions changed there after this one last heard them, Always allow here adds only its decision to the list Home holds then, and a decision removed at Home stays removed", async () => {
+    const { pair, ask } = await refusedHere();
     const peek = decided("Peek the shelf", "shelf.peek {}");
     const pickles = decided(
       "Pickles on the shelf",
       'shelf.put {"item":"pickles"}',
     );
     const honey = decided("Honey on the shelf", 'shelf.put {"item":"honey"}');
-    await rpc(pair.home, "settings.write", pair.home.app, {
-      tendy: await homeOf(pair.home),
+    await rpc(pair.far(), "settings.write", pair.far().app, {
+      tendy: await homeOf(pair.far()),
       id: "safety-rules.decisions",
       path: [],
       value: [peek, pickles],
     });
     await until(
-      () => decisionsAt(pair.far()),
+      () => decisionsAt(pair.home),
       (seen) => patternsOf(seen).length === 2,
     );
-    pair.holdListings();
-    await rpc(pair.home, "settings.write", pair.home.app, {
-      tendy: await homeOf(pair.home),
+    pair.holdListingsOut();
+    await rpc(pair.far(), "settings.write", pair.far().app, {
+      tendy: await homeOf(pair.far()),
       id: "safety-rules.decisions",
       path: [],
       value: [pickles, honey],
     });
-    const answering = rpc(pair.far(), "asks.answer", pair.far().app, {
+    const answering = rpc(pair.home, "asks.answer", pair.home.app, {
       ask,
       version: 1,
       replies: [{ kind: "picked", labels: ["Always allow"], words: "" }],
     });
     const kept = await until(
-      () => decisionsAt(pair.home),
+      () => decisionsAt(pair.far()),
       (seen) => patternsOf(seen).length === 3,
     );
-    pair.letListingsGo();
+    pair.letListingsOutGo();
     const answered = await answering;
     await pair.stop();
     expect(answered.status).toBe(200);
@@ -1449,10 +1437,10 @@ describe("Always allow on a Safety ask of a Builder on the far machine keeps the
     pair.clock.leap(PING_WAIT_MS);
   };
 
-  test("with the link silent between the check and the send, Always allow on the far machine is refused saying Home's machine stopped answering so it may not have been kept, nothing waits to be sent, and Home never keeps it", async () => {
-    const { pair, ask } = await refusedOnFar();
-    pair.stall();
-    const answering = await arrived(pair.far(), "asks.answer", pair.far().app, {
+  test("with the link to Home's machine silent between the check and the send, Always allow here is refused saying Home's machine stopped answering so it may not have been kept, nothing waits to be sent, and Home never keeps it", async () => {
+    const { pair, ask } = await refusedHere();
+    pair.silence();
+    const answering = await arrived(pair.home, "asks.answer", pair.home.app, {
       ask,
       version: 1,
       replies: [{ kind: "picked", labels: ["Always allow"], words: "" }],
@@ -1460,10 +1448,10 @@ describe("Always allow on a Safety ask of a Builder on the far machine keeps the
     await leapedFor(pair.clock, QUIET_MS);
     await lostByBoth(pair);
     const always = await answering.answer;
-    const waiting = (await firstData(pair.far())).data.waiting;
+    const waiting = (await firstData(pair.home)).data.waiting;
     pair.mend();
     await leapedFor(pair.clock, QUIET_MS);
-    const kept = await decisionsAt(pair.home);
+    const kept = await decisionsAt(pair.far());
     await pair.stop();
     expect(
       (always.body as { readonly error: { readonly why: string } }).error.why,
@@ -1471,17 +1459,17 @@ describe("Always allow on a Safety ask of a Builder on the far machine keeps the
     expect([waiting, patternsOf(kept)]).toEqual([[], []]);
   });
 
-  test("with the link silent once Home has the send, Always allow on the far machine says Home's machine stopped answering so it may not have been kept, and Home has kept it", async () => {
-    const { pair, ask } = await refusedOnFar();
+  test("with the link silent once Home's machine has the send, Always allow here says it stopped answering so it may not have been kept, and Home has kept it", async () => {
+    const { pair, ask } = await refusedHere();
     await bothRead(pair);
-    pair.silenceAfter('"procedure":"settings.add"');
-    const answering = rpc(pair.far(), "asks.answer", pair.far().app, {
+    pair.dropReplyTo("settings.add");
+    const answering = rpc(pair.home, "asks.answer", pair.home.app, {
       ask,
       version: 1,
       replies: [{ kind: "picked", labels: ["Always allow"], words: "" }],
     });
     const kept = await until(
-      () => decisionsAt(pair.home),
+      () => decisionsAt(pair.far()),
       (seen) => patternsOf(seen).length === 1,
     );
     await pair.clock.passes(QUIET_MS);
@@ -1638,35 +1626,35 @@ describe("Always allow on a Safety ask of a Builder on the far machine keeps the
     expect(checks).toEqual([1, 0, 1]);
   });
 
-  test("with Home's machine out of reach, Always allow answered on the far machine is refused saying so and that Allow once still works, nothing is kept to write later, and Allow once lets the call run", async () => {
-    const { pair, token, ask } = await refusedOnFar();
+  test("with Home's machine out of reach, Always allow here is refused saying so and that Allow once still works, nothing is kept to write later, and Allow once lets the call run", async () => {
+    const { pair, token, ask } = await refusedHere();
     await pair.cut();
     await until(
       async () =>
-        (
-          await rpcAnswer(pair.far(), "machines.links", pair.far().app, {})
-        ).every((one) => one.link.kind !== "connected"),
+        (await rpcAnswer(pair.home, "machines.links", pair.home.app, {})).every(
+          (one) => one.link.kind !== "connected",
+        ),
       (gone) => gone,
     );
-    const always = await rpc(pair.far(), "asks.answer", pair.far().app, {
+    const always = await rpc(pair.home, "asks.answer", pair.home.app, {
       ask,
       version: 1,
       replies: [{ kind: "picked", labels: ["Always allow"], words: "" }],
     });
-    const waiting = (await firstData(pair.far())).data.waiting;
-    const once = await rpc(pair.far(), "asks.answer", pair.far().app, {
+    const waiting = (await firstData(pair.home)).data.waiting;
+    const once = await rpc(pair.home, "asks.answer", pair.home.app, {
       ask,
       version: 1,
       replies: [{ kind: "picked", labels: ["Allow once"], words: "" }],
     });
     const put = (
-      await rpc(pair.far(), "tools.call", token, {
+      await rpc(pair.home, "tools.call", token, {
         call: "shelf.put",
         input: { item: "jam" },
       })
     ).body;
     await pair.stopFar();
-    await pair.home.stop();
+    await pair.far().stop();
     expect(
       (always.body as { readonly error: { readonly why: string } }).error.why,
     ).toBe(
@@ -3330,7 +3318,7 @@ describe("a linked daemon knows Home's root by the listing Home gives of it", ()
     expect(pair.reports).toEqual([]);
   });
 
-  test("a procedure about Home's root asked on devbox's socket in the person's hand goes to Home and is answered there as about any Tendy, its settings written there too; with the link cut, words to it wait for the link to Home", async () => {
+  test("a procedure about Home's root asked on devbox's socket in the person's hand goes to Home and is answered there as about any Tendy, a setting of it that is not critical written there too; with the link cut, words to it wait for the link to Home", async () => {
     const pair = await linkedPair("yolo");
     const { home } = await farBuilder(pair, "yolo");
     const state = (
@@ -3342,18 +3330,18 @@ describe("a linked daemon knows Home's root by the listing Home gives of it", ()
           tendy: home,
         })
       ).body,
-    ).find(([id]) => id === "gate.safety");
+    ).find(([id]) => id === "models.release");
     const written = (
       await rpc(pair.far(), "settings.write", pair.far().app, {
         tendy: home,
-        id: "gate.safety",
+        id: "models.release",
         path: [],
-        value: "reviewing",
+        value: "60",
       })
     ).body;
     const stillAtHome = listedOf(
       (await rpc(pair.home, "settings.list", pair.home.app, {})).body,
-    ).find(([id]) => id === "gate.safety");
+    ).find(([id]) => id === "models.release");
     await pair.home.stop();
     const cut = await rpc(pair.far(), "tendies.say", pair.far().app, {
       tendy: home,
@@ -3366,10 +3354,10 @@ describe("a linked daemon knows Home's root by the listing Home gives of it", ()
     await pair.stopFar();
     expect([state.kind, settingsRead, kindOfBody(written)]).toEqual([
       "idle",
-      ["gate.safety", "yolo", true],
+      ["models.release", "never", false],
       "done",
     ]);
-    expect(stillAtHome).toEqual(["gate.safety", "reviewing", true]);
+    expect(stillAtHome).toEqual(["models.release", "60", true]);
     expect([
       cut.status,
       (cut.body as { readonly waits: { readonly machine: string } }).waits
