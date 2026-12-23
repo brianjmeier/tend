@@ -3711,17 +3711,20 @@ export default defineToolkit({
 
   test("results whose mail was not sent when the daemon stopped are sent when it starts again, to a starter here and to one on a linked machine", async () => {
     let failing = false;
-    shaping.world = (world) => ({
-      ...world,
-      files: {
-        ...world.files,
-        kind: async (path) => {
-          if (failing && path.includes("/mail/_tend/sent/"))
-            throw new Error("the disk did not answer");
-          return world.files.kind(path);
+    shaping.world = (world, machine) => {
+      if (machine.kind === "dialing") failing = false;
+      return {
+        ...world,
+        files: {
+          ...world.files,
+          kind: async (path) => {
+            if (failing && path.includes("/mail/_tend/sent/"))
+              throw new Error("the disk did not answer");
+            return world.files.kind(path);
+          },
         },
-      },
-    });
+      };
+    };
     const pair = await resultPair();
     try {
       const root = await homeOf(pair.home);
@@ -3742,7 +3745,6 @@ export default defineToolkit({
           pair.reports.filter((one) => one.includes("the disk did not answer")),
         (seen) => seen.length >= 2,
       );
-      failing = false;
       const home = await pair.restartHome();
       const seen = await leapedUntil(
         pair.clock,
