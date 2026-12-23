@@ -230,7 +230,13 @@ export type Mac = {
     front: { readonly points: readonly Spot[] } | null,
   ): Promise<Told>;
   /** Reads a window after an action, in a session of its own. */
-  after(doing: Doing, target: Window, input: Fields): Promise<Told>;
+  after(
+    doing: Doing,
+    target: Window,
+    input: Fields,
+    /** Called once the reading waits behind no other call. */
+    begins: () => void,
+  ): Promise<Told>;
   /** Whether reading that window after an action would hold everyone up. */
   isSlow(window: number): boolean;
   /** The windows the app of that one shows that no Tendy was shown before. */
@@ -597,8 +603,10 @@ const macOn = ({ world, folder }: Tend): Mac => {
     isAfter: boolean,
     tool: string,
     input: Fields,
+    begins: () => void,
   ): Promise<Told> =>
     inDriversTurn(doing, async () => {
+      begins();
       const { tendy } = doing.who;
       // What is asked about a panel first holds the others up as well.
       const began = world.clock.now();
@@ -789,8 +797,9 @@ const macOn = ({ world, folder }: Tend): Mac => {
     target: Window,
     tool: string,
     input: Fields,
+    begins: () => void,
   ): Promise<Told> =>
-    reads({ ...doing, mayRaise: false }, target, true, tool, input);
+    reads({ ...doing, mayRaise: false }, target, true, tool, input, begins);
 
   return {
     listed: (window) => listed.get(window) ?? null,
@@ -801,10 +810,14 @@ const macOn = ({ world, folder }: Tend): Mac => {
       await inDriversTurn(doing, () => stands(doing, target, {}));
     },
     look: (doing, target, input) =>
-      reads(doing, target, false, "get_window_state", {
-        window_id: target.window,
-        ...input,
-      }),
+      reads(
+        doing,
+        target,
+        false,
+        "get_window_state",
+        { window_id: target.window, ...input },
+        () => {},
+      ),
     act: (doing, target, tool, input, front) =>
       tool === "type_text"
         ? types(doing, target, input)
@@ -833,15 +846,18 @@ const macOn = ({ world, folder }: Tend): Mac => {
               throw held("denied", SECURE);
             return sent(doing, now.app, tool, { ...at, ...input });
           }),
-    after: (doing, target, input) =>
-      after(doing, target, "get_window_state", {
-        window_id: target.window,
-        ...input,
-      }),
+    after: (doing, target, input, begins) =>
+      after(
+        doing,
+        target,
+        "get_window_state",
+        { window_id: target.window, ...input },
+        begins,
+      ),
     isSlow: (window) => slow.has(window),
     openedBy: async (doing, target) => {
       const opened = openedIn(
-        await after(doing, target, "list_windows", {}),
+        await after(doing, target, "list_windows", {}, () => {}),
       ).filter((one) => one.pid === target.pid && !listed.has(one.window));
       for (const one of opened) listed.set(one.window, one);
       return opened;

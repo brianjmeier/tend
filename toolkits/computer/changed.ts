@@ -20,6 +20,9 @@ const LONGEST_ROW = 300;
 const TOO_SLOW =
   "This window takes long to read, so what changed in it was not read. Look again, and judge by that, before you go on.";
 
+const NOT_READ =
+  "What changed in this window was not read. Look again, and judge by that, before you go on.";
+
 const UNCHANGED =
   "No row of your latest look has changed after this yet. Look again before you repeat it.";
 
@@ -27,6 +30,8 @@ const UNCHANGED =
 const changedBy = async (
   doing: Doing,
   target: Window,
+  /** Told whether the window is being read now, and does not wait behind another call. */
+  reads: (now: boolean) => void,
 ): Promise<string | null> => {
   const { tend, who } = doing;
   const { window, app } = target;
@@ -35,11 +40,14 @@ const changedBy = async (
   if (seen === null || seen.reading === null) return null;
   if (mac.isSlow(window)) return TOO_SLOW;
   const read = (since: string): Promise<Told> =>
-    mac.after(doing, target, {
-      include_screenshot: false,
-      tree_format: "both",
-      since,
-    });
+    mac
+      .after(
+        doing,
+        target,
+        { include_screenshot: false, tree_format: "both", since },
+        () => reads(true),
+      )
+      .finally(() => reads(false));
   const { clock } = tend.world;
   const began = clock.now();
   let now = await read(seen.reading);
@@ -112,6 +120,7 @@ export const changedInTime = async (
 ): Promise<string | null> => {
   const { clock } = doing.tend.world;
   const late = new AbortController();
+  let isReading = false;
   const read = (): Promise<string | null> =>
     changedBy(
       {
@@ -119,11 +128,14 @@ export const changedInTime = async (
         signal: AbortSignal.any([doing.signal, late.signal]),
       },
       target,
+      (now) => {
+        isReading = now;
+      },
     );
   return new Promise((resolve) => {
     const timer = clock.setTimeout(() => {
+      resolve(isReading ? TOO_SLOW : NOT_READ);
       late.abort();
-      resolve(TOO_SLOW);
     }, READ_MS);
     void read()
       .catch(panelOver)
