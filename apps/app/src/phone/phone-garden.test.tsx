@@ -332,6 +332,35 @@ describe("the garden through the phone's door", () => {
     ]).toEqual(["ask-cap", "ask-gate", "ask-cap", "true"]);
   });
 
+  test("with a keyboard, T opens the card on the question, Enter goes to its options, T goes on to the next question, and the two in turn pick and send nothing", async () => {
+    const client = mountedOnPhone({
+      ...templated(fixture()),
+      waiting: [],
+    });
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
+    const pressed = async (key: string): Promise<void> => {
+      const on = document.activeElement as HTMLElement;
+      const left = fireEvent.keyDown(on, { key });
+      if (left && key === "Enter" && on.tagName === "BUTTON")
+        fireEvent.click(on);
+      await settled();
+    };
+    const landed: (string | null)[] = [];
+    for (let round = 0; round < 3; round += 1) {
+      await pressed("t");
+      const on = document.activeElement!;
+      landed.push(on.getAttribute("data-answering"));
+      await pressed("Enter");
+      landed.push(document.activeElement!.getAttribute("data-option"));
+    }
+    expect([
+      landed,
+      document.querySelectorAll('[data-answering] [aria-checked="true"]')
+        .length,
+      client.calls.filter((call) => call.name.startsWith("asks.")).length,
+    ]).toEqual([["ask-cap", "A", "ask-gate", "A", "ask-cap", "A"], 0, 0]);
+  });
+
   test.each(["Close", "Escape", "Back"])(
     "%s dismisses an agent's sheet immediately and tells its garden once",
     async (how) => {

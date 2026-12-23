@@ -300,10 +300,7 @@ export function useBoardGestures({ ground, world, now, moveTo, pin }: Board) {
       !world.current.contains(stop)
     )
       return;
-    if (
-      !stop.hasAttribute("data-stop") &&
-      !stop.matches("[data-call] :focus-visible")
-    )
+    if (!stop.matches("[data-stop], [data-need], [data-call] :focus-visible"))
       return;
     moveTo(
       broughtIn(

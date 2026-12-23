@@ -101,21 +101,27 @@ export const openStop = (target: EventTarget | null, acts: FrameActs): void =>
 export const alongFrom = (target: EventTarget | null, acts: FrameActs): void =>
   actIn(target, "[data-tie]", acts.ties);
 
-const needsHere = (): readonly HTMLElement[] =>
-  stopsHere().filter((stop) => stop.matches("[data-need]:not(:disabled)"));
+const NEED = "[data-need]:not(:disabled)";
+
+const needsHere = (): readonly HTMLElement[] => [
+  ...(gardenBody()?.querySelectorAll<HTMLElement>(NEED) ?? []),
+];
+
+const ASK = "[data-ask]";
 
 const needAt = (target: EventTarget | null): HTMLElement | null => {
   if (!(target instanceof Element)) return null;
-  const stop = stopAt(target);
-  if (stop?.hasAttribute("data-need")) return stop;
-  for (const holder of ["[data-question]", "[data-ask]"]) {
-    const need = target
-      .closest(holder)
-      ?.querySelector<HTMLElement>("[data-need]");
-    if (need) return need;
-  }
-  return null;
+  const on = target.closest<HTMLElement>("[data-need]");
+  if (on !== null) return on;
+  const inside = target.closest(ASK)?.querySelectorAll<HTMLElement>(NEED) ?? [];
+  return [...inside].at(-1) ?? null;
 };
+
+// An ask that holds the focus as a whole has shown none of its questions yet.
+const entered = (target: EventTarget | null): HTMLElement | null =>
+  target instanceof Element && target.matches(ASK)
+    ? target.querySelector<HTMLElement>(NEED)
+    : null;
 
 export type NeedStep = "went" | "at the last" | "none here";
 
@@ -123,7 +129,8 @@ export const nextNeedFrom = (target: EventTarget | null): NeedStep => {
   const needs = needsHere();
   if (needs.length === 0) return "none here";
   const from = needAt(target);
-  const to = needs[from === null ? 0 : needs.indexOf(from) + 1];
+  const to =
+    entered(target) ?? needs[from === null ? 0 : needs.indexOf(from) + 1];
   if (to === undefined) return "at the last";
   focusOn(to);
   return "went";

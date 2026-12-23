@@ -9,7 +9,7 @@ import {
 import { CallFoot, OpenPress } from "../../../asks/call-parts";
 import { clearTogether } from "../../../asks/clear-all";
 import { LookBody, useLooking } from "../../../asks/look";
-import { FOCUS_RING } from "../../../kit/primitives";
+import { FOCUS_RING, RING_ROUND } from "../../../kit/primitives";
 import {
   InOneCard,
   useCardKeys,
@@ -23,9 +23,6 @@ import { CallHeader, CallSection } from "./call-section";
 import { linksByName } from "../../../../../../packages/protocol/src/index";
 
 const WAITS = "For you to look at";
-
-const SHARED_RING =
-  "rounded-press focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-6";
 
 export function DrawnLook({
   look,
@@ -53,7 +50,7 @@ export function DrawnLook({
         }
         why={looking.why}
         stop
-        ring={shared ? SHARED_RING : selected ? "outline-none" : FOCUS_RING}
+        ring={shared ? RING_ROUND : selected ? "outline-none" : FOCUS_RING}
         keys={useCardKeys(looking.keys)}
       >
         <LookBody
