@@ -3,14 +3,12 @@ import type {
   MachineEntry,
   ResourceKind,
   Room,
+  ToolkitId,
 } from "../../../../../packages/protocol/src/index";
-import type {
-  ListItem,
-  ResourcesView,
-} from "../../../../../packages/view/src/index";
+import type { ListItem } from "../../../../../packages/view/src/index";
 import { presser } from "../../../../../packages/view/src/press";
 import { instantWords, type ViewerClock } from "../../transcript/turn-time";
-import { inOrder, outWords } from "../parts/reports/health";
+import { asked, inOrder, outWords } from "../parts/reports/health";
 import { UNREAD, type MachineRead } from "./use-resources";
 
 export type GaugeShown = {
@@ -21,9 +19,11 @@ export type GaugeShown = {
 };
 
 export type KindShown = {
-  readonly kind: ResourceKind;
-  readonly items: readonly ListItem[];
-  readonly unread: string | null;
+  readonly toolkit: ToolkitId;
+  readonly name: string;
+  readonly leases:
+    | { readonly kind: "read"; readonly items: readonly ListItem[] }
+    | { readonly kind: "failed"; readonly words: string };
 };
 
 export type MachineShown = {
@@ -37,7 +37,7 @@ export type MachineShown = {
 
 const HIGH = 0.9;
 
-const SLOW_MS = 90_000;
+const SLOW_MS = 150_000;
 
 const GB = 1e9;
 
@@ -70,35 +70,32 @@ const diskShown = (room: Room): GaugeShown => ({
 });
 
 const kindShown = (
-  kind: ResourceKind,
-  view: ResourcesView,
+  { toolkit, name, leases }: ResourceKind,
   presses: boolean,
 ): KindShown => {
-  if (kind.leases.kind === "failed")
+  if (leases.kind === "failed")
     return {
-      kind,
-      items: [],
-      unread: `${kind.name} could not be read: ${kind.leases.why}`,
+      toolkit,
+      name,
+      leases: {
+        kind: "failed",
+        words: `${name} could not be read: ${leases.why}`,
+      },
     };
   const numbered = presser("open");
-  const shown = kind.leases.rows.filter(
-    (row) =>
-      view.of === "every garden" ||
-      (row.opens !== null && view.tendies.has(row.opens)),
-  );
-  return {
-    kind,
-    unread: null,
-    items: shown.map((row) => ({
-      ...row,
-      press: presses && row.press !== null ? numbered(row.press) : null,
-      also: presses && row.also !== null ? numbered(row.also) : null,
-    })),
-  };
+  const items = leases.rows.map((row) => ({
+    ...row,
+    press: presses && row.press !== null ? numbered(row.press) : null,
+    also: presses && row.also !== null ? numbered(row.also) : null,
+  }));
+  return { toolkit, name, leases: { kind: "read", items } };
 };
 
+const countOf = ({ leases }: KindShown): number =>
+  leases.kind === "read" ? leases.items.length : 0;
+
 export type Showing = {
-  readonly view: ResourcesView;
+  readonly everyMachine: boolean;
   readonly machines: readonly MachineEntry[];
   readonly reads: ReadonlyMap<string, MachineRead>;
   readonly nameOf: (machine: string) => string;
@@ -129,12 +126,12 @@ const saidOf = (
 
 const machineShown = (entry: MachineEntry, showing: Showing): MachineShown => {
   const read = showing.reads.get(entry.machine) ?? UNREAD;
-  const reached = entry.kind !== "notConnected";
+  const reached = asked(entry);
   const heard = read.heard?.resources ?? null;
   const name = showing.nameOf(entry.machine);
   const kinds = (heard?.kinds ?? [])
-    .map((kind) => kindShown(kind, showing.view, reached && showing.mayPress))
-    .filter((kind) => kind.items.length > 0 || kind.unread !== null);
+    .map((kind) => kindShown(kind, reached && showing.mayPress))
+    .filter((kind) => kind.leases.kind === "failed" || countOf(kind) > 0);
   return {
     machine: entry.machine,
     name,
@@ -148,7 +145,7 @@ const machineShown = (entry: MachineEntry, showing: Showing): MachineShown => {
             ...(heard.disk === null ? [] : [diskShown(heard.disk)]),
           ],
     kinds,
-    count: kinds.reduce((sum, kind) => sum + kind.items.length, 0),
+    count: kinds.reduce((sum, kind) => sum + countOf(kind), 0),
   };
 };
 
@@ -159,7 +156,6 @@ export const resourcesShown = (showing: Showing): readonly MachineShown[] => {
   const shown = inOrder(showing.machines).map((entry) =>
     machineShown(entry, showing),
   );
-  if (showing.view.of === "this garden")
-    return shown.filter((one) => one.count > 0);
+  if (!showing.everyMachine) return shown.filter((one) => one.count > 0);
   return shown.some(needsLook) ? shown : [];
 };

@@ -2,6 +2,7 @@ import { useMemo } from "react";
 
 import {
   RegionId,
+  type TendyId,
   type ToolkitId,
 } from "../../../../../packages/protocol/src/index";
 import type {
@@ -15,6 +16,8 @@ import { useMachineWords, useOffered } from "../../kit/offered";
 import { pressClass } from "../../kit/primitives";
 import type { Answers, Presses, Question } from "../acts";
 import { useLive } from "../live";
+import { asked } from "../parts/reports/health";
+import { useShown } from "../parts/conversation/seen";
 import { PressesIn, usePresses } from "../presses";
 import { useWindowPorts } from "../window";
 import {
@@ -33,6 +36,7 @@ const ON: PressedOn = {
 const pressingOn = (
   presses: Presses,
   machine: string,
+  garden: TendyId,
   toolkit: ToolkitId,
   again: () => Promise<void>,
 ): Presses => {
@@ -43,6 +47,7 @@ const pressingOn = (
     const answer = await presses.ask({
       kind: "pressResource",
       machine,
+      garden,
       toolkit,
       label: press.label,
       tool: press.tool,
@@ -93,53 +98,60 @@ function Gauge({ gauge }: { readonly gauge: GaugeShown }) {
 
 function Kind({
   machine,
-  shown,
+  garden,
+  shown: { name, toolkit, leases },
   again,
 }: {
   readonly machine: string;
+  readonly garden: TendyId;
   readonly shown: KindShown;
   readonly again: (machine: string) => Promise<void>;
 }) {
   const presses = usePresses();
   const live = useLive();
-  const { name, toolkit } = shown.kind;
   const pressing = useMemo(
-    () => pressingOn(presses, machine, toolkit, () => again(machine)),
-    [presses, machine, toolkit, again],
+    () => pressingOn(presses, machine, garden, toolkit, () => again(machine)),
+    [presses, machine, garden, toolkit, again],
   );
   return (
     <section aria-label={name} data-resource-kind={toolkit}>
       <h5 className="m-0 flex items-center gap-2 pb-1.5 text-meta font-semibold text-muted">
         {name}
-        {shown.unread === null ? (
-          <span className="font-mono font-normal">{shown.items.length}</span>
+        {leases.kind === "read" ? (
+          <span className="font-mono font-normal">{leases.items.length}</span>
         ) : null}
       </h5>
-      {shown.unread === null ? null : (
+      {leases.kind === "failed" ? (
         <p className="m-0 text-meta text-amber [overflow-wrap:anywhere]">
-          {shown.unread}
+          {leases.words}
         </p>
+      ) : (
+        <PressesIn presses={pressing}>
+          {leases.items.map((item) => (
+            <ListRow
+              key={item.id}
+              item={item}
+              on={ON}
+              onOpen={(tendy) =>
+                void live.act({
+                  kind: "open",
+                  subject: { kind: "tendy", tendy },
+                })
+              }
+            />
+          ))}
+        </PressesIn>
       )}
-      <PressesIn presses={pressing}>
-        {shown.items.map((item) => (
-          <ListRow
-            key={item.id}
-            item={item}
-            on={ON}
-            onOpen={(tendy) =>
-              void live.act({ kind: "open", subject: { kind: "tendy", tendy } })
-            }
-          />
-        ))}
-      </PressesIn>
     </section>
   );
 }
 
 function Machine({
   shown,
+  garden,
   again,
 }: {
+  readonly garden: TendyId;
   readonly shown: MachineShown;
   readonly again: (machine: string) => Promise<void>;
 }) {
@@ -170,8 +182,9 @@ function Machine({
       )}
       {shown.kinds.map((kind) => (
         <Kind
-          key={kind.kind.toolkit}
+          key={kind.toolkit}
           machine={shown.machine}
+          garden={garden}
           shown={kind}
           again={again}
         />
@@ -191,13 +204,19 @@ function Reading({
   readonly view: ResourcesView;
 }) {
   const live = useLive();
-  const { viewer } = useWindowPorts();
+  const { viewer, visibility } = useWindowPorts();
   const { ask } = usePresses();
   const { pressResources } = useOffered();
-  const { reads, again } = useResources(ask, live.data.machines, live.now);
+  const { reads, again } = useResources(
+    ask,
+    view.garden,
+    live.data.machines,
+    live.now,
+    useShown(visibility),
+  );
   const named = useMachineWords()(live.data);
   const shown = resourcesShown({
-    view,
+    everyMachine: view.everyMachine,
     machines: live.data.machines,
     reads,
     nameOf: (machine) => machineHeadingOf(named(machine)),
@@ -226,7 +245,7 @@ function Reading({
           className={pressClass("ghost")}
           onClick={() =>
             live.data.machines
-              .filter((entry) => entry.kind !== "notConnected")
+              .filter(asked)
               .forEach((entry) => void again(entry.machine))
           }
         >
@@ -236,7 +255,12 @@ function Reading({
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         {shown.map((machine) => (
-          <Machine key={machine.machine} shown={machine} again={again} />
+          <Machine
+            key={machine.machine}
+            shown={machine}
+            garden={view.garden}
+            again={again}
+          />
         ))}
       </div>
     </section>

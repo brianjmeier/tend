@@ -13,7 +13,7 @@ import { answered, fakeClient } from "../../../../../packages/client/src/fake";
 import type { Call } from "../../../../../packages/client/src/index";
 import {
   RESOURCES_REGION,
-  shippedBoard,
+  lockedBoard,
   TendyId,
   ToolkitId,
   type ListedRow,
@@ -24,7 +24,7 @@ import {
   fixture,
   linkDownFixture,
 } from "../../../../../packages/view/src/fake";
-import type { Data } from "../../../../../packages/view/src/index";
+import { homeOf, type Data } from "../../../../../packages/view/src/index";
 import { drawnLiveCalling } from "../../../test-support/descriptions/seen-live";
 import { resourcesShown } from "./resources-shown";
 
@@ -93,7 +93,11 @@ const onHome = (data: Data): Data => ({
   ...data,
   tendies: data.tendies.map((tendy) =>
     tendy.parent === null
-      ? { ...tendy, board: shippedBoard("home"), readings: [] }
+      ? {
+          ...tendy,
+          board: lockedBoard({ id: "board.home", regions: [RESOURCES_REGION] }),
+          readings: [],
+        }
       : tendy,
   ),
 });
@@ -179,6 +183,7 @@ test("Release goes to the machine and toolkit that hold the lease, and that mach
     {
       kind: "pressResource",
       machine: "devbox",
+      garden: homeOf(fixture())!.id,
       toolkit: ToolkitId.spelled("kilns"),
       label: "Release",
       tool: "kilns.releaseFor",
@@ -235,7 +240,7 @@ const shownFor = (
   over: Partial<Parameters<typeof resourcesShown>[0]>,
 ): ReturnType<typeof resourcesShown> =>
   resourcesShown({
-    view: { of: "every garden" },
+    everyMachine: true,
     machines: fixture().machines,
     reads: new Map([
       [
@@ -269,12 +274,43 @@ const shownFor = (
     ...over,
   });
 
-test("a garden's own board shows only what its Tendies hold", () => {
-  expect(
-    shownFor({ view: { of: "this garden", tendies: new Set([MOSS]) } }).map(
-      (one) => [one.machine, one.count],
-    ),
-  ).toEqual([["local", 1]]);
+test("a garden's own board leaves out a machine where it holds nothing", () => {
+  const holding = (everyMachine: boolean) =>
+    shownFor({
+      everyMachine,
+      reads: new Map([
+        [
+          "local",
+          { heard: { resources: QUIET, at: FIXTURE_NOW }, refused: null },
+        ],
+        [
+          "devbox",
+          { heard: { resources: BUSY, at: FIXTURE_NOW }, refused: null },
+        ],
+      ]),
+    }).map((one) => one.machine);
+  expect([holding(true), holding(false)]).toEqual([
+    ["local", "devbox"],
+    ["devbox"],
+  ]);
+});
+
+test("machines are read each minute while the window is seen, and not while it is hidden", async () => {
+  const { seen, clock, visibility } = drawn(fixture(), {
+    local: QUIET,
+    devbox: BUSY,
+  });
+  const reads = () =>
+    seen.acts.filter((one) => one.kind === "readResources").length;
+  await waitFor(() => expect(reads()).toBe(2));
+  await act(async () => {});
+  await act(async () => clock.advance(60_000));
+  const shown = reads();
+  await act(async () => visibility.hide());
+  await act(async () => clock.advance(180_000));
+  const hidden = reads();
+  await act(async () => visibility.show());
+  expect([shown, hidden, reads()]).toEqual([4, 4, 6]);
 });
 
 test("a reading that grows old is said to be, by its time", () => {
@@ -290,7 +326,9 @@ test("where presses are not offered, as on a phone, the leases are shown without
   expect(
     shownFor({ mayPress: false }).flatMap((one) =>
       one.kinds.flatMap((kind) =>
-        kind.items.map((item) => [item.title, item.press, item.also]),
+        kind.leases.kind === "read"
+          ? kind.leases.items.map((item) => [item.title, item.press, item.also])
+          : [],
       ),
     ),
   ).toEqual([
@@ -298,10 +336,4 @@ test("where presses are not offered, as on a phone, the leases are shown without
     ["Thistle", null, null],
     ["Thistle", null, null],
   ]);
-});
-
-test("Home's shipped board holds Resources", () => {
-  expect(shippedBoard("home").template.regions).toContainEqual(
-    RESOURCES_REGION,
-  );
 });

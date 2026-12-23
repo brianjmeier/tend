@@ -7000,7 +7000,7 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     ]);
     expect(
       boardOn(waiting.data, home).template.regions.map((one) => one.id),
-    ).toEqual(["gardens", "asks", "looks", "resources"]);
+    ).toEqual(["gardens", "asks", "looks"]);
     expect(locked.body).toEqual({ kind: "changed" });
     expect(after.sequence).toBeGreaterThan(waiting.sequence);
     expect(boardOn(after.data, home).template.regions).toContainEqual(
@@ -7032,7 +7032,7 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     expect([
       board.template.regions.map((one) => one.id),
       board.proposals,
-    ]).toEqual([["gardens", "asks", "looks", "resources", "pantry"], []]);
+    ]).toEqual([["gardens", "asks", "looks", "pantry"], []]);
   });
 
   test("Again on a source a board shows is the person's: read a moment ago it answers when, a source the board does not show is refused in words, and a Tendy's credential is refused", async () => {
@@ -7240,7 +7240,6 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
       "gardens",
       "asks",
       "looks",
-      "resources",
       "running",
     ]);
     expect(settings.body).toEqual({

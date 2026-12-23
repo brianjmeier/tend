@@ -1,6 +1,8 @@
 import {
   bindsSource,
   RESOURCES_REGION,
+  settled,
+  type BoundRegion,
   type GardenBoard,
   type Json,
   type Region,
@@ -17,20 +19,17 @@ const LISTS: Readonly<Record<string, string>> = {
   "servers.leases": "Servers",
 };
 
-const isLeaseList = (region: Region): boolean =>
+const isLeaseList = (region: Region): region is BoundRegion =>
   bindsSource(region) && Object.hasOwn(LISTS, region.source.name);
 
-const turned = (region: Region): Region =>
-  bindsSource(region)
-    ? {
-        ...RESOURCES_REGION,
-        id: region.id,
-        title:
-          region.title === LISTS[region.source.name]
-            ? RESOURCES_REGION.title
-            : region.title,
-      }
-    : region;
+const turned = (region: BoundRegion): Region => ({
+  ...RESOURCES_REGION,
+  id: region.id,
+  title:
+    region.title === LISTS[region.source.name]
+      ? RESOURCES_REGION.title
+      : region.title,
+});
 
 export const withResources = (board: GardenBoard): GardenBoard | null => {
   const { regions } = board.template;
@@ -43,19 +42,7 @@ export const withResources = (board: GardenBoard): GardenBoard | null => {
     if (!isLeaseList(region)) return [region];
     return at === first && !shown ? [turned(region)] : [];
   });
-  const kept = new Set(next.map((region) => region.id));
-  const gone = new Set(
-    regions.map((region) => region.id).filter((id) => !kept.has(id)),
-  );
-  return {
-    template: { ...board.template, regions: next },
-    proposals: board.proposals.filter(
-      ({ edit }) => edit.kind === "add" || !gone.has(edit.region),
-    ),
-    places: board.places.filter(
-      ({ card }) => card.kind === "note" || !gone.has(card.region),
-    ),
-  };
+  return settled(board, { ...board.template, regions: next }, board.proposals);
 };
 
 export const turnLeaseLists = async (writer: Writer): Promise<void> => {

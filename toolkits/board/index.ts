@@ -4,6 +4,7 @@ import {
   own,
   BOARD_COMPONENTS,
   CANVAS_REGION,
+  RESOURCES_REGION,
   ComponentId,
   COMPONENTS,
   CORE_SOURCES,
@@ -858,7 +859,11 @@ export default defineToolkit({
   skills: [VISUAL_KIT_SKILL],
   components: {
     ...BOARD_COMPONENTS,
-    home: { params: [], regions: HOME_WITH_SETUP, template: HOME_TEMPLATE },
+    home: {
+      params: [],
+      regions: [...HOME_WITH_SETUP, RESOURCES_REGION],
+      template: HOME_TEMPLATE,
+    },
     garden: {
       params: [],
       regions: BOARD_COMPONENTS.garden,

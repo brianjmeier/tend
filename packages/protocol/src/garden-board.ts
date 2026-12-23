@@ -88,7 +88,7 @@ export const lockedBoard = (template: Template): GardenBoard => ({
   places: [],
 });
 
-const settled = (
+export const settled = (
   board: GardenBoard,
   template: Template,
   proposals: readonly Proposal[],

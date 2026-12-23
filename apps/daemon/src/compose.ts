@@ -2543,7 +2543,6 @@ const composeIn = async (
     world,
     under,
     toolkits: () => registry().toolkits(),
-    root: roster.root,
     hand: running.toolkitHand,
     inputOf: running.inputOf,
     press: running.pressHeld,
@@ -3610,7 +3609,7 @@ const composeIn = async (
     procedure("daemon.report", "app", async () =>
       reportOf(buildId, startedAt, phases(), troubleGroups()),
     ),
-    procedure("resources.read", "app", () => resources.read()),
+    procedure("resources.read", "app", (input) => resources.read(input.garden)),
     procedure("resources.press", "app", (input, _as, signal) =>
       resources.press(input, signal),
     ),
