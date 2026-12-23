@@ -76,6 +76,23 @@ afterEach(async () => {
 });
 
 describe("the person's folder, through git", () => {
+  test("what Tend is still writing in its own part of the folder is nobody's edit", async () => {
+    const { root, folder } = await repositoryWithFolder();
+    const at = gitFolder(realWorld(), folder, reach);
+    const tree = git(["rev-parse", "HEAD:setup/gardens"], root);
+    await mkdir(join(folder, ".tend"));
+    await symlink("/nonexistent", join(folder, ".tend", "sdk"));
+    await writeFile(join(folder, ".tend", "..gitignore.1.2.tmp"), "*\n");
+    expect(await at.state()).toEqual({ kind: "repository", tree, changed: [] });
+    await mkdir(join(folder, "toolkits", ".tend"));
+    await writeFile(join(folder, "toolkits", ".tend", "mine.ts"), "");
+    expect(await at.state()).toEqual({
+      kind: "repository",
+      tree,
+      changed: ["toolkits/.tend/mine.ts"],
+    });
+  });
+
   test("the port lands as the person's own commit in their history, holding only the files in their folder", async () => {
     const { root, folder } = await repositoryWithFolder();
     const at = gitFolder(realWorld(), folder, reach);
