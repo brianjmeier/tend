@@ -1,13 +1,27 @@
 import { describe, expect, test } from "bun:test";
 
+import { decodeWith } from "./decode";
 import {
   keysOf,
   keysRefusal,
+  lookAsked,
   OVERLAY_KEYS_DEFAULT,
   overlayOnRefusal,
   pressedKeys,
   spelledKeys,
 } from "./overlay";
+
+test("a look that names no app, as Home on an older linked machine sends it, reads as one at what it may see already", () => {
+  expect([
+    decodeWith(lookAsked, {}),
+    decodeWith(lookAsked, { app: "Safari" }),
+    (lookAsked.schema as { readonly required: readonly string[] }).required,
+  ]).toEqual([
+    { kind: "decoded", value: { app: null } },
+    { kind: "decoded", value: { app: "Safari" } },
+    ["app"],
+  ]);
+});
 
 describe("the overlay's key combination", () => {
   test("the default is Control, Option and Space, and its spelling reads back as itself and is taken", () => {
