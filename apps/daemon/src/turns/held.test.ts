@@ -66,3 +66,23 @@ test("a file kept before words no program had shown a sign of were written down 
     held: NOTHING_HELD,
   });
 });
+
+test("with no turn running, the file holds only what the released Tend before this one reads, so going back to it loses no waiting words", async () => {
+  const files = memFiles();
+  await writeHeld(files, PATH, { ...NOTHING_HELD, words: [screen] });
+  const written = JSON.parse(
+    new TextDecoder().decode(await files.read(PATH)),
+  ) as Record<string, unknown>;
+  expect(Object.keys(written).sort()).toEqual([
+    "fyis",
+    "keep",
+    "notice",
+    "putBack",
+    "stopped",
+    "words",
+  ]);
+  expect(await readHeld(files, PATH)).toEqual({
+    kind: "read",
+    held: { ...NOTHING_HELD, words: [screen] },
+  });
+});
