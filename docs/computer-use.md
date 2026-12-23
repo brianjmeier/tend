@@ -195,6 +195,101 @@ posts.
 
 If the bar cannot be shown, nothing is done.
 
+## On Linux
+
+The toolkit also works on a Linux desktop, with the same card, bar, Stop and
+tools. No release holds the Linux helper yet, so for now it runs only where
+somebody builds it.
+
+### Which desktops
+
+It works in an **X11** session of Xfce, Mutter, Openbox or i3. Any other desktop
+is refused before anything is seen or done, and the refusal says why and what the
+person can do:
+
+- **Wayland**, on every desktop. Wayland lets no program check which window takes
+  a key right before the key is sent, so Tend could not keep to the allowed apps.
+  The person can sign out and pick an X11 session, often called Xorg, if the
+  sign-in screen lists one. Most new computers list none, and computer use does
+  not work on those yet.
+- **KWin, Cinnamon's Muffin, MATE's Marco and IceWM**, and any window manager
+  that is not in the list above. Each has to keep every promise in
+  [`promises.ts`](../native/computer-linux/desktop/promises.ts) first. Marco
+  showed the bar only after two seconds, and Muffin lost it on another
+  workspace.
+
+### What a yes promises there
+
+Linux programs carry no developer's signature, so the promise is weaker than on
+the Mac, and the card says so:
+
+> "Harbour" is the program an administrator installed on this computer, in the
+> Debian package harbour. Another program running as you could still have put its
+> own code into it.
+
+X11 does not keep programs that run as you apart. Any of them can read
+the screen, send keys and clicks to any window, and so press Allow on that card.
+Turn computer use on there only if you trust all of them.
+
+Tend reads the program file of the process that owns the window, as the X server
+names it, and never what the window says of itself. An app can be allowed only
+when an administrator alone can change that file and every folder above it, and
+the system's own package list names its package. Tend reads the lists of Debian
+and Ubuntu, Arch, and NixOS, where the app must be part of the system and not
+only in the store.
+
+These can never be allowed, and the answer says which it is:
+
+- a program in the person's own folders, or in any place they can write to
+- one that runs whatever it is given, such as Python, Node or a plain Electron
+- one that was updated since it started, until it is opened again
+- a Flatpak or a Snap, for now
+
+### What differs from the Mac
+
+- Tend's own helper sends the keys, not the driver. It holds the X server for a
+  few milliseconds, checks the window and its program again, lends that window
+  the keyboard and gives it back. Keys the person presses meanwhile are kept and
+  handed to their own window.
+- **Who pressed.** The X server names the device behind each press and key. What a
+  program posts in the usual way comes from a device the server marks for that, so
+  Tend tells it from your hand: only yours presses the bar while a Tendy has the
+  pointer, and a button that your mouse holds stays down when the driver ends.
+  Tend cannot tell a program that makes up a whole mouse or keyboard of its own.
+  Linux lets only an administrator do that, or a program that was given
+  `/dev/uinput`, as some remote control and key mapping tools are.
+- The Linux driver calls a line and a text area alike, so the helper asks the app
+  itself, right before several lines are set, whether the field takes them.
+- A shortcut that the desktop or another program takes is refused. So is typing
+  while another program holds the whole keyboard, and a letter the person's
+  keyboard has no key for.
+- An app built on Chromium shows no rows if accessibility was off when it
+  started. Close it and open it again. From behind it can also miss a shortcut of
+  its own menu, though the keys arrive. The answer then says that no row changed.
+- While an app has a dialog to open or save a file up, nothing is seen or done in
+  any of its windows, as on the Mac. Tend knows GTK 3's by the name it puts on the
+  window, Qt's by the names or the kinds of its parts, and the one of the
+  desktop's portal by the program that draws it. The portal's closes the app it
+  belongs to and any window it lies over. When an app has another dialog open and
+  does not say what that is, nothing is done. A file picker that an app draws in
+  its own page or window has no such mark, so Tend does not know it.
+
+### What Flatpak and Snap need
+
+A second round, with an answer to each of these before either can be allowed:
+
+- **Whose the app is.** Its files belong to an administrator only when it was
+  installed for the whole computer. One installed for the person alone can be
+  changed by any program of theirs, and has to stay refused.
+- **What names it.** The app's id and the remote it came from, read from
+  Flatpak's or Snap's own records and never from the process, since a sandbox can
+  show any path. The card has to name the remote, as anybody can run one.
+- **What runs.** The process has to be traced to that app from outside its
+  sandbox, by its control group or its mount, and an override that adds code to
+  it has to be found.
+- **Its dialogs.** Portals draw them in another program, which is the person's to
+  answer.
+
 ## The tools
 
 `computer.windows` lists the open windows, and an app you have not allowed by
@@ -455,6 +550,12 @@ A daemon with no helper beside it refuses in words.
   machines using one Mac, with a stand-in for the bar and the driver.
 - `bun run test computer` on Apple silicon builds the helper and checks its
   own logic without capturing the desktop or posting events.
+- [`run.sh`](../native/computer-linux/desktop/run.sh) tries one Linux desktop in
+  Docker, such as `run.sh promises debian openbox`, with the real toolkit, driver
+  and helper.
+  [`combinations.ts`](../native/computer-linux/desktop/combinations.ts) lists
+  them all. GitHub runs one X11 and one Wayland desktop of each distro on a
+  change, and all of them each night.
 - `bun run test driver` holds the stand-in to the driver Tend ships. It runs in
   CI, on GitHub's Macs only, and is refused anywhere else, so no test starts
   the driver on a person's Mac.

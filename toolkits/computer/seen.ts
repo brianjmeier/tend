@@ -80,6 +80,9 @@ export type Seen = {
   pointsAt(aim: Aim): readonly Spot[];
 };
 
+// The Linux driver gives a row that is scrolled away a place all the same, where something else is.
+const SCROLLED_AWAY = /\boff-screen: scroll it into view\b/;
+
 const numbersIn = <Key extends string>(
   value: unknown,
   keys: readonly Key[],
@@ -138,7 +141,7 @@ export const seenIn = (
     for (const one of facts.elements) {
       if (!isRecord(one) || typeof one.element_token !== "string") continue;
       const frame = numbersIn(one.frame, ["x", "y", "w", "h"]);
-      if (frame === null) {
+      if (frame === null || SCROLLED_AWAY.test(String(one.description))) {
         outOfSight.add(one.element_token);
         continue;
       }

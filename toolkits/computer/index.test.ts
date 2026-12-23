@@ -1343,6 +1343,19 @@ describe("the person's Mac", () => {
     });
 
     test("a row that is scrolled out of sight is said to be so, and one in the menu bar is still for the menu", async () => {
+      const rows: readonly Json[] = [
+        { element_token: "s00000001:3", role: "AXButton" },
+        { element_token: "s00000001:4", role: "AXMenuBar" },
+        // The Linux driver gives it a place, and says this.
+        {
+          element_token: "s00000001:6",
+          role: "section",
+          frame: { x: 120, y: 90, w: 40, h: 20 },
+          description:
+            "off-screen: scroll it into view before a pixel action; element actions still reach it",
+        },
+        null,
+      ];
       const { tend, mac } = ready((asked) => {
         const answer = calmMac(asked);
         if (answer === "never" || asked.tool !== "get_window_state")
@@ -1351,11 +1364,7 @@ describe("the person's Mac", () => {
           ...answer,
           structuredContent: {
             ...(answer.structuredContent as object),
-            elements: [
-              { element_token: "s00000001:3", role: "AXButton" },
-              { element_token: "s00000001:4", role: "AXMenuBar" },
-              null,
-            ],
+            elements: rows,
           },
         };
       });
@@ -1363,7 +1372,8 @@ describe("the person's Mac", () => {
       const before = mac.asked.length;
       const clicked = async (element: string) =>
         why(await tend.call("computer.click", { window: 7, element }));
-      expect(await clicked("s00000001:3")).toContain("out of sight");
+      for (const row of ["3", "6"])
+        expect(await clicked(`s00000001:${row}`)).toContain("out of sight");
       expect(await clicked("s00000001:3")).not.toContain("latest look");
       expect(await clicked("s00000001:4")).toContain("computer.menu");
       expect(await clicked("s00000001:5")).toContain("latest look");
@@ -1807,7 +1817,9 @@ describe("the person's Mac", () => {
       ["computer.look", { window: 7 }],
       ["computer.click", click],
     ] as const)
-      expect(why(await tend.call(call, input))).toContain("macOS itself draws");
+      expect(why(await tend.call(call, input))).toContain(
+        "the system itself draws",
+      );
     expect(mac.asked).toHaveLength(before);
     expect(await tend.call("computer.windows", {})).toEqual(
       done("windows", []),

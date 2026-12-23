@@ -90,7 +90,7 @@ type OnMac = Exclude<Name, "takeOver" | "giveBack">;
 type InWindow = Exclude<OnMac, "windows" | "look" | "open">;
 
 // The driver would have keys sent to the front, which Tend never does.
-const TO_THE_FRONT = /foreground|delivery_mode/i;
+const TO_THE_FRONT = /foreground|delivery_mode(?!=background)/i;
 const NOT_FROM_BEHIND =
   "This app does not take that from Tend, so nothing was sent. For a field, try computer.set with its element. Otherwise tell the person what is left to do.";
 const MAY_NOT_ARRIVE =
@@ -330,7 +330,7 @@ const BY_MENU =
 const NO_MENU =
   "That app has no menu of that name, so nothing was chosen. Give the names from the menu bar down, as they are written.";
 
-const UNREAD_MENUS = tryAgain("The Mac could not read that app's menus");
+const UNREAD_MENUS = tryAgain("The computer could not read that app's menus");
 
 const menuName = (title: string): string =>
   title
@@ -386,7 +386,7 @@ const acted = async (
       ? keyInside(
           name,
           (name === "type" ? input.text : input.value) as string,
-          aims.some(seen.isTextArea),
+          aims.some(seen.isTextArea) || mac.judgesLines(),
         )
       : null;
   if (key !== null) return refused("invalid", key);

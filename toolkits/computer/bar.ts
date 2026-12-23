@@ -1,6 +1,7 @@
 import { isRecord, succeeded, type Json, type TendyId, type World } from "tend";
 import { eachLine, saidIn } from "./driver";
 import type { Spot } from "./seen";
+import { desktopOf, systemOf, type System } from "./system";
 import { tryAgain } from "./words";
 
 const OPEN_MS = 10_000;
@@ -26,6 +27,8 @@ export type Use = {
 export type Said = { readonly [key: string]: unknown };
 
 export type Bar = {
+  /** The kind of desktop it stands on. */
+  readonly system: System;
   show(rows: readonly Row[]): Promise<void>;
   act(act: Act): Promise<void>;
   /** Asks the Mac one thing, read afresh once the rows shown so far are drawn. Null when it did not answer in time, or at all. */
@@ -105,7 +108,7 @@ export const openBar = async (
     program: helper,
     args: [],
     cwd: "/",
-    env: [],
+    env: desktopOf(world),
     stdin: new Uint8Array(),
   });
   if (started.kind !== "started") return NEEDS_MAC;
@@ -113,6 +116,7 @@ export const openBar = async (
   let over = false;
   let asked = 0;
   const waiting = new Map<number, (said: Said | null) => void>();
+  let desktop: unknown = null;
   const write = (value: object): Promise<void> =>
     piped.input.write(new TextEncoder().encode(`${JSON.stringify(value)}\n`));
   const close = async (): Promise<void> => {
@@ -122,7 +126,10 @@ export const openBar = async (
   const ready = new Promise<boolean>((resolve) => {
     void eachLine(piped.output, (line) => {
       const said = saidIn(line);
-      if (said.kind === "ready") resolve(true);
+      if (said.kind === "ready") {
+        desktop = said.desktop;
+        resolve(true);
+      }
       if (said.kind === "stop" && typeof said.tendy === "string")
         stop(said.tendy as TendyId);
       if (said.kind === "answer" && typeof said.ask === "number")
@@ -147,6 +154,7 @@ export const openBar = async (
       "Tend could not show the person that you are using their computer",
     );
   return {
+    system: systemOf(world, desktop),
     show: (rows) => write({ rows }),
     act: (act) => write({ act }),
     ask: (question) => {
@@ -184,7 +192,7 @@ export const missingGrants = async (
         program: helper,
         args: [],
         cwd: "/",
-        env: [],
+        env: desktopOf(world),
         stdin: new TextEncoder().encode(JSON.stringify({ action: "grants" })),
       },
       late.signal,

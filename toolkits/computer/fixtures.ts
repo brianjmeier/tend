@@ -394,6 +394,8 @@ export type PlayedMac = {
   panelIs(window: number): void;
   /** What the helper says an app's menus are called, from the left. */
   menus(titles: readonly string[] | "cannot say"): void;
+  /** Stands on a Linux desktop of that name, whose own process sends keys. */
+  on(desktop: "x11"): void;
   /** Answers what the bar is asked by itself, over windows that hold state. */
   helpedBy(helper: (asked: { readonly [key: string]: Json }) => object): void;
   /** Typing takes this long for each letter, as in a browser, and every other action touches the app so many times, as far apart. Nothing but the end of the driver stops it. */
@@ -457,6 +459,8 @@ export const playMac = (
   };
   const readsMac = (told: { readonly [key: string]: unknown }): Json => {
     if (told.action === "menus") return menus;
+    if (told.action === "keys") return { sent: true, words: "Typed." };
+    if (told.action === "field") return { goes: true };
     if (told.action === "app") {
       const name = String(told.app).replace(/^.*\/|\.app$/g, "");
       const app = appOf(name, told.exclude);
@@ -524,6 +528,7 @@ export const playMac = (
   const up = new Map<"bar" | "driver", PipedProgram>();
   let next: "shows" | "ends" | "shows and ends" | "hangs" = "shows";
 
+  let desktop: string | null = null;
   let isMute = false;
   let slow: {
     readonly clock: Garden["clock"];
@@ -547,7 +552,11 @@ export const playMac = (
       up.set("bar", program);
       isBarNext = false;
       if (next.startsWith("shows"))
-        void program.says.write(bytes('{"kind":"ready"}\n'));
+        void program.says.write(
+          bytes(
+            `${JSON.stringify({ kind: "ready", ...(desktop === null ? {} : { desktop }) })}\n`,
+          ),
+        );
       if (next.endsWith("ends")) over("bar", program);
     } else if (typeof told.ask === "number") {
       due = due.flatMap((one) => {
@@ -679,6 +688,9 @@ export const playMac = (
     },
     panelIs: (window) => {
       panels.add(window);
+    },
+    on: (one) => {
+      desktop = one;
     },
     helpedBy: (helper) => {
       helps = helper;
