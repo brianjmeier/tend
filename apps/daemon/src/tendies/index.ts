@@ -2513,7 +2513,7 @@ const roster = (
     if (!runs.accepting()) return "over";
     if (!isLive(live(id))) return giveBack();
     if (preparingIn(writer.doc(), id) === null) return "over";
-    if (conversations.edge(id) !== null) return begunAlready(id);
+    if (conversations.edge(id) !== null) return preparedNow(id);
     if (checkout.kind === "refused")
       return couldNotBegin(asked, checkout.refusal.why);
     await keep(id, (was) => ({ ...was, worktree: checkout.at }));
@@ -2521,7 +2521,7 @@ const roster = (
     if (!isLive(entry)) return giveBack();
     const starter = forkIn(writer.doc(), id);
     if (starter !== null) {
-      await begunAlready(id);
+      await preparedNow(id);
       preparing.delete(id);
       if (!turnRuns(starter)) waitForForks(starter);
       return "over";
@@ -2531,13 +2531,14 @@ const roster = (
       if (!runs.accepting()) return "over";
       if (woken.kind === "asleep") return couldNotBegin(entry, woken.why);
     }
-    await briefed(entry, pressed);
+    // Words that wait here are its brief, held at an earlier try.
+    if (!(await conversations.wordsWaiting(id))) await briefed(entry, pressed);
     return runs.accepting() || conversations.edge(id) !== null
-      ? begunAlready(id)
+      ? preparedNow(id)
       : "over";
   };
 
-  const begunAlready = async (id: TendyId): Promise<"over"> => {
+  const preparedNow = async (id: TendyId): Promise<"over"> => {
     await writer.commit(() => new Map([[preparingKey(id), null]]));
     return "over";
   };
@@ -4146,7 +4147,6 @@ const roster = (
         () =>
           new Map<PartKey, Json | null>([
             [forkKey(tendy), null],
-            [preparingKey(tendy), null],
             [readsKey(tendy), null],
             [finishingKey(tendy), null],
           ]),
@@ -4165,6 +4165,8 @@ const roster = (
         );
         await (asleep === undefined ? kept(ended) : endedAsleep(ended, asleep));
       });
+      // Last, so that one whose end was not kept is still begun or ended again.
+      if (preparingIn(writer.doc(), tendy) !== null) await preparedNow(tendy);
     } catch (error) {
       return refused(
         "unreachable",

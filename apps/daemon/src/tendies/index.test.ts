@@ -29,6 +29,7 @@ import {
   poolsOfMaps,
   GARDENER,
   HOLDS_NOTHING,
+  isRecord,
   ModelId,
   ProgramName,
   RegionId,
@@ -311,6 +312,9 @@ type Bench = {
   readonly choices: Models;
   readonly talks: Conversations;
   readonly forgotten: readonly TendyId[];
+  readonly unkept: (
+    which: (record: { readonly [field: string]: Json }) => boolean,
+  ) => void;
   readonly mailed: readonly (readonly [TendyId, string, string])[];
   readonly proposed: readonly TendyId[];
   readonly repinned: readonly TendyId[];
@@ -665,7 +669,20 @@ const opening = async (
     setup.reopens,
   );
   const runtime = createDaemonRuntime();
-  const own = setup.state(await stateWriter(fake.world));
+  const state = setup.state(await stateWriter(fake.world));
+  type Unkept = (record: { readonly [field: string]: Json }) => boolean;
+  let unkept: Unkept = () => false;
+  const own: typeof state = {
+    ...state,
+    commit: (change) =>
+      state.commit((doc) => {
+        const parts = change(doc);
+        for (const part of parts.values())
+          if (isRecord(part) && unkept(part as never))
+            throw new Error("the disk is full");
+        return parts;
+      }),
+  };
   let gate: (
     key: PartKey,
     value: Json | null,
@@ -938,6 +955,9 @@ const opening = async (
       choices,
       talks: kept,
       forgotten,
+      unkept: (which) => {
+        unkept = which;
+      },
       mailed,
       proposed,
       repinned,
@@ -8315,6 +8335,21 @@ describe("a role whose Tendies work in a worktree", () => {
         "live",
       ]);
       await again.stop();
+    });
+
+    test("one whose end could not be kept is ended a minute later, and its starter is told then", async () => {
+      const { b, setup } = await stalled();
+      const tendy = startedTendy(await late(b, begun(b, PERSON)));
+      setup.repo.cut(REMOTE);
+      b.unkept((record) => record.id === tendy && record.kind === "ended");
+      setup.repo.release(REMOTE);
+      await settled();
+      expect([recordOf(b, tendy).kind, b.mailed.length]).toEqual(["live", 0]);
+      b.unkept(() => false);
+      b.fake.clock.advance(PREPARED_AGAIN_MS);
+      await settled();
+      expect([recordOf(b, tendy).kind, b.mailed.length]).toEqual(["ended", 1]);
+      await b.stop();
     });
 
     test("a fork waits for its repository too, and begins as a fork once it is ready", async () => {
