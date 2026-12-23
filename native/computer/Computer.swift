@@ -192,6 +192,8 @@ enum Sense: String, Decodable {
     case hearing, seeing
 }
 
+let TEND_BUNDLE = "dev.tend.window"
+
 struct Hidden: Encodable {
     let kind = "hidden"
 }
@@ -283,6 +285,17 @@ final class Look {
 
     func picture<Picture>(behind front: App, take: () async throws -> Picture?) async throws -> Picture? {
         hides(front) ? nil : try await take()
+    }
+
+    func shot<Picture>(behind front: App, take: () async throws -> Picture?) async throws -> Picture {
+        // Tend's own windows are always left out, and Home still looks at what is around them.
+        guard front.bundle == TEND_BUNDLE || !hides(front) else {
+            throw Failure("An app the person leaves out is in front, so Tend took no picture.")
+        }
+        guard let picture = try await take() else {
+            throw Failure("An app the person leaves out opened while the picture was taken, so it was dropped. Look again.")
+        }
+        return picture
     }
 }
 
