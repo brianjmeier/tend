@@ -38,17 +38,21 @@ export const putBackUnscreened = (putBack: PutBack | null): PutBack | null => {
   return putBack === null || words === undefined ? null : { ...putBack, words };
 };
 
-export const heldUnscreened = (held: Held): Held => ({
-  ...held,
-  words: held.words.flatMap(unscreened),
-  putBack: putBackUnscreened(held.putBack),
-  unseen: unscreenedIn(held.unseen),
-});
+/** The very same when it holds nothing of the screen. */
+export const heldUnscreened = (held: Held): Held => {
+  const left = {
+    ...held,
+    words: held.words.flatMap(unscreened),
+    putBack: putBackUnscreened(held.putBack),
+    unseen: unscreenedIn(held.unseen),
+  };
+  return heldText(left) === heldText(held) ? held : left;
+};
 
 /** The kept file as another machine may have it, since the apps a person allowed Home do not move with it. */
 export const heldToSend = (bytes: Uint8Array): Uint8Array => {
   const read = heldIn(bytes);
   if (read.kind === "unreadable") return bytes;
-  const left = heldText(heldUnscreened(read.held));
-  return left === heldText(read.held) ? bytes : new TextEncoder().encode(left);
+  const left = heldUnscreened(read.held);
+  return left === read.held ? bytes : new TextEncoder().encode(heldText(left));
 };

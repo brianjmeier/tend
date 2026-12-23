@@ -577,6 +577,24 @@ describe("once the person took an app back, nothing that was read of it goes out
     expect(await nextHears(b)).toContain("why?");
   });
 
+  test("while no program runs, what cannot be read is left as it is, and the next start says so", async () => {
+    const b = bench();
+    const path = `${UNDER}/${BUILDER}/held.json`;
+    const torn = new TextEncoder().encode('{"words": [');
+    await b.world.files.writePrivate(path, torn);
+    await b.rests().forgetScreen(BUILDER);
+    expect(await keptBy(b)).toBe('{"words": [');
+    const { talks } = await b.starts();
+    expect(
+      (await talks.pages(BUILDER).page(null)).rows.map(({ row }) => row),
+    ).toContainEqual(
+      expect.objectContaining({
+        kind: "note",
+        words: "What this conversation held could not be read.",
+      }),
+    );
+  });
+
   test("words steered into a turn and not read yet come back without it", async () => {
     for (const ends of ["exits", "cut"] as const) {
       const b = bench(STEERS);
