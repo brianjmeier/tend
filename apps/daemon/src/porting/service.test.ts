@@ -10,7 +10,9 @@ import {
   type TendyStart,
 } from "../../../../packages/protocol/src/index";
 import { done } from "../../../../packages/tend/src/answers";
+import { realWorld } from "../../../../packages/world/src/real";
 import type { Asks, InName, Stated } from "../asks/index";
+import { pointsAt } from "../loader/sdk";
 import {
   BUILD as STAGED_BUILD,
   cleanupBenches,
@@ -341,6 +343,24 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
       done("fits", "the folder type-checks against the new SDK"),
     );
     expect(bench.started).toHaveLength(1);
+  });
+
+  test("a folder whose only change is the tsconfig.json Tend wrote is ported, and that file is left out of the commit", async () => {
+    const bench = await portBench({ git: true });
+    await pointsAt(realWorld().files, { kind: "tree", root: "/nonexistent" })(
+      bench.folder,
+    );
+    bench.agent = writes(LANTERN, NEW_LANTERN);
+    const answer = doneIn(await bench.service().port(STAGED_BUILD));
+    expect([answer, bench.git(["status", "--porcelain"])]).toEqual([
+      {
+        ported: {
+          commit: bench.git(["rev-parse", "HEAD"]),
+          changed: [LANTERN],
+        },
+      },
+      "?? tsconfig.json",
+    ]);
   });
 
   test("a break the agent leaves becomes one reminder on Home, and Ask Home hands Home the same words", async () => {

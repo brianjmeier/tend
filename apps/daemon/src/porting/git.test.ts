@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { realWorld } from "../../../../packages/world/src/real";
+import { pointsAt, POINTER_TEXT } from "../loader/sdk";
 import { gitFolder, sdkChange, SDK_SOURCE } from "./git";
 
 const made: string[] = [];
@@ -91,6 +92,36 @@ describe("the person's folder, through git", () => {
       tree,
       changed: ["toolkits/.tend/mine.ts"],
     });
+  });
+
+  test("the tsconfig.json Tend writes in the folder is nobody's edit until the person changes, stages or commits it", async () => {
+    const { root, folder } = await repositoryWithFolder();
+    const world = realWorld();
+    const at = gitFolder(world, folder, reach);
+    const changed = async () => {
+      const state = await at.state();
+      return state.kind === "repository" ? state.changed : state.why;
+    };
+    const config = join(folder, "tsconfig.json");
+    await pointsAt(world.files, { kind: "tree", root: "/nonexistent" })(folder);
+    const written = await changed();
+    await writeFile(config, `${POINTER_TEXT}// mine\n`);
+    const edited = await changed();
+    await writeFile(config, POINTER_TEXT);
+    git(["add", "--", "setup/gardens/tsconfig.json"], root);
+    const staged = await changed();
+    git(["commit", "--quiet", "--message", "Mine"], root);
+    await writeFile(config, "{}\n");
+    const committed = await changed();
+    git(["checkout", "--quiet", "--", "setup/gardens/tsconfig.json"], root);
+    await writeFile(join(folder, "toolkits", "tsconfig.json"), POINTER_TEXT);
+    expect([written, edited, staged, committed, await changed()]).toEqual([
+      [],
+      ["tsconfig.json"],
+      ["tsconfig.json"],
+      ["tsconfig.json"],
+      ["toolkits/tsconfig.json"],
+    ]);
   });
 
   test("the port lands as the person's own commit in their history, holding only the files in their folder", async () => {
