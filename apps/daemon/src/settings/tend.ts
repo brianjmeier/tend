@@ -205,24 +205,21 @@ const sameFrom = (a: From, b: From): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
 
 const movedSettings = (
-  settings: Pick<Settings, "listed" | "declared">,
+  settings: Pick<Settings, "sources">,
   garden: (id: TendyId) => string,
   from: TendyId,
   to: TendyId,
 ): readonly MovedSetting[] => {
-  const after = new Map(
-    settings.listed(to, null).map((one) => [one.setting.id, one.from]),
-  );
-  return settings.listed(from, null).flatMap((one) => {
-    const becomes = after.get(one.setting.id);
-    if (becomes === undefined || sameFrom(one.from, becomes)) return [];
+  const after = new Map(settings.sources(to).map((one) => [one.id, one.from]));
+  return settings.sources(from).flatMap(({ id, label, critical, from }) => {
+    const becomes = after.get(id);
+    if (becomes === undefined || sameFrom(from, becomes)) return [];
     return [
       {
-        id: one.setting.id,
-        label: one.setting.label,
-        critical:
-          (settings.declared(one.setting.id)?.critical ?? null) !== null,
-        was: fromWords(one.from, garden),
+        id,
+        label,
+        critical,
+        was: fromWords(from, garden),
         becomes: fromWords(becomes, garden),
       },
     ];
@@ -276,7 +273,7 @@ export const choseIn =
 
 export const moveChanges =
   (
-    settings: Pick<Settings, "listed" | "declared">,
+    settings: Pick<Settings, "sources">,
     roster: () => Roster,
     safety: (garden: TendyId) => Safety,
   ) =>
@@ -941,8 +938,8 @@ export const rolesStartedOf = (
   };
 };
 
-export const safetyOf = (value: SettingValue | null): Safety =>
-  (value?.chosen ?? value?.default) === "yolo" ? "yolo" : "reviewing";
+export const safetyOf = (taken: Taken | null): Safety =>
+  taken?.value === "yolo" ? "yolo" : "reviewing";
 
 type Reviewer =
   | { readonly kind: "set" }
@@ -953,7 +950,7 @@ const HOME_UNHEARD =
   "Home cannot be heard from this machine, so what a Tendy started here would run on is not known, and nothing was started.";
 
 export type SafetyReads = {
-  readonly safety: (garden: TendyId) => SettingValue | null;
+  readonly safety: (garden: TendyId) => Taken | null;
   readonly ladders: (garden: TendyId) => From | null;
   readonly served: (garden: TendyId) => boolean;
   /** Whether a garden no Fallbacks give a reviewer may go without one, or is reviewed all the same. */
@@ -982,9 +979,6 @@ export const gatingOf = (reads: SafetyReads): Gating => {
         : null,
   };
 };
-
-export const shownIn = (row: ListedSetting | null): Taken | null =>
-  row === null ? null : { value: row.setting.value, from: row.from };
 
 // A linked machine must hear the parent garden's choice before starting work.
 export const automationsOf = (taken: Taken | null): Automations =>

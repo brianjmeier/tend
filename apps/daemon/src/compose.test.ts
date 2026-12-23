@@ -5123,12 +5123,11 @@ describe("the gate reads Tend's own gate.safety", () => {
 
   test("only yolo turns judging off: the default, nothing at all and any other value read as reviewing", () => {
     expect([
-      safetyOf({ chosen: "yolo", default: "reviewing" }),
-      safetyOf({ chosen: null, default: "reviewing" }),
-      safetyOf({ chosen: "YOLO", default: "reviewing" }),
-      safetyOf({ chosen: 1, default: "yolo" }),
+      safetyOf({ value: "yolo", from: { kind: "default" } }),
+      safetyOf({ value: "YOLO", from: { kind: "default" } }),
+      safetyOf({ value: 1, from: { kind: "default" } }),
       safetyOf(null),
-    ]).toEqual(["yolo", "reviewing", "reviewing", "reviewing", "reviewing"]);
+    ]).toEqual(["yolo", "reviewing", "reviewing", "reviewing"]);
     expect(GATE_SAFETY).toBe("gate.safety" as never);
   });
 });

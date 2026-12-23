@@ -468,6 +468,8 @@ export type NameProposed = {
   readonly proposed: string;
 };
 
+export type LeavesTo = { readonly garden: TendyId; readonly to: TendyId };
+
 export type Tendies = {
   root(): TendyId | null;
   homeOn(): string | null;
@@ -593,6 +595,8 @@ export type Tendies = {
   sleepers(): readonly Pick<Live, "id" | "helping">[];
   snoozes(): Snoozes;
   grewIn(tendy: TendyId): TendyId | null;
+  /** The snoozed gardens that go back into this one, each with the garden it would go into instead once this one has ended. */
+  leavesTo(ending: TendyId): readonly LeavesTo[];
   snoozeInto(snoozing: SnoozingInto): Promise<SnoozedInto>;
   wakeOut(
     garden: TendyId,
@@ -3930,6 +3934,22 @@ const roster = (
     home,
   });
 
+  const leavesTo = (leaving: TendyId): readonly LeavesTo[] => {
+    const home = root();
+    if (home === null) return [];
+    const now = grounds(home);
+    const without: Grounds = {
+      ...now,
+      living: (id) => id !== leaving && now.living(id),
+    };
+    return [...snoozed]
+      .filter(([, { place }]) => placeBack(place, now).parent === leaving)
+      .map(([garden, { place }]) => ({
+        garden,
+        to: placeBack(place, without).parent,
+      }));
+  };
+
   const lastUnder = (parent: TendyId, tendy: TendyId): After =>
     order.filter((id) => id !== tendy && liveParentOf(id) === parent).at(-1) ??
     "first";
@@ -6355,6 +6375,7 @@ const roster = (
     plantKept,
     sleepers: () => alive().filter((entry) => asleepAbove(entry.id) !== null),
     snoozes: () => snoozed,
+    leavesTo,
     grewIn: grewInto,
     snoozeInto,
     wakeOut,

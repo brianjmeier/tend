@@ -486,7 +486,7 @@ describe("a garden on this machine, moved from the linked one", () => {
         answer,
         words: "not now",
       });
-    return { pair, root, reviewed, open, move, says };
+    return { pair, root, reviewed, open, moved, move, says };
   };
 
   test("a move that changes a critical setting is asked for and agreed only here, and may be refused there too", async () => {
@@ -497,7 +497,7 @@ describe("a garden on this machine, moved from the linked one", () => {
     const refused = await says(pair.far(), reviewed, "refuse");
     await pair.stop();
     const why =
-      "This move changes Safety, so it is asked for and agreed in Tend on the computer you sit at, and nothing was moved";
+      "A garden would run under another Safety, so this is done in Tend on the computer you sit at, and nothing was changed";
     expect([asked, agreed].map(({ body }) => whyOfBody(body))).toEqual([
       why,
       why,
@@ -506,6 +506,60 @@ describe("a garden on this machine, moved from the linked one", () => {
       "queued",
       "done",
     ]);
+  });
+
+  test("ending a garden that changes the Safety of another one counts from here, and a notice says what changed", async () => {
+    const { pair, root, reviewed, moved } = await gardens();
+    await rpcAnswer(pair.home, "settings.write", pair.home.app, {
+      tendy: root,
+      id: SettingId.spelled("gate.safety"),
+      path: [],
+      value: "yolo",
+    });
+    await rpcAnswer(pair.home, "settings.write", pair.home.app, {
+      tendy: reviewed,
+      id: SettingId.spelled("gate.safety"),
+      path: [],
+      value: "reviewing",
+    });
+    const snooze = (daemon: Daemon, until: Json) =>
+      rpc(daemon, "tendies.snooze", daemon.app, {
+        of: moved,
+        until,
+        why: "later",
+      });
+    const end = (daemon: Daemon) =>
+      rpc(daemon, "tendies.end", daemon.app, { tendy: reviewed, why: "done" });
+    const slept = await snooze(pair.far(), {
+      kind: "preset",
+      preset: "tomorrowMorning",
+    });
+    const there = await end(pair.far());
+    const kept = (await linesOf(pair.home)).some((one) => one.id === reviewed);
+    const here = await end(pair.home);
+    const woke = await snooze(pair.far(), { kind: "awake" });
+    const told = await until(
+      async () =>
+        (await firstData(pair.home)).data.asks.filter(
+          (one) => one.from === moved && one.wants.kind === "look",
+        ),
+      (looks) => looks.length === 2,
+    );
+    const line = (await linesOf(pair.home)).find((one) => one.id === moved);
+    await pair.stop();
+    expect(kindOfBody(slept.body)).toBe("done");
+    expect(whyOfBody(there.body)).toBe(
+      "A garden would run under another Safety, so this is done in Tend on the computer you sit at, and nothing was changed",
+    );
+    expect(kept).toBe(true);
+    expect([here, woke].map(({ body }) => kindOfBody(body))).toEqual([
+      "done",
+      "done",
+    ]);
+    expect(line?.parent).toBe(root);
+    expect(told.map((one) => one.context).join("\n")).toContain(
+      "Safety (critical): reviews each call",
+    );
   });
 
   test("a move that changes none is asked for and agreed there", async () => {
@@ -568,6 +622,56 @@ describe("Safety for a Tendy here", () => {
     });
   });
 
+  test.each([
+    ["give one to other gardens only", "elsewhere"],
+    ["give none", "nowhere"],
+  ] as const)(
+    "with Home's Fallbacks that %s, is reviewed under a garden of the linked machine, and goes by the Fallbacks where every garden above it runs here",
+    async (_give, where) => {
+      const { pair, root } = await paired(await rulesCode(), "reviewing");
+      const reviewed = await startOn(pair.home, root, "local", "reviewing");
+      const kitchen = await startOn(pair.home, root, "devbox", "reviewing");
+      const under = await startOn(pair.home, kitchen, "local", "reviewing");
+      await startOn(pair.home, root, "local", "reviewing");
+      await rpcAnswer(pair.home, "settings.write", pair.home.app, {
+        tendy: root,
+        id: SettingId.spelled("models.ladders"),
+        path: [],
+        value: [
+          ...(NO_REVIEWER_LADDERS as readonly Json[]),
+          ...(where === "elsewhere"
+            ? [
+                {
+                  kind: "fallbacks",
+                  name: "for-one",
+                  applies: { kind: "gardens", gardens: [reviewed] },
+                  accounts: [
+                    { program: "stand-in", credential: { kind: "own" } },
+                  ],
+                  models: [],
+                },
+              ]
+            : []),
+        ],
+      });
+      const put = async (launched: number) =>
+        (
+          await rpc(pair.home, "tools.call", tendyToken(pair.home, launched), {
+            call: "shelf.put",
+            input: { item: "jam" },
+          })
+        ).body;
+      const [held, open] = [await put(1), await put(2)];
+      const gate = await settingAt(pair.home, under, "gate.safety");
+      await pair.stop();
+      expect(gate).toBe("reviewing");
+      expect(whyOfBody(held)).toContain(
+        "The reviewer needs a program and an account under Fallbacks in Settings.",
+      );
+      expect(kindOfBody(open)).toBe("done");
+    },
+  );
+
   test("with Home on the linked machine and no reviewer in its Fallbacks, refuses at once a call that needs one, in words that say what to do", async () => {
     const pair = await linkedPairOn(
       await rulesCode(),
@@ -602,7 +706,7 @@ describe("Safety for a Tendy here", () => {
     );
     await pair.stop();
     expect(whyOfBody(put.body)).toContain(
-      "The person gives the reviewer a program and an account under Fallbacks in Settings, or chooses in this garden's own Safety setting to let its calls through.",
+      "The reviewer needs a program and an account under Fallbacks in Settings. Or turn Safety off for this garden, in its own settings.",
     );
     expect(kindOfBody(loosened.body)).toBe("done");
   });

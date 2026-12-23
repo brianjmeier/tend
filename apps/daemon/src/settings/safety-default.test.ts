@@ -61,8 +61,8 @@ describe("Safety and Automations where Home's value cannot be heard", () => {
     });
     if (opening.kind !== "opened") throw new Error(opening.why);
     expect([
-      safetyOf(opening.settings.read(HERE, GATE_SAFETY)),
-      safetyOf(opening.settings.read(FAR_HOME, GATE_SAFETY)),
+      safetyOf(opening.settings.taken(HERE, GATE_SAFETY)),
+      safetyOf(opening.settings.taken(FAR_HOME, GATE_SAFETY)),
     ]).toEqual(["reviewing", "reviewing"]);
     expect([
       automationsOf(opening.settings.taken(HERE, AUTOMATIONS)),

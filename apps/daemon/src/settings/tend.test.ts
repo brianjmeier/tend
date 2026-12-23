@@ -94,7 +94,7 @@ describe("Safety for a garden, from what its settings answer", () => {
   ) =>
     gatingOf({
       unreviewed: () => unreviewed,
-      safety: () => ({ chosen, default: "reviewing" }),
+      safety: () => ({ value: chosen, from: { kind: "default" } }),
       ladders: () => ladders,
       served: () => served,
     });

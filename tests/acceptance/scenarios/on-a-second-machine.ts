@@ -263,8 +263,8 @@ export const onASecondMachine: Scenario = {
 
     const devbox = daemons.daemon(1);
     const root = await homeTendy(home);
-    const fromDevbox = await start(
-      devbox,
+    const third = await start(
+      home,
       root,
       "builder",
       "",
@@ -273,14 +273,13 @@ export const onASecondMachine: Scenario = {
     );
     await eventually(
       daemons,
-      async () =>
-        (await devbox.data()).tendies.some((one) => one.id === fromDevbox),
+      async () => (await devbox.data()).tendies.some((one) => one.id === third),
       (listed) => listed,
     );
     expect(
       await devbox.call(
         "tendies.end",
-        { tendy: fromDevbox, why: "done from the devbox" },
+        { tendy: third, why: "done from the devbox" },
         PERSON,
       ),
     ).toMatchObject({ kind: "done" });
@@ -296,16 +295,15 @@ export const onASecondMachine: Scenario = {
       (both) => both.every((one) => one.length === 1),
     );
     expect(archives).toEqual([
-      [`${fromDevbox} builder ${root}`],
-      [`${fromDevbox} builder ${root}`],
+      [`${third} builder ${root}`],
+      [`${third} builder ${root}`],
     ]);
     expect(
-      await home.call("tendies.restore", { tendy: fromDevbox }, PERSON),
+      await home.call("tendies.restore", { tendy: third }, PERSON),
     ).toMatchObject({ kind: "done" });
     const restored = await eventually(
       daemons,
-      async () =>
-        (await devbox.data()).tendies.find((one) => one.id === fromDevbox),
+      async () => (await devbox.data()).tendies.find((one) => one.id === third),
       (one) => one !== undefined,
     );
     expect([restored?.parent, restored?.machine]).toEqual([

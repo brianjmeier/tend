@@ -98,6 +98,7 @@ type Finishes = (writing: Writing) => boolean;
 export type PersonHere = {
   answerRefusal(as: Caller, ask: CallId): Refusal | null;
   writeRefusal(as: Caller, writing: Writing): Answer | null;
+  /** Why a request puts no garden under another one, by moving it or by ending the one a snoozed garden goes back into. */
   moveRefusal(as: Caller, changes: readonly MovedSetting[]): Answer | null;
   /** The machine that asked carries out the person's answer, and may have to write the outcome here: while the answer is on its way to it, it writes what they answered, once. */
   relaying(to: MachineId, link: Link | null): Link | null;
@@ -217,7 +218,7 @@ export const personHere = ({
         ? null
         : refused(
             "denied",
-            `This move changes ${critical.label}, so it is asked for and agreed ${AT_THE_COMPUTER}, and nothing was moved`,
+            `A garden would run under another ${critical.label}, so this is done ${AT_THE_COMPUTER}, and nothing was changed`,
           );
     },
     relaying: (to, link) =>
