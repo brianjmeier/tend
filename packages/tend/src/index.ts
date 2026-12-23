@@ -297,6 +297,7 @@ export {
   atRest,
   workWords,
   questionsOf,
+  readsAsPattern,
   askUnnamed,
   lookUnnamed,
   revisionUnnamed,
