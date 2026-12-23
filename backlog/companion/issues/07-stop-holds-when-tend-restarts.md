@@ -1,5 +1,5 @@
 ID: COMP-7
-Status: backlog
+Status: done
 Landed:
 Type: bug
 Created: 2026-12-23

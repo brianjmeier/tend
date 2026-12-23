@@ -1,4 +1,10 @@
 import {
+  ALLOWED_APPS,
+  allowedApps,
+  isSameYes,
+  isStanding,
+} from "../allowed-apps";
+import {
   askedFor,
   drawnBy,
   knownOf as knownAskOf,
@@ -24,6 +30,8 @@ import {
   lookRefusal,
   arguedPage,
   NO_ASK_KEYED,
+  decodeWith,
+  leftOptionOf,
   questionsOf,
   questionsRefusal,
   waitOf,
@@ -270,6 +278,8 @@ import {
   getTendy,
   judgedAs,
   actsFor,
+  mailHandOf,
+  PERSON_MAILS_NOTHING,
   personCaller,
   reaches,
   seenBy,
@@ -316,6 +326,7 @@ import {
   reservedBranchWords,
   nobodyRuled,
   noToolWords,
+  notForAMachineWords,
   notItsOwnWords,
   notPinnedWords,
   notReadWords,
@@ -583,6 +594,10 @@ export type Garden = RoleBook &
     settle(): Promise<void>;
     acted(): Promise<readonly Acted[]>;
     answer(ask: CallId, label: string): Promise<Answer>;
+    /** The person closes a card, which picks the option that stands for that. */
+    dismiss(ask: CallId): Promise<void>;
+    /** A card closes with no word of the person's, as when its Tendy ends. */
+    dropped(ask: CallId): void;
     comment(letter: Letter, key: string): Promise<Answer>;
     published(name: string): Json | null;
     reading(garden: TendyId, source: string, params: Params): SourceRead | null;
@@ -601,6 +616,7 @@ export type Garden = RoleBook &
     ): Promise<AgainAnswer>;
     sources(): SourceCatalogue;
     choose(id: string, value: Json): void;
+    settingNow(id: string): Json | null;
     clone(remote: string): void;
     link(machine: string, linked: Linked): void;
     automate(garden: TendyId, automations: Automations): void;
@@ -1250,6 +1266,16 @@ export const gardenDescribedBy = (
     readonly calls: ReadonlyMap<string, OfferedCall | null>;
   };
   const picksRun = new Map<CallId, PicksRun>();
+  /** Whom a card is for, with the machine each ran on when it was raised. */
+  const whomFor = new Map<
+    CallId,
+    {
+      readonly toolkit: ToolkitId;
+      readonly call: OfferedCall;
+      readonly raisedFor: TendyId;
+      readonly tendies: readonly (readonly [TendyId, MachineId])[];
+    }
+  >();
   const answering = new Set<CallId>();
   const openTrouble = (
     toolkit: ToolkitId,
@@ -1270,6 +1296,15 @@ export const gardenDescribedBy = (
     askedBy: RaisedAs,
   ): CallId => {
     const id = raisedId(tendy, raisingOf(trouble), askedBy);
+    if (trouble.whenGone !== undefined)
+      whomFor.set(id, {
+        toolkit,
+        call: trouble.whenGone.call,
+        raisedFor: tendy,
+        tendies: trouble.whenGone.tendies.map(
+          (one) => [one, machineOf(one)] as const,
+        ),
+      });
     picksRun.set(id, {
       tendy,
       toolkit,
@@ -1291,7 +1326,7 @@ export const gardenDescribedBy = (
     return openTend(
       opening(
         personCaller(held.tendy),
-        { kind: "offered", toolkit: held.toolkit, by: held.tendy },
+        { kind: "offered", toolkit: held.toolkit, by: held.tendy, words: "" },
         memStore(NEVER_BROKEN),
         null,
         machineOf(held.tendy),
@@ -2694,9 +2729,14 @@ export const gardenDescribedBy = (
       if (refusal !== null) return refusal;
       if (toolkitOf(call) !== within)
         return refused("denied", notItsOwnWords(within, call));
+      if (machine !== tend.machine && tool.calledBy !== "toolkits")
+        return refused("denied", notForAMachineWords(call));
       kept.ranOn.push({ machine, call, input });
       return runTool(
-        toolkitOpening(HOME, within, machine as MachineId),
+        {
+          ...toolkitOpening(HOME, within, machine as MachineId),
+          sender: tend.machine,
+        },
         call,
         tool,
         input,
@@ -2835,9 +2875,10 @@ export const gardenDescribedBy = (
         : queued("the person to answer", {
             kind: "asks",
             asks: [
-              (named === "garden"
-                ? openTrouble(toolkit, by, trouble.key)?.id
-                : undefined) ?? raisedRunning(by, toolkit, trouble, "tendy"),
+              (named === "tendy"
+                ? undefined
+                : openTrouble(toolkit, by, trouble.key)?.id) ??
+                raisedRunning(by, toolkit, trouble, "tendy"),
             ],
           });
     },
@@ -2878,7 +2919,9 @@ export const gardenDescribedBy = (
       const ownHelper = getTendy(roster.roster(), to)?.helping === supervisor;
       if (supervisor !== null && !ownHelper)
         return refused("denied", unheardWords(roster.roster(), supervisor, to));
-      kept.mails.push({ by: tend.caller.who, to, body });
+      const by = mailHandOf(tend.caller, tend.madeBy);
+      if (by.kind === "person") return refused("invalid", PERSON_MAILS_NOTHING);
+      kept.mails.push({ by, to, body });
       return done("mailed", to);
     },
     assign: async (tend, toolkit, to, words, about) => {
@@ -3318,6 +3361,23 @@ export const gardenDescribedBy = (
       keptCommand(keptActs, tend, toolkit, kept),
     fetch: (tend, by, url) => ownFetch(ownActs, tend, by, url),
     step: (_tend, _name, work) => work(),
+    lastWrote: (tendy) => words.lastWrote(tendy),
+    allowApp: async (app) => {
+      if (!isStanding(roster.roster(), app))
+        return refused("gone", `${app.in} has ended or moved`);
+      const id = ALLOWED_APPS as SettingId;
+      const kept = chosen.get(id);
+      const had = decodeWith(allowedApps, kept ?? []);
+      if (
+        had.kind === "decoded" &&
+        !had.value.some((one) => isSameYes(one, app))
+      )
+        choose(ALLOWED_APPS, [
+          ...(Array.isArray(kept) ? kept : []),
+          app as unknown as Json,
+        ]);
+      return done("written", ALLOWED_APPS);
+    },
     setting: (tend, setting) => {
       const declared = settings.get(setting);
       if (declared === undefined) return null;
@@ -3973,6 +4033,35 @@ export const gardenDescribedBy = (
       : [];
   };
 
+  const dropped = (ask: CallId): void => {
+    openAsks.delete(ask);
+    picksRun.delete(ask);
+  };
+  roster.watch((now) => {
+    for (const [ask, { toolkit, call, raisedFor, tendies }] of whomFor) {
+      if (!openAsks.has(ask) || answering.has(ask)) continue;
+      if (
+        getTendy(now, raisedFor) !== null &&
+        tendies.every(([one, on]) => getTendy(now, one)?.machine === on)
+      )
+        continue;
+      dropped(ask);
+      whomFor.delete(ask);
+      void runTool(
+        toolkitOpening(HOME, toolkit, machineOf(HOME)),
+        call.tool as CallName,
+        toolkits.get(toolkit)!.tools[call.tool.split(".")[1]!]!,
+        call.input,
+      );
+    }
+  }, new AbortController().signal);
+  const dismiss = async (ask: CallId): Promise<void> => {
+    const raised = kept.asks.find((one) => one.id === ask);
+    const left = raised === undefined ? null : leftOptionOf(raised);
+    if (left === null) dropped(ask);
+    else await answer(ask, left.label);
+  };
+
   const answer = async (ask: CallId, label: string): Promise<Answer> => {
     if (!openAsks.has(ask))
       return refused(
@@ -4155,6 +4244,8 @@ export const gardenDescribedBy = (
     settle,
     acted,
     answer,
+    dismiss,
+    dropped,
     comment: (letter: Letter, key: string) =>
       commentAs({ kind: "person" }, letter, key),
     published: (name) => {
@@ -4185,6 +4276,7 @@ export const gardenDescribedBy = (
         kind: "offered",
         toolkit: offer.toolkit,
         by: garden,
+        words: "",
       };
       const tend = openTend(
         entry === null
@@ -4214,6 +4306,7 @@ export const gardenDescribedBy = (
     again: againFor,
     sources: toolSources,
     choose,
+    settingNow: (id) => chosen.get(id as SettingId) ?? null,
     clone: (remote) => void clones.add(remote),
     link: (machine, linked) => void links.set(machine, linked),
     automate: (garden, automations) => {

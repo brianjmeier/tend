@@ -1,0 +1,135 @@
+import type { Told } from "./driver";
+import { macOf, panelOver, type Doing } from "./mac";
+import { changedRows, mayBeOld, secretsIn, type Window } from "./seen";
+import { NO_ROWS_BEFORE, OLD_AFTER, plain, quoted, whyNoRows } from "./words";
+
+// For the reading after an action and its list of windows together.
+const READ_MS = 2_000;
+
+const SETTLES_MS = 40;
+
+// An app whose window takes this long to read is not read twice.
+const SLOW_MS = 200;
+
+const MOST_ROWS = 40;
+
+const MOST_WINDOWS = 5;
+
+const LONGEST_ROW = 300;
+
+const TOO_SLOW =
+  "This window takes long to read, so what changed in it was not read. Look again, and judge by that, before you go on.";
+
+const UNCHANGED =
+  "No row of your latest look has changed after this yet. Look again before you repeat it.";
+
+/** What an action changed in its window, so that a look is often not needed. Null when that cannot be told. */
+const changedBy = async (
+  doing: Doing,
+  target: Window,
+): Promise<string | null> => {
+  const { tend, who } = doing;
+  const { window, app } = target;
+  const mac = macOf(tend);
+  const seen = mac.seen(who.tendy, window);
+  if (seen === null || seen.reading === null) return null;
+  if (mac.isSlow(window)) return TOO_SLOW;
+  const read = (since: string): Promise<Told> =>
+    mac.after(doing, target, {
+      include_screenshot: false,
+      tree_format: "both",
+      since,
+    });
+  const { clock } = tend.world;
+  const began = clock.now();
+  let now = await read(seen.reading);
+  if (
+    now.kind === "told" &&
+    now.facts.since_status === "no_change" &&
+    clock.now() - began < SLOW_MS
+  ) {
+    await new Promise<void>((resolve) => {
+      clock.setTimeout(resolve, SETTLES_MS);
+    });
+    now = await read(
+      typeof now.facts.snapshot_id === "string"
+        ? now.facts.snapshot_id
+        : seen.reading,
+    );
+  }
+  if (now.kind === "refused")
+    return "This window could not be read afterwards, and may have closed. List the windows again.";
+  const { snapshot_id: reading } = now.facts;
+  const status = now.facts.since_status;
+  const why = whyNoRows(now.facts);
+  // The next reading is held against one that had rows.
+  if (why === null)
+    mac.readAfter(who.tendy, seen, {
+      reading: typeof reading === "string" ? reading : null,
+      secrets: new Set([...seen.secrets, ...secretsIn(now.facts.elements)]),
+    });
+  const opened = await mac.openedBy(doing, target);
+  // Rows of a page that only came now are no change of this action's.
+  const rows =
+    status === "diff" && !seen.isMissingRows && why === null
+      ? changedRows(now.facts, seen.secrets)
+      : [];
+  const isOld = mayBeOld(now.facts);
+  const words = [
+    ...(why === null ? [] : [why]),
+    ...(seen.isMissingRows ? [NO_ROWS_BEFORE] : []),
+    ...(isOld ? [OLD_AFTER] : []),
+    ...(rows.length === 0
+      ? status === "no_change" && !isOld && !seen.isMissingRows && why === null
+        ? [UNCHANGED]
+        : []
+      : [
+          "What changed in the window's rows (+ new, ~ changed, - gone):",
+          ...rows.slice(0, MOST_ROWS).map((row) => plain(row, LONGEST_ROW)),
+          ...(rows.length > MOST_ROWS
+            ? [`${rows.length - MOST_ROWS} more rows changed. Look again.`]
+            : []),
+        ]),
+    ...opened
+      .slice(0, MOST_WINDOWS)
+      .map(
+        (one) =>
+          `${app} also has window ${one.window} open: ${quoted(one.title)}`,
+      ),
+    ...(opened.length > MOST_WINDOWS
+      ? [
+          `${opened.length - MOST_WINDOWS} more windows opened. List them with computer.windows.`,
+        ]
+      : []),
+  ];
+  return words.length === 0 ? null : words.join("\n");
+};
+
+/** The same, or that nothing was read when it takes too long. The action was sent, so nothing that ends the reading makes it undone. */
+export const changedInTime = async (
+  doing: Doing,
+  target: Window,
+): Promise<string | null> => {
+  const { clock } = doing.tend.world;
+  const late = new AbortController();
+  const read = (): Promise<string | null> =>
+    changedBy(
+      {
+        ...doing,
+        signal: AbortSignal.any([doing.signal, late.signal]),
+      },
+      target,
+    );
+  return new Promise((resolve) => {
+    const timer = clock.setTimeout(() => {
+      late.abort();
+      resolve(TOO_SLOW);
+    }, READ_MS);
+    void read()
+      .catch(panelOver)
+      .then((changed) => {
+        clock.clearTimeout(timer);
+        resolve(changed);
+      });
+  });
+};

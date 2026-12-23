@@ -4,11 +4,10 @@ import type { Json } from "../../../../packages/protocol/src/index";
 import type { Change, Doc, PartKey, Writer } from "../state/index";
 import {
   RENAMED_NOTICE,
-  RENAMED_TOOLKITS,
   renamedParts,
   renameToolkits,
-  unknownCallWords,
 } from "./renamed-toolkits";
+import { RENAMED_TOOLKITS, unknownCallWords } from "./old-calls";
 
 const docOf = (parts: Readonly<Record<string, Json>>): Doc => ({
   revision: 1,

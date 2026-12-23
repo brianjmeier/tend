@@ -2243,16 +2243,36 @@
                           "question": "text",
                           "options": {
                             "list": {
-                              "struct": {
-                                "label": "text",
-                                "consequence": "text",
-                                "lean": "flag",
-                                "whole": {
-                                  "nullable": {
-                                    "struct": {
-                                      "label": "text",
-                                      "consequence": "text"
+                              "option": {
+                                "struct": {
+                                  "label": "text",
+                                  "consequence": "text",
+                                  "lean": "flag",
+                                  "whole": {
+                                    "nullable": {
+                                      "struct": {
+                                        "label": "text",
+                                        "consequence": "text"
+                                      }
                                     }
+                                  }
+                                }
+                              },
+                              "orWith": {
+                                "struct": {
+                                  "label": "text",
+                                  "consequence": "text",
+                                  "lean": "flag",
+                                  "whole": {
+                                    "nullable": {
+                                      "struct": {
+                                        "label": "text",
+                                        "consequence": "text"
+                                      }
+                                    }
+                                  },
+                                  "whenLeft": {
+                                    "refined": "flag"
                                   }
                                 }
                               }
@@ -2400,16 +2420,36 @@
                           "question": "text",
                           "options": {
                             "list": {
-                              "struct": {
-                                "label": "text",
-                                "consequence": "text",
-                                "lean": "flag",
-                                "whole": {
-                                  "nullable": {
-                                    "struct": {
-                                      "label": "text",
-                                      "consequence": "text"
+                              "option": {
+                                "struct": {
+                                  "label": "text",
+                                  "consequence": "text",
+                                  "lean": "flag",
+                                  "whole": {
+                                    "nullable": {
+                                      "struct": {
+                                        "label": "text",
+                                        "consequence": "text"
+                                      }
                                     }
+                                  }
+                                }
+                              },
+                              "orWith": {
+                                "struct": {
+                                  "label": "text",
+                                  "consequence": "text",
+                                  "lean": "flag",
+                                  "whole": {
+                                    "nullable": {
+                                      "struct": {
+                                        "label": "text",
+                                        "consequence": "text"
+                                      }
+                                    }
+                                  },
+                                  "whenLeft": {
+                                    "refined": "flag"
                                   }
                                 }
                               }
@@ -2555,16 +2595,36 @@
                           "question": "text",
                           "options": {
                             "list": {
-                              "struct": {
-                                "label": "text",
-                                "consequence": "text",
-                                "lean": "flag",
-                                "whole": {
-                                  "nullable": {
-                                    "struct": {
-                                      "label": "text",
-                                      "consequence": "text"
+                              "option": {
+                                "struct": {
+                                  "label": "text",
+                                  "consequence": "text",
+                                  "lean": "flag",
+                                  "whole": {
+                                    "nullable": {
+                                      "struct": {
+                                        "label": "text",
+                                        "consequence": "text"
+                                      }
                                     }
+                                  }
+                                }
+                              },
+                              "orWith": {
+                                "struct": {
+                                  "label": "text",
+                                  "consequence": "text",
+                                  "lean": "flag",
+                                  "whole": {
+                                    "nullable": {
+                                      "struct": {
+                                        "label": "text",
+                                        "consequence": "text"
+                                      }
+                                    }
+                                  },
+                                  "whenLeft": {
+                                    "refined": "flag"
                                   }
                                 }
                               }

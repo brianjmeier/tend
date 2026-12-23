@@ -1,4 +1,4 @@
-import { unknownCallWords } from "../settings/renamed-toolkits";
+import { unknownCallWords } from "../settings/old-calls";
 import {
   TEND_HAND,
   CheckId,
@@ -85,6 +85,7 @@ import {
   coveredFor,
   getTendy,
   judgedAs,
+  mailHandOf,
   personCaller,
   reaches,
   seenBy,
@@ -119,6 +120,7 @@ import {
   hear,
   nobodyRuled,
   noToolWords,
+  notForAMachineWords,
   notItsOwnWords,
   ONLY_A_TENDY_LISTENS,
   openTend,
@@ -240,6 +242,7 @@ import { partKey, storeOver } from "./stores";
 import type { Fate } from "../worktrees/index";
 import { serially } from "../scope/serial";
 import { openRecentCalls } from "./calls";
+import type { AllowedApp } from "../../../../packages/tend/src/allowed-apps";
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version";
 import {
   LISTENERS_AT_MOST,
@@ -455,6 +458,8 @@ export type RuntimeOptions = {
     choices: readonly Offered[],
   ) => Promise<Answer>;
   readonly offered: (toolkit: ToolkitId, by: TendyId) => readonly Offered[];
+  readonly allowApp: (app: AllowedApp) => Promise<Answer>;
+  readonly lastWrote: (tendy: TendyId) => string;
   readonly troubles: () => readonly ReportedGroup[];
 };
 
@@ -501,6 +506,7 @@ export type Runtime = {
     toolkit: ToolkitId,
     call: OfferedCall,
     by: TendyId | null,
+    words: string,
   ): Promise<Answer>;
   pressOn(
     board: Subject,
@@ -521,6 +527,7 @@ export type Runtime = {
     call: string,
     input: Json,
     signal: AbortSignal | null,
+    sender?: MachineId,
   ): Promise<Answer>;
   judge(
     tendy: TendyId,
@@ -1226,6 +1233,28 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return refused("denied", unheardWords(roster, caller.toolkit, to));
   };
 
+  const mailed = async (
+    tend: Tend,
+    toolkit: ToolkitId | null,
+    to: TendyId,
+    body: string,
+  ): Promise<Answer> => {
+    const { caller, madeBy } = tend;
+    const sent = await mail(
+      mailHandOf(caller, madeBy),
+      to,
+      body,
+      ownCodeOf(tend, toolkit, to),
+    );
+    // Only Tend reads what the tool of a picked option answers.
+    if (madeBy.kind === "offered" && sent.kind === "refused")
+      report(
+        `${madeBy.toolkit} could not tell ${to} what became of a card`,
+        new Error(sent.refusal.why),
+      );
+    return sent;
+  };
+
   const listen = async (
     caller: Caller,
     source: ListenerSource,
@@ -1310,6 +1339,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     name: string,
     input: Json,
     from: AbortSignal | null,
+    sender: MachineId = machine,
   ): Promise<Answer> => {
     const parsed = CallName.parse(name);
     if (parsed.kind === "refused")
@@ -1337,12 +1367,15 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         },
         unknownCallWords(call, noToolWords(call)),
       );
+    // The caller below stands for Home, which another machine may never speak as.
+    if (sender !== machine && tool.calledBy !== "toolkits")
+      return refused("denied", notForAMachineWords(call));
     const signal = AbortSignal.any(
       from === null ? [life.signal] : [life.signal, from],
     );
     return settledAnswer(
       await settleTool(
-        toolkitHand(over, within),
+        { ...toolkitHand(over, within), sender },
         call,
         tool,
         input,
@@ -1509,12 +1542,11 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     mail: async (tend, toolkit, to, body) =>
       tend.caller.kind === "person" && tend.madeBy.kind === "pressed"
         ? say(to, body, tend.madeBy.pressed)
-        : (unheard(tend.caller, to) ??
-          mail(tend.caller.who, to, body, ownCodeOf(tend, toolkit, to))),
+        : (unheard(tend.caller, to) ?? mailed(tend, toolkit, to, body)),
     assign: async (tend, toolkit, to, words, about) =>
       unheard(tend.caller, to) ??
       assign(
-        tend.caller.who,
+        mailHandOf(tend.caller, tend.madeBy),
         to,
         words,
         about === null
@@ -1647,6 +1679,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     fetch: (tend, by, url) => ownFetch(acts, tend, by, url),
     step: (_tend, _name, work) => work(),
     setting: (tend, id) => setting(tend.caller.garden, id),
+    allowApp: (app) => options.allowApp(app),
+    lastWrote: (tendy) => options.lastWrote(tendy),
     items: (tend, id) => items(tend.caller.garden, id),
     roster: (tend) => seenBy(lookup.now(), tend.caller.who),
     linked: () => linkedMachines(linked()),
@@ -2067,7 +2101,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         signal,
       );
     },
-    pickOffered: (garden, toolkit, call, by) => {
+    pickOffered: (garden, toolkit, call, by, words) => {
       const roster = lookup.now();
       if (getTendy(roster, garden) === null)
         return Promise.resolve(
@@ -2083,7 +2117,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         null,
         call.tool,
         call.input,
-        { kind: "offered", toolkit, by: garden },
+        { kind: "offered", toolkit, by: garden, words },
         null,
       );
     },

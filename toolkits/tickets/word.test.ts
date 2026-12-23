@@ -416,6 +416,7 @@ describe("a confirmed ticket card action", () => {
         kind: "offered",
         toolkit: ToolkitId.spelled("other"),
         by: b.g.home,
+        words: "",
       },
     };
     for (const caller of [b.tend, person, foreign]) {

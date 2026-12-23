@@ -1,0 +1,651 @@
+import { describe, expect, test } from "bun:test";
+import { getTendy, type Answer, type Json, type Tend } from "tend";
+import { garden, type Garden } from "tend/testing";
+import {
+  allows,
+  calmMac,
+  personsSettings,
+  playMac,
+  role,
+  text,
+  type Answers,
+} from "./fixtures";
+import computer from "./index";
+
+// What a letter took in the real Chrome.
+const LETTER_MS = 19;
+const LONG = "a line of words ".repeat(124).slice(0, 1_980);
+const field = { window: 7, element: "s00000001:1" };
+
+/** A driver that is as deaf as the real one: one call at a time, and no way to take one back. */
+const ready = async (answers: Answers = calmMac) => {
+  const g = garden({
+    toolkits: [computer, personsSettings("")],
+    roles: [role("driver", ["computer"])],
+  });
+  const mac = playMac(
+    g.world.processes,
+    "/opt/tend",
+    { screen: true, accessibility: true },
+    answers,
+  );
+  const wear = () => {
+    const tend = g.wear("driver");
+    allows(g, tend, ["Notes"]);
+    return tend;
+  };
+  const tend = wear();
+  await tend.call("computer.look", { window: 7 });
+  return { g, mac, tend, wear };
+};
+const idOf = ({ caller }: Tend) => {
+  if (caller.kind !== "tendy") throw new Error("no Tendy calls here");
+  return caller.who.tendy;
+};
+const turns = async () => {
+  for (let turn = 0; turn < 300; turn += 1) await Promise.resolve();
+};
+const pass = async (g: Garden, ms: number) => {
+  for (let gone = 0; gone < ms; gone += LETTER_MS) {
+    await turns();
+    g.clock.advance(Math.min(LETTER_MS, ms - gone));
+  }
+  await turns();
+};
+/** The answer, and how long it took by the garden's clock. */
+const timed = async (g: Garden, calling: Promise<Answer>, atMost: number) => {
+  const began = g.clock.now();
+  let answer: Answer | null = null;
+  void calling.then((one) => (answer = one));
+  while (answer === null && g.clock.now() - began < atMost)
+    await pass(g, LETTER_MS);
+  return { answer: answer as Answer | null, took: g.clock.now() - began };
+};
+const wordsOf = (answer: Answer | null) =>
+  answer?.kind === "refused"
+    ? answer.refusal.why
+    : answer?.kind === "done"
+      ? String(answer.done.said)
+      : null;
+
+describe("a long text", () => {
+  const typing = async () => {
+    const all = await ready();
+    all.mac.actsSlowly(all.g.clock, LETTER_MS, 0);
+    const calling = all.tend.call("computer.type", { ...field, text: LONG });
+    await pass(all.g, 2_000);
+    expect(all.mac.touched().length).toBeGreaterThan(50);
+    return { ...all, calling };
+  };
+
+  test.each(["Stop", "giving the Mac back", "taking the app off the list"])(
+    "ends within half a second of %s, and the Tendy hears how much was sent",
+    async (how) => {
+      const { g, mac, tend, calling } = await typing();
+      if (how === "Stop") await mac.press(String(idOf(tend)));
+      if (how === "giving the Mac back")
+        await tend.call("computer.giveBack", {});
+      if (how === "taking the app off the list")
+        g.choose("overlay.allowed", []);
+      await pass(g, 500);
+      const reached = mac.touched();
+      await pass(g, 5_000);
+      expect(mac.touched()).toBe(reached);
+      const said = wordsOf(await calling)!;
+      const [, sent] = /first (\d+) of 1980 characters were sent/.exec(said)!;
+      const [, more = "0"] = /up to (\d+) more may have been/.exec(said) ?? [];
+      expect(Number(sent)).toBeLessThanOrEqual(reached.length);
+      expect(Number(sent) + Number(more)).toBeGreaterThanOrEqual(
+        reached.length,
+      );
+      expect(said).toContain(
+        how === "Stop"
+          ? "pressed Stop"
+          : how === "giving the Mac back"
+            ? "gave the person's computer back"
+            : "The person changed which apps",
+      );
+      expect(mac.running()).toContain("driver");
+    },
+  );
+
+  test("raises no card when the person closes the app between two pieces", async () => {
+    const { g, mac, tend, calling } = await typing();
+    mac.atQuestion(1, () => g.choose("overlay.allowed", []));
+    const { answer, took } = await timed(g, calling, 5_000);
+    expect(took).toBeLessThan(500);
+    expect(wordsOf(answer)).toMatch(
+      /^The person changed which apps.* The first \d+ of 1980 characters were sent\.$/,
+    );
+    expect(g.record().asks).toEqual([]);
+    expect(mac.running()).toContain("driver");
+    expect(tend).toBeDefined();
+  });
+
+  test("lets another Tendy look meanwhile", async () => {
+    const { g, wear } = await typing();
+    const looking = wear().call("computer.look", { window: 9 });
+    const { answer, took } = await timed(g, looking, 5_000);
+    expect(answer?.kind).toBe("done");
+    expect(took).toBeLessThan(1_500);
+  });
+
+  test("arrives whole and in order, however it is cut", async () => {
+    const { g, mac, tend } = await ready();
+    mac.actsSlowly(g.clock, 1, 0);
+    const words = `${"é👩‍👩‍👧 ".repeat(60)}end`;
+    const calling = tend.call("computer.type", { ...field, text: words });
+    expect((await timed(g, calling, 30_000)).answer?.kind).toBe("done");
+    expect(
+      mac.asked
+        .filter((one) => one.tool === "type_text")
+        .map((one) => one.input.text)
+        .join(""),
+    ).toBe(words);
+  });
+
+  test("says once that all of it was typed, when every part was seen to arrive", async () => {
+    const { tend } = await ready((asked) =>
+      asked.tool === "type_text"
+        ? text("Inserted 16 characters.", { verified: true })
+        : calmMac(asked),
+    );
+    const said = wordsOf(
+      await tend.call("computer.type", { ...field, text: LONG }),
+    );
+    expect(said).toStartWith("All 1980 characters were typed.");
+  });
+
+  test("says how far it came when the field takes no more, or the minute is nearly over", async () => {
+    let parts = 0;
+    const lost = await ready((asked) =>
+      asked.tool === "type_text" && (parts += 1) > 2
+        ? {
+            ...text("did not acquire keyboard focus", { effect: "refused" }),
+            isError: true,
+          }
+        : calmMac(asked),
+    );
+    const said = wordsOf(
+      await lost.tend.call("computer.type", { ...field, text: LONG }),
+    );
+    expect(said).toContain(
+      "The rest was not taken. The first 32 of 1980 characters were sent. ",
+    );
+    expect(said).not.toContain("keyboard focus");
+
+    const { g, mac, tend } = await ready();
+    mac.actsSlowly(g.clock, 60, 0);
+    const calling = tend.call("computer.type", { ...field, text: LONG });
+    const { answer, took } = await timed(g, calling, 59_000);
+    expect(took).toBeLessThan(50_000);
+    expect(answer?.kind).toBe("done");
+    expect(wordsOf(answer)).toContain("type the rest with another call");
+    expect(wordsOf(answer)).toContain(
+      `The first ${mac.touched().length} of 1980`,
+    );
+  });
+});
+
+describe("a piece that the field took in part", () => {
+  const WORDS = "a line of words ".repeat(10);
+  /** The driver takes the pieces before this one whole, and says this many letters of it arrived. */
+  const typed = async (nth: number, delivered_chars: Json) => {
+    let parts = 0;
+    const { tend } = await ready((asked) =>
+      asked.tool === "type_text" && (parts += 1) === nth
+        ? {
+            ...text(
+              "type_text incomplete: delivered some of 16 character(s); retry only the remaining suffix",
+              {
+                code: "type_text_incomplete",
+                ...(delivered_chars === null ? {} : { delivered_chars }),
+              },
+            ),
+            isError: true,
+          }
+        : calmMac(asked),
+    );
+    return tend.call("computer.type", { ...field, text: WORDS });
+  };
+
+  test("counts with the letters sent, so that the rest repeats none", async () => {
+    for (const [nth, arrived, sent] of [
+      [3, 5, 37],
+      [3, 0, 32],
+      [3, 16, 48],
+      [1, 5, 5],
+    ] as const) {
+      const said = wordsOf(await typed(nth, arrived));
+      expect(said).toContain(
+        `The rest was not taken. The first ${sent} of 160 characters were sent. `,
+      );
+    }
+  });
+
+  test("may have arrived whole, when the driver gives no number that makes sense", async () => {
+    for (const arrived of [-1, 17, 2.5, "5", null])
+      expect(wordsOf(await typed(3, arrived))).toContain(
+        "The first 32 of 160 characters were sent, and up to 16 more may have been. ",
+      );
+  });
+
+  test("keeps the driver's reason when nothing at all was typed", async () => {
+    const answer = await typed(1, 0);
+    expect(answer.kind).toBe("refused");
+    expect(wordsOf(answer)).toContain("incomplete");
+  });
+});
+
+describe("what ends a text before it is all typed", () => {
+  type Mac = ReturnType<typeof playMac>;
+  const hangsNext = (mac: Mac) => mac.ends("driver");
+  /** Everything between two pieces that can hold the next one back. */
+  const ENDS: readonly (readonly [
+    string,
+    (mac: Mac, g: Garden) => void,
+    string,
+  ])[] = [
+    [
+      "a password is typed elsewhere",
+      (mac) => mac.now({ secure: true }),
+      "secure keyboard entry",
+    ],
+    [
+      "a panel comes up",
+      (mac) => mac.now({ panel: "up" }),
+      "Open or Save panel",
+    ],
+    [
+      "nobody can tell of a panel",
+      (mac) => mac.now({ panel: "unsure" }),
+      "could not tell whether",
+    ],
+    [
+      "the Mac does not say whose window it is",
+      (mac) => mac.app("Notes", "cannot say"),
+      "could not tell whose window",
+    ],
+    ["the driver starts anew", hangsNext, "driver"],
+    ["the bar closes", (mac) => mac.ends("bar"), "The "],
+    [
+      "the app is left out",
+      (_, g) => g.choose("overlay.excluded", "Notes"),
+      "changed which apps",
+    ],
+    [
+      "the app is taken off the list",
+      (_, g) => g.choose("overlay.allowed", []),
+      "changed which apps",
+    ],
+    [
+      "the list does not read",
+      (_, g) => g.choose("overlay.allowed", [{ app: "Notes" }]),
+      "The person",
+    ],
+  ];
+  const typing = async (after: number, end: (mac: Mac, g: Garden) => void) => {
+    let parts = 0;
+    const all = await ready((asked) => {
+      if (asked.tool === "get_window_state" && asked.input.query !== undefined)
+        return { ...text("no"), isError: true };
+      if (asked.tool === "type_text" && (parts += 1) === after)
+        queueMicrotask(() => end(all.mac, all.g));
+      return calmMac(asked);
+    });
+    if (after === 0) end(all.mac, all.g);
+    const { answer } = await timed(
+      all.g,
+      all.tend.call("computer.type", { ...field, text: LONG }),
+      20_000,
+    );
+    return wordsOf(answer)!;
+  };
+
+  test.each(ENDS)(
+    "says only why and how far it came, when %s in the middle",
+    async (_when, end, why) => {
+      const said = await typing(4, end);
+      expect(said).toContain(why);
+      expect(said).toMatch(/ The first (?:48|64) of 1980 characters were sent/);
+      expect(said).not.toMatch(
+        /nothing (?:of it )?was|try again|try once more/i,
+      );
+    },
+  );
+
+  test("says that nothing was done, and no count, when it holds the first piece back", async () => {
+    const said = await typing(0, (mac) => mac.now({ secure: true }));
+    expect(said).toContain("so nothing was typed. Let the person fill it in.");
+    expect(said).not.toContain("The first");
+  });
+});
+
+/** The calm Mac, whose one element is of that role. */
+const roled =
+  (kind: string): Answers =>
+  (asked) => {
+    const seen = calmMac(asked);
+    if (
+      asked.tool !== "get_window_state" ||
+      asked.input.since !== undefined ||
+      seen === "never"
+    )
+      return seen;
+    const facts = seen.structuredContent as {
+      readonly elements: readonly object[];
+    };
+    return {
+      ...seen,
+      structuredContent: {
+        ...facts,
+        elements: facts.elements.map((one) => ({ ...one, role: kind })),
+      },
+    } as typeof seen;
+  };
+
+describe("a key inside a text", () => {
+  const typed = async (kind: string, words: string) => {
+    const { mac, tend } = await ready(roled(kind));
+    const answer = await tend.call("computer.type", { ...field, text: words });
+    return {
+      answer,
+      sent: mac.asked.flatMap((one) =>
+        one.tool === "type_text" ? [String(one.input.text)] : [],
+      ),
+    };
+  };
+
+  // Chrome calls a chat box a text area or a group, and Return sends there.
+  test.each([
+    "AXTextField",
+    "AXSearchField",
+    "AXCell",
+    "AXTextArea",
+    "AXGroup",
+    "AXAnythingNew",
+  ])(
+    "a line end is typed into no field, whatever it is called, such as %s",
+    async (kind) => {
+      for (const words of [
+        "Hello there Sam,\nplease do not send this yet.",
+        "Hello there Sam,\r\nbye",
+        "hello\n",
+        "hello\u2028you",
+        "\n",
+        "\r",
+      ]) {
+        const { answer, sent } = await typed(kind, words);
+        expect(answer.kind).toBe("refused");
+        for (const way of [
+          "so nothing was typed",
+          '["shift", "return"]',
+          '["return"]',
+          "computer.set",
+        ])
+          expect(wordsOf(answer)).toContain(way);
+        expect(sent).toEqual([]);
+      }
+      expect((await typed(kind, "hello")).sent).toEqual(["hello"]);
+    },
+  );
+
+  test("a Tab or another control character is typed into no field, since it is a key that can leave it", async () => {
+    for (const kind of ["AXTextField", "AXTextArea"])
+      for (const words of ["Ana\ttulip", "\t", "Ana\u0003", "Ana\u001b"]) {
+        const { answer, sent } = await typed(kind, words);
+        expect(wordsOf(answer)).toContain("one field at a time");
+        expect(answer.kind).toBe("refused");
+        expect(sent).toEqual([]);
+      }
+  });
+
+  const sets = async (kind: string, value: string) => {
+    const { mac, tend } = await ready(roled(kind));
+    const answer = await tend.call("computer.set", { ...field, value });
+    return {
+      answer,
+      sent: mac.asked.flatMap((one) =>
+        one.tool === "set_value" ? [one.input.value] : [],
+      ),
+    };
+  };
+
+  test("nor is one put into a field or a menu as its value", async () => {
+    for (const kind of ["AXPopUpButton", "AXTextArea"]) {
+      const { answer, sent } = await sets(kind, "Lima\ttulip");
+      expect(wordsOf(answer)).toContain("one field at a time");
+      expect(sent).toEqual([]);
+    }
+  });
+
+  test("a value of several lines goes into a text area alone, where the driver presses no Return after it", async () => {
+    const lines = "Dear Sam,\n\nuntil soon\n";
+    for (const kind of [
+      "AXTextField",
+      "AXSearchField",
+      "AXComboBox",
+      "AXPopUpButton",
+      "AXGroup",
+      "AXAnythingNew",
+    ]) {
+      const { answer, sent } = await sets(kind, lines);
+      expect(answer.kind).toBe("refused");
+      expect(wordsOf(answer)).toContain("so nothing was set");
+      expect(sent).toEqual([]);
+      expect((await sets(kind, "Lima")).sent).toEqual(["Lima"]);
+    }
+    expect((await sets("AXTextArea", lines)).sent).toEqual([lines]);
+  });
+});
+
+describe("a call that the driver does not end", () => {
+  const hanging = (tool: string, session = "") => {
+    let isHung = false;
+    return (asked: Parameters<Answers>[0]) =>
+      asked.tool === tool &&
+      !isHung &&
+      String(asked.input.session).endsWith(session) &&
+      asked.input.window_id === 9
+        ? ((isHung = true), "never" as const)
+        : calmMac(asked);
+  };
+
+  test("holds up nobody for longer than twenty seconds, or three once it is stopped", async () => {
+    for (const [isStopped, atMost] of [
+      [false, 21_000],
+      [true, 4_000],
+    ] as const) {
+      const { g, mac, tend, wear } = await ready(hanging("get_window_state"));
+      const stuck = tend.call("computer.look", { window: 9 });
+      await turns();
+      if (isStopped) await mac.press(String(idOf(tend)));
+      const other = wear();
+      const { took } = await timed(
+        g,
+        other.call("computer.look", { window: 7 }),
+        60_000,
+      );
+      expect(took).toBeLessThan(atMost);
+      expect((await stuck).kind).toBe("refused");
+      expect((await other.call("computer.look", { window: 7 })).kind).toBe(
+        "done",
+      );
+    }
+  });
+
+  test("an action that waits behind another call is never sent once it is stopped, or its app is closed", async () => {
+    for (const how of ["Stop", "closed"]) {
+      const { g, mac, tend, wear } = await ready(hanging("get_window_state"));
+      const other = wear();
+      void other.call("computer.look", { window: 9 });
+      await turns();
+      const clicking = tend.call("computer.click", field);
+      await turns();
+      if (how === "Stop") await mac.press(String(idOf(tend)));
+      else g.choose("overlay.allowed", []);
+      const { id } = mac.asked.at(-1)!;
+      await mac.driverSays(
+        `${JSON.stringify({ id, result: text("read at last") })}\n`,
+      );
+      await turns();
+      expect((await clicking).kind).toBe("refused");
+      expect(mac.asked.map((one) => one.tool)).not.toContain("click");
+      expect(getTendy(g.roster.roster(), idOf(tend))).not.toBeNull();
+    }
+  });
+});
+
+describe("a reading after an action that nobody waits for any more", () => {
+  /** Reads window 7 after an action only when told to. */
+  const heavy = async () => {
+    const all = await ready((asked) =>
+      asked.input.since !== undefined && asked.input.window_id === 7
+        ? "never"
+        : calmMac(asked),
+    );
+    const other = all.wear();
+    await other.call("computer.look", { window: 9 });
+    const clicked = await timed(
+      all.g,
+      all.tend.call("computer.click", field),
+      5_000,
+    );
+    expect(clicked.answer?.kind).toBe("done");
+    expect(clicked.took).toBeLessThan(2_100);
+    const answers = () =>
+      all.mac.driverSays(
+        `${JSON.stringify({
+          id: all.mac.after.find((one) => one.input.since !== undefined)!.id,
+          result: text("read", {
+            snapshot_id: "s00000009",
+            since_status: "diff",
+          }),
+        })}\n`,
+      );
+    const next = other.call("computer.click", { ...field, window: 9 });
+    return { ...all, other, next, answers };
+  };
+
+  test("costs nobody their looks when it ends within its own twenty seconds", async () => {
+    const { g, mac, next, answers } = await heavy();
+    await pass(g, 16_000);
+    expect(mac.running()).toContain("driver");
+    await answers();
+    await turns();
+    // The other one's click goes by the look it had before.
+    expect((await timed(g, next, 3_000)).answer?.kind).toBe("done");
+  });
+
+  test("ends with the driver twenty seconds after it began, or three after Stop, and never later", async () => {
+    for (const [stopAfter, endsAt] of [
+      [null, 18_100],
+      [1_000, 4_100],
+      [17_500, 18_100],
+    ] as const) {
+      const { g, mac, tend, next } = await heavy();
+      let told: Answer | null = null;
+      void next.then((one) => (told = one));
+      await pass(g, stopAfter ?? 0);
+      if (stopAfter !== null) await mac.press(String(idOf(tend)));
+      await pass(g, endsAt - (stopAfter ?? 0) - 400);
+      expect(told).toBeNull();
+      await pass(g, 400);
+      // It was to go by a look at the driver that has ended.
+      expect((told as Answer | null)?.kind).toBe("refused");
+    }
+  });
+
+  test("is not begun again in a window that slow, which the answer says, until a look was quick", async () => {
+    const { g, mac, tend, next, answers } = await heavy();
+    await answers();
+    await timed(g, next, 3_000);
+    const readings = () =>
+      mac.after.filter(
+        (one) => one.input.since !== undefined && one.input.window_id === 7,
+      ).length;
+    expect(readings()).toBe(1);
+    const again = await timed(g, tend.call("computer.click", field), 5_000);
+    expect(again.took).toBeLessThan(100);
+    expect(wordsOf(again.answer)).toContain("takes long to read");
+    expect(readings()).toBe(1);
+    await tend.call("computer.look", { window: 7 });
+    void tend.call("computer.click", field);
+    await turns();
+    expect(readings()).toBe(2);
+  });
+
+  const READ = text("read", {
+    snapshot_id: "s00000009",
+    since_status: "diff",
+    tree_diff: '+ [2] AXButton "Undo"',
+  });
+  const SLOW = "what changed in it was not read";
+
+  test("is made after a first look that was slow, as the first one by a new driver is", async () => {
+    let looks = 0;
+    const { g, mac, tend } = await ready((asked) => {
+      if (asked.tool !== "get_window_state") return calmMac(asked);
+      if (asked.input.since !== undefined) return READ;
+      return (looks += 1) === 2 ? "never" : calmMac(asked);
+    });
+    const looking = tend.call("computer.look", { window: 7 });
+    await pass(g, 2_300);
+    const { id } = mac.asked.at(-1)!;
+    const seen = calmMac({ id, tool: "get_window_state", input: {} });
+    await mac.driverSays(`${JSON.stringify({ id, result: seen })}\n`);
+    expect((await looking).kind).toBe("done");
+    const said = wordsOf(await tend.call("computer.click", field));
+    expect(said).toContain('+ AXButton "Undo"');
+    expect(said).not.toContain(SLOW);
+  });
+
+  test("says that nothing was read already the first time", async () => {
+    const { g, tend } = await ready((asked) =>
+      asked.input.since === undefined ? calmMac(asked) : "never",
+    );
+    const clicked = await timed(g, tend.call("computer.click", field), 5_000);
+    expect(wordsOf(clicked.answer)).toStartWith("Sent.");
+    expect(wordsOf(clicked.answer)).toContain(SLOW);
+  });
+
+  test("marks the window when it began late and was given up, or when it failed, until one is answered quickly", async () => {
+    for (const how of ["given up", "failed"] as const) {
+      let isHeavy = true;
+      const { g, mac, tend, wear } = await ready((asked) => {
+        if (asked.tool !== "get_window_state") return calmMac(asked);
+        if (asked.input.window_id === 9 && isHeavy) return "never";
+        if (asked.input.since === undefined) return calmMac(asked);
+        if (!isHeavy) return READ;
+        return how === "given up"
+          ? "never"
+          : { ...text("could not read it"), isError: true };
+      });
+      const answers = (asked: { readonly id: number }) =>
+        mac.driverSays(
+          `${JSON.stringify({ id: asked.id, result: text("read") })}\n`,
+        );
+      mac.actsSlowly(g.clock, LETTER_MS, 5);
+      let told: Answer | null = null;
+      void tend.call("computer.click", field).then((one) => (told = one));
+      await turns();
+      if (how === "given up") {
+        // Another one's look comes first and takes 0.8 s, so this reading is given up after 1.2.
+        void wear().call("computer.look", { window: 9 });
+        await pass(g, 900);
+        await answers(mac.asked.at(-1)!);
+        await pass(g, 1_400);
+        expect(told).not.toBeNull();
+        await answers(mac.after.at(-1)!);
+      } else await pass(g, 400);
+      isHeavy = false;
+      const act = async () =>
+        wordsOf(
+          (await timed(g, tend.call("computer.click", field), 5_000)).answer,
+        );
+      expect(await act()).toContain(SLOW);
+      await tend.call("computer.look", { window: 7 });
+      expect(await act()).toContain('+ AXButton "Undo"');
+    }
+  });
+});

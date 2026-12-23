@@ -42,12 +42,17 @@ import { RecordLine, RecordOpen, Records } from "../kit/records";
 import type { Mark } from "../kit/source-mark";
 import { GlyphPress } from "../kit/glyph-press";
 
-export const titleOf = (item: Json, field: string): string => {
+const titledIn = (item: Json, field: string): string | null => {
   const titled = isRecord(item) ? item[field] : undefined;
-  return typeof titled === "string" && titled.trim() !== ""
-    ? titled
-    : JSON.stringify(item);
+  return typeof titled === "string" && titled.trim() !== "" ? titled : null;
 };
+
+/** What an item that does not read is called: by its title when that much of it reads. */
+const unreadTitleOf = (item: Json, field: string): string =>
+  titledIn(item, field) ?? "Unnamed";
+
+export const titleOf = (item: Json, field: string): string =>
+  titledIn(item, field) ?? JSON.stringify(item);
 
 const DAY = { day: "numeric", month: "short", year: "numeric" } as const;
 
@@ -124,6 +129,10 @@ const MOVED_WHILE_OPEN: Notice = {
 };
 
 export type ListItems = {
+  /** Whether the person adds and edits items here, or only takes them out. */
+  readonly grows: boolean;
+  /** What to say of an item that does not read, or null for one that does. */
+  readonly unread: (item: Json) => string | null;
   readonly actions: ReactNode;
   readonly label: string;
   readonly titledBy: string;
@@ -140,6 +149,8 @@ export type ListItems = {
 };
 
 export function ListRows({
+  grows,
+  unread,
   actions,
   label,
   titledBy,
@@ -227,7 +238,7 @@ export function ListRows({
         mark={null}
         head={
           <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
-            {opened.kind === "adding" ? null : (
+            {opened.kind === "adding" || !grows ? null : (
               <Opener name="add">
                 <Press
                   kind="quiet"
@@ -241,8 +252,13 @@ export function ListRows({
             {actions}
           </div>
         }
-        rows={items.map((item, at) =>
-          at === openAt ? (
+        rows={items.map((item, at) => {
+          const torn = unread(item.value);
+          const title =
+            torn === null
+              ? titleOf(item.value, titledBy)
+              : unreadTitleOf(item.value, titledBy);
+          return at === openAt ? (
             <RecordOpen key={`open:${JSON.stringify(editing)}`} marks={{}}>
               {edited(item.value)}
             </RecordOpen>
@@ -252,7 +268,7 @@ export function ListRows({
               key={at}
               marks={{}}
               title={
-                isOwn(item.from) ? (
+                grows && torn === null && isOwn(item.from) ? (
                   <Opener name={`item:${at}`}>
                     <button
                       type="button"
@@ -264,11 +280,11 @@ export function ListRows({
                         setOpened({ kind: "editing", at: item.value })
                       }
                     >
-                      {titleOf(item.value, titledBy)}
+                      {title}
                     </button>
                   </Opener>
                 ) : (
-                  titleOf(item.value, titledBy)
+                  title
                 )
               }
               from={words(item.from)}
@@ -277,7 +293,7 @@ export function ListRows({
                 isOwn(item.from) ? (
                   <GlyphPress
                     glyph="trash"
-                    words={`Remove ${titleOf(item.value, titledBy)}`}
+                    words={`Remove ${title}`}
                     keys={null}
                     look="row"
                     current={false}
@@ -290,12 +306,16 @@ export function ListRows({
               }
               under={
                 <Shown
-                  words={shownWords(item.value, shows, fields, offers.timeZone)}
+                  words={
+                    torn === null
+                      ? shownWords(item.value, shows, fields, offers.timeZone)
+                      : [torn]
+                  }
                 />
               }
             />
-          ),
-        )}
+          );
+        })}
         empty={NOTHING_LISTED}
       />
       {editing !== null && openAt < 0 ? (

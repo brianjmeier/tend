@@ -988,6 +988,46 @@ describe("Home keeps the last listing of each linked machine", () => {
     ]);
   });
 
+  test("a machine leaves out which option leaving a card picks for a daemon that does not say it reads one, so an earlier daemon still reads the whole listing", () => {
+    const one = askOf("ask-app", "t-a", "an app");
+    const leavable: Call = {
+      ...one,
+      wants: withQuestions(
+        one.wants,
+        questionsOf(one).map((question) => ({
+          ...question,
+          options: ["Allow", "Not now"].map((label) => ({
+            label,
+            consequence: "",
+            lean: false,
+            whole: null,
+            ...(label === "Not now" ? { whenLeft: true as const } : {}),
+          })),
+        })),
+      ),
+    };
+    const listing: FarListing = {
+      ...liveOnly([tendy("t-a")]),
+      asks: [leavable],
+      answered: [
+        {
+          ask: leavable,
+          at: new Date(FAKE_START).toISOString(),
+          replies: [],
+          closed: "left",
+        },
+      ],
+    };
+    const { leaves: _leaves, ...earlier } = READS;
+    const earlierSees = JSON.stringify(listingFor(earlier, listing));
+    expect(earlierSees).toContain("Not now");
+    expect(earlierSees).not.toContain("whenLeft");
+    expect(listingFor(earlier, listing)).toMatchObject({
+      answered: [{ closed: "cleared" }],
+    });
+    expect(listingFor(READS, listing)).toMatchObject({ asks: [leavable] });
+  });
+
   test("a machine serves a proposal as it was before a row said what its setting is to a daemon that does not say it reads one, so an earlier daemon still reads the whole listing, and whole to one that does", () => {
     const proposing = (settings: ProposedSettings): Call => {
       const one = askOf("ask-set", "t-a", "a set");
@@ -1356,6 +1396,32 @@ describe("Home keeps the last listing of each linked machine", () => {
       ["connected", false, 0],
       [true, 1],
       [false, true],
+    ]);
+  });
+
+  test("a machine is known to lack a Tendy only once a listing over the link it is connected by leaves it out", async () => {
+    const b = await bench();
+    const lacks = (tendy: string) =>
+      b.listings.lacks(devbox, TendyId.spelled(tendy));
+    b.far.serving = false;
+    b.far.listed = liveOnly([]);
+    const never = lacks("t-a");
+    b.listings.follow(devbox, b.link, b.life.signal);
+    await settle();
+    const unread = lacks("t-a");
+    b.far.serving = true;
+    b.clock.advance(READ_AGAIN_MS);
+    await settle();
+    const read = lacks("t-a");
+    b.pipe.refuse(devbox, { kind: "unreachable" });
+    b.pipe.cut(devbox);
+    await settle();
+    b.life.abort();
+    expect([never, unread, read, lacks("t-a")]).toEqual([
+      false,
+      false,
+      true,
+      false,
     ]);
   });
 

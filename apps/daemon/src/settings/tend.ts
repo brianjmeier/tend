@@ -1,6 +1,11 @@
 import {
+  ALLOWED_APPS,
+  allowedApp,
+} from "../../../../packages/tend/src/allowed-apps";
+import {
   APPEARANCE_CHOICES,
   ROLE_LISTENERS,
+  list,
   lockList,
   sameJson,
   type LockedListener,
@@ -480,6 +485,10 @@ export const OVERLAY_EXCLUDED = SettingId.spelled(OVERLAY_EXCLUDED_SETTING);
 
 export const OVERLAY_WAKE_WORDS = SettingId.spelled(OVERLAY_WAKE_WORDS_SETTING);
 
+export const OVERLAY_ALLOWED = SettingId.spelled(ALLOWED_APPS);
+
+const ONE_LINE = { kind: "text", trims: true } as const;
+
 export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
   {
     shownOn: "page",
@@ -545,6 +554,29 @@ export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
     default: "",
     control: { kind: "text", trims: true },
     refuses: refusesNothing,
+    critical: null,
+  },
+  {
+    shownOn: "page",
+    job: tendJobId("look"),
+    id: OVERLAY_ALLOWED,
+    label: "Apps Tendies may see and use, each for one garden",
+    default: [],
+    control: {
+      kind: "list",
+      titledBy: "app",
+      shows: [["developer"], ["in"]],
+      starts: { app: "", developer: "", in: "" },
+      fields: [
+        { path: ["app"], label: "App", control: ONE_LINE, when: null },
+        { path: ["developer"], label: "From", control: ONE_LINE, when: null },
+        { path: ["in"], label: "In", control: ONE_LINE, when: null },
+      ],
+    },
+    refuses: (value) => {
+      const read = decodeWith(list(allowedApp), value);
+      return read.kind === "decoded" ? null : read.why;
+    },
     critical: null,
   },
   {

@@ -2,6 +2,7 @@ import type {
   CallOption,
   RaisedQuestion,
   Raising,
+  TendyId,
 } from "../../protocol/src/index";
 import type { OfferedCall } from "./offer";
 
@@ -9,14 +10,22 @@ export type CodeRaising = Omit<Raising, "argument">;
 
 export type TroubleOption = CallOption & { readonly call: OfferedCall | null };
 
+/** Whom a card is for. Once one of them or the Tendy it is raised for has ended, or runs on another machine, the card closes and its toolkit runs the call, so that it can tell those who wait. */
+export type WhenGone = {
+  readonly tendies: readonly TendyId[];
+  readonly call: OfferedCall;
+};
+
 export type TroubleQuestion = Omit<RaisedQuestion, "options"> & {
   readonly options: readonly TroubleOption[];
 };
 
-export type TroubleIn = "tendy" | "garden";
+/** Whose the card is. A machine's own is raised there for a Tendy of another one, in Home's name, and stays when Home moves. */
+export type TroubleIn = "tendy" | "garden" | "machine";
 
 export type Trouble = Omit<CodeRaising, "questions"> & {
   readonly questions: readonly TroubleQuestion[];
+  readonly whenGone?: WhenGone;
 };
 
 export const callsOfTrouble = (trouble: Trouble): readonly OfferedCall[] =>
@@ -26,7 +35,10 @@ export const callsOfTrouble = (trouble: Trouble): readonly OfferedCall[] =>
     ),
   );
 
-export const raisingOf = (trouble: Trouble): CodeRaising => ({
+export const raisingOf = ({
+  whenGone: _whenGone,
+  ...trouble
+}: Trouble): CodeRaising => ({
   ...trouble,
   questions: trouble.questions.map((one) => ({
     ...one,

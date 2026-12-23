@@ -155,6 +155,7 @@ import {
   localMachine,
   thrownWords,
   type Branch,
+  type MachineId,
   type RefName,
 } from "../../../../../packages/world/src/index";
 import {
@@ -822,6 +823,7 @@ const daemon = async (
       secrets: fakeSecretStore(),
       thisMachine: [],
       gardenAlone: [],
+      onlyShrink: [],
       chosenElsewhere: new Map(),
       inUse: () => new Set(registry.toolkits().map((toolkit) => toolkit.id)),
       hosts: () => true,
@@ -866,7 +868,7 @@ const daemon = async (
     };
     const offers = toolkitOffers({
       pick: (garden, toolkit, call) =>
-        calls.pickOffered(garden, toolkit, call, null),
+        calls.pickOffered(garden, toolkit, call, null, ""),
       alive: (tendy) => getTendy(roster.roster(), tendy) !== null,
       changed: (tendy) => proposals.changed(tendy),
     });
@@ -898,8 +900,10 @@ const daemon = async (
       programAsks,
       touched: changes.touch,
       wakes: () => null,
-      pick: (tendy, toolkit, call) =>
-        calls.pickOffered(tendy, toolkit, call, null),
+      pick: (tendy, toolkit, call, words) =>
+        calls.pickOffered(tendy, toolkit, call, null, words),
+      hasLeft: (tendy) => lookup.ended(tendy),
+      gone: (toolkit, call) => calls.run(toolkit, call.tool, call.input, null),
       inName: {
         proposal: proposals,
         safety: refusedHeld,
@@ -1171,7 +1175,7 @@ const daemon = async (
       automations: lit,
       root: roster.root,
       onMachine: (_machine, within, call, input, signal) =>
-        calls.run(within, call, input, signal),
+        calls.run(within, call, input, signal, "asking" as MachineId),
       proxied: async () =>
         refused("unreachable", "no MCP server is proxied on this bench"),
       give: async () => refused("unreachable", "no file is given in this test"),
@@ -1179,6 +1183,10 @@ const daemon = async (
         asks.raiseFor(toolkit, owner, trouble, named),
       offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
       offered: (toolkit, by) => offers.offered(toolkit, by),
+      lastWrote: () => "",
+      allowApp: async () => {
+        throw new Error("no app is allowed here");
+      },
       troubles: () => [...troubles],
       openAsks: () => asks.open(),
       linked: () => linkedEntries(machine, links, machine),

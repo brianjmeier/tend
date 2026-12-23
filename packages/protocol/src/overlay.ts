@@ -23,6 +23,7 @@ export const OVERLAY_WATCH_SETTING = "overlay.watch";
 export const OVERLAY_LISTEN_SETTING = "overlay.listen";
 export const OVERLAY_WAKE_WORDS_SETTING = "overlay.wakeWords";
 export const OVERLAY_EXCLUDED_SETTING = "overlay.excluded";
+export const OVERLAY_ALLOWED_SETTING = "overlay.allowed";
 export const OVERLAY_WATCH_FOR_SETTING = "overlay.watchFor";
 
 export const WAKE_WORDS_DEFAULT = "hey Tendy, Tendy";

@@ -83,7 +83,7 @@ export type {
   ToolJsonSchema,
 } from "./tool-schema";
 export { expandToJsonSchema } from "./tool-schema";
-export type { Trouble, TroubleIn } from "./trouble";
+export type { Trouble, TroubleIn, WhenGone } from "./trouble";
 export type { Offered, OfferedCall, OfferedOption } from "./offer";
 export type { Assignment, BoardScope } from "./tend";
 export type {
@@ -113,6 +113,17 @@ export type {
   WorktreeMove,
   Written,
 } from "./tend";
+export {
+  ALLOWED_APPS,
+  allowedApp,
+  allowedApps,
+  appsFor,
+  gardenAskedFor,
+  gardensOver,
+  gardenStanding,
+  type AllowedApp,
+} from "./allowed-apps";
+export { listedWords } from "../../protocol/src/overlay";
 export {
   answeredByThePerson,
   asItsTendy,

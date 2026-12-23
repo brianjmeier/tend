@@ -131,6 +131,7 @@ export const fakeLookup = (roster: FakeRoster): FakeLookup => {
 export type FakeWords = Words & {
   say(tendy: TendyId, said: Said): void;
   brief(tendy: TendyId, brief: string): void;
+  lastWrote(tendy: TendyId): string;
   press(tendy: TendyId, kept: PressKept): void;
 };
 
@@ -146,6 +147,10 @@ export const fakeWords = (roster: FakeRoster): FakeWords => {
     brief: (tendy, brief) => told.set(tendy, { ...of(tendy), brief }),
     press: (tendy, kept) =>
       told.set(tendy, { ...of(tendy), pressed: [...of(tendy).pressed, kept] }),
+    lastWrote: (tendy) =>
+      of(tendy)
+        .said.filter(({ how }) => how.kind !== "answered" || how.words !== "")
+        .reduce((last, one) => (one.at > last ? one.at : last), ""),
     told: async (tendy): Promise<Telling> => {
       const refused = roster.live(tendy);
       return refused === null

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   answersOf,
   gardenProposal,
+  questionsOf,
   withQuestions,
   CallId,
   PageId,
@@ -57,6 +58,19 @@ const question = (
   several,
   ownWords,
   settings: null,
+});
+
+const leavable = (ask: Call): Call => ({
+  ...ask,
+  wants: withQuestions(
+    ask.wants,
+    questionsOf(ask).map((one) => ({
+      ...one,
+      options: one.options.map((option, at) =>
+        at === 0 ? { ...option, whenLeft: true as const } : option,
+      ),
+    })),
+  ),
 });
 
 const programAsk = (
@@ -255,6 +269,19 @@ describe("clearing a question without answering it", () => {
     ).toEqual([null, null, null, null]);
   });
 
+  test("Clear on a card whose leaving is an answer says which answer it gives, and asks first", () => {
+    const { label } = questionsOf(OWN)[0]!.options[0]!;
+    const [view] = viewsOf(holding([leavable(OWN)]), WREN);
+    expect(view!.clear).toMatchObject({
+      word: "Clear",
+      says: `Clear: this answers ${label}, and Linden is told`,
+      asks: {
+        title: "Clear this card?",
+        body: `That answers ${label}, and Linden is told.`,
+      },
+    });
+  });
+
   test("a single Clear states its whole message; on a Tendy's own or its program's question it asks first, and on an ask Tend raised it clears at once", () => {
     const raised = (id: string, askedBy: Call["askedBy"]): Call => ({
       ...OWN,
@@ -295,7 +322,7 @@ describe("clearing a question without answering it", () => {
   test("one the person cleared is listed with the answered ones, saying how it closed, and one he answered says what he answered", () => {
     const at = new Date(FIXTURE_NOW - 120_000).toISOString();
     const closing = (
-      closed: "answered" | "cleared" | "wrote" | "ran",
+      closed: "answered" | "cleared" | "wrote" | "ran" | "left",
       ask: Call,
     ) => ({
       ask,
@@ -313,6 +340,7 @@ describe("clearing a question without answering it", () => {
         closing("cleared", GROUP),
         closing("wrote", WORDS),
         closing("ran", NOTHING),
+        closing("left", leavable(OWN)),
       ],
     };
     expect(answeredBy(shown, [WREN], FIXTURE_NOW)).toMatchObject([
@@ -320,6 +348,10 @@ describe("clearing a question without answering it", () => {
       { said: "Cleared by you", at: "2m ago" },
       { said: "Cleared when you wrote again", at: "2m ago" },
       { said: "Cleared: Safety let the same call through", at: "2m ago" },
+      {
+        said: `You did not answer in time, which counts as ${questionsOf(OWN)[0]!.options[0]!.label}`,
+        at: "2m ago",
+      },
     ]);
   });
 });

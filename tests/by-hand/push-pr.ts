@@ -180,6 +180,8 @@ const hostFor = (
   const settings = new Map<string, SettingValue>(declared);
   return {
     call: absent("call"),
+    allowApp: absent("allowApp"),
+    lastWrote: absent("lastWrote"),
     pressable: absent("pressable"),
     supervises: absent("supervises"),
     onMachine: absent("onMachine"),

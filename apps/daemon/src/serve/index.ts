@@ -47,13 +47,20 @@ export type Made =
     };
 
 export type Caller =
-  | { readonly kind: "app"; readonly made: Made; readonly claim: Claim | null }
+  | {
+      readonly kind: "app";
+      readonly made: Made;
+      readonly claim: Claim | null;
+      // The linked machine it came from. Left out for this machine's own socket.
+      readonly from?: MachineId;
+    }
   | { readonly kind: "tendy"; readonly tendy: TendyId }
   | {
       readonly kind: "runtime";
       readonly hand: RuntimeHand;
       readonly made: Made;
       readonly claim: Claim | null;
+      readonly from?: MachineId;
     };
 
 export type Opens = Caller["kind"];

@@ -434,7 +434,7 @@ describe("a toolkit's own tool on a machine it names", () => {
         says: "Keeps what it was handed and says whose hand it ran in.",
         input: { item: "string" },
         onlyReads: true,
-        calledBy: "anyone",
+        calledBy: "toolkits",
         call: async (tend, input) => {
           await tend.store.put("kept", input.item);
           return done("ran", {
@@ -1649,7 +1649,7 @@ describe("the person's press", () => {
     );
   });
 
-  test("what the person starts and mails is kept as by the person, in the garden pressed on, and a draw or a page of the person's own is refused and draws nothing", async () => {
+  test("what the person starts is kept as by the person, in the garden pressed on, and mail, a draw or a page of the person's own is refused and leaves nothing", async () => {
     const g = pressing();
     const person = g.press(g.home);
     const tendy = await startedBy(person, "planner", "Plan the week.");
@@ -1683,7 +1683,7 @@ describe("the person's press", () => {
         tells: "nobody",
       }),
     );
-    await person.mail(tendy, "skip Friday");
+    const mailed = await person.mail(tendy, "skip Friday");
     const drawn = await person.draw(
       "main",
       { kind: "prose", markdown: "Nine to six." },
@@ -1694,14 +1694,15 @@ describe("the person's press", () => {
       markdown: "# Plan",
     });
     const record = g.record();
-    const hands = [record.starts[0]!.by, record.mails[0]!.by];
     expect([
-      hands,
+      record.starts[0]!.by,
+      kindOf(mailed),
+      record.mails,
       kindOf(drawn),
       record.draws,
       kindOf(paged),
       record.pages,
-    ]).toEqual([Array(2).fill({ kind: "person" }), "denied", [], "denied", []]);
+    ]).toEqual([{ kind: "person" }, "invalid", [], "denied", [], "denied", []]);
   });
 
   test("the person ends what they started and nothing a Tendy started", async () => {

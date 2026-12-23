@@ -53,7 +53,11 @@ type Answered = ReturnType<Served["call"]>;
 const failed = (why: string): Answered =>
   Promise.resolve({ kind: "failed", why });
 
-export const callerOf = (by: Hand, made: Made, claim: Claim | null): Caller =>
+export const callerOf = (
+  by: Hand,
+  made: Made,
+  claim: Claim | null,
+): Exclude<Caller, { readonly kind: "tendy" }> =>
   by.kind === "person"
     ? { kind: "app", made, claim }
     : { kind: "runtime", hand: by, made, claim };
@@ -204,7 +208,7 @@ export const farServed = (
         failed(
           `${unservedWords(procedure)}: it serves ${Object.keys(procedures).join(", ")} and its socket's own procedures`,
         );
-      const as = callerOf(by, ASKED, null);
+      const as: Caller = { ...callerOf(by, ASKED, null), from };
       const door = doorOf(socket, procedure, as);
       if (door.kind === "none") return unserved();
       if (door.kind === "closed") return failed(door.why);

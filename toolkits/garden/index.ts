@@ -255,6 +255,23 @@ const snoozedWords = (
 ): string =>
   `Your garden ${getTendy(roster, snooze.with)?.name ?? UNLISTED} is snoozed until ${snooze.until} in this machine's Backyard: you keep working, a few turns at a time, and what you ask the person reaches them when it wakes.`;
 
+/** Each role to start, with the tools it carries here that the one asking does not hold. */
+const rolesWords = (tend: Tend, own: RosterEntry): readonly string[] => {
+  const roles = tend.startable();
+  const mine = roles.find((one) => one.role === own.role)?.holds ?? [];
+  return roles.flatMap((one) => {
+    const more = one.holds.filter(
+      (call) => !one.picks.includes(call) && !mine.includes(call),
+    );
+    return [
+      ...startableLines([one]),
+      ...(more.length === 0
+        ? []
+        : [`  It can do here what you cannot: ${more.join(", ")}.`]),
+    ];
+  });
+};
+
 const youWords = (tend: Tend): Answer => {
   const own = getTendy(tend.roster(), actsFor(tend.caller));
   if (own === null)
@@ -272,7 +289,7 @@ const youWords = (tend: Tend): Answer => {
       `You are ${own.name}, ${own.parent === null ? "the Tendy of Home," : "a Tendy"} wearing the role ${own.role}.`,
       standsWords(tend, own),
       "You can start these roles:",
-      ...startableLines(tend.startable()),
+      ...rolesWords(tend, own),
       `You run on the machine ${own.machine}.`,
       works,
       "A Tendy you start works in a folder of its own, not in yours.",

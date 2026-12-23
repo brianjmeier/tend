@@ -289,6 +289,10 @@ const composed = async (
     offer: async () =>
       refused("unreachable", "no choice is offered in this test"),
     offered: () => [],
+    lastWrote: () => "",
+    allowApp: async () => {
+      throw new Error("no app is allowed here");
+    },
     troubles: () => troubles,
     openAsks: () => [],
     linked: () => [],

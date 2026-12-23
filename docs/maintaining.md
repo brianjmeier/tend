@@ -20,7 +20,7 @@ bun run check                  # types, lint, format and deps, together
 bun run check types            # one of them, or words or clippy
 bun run test                   # every Bun test
 bun run test seal              # one suite: suite, lane, mac, shell, seal, computer,
-                               # or journeys
+                               # journeys, or driver on GitHub's Macs only
 bun run test ./packages/kit    # some files
 ```
 

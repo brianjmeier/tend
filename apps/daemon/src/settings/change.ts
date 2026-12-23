@@ -112,6 +112,7 @@ import {
   MODELS_BANNED_SETTING,
   MODELS_LADDERS,
   MODELS_LADDERS_SETTING,
+  OVERLAY_ALLOWED,
   type GardenRefusal,
 } from "./tend";
 import { laddersIn, poolsIn } from "../models/ladders";
@@ -257,6 +258,9 @@ export type ChangeOptions = {
     garden: TendyId,
   ) => string | null;
 };
+
+export const ALLOWED_BY_THE_PERSON =
+  "Only the person changes which apps are allowed: they answer the card that asks for one, and take one out in Settings. Nothing was proposed.";
 
 const HELD = "settings-proposed/";
 
@@ -789,6 +793,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       );
     if (shown.control.kind === "secret")
       return refused("invalid", secretWords(changer, shown.label));
+    if (change.id === OVERLAY_ALLOWED && changer.kind !== "page")
+      return refused("denied", ALLOWED_BY_THE_PERSON);
     const chosenAlready =
       changer.kind === "tendy" && change.id === REPOSITORY
         ? options.repositoryRefusal(changer.tendy, garden)

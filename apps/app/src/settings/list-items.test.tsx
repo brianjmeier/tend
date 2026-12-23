@@ -84,6 +84,8 @@ const shown = (items: readonly Json[]) => {
   }));
   render(
     <ListRows
+      grows
+      unread={() => null}
       kept={memoryStashes()}
       actions={null}
       label="Shifts"
@@ -114,8 +116,13 @@ const drawnWith = (
   items: readonly Json[],
   kept: ReturnType<typeof memoryStashes>,
   save: (own: readonly Json[]) => Promise<Notice | null>,
+  grows = true,
+  unread: (item: Json) => string | null = () => null,
+  write: (own: readonly Json[]) => void = () => {},
 ) => (
   <ListRows
+    grows={grows}
+    unread={unread}
     kept={kept}
     actions={null}
     label="Shifts"
@@ -130,7 +137,7 @@ const drawnWith = (
     }))}
     isOwn={() => true}
     words={() => SET_HERE}
-    write={() => {}}
+    write={write}
     save={save}
   />
 );
@@ -153,6 +160,30 @@ const pick = async (label: string, option: string): Promise<void> => {
 };
 
 describe("a list's item is drawn from the fields the list declares", () => {
+  test("an item that does not read says so in its own row, under what it is called, and can be removed there", async () => {
+    const written: (readonly Json[])[] = [];
+    const [good, torn] = [says("Mail"), { name: "Notes" }];
+    const view = render(
+      drawnWith(
+        [torn, good, {}],
+        memoryStashes(),
+        async () => null,
+        false,
+        (item) => (item === good ? null : "It allows nothing."),
+        (own) => written.push(own),
+      ),
+      { wrapper: Timed },
+    );
+    const rows = [...view.container.querySelectorAll("[data-list-item]")];
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringMatching(/Notes.*It allows nothing\./),
+      expect.not.stringContaining("It allows nothing."),
+      expect.stringMatching(/Unnamed.*It allows nothing\./),
+    ]);
+    await press(view.getByRole("button", { name: "Remove Notes" }));
+    expect(written).toEqual([[good, {}]]);
+  });
+
   test("a row says under its title the words of each choice the list shows, for the value each item holds", () => {
     const ends: readonly ItemField[] = [
       {
@@ -180,6 +211,8 @@ describe("a list's item is drawn from the fields the list declares", () => {
     ].map((value) => ({ value, from: { kind: "chosen", at: HOME } }));
     render(
       <ListRows
+        grows
+        unread={() => null}
         kept={memoryStashes()}
         actions={null}
         label="Shifts"
@@ -225,6 +258,8 @@ describe("a list's item is drawn from the fields the list declares", () => {
     ).map((value) => ({ value, from: { kind: "chosen", at: HOME } }));
     render(
       <ListRows
+        grows
+        unread={() => null}
         kept={memoryStashes()}
         actions={null}
         label="Errors"
@@ -283,6 +318,8 @@ describe("a list's item is drawn from the fields the list declares", () => {
     ).map((value) => ({ value, from: { kind: "chosen", at: HOME } }));
     render(
       <ListRows
+        grows
+        unread={() => null}
         kept={memoryStashes()}
         actions={null}
         label="Shifts"
@@ -457,6 +494,8 @@ describe("a list's item is drawn from the fields the list declares", () => {
     };
     render(
       <ListRows
+        grows
+        unread={() => null}
         kept={memoryStashes()}
         actions={null}
         label="Programs"
@@ -655,6 +694,8 @@ describe("a list's item is drawn from the fields the list declares", () => {
     ];
     render(
       <ListRows
+        grows
+        unread={() => null}
         kept={memoryStashes()}
         actions={null}
         label="Shifts"
@@ -802,6 +843,8 @@ describe("a list's item is drawn from the fields the list declares", () => {
     };
     render(
       <ListRows
+        grows
+        unread={() => null}
         kept={memoryStashes()}
         actions={null}
         label="Notes"
@@ -992,4 +1035,16 @@ test("opening a second item while the first is still open shows the second one's
     "dusk",
     [[says("dawn"), says("noon"), says("night")]],
   ]);
+});
+
+test("a list only the card adds to offers to take an item out, and nothing to add or edit", () => {
+  const { container } = render(
+    drawnWith([says("Notes")], memoryStashes(), async () => null, false),
+    { wrapper: Timed },
+  );
+  expect(
+    [...container.querySelectorAll("button")].map(
+      (one) => one.getAttribute("aria-label") ?? one.textContent,
+    ),
+  ).toEqual(["Remove Notes"]);
 });

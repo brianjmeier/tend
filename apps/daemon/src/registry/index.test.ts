@@ -690,6 +690,19 @@ describe("the registry", () => {
     });
   });
 
+  test.each(["computer.screen", "computer.move"])(
+    "a role that still picks %s, which is gone, is refused with what to pick in its place",
+    async (gone) => {
+      const { files, load } = await planted({
+        "/code/roles/gardener.ts": { default: bare("gardener", [gone]) },
+      });
+      expect(await loadRegistry(files, load, ["/code"], [])).toEqual({
+        kind: "refused",
+        why: `/code/roles/gardener.ts: gardener picks ${gone}, which no toolkit has: use computer.windows and computer.look in its place`,
+      });
+    },
+  );
+
   test("refuses a role that picks a call no tool has, and a file whose default export is not a role made by defineRole", async () => {
     const picking = await planted({
       "/code/toolkits/shelf.ts": { default: shelf },

@@ -116,6 +116,8 @@ export type SettingsOptions = {
   readonly thisMachine: readonly SettingId[];
   readonly chosenElsewhere: ReadonlyMap<SettingId, string>;
   readonly gardenAlone: readonly SettingId[];
+  // Lists that grow only by settings.add, which no page, board or Tendy reaches for them. Every other write may only take items out.
+  readonly onlyShrink: readonly SettingId[];
   readonly inUse: () => ReadonlySet<ToolkitId>;
   readonly hosts: (garden: TendyId) => boolean;
   readonly far: (garden: TendyId) => readonly GardenValue[] | null;
@@ -170,6 +172,9 @@ const isUnder = (owner: string, id: string): boolean =>
   id === owner || id.startsWith(`${owner}.`);
 
 export const TEND_HEADING = "Tend";
+
+export const onlyShrinksWords = (id: SettingId): string =>
+  `${id} grows only by the person's own Allow on the card that asks for an app: here an app is only taken out, so nothing was written`;
 
 export const thisMachineWords = (id: SettingId): string =>
   `${id} is this machine's own: it is chosen on the machine it is for, under This machine, and never in a garden's settings`;
@@ -730,7 +735,20 @@ export const settingsOn = async (
     | { readonly kind: "whole"; readonly whole: Json }
     | { readonly kind: "refused"; readonly answer: Answer };
 
-  const wholeOf = (id: SettingId, declared: Declared, written: Json): Whole => {
+  // An item of a list that only shrinks was judged when it was added, so one that is refused since keeps no other from being added or taken out.
+  const judgedOf = (id: SettingId, now: Json | null, whole: Json): Json =>
+    options.onlyShrink.includes(id) &&
+    Array.isArray(now) &&
+    Array.isArray(whole)
+      ? whole.filter((item) => !now.some((one) => sameJson(one, item)))
+      : whole;
+
+  const wholeOf = (
+    id: SettingId,
+    declared: Declared,
+    written: Json,
+    now: Json | null,
+  ): Whole => {
     const olderShape = declared.older !== null && isRecord(written);
     const unread = olderShape ? declared.refuses(written) : null;
     if (unread !== null)
@@ -739,13 +757,14 @@ export const settingsOn = async (
         answer: refused("invalid", cannotTake(id, declared, unread)),
       };
     const whole = olderShape ? [...declared.older!(written)] : written;
-    const outside = kindRefusal(declared.control, whole);
+    const judged = judgedOf(id, now, whole);
+    const outside = kindRefusal(declared.control, judged);
     if (outside !== null)
       return {
         kind: "refused",
         answer: refused("invalid", cannotTake(id, declared, outside)),
       };
-    const refusal = declared.refuses(whole);
+    const refusal = declared.refuses(judged);
     return refusal === null
       ? { kind: "whole", whole }
       : {
@@ -823,8 +842,16 @@ export const settingsOn = async (
       const choices =
         parts.get(placed.part.key) ?? choicesIn(doc.part(placed.part.key));
       const whole =
-        one.value === null ? null : wholeOf(one.id, placed.declared, one.value);
+        one.value === null
+          ? null
+          : wholeOf(one.id, placed.declared, one.value, placed.part.now(doc));
       if (whole !== null && whole.kind === "refused") return whole;
+      const grown = growth(
+        one.id,
+        placed.part.now(doc),
+        whole === null ? null : whole.whole,
+      );
+      if (grown !== null) return { kind: "refused", answer: grown };
       parts.set(
         placed.part.key,
         whole === null
@@ -848,10 +875,23 @@ export const settingsOn = async (
     return key === undefined ? null : ownIn(doc, key, id, declared);
   };
 
+  const growth = (
+    id: SettingId,
+    now: Json | null,
+    next: Json | null,
+  ): Answer | null => {
+    if (!options.onlyShrink.includes(id) || next === null) return null;
+    const had = Array.isArray(now) ? now : [];
+    return Array.isArray(next) &&
+      next.every((item) => had.some((one) => sameJson(one, item)))
+      ? null
+      : refused("denied", onlyShrinksWords(id));
+  };
+
   type Choosing =
     | { readonly kind: "clear" }
     | {
-        readonly kind: "write";
+        readonly kind: "write" | "add";
         readonly written: (now: Json) => Json | null;
         readonly nowhere: string;
       };
@@ -876,12 +916,18 @@ export const settingsOn = async (
         answer = refused("invalid", choosing.nowhere);
         return new Map();
       }
-      const checked = wholeOf(id, declared, written);
+      const checked = wholeOf(id, declared, written, part.now(doc));
       if (checked.kind === "refused") {
         answer = checked.answer;
         return new Map();
       }
       const whole = checked.whole;
+      const grown =
+        choosing.kind === "add" ? null : growth(id, part.now(doc), whole);
+      if (grown !== null) {
+        answer = grown;
+        return new Map();
+      }
       if (
         at.kind === "garden" &&
         Object.hasOwn(choices, id) &&
@@ -914,7 +960,7 @@ export const settingsOn = async (
 
   const addOne = (at: Scope, id: SettingId, item: Json): Promise<Answer> =>
     chooseOne(at, id, {
-      kind: "write",
+      kind: "add",
       written: (now) => (Array.isArray(now) ? [...now, item] : null),
       nowhere: `${id} is not a list, so nothing is added to it`,
     });
@@ -1037,7 +1083,7 @@ export const settingsOn = async (
     written: (id, value) => {
       const declared = declarationsNow().get(id);
       const whole =
-        declared === undefined ? null : wholeOf(id, declared, value);
+        declared === undefined ? null : wholeOf(id, declared, value, null);
       return whole?.kind === "whole" ? whole.whole : value;
     },
     refusal: (at, chosen, moved) => {

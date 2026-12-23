@@ -47,6 +47,7 @@ export const crossesHome = (
   if (key.startsWith("asks/"))
     return (
       isRecord(value) &&
+      value.stays !== true &&
       isRecord(value.ask) &&
       typeof value.ask.from === "string" &&
       owns(value.ask.from)

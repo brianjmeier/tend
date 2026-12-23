@@ -7,7 +7,9 @@ import {
   kindFilledSince,
   list,
   nullable,
+  isRecord,
   refined,
+  shaped,
   struct,
   text,
   union,
@@ -34,14 +36,35 @@ export type CallOption = {
   readonly consequence: string;
   readonly lean: boolean;
   readonly whole: Whole | null;
+  /** Closing the card, or its time running out, picks this option. */
+  readonly whenLeft?: true;
 };
 
-const askOption = struct<CallOption>({
+const OPTION = {
   label: text,
   consequence: text,
   lean: flag,
   whole: nullable(struct<Whole>({ label: text, consequence: text })),
+} as const;
+
+const plainOption = struct<Omit<CallOption, "whenLeft">>(OPTION);
+
+const optionWhenLeft = struct<Required<CallOption>>({
+  ...OPTION,
+  whenLeft: refined(flag, (value) =>
+    value ? null : "must be true, or left out",
+  ) as Shaped<true>,
 });
+
+// An older Tend refuses a field it does not know, so only the options that have it carry it.
+const askOption = shaped<CallOption>(
+  { option: plainOption.shape, orWith: optionWhenLeft.shape },
+  (value, where, refuse) =>
+    (isRecord(value) && Object.hasOwn(value, "whenLeft")
+      ? optionWhenLeft
+      : plainOption
+    ).decode(value, where, refuse),
+);
 
 export type OwnWords = "none" | "shown" | "masked" | "each option";
 
@@ -301,6 +324,10 @@ const keptWants = union<KeptWants>({
   look: { what: text, at: lookAt },
 });
 
+/** The option that leaving a card picks, or null when leaving it answers nothing. */
+export const leftOptionOf = (call: Pick<Call, "wants">): CallOption | null =>
+  questionsOf(call)[0]?.options.find(isWhenLeft) ?? null;
+
 export const answersOf = (wants: Wants): Answers | null =>
   wants.kind === "answer" || wants.kind === "secret" || wants.kind === "signIn"
     ? wants
@@ -417,8 +444,13 @@ export const statedQuestion = (one: StatedQuestion): Question => ({
 
 export type RaisedQuestion = Omit<StatedQuestion, "settings">;
 
-export const raisedQuestion = (one: RaisedQuestion): Question =>
-  statedQuestion({ ...one, settings: null });
+const isWhenLeft = (option: CallOption): boolean => option.whenLeft === true;
+
+export const raisedQuestion = (one: RaisedQuestion): Question => ({
+  ...statedQuestion({ ...one, settings: null }),
+  // Words of the person's own would be neither of the answers such a card runs.
+  ...(one.options.some(isWhenLeft) ? { ownWords: "none" } : {}),
+});
 
 export type Raising = Pick<Call, "context"> &
   Omit<Waiting, "overdue"> & {
@@ -546,13 +578,14 @@ export const answered = struct<Answered>({
   undoUntil: at,
 });
 
-export type CallClosed = "answered" | "cleared" | "wrote" | "ran";
+export type CallClosed = "answered" | "cleared" | "wrote" | "ran" | "left";
 
 export const askClosed = words<CallClosed>([
   "answered",
   "cleared",
   "wrote",
   "ran",
+  "left",
 ]);
 
 export type AnsweredCall = {

@@ -49,6 +49,7 @@ describe("Safety and Automations where Home's value cannot be heard", () => {
       secrets: fakeSecretStore(),
       thisMachine: [],
       gardenAlone: [],
+      onlyShrink: [],
       safety: () => "reviewing",
       inUse: () => new Set(),
       hosts: (at) => at === HERE,

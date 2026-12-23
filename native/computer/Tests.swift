@@ -317,42 +317,106 @@ enum Tests {
         try refused("only runs from the Tend daemon") { try fromDaemon(helper: helper, parent: URL(fileURLWithPath: "/bin/sh")) }
     }
 
-    static func keyboard() throws {
-        precondition(Field(.success, role: "AXTextField", subrole: "AXSecureTextField") == .password)
-        precondition(Field(.success, role: "AXSecureTextField", subrole: nil) == .password)
-        precondition(Field(.success, role: "AXTextField", subrole: nil) == .other)
-        precondition(Field(.success, role: nil, subrole: nil) == .unknown)
-        precondition(Field(.noValue, role: nil, subrole: nil) == .nothing && Field(.cannotComplete, role: nil, subrole: nil) == .unknown)
-        func made(_ isPassword: Bool, _ isFocused: Bool, _ children: [Part] = []) -> Part {
-            Part(isPassword: isPassword, isFocused: { isFocused }, children: { children })
+    static func windows() throws {
+        let host = CGRect(x: 0, y: 0, width: 400, height: 300), sheet = CGRect(x: 50, y: 20, width: 200, height: 100)
+        let aside = CGRect(x: 390, y: 290, width: 200, height: 100)
+        func stops(_ rows: [Pane]) -> Bool { panelStops(rows, over: host, of: 4) }
+        let panel = "/System/Library/Panels.xpc/Contents/MacOS/Panels"
+        func pane(_ pid: pid_t, _ layer: Int, _ bounds: CGRect?, _ program: String = "/Applications/Notes.app/Contents/MacOS/Notes") -> Pane {
+            Pane(number: UInt32(pid), pid: pid, layer: layer, bounds: bounds, program: program)
         }
-        func finds(_ parts: [Part]) -> Field { searched([made(false, false, parts)], atMost: 10, late: { false }) }
-        precondition(finds([made(false, false), made(true, true)]) == .password)
-        precondition(finds([made(true, false), made(false, true)]) == .other)
-        precondition(finds([made(false, false), made(true, false)]) == .unknown)
-        precondition(finds([made(false, false)]) == .nothing)
-        precondition(finds((0..<20).map { _ in made(false, false) }) == .unknown)
-        precondition(searched([made(false, false)], atMost: 10, late: { true }) == .unknown)
-        precondition(takesKeys(owner: "Tend", program: "tend-window", layer: 3, width: 520) && !takesKeys(owner: "Tend", program: "tend-window", layer: 3, width: 112))
-        precondition(!takesKeys(owner: "Tend", program: "tend-window", layer: 0, width: 1200) && !takesKeys(owner: "Tend", program: "tend-computer", layer: 25, width: 1500))
-        let sent = try Request(Data(#"{"action":"keyboard","pids":[4],"at":{"x":3,"y":5}}"#.utf8))
-        let at = try sent.at()
-        precondition(at == Act.Spot(x: 3, y: 5))
+        let mine = pane(4, 0, host), other = pane(5, 0, aside)
+        precondition(stops([pane(9, 0, sheet, panel), mine, other]))
+        precondition(!stops([pane(9, 0, aside, panel), other, mine]), "another app's panel at the edge of the window")
+        precondition(stops([pane(9, 0, host, panel), other, mine]), "it covers the whole window")
+        precondition(stops([pane(9, 8, aside, panel), mine, other]) && stops([pane(9, 0, nil, panel), other, mine]))
+        precondition(!stops([mine, pane(9, 0, sheet, panel), other]), "it lies behind the window")
+        // As Chrome has it: the panel's window is its own, and Apple's program draws in one that macOS does not list as shown.
+        let service = "/System/Library/Frameworks/AppKit.framework/Versions/C/XPCServices/com.apple.appkit.xpc.openAndSavePanelService.xpc/Contents/MacOS/com.apple.appkit.xpc.openAndSavePanelService"
+        func shown(_ number: UInt32, _ pid: pid_t, _ bounds: CGRect, _ program: String = "") -> Pane { Pane(number: number, pid: pid, layer: 0, bounds: bounds, program: program) }
+        let (page, own) = (shown(1, 4, host), shown(2, 4, sheet))
+        precondition(filePanels([page, own], drawnBy: [page, own, shown(3, 9, sheet, service)]) == [2], "the window of the app it draws in")
+        precondition(filePanels([page, own], drawnBy: [page, own, shown(3, 9, aside, service)]).isEmpty, "a drawing without a window of the app is one that was closed")
+        precondition(filePanels([page, own], drawnBy: [page, own, shown(3, 9, sheet, panel)]).isEmpty)
+        func over(_ marks: [String]?, panels: Set<UInt32> = [], isShown: Bool = true) -> Over { overApp(panels: panels, marks: marks, isShown: isShown) }
+        precondition(over(["open-panel"]) == .up && over(["", "save-panel"]) == .up && over([], panels: [2]) == .up)
+        precondition(over([]) == .none && over(["", "alert", "my-open-panel-settings"]) == .none, "an ordinary dialog stays usable")
+        precondition(over(nil) == .unsure && over([], isShown: false) == .unsure && over(nil, panels: [2]) == .up)
+        precondition(drawings([mine, pane(7, 25, host, "/opt/tend/tend-computer"), pane(8, 3, host, "/opt/tend/cua-driver")]) == [7, 8], "only Tend's own drawings let a pointer through")
+        let (one, two) = (CGRect(x: 0, y: 0, width: 400, height: 300), CGRect(x: 40, y: 40, width: 400, height: 300))
+        func told(_ windows: [(CGRect, String?)], at frame: CGRect?, _ title: String?) -> Int? {
+            only(windows.indices.map { ($0, windows[$0].0, windows[$0].1) }, at: frame, titled: title)
+        }
+        precondition(told([(one, "A"), (two, "B")], at: one, nil) == 0 && told([(one, "A"), (two, "B")], at: nil, "A") == nil)
+        precondition(told([(one, "A"), (one, "B")], at: one, "B") == 1, "two windows in one place are told apart by their titles")
+        precondition(told([(one, "A"), (one, "A")], at: one, "A") == nil && told([(one, "A"), (one, "B")], at: one, nil) == nil && told([(two, "A")], at: one, "A") == nil)
+        precondition(isServiceProgram("/System/Library/Frameworks/AppKit.framework/XPCServices/com.apple.appkit.xpc.openAndSavePanelService.xpc/Contents/MacOS/com.apple.appkit.xpc.openAndSavePanelService"))
+        precondition(!isServiceProgram("/Applications/Notes.app/Contents/MacOS/Notes"))
+        precondition(near(one, one.offsetBy(dx: 1, dy: -1)) && !near(one, two))
+        let folder = URL(fileURLWithPath: "/Applications/Tend Beta.app/Contents/MacOS")
+        precondition(isTends(program: folder.appendingPathComponent("tend-window"), beside: folder) && !isTends(program: nil, beside: folder) && !isTends(program: URL(fileURLWithPath: "/Applications/Notes.app/Contents/MacOS/Notes"), beside: folder))
+        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: true, panel: .unsure, pointer: Pointer(front: true, lands: false)))
+        let read = try JSONSerialization.jsonObject(with: line) as? [String: Any]
+        let said = read?["said"] as? [String: Any]
+        precondition(read?["ask"] as? Int == 9 && said?["pid"] as? Int == 4 && said?["secure"] as? Bool == true && said?["panel"] as? String == "unsure" && (said?["app"] as? [String: Any])?["left"] as? Bool == true && (said?["pointer"] as? [String: Bool]) == ["front": true, "lands": false] && line.last == 0x0A)
+        let none = try JSONSerialization.jsonObject(with: noAnswerLine(9)) as? [String: Any]
+        precondition(none?["ask"] as? Int == 9 && none?["said"] == nil)
+        let nameless = try question(#"{"ask":1,"action":"window","exclude":[]}"#)
+        precondition((try? nameless.window()) == nil && (try? nameless.pid()) == nil && (try? nameless.app()) == nil)
+        let named = try question(#"{"ask":1,"action":"menus","pid":70}"#).pid()
+        precondition(named == 70)
     }
 
-    static func leftOut() throws {
-        let vault = URL(fileURLWithPath: "/Applications/Vault.app")
-        func asks(_ app: String?, _ excluded: [String]) -> LeftOut {
-            LeftOut([1, 2, 3], app: app, excluded: excluded, hides: { $0 == 2 }, find: { $0 == "org.vault" ? vault : nil })
+    static func question(_ line: String) throws -> Question {
+        try JSONDecoder().decode(Question.self, from: Data(line.utf8))
+    }
+
+    static func replacedApp() throws {
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let app = folder.appendingPathComponent("Shop.app")
+        try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+        for name in ["Notes", "Vault"] {
+            try (["CFBundleName": name] as NSDictionary).write(to: app.appendingPathComponent("Contents/Info.plist"))
+            precondition(appInfo(app)["CFBundleName"] as? String == name, "an app replaced while the bar runs is read again")
         }
-        precondition(asks(nil, ["Vault"]).pids == [2] && !asks(nil, ["Vault"]).app)
-        for wanted in ["vault", "Vault.app", "/Applications/Vault.app", "org.vault"] {
-            precondition(asks(wanted, ["Vault"]).app, wanted)
-            precondition(!asks(wanted, ["Notes"]).app, wanted)
+    }
+
+    /// What a signature proves is read from this Mac's own programs, never from what they call themselves.
+    static func makers() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tend-computer-makers-\(getpid())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        precondition(Maker.of(app: URL(fileURLWithPath: "/System/Applications/Calculator.app")) == Maker(bundle: "com.apple.calculator", team: Maker.APPLE, developer: "Apple", store: false))
+        precondition(Maker.of(running: getpid()) == .nobody, "a program signed by nobody has no maker")
+        let copy = folder.appendingPathComponent("Calculator.app")
+        try madeUpApp(copy, holding: copy.appendingPathComponent("Contents/MacOS"), info: ["CFBundleIdentifier": "com.apple.calculator", "CFBundleName": "Calculator"])
+        precondition(Maker.of(app: copy) == .nobody, "a copy with the same name and bundle id has no maker")
+        precondition(Maker(bundle: "a.b", team: "AB12CD34EF", certificate: "Developer ID Application: Harbour Cafe Ltd (AB12CD34EF)") == Maker(bundle: "a.b", team: "AB12CD34EF", developer: "Harbour Cafe Ltd", store: false))
+        precondition(Maker(bundle: "a.b", team: "AB12CD34EF", certificate: "Apple Mac OS Application Signing") == Maker(bundle: "a.b", team: "AB12CD34EF", developer: "team AB12CD34EF", store: true), "Apple's certificate for the App Store names no developer")
+        precondition(!Maker(bundle: "a.b", team: "AB12CD34EF", certificate: "Harbour Cafe Ltd").store)
+        precondition(Maker.rule("a.b", team: "T").contains("leaf[subject.OU] = \"T\""))
+        // From front to back: the bar's own window, a note that floats above every app, a window that covers half, and the one asked about.
+        let order: [(window: UInt32, at: CGRect)] = [
+            (9, CGRect(x: 0, y: 0, width: 400, height: 20)), (8, CGRect(x: 300, y: 0, width: 100, height: 100)),
+            (2, CGRect(x: 150, y: 0, width: 100, height: 100)), (1, CGRect(x: 100, y: 0, width: 300, height: 100)),
+        ]
+        func reaches(_ inside: [CGPoint], _ frame: CGRect? = CGRect(x: 100, y: 0, width: 300, height: 100)) -> Bool {
+            lands(inside, in: 1, at: frame, ours: [9]) { point, below in
+                let from = below == 0 ? 0 : order.firstIndex { $0.window == below }! + 1
+                return order[from...].first { $0.at.contains(point) }?.window ?? 0
+            }
         }
-        let sent = try Request(Data(#"{"action":"hidden","exclude":["Vault"],"pids":[4],"app":"Vault"}"#.utf8))
-        let (pids, app) = (try sent.pids(), try sent.app())
-        precondition(pids == [4] && app == "Vault")
+        let (free, covered, noted) = (CGPoint(x: 10, y: 50), CGPoint(x: 60, y: 50), CGPoint(x: 210, y: 50))
+        precondition(reaches([free]) && !reaches([covered]) && !reaches([free, covered]), "both ends of a drag count")
+        precondition(!reaches([noted]), "a window of any layer counts when it takes the pointer")
+        precondition(reaches([CGPoint(x: 10, y: 10)]), "the bar's own window lets it through")
+        precondition(!reaches([free], CGRect(x: 160, y: 0, width: 300, height: 100)) && !reaches([free], nil), "a point goes with its window")
+        let sent = try question(#"{"ask":4,"action":"window","window":7,"exclude":["Diary"],"raise":true}"#)
+        let (window, raises, excluded) = (try sent.window(), try sent.raise(), try sent.excluded())
+        precondition(window == 7 && raises && excluded == ["Diary"])
+        let bare = try question(#"{"ask":5,"action":"owners","windows":[7,9],"exclude":[]}"#)
+        let (windows, stays, points) = (try bare.windows(), try !bare.raise(), try bare.points())
+        precondition(windows == [7, 9] && stays && points == nil)
     }
 
     static func bar() throws {
@@ -371,6 +435,11 @@ enum Tests {
             precondition(stance.mirrored == (spot.x > 500) && abs(abs(hand - spot.x) - Stance.short) < 0.001)
         }
         precondition(Stance(by: CGPoint(x: 400, y: 3), in: screen).feet.y == 0)
+        // One screen left of the main one and lower: each panel has a point in its own place, and only its own screen shows it.
+        let (first, second) = (CGRect(x: 0, y: 0, width: 1000, height: 800), CGRect(x: -600, y: -200, width: 600, height: 400))
+        let there = CGPoint(x: -100, y: 50)
+        precondition(inside(second, there) == CGPoint(x: 500, y: 250) && inside(first, there) == there)
+        precondition([first, second].filter { CGRect(origin: .zero, size: $0.size).contains(inside($0, there)) } == [second])
         let line = try JSONDecoder().decode([String: String].self, from: stopLine("a"))
         let ends = try stopLine("a").last
         precondition(line == ["kind": "stop", "tendy": "a"] && ends == 0x0A)
@@ -380,6 +449,36 @@ enum Tests {
         precondition(byHand(press))
         press.setIntegerValueField(.eventSourceUnixProcessID, value: 41)
         precondition(!byHand(press) && !byHand(nil))
+        try presses()
+    }
+
+    /// Who pressed what, in order, from events that are made and never posted.
+    static func presses() throws {
+        func kept(_ heard: [(CGEventType, pid: Int64)], down: Set<CGMouseButton>) -> Set<CGMouseButton> {
+            var presses = Presses()
+            for (type, pid) in heard {
+                let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: .zero, mouseButton: .left)!
+                event.setIntegerValueField(.eventSourceUnixProcessID, value: pid)
+                presses.hear(event)
+            }
+            return presses.toLetGo(of: down)
+        }
+        let (hand, driver): (Int64, Int64) = (0, 41)
+        precondition(kept([(.leftMouseDown, driver)], down: [.left]) == [.left], "the driver held it")
+        precondition(kept([(.leftMouseDown, driver)], down: []) == [], "it is up already")
+        precondition(kept([(.leftMouseDown, driver), (.leftMouseUp, driver), (.leftMouseDown, hand)], down: [.left]) == [], "the person pressed after the driver was gone")
+        precondition(kept([(.leftMouseDown, driver), (.leftMouseDown, hand)], down: [.left]) == [], "the person pressed while the driver held it")
+        precondition(kept([(.leftMouseDown, driver), (.leftMouseDown, hand), (.leftMouseUp, hand)], down: [.left]) == [.left], "the person let go, the driver never did")
+        precondition(kept([(.leftMouseDown, hand), (.leftMouseUp, driver)], down: [.left]) == [], "the driver's release is not the person's")
+        precondition(kept([(.leftMouseDown, driver), (.rightMouseDown, hand)], down: [.left, .right]) == [.left], "each button by itself")
+        precondition(kept([(.leftMouseDown, hand), (.rightMouseDown, driver)], down: [.left, .right]) == [.right])
+        precondition(kept([], down: [.left, .right]) == [.left, .right], "nothing heard")
+        var onTheBar = Presses()
+        onTheBar.hear(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: .zero, mouseButton: .left).map { $0.setIntegerValueField(.eventSourceUnixProcessID, value: hand); return $0 })
+        precondition(onTheBar.toLetGo(of: [.left]) == [], "the person holds a button of the bar")
+        onTheBar.up(.left, byHand: true)
+        precondition(onTheBar.toLetGo(of: [.left]) == [.left], "they pressed it, and what is still down is the driver's")
+        precondition(kept([(.mouseMoved, hand), (.leftMouseDragged, hand)], down: [.left]) == [.left], "a move is no press")
     }
 
     static func main() async throws {
@@ -390,13 +489,17 @@ enum Tests {
         let helper = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
         let daemon = helper.deletingLastPathComponent().appendingPathComponent("tend-daemon")
         let installed = URL(fileURLWithPath: "/Applications/Tend.app/Contents/MacOS/tend-daemon")
-        let unseen = Failure("Refused.", missing: .screen).words(daemon: installed, covers: { _, _ in true })
+        let unseen = Failure("Refused.", missing: [.screen]).words(daemon: installed, covers: { _, _ in true })
         precondition(unseen.contains("Screen & System Audio Recording, turn on /Applications/Tend.app. If it is already on, remove it"), unseen)
         precondition(!unseen.contains("tend-daemon") && unseen.contains("every try asks macOS afresh"), unseen)
-        let unhelpful = Failure("Refused.", missing: .screen).words(daemon: installed, covers: { _, _ in false })
+        let unhelpful = Failure("Refused.", missing: [.screen]).words(daemon: installed, covers: { _, _ in false })
         precondition(unhelpful.contains("Install a signed release") && !unhelpful.contains("turn on"), unhelpful)
-        let bare = Failure("Refused.", missing: .accessibility).words(daemon: URL(fileURLWithPath: "/opt/tend/tend-daemon"), covers: Grant.covers)
+        let bare = Failure("Refused.", missing: [.accessibility]).words(daemon: URL(fileURLWithPath: "/opt/tend/tend-daemon"), covers: Grant.covers)
         precondition(bare.contains("Accessibility, turn on /opt/tend/tend-daemon."), bare)
+        let both = Failure.refused([.screen, .accessibility]).words(daemon: installed, covers: { _, _ in true })
+        precondition(both.contains("has not allowed Tend Screen & System Audio Recording and Accessibility. Only the person can") && both.contains("Screen & System Audio Recording and Accessibility, turn on /Applications/Tend.app."), both)
+        let asking = try Request(Data(#"{"action":"grants"}"#.utf8))
+        precondition(asking.action == .grants)
         precondition(Failure("Refused.").words(daemon: installed, covers: { _, _ in preconditionFailure() }) == "Refused.")
         try refused("Tend daemon") { try fromDaemon(helper: helper, parent: URL(fileURLWithPath: "/bin/sh")) }
         try refused("Tend daemon") { try fromDaemon(helper: helper, parent: URL(fileURLWithPath: "/elsewhere/tend-daemon")) }
@@ -406,8 +509,9 @@ enum Tests {
         let portrait = View(display: 2, bounds: CGRect(x: 0, y: 0, width: 1200, height: 1920), application: 8, window: kCGNullWindowID)
         precondition(portrait.width == 800 && portrait.height == 1280)
         try bar()
-        try leftOut()
-        try keyboard()
+        try replacedApp()
+        try makers()
+        try windows()
         let context = CGContext(data: nil, width: view.width, height: view.height, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
         let shot = try jpeg(context.makeImage()!)

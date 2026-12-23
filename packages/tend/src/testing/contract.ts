@@ -729,11 +729,25 @@ export const nestedCalls = (make: MakeBench): void => {
           calledBy: "anyone",
           call: async (tend) => tend.onMachine("devbox", "count.add", {}),
         },
+        open: {
+          says: "Runs far.anyones on the devbox.",
+          input: {},
+          onlyReads: false,
+          calledBy: "anyone",
+          call: async (tend) => tend.onMachine("devbox", "far.anyones", {}),
+        },
+        anyones: {
+          says: "A tool every Tendy may call.",
+          input: {},
+          onlyReads: false,
+          calledBy: "anyone",
+          call: async () => done("here", true),
+        },
         here: {
           says: "Answers where it ran.",
           input: {},
           onlyReads: false,
-          calledBy: "anyone",
+          calledBy: "toolkits",
           call: async () => done("here", true),
         },
       },
@@ -861,6 +875,15 @@ export const nestedCalls = (make: MakeBench): void => {
       expect(await (await b.wear("builder")).call("far.there", {})).toEqual(
         done("here", true),
       );
+    });
+
+    test("another machine runs only what a toolkit keeps for toolkits, since that machine cannot tell who asked", async () => {
+      const b = await make([counting(), far], [plain("builder", ["far.open"])]);
+      const answer = await (await b.wear("builder")).call("far.open", {});
+      expect([kindOf(answer), ownWords(answer)]).toEqual([
+        "denied",
+        "far.anyones is not run for another machine: a machine runs there only the tools a toolkit keeps for toolkits",
+      ]);
     });
 
     test("the machine asked to run another toolkit's tool refuses it in words, and nothing runs", async () => {

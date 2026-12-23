@@ -1,9 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { cp, readFile, writeFile } from "node:fs/promises";
-import { fakeProcesses } from "../../../packages/world/src/fake";
-import { calmMac, playMac } from "../../../toolkits/computer/fixtures";
 import {
-  ACCEPTANCE,
   cleanupScratch,
   FAKE_REPO,
   homeOf,
@@ -13,9 +9,8 @@ import {
   mcpCalled,
   mcpListed,
   realBuild,
-  ROOT,
   rpc,
-  scratch,
+  rpcAnswer,
   SDK,
   send,
   shaping,
@@ -23,53 +18,15 @@ import {
   tendyToken,
   unshaped,
 } from "./test-support/compose-harness";
+import { codeWithComputer, playedMacApp } from "./test-support/compose-mac";
 
 afterEach(cleanupScratch);
 
-const FOLDER = "/Applications/Tend.app/Contents/MacOS";
-
 test("Tendies on both sides of a link use the person's Mac by name, and never Tend's own window", async () => {
-  const code = await scratch();
-  await cp(ACCEPTANCE, code, { recursive: true });
-  await cp(`${ROOT}/toolkits/computer`, `${code}/toolkits/computer`, {
-    recursive: true,
-    filter: (path) => !/(\.test|fixtures)\.ts$/.test(path),
-  });
-  // A role from before computer.windows and computer.look.
-  await writeFile(
-    `${code}/roles/older.ts`,
-    (await readFile(`${code}/roles/builder.ts`, "utf8"))
-      .replace(/id: "builder"/, 'id: "older"')
-      .replace(
-        /tools: \[[^\]]*\]/,
-        'tools: ["computer.screen", "computer.move"]',
-      ),
-  );
-  const onMac = fakeProcesses();
-  const mac = playMac(
-    onMac,
-    FOLDER,
-    { screen: true, accessibility: true },
-    calmMac,
-  );
+  const code = await codeWithComputer();
+  const { mac, inApp } = playedMacApp();
   const ran = new Set<string>();
-  shaping.world = (world, machine) => {
-    const isMac = (program: string) => {
-      if (!program.startsWith(FOLDER)) return false;
-      ran.add(machine.kind);
-      return true;
-    };
-    return {
-      ...world,
-      program: `${FOLDER}/tend-daemon`,
-      processes: {
-        ...world.processes,
-        run: (cmd, signal) =>
-          (isMac(cmd.program) ? onMac : world.processes).run(cmd, signal),
-        pipe: (cmd) => (isMac(cmd.program) ? onMac : world.processes).pipe(cmd),
-      },
-    };
-  };
+  shaping.world = (world, machine) => inApp(world, () => ran.add(machine.kind));
   const pair = await linkedPairOn(
     code,
     (under) => realBuild(`${under}/builds`, SDK),
@@ -89,25 +46,6 @@ test("Tendies on both sides of a link use the person's Mac by name, and never Te
     const far = await startOn(pair.home, home, "devbox", "yolo");
     await listedOn(pair.home, far);
     const near = await startOn(pair.home, home, "local", "yolo");
-    const older = await rpc(pair.home, "tendies.start", pair.home.app, {
-      name: null,
-      role: "older",
-      parent: home,
-      brief: "",
-      machine: "local",
-      route: null,
-      works: { kind: "garden" },
-      once: null,
-      reads: { kind: "tip" },
-      tells: "nobody",
-    });
-    expect(older.body).toMatchObject({ kind: "done" });
-    expect(
-      (await mcpListed(pair.home, tendyToken(pair.home, 1)))
-        .map((tool) => tool.name)
-        .filter((name) => name.startsWith("computer_"))
-        .sort(),
-    ).toEqual(["computer_move", "computer_screen"]);
     const listings = [];
     for (const [daemon, tendy] of [
       [pair.far(), far],
@@ -118,6 +56,22 @@ test("Tendies on both sides of a link use the person's Mac by name, and never Te
         tool.name.startsWith("computer_"),
       );
       listings.push(tools);
+      const closed = await mcpCalled(daemon, token, "computer_windows", {});
+      expect(JSON.stringify(closed)).toContain('"app":"Notes"');
+      expect(JSON.stringify(closed)).not.toContain("Shopping");
+      await mcpCalled(daemon, token, "computer_look", { window: 7 });
+      const card = (
+        await rpcAnswer(pair.home, "asks.list", pair.home.app, {})
+      ).find((one) => one.key?.includes(tendy))!;
+      expect(
+        (
+          await rpc(pair.home, "asks.answer", pair.home.app, {
+            ask: card.id,
+            version: card.version,
+            replies: [{ kind: "picked", labels: ["Allow"], words: "" }],
+          })
+        ).status,
+      ).toBe(200);
       expect(
         await mcpCalled(daemon, token, "computer_windows", {}),
       ).toMatchObject({
@@ -172,8 +126,8 @@ test("Tendies on both sides of a link use the person's Mac by name, and never Te
     expect(listings[0]!.map((tool) => tool.name).sort()).toEqual(
       [
         "windows",
-        "screen",
-        "move",
+        "allow",
+        "notNow",
         "look",
         "open",
         "click",

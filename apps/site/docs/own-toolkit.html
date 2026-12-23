@@ -210,6 +210,11 @@ if (may.kind !== "done") return may;</code></pre>
           machine with <code>tend.onMachine</code>, because your toolkit calls
           it, not a Tendy.
         </p>
+        <p>
+          Another machine runs only the tools you mark
+          <code>calledBy: "toolkits"</code>. It refuses any other, because it
+          cannot tell which Tendy asked.
+        </p>
 
         <h3 id="from-0-0-20">Updating a folder from 0.0.20</h3>
         <p>A folder written for 0.0.20 needs two additions:</p>

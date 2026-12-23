@@ -6,15 +6,7 @@ import {
 import { partKey } from "../runtime/stores";
 import type { Change, Doc, PartKey, Writer } from "../state/index";
 import { toldOnce } from "./kept-toolkits";
-
-export const RENAMED_TOOLKITS = [
-  {
-    from: "review-loop",
-    to: "build-and-land",
-    was: "Review loop",
-    now: "Build and land",
-  },
-] as const;
+import { RENAMED_TOOLKITS } from "./old-calls";
 
 type Renamed = (typeof RENAMED_TOOLKITS)[number];
 
@@ -109,18 +101,3 @@ export const tellRenamedToolkits = ({
   readonly root: () => TendyId | null;
   readonly tell: (home: TendyId, words: string) => Promise<void>;
 }): Promise<void> => toldOnce({ writer, root, tell, key: RENAMED_NOTICE });
-
-const renamedCall = (name: string): string | null => {
-  for (const one of RENAMED_TOOLKITS)
-    for (const between of [".", "_"])
-      if (name.startsWith(`${one.from}${between}`))
-        return `${one.to}${name.slice(one.from.length)}`;
-  return null;
-};
-
-export const unknownCallWords = (name: string, words: string): string => {
-  const now = renamedCall(name);
-  if (now === null) return words;
-  const was = RENAMED_TOOLKITS.find((one) => now.startsWith(one.to))!;
-  return `${words}: ${was.from} is now ${was.to}, so call ${now}`;
-};

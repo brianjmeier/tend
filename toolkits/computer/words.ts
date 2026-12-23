@@ -1,0 +1,135 @@
+/** An app's words on one line and no longer than this, so they cannot pose as a line of Tend's. */
+export const plain = (words: string, atMost: number): string => {
+  const line = words
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ")
+    .replace(/\p{Cf}/gu, "")
+    .trim();
+  return line.length > atMost ? `${line.slice(0, atMost)}…` : line;
+};
+
+/** An app's words inside a sentence of Tend's. */
+export const quoted = (words: string): string =>
+  `"${words.replaceAll('"', "'")}"`;
+
+/** What a Tendy may do while a card waits, and what it leaves after Not now. Its answers and its skill say both. */
+export const WHILE_IT_WAITS =
+  "Until they answer you may test in a browser that Tend lends you, as long as you say that you have not seen their window.";
+export const AFTER_NOT_NOW =
+  "After Not now, do not look for another way to see that app: no other browser, no shell, no screenshot.";
+
+const BY_POINTS =
+  "Text cannot be typed into a page without rows, and a click by a point of the picture may be refused. If it is, take over with computer.takeOver, which brings the window to the front, and click there. What has to be typed there is left to the person: tell them.";
+/** What a look says when it has no rows of the page in a browser's window. */
+export const NO_PAGE = `The page's own rows are missing, so only the app's around it are listed. ${BY_POINTS}`;
+export const NONE_FOUND = `No row of the page was found. Its rows may be missing, so what you look for can still be on the page. ${BY_POINTS}`;
+export const NO_ROWS_BEFORE =
+  "This cannot show what changed, since your look was without those rows. Look again, and judge by the picture.";
+export const MAY_BE_OLD =
+  "This window is on another space of the Mac, where an app can stop drawing, so its picture and rows may be old.";
+export const OLD_AFTER = `${MAY_BE_OLD} What you did can have worked without showing here.`;
+
+const NO_ROWS =
+  "This window gave no rows. Look again if the app has only just opened. Without rows you can click by the points of the picture, but not type: tell the person what has to be typed there.";
+// By the word the driver starts its reason with.
+const WHY_NO_ROWS: { readonly [reason: string]: string } = {
+  screen_locked:
+    "The Mac's screen is locked or asleep, so no window has rows and nothing can be done there. Ask the person to unlock it, then look again.",
+  app_unresponsive:
+    "This app is not responding, so its rows could not all be read and nothing sent to it arrives. Look again in a moment. If it stays so, tell the person: it is theirs to quit.",
+  ax_app_launching:
+    "This app is still starting, so its window has no rows yet. Look again in a moment.",
+  ax_window_unresolved:
+    "The rows of this window could not be told from those of the app's other windows, so none are here. Use the picture, or look again. Clicks and keys may be refused until it has rows.",
+};
+/** Why a window has no rows at all, or null when it has some. */
+export const whyNoRows = (facts: {
+  readonly [key: string]: unknown;
+}): string | null => {
+  if (facts.degraded !== true) return null;
+  const { ax_host_window_id: host, degraded_reason: reason } = facts;
+  return typeof host === "number"
+    ? `This is a popup, and its rows are in window ${host} of the same app. Look at that one.`
+    : (WHY_NO_ROWS[String(reason).split(":")[0]!] ?? NO_ROWS);
+};
+
+const NOT_THERE =
+  "Something else is at that point than your look showed, such as another window of the app, so nothing was done. Look again. If it is refused once more, take over with computer.takeOver and click there.";
+// By the word the driver gives as its reason, when it compared the window with the look and sent nothing.
+const WHY_REFUSED: { readonly [reason: string]: string } = {
+  hit_mismatch: NOT_THERE,
+  window_changed:
+    "The window moved, changed its size or closed since your look, so nothing was done. Look again, and aim by what it shows now.",
+  occluded:
+    "Another window covers that point, so nothing was done. Look again, or choose another point.",
+  not_visible:
+    "That window is minimized or on another space, so nothing was done. Ask the person to bring it back.",
+};
+const TARGET_CHANGED =
+  "What you aimed at moved, changed or went away since your look, so nothing was done. Look again, and aim by what it shows now.";
+/** Why the driver sent nothing after comparing the window with the look, or null when that is not why. */
+export const whyRefused = (facts: {
+  readonly [key: string]: unknown;
+}): string | null => {
+  if (typeof facts.reason !== "string") return null;
+  return (
+    WHY_REFUSED[facts.reason] ??
+    (facts.code === "target_changed" ? TARGET_CHANGED : null)
+  );
+};
+
+/** What a Tendy hears when something of Tend or the Mac did not answer, and trying again may help. */
+export const tryAgain = (cause: string): string =>
+  `${cause}, so nothing was done. Try again.`;
+
+const NOTHING_DONE =
+  /, so nothing [^.]*\.(?: (?:Try again|Look again, then)[^.]*\.)?/;
+/** Why something was refused, without that nothing was done, for when a part of it was. */
+export const onlyWhy = (refusal: string): string =>
+  refusal.replace(NOTHING_DONE, ".");
+
+// The driver names its own tools and arguments. A Tendy only holds Tend's.
+const OURS: readonly (readonly [RegExp, string])[] = [
+  [/delivery_mode:\s*"foreground"/g, "computer.takeOver"],
+  [/get_window_state/g, "computer.look"],
+  [/list_windows/g, "computer.windows"],
+  [/launch_app/g, "computer.open"],
+  [/invoke_menu/g, "computer.menu"],
+  [/set_value/g, "computer.set"],
+  [/type_text/g, "computer.type"],
+  [/press_key|hotkey/g, "computer.key"],
+  [/element_token/g, "element"],
+  [/window_id/g, "window"],
+];
+// It quotes labels of the app, which can be of any length.
+const LONGEST_ANSWER = 2_000;
+// Its warnings come last.
+const middleCut = (words: string): string =>
+  words.length <= LONGEST_ANSWER
+    ? words
+    : `${words.slice(0, LONGEST_ANSWER / 2)} … ${words.slice(-LONGEST_ANSWER / 2)}`;
+// The driver names windows of any app by their titles. Tend lists windows itself, by what the person allows.
+const DRIVERS_WINDOWS =
+  /\s*🪟 (?:Action opened|After the previous action)[\s\S]*$/u;
+// A name in the driver's way of writing, such as set_window_frame.
+const THEIRS = /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/;
+const THEIR_CODE = new RegExp(`\\s*\\((?:${THEIRS.source})\\)`, "g");
+const NO_WORDS =
+  "The Mac driver gave no reason that helps here. Look, and judge by that what came of it.";
+/** Without the sentences that still name something only the driver has. What it quotes of an app may be written so too. */
+const withoutTheirs = (words: string): string =>
+  words
+    .replace(THEIR_CODE, "")
+    .split(/(?<=[.!?])(?=\s)|(?=\n)/)
+    .filter((one) => !THEIRS.test(one.replace(/"[^"]*"/g, "")))
+    .join("")
+    .trim();
+/** What the driver says, in the names a Tendy has. */
+export const inOurWords = (text: string): string => {
+  const words = text
+    .replace(/\s*[^\n]*post_action_wait "none"[^\n]*/g, "")
+    .replace(DRIVERS_WINDOWS, "");
+  const ours = withoutTheirs(
+    OURS.reduce((said, [theirs, name]) => said.replace(theirs, name), words),
+  );
+  return ours === "" ? NO_WORDS : middleCut(ours);
+};

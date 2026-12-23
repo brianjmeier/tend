@@ -3751,6 +3751,7 @@ describe("Home's Tendy over other windows is a setting of the machine whose daem
       ["overlay.listen", false, "default"],
       ["overlay.wakeWords", "hey Tendy, Tendy", "default"],
       ["overlay.excluded", excluded, from],
+      ["overlay.allowed", [], "default"],
       ["overlay.watchFor", 1_800_000, "default"],
     ];
     expect([before, written.map((one) => kindOfBody(one.body)), after]).toEqual(
