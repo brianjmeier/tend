@@ -1,3 +1,4 @@
+import { watch } from "node:fs";
 import { resolve } from "node:path";
 
 import { HEALTH_PATH } from "../../packages/protocol/src/health";
@@ -80,6 +81,80 @@ export const endedBeforeAnswering = async (
   return ended;
 };
 
+/** Code the daemon holds from its start. It loads roles/ and toolkits/ again by itself. */
+const HELD = [
+  "apps/daemon/src",
+  "apps/helper/src",
+  "apps/pack/src",
+  "packages",
+];
+
+export const restartsDaemon = (path: string): boolean =>
+  HELD.some((folder) => path.startsWith(`${folder}/`)) &&
+  /\.(tsx?|json)$/.test(path) &&
+  !/\.test\.tsx?$/.test(path);
+
+export type Child = { readonly exited: Promise<number>; stop(): void };
+
+export type Kept = {
+  restart(): Promise<void>;
+  stop(): Promise<void>;
+};
+
+/** One child at a time: the next starts only once the last has ended. */
+export const keptRunning = (
+  start: () => Child,
+  say: (words: string) => void,
+): Kept => {
+  let stopped = false;
+  let turn = Promise.resolve();
+  const begun = (): Child => {
+    const child = start();
+    void child.exited.then(() => {
+      if (current === child && !replacing)
+        say("The daemon ended. It starts again at the next edit to its code.");
+    });
+    return child;
+  };
+  let replacing = false;
+  let current = begun();
+  const ended = async (): Promise<void> => {
+    replacing = true;
+    current.stop();
+    await current.exited;
+    replacing = false;
+  };
+  const next = (act: () => Promise<void>): Promise<void> => {
+    turn = turn.then(act);
+    return turn;
+  };
+  return {
+    restart: () =>
+      next(async () => {
+        if (stopped) return;
+        await ended();
+        if (!stopped) current = begun();
+      }),
+    stop: () => {
+      stopped = true;
+      return next(ended);
+    },
+  };
+};
+
+const SETTLED_MS = 150;
+
+/** Editors write a file in more than one step, so an edit counts once it is quiet. */
+const onEdits = (checkout: string, act: () => void): void => {
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  for (const folder of HELD)
+    watch(`${checkout}/${folder}`, { recursive: true }, (_event, file) => {
+      if (file === null || !restartsDaemon(`${folder}/${file}`)) return;
+      clearTimeout(waiting);
+      waiting = setTimeout(act, SETTLED_MS);
+    });
+};
+
 if (import.meta.main) {
   const checkout = resolve(import.meta.dir, "../..");
   const dev = devOf({
@@ -98,33 +173,49 @@ if (import.meta.main) {
       env: { ...dev.env },
       stdio: ["inherit", "inherit", "inherit"],
     });
-  const children: ReturnType<typeof spawned>[] = [];
+  const stops: (() => void)[] = [];
+  let stopping = false;
   const stop = (): void => {
-    for (const child of children) child.kill("SIGTERM");
+    stopping = true;
+    for (const one of stops) one();
   };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
+  let kept: Kept | null = null;
   if (dev.kind === "daemon-and-page") {
     console.log(`Starting a daemon of this checkout's own in ${dev.dataDir}`);
-    const daemon = spawned([process.execPath, ...dev.daemon]);
-    children.push(daemon);
+    let first: Promise<number> | null = null;
+    kept = keptRunning(
+      () => {
+        const daemon = spawned([process.execPath, ...dev.daemon]);
+        first ??= daemon.exited;
+        return { exited: daemon.exited, stop: () => daemon.kill("SIGTERM") };
+      },
+      (words) => {
+        if (!stopping) console.log(words);
+      },
+    );
+    const { stop: stopDaemon, restart } = kept;
+    stops.push(() => void stopDaemon());
     const ended = await endedBeforeAnswering(
-      daemon.exited,
+      first!,
       () => answers(dev.socket),
       () => Bun.sleep(100),
     );
     if (ended !== null) process.exit(ended);
+    onEdits(checkout, () => {
+      console.log("The daemon's code changed, so it starts again.");
+      void restart();
+    });
   }
-  children.push(
-    spawned([
-      `${checkout}/node_modules/.bin/vite`,
-      "--config",
-      "apps/app/vite.config.ts",
-      ...process.argv.slice(2),
-    ]),
-  );
-  const code = await Promise.race(children.map((child) => child.exited));
-  stop();
-  await Promise.all(children.map((child) => child.exited));
+  const page = spawned([
+    `${checkout}/node_modules/.bin/vite`,
+    "--config",
+    "apps/app/vite.config.ts",
+    ...process.argv.slice(2),
+  ]);
+  stops.push(() => page.kill("SIGTERM"));
+  const code = await page.exited;
+  await kept?.stop();
   process.exit(code);
 }
