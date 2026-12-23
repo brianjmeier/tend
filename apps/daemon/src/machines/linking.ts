@@ -277,9 +277,8 @@ export const linking = (options: LinkingOptions): Linking => {
       if (answer.kind === "refused") return refused("invalid", answer.why);
       return done(answer.kind, machine);
     };
-    let asked = 0;
-    let handing = false;
-    let waiting = new AbortController();
+    const handing = serially();
+    let latest = new AbortController();
     const landed = (): Promise<boolean> =>
       reached.handOwn(signal).then(
         (put) => put.kind === "done",
@@ -288,35 +287,28 @@ export const linking = (options: LinkingOptions): Linking => {
           return false;
         },
       );
-    const waited = async (failures: number): Promise<void> => {
-      waiting = new AbortController();
-      const either = AbortSignal.any([signal, waiting.signal]);
+    const waited = async (failures: number, by: AbortSignal): Promise<void> => {
       do
-        await sleep(world.clock, ownWaitOf(failures), either).catch(
+        await sleep(world.clock, ownWaitOf(failures), by).catch(
           () => undefined,
         );
-      while (one.starting && !either.aborted);
+      while (one.starting && !by.aborted);
     };
-    const keepHanding = async (): Promise<void> => {
-      handing = true;
+    const keepHanding = async (by: AbortSignal): Promise<void> => {
       let failures = 0;
-      while (one.build === build && !signal.aborted) {
-        const at = asked;
-        const done = await landed();
-        if (done && at === asked) {
-          touched();
-          break;
-        }
+      while (one.build === build && !by.aborted) {
+        if (await landed()) return touched();
         failures += 1;
-        if (at === asked) await waited(failures);
-        if (at !== asked) failures = 0;
+        await waited(failures, by);
       }
-      handing = false;
     };
     const handOwn = (): void => {
-      asked += 1;
-      waiting.abort();
-      if (!handing) void keepHanding();
+      latest.abort();
+      latest = new AbortController();
+      const by = AbortSignal.any([signal, latest.signal]);
+      void handing(() => keepHanding(by)).catch((error: unknown) =>
+        report(`keeping your folder on ${machine} failed`, error),
+      );
     };
     const begun = async <A extends Started>(
       by: AbortSignal,
