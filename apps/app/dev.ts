@@ -111,7 +111,12 @@ export const restartsDaemon = (path: string): boolean =>
   /\.(tsx?|json)$/.test(path) &&
   !/\.test\.tsx?$/.test(path);
 
-export type Child = { readonly exited: Promise<number>; stop(): void };
+export type Child = {
+  readonly exited: Promise<number>;
+  stop(): void;
+  /** For one that does not react to `stop`. */
+  kill(): void;
+};
 
 export type Kept = {
   restart(): Promise<void>;
@@ -122,13 +127,15 @@ export type Kept = {
 export const keptRunning = (
   start: () => Child,
   say: (words: string) => void,
+  /** Ends once a child has had long enough to stop. */
+  patience: () => Promise<void>,
 ): Kept => {
   let stopped = false;
   let turn = Promise.resolve();
   const begun = (): Child => {
     const child = start();
     void child.exited.then(() => {
-      if (current === child && !replacing)
+      if (current === child && !replacing && !stopped)
         say("The daemon ended. It starts again at the next edit to its code.");
     });
     return child;
@@ -137,8 +144,14 @@ export const keptRunning = (
   let current = begun();
   const ended = async (): Promise<void> => {
     replacing = true;
-    current.stop();
-    await current.exited;
+    const { exited, stop, kill } = current;
+    stop();
+    const stopped = exited.then(() => true);
+    if (!(await Promise.race([stopped, patience().then(() => false)]))) {
+      say("The daemon did not stop when told to, so it was killed.");
+      kill();
+      await exited;
+    }
     replacing = false;
   };
   const next = (act: () => Promise<void>): Promise<void> => {
@@ -162,6 +175,9 @@ export const keptRunning = (
     },
   };
 };
+
+/** Longer than the 5 s a daemon gives its own work to end. */
+const STOPS_WITHIN_MS = 7_000;
 
 const SETTLED_MS = 150;
 
@@ -192,12 +208,22 @@ if (import.meta.main) {
     console.error(dev.why);
     process.exit(2);
   }
-  const spawned = (command: readonly string[]) =>
-    Bun.spawn([...command], {
+  // Apart from the terminal, so what ends dev there does not end its guard too.
+  const guard = Bun.spawn(
+    [process.execPath, `${import.meta.dir}/dev-guard.ts`],
+    { detached: true, stdio: ["pipe", "ignore", "inherit"] },
+  );
+  guard.unref();
+  const spawned = (command: readonly string[]) => {
+    const child = Bun.spawn([...command], {
       cwd: checkout,
       env: { ...dev.env },
       stdio: [isHeld ? "ignore" : "inherit", "inherit", "inherit"],
     });
+    guard.stdin.write(`${child.pid}\n`);
+    void guard.stdin.flush();
+    return child;
+  };
   const stops: (() => void)[] = [];
   let stopping = false;
   const stop = (): void => {
@@ -218,11 +244,14 @@ if (import.meta.main) {
       () => {
         const daemon = spawned([process.execPath, ...dev.daemon]);
         first ??= daemon.exited;
-        return { exited: daemon.exited, stop: () => daemon.kill("SIGTERM") };
+        return {
+          exited: daemon.exited,
+          stop: () => daemon.kill("SIGTERM"),
+          kill: () => daemon.kill("SIGKILL"),
+        };
       },
-      (words) => {
-        if (!stopping) console.log(words);
-      },
+      (words) => console.log(words),
+      () => Bun.sleep(STOPS_WITHIN_MS),
     );
     const { stop: stopDaemon, restart } = kept;
     stops.push(() => void stopDaemon());
