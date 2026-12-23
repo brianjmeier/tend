@@ -217,7 +217,7 @@ import {
   type Procedure,
 } from "./machines/far";
 import { endedRefusal } from "./machines/forwarded";
-import { personHere } from "./machines/from-here";
+import { isFromHere, personHere } from "./machines/from-here";
 import {
   FAR_LISTED,
   farLine,
@@ -3847,7 +3847,12 @@ const composeIn = async (
     procedure("settings.changeOn", "app", (input) =>
       changeHere(input.id, input.value, input.was),
     ),
-    procedure("accounts.list", "app", async () => accountsHere.list()),
+    procedure("accounts.list", "app", async (_input, as) => {
+      const listed = await accountsHere.list();
+      return isFromHere(as)
+        ? listed
+        : listed.map((one) => ({ ...one, underWay: [] }));
+    }),
     procedure("accounts.add", "app", (input) =>
       accountsHere.add(input.program, input.name),
     ),
