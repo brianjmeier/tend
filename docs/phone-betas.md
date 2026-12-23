@@ -1,6 +1,6 @@
 # Phone betas
 
-[Tagged releases](releasing.md) build both phone platforms and test upgrades
+[Candidates](releasing.md#candidates) build both phone platforms and test upgrades
 before delivery. Manual builds from main stop at CI artifacts for QA.
 Anyone signed in with repository read access can
 [download those artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts).
@@ -15,11 +15,11 @@ The workflow verifies the same commit with CI before packaging. Review
 the resulting artifact and checksum from the run.
 
 Allow only the protected main branch in each environment, including for
-tag-triggered delivery. Follow the [release protections](releasing.md).
-Keep signing secrets in the platform environment. For tagged releases,
-the maintainer’s tag push authorizes the phone builds alongside desktop.
+candidates. Follow the [release protections](releasing.md).
+Keep signing secrets in the platform environment. For a candidate,
+the landing on main authorizes the phone builds alongside desktop.
 Manual beta builds require an independent environment reviewer. If no
-reviewers are configured, only the tagged route can sign.
+reviewers are configured, only a candidate can sign.
 
 | Environment         | Inputs                                                                                                                                                                                                                                  |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -44,7 +44,7 @@ personal machine. Never commit a signing identity or a provisioning profile.
 
 ## Deliver
 
-The release workflow uses the signed artifact IDs from the same tagged run.
+The release workflow uses the signed artifact IDs from the same run.
 It checks their checksums and the signed APK upgrade before delivery. Both
 APKs must have the expected single signing certificate, application ID,
 version name and version code. Debuggable builds are rejected.
@@ -65,13 +65,13 @@ the old pairing still works.
 ### Google Play
 
 The separate `tend-play-<build number>` Actions artifact holds the signed
-AAB and its checksum for seven days. When delivery is on, the `play` job in
-[Mobile upgrade and release](../.github/workflows/mobile-release.yml) sends that
-bundle to Google Play after the signed APK upgrade passes.
+AAB and its checksum for 30 days. When delivery is on, the `play` job in
+[Release to everyone](../.github/workflows/release.yml) sends that
+bundle to Google Play once its candidate is released.
 
 | Track      | Who puts a release there                                                                |
 | ---------- | --------------------------------------------------------------------------------------- |
-| Internal   | CD, for every tagged release.                                                           |
+| Internal   | CD, for every released version.                                                         |
 | Alpha      | CD, after Play's own APKs for that release prove to carry Tend's certificate.           |
 | Production | A person, by promoting the release in Play Console. CD's account has no right to do it. |
 
@@ -174,22 +174,8 @@ Allow time for Apple's review when using external testers.
 [TestFlight](https://testflight.apple.com/) supports automatic updates
 for testers who opt in. Each build expires after 90 days.
 
-#### Candidates
-
-With [Candidate and Stable](releasing.md#candidate-and-stable) on, a signed
-iPhone build waits for a reviewer before TestFlight. App Store Connect, not this
-workflow, then decides who gets it. Before turning it on, check with the account
-owner:
-
-- **Automatic distribution** is off for every group, external ones included,
-  and there is at least one internal group. Just before the upload, the delivery
-  job reads every group and stops if one gets all builds or does not say.
-- **App Store Connect Users.** Apple [gives this built-in group](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-testers-to-builds)
-  eligible builds by itself. If anyone in it should not see a Candidate, leave
-  this off.
-
-After TestFlight has processed the build, add it by hand to the internal group
-that tests it, and to the other groups once it is published.
+Every candidate is uploaded. Testers in a group that gets all builds receive each
+one. All candidates of one number share its App Store version.
 
 ## Acceptance
 
