@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
+  SettingId,
   TEND_HAND,
   type Answer,
   type Call,
@@ -25,6 +26,7 @@ import {
   rpc,
   rpcAnswer,
   jamRefused,
+  kindOfBody,
   rulesCode,
   SDK,
   shaping,
@@ -347,6 +349,71 @@ describe("a card of a Tendy on the linked machine, answered here", () => {
     ];
     await pair.stop();
     expect([saved.status, kept]).toEqual([200, ["off", "15"]]);
+  });
+});
+
+describe("a garden on this machine, moved from the linked one", () => {
+  const gardens = async () => {
+    const { pair, root } = await paired(ACCEPTANCE, "reviewing");
+    const under = (parent: TendyId) =>
+      startOn(pair.home, parent, "local", "reviewing");
+    const reviewed = await under(root);
+    const open = await under(root);
+    const moved = await under(reviewed);
+    await rpcAnswer(pair.home, "settings.write", pair.home.app, {
+      tendy: open,
+      id: SettingId.spelled("gate.safety"),
+      path: [],
+      value: "yolo",
+    });
+    await until(
+      () => firstData(pair.far()),
+      ({ data }) => data.tendies.some((one) => one.id === moved),
+    );
+    const move = (daemon: Daemon, parent: TendyId) =>
+      rpc(daemon, "tendies.move", daemon.app, {
+        tendy: moved,
+        parent,
+        why: "it belongs there",
+      });
+    const says = (daemon: Daemon, head: TendyId, answer: "agree" | "refuse") =>
+      rpc(daemon, "tendies.answerMove", daemon.app, {
+        tendy: moved,
+        head,
+        answer,
+        words: "not now",
+      });
+    return { pair, root, reviewed, open, move, says };
+  };
+
+  test("a move that changes a critical setting is asked for and agreed only here, and may be refused there too", async () => {
+    const { pair, reviewed, open, move, says } = await gardens();
+    const asked = await move(pair.far(), open);
+    const here = await move(pair.home, open);
+    const agreed = await says(pair.far(), reviewed, "agree");
+    const refused = await says(pair.far(), reviewed, "refuse");
+    await pair.stop();
+    const why =
+      "This move changes Safety, so it is asked for and agreed in Tend on the computer you sit at, and nothing was moved";
+    expect([asked, agreed].map(({ body }) => whyOfBody(body))).toEqual([
+      why,
+      why,
+    ]);
+    expect([here, refused].map(({ body }) => kindOfBody(body))).toEqual([
+      "queued",
+      "done",
+    ]);
+  });
+
+  test("a move that changes none is asked for and agreed there", async () => {
+    const { pair, root, reviewed, move, says } = await gardens();
+    const asked = await move(pair.far(), root);
+    const agreed = await says(pair.far(), reviewed, "agree");
+    await pair.stop();
+    expect([asked, agreed].map(({ body }) => kindOfBody(body))).toEqual([
+      "queued",
+      "done",
+    ]);
   });
 });
 

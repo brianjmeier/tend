@@ -280,6 +280,22 @@ describe("a request in the person's hand from a linked machine", () => {
       null,
     ]);
   });
+
+  test("hears where a move that changes a critical setting is asked for", () => {
+    const person = personWith([]);
+    const moved = (critical: boolean) => [
+      { id: "x", label: "Safety", critical, was: "On", becomes: "Off" },
+    ];
+    expect([
+      whyOf(person.moveRefusal(app(devbox), moved(true))),
+      person.moveRefusal(app(devbox), moved(false)),
+      person.moveRefusal(app(local), moved(true)),
+    ]).toEqual([
+      "This move changes Safety, so it is asked for and agreed in Tend on the computer you sit at, and nothing was moved",
+      null,
+      null,
+    ]);
+  });
 });
 
 describe("an answer the person gave here, on its way to the machine that asked", () => {
