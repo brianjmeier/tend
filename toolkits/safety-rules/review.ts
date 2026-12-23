@@ -998,18 +998,41 @@ const reviewerWords = (tend: Tend, reviewer: TendyId): string => {
   return name === undefined ? "Its reviewer" : `Its reviewer ${name}`;
 };
 
+const TYPED_AGAIN =
+  "What the person typed before the update backs no call like this one. Typed again, it does.";
+
+/** The person's words are there and may not be cited, and nothing they said since may be. */
+const onlySaidBefore = (chain: Chain): boolean => {
+  const origins = chain.flatMap(({ telling }) =>
+    telling.kind === "refused"
+      ? []
+      : telling.told.said.flatMap(({ how }) =>
+          how.kind === "pressed" ? [] : [how.from],
+        ),
+  );
+  return origins.includes("unknown") && !origins.includes("here");
+};
+
 const waited = async (
   tend: Tend,
   { check, madeBy }: GatedCall,
   reviewer: TendyId,
   said: string,
   until: number,
+  typedAgain: boolean,
 ): Promise<Answer> => {
   const clock = tend.world.clock;
   while (clock.now() < until) {
     const held = heldOf(await tend.store.get(`${CHECK}${reviewer}`));
     const own = held !== null && held.check === check;
-    if (own && held.verdict !== null) return settled(held.verdict);
+    if (own && held.verdict !== null) {
+      const { verdict } = held;
+      return settled(
+        verdict.kind === "refuse" && typedAgain
+          ? { ...verdict, reason: `${verdict.reason}\n\n${TYPED_AGAIN}` }
+          : verdict,
+      );
+    }
     if (getTendy(tend.roster(), reviewer) === null)
       return unjudged(
         `${said} left before it answered, so the call is refused; the next check starts a new reviewer.`,
@@ -1054,7 +1077,8 @@ export const reviewCall = async (
   const who = call.caller.who;
   if (who.kind !== "tendy")
     return refused("invalid", "a check is of a Tendy's call");
-  const words = checkWords(call, input, await toldChain(tend, who.tendy));
+  const chain = await toldChain(tend, who.tendy);
+  const words = checkWords(call, input, chain);
   const picked = await reviewerFor(tend, who.tendy, input.helper, brief);
   if (picked.kind === "refused")
     return unjudged(
@@ -1079,7 +1103,14 @@ export const reviewCall = async (
       return unjudged(
         `${said} was not reached by the check, so the call is refused: ${mailed.refusal.why}`,
       );
-    return await waited(tend, call, picked.reviewer, said, until);
+    return await waited(
+      tend,
+      call,
+      picked.reviewer,
+      said,
+      until,
+      input.needsWords && onlySaidBefore(chain),
+    );
   } finally {
     await tend.store.update(key, (now) =>
       heldOf(now)?.check === call.check ? null : now,
