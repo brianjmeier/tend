@@ -154,12 +154,19 @@ export const reviewersGardenByAskingHome: Scenario = {
       `no setting of ${named} matches "invoice": nothing here is about it`,
     );
 
+    // The garden's own Tendy is told that the set waits, and then that it was saved.
+    program.play([{ kind: "say", text: "I wait for the person's answer." }]);
     expect(
       await callAs(daemon, home, "settings.change", {
         garden: reviews,
         changes: SET,
       }),
     ).toMatchObject({ kind: "done", done: { proposed: expect.any(String) } });
+    await eventually(
+      daemons,
+      () => transcript(daemon, reviews),
+      (rows) => agentSaid(rows, "I wait for the person's answer."),
+    );
     expect([...(await chosenIn(daemon, reviews))].sort()).toEqual([
       ["automations", false],
       ["roles.board", false],
@@ -174,6 +181,7 @@ export const reviewersGardenByAskingHome: Scenario = {
 
     const card = asked[0]!;
     program.play([{ kind: "say", text: "The reviews garden is set." }]);
+    program.play([{ kind: "say", text: "My settings are saved." }]);
     expect(
       await daemon.call(
         "asks.answer",
