@@ -80,3 +80,20 @@ export const walked = async (
   }
   return { kind: "passed", evidence: kept };
 };
+
+/** Ends a wait on something that may never answer, such as a page stuck in a loop. */
+export const limited = async <T>(
+  act: Promise<T>,
+  ms: number,
+  why: string,
+): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(why)), Math.max(0, ms));
+  });
+  try {
+    return await Promise.race([act, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+};

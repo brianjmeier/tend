@@ -1,4 +1,4 @@
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, readdir, rm } from "node:fs/promises";
 
 import { $ } from "bun";
 
@@ -6,15 +6,22 @@ import { JOURNEYS } from "./index";
 import { walked, type Journey, type Result } from "./journey";
 import { browser, CHECKOUT, development } from "./real";
 
+let stopTend = async (): Promise<void> => {};
+for (const signal of ["SIGINT", "SIGTERM"] as const)
+  process.once(signal, () => void stopTend().then(() => process.exit(1)));
+
 const ran = async (journey: Journey): Promise<Result> => {
-  const folder = `${CHECKOUT}/.cache/tend/journeys/${journey.name}`;
+  const commit = (await $`git rev-parse HEAD`.cwd(CHECKOUT).text()).trim();
+  const runs = `${CHECKOUT}/.cache/tend/journeys/${journey.name}`;
+  const run = commit.slice(0, 12);
+  const folder = `${runs}/${run}`;
   await rm(folder, { recursive: true, force: true });
   await mkdir(folder, { recursive: true });
   const log = `${folder}/tend.log`;
   const about = {
     journey: journey.name,
     proves: journey.proves,
-    commit: (await $`git rev-parse HEAD`.cwd(CHECKOUT).text()).trim(),
+    commit,
     changed: (await $`git status --porcelain`.cwd(CHECKOUT).text()) !== "",
   };
   const kept = async (result: Result): Promise<Result> => {
@@ -22,9 +29,16 @@ const ran = async (journey: Journey): Promise<Result> => {
       `${folder}/result.json`,
       `${JSON.stringify(result, null, 2)}\n`,
     );
+    // A failure's pictures are of use until the journey passes again.
+    if (result.kind === "passed")
+      for (const other of await readdir(runs))
+        if (other !== run)
+          await rm(`${runs}/${other}`, { recursive: true, force: true });
     return result;
   };
-  const tend = await development(log).catch((error: unknown) => String(error));
+  const tend = await development(log, (stop) => {
+    stopTend = stop;
+  }).catch((error: unknown) => String(error));
   if (typeof tend === "string")
     return kept({
       ...about,
@@ -35,8 +49,6 @@ const ran = async (journey: Journey): Promise<Result> => {
       why: tend,
       evidence: [log],
     });
-  for (const signal of ["SIGINT", "SIGTERM"] as const)
-    process.once(signal, () => void tend.stop().then(() => process.exit(1)));
   try {
     const seen = browser(tend.url, folder);
     try {
