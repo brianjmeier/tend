@@ -6,7 +6,7 @@ import {
   type Output,
   type World,
 } from "../../../../packages/world/src/index";
-import { MACHINE_PART } from "../loader/sdk";
+import { MACHINE_PART, POINTER_TEXT } from "../loader/sdk";
 import { clipped } from "../prepare/code";
 import type { Committed, FolderState } from "./index";
 
@@ -46,12 +46,10 @@ const gitIn =
       null,
     );
 
-const changedIn = (porcelain: string): readonly string[] =>
-  porcelain
-    .split("\0")
-    .filter((entry) => entry.length > 3)
-    .map((entry) => entry.slice(3))
-    .sort();
+const entriesIn = (porcelain: string): readonly string[] =>
+  porcelain.split("\0").filter((entry) => entry.length > 3);
+
+const POINTER = "tsconfig.json";
 
 const abortOf = (signal: AbortSignal): Promise<never> =>
   new Promise((_, reject) => {
@@ -71,7 +69,7 @@ export type GitFolder = {
 };
 
 export const gitFolder = (
-  world: Pick<World, "processes" | "clock">,
+  world: Pick<World, "processes" | "clock" | "files">,
   folder: string,
   reach: () => Pairs,
 ): GitFolder => {
@@ -80,6 +78,13 @@ export const gitFolder = (
   const prefixOf = async (): Promise<string | null> => {
     const prefix = await git(["rev-parse", "--show-prefix"], folder);
     return succeeded(prefix) ? textOf(prefix.stdout).replace(/\n$/, "") : null;
+  };
+  const isPointer = async (): Promise<boolean> => {
+    const path = `${folder}/${POINTER}`;
+    return (
+      (await world.files.kind(path)).kind === "file" &&
+      textOf(await world.files.read(path)) === POINTER_TEXT
+    );
   };
   // Tend may have stopped waiting for a commit that landed since.
   const landed = async (
@@ -199,12 +204,16 @@ export const gitFolder = (
           kind: "not-a-repository",
           why: `the git repository around ${folder} ignores it, so an edit there could not be told apart from yours or undone`,
         };
+      const entries = entriesIn(textOf(status.stdout));
+      const untracked = `?? ${prefix}${POINTER}`;
+      const written = entries.includes(untracked) && (await isPointer());
       return {
         kind: "repository",
         tree: succeeded(tree) ? textOf(tree.stdout).trim() : null,
-        changed: changedIn(textOf(status.stdout)).map((path) =>
-          path.slice(prefix.length),
-        ),
+        changed: entries
+          .filter((entry) => !(written && entry === untracked))
+          .map((entry) => entry.slice(3 + prefix.length))
+          .sort(),
       };
     },
     commit: (subject, files, signal) =>
