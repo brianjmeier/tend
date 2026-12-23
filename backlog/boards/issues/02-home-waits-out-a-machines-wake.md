@@ -13,7 +13,7 @@ read. After a sleep a link can take longer than the 10 seconds after which
 soon as the machine answers.
 
 **What**: A machine brings the list up only when it still cannot be read after
-the link has had time to come back. Where the list already shows, the machine
+30 seconds. Where the list already shows, the machine
 is called slow after 10 seconds, as now. A machine that refuses at once, as an
 older Tend does, still brings the list up at once.
 
