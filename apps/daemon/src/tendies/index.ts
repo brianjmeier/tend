@@ -305,6 +305,8 @@ import {
 } from "./place";
 import { KEPT_AUTOMATIONS } from "../settings/kept-automations";
 import { KEPT_TOOLKITS } from "../settings/kept-toolkits";
+import { withoutKeptBoards } from "../boards/lease-lists";
+import { gardenHeldIn } from "../stored/held-leases";
 import { gardenPart, HOME_PART } from "../settings/index";
 import type { FirstHome } from "../settings/first-home";
 import { inFlight, serially, singleFlight } from "../scope/serial";
@@ -924,7 +926,10 @@ const MINTED =
 const partsNaming = (
   doc: Doc,
   gone: (segment: string) => boolean,
-): readonly PartKey[] => doc.keys().filter((key) => key.split("/").some(gone));
+): readonly PartKey[] =>
+  doc
+    .keys()
+    .filter((key) => [...key.split("/"), gardenHeldIn(key) ?? ""].some(gone));
 
 const HELD: Readonly<
   Record<Exclude<HeldWhy, "forking" | "paced">, (name: string) => string>
@@ -4608,6 +4613,7 @@ const roster = (
               ...partsNaming(doc, (segment) => segment === tendy).map(
                 (part) => [part, null] as const,
               ),
+              ...withoutKeptBoards(doc, (segment) => segment === tendy),
             ]),
         );
         records.delete(tendy);
@@ -4654,15 +4660,16 @@ const roster = (
 
   const sweep = (): Promise<void> =>
     inTurn(async () => {
-      const orphans = partsNaming(
-        writer.doc(),
-        (segment) => MINTED.test(segment) && !named(TendyId.spelled(segment)),
-      );
-      if (orphans.length === 0) return;
-      await writer.commit(
-        () =>
-          new Map<PartKey, Json | null>(orphans.map((part) => [part, null])),
-      );
+      const unnamed = (segment: string) =>
+        MINTED.test(segment) && !named(TendyId.spelled(segment));
+      const orphans = new Map<PartKey, Json | null>([
+        ...partsNaming(writer.doc(), unnamed).map(
+          (part) => [part, null] as const,
+        ),
+        ...withoutKeptBoards(writer.doc(), unnamed),
+      ]);
+      if (orphans.size === 0) return;
+      await writer.commit(() => orphans);
       touched();
     });
 

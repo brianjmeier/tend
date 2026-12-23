@@ -1,5 +1,6 @@
 import {
   bindsSource,
+  isRecord,
   RESOURCES_REGION,
   settled,
   type GardenBoard,
@@ -7,7 +8,7 @@ import {
   type Region,
 } from "../../../../packages/protocol/src/index";
 import { partKey } from "../runtime/stores";
-import type { PartKey, Writer } from "../state/index";
+import type { Doc, PartKey, Writer } from "../state/index";
 import { keptBoards } from "./index";
 
 export const LEASE_LISTS_TURNED = partKey(["upgrades", "lease-lists"]);
@@ -55,4 +56,17 @@ export const turnLeaseLists = async (writer: Writer): Promise<void> => {
       ],
     ]);
   });
+};
+
+export const withoutKeptBoards = (
+  doc: Doc,
+  gone: (garden: string) => boolean,
+): readonly (readonly [PartKey, Json])[] => {
+  const kept = doc.part(LEASE_LISTS_TURNED);
+  if (!isRecord(kept)) return [];
+  const boards = Object.entries(kept);
+  const left = boards.filter(([key]) => !key.split("/").some(gone));
+  return left.length === boards.length
+    ? []
+    : [[LEASE_LISTS_TURNED, Object.fromEntries(left) as Json]];
 };

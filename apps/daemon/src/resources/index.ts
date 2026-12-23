@@ -3,6 +3,7 @@ import {
   listed,
   RegionId,
   rowsOf,
+  safeKinds,
   sameJson,
   type Answer,
   type LeasesRead,
@@ -26,6 +27,8 @@ import { within, type World } from "../../../../packages/world/src/index";
 import type { Report } from "../scope/task";
 
 const DISK_WITHIN_MS = 5_000;
+
+const LIST_WITHIN_MS = 8_000;
 
 const REGION = RegionId.spelled("resources");
 
@@ -92,10 +95,20 @@ export const openResources = ({
       pools().map(async (pool) => ({
         toolkit: pool.toolkit.id,
         name: pool.toolkit.name,
-        leases: await rowsRead(garden, pool),
+        leases: await within<LeasesRead>(
+          world.clock,
+          LIST_WITHIN_MS,
+          rowsRead(garden, pool),
+          () => ({
+            kind: "failed",
+            why: `it did not answer in ${LIST_WITHIN_MS / 1000} s`,
+          }),
+        ),
       })),
     );
-    return read.sort((one, other) => one.name.localeCompare(other.name));
+    return safeKinds(
+      read.sort((one, other) => one.name.localeCompare(other.name)),
+    );
   };
 
   const disk = async (): Promise<Room | null> => {
