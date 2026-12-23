@@ -142,7 +142,7 @@ const isLook = (tool: string, input: Fields): boolean =>
 const NO_PICTURE =
   "This look has no picture, since the window changed meanwhile or could not be read apart from others. Judge by its rows, or look again.";
 const PARTLY_PLAIN =
-  "The grey parts of the picture lie under another window or off the screen, and this desktop cannot show them. The rows tell of the whole window.";
+  "The grey parts of the picture are covered by another window or lie off the screen, and this desktop cannot show them. That is not how the app looks there. The rows tell of the whole window. To see it whole, take over with computer.takeOver: your next click brings the window to the front, and then look again.";
 const MENU_OPEN =
   "A menu or a list of this app is open over the window and is not in the picture. What it holds is among the rows, if the app tells it.";
 
