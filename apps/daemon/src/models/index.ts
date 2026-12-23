@@ -948,6 +948,11 @@ export const models = (options: ModelsOptions): Models => {
     };
   };
 
+  const unstartedOnPool = (walk: PoolWalk, role: RoleId): string =>
+    orderOnPool({ ...walk, bans: [] }, null).length > 0
+      ? `Every model the fallback pool ${walk.name} runs ${words.role(role)} on here is banned: change ${BANNED_MODELS_TITLE}, or the pool under Fallbacks, in Settings.`
+      : `No account in the fallback pool ${walk.name} can run ${words.role(role)} on ${words.here()}.`;
+
   const usesPools = (garden: TendyId): boolean =>
     maps(garden).length === 0 && poolsOf(garden).length > 0;
 
@@ -1045,7 +1050,7 @@ export const models = (options: ModelsOptions): Models => {
         );
       const first = firstForStart(orderOnPool(walk, null));
       if (first !== undefined) return { kind: "route", route: first };
-      const why = `No account in the fallback pool ${walk.name} can run ${words.role(role)} on ${words.here()}.`;
+      const why = unstartedOnPool(walk, role);
       keepHeld(garden, role, why);
       return {
         kind: "refused",
@@ -1528,14 +1533,18 @@ export const models = (options: ModelsOptions): Models => {
       const walk = poolWalkFor(garden, gardensAround(garden), role, null);
       if (walk === null || walk.name === null) return { kind: "unserved" };
       const first = firstForStart(orderOnPool(walk, null));
-      if (first === undefined) return { kind: "none", map: walk.name };
-      return { kind: "runs", map: walk.name, program: first.program };
+      return first === undefined
+        ? {
+            kind: "refused",
+            map: walk.name,
+            why: unstartedOnPool(walk, role),
+          }
+        : { kind: "runs", map: walk.name, program: first.program };
     }
     const start = startOf(garden, role, null, maps(garden));
     if (start.kind === "unserved") return start;
-    if (start.kind === "none" || start.kind === "empty")
-      return { kind: "none", map: start.map };
-    if (start.kind === "held")
+    if (start.kind === "empty") return { kind: "none", map: start.map };
+    if (start.kind === "none" || start.kind === "held")
       return { kind: "refused", map: start.map, why: start.why };
     return { kind: "runs", map: start.map, program: start.route.program };
   };

@@ -442,17 +442,17 @@ describe("Safety on a machine, by the cards of the reviewer's map that run there
       machine: "local",
     });
 
-  test("where no account of the reviewer's map runs on this machine, a gated call runs unchecked, and what the reviewer starts on here reads as none", async () => {
+  test("where no account of the reviewer's map runs on this machine, a gated call is judged all the same, and what the reviewer starts on here says why none can", async () => {
     const daemon = await reviewing(
       reviewerMap("far-review", [own("stand-in-far")]),
     );
     const judged = await poisoned(daemon);
     const starts = await startsOnHere(daemon);
     await daemon.stop();
-    expect([judged, starts]).toEqual([
-      RUNS_UNJUDGED,
-      { kind: "none", map: "far-review" },
-    ]);
+    const why =
+      "The Accounts map far-review has no account that runs on the machine you sit at, where this Tendy runs: add one for the machine you sit at to it under Fallbacks.";
+    expect(starts).toEqual({ kind: "refused", map: "far-review", why });
+    expect(judged).toContain(REFUSED);
   });
 
   test("where a card of the reviewer's map runs on this machine, joined by no arrow, a gated call starts the reviewer on it", async () => {

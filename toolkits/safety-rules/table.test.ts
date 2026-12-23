@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
+import type { Json } from "tend";
+
 import { command, HOME, rulesOf } from "./calls";
-import { ruleOn, type Answered } from "./rules";
+import type { Decision } from "./decisions";
+import { holdsBack, ruleOn, type Answered, type Rules } from "./rules";
 
 const RULES = rulesOf({
   bash: {
@@ -196,4 +199,69 @@ describe("real command lines and what the rules say of each", () => {
       ).toBe(expected);
     });
   }
+});
+
+describe("what holds a call back, added between Home and a garden", () => {
+  const TIERS = ["allow", "check", "deny", "denyAbsolute"] as const;
+  const PATTERNS = ["*", "make *", "make jam"];
+  const rows: readonly Json[] = TIERS.flatMap((tier) =>
+    PATTERNS.map((pattern) => ({ kind: "command", tier, pattern })),
+  );
+  const layer = (row: Json | null): Rules => rulesOf(row === null ? [] : [row]);
+  const decided = (kind: "allow" | "refuse", pattern: string): Decision => ({
+    says: `${kind} ${pattern}`,
+    grants: { kind, on: "command", pattern },
+    role: null,
+    until: { kind: "never" },
+  });
+  const LOOSEST_FIRST = ["allow", "review", "refuse"];
+  const heldTo = (
+    rules: readonly Rules[],
+    decisions: readonly Decision[],
+  ): number => {
+    const answer = ruleOn(command("make jam"), {
+      rules,
+      narrow: null,
+      home: HOME,
+      decisions,
+    });
+    return LOOSEST_FIRST.indexOf(
+      answer.kind === "review" ? "review" : answer.ruling.kind,
+    );
+  };
+  const chosen = [null, ...rows];
+  const decisions = [
+    [],
+    ...PATTERNS.map((pattern) => [decided("allow", pattern)]),
+  ];
+
+  test("a rule that does only ever makes the outcome stricter", () => {
+    const stricter = rows.filter(holdsBack);
+    expect(stricter).toHaveLength(9);
+    const loosened = chosen.flatMap((home) =>
+      chosen.flatMap((garden) =>
+        decisions.flatMap((kept) =>
+          stricter.filter(
+            (between) =>
+              heldTo([layer(home), layer(between), layer(garden)], kept) <
+              heldTo([layer(home), layer(garden)], kept),
+          ),
+        ),
+      ),
+    );
+    expect(loosened).toEqual([]);
+  });
+
+  test("a decision that refuses only ever makes it stricter", () => {
+    const loosened = chosen.flatMap((home) =>
+      decisions.flatMap((kept) =>
+        PATTERNS.filter(
+          (pattern) =>
+            heldTo([layer(home)], [decided("refuse", pattern), ...kept]) <
+            heldTo([layer(home)], kept),
+        ),
+      ),
+    );
+    expect(loosened).toEqual([]);
+  });
 });

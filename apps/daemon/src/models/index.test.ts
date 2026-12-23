@@ -649,6 +649,103 @@ describe("spawn resolution", () => {
   });
 });
 
+describe("what a role starts on where the Fallbacks give it an account", () => {
+  const OWN = { kind: "own" } as const;
+  const NAME = LadderName.spelled("shared");
+  const POOL: Pool = {
+    kind: "fallbacks",
+    name: NAME,
+    applies: { kind: "roles", roles: [REVIEWER] },
+    accounts: [{ program: CLAUDE, credential: OWN }],
+    models: [
+      {
+        target: { kind: "model", model: ModelId.spelled("big") },
+        effort: null,
+      },
+    ],
+  };
+  const MAPS = itemsOf(
+    ladder("shared", [route(CLAUDE, OWN, "big")], [REVIEWER]),
+  );
+  const given = {
+    "a pool": { ladders: [], pools: [POOL] },
+    "a map": { ladders: MAPS, pools: [] },
+  };
+  const using = (use: Usable): Partial<Setup> => ({
+    refusing: new Map([[CLAUDE, use]]),
+  });
+  const REASONS: readonly (readonly [string, Partial<Setup>])[] = [
+    ["every model is banned", { banned: ["*" as ModelId] }],
+    ["its own model is banned", { banned: [ModelId.spelled("big")] }],
+    ["the program is off", using({ kind: "refused", why: "it is turned off" })],
+    [
+      "the program is gone",
+      using({ kind: "refused", why: "it is not listed" }),
+    ],
+    [
+      "the program runs elsewhere",
+      using({ kind: "elsewhere", why: "it is listed for oakbank" }),
+    ],
+    [
+      "the program cannot run the role",
+      { cannotRun: new Map([[CLAUDE, "it cannot"]]) },
+    ],
+    [
+      "the role's fence refuses it",
+      {
+        fences: new Map([
+          [REVIEWER, { programs: [], kinds: [], denyProviders: [] }],
+        ]),
+      },
+    ],
+  ];
+
+  test.each(
+    Object.entries(given).flatMap(([how, fallbacks]) =>
+      REASONS.map(([why, setup]) => [how, why, fallbacks, setup] as const),
+    ),
+  )(
+    "in %s, reads as an account given where %s",
+    async (_how, _why, fallbacks, setup) => {
+      const { models } = await bench({ ...standard(), ...fallbacks, ...setup });
+      const starts = models().startsOn(GARDEN, REVIEWER);
+      expect(["runs", "refused"]).toContain(starts.kind);
+      const spawn = models().resolveSpawn(GARDEN, REVIEWER, null);
+      if (starts.kind === "refused") expect(whyOf(spawn)).toBe(starts.why);
+    },
+  );
+
+  test("reads as none given where no account is", async () => {
+    const [empty, nothing] = await Promise.all([
+      bench({
+        ...standard(),
+        ladders: MAPS.map((one) =>
+          one.kind === "accounts" ? { ...one, start: null, cards: [] } : one,
+        ),
+      }),
+      bench({ ...standard(), ladders: [] }),
+    ]);
+    expect([
+      empty.models().startsOn(GARDEN, REVIEWER),
+      nothing.models().startsOn(GARDEN, REVIEWER),
+    ]).toEqual([{ kind: "none", map: NAME }, { kind: "unserved" }]);
+  });
+
+  test("a pool whose models are all banned says so, and where to change it", async () => {
+    const { models } = await bench({
+      ...standard(),
+      ...given["a pool"],
+      banned: ["*" as ModelId],
+    });
+    const why =
+      "Every model the fallback pool shared runs the role reviewer on here is banned: change Banned models, or the pool under Fallbacks, in Settings.";
+    expect([
+      models().startsOn(GARDEN, REVIEWER),
+      whyOf(models().resolveSpawn(GARDEN, REVIEWER, null)),
+    ]).toEqual([{ kind: "refused", map: NAME, why }, why]);
+  });
+});
+
 describe("a start on each machine an Accounts map's cards run on", () => {
   const ROWAN = ProgramName.spelled("rowan-code");
   const ALDER = ProgramName.spelled("alder-code");
@@ -697,7 +794,7 @@ describe("a start on each machine an Accounts map's cards run on", () => {
     ]);
   });
 
-  test("what a start takes on this machine and what the reading says agree: a card here that cannot run the role's tools is refused with its reason, a fence that refuses every card says so, and no card here says none", async () => {
+  test("what a start takes on this machine and what the reading says agree: a card here that cannot run the role's tools is refused with its reason, and so are a fence that refuses every card and a map with no card here", async () => {
     const why =
       "rowan-code cannot run a Tendy whose role holds none of its program's own tools";
     const unfit = {
@@ -734,6 +831,8 @@ describe("a start on each machine an Accounts map's cards run on", () => {
     const unfitWhy = `No card of the Accounts map shared can run the role builder: ${why}.`;
     const fencedWhy =
       "Every card of the Accounts map shared is refused on this machine for the role builder: the role's fence refuses them. Change the map under Fallbacks, or the fence.";
+    const elsewhereWhy =
+      "The Accounts map shared has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Fallbacks.";
     expect(both).toEqual([
       [
         unfitWhy,
@@ -744,8 +843,12 @@ describe("a start on each machine an Accounts map's cards run on", () => {
         { kind: "refused", map: LadderName.spelled("shared"), why: fencedWhy },
       ],
       [
-        "The Accounts map shared has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Fallbacks.",
-        { kind: "none", map: LadderName.spelled("shared") },
+        elsewhereWhy,
+        {
+          kind: "refused",
+          map: LadderName.spelled("shared"),
+          why: elsewhereWhy,
+        },
       ],
     ]);
   });
