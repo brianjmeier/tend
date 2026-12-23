@@ -41,6 +41,17 @@ export type Development = {
   stop(): Promise<void>;
 };
 
+/** Everything it is told. Nothing of the person running it comes along, such as a socket or a sign-in. */
+export const strangerEnv = (
+  home: string,
+  port: number,
+): Readonly<Record<string, string>> => ({
+  HOME: home,
+  PATH: `${home}/bin:/usr/bin:/bin:/usr/sbin:/sbin`,
+  LANG: "en_US.UTF-8",
+  [PORT]: String(port),
+});
+
 /** `bun run dev` for a person who does not exist: an empty home, and one stand-in agent program. */
 export const development = async (log: string): Promise<Development> => {
   // A socket's path is short, and the usual temporary folder on a Mac is not.
@@ -56,12 +67,7 @@ export const development = async (log: string): Promise<Development> => {
   const output = Bun.file(log);
   const dev = Bun.spawn([process.execPath, "apps/app/dev.ts"], {
     cwd: CHECKOUT,
-    env: {
-      HOME: home,
-      PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`,
-      LANG: "en_US.UTF-8",
-      [PORT]: String(port),
-    },
+    env: strangerEnv(home, port),
     stdin: "ignore",
     stdout: output,
     stderr: output,

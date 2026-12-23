@@ -5,6 +5,7 @@ import { HEALTH_PATH } from "../../packages/protocol/src/health";
 import {
   appCredential,
   installForCheckout,
+  installForHome,
   type System,
 } from "../../packages/world/src/install";
 import { CREDENTIAL, SOCKET } from "./proxy";
@@ -30,8 +31,20 @@ export type Dev =
   | { readonly kind: "refused"; readonly why: string };
 
 export const devOf = ({ env, home, checkout, system }: Asked): Dev => {
-  if (env[SOCKET] !== undefined || env[CREDENTIAL] !== undefined)
-    return { kind: "page", env };
+  const told = [env[SOCKET], env[CREDENTIAL]].filter(
+    (path) => path !== undefined,
+  );
+  if (told.length > 0) {
+    const installed = installForHome(home, system);
+    if (installed.kind === "refused") return installed;
+    const { dataDir } = installed.install;
+    return told.some((path) => resolve(path).startsWith(`${dataDir}/`))
+      ? {
+          kind: "refused",
+          why: `${dataDir} is the installed Tend's, and a Tend in development never uses it`,
+        }
+      : { kind: "page", env };
+  }
   const placed = installForCheckout(home, checkout, system);
   if (placed.kind === "refused") return placed;
   const { dataDir, worktrees, socket } = placed.install;
