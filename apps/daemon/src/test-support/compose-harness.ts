@@ -106,14 +106,17 @@ import {
 import type { ThisMachine } from "../machines/here";
 import {
   FAR_LISTED,
+  farListing,
   LISTED_WAIT_MS,
   RESTS_AT_MOST_MS,
+  type FarListing,
 } from "../machines/listings";
+import { keptListings } from "../machines/kept-listings";
 import { ASK_AGAIN_MS } from "../machines/waiting";
 import { cachedRealBuild } from "../test-support/cached-build";
 import { pointsAt } from "../loader/sdk";
 import { TOKEN_VARIABLE } from "../runs/index";
-import { readState } from "../state/index";
+import { readState, type Doc, type PartKey } from "../state/index";
 import { diagnostics, type Diagnostics } from "../diagnostics/index";
 import {
   createDaemonRuntime,
@@ -2532,9 +2535,24 @@ export const stateValuesOf = async (
   );
   return state?.values ?? new Map();
 };
-export const keptListingOf = async (daemon: Daemon): Promise<string | null> => {
-  const listed = (await stateValuesOf(daemon)).get("machines/listed/devbox");
-  return listed === undefined ? null : JSON.stringify(listed);
+export const keptListingOf = async (
+  daemon: Daemon,
+  machine: string,
+): Promise<FarListing | null> => {
+  const values = await stateValuesOf(daemon);
+  const doc: Doc = {
+    revision: 0,
+    part: (key) => values.get(key as string) ?? null,
+    keys: () => [...values.keys()] as PartKey[],
+  };
+  const kept = keptListings(
+    { doc: () => doc, commit: async () => doc },
+    farListing,
+    (what, error) => {
+      throw new Error(what, { cause: error });
+    },
+  );
+  return kept.last().get(machine as MachineId) ?? null;
 };
 export const partsOf = async (daemon: Daemon): Promise<readonly string[]> => [
   ...(await stateValuesOf(daemon)).keys(),
