@@ -371,7 +371,7 @@ describe("a request in the person's hand from a linked machine", () => {
       person.moveRefusal(app(devbox), moved(false)),
       person.moveRefusal(app(local), moved(true)),
     ]).toEqual([
-      "This move changes Safety, so it is asked for and agreed in Tend on the computer you sit at, and nothing was moved",
+      "A garden would run under another Safety, so this is done in Tend on the computer you sit at, and nothing was changed",
       null,
       null,
     ]);

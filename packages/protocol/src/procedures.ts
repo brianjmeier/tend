@@ -1648,7 +1648,7 @@ export const PROCEDURES = {
     unkept,
   ),
   "tendies.end": procedure(
-    "stopsOrResumes",
+    "judgedWhereItLands",
     tendyEnding,
     answer,
     itsTendy,
@@ -1710,7 +1710,7 @@ export const PROCEDURES = {
     }),
   ),
   "tendies.snooze": withTool(
-    "judgedWhereItLands",
+    "stopsOrResumes",
     snoozing,
     answer,
     itsGarden,

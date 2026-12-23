@@ -129,12 +129,23 @@ export type SettingsOptions = {
   readonly report: (what: string, error: unknown) => void;
 };
 
+export type SourceOf = {
+  readonly id: SettingId;
+  readonly label: string;
+  readonly critical: boolean;
+  readonly from: From;
+};
+
 export type Taken = { readonly value: Json; readonly from: From };
 
 export type Settings = {
   /** What a Tendy hosted here takes from the garden it stands in. */
   read(garden: TendyId, id: SettingId): SettingValue | null;
   taken(garden: TendyId, id: SettingId): Taken | null;
+  /** What Settings shows a garden to hold, wherever it runs. */
+  shownAt(garden: TendyId, id: SettingId): Taken | null;
+  /** Where each setting a Tendy hosted here takes from a garden comes from. */
+  sources(garden: TendyId): readonly SourceOf[];
   one(garden: TendyId, id: SettingId): ListedSetting | null;
   items(garden: TendyId, id: SettingId): readonly ListItem[];
   here(id: SettingId): SettingValue | null;
@@ -1047,6 +1058,35 @@ export const settingsOn = async (
     });
 
   const settings: Settings = {
+    shownAt: (garden, id) => {
+      const declared = declarationsNow().get(id);
+      const doc = writer.doc();
+      return declared === undefined
+        ? null
+        : seen(
+            (key) => doc.part(key),
+            garden,
+            id,
+            declared,
+            options.hosts(garden) ? "taken" : "shown",
+          );
+    },
+    sources: (garden) => {
+      const doc = writer.doc();
+      return [...declarationsNow()]
+        .filter(
+          ([id, declared]) =>
+            declared.control.kind !== "secret" &&
+            listedIn(garden, id, declared),
+        )
+        .map(([id, declared]) => ({
+          id,
+          label: declared.label,
+          critical: declared.critical !== null,
+          from: seen((key) => doc.part(key), garden, id, declared, "taken")
+            .from,
+        }));
+    },
     taken: (garden, id) => {
       const declared = declarationsNow().get(id);
       const doc = writer.doc();

@@ -1,4 +1,5 @@
 import { ToolkitId } from "../../../packages/tend/src/ids";
+import { toldSince } from "./settings/since";
 import { openAllowedApps } from "./allowed-apps/index";
 import { allowedApps, appsFor } from "../../../packages/tend/src/allowed-apps";
 import { writtenForIn } from "./runtime/written";
@@ -423,7 +424,6 @@ import {
   OVERLAY_SETTINGS,
   OVERLAY_WAKE_WORDS,
   automationsOf,
-  shownIn,
   CODE_OWN,
   CODE_OWN_SETTING,
   FIRST_RUN_SETTING,
@@ -457,6 +457,7 @@ import {
   rolesCarriedOf,
   rolesStartedOf,
   gatingOf,
+  type SafetyReads,
   keptStarts,
   valueOf,
   writtenValue,
@@ -1341,20 +1342,28 @@ const composeIn = async (
       hosts: (one) => roster.known(one),
       satAt,
     });
-  const gatingFrom = (accountsOf: (garden: TendyId) => TendyId) =>
+  const gatingFrom = (
+    accountsOf: (garden: TendyId) => TendyId,
+    reads: Pick<SafetyReads, "safety" | "unreviewed">,
+  ) =>
     gatingOf({
-      safety: (garden) => settings.read(garden, GATE_SAFETY),
+      ...reads,
       ladders: (garden) =>
         settings.taken(accountsOf(garden), MODELS_LADDERS)?.from ?? null,
       served: (garden) =>
         ["runs", "refused"].includes(
           choices.startsOn(accountsOf(garden), SAFETY_REVIEWER).kind,
         ),
-      unreviewed: (garden) => !roster.known(garden) || underNoneLinked(garden),
     });
   // A Tendy's calls are reviewed on the accounts of the garden it stands in. What a garden's settings hold runs for the Tendies in it, so that goes by its own.
-  const gating = gatingFrom(standing);
-  const gatingIn = gatingFrom((garden) => garden);
+  const gating = gatingFrom(standing, {
+    safety: (garden) => settings.taken(garden, GATE_SAFETY),
+    unreviewed: underNoneLinked,
+  });
+  const gatingIn = gatingFrom((garden) => garden, {
+    safety: (garden) => settings.shownAt(garden, GATE_SAFETY),
+    unreviewed: (garden) => !roster.known(garden) || underNoneLinked(garden),
+  });
   const machineWords = (one: MachineId): string => placeWordsOf(one);
   const programsHere: ProgramsHere = {
     machine,
@@ -1792,7 +1801,7 @@ const composeIn = async (
         ],
         moves: movesBook.read().waiting,
         automationsOf: (garden) =>
-          automationsOf(shownIn(settings.one(garden, AUTOMATIONS))),
+          automationsOf(settings.shownAt(garden, AUTOMATIONS)),
         repositoryOf: (garden) =>
           repositoryOf(garden, settings.one(garden, REPOSITORY)),
       },
@@ -1858,14 +1867,13 @@ const composeIn = async (
       here.kind === "linked" ? (DIALING_MACHINE as MachineId) : null;
     const standing = showing.gardenOf(tendy);
     if (standing.kind === "off") return above;
-    const { garden } = standing;
-    const from = settings.taken(garden, AUTOMATIONS)?.from;
-    if (from?.kind === "chosen" && roster.known(from.at)) return null;
-    const far = [garden, ...showing.grownAbove(garden)].find(
-      (one) => !roster.known(one),
-    );
-    if (far === undefined) return null;
-    const host = showing.host(far);
+    const from = settings.taken(standing.garden, AUTOMATIONS)?.from;
+    const at =
+      from?.kind === "chosen" || from?.kind === "unheard"
+        ? from.at
+        : roster.root();
+    if (at === null || roster.known(at)) return null;
+    const host = showing.host(at);
     return above ?? (host.kind === "away" ? host.machine : null);
   };
   const paced = pacing({
@@ -3321,6 +3329,30 @@ const composeIn = async (
           why: `no Tendy ${tendy} is kept here`,
         };
 
+  // A snoozed garden takes the settings of the garden it goes back into, so it takes others from the moment that one ends.
+  const endedBy = async (
+    tendy: TendyId,
+    as: Caller,
+    why: string,
+  ): Promise<Answer> => {
+    const moved = roster.leavesTo(tendy).flatMap(({ garden, to }) => {
+      const changes = changesOfMove(tendy, to).filter((one) => one.critical);
+      return changes.length === 0 ? [] : [{ garden, changes }];
+    });
+    const refusing = person.moveRefusal(
+      as,
+      moved.flatMap((one) => one.changes),
+    );
+    if (refusing !== null) return refusing;
+    const name = tendyNamed(tendy);
+    return toldSince(
+      await roster.end(tendy, handOf(as), why),
+      { tendy, name },
+      moved.map((one) => ({ ...one, called: tendyNamed(one.garden) })),
+      (garden, look) => asks.showAs(garden, look, "reminder"),
+    );
+  };
+
   const tendyVerbs: readonly Handler[] = [
     procedure("tendies.say", "app", async (input, as) => {
       const held = await handed.held(input.tendy, input.files);
@@ -3403,11 +3435,10 @@ const composeIn = async (
     procedure("tendies.state", "app", async (input) =>
       roster.state(input.tendy),
     ),
-    procedure("tendies.end", "app", (input, as) =>
-      roster.end(input.tendy, handOf(as), input.why),
-    ),
-    procedure("tendies.end", "runtime", (input, as) =>
-      roster.end(input.tendy, handOf(as), input.why),
+    ...(["app", "runtime"] as const).map((opens) =>
+      procedure("tendies.end", opens, (input, as) =>
+        endedBy(input.tendy, as, input.why),
+      ),
     ),
     procedure("tendies.told", "runtime", async (input, as) =>
       as.kind === "runtime" && as.hand.kind === "tend"
