@@ -150,7 +150,8 @@ export const companionOf = (
   let after = 0;
   let heardSince = 0;
   let reads = 0;
-  let isUntold = true;
+  /** Whether Tendy said that it sees no app. Null until that is known here, since it outlasts this page. */
+  let isBlindTold: boolean | null = null;
   const watchers = new Set<() => void>();
   const levelWatchers = new Set<() => void>();
   const show = (change: Partial<CompanionShown>): void => {
@@ -175,6 +176,7 @@ export const companionOf = (
   const microphone = trouble(false);
   const screen = trouble(false);
   const seeing = trouble(true);
+  const blind = trouble(true);
   const unseen = trouble(true);
   const undone = trouble(true);
   const leveled = (next: number): void => {
@@ -219,11 +221,17 @@ export const companionOf = (
       ));
     if (glanced.kind === "refused") return endWatch(glanced.why);
     seeing(null);
-    if (isUntold && glanced.glance.kind !== "seen" && !glanced.glance.any) {
-      isUntold = false;
-      if (await ports.firstBlind()) say(NO_APP_YET);
+    if (
+      isBlindTold !== true &&
+      glanced.glance.kind !== "seen" &&
+      !glanced.glance.any
+    ) {
+      isBlindTold = true;
+      const isFirst = await ports.firstBlind();
       if (run !== watchRun || watch === null) return;
+      if (isFirst) blind(NO_APP_YET);
     }
+    if (glanced.glance.kind === "seen" || glanced.glance.any) mayBeBlindAgain();
     const next = looked(watch, glanced.glance, clock.now());
     if (next.kind === "over") return endWatch(WATCH_OVER);
     watch = next.watch;
@@ -281,11 +289,17 @@ export const companionOf = (
     lookAway();
   };
 
-  /** The next time watching is turned on, Tendy may say again that it sees no app. */
+  /** Tendy may say again that it sees no app: watching was turned off, or it did see one meanwhile. */
+  const mayBeBlindAgain = (): void => {
+    blind(null);
+    if (isBlindTold === false) return;
+    isBlindTold = false;
+    void ports.blindAgain();
+  };
+
   const turnedOff = (): void => {
     if (watch === null) return;
-    isUntold = true;
-    void ports.blindAgain();
+    mayBeBlindAgain();
     quietWatch();
   };
 
