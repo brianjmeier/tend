@@ -47,7 +47,8 @@ const savedIn = (
 ): readonly SavedSet[] =>
   ask.questions.flatMap((question, at) => {
     const reply = replies[at];
-    const save = question.options[0];
+    // A set that can no longer be saved offers its Drop alone.
+    const save = question.options.at(-2);
     if (
       !savesIn(ask, question) ||
       save === undefined ||

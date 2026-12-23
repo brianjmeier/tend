@@ -912,7 +912,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     ]);
   });
 
-  test("a value the person changed since the set was proposed refuses the answer saying so, writes nothing, and the card shows the set as it now stands until the person drops it", async () => {
+  test("a value the person changed since the set was proposed refuses the answer saying so, writes nothing, and the card says why it can no longer be saved and offers only Drop", async () => {
     const { daemon, call, shed } = await homeTendyIn();
     await call("settings.change", shedSet(shed));
     const card = await settingsCard(daemon, daemon.home);
@@ -922,26 +922,22 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     });
     const pressed = await pressCard(daemon, daemon.home, card.presses[0]!);
     const shown = await restatedCard(daemon, daemon.home, card);
-    const again = await pressCard(daemon, daemon.home, shown.presses[0]!);
     const after = await shedChosen(daemon, shed);
-    const dropped = await pressCard(daemon, daemon.home, shown.presses[1]!);
+    const dropped = await pressCard(daemon, daemon.home, shown.presses[0]!);
     const cardAfter = await settingsCard(daemon, daemon.home);
     await daemon.stop();
     expect((onPage as Answer).kind).toEqual("done");
     expect([
       pressed,
       shown.words.includes("Automations: On → On"),
-      again,
+      shown.presses.map((one) => one.label),
     ]).toEqual([
       refused(
         "invalid",
         "What you answered changed since it was shown, so nothing was done: the card now shows it as it stands",
       ),
       true,
-      refused(
-        "invalid",
-        "Automations changed since it was proposed, so nothing was changed: pick Drop for it",
-      ),
+      ["Drop"],
     ]);
     expect(after).toEqual([
       ["automations", "on", true],
@@ -1901,10 +1897,7 @@ describe("a Tendy asks for the secrets it needs up front, the person types them 
       held?.rows.find((row) => row.kind === "secret"),
       kept,
     ]).toEqual([
-      refused(
-        "invalid",
-        "Automations changed since it was proposed, so nothing was changed: pick Drop for it",
-      ),
+      refused("invalid", SHOWN_CHANGED_WORDS),
       { kind: "secret", id: LINEAR, label: "Linear API key", why: null },
       false,
     ] as never);
@@ -2466,15 +2459,19 @@ describe("a garden's head sets which program and model a role runs on, with sett
       () => proposalsOf(shed.daemon, shed.daemon.home),
       (ask) => ask !== null && questionsOf(ask)[0]?.settings === null,
     );
-    const second = await answerCard(shed.daemon, shed.daemon.home, ["Save"]);
     const written = await shedLadders(shed, 2);
     await shed.daemon.stop();
-    expect([first, second]).toEqual([
-      refused("invalid", SHOWN_CHANGED_WORDS),
-      refused(
-        "invalid",
-        "Builder's models changed since it was proposed, so nothing was changed: pick Drop for it",
-      ),
+    expect(first).toEqual(refused("invalid", SHOWN_CHANGED_WORDS));
+    expect(
+      questionsOf(restated!)[0]?.options.map((one) => [
+        one.label,
+        one.consequence,
+      ]),
+    ).toEqual([
+      [
+        "Drop",
+        "Builder's models changed since this was proposed, so it can no longer be saved.",
+      ],
     ]);
     expect(questionsOf(restated!)[0]?.question.split("\n")[0]).toBe(
       "Change 1 setting in Shed reviews",

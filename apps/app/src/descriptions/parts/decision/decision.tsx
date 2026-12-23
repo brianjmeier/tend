@@ -259,7 +259,7 @@ const proposesSettings = (view: AskView): boolean => {
     view.questions.length === 1 &&
     only !== undefined &&
     gardenProposal(only.settings) !== null &&
-    only.options.length === 2
+    only.options.length <= 2
   );
 };
 
@@ -302,7 +302,8 @@ function Proposal({
   const [words, setWords] = useState<string | null>(null);
   const question = view.questions[0]!;
   const proposed = gardenProposal(question.settings);
-  const [change, drop] = question.options;
+  const drop = question.options.at(-1);
+  const change = question.options.at(-2);
   const { chosen, pressed, held } = answering;
   const busy = held || pressed !== null;
   const answer = (label: string) => answering.answerWith(0, label, words ?? "");
@@ -374,7 +375,7 @@ function Proposal({
         )}
         <div className="-mx-3.5 -mb-3.5 flex flex-wrap items-center gap-2 self-stretch border-t border-line px-3.5 py-2">
           <p className="m-0 min-w-0 text-meta text-muted">
-            {PROPOSAL.unwritten}
+            {change === undefined ? drop?.consequence : PROPOSAL.unwritten}
           </p>
           {argument === null ? null : (
             <ShowPress shown={argument} asker={view.who.name} live={live} />
