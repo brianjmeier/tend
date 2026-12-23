@@ -43,6 +43,7 @@ import {
 } from "../../../../packages/world/src/index";
 import type { Entry } from "../diagnostics/index";
 import type { Report } from "../scope/task";
+import { NOTHING_RUNNING } from "../../../helper/src/stop";
 import type { FarFile } from "./far-file";
 import type { Reached, Swept } from "./linking";
 import { leftWords, OWN_FLAG, type Own, type OwnPacked } from "./own";
@@ -112,15 +113,23 @@ export const HELD = `set -eu
 if [ "$#" -eq 3 ]; then
   bytes=0
   if [ ! -L "$3.tend-handing" ] && [ -f "$3.tend-handing" ]; then bytes=$(wc -c < "$3.tend-handing"); fi
+  whole=0
+  if [ ! -L "$3" ] && [ -f "$3" ]; then whole=$(wc -c < "$3"); fi
   d=\${3%/*}
   while [ ! -d "$d" ] && [ -n "$d" ]; do d=\${d%/*}; done
   free=$(df -Pk "\${d:-/}" 2>/dev/null | awk 'NR > 1 { for (i = 2; i <= NF; i++) if ($i ~ /%$/) { print $(i - 1); exit } }') || free=
-  printf 'partial %d free %s\\n' "$bytes" "\${free:-unsaid}"
+  printf 'partial %d whole %d free %s\\n' "$bytes" "$whole" "\${free:-unsaid}"
 fi
 if [ -f "$1" ] && [ -f "$2" ]; then cat -- "$2"; fi
 `;
 
-const DIGEST = `if command -v sha256sum >/dev/null 2>&1; then h=$(sha256sum < "$a"); else h=$(shasum -a 256 < "$a"); fi
+const WHOLE = `whole() { [ -f "$f/${PROGRAM}" ] && [ -f "$f/${PLACED}" ] && [ "$(cat -- "$f/${PLACED}")" = "$s" ]; }
+`;
+
+// What is checked is what is unpacked, even if the file is replaced meanwhile
+// or another link that unpacked it first throws it away.
+const DIGEST = `exec 4<"$a" 5<"$a"
+if command -v sha256sum >/dev/null 2>&1; then h=$(sha256sum <&4); else h=$(shasum -a 256 <&4); fi
 h=\${h%% *}
 `;
 
@@ -129,7 +138,7 @@ h=\${h%% *}
 const UNPACK = `t=$(mktemp -d "$f.unpacking.XXXXXXXX")
 trap 'rm -rf -- "$t" "$t".old* "$a"' EXIT
 trap 'exit 1' HUP INT TERM
-e=$(tar -xzf "$a" -C "$t" 2>&1) || {
+e=$(tar -xzf - -C "$t" <&5 2>&1) || {
   case "$e" in
     *"No space left"*) echo 'its disk is full: free some space there' >&2 ;;
     *) printf '%s\\n' "$e" | head -n 3 >&2 ;;
@@ -137,7 +146,6 @@ e=$(tar -xzf "$a" -C "$t" 2>&1) || {
   exit 1
 }
 printf '%s\\n' "$s" > "$t/${PLACED}"
-whole() { [ -f "$f/${PROGRAM}" ] && [ -f "$f/${PLACED}" ] && [ "$(cat -- "$f/${PLACED}")" = "$s" ]; }
 # Your folder can land in the place between the two moves, and the build would
 # then be moved inside it: take the build out again and swap once more.
 for i in 1 2 3 4; do
@@ -160,6 +168,7 @@ umask 077
 a=$1
 s=$2
 f=$3
+${WHOLE}if whole; then rm -f -- "$a"; exit 0; fi
 ${DIGEST}if [ "$h" != "$s" ]; then
   rm -f -- "$a"
   printf 'the archive handed to %s has sha256 %s, where the machine you sit at sent %s\\n' "$a" "$h" "$s" >&2
@@ -179,19 +188,22 @@ s=$2
 n=$3
 f=$4
 p="$1.tend-handing"
-missed() { printf '%s\\n' "$1" >&2; exit ${NOT_THE_ARCHIVE}; }
+${WHOLE}missed() { printf '%s\\n' "$1" >&2; exit ${NOT_THE_ARCHIVE}; }
 command -v curl >/dev/null 2>&1 || missed 'it has no curl'
 mkdir -p -- "\${1%/*}/"
 a=$(mktemp "$1.tend-handing.XXXXXXXX")
 trap 'rm -f -- "$a"' EXIT
 trap 'exit 1' HUP INT TERM
 shift 4
+# Not every curl ends a download that turns out longer than it should be, so
+# the file may not grow past that either.
+capped() { ulimit -c 0; ulimit -f "$((n / 512 + 1))"; exec "$@"; }
 for u; do
   c=0
-  w=$(curl -q -fsSL --proto =https --proto-redir =https --max-redirs 5 --connect-timeout 10 --speed-limit ${SLOW_BYTES_A_SECOND} --speed-time ${SLOW_S} --max-filesize "$n" -o "$a" --url "$u" 2>&1 </dev/null) || c=$?
+  w=$(capped curl -q -fsSL --proto =https --proto-redir =https --max-redirs 5 --connect-timeout 10 --speed-limit ${SLOW_BYTES_A_SECOND} --speed-time ${SLOW_S} --max-filesize "$n" -o "$a" --url "$u" 2>&1 </dev/null) || c=$?
   if [ "$c" -ne 22 ]; then break; fi
 done
-if [ "$c" -eq 23 ]; then
+if [ "$c" -eq 23 ] && [ "$(wc -c < "$a")" -lt "$n" ]; then
   printf 'the download could not be written there: %s\\n' "$w" >&2
   exit 1
 fi
@@ -202,7 +214,7 @@ case "$c" in 18 | 28 | 56)
     if [ "$(wc -c < "$a")" -gt "$kept" ]; then mv -f -- "$a" "$p"; fi
   fi ;;
 esac
-if [ "$c" -ne 0 ]; then missed "$w"; fi
+if [ "$c" -ne 0 ]; then missed "\${w:-its curl ended with $c}"; fi
 ${DIGEST}if [ "$h" != "$s" ]; then missed "what it downloaded has sha256 $h, and the release lists $s"; fi
 ${UNPACK}`;
 
@@ -408,7 +420,9 @@ type Refusal = { readonly kind: "refused"; readonly why: string };
 
 /** How one try at putting Tend there ended. A stopped one goes on by itself. */
 type Tried =
-  { readonly kind: "placed" } | { readonly kind: "stopped" } | Refusal;
+  | { readonly kind: "placed" }
+  | { readonly kind: "stopped"; readonly downloading: boolean }
+  | Refusal;
 
 const GOES_ON_AFTER_MS = [5_000, 15_000, 30_000, 60_000, 60_000, 60_000];
 
@@ -418,6 +432,19 @@ const ROOM_FOR_ONE_BYTE = 3.5;
 const handedTo = (place: ProgramPlace): string => `${place.folder}${ARCHIVE}`;
 
 const ownPlace = (place: ProgramPlace): string => `${place.folder}/own`;
+
+/** This build's helper, or that of a build it has not taken the place of yet. */
+const anyHelper = ({ program, root }: ProgramPlace): readonly string[] => [
+  "/bin/sh",
+  "-c",
+  `p=$1; r=$2; shift 2
+for p in "$p" "$r"/*/${PROGRAM}; do if [ -x "$p" ]; then exec "$p" "$@"; fi; done
+echo ${NOTHING_RUNNING}`,
+  "tend-helper",
+  program,
+  root,
+  "helper",
+];
 
 const shaHanded = (said: string): string => said.split("\n")[1] ?? "";
 
@@ -523,7 +550,9 @@ export const placer = ({
       log({ kind: "link", reason, subject: machine, words });
 
     const unranOf = (unran: Refusal & { readonly stopped: boolean }): Tried =>
-      unran.stopped ? { kind: "stopped" } : refusal(unran.why);
+      unran.stopped
+        ? { kind: "stopped", downloading: false }
+        : refusal(unran.why);
 
     const unpackedThere = async (
       script: Uint8Array,
@@ -546,6 +575,7 @@ export const placer = ({
           readonly kind: "held";
           readonly placed: string;
           readonly partial: number;
+          readonly whole: number;
           readonly free: number | null;
         }
       | (Refusal & { readonly stopped: boolean })
@@ -562,13 +592,16 @@ export const placer = ({
       const status = ranOk(held.output)
         ? decoder.decode(held.output.stdout)
         : "";
-      const read = /^partial (\d+) free (\d+|unsaid)\n/.exec(status);
+      const read = /^partial (\d+) whole (\d+) free (\d+|unsaid)\n/.exec(
+        status,
+      );
       return {
         kind: "held",
         placed: status.slice(read?.[0].length ?? 0).trim(),
         partial: Number(read?.[1] ?? 0),
+        whole: Number(read?.[2] ?? 0),
         free:
-          read === null || read[2] === "unsaid" ? null : Number(read[2]) * 1024,
+          read === null || read[3] === "unsaid" ? null : Number(read[3]) * 1024,
       };
     };
 
@@ -594,14 +627,32 @@ export const placer = ({
         const wanted = packed?.sha256 ?? archive.sha256;
         if (held.placed !== "" && held.placed === wanted)
           return { kind: "placed" };
-        const room = Math.ceil(archive.bytes * ROOM_FOR_ONE_BYTE);
+        const placeArchive = (): ReturnType<typeof unpackedThere> =>
+          unpackedThere(
+            scriptOf(PLACE, [handedTo(place), wanted, place.folder]),
+            signal,
+          );
+        if (held.whole > 0) {
+          const unpacked = await placeArchive();
+          // One that is not this build was thrown away there.
+          return unpacked.kind === "missed" ? tried() : unpacked;
+        }
+        const all = Math.ceil(archive.bytes * ROOM_FOR_ONE_BYTE);
+        const room = all - Math.min(held.partial, archive.bytes);
         if (held.free !== null && held.free < room)
           return refusal(
             `${machine} has ${megabytes(held.free)} MB free, and putting Tend there needs ${megabytes(room)} MB: free some space on ${machine}`,
           );
         let { partial } = held;
         const pages = pagesOf(ships, archive);
-        if (fetches && pages.kind === "pages" && wanted === archive.sha256) {
+        // A download is written beside what an upload left, never over it.
+        const fits = held.free === null || held.free >= all;
+        if (
+          fetches &&
+          fits &&
+          pages.kind === "pages" &&
+          wanted === archive.sha256
+        ) {
           step({ kind: "fetching" });
           const fetched = await unpackedThere(
             scriptOf(FETCH, [
@@ -613,6 +664,8 @@ export const placer = ({
             ]),
             signal,
           );
+          if (fetched.kind === "stopped")
+            return { kind: "stopped", downloading: true };
           if (fetched.kind !== "missed") return fetched;
           fetches = false;
           note(
@@ -652,13 +705,11 @@ export const placer = ({
                 handedTo(place),
                 signal,
               );
-        if (handed.kind === "unreachable") return { kind: "stopped" };
+        if (handed.kind === "unreachable")
+          return { kind: "stopped", downloading: false };
         if (handed.kind !== "handed")
           return refusal(faultWords(machine, handed));
-        const unpacked = await unpackedThere(
-          scriptOf(PLACE, [handedTo(place), resolved.sha256, place.folder]),
-          signal,
-        );
+        const unpacked = await placeArchive();
         if (unpacked.kind !== "missed") return unpacked;
         // What was there already was wrong, and is gone now: send it whole.
         return resumeAt > 0
@@ -676,16 +727,22 @@ export const placer = ({
           most = arrived;
           waits = 0;
         }
-        const wait = GOES_ON_AFTER_MS[waits];
+        const { downloading } = ended;
+        const goesOn = most > 0 && !downloading;
         const there = `${megabytes(most)} of ${megabytes(bytes)} MB of Tend are there`;
+        const wait = GOES_ON_AFTER_MS[waits];
         if (wait === undefined)
-          return `the link to ${machine} keeps stopping: ${there}, and Tend goes on from there on its next try`;
+          return `the link to ${machine} keeps stopping${downloading ? " while it downloads Tend" : ""}${goesOn ? `: ${there}, and Tend goes on from there on its next try` : ""}`;
         waits += 1;
         note(
           "stopped on the way",
-          `the link to ${machine} stopped: ${there}, going on in ${wait / 1000} s`,
+          `the link to ${machine} stopped${downloading ? " while it was downloading Tend" : ""}${goesOn ? `: ${there}, going on` : ", trying again"} in ${wait / 1000} s`,
         );
-        step({ kind: "resuming", arrived: most, bytes });
+        step(
+          goesOn
+            ? { kind: "resuming", arrived: most, bytes }
+            : { kind: "waiting", downloading },
+        );
         await sleep(clock, wait, signal);
       }
     };
@@ -920,7 +977,7 @@ export const placer = ({
         return {
           kind: "ready",
           stopper: {
-            helper: [programPlace(found.home, ships.build).program, "helper"],
+            helper: anyHelper(programPlace(found.home, ships.build)),
             state: `${install.install.dataDir}/state`,
           },
         };

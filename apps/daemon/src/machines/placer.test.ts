@@ -582,7 +582,11 @@ describe("placing Tend on a machine before it is started", () => {
           return decoded(script).endsWith(HELD) && ran.kind === "ran"
             ? {
                 kind: "ran",
-                output: output(0, `partial ${partial} free unsaid\n`, ""),
+                output: output(
+                  0,
+                  `partial ${partial} whole 0 free unsaid\n`,
+                  "",
+                ),
               }
             : ran;
         },
@@ -627,6 +631,108 @@ describe("placing Tend on a machine before it is started", () => {
     expect(resumed).toEqual([0, 4, 9, 9, 9, 9, 9, 9]);
     expect(ended ?? "").toContain("the link to devbox keeps stopping");
     expect(clock.pending()).toEqual([]);
+  });
+
+  test("room is asked for what is still to come, so a half-finished upload is not refused for the space it took itself", async () => {
+    const MB = 1024 * 1024;
+    const { files, clock } = fakeWorld(FAKE_START);
+    await files.writeAtomic("/ships/linux-x64.tar.gz", LINUX);
+    const far = machine();
+    let partial = 0;
+    const resumed: number[] = [];
+    const reached = placer({
+      files,
+      ships: {
+        ...SHIPS,
+        archives: [{ ...SHIPS.archives[0]!, bytes: 100 * MB }],
+      },
+      shell: () => ({
+        ...far.pipe,
+        run: async (id, script, signal) => {
+          const words = decoded(script);
+          if (words.endsWith(PLACE))
+            return { kind: "ran", output: output(0, "", "") };
+          return words.endsWith(HELD)
+            ? {
+                kind: "ran",
+                output: output(
+                  0,
+                  `partial ${partial} whole 0 free ${360 * 1024 - partial / 1024}\n`,
+                  "",
+                ),
+              }
+            : far.pipe.run(id, script, signal);
+        },
+        handFile: async (_id, file, _path, arrived) => {
+          resumed.push(file.resumeAt);
+          if (partial > 0) return { kind: "handed" };
+          partial = 90 * MB;
+          arrived(partial);
+          return { kind: "unreachable" };
+        },
+      }),
+      lanes: () => () => far.pipe,
+      own: async () => ({ kind: "none" }),
+      report: () => {},
+      log: () => {},
+      clock,
+      local: null,
+      cache: null,
+      fetchArchive: null,
+    })(devbox, "tend-devbox");
+    const ended = reached.ready(() => {}, new AbortController().signal);
+    for (let tick = 0; tick < 100; tick += 1) await Promise.resolve();
+    clock.advance(60_000);
+    expect((await ended).kind).toBe("ready");
+    expect(resumed).toEqual([0, 90 * MB]);
+  });
+
+  test("a link that stops while the machine downloads by itself is said as that, with no count of what is there", async () => {
+    const { files, clock } = fakeWorld(FAKE_START);
+    const far = machine();
+    const steps: MachineStart[] = [];
+    const noted: string[] = [];
+    const reached = placer({
+      files,
+      ships: { ...SHIPS, from: "https://example.invalid/release" },
+      shell: () => ({
+        ...far.pipe,
+        run: async (id, script, signal) =>
+          decoded(script).endsWith(FETCH)
+            ? { kind: "unreachable" }
+            : far.pipe.run(id, script, signal),
+      }),
+      lanes: () => () => far.pipe,
+      own: async () => ({ kind: "none" }),
+      report: () => {},
+      log: ({ words }) => noted.push(words),
+      clock,
+      local: null,
+      cache: null,
+      fetchArchive: null,
+    })(devbox, "tend-devbox");
+    let ended: string | null = null;
+    void reached
+      .ready((start) => steps.push(start), new AbortController().signal)
+      .then((answer) => {
+        ended = answer.kind === "refused" ? answer.why : answer.kind;
+      });
+    for (let tick = 0; tick < 100; tick += 1) await Promise.resolve();
+    expect(steps.at(-1)).toEqual({
+      kind: "placing",
+      build: BUILD,
+      step: { kind: "waiting", downloading: true },
+    });
+    expect(noted.at(-1)).toBe(
+      "the link to devbox stopped while it was downloading Tend, trying again in 5 s",
+    );
+    for (let minute = 0; minute < 10; minute += 1) {
+      clock.advance(60_000);
+      for (let tick = 0; tick < 100; tick += 1) await Promise.resolve();
+    }
+    expect(ended ?? "").toBe(
+      "the link to devbox keeps stopping while it downloads Tend",
+    );
   });
 
   test("a downloaded archive whose sha256 does not match ships/manifest.json is refused and never handed or cached", async () => {
@@ -1020,7 +1126,15 @@ describe("stopping the daemon on a machine Home puts its build on", () => {
     expect(await b.reached.stopping(new AbortController().signal)).toEqual({
       kind: "ready",
       stopper: {
-        helper: [`${FOLDER}/tend-daemon`, "helper"],
+        helper: [
+          "/bin/sh",
+          "-c",
+          expect.any(String),
+          "tend-helper",
+          `${FOLDER}/tend-daemon`,
+          ROOT,
+          "helper",
+        ],
         state: `${HOME}/.local/share/dev.tend/state`,
       },
     });

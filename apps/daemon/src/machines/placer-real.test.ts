@@ -6,6 +6,7 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  rename,
   rm,
   stat,
   symlink,
@@ -28,7 +29,9 @@ import {
   type Timers,
 } from "../../../../packages/world/src/index";
 import { realWorld } from "../../../../packages/world/src/real";
+import { NOTHING_RUNNING } from "../../../helper/src/stop";
 import { ownPacked } from "./own";
+import { stopScript } from "./stop";
 import { PLACE_OWN, placer, type Ships } from "./placer";
 
 const devbox = "devbox" as MachineId;
@@ -167,6 +170,12 @@ esac`;
       "tend-little": linux(`${root}/little:${SYS_PATH}`),
       "tend-lands-once": linux(`${root}/lands-once:${SYS_PATH}`),
       "tend-lands-always": linux(`${root}/lands-always:${SYS_PATH}`),
+      "tend-drops-once": `case "$command" in
+  *tend-hand*) : > "${root}/uploaded" ;;
+  *) if [ -e "${root}/uploaded" ] && [ ! -e "${root}/dropped" ]; then : > "${root}/dropped"; exit 255; fi ;;
+esac
+${linux(SYS_PATH)}`,
+      "tend-endless": linux(`${root}/endless:${SYS_PATH}`),
       "tend-fills": linux(`${root}/fills:${SYS_PATH}`),
       "tend-shasum": linux(SYS_PATH),
       "tend-mac": as(`${root}/mac:${SYS_PATH}`),
@@ -227,6 +236,9 @@ exec ${Bun.which("mv", { PATH: SYS_PATH })} "$@"`,
   });
   await stub("lands-once", lands(`[ ! -e "${root}/landed" ]`));
   await stub("lands-always", lands("true"));
+  await stub("endless", {
+    curl: `${into}; head -c 1000000 /dev/zero > "$2"; wc -c < "$2" > "${root}/wrote"`,
+  });
   await stub("fills", {
     tar: 'for n in 1 2 3 4 5; do echo "tar: file $n: Cannot write: No space left on device" >&2; done; exit 2',
   });
@@ -413,12 +425,56 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
     });
   });
 
+  test("a link that drops once the whole archive is there, before it is unpacked, has nothing sent again", async () => {
+    const held = { ...ships, build: BuildId.spelled("dropped") };
+    handed = 0;
+    expect((await ready(placed(held, "tend-drops-once"))).kind).toBe("ready");
+    expect(await exists(`${root}/dropped`)).toBe(true);
+    expect(handed).toBe(1);
+    expect(
+      (await readdir(ROOT())).filter((name) => name.startsWith("dropped")),
+    ).toEqual(["dropped"]);
+  });
+
+  test("a whole archive left there that is not this build is thrown away, and the build is sent", async () => {
+    const held = { ...ships, build: BuildId.spelled("left") };
+    await writeFile(`${ROOT()}/left.tar.gz`, "another build");
+    handed = 0;
+    expect((await ready(placed(held, "tend-sha256sum"))).kind).toBe("ready");
+    expect(handed).toBe(1);
+    expect(await exists(`${ROOT()}/left.tar.gz`)).toBe(false);
+  });
+
+  test("Stop reaches the daemon there through whichever build is there, and with none there nothing runs", async () => {
+    const newer = placed(
+      { ...ships, build: BuildId.spelled("never-placed") },
+      "tend-sha256sum",
+    );
+    const signal = new AbortController().signal;
+    const read = await newer.stopping(signal);
+    if (read.kind === "refused") throw new Error(read.why);
+    const stop = async () => {
+      const ran = await newer.pipe.run(
+        devbox,
+        stopScript(read.stopper, { kind: "ask" }),
+        signal,
+      );
+      return ran.kind === "ran"
+        ? new TextDecoder().decode(ran.output.stdout).trim()
+        : ran.kind;
+    };
+    expect(await stop()).toBe("placed");
+    await rename(ROOT(), `${ROOT()}.aside`);
+    expect(await stop()).toBe(NOTHING_RUNNING);
+    await rename(`${ROOT()}.aside`, ROOT());
+  });
+
   test("an untrusted prefix cannot install a damaged peer: the archive is rejected there and sent again whole", async () => {
     const held = { ...ships, build: BuildId.spelled("home-4") };
     const send = () => ready(placed(held, "tend-measure"));
     const lost = await ready(placed(held, "tend-lost"));
     expect(lost.kind === "refused" && lost.why).toContain(
-      "the link to devbox keeps stopping: 0 of 0 MB of Tend are there",
+      "the link to devbox keeps stopping",
     );
     const partial = `${ROOT()}/home-4.tar.gz.tend-handing`;
     await writeFile(partial, "wrong");
@@ -769,6 +825,14 @@ describe("a machine downloading a released build by itself", () => {
       [0, []],
       [0, []],
     ]);
+  });
+
+  test("a page that never ends cannot fill the disk, whatever its curl does", async () => {
+    expect(
+      await tried(released("endless", "v1"), "tend-endless"),
+    ).toMatchObject({ answer: "ready", handed: 1, left: ["endless"] });
+    const wrote = Number(await readFile(`${root}/wrote`, "utf8"));
+    expect(wrote).toBeLessThanOrEqual(2 * archive.length + 1024);
   });
 
   test("a disk that fills up while the build is unpacked is said in one line, and nothing is left", async () => {
