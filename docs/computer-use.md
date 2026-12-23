@@ -1,6 +1,6 @@
 # Computer use on the Mac
 
-The **Computer use** toolkit lets a Tendy on either side of a Tend link see
+The **Computer use (Mac only)** toolkit lets a Tendy on either side of a Tend link see
 and use the apps on the Mac the person sits at. It works in windows behind the
 person's own, and takes their pointer and keyboard only when it says so. No
 shipped role carries it by default.
@@ -8,7 +8,7 @@ shipped role carries it by default.
 ## Enabling it
 
 In the garden's settings, open **Each role's toolkits here** and add
-**Computer use** to the role that needs it.
+**Computer use (Mac only)** to the role that needs it.
 A role definition can also include `"computer"` in `carries`, or pick just
 `computer.windows` and `computer.look` for observation. An image-capable model
 does best, though each look also describes the window in words. The Mac needs

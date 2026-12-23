@@ -725,7 +725,7 @@ const replaced = {
 
 export default defineToolkit({
   id: "computer",
-  name: "Computer use",
+  name: "Computer use (Mac only)",
   jobs: [],
   needs:
     "The person's Mac running Tend, with Screen Recording and Accessibility.",
