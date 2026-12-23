@@ -222,6 +222,7 @@ import {
   personHere,
   saidFrom,
   believed,
+  standsUnderNoneLinked,
 } from "./machines/from-here";
 import {
   FAR_LISTED,
@@ -422,6 +423,7 @@ import {
   OVERLAY_SETTINGS,
   OVERLAY_WAKE_WORDS,
   automationsOf,
+  shownIn,
   CODE_OWN,
   CODE_OWN_SETTING,
   FIRST_RUN_SETTING,
@@ -633,7 +635,7 @@ const MCP_PROXY_SERVERS_SETTING: SettingDecl = {
   },
 };
 
-const TEND_SETTINGS: readonly SettingDecl[] = [
+export const TEND_SETTINGS: readonly SettingDecl[] = [
   GATE_SAFETY_SETTING,
   AUTOMATIONS_SETTING,
   REPOSITORY_SETTING,
@@ -1249,6 +1251,11 @@ const composeIn = async (
       roster.homeOn() === machine && roster.root() !== listed,
   });
   const farEntries = farEntriesOf(farListings);
+  const satAt = (tendy: TendyId): boolean =>
+    here.kind === "linked" &&
+    farListings
+      .tendies()
+      .some((one) => one.id === tendy && one.machine === DIALING_MACHINE);
   const judged = async (
     tendy: TendyId,
     call: ProgramCall,
@@ -1327,15 +1334,23 @@ const composeIn = async (
     const entry = getTendy(roster.roster(), tendy);
     return entry === null ? tendy : standsIn(entry);
   };
+  const underNoneLinked = (garden: TendyId): boolean =>
+    standsUnderNoneLinked(garden, {
+      gardenOf: (one) => showing.gardenOf(one),
+      above: (one) => showing.grownAbove(one),
+      hosts: (one) => roster.known(one),
+      satAt,
+    });
   const gatingFrom = (accountsOf: (garden: TendyId) => TendyId) =>
     gatingOf({
       safety: (garden) => settings.read(garden, GATE_SAFETY),
       ladders: (garden) =>
-        settings.one(accountsOf(garden), MODELS_LADDERS)?.from ?? null,
+        settings.taken(accountsOf(garden), MODELS_LADDERS)?.from ?? null,
       served: (garden) =>
         ["runs", "refused"].includes(
           choices.startsOn(accountsOf(garden), SAFETY_REVIEWER).kind,
         ),
+      unreviewed: (garden) => !roster.known(garden) || underNoneLinked(garden),
     });
   // A Tendy's calls are reviewed on the accounts of the garden it stands in. What a garden's settings hold runs for the Tendies in it, so that goes by its own.
   const gating = gatingFrom(standing);
@@ -1777,7 +1792,7 @@ const composeIn = async (
         ],
         moves: movesBook.read().waiting,
         automationsOf: (garden) =>
-          automationsOf(settings.one(garden, AUTOMATIONS)),
+          automationsOf(shownIn(settings.one(garden, AUTOMATIONS))),
         repositoryOf: (garden) =>
           repositoryOf(garden, settings.one(garden, REPOSITORY)),
       },
@@ -1816,6 +1831,7 @@ const composeIn = async (
     inUse: () =>
       new Set(toolkitsInUse(registry(), held, roster.roster().entries)),
     hosts: (garden) => roster.known(garden),
+    satAt,
     far: (garden) => farListings.settings(garden),
     safety: (garden) => gatingIn.safety(garden),
     touched: () => {
@@ -1831,7 +1847,7 @@ const composeIn = async (
   const lookingFor = (tendy: TendyId): Looking => {
     const standing = showing.gardenOf(tendy);
     if (standing.kind === "off") return { kind: "stopped", garden: tendy };
-    return automationsOf(settings.one(standing.garden, AUTOMATIONS)) === "on"
+    return automationsOf(settings.taken(standing.garden, AUTOMATIONS)) === "on"
       ? { kind: "looks" }
       : { kind: "stopped", garden: standing.garden };
   };
@@ -1843,7 +1859,7 @@ const composeIn = async (
     const standing = showing.gardenOf(tendy);
     if (standing.kind === "off") return above;
     const { garden } = standing;
-    const from = settings.one(garden, AUTOMATIONS)?.from;
+    const from = settings.taken(garden, AUTOMATIONS)?.from;
     if (from?.kind === "chosen" && roster.known(from.at)) return null;
     const far = [garden, ...showing.grownAbove(garden)].find(
       (one) => !roster.known(one),

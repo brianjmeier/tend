@@ -302,6 +302,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     chosen,
     from,
     above: { kind: "default" },
+    passes: null,
     aboveValue: null,
     default: null,
     items: null,
@@ -418,6 +419,17 @@ describe("a Tendy's set with a setting the question says as code or not in words
               items: farRules.map((value) => ({ value, from })),
             };
           }
+          if (shown?.here === true)
+            return listedOf(
+              id,
+              shown.label,
+              shown.control,
+              kept.get(id) ?? null,
+              "Tend",
+              "look",
+              kept.has(id),
+              { kind: "machine" },
+            );
           if (id !== "gate.safety" && id !== "models.ladders") return null;
           const above = id === "gate.safety" ? gateAbove : [];
           return {
@@ -432,6 +444,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
               { kind: "default" },
             ),
             above: id === "gate.safety" ? gateFrom : { kind: "default" },
+            passes: null,
             aboveValue: above,
           };
         },

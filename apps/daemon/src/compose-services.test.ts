@@ -1575,7 +1575,7 @@ describe("with three machines, a linked daemon learns where Home runs from the m
       (await rpc(daemon, "tendies.settings", daemon.app, { tendy })).body,
     ).find(([id]) => id === "gate.safety");
 
-  test("Home started on box2 from the dialing machine's socket: devbox then refuses a second Home on its own socket, naming box2, takes a Builder started there under Home, shows the tree and reads the Builder's settings up to the root; and again after each of the three daemons restarts", async () => {
+  test("Home started on box2 from the dialing machine's socket: devbox then refuses a second Home on its own socket, naming box2, takes a Builder started there under Home, shows the tree and reads the Builder's settings up to the root, and from devbox whether it is reviewed; and again after each of the three daemons restarts", async () => {
     const three = await homeOnBox2();
     const root = await homeOf(three.home());
     const given = await rpc(
@@ -1636,7 +1636,7 @@ describe("with three machines, a linked daemon learns where Home runs from the m
         when,
         ROOTED("box2"),
         tree,
-        ["gate.safety", "yolo", false],
+        ["gate.safety", "reviewing", false],
       ]),
     );
     expect(kept.map((text) => text.includes("s3cret"))).toEqual([false, false]);

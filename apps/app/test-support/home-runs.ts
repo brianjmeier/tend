@@ -28,6 +28,7 @@ const kept = (
   from: { kind: "default" },
   above: { kind: "default" },
   critical: null,
+  passes: null,
   aboveValue: value,
   default: value,
   items: null,

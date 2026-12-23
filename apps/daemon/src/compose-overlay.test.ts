@@ -564,6 +564,13 @@ test("a Tendy's proposal the person saves stops listening before it asks Home's 
       })) as never,
     )!;
     await launched(mac, 1);
+    // Home runs elsewhere, so whether a garden here goes unreviewed is chosen here.
+    await m.call("settings.write", {
+      tendy: shop,
+      id: "gate.safety",
+      path: [],
+      value: "yolo",
+    });
     const proposed = await leaping(
       clock,
       mcpCalled(mac, tendyToken(mac, 0), "settings_change", {

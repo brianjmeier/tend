@@ -282,6 +282,7 @@ const kept = (id: string, label: string, value: Json): ListedSetting => ({
   chosen: true,
   from: { kind: "default" },
   above: { kind: "default" },
+  passes: null,
   aboveValue: value,
   critical: null,
   default: value,

@@ -332,6 +332,19 @@ const unheardWords = (
     : `${at.nameOf(far.at)} is on a machine not heard from, so these are the defaults until it answers.`;
 };
 
+const passedWords = (
+  listed: readonly ListedSetting[],
+  at: RowAt,
+): string | null => {
+  const [first, ...more] = listed.filter((one) => one.passes !== null);
+  if (first === undefined || first.passes === null) return null;
+  const what =
+    more.length === 0
+      ? `${first.setting.label} here is`
+      : "the critical settings here are";
+  return `${at.nameOf(first.passes)} runs on a linked machine, so ${what} not decided there.`;
+};
+
 export const EVERY_GARDEN_STARTS = "every garden starts from these";
 
 const noteOf = (home: boolean, rest: number): string | null => {
@@ -356,18 +369,21 @@ type Shown = {
   readonly home: boolean;
   readonly own: boolean;
   readonly rest: number;
-  readonly unheard: string | null;
+  readonly said: readonly string[];
   readonly more: ReactNode;
   readonly rows: ReactNode;
 };
 
-function Unheard({ words }: { readonly words: string | null }) {
-  if (words === null) return null;
-  return (
-    <p role="status" className="m-0 break-words text-meta text-muted">
+function Said({ lines }: { readonly lines: readonly string[] }) {
+  return lines.map((words) => (
+    <p
+      key={words}
+      role="status"
+      className="m-0 break-words text-meta text-muted"
+    >
       {words}
     </p>
-  );
+  ));
 }
 
 function OnPage({
@@ -388,7 +404,7 @@ function OnPage({
         note={noteOf(shown.home, shown.rest)}
         press={shown.more}
       />
-      <Unheard words={shown.unheard} />
+      <Said lines={shown.said} />
       <FindingContext.Provider value={scope.within}>
         {shown.rows}
       </FindingContext.Provider>
@@ -422,7 +438,7 @@ function OnBoard({
         words={`${shown.name}: ${shown.own ? "what's set here" : "every setting"}`}
         byline={`drawn by ${by}`}
       />
-      <Unheard words={shown.unheard} />
+      <Said lines={shown.said} />
       {shown.rows === null ? null : (
         <div className="w-full min-w-0">{shown.rows}</div>
       )}
@@ -495,7 +511,9 @@ function GardenIn({
     home: named.home,
     own: held.kind === "own",
     rest,
-    unheard: unheardWords(listed, rowAt),
+    said: [unheardWords(listed, rowAt), passedWords(listed, rowAt)].filter(
+      (words) => words !== null,
+    ),
     more:
       rest === 0 ? null : (
         <GlyphPress

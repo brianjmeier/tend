@@ -281,6 +281,7 @@ const SPENT: ListedSetting = {
   from: { kind: "default" },
   above: { kind: "default" },
   critical: null,
+  passes: null,
   aboveValue: [],
   default: [],
   items: [],

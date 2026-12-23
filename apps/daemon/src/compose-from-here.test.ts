@@ -23,6 +23,7 @@ import {
   homeOf,
   linesOf,
   linkedPairOn,
+  NO_REVIEWER_LADDERS,
   listedOf,
   realBuild,
   rpc,
@@ -513,6 +514,94 @@ describe("a garden on this machine, moved from the linked one", () => {
       "queued",
       "done",
     ]);
+  });
+});
+
+describe("Safety for a Tendy here", () => {
+  test("is reviewed by what is chosen on this computer, wherever the garden above it runs and whoever started it", async () => {
+    const { pair, root } = await paired(ACCEPTANCE, "reviewing");
+    const kitchen = await startOn(pair.home, root, "devbox", "yolo");
+    const near = await startOn(pair.home, kitchen, "local", "reviewing");
+    const safety = async (daemon: Daemon, tendy: TendyId) =>
+      (await rpcAnswer(daemon, "tendies.settings", daemon.app, { tendy })).find(
+        (one) => one.setting.id === "gate.safety",
+      )!;
+    const here = await until(
+      () => safety(pair.home, near),
+      (one) => one.passes === kitchen,
+    );
+    const there = await safety(pair.far(), kitchen);
+    const cook = await startOn(pair.home, kitchen, "devbox", "yolo");
+    const answered = await pair.farCalls(
+      { kind: "tendy", tendy: cook },
+      "tendies.start",
+      {
+        name: null,
+        role: "builder",
+        parent: kitchen,
+        brief: "Stock the shelf here.",
+        machine: "local",
+        route: null,
+        works: { kind: "garden" },
+        once: null,
+        reads: { kind: "tip" },
+        tells: "nobody",
+      },
+    );
+    const beside = (await linesOf(pair.home)).find(
+      (one) =>
+        one.parent === kitchen && one.machine === "local" && one.id !== near,
+    );
+    const second =
+      beside === undefined ? answered : await safety(pair.home, beside.id);
+    await pair.stop();
+    expect([here.setting.value, there.setting.value]).toEqual([
+      "reviewing",
+      "yolo",
+    ]);
+    expect(second).toMatchObject({
+      setting: { value: "reviewing" },
+      passes: kitchen,
+    });
+  });
+
+  test("with Home on the linked machine and no reviewer in its Fallbacks, refuses at once a call that needs one, in words that say what to do", async () => {
+    const pair = await linkedPairOn(
+      await rulesCode(),
+      (under) => realBuild(`${under}/builds`, SDK),
+      FAKE_REPO,
+      "yolo",
+      "devbox",
+    );
+    const root = await homeOf(pair.home);
+    await rpcAnswer(pair.home, "settings.write", pair.home.app, {
+      tendy: root,
+      id: SettingId.spelled("models.ladders"),
+      path: [],
+      value: NO_REVIEWER_LADDERS,
+    });
+    const near = await startOn(pair.home, root, "local", "reviewing");
+    const put = await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), {
+      call: "shelf.put",
+      input: { item: "jam" },
+    });
+    await rpcAnswer(pair.home, "settings.write", pair.home.app, {
+      tendy: near,
+      id: SettingId.spelled("gate.safety"),
+      path: [],
+      value: "yolo",
+    });
+    const loosened = await rpc(
+      pair.home,
+      "tools.call",
+      tendyToken(pair.home, 0),
+      { call: "shelf.put", input: { item: "jam" } },
+    );
+    await pair.stop();
+    expect(whyOfBody(put.body)).toContain(
+      "The person gives the reviewer a program and an account under Fallbacks in Settings, or chooses in this garden's own Safety setting to let its calls through.",
+    );
+    expect(kindOfBody(loosened.body)).toBe("done");
   });
 });
 

@@ -115,6 +115,7 @@ const gardenWith = (
           : { kind: "chosen", at: HOME },
       above: { kind: "chosen", at: HOME },
       critical: null,
+      passes: null,
       aboveValue: kept.get(HOME)!,
       default: [],
       items: items(),

@@ -69,6 +69,7 @@ const daemonWith = (
             from: own === "" ? { kind: "default" } : { kind: "machine" },
             above: { kind: "default" },
             critical: null,
+            passes: null,
             aboveValue: null,
             default: "",
             items: null,

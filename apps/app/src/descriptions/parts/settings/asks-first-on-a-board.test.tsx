@@ -56,6 +56,7 @@ const listedOf = (
   from,
   above: { kind: "default" },
   critical: critical === null ? null : { why: critical, runs: "never" },
+  passes: null,
   aboveValue: null,
   default: value,
   items: null,

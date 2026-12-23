@@ -190,6 +190,7 @@ const heldAtHome = (
   from: CHOSEN_AT_HOME,
   above: { kind: "default" },
   critical: null,
+  passes: null,
   aboveValue: Array.isArray(value) ? [] : "",
   default: Array.isArray(value) ? [] : "",
   items: Array.isArray(value)

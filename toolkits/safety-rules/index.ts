@@ -24,6 +24,7 @@ import { NEEDS_HOME, WINDOW_CREDENTIAL } from "./credential";
 import {
   decisionsRefusal,
   inForce,
+  isFields,
   ON_OPTIONS,
   readDecisions,
   UNTIL_OPTIONS,
@@ -403,6 +404,7 @@ export default defineToolkit({
       critical: {
         why: "it is the fence every call of a Tendy passes",
         runs: "never",
+        tightens: (rule) => isFields(rule) && rule.tier !== "allow",
       },
     },
     {
@@ -416,6 +418,10 @@ export default defineToolkit({
       critical: {
         why: "it is the fence every call of a Tendy passes",
         runs: "never",
+        tightens: (decision) =>
+          isFields(decision) &&
+          isFields(decision.grants) &&
+          decision.grants.kind === "refuse",
       },
     },
     {

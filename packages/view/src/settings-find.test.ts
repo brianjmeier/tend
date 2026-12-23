@@ -21,6 +21,7 @@ const listed = (
   chosen: false,
   from: { kind: "default" },
   above: { kind: "default" },
+  passes: null,
   aboveValue: null,
   default: null,
   items: null,

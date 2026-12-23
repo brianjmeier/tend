@@ -446,6 +446,7 @@ const daemon = (
           : { kind: "default" },
       above: { kind: "default" },
       critical: null,
+      passes: null,
       aboveValue: each.default,
       default: each.default,
       items: listOf(each.control) === null ? null : [],
@@ -504,6 +505,7 @@ const soundIn = (garden: TendyId, own: boolean): readonly ListedSetting[] => {
     from: at,
     above: { kind: "chosen", at: HOME },
     critical: null,
+    passes: null,
     aboveValue: each.default,
     default: each.default,
     items: null,
@@ -1229,6 +1231,7 @@ describe("the one page", () => {
       from: { kind: "chosen", at: INNER },
       above: { kind: "chosen", at: HOME },
       critical: null,
+      passes: null,
       aboveValue: false,
       default: false,
       items: null,
@@ -1702,6 +1705,41 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     ]).toEqual([true, true, false]);
   });
 
+  test("a garden under one on a linked machine says that a call that needs a review is refused, with the same picker", async () => {
+    const { client } = daemon(
+      [SAFETY, LADDERS_DECLARED],
+      ALWAYS,
+      ALWAYS,
+      servedWhen(false),
+      NOT_SERVED,
+    );
+    const under: Client = {
+      ...client,
+      call: async (name, input) => {
+        const read = await client.call(name, input);
+        return name === "tendies.settings" && Array.isArray(read)
+          ? (read.map((one) => ({ ...one, passes: HOME })) as typeof read)
+          : read;
+      },
+    };
+    await openGarden(under, "fixer 2");
+    const said = await waitFor(() => {
+      const shown = gardenShown(INNER)!.querySelector(
+        "[data-reviewer-missing]",
+      );
+      expect(shown).not.toBeNull();
+      return shown as HTMLElement;
+    });
+    expect(said.textContent).toContain(
+      "No reviewer is chosen for fixer 2, so every call that needs a review is refused.",
+    );
+    expect(
+      within(said).getByRole("button", {
+        name: "Choose what the reviewer runs on",
+      }),
+    ).not.toBeNull();
+  });
+
   test("says nothing more where a reviewer can start, or where Safety lets every call through", async () => {
     await openHome(
       daemon(
@@ -2120,6 +2158,7 @@ const listedOn = (
   from: kept !== null || given ? { kind: "machine" } : { kind: "default" },
   above: { kind: "default" },
   critical: null,
+  passes: null,
   aboveValue: null,
   default: declared.default,
   items: null,
@@ -2893,6 +2932,7 @@ describe("a garden's settings", () => {
       from: { kind: "unheard", at: INNER },
       above: { kind: "unheard", at: INNER },
       critical: null,
+      passes: null,
       aboveValue: true,
       default: true,
       items: null,
@@ -2922,6 +2962,61 @@ describe("a garden's settings", () => {
       "",
     ]);
   });
+
+  test.each([
+    [
+      "its critical settings",
+      ["agents.sound", "agents.bell"],
+      "Home runs on a linked machine, so the critical settings here are not decided there.",
+    ],
+    [
+      "one of them",
+      ["agents.sound"],
+      "Home runs on a linked machine, so Sound here is not decided there.",
+    ],
+  ])(
+    "a garden under one on a linked machine says once that %s cannot be decided there",
+    async (_which, passing, words) => {
+      const listed = (id: string, label: string): ListedSetting => ({
+        setting: {
+          id: SettingId.spelled(id),
+          path: [],
+          label,
+          control: { kind: "toggle" },
+          value: true,
+        },
+        heading: "Agents",
+        job: tendJobListed("look"),
+        chosen: false,
+        from: { kind: "default" },
+        above: { kind: "default" },
+        critical: null,
+        passes: passing.includes(id) ? HOME : null,
+        aboveValue: true,
+        default: true,
+        items: null,
+      });
+      const client = fakeClient({
+        live: [],
+        reachable: true,
+        stream: [],
+        script: {
+          "settings.list": () => answered([]),
+          "tendies.settings": () =>
+            answered([
+              listed("agents.sound", "Sound"),
+              listed("agents.bell", "Bell"),
+            ]),
+        },
+      });
+      await openGarden(client, "fixer 2");
+      expect(
+        within(gardenShown(INNER)!)
+          .getAllByRole("status")
+          .map((one) => one.textContent),
+      ).toEqual([words]);
+    },
+  );
 });
 
 const WORDS = "made-up-secret-words-3f9";
@@ -3295,6 +3390,7 @@ describe("a list", () => {
         from: { kind: "chosen", at },
         above,
         critical: null,
+        passes: null,
         aboveValue: [],
         default: [],
         items: rows.map((value): ListItem => ({
@@ -3375,6 +3471,7 @@ describe("a list", () => {
         from: { kind: "chosen", at },
         above,
         critical: null,
+        passes: null,
         aboveValue: [],
         default: [],
         items: rows.map((one): ListItem => ({
@@ -3566,6 +3663,7 @@ describe("a list", () => {
         from: { kind: "chosen", at: BUILDER },
         above,
         critical: null,
+        passes: null,
         aboveValue: [],
         default: [],
         items: [{ value: broken, from: { kind: "chosen", at: BUILDER } }],

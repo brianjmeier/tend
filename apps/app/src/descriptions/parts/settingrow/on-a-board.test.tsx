@@ -542,6 +542,7 @@ const rulesListed = (
     why: "it is the fence every call of a Tendy passes",
     runs: "never",
   },
+  passes: null,
   aboveValue: [],
   default: [],
   items: [...items],
