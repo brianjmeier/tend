@@ -581,3 +581,49 @@ test("an address from an older machine is shown without the login or the query i
     /reed:|hunter2|s3cret/.test(kind.outerHTML),
   ]).toEqual([true, false]);
 });
+
+test("a double click on Keep keeps the lease, though the row turns to Stop keeping between its two clicks", async () => {
+  let kept = false;
+  const pressed: unknown[] = [];
+  const holding = (): MachineResources => {
+    const held = row(REED, "Thistle", "kilns");
+    return {
+      ...QUIET,
+      kinds: [
+        kindOf("kilns", "Kilns", {
+          ...held,
+          also: {
+            ...held.also!,
+            label: kept ? "Stop keeping" : "Keep",
+            input: { tendy: REED, kept: !kept },
+          },
+        }),
+      ],
+    };
+  };
+  const client = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "resources.read": ({ machine }) =>
+        answered(machine === "local" ? holding() : QUIET),
+      "resources.press": ({ input }) => {
+        pressed.push(input);
+        kept = (input as { readonly kept: boolean }).kept;
+        return answered({ kind: "done", done: { kept } });
+      },
+    },
+  });
+  const { view } = drawnLiveStoring(
+    TEXT,
+    onHome(fixture()),
+    client.call,
+    fakeStored(),
+  );
+  const keep = await view.findByRole("button", { name: "Keep" });
+  await act(async () => void fireEvent.click(keep, { detail: 1 }));
+  await waitFor(() => expect(keep.textContent).toBe("Stop keeping"));
+  await act(async () => void fireEvent.click(keep, { detail: 2 }));
+  expect([pressed, kept]).toEqual([[{ tendy: REED, kept: true }], true]);
+});

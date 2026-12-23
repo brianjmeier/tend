@@ -4,6 +4,7 @@ import { glyphPressClass } from "../kit/glyph-press";
 import { Icon, type IconName } from "../kit/icons";
 import { Loader } from "../kit/loader";
 import { pressClass } from "../kit/primitives";
+import { useSamePress } from "../kit/multiple-click";
 import { Tip } from "../kit/tip";
 import { KeyHint } from "../shell/key-hint";
 import {
@@ -25,6 +26,7 @@ type Action = {
 };
 
 export function ThreadAction({ name, glyph, busy, onPress }: Action) {
+  const same = useSamePress(name);
   return (
     <Tip detail={null} text={name} keys={null}>
       <button
@@ -33,7 +35,9 @@ export function ThreadAction({ name, glyph, busy, onPress }: Action) {
         disabled={busy}
         aria-busy={busy || undefined}
         className={glyphPressClass("action")}
-        onClick={onPress}
+        onClick={(event) => {
+          if (same(event)) onPress();
+        }}
       >
         {busy ? <Loader /> : <Icon name={glyph} size={16} />}
       </button>

@@ -375,7 +375,9 @@ describe("comments on a Tendy's page, on the fake's data", () => {
       '[data-thread="th-sent"]',
     )!;
     expect(opened.textContent).toContain("Resolved by you at 11:30 AM");
-    fireEvent.click(within(opened).getByRole("button", { name: "Reopen" }));
+    const reopen = within(opened).getByRole("button", { name: "Reopen" });
+    fireEvent.click(reopen, { detail: 2 });
+    fireEvent.click(reopen);
     await waitFor(() =>
       expect(sent("comments.resolve")).toEqual([
         { thread: "th-sent", resolved: true },

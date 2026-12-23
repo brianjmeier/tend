@@ -31,6 +31,7 @@ import {
   labelledPress,
   Press,
 } from "./primitives";
+import { useSamePress } from "./multiple-click";
 import { useTimers } from "./timers";
 
 export const RAN_MS = 2_500;
@@ -320,6 +321,7 @@ function PressButton({
 }) {
   const { press, outcome, fields, glyph } = pressing;
   const { proceed, confirm } = useConfirmation(pressing, asks);
+  const same = useSamePress(JSON.stringify([press.tool, press.label]));
   return (
     <>
       <button
@@ -327,7 +329,9 @@ function PressButton({
         aria-busy={outcome.kind === "pressing" || undefined}
         disabled={outcome.kind === "pressing" || fields.kind === "reading"}
         className={kind === "labelled" ? LABELLED_PRESS : QUIET_PRESS}
-        onClick={proceed}
+        onClick={(event) => {
+          if (same(event)) proceed();
+        }}
       >
         <Icon name={glyph} size={14} />
         <bdi>{press.label}</bdi>
