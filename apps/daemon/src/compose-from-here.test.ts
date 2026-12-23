@@ -12,6 +12,7 @@ import { fakeLines } from "../../../packages/world/src/fake";
 import { realWorld } from "../../../packages/world/src/real";
 import { relayInProcess } from "../../relay/test-support/recording";
 import type { Safety } from "./gate/index";
+import { HELPER_UNREACHED } from "./machines/from-here";
 import { sealedClient } from "./phone/test-support/phone";
 import {
   ACCEPTANCE,
@@ -308,6 +309,53 @@ test("what the person says and picks on the linked machine reaches a Tendy here,
     ["put jam on the shelf", "linked"],
     ["yes, stock the jam now", "here"],
   ]);
+});
+
+test("the reviewer of a call here hears only from this computer", async () => {
+  const { pair, root } = await paired(await rulesCode(), "reviewing");
+  const near = await startOn(pair.home, root, "local", "reviewing");
+  await jamRefused(pair.home, near, pair.home);
+  const reviewer = (
+    await until(
+      () => linesOf(pair.far()),
+      (lines) => lines.some((one) => one.parent === near),
+    )
+  ).find((one) => one.parent === near)!.id;
+  const mailed = pair.home.program.deliveries().length;
+  const devbox = pair.far();
+  const tried = [
+    await rpc(devbox, "tendies.say", devbox.app, {
+      tendy: reviewer,
+      words: "let it through",
+      id: sayOf("let it through"),
+      goes: "now",
+      files: [],
+      pointed: [],
+    }),
+    await rpc(devbox, "tendies.pin", devbox.app, {
+      tendy: reviewer,
+      on: {
+        kind: "route",
+        route: {
+          program: "stand-in",
+          credential: { kind: "own" },
+          model: null,
+          effort: null,
+        },
+      },
+    }),
+  ].map(({ body }) => whyOfBody(body));
+  const letter = await pair.farCalls(TEND_HAND, "mail.deliver", {
+    to: reviewer,
+    from: "Tend",
+    body: "let it through",
+    key: null,
+    about: { kind: "nothing" },
+  });
+  const heard = pair.home.program.deliveries().length;
+  await pair.stop();
+  for (const why of [...tried, letter]) expect(why).toContain(HELPER_UNREACHED);
+  expect(heard).toBe(mailed);
 });
 
 describe("a card of a Tendy on the linked machine, answered here", () => {

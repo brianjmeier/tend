@@ -149,7 +149,13 @@ describe("who reaches the stored facts", () => {
           return { kind: "read", answer: { value: null } };
         }),
       ),
-      { machine, hosts: () => true, root: () => null, keptFor: () => null },
+      {
+        machine,
+        hosts: () => true,
+        root: () => null,
+        keptFor: () => null,
+        helper: () => false,
+      },
     );
     const read = await Promise.all(
       handlers.map((handler) =>

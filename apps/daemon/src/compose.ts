@@ -4862,7 +4862,12 @@ const composeIn = async (
   const peersServed = onceStarted(
     farServed(
       servedBoth,
-      forPeers(handlers, { ...peers, keptFor: keptHere }),
+      forPeers(handlers, {
+        ...peers,
+        keptFor: keptHere,
+        helper: (tendy) =>
+          (getTendy(roster.roster(), tendy)?.helping ?? null) !== null,
+      }),
       ticksOf(changes),
       showing.runsOn,
       applied,
