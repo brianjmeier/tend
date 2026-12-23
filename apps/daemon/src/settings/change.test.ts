@@ -36,6 +36,12 @@ import {
   type Changer,
   type Changing,
 } from "./change";
+import {
+  droppedWords,
+  proposedWords,
+  savedWords,
+  withdrawnWords,
+} from "./followers";
 import { LADDERS_LIST } from "../models/ladders";
 import type { Decided } from "../proposals/index";
 import type { Hosting } from "../machines/route";
@@ -96,6 +102,7 @@ const changeAs = async (
     askSecrets: async () => done("asked", "waits"),
     withdraw: async () => done("withdrawn", ""),
     choices: async () => [],
+    late: async () => {},
   };
   const answer = await changePort(() => changing)(tend, SET);
   const read = await readPort(() => changing)(tend, {
@@ -261,6 +268,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     [String(FERN), { kind: "away", machine: "devbox" as MachineId }],
   ]);
   const wrote: (readonly [string, Json])[] = [];
+  const followed: string[] = [];
   let gateAbove: Json = "reviewing";
   let gateFrom: From = { kind: "default" };
   let farHeard = true;
@@ -349,6 +357,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     homeListed = [SPENT, LIMITS];
     sentThere.length = 0;
     wrote.length = 0;
+    followed.length = 0;
     gateAbove = "reviewing";
     gateFrom = { kind: "default" };
     const options: ChangeOptions = {
@@ -510,6 +519,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
         },
         worded: async () => [],
         under: async () => [],
+        labelOf: (role, part) => `${role}'s ${part}`,
       },
       writer: {
         doc,
@@ -521,6 +531,18 @@ describe("a Tendy's set with a setting the question says as code or not in words
         },
       },
       proposed,
+      followers: {
+        proposed: async (_by, garden, set, replaces) => {
+          followed.push(proposedWords(garden, set, "Home", replaces));
+        },
+        refused: (_by, why) => {
+          followed.push(why);
+        },
+        settled: async (_by, words, waits) => {
+          followed.push(`${waits}: ${words}`);
+        },
+        late: async () => {},
+      },
       handles: secretHandles(fakeWorld(0).world),
       ask: async () => done("asked", []),
       repositoryRefusal: () => null,
@@ -1014,6 +1036,43 @@ describe("a Tendy's set with a setting the question says as code or not in words
       ),
       0,
     ]);
+  });
+
+  test("whoever follows a set hears it by the names of its settings, never a value: proposed, replaced, saved with a change, dropped and taken back", async () => {
+    const changing = changingOf(new Map());
+    const set = {
+      garden: MOSS,
+      changes: [
+        { id: SettingId.spelled("hours.limits"), value: 4321, was: null },
+      ],
+    };
+    const answers = async (yes: boolean, value: number): Promise<void> => {
+      const [choice] = await changing.choices(HOME);
+      await choice?.decide(
+        yes,
+        [{ id: SettingId.spelled("hours.limits"), value }],
+        "",
+      );
+    };
+    await changing.change(tendy, set);
+    await changing.change(tendy, set);
+    await answers(true, 8765);
+    await changing.change(tendy, set);
+    await answers(false, 4321);
+    await changing.change(tendy, set);
+    await changing.withdraw(tendy);
+    const named = "Change 1 setting in Moss: Limits";
+    const proposed = proposedWords(MOSS, named, "Home", false);
+    expect(followed).toEqual([
+      proposed,
+      proposedWords(MOSS, named, "Home", true),
+      `no more: ${savedWords("Home", named, { altered: true, unkept: [] })}`,
+      proposed,
+      `no more: ${droppedWords("Home", named)}`,
+      proposed,
+      `no more: ${withdrawnWords("Home", named)}`,
+    ]);
+    expect(followed.join("\n")).not.toMatch(/4321|8765/);
   });
 
   test("a set for a garden hosted on another machine waits on the proposer's own card, and Change sends the whole set there as one call", async () => {

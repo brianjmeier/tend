@@ -120,6 +120,12 @@ import type { FallbackItem } from "../models/routing";
 import type { SecretsAsking } from "../asks/index";
 import { decidedBy, type Choice, type Decided } from "../proposals/index";
 import type { HandleRefusal, Handles } from "./handles";
+import {
+  droppedWords,
+  savedWords,
+  withdrawnWords,
+  type Followers,
+} from "./followers";
 import { parsePartKey, type PartKey, type Writer } from "../state/index";
 import { serially } from "../scope/serial";
 
@@ -233,6 +239,10 @@ export type ChangeOptions = {
   readonly runs: RoleRuns;
   readonly writer: Pick<Writer, "doc" | "commit">;
   readonly proposed: (tendy: TendyId) => Promise<void>;
+  readonly followers: Pick<
+    Followers,
+    "proposed" | "refused" | "settled" | "late"
+  >;
   readonly handles: Handles;
   readonly ask: (tendy: TendyId, asking: SecretsAsking) => Promise<Answer>;
   readonly machine: string;
@@ -420,6 +430,7 @@ export type Changing = {
   askSecrets(changer: Changer, input: SecretsAsked): Promise<Answer>;
   withdraw(changer: Changer): Promise<Answer>;
   choices(tendy: TendyId): Promise<readonly Choice[]>;
+  late(tendy: TendyId): Promise<void>;
 };
 
 const twice = (changes: readonly { readonly id: SettingId }[]): string | null =>
@@ -1469,6 +1480,12 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     options.handles.bind(handlesOf(input.changes));
     if (earlier !== null)
       options.handles.forget(handlesOf(earlier.changes), "replaced");
+    await options.followers.proposed(
+      changer.tendy,
+      input.garden,
+      setNamed(input),
+      earlier !== null,
+    );
     return done(
       "proposed",
       earlier === null
@@ -1486,9 +1503,21 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return result;
   };
 
+  const proposing = async (
+    tendy: TendyId,
+    input: SettingsChange,
+  ): Promise<Answer> => {
+    const answer = await reviseProposal(tendy, () =>
+      changed({ kind: "tendy", tendy }, input),
+    );
+    if (answer.kind === "refused")
+      options.followers.refused(tendy, answer.refusal.why);
+    return answer;
+  };
+
   const change = (changer: Changer, input: SettingsChange): Promise<Answer> =>
     changer.kind === "tendy"
-      ? reviseProposal(changer.tendy, () => changed(changer, input))
+      ? proposing(changer.tendy, input)
       : changed(changer, input);
 
   const carry = async (
@@ -1534,6 +1563,11 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (waiting === null) return refused("gone", NO_SET_WAITS);
     await hold(tendy, null);
     forgotten(secretsOf(waiting.changes), "withdrawn");
+    await options.followers.settled(
+      tendy,
+      withdrawnWords(options.named(tendy), setNamed(waiting)),
+      "no more",
+    );
     return done("withdrawn", SETTINGS_WITHDRAWN(nameOf(waiting.garden)));
   };
 
@@ -1886,6 +1920,11 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (!yes) {
       await hold(tendy, null);
       forgotten(secrets, "dropped");
+      await options.followers.settled(
+        tendy,
+        droppedWords(options.named(tendy), setNamed(input)),
+        "no more",
+      );
       return { kind: "decided", said: [] };
     }
     const shown = await shownOf(tendy, input);
@@ -1924,6 +1963,16 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
             changes: secrets.filter((change) => unkept.has(change.id)),
           },
     );
+    const altered = leftOut.length > 0 || edited(values, valueEdits).length > 0;
+    if (unkept.size === 0 || values.length > 0)
+      await options.followers.settled(
+        tendy,
+        savedWords(options.named(tendy), setNamed(input), {
+          altered,
+          unkept: [...unkept.keys()].map(labelOf),
+        }),
+        unkept.size === 0 ? "no more" : "again",
+      );
     return {
       kind: "decided",
       said: [
@@ -1933,6 +1982,44 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     };
   };
 
+  const changesServers = (input: SettingsChange): boolean =>
+    onMachine(input) &&
+    input.changes.length === 1 &&
+    input.changes[0]!.id === "mcpProxy.servers";
+
+  const titleOf = (input: SettingsChange): string => {
+    const many = settingsCounted(input.changes.length);
+    if (changesServers(input))
+      return `Change MCP servers on ${options.machine === "local" ? "this machine" : options.machine}`;
+    if (input.changes.length === 1 && input.changes[0]?.id === ROLES_CARRY)
+      return input.garden === options.root()
+        ? "Change toolkits in all gardens"
+        : "Change toolkits in " + nameOf(input.garden) + " and its gardens";
+    return onMachine(input)
+      ? `Change ${many} on this machine (${options.machine})`
+      : `Change ${many} in ${nameOf(input.garden)}`;
+  };
+
+  // Names alone: a Tendy that asked may not read the garden's settings.
+  const setNamed = (input: SettingsChange): string =>
+    `${titleOf(input)}: ${input.changes
+      .map((change) => {
+        const run = runChangeOf(
+          String(change.id),
+          options.offered(input.garden).roles,
+        );
+        return run === null
+          ? labelOf(change.id)
+          : options.runs.labelOf(run.role, run.decl.part);
+      })
+      .join(", ")}`;
+
+  const late = (tendy: TendyId): Promise<void> =>
+    options.followers.late(tendy, () => {
+      const waiting = heldOf(tendy);
+      return waiting === null ? null : setNamed(waiting);
+    });
+
   const choices = async (tendy: TendyId): Promise<readonly Choice[]> => {
     const input = heldOf(tendy);
     if (input === null) return [];
@@ -1941,29 +2028,10 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       shownLines(input),
       shownOf(tendy, input),
     ]);
-    const many = settingsCounted(input.changes.length);
-    const here = onMachine(input);
-    const servers =
-      here &&
-      input.changes.length === 1 &&
-      input.changes[0]!.id === "mcpProxy.servers";
-    const machine =
-      options.machine === "local" ? "this machine" : options.machine;
-    const assignment =
-      input.changes.length === 1 && input.changes[0]?.id === ROLES_CARRY;
-    const title = assignment
-      ? input.garden === options.root()
-        ? "Change toolkits in all gardens"
-        : "Change toolkits in " + nameOf(input.garden) + " and its gardens"
-      : here
-        ? `Change ${many} on this machine (${options.machine})`
-        : `Change ${many} in ${nameOf(input.garden)}`;
+    const servers = changesServers(input);
     return [
       {
-        question: [
-          servers ? `Change MCP servers on ${machine}` : title,
-          ...lines,
-        ].join("\n"),
+        question: [titleOf(input), ...lines].join("\n"),
         yes: {
           label: SETTINGS_SAVE,
           consequence: servers
@@ -2089,6 +2157,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     askSecrets: inGarden("asked", askSecrets),
     withdraw,
     choices,
+    late,
   };
 };
 

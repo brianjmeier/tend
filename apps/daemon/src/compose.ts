@@ -3,6 +3,7 @@ import {
   movedSinceRead,
   GATE_SAFETY,
   isApproval,
+  raisedInName,
   SAFETY_REVIEWER,
   SAVE_REVIEW,
   ROLE_LISTENERS,
@@ -457,6 +458,7 @@ import {
 } from "./plugins/index";
 import { asItsTendy } from "../../../packages/tend/src/tend";
 import { settingsChanging, type Changing } from "./settings/change";
+import { settingsFollowers } from "./settings/followers";
 import { secretHandles } from "./settings/handles";
 import { openProposals } from "./proposals/index";
 import { toolkitOffers } from "./proposals/toolkits";
@@ -1843,6 +1845,24 @@ const composeIn = async (
   });
   const toldByTend = (tendy: TendyId, words: string): Promise<Answer> =>
     letters.send(TEND_HAND, tendy, words, null, ABOUT_NOTHING);
+  const followers = settingsFollowers({
+    writer,
+    turns: talks.events,
+    tell: toldByTend,
+    named: (tendy) => tendyNamed(tendy),
+    keeps: (tendy) => roster.keptHere(tendy).kind !== "none",
+    home: roster.root,
+    waits: (tendy) =>
+      asking
+        ?.open()
+        .some(
+          (ask) =>
+            ask.from === tendy &&
+            ask.wants.kind !== "look" &&
+            raisedInName(ask.askedBy) === null,
+        ) ?? false,
+    report,
+  });
   const tell = async (
     tendy: TendyId,
     words: string,
@@ -2066,6 +2086,14 @@ const composeIn = async (
         personal.reminders(porter.reminders(refusedHeld)),
       ),
     },
+    overdue: (ask) => {
+      if (ask.askedBy !== "proposal") return;
+      void changing
+        .late(ask.from)
+        .catch((error: unknown) =>
+          report(`the proposal of ${ask.from} was not told as waiting`, error),
+        );
+    },
     report,
     life: life.signal,
   });
@@ -2173,6 +2201,11 @@ const composeIn = async (
       .follow(unrouting.signal)
       .catch((error: unknown) =>
         report("telling starters how the Tendies they started finished", error),
+      ),
+    followers
+      .follow(unrouting.signal)
+      .catch((error: unknown) =>
+        report("telling who asked for a setting what became of it", error),
       ),
     roster
       .follow(unrouting.signal)
@@ -2286,8 +2319,18 @@ const composeIn = async (
     setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
     chosen: chosenAt(settings, showing.roster),
     items: (garden, id) => settings.items(garden, id),
-    mail: (from, to, body, code) =>
-      letters.send(from, to, body, null, toldBy(code, "mail")),
+    mail: async (from, to, body, code) => {
+      const sent = await letters.send(
+        from,
+        to,
+        body,
+        null,
+        toldBy(code, "mail"),
+      );
+      if (from.kind === "tendy" && sent.kind !== "refused")
+        followers.answered(from.tendy, to);
+      return sent;
+    },
     assign: async (from, to, words, about) => {
       const assigning =
         about === null
@@ -2607,6 +2650,7 @@ const composeIn = async (
     },
     writer,
     proposed: (tendy) => proposals.changed(tendy),
+    followers,
     handles: typedSecrets,
     ask: (tendy, asking) => asks.raiseSecrets(tendy, asking),
     machine: String(machine),
@@ -4134,9 +4178,13 @@ const composeIn = async (
         ? running.run(input.within, input.call, input.input, signal)
         : refused("denied", RUN_IN_TENDS_HAND),
     ),
-    procedure("mail.deliver", "runtime", (input, as) =>
-      letters.deliver(handOf(as), input),
-    ),
+    procedure("mail.deliver", "runtime", (input, as) => {
+      const by = handOf(as);
+      const deliver = () => letters.deliver(by, input);
+      return by.kind === "tendy" && input.about.kind === "nothing"
+        ? followers.mailed(by.tendy, input.to, deliver)
+        : deliver();
+    }),
     procedure("waiting.drop", "app", (input) => waits.drop(input.id)),
     reading("files.given", "runtime", async (input, as, signal) =>
       inTendsHand(as)

@@ -19,6 +19,7 @@ import {
   cleanupScratch,
   answerCard,
   settingsCard,
+  toldOf,
   listedOf,
   cutOff,
   FAKE_REPO,
@@ -790,7 +791,7 @@ for (const edited of [false, true]) {
   );
 }
 
-test("a pending Safety proposal moves with its owner and still requires a person to save it", async () => {
+test("a pending Safety proposal moves with its owner, still requires a person to save it, and Home is told there that they did", async () => {
   const { pair, safety, root } = await start();
   try {
     const gate = async (d: Daemon) =>
@@ -819,6 +820,8 @@ test("a pending Safety proposal moves with its owner and still requires a person
     expect(propose.kind).toBe("done");
     const card = await settingsCard(pair.home, safety.id);
     expect(card.words[0]).toBe("Change 1 setting in Home");
+    await toldOf(pair.home, root, "Safety proposed settings");
+    await homeIdle(pair.home, root);
     expect((await movedTo(pair.home, "devbox")).kind).toBe("done");
     await homeOnly(pair, pair.home, "devbox");
     const far = pair.far();
@@ -841,6 +844,7 @@ test("a pending Safety proposal moves with its owner and still requires a person
         (seen) => seen?.[1] === value,
       ),
     ).toEqual(["gate.safety", value, true]);
+    await toldOf(far, root, "The person saved what Safety proposed.");
   } finally {
     await pair.stop();
   }

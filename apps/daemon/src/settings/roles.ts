@@ -1072,7 +1072,7 @@ export const roleRuns = (options: RunsOptions) => {
     });
   };
 
-  return { read, compose, worded, under };
+  return { read, compose, worded, under, labelOf };
 };
 
 export type RoleRuns = ReturnType<typeof roleRuns>;
