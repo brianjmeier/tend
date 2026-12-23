@@ -86,6 +86,7 @@ export type FakeRepo = Repo & {
   cut(remote: Remote): void;
   mend(remote: Remote): void;
   stall(remote: Remote): void;
+  release(remote: Remote): void;
   reading(
     at: string,
   ): { readonly commit: CommitId; readonly changed: boolean } | null;
@@ -182,6 +183,11 @@ export const fakeRepo = (): FakeRepo => {
   const readings = new Map<string, Reading>();
   let minted = 0;
   let created = 0;
+
+  const release = (remote: Remote): void => {
+    stalled.get(remote)?.free();
+    stalled.delete(remote);
+  };
 
   const mint = (parent: CommitId | null): CommitId => {
     minted += 1;
@@ -475,9 +481,9 @@ export const fakeRepo = (): FakeRepo => {
     mend: (remote) => {
       const served = remotes.get(remote);
       if (served !== undefined) served.reachable = true;
-      stalled.get(remote)?.free();
-      stalled.delete(remote);
+      release(remote);
     },
+    release,
     stall: (remote) => {
       const freed = Promise.withResolvers<void>();
       stalled.set(remote, {
@@ -492,6 +498,8 @@ export const fakeRepo = (): FakeRepo => {
         : { commit: found.tip, changed: found.dirty };
     },
 
+    holdsCopy: async (remote) =>
+      [...clones.values()].some((local) => local.remote === remote),
     fetchHeld: async (remote, signal, started) => {
       await stalled.get(remote)?.until;
       signal.throwIfAborted();
