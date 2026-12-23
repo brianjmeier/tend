@@ -9,7 +9,10 @@ import {
   type Answer,
   type Json,
 } from "../../../../packages/protocol/src/index";
-import type { TurnEvents } from "../../../../packages/programs/src/index";
+import type {
+  Begun,
+  TurnEvents,
+} from "../../../../packages/programs/src/index";
 import type { Report } from "../scope/task";
 import { serially } from "../scope/serial";
 import { parsePartKey, type PartKey, type Writer } from "../state/index";
@@ -37,6 +40,8 @@ const followed = struct<Followed>({
     }),
   ),
 });
+
+type Unread = { readonly from: readonly TendyId[]; readonly started: boolean };
 
 const NOBODY: Followed = { asked: [], set: null };
 
@@ -164,8 +169,26 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
   const answers = new Map<TendyId, Set<TendyId>>();
   const refusals = new Map<TendyId, string>();
   const proposedInTurn = new Set<TendyId>();
-  // Mailed while at rest: the turn that reads the mail has yet to start, so an end heard before that is of an earlier one.
-  const unread = new Set<TendyId>();
+  // Mailed while at rest: a turn has yet to read the mail. Turns are heard late, so the start and end of an earlier one can still come first.
+  const unread = new Map<TendyId, Unread>();
+  const delivering = new Map<TendyId, number>();
+
+  const mailedAtRest = (to: TendyId, from: TendyId): void => {
+    const now = unread.get(to);
+    unread.set(to, {
+      from: [...(now?.from ?? []), from],
+      started: now?.started ?? false,
+    });
+  };
+
+  const started = (tendy: TendyId, begun: Begun): void => {
+    const now = unread.get(tendy);
+    if (now === undefined) return;
+    const reads = begun.kind === "tendy" && now.from.includes(begun.tendy);
+    // It is read by the turn it began, or at the latest by the one after a turn it did not begin.
+    if (reads || now.started) unread.delete(tendy);
+    else unread.set(tendy, { ...now, started: true });
+  };
 
   const of = (proposer: TendyId): Followed => {
     const read = decodeWith(followed, writer.doc().part(keyOf(proposer)));
@@ -214,7 +237,7 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
   const mailed: Followers["mailed"] = async (from, to, said, deliver) => {
     if (from === to || !options.keeps(to)) return deliver();
     let before: Asked | undefined;
-    if (!options.works(to)) unread.add(to);
+    if (!options.works(to)) mailedAtRest(to, from);
     await kept(to, async () => {
       answers.get(to)?.delete(from);
       const now = of(to);
@@ -226,7 +249,10 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
         asked: [...others, { tendy: from, said: all }],
       });
     });
-    const delivered = await deliver();
+    delivering.set(to, (delivering.get(to) ?? 0) + 1);
+    const delivered = await deliver().finally(() => {
+      delivering.set(to, (delivering.get(to) ?? 1) - 1);
+    });
     if (delivered.kind === "refused")
       await kept(to, async () => {
         const now = of(to);
@@ -301,7 +327,12 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
 
   const idled = (proposer: TendyId): Promise<void> =>
     kept(proposer, async () => {
-      if (options.waits(proposer) || unread.has(proposer)) return;
+      if (
+        options.waits(proposer) ||
+        unread.has(proposer) ||
+        (delivering.get(proposer) ?? 0) > 0
+      )
+        return;
       const now = of(proposer);
       const refusal = refusals.get(proposer) ?? null;
       const heard = answers.get(proposer) ?? new Set<TendyId>();
@@ -362,7 +393,7 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
     late,
     follow: async (signal) => {
       for await (const { tendy, event } of options.turns.subscribe(signal)) {
-        if (event.kind === "started") unread.delete(tendy);
+        if (event.kind === "started") started(tendy, event.begun);
         if (
           event.kind === "ended" &&
           event.of === "work" &&
