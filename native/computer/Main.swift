@@ -366,8 +366,9 @@ enum Mac {
             return
         }
         if request.action == .shot {
-            guard let image = try await captured(view, Look(leavingOut: request.excluded(), apps: apps), width: view.width, height: view.height) else {
-                throw Failure("An app the person leaves out opened while the picture was taken, so it was dropped. Look again.")
+            let look = Look(leavingOut: try request.excluded(), apps: apps)
+            let image = try await look.shot(behind: App(running: view.application)) {
+                try await captured(view, look, width: view.width, height: view.height)
             }
             FileHandle.standardOutput.write(try jpeg(image))
             return
