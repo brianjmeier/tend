@@ -54,6 +54,7 @@ import { changeIn, letThrough } from "../../../../test-support/typed-gate";
 import { frame, openMenu } from "../../../../test-support/dom";
 import { secretWords } from "../../../../../../packages/view/src/machines";
 import {
+  SaidEffect,
   SaidRow,
   SECRET_LEFT_OUT,
   typedSecretWords,
@@ -2160,6 +2161,31 @@ test("a critical list says what changes with a character no one can see written 
   ]);
 });
 
+test("a list with a part no field says is shown whole as its code, whether or not it is critical", async () => {
+  const control: ListControl = {
+    kind: "list",
+    titledBy: "pattern",
+    shows: [],
+    starts: {},
+    fields: RULE_FIELDS,
+  };
+  const rule = { kind: "command", tier: "allow", pattern: "git *" };
+  const critical = criticalIn(RULES, "Rules", control, [rule], MOSS);
+  const said = async (listed: ListedSetting, value: Json) => {
+    const { row } = await cardOf(listed, setTo(listed, value, null));
+    const shown = saidWhole(row).join("\n");
+    cleanup();
+    return shown;
+  };
+  const odd = [{ ...rule, runs: "sh" }];
+  const plain = { ...critical, critical: null };
+  expect([
+    (await said(critical, odd)).includes('"runs":"sh"'),
+    (await said(plain, odd)).includes('"runs":"sh"'),
+    await said(plain, [{ ...rule, tier: "deny" }]),
+  ]).toEqual([true, true, ""]);
+});
+
 test("a critical text is said whole under its field where the field cannot show all of it at once, and a short one stands in its field alone", async () => {
   const logins = Array.from({ length: 12 }, (_, at) => `reviewer-login-${at}`);
   const long = logins.join(", ");
@@ -2251,6 +2277,23 @@ test("a list drawn where no settings are read says what changes in its daemon's 
     ["Changed pi · Path: /a → /b", "4 others stay as they are"],
     [],
     0,
+  ]);
+});
+
+test("each value a change quotes keeps its own direction, so a change between two right-to-left values still reads from old to new", () => {
+  const { container } = render(
+    <SaidEffect
+      effect={"Changed `שלום` → `עולם`\nNew order: `עולם`, `שלום`"}
+    />,
+  );
+  expect([
+    saidChanges(container),
+    [...container.querySelectorAll('[dir="auto"]')].map(
+      (one) => one.textContent,
+    ),
+  ]).toEqual([
+    ["Changed שלום → עולם", "New order: עולם, שלום"],
+    ["שלום", "עולם", "עולם", "שלום"],
   ]);
 });
 

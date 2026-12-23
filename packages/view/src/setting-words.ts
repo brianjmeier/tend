@@ -177,9 +177,10 @@ const wordsOf = (
   if (control.kind !== "list")
     return controlWords(control, value, names, written);
   const items = listed(value);
-  return items.length === 0
-    ? "none"
-    : itemsWords(control, items, carriedNames(declared, names), written);
+  if (items.length === 0) return "none";
+  return fieldsSayAll(control, items)
+    ? itemsWords(control, items, carriedNames(declared, names), written)
+    : written(JSON.stringify(items));
 };
 
 export const valueWords = (
@@ -257,7 +258,23 @@ const moved = (
     : fromTo(sayHeld(was), sayHeld(next));
 };
 
-// Where each item after a change stood before it, null for a new one: the same item, or else the one left under its title. Two left under one title cannot be told apart, so neither is taken.
+// The items left over between the same two neighbours, as many before as after, are the same items with another title.
+const pairedByPlace = (
+  pairs: readonly (number | null)[],
+  count: number,
+): readonly (number | null)[] =>
+  pairs.map((pair, at) => {
+    if (pair !== null) return pair;
+    const start = pairs.findLastIndex((one, nth) => nth < at && one !== null);
+    const next = pairs.findIndex((one, nth) => nth > at && one !== null);
+    const end = next === -1 ? pairs.length : next;
+    const was = start === -1 ? -1 : pairs[start]!;
+    const until = next === -1 ? count : pairs[next]!;
+    const place = was + at - start;
+    return until - was === end - start && !pairs.includes(place) ? place : null;
+  });
+
+// Where each item after a change stood before it, null for a new one: the same item, or else the one left under its title, or else the one left in its place. Two left under one title cannot be told apart, so neither is taken by its title.
 const pairedWith = (
   before: readonly Json[],
   after: readonly Json[],
@@ -271,7 +288,7 @@ const pairedWith = (
   });
   const titleOf = (item: Json): string =>
     JSON.stringify(valueAt(item, titled.path) ?? null);
-  return after.map((item, at) => {
+  const pairs = after.map((item, at) => {
     if (same[at] !== null) return same[at]!;
     const olds = [...left].filter(
       (one) => titleOf(before[one]!) === titleOf(item),
@@ -281,6 +298,7 @@ const pairedWith = (
     );
     return olds.length === 1 && news.length === 1 ? olds[0]! : null;
   });
+  return pairedByPlace(pairs, before.length);
 };
 
 const itemChanges = (
@@ -312,7 +330,8 @@ const itemChanges = (
     titles.some((all) => all.filter((one) => one === title).length > 1);
   // What stays the same is said where it tells the item from another: a choice, such as which calls a rule is for, and every field where two share a title.
   const changed = (was: Json, next: Json): string => {
-    const title = titleOf(next);
+    const [old, title] = [titleOf(was), titleOf(next)];
+    const oneOfSeveral = isShared(old) || isShared(title);
     const fields = rest
       .filter((field) => appliesTo(field, was) || appliesTo(field, next))
       .map((field) => ({
@@ -323,12 +342,10 @@ const itemChanges = (
     const isSame = ({ old, now }: (typeof fields)[number]): boolean =>
       old === undefined || now === undefined ? old === now : sameJson(old, now);
     return [
-      `Changed ${title}`,
+      `Changed ${old === title ? title : fromTo(old, title)}`,
       ...fields
         .filter(isSame)
-        .filter(
-          ({ field }) => field.control.kind === "select" || isShared(title),
-        )
+        .filter(({ field }) => field.control.kind === "select" || oneOfSeveral)
         .map(
           ({ field, now }) => `${field.label}: ${sayAs(field)(now ?? null)}`,
         ),
