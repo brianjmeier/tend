@@ -2,6 +2,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -107,6 +108,7 @@ import { kindIn, shownIn } from "../kit/program-mark";
 import {
   earPortsOf,
   HEARD_NOTHING,
+  STOPPED_HIDDEN,
   talkingOf,
   unseenWords,
   WENT_TO_HOME,
@@ -937,12 +939,22 @@ export function Talk({
   );
   const listening = useSyncExternalStore(talking.watch, talking.listening);
   const visibility = useVisibility();
+  const stoppedHidden = useEffectEvent(() =>
+    notice({ words: STOPPED_HIDDEN, tone: "info" }),
+  );
   useEffect(() => {
+    let stopped = false;
     const quiet = (): void => {
       if (talking.listening()) void talking.press();
     };
     const unwatch = visibility.watch((seen) => {
-      if (seen === "hidden") quiet();
+      if (seen === "hidden") {
+        stopped ||= talking.listening();
+        return quiet();
+      }
+      // A notice runs out on the clock, also while nobody can see it.
+      if (stopped) stoppedHidden();
+      stopped = false;
     });
     return () => {
       unwatch();
