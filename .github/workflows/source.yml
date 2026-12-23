@@ -1,0 +1,32 @@
+name: Verify the source of a cut
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  evidence:
+    name: Look for a check that already proved this commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      verified: ${{ steps.match.outputs.verified }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - id: match
+        env:
+          CHANNEL_TOKEN: ${{ github.token }}
+        run: bun tooling/mac-result.ts cut
+
+  verify:
+    needs: evidence
+    if: ${{ !cancelled() && needs.evidence.outputs.verified != 'true' }}
+    uses: ./.github/workflows/ci.yml
