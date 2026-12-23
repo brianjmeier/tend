@@ -543,6 +543,22 @@ describe("the git repo", () => {
     }
   });
 
+  test("a worktree whose parent folder cannot be entered keeps its branch, said as taken to a move and to a new worktree", async () => {
+    const { repo, add, at, move } = await treesOn("shut/topic", "here");
+    await chmod(at("shut"), 0o000);
+    const asked = await Promise.all([
+      move("here", "shut/topic"),
+      add("shut/topic", at("new")),
+    ]).finally(() => chmod(at("shut"), 0o755));
+    const taken = {
+      kind: "taken" as const,
+      branch: branch("shut/topic"),
+      at: at("shut/topic"),
+    };
+    expect(asked).toEqual([taken, taken]);
+    expect((await repo.attached(at("shut/topic"))).kind).toBe("attached");
+  });
+
   test("a deleted worktree whose record has no HEAD stops no move", async () => {
     const { at, move } = await treesOn("topic", "here");
     const record = await benchGit(
