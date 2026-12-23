@@ -504,9 +504,9 @@ export const poseOf = (
 const sensesOf = (watching: boolean, ear: EarState): string | null => {
   const hearing = EAR_WORDS[ear];
   return watching && hearing !== null
-    ? `watching your screen and ${hearing}`
+    ? `watching the apps you allowed and ${hearing}`
     : watching
-      ? "watching your screen"
+      ? "watching the apps you allowed"
       : hearing;
 };
 

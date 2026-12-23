@@ -5106,24 +5106,35 @@
         }
       }
     },
+    "overlay.forget": {
+      "input": {
+        "struct": {}
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
     "overlay.glance": {
       "input": {
-        "struct": {
-          "exclude": {
-            "list": "text"
-          }
-        }
+        "struct": {}
       },
       "answer": {
         "union": {
           "seen": {
+            "n": "whole",
             "fingerprint": "text",
             "app": "text",
-            "bundle": "text",
             "title": "text",
             "text": "text"
           },
-          "hidden": {}
+          "named": {
+            "app": "text",
+            "n": "whole",
+            "any": "flag"
+          },
+          "hidden": {
+            "any": "flag"
+          }
         }
       }
     },
@@ -5196,7 +5207,11 @@
     },
     "overlay.look": {
       "input": {
-        "struct": {}
+        "struct": {
+          "app": {
+            "nullable": "text"
+          }
+        }
       },
       "answer": {
         "#": "answer"
@@ -5248,6 +5263,47 @@
               "id": "FileId"
             }
           }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "overlay.speak": {
+      "input": {
+        "struct": {
+          "words": "text",
+          "id": {
+            "id": "SayId"
+          },
+          "pointed": {
+            "list": {
+              "struct": {
+                "tendy": {
+                  "id": "TendyId"
+                },
+                "about": {
+                  "#": "commentAbout"
+                }
+              }
+            }
+          },
+          "sight": {
+            "nullable": "whole"
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "overlay.tell": {
+      "input": {
+        "struct": {
+          "id": {
+            "id": "SayId"
+          },
+          "sight": "whole"
         }
       },
       "answer": {

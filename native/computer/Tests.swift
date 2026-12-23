@@ -72,7 +72,10 @@ enum Tests {
         let wide = readText(leaf(nil, (0..<(TEXT_NODES * 2)).map { leaf("n\($0)", []) }))
         precondition(wide.contains("n\(TEXT_NODES - 2)") && !wide.contains("n\(TEXT_NODES - 1)"))
 
-        let request = try Request(Data(#"{"action":"glance","exclude":["com.example.one","com.example.two"]}"#.utf8))
+        let request = try Request(Data(#"{"action":"glance","exclude":["com.example.one","com.example.two"],"allowed":[{"bundle":"com.example.notes","team":"HARBOUR"}]}"#.utf8))
+        let allowed = try request.allowed()
+        precondition(allowed == [Signed(bundle: "com.example.notes", team: "HARBOUR")])
+        precondition((try? Request(Data(#"{"action":"glance","exclude":[]}"#.utf8)).allowed()) == nil, "Without a list nothing is assumed")
         let excluded = try request.excluded()
         precondition(request.action == .glance && excluded == ["com.example.one", "com.example.two"])
         precondition(leavesOut(excluded, bundle: "com.example.two", name: "Two", apps: ["Two.app"]))
@@ -106,7 +109,6 @@ enum Tests {
         }
         precondition(!leavesOut(["Steam Helper"], bundle: "com.example.steam", name: "Steam", apps: enclosingApps(steam, running: { _ in [] })), "A helper left out keeps its app in")
         try insideAnExcludedApp(folder)
-        precondition(newlyOpened([7, 9], since: [7]) && !newlyOpened([7], since: [7, 9]) && !newlyOpened([pid_t](), since: []))
         precondition((try? Request(Data(#"{"action":"glance"}"#.utf8)).excluded()) == nil)
         precondition((try? Request(Data(#"{"action":"glance","exclude":"com.example.one"}"#.utf8)).excluded()) == nil)
     }
@@ -156,59 +158,53 @@ enum Tests {
 
     @MainActor
     static func oneLook() async throws {
+        let notes = Signed(bundle: "com.example.notes", team: "HARBOUR"), mail = Signed(bundle: "com.example.mail", team: "HARBOUR")
+        func who(_ app: Signed, tend: Bool = false, left: Bool = false, service: Bool = false) -> Identity {
+            Identity(Maker(bundle: app.bundle, team: app.team, developer: "Harbour Ltd", store: false), name: app.bundle, tend: tend, left: left, service: service)
+        }
         var read: [pid_t] = []
-        let around: [pid_t: [String]] = [1: ["Notes.app"], 2: ["Vault.app"], 3: ["Vault.app"]]
-        let look = Look(leavingOut: ["Vault"], apps: { pid in
-            read.append(pid)
-            return around[pid]
-        })
-        let notes = App(pid: 1, bundle: "com.example.notes", name: "Notes")
-        let vault = App(pid: 2, bundle: "com.example.helper", name: "Helper")
-        let before = [notes, vault].filter(look.hides).map(\.pid)
-        let after = [notes, vault, App(pid: 3, bundle: "com.example.helper", name: "Helper")].filter(look.hides).map(\.pid)
-        precondition(before == [2] && after == [2, 3] && newlyOpened(after, since: before), "An excluded app that opens during a look is still seen")
-        precondition(read == [1, 2, 3], "Each app is read once for each look, not \(read)")
-        precondition(look.hides(App(pid: 1, bundle: "com.example.notes", name: "Vault")), "What macOS calls an app now still counts")
+        var over: [pid_t: Over] = [:]
+        var around: [pid_t: Identity] = [1: who(notes), 2: who(mail), 3: who(notes, left: true), 4: who(notes, tend: true), 5: who(notes, service: true),
+                                         6: who(Signed(bundle: notes.bundle, team: "OTHERS")), 7: who(Signed(bundle: notes.bundle, team: ""))]
+        func look(_ allowed: Set<Signed>) -> Look {
+            Look(allowing: allowed, who: { read.append($0); return around[$0] ?? who(Signed(bundle: "", team: "")) }, over: { over[$0] ?? .none })
+        }
+        let one = look([notes])
+        precondition((1...8).filter { one.shows($0) } == [1], "Only the app that was allowed, by whoever signed it, and never one that is left out, Tend itself or macOS's own panels")
+        precondition(one.shows(1) && read == Array(1...8), "Who made an app is read once for each look, not \(read)")
+        precondition(!look([Signed(bundle: "", team: "")]).shows(8) && !look([]).shows(1), "An app nobody signed is never shown")
+        for state in [Over.up, .unsure] {
+            over[1] = state
+            precondition(!look([notes]).shows(1), "Nothing of an app with a file panel up is shown, or when that cannot be told")
+        }
+        over[1] = nil
 
+        let windows: [(window: Int, pid: pid_t)] = [(10, 1), (11, 2), (12, 9), (13, 1)]
+        precondition(one.shown(windows) == [10, 13], "A banner, the Dock and any window of another app are never named")
         var pictures = 0
-        let picture = { (front: App, opened: Bool) async throws -> Int? in
-            try await look.picture(behind: front, after: { front }) {
+        func pictured(_ allowed: Set<Signed>, now: [(window: Int, pid: pid_t)]? = nil, meanwhile: () -> Void = {}) async throws -> Picture<Int>? {
+            try await look(allowed).picture(of: windows, again: { (look(allowed), now ?? windows) }) { named in
                 pictures += 1
-                return opened ? nil : 1
+                meanwhile()
+                return named.count
             }
         }
-        let behind = try await picture(vault, false)
-        precondition(behind == nil && pictures == 0, "No picture is taken while an excluded app is in front")
-        let unknown = try await picture(App(pid: 9, bundle: "", name: ""), false)
-        precondition(unknown == nil && pictures == 0, "No picture is taken while nobody can tell what is in front")
-        let shown = try await picture(notes, false)
-        precondition(shown == 1 && pictures == 1)
-        let dropped = try await picture(notes, true)
-        precondition(dropped == nil && pictures == 2, "A picture an excluded app opened during is dropped")
+        let taken = try await pictured([notes, mail])
+        precondition(taken?.image == 3 && taken?.of == [notes, mail])
+        let none = try await pictured([])
+        precondition(none == nil && pictures == 1, "No picture is taken when no window may be in it")
+        let panel = try await pictured([notes], meanwhile: { over[1] = .up })
+        precondition(panel == nil, "A picture is dropped when a file panel came up while it was taken")
+        over[1] = nil
+        let replaced = try await pictured([notes], now: [(10, 2), (13, 1)])
+        precondition(replaced == nil, "A picture is dropped when a window in it is another app's by now")
+        let closed = try await pictured([notes], now: [(13, 1)])
+        precondition(closed?.image == 2, "A window that closed meanwhile was the allowed app's own")
 
-        pictures = 0
-        let shot = { (front: App, opened: Bool) async throws -> Int in
-            try await look.shot(behind: front, after: { front }) {
-                pictures += 1
-                return opened ? nil : 1
-            }
-        }
-        for front in [vault, App(pid: 9, bundle: "", name: "")] {
-            try await refusedLater("is in front") { _ = try await shot(front, false) }
-        }
-        precondition(pictures == 0, "No shot is taken while an excluded app, or one nobody can place, is in front")
-        try await refusedLater("opened or came to the front while") { _ = try await shot(notes, true) }
-        let clear = try await shot(notes, false)
-        precondition(clear == 1 && pictures == 2)
-        let tend = App(pid: 4, bundle: TEND_BUNDLE, name: "Tend")
-        let besideTend = try await Look(leavingOut: ["Vault", TEND_BUNDLE], apps: { _ in ["Tend.app"] }).shot(behind: tend, after: { tend }) { 1 }
-        precondition(besideTend == 1, "Home still looks while Tend itself is in front")
-
-        for (first, then) in [(notes, vault), (tend, vault), (notes, App(pid: 9, bundle: "", name: ""))] {
-            let seen = try await look.picture(behind: first, after: { then }) { 1 }
-            precondition(seen == nil, "A picture is dropped when an excluded app came to the front while it was taken")
-            try await refusedLater("came to the front") { _ = try await look.shot(behind: first, after: { then }) { 1 } }
-        }
+        precondition(front(1, one) == .shown && front(2, one) == .named(mail.bundle) && front(3, one) == .hidden && front(4, one) == .hidden && front(5, one) == .hidden)
+        over[1] = .up
+        precondition(front(1, look([notes])) == .hidden && front(8, one) == .hidden)
+        around = [:]
     }
 
     static func listen() throws {
@@ -310,8 +306,8 @@ enum Tests {
         encoder.outputFormatting = [.sortedKeys]
         let hidden = String(decoding: try encoder.encode(Hidden()), as: UTF8.self)
         precondition(hidden == #"{"kind":"hidden"}"#, hidden)
-        let seenGlance = String(decoding: try encoder.encode(Glance(fingerprint: "AA", app: "Terminal", bundle: "com.apple.Terminal", title: "zsh", text: "")), as: UTF8.self)
-        precondition(seenGlance == #"{"app":"Terminal","bundle":"com.apple.Terminal","fingerprint":"AA","kind":"seen","text":"","title":"zsh"}"#, seenGlance)
+        let seenGlance = String(decoding: try encoder.encode(Glance(fingerprint: "AA", app: "Terminal", title: "zsh", text: "", of: [Signed(bundle: "com.apple.Terminal", team: "apple")], pid: 70)), as: UTF8.self)
+        precondition(seenGlance == #"{"app":"Terminal","fingerprint":"AA","kind":"seen","of":[{"bundle":"com.apple.Terminal","team":"apple"}],"pid":70,"text":"","title":"zsh"}"#, seenGlance)
         let helper = URL(fileURLWithPath: "/opt/tend/tend-computer")
         try fromDaemon(helper: helper, parent: URL(fileURLWithPath: "/opt/tend/tend-daemon"))
         try refused("only runs from the Tend daemon") { try fromDaemon(helper: helper, parent: URL(fileURLWithPath: "/bin/sh")) }

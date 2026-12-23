@@ -1,3 +1,4 @@
+import type { LookAsked } from "../../../../packages/protocol/src/overlay";
 import type {
   Answer,
   ModelsAskedAgain,
@@ -37,7 +38,7 @@ type Ports = {
   readonly machine: string;
   readonly again: (input: ModelsAskedAgain) => Promise<Answer>;
   readonly views: () => Views;
-  readonly look: (tend: Tend) => Promise<Answer>;
+  readonly look: (tend: Tend, asked: LookAsked) => Promise<Answer>;
 };
 
 export const providedToolkits = (ports: Ports): readonly Toolkit[] => [

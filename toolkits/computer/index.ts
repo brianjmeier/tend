@@ -11,7 +11,7 @@ import {
   type Tend,
   type TendyId,
 } from "tend";
-import { allow, CARD_NEEDED, cardGone, notNow } from "./allow";
+import { allow, askApp, CARD_NEEDED, cardGone, notNow } from "./allow";
 import type { Act } from "./bar";
 import { changedInTime } from "./changed";
 import type { Told } from "./driver";
@@ -756,6 +756,7 @@ export default defineToolkit({
     allow,
     notNow,
     cardGone,
+    askApp,
     read: {
       says: "Read a window for a Tendy on another machine.",
       input: { ...wired, name: { type: "string", enum: READS } },

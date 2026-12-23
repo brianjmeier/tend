@@ -6,9 +6,9 @@ import {
   nullable,
   struct,
   text,
-  type Shaped,
   type Json,
   type Schemed,
+  said,
 } from "./decode";
 import { SettingId, TendyId } from "./ids";
 
@@ -46,17 +46,6 @@ export type SecretsAsked = {
   readonly garden: TendyId;
   readonly ids: readonly SettingId[];
 };
-
-const said = <T>(
-  decoder: Shaped<T> & { readonly schema: Json },
-  description: string,
-): Schemed<T> => ({
-  ...decoder,
-  schema: {
-    ...(decoder.schema as Readonly<Record<string, Json>>),
-    description,
-  },
-});
 
 const anyValue = (description: string): Schemed<Json> => ({
   ...json,

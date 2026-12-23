@@ -18,6 +18,8 @@ import {
   overlayOn,
   READER_GONE_MS,
   STOPPED_LISTENING,
+  type HomeSees,
+  type ScreenRead,
 } from "./index";
 import { lookingOn, OVERLAY_AWAY } from "./look";
 import { overlayPageOn, PAGE_GONE_MS } from "./page";
@@ -35,14 +37,22 @@ const ends = (code: number, stdout: string, stderr: string) =>
       stderr: bytes(stderr),
     },
   }) as const;
-const seen = {
+const NOTES = { bundle: "com.example.notes", team: "HARBOUR" };
+const SEES: HomeSees = {
+  allowed: [NOTES],
+  exclude: ["com.1password.1password"],
+};
+const NOTHING: HomeSees = { allowed: [], exclude: [] };
+const seen: ScreenRead = {
   kind: "seen",
   fingerprint: "AAAA",
-  app: "Terminal",
-  bundle: "com.apple.Terminal",
-  title: "bun test",
-  text: "error: expected 2",
-} as const;
+  app: "Notes",
+  title: "Shopping",
+  text: "oat milk",
+  of: [NOTES],
+  pid: 70,
+};
+
 const never = () => new AbortController().signal;
 
 const WAKE_WORDS = ["hey Tendy", "Tendy"];
@@ -100,13 +110,11 @@ const hearingOf = (read: Read<Hearing>): Hearing => {
 
 describe("glancing at the Mac's screen", () => {
   test.each([DAEMON, "/Applications/Tend.app/Contents/MacOS/tend-runtime"])(
-    "returns what the helper beside %s saw with the excluded apps on stdin",
+    "returns what the helper beside %s saw, with the allowed and the left-out apps on stdin",
     async (program) => {
       const { processes, overlay } = made(program);
       processes.script(HELPER, ends(0, `${JSON.stringify(seen)}\n`, ""));
-      expect(
-        await overlay.glance(["com.1password.1password"], never()),
-      ).toEqual({
+      expect(await overlay.glance(SEES, never())).toEqual({
         kind: "read",
         answer: seen,
       });
@@ -119,27 +127,20 @@ describe("glancing at the Mac's screen", () => {
             ran.env,
             JSON.parse(text(ran.stdin)),
           ]),
-      ).toEqual([
-        [
-          HELPER,
-          [],
-          [],
-          { action: "glance", exclude: ["com.1password.1password"] },
-        ],
-      ]);
+      ).toEqual([[HELPER, [], [], { action: "glance", ...SEES }]]);
     },
   );
 
   test("off the Mac, or with no helper beside the daemon, it is refused without running anything", async () => {
     const away = made("/usr/local/bin/tend");
-    expect(await away.overlay.glance([], never())).toEqual({
+    expect(await away.overlay.glance(NOTHING, never())).toEqual({
       kind: "refused",
       error: "invalid",
       why: NEEDS_MAC,
     });
     expect(away.processes.ran()).toEqual([]);
     const missing = made(DAEMON);
-    expect(await missing.overlay.glance([], never())).toEqual({
+    expect(await missing.overlay.glance(NOTHING, never())).toEqual({
       kind: "refused",
       error: "invalid",
       why: NEEDS_MAC,
@@ -152,7 +153,7 @@ describe("glancing at the Mac's screen", () => {
       HELPER,
       ends(1, "", "This computer needs Screen Recording."),
     );
-    expect(await failed.overlay.glance([], never())).toEqual({
+    expect(await failed.overlay.glance(NOTHING, never())).toEqual({
       kind: "refused",
       error: "invalid",
       why: "This computer needs Screen Recording.",
@@ -162,7 +163,7 @@ describe("glancing at the Mac's screen", () => {
       HELPER,
       ends(0, JSON.stringify({ app: "Terminal" }), ""),
     );
-    const read = await partial.overlay.glance([], never());
+    const read = await partial.overlay.glance(NOTHING, never());
     expect(
       read.kind === "refused" &&
         read.why.startsWith("This computer returned an incomplete glance"),
@@ -223,63 +224,59 @@ describe("asking the Mac for Tend's permissions", () => {
   });
 });
 
-describe("a screenshot from the Mac", () => {
-  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
-  const shotEnds = (stdout: Uint8Array) =>
-    ({
-      kind: "ends",
-      output: {
-        exit: { kind: "code", code: 0 },
-        stdout,
-        stderr: new Uint8Array(),
-      },
-    }) as const;
+describe("a picture of the allowed windows", () => {
+  const PICTURE = { jpeg: "/9j/AA==", of: [NOTES], front: null };
 
-  test("asks the helper for a shot without the excluded apps, and answers its JPEG", async () => {
+  test("comes with whose windows are in it, and the helper leaves out what there is none of", async () => {
     const { processes, overlay } = made(DAEMON);
-    processes.script(HELPER, shotEnds(JPEG));
-    expect(await overlay.shot(["com.1password.1password"], never())).toEqual({
+    processes.script(HELPER, ends(0, JSON.stringify(PICTURE), ""));
+    expect(await overlay.shot(SEES, never())).toEqual({
       kind: "read",
-      answer: Buffer.from(JPEG).toString("base64"),
+      answer: PICTURE,
     });
-    expect(
-      processes
-        .ran()
-        .map((ran) => [ran.program, ran.args, JSON.parse(text(ran.stdin))]),
-    ).toEqual([
-      [HELPER, [], { action: "shot", exclude: ["com.1password.1password"] }],
+    expect(processes.ran().map((ran) => JSON.parse(text(ran.stdin)))).toEqual([
+      { action: "shot", ...SEES },
     ]);
+    processes.script(
+      HELPER,
+      ends(0, JSON.stringify({ of: [], front: "Safari" }), ""),
+    );
+    expect(await overlay.shot(SEES, never())).toEqual({
+      kind: "read",
+      answer: { jpeg: null, of: [], front: "Safari" },
+    });
   });
 
-  test("off the Mac it is refused without running anything; the helper's words are the refusal; bytes that are not a JPEG are refused", async () => {
-    const away = made("/usr/local/bin/tend");
-    const failed = made(DAEMON);
-    failed.processes.script(
-      HELPER,
-      ends(1, "", "This computer needs Screen Recording."),
-    );
-    const garbled = made(DAEMON);
-    garbled.processes.script(HELPER, shotEnds(bytes("{}")));
+  test("is refused off the Mac, in the helper's words when it fails, and when it is no picture", async () => {
+    const refuses = async (stdout: string, stderr: string, code = 0) => {
+      const one = made(DAEMON);
+      one.processes.script(HELPER, ends(code, stdout, stderr));
+      const read = await one.overlay.shot(SEES, never());
+      return read.kind === "refused" ? read.why : null;
+    };
+    const away = await made("/usr/local/bin/tend").overlay.shot(SEES, never());
     expect([
-      await away.overlay.shot([], never()),
-      away.processes.ran(),
-      await failed.overlay.shot([], never()),
-      await garbled.overlay.shot([], never()),
+      away.kind === "refused" && away.why,
+      await refuses("", "This computer needs Screen Recording.", 1),
+      await refuses(JSON.stringify({ ...PICTURE, jpeg: "e30=" }), ""),
     ]).toEqual([
-      { kind: "refused", error: "invalid", why: NEEDS_MAC },
-      [],
-      {
-        kind: "refused",
-        error: "invalid",
-        why: "This computer needs Screen Recording.",
-      },
-      {
-        kind: "refused",
-        error: "invalid",
-        why: "This computer returned no readable screenshot.",
-      },
+      NEEDS_MAC,
+      "This computer needs Screen Recording.",
+      "This computer returned no readable screenshot.",
     ]);
   });
+});
+
+test("whether a reading may still be told is asked of the process it is of", async () => {
+  const { processes, overlay } = made(DAEMON);
+  processes.script(HELPER, ends(0, JSON.stringify({ still: false }), ""));
+  expect(await overlay.still(SEES, 70, never())).toEqual({
+    kind: "read",
+    answer: { still: false },
+  });
+  expect(processes.ran().map((ran) => JSON.parse(text(ran.stdin)))).toEqual([
+    { action: "still", ...SEES, pid: 70 },
+  ]);
 });
 
 describe("listening on the Mac", () => {
@@ -746,7 +743,8 @@ describe("listening on the Mac", () => {
         root: () => home,
         on: () => "on",
         shown: page.shown,
-        excluded: () => "",
+        sees: () => SEES,
+        ask: async () => done("asked", true),
         overlay: {
           allow: async () => ({
             kind: "read",
@@ -757,14 +755,22 @@ describe("listening on the Mac", () => {
               speech: true,
             },
           }),
-          shot: async () => ({ kind: "read", answer: "/9j/AA==" }),
+          app: async () => ({ kind: "read", answer: null }),
+          shot: async () => ({
+            kind: "read",
+            answer: { jpeg: "/9j/AA==", of: [NOTES], front: null },
+          }),
         },
       });
       await page.here({ changes: 0, shown: true }, never());
       clock.advance(PAGE_GONE_MS - 1);
       if (returns) void page.here({ changes: 1, shown: true }, never());
       clock.advance(1);
-      const looked = await look({ kind: "tendy", tendy: home }, never());
+      const looked = await look(
+        { app: null },
+        { kind: "tendy", tendy: home },
+        never(),
+      );
       return [
         looked.kind === "refused" ? looked.refusal.why : looked.kind,
         await microphoneOf(sent),

@@ -54,7 +54,7 @@ export const OFFERS = {
     "overlay.heard",
     "overlay.allow",
     "overlay.glance",
-    "overlay.say",
+    "overlay.speak",
     "settings.listHere",
   ],
   senses: ["overlay.allow", "settings.writeHere"],

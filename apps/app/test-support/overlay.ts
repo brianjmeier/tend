@@ -6,10 +6,7 @@ import {
   type Control,
   tendJobListed,
 } from "../../../packages/protocol/src/index";
-import {
-  OVERLAY_ON_SETTING,
-  type Glance,
-} from "../../../packages/protocol/src/overlay";
+import { OVERLAY_ON_SETTING } from "../../../packages/protocol/src/overlay";
 import { macHelperOf } from "../../../packages/world/src/index";
 import { connectedApp } from "./connected-app";
 import {
@@ -87,21 +84,28 @@ export const overlayHome = async (...settings: SettingId[]) => {
     stop: daemons.stop,
     listen: () => processes.scriptOnce(helper, [], { kind: "runs" }),
     show: (title: string) => {
-      const glance: Glance = {
+      const glance = {
         kind: "seen",
         app: "Terminal",
-        bundle: "com.apple.Terminal",
+        of: [],
+        pid: 70,
         title,
         text: `${title} output`,
         fingerprint: btoa("x".repeat(256)),
       };
       processes.script(helper, {
-        kind: "ends",
-        output: {
+        kind: "answers",
+        to: ({ stdin }) => ({
           exit: { kind: "code", code: 0 },
-          stdout: new TextEncoder().encode(JSON.stringify(glance)),
+          stdout: new TextEncoder().encode(
+            JSON.stringify(
+              JSON.parse(new TextDecoder().decode(stdin)).action === "still"
+                ? { still: true }
+                : glance,
+            ),
+          ),
           stderr: new Uint8Array(),
-        },
+        }),
       });
     },
     allow: () =>

@@ -5,13 +5,12 @@ import {
   failed,
   fakeClient,
 } from "../../../../packages/client/src/fake";
-import { overlayHome, overlaySetting } from "../../test-support/overlay";
+import { overlayHome } from "../../test-support/overlay";
 import { fakeVisibility } from "../../test-support/visibility";
 import { driven } from "../../../../tests/acceptance/steps";
 import {
   NONE_READ,
   NOT_LISTENING,
-  TEND_BUNDLE,
   type Glance,
   type Hearing,
   type HeardLine,
@@ -24,7 +23,6 @@ import { keptOverlay, overlayKept } from "../overlay/switch";
 import { OVERLAY_LISTEN, OVERLAY_ON, WAKE_HOLD_MS } from "../overlay/watch";
 import {
   earPortsOf,
-  NO_EXCLUDED,
   sightingOf,
   TALK_WAIT_MS,
   talkingOf,
@@ -548,42 +546,24 @@ describe("talking once through the Mac's ear", () => {
   });
 });
 
-const SEEN = {
+const GLANCED: Glance = {
+  kind: "seen",
+  n: 7,
   app: "Terminal",
   title: "tend — bun test",
   text: "error: expected 2, received 3",
-};
-
-const GLANCED: Glance = {
-  kind: "seen",
-  ...SEEN,
-  bundle: "com.apple.Terminal",
   fingerprint: btoa("x".repeat(256)),
 };
 
 const NEEDS_SCREEN = "Allow Screen Recording for Tend.";
 
-const screenCall = (
-  glances: readonly (Glance | "refuses")[],
-  settings: "read" | "refused" = "read",
-) => {
+const screenCall = (glances: readonly (Glance | "refuses")[]) => {
   const left = [...glances];
   const { calls, call } = fakeClient({
     reachable: true,
     stream: [],
     live: [],
     script: {
-      "settings.listHere": () =>
-        settings === "refused"
-          ? failed(503, "unreachable", "the daemon went away")
-          : answered([
-              overlaySetting(
-                "overlay.excluded",
-                "com.1password.1password, com.example.bank",
-                { kind: "text", trims: true },
-                "",
-              ),
-            ]),
       "overlay.glance": () => {
         const next = left.length > 1 ? left.shift() : left[0];
         return next === undefined || next === "refuses"
@@ -592,7 +572,7 @@ const screenCall = (
       },
     },
   });
-  return { calls, call, names: () => calls.map((one) => one.name) };
+  return { calls, call };
 };
 
 describe("whether Home's ear takes wake-word sentences", () => {
@@ -630,49 +610,25 @@ describe("what the screen shows beside the person's spoken words", () => {
     return { ...run, sighting: sightingOf(run.call, null) };
   };
 
-  test("is the front app, its window and the window's text, read without the excluded apps or Tend's own windows, and no screenshot", async () => {
-    const { calls, sighting } = quiet([GLANCED]);
-    expect([await sighting(), calls]).toEqual([
-      { kind: "seen", seen: SEEN },
-      [
-        { name: "settings.listHere", input: {} },
-        {
-          name: "overlay.glance",
-          input: {
-            exclude: [
-              "com.1password.1password",
-              "com.example.bank",
-              TEND_BUNDLE,
-            ],
-          },
-        },
-      ],
-    ]);
+  test("goes by the number of a reading, whether its app is allowed or only named: the page never sends what it holds", async () => {
+    for (const glance of [
+      GLANCED,
+      { kind: "named", app: "Safari", n: 7, any: true },
+    ] as const) {
+      const { calls, sighting } = quiet([glance]);
+      expect([await sighting(), calls]).toEqual([
+        { kind: "seen", n: 7 },
+        [{ name: "overlay.glance", input: {} }],
+      ]);
+    }
   });
 
-  test("is nothing at all while an excluded app or Tend itself is in front, or no app is", async () => {
-    const glances: readonly Glance[] = [
-      { kind: "hidden" },
-      { ...GLANCED, app: " " },
-    ];
-    expect(
-      await Promise.all(glances.map((glance) => quiet([glance]).sighting())),
-    ).toEqual(glances.map(() => ({ kind: "hidden" })));
-  });
-
-  test("is not read when the excluded apps cannot be read, and a refused glance says why", async () => {
-    const unread = quiet([GLANCED], "refused");
+  test("is nothing at all while an app the person leaves out or Tend itself is in front, and a refused glance says why", async () => {
+    const hidden = quiet([{ kind: "hidden", any: true }]);
     const refused = quiet(["refuses"]);
-    expect([
-      await unread.sighting(),
-      unread.names(),
-      await refused.sighting(),
-      refused.names(),
-    ]).toEqual([
-      { kind: "refused", why: NO_EXCLUDED },
-      ["settings.listHere"],
+    expect([await hidden.sighting(), await refused.sighting()]).toEqual([
+      { kind: "hidden" },
       { kind: "refused", why: NEEDS_SCREEN },
-      ["settings.listHere", "overlay.glance"],
     ]);
   });
 
@@ -703,12 +659,12 @@ describe("what the screen shows beside the person's spoken words", () => {
       await granted.sighting(),
       granted.asked,
     ]).toEqual([
-      { kind: "seen", seen: SEEN },
+      { kind: "seen", n: 7 },
       ["seeing"],
       { kind: "refused", why: "macOS did not allow Screen Recording." },
       { kind: "refused", why: NEEDS_SCREEN },
       ["seeing"],
-      { kind: "seen", seen: SEEN },
+      { kind: "seen", n: 7 },
       [],
     ]);
   });

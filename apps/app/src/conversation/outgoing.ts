@@ -16,7 +16,6 @@ import {
   type Pointed,
   type QueuedSay,
   type Row,
-  type Seen,
   type TendyId,
   type WaitingCall,
 } from "../../../../packages/protocol/src/index";
@@ -64,7 +63,7 @@ export type Send = {
   readonly words: string;
   readonly goes: Goes;
   readonly pointed: readonly Pointed[];
-  readonly seen: Seen | null;
+  readonly sight: number | null;
   readonly slots: readonly Slot[];
   readonly travel: Travel;
 };
@@ -84,7 +83,7 @@ export const sent =
     words: string,
     goes: Goes,
     pointed: readonly Pointed[],
-    seen: Seen | null,
+    sight: number | null,
     slots: readonly Slot[],
   ): Change =>
   (sends) => [
@@ -94,7 +93,7 @@ export const sent =
       words,
       goes,
       pointed,
-      seen,
+      sight,
       slots,
       travel:
         readyFiles(slots) === null
@@ -218,8 +217,8 @@ export const deliver = async (
     words,
     goes,
     pointed,
-    seen,
-  }: Pick<Send, "id" | "words" | "goes" | "pointed" | "seen">,
+    sight,
+  }: Pick<Send, "id" | "words" | "goes" | "pointed" | "sight">,
   files: readonly KeptFile[],
 ): Promise<void> => {
   for (let tries = 0; ; tries += 1) {
@@ -236,7 +235,7 @@ export const deliver = async (
             files: files.map((file) => file.id),
             pointed,
           },
-          seen,
+          sight,
         ),
       ),
     );
@@ -325,7 +324,7 @@ export const keptSendsIn = (place: Place): Sends =>
     words,
     goes,
     pointed: [],
-    seen: null,
+    sight: null,
     slots: keptSlots(files),
     travel: { kind: "failed", why },
   }));

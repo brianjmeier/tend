@@ -209,7 +209,7 @@ const cardOf = ({
         options: [
           {
             label: "Allow",
-            consequence: `They see its windows and act in it as you, with everything it is signed in to. It covers ${isHome ? "Home's own Tendy alone" : `${shown} and the gardens inside it`}, until you remove it in Settings.`,
+            consequence: `They see its windows${isHome ? ", also while watching is on," : ""} and act in it as you, with everything it is signed in to. It covers ${isHome ? "Home's own Tendy alone" : `${shown} and the gardens inside it`}, until you remove it in Settings.`,
             lean: false,
             whole: null,
             call: { tool: "computer.allow", input },
@@ -299,6 +299,23 @@ export const askFor = async (
   }
   return refused("denied", waitingWords(name));
 };
+
+/** The card for an app Home wants to see through the overlay. It is the same one, and the same yes. */
+export const askApp = defineTool({
+  says: "Asks the person for an app that Home wants to see over their other windows.",
+  input: {
+    tendy: "string",
+    app: { type: "schema", schema: { type: "object" } },
+  },
+  onlyReads: false,
+  calledBy: "toolkits",
+  call: async (tend, { tendy, app }) => {
+    const read = appIn(app);
+    if (tend.sender !== tend.machine || read === null)
+      return refused("denied", "Only this machine asks for its own apps.");
+    return askFor(tend, { tendy: tendy as TendyId }, read, true);
+  },
+});
 
 const cardGoneWords = (name: string): string =>
   `The card that asked about ${name} is gone, since a Tendy it was for has ended or moved. Nothing was allowed. If you still need ${name}, look again, and a new card asks them.`;

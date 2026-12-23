@@ -45,7 +45,6 @@ import {
   type TendyId,
   type Until,
   type WaitingCall,
-  type Seen,
 } from "../../../../packages/protocol/src/index";
 import {
   boxAnswerOf,
@@ -887,19 +886,19 @@ export function Talk({
     words: string,
     goes: Goes,
     pointed: readonly Pointed[],
-    seen: Seen | null,
+    sight: number | null,
     slots: readonly Slot[],
   ): void => {
     const id = SayId.spelled(ids.mint());
     onHeld((was) => ({
       ...was,
-      sends: sent(id, words, goes, pointed, seen, slots)(was.sends),
+      sends: sent(id, words, goes, pointed, sight, slots)(was.sends),
     }));
     const files = slots.every((slot) => slot.kind === "attached")
       ? attachedFiles(slots)
       : null;
     if (files !== null)
-      void deliver(carry, { id, words, goes, pointed, seen }, files);
+      void deliver(carry, { id, words, goes, pointed, sight }, files);
   };
 
   const backing = useRef(false);
@@ -909,7 +908,7 @@ export function Talk({
     goes: Goes,
     slots: readonly Slot[],
     clears: boolean,
-    seen: Seen | null,
+    sight: number | null,
   ): void => {
     browse.current = null;
     setBackRefusal(null);
@@ -921,12 +920,12 @@ export function Talk({
           words,
           goes,
           pointed: cards,
-          seen,
+          sight,
           slots,
         }),
       );
     if (clears) onHeld((was) => ({ ...was, draft: "", files: [] }));
-    dispatch(words, goes, cards, seen, slots);
+    dispatch(words, goes, cards, sight, slots);
   };
 
   const go = (words: string, goes: Goes, slots: readonly Slot[]): void =>
@@ -969,7 +968,7 @@ export function Talk({
       "now",
       [],
       false,
-      sight?.kind === "seen" ? sight.seen : null,
+      sight?.kind === "seen" ? sight.n : null,
     );
   };
 
@@ -1065,7 +1064,7 @@ export function Talk({
     onHeld((was) => wentBack(was, at, words));
     if (at.was.trim() !== "") setStash([...loadStash(stashAt), at.was.trim()]);
     at.waiting.forEach((one) =>
-      dispatch(one.words, one.goes, one.pointed, one.seen, one.slots),
+      dispatch(one.words, one.goes, one.pointed, one.sight, one.slots),
     );
     if (typed !== at.words)
       void client.call("tendies.keepDraft", { tendy: tendy.id, draft: typed });
