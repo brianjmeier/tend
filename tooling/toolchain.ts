@@ -8,7 +8,7 @@ import {
   MINIMUM_BUN_VERSION,
 } from "./bun-version";
 
-const REPO_ROOT = resolve(import.meta.dir, "..");
+export const REPO_ROOT = resolve(import.meta.dir, "..");
 const REEXEC_ENV = "TEND_BUN_REEXEC";
 
 export const pinnedBunVersion = (miseToml: string): string | null =>

@@ -148,7 +148,7 @@ what the layer below it cannot:
 - Overlay tests with an injected clock and a fake shell: no message below
   the gate, inside the cool-down, after the time limit, or without the
   wake word; the person's words arrive verbatim with the screenshot.
-- `bun run test:computer` covers `glance` and `listen`.
+- `bun run test computer` covers `glance` and `listen`.
 - By eye on the Mac: say "hey Tendy, what's on my screen" with a terminal
   error showing; the bubble beside Tendy answers about that error.
 
@@ -230,8 +230,8 @@ and Home answered each watch-loop row with "nothing changed".
   without replying and is told never to report "nothing changed".
 
 Checked 19 Dec: 148 tests passed across the overlay, composer talk, daemon
-(including compose) and protocol; `bun run test:computer` and
-`bun run check-types` passed. Replaying two synthetic clips through conversion
+(including compose) and protocol; `bun run test computer` and
+`bun run check types` passed. Replaying two synthetic clips through conversion
 and activity detection admitted both and rejected trailing silence. This was
 not a recognition test: the en_US speech asset was supported but not installed.
 Standalone `tsc --noEmit` still reports the gardens button fixture and missing
@@ -336,7 +336,7 @@ Live capture, listening and permission prompts have not been tried on a Mac.
 
 Left, on a Mac:
 
-- `bun run check:shell`, which CI does not run.
+- `bun run check clippy`, which CI does not run.
 - By eye and ear: "hey Tendy, what's on my screen" with a terminal error
   showing; each prompt and its refusal; a custom wake word; "start watching",
   "stop watching" and "open the chat"; Home's look with an excluded app open

@@ -10,6 +10,8 @@ import { dirname, join, relative, resolve } from "node:path";
 
 import { BUILT_PAGE } from "../apps/pack/src/app";
 
+import { REPO_ROOT, run } from "./toolchain";
+
 export type SyncResult = {
   readonly written: number;
   readonly removed: number;
@@ -99,34 +101,28 @@ export const syncBuiltTree = async (
   return { written, removed: stale.length, unchanged };
 };
 
-const runStep = async (
-  cmd: readonly string[],
-  cwd: string,
-): Promise<number> => {
-  const child = Bun.spawn([...cmd], {
-    cwd,
-    stdio: ["inherit", "inherit", "inherit"],
-  });
-  return child.exited;
-};
-
 if (import.meta.main) {
-  const root = resolve(import.meta.dir, "..");
-  const target = resolve(root, BUILT_PAGE);
+  const target = resolve(REPO_ROOT, BUILT_PAGE);
   const parent = dirname(target);
   await mkdir(parent, { recursive: true });
   const stage = await mkdtemp(join(parent, "page-stage-"));
   try {
-    const vite = resolve(root, "node_modules/.bin/vite");
-    const built = await runStep(
-      [vite, "build", "--config", "apps/app/vite.config.ts", "--outDir", stage],
-      root,
-    );
+    const vite = resolve(REPO_ROOT, "node_modules/.bin/vite");
+    const built = await run([
+      vite,
+      "build",
+      "--config",
+      "apps/app/vite.config.ts",
+      "--outDir",
+      stage,
+    ]);
     if (built !== 0) process.exit(built);
-    const checked = await runStep(
-      [process.execPath, "run", "tooling/check-built.ts", stage],
-      root,
-    );
+    const checked = await run([
+      process.execPath,
+      "run",
+      "tooling/check-built.ts",
+      stage,
+    ]);
     if (checked !== 0) process.exit(checked);
     await syncBuiltTree(stage, target);
   } finally {

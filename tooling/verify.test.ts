@@ -167,6 +167,21 @@ describe("verify output summaries", () => {
   });
 });
 
+test("a step reads nothing from whoever started it, so it cannot eat a script's list or wait on a terminal", async () => {
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      "-e",
+      `import { outputOf } from ${JSON.stringify(`${import.meta.dir}/checks.ts`)}; console.log(JSON.stringify(await outputOf(["cat"])))`,
+    ],
+    { stdin: Buffer.from("a list"), stdout: "pipe" },
+  );
+  expect(await new Response(child.stdout).json()).toEqual({
+    code: 0,
+    output: "",
+  });
+});
+
 test("a check that does not exist is refused with the ones there are, and nothing runs", () => {
   const ran = Bun.spawnSync(
     [process.execPath, `${import.meta.dir}/checks.ts`, "types", "typos"],

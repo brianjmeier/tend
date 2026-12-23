@@ -5,7 +5,6 @@ import {
   LOGS,
   type Outcome,
   outputOf,
-  REPO_ROOT,
   runStep,
   type Step,
   words,
@@ -29,7 +28,7 @@ Runs bun run check, then bun run test, then the words check and the shell, seal
 and Computer Use tests where the change since origin/main touches them. Each
 step keeps its whole output under ${LOGS}/.
 
-  --all             Shell, seal and Computer Use tests whatever changed
+  --all             All of these, whatever changed
   --fast            Checks and bun run test suite only
   --changed [ref]   Checks and the tests a change since ref reaches only
   --verbose         Print the whole output of every step
@@ -116,7 +115,7 @@ export const changedFiles = async (
     const { code, output } = await git(args);
     if (code !== 0)
       throw new Error(
-        `cannot tell what changed since ${base}: ${output.trim()}`,
+        `cannot tell what changed since ${base}, so not what to run; --all runs everything and --fast only the quick suite: ${output.trim()}`,
       );
     return output
       .split("\n")
@@ -131,32 +130,32 @@ export const changedFiles = async (
   return [...new Set(chunks.flat())];
 };
 
+const EVERYTHING = {
+  shell: true,
+  seal: true,
+  computer: process.platform === "darwin",
+  words: true,
+};
+const NOTHING_MORE: typeof EVERYTHING = {
+  shell: false,
+  seal: false,
+  computer: false,
+  words: false,
+};
+
 const git: Git = (args) => outputOf(["git", ...args]);
 const gitLine = async (args: readonly string[]): Promise<string> => {
   const { code, output } = await git(args);
   return code === 0 ? output.trim() : "";
 };
 
-const changedHere = async (): Promise<readonly string[]> => {
-  for (const base of ["origin/main", "main"])
-    if ((await gitLine(["rev-parse", "--verify", base])) !== "")
-      return changedFiles(base, git);
-  return changedFiles("HEAD", git);
-};
-
-const NO_EXTRAS = { shell: false, seal: false, computer: false, words: false };
-
-const extrasOf = async (scope: Scope): Promise<typeof NO_EXTRAS> => {
-  if (scope.kind === "fast" || scope.kind === "changed") return NO_EXTRAS;
-  const touched = inferredSuites(await changedHere());
-  return scope.kind === "touched"
-    ? touched
-    : {
-        words: touched.words,
-        shell: true,
-        seal: true,
-        computer: process.platform === "darwin",
-      };
+const extrasOf = async (scope: Scope): Promise<typeof EVERYTHING> => {
+  if (scope.kind === "all") return EVERYTHING;
+  if (scope.kind !== "touched") return NOTHING_MORE;
+  const hasOrigin = await gitLine(["rev-parse", "--verify", "origin/main"]);
+  return inferredSuites(
+    await changedFiles(hasOrigin === "" ? "main" : "origin/main", git),
+  );
 };
 
 const testStep = (...args: readonly string[]): Step => ({
@@ -174,7 +173,7 @@ const testsOf = (scope: Scope): Step => {
 if (import.meta.main) {
   await ensurePinnedBun();
   let options: Options | null;
-  let extras: typeof NO_EXTRAS;
+  let extras: typeof EVERYTHING;
   try {
     options = optionsOf(process.argv.slice(2));
     if (options === null) {

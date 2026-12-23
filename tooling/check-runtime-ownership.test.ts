@@ -4,10 +4,7 @@ import {
   checkErrorModel,
   checkRuntimeOwnership,
   collectDaemonSources,
-  errorModelAllowances,
-  pendingOwners,
   standaloneRuntimes,
-  type ErrorModelAllowance,
   type RuntimeOwnershipAllowance,
 } from "./check-runtime-ownership";
 
@@ -80,7 +77,7 @@ describe("check-runtime-ownership", () => {
   });
 
   test("every recorded allowance carries an inventory justification", () => {
-    for (const allowance of [...standaloneRuntimes, ...pendingOwners]) {
+    for (const allowance of standaloneRuntimes) {
       expect(allowance.reason.length).toBeGreaterThan(20);
       expect(allowance.allow.length).toBeGreaterThan(0);
     }
@@ -112,7 +109,7 @@ describe("error model rules (CS-02)", () => {
           "export const d = () => { void work().then(() => scope.close()).catch(() => undefined) }",
         ].join("\n"),
       );
-      expect(checkErrorModel([fixture], [])).toEqual([
+      expect(checkErrorModel([fixture])).toEqual([
         `apps/daemon/src/sessions/site.ts:${firstLine}: a scope close/retire/stop is silenced (rule A); report its failure to the owner's reporter`,
         `apps/daemon/src/sessions/site.ts:${firstLine + 1}: a scope close/retire/stop is silenced (rule A); report its failure to the owner's reporter`,
         `apps/daemon/src/sessions/site.ts:${firstLine + 2}: a scope close/retire/stop is silenced (rule A); report its failure to the owner's reporter`,
@@ -129,7 +126,7 @@ describe("error model rules (CS-02)", () => {
           "export const d = async () => { const results = await Promise.allSettled([scope.close()]); return results }",
         ].join("\n"),
       );
-      expect(checkErrorModel([fixture], [])).toEqual([
+      expect(checkErrorModel([fixture])).toEqual([
         `apps/daemon/src/sessions/site.ts:${firstLine}: a scope close/retire/stop is silenced (rule A); report its failure to the owner's reporter`,
         `apps/daemon/src/sessions/site.ts:${firstLine}: a scope close/retire/stop is silenced (rule A); report its failure to the owner's reporter`,
         `apps/daemon/src/sessions/site.ts:${firstLine + 1}: a scope close/retire/stop is silenced (rule A); report its failure to the owner's reporter`,
@@ -147,7 +144,7 @@ describe("error model rules (CS-02)", () => {
           "export const f = async () => { await owner.stop() }",
         ].join("\n"),
       );
-      expect(checkErrorModel([fixture], [])).toEqual([]);
+      expect(checkErrorModel([fixture])).toEqual([]);
     });
   });
 
@@ -160,7 +157,7 @@ describe("error model rules (CS-02)", () => {
           "export const c = () => { void work().then(() => undefined) }",
         ].join("\n"),
       );
-      expect(checkErrorModel([fixture], [])).toEqual([
+      expect(checkErrorModel([fixture])).toEqual([
         `apps/daemon/src/sessions/site.ts:${firstLine}: a bare void call has no owner for its rejection (rule B); report it or hand it to a scope`,
         `apps/daemon/src/sessions/site.ts:${firstLine + 1}: a bare void call has no owner for its rejection (rule B); report it or hand it to a scope`,
         `apps/daemon/src/sessions/site.ts:${firstLine + 2}: a bare void call has no owner for its rejection (rule B); report it or hand it to a scope`,
@@ -181,7 +178,7 @@ describe("error model rules (CS-02)", () => {
           "void 0",
         ].join("\n"),
       );
-      expect(checkErrorModel([fixture], [])).toEqual([]);
+      expect(checkErrorModel([fixture])).toEqual([]);
     });
   });
 
@@ -193,41 +190,37 @@ describe("error model rules (CS-02)", () => {
         "export const b = () => { void work() }",
       ].join("\n"),
     );
-    expect(checkErrorModel([fixture], [])).toEqual([]);
+    expect(checkErrorModel([fixture])).toEqual([]);
   });
 
   describe("rule D: bootstrap installs both process handlers", () => {
     const bootstrap = (body: string) => source("apps/daemon/src/main.ts", body);
     test("refuses a bootstrap missing either handler", () => {
       expect(
-        checkErrorModel([bootstrap('process.once("SIGTERM", () => {})')], []),
+        checkErrorModel([bootstrap('process.once("SIGTERM", () => {})')]),
       ).toEqual([
         'apps/daemon/src/main.ts: bootstrap does not install a process.on("unhandledRejection") handler (rule D); a lost rejection must log and exit through the memoized shutdown',
         'apps/daemon/src/main.ts: bootstrap does not install a process.on("uncaughtException") handler (rule D); a lost rejection must log and exit through the memoized shutdown',
       ]);
       expect(
-        checkErrorModel(
-          [bootstrap('process.on("unhandledRejection", () => {})')],
-          [],
-        ),
+        checkErrorModel([
+          bootstrap('process.on("unhandledRejection", () => {})'),
+        ]),
       ).toEqual([
         'apps/daemon/src/main.ts: bootstrap does not install a process.on("uncaughtException") handler (rule D); a lost rejection must log and exit through the memoized shutdown',
       ]);
     });
     test("accepts both handlers, through on or once", () => {
       expect(
-        checkErrorModel(
-          [
-            bootstrap(
-              [
-                "const fatal = (error: unknown) => { console.error(error) }",
-                'process.on("unhandledRejection", fatal)',
-                'process.once("uncaughtException", fatal)',
-              ].join("\n"),
-            ),
-          ],
-          [],
-        ),
+        checkErrorModel([
+          bootstrap(
+            [
+              "const fatal = (error: unknown) => { console.error(error) }",
+              'process.on("unhandledRejection", fatal)',
+              'process.once("uncaughtException", fatal)',
+            ].join("\n"),
+          ),
+        ]),
       ).toEqual([]);
     });
     const lifecycle = (body: string) =>
@@ -245,9 +238,9 @@ describe("error model rules (CS-02)", () => {
           "const fatal = installFatalHandlers({ process, exit: (code: number) => process.exit(code) })",
         ].join("\n"),
       );
-      expect(
-        checkErrorModel([entry, lifecycle(installer.join("\n"))], []),
-      ).toEqual([]);
+      expect(checkErrorModel([entry, lifecycle(installer.join("\n"))])).toEqual(
+        [],
+      );
     });
     test("refuses a delegate that installs only one handler, or is never handed process", () => {
       const entry = bootstrap(
@@ -257,13 +250,10 @@ describe("error model rules (CS-02)", () => {
         ].join("\n"),
       );
       expect(
-        checkErrorModel(
-          [
-            entry,
-            lifecycle([installer[0], installer[1], installer[3]].join("\n")),
-          ],
-          [],
-        ),
+        checkErrorModel([
+          entry,
+          lifecycle([installer[0], installer[1], installer[3]].join("\n")),
+        ]),
       ).toEqual([
         'apps/daemon/src/main.ts: bootstrap does not install a process.on("unhandledRejection") handler (rule D); a lost rejection must log and exit through the memoized shutdown',
       ]);
@@ -274,63 +264,12 @@ describe("error model rules (CS-02)", () => {
         ].join("\n"),
       );
       expect(
-        checkErrorModel([detached, lifecycle(installer.join("\n"))], []),
+        checkErrorModel([detached, lifecycle(installer.join("\n"))]),
       ).toEqual([
         'apps/daemon/src/main.ts: bootstrap does not install a process.on("unhandledRejection") handler (rule D); a lost rejection must log and exit through the memoized shutdown',
         'apps/daemon/src/main.ts: bootstrap does not install a process.on("uncaughtException") handler (rule D); a lost rejection must log and exit through the memoized shutdown',
       ]);
     });
-  });
-
-  describe("allowances ratchet by exact count", () => {
-    const fixture = scoped(
-      [
-        "export const a = () => { void work() }",
-        "export const b = () => { void work() }",
-      ].join("\n"),
-    );
-    const allowance: ErrorModelAllowance = {
-      file: "apps/daemon/src/sessions/site.ts",
-      pattern: "unowned void",
-      count: 2,
-      reason: "pending owner row (fixture)",
-    };
-    test("an exact count permits the sites", () => {
-      expect(checkErrorModel([fixture], [allowance])).toEqual([]);
-    });
-    test("a new site beyond the count is refused with every line", () => {
-      const widened = source(
-        fixture.path,
-        `${fixture.text}\nexport const c = () => { void work() }`,
-      );
-      expect(checkErrorModel([widened], [allowance])).toEqual([
-        "apps/daemon/src/sessions/site.ts: 3 unowned void sites exceed the allowance of 2 (lines 6, 7, 8); own the new site or ratchet the count in tooling/check-runtime-ownership.ts",
-      ]);
-    });
-    test("a removed site makes the allowance stale so the count only shrinks", () => {
-      const narrowed = scoped("export const a = () => { void work() }");
-      expect(checkErrorModel([narrowed], [allowance])).toEqual([
-        "apps/daemon/src/sessions/site.ts: stale allowance for unowned void: 1 site remains against a count of 2; ratchet it down in tooling/check-runtime-ownership.ts",
-      ]);
-      expect(
-        checkErrorModel([scoped("export const a = 1")], [allowance]),
-      ).toEqual([
-        "apps/daemon/src/sessions/site.ts: stale allowance for unowned void: no site remains; remove it from tooling/check-runtime-ownership.ts",
-      ]);
-    });
-    test("an allowance must name a checked file", () => {
-      expect(checkErrorModel([], [allowance])).toEqual([
-        "apps/daemon/src/sessions/site.ts: allowance names a daemon source that was not checked; remove or correct it",
-      ]);
-    });
-  });
-
-  test("every recorded error-model allowance carries a count and a justification", () => {
-    for (const allowance of errorModelAllowances) {
-      expect(allowance.reason.length).toBeGreaterThan(20);
-      expect(allowance.count).toBeGreaterThan(0);
-      expect(["silent drain", "unowned void"]).toContain(allowance.pattern);
-    }
   });
 
   describe("the daemon", () => {
