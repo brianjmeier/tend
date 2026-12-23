@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   batches,
+  BUN_SUITES,
   chosen,
   conciseArgs,
   MOST,
@@ -117,20 +118,24 @@ describe("what bun run test starts", () => {
   const TIMED = ["--timings=.cache/tend/test-timings.json", "--update-timings"];
 
   test("with no name every test runs, with the lane's own beside them", () => {
-    const { args, withLane } = planned([]);
-    expect(withLane).toBeTrue();
+    const { args, lane } = planned([]);
+    expect(lane).toEqual(["--isolate=modules", ".lane.test.ts"]);
     expect(args).toContain("./tests");
     expect(args).toContain("--path-ignore-patterns=**/*.lane.test.ts");
     expect(args.join()).not.toContain("tracer");
   });
 
   test("options narrow every test, and files or folders replace the usual ones", () => {
-    for (const name of ["wake", "messages.ask", "a/b"])
-      expect(planned(["-t", name])).toMatchObject({ withLane: true });
-    expect(planned(["./packages/kit", "--bail"])).toMatchObject({
-      args: ["--isolate=modules", ...TIMED, "./packages/kit", "--bail"],
-      withLane: false,
-    });
+    expect(planned(["--bail", "--parallel=4"]).lane).toEqual([
+      "--isolate=modules",
+      ".lane.test.ts",
+      "--bail",
+    ]);
+    for (const path of ["./packages/kit", "local-run.test.ts", "use-it/x.ts"])
+      expect(planned([path, "--bail"])).toMatchObject({
+        args: ["--isolate=modules", ...TIMED, path, "--bail"],
+        lane: null,
+      });
     expect(planned(["--no-isolate", "./apps/app"]).args).toEqual([
       ...TIMED,
       "--no-isolate",
@@ -138,17 +143,31 @@ describe("what bun run test starts", () => {
     ]);
   });
 
+  test("a test asked for by name is looked for everywhere in one run, since bun fails a run with no match", () => {
+    for (const name of ["wake", "messages.ask", "a/b"]) {
+      const { args, lane } = planned(["-t", name]);
+      expect(lane).toBeNull();
+      expect(args).toContain("./tests");
+      expect(args.join()).not.toContain("lane");
+    }
+  });
+
   test("a changed run leaves the files to Bun and does not touch the timings", () => {
     expect(planned(["--changed=main"])).toEqual({
       run: "suite",
       args: ["--isolate=modules", "--changed=main"],
       timed: false,
-      withLane: false,
+      lane: null,
     });
+    expect(planned(["suite", "--changed=main"]).args).toEqual([
+      "--isolate=modules",
+      ...BUN_SUITES.suite,
+      "--changed=main",
+    ]);
   });
 
   test("a name that is no suite is refused with the ones there are", () => {
-    for (const name of ["sael", "constructor"]) {
+    for (const name of ["sael", "seal-x", "constructor"]) {
       const ran = Bun.spawnSync(
         [process.execPath, `${import.meta.dir}/tests.ts`, name],
         { stderr: "pipe" },
