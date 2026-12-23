@@ -945,10 +945,19 @@ describe("links in plain words", () => {
       "See https://tend.dev/docs, or [the plan](https://tend.dev/plan).",
     );
     expect(view.container.textContent).toBe(
-      "See https://tend.dev/docs, or the plan.",
+      "See https://tend.dev/docs, or the plan (tend.dev).",
     );
     for (const link of view.getAllByRole("link")) fireEvent.click(link);
     expect(opened).toEqual(["https://tend.dev/docs", "https://tend.dev/plan"]);
+  });
+
+  test("a named link says which site it opens, whatever its name claims, and once when its name is that site", () => {
+    const { view } = linked(
+      "[github.com](https://evil.example/x) [tend.dev](https://tend.dev/docs) [sign in](https://github.com@evil.example:8443/)",
+    );
+    expect(view.container.textContent).toBe(
+      "github.com (evil.example) tend.dev sign in (evil.example:8443)",
+    );
   });
 
   test("a file's address, a script and Tend's own schemes are never links, even where the machine is known", () => {
@@ -972,9 +981,12 @@ describe("links in plain words", () => {
   test("a named address may hold brackets of its own, in plain words and in Markdown", () => {
     const paris = "https://wiki.example/Paris_(Texas)";
     const text = `See [Paris](${paris}) and [one](https://tend.dev/a).`;
-    for (const draw of [linked, md]) {
+    for (const [draw, drawn] of [
+      [linked, "See Paris (wiki.example) and one (tend.dev)."],
+      [md, "See Paris and one."],
+    ] as const) {
       const { view, opened } = draw(text);
-      expect(view.container.textContent).toBe("See Paris and one.");
+      expect(view.container.textContent).toBe(drawn);
       for (const link of view.getAllByRole("link")) fireEvent.click(link);
       expect(opened).toEqual([paris, "https://tend.dev/a"]);
       cleanup();

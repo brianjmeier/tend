@@ -165,7 +165,7 @@ test("a question's names say a named address by its name", () => {
   expect(view.getByRole("region", { name })).toBeTruthy();
   expect(
     view.getByRole("heading", { name: /^Ship the plan/ }).textContent,
-  ).toBe(name);
+  ).toBe("Ship the plan (shop.example)?");
   expect(view.getByRole("radiogroup", { name })).toBeTruthy();
 });
 
