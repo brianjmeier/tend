@@ -315,6 +315,61 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     ]);
   });
 
+  test("words said right after a start on devbox is answered reach the new Tendy, and words and a stop are answered while Home's next listing of devbox is held back", async () => {
+    const pair = await linkedPair("yolo");
+    const home = await homeOf(pair.home);
+    pair.holdListingsOut();
+    let started = false;
+    const starting = rpcAnswer(pair.home, "tendies.start", pair.home.app, {
+      name: null,
+      role: "builder",
+      parent: home,
+      brief: "",
+      machine: "devbox",
+      route: null,
+      works: { kind: "garden" },
+      once: null,
+      reads: { kind: "tip" },
+      tells: "nobody",
+    }).then((answer) => {
+      started = true;
+      return answer;
+    });
+    await until(
+      () => linesOf(pair.far()),
+      (lines) => lines.some((one) => one.parent === home),
+    );
+    for (let trip = 0; trip < 5; trip += 1)
+      await rpc(pair.home, "tendies.list", pair.home.app, {});
+    const early = started;
+    pair.letListingsOutGo();
+    const far = startedBy(await starting)!;
+    pair.holdListingsOut();
+    const said = await rpc(pair.home, "tendies.say", pair.home.app, {
+      tendy: far,
+      words: "stock the jam",
+      id: sayOf("stock the jam"),
+      goes: "now",
+      files: [],
+      pointed: [],
+    });
+    const stopped = await rpc(pair.home, "tendies.stop", pair.home.app, {
+      tendy: far,
+    });
+    const rows = await rowsOf(pair.far(), far);
+    pair.letListingsOutGo();
+    await pair.stop();
+    expect([
+      early,
+      kindOfBody(said.body),
+      (stopped.body as { kind: string }).kind,
+      rows.some(
+        (row) => row.kind === "person" && row.words === "stock the jam",
+      ),
+    ]).toEqual([false, "done", "stopped", true]);
+    expect(pair.reports).toEqual([]);
+  });
+
   test("a line said from a Tendy's row, the composer's own call with no files, reaches a Tendy on devbox as typed on both machines, and its program there hears it as the person's", async () => {
     const pair = await linkedPair("yolo");
     const home = await homeOf(pair.home);
