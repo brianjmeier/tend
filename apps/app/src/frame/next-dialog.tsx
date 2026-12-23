@@ -8,22 +8,29 @@ const TITLE = "Tend";
 
 const whereWords = (waiting: Waiting): string =>
   waiting.top.id === waiting.asker.id
-    ? `The nearest other one is ${waiting.asker.name}'s.`
-    : `The nearest other one is ${waiting.asker.name}'s, in ${waiting.top.name}.`;
+    ? `The next one is ${waiting.asker.name}'s.`
+    : `The next one is ${waiting.asker.name}'s, in ${waiting.top.name}.`;
 
-const firstWords = (waitsHere: string | null): string =>
-  waitsHere === null
+export type Here =
+  | { readonly kind: "nothing" }
+  | { readonly kind: "only"; readonly name: string }
+  | { readonly kind: "last" };
+
+const firstWords = (here: Here): string => {
+  if (here.kind === "last") return "That was the last one here.";
+  return here.kind === "nothing"
     ? "Nothing in this garden needs you."
-    : `Only ${waitsHere} needs you here.`;
+    : `Only ${here.name} needs you here.`;
+};
 
 export function NextDialog({
   waiting,
-  waitsHere,
+  here,
   onGo,
   onStay,
 }: {
   readonly waiting: Waiting | null;
-  readonly waitsHere: string | null;
+  readonly here: Here;
   readonly onGo: (waiting: Waiting) => void;
   readonly onStay: () => void;
 }) {
@@ -42,7 +49,7 @@ export function NextDialog({
         className="flex w-[380px] max-w-[calc(100vw-32px)] flex-col gap-1 rounded-palette bg-surface p-4 text-ink shadow-pop"
         onClick={(event) => event.stopPropagation()}
       >
-        <p className="m-0 text-ui font-semibold">{firstWords(waitsHere)}</p>
+        <p className="m-0 text-ui font-semibold">{firstWords(here)}</p>
         <p className="m-0 text-ui text-muted">
           {waiting === null
             ? "Nothing anywhere else does either."

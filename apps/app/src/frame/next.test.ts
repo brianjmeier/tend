@@ -1,42 +1,47 @@
 import { describe, expect, test } from "bun:test";
 
-import { TendyId } from "../../../../packages/protocol/src/index";
+import { CallId, TendyId } from "../../../../packages/protocol/src/index";
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake";
 import type { Data } from "../../../../packages/view/src/index";
-import { nearestWaiting as nearestIn, waitingHere } from "./next";
+import { NONE_DRAWN, nextWaiting as nextIn, waitingHere } from "./next";
 import { GARDEN_IN_VIEW } from "../descriptions/live";
 
-const nearestWaiting = (data: Data, here: TendyId) =>
-  nearestIn({
-    data,
-    now: FIXTURE_NOW,
-    here,
-    inView: GARDEN_IN_VIEW,
-    act: () => {},
-  });
+const nextWaiting = (
+  data: Data,
+  here: TendyId,
+  drawn: ReadonlySet<string> = NONE_DRAWN,
+) =>
+  nextIn(
+    {
+      data,
+      now: FIXTURE_NOW,
+      here,
+      inView: GARDEN_IN_VIEW,
+      act: () => {},
+    },
+    drawn,
+  );
 
 const at = (id: string) => TendyId.spelled(id);
 
-describe("the nearest thing that waits on you", () => {
-  test("from a garden with nothing waiting, the nearest asker elsewhere, with the garden under Home that holds it", () => {
-    const nearest = nearestWaiting(fixture(), at("t-fern"));
+describe("the next thing that waits on you", () => {
+  test("from a garden with nothing waiting, the first asker round the tree, with the garden under Home that holds it", () => {
+    const next = nextWaiting(fixture(), at("t-fern"));
     expect(
-      nearest === null
+      next === null
         ? null
         : {
-            asker: nearest.asker.name,
-            top: nearest.top.name,
-            inside: nearest.inside,
+            asker: next.asker.name,
+            top: next.top.name,
+            inside: next.inside,
           },
     ).toEqual({ asker: "Linden", top: "Moss", inside: false });
   });
 
   test("from a garden holding an asker, that one, inside it", () => {
-    const nearest = nearestWaiting(fixture(), at("t-quiet-heron"));
+    const next = nextWaiting(fixture(), at("t-quiet-heron"));
     expect(
-      nearest === null
-        ? null
-        : { asker: nearest.asker.name, inside: nearest.inside },
+      next === null ? null : { asker: next.asker.name, inside: next.inside },
     ).toEqual({ asker: "Maple", inside: true });
   });
 
@@ -47,12 +52,52 @@ describe("the nearest thing that waits on you", () => {
       waiting: [],
       tendies: fixture().tendies,
     };
-    expect(nearestWaiting(own, at("t-tidal-wren"))).toBeNull();
+    expect(nextWaiting(own, at("t-tidal-wren"))).toBeNull();
+  });
+
+  test("round everyone who waits, each once and in the tree's order, wherever it starts", () => {
+    const asking = ["t-juniper", "t-tidal-wren", "t-calm-moth", "t-fern"];
+    const [ask] = fixture().asks;
+    const all: Data = {
+      ...fixture(),
+      waiting: [],
+      asks: asking.map((from) => ({
+        ...ask!,
+        id: CallId.spelled(`ask-${from}`),
+        key: `ask-${from}`,
+        from: at(from),
+      })),
+    };
+    const after = (id: string) => nextWaiting(all, at(id))?.asker.id ?? null;
+    expect(asking.map(after)).toEqual([
+      at("t-tidal-wren"),
+      at("t-calm-moth"),
+      at("t-fern"),
+      at("t-juniper"),
+    ]);
+  });
+
+  test("past whoever the board already draws, the next one is whoever it does not, and none once it draws them all", () => {
+    const [ask] = fixture().asks;
+    const all: Data = {
+      ...fixture(),
+      waiting: [],
+      asks: ["t-tidal-wren", "t-fern"].map((from) => ({
+        ...ask!,
+        id: CallId.spelled(`ask-${from}`),
+        key: `ask-${from}`,
+        from: at(from),
+      })),
+    };
+    expect([
+      nextWaiting(all, at("t-moss"), new Set(["t-tidal-wren"]))?.asker.id,
+      nextWaiting(all, at("t-juniper"), new Set(["t-tidal-wren", "t-fern"])),
+    ]).toEqual([at("t-fern"), null]);
   });
 
   test("with nothing waiting anywhere, none", () => {
     expect(
-      nearestWaiting(
+      nextWaiting(
         { ...fixture(), asks: [], waiting: [], tendies: fixture().tendies },
         at("t-fern"),
       ),
@@ -76,7 +121,7 @@ describe("the Tendy here that waits on you", () => {
       waiting: [],
     };
     expect([
-      nearestWaiting(own, at("t-tidal-wren")),
+      nextWaiting(own, at("t-tidal-wren")),
       waitingHere(live(own, at("t-tidal-wren")))?.id ?? null,
       waitingHere(live(own, at("t-fern"))),
     ]).toEqual([null, at("t-tidal-wren"), null]);

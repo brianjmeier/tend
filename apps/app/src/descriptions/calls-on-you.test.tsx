@@ -37,7 +37,7 @@ import {
   drawnLive,
   drawnLiveAt,
 } from "../../test-support/descriptions/seen-live";
-import { nearestWaiting } from "../frame/next";
+import { NONE_DRAWN, nextWaiting } from "../frame/next";
 import { GARDEN_IN_VIEW } from "./live";
 import { grownOf } from "./parts/plot/plot";
 
@@ -127,13 +127,16 @@ const seen = (data: Data, id: TendyId) => {
     why: row.querySelector("[data-row-unrevived]")?.textContent ?? null,
   };
   cleanup();
-  const stop = nearestWaiting({
-    data,
-    now: FIXTURE_NOW,
-    here: FERN,
-    inView: GARDEN_IN_VIEW,
-    act: () => {},
-  });
+  const stop = nextWaiting(
+    {
+      data,
+      now: FIXTURE_NOW,
+      here: FERN,
+      inView: GARDEN_IN_VIEW,
+      act: () => {},
+    },
+    NONE_DRAWN,
+  );
   return {
     state: tendyRowOf(data, FIXTURE_NOW, id)!.state,
     ...shown,
