@@ -277,7 +277,7 @@ const withSite = (key: string, link: ReactNode, site: string | null) =>
     link
   ) : (
     <Fragment key={key}>
-      {link} <span className="text-faint">({site})</span>
+      <bdi>{link}</bdi> <span className="text-faint">({site})</span>
     </Fragment>
   );
 

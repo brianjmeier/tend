@@ -16,6 +16,7 @@ import { openWriter } from "../state/index";
 import {
   droppedWords,
   lateWords,
+  otherProposedWords,
   proposedWords,
   savedWords,
   settingsFollowers,
@@ -180,7 +181,7 @@ describe("who follows what a keeper proposes", () => {
     expect(b.told[0]![1]).not.toContain("banned");
   });
 
-  test("of two that asked, only the one whose mail names what the set changes is told of it, and the other hears nothing was proposed for it", async () => {
+  test("of two that asked, only the one whose mail names what the set changes is told of it, and the other hears that settings its mail does not name were proposed", async () => {
     const b = await bench();
     await mails(b.followers, ROWAN);
     await mails(
@@ -193,7 +194,7 @@ describe("who follows what a keeper proposes", () => {
     await b.ended();
     expect(b.told.filter(([tendy]) => tendy !== HOME)).toEqual([
       [ROWAN, proposedWords("Models", SET.words, "Home", false)],
-      [SORREL, unproposedWords("Models", "Sorrel", "none")],
+      [SORREL, otherProposedWords("Models")],
     ]);
   });
 
@@ -239,6 +240,14 @@ describe("who follows what a keeper proposes", () => {
     b.followers.answered(KEEPER, ROWAN);
     await b.ended();
     expect(b.told).toEqual([]);
+  });
+
+  test("a later mail that was not delivered leaves the request before it standing", async () => {
+    const b = await bench();
+    await mails(b.followers, ROWAN);
+    await mails(b.followers, ROWAN, refused("unreachable", "it is away"));
+    await b.followers.proposed(KEEPER, HOME, SET, false);
+    expect(b.told.map(([tendy]) => tendy)).toEqual([HOME, ROWAN]);
   });
 
   test("mail that was not delivered is no request, and an asker that has ended is passed over in silence", async () => {

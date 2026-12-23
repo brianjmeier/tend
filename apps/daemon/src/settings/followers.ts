@@ -117,6 +117,9 @@ export const unproposedWords = (
   return `${name} ended its turn and proposed no settings for ${asked}, so no card waits for the person.${refused}`;
 };
 
+export const otherProposedWords = (name: string): string =>
+  `${name} ended its turn. It proposed settings, but your mail names none of them. If you asked for something, ask by mail whether that was it.`;
+
 export type FollowersOptions = {
   readonly writer: Pick<Writer, "doc" | "commit">;
   readonly turns: Pick<TurnEvents, "subscribe">;
@@ -159,6 +162,7 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
   const inTurn = serially<TendyId>().on;
   const answers = new Map<TendyId, Set<TendyId>>();
   const refusals = new Map<TendyId, string>();
+  const proposedInTurn = new Set<TendyId>();
 
   const of = (proposer: TendyId): Followed => {
     const read = decodeWith(followed, writer.doc().part(keyOf(proposer)));
@@ -206,10 +210,11 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
 
   const mailed: Followers["mailed"] = async (from, to, said, deliver) => {
     if (from === to || !options.keeps(to)) return deliver();
+    let before: Asked | undefined;
     await kept(to, async () => {
       answers.get(to)?.delete(from);
       const now = of(to);
-      const before = now.asked.find((one) => one.tendy === from);
+      before = now.asked.find((one) => one.tendy === from);
       const others = now.asked.filter((one) => one !== before);
       const all = before === undefined ? said : `${before.said}\n${said}`;
       await keep(to, {
@@ -223,7 +228,10 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
         const now = of(to);
         await keep(to, {
           ...now,
-          asked: now.asked.filter((one) => one.tendy !== from),
+          asked: [
+            ...now.asked.filter((one) => one.tendy !== from),
+            ...(before === undefined ? [] : [before]),
+          ],
         });
       });
     return delivered;
@@ -232,6 +240,7 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
   const proposed: Followers["proposed"] = (proposer, garden, set, replaces) =>
     kept(proposer, async () => {
       refusals.delete(proposer);
+      proposedInTurn.add(proposer);
       const now = of(proposer);
       const read = ({ tendy, said }: Asked): Told => ({
         tendy,
@@ -294,6 +303,7 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
       const heard = answers.get(proposer) ?? new Set<TendyId>();
       refusals.delete(proposer);
       answers.delete(proposer);
+      const others = proposedInTurn.delete(proposer);
       if (now.asked.length === 0) return;
       await keep(proposer, { ...now, asked: [] });
       const unheard = now.asked
@@ -303,6 +313,12 @@ export const settingsFollowers = (options: FollowersOptions): Followers => {
       const asked = now.asked.map((one) => named(one.tendy)).join(", ");
       // A Tendy that only had its question answered is no failed proposal.
       if (unheard.length === 0 && refusal === null) return;
+      if (others && refusal === null) {
+        unheard.forEach((one) =>
+          tell(one, otherProposedWords(named(proposer))),
+        );
+        return;
+      }
       // Why it was refused can hold a setting's value, which only Home may read.
       unheard
         .filter((one) => one !== home)
