@@ -37,6 +37,7 @@ import { Loader } from "../kit/loader";
 import { choiceClass } from "../kit/primitives";
 import { KeyHint } from "../shell/key-hint";
 import { Linked } from "../transcript/markdown";
+import { linksByName } from "../../../../packages/protocol/src/index";
 
 export type QuestionProps = {
   readonly view: AskView;
@@ -130,7 +131,7 @@ function Choice({
         </span>
         {option.consequence === "" ? null : (
           <span id={`${id}-leads`} className="text-meta text-muted">
-            {option.consequence}
+            {linksByName(option.consequence)}
           </span>
         )}
         {option.lean ? (
@@ -189,7 +190,7 @@ export function QuestionInputs({
         <div className="@container/choices min-w-0">
           <div
             role={question.several ? "group" : "radiogroup"}
-            aria-label={question.words}
+            aria-label={linksByName(question.words)}
             className={detailed ? OPTIONS_WITH_WORDS : OPTIONS_IN_A_ROW}
           >
             {question.options.map((option, index) => (

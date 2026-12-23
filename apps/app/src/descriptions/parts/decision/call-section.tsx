@@ -6,7 +6,7 @@ import type { CallKeys } from "../../../asks/call-row";
 import { Sprite } from "../../../face/sprite";
 import { cx } from "../../../kit/icons";
 import { RoleChip } from "../../../kit/role-chip";
-import { Linked } from "../../../transcript/markdown";
+import { LinkedLive } from "../../../transcript/markdown";
 import { WaitsMark } from "../need/need";
 
 export function CallHeader({
@@ -85,11 +85,11 @@ export function CallSection({
     >
       {header}
       <h3 className="m-0 text-page-heading font-semibold text-ink [overflow-wrap:anywhere]">
-        <Linked text={view.title} />
+        <LinkedLive text={view.title} />
       </h3>
       {why === null ? null : (
         <p className="m-0 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]">
-          <Linked text={why} />
+          <LinkedLive text={why} />
         </p>
       )}
       {children}

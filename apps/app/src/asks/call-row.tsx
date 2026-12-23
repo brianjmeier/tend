@@ -8,7 +8,8 @@ import { cx } from "../kit/icons";
 import { FACT } from "../kit/list-row";
 import { FOCUS_RING } from "../kit/primitives";
 import { RoleChip } from "../kit/role-chip";
-import { Linked } from "../transcript/markdown";
+import { LinkedLive } from "../transcript/markdown";
+import { linksByName } from "../../../../packages/protocol/src/index";
 
 export type CallKeys = {
   readonly ref: Ref<HTMLElement>;
@@ -39,7 +40,7 @@ export function CallRow({
       data-need={stop ? "" : undefined}
       data-need-from={who.id}
       tabIndex={0}
-      aria-label={`${askerWords(who.name, view.wants.kind)}: ${view.title}`}
+      aria-label={`${askerWords(who.name, view.wants.kind)}: ${linksByName(view.title)}`}
       className={cx(
         "grid grid-cols-[30px_minmax(0,1fr)] gap-x-3 touch:grid-cols-[minmax(0,1fr)] touch:[&>[data-sprite]]:hidden",
         framed
@@ -61,14 +62,14 @@ export function CallRow({
           <span className={cx(FACT, "flex-none")}>{view.at}</span>
         </div>
         <p className="m-0 mt-1 text-ui font-semibold text-ink [overflow-wrap:anywhere]">
-          <Linked text={view.title} />
+          <LinkedLive text={view.title} />
         </p>
         {why === null ? null : (
           <p
             data-ask-why=""
             className="m-0 mt-1 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]"
           >
-            <Linked text={why} />
+            <LinkedLive text={why} />
           </p>
         )}
         <div className="mt-2 flex min-w-0 flex-col gap-2 empty:hidden">

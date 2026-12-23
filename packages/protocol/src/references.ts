@@ -82,3 +82,9 @@ export const unnamedWords = (reference: string): string =>
 
 export const titled = (title: string, reference: string): string =>
   `“${title.replaceAll("“", "‘").replaceAll("”", "’")}” (${reference})`;
+
+const NAMED_ADDRESS =
+  /\[([^\]\n]+)\]\(https?:\/\/(?:[^()\s]|\([^()\s]*\)|\()+\)/gi;
+
+export const linksByName = (said: string): string =>
+  said.replace(NAMED_ADDRESS, "$1");

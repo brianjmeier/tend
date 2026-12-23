@@ -20,6 +20,7 @@ import type { Live } from "../../live";
 import { CardFace } from "../card/card";
 import { PressButton } from "../../../kit/press-button";
 import { CallHeader, CallSection } from "./call-section";
+import { linksByName } from "../../../../../../packages/protocol/src/index";
 
 const WAITS = "For you to look at";
 
@@ -42,7 +43,7 @@ export function DrawnLook({
     <CardFace stop={false}>
       <CallSection
         view={look}
-        name={`${askerWords(look.who.name, "look")}: ${look.title}`}
+        name={`${askerWords(look.who.name, "look")}: ${linksByName(look.title)}`}
         header={
           shared ? (
             <p className="m-0 text-meta text-muted">{when}</p>

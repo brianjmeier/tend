@@ -398,6 +398,14 @@ export function InWordsOf({
   );
 }
 
+export function NoLiveWords({ children }: { readonly children: ReactNode }) {
+  return (
+    <LiveWordsContext.Provider value={null}>
+      {children}
+    </LiveWordsContext.Provider>
+  );
+}
+
 export function LiveText(line: Line) {
   const source = useContext(LiveWordsContext);
   if (!source?.words)

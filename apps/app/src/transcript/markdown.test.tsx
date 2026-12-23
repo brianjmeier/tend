@@ -969,6 +969,18 @@ describe("links in plain words", () => {
     expect(view.queryByRole("link")).toBeNull();
   });
 
+  test("a named address may hold brackets of its own, in plain words and in Markdown", () => {
+    const paris = "https://wiki.example/Paris_(Texas)";
+    const text = `See [Paris](${paris}) and [one](https://tend.dev/a).`;
+    for (const draw of [linked, md]) {
+      const { view, opened } = draw(text);
+      expect(view.container.textContent).toBe("See Paris and one.");
+      for (const link of view.getAllByRole("link")) fireEvent.click(link);
+      expect(opened).toEqual([paris, "https://tend.dev/a"]);
+      cleanup();
+    }
+  });
+
   test("everything that is not a web address stays as it was written", () => {
     const text =
       "**Moss** calls `f`[0](x), [this](javascript:alert) and [that](/etc/hosts)";

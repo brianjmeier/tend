@@ -17,6 +17,7 @@ import { drawn } from "../drawing";
 import { PressButton } from "../../../kit/press-button";
 import { OpensWith } from "../../frame-state";
 import { Linked } from "../../../transcript/markdown";
+import { linksByName } from "../../../../../../packages/protocol/src/index";
 
 export function AlertMark({ size }: { readonly size: number }) {
   return (
@@ -102,7 +103,7 @@ export function NeedLine({
     >
       {onYou ? <AlertMark size={15} /> : <Icon name="clock" size={13} />}
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-        {need.line}
+        {linksByName(need.line)}
       </span>
       <Icon name="chevron_r" size={16} />
     </button>
