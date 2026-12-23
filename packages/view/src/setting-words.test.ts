@@ -251,6 +251,43 @@ test("a change of a list says each item added, removed or changed with only the 
   ]);
 });
 
+test("an item whose title changes is one change said in its place, and nothing is said to be in a new order", () => {
+  const many = Array.from({ length: 40 }, (_, at) =>
+    program(`tool-${at}`, `/bin/${at}`),
+  );
+  const edited = (at: number, item: Json): readonly Json[] =>
+    many.map((one, nth) => (nth === at ? item : one));
+  expect([
+    changesTo(many, edited(7, program("saw", "/bin/7"))),
+    changesTo(many, edited(39, program("saw", "/opt/saw"))),
+    changesTo([LAMP!, FIG!, MOSS!], [program("saw", "/bin/lamp"), FIG!]),
+    changesTo([LAMP!, FIG!], [LAMP!, MOSS!, FIG!]),
+    changesTo(
+      [program("fig", "/a"), program("fig", "/b")],
+      [program("saw", "/a"), program("fig", "/b")],
+    ),
+  ]).toEqual([
+    ["Changed `tool-7` → `saw`", "39 others stay as they are"],
+    [
+      "Changed `tool-39` → `saw` · Path: `/bin/39` → `/opt/saw`",
+      "39 others stay as they are",
+    ],
+    [
+      "Changed `lamp` → `saw`",
+      "Removed `moss` · Machine: `local` · Path: `/bin/moss` · Turned on: On",
+      "1 other stays as it is",
+    ],
+    [
+      "Added `moss` · Machine: `local` · Path: `/bin/moss` · Turned on: On",
+      "New order: `lamp`, `moss`, `fig`",
+    ],
+    [
+      "Changed `fig` → `saw` · Machine: `local` · Path: `/a` · Turned on: On",
+      "1 other stays as it is",
+    ],
+  ]);
+});
+
 test("items under one title are paired only where one of them is left on each side, and otherwise said as removed and added", () => {
   expect(
     changesTo(
@@ -284,6 +321,13 @@ test("a change of a list is said whole on its own line, however long, and not at
     ],
     null,
   ]);
+});
+
+test("a list that holds a part no field says is said as its code, so the part is never left out", () => {
+  const odd = [{ name: "lamp", on: true, runs: "sh" }];
+  expect(valueWords(MACHINES, odd, NAMES)).toBe(
+    '`[{"name":"lamp","on":true,"runs":"sh"}]`',
+  );
 });
 
 test("a change of JSON says each part that changes, and a value that held no parts is left to be shown whole", () => {
