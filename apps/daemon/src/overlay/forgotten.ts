@@ -34,14 +34,19 @@ export type HomeSaw = {
   soon(): Promise<string | null>;
   /** The same for what just went by these lists, which may have become less on its way. */
   went(before: HomeSees | null): Promise<string | null>;
-  /** Tries again what was refused, until the signal ends it. */
-  follow(signal: AbortSignal): Promise<void>;
+  /** Tries again what was refused, at once when a machine connects and else less often after each refusal, until the signal ends it. */
+  follow(
+    connected: (heard: () => void, signal: AbortSignal) => void,
+    signal: AbortSignal,
+  ): Promise<void>;
 };
 
 /** How long the person waits for what Tend does beside what they asked. */
 export const SOON_MS = 2_000;
 
 export const LATE = "it did not answer in time";
+
+export const ASK_AGAIN_AT_MOST_MS = 60_000;
 
 export const UNDROPPED =
   "what was read of the screen may still wait for Home; Tend keeps trying";
@@ -105,10 +110,13 @@ export const homeSawOn = ({
             await writer.commit(() => new Map([[HOME_SAW, null]]));
             return keep();
           }),
-    follow: async (signal) => {
+    follow: async (connected, signal) => {
+      connected(() => void followed(), signal);
+      let wait = ASK_AGAIN_MS;
       while (!signal.aborted) {
-        await followed();
-        await sleep(clock, ASK_AGAIN_MS, signal).catch(() => undefined);
+        const isDone = (await followed()) === null;
+        await sleep(clock, wait, signal).catch(() => undefined);
+        wait = isDone ? ASK_AGAIN_MS : Math.min(wait * 2, ASK_AGAIN_AT_MOST_MS);
       }
     },
   };
