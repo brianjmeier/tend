@@ -222,6 +222,7 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["gardenStanding", 78],
   ["gardensOver", 78],
   ["listedWords", 78],
+  ["readsAsPattern", 78],
 ];
 
 export const GONE: readonly (readonly [
