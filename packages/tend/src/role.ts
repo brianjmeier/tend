@@ -107,6 +107,7 @@ export type Startable = {
   readonly description: string | null;
   readonly picks: readonly CallName[];
   readonly holds: readonly CallName[];
+  readonly palette: RolePalette;
 };
 
 export type RoleOffered = Omit<Startable, "holds">;
@@ -117,6 +118,7 @@ export const startableOf = (role: Role): RoleOffered => {
     role: role.id,
     description: opening === undefined ? null : skillDescription(opening),
     picks: role.tools,
+    palette: role.palette,
   };
 };
 

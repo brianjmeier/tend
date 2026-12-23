@@ -236,6 +236,7 @@ esac`,
         "tooling/release/computer.plist",
         `${programs}/tend-computer`,
       ),
+      signs(`${programs}/cua-driver`),
       `bun <tooling/release/native-peers.ts> <${app}>`,
       signs(
         "--requirements",

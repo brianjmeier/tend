@@ -1,3 +1,4 @@
+import { macDriver } from "./mac-driver";
 import { daemonPlace, VERSION_PIN } from "../../../packages/world/src/install";
 import {
   handedOn,
@@ -43,6 +44,17 @@ export type Updates =
 const CARGO_OUT = ".cache/cargo";
 
 const MAC_ICON = "native/shell/icons/icon.icns";
+
+/** The sheet each palette wears over the desktop, as apps/app/src/face/sprite.tsx has it. */
+export const FACES = {
+  "role-1": "sage",
+  "role-2": "lavender",
+  "role-3": "ochre",
+  "role-4": "rose",
+  "role-5": "teal",
+  "role-6": "indigo",
+  home: "blue",
+} as const;
 
 const LINUX_ICON = "native/shell/icons/icon.png";
 
@@ -321,6 +333,8 @@ const computerBuild = (
     `arm64-apple-macosx${MAC_MINIMUM}`,
     "-O",
     `${repo}/native/computer/Computer.swift`,
+    `${repo}/native/computer/Acting.swift`,
+    `${repo}/native/computer/Bar.swift`,
     `${repo}/native/computer/Main.swift`,
     "-o",
     `${contents}/MacOS/tend-computer`,
@@ -458,8 +472,9 @@ const macBundle: AppBundle = {
       `${contents}/MacOS/${WINDOW}`,
       await files.read(builtWindow(asked)),
     );
-    const [computer] = await Promise.all([
+    const [computer, driver] = await Promise.all([
       processes.run(computerBuild(asked.repo, contents, env), null),
+      macDriver({ files, processes }, asked.repo, contents, env),
       files.writeAtomic(
         `${contents}/Info.plist`,
         encoded(infoPlist(conf, manifest.build)),
@@ -470,6 +485,14 @@ const macBundle: AppBundle = {
         .then((bytes) =>
           files.writeAtomic(`${contents}/Resources/icon.icns`, bytes),
         ),
+      ...Object.entries(FACES).map(async ([palette, colour]) =>
+        files.writeAtomic(
+          `${contents}/Resources/faces/${palette}.webp`,
+          await files.read(
+            `${asked.repo}/native/computer/acting/tendy-${colour}.webp`,
+          ),
+        ),
+      ),
       files.writeAtomic(
         `${contents}/Resources/${PLACE}`,
         encoded(`${JSON.stringify(daemonPlace("macos"), null, 2)}\n`),
@@ -486,6 +509,7 @@ const macBundle: AppBundle = {
     ]);
     if (!succeeded(computer))
       return `The Mac computer use helper did not build: ${wordsOf(computer)}`;
+    if (driver !== null) return driver;
     const signed = await processes.run(
       signing(asked.codesign, app, SIGN, env),
       null,

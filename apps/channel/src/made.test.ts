@@ -1,3 +1,4 @@
+import { driverFetched, writeFaces } from "../../pack/src/mac-driver-fixture";
 import { describe, expect, test } from "bun:test";
 
 import {
@@ -68,6 +69,7 @@ const benched = async (fails: Fails): Promise<Bench> => {
       JSON.stringify({ productName: "Tend", identifier: "dev.tend.window" }),
     ),
   );
+  await writeFaces(bench.files, REPO);
   await bench.files.writeAtomic(
     `${REPO}/native/shell/icons/icon.icns`,
     encoded("an icon"),
@@ -148,6 +150,8 @@ const benched = async (fails: Fails): Promise<Bench> => {
         );
         return said("", 0);
       }
+      const driver = await driverFetched(bench.files, cmd, "downloads");
+      if (driver !== null) return driver;
       if (cmd.program === CODESIGN) return said("", 0);
       return bench.processes.run(cmd, signal);
     },

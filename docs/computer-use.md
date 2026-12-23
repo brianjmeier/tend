@@ -1,16 +1,17 @@
 # Computer use on the Mac
 
 The **Computer use** toolkit lets a Tendy on either side of a Tend link see
-and operate the main display of the Mac the person sits at. It shares the
-person's pointer, keyboard and foreground apps. No shipped role carries it
-by default.
+and use the apps on the Mac the person sits at. It works in windows behind the
+person's own, and takes their pointer and keyboard only when it says so. No
+shipped role carries it by default.
 
 ## Enabling it
 
 In the garden's settings, open **Each role's toolkits here** and add
 **Computer use** to the role that needs it.
 A role definition can also include `"computer"` in `carries`, or pick just
-`computer.screen` for observation. Use an image-capable model. The Mac needs
+`computer.windows` and `computer.look` for observation. An image-capable model
+does best, though each look also describes the window in words. The Mac needs
 a build of Tend.app with the helper and a live desktop. macOS controls
 [screen recording](https://support.apple.com/guide/mac-help/mchld6aa7d23/mac)
 and [Accessibility](https://support.apple.com/guide/mac-help/mh43185/mac)
@@ -39,62 +40,93 @@ Tend is trusted. Role settings and Safety govern Tend tool calls. They do
 not sandbox other programs.
 
 Only enable it where the desktop content can be shared with the Tendy,
-its program and its model provider. Screenshots include other visible
-windows and notifications. Programs may retain images and tool arguments
-in history. Keep credentials out of typed text. The helper stops input
-while macOS reports secure keyboard entry.
+its program and its model provider. A picture holds one window, never the
+whole screen. Programs may retain images and tool arguments
+in history. Keep credentials out of typed text. Nothing is typed while macOS
+reports secure keyboard entry. A Tendy can never use Tend's own windows, so it
+cannot answer for the person there. Apps the person leaves out in Settings are
+never listed, seen, used or opened either, and a picture taken while they were
+being left out is dropped.
 
-## One view, one action
+## What the person sees
 
-`computer.screen` returns a JPEG and a text block containing `frame`, `width`
-and `height`. The long edge is at most 1280 pixels. Coordinates start at
-the top left of that image. The helper maps them to Mac display points.
+While a Tendy uses the Mac, a bar stays at the top of the main screen, over
+every app and space. It names the Tendy and says which of two things it does:
 
-Every input takes the latest `frame` plus these arguments.
+- **In the background.** "Perilla is looking at Notes", or "Perilla is working
+  in Notes in the background", with **Stop**. The person's pointer, keyboard
+  and front window stay theirs.
+- **Taking over.** "Perilla is using your computer: moving the slides into
+  order", with **Take it back**. A green edge surrounds every screen. The
+  person can also press Escape. One Tendy at a time can take over. That Tendy
+  stands on the desktop in its role's colours, whether or not Home's overlay is
+  on. It flies to each thing it acts on in 120 ms, jabs at what it clicks, and
+  types on a small keyboard of its own. All of that plays while the action runs,
+  so it never slows one down. It follows the pointer through a drag. With Reduce
+  Motion on it appears at each place instead. Its drawings come from
+  [`draw.py`](../native/computer/acting/draw.py), which makes them out of the
+  ones it wears in the window.
 
-| Tool              | Arguments                                                                                                         |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `computer.move`   | `x`, `y`                                                                                                          |
-| `computer.click`  | `x`, `y`, `button` (left or right), `count` (1 or 2)                                                              |
-| `computer.drag`   | `x`, `y`, `toX`, `toY`                                                                                            |
-| `computer.scroll` | `x`, `y`, `direction` (up, down, left or right), `pixels` (1–2000)                                                |
-| `computer.key`    | `key` and `modifiers`, such as `"a"` and `["command"]`. Use `[]` for a plain key. Keys use US physical positions. |
-| `computer.type`   | `text` of up to 4096 UTF-16 units. The clipboard stays untouched.                                                 |
+Many Tendies can work in the background at once, each with its own row and its
+own Stop. A window belongs to the Tendy that acts in it. Others can look at it,
+and are told who has it when they try to act.
 
-The Mac daemon keeps a single frame ID and its display and foreground
-window metadata in memory. Another capture replaces it. It expires in
-two minutes and an input consumes it before the helper runs. The helper
-checks for a changed display, front app or foreground window. During
-typing it checks the focused app through Accessibility and addresses text
-to the original process. Content and focus can still change within a window. A posted event only confirms
-that the Mac sent the input. Take a fresh view to verify the outcome,
-especially after a link failure.
+Both end by themselves a minute after the Tendy's last action, which
+also frees its windows. Stop and Take
+it back refuse that Tendy everything on the Mac until the person next writes to
+it. An action already sent to an app, such as one click or one text, can still
+finish. While a Tendy has the pointer, only the person's own mouse and keyboard
+can press the bar: macOS marks events that a program posts.
 
-## Why this works across programs
+If the bar cannot be shown, nothing is done.
 
-[Claude Code](https://code.claude.com/docs/en/mcp),
-[Pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/mcp.md)
-and [OpenCode](https://opencode.ai/docs/mcp-servers/) all connect to
-Tend's MCP endpoint. The [toolkit](../toolkits/computer/index.ts) returns
-an [MCP image block](https://modelcontextprotocol.io/specification/2025-06-18/server/tools#image-content)
-so the program receives pixels without needing access to a file on the Mac.
-OpenCode can expose these calls through Code Mode. The tool names and
-argument schemas on the wire are the same for all three.
+## The tools
 
-Tend's role checks and Safety apply as usual. A linked Tendy calls the
-same tool on `local` through `tend.onMachine`, even if Home runs elsewhere.
-A broken link fails the call. Only the Mac app bundles the
-[helper](../native/computer/Main.swift), beside the daemon. It checks
-that its direct parent is the adjacent daemon and locks its executable
-until it exits, so a cancelled drag can release its button before another
-action starts. It takes a single JSON request on stdin, uses
-[ScreenCaptureKit](https://developer.apple.com/documentation/screencapturekit/scscreenshotmanager)
-and [Core Graphics events](https://developer.apple.com/documentation/coregraphics/cgevent),
-and exits. It opens no listener and writes no screenshot file.
+`computer.windows` lists the open windows. `computer.look` returns one window
+as a JPEG, at most 1280 pixels on its long edge, and as rows of what is in it.
+A Tendy acts on a row by its `element`, or on a point of the picture by `x`
+and `y` for something that has no row.
 
-The helper takes eleven actions. `screen`, `move`, `click`, `drag`, `scroll`,
-`key` and `type` serve the toolkit above. The other four serve Home's
-overlay and take no lock, so input actions still run beside them.
+| Tool                | Does                                                                      |
+| ------------------- | ------------------------------------------------------------------------- |
+| `computer.open`     | Opens an app in the background.                                           |
+| `computer.click`    | Clicks an element or a point, left or right, once or twice.               |
+| `computer.type`     | Types text. The clipboard stays untouched.                                |
+| `computer.key`      | Presses one key or a shortcut, such as `["command", "s"]`.                |
+| `computer.set`      | Sets a field, a slider or a pop-up menu.                                  |
+| `computer.menu`     | Chooses from the app's menu bar.                                          |
+| `computer.scroll`   | Scrolls under an element or a point.                                      |
+| `computer.drag`     | Drags between two points. Only while taking over.                         |
+| `computer.takeOver` | Puts every later action in front, with the person's pointer and keyboard. |
+| `computer.giveBack` | Ends taking over.                                                         |
+
+An action that was sent is not proof that it worked, and the driver says when
+it could not tell. Some apps ignore input while they are in the background.
+Look again after acting.
+
+## How it works
+
+The driver is [cua-driver](https://github.com/trycua/cua), an MIT-licensed
+program Tend ships beside the daemon in the Mac app. The
+[packer](../apps/pack/src/mac-driver.ts) pins its version and digest, and a
+release signs it with Tend's own certificate. Tend starts it on first use, talks
+to it over MCP on its standard input and output, and closes it after five
+minutes without a call. Its telemetry and update check are turned off. A Tendy
+holds only the tools above, never the driver's own.
+
+The [toolkit](../toolkits/computer/index.ts) runs on the Tendy's machine and
+hands the call to the Mac over the link, with the Tendy's name, so the bar on
+the Mac can say who it is. [`mac.ts`](../toolkits/computer/mac.ts) holds who
+uses the Mac now. A broken link fails the call. Tend's role checks and Safety
+apply as usual.
+
+Only the Mac app bundles the [helper](../native/computer/Main.swift), beside
+the daemon. It checks that its direct parent is the adjacent daemon. It takes
+a JSON request on stdin, opens no listener and writes no file.
+
+`bar` shows the rows above and says when one is stopped, until its input
+closes. The other four actions serve Home's overlay. `allow` also asks for the
+grants computer use needs.
 
 | Action   | Takes                                    | Answers                                                                                                                                                                                                                                                                                                                  |
 | -------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -181,9 +213,9 @@ A daemon with no helper beside it refuses in words.
   when any of the first three, or the excluded list, changed while it was
   taken. Closing or hiding Tend
   ends it at once; a page that only falls silent counts as closed after 8 s.
-  `computer.screen` is separate and leaves nothing out.
+  `computer.look` is separate, and leaves out the same apps.
 
-### What the person sees
+### What the person sees of the overlay
 
 - **Watching and listening.** Settings of this machine turn them on:
   `overlay.watch`, `overlay.listen`, `overlay.wakeWords` ("hey Tendy,
@@ -228,16 +260,7 @@ A daemon with no helper beside it refuses in words.
 ## Verification
 
 - `bun test toolkits/computer apps/daemon/src/compose-computer.test.ts`
-  exercises access, failure handling and two daemons exchanging a large
-  image and input over a link with controlled Mac operations.
-- `bun run test computer` on Apple silicon checks synthetic pixels,
-  Retina coordinates, Unicode, event ordering, changed focus, interruption
-  and rejection of direct shell launches without capturing the desktop or
-  posting events.
-- A local protocol check on 14 December 2026 ran Tend's actual adapters with
-  Claude Code 2.1.341, Pi 1.0.0 and OpenCode 2.5.1. A scripted model endpoint
-  requested each of the six inputs with a fresh synthetic screenshot over a
-  test link. All three sent each JPEG and frame back to the endpoint and
-  reported all six simulated actions on the Mac side. This checks
-  delivery independently of a model's ability to locate a target. Live
-  capture and application input under macOS privacy grants remain untested.
+  exercises access, both modes, Stop, failures, and two daemons using one Mac
+  over a link, with a stand-in for the bar and the driver.
+- `bun run test computer` on Apple silicon builds the helper and checks its
+  own logic without capturing the desktop or posting events.

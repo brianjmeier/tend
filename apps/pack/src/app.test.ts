@@ -1,3 +1,12 @@
+import {
+  archiveOf,
+  driverFetched,
+  writeFaces,
+  writePinned,
+  type Fetched,
+} from "./mac-driver-fixture";
+import { SHEETS } from "../../app/src/face/sprite";
+import { FACES } from "./app";
 import { describe, expect, test } from "bun:test";
 
 import { BuildId } from "../../../packages/protocol/src/index";
@@ -110,9 +119,16 @@ type Fails = {
   readonly cargo: boolean;
   readonly sign: boolean;
   readonly verify: boolean;
+  readonly driver: Fetched;
 };
 
-const NONE: Fails = { swift: false, cargo: false, sign: false, verify: false };
+const NONE: Fails = {
+  swift: false,
+  cargo: false,
+  sign: false,
+  verify: false,
+  driver: "downloads",
+};
 
 const benched = async (fails: Fails = NONE): Promise<Bench> => {
   const bench = fakeWorld(FAKE_START);
@@ -131,6 +147,7 @@ const benched = async (fails: Fails = NONE): Promise<Bench> => {
   );
   await write(`${REPO}/native/shell/icons/icon.icns`, encoded("an icon"));
   await write(`${REPO}/native/shell/icons/icon.png`, encoded("a linux icon"));
+  await writeFaces(bench.files, REPO);
   await bench.files.writeProgram(`${AT}/native/tend-daemon`, encoded("native"));
   await bench.files.writeProgram(`${AT}/macos-arm64/tend-daemon`, MAC_DAEMON);
   await bench.files.writeProgram(
@@ -155,6 +172,8 @@ const benched = async (fails: Fails = NONE): Promise<Bench> => {
         );
         return said("");
       }
+      const driver = await driverFetched(bench.files, cmd, fails.driver);
+      if (driver !== null) return driver;
       if (cmd.program === CARGO) {
         if (fails.cargo)
           return said("error[E0425]: cannot find value `x`", 101);
@@ -377,19 +396,27 @@ describe("the app the build command makes", () => {
     const inApp = listed.files.filter((file) =>
       file.path.startsWith("Tend.app/"),
     );
-    expect(inApp.map((file) => file.path).sort()).toEqual([
-      "Tend.app/Contents/Info.plist",
-      "Tend.app/Contents/MacOS/tend-computer",
-      "Tend.app/Contents/MacOS/tend-daemon",
-      "Tend.app/Contents/MacOS/tend-window",
-      "Tend.app/Contents/Resources/code/apps/relay/src/main.ts",
-      "Tend.app/Contents/Resources/code/roles/builder/index.ts",
-      "Tend.app/Contents/Resources/icon.icns",
-      "Tend.app/Contents/Resources/place.json",
-      "Tend.app/Contents/Resources/ships/linux-x64.tar.gz",
-      "Tend.app/Contents/Resources/ships/macos-arm64.tar.gz",
-      "Tend.app/Contents/Resources/ships/manifest.json",
-    ]);
+    expect(inApp.map((file) => file.path).sort()).toEqual(
+      [
+        "Tend.app/Contents/Info.plist",
+        "Tend.app/Contents/MacOS/cua-driver",
+        "Tend.app/Contents/MacOS/tend-computer",
+        "Tend.app/Contents/MacOS/tend-daemon",
+        "Tend.app/Contents/MacOS/tend-window",
+        "Tend.app/Contents/Resources/code/apps/relay/src/main.ts",
+        "Tend.app/Contents/Resources/code/roles/builder/index.ts",
+        ...Object.keys(FACES).map(
+          (palette) => `Tend.app/Contents/Resources/faces/${palette}.webp`,
+        ),
+        "Tend.app/Contents/Resources/icon.icns",
+        "Tend.app/Contents/Resources/licenses/cua-driver/LICENSE",
+        "Tend.app/Contents/Resources/licenses/cua-driver/THIRD_PARTY_NOTICES.md",
+        "Tend.app/Contents/Resources/place.json",
+        "Tend.app/Contents/Resources/ships/linux-x64.tar.gz",
+        "Tend.app/Contents/Resources/ships/macos-arm64.tar.gz",
+        "Tend.app/Contents/Resources/ships/manifest.json",
+      ].sort(),
+    );
     expect(
       inApp.find((file) => file.path.endsWith("MacOS/tend-daemon")),
     ).toEqual(shipped("Tend.app/Contents/MacOS/tend-daemon", MAC_DAEMON));
@@ -668,6 +695,50 @@ describe("what stops the build command from making the app", () => {
       why: "The Mac computer use helper did not build: swift build failed",
     });
     expect(signed).toEqual([]);
+  });
+
+  test("a Tendy over the desktop wears the sheet it wears in the window", () => {
+    for (const [palette, colour] of Object.entries(FACES))
+      expect(SHEETS[palette as keyof typeof FACES].sheet).toEndWith(
+        `/tendy-${colour}-dense.webp`,
+      );
+  });
+
+  test("a cua-driver that cannot be fetched, is not the pinned file or does not unpack stops the build before signing", async () => {
+    for (const [driver, words] of [
+      ["is offline", "no network"],
+      ["is another file", "is not the file Tend pins"],
+      ["does not unpack", "could not be unpacked: no space left"],
+    ] as const) {
+      const { answer, signed } = await refusalOf(ASKED, BUILT, {
+        ...NONE,
+        driver,
+      });
+      expect(signed).toEqual([]);
+      expect(answer).toMatchObject({
+        kind: "refused",
+        why: expect.stringContaining(words),
+      });
+    }
+  });
+
+  test("a cua-driver fetched before is used offline only while it is the pinned file, and is fetched again when it is not", async () => {
+    const kept = await benched({ ...NONE, driver: "is offline" });
+    await writePinned(kept.bench.files, REPO);
+    expect((await packApp(kept.world, BUILT, ASKED)).kind).toBe("packed");
+    expect(
+      await kept.bench.files.isProgram(`${APP}/Contents/MacOS/cua-driver`),
+    ).toBe(true);
+
+    const broken = (bench: FakeWorld) =>
+      bench.files.writeAtomic(archiveOf(REPO), encoded("half a file"));
+    const offline = { ...NONE, driver: "is offline" } as const;
+    expect(
+      (await refusalOf(ASKED, BUILT, offline, broken)).answer,
+    ).toMatchObject({ kind: "refused" });
+    expect((await refusalOf(ASKED, BUILT, NONE, broken)).answer.kind).toBe(
+      "packed",
+    );
   });
 
   test("a signature codesign will not make, or will not verify, is refused with its words", async () => {

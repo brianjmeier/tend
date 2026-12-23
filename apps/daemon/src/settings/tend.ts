@@ -541,8 +541,7 @@ export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
     shownOn: "page",
     job: tendJobId("look"),
     id: OVERLAY_EXCLUDED,
-    label:
-      "Apps Home's Tendy never sees, by name or bundle id, joined by commas",
+    label: "Apps no Tendy sees or uses, by name or bundle id, joined by commas",
     default: "",
     control: { kind: "text", trims: true },
     refuses: refusesNothing,

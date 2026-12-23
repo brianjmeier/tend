@@ -216,23 +216,6 @@ final class Capture {
 @main
 @MainActor
 enum Mac {
-    private static let system = AXUIElementCreateSystemWide()
-    private static let timeoutStatus = AXUIElementSetMessagingTimeout(system, 0.25)
-
-    static func focusedApplication() -> KeyboardFocus {
-        // A synchronous input sequence does not pump AppKit's run loop. Ask Accessibility for live focus.
-        guard timeoutStatus == .success else { return .failed(.timeout, timeoutStatus) }
-        var value: CFTypeRef?
-        let read = AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute as CFString, &value)
-        guard read == .success else { return .failed(.application, read) }
-        guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return .invalid(.application) }
-        var pid: pid_t = 0
-        let lookup = AXUIElementGetPid(value as! AXUIElement, &pid)
-        guard lookup == .success else { return .failed(.pid, lookup) }
-        guard pid > 0 else { return .invalid(.pid) }
-        return .app(pid)
-    }
-
     static func currentView() throws -> View {
         let display = CGMainDisplayID()
         guard CGDisplayIsActive(display) != 0, CGDisplayIsAsleep(display) == 0,
@@ -249,25 +232,8 @@ enum Mac {
             row[kCGWindowOwnerPID as String] as? pid_t == app.processIdentifier && row[kCGWindowLayer as String] as? Int == 0
         }
         let window = front?[kCGWindowNumber as String] as? CGWindowID
-        let rect = front?[kCGWindowBounds as String] as? NSDictionary
-        let frame = rect.flatMap { CGRect(dictionaryRepresentation: $0) }
         return View(display: display, bounds: CGDisplayBounds(display), application: app.processIdentifier,
-                    window: window ?? kCGNullWindowID, windowBounds: frame)
-    }
-
-    static func capture(_ view: View) async throws -> Snapshot {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        guard let display = content.displays.first(where: { $0.displayID == view.display }) else {
-            throw Failure.newFrame("The main display is no longer available for capture.")
-        }
-        let filter = SCContentFilter(display: display, excludingWindows: [])
-        let config = SCStreamConfiguration()
-        config.width = view.width
-        config.height = view.height
-        config.showsCursor = true
-        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-        try view.check(currentView())
-        return try Snapshot(view, image)
+                    window: window ?? kCGNullWindowID)
     }
 
     static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
@@ -359,53 +325,38 @@ enum Mac {
             try await Ear.listen(hints: try request.hints(), now: { ProcessInfo.processInfo.systemUptime }, tick: { try await Task.sleep(for: .milliseconds(500)) })
             return
         }
+        if request.action == .bar {
+            Bar().run()
+            return
+        }
         if request.action == .allow {
             FileHandle.standardOutput.write(try JSONEncoder().encode(await allowed(try request.senses())))
             return
         }
-        try request.action.checkScreen(granted: CGPreflightScreenCaptureAccess(), request: CGRequestScreenCaptureAccess)
+        if request.action == .hidden {
+            let excluded = try request.excluded()
+            let look = Look(leavingOut: excluded, apps: apps)
+            let left = LeftOut(try request.pids(), app: try request.app(), excluded: excluded, hides: { look.hides(App(running: $0)) }, find: { wanted in
+                if wanted.hasPrefix("/") { return URL(fileURLWithPath: wanted) }
+                let bare = plainApp(wanted)
+                return NSWorkspace.shared.urlForApplication(withBundleIdentifier: wanted)
+                    ?? NSWorkspace.shared.runningApplications.first { plainApp($0.localizedName ?? "") == bare }?.bundleURL
+                    ?? ["/Applications", "/Applications/Utilities", "/System/Applications", "\(NSHomeDirectory())/Applications"].map { URL(fileURLWithPath: "\($0)/\(bare).app") }.first { FileManager.default.fileExists(atPath: $0.path) }
+            })
+            FileHandle.standardOutput.write(try JSONEncoder().encode(left))
+            return
+        }
+        guard CGPreflightScreenCaptureAccess() else { throw Failure("macOS refused Screen Recording.", missing: .screen) }
         let view = try currentView()
         if request.action == .glance {
             FileHandle.standardOutput.write(try await glance(view, Look(leavingOut: request.excluded(), apps: apps)))
             return
         }
-        if request.action == .shot {
-            let look = Look(leavingOut: try request.excluded(), apps: apps)
-            let image = try await look.shot(behind: App(running: view.application), after: inFront) {
-                try await captured(view, look, width: view.width, height: view.height)
-            }
-            FileHandle.standardOutput.write(try jpeg(image))
-            return
+        let look = Look(leavingOut: try request.excluded(), apps: apps)
+        let image = try await look.shot(behind: App(running: view.application), after: inFront) {
+            try await captured(view, look, width: view.width, height: view.height)
         }
-        if request.action == .screen {
-            let shot = try await capture(view)
-            FileHandle.standardOutput.write(try JSONEncoder().encode(shot))
-            return
-        }
-        let events = try request.events(on: view)
-        try request.action.checkAccess(canPost: CGPreflightPostEventAccess() || CGRequestPostEventAccess()) {
-            AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
-        }
-        let stop = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
-        stop.setEventHandler { stop.cancel() }
-        stop.activate()
-        signal(SIGTERM, SIG_IGN)
-        defer { stop.cancel() }
-        try view.check(currentView())
-        try deliver(events, check: {
-            if stop.isCancelled { throw Failure("Mac input was interrupted.") }
-            if IsSecureEventInputEnabled() { throw Failure("Secure keyboard entry is active. Let the person handle this field.") }
-        }, checkFocus: {
-            try view.checkPress(focus: focusedApplication, current: currentView, pause: { usleep(20_000) })
-        }, post: { event in
-            if request.action == .type {
-                event.postToPid(view.application)
-            } else {
-                event.post(tap: .cghidEventTap)
-            }
-            usleep(8_000)
-        })
-        print("posted")
+        FileHandle.standardOutput.write(try jpeg(image))
     }
 
     static func main() async {
@@ -416,8 +367,6 @@ enum Mac {
             try fromDaemon(helper: helper, parent: parent)
             daemon = parent
             let request = try Request(Data((readLine(strippingNewline: true) ?? "").utf8))
-            let lock = request.action.holdsLock ? try claim(helper: helper, parent: parent) : nil
-            defer { withExtendedLifetime(lock) {} }
             try await perform(request)
         } catch {
             let failure = error as? Failure
