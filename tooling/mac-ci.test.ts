@@ -3,8 +3,8 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { failureIn, holdCache } from "./local-run";
-import { checkEnv, inTurn, macJobs } from "./mac-ci";
+import { checkEnv, failureIn, holdCache } from "./local-run";
+import { inTurn, macJobs } from "./mac-ci";
 import {
   passedOnMac,
   provenOnMain,
