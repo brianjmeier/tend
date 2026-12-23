@@ -158,14 +158,17 @@ export type Plan = {
   readonly run: Run;
   readonly args: readonly string[];
   readonly timed: boolean;
-  /** Everything was asked for, so the lane's tests run beside the rest. */
-  readonly withLane: boolean;
+  /** What the lane runs beside the rest, when everything was asked for. */
+  readonly lane: readonly string[] | null;
 };
+
+const OWN_PARALLEL = /^--parallel\b/;
+const BY_NAME = /^(-t|--test-name-pattern)\b/;
 
 /** A word that is a file or folder, and not the value of the option before it. */
 const isPath = (arg: string, at: number, all: readonly string[]): boolean =>
-  /^[^-]*[./]/.test(arg) &&
-  !/^(-t|--test-name-pattern|--reporter-outfile)$/.test(all[at - 1] ?? "");
+  /^(?!-).*[./]/.test(arg) &&
+  !(BY_NAME.test(all[at - 1] ?? "") || all[at - 1] === "--reporter-outfile");
 
 /** What `bun run test` starts: a named suite, the files it is given, or everything. */
 export const planned = (argv: readonly string[]): Plan => {
@@ -183,29 +186,36 @@ export const planned = (argv: readonly string[]): Plan => {
       run: "lane",
       args: [...isolated, ...BUN_SUITES.lane, ...rest],
       timed: false,
-      withLane: false,
+      lane: null,
     };
+  const folders = named === null ? [] : BUN_SUITES[named];
   // Bun picks the files that a change reaches, so there are no folders to name.
   if (given.some((arg) => /^--changed\b/.test(arg)))
     return {
       run: "suite",
-      args: [...isolated, ...given],
+      args: [...isolated, ...folders, ...given],
       timed: false,
-      withLane: false,
+      lane: null,
     };
   const everything = named === null && !argv.some(isPath);
+  // Bun fails a run where no test has the name, so a name is looked for in one run.
+  const withLane = everything && !argv.some((arg) => BY_NAME.test(arg));
   return {
     run: "suite",
     args: [
       ...isolated,
       `--timings=${TIMINGS}`,
       "--update-timings",
-      ...(named !== null ? BUN_SUITES[named] : []),
-      ...(everything ? [NOT_LANE, ...ROOTS] : []),
+      ...folders,
+      ...(withLane ? [NOT_LANE] : []),
+      ...(everything ? ROOTS : []),
       ...given,
     ],
     timed: true,
-    withLane: everything,
+    lane: withLane
+      ? planned(["lane", ...given.filter((arg) => !OWN_PARALLEL.test(arg))])
+          .args
+      : null,
   };
 };
 
@@ -224,7 +234,7 @@ const runBunTests = async (plan: Plan): Promise<number> => {
   const { parallel, words } = chosen(machine, plan.run);
   const args = concise(plan.args);
   if (plan.timed) await seedTimingsCache(REPO_ROOT, TIMINGS);
-  const hasOwnParallel = args.some((arg) => /^--parallel\b/.test(arg));
+  const hasOwnParallel = args.some((arg) => OWN_PARALLEL.test(arg));
   if (!hasOwnParallel) console.log(words);
   const runBatches = async (workers: number): Promise<number> => {
     for (const batch of batches(use, args)) {
@@ -239,11 +249,10 @@ const runBunTests = async (plan: Plan): Promise<number> => {
     }
     return 0;
   };
-  const runLane = async (): Promise<number> => {
+  const runLane = async (files: readonly string[]): Promise<number> => {
     const workers = chosen(machine, "lane").parallel;
-    const lane = concise(planned(["lane"]).args);
     const ran =
-      await $`${[process.execPath, "test", `--parallel=${workers}`, ...lane]} < /dev/null`
+      await $`${[process.execPath, "test", `--parallel=${workers}`, ...concise(files)]} < /dev/null`
         .env(withBunOnPath())
         .nothrow()
         .quiet();
@@ -251,11 +260,11 @@ const runBunTests = async (plan: Plan): Promise<number> => {
     return ran.exitCode;
   };
   const runAll = async (): Promise<number> => {
-    if (!plan.withLane) return runBatches(parallel);
-    if (parallel < 3) return (await runBatches(parallel)) || runLane();
+    if (plan.lane === null) return runBatches(parallel);
+    if (parallel < 3) return (await runBatches(parallel)) || runLane(plan.lane);
     const [suite, lane] = await Promise.all([
       runBatches(parallel - 1),
-      runLane(),
+      runLane(plan.lane),
     ]);
     return suite || lane;
   };
@@ -278,7 +287,7 @@ if (import.meta.main) {
       : undefined;
   const isSuite = word !== undefined && Object.hasOwn(BUN_SUITES, word);
   if (other !== undefined) process.exitCode = await other(rest);
-  else if (word !== undefined && !isSuite && /^\w+$/.test(word)) {
+  else if (word !== undefined && !isSuite && /^\w[\w-]*$/.test(word)) {
     console.error(
       `There is no suite named ${word}. Run bun run test, give it test files, or name one of: ${[...Object.keys(BUN_SUITES), ...Object.keys(OTHER_SUITES)].join(", ")}`,
     );
