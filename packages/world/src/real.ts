@@ -46,6 +46,7 @@ import {
   type GroupId,
   type Http,
   type HttpAnswer,
+  type HttpRequest,
   type Ids,
   type Input,
   type Locking,
@@ -862,24 +863,75 @@ const UNREACHABLE = new Set([
   "ENETUNREACH",
 ]);
 
+const REDIRECTS_AT_MOST = 20;
+
+const REDIRECTS: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
+
+const CREDENTIALS: ReadonlySet<string> = new Set([
+  "authorization",
+  "cookie",
+  "host",
+  "proxy-authorization",
+]);
+
+const redirected = (request: HttpRequest, answer: Response): HttpRequest => {
+  const from = new URL(request.url);
+  const to = new URL(answer.headers.get("location")!, from);
+  if (to.protocol !== "http:" && to.protocol !== "https:")
+    throw new Error(`${request.url} redirects to ${to.protocol}`);
+  const bare =
+    answer.status === 303 || (answer.status < 303 && request.method === "POST");
+  return {
+    ...request,
+    url: to.href,
+    ...(bare ? { method: "GET", body: new Uint8Array() } : {}),
+    headers: request.headers.filter(([name]) => {
+      const lower = name.toLowerCase();
+      if (bare && lower.startsWith("content-")) return false;
+      return from.origin === to.origin || !CREDENTIALS.has(lower);
+    }),
+  };
+};
+
+const fetched = async (
+  request: HttpRequest,
+  signal: AbortSignal | null,
+  hops: number,
+): Promise<Response> => {
+  const here = isLoopback(request.url);
+  // Bun keeps the first request's proxy choice for every redirect it follows.
+  const byHand =
+    here && request.socket === null && request.redirects === "follow";
+  const response = await fetch(request.url, {
+    method: request.method,
+    redirect: request.redirects === "follow" && !byHand ? "follow" : "manual",
+    headers: request.headers.map(([name, value]): [string, string] => [
+      name,
+      value,
+    ]),
+    ...(request.body.length > 0 ? { body: new Uint8Array(request.body) } : {}),
+    ...(signal === null ? {} : { signal }),
+    ...(request.socket === null ? {} : { unix: request.socket }),
+    // A proxy would answer for this computer, or look for the address on its own.
+    ...(here ? { proxy: false } : {}),
+  });
+  if (
+    !byHand ||
+    !REDIRECTS.has(response.status) ||
+    !response.headers.has("location")
+  )
+    return response;
+  await response.body?.cancel();
+  if (hops === REDIRECTS_AT_MOST)
+    throw new Error(`${request.url} redirects too many times`);
+  return fetched(redirected(request, response), signal, hops + 1);
+};
+
 const realHttp: Http = {
   send: async (request, signal): Promise<HttpAnswer> => {
     if (signal !== null && signal.aborted) throw signal.reason;
-    const carriesBody = request.body.length > 0;
     try {
-      const response = await fetch(request.url, {
-        method: request.method,
-        redirect: request.redirects === "follow" ? "follow" : "manual",
-        headers: request.headers.map(([name, value]): [string, string] => [
-          name,
-          value,
-        ]),
-        ...(carriesBody ? { body: new Uint8Array(request.body) } : {}),
-        ...(signal === null ? {} : { signal }),
-        ...(request.socket === null ? {} : { unix: request.socket }),
-        // A proxy would answer for this computer, or look for the address on its own.
-        ...(isLoopback(request.url) ? { proxy: false } : {}),
-      });
+      const response = await fetched(request, signal, 0);
       const headers = [...response.headers.entries()];
       const body = new Uint8Array(await response.arrayBuffer());
       return { kind: "response", status: response.status, headers, body };

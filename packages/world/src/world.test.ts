@@ -210,6 +210,27 @@ const server = Bun.serve({
         status: 302,
         headers: { location: "/ping" },
       });
+    if (path === "/to") {
+      const { searchParams } = new URL(request.url);
+      return new Response(null, {
+        status: Number(searchParams.get("status")),
+        headers: { location: searchParams.get("at")! },
+      });
+    }
+    if (path === "/loop")
+      return new Response(null, {
+        status: 302,
+        headers: { location: "/loop" },
+      });
+    if (path === "/told")
+      return Response.json({
+        method: request.method,
+        body: await request.text(),
+        type: request.headers.get("content-type"),
+        authorization: request.headers.get("authorization"),
+        cookie: request.headers.get("cookie"),
+        kept: request.headers.get("x-tend"),
+      });
     return new Response("not here", { status: 404 });
   },
 });
@@ -277,6 +298,9 @@ httpContract("real", () => ({
   unreachable: "http://127.0.0.1:1",
 }));
 
+const movedTo = (at: string, status: number): string =>
+  `http://127.0.0.1:${server.port}/to?status=${status}&at=${encodeURIComponent(at)}`;
+
 test("with a proxy set, a request to this computer goes around it, and one that leaves it does not", async () => {
   const proxy = Bun.serve({
     port: 0,
@@ -300,13 +324,78 @@ test("with a proxy set, a request to this computer goes around it, and one that 
       await saidAt("http://127.0.0.1:1/"),
       await saidAt("http://[::1]:1/"),
       await saidAt("http://outside.invalid/"),
-    ]).toEqual(["pong", "pong", "unreachable", "unreachable", "proxy"]);
+      await saidAt(movedTo("http://outside.invalid/", 302)),
+      await saidAt(
+        movedTo(movedTo(`http://localhost:${server.port}/ping`, 307), 302),
+      ),
+    ]).toEqual([
+      "pong",
+      "pong",
+      "unreachable",
+      "unreachable",
+      "proxy",
+      "proxy",
+      "pong",
+    ]);
   } finally {
     for (const name of ["HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy"])
       if (before[name] === undefined) delete process.env[name];
       else process.env[name] = before[name];
     await proxy.stop(true);
   }
+});
+
+test("a redirect from this computer keeps the method and body only where its status says so, and takes no credentials to another origin", async () => {
+  const other = `http://localhost:${server.port}/told`;
+  const toldAt = async (at: string, status: number) => {
+    const answer = await real.http.send(
+      {
+        ...get(movedTo(at, status)),
+        method: "POST",
+        headers: [
+          ["content-type", "text/plain"],
+          ["authorization", "Bearer made-up"],
+          ["cookie", "made=up"],
+          ["x-tend", "1"],
+        ],
+        body: new TextEncoder().encode("hi"),
+      },
+      null,
+    );
+    return answer.kind === "response"
+      ? JSON.parse(new TextDecoder().decode(answer.body))
+      : answer;
+  };
+  const posted = { method: "POST", body: "hi", type: "text/plain" };
+  const got = { method: "GET", body: "", type: null };
+  const known = { authorization: "Bearer made-up", cookie: "made=up" };
+  const stranger = { authorization: null, cookie: null };
+  expect([
+    await toldAt("/told", 307),
+    await toldAt("/told", 308),
+    await toldAt("/told", 301),
+    await toldAt("/told", 302),
+    await toldAt("/told", 303),
+    await toldAt(other, 307),
+  ]).toEqual([
+    { ...posted, ...known, kept: "1" },
+    { ...posted, ...known, kept: "1" },
+    { ...got, ...known, kept: "1" },
+    { ...got, ...known, kept: "1" },
+    { ...got, ...known, kept: "1" },
+    { ...posted, ...stranger, kept: "1" },
+  ]);
+});
+
+test("a redirect from this computer that never ends, or leads to a file, is broken", async () => {
+  const file = join(await scratch(), "secret");
+  await writeFile(file, "made-up secret");
+  const loop = `http://127.0.0.1:${server.port}/loop`;
+  const answers = [
+    await real.http.send(get(loop), null),
+    await real.http.send(get(movedTo(`file://${file}`, 302)), null),
+  ];
+  expect(answers.map(({ kind }) => kind)).toEqual(["broken", "broken"]);
 });
 
 socketsContract("real", async () => ({
