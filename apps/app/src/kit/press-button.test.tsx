@@ -1,4 +1,4 @@
-import "../../../../test-support/dom";
+import "../../test-support/dom";
 
 import { afterEach, expect, test } from "bun:test";
 import {
@@ -9,11 +9,11 @@ import {
   waitFor,
 } from "@testing-library/react";
 
-import { manualClock } from "../../../../../../packages/world/src/fake";
-import { TimersContext, TIP_DELAY_MS } from "../../../kit/tip";
-import { Timed } from "../../../../test-support/descriptions/seen";
+import { manualClock } from "../../../../packages/world/src/fake";
+import { TimersContext, TIP_DELAY_MS } from "./tip";
+import { Timed } from "../../test-support/descriptions/seen";
 
-import { PressButton } from "./press";
+import { PressButton } from "./press-button";
 
 afterEach(cleanup);
 

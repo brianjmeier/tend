@@ -11,7 +11,7 @@ import {
   type Row,
 } from "../descriptions/parts/menu/listed";
 import { useField } from "../descriptions/parts/fields";
-import { Sentence } from "../descriptions/parts/press/press";
+import { Sentence } from "../kit/press-button";
 import { SURFACE, type Covering } from "../descriptions/parts/overlay/covering";
 import {
   closesOnDim,

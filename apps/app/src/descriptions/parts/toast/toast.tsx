@@ -8,7 +8,7 @@ import {
   useReturnsFocus,
 } from "../../../kit/use-overlay-focus";
 import { drawn } from "../drawing";
-import { PressButton } from "../press/press";
+import { PressButton } from "../../../kit/press-button";
 import { usePlace } from "../../place";
 
 export const DrawnToast = drawn(Toast, ({ props: { said, glyph }, press }) => {

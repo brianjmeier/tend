@@ -4,7 +4,7 @@ import { LongText } from "../../../../../../packages/kit/src/parts/longtext/long
 import { LongText as Lines } from "../../../kit/long-text";
 import { drawn } from "../drawing";
 import { useField } from "../fields";
-import { Sentence } from "../press/press";
+import { Sentence } from "../../../kit/press-button";
 
 export const DrawnLongText = drawn(LongText, ({ props, set }) => {
   const told = set("does");

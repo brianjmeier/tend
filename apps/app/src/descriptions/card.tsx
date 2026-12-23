@@ -104,11 +104,16 @@ export const useCardSelected = (): boolean =>
 
 export const useCardSeat = (): CardSeat | null => useContext(CardContext);
 
+export const InOneCard = createContext<string | null>(null);
+
+export const useOneCardTitle = (): string | null => useContext(InOneCard);
+
 export const useCardKeys = (keys: {
   readonly ref: RefObject<HTMLElement | null>;
   readonly onKeyDown: CardKeys;
 }) => {
-  const card = useCardSeat();
+  const seat = useCardSeat();
+  const card = useOneCardTitle() === null ? seat : null;
   const { commenting, picked } = useSelection();
   const selected =
     card !== null && card.selected && card.inner === null && !commenting;
@@ -130,13 +135,13 @@ export const useCardKeys = (keys: {
   }, [selected, keys.onKeyDown]);
   const onFocus = (event: FocusEvent<HTMLElement>) => {
     if (
-      card !== null &&
-      !card.selected &&
+      seat !== null &&
+      !seat.selected &&
       !commenting &&
       picked.length < 2 &&
       event.target.matches(":focus-visible")
     )
-      card.pick(null);
+      seat.pick(null);
   };
   return {
     ref: keys.ref,

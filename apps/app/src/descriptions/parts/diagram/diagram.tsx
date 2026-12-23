@@ -40,7 +40,7 @@ import { Trouble } from "../../could-not-draw";
 import { useLive } from "../../live";
 import { BadgeChip } from "../badge/badge";
 import { TONE_LOOK } from "../badge/chip";
-import { drawn, useFrameLook, type Acting, type FrameLook } from "../drawing";
+import { drawn, useFrameLook, type FrameLook } from "../drawing";
 import { useEndedNames, type EndedName } from "../graph/graph";
 import { DrawingRoom, useDrawingRoom } from "../graph/room";
 import {
@@ -52,7 +52,7 @@ import {
   type Size,
 } from "../graph/layout";
 import { grownOf, Grows } from "../plot/plot";
-import { PressButton } from "../press/press";
+import { PressButton, type Acting } from "../../../kit/press-button";
 
 const NONE: Size = { width: 0, height: 0 };
 

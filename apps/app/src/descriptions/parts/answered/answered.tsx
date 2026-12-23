@@ -12,7 +12,7 @@ import { NOT_HERE, helpersOf, Reading, tendyIn, type Live } from "../../live";
 import type { Tendy as Planted } from "../../../../../../packages/view/src/index";
 import { insideOf } from "../asks/asks";
 import { drawn } from "../drawing";
-import { PressButton } from "../press/press";
+import { PressButton } from "../../../kit/press-button";
 
 type Reach = "own" | "inside";
 

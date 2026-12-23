@@ -4,7 +4,7 @@ import { printedFor, type Mods, type ShellCommand } from "../../../shell/keys";
 import { KeyHint } from "../../../shell/key-hint";
 import { useLive } from "../../live";
 import { drawn, type PropsOf } from "../drawing";
-import { PressButton, usePressShape } from "../press/press";
+import { PressButton, usePressShape } from "../../../kit/press-button";
 import { GlyphPress } from "../../../kit/glyph-press";
 
 const OPENED_BY: Readonly<

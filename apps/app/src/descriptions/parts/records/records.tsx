@@ -3,7 +3,7 @@ import { Press } from "../../../../../../packages/kit/src/parts/press/press";
 import { Records } from "../../../../../../packages/kit/src/parts/records/records";
 import { RecordLine, Records as RecordsFace } from "../../../kit/records";
 import { drawn } from "../drawing";
-import { PressButton } from "../press/press";
+import { PressButton } from "../../../kit/press-button";
 import { describedMark } from "../sourcemark/sourcemark";
 
 const NOTHING_HERE = "Nothing here.";

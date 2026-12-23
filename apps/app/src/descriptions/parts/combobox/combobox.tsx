@@ -13,8 +13,8 @@ import { GlyphPress } from "../../../kit/glyph-press";
 import { useSheetDismiss } from "../../../kit/modal-layer";
 import { cx, Icon } from "../../../kit/icons";
 import { TYPED, UNDERLINE_FOCUS_RING, Kbd } from "../../../kit/primitives";
-import { drawn, type Acting, type PropsOf } from "../drawing";
-import { Sentence } from "../press/press";
+import { drawn, type PropsOf } from "../drawing";
+import { Sentence, type Acting } from "../../../kit/press-button";
 import { Cover } from "../../place";
 
 export type HeldPress = {

@@ -1,13 +1,20 @@
 import "../../../../test-support/dom";
 
 import { afterEach, expect, test } from "bun:test";
-import { cleanup, fireEvent, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react";
 
 import {
   questionsOf,
   withQuestions,
   CallId,
   RegionId,
+  SAVE_REVIEW,
   TendyId,
   ToolkitId,
   type Call,
@@ -21,6 +28,7 @@ import {
   drawnLiveAt,
   wrenHelpsMoss,
 } from "../../../../test-support/descriptions/seen-live";
+import { ownsLetters } from "../../../shell/keys";
 import { boxHeightPx, PHONE_LIGHT } from "../../../../test-support/drawn-style";
 
 afterEach(cleanup);
@@ -145,11 +153,13 @@ test("a worker's own look stands apart under To look at, beside its questions, w
     view.container.querySelector('[data-calls="looks"]') as HTMLElement,
   );
   expect([
-    looks.getByRole("heading").getAttribute("aria-label"),
+    looks
+      .getByRole("heading", { name: /^To look at/ })
+      .getAttribute("aria-label"),
     looks.getByText("The cap is in") !== null,
     looks.getAllByRole("button").map((one) => one.textContent),
     view.getByRole("region", { name: "One cap?" }) !== null,
-  ]).toEqual(["To look at: 1 to look at", true, ["Seen"], true]);
+  ]).toEqual(["To look at: 1 to look at", true, ["Seen↵"], true]);
   fireEvent.click(
     looks.getByRole("button", {
       name: "Seen: it clears, and Linden is not told",
@@ -360,18 +370,20 @@ test("with inside, a look alone further in stands under To look at with what it 
   );
   const looks = looksIn(view.container);
   expect([
-    looks.getByRole("heading").getAttribute("aria-label"),
+    looks
+      .getByRole("heading", { name: /^To look at/ })
+      .getAttribute("aria-label"),
     looks.getByText("The refunds page with the new copy") !== null,
     looks.getAllByRole("button").map((one) => one.textContent),
     looks.getByRole("link").getAttribute("href"),
     [...view.container.querySelectorAll("[data-need]")].map((stop) =>
-      stop.getAttribute("data-look"),
+      stop.getAttribute("data-call"),
     ),
     view.container.textContent?.includes("asks"),
   ]).toEqual([
     "To look at: 1 to look at",
     true,
-    ["Seen", "Open"],
+    ["Seen↵", "Open"],
     "https://example.com/refunds-demo",
     ["ask-demo"],
     false,
@@ -386,10 +398,12 @@ test("with inside, a look beside questions further in is counted apart from them
     MOSS,
   );
   expect([
-    [...view.container.querySelectorAll("[data-need]:not([data-look])")].map(
+    [...view.container.querySelectorAll("[data-need]:not([data-call])")].map(
       (line) => line.textContent,
     ),
-    looksIn(view.container).getByRole("heading").getAttribute("aria-label"),
+    looksIn(view.container)
+      .getByRole("heading", { name: /^To look at/ })
+      .getAttribute("aria-label"),
     looksIn(view.container).queryAllByText(/Cap per endpoint/).length,
   ]).toEqual([
     [
@@ -419,6 +433,358 @@ test("with inside, Seen on a look further in dismisses it, and once it is gone T
     view.container.querySelector("[data-calls]"),
     view.container.querySelectorAll("[data-need]").length,
   ]).toEqual([[{ kind: "dismiss", ask: CallId.spelled("ask-demo") }], null, 2]);
+});
+
+const lookCard = (view: ReturnType<typeof drawnLiveAt>["view"]) =>
+  view.getByRole("region", {
+    name: "Linden shows: The refunds page with the new copy",
+  });
+
+const selectedLook = (view: ReturnType<typeof drawnLiveAt>["view"]) => {
+  fireEvent.click(lookCard(view));
+  return lookCard(view);
+};
+
+const DEMO_SEEN: Act = { kind: "dismiss", ask: CallId.spelled("ask-demo") };
+
+const drawnLook = (look: Call) =>
+  drawnLiveAt(
+    'root = Stack("stack", [Asks("own")])',
+    { ...fixture(), asks: [look] },
+    WREN,
+  );
+
+const looking = (change: Partial<Extract<Call["wants"], { kind: "look" }>>) =>
+  ({ ...LOOK_IN, wants: { ...LOOK_IN.wants, ...change } }) as Call;
+
+test("Enter on a look marks it seen, once however long it is held", () => {
+  const { view, seen } = drawnLook(LOOK_IN);
+  const card = selectedLook(view);
+  fireEvent.keyDown(card, { key: "Enter", repeat: true });
+  expect(seen.acts).toEqual([]);
+  fireEvent.keyDown(card, { key: "Enter" });
+  fireEvent.keyDown(card, { key: "Enter" });
+  expect(seen.acts).toEqual([DEMO_SEEN]);
+});
+
+test("Enter on a press inside a look stays with that press, and a chord is never the look's", () => {
+  const { view, seen } = drawnLook(LOOK_IN);
+  const card = selectedLook(view);
+  expect([
+    fireEvent.keyDown(within(card).getByRole("link"), { key: "Enter" }),
+    fireEvent.keyDown(card, { key: "Enter", metaKey: true }),
+    fireEvent.keyDown(card, { key: "o", ctrlKey: true }),
+    seen.acts,
+  ]).toEqual([true, true, true, []]);
+});
+
+test("O opens what a look shows without marking it seen, and does nothing on a look that shows nothing", () => {
+  const { view, seen } = drawnLook(LOOK_IN);
+  const card = selectedLook(view);
+  const opened: string[] = [];
+  within(card)
+    .getByRole("link", { name: "Open link" })
+    .addEventListener("click", () => opened.push("link"));
+  expect([fireEvent.keyDown(card, { key: "o" }), opened, seen.acts]).toEqual([
+    false,
+    ["link"],
+    [],
+  ]);
+  cleanup();
+  const bare = drawnLook(looking({ at: { kind: "none" } }));
+  expect([
+    fireEvent.keyDown(selectedLook(bare.view), { key: "o" }),
+    bare.seen.acts,
+  ]).toEqual([true, []]);
+});
+
+test("a look leaves T and the garden's other letters to the garden", () => {
+  const { view } = drawnLook(LOOK_IN);
+  expect([
+    fireEvent.keyDown(selectedLook(view), { key: "t" }),
+    ownsLetters(lookCard(view)),
+  ]).toEqual([true, false]);
+});
+
+test("a look to approve and save is never dismissed by Enter", () => {
+  const { view, seen } = drawnLook({ ...LOOK_IN, key: SAVE_REVIEW });
+  fireEvent.keyDown(selectedLook(view), { key: "Enter" });
+  expect([
+    seen.acts,
+    within(lookCard(view)).queryByRole("button", { name: /^Seen/ }),
+  ]).toEqual([[], null]);
+});
+
+const lookOf = (id: string, what: string, from: TendyId): Call => ({
+  ...LOOK_IN,
+  id: CallId.spelled(id),
+  key: id,
+  from,
+  wants: { ...LOOK_IN.wants, what } as Call["wants"],
+});
+
+const COPY = lookOf("ask-copy", "The copy is in", WREN);
+const PLAN = lookOf("ask-plan", "The plan is in", WREN);
+const THIRD = lookOf("ask-third", "The page is up", MOSS);
+
+const seenOf = (...ids: readonly string[]): Act[] =>
+  ids.map((id) => ({ kind: "dismiss", ask: CallId.spelled(id) }));
+
+const drawnLooks = (asks: readonly Call[]) =>
+  drawnLiveAt(
+    'root = Stack("stack", [Asks("inside")])',
+    { ...fixture(), asks },
+    MOSS,
+  );
+
+const lookCards = (container: HTMLElement) =>
+  [...container.querySelectorAll('[data-calls="looks"] [data-card]')].map(
+    (card) =>
+      [...card.querySelectorAll("[data-call]")].map((look) =>
+        look.getAttribute("data-call"),
+      ),
+  );
+
+test("looks from one Tendy share a card, each with its own Seen, and another Tendy's look keeps its own card", () => {
+  const { view, seen } = drawnLooks([COPY, THIRD, PLAN]);
+  expect(lookCards(view.container)).toEqual([
+    ["ask-third"],
+    ["ask-copy", "ask-plan"],
+  ]);
+  fireEvent.click(
+    within(
+      view.getByRole("region", { name: "Linden shows: The plan is in" }),
+    ).getByRole("button", { name: /^Seen/ }),
+  );
+  expect(seen.acts).toEqual(seenOf("ask-plan"));
+});
+
+test("Seen all marks every look in its card seen, and no other Tendy's", () => {
+  const { view, seen } = drawnLooks([COPY, THIRD, PLAN]);
+  fireEvent.click(view.getByRole("button", { name: "Seen all 2" }));
+  expect(seen.acts).toEqual(seenOf("ask-copy", "ask-plan"));
+});
+
+test("in a shared card Enter marks only the look that holds the focus, and the focus goes on to the next look", () => {
+  const { view, seen, movedTo } = drawnLooks([COPY, PLAN]);
+  const copy = view.getByRole("region", {
+    name: "Linden shows: The copy is in",
+  });
+  copy.focus();
+  fireEvent.keyDown(copy, { key: "Enter" });
+  expect(seen.acts).toEqual(seenOf("ask-copy"));
+  movedTo({ ...fixture(), asks: [PLAN] }, FIXTURE_NOW);
+  expect(document.activeElement?.getAttribute("aria-label")).toBe(
+    "Linden shows: The plan is in",
+  );
+});
+
+test("moving the focus from one card's look into a shared card leaves only the shared card selected", () => {
+  const { view } = drawnLooks([THIRD, COPY, PLAN]);
+  const selected = () =>
+    [...view.container.querySelectorAll("[data-card][data-selected]")].map(
+      (card) => card.getAttribute("data-card"),
+    );
+  fireEvent.click(
+    view.getByRole("region", { name: "Moss shows: The page is up" }),
+  );
+  const before = selected();
+  act(() =>
+    view.getByRole("region", { name: "Linden shows: The plan is in" }).focus(),
+  );
+  expect([before, selected()]).toEqual([
+    ["The page is up"],
+    ["The copy is in"],
+  ]);
+  expect(document.activeElement?.getAttribute("aria-label")).toBe(
+    "Linden shows: The plan is in",
+  );
+});
+
+test("once a question answered by keyboard is gone, the focus goes on to the look after it", () => {
+  const cap = asked("ask-one", "One cap?", {}, CHOICE, "tendy");
+  const { view, seen, movedTo } = drawnLiveAt(
+    'root = Stack("stack", [Asks("own")])',
+    { ...fixture(), asks: [cap, COPY] },
+    WREN,
+  );
+  fireEvent.click(view.getByRole("region", { name: "One cap?" }));
+  const plan = view.getByRole("radio", { name: /Per plan/ });
+  act(() => plan.focus());
+  fireEvent.keyDown(plan, { key: "b" });
+  fireEvent.keyDown(plan, { key: "Enter" });
+  movedTo({ ...fixture(), asks: [COPY] }, FIXTURE_NOW);
+  expect([
+    seen.acts,
+    document.activeElement?.getAttribute("aria-label"),
+  ]).toEqual([
+    [
+      answering("ask-one", [
+        { kind: "picked", labels: ["Per plan"], words: "" },
+      ]),
+    ],
+    "Linden shows: The copy is in",
+  ]);
+});
+
+test("answering the first of two questions takes the focus to the second, not to the look after them", () => {
+  const { view, movedTo } = drawnLiveAt(
+    'root = Stack("stack", [Asks("own")])',
+    { ...fixture(), asks: [EVERY_KIND[0]!, EVERY_KIND[1]!, COPY] },
+    WREN,
+  );
+  act(() => view.getByRole("radio", { name: /Per plan/ }).focus());
+  movedTo({ ...fixture(), asks: [EVERY_KIND[1]!, COPY] }, FIXTURE_NOW);
+  expect(focusedName()).toBe("Which caps?");
+});
+
+test("a question in a layer that holds the page answers its letters", () => {
+  const { view, seen } = drawnLiveAt(
+    'root = Stack("stack", [Asks("own")])',
+    { ...fixture(), asks: [EVERY_KIND[1]!] },
+    WREN,
+  );
+  view.container.setAttribute("aria-modal", "true");
+  const box = view.getByRole("checkbox", { name: /Per endpoint/ });
+  fireEvent.click(view.getByRole("region", { name: "Which caps?" }));
+  act(() => box.focus());
+  fireEvent.keyDown(box, { key: "a" });
+  fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+  expect(seen.acts).toEqual([
+    answering("ask-several", [
+      { kind: "picked", labels: ["Per endpoint"], words: "" },
+    ]),
+  ]);
+});
+
+test("in a note's shared card a letter picks in the question that holds the focus", () => {
+  const board = [
+    'root = Stack("stack", [Asks("own"), queue])',
+    'queue = Card([Title("Queue"), Decision("ask-one", []), Decision("ask-two", [])])',
+  ].join("\n");
+  const { view } = drawnLiveAt(
+    board,
+    withAsks([
+      asked("ask-one", "One cap?", { several: true }, CHOICE, "tendy"),
+      asked("ask-two", "Two caps?", { several: true }, CHOICE, "tendy"),
+    ]),
+    WREN,
+  );
+  const asks = within(
+    view.container.querySelector("[data-asks-note]") as HTMLElement,
+  );
+  const picked = (name: string) =>
+    within(asks.getByRole("region", { name }))
+      .getAllByRole("checkbox")
+      .map((one) => one.getAttribute("aria-checked"));
+  const first = within(
+    asks.getByRole("region", { name: "One cap?" }),
+  ).getAllByRole("checkbox")[0]!;
+  fireEvent.click(asks.getByRole("heading", { name: "One cap?" }));
+  act(() => first.focus());
+  fireEvent.keyDown(first, { key: "b" });
+  expect([picked("One cap?"), picked("Two caps?")]).toEqual([
+    ["false", "true"],
+    ["false", "false"],
+  ]);
+});
+
+const focusedName = () => document.activeElement?.getAttribute("aria-label");
+
+const lookNamed = (
+  view: ReturnType<typeof drawnLiveAt>["view"],
+  what: string,
+) => view.getByRole("region", { name: `Linden shows: ${what}` });
+
+const NOTES = lookOf("ask-notes", "The notes are in", WREN);
+const DEMO = lookOf("ask-tour", "The tour is in", WREN);
+
+test("a focused look keeps the focus when the look before it goes, down to the last one", () => {
+  const { view, movedTo } = drawnLooks([COPY, PLAN, NOTES]);
+  act(() => lookNamed(view, "The notes are in").focus());
+  movedTo({ ...fixture(), asks: [PLAN, NOTES] }, FIXTURE_NOW);
+  const withTwo = focusedName();
+  movedTo({ ...fixture(), asks: [NOTES] }, FIXTURE_NOW);
+  expect([withTwo, focusedName()]).toEqual([
+    "Linden shows: The notes are in",
+    "Linden shows: The notes are in",
+  ]);
+});
+
+test("when several looks go at once the focus lands on the first one after them", () => {
+  const { view, movedTo } = drawnLooks([COPY, PLAN, NOTES, DEMO]);
+  act(() => lookNamed(view, "The plan is in").focus());
+  movedTo({ ...fixture(), asks: [NOTES, DEMO] }, FIXTURE_NOW);
+  expect(focusedName()).toBe("Linden shows: The notes are in");
+});
+
+test("after Seen all the focus goes on to the next card", () => {
+  const { view, movedTo } = drawnLooks([COPY, PLAN, THIRD]);
+  const all = view.getByRole("button", { name: "Seen all 2" });
+  act(() => all.focus());
+  fireEvent.click(all);
+  movedTo({ ...fixture(), asks: [THIRD] }, FIXTURE_NOW);
+  expect(focusedName()).toBe("Moss shows: The page is up");
+});
+
+test("the focus goes on to an ask for a secret", () => {
+  const { view, movedTo } = drawnLiveAt(
+    'root = Stack("stack", [Asks("own")])',
+    { ...fixture(), asks: [EVERY_KIND[4]!, COPY] },
+    WREN,
+  );
+  act(() => lookNamed(view, "The copy is in").focus());
+  movedTo({ ...fixture(), asks: [EVERY_KIND[4]!] }, FIXTURE_NOW);
+  expect(focusedName()).toBe("Why The rate limiter's key?");
+});
+
+test("a look in a layer that holds the page answers its keys, and one behind such a layer does not", () => {
+  const { view, seen } = drawnLooks([COPY]);
+  const copy = lookNamed(view, "The copy is in");
+  fireEvent.click(copy);
+  const layer = document.createElement("div");
+  layer.setAttribute("aria-modal", "true");
+  document.body.append(layer);
+  fireEvent.keyDown(copy, { key: "Enter" });
+  const behind = seen.acts.length;
+  layer.remove();
+  view.container.setAttribute("aria-modal", "true");
+  fireEvent.keyDown(copy, { key: "Enter" });
+  expect([behind, seen.acts]).toEqual([0, seenOf("ask-copy")]);
+});
+
+test("a look that goes while the focus is elsewhere leaves the focus alone", () => {
+  const { view, movedTo } = drawnLooks([COPY, PLAN]);
+  view.getByRole("region", { name: "Linden shows: The copy is in" }).focus();
+  view.getByRole("button", { name: "Seen all 2" }).focus();
+  (document.activeElement as HTMLElement).blur();
+  movedTo({ ...fixture(), asks: [PLAN] }, FIXTURE_NOW);
+  expect(document.activeElement).toBe(document.body);
+});
+
+test("a look to approve and save never joins a shared card", () => {
+  const save = { ...PLAN, key: SAVE_REVIEW };
+  const { view } = drawnLooks([COPY, save]);
+  expect([
+    lookCards(view.container),
+    view.queryByRole("button", { name: /^Seen all/ }),
+  ]).toEqual([[["ask-copy"], ["ask-plan"]], null]);
+});
+
+test("a look placed in a note is drawn as a look, with Seen, and not as a question to decide", () => {
+  const { view, seen } = drawnLiveAt(
+    'root = Stack("stack", [Decision("ask-demo", [])])',
+    { ...fixture(), asks: [LOOK_IN] },
+    WREN,
+  );
+  const card = lookCard(view);
+  const seenPress = within(card).getByRole("button", { name: /^Seen/ });
+  expect([
+    within(card).queryByText(/^Waits for your/),
+    seenPress.textContent,
+  ]).toEqual([null, "Seen↵"]);
+  fireEvent.click(seenPress);
+  expect(seen.acts).toEqual([DEMO_SEEN]);
 });
 
 test("with own, nothing asked further in is drawn, and a garden with no question of its own draws nothing", () => {

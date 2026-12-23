@@ -48,7 +48,7 @@ import { useFolds } from "../descriptions/listing";
 import { useWindowPorts, type WindowPorts } from "../descriptions/window";
 import { GARDEN_IN_VIEW } from "../descriptions/live";
 import { NOTHING_BESIDE, type Seat, type Seats } from "../descriptions/seats";
-import { PressButton } from "../descriptions/parts/press/press";
+import { PressButton } from "../kit/press-button";
 import {
   CallId,
   BuildId,

@@ -19,7 +19,7 @@ import { CardPresses } from "../../../kit/press-card";
 import { useOffered } from "../../../kit/offered";
 import { openGarden } from "../../../transcript/tendy-refs";
 import { regionIn, Unread, useLive, type Live } from "../../live";
-import { PressButton } from "../press/press";
+import { PressButton } from "../../../kit/press-button";
 import { useCanvasSeat } from "../../selection";
 import { BadgeChip } from "../badge/badge";
 import { CardFace } from "../card/card";

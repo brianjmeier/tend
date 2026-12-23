@@ -4,8 +4,8 @@ import { Overlay } from "../../../../../../packages/kit/src/parts/overlay/overla
 import { GlyphPress } from "../../../kit/glyph-press";
 import { useSheetDismiss } from "../../../kit/modal-layer";
 import { Kbd } from "../../../kit/primitives";
-import { Nothing, drawn, type Acting, type PropsOf } from "../drawing";
-import { PressButton } from "../press/press";
+import { Nothing, drawn, type PropsOf } from "../drawing";
+import { PressButton, type Acting } from "../../../kit/press-button";
 import { Cover } from "../../place";
 
 export function ClosePress({ close }: { readonly close: Acting }) {

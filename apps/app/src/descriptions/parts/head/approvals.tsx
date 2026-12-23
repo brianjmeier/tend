@@ -11,7 +11,7 @@ import { tendyIn, type Live } from "../../live";
 import { useSettingsPort } from "../../settings-port";
 import { ProposalDecision } from "../decision/decision";
 import { MoreSheet, WaitsCount } from "../more/more";
-import { PressButton } from "../press/press";
+import { PressButton } from "../../../kit/press-button";
 
 const approvalsFor = ({ data, here }: Live, saves: boolean) => {
   const proposals = data.asks.filter(isApproval);

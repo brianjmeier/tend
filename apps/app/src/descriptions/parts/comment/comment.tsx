@@ -4,7 +4,7 @@ import { FIELD } from "../../../kit/field";
 import { cx } from "../../../kit/icons";
 import { drawn } from "../drawing";
 import { useSent } from "../fields";
-import { PressButton } from "../press/press";
+import { PressButton } from "../../../kit/press-button";
 
 export const PinNumber = createContext<number | null>(null);
 

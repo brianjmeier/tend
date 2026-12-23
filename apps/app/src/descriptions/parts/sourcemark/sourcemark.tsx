@@ -2,7 +2,7 @@ import { Press } from "../../../../../../packages/kit/src/parts/press/press";
 import { SourceMark } from "../../../../../../packages/kit/src/parts/sourcemark/sourcemark";
 import { SET_HERE, SourceChip, type Mark } from "../../../kit/source-mark";
 import { drawn } from "../drawing";
-import { PressButton } from "../press/press";
+import { PressButton } from "../../../kit/press-button";
 
 export const describedMark = (words: string): Mark => ({
   words,

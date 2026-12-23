@@ -57,6 +57,7 @@ export type Reach =
   | "box"
   | "conversation"
   | "garden"
+  | "garden-or-ask"
   | "opens";
 
 export type KeyGroup = "Shell" | "Garden" | "Questions" | "Composer";
@@ -362,7 +363,7 @@ const SHELL_KEYS: readonly Shortcut[] = [
     keys: chord("none", "T", ["t"]),
     group: "Garden",
     words: "Tend",
-    reach: "garden",
+    reach: "garden-or-ask",
     command: () => ({ kind: "next" }),
   },
   {
@@ -400,6 +401,8 @@ export type KeyRow = Pick<Shortcut, "keys" | "group" | "words">;
 export const COMMENT_KEY = "M";
 
 export const COMMENT_WORDS = "Comment on what is selected";
+
+export const LOOK_KEY = "O";
 
 export const COMMIT_KEY = "⌘↵";
 
@@ -463,12 +466,17 @@ const LISTED_ONLY: readonly KeyRow[] = [
   {
     keys: chord("none", "↵", []),
     group: "Questions",
-    words: "Finish writing or send the completed answer",
+    words: "Finish writing, send the completed answer, or mark a look seen",
   },
   {
     keys: chord("⌘", COMMIT_KEY, []),
     group: "Questions",
     words: "Send the answer from any field once every question is answered",
+  },
+  {
+    keys: chord("none", LOOK_KEY, []),
+    group: "Questions",
+    words: "Open what a look shows",
   },
   { keys: chord("none", "⇧↵", []), group: "Questions", words: "New line" },
   {
@@ -532,9 +540,17 @@ export const writesText = (target: EventTarget | null): boolean => {
   return target.tagName === "TEXTAREA" || target.isContentEditable;
 };
 
+export type LettersOf = "page" | "ask" | "field";
+
+export const lettersOf = (target: EventTarget | null): LettersOf => {
+  if (isEditable(target)) return "field";
+  return target instanceof HTMLElement && target.closest("[data-ask]") !== null
+    ? "ask"
+    : "page";
+};
+
 export const ownsLetters = (target: EventTarget | null): boolean =>
-  isEditable(target) ||
-  (target instanceof HTMLElement && target.closest("[data-ask]") !== null);
+  lettersOf(target) !== "page";
 
 export const escapesOwnedSurface = (shortcut: Shortcut): boolean =>
   shortcut.reach === "anywhere";
@@ -542,7 +558,7 @@ export const escapesOwnedSurface = (shortcut: Shortcut): boolean =>
 export type Owner = "page" | "palette" | "dialog";
 
 export type Where = {
-  readonly letters: boolean;
+  readonly letters: LettersOf;
   readonly owner: Owner;
   readonly row: boolean;
   readonly garden: boolean;
@@ -569,9 +585,11 @@ const reaches = (reach: Reach, where: Where): boolean => {
   if (reach === "page-or-palette") return where.owner !== "dialog";
   if (where.owner !== "page") return false;
   if (reach === "page" || reach === "page-held") return true;
-  if (reach === "garden") return where.garden && !where.letters;
+  if (reach === "garden") return where.garden && where.letters === "page";
+  if (reach === "garden-or-ask")
+    return where.garden && where.letters !== "field";
   if (reach === "opens") return where.garden && where.opens;
-  if (where.letters) return false;
+  if (where.letters !== "page") return false;
   return reach === "no-text" || where.row;
 };
 
@@ -657,3 +675,6 @@ const modalOpen = (): Owner => {
     return "dialog";
   return modals.length > 0 ? "palette" : "page";
 };
+
+export const hasTheKeys = (card: Element): boolean =>
+  ownerOf(card) === "page" || card.closest('[aria-modal="true"]') !== null;

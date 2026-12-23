@@ -5,7 +5,7 @@ import { RoleChip } from "../../../kit/role-chip";
 import { Reading, whoIn, type Missing } from "../../live";
 import { drawn, type Pressing, type PropsOf } from "../drawing";
 import { WaitsMark } from "../need/need";
-import { PressButton } from "../press/press";
+import { PressButton } from "../../../kit/press-button";
 
 export const NO_TENDY: Missing = { words: "That Tendy is no longer there." };
 

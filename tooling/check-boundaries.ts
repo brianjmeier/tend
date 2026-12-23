@@ -210,7 +210,7 @@ const relaysDrawing = (name: string, target: string): boolean =>
   !name.startsWith(`${DESCRIPTIONS}parts/`) &&
   (relaysPart(name, target) || relaysKind(name, target));
 const RENDER_SAYS: Readonly<Record<RenderRule, string>> = {
-  drawings: `a part's drawing is reached through ${DESCRIPTIONS}drawn.tsx alone, and a region kind only from inside ${DESCRIPTIONS}, where a part alone re-exports one`,
+  drawings: `a part's drawing is reached through ${DESCRIPTIONS}drawn.tsx alone, and a region kind only from inside ${DESCRIPTIONS}, where a part alone re-exports one; what something else needs too moves down to apps/app/src/kit/, and is never copied to get past this`,
   host: `the host and the descriptions Tend ships (${SHIPPED}) import no primitive (apps/app/src/kit/) and no screen's folder (${SCREEN_FOLDERS.filter((folder) => folder !== "kit").join(", ")})`,
 };
 
