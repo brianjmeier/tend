@@ -1,0 +1,183 @@
+name: Computer use on Linux
+run-name: ${{ github.event_name == 'schedule' && 'Every Linux desktop' || 'One X11 and one Wayland desktop of each distro' }}
+
+on:
+  pull_request:
+    branches-ignore: [codex/public/pre-main]
+    paths: &paths
+      - toolkits/computer/**
+      - native/computer-linux/**
+      - native/computer/acting/**
+      - packages/tend/**
+      - packages/world/**
+      - flake.nix
+      - flake.lock
+      - .github/workflows/computer-linux.yml
+  push:
+    branches: [main]
+    paths: *paths
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+    inputs:
+      times:
+        description: How often each desktop is tried
+        default: "1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: computer-linux-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # A change tries what people use most. Every night, and by hand, all of them.
+  WHICH: all
+  TIMES: "1"
+
+jobs:
+  list:
+    name: List the machines
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      machines: ${{ steps.list.outputs.machines }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - id: list
+        run: echo "machines=$(bun native/computer-linux/desktop/combinations.ts "$WHICH")" >> "$GITHUB_OUTPUT"
+
+  helper:
+    name: The helper on ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compile it on the oldest Linux Tend ships for, and hold it to its own tests
+        run: CHECK=1 bash native/computer-linux/desktop/run.sh helper
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: helper-${{ matrix.arch }}
+          path: .cache/computer-linux/built-${{ matrix.arch }}
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 7
+
+  try:
+    name: ${{ matrix.machine.distro }} · ${{ matrix.machine.arch }}
+    needs: [list, helper]
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: ${{ fromJSON(needs.list.outputs.machines) }}
+    runs-on: ${{ matrix.machine.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    # Room for five tries of every window manager.
+    timeout-minutes: 90
+    env:
+      DISTRO: ${{ matrix.machine.distro }}
+      ARCH: ${{ matrix.machine.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - id: install
+        run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: helper-${{ matrix.machine.arch }}
+          path: .cache/computer-linux/built-${{ matrix.machine.arch }}
+      - name: Hold every promise on each of its desktops
+        run: bun native/computer-linux/desktop/tries.ts "$DISTRO" "$WHICH" "$TIMES"
+      - name: Keep what was found, with pictures of the screen
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tried-${{ matrix.machine.distro }}-${{ matrix.machine.arch }}
+          path: .cache/computer-linux/${{ matrix.machine.distro }}-*
+          include-hidden-files: true
+          retention-days: 14
+
+  machine:
+    name: A whole computer · ${{ matrix.machine }}
+    needs: helper
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [debian-xfce, ubuntu-openbox, arch-hyprland]
+    # GitHub's arm64 machines run no virtual ones.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      MACHINE: ${{ matrix.machine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - id: install
+        run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: helper-amd64
+          path: .cache/computer-linux/built-amd64
+      - name: Let this job run virtual machines
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends qemu-system-x86 qemu-utils genisoimage socat imagemagick
+          sudo chmod a+rw /dev/kvm
+      - name: Sign in to it and hold every promise there
+        run: bun native/computer-linux/desktop/machine.ts "$MACHINE" "$TIMES"
+      - name: Keep what was found, with pictures of the screen
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: machine-${{ matrix.machine }}
+          path: .cache/computer-linux/machine-*
+          include-hidden-files: true
+          retention-days: 14
+
+  every:
+    name: Every desktop was tried whole
+    needs: [list, helper, try, machine]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: tried-*
+          path: tried
+          merge-multiple: true
+      - name: No job may fail or be left out
+        run: jq -e 'all(.[]; .result == "success")' <<<"$NEEDS"
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+      - if: ${{ !cancelled() }}
+        run: bun native/computer-linux/desktop/combinations.ts "$WHICH" "$TIMES" tried | tee -a "$GITHUB_STEP_SUMMARY"

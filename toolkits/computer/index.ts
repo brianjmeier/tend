@@ -90,7 +90,7 @@ type OnMac = Exclude<Name, "takeOver" | "giveBack">;
 type InWindow = Exclude<OnMac, "windows" | "look" | "open">;
 
 // The driver would have keys sent to the front, which Tend never does.
-const TO_THE_FRONT = /foreground|delivery_mode/i;
+const TO_THE_FRONT = /foreground|delivery_mode(?!=background)/i;
 const NOT_FROM_BEHIND =
   "This app does not take that from Tend, so nothing was sent. For a field, try computer.set with its element. Otherwise tell the person what is left to do.";
 const MAY_NOT_ARRIVE =
@@ -177,6 +177,13 @@ const windowsAnswer = (windows: readonly Listed[]): Answer =>
 // The driver asks an app for its page again after this long, and asking sooner puts the page off.
 const PAGE_COMES_MS = 3_000;
 
+/** What there is to say of a look's picture beside what is in it. */
+const notesIn = ({
+  notes,
+}: {
+  readonly [key: string]: unknown;
+}): readonly string[] => (Array.isArray(notes) ? notes.map(String) : []);
+
 /** Reads a window, and once more when the driver says that its page is late. */
 const readsPage = async (
   doing: Doing,
@@ -244,6 +251,7 @@ const looked = async (
             : app,
           ...(missing === null ? [] : [missing]),
           ...(mayBeOld(told.facts) ? [MAY_BE_OLD] : []),
+          ...notesIn(told.facts),
           ...(truncated === true
             ? ["Some rows are missing: name what you want in find."]
             : []),
@@ -330,7 +338,7 @@ const BY_MENU =
 const NO_MENU =
   "That app has no menu of that name, so nothing was chosen. Give the names from the menu bar down, as they are written.";
 
-const UNREAD_MENUS = tryAgain("The Mac could not read that app's menus");
+const UNREAD_MENUS = tryAgain("The computer could not read that app's menus");
 
 const menuName = (title: string): string =>
   title
@@ -386,7 +394,7 @@ const acted = async (
       ? keyInside(
           name,
           (name === "type" ? input.text : input.value) as string,
-          aims.some(seen.isTextArea),
+          aims.some(seen.isTextArea) || mac.judgesLines(),
         )
       : null;
   if (key !== null) return refused("invalid", key);

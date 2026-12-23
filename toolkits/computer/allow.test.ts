@@ -27,6 +27,7 @@ import {
   type PlayedMac,
 } from "./fixtures";
 import computer from "./index";
+import { systemOf } from "./system";
 
 const played: PlayedMac[] = [];
 afterEach(() => {
@@ -207,6 +208,7 @@ describe("the card that asks for an app", () => {
         { tendy: own(tend) },
         appNamed("Notes"),
         true,
+        systemOf(tend.world, null),
       );
 
     test("a card is to be answered within a day", async () => {

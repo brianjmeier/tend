@@ -58,7 +58,9 @@ afterEach(() => {
   for (const mac of played.splice(0)) expect(mac.misfits).toEqual([]);
 });
 
-const ready = (front: number | null) => {
+const DESKTOPS = ["mac", "x11"] as const;
+
+const ready = (front: number | null, desktop: (typeof DESKTOPS)[number]) => {
   const g = garden({
     toolkits: [computer, personsSettings("")],
     roles: [role("driver", ["computer"])],
@@ -69,7 +71,8 @@ const ready = (front: number | null) => {
     { screen: true, accessibility: true },
     twoApps,
   );
-  played.push(mac);
+  if (desktop === "mac") played.push(mac);
+  else mac.on(desktop);
   mac.now({ front: front === null });
   return { g, mac, tend: g.wear("driver") };
 };
@@ -100,126 +103,193 @@ const TOOLS: readonly (readonly [string, { readonly [key: string]: Json }])[] =
   ];
 const POINTERS = ["computer.click", "computer.scroll", "computer.drag"];
 
-/** What reached an app: every call but the lists of what is open. */
+type Sent = Pick<Asked, "tool" | "input">;
+
+/** What the helper was asked to send itself, as it does with keys on Linux. */
+const sentByHelper = (mac: PlayedMac): readonly Sent[] =>
+  mac.questions.flatMap((one) => {
+    const input = one as Asked["input"];
+    return input.action === "keys" ? [{ tool: "keys", input }] : [];
+  });
+
+/** What reached an app: every call but the lists of what is open, and every key the helper sent. */
 const reached = (
-  asked: readonly Asked[],
+  mac: PlayedMac,
   { pid }: typeof NOTES,
+  before = { asked: 0, keys: 0 },
 ): readonly string[] =>
-  asked
+  [
+    ...mac.asked.slice(before.asked),
+    ...mac.after,
+    ...sentByHelper(mac).slice(before.keys),
+  ]
     .filter((one) => one.tool !== "list_windows" && one.input.pid === pid)
     .map((one) => one.tool);
+
+const soFar = (mac: PlayedMac) => ({
+  asked: mac.asked.length,
+  keys: sentByHelper(mac).length,
+});
 
 const takeOver = (tend: Tend) =>
   tend.call("computer.takeOver", { why: "adding oat milk" });
 
-describe("with Notes allowed, and Mail open in front of it", () => {
-  test("nothing is sent to Mail, whatever the tool, from behind or in front", async () => {
-    for (const isFront of [false, true]) {
-      const played = ready(null);
-      await allowed(played, NOTES);
-      const { tend, mac } = played;
-      if (isFront) await takeOver(tend);
-      await tend.call("computer.look", { window: MAIL.window });
-      for (const [tool, input] of TOOLS)
-        await tend.call(tool, { ...input, window: MAIL.window });
-      expect(reached([...mac.asked, ...mac.after], MAIL)).toEqual([]);
-    }
-  });
-
-  test("nothing is sent to Notes once it is taken off the list, however late before the action that is", async () => {
-    for (const isFront of [false, true])
-      for (const [tool, input] of TOOLS) {
-        const played = ready(null);
+describe.each([...DESKTOPS])(
+  "on %s, with Notes allowed, and Mail open in front of it",
+  (desktop) => {
+    test("nothing is sent to Mail, whatever the tool, from behind or in front", async () => {
+      for (const isFront of [false, true]) {
+        const played = ready(null, desktop);
         await allowed(played, NOTES);
-        const { g, tend, mac } = played;
+        const { tend, mac } = played;
         if (isFront) await takeOver(tend);
-        const before = mac.asked.length;
-        const asked = mac.questions.length;
-        // The first question shows who acts there. The next is the last one before it is sent.
-        mac.atQuestion(2, () => g.choose("overlay.allowed", []));
-        const answer = await tend.call(tool, {
-          ...input,
-          window: NOTES.window,
-        });
-        expect([tool, isFront, answer.kind]).toEqual([
-          tool,
-          isFront,
-          "refused",
-        ]);
-        expect([tool, reached(mac.asked.slice(before), NOTES)]).toEqual([
-          tool,
-          [],
-        ]);
-        // A drag from behind is refused before that.
-        if (tool !== "computer.drag" || isFront)
-          expect(mac.questions.length).toBeGreaterThan(asked + 1);
+        await tend.call("computer.look", { window: MAIL.window });
+        for (const [tool, input] of TOOLS)
+          await tend.call(tool, { ...input, window: MAIL.window });
+        expect(reached(mac, MAIL)).toEqual([]);
       }
-  });
-
-  for (const [tool, input] of TOOLS.filter(([one]) => POINTERS.includes(one)))
-    test(`${tool} ${JSON.stringify(input)} sends nothing in front while Mail stays there`, async () => {
-      const played = ready(MAIL.window);
-      await allowed(played, NOTES);
-      const { tend, mac } = played;
-      await takeOver(tend);
-      await tend.call(tool, { ...input, window: NOTES.window });
-      expect(
-        mac.asked.filter((one) => one.input.delivery_mode === "foreground"),
-      ).toEqual([]);
     });
 
-  for (const [tool, input] of TOOLS.filter(([one]) => !POINTERS.includes(one)))
-    test(`${tool} ${JSON.stringify(input)} goes to Notes alone after taking over, never to the front`, async () => {
-      const played = ready(null);
-      await allowed(played, NOTES);
-      const { tend, mac } = played;
-      await takeOver(tend);
-      const before = mac.asked.length;
-      await tend.call(tool, { ...input, window: NOTES.window });
-      const sent = mac.asked
-        .slice(before)
-        .filter((one) => one.tool !== "list_windows");
-      expect(sent.map((one) => one.input.pid)).toEqual([NOTES.pid]);
-      expect(sent[0]!.input.delivery_mode ?? "background").toBe("background");
+    test("nothing is sent to Notes once it is taken off the list, however late before the action that is", async () => {
+      for (const isFront of [false, true])
+        for (const [tool, input] of TOOLS) {
+          const played = ready(null, desktop);
+          await allowed(played, NOTES);
+          const { g, tend, mac } = played;
+          if (isFront) await takeOver(tend);
+          const before = soFar(mac);
+          const asked = mac.questions.length;
+          // The first question shows who acts there. The next is the last one before it is sent.
+          mac.atQuestion(2, () => g.choose("overlay.allowed", []));
+          const answer = await tend.call(tool, {
+            ...input,
+            window: NOTES.window,
+          });
+          expect([tool, isFront, answer.kind]).toEqual([
+            tool,
+            isFront,
+            "refused",
+          ]);
+          expect([tool, reached(mac, NOTES, before)]).toEqual([tool, []]);
+          // A drag from behind is refused before that.
+          if (tool !== "computer.drag" || isFront)
+            expect(mac.questions.length).toBeGreaterThan(asked + 1);
+        }
     });
 
-  test("Mail is not opened", async () => {
-    const played = ready(null);
-    await allowed(played, NOTES);
-    await played.tend.call("computer.open", { app: "Mail" });
-    expect(played.mac.asked.map((one) => one.tool)).not.toContain("launch_app");
-  });
+    for (const [tool, input] of TOOLS.filter(([one]) => POINTERS.includes(one)))
+      test(`${tool} ${JSON.stringify(input)} sends nothing in front while Mail stays there`, async () => {
+        const played = ready(MAIL.window, desktop);
+        await allowed(played, NOTES);
+        const { tend, mac } = played;
+        await takeOver(tend);
+        await tend.call(tool, { ...input, window: NOTES.window });
+        expect(
+          mac.asked.filter((one) => one.input.delivery_mode === "foreground"),
+        ).toEqual([]);
+      });
 
-  test("the list names Mail and says nothing of what is in it", async () => {
-    const played = ready(null);
-    await allowed(played, NOTES);
-    const said = JSON.stringify(await played.tend.call("computer.windows", {}));
-    expect(said).toContain("Shopping");
-    expect(said).toContain("Mail");
-    expect(said).not.toContain("Harbour");
-  });
+    for (const [tool, input] of TOOLS.filter(
+      ([one]) => !POINTERS.includes(one),
+    ))
+      test(`${tool} ${JSON.stringify(input)} goes to Notes alone after taking over, never to the front`, async () => {
+        const played = ready(null, desktop);
+        await allowed(played, NOTES);
+        const { tend, mac } = played;
+        await takeOver(tend);
+        const before = soFar(mac);
+        await tend.call(tool, { ...input, window: NOTES.window });
+        const sent = [
+          ...mac.asked.slice(before.asked),
+          ...sentByHelper(mac).slice(before.keys),
+        ].filter((one) => one.tool !== "list_windows");
+        expect(sent.map((one) => one.input.pid)).toEqual([NOTES.pid]);
+        expect(sent[0]!.input.delivery_mode ?? "background").toBe("background");
+      });
 
-  test("Notes is out of reach from the moment the person takes it off the list", async () => {
-    const played = ready(null);
-    await allowed(played, NOTES);
-    const { g, tend, mac } = played;
-    const before = mac.asked.length;
-    g.choose("overlay.allowed", []);
-    await tend.call("computer.click", { ...AT, window: NOTES.window });
-    await tend.call("computer.look", { window: NOTES.window });
-    expect(reached(mac.asked.slice(before), NOTES)).toEqual([]);
+    test("Mail is not opened", async () => {
+      const played = ready(null, desktop);
+      await allowed(played, NOTES);
+      await played.tend.call("computer.open", { app: "Mail" });
+      expect(played.mac.asked.map((one) => one.tool)).not.toContain(
+        "launch_app",
+      );
+    });
+
+    test("the list names Mail and says nothing of what is in it", async () => {
+      const played = ready(null, desktop);
+      await allowed(played, NOTES);
+      const said = JSON.stringify(
+        await played.tend.call("computer.windows", {}),
+      );
+      expect(said).toContain("Shopping");
+      expect(said).toContain("Mail");
+      expect(said).not.toContain("Harbour");
+    });
+
+    test("Notes is out of reach from the moment the person takes it off the list", async () => {
+      const played = ready(null, desktop);
+      await allowed(played, NOTES);
+      const { g, tend, mac } = played;
+      const before = soFar(mac);
+      g.choose("overlay.allowed", []);
+      await tend.call("computer.click", { ...AT, window: NOTES.window });
+      await tend.call("computer.look", { window: NOTES.window });
+      expect(reached(mac, NOTES, before)).toEqual([]);
+    });
+  },
+);
+
+test("on Linux the keys go with the app they are for, so the helper can hold the window to it", async () => {
+  const played = ready(null, "x11");
+  await allowed(played, NOTES);
+  const { tend, mac } = played;
+  await tend.call("computer.type", {
+    ...AT,
+    window: NOTES.window,
+    text: "oat milk",
   });
+  expect(sentByHelper(mac).map((one) => one.input)).toMatchObject([
+    {
+      ...NOTES,
+      bundle: "com.example.Notes",
+      team: "HARBOUR001",
+      text: "oat milk",
+      at: { x: 120, y: 60 },
+    },
+  ]);
+  expect(mac.asked.map((one) => one.tool)).not.toContain("type_text");
 });
 
 test("only mac.ts opens the driver and sends anything to it", async () => {
   const opens = [];
   const sends = [];
+  const asks = [];
   for (const file of new Bun.Glob("**/*.ts").scanSync(import.meta.dir)) {
     if (file.endsWith(".test.ts")) continue;
     const code = await Bun.file(`${import.meta.dir}/${file}`).text();
     if (code.includes("openDriver")) opens.push(file);
     if (/driver\??\.call\(/.test(code)) sends.push(file);
+    if (/system\.first\(/.test(code)) asks.push(file);
   }
   expect(opens.sort()).toEqual(["driver.ts", "mac.ts"]);
   expect(sends).toEqual(["mac.ts"]);
+  expect(asks).toEqual(["mac.ts"]);
+});
+
+test("on Linux, where the driver's rows do not name a file dialog, one that cannot be told apart stops everything", async () => {
+  const { g, mac, tend } = ready(null, "x11");
+  await allowed({ g, tend }, NOTES);
+  mac.now({ panel: "unsure" });
+  const before = soFar(mac);
+  for (const [tool, input] of [["computer.look", {}] as const, ...TOOLS])
+    expect(
+      JSON.stringify(
+        await tend.call(
+          tool as never,
+          { window: NOTES.window, ...input } as never,
+        ),
+      ),
+    ).toMatch(/could not tell whether an Open or Save panel|Only while|front/);
+  expect(reached(mac, NOTES, before)).toEqual([]);
 });

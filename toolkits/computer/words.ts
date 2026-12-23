@@ -99,6 +99,8 @@ const OURS: readonly (readonly [RegExp, string])[] = [
   [/press_key|hotkey/g, "computer.key"],
   [/element_token/g, "element"],
   [/window_id/g, "window"],
+  // Its Linux driver says this as well.
+  [/macOS keeps this menu item/g, "This app keeps that menu item"],
 ];
 // It quotes labels of the app, which can be of any length.
 const LONGEST_ANSWER = 2_000;

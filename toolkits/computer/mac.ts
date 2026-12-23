@@ -34,12 +34,12 @@ import {
 } from "./bar";
 import { stopsIn, type Heard } from "./stops";
 import {
+  hasPanel,
+  numbersIn,
   windowsIn,
   type Seen,
   type Spot,
   type Window,
-  hasPanel,
-  PANEL_MARKS,
 } from "./seen";
 import { inOurWords, onlyWhy, plain, tryAgain } from "./words";
 import { LOST, openDriver, refusedFor, type Driver, type Told } from "./driver";
@@ -99,7 +99,9 @@ class Held extends Error {
 const held = (kind: Parameters<typeof refused>[0], why: string): Held =>
   new Held(refused(kind, why));
 
-const UNREAD_APPS = tryAgain("The Mac could not tell whose window that is");
+const UNREAD_APPS = tryAgain(
+  "The computer could not tell whose window that is",
+);
 
 export const NO_WINDOW =
   "No window you can use has that number. List them again with computer.windows. Tend's own windows, and apps the person leaves out, are never yours to use.";
@@ -117,10 +119,10 @@ const TENDS_OWN =
   "That is Tend itself, and only the person uses Tend's own windows, so nothing was opened. Ask them for what you need there.";
 
 const NO_APP =
-  "No app of that name is installed on this Mac, so nothing was opened.";
+  "No app of that name is installed on this computer, so nothing was opened.";
 
 const PANEL =
-  "An Open or Save panel of that app is up, or another panel that macOS itself draws, and it can show any file. While it is there, nothing in that app's windows is seen or done. Ask the person to choose in it or close it, then look again.";
+  "An Open or Save panel of that app is up, or another panel that the system itself draws, and it can show any file. While it is there, nothing in that app's windows is seen or done. Ask the person to choose in it or close it, then look again.";
 
 const PANEL_UNTOLD =
   "Tend could not tell whether an Open or Save panel is up in that app, so nothing was seen or done. Try again in a moment. If it stays so, ask the person to bring the window to the front.";
@@ -240,6 +242,8 @@ export type Mac = {
   enter(who: Who, mode: Mode | null): Promise<void>;
   giveBack(tendy: TendyId): Promise<void>;
   isFront(tendy: TendyId): boolean;
+  /** Whether it is judged here, right before a value is set, that several lines go only into a text area. */
+  judgesLines(): boolean;
   /** The titles of an app's menus from the left, the Apple menu first, or null when they cannot be read. */
   menus(window: Window): Promise<readonly string[] | null>;
   /** What each Tendy last saw in each window. */
@@ -359,13 +363,15 @@ const macOn = ({ world, folder }: Tend): Mac => {
       bar === null || bar.ended() ? openBar(world, helper, stop) : bar,
       driver === null || driver.ended() ? missingGrants(world, helper) : null,
     ]);
-    if (typeof up === "string") return up;
-    bar = up;
+    if (typeof up !== "string") bar = up;
+    // It says what the person can do, and a bar that did not come up often lacks the same.
     if (missing !== null) return missing;
+    if (typeof up === "string") return up;
     if (driver === null || driver.ended()) {
       const made = await openDriver(
         world,
         helper.replace(/[^/]+$/, "cua-driver"),
+        up.system.driver,
         () => void bar?.ask({ action: "release" }),
       );
       if (typeof made === "string") return made;
@@ -480,11 +486,27 @@ const macOn = ({ world, folder }: Tend): Mac => {
       if (bar === null || bar.ended()) throw held("unreachable", BAR_GONE);
     });
 
+  /** Where in the window an action goes, from the Tendy's own look at it: one point, or both ends of a drag. */
+  const insideOf = (
+    session: string,
+    { window_id: window, element_token: element, ...input }: Fields,
+  ): readonly Spot[] => {
+    const seen = looks.get(session as TendyId)?.get(window as number);
+    const spots = [
+      { x: input.x, y: input.y },
+      { x: input.from_x, y: input.from_y },
+      { x: input.to_x, y: input.to_y },
+    ].flatMap((spot) => numbersIn(spot, ["x", "y"]) ?? []);
+    const aims = typeof element === "string" ? [element] : spots;
+    return aims.flatMap((aim) => seen?.pointsAt(aim)[0] ?? []);
+  };
+
   const call = async (
     { tend, who, signal }: Doing,
     session: string,
     tool: string,
     input: Fields,
+    app: AppHere | null,
   ): Promise<Told> => {
     // The last thing before it is sent: the person must be able to see and stop it.
     const ending = AbortSignal.any([tend.signal, signal]);
@@ -492,12 +514,25 @@ const macOn = ({ world, folder }: Tend): Mac => {
     if (bar === null || bar.ended() || driver === null)
       throw held("unreachable", BAR_GONE);
     if (driver.ended()) throw held("unreachable", DRIVER_ANEW);
-    return driver.call(
+    const { system } = bar;
+    const own =
+      app === null
+        ? null
+        : system.first(tool, input, insideOf(session, input), app);
+    const said = own === null ? null : await bar.ask(own);
+    if (own !== null) {
+      const told = system.heard(said);
+      if (told !== null) return told;
+      ending.throwIfAborted();
+    }
+    const told = await driver.call(
       tool,
-      { ...input, session },
+      { ...system.taken(input, said), session },
       ending,
       stopOf(who.tendy).signal,
     );
+    ending.throwIfAborted();
+    return system.shown({ tool, input }, app, told, bar.ask);
   };
 
   // One at a time, so that two Tendies who need the same app raise one card.
@@ -509,13 +544,17 @@ const macOn = ({ world, folder }: Tend): Mac => {
     const never = neverUsed(app);
     if (never !== null) throw never;
     if ((await answerFor(tend, who.tendy, app)) === "allowed") return;
-    const asked = asking.then(() => askFor(tend, who, app, mayRaise));
+    const asked = asking.then(() =>
+      askFor(tend, who, app, mayRaise, bar!.system),
+    );
     asking = asked.catch(() => null);
     throw new Held(await asked);
   };
 
   /** Asks the driver, which also reads windows on other spaces, when the Mac could not tell. */
   const hasNoPanel = async (doing: Doing, target: Window): Promise<void> => {
+    const marks = bar?.system.panelMarks ?? null;
+    if (marks === null) throw held("unreachable", PANEL_UNTOLD);
     const told = await call(
       doing,
       `${doing.who.tendy}-panel`,
@@ -523,10 +562,11 @@ const macOn = ({ world, folder }: Tend): Mac => {
       {
         pid: target.pid,
         window_id: target.window,
-        query: PANEL_MARKS,
+        query: marks,
         include_screenshot: false,
         tree_format: "both",
       },
+      null,
     );
     if (told.kind === "told" && hasPanel(told.facts))
       throw held("denied", PANEL);
@@ -572,7 +612,7 @@ const macOn = ({ world, folder }: Tend): Mac => {
   ): Promise<{ readonly told: Told; readonly closed: boolean }> => {
     const { tend, who } = doing;
     const left = leftOutOn(tend).join();
-    const told = await call(doing, session, tool, input);
+    const told = await call(doing, session, tool, input, app);
     return {
       told,
       closed:
@@ -753,7 +793,7 @@ const macOn = ({ world, folder }: Tend): Mac => {
     input: Fields,
   ): Promise<readonly Listed[]> => {
     const told = await inDriversTurn(doing, () =>
-      call(doing, doing.who.tendy, tool, input),
+      call(doing, doing.who.tendy, tool, input, null),
     );
     if (told.kind === "refused")
       throw held("unreachable", inOurWords(told.why));
@@ -802,7 +842,7 @@ const macOn = ({ world, folder }: Tend): Mac => {
               let now = await stands(doing, target, { raise: true, points });
               if (now.pointer?.front === false) {
                 // The driver knows more ways to raise a window, and takes a second over each.
-                await call(doing, doing.who.tendy, "bring_to_front", at);
+                await call(doing, doing.who.tendy, "bring_to_front", at, null);
                 now = await stands(doing, target, { points });
               }
               if (now.pointer === null) throw held("unreachable", UNREAD_APPS);
@@ -849,13 +889,14 @@ const macOn = ({ world, folder }: Tend): Mac => {
         window: null,
       });
       doing.signal.throwIfAborted();
-      return windowsNow(doing, "launch_app", { name: said.path });
+      return windowsNow(doing, "launch_app", bar!.system.opens(said.path));
     },
     giveBack: (tendy) => {
       acts(tendy);
       return leave(tendy);
     },
     isFront: (tendy) => hereNow(tendy)?.mode.kind === "front",
+    judgesLines: () => bar?.system.judgesLines === true,
     menus: async ({ pid }) => {
       const said = await bar?.ask({ action: "menus", pid });
       return Array.isArray(said?.titles) && said.titles.length > 0
@@ -912,7 +953,8 @@ const openedIn = (all: Told): readonly Window[] =>
           (one) =>
             isRecord(one) &&
             one.is_on_screen === true &&
-            [0, 8].includes(Number(one.layer)),
+            // Linux knows no layers.
+            [0, 8].includes(Number(one.layer ?? 0)),
         ),
       })
     : [];

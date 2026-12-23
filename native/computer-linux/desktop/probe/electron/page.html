@@ -1,0 +1,60 @@
+<!doctype html>
+<title>Probe</title>
+<style>
+  body {
+    margin: 8px;
+    font: 14px sans-serif;
+    display: grid;
+    gap: 6px;
+  }
+  #rows {
+    height: 160px;
+    overflow: auto;
+  }
+  #canvas {
+    height: 120px;
+    background: #bfdecc;
+  }
+</style>
+<button id="add">Add</button>
+<input aria-label="Name" />
+<input aria-label="Notes" />
+<input aria-label="Password" type="password" />
+<input aria-label="Amount" type="number" value="0" />
+<input aria-label="Volume" type="range" value="0" />
+<div id="rows" role="region" aria-label="Rows" tabindex="0"></div>
+<div id="canvas"></div>
+<script>
+  const NAME = new URLSearchParams(location.search).get("name");
+  document.title = `Probe ${NAME}`;
+  const { ipcRenderer } = require("electron");
+  const log = (what, facts) => ipcRenderer.send("log", what, facts);
+  const rows = document.querySelector("#rows");
+  rows.innerHTML = Array.from(
+    { length: 60 },
+    (_, n) => `<div>Row ${n}</div>`,
+  ).join("");
+  rows.addEventListener("scroll", () =>
+    log("scrolled", { to: rows.scrollTop }),
+  );
+  document.querySelector("#add").addEventListener("click", (e) => {
+    log("clicked", { button: "Add", trusted: e.isTrusted });
+    const { value } = document.querySelector("input");
+    rows.firstChild.textContent = `Added ${value.slice(-12)}`;
+  });
+  for (const one of document.querySelectorAll("input"))
+    one.addEventListener("input", () =>
+      log("changed", { field: one.ariaLabel, value: one.value }),
+    );
+  addEventListener("keydown", (e) =>
+    log("key", { key: e.key, held: Number(e.ctrlKey) }),
+  );
+  const canvas = document.querySelector("#canvas");
+  for (const [type, what] of [
+    ["mousedown", "press"],
+    ["mouseup", "release"],
+  ])
+    canvas.addEventListener(type, (e) =>
+      log(what, { x: e.offsetX, y: e.offsetY, button: e.button + 1 }),
+    );
+</script>

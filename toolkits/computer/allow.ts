@@ -26,6 +26,7 @@ import {
   type Tend,
   type TendyId,
 } from "tend";
+import type { System } from "./system";
 import {
   AFTER_NOT_NOW,
   plain,
@@ -46,6 +47,8 @@ export type AppHere = {
   readonly tend: boolean;
   readonly left: boolean;
   readonly service: boolean;
+  /** Why it can never be allowed, where the helper says so. */
+  readonly why?: string;
 };
 
 export const appIn = (value: unknown): AppHere | null =>
@@ -61,9 +64,6 @@ export const appIn = (value: unknown): AppHere | null =>
 
 export const listUnread = (list: "allows" | "leaves out"): string =>
   `Tend could not read which apps the person ${list}, so nothing was seen or done. Ask them to look at that list in Settings.`;
-
-const unsignedWords = (name: string): string =>
-  `${name} has no developer's signature that this computer can check, so it cannot be told from a copy, and the person cannot allow it. Nothing was seen or done. Tell them so, and do not look for another way.`;
 
 const waitingWords = (name: string): string =>
   `The person has not allowed ${name} yet, so nothing of it was seen or done. A card asks them now, and you get a message when they answer. ${WHILE_IT_WAITS} Do what else you can without it, tell them what waits, and do not try ${name} again before they answer.`;
@@ -172,6 +172,7 @@ const cardOf = ({
   key,
   asker,
   answerBy,
+  system,
 }: {
   readonly app: AppHere;
   readonly garden: RosterEntry;
@@ -179,16 +180,17 @@ const cardOf = ({
   readonly key: string;
   readonly asker: TendyId;
   readonly answerBy: string;
+  readonly system: System;
 }) => {
   const name = quoted(plain(app.name, 40));
-  const developer = plain(app.developer, 60);
+  const { context, from } = system.origin(app, plain(app.developer, 60));
   const isHome = garden.parent === null;
   const named = isHome ? "Home" : plain(garden.name, 40);
   const shown = isHome ? named : quoted(named);
   const where = garden.machine === here ? "" : ` on ${garden.machine}`;
   const one: AllowedApp = {
     app: plain(app.name, 40),
-    developer: app.store ? `App Store, ${developer}` : developer,
+    developer: from,
     in: `${named}${where}`,
     garden: garden.id,
     ...gardenStanding(garden),
@@ -200,9 +202,7 @@ const cardOf = ({
   return {
     key,
     holdsUp: null,
-    context: app.store
-      ? `${name} is from the App Store. Its developer there is ${developer}.`
-      : `${name} is made by ${developer}.`,
+    context: `${name} ${context}`,
     questions: [
       {
         question: `Let ${whose} see and use ${name}?`,
@@ -241,9 +241,10 @@ export const askFor = async (
   who: { readonly tendy: TendyId },
   app: AppHere,
   mayRaise: boolean,
+  system: System,
 ): Promise<Answer> => {
   const name = quoted(plain(app.name, 40));
-  if (app.team === "") return refused("denied", unsignedWords(name));
+  if (app.team === "") return refused("denied", system.unknown(app, name));
   if (tend.setting(ALLOWED_APPS, allowedApps).kind === "refused")
     return refused("unreachable", listUnread("allows"));
   const said = await saidOf(tend, who.tendy, app);
@@ -283,6 +284,7 @@ export const askFor = async (
     key,
     asker: who.tendy,
     answerBy: stampOf(tend.world.clock.now() + ANSWER_WITHIN_MS),
+    system,
   });
   const isItsOwn = tend.caller.kind === "tendy";
   // The Tendy whose card it is hears the answer with it.
