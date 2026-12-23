@@ -26,6 +26,8 @@ const SLOW_AFTER_MS = 10_000;
 // After a sleep a link can take longer than slow to come back.
 const UNANSWERED_AFTER_MS = 30_000;
 
+const ASK_AGAIN_MS = 2_000;
+
 // How long a read has had no answer: slow is said where a list already shows, and only unanswered brings one up.
 export type Late = "no" | "slow" | "unanswered";
 
@@ -95,12 +97,13 @@ export const useResources = (
     new Map(),
   );
   const [held, setHeld] = useState<Held | null>(null);
-  const latest = useRef({ ask, now });
-  latest.current = { ask, now };
+  const latest = useRef({ ask, now, seen });
+  latest.current = { ask, now, seen };
   const underWay = useRef(new Map<string, symbol>());
 
   useEffect(() => {
     let gone = false;
+    const asked = underWay.current;
     void stored.read(heldLeasesKey(garden)).then((read) => {
       if (gone) return;
       const kept =
@@ -109,6 +112,7 @@ export const useResources = (
     });
     return () => {
       gone = true;
+      asked.clear();
     };
   }, [stored, garden]);
 
@@ -145,28 +149,43 @@ export const useResources = (
         lateAs("slow", SLOW_AFTER_MS),
         lateAs("unanswered", UNANSWERED_AFTER_MS),
       ];
-      const answer = await latest.current.ask({
-        kind: "readResources",
-        machine,
-        garden,
-      });
+      const until = timers.now() + UNANSWERED_AFTER_MS;
+      const asking = () =>
+        latest.current.ask({ kind: "readResources", machine, garden });
+      // The link gives up on a read before the list may come up, so it is asked again until then.
+      const goesOn = (): boolean =>
+        underWay.current.get(machine) === turn &&
+        latest.current.seen !== "hidden" &&
+        timers.now() < until;
+      let answer = await asking();
+      while (answer.kind === "unanswered" && goesOn()) {
+        await new Promise<void>((resume) => {
+          timers.setTimeout(resume, ASK_AGAIN_MS);
+        });
+        if (goesOn()) answer = await asking();
+      }
       waits.forEach((wait) => timers.clearTimeout(wait));
       const at = latest.current.now;
-      known(({ heard }) =>
-        answer.kind === "read"
-          ? {
-              heard: {
-                resources: {
-                  ...answer.resources,
-                  kinds: safeKinds(answer.resources.kinds),
-                },
-                at,
-              },
-              refused: null,
-              late: "no",
-            }
-          : { heard, refused: answer.why, late: "no" },
-      );
+      const last = answer;
+      known(({ heard, refused, late }) => {
+        if (last.kind === "refused")
+          return { heard, refused: last.why, late: "no" };
+        if (last.kind === "unanswered")
+          return {
+            heard,
+            refused,
+            late: timers.now() < until ? late : "unanswered",
+          };
+        const { resources } = last;
+        return {
+          heard: {
+            resources: { ...resources, kinds: safeKinds(resources.kinds) },
+            at,
+          },
+          refused: null,
+          late: "no",
+        };
+      });
       if (underWay.current.get(machine) === turn)
         underWay.current.delete(machine);
     },

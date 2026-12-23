@@ -159,12 +159,17 @@ const reportAnswerOf = (called: Called<"daemon.report">): ReportAnswer => {
     : { kind: "refused", why: outcome.why };
 };
 
+// What a daemon calls a read whose link gave no answer, apart from one the machine refused.
+const NO_ANSWER_OVER_THE_LINK = "machine";
+
 const resourcesAnswerOf = (
   called: Called<"resources.read">,
 ): ResourcesAnswer => {
   const outcome = outcomeOf<MachineResources>(called);
-  return outcome.kind === "answer"
-    ? { kind: "read", resources: outcome.answer }
+  if (outcome.kind === "answer")
+    return { kind: "read", resources: outcome.answer };
+  return outcome.kind === "refused" && outcome.cause === NO_ANSWER_OVER_THE_LINK
+    ? { kind: "unanswered" }
     : { kind: "refused", why: outcome.why };
 };
 

@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react";
 
 import { answered, fakeClient } from "../../../../../packages/client/src/fake";
-import type { Call } from "../../../../../packages/client/src/index";
+import { refusal, type Call } from "../../../../../packages/client/src/index";
 import {
   RESOURCES_REGION,
   lockedBoard,
@@ -705,4 +705,66 @@ test("a slow machine is named only in a list that already shows, and what it hel
       said(busy, every, {}),
     ]),
   ).toEqual([[], [], named, [], [], named]);
+});
+
+const linkedAnswering = (answers: () => Promise<unknown>) => {
+  const client = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: { "resources.read": () => answered(QUIET) },
+  });
+  const call: Call = (name, input) =>
+    name === "resources.read" &&
+    (input as { readonly machine: string }).machine === "devbox"
+      ? (answers() as never)
+      : client.call(name, input);
+  const drawnOn = drawnLiveStoring(TEXT, onHome(fixture()), call, fakeStored());
+  const list = () =>
+    drawnOn.view.queryByRole("region", { name: "Resources" }) !== null;
+  const passing = async (seconds: number): Promise<void> => {
+    for (let at = 0; at < seconds; at += 1)
+      await act(async () => drawnOn.clock.advance(1_000));
+  };
+  return { ...drawnOn, list, passing };
+};
+
+test("a link that gives up after 15 seconds is no refusal: the list waits for 30, and never comes up for a machine that answers before", async () => {
+  const gaveUp = async (on: () => ReturnType<typeof linkedAnswering>) => {
+    await Promise.resolve();
+    return new Promise((answer) => {
+      on().clock.setTimeout(
+        () => answer(refusal("machine", "devbox did not answer within 15 s")),
+        15_000,
+      );
+    });
+  };
+  const silent: ReturnType<typeof linkedAnswering> = linkedAnswering(() =>
+    gaveUp(() => silent),
+  );
+  await act(async () => {});
+  await silent.passing(29);
+  const before = silent.list();
+  await silent.passing(2);
+  const after = silent.list();
+  cleanup();
+  let asked = 0;
+  const waking: ReturnType<typeof linkedAnswering> = linkedAnswering(() => {
+    asked += 1;
+    return asked === 1 ? gaveUp(() => waking) : Promise.resolve(QUIET);
+  });
+  await act(async () => {});
+  await waking.passing(40);
+  expect([before, after, asked > 1, waking.list()]).toEqual([
+    false,
+    true,
+    true,
+    false,
+  ]);
+});
+
+test("a machine that refuses, as an older Tend does, still brings the list up at once", async () => {
+  const older = linkedAnswering(async () => refusal("unknown", OLDER));
+  await act(async () => {});
+  expect(older.list()).toBe(true);
 });
