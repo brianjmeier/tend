@@ -1,10 +1,16 @@
 import { expect, test } from "bun:test";
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { signalled } from "./local-run";
+import { dropOwnBuilds, signalled, startRun, untilOneFails } from "./local-run";
 
 test("telling a step to stop does nothing if it has just ended, collected or not", async () => {
   const step = Bun.spawn(["true"], { detached: true });
@@ -49,6 +55,59 @@ await Bun.write(${JSON.stringify(join(dir, "ended"))}, ended);`,
       await Bun.file(join(dir, "ended")).text(),
       await Bun.file(join(dir, "cleaned")).text(),
     ]).toEqual(["stopped", "cleaned\n"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("one lane that fails ends the others at once, and that is a failure, not a stop", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "tend-one-fails-"));
+  const run = startRun(join(dir, "cache"), join(dir, "logs"));
+  try {
+    const lane = (name: string, script: string) =>
+      run.step(name, "go", ["bash", "-c", script], {
+        cwd: dir,
+        env: process.env,
+        limitMs: 20_000,
+      });
+    const started = performance.now();
+    expect(
+      await untilOneFails(run, [
+        lane("slow", "sleep 15 & wait"),
+        lane("broken", "sleep 0.2; exit 3"),
+      ]),
+    ).toBe("failed");
+    expect(performance.now() - started).toBeLessThan(5_000);
+  } finally {
+    run.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Tend's own builds are dropped from kept Cargo output for every profile and target in it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "tend-drop-"));
+  try {
+    const cargo = join(dir, "cargo");
+    for (const at of ["debug", "release", "aarch64-apple-ios-sim/debug", "tmp"])
+      mkdirSync(join(cargo, at), { recursive: true });
+    const bin = join(dir, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "cargo"), `#!/bin/sh\necho "$@" >> ${dir}/ran\n`, {
+      mode: 0o755,
+    });
+    await dropOwnBuilds(cargo, dir, { PATH: `${bin}:/usr/bin:/bin` });
+    const common = `clean --quiet --offline --locked --package tend-window --manifest-path ${dir}/native/shell/Cargo.toml --target-dir ${cargo}`;
+    expect(
+      (await Bun.file(join(dir, "ran")).text()).trim().split("\n"),
+    ).toEqual([
+      `${common} --profile dev`,
+      `${common} --profile release`,
+      `${common} --profile dev --target aarch64-apple-ios-sim`,
+    ]);
+    // Cargo cleans only a folder that carries its tag.
+    expect(existsSync(join(cargo, "CACHEDIR.TAG"))).toBe(true);
+    await dropOwnBuilds(join(dir, "none"), dir, {});
+    expect(existsSync(join(dir, "none"))).toBe(false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
