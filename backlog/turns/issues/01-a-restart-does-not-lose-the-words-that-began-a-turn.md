@@ -1,6 +1,6 @@
 ID: TURN-1
-Status: backlog
-Landed:
+Status: done
+Landed: 795e9af91
 Type: bug
 Created: 2026-12-23
 Project: turns

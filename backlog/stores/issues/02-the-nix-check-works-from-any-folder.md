@@ -1,6 +1,6 @@
 ID: STORE-2
-Status: backlog
-Landed:
+Status: done
+Landed: 54bd43da9
 Type: bug
 Created: 2026-12-23
 Project: stores

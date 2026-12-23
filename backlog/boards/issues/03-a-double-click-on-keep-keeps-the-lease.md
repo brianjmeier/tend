@@ -1,6 +1,6 @@
 ID: BOARD-3
-Status: backlog
-Landed:
+Status: done
+Landed: 87284bbef
 Type: bug
 Created: 2026-12-23
 Project: boards

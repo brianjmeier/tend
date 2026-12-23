@@ -1,6 +1,6 @@
 ID: QA-12
-Status: backlog
-Landed:
+Status: done
+Landed: 0dd72ecd2
 Type: bug
 Created: 2026-12-23
 Project: self-testing

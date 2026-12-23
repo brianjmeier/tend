@@ -1,6 +1,6 @@
 ID: LINK-9
-Status: backlog
-Landed:
+Status: done
+Landed: d4d32f94b
 Type: bug
 Created: 2026-12-23
 Project: machines

@@ -1,6 +1,6 @@
 ID: QA-9
-Status: backlog
-Landed:
+Status: done
+Landed: 1c12cf6a3
 Type: task
 Created: 2026-12-23
 Project: self-testing
