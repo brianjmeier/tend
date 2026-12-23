@@ -69,6 +69,8 @@ import {
   homeOf,
   imported,
   judgedTwice,
+  keptListingOf,
+  stateValuesOf,
   kindOfBody,
   leapedFor,
   leapedUntil,
@@ -96,7 +98,6 @@ import {
   rulesCode,
   sayOf,
   scratch,
-  stateValuesOf,
   send,
   shelfAsk,
   socketPipe,
@@ -2125,22 +2126,14 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
   const blue = (seen: unknown): boolean =>
     JSON.stringify(seen).includes("blue");
 
-  const keptListing = async (daemon: Daemon, of: string): Promise<Json> => {
-    return (
-      (await stateValuesOf(daemon)).get(partKey(["machines", "listed", of])) ??
-      null
-    );
-  };
-
-  const valuesIn = (listing: Json, garden: TendyId): Json =>
-    (
-      listing as unknown as {
-        readonly settings: readonly {
-          readonly garden: string;
-          readonly values: Json;
-        }[];
-      } | null
-    )?.settings.find((one) => one.garden === garden)?.values ?? null;
+  const keptValues = async (
+    daemon: Daemon,
+    of: string,
+    garden: TendyId,
+  ): Promise<Json> =>
+    ((await keptListingOf(daemon, of))?.settings.find(
+      (one) => one.garden === garden,
+    )?.values ?? null) as Json;
 
   const cutFrom = async (daemon: Daemon): Promise<void> => {
     await until(
@@ -2159,7 +2152,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
     });
     const onDevbox = await until(() => colourIn(pair.far(), poster), blue);
     const keptOnDevbox = JSON.stringify(
-      valuesIn(await keptListing(pair.far(), "local"), home),
+      await keptValues(pair.far(), "local", home),
     );
     await pair.stop();
     expect(onDevbox).toEqual([["blue", false, { kind: "chosen", at: home }]]);
@@ -2227,7 +2220,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
       value: "blue",
     });
     const colour = async (): Promise<Json> =>
-      valuesIn(await keptListing(pair.home, "devbox"), poster);
+      keptValues(pair.home, "devbox", poster);
     const linked = await until(colour, blue);
     await pair.stopFar();
     await cutFrom(pair.home);

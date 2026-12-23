@@ -2932,6 +2932,352 @@ describe("a write that crossed waits for a listing read begun after its answer",
   });
 });
 
+describe("a listing that lands costs what changed in it", () => {
+  type Record = { readonly [key: string]: Json };
+
+  const whole = partKey(["machines", "listed", devbox]);
+
+  const reopened = (b: Bench, holdsRoot: boolean): Listings =>
+    listings({
+      writer: b.writer,
+      clock: b.clock,
+      ids: seqIds(),
+      report,
+      touched: () => {},
+      stopping: b.stopping.signal,
+      holdsRoot: () => holdsRoot,
+    });
+
+  const counted = (b: Bench): { bytes: number } => {
+    const saved = { bytes: 0 };
+    b.listings = listings({
+      writer: {
+        ...b.writer,
+        commit: (change) =>
+          b.writer.commit((doc) => {
+            const made = change(doc);
+            for (const [key, value] of made)
+              saved.bytes += key.length + JSON.stringify(value).length;
+            return made;
+          }),
+      },
+      clock: b.clock,
+      ids: seqIds(),
+      report,
+      touched: () => {},
+      stopping: b.stopping.signal,
+      holdsRoot: () => false,
+    });
+    return saved;
+  };
+
+  const sending = (b: Bench): ((listing: FarListing) => Promise<void>) => {
+    const sent = listingsSent("i");
+    let since: string | null = null;
+    return async (listing) => {
+      const answer = sent.answer(
+        home,
+        askedSince(READS, { at: since, listing: null }),
+        listing as unknown as Record,
+      );
+      since = (answer as { readonly at: string }).at;
+      b.far.listed = answer;
+      if (b.far.inputs.length === 0)
+        b.listings.follow(devbox, b.link, b.life.signal);
+      else b.far.moved.touch();
+      await settle();
+    };
+  };
+
+  const listedAs = (
+    revision: number,
+    live: readonly FarTendy[],
+    more: Partial<FarListing>,
+  ): FarListing => ({
+    ...liveOnly(live),
+    ...more,
+    listed: { instance: "i-devbox", revision },
+  });
+
+  const lines = (listed: Listings) =>
+    listed.tendies().map((one) => [String(one.id), one.line]);
+
+  test("one changed line in a listing of several megabytes saves under 100 KB and reads that line alone again", async () => {
+    const b = await benchHolding(() => false);
+    const saved = counted(b);
+    const send = sending(b);
+    const words = "The shelf holds. ".repeat(600);
+    const live = Array.from({ length: 80 }, (_, at): FarTendy => {
+      const one = tendy(`t-n${at}`);
+      return { ...one, result: { ...one.result!, words } };
+    });
+    const settings = live.map((one) => ({
+      garden: one.id,
+      values: Array.from({ length: 20 }, (_, at) => ({
+        id: SettingId.spelled(`agents.s${at}`),
+        value: "oak ".repeat(300),
+        from: { kind: "default" } as const,
+        items: null,
+      })),
+    }));
+    await send(listedAs(1, live, { settings }));
+    const first = saved.bytes;
+    const before = b.listings.tendies();
+    saved.bytes = 0;
+    await send(
+      listedAs(
+        2,
+        live.map((one, at) => (at === 7 ? { ...one, line: "Reading" } : one)),
+        { settings },
+      ),
+    );
+    b.life.abort();
+    const now = b.listings.tendies();
+    expect(first).toBeGreaterThan(2_000_000);
+    expect(saved.bytes).toBeLessThan(100_000);
+    expect(now.flatMap((one, at) => (one === before[at] ? [] : [at]))).toEqual([
+      7,
+    ]);
+    expect(now[7]!.line).toBe("Reading");
+  });
+
+  test("a machine that sends its whole listing each time costs the same to save, and a listing the same but for its count saves nothing", async () => {
+    const b = await benchHolding(() => false);
+    const saved = counted(b);
+    const words = "The shelf holds. ".repeat(6_000);
+    const other = tendy("t-b");
+    const big = { ...other, result: { ...other.result!, words } };
+    const send = async (listing: FarListing): Promise<number> => {
+      saved.bytes = 0;
+      b.far.listed = listing;
+      b.far.moved.touch();
+      await settle();
+      return saved.bytes;
+    };
+    b.far.listed = listedAs(1, [tendy("t-a"), big], {});
+    b.listings.follow(devbox, b.link, b.life.signal);
+    await settle();
+    const changed = await send(
+      listedAs(2, [{ ...tendy("t-a"), line: "Reading" }, big], {}),
+    );
+    const same = await send(
+      listedAs(3, [{ ...tendy("t-a"), line: "Reading" }, big], {}),
+    );
+    b.life.abort();
+    expect([changed > 0, changed < 10_000, same]).toEqual([true, true, 0]);
+  });
+
+  test("what changed is read again after a restart: a line, a row that came, one that went, their order, and a part that is not rows", async () => {
+    const b = await benchHolding(() => false);
+    const send = sending(b);
+    await send(
+      listedAs(1, [tendy("t-a"), tendy("t-b"), tendy("t-c")], {
+        drawn: [drawnOf("t-a"), drawnOf("t-b")],
+        archived: [archivedOne("t-old")],
+      }),
+    );
+    await send(
+      listedAs(
+        2,
+        [tendy("t-d"), { ...tendy("t-c"), line: "Reading" }, tendy("t-a")],
+        {
+          drawn: [drawnOf("t-a")],
+          archived: [archivedOne("t-b"), archivedOne("t-old")],
+          backyard: TendyId.spelled("t-a"),
+        },
+      ),
+    );
+    b.life.abort();
+    const again = reopened(b, false);
+    const seen = (listed: Listings) => [
+      lines(listed),
+      archivedIds(listed),
+      listed.drawn(),
+      listed.backyards(),
+    ];
+    expect(seen(again)).toEqual(seen(b.listings));
+    expect(lines(again)).toEqual([
+      ["t-d", ""],
+      ["t-c", "Reading"],
+      ["t-a", ""],
+    ]);
+    expect(
+      await again.caughtUp(
+        devbox,
+        { instance: "i-devbox", revision: 2 },
+        AbortSignal.abort(),
+      ),
+    ).toBe(true);
+  });
+
+  test("a listing the release before kept whole shows, and the first change after it leaves one listing kept, not two", async () => {
+    const b = await benchHolding(() => false);
+    const listing = listedAs(1, [tendy("t-a"), tendy("t-b")], {});
+    await b.writer.commit(
+      () =>
+        new Map<ReturnType<typeof partKey>, Json | null>([
+          [whole, { machine: devbox, ...listing } as unknown as Json],
+        ]),
+    );
+    b.listings = reopened(b, false);
+    const shown = lines(b.listings);
+    const send = sending(b);
+    await send(
+      listedAs(2, [{ ...tendy("t-a"), line: "Reading" }, tendy("t-b")], {}),
+    );
+    b.life.abort();
+    expect([
+      shown,
+      lines(reopened(b, false)),
+      b.writer.doc().part(whole),
+    ]).toEqual([
+      [
+        ["t-a", ""],
+        ["t-b", ""],
+      ],
+      [
+        ["t-a", "Reading"],
+        ["t-b", ""],
+      ],
+      null,
+    ]);
+  });
+
+  test("a listing the release before wrote after this one was rolled back is the one shown, and what lands on it is kept whole", async () => {
+    const b = await benchHolding(() => false);
+    const send = sending(b);
+    await send(
+      listedAs(1, [tendy("t-a")], { archived: [archivedOne("t-old")] }),
+    );
+    b.life.abort();
+    const rolled = listedAs(5, [tendy("t-b")], {
+      archived: [archivedOne("t-new")],
+    });
+    await b.writer.commit(
+      () =>
+        new Map<ReturnType<typeof partKey>, Json | null>([
+          [whole, { machine: devbox, ...rolled } as unknown as Json],
+        ]),
+    );
+    const again = reopened(b, false);
+    const shown = [ids(again), archivedIds(again)];
+    await again.placed(devbox, { line: tendy("t-c"), settings: [] });
+    const after = reopened(b, false);
+    expect([shown, [ids(after), archivedIds(after)]]).toEqual([
+      [["t-b"], ["devbox:t-new"]],
+      [["t-b", "t-c"], ["devbox:t-new"]],
+    ]);
+  });
+
+  test("two listings saved at once leave the one shown, and nothing of the other", async () => {
+    const b = await benchHolding(() => false);
+    await sending(b)(listedAs(1, [tendy("t-a"), tendy("t-b")], {}));
+    b.life.abort();
+    await Promise.all([
+      b.listings.placed(devbox, {
+        line: { ...tendy("t-a"), line: "Reading" },
+        settings: [],
+      }),
+      b.listings.placed(devbox, { line: tendy("t-c"), settings: [] }),
+    ]);
+    const shown = lines(b.listings);
+    expect([shown, lines(reopened(b, false))]).toEqual([
+      [
+        ["t-a", ""],
+        ["t-b", ""],
+        ["t-c", ""],
+      ],
+      shown,
+    ]);
+  });
+
+  test("whether this daemon holds a root is asked at each read, though nothing changed on the wire but the count", async () => {
+    let holds = false;
+    const b = await benchHolding(() => holds);
+    const send = sending(b);
+    await send(listedAs(1, [FAR_ROOT, tendy("t-a")], {}));
+    const before = ids(b.listings);
+    holds = true;
+    await send(listedAs(2, [FAR_ROOT, tendy("t-a")], {}));
+    b.life.abort();
+    expect([before, ids(b.listings), ids(reopened(b, true))]).toEqual([
+      ["t-far-root", "t-a"],
+      ["t-a"],
+      ["t-a"],
+    ]);
+    expect(reported.splice(0)).toHaveLength(1);
+  });
+
+  test("a line placed that the machine then does not list is gone once a listing lands, though nothing changed on the wire", async () => {
+    const b = await benchHolding(() => false);
+    const send = sending(b);
+    await send(listedAs(1, [tendy("t-a")], {}));
+    await b.listings.placed(devbox, { line: tendy("t-c"), settings: [] });
+    const placed = [ids(b.listings), ids(reopened(b, false))];
+    await send(listedAs(2, [tendy("t-a")], {}));
+    b.life.abort();
+    expect([placed, ids(b.listings), ids(reopened(b, false))]).toEqual([
+      [
+        ["t-a", "t-c"],
+        ["t-a", "t-c"],
+      ],
+      ["t-a"],
+      ["t-a"],
+    ]);
+  });
+
+  test("forgetting a Tendy, which removes every part with its id as a step of its key, leaves the listing that names it", async () => {
+    const b = await benchHolding(() => false);
+    await sending(b)(
+      listedAs(1, [tendy("t-a"), tendy("t-b")], { drawn: [drawnOf("t-a")] }),
+    );
+    b.life.abort();
+    await b.writer.commit(
+      (doc) =>
+        new Map(
+          doc
+            .keys()
+            .filter((key) => key.split("/").includes("t-a"))
+            .map((key) => [key, null]),
+        ),
+    );
+    expect(ids(reopened(b, false))).toEqual(["t-a", "t-b"]);
+  });
+
+  test("a listing kept by rows that no longer reads is reported once and cleared, and nothing of it is left", async () => {
+    const b = await benchHolding(() => false);
+    await sending(b)(listedAs(1, [tendy("t-a"), tendy("t-b")], {}));
+    b.life.abort();
+    const row = b.writer
+      .doc()
+      .keys()
+      .find((key) => key.endsWith("t-b"))!;
+    await b.writer.commit(() => new Map([[row, null]]));
+    const shown = ids(reopened(b, false));
+    await settle();
+    expect([
+      shown,
+      reported.splice(0).map((line) => line.split(":")[0]),
+      b.writer.doc().keys(),
+    ]).toEqual([
+      [],
+      [
+        `the last listing kept at ${partKey(["machines", "kept", devbox])} does not read, so it is cleared`,
+      ],
+      [],
+    ]);
+  });
+
+  test("a machine no longer linked leaves nothing kept of its listing", async () => {
+    const b = await benchHolding(() => false);
+    await sending(b)(listedAs(1, [tendy("t-a")], { drawn: [drawnOf("t-a")] }));
+    b.life.abort();
+    const kept = b.writer.doc().keys().length;
+    await b.listings.keepOnly([]);
+    expect([kept > 0, b.writer.doc().keys()]).toEqual([true, []]);
+  });
+});
+
 test("a peer that predates kept gardens receives the ordinary roster and no keeper records", () => {
   const settings = {
     ...tendy("t-settings"),

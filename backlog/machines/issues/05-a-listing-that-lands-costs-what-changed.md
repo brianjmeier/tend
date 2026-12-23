@@ -1,5 +1,5 @@
 ID: LINK-5
-Status: backlog
+Status: in-review
 Landed:
 Type: task
 Created: 2026-12-22
@@ -31,6 +31,23 @@ second or more.
 
 **Do with LINK-6**: the reader rests in proportion to what a landing takes, so
 a cheaper landing alone makes it redraw more often.
+
+**Done**: a listing is kept by its rows, one part of the state document each
+(`apps/daemon/src/machines/kept-listings.ts`), and a landing saves only the
+parts that differ from what was last saved. A row decoded once is not decoded
+again while the change that lands leaves it alone. A listing the release before
+kept whole still shows, and the first listing that lands after it replaces it.
+
+One changed line, on a real database, before and after:
+
+| Listing                          | Saved             | Rows decoded | To land          |
+| -------------------------------- | ----------------- | ------------ | ---------------- |
+| 2.8 MB, 80 Tendies               | 2,836 KB to 11 KB | 80 to 1      | 16 ms to 0.35 ms |
+| 4.9 MB, 80 Tendies               | 4,888 KB to 21 KB | 80 to 1      | 23 ms to 0.33 ms |
+| 3.7 MB, with 3,000 archived ones | 3,660 KB to 11 KB | 80 to 1      | 20 ms to 0.44 ms |
+
+The machine was busy with other work, so the times are rough. The sizes and
+counts are exact.
 
 **How to verify**:
 

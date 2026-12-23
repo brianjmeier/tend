@@ -87,13 +87,13 @@ import {
   type Link,
   type ListedAt,
 } from "../link/index";
-import { partKey } from "../runtime/stores";
 import type { Report } from "../scope/task";
 import { SETTINGS_ROLE } from "../tendies/kept";
+import { keptListings } from "./kept-listings";
 import { askedSince, listingRead, type ListingHeld } from "./listing-changes";
 import { rowsReadOf } from "./settings-rows";
 import type { GardenValue, GardenValues } from "../settings/index";
-import type { PartKey, Writer } from "../state/index";
+import type { Writer } from "../state/index";
 
 export const FAR_LISTED = "tendies.listed";
 
@@ -193,8 +193,6 @@ export type ListingsOptions = {
   readonly stopping: AbortSignal;
   readonly holdsRoot: (listed: TendyId) => boolean;
 };
-
-type Kept = FarListing & { readonly machine: string };
 
 const lineFields = {
   id: TendyId,
@@ -299,33 +297,41 @@ const drawnPage = struct<DrawnPage>({
   revision: whole,
 });
 
-const listingFields = {
-  live: list(farTendy),
-  archived: list(archivedLine),
-  settings: list(gardenValues),
-  asks: list(ask),
-  answered: list(answeredAsk),
-  drawn: list(drawn),
-  pages: list(drawnPage),
-  threads: list(thread),
-  descriptions: list(gardenDescription),
-  views: list(viewAsked),
-  roles: list(roleInfo),
-  offered: farOffered,
-  relayed: nullable(relayed),
-  backyard: nullable(TendyId),
-  snoozes: list(gardenSnooze),
-  listed: listedAt,
+// A change that is applied keeps the rows it did not touch as the same objects, so each row is decoded once.
+const rows = <T>(row: Decoder<T>): Decoder<readonly T[]> => {
+  const read = new WeakMap<object, T>();
+  return list({
+    decode: (value, where, refuse) => {
+      if (!isRecord(value)) return row.decode(value, where, refuse);
+      const before = read.get(value);
+      if (before !== undefined) return before;
+      const now = row.decode(value, where, refuse);
+      read.set(value, now);
+      return now;
+    },
+  });
 };
 
 export const farListing = filledSince(
   LISTING_SINCE,
-  struct<FarListing>(listingFields),
-);
-
-const keptCodec = filledSince(
-  LISTING_SINCE,
-  struct<Kept>({ machine: text, ...listingFields }),
+  struct<FarListing>({
+    live: rows(farTendy),
+    archived: rows(archivedLine),
+    settings: rows(gardenValues),
+    asks: rows(ask),
+    answered: rows(answeredAsk),
+    drawn: rows(drawn),
+    pages: rows(drawnPage),
+    threads: rows(thread),
+    descriptions: rows(gardenDescription),
+    views: rows(viewAsked),
+    roles: rows(roleInfo),
+    offered: farOffered,
+    relayed: nullable(relayed),
+    backyard: nullable(TendyId),
+    snoozes: rows(gardenSnooze),
+    listed: listedAt,
+  }),
 );
 
 export const farLine = (one: Tendy, entry: RosterEntry): FarTendy => ({
@@ -547,12 +553,6 @@ const relayableIn = (listing: FarListing): Relayed | null => {
       };
 };
 
-const LISTED = ["machines", "listed"];
-
-const PREFIX = `${partKey(LISTED)}/`;
-
-const keyOf = (machine: MachineId): PartKey => partKey([...LISTED, machine]);
-
 const HOME_READS: Hand = { kind: "tend" };
 
 type Pause = {
@@ -588,7 +588,8 @@ const UNREAD: FarListing = {
 
 export const listings = (options: ListingsOptions): Listings => {
   const { writer, clock, ids, report, touched, stopping, holdsRoot } = options;
-  const held = new Map<MachineId, FarListing>();
+  const onDisk = keptListings(writer, farListing, report);
+  const held = new Map(onDisk.last());
   const said = new Map<MachineId, ListingHeld>();
   const toldRoots = new Set<TendyId>();
   const reads = new Map<MachineId, () => void>();
@@ -613,62 +614,18 @@ export const listings = (options: ListingsOptions): Listings => {
 
   const refusedWith = new Map<MachineId, string>();
 
-  const doc = writer.doc();
-  const unread = doc
-    .keys()
-    .filter((key) => key.startsWith(PREFIX))
-    .flatMap((key) => {
-      const read = decodeWith(keptCodec, doc.part(key));
-      if (read.kind === "refused") {
-        report(
-          `the last listing kept at ${key} does not read, so it is cleared`,
-          new Error(read.why),
-        );
-        return [key];
-      }
-      const { machine, ...listing } = read.value;
-      held.set(machine as MachineId, listing);
-      return [];
-    });
-  if (unread.length > 0)
-    void writer
-      .commit(
-        () => new Map<PartKey, Json | null>(unread.map((key) => [key, null])),
-      )
-      .catch((error: unknown) =>
-        report(
-          "the listings kept in a shape this daemon does not read were not cleared",
-          error,
-        ),
-      );
-
   const heardUpTo = (): void => {
     for (const heard of [...listenedFor.keys()]) heard();
   };
-
-  const sameBut = (listing: FarListing): string =>
-    JSON.stringify({ ...listing, listed: null });
 
   const keep = async (
     machine: MachineId,
     listing: FarListing,
     firstRead: boolean,
   ): Promise<void> => {
-    const was = held.get(machine);
-    if (was !== undefined && sameBut(was) === sameBut(listing)) {
-      held.set(machine, { ...was, listed: listing.listed });
-      if (firstRead) touched();
-      heardUpTo();
-      return;
-    }
-    await writer.commit(
-      () =>
-        new Map<PartKey, Json | null>([
-          [keyOf(machine), { machine, ...listing }],
-        ]),
-    );
+    const saved = await onDisk.save(machine, listing);
     held.set(machine, listing);
-    touched();
+    if (saved === "changed" || firstRead) touched();
     heardUpTo();
   };
 
@@ -932,12 +889,7 @@ export const listings = (options: ListingsOptions): Listings => {
       (machine) => !machines.includes(machine),
     );
     if (dropped.length === 0) return;
-    await writer.commit(
-      () =>
-        new Map<PartKey, Json | null>(
-          dropped.map((machine) => [keyOf(machine), null]),
-        ),
-    );
+    await onDisk.forget(dropped);
     dropped.forEach((machine) => {
       held.delete(machine);
       said.delete(machine);
