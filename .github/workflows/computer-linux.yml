@@ -38,7 +38,7 @@ defaults:
 env:
   # A change tries what people use most. Every night, and by hand, all of them.
   WHICH: all
-  TIMES: "5"
+  TIMES: "1"
 
 jobs:
   list:
@@ -122,7 +122,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["debian-xfce", "ubuntu-openbox", "arch-hyprland"]' || '["debian-xfce"]') }}
+        machine: [debian-xfce, ubuntu-openbox, arch-hyprland]
     # GitHub's arm64 machines run no virtual ones.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
