@@ -264,7 +264,7 @@ const refusedIn = (read: Read<unknown>): boolean =>
     isRecord(read.answer) &&
     read.answer.kind === "refused");
 
-const mayShowInListing = (
+const nextCallReads = (
   name: ProcedureName,
   input: unknown,
   onlyReads: RouteOptions["onlyReads"],
@@ -272,7 +272,7 @@ const mayShowInListing = (
   const { changes } = PROCEDURES[name];
   return changes === "asItsTool"
     ? !onlyReads((input as InputOf<"tools.run">).call)
-    : changes === "listed";
+    : changes === "whatTheNextCallReads";
 };
 
 const LIMITED: Partial<Record<ProcedureName, number>> = {
@@ -338,7 +338,7 @@ const onceListed = async (
     target.kind !== "away" ||
     answer.kind !== "answered" ||
     refusedIn(answer.read) ||
-    !mayShowInListing(name, input, options.onlyReads)
+    !nextCallReads(name, input, options.onlyReads)
   )
     return;
   const listed = await options.readAfter(target.machine, signal);
