@@ -160,6 +160,15 @@ test("each machine says its room and what a toolkit the widget never heard of le
       "Kilns",
       "hot",
     ]);
+
+    pair.older(true);
+    const older = await rpc(pair.home, "resources.read", pair.home.app, {
+      machine: "devbox",
+      garden: home,
+    });
+    expect(JSON.stringify(older.body)).toContain(
+      "devbox runs an older Tend, which serves no resources.read: update Tend there",
+    );
   } finally {
     await pair.stop();
   }
