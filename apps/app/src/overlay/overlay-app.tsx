@@ -939,11 +939,12 @@ export function OverlayApp({
     return () => setNotice((now) => (now === message ? null : now));
   }, [senses.said]);
 
+  const toMessageBox = (): void =>
+    surface.current
+      ?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
+      ?.focus();
   useEffect(() => {
-    if (open)
-      surface.current
-        ?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
-        ?.focus();
+    if (open) toMessageBox();
   }, [open]);
 
   useEffect(() => {
@@ -1086,6 +1087,7 @@ export function OverlayApp({
                   clock={clock}
                   onAct={onAct}
                   onSkip={cards.skip}
+                  onGone={toMessageBox}
                 />
               )}
               <PointingTalk

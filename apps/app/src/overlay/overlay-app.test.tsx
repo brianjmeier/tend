@@ -2293,6 +2293,66 @@ describe("a card that a Tendy in Home raises after words over your other windows
     await waitFor(() => expect(m.asked.at(-1)).toBe("tell false"));
   });
 
+  test("when the card that has the keyboard goes, by its answer or by Skip, the message box has it, and Escape puts the chat away", async () => {
+    const box = () => body().getByRole("textbox", { name: "Message" });
+    const save = () => body().getByRole("radio", { name: "Save" });
+    const m = await withCards([FIRST, SECOND]);
+    m.opens();
+    await m.stands();
+    act(() => save().focus());
+    await act(async () => void fireEvent.click(save()));
+    await m.show([SECOND]);
+    expect([m.cards(), document.activeElement]).toEqual([
+      ["ask-footer"],
+      box(),
+    ]);
+    await m.stands();
+    const skip = body().getByRole("button", { name: "Skip for now" });
+    act(() => skip.focus());
+    fireEvent.click(skip);
+    expect([m.cards(), document.activeElement]).toEqual([[], box()]);
+    fireEvent.keyDown(document.activeElement!, {
+      key: "Escape",
+      code: "Escape",
+    });
+    expect(m.asked.at(-1)).toBe("put away");
+  });
+
+  test("a card that goes takes the keyboard from nothing else", async () => {
+    const m = await withCards([FIRST]);
+    m.opens();
+    await m.stands();
+    const tendy = body().getByRole("button", { name: /^Talk to Home/ });
+    act(() => body().getByRole("radio", { name: "Save" }).focus());
+    act(() => tendy.focus());
+    await m.show([]);
+    expect([m.cards(), document.activeElement]).toEqual([[], tendy]);
+    cleanup();
+
+    const nowhere = await withCards([FIRST]);
+    nowhere.opens();
+    await nowhere.stands();
+    act(() => body().getByRole("radio", { name: "Save" }).focus());
+    act(() => body().getByRole("radio", { name: "Save" }).blur());
+    await nowhere.show([]);
+    expect(document.activeElement).toBe(document.body);
+    cleanup();
+
+    const sending = await withCards([FIRST]);
+    sending.opens();
+    await sending.stands();
+    const press = body().getByRole<HTMLButtonElement>("radio", {
+      name: "Save",
+    });
+    act(() => press.focus());
+    press.disabled = true;
+    act(() => press.blur());
+    await sending.show([]);
+    expect(document.activeElement).toBe(
+      body().getByRole("textbox", { name: "Message" }),
+    );
+  });
+
   test("a card answered elsewhere takes its line away at once", async () => {
     const m = await withCards([FIRST]);
     await m.popped();
