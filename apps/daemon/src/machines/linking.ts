@@ -287,19 +287,16 @@ export const linking = (options: LinkingOptions): Linking => {
           return false;
         },
       );
-    const waited = async (failures: number, by: AbortSignal): Promise<void> => {
-      do
-        await sleep(world.clock, ownWaitOf(failures), by).catch(
-          () => undefined,
-        );
-      while (one.starting && !by.aborted);
-    };
     const keepHanding = async (by: AbortSignal): Promise<void> => {
       let failures = 0;
       while (one.build === build && !by.aborted) {
-        if (await landed()) return touched();
-        failures += 1;
-        await waited(failures, by);
+        if (!one.starting) {
+          if (await landed()) return touched();
+          failures += 1;
+        }
+        await sleep(world.clock, ownWaitOf(failures), by).catch(
+          () => undefined,
+        );
       }
     };
     const handOwn = (): void => {
