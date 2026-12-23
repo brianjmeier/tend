@@ -42,7 +42,12 @@
     "build": null,
     "start": {
       "kind": "placing",
-      "build": "home-build.3"
+      "build": "home-build.3",
+      "step": {
+        "kind": "sending",
+        "arrived": 51380224,
+        "bytes": 170515338
+      }
     },
     "ownHandOff": {
       "kind": "clear"

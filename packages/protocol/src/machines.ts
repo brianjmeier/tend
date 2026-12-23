@@ -18,11 +18,19 @@ import { RoleId, TendyId } from "./ids";
 import { DIALING_MACHINE } from "./garden-home";
 import { linkState } from "./state";
 
+export type PlacingStep = MessageOf<typeof placingStep>;
+const placingStep = variants({
+  preparing: {},
+  fetching: {},
+  sending: { arrived: whole, bytes: whole },
+  resuming: { arrived: whole, bytes: whole },
+});
+
 export type MachineStart = MessageOf<typeof machineStart>;
 export const machineStart = variants({
   steady: {},
   asking: {},
-  placing: { build: BuildId },
+  placing: { build: BuildId, step: placingStep },
   starting: {},
   failed: { why: text },
   nothingToPlace: {},
@@ -30,13 +38,30 @@ export const machineStart = variants({
   stillHeld: { pid: whole },
 });
 
+const MEGABYTE = 1_048_576;
+
+export const megabytes = (bytes: number): string =>
+  (bytes / MEGABYTE).toFixed(0);
+
+const placingWords = (
+  machine: string,
+  { build, step }: Extract<MachineStart, { readonly kind: "placing" }>,
+): string => {
+  if (step.kind === "preparing") return `getting Tend ${build} for ${machine}`;
+  if (step.kind === "fetching")
+    return `${machine} is downloading Tend ${build}`;
+  const there = `${megabytes(step.arrived)} of ${megabytes(step.bytes)} MB`;
+  return step.kind === "sending"
+    ? `sending Tend ${build} to ${machine}: ${there}`
+    : `the link to ${machine} stopped, and Tend ${build} goes on from ${there} soon`;
+};
+
 export const machineStartWords = (
   machine: string,
   start: MachineStart,
 ): string | null => {
   if (start.kind === "asking") return `asking ${machine} what it runs`;
-  if (start.kind === "placing")
-    return `putting Tend ${start.build} on ${machine}`;
+  if (start.kind === "placing") return placingWords(machine, start);
   if (start.kind === "starting") return `starting Tend on ${machine}`;
   if (start.kind === "failed")
     return `Tend did not start on ${machine}: ${start.why}`;

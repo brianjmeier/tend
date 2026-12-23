@@ -105,7 +105,14 @@ const stateView = (
   if (start?.kind === "stopping")
     return { words: "Stopping", status: HALTING, presses: [] };
   if (start !== null && STARTING.has(start.kind))
-    return { words: "Starting", status: MOVING, presses: [] };
+    return {
+      words:
+        start.kind === "placing"
+          ? (machineStartWords(machine, start) ?? "")
+          : "Starting",
+      status: MOVING,
+      presses: [],
+    };
   if (start?.kind === "stillHeld")
     return {
       words: machineStartWords(machine, start) ?? "",

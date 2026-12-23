@@ -18,10 +18,14 @@ import { fakePipe } from "../../../../packages/pipe/src/fake";
 import type { Pipe } from "../../../../packages/pipe/src/index";
 import { sshPipe } from "../../../../packages/pipe/src/ssh";
 import { standInSsh } from "../../../../packages/pipe/src/stand-in-ssh";
-import { BuildId } from "../../../../packages/protocol/src/index";
+import {
+  BuildId,
+  type MachineStart,
+} from "../../../../packages/protocol/src/index";
 import {
   shellWord,
   type MachineId,
+  type Timers,
 } from "../../../../packages/world/src/index";
 import { realWorld } from "../../../../packages/world/src/real";
 import { ownPacked } from "./own";
@@ -59,6 +63,12 @@ const shellTo = (alias: string): Pipe => {
 };
 
 const reported: string[] = [];
+const noted: string[] = [];
+
+const HURRIED: Timers = {
+  ...world.clock,
+  setTimeout: (run, ms) => world.clock.setTimeout(run, ms / 10_000),
+};
 
 const SYS_PATH = process.env.PATH ?? "/usr/bin:/bin";
 const BASH = Bun.which("bash") ?? "/bin/bash";
@@ -82,6 +92,8 @@ const placedWith = (with_: Ships, alias: string, own: readonly string[]) =>
     report: (what, error) => {
       reported.push(`${what}: ${String(error)}`);
     },
+    log: ({ words }) => noted.push(words),
+    clock: HURRIED,
     local: null,
     cache: null,
     fetchArchive: null,
@@ -148,10 +160,18 @@ esac`;
     `${root}/ssh`,
     standInSsh({
       "tend-sha256sum": linux(`/sbin:${SYS_PATH}`),
+      "tend-fetch": `CURL_CA_BUNDLE="${root}/page.crt" ${linux(SYS_PATH)}`,
+      "tend-no-curl": linux(`${root}/no-curl`),
+      "tend-cut-off": linux(`${root}/cut-off:${SYS_PATH}`),
+      "tend-full": linux(`${root}/full:${SYS_PATH}`),
+      "tend-little": linux(`${root}/little:${SYS_PATH}`),
       "tend-shasum": linux(SYS_PATH),
       "tend-mac": as(`${root}/mac:${SYS_PATH}`),
       "tend-measure": transfer(receive),
       "tend-lost": transfer("exit 255"),
+      "tend-trickle": transfer(
+        `( head -c 31 "${root}/received"; /bin/sleep 0.4; tail -c +32 "${root}/received" ) | ( ${linux(`${root}/quick:${SYS_PATH}`)} )`,
+      ),
       "tend-cut": transfer(
         `head -c 31 "${root}/received" | ( ${linux(SYS_PATH)} )`,
       ),
@@ -161,6 +181,40 @@ esac`;
     }),
   );
   await chmod(`${root}/ssh`, 0o755);
+  const made = Bun.spawnSync([
+    "openssl",
+    ...["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1"],
+    ...["-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost"],
+    ...["-keyout", `${root}/page.key`, "-out", `${root}/page.crt`],
+  ]);
+  if (!made.success) throw new Error(made.stderr.toString());
+  const stub = async (
+    name: string,
+    files: Readonly<Record<string, string>>,
+  ) => {
+    await mkdir(`${root}/${name}`);
+    for (const [file, body] of Object.entries(files))
+      await writeFile(`${root}/${name}/${file}`, `#!/bin/sh\n${body}\n`, {
+        mode: 0o755,
+      });
+  };
+  await stub("no-curl", {});
+  for (const name of [
+    ...["awk", "cat", "df", "find", "grep", "gzip", "head", "mkdir", "mktemp"],
+    ...["mv", "perl", "rm", "sha256sum", "shasum", "sleep", "tar", "wc"],
+  ]) {
+    const found = Bun.which(name, { PATH: SYS_PATH });
+    if (found !== null) await symlink(found, `${root}/no-curl/${name}`);
+  }
+  const into = `while [ "$1" != -o ]; do shift; done`;
+  await stub("cut-off", {
+    curl: `${into}; head -c 31 "${at}/linux-x64.tar.gz" > "$2"; echo 'Operation too slow' >&2; exit 28`,
+  });
+  await stub("quick", { sleep: "exec /bin/sleep 0.05" });
+  await stub("full", { curl: "echo 'Failure writing output' >&2; exit 23" });
+  await stub("little", {
+    df: "printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/a b 900 900 0 100%% /home\\n'",
+  });
 });
 
 afterAll(async () => {
@@ -326,12 +380,27 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
     expect(await exists(partial)).toBe(false);
   });
 
+  test("while the archive is on its way, how much of it is there is said", async () => {
+    const steps: MachineStart[] = [];
+    const held = { ...ships, build: BuildId.spelled("trickle") };
+    const answer = await placed(held, "tend-trickle").ready(
+      (start) => steps.push(start),
+      new AbortController().signal,
+    );
+    expect(answer.kind).toBe("ready");
+    expect(steps).toContainEqual({
+      kind: "placing",
+      build: held.build,
+      step: { kind: "sending", arrived: 31, bytes: ships.archives[0]!.bytes },
+    });
+  });
+
   test("an untrusted prefix cannot install a damaged peer, and retrying a rejected archive starts fresh", async () => {
     const held = { ...ships, build: BuildId.spelled("home-4") };
     const send = () => ready(placed(held, "tend-measure"));
     const lost = await ready(placed(held, "tend-lost"));
     expect(lost.kind === "refused" && lost.why).toContain(
-      "SSH transfer of the Tend archive to devbox",
+      "the link to devbox keeps stopping: 0 of 0 MB of Tend are there",
     );
     const partial = `${ROOT()}/home-4.tar.gz.tend-handing`;
     await writeFile(partial, "wrong");
@@ -358,7 +427,9 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
           mode === "complete" ? bytes : Buffer.concat([bytes, bytes]),
         );
       const held = { ...ships, build: BuildId.spelled(mode) };
-      expect((await ready(placed(held, "tend-measure"))).kind).toBe("ready");
+      expect(await ready(placed(held, "tend-measure"))).toMatchObject({
+        kind: "ready",
+      });
       expect((await stat(`${root}/received`)).size).toBe(
         mode === "complete" ? 0 : bytes.length,
       );
@@ -514,6 +585,194 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
       kind: "refused",
       why: "devbox runs Darwin arm64, and the machine you sit at has Tend for linux-x64 only",
     });
+  });
+});
+
+describe("a machine downloading a released build by itself", () => {
+  const ROOT = (): string => `${home}/.local/lib/dev.tend`;
+  let page: Bun.Server<undefined>;
+  let archive: Uint8Array<ArrayBuffer> = new Uint8Array();
+  let served: (path: string) => Response = () => new Response();
+  let asked: { readonly path: string; readonly signedIn: boolean }[] = [];
+
+  beforeAll(async () => {
+    archive = new Uint8Array(
+      await readFile(`${ships.folder}/linux-x64.tar.gz`),
+    );
+    page = Bun.serve({
+      hostname: "localhost",
+      port: 0,
+      tls: {
+        key: Bun.file(`${root}/page.key`),
+        cert: Bun.file(`${root}/page.crt`),
+      },
+      fetch: (request) => {
+        const { pathname } = new URL(request.url);
+        asked.push({
+          path: pathname,
+          signedIn: request.headers.has("authorization"),
+        });
+        return served(pathname);
+      },
+    });
+  });
+
+  afterAll(async () => {
+    await page.stop(true);
+  });
+
+  const released = (build: string, tag: string): Ships => ({
+    ...ships,
+    build: BuildId.spelled(build),
+    from: `https://localhost:${page.port}/${tag}`,
+  });
+
+  const tried = async (from: Ships, alias: string) => {
+    handed = 0;
+    asked = [];
+    noted.length = 0;
+    const answer = await ready(placed(from, alias));
+    return {
+      answer: answer.kind === "refused" ? answer.why : answer.kind,
+      handed,
+      asked: asked.map((one) => one.path),
+      left: (await readdir(ROOT())).filter((name) =>
+        name.startsWith(from.build),
+      ),
+    };
+  };
+
+  test("takes it from the release's page, checks it, and is sent nothing; no sign-in goes with the request", async () => {
+    await writeFile(`${home}/.curlrc`, 'user = "me:secret"\n');
+    served = () => new Response(archive);
+    expect(await tried(released("fetch-1", "v1"), "tend-fetch")).toEqual({
+      answer: "ready",
+      handed: 0,
+      asked: ["/v1/linux-x64.tar.gz"],
+      left: ["fetch-1"],
+    });
+    expect(asked.map((one) => one.signedIn)).toEqual([false]);
+    expect(
+      Bun.spawnSync([`${ROOT()}/fetch-1/tend-daemon`]).stdout.toString(),
+    ).toBe("placed\n");
+    await rm(`${home}/.curlrc`);
+  });
+
+  test("a candidate whose page is gone comes from the release it became", async () => {
+    served = (path) =>
+      path.startsWith("/candidate-")
+        ? new Response(null, { status: 404 })
+        : new Response(archive);
+    const build = "0.0.26+872.ab12cd34.0123456789ab";
+    expect(
+      await tried(released(build, "candidate-ab12cd34"), "tend-fetch"),
+    ).toEqual({
+      answer: "ready",
+      handed: 0,
+      asked: [
+        "/candidate-ab12cd34/linux-x64.tar.gz",
+        "/v0.0.26/linux-x64.tar.gz",
+      ],
+      left: [build],
+    });
+  });
+
+  test.each([
+    ["other bytes", () => new Response(archive.slice().reverse()), "sha256"],
+    [
+      "more than it lists",
+      () => new Response(Buffer.concat([archive, archive])),
+      "size",
+    ],
+    ["an error", () => new Response(null, { status: 500 }), "500"],
+    [
+      "a plain address",
+      () => Response.redirect("http://localhost:1/linux-x64.tar.gz"),
+      "http",
+    ],
+  ])(
+    "a page that answers with %s has nothing unpacked from it, and the build is sent from here",
+    async (what, answers, why) => {
+      served = answers;
+      const build = `bad-${what.length}`;
+      expect(await tried(released(build, "v1"), "tend-fetch")).toMatchObject({
+        answer: "ready",
+        handed: 1,
+        left: [build],
+      });
+      expect(noted[0]).toContain("devbox did not download Tend itself");
+      expect(noted[0]?.toLowerCase()).toContain(why);
+    },
+  );
+
+  test("a machine that does not trust the page, or has no curl, is sent the build from here", async () => {
+    served = () => new Response(archive);
+    for (const [build, alias] of [
+      ["untrusted", "tend-shasum"],
+      ["no-curl", "tend-no-curl"],
+    ] as const)
+      expect(await tried(released(build, "v1"), alias)).toEqual({
+        answer: "ready",
+        handed: 1,
+        asked: [],
+        left: [build],
+      });
+    expect(noted[0]).toContain("it has no curl");
+  });
+
+  test("a download that got too slow is given up, and the upload goes on from what it brought", async () => {
+    const reached = placedWith(released("slow", "v1"), "tend-cut-off", []);
+    const steps: MachineStart[] = [];
+    const answer = await reached.ready(
+      (start) => steps.push(start),
+      new AbortController().signal,
+    );
+    expect(answer.kind).toBe("ready");
+    expect(
+      steps.map((start) => (start.kind === "placing" ? start.step : start)),
+    ).toEqual([
+      { kind: "preparing" },
+      { kind: "fetching" },
+      { kind: "preparing" },
+      { kind: "sending", arrived: 31, bytes: archive.length },
+    ]);
+    expect(
+      (await readdir(ROOT())).filter((name) => name.startsWith("slow")),
+    ).toEqual(["slow"]);
+  });
+
+  test("a disk that is full, or too full to begin, is said, with nothing sent and nothing left", async () => {
+    const full = await tried(released("full", "v1"), "tend-full");
+    const little = await tried(released("little", "v1"), "tend-little");
+    expect([full.answer, little.answer]).toEqual([
+      expect.stringContaining("could not be written there"),
+      expect.stringContaining("free some space on devbox"),
+    ]);
+    expect([full, little].map(({ handed, left }) => [handed, left])).toEqual([
+      [0, []],
+      [0, []],
+    ]);
+  });
+
+  test("two links putting the same build there at once both end with it, whole", async () => {
+    served = () => new Response(archive);
+    const from = released("twice", "v1");
+    const answers = await Promise.all(
+      Array.from({ length: 4 }, () => ready(placed(from, "tend-fetch"))),
+    );
+    expect(
+      answers.map((answer) =>
+        answer.kind === "refused" ? answer.why : answer.kind,
+      ),
+    ).toEqual(answers.map(() => "ready"));
+    expect(
+      (await readdir(ROOT())).filter((name) => name.startsWith("twice")),
+    ).toEqual(["twice"]);
+    expect((await readdir(`${ROOT()}/twice`)).sort()).toEqual([
+      "code",
+      "placed",
+      "tend-daemon",
+    ]);
   });
 });
 
