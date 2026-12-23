@@ -243,6 +243,54 @@ describe("a turn cut by a restart before its program showed any sign of it", () 
     ]);
   });
 
+  test("hears nothing of the screen again once the person took the app back: their words come without it, and a sight not at all", async () => {
+    const seen = { app: "Terminal", title: "Build failed", text: "error" };
+    const spoken = personSays("why? beside Build failed", {
+      letter: { words: "why?", about: ABOUT_NOTHING },
+      seen,
+    });
+    const sight = personSays("screen Build failed", {
+      by: TEND_HAND,
+      kind: "mail",
+      goes: "after",
+      seen,
+    });
+    const heard: (readonly string[])[] = [];
+    for (const delivery of [spoken, sight]) {
+      const now = await cutAfter(bench(), delivery, []);
+      await now.conversation.forgetScreen();
+      await carriesOn(now);
+      heard.push(now.texts());
+    }
+    expect(heard).toEqual([[again("why?")], [CONTINUE_WORDS]]);
+  });
+
+  test("words their program has and shows no sign of yet go out again without the screen, when it ends and when the turn is asked again", async () => {
+    const spoken = personSays("why? beside Build failed", {
+      letter: { words: "why?", about: ABOUT_NOTHING },
+      seen: { app: "Terminal", title: "Build failed", text: "error" },
+    });
+    const ended = bench();
+    const first = await ended.starts();
+    await first.conversation.deliver(spoken);
+    await first.conversation.forgetScreen();
+    await first.program.feed({ kind: "exited", code: 1 });
+    await first.cut();
+    const now = await ended.starts();
+    await now.conversation.carry();
+    await carriesOn(now);
+
+    const refused = await bench().starts();
+    await refused.conversation.deliver(spoken);
+    await refused.conversation.forgetScreen();
+    await refused.program.feed(STARTED, ENDED);
+    await refused.conversation.again();
+    await settle();
+    expect(refused.texts()).toEqual(["why? beside Build failed", "why?"]);
+    expect(now.texts().join()).toContain("why?");
+    expect(now.texts().join()).not.toContain("Build failed");
+  });
+
   test("hears its mail again, and the end of its turn names that mail once", async () => {
     const b = bench();
     const letter = mailFrom(ROWAN, "the jars are in");

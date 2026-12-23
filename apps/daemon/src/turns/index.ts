@@ -434,6 +434,19 @@ const shownOf = (delivery: Delivery): LetterRow =>
 const isSight = (delivery: Delivery): boolean =>
   delivery.seen !== null && !isPerson(delivery);
 
+/** The same without anything of the person's screen: their words stay, and a sight alone is gone. */
+const unscreened = (delivery: Delivery): readonly Delivery[] => {
+  if (delivery.seen === null) return [delivery];
+  return isSight(delivery)
+    ? []
+    : [{ ...delivery, words: shownOf(delivery).words, seen: null }];
+};
+
+const unscreenedIn = (unseen: Unseen | null): Unseen | null =>
+  unseen === null
+    ? null
+    : { ...unseen, words: unseen.words.flatMap(unscreened) };
+
 const said = (delivery: Delivery): readonly TurnRow[] => {
   const files = delivery.files.map(factsOf);
   const { seen } = delivery;
@@ -636,7 +649,7 @@ type Live = {
   seen: boolean;
   unanswered: Returned | null;
   grace: unknown;
-  readonly given: Given | null;
+  given: Given | null;
 };
 
 type Given = {
@@ -670,7 +683,10 @@ const ENDING: Draining = { kind: "ending" };
 type Owner = {
   readonly run: Serial;
   current: Owned | null;
+  /** What the turn now running was asked, to ask it again. */
   started: string | null;
+  /** The same without the person's screen. */
+  startedUnscreened: string | null;
   readonly transcript: Transcript;
   readonly says: Map<SayId, Promise<Delivered>>;
   readonly drafts: Serial;
@@ -973,10 +989,11 @@ const owned = ({
 
   const asked = (delivery: Delivery): void => {
     if (isAnFyi(delivery)) return;
-    owner.started =
-      owner.started === null
-        ? delivery.words
-        : `${owner.started}\n\n${delivery.words}`;
+    owner.started = joined([owner.started, delivery.words]);
+    owner.startedUnscreened = joined([
+      owner.startedUnscreened,
+      ...unscreened(delivery).map((one) => one.words),
+    ]);
   };
 
   const waitsNow = (): SayWaits => {
@@ -1585,13 +1602,14 @@ const owned = ({
       ...(told.words === null ? [] : [told.words]),
       ...(readied === null ? [] : [readied]),
     ];
-    const lostSaid =
-      lost === null
+    const saidIn = (one: Unseen | null): readonly string[] =>
+      one === null
         ? []
         : [
-            ...(lost.notice.words === null ? [] : [lost.notice.words]),
-            ...[...lost.fyis, ...lost.words].map((one) => one.words),
+            ...(one.notice.words === null ? [] : [one.notice.words]),
+            ...[...one.fyis, ...one.words].map((each) => each.words),
           ];
+    const lostSaid = saidIn(lost);
     const lostWith = (files: "files" | "no files"): readonly string[] =>
       lostSaid.length === 0
         ? []
@@ -1633,7 +1651,11 @@ const owned = ({
     if (carried !== null) putBack = null;
     fyis = fyis.filter((one) => !reading.includes(one));
     took(delivery, "prompt");
-    owner.started = [...lostSaid, delivery.words].join("\n\n");
+    owner.started = joined([...lostSaid, delivery.words]);
+    owner.startedUnscreened = joined([
+      ...saidIn(unscreenedIn(lost)),
+      ...unscreened(delivery).map((one) => one.words),
+    ]);
     const givenNow = {
       fyis: [...(carried?.fyis ?? []), ...reading],
       notice: {
@@ -2198,12 +2220,21 @@ const owned = ({
   };
 
   const forgetScreen = (): void => {
-    queue = queue.flatMap((delivery) => {
-      if (delivery.seen === null) return [delivery];
-      return isSight(delivery)
-        ? []
-        : [{ ...delivery, words: shownOf(delivery).words, seen: null }];
-    });
+    queue = queue.flatMap(unscreened);
+    // Until a program shows that it read what it was given, that may go out again.
+    unseen = unscreenedIn(unseen);
+    if (putBack !== null)
+      putBack = {
+        ...putBack,
+        words: unscreened(putBack.words)[0] ?? putBack.words,
+      };
+    if (turn !== null && turn.given !== null && !turn.seen)
+      turn.given = {
+        ...turn.given,
+        delivery: unscreened(turn.given.delivery)[0] ?? turn.given.delivery,
+        before: unscreenedIn(turn.given.before),
+      };
+    owner.started = owner.startedUnscreened;
   };
 
   const alreadyHere = async (id: SayId): Promise<Delivered | null> => {
@@ -2711,6 +2742,7 @@ export const conversations = (
       run: serially(),
       current: null,
       started: null,
+      startedUnscreened: null,
       transcript: transcript(
         world.files,
         world.clock,
