@@ -552,6 +552,18 @@ type Known = {
 export const notInGardenWords = (tendy: TendyId, garden: TendyId): string =>
   `${tendy} is no longer a Tendy in ${garden}, so nothing ran: refresh the card`;
 
+export const claimKept = async (
+  writer: Pick<Writer, "commit">,
+  claim: Claim | null,
+  tendy: TendyId,
+): Promise<void> => {
+  if (claim === null) return;
+  const [part, kept] = claim(tendy);
+  await writer.commit((doc) =>
+    doc.part(part) === null ? new Map([[part, kept]]) : new Map(),
+  );
+};
+
 export const UNFINISHED = partKey(["endings", "unfinished"]);
 
 export const UNFINISHED_AT_MOST = 256;
@@ -1157,11 +1169,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       async (claim) => {
         const answer = await run(bare, claim);
         const tendy = startedBy(answer);
-        if (tendy === null || claim === null) return answer;
-        const [part, kept] = claim(tendy);
-        await writer.commit((doc) =>
-          doc.part(part) === null ? new Map([[part, kept]]) : new Map(),
-        );
+        if (tendy !== null) await claimKept(writer, claim, tendy);
         return answer;
       },
     );

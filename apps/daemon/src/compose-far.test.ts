@@ -370,6 +370,47 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     expect(pair.reports).toEqual([]);
   });
 
+  test("a start made once on devbox is kept at Home as soon as devbox answers, before Home has listed it, and the same key again starts no second one", async () => {
+    const pair = await linkedPair("yolo");
+    const home = await homeOf(pair.home);
+    const start = (daemon: Daemon) =>
+      rpcAnswer(daemon, "tendies.start", daemon.app, {
+        name: null,
+        role: "builder",
+        parent: home,
+        brief: "",
+        machine: "devbox",
+        route: null,
+        works: { kind: "garden" },
+        once: "the jam shelf",
+        reads: { kind: "tip" },
+        tells: "nobody",
+      });
+    pair.holdListingsOut();
+    let answered = false;
+    const first = start(pair.home).then((answer) => {
+      answered = true;
+      return answer;
+    });
+    const far = await until(
+      async () =>
+        (await linesOf(pair.far())).find((one) => one.parent === home),
+      (one) => one !== undefined,
+    );
+    await until(
+      async () =>
+        [...(await stateValuesOf(pair.home)).values()].map((value) =>
+          JSON.stringify(value),
+        ),
+      (values) => values.some((value) => value.includes(far!.id)),
+    );
+    const early = answered;
+    pair.letListingsOutGo();
+    const ids = [startedBy(await first), startedBy(await start(pair.home))];
+    await pair.stop();
+    expect([early, ids]).toEqual([false, [far!.id, far!.id]]);
+  });
+
   test("a line said from a Tendy's row, the composer's own call with no files, reaches a Tendy on devbox as typed on both machines, and its program there hears it as the person's", async () => {
     const pair = await linkedPair("yolo");
     const home = await homeOf(pair.home);

@@ -27,6 +27,8 @@ export type Tool<Schema extends ToolInputSchema = ToolInputSchema> = {
   readonly says: string;
   readonly input: Schema;
   readonly onlyReads: boolean;
+  /** What it changes is outside Tend: no Tendy, garden, setting or ask is another way after it. */
+  readonly changesOutsideTend?: true;
   readonly calledBy: CalledBy;
   call(tend: Tend, input: InferToolInput<Schema>): Promise<Answer>;
 };
@@ -37,6 +39,8 @@ export type ToolDeclaration<Schema extends ToolInputSchema> = {
   readonly says: string;
   readonly input: Schema;
   readonly onlyReads: boolean;
+  /** What it changes is outside Tend: no Tendy, garden, setting or ask is another way after it. */
+  readonly changesOutsideTend?: true;
   readonly calledBy: CalledBy;
   readonly call: (tend: Tend, input: InferToolInput<Schema>) => Promise<Answer>;
 };
@@ -54,6 +58,14 @@ const described = <Schema extends ToolInputSchema>(
   }
   if (typeof tool.onlyReads !== "boolean")
     fault(at("onlyReads"), "must be true or false");
+  if (
+    tool.changesOutsideTend !== undefined &&
+    (tool.changesOutsideTend !== true || tool.onlyReads)
+  )
+    fault(
+      at("changesOutsideTend"),
+      "must be true, on a tool that changes something, or left out",
+    );
   if (!validCaller(tool.calledBy))
     fault(
       at("calledBy"),
@@ -63,6 +75,7 @@ const described = <Schema extends ToolInputSchema>(
     says: words(tool.says, at("says"), fault),
     input: structuredClone(tool.input),
     onlyReads: tool.onlyReads,
+    ...(tool.changesOutsideTend === true ? { changesOutsideTend: true } : {}),
     calledBy: tool.calledBy,
   };
 };
