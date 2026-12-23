@@ -104,7 +104,11 @@ import {
   type ListedAt,
 } from "../link/index";
 import type { ThisMachine } from "../machines/here";
-import { FAR_LISTED, LISTED_WAIT_MS } from "../machines/listings";
+import {
+  FAR_LISTED,
+  LISTED_WAIT_MS,
+  RESTS_AT_MOST_MS,
+} from "../machines/listings";
 import { ASK_AGAIN_MS } from "../machines/waiting";
 import { cachedRealBuild } from "../test-support/cached-build";
 import { pointsAt } from "../loader/sdk";
@@ -1944,6 +1948,8 @@ export type Severable = Pair & {
   restartFar(): Promise<Daemon>;
 };
 export type HomeOn = "dialing" | "devbox" | "both";
+export const bothRead = (pair: Severable): Promise<void> =>
+  pair.clock.passes(RESTS_AT_MOST_MS);
 export const linkedPair = (safety: Safety): Promise<Severable> =>
   linkedPairOn(ACCEPTANCE, () => imported, FAKE_REPO, safety, "dialing");
 export const rootedFolder = async (
