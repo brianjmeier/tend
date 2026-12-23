@@ -113,8 +113,8 @@ const readied = async (
     await files.remove(`${part}/sdk`);
     return [why];
   }
-  await linked(files, `${part}/sdk`, held.root);
   await ignored(files, `${part}/.gitignore`);
+  await linked(files, `${part}/sdk`, held.root);
   return pointer(files, part, `${folder}/tsconfig.json`);
 };
 

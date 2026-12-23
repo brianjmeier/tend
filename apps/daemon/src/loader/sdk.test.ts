@@ -70,6 +70,22 @@ describe("your folder is pointed at the SDK the daemon runs", () => {
     ]).toEqual([{ kind: "symlink", to: CODE }, "*\n"]);
   });
 
+  test("git is told to ignore this machine's part before the SDK is linked into it", async () => {
+    const files = await benched();
+    const ignoredAtLink: (string | null)[] = [];
+    await pointsAt(
+      {
+        ...files,
+        symlink: async (original, link) => {
+          ignoredAtLink.push(await textAt(files, `${MINE}/.tend/.gitignore`));
+          await files.symlink(original, link);
+        },
+      },
+      await carried(files),
+    )(MINE);
+    expect(ignoredAtLink).toEqual(["*\n"]);
+  });
+
   test("a tsconfig.json already there, Tend's or yours, is never written, and a link already right is not set again", async () => {
     const files = await benched();
     const yours = `{ "compilerOptions": { "strict": true } }\n`;
