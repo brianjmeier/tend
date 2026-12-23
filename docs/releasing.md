@@ -414,7 +414,9 @@ The run first says which candidate goes out, the number it becomes, when it was
 built and what landed since the last release. It stops, and changes nothing, if the
 id is wrong or old, if its checks did not finish, or if its files are not the ones
 that were tested. It can check this for 90 days after the cut. It then waits up to
-30 minutes for Apple to finish the iPhone build, and stops if Apple refuses it.
+30 minutes for Apple to finish the iPhone build. If Apple is only slow, run it again
+later. If Apple refused the build or never showed it, that candidate cannot be
+released: land what it needs and release the next one.
 
 It then publishes the same files as `v0.0.26` and makes that the latest release.
 Nothing is built or signed again. Nix, the App Store check and, when on, Google Play

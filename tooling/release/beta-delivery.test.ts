@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { readdirSync } from "node:fs";
-import { buildFilters, waitForTestFlight } from "./testflight";
+import { buildFilters, Hopeless, waitForTestFlight } from "./testflight";
 
 const workflows = resolve(import.meta.dir, "../../.github/workflows");
 
@@ -57,7 +57,7 @@ test("TestFlight must finish processing exactly one non-expired build", async ()
       async () => [],
       async () => {},
     ),
-  ).rejects.toThrow("processing");
+  ).rejects.toThrow("never showed");
 });
 
 test("a candidate goes out once its iPhone build is uploaded, without waiting for Apple", async () => {
@@ -68,6 +68,41 @@ test("a candidate goes out once its iPhone build is uploaded, without waiting fo
   expect(before).toBeLessThan(upload);
   expect(source).not.toContain("testflight.ts wait");
   expect(source).not.toMatch(/altool .*--wait/);
+});
+
+test("a question Apple does not answer is asked again, and only silence ends the wait", async () => {
+  const valid = [
+    { attributes: { processingState: "VALID", expired: false, version: "9" } },
+  ];
+  const wait = (failures: number) => {
+    let asked = 0;
+    return waitForTestFlight(
+      "9",
+      async () => {
+        asked += 1;
+        if (asked <= failures) throw new Error("HTTP 500");
+        return valid;
+      },
+      async () => {},
+    );
+  };
+  await expect(wait(4)).resolves.toBeUndefined();
+  await expect(wait(5)).rejects.toThrow("HTTP 500");
+});
+
+test("a build that Apple refused or never showed can never be released, and a slow one can", async () => {
+  const ends = (processingState: string | null) =>
+    waitForTestFlight(
+      "9",
+      async () =>
+        processingState === null
+          ? []
+          : [{ attributes: { processingState, expired: false, version: "9" } }],
+      async () => {},
+    ).catch((error: unknown) => error instanceof Hopeless);
+  expect(await ends("INVALID")).toBe(true);
+  expect(await ends(null)).toBe(true);
+  expect(await ends("PROCESSING")).toBe(false);
 });
 
 test("the TestFlight query distinguishes a build number from the app's marketing version and platform", () => {

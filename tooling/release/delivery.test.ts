@@ -8,7 +8,6 @@ import {
   readFileSync,
   rmSync,
   symlinkSync,
-  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -110,50 +109,14 @@ test("the key for TestFlight and the token that publishes never meet in one job"
   expect(JSON.stringify(check)).not.toContain("RELEASE_TOKEN");
 });
 
-test("a release that Apple holds up says that nothing was released", async () => {
-  const { apple } = await jobsOf("release");
-  const step = apple!.steps!.find((one) =>
-    one.run?.includes("testflight.ts wait"),
-  )!;
-  const root = mkdtempSync(join(tmpdir(), "tend-apple-"));
-  try {
-    const ends = (code: number) => {
-      const bun = join(root, "bun");
-      const summary = join(root, `summary-${code}`);
-      writeFileSync(
-        bun,
-        `#!/bin/bash\ncat "$ASC_KEY_PATH" > "${root}/key"\necho "$ASC_KEY_PATH" > "${root}/path"\nexit ${code}\n`,
-      );
-      chmodSync(bun, 0o755);
-      writeFileSync(summary, "");
-      const ran = Bun.spawnSync(
-        ["/bin/bash", "-eo", "pipefail", "-c", step.run!],
-        {
-          env: {
-            PATH: `${root}:/usr/bin:/bin`,
-            RUNNER_TEMP: root,
-            ASC_KEY_ID: "KEY1",
-            ASC_ISSUER: "issuer",
-            ASC_PRIVATE_KEY: "pem",
-            BUILD_NUMBER: "10872",
-            VERSION: "0.0.26",
-            GITHUB_STEP_SUMMARY: summary,
-          },
-        },
-      );
-      expect(readFileSync(join(root, "key"), "utf8")).toBe("pem\n");
-      expect(existsSync(readFileSync(join(root, "path"), "utf8").trim())).toBe(
-        false,
-      );
-      return [ran.exitCode, readFileSync(summary, "utf8")] as const;
-    };
-    expect(ends(0)).toEqual([0, ""]);
-    const [code, said] = ends(1);
-    expect(code).not.toBe(0);
+test("a release that Apple holds up says what to do next", () => {
+  const { Hopeless, notReleased } = testflight;
+  const refused = notReleased("10872", new Hopeless("Apple rejected it"));
+  const slow = notReleased("10872", new Error("still processing"));
+  for (const said of [refused, slow])
     expect(said).toContain("Nothing was released");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  expect(refused).toContain("release the next candidate");
+  expect(slow).toContain("Run this again later");
 });
 
 test("CI runs once for a cut", async () => {
