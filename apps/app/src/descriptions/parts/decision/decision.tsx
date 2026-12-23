@@ -382,7 +382,10 @@ function Proposal({
               "my-2.5 h-auto min-h-7 w-full resize-none py-1 field-sizing-content",
             )}
             value={words}
-            onChange={(event) => answering.write(0, event.currentTarget.value)}
+            onChange={(event) => {
+              setWriting(true);
+              answering.write(0, event.currentTarget.value);
+            }}
           />
         )}
         <div className="pt-2 empty:hidden">

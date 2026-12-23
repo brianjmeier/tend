@@ -3051,6 +3051,49 @@ describe("Tend goes to the next thing that needs you", () => {
     ]).toEqual([CAP_ASK.id, true]);
   });
 
+  const awayAndBack = async (): Promise<void> => {
+    await skips();
+    await clicked(within(dialog()!).getByRole("button", { name: /^Go there/ }));
+    await waitFor(() => expect(selected()).toBe("Thistle"));
+    fireEvent.click(
+      within(sideTree()).getByRole("treeitem", { name: /^Linden/ }),
+    );
+    await waitFor(() => expect(selected()).toBe("Linden"));
+  };
+  const FROM_REED = { ...lookFrom("look-reed"), from: REED };
+
+  test("the words added to a proposal are there on the way back, and emptying them leaves the field and the focus where they are", async () => {
+    await onBoard([KINDS["a proposed settings change"]], [FROM_REED]);
+    const field = () =>
+      within(gardenOf()).queryByRole<HTMLTextAreaElement>("textbox", {
+        name: "Your words",
+      });
+    await clicked(
+      within(gardenOf()).getByRole("button", { name: "Add words" }),
+    );
+    fireEvent.change(field()!, { target: { value: "Only at night" } });
+    await tend();
+    await awayAndBack();
+    const kept = field()?.value;
+    field()!.focus();
+    fireEvent.change(field()!, { target: { value: "" } });
+    expect([kept, field()?.value, document.activeElement === field()]).toEqual([
+      "Only at night",
+      "",
+      true,
+    ]);
+  });
+
+  test("a typed secret is never kept: after another garden its field is empty", async () => {
+    await onBoard([KINDS["two secrets"]], [FROM_REED]);
+    const field = () =>
+      gardenOf().querySelector<HTMLInputElement>('input[type="password"]')!;
+    fireEvent.change(field(), { target: { value: "made-up" } });
+    await tend();
+    await awayAndBack();
+    expect(field().value).toBe("");
+  });
+
   test("with nothing else waiting a skip says so and stays", async () => {
     const { client } = await onBoard([KINDS["one choice"]]);
     await tend();
