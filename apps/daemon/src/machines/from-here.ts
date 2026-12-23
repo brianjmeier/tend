@@ -17,6 +17,7 @@ import {
   type CallReply,
   type GardenProposal,
   type Json,
+  type MovedSetting,
   type Refusal,
   type SettingId,
   type SettingsChange,
@@ -57,6 +58,7 @@ type Finishes = (writing: Writing) => boolean;
 export type PersonHere = {
   answerRefusal(as: Caller, ask: CallId): Refusal | null;
   writeRefusal(as: Caller, writing: Writing): Answer | null;
+  moveRefusal(as: Caller, changes: readonly MovedSetting[]): Answer | null;
   /** The machine that asked carries out the person's answer, and may have to write the outcome here: while the answer is on its way to it, it writes what they answered, once. */
   relaying(to: MachineId, link: Link | null): Link | null;
 };
@@ -167,6 +169,15 @@ export const personHere = ({
         "denied",
         `${declared?.label ?? id} is changed ${AT_THE_COMPUTER}${onAPhone ? OR_ON_A_PHONE : ""}, so nothing was changed`,
       );
+    },
+    moveRefusal: (as, changes) => {
+      const critical = changes.find((one) => one.critical);
+      return isFromHere(as) || critical === undefined
+        ? null
+        : refused(
+            "denied",
+            `This move changes ${critical.label}, so it is asked for and agreed ${AT_THE_COMPUTER}, and nothing was moved`,
+          );
     },
     relaying: (to, link) =>
       link === null

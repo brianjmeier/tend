@@ -428,6 +428,7 @@ import {
   MODELS_BANNED_SETTING,
   MODELS_SPENT,
   MODELS_SPENT_SETTING,
+  moveChanges,
   spentSignsIn,
   offeredIn,
   GATE_SAFETY_SETTING,
@@ -3443,12 +3444,26 @@ const composeIn = async (
     procedure("tendies.takeRole", "app", (input, as) =>
       roster.takeRole(input, handOf(as), { kind: "caller" }),
     ),
-    procedure("tendies.move", "app", (input, as) =>
-      agreed.ask(handOf(as), input),
-    ),
-    procedure("tendies.answerMove", "app", (input, as) =>
-      agreed.answer(handOf(as), input),
-    ),
+    procedure("tendies.move", "app", async (input, as) => {
+      const from = getTendy(showing.roster(), input.tendy)?.parent ?? null;
+      return (
+        person.moveRefusal(
+          as,
+          from === null ? [] : changesOfMove(from, input.parent),
+        ) ?? agreed.ask(handOf(as), input)
+      );
+    }),
+    procedure("tendies.answerMove", "app", async (input, as) => {
+      const move = movesBook
+        .read()
+        .waiting.find((one) => one.tendy === input.tendy);
+      return (
+        person.moveRefusal(
+          as,
+          input.answer === "agree" ? (move?.changes ?? []) : [],
+        ) ?? agreed.answer(handOf(as), input)
+      );
+    }),
     procedure("tendies.order", "app", (input) => roster.order(input)),
     procedure("tendies.snooze", "app", (input, as) =>
       snoozing.act(input, handOf(as)),
@@ -3739,6 +3754,7 @@ const composeIn = async (
     settings,
     root: roster.root,
   });
+  const changesOfMove = moveChanges(settings, showing.roster, gating.safety);
 
   const table: readonly Handler[] = [
     procedure("roles.list", "app", async () => registry().roles()),
