@@ -1,10 +1,8 @@
 import {
   chmod,
   mkdir,
-  mkdtemp,
   open,
   realpath,
-  rm,
   symlink,
   writeFile,
 } from "node:fs/promises";
@@ -14,6 +12,7 @@ import { resolve } from "node:path";
 import { WHILE_HELD } from "../../apps/app/dev";
 import { PORT } from "../../apps/app/proxy";
 import { PROGRAM } from "../tracer/daemon";
+import { scratch } from "../tracer/scratch";
 import { limited, type Evidence, type Page } from "./journey";
 
 export const CHECKOUT = resolve(import.meta.dir, "../..");
@@ -92,7 +91,8 @@ const developmentOn = async (
   port: number,
 ): Promise<Development> => {
   // A socket's path is short, and the usual temporary folder on a Mac is not.
-  const home = await realpath(await mkdtemp("/tmp/tend-qa-"));
+  const { root, end } = await scratch("/tmp/tend-qa-");
+  const home = await realpath(root);
   const bin = `${home}/bin`;
   await mkdir(bin);
   await writeFile(`${bin}/claude`, PROGRAM);
@@ -119,7 +119,7 @@ const developmentOn = async (
   const stop = async (): Promise<void> => {
     dev.kill("SIGTERM");
     await dev.exited;
-    await rm(home, { recursive: true, force: true });
+    await end();
   };
   begun(stop);
   while (!(await answersAsTend(url, given))) {
