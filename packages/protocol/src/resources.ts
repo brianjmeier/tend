@@ -50,7 +50,7 @@ export const gardenOfHeldLeases = (key: string): string | null =>
 const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 // A login, a query and a fragment can each hold a password or a token.
-export const safeAddress = (address: string): string => {
+export const withoutLogin = (address: string): string => {
   if (!/[@?#]/.test(address)) return address;
   const scheme = SCHEME.exec(address)?.[0] ?? "";
   const url = scheme === "" ? null : URL.parse(address);
@@ -72,7 +72,7 @@ export const safeKinds = (
             kind: "read",
             rows: kind.leases.rows.map((row) => ({
               ...row,
-              address: row.address === null ? null : safeAddress(row.address),
+              address: row.address === null ? null : withoutLogin(row.address),
             })),
           },
         },
