@@ -57,8 +57,15 @@ export const summaryOf = (output: string, code: number): string => {
     /^(mac|ios|open|overlay|layout|force quit[\w ]*): /.test(line),
   );
   if (sealed.length > 0) return sealed.join(" · ");
-  const cargo = lines.filter((line) => line.startsWith("test result:"));
-  if (cargo.length > 0) return cargo.at(-1)!;
+  // Cargo gives a total for each test program, and the last one is often empty.
+  const cargo = [
+    ...output.matchAll(/^test result: .*?(\d+) passed; (\d+) failed/gm),
+  ];
+  if (cargo.length > 0) {
+    const sum = (at: 1 | 2): number =>
+      cargo.reduce((total, found) => total + Number(found[at]), 0);
+    return `${sum(1)} passed, ${sum(2)} failed`;
+  }
   const failed =
     code === 0
       ? undefined
