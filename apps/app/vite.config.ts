@@ -20,13 +20,14 @@ import {
   daemonOf,
   endsWith,
   fromThePage,
+  portOf,
   unreached,
 } from "./proxy";
 
 const root = new URL("./", import.meta.url).pathname;
 const repository = new URL("../../", import.meta.url).pathname;
 
-const PORT = 5299;
+const PORT = portOf(process.env);
 
 const single = (header: string | string[] | undefined): string | null =>
   typeof header === "string" ? header : null;

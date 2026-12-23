@@ -150,6 +150,8 @@ const OTHER_SUITES: Readonly<
   seal: testSeal,
   computer: (args) =>
     run([process.execPath, "native/computer/check.ts", ...args]),
+  journeys: (args) =>
+    run([process.execPath, "tests/journeys/main.ts", ...args]),
   landed: (args) =>
     run([process.execPath, "apps/channel/src/main.ts", "landed", ...args]),
 };

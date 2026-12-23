@@ -12,6 +12,18 @@ export const SOCKET = "TEND_DEV_SOCKET";
 
 export const CREDENTIAL = "TEND_DEV_CREDENTIAL";
 
+export const PORT = "TEND_DEV_PORT";
+
+export const portOf = (
+  env: Readonly<Record<string, string | undefined>>,
+): number => {
+  const given = env[PORT] ?? "5299";
+  const port = Number(given);
+  if (!Number.isInteger(port) || port < 1 || port > 65_535)
+    throw new Error(`${PORT} is not a port: ${given}`);
+  return port;
+};
+
 const problemOf = (name: string, value: string | undefined): string | null => {
   if (value === undefined || value.length === 0)
     return `${name} is not set; give the absolute path of the daemon's ${name === SOCKET ? "socket" : "app credential file"}`;

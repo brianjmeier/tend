@@ -32,8 +32,8 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-Open <http://127.0.0.1:5299>. Edits to the page show at once. After an edit
-to the daemon, press Ctrl+C and run `bun run dev` again.
+Open <http://127.0.0.1:5299>. Edits to the page show at once. An edit to
+the daemon starts the daemon again and leaves the page open.
 
 This copy keeps its own data and never touches a Tend you have installed.
 It has no desktop window, so window features such as updates are missing.
