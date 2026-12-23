@@ -59,13 +59,13 @@ type Asked =
   | { readonly kind: "refused"; readonly why: string };
 
 export const SENSES_ASKED =
-  'macOS asks you once to let Tend use the Microphone, Speech Recognition, Screen Recording and Accessibility, so I hear "hey Tendy" and see what you see.';
+  'macOS asks you once to let Tend use the Microphone, Speech Recognition, Screen Recording and Accessibility, so I hear "hey Tendy" and see the apps you allow me.';
 
 export const SENSES_KEPT_OFF =
   "Listening and watching stay off until you turn them on in Settings.";
 
 export const SENSES_SKIPPED =
-  "macOS asks for them the first time you talk to me or have me watch your screen.";
+  "macOS asks for them the first time you talk to me or have me watch the apps you allow me.";
 
 type Started =
   | { readonly kind: "started"; readonly tendy: TendyId }
