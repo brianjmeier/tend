@@ -675,7 +675,10 @@ type Held = {
 
 export const CONTINUE_WORDS = "Continue the interrupted work.";
 
-const AT_WORK: readonly WorkState["kind"][] = ["working", "waitingOnYou"];
+export const AT_WORK: readonly WorkState["kind"][] = [
+  "working",
+  "waitingOnYou",
+];
 
 const IDLE: WorkState = { kind: "idle" };
 
