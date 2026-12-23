@@ -11,6 +11,7 @@ mod hand;
 mod identity;
 mod keys;
 mod picture;
+mod pointer;
 mod windows;
 
 use std::io::BufRead;
@@ -31,6 +32,8 @@ enum Request {
     Bar,
     /// Whether anything keeps Tend from seeing and using windows. The words say what helps.
     Grants,
+    /// The bar ended while it may have held a mouse button.
+    Release,
 }
 
 /// The folder this program and the daemon are in, or why this caller is refused.
@@ -54,6 +57,7 @@ fn answered() -> Result<(), String> {
     match serde_json::from_str(&line).map_err(|error| format!("Computer use was asked for something it does not do: {error}"))? {
         Request::Bar => bar::run(&folder),
         Request::Grants => desktop::refusal().map_or(Ok(()), Err),
+        Request::Release => windows::Desk::open().and_then(|desk| keys::lets_go(&desk)).map(|_| ()).map_err(|error| error.to_string()),
     }
 }
 

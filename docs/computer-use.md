@@ -265,6 +265,13 @@ These can never be allowed, and the answer says which it is:
   app is a window of its own, which the look names instead of showing. On a desktop
   without a compositor, the part that another window covers is grey, and the look
   says so.
+- **The pointer in front.** The helper uses it as well, not the driver. It holds the
+  X server while it checks whose the window is, that it is in front and that nothing
+  lies over the point, and presses in that same moment, so no other window can come
+  between. All the notches of a scroll go in one such moment. A drag takes half a
+  second: its press is checked and made in one moment, what follows goes to the window
+  that got the press, and the place where it ends is checked once more before the button
+  is let go. When another window lies there by then, it is let go where it began.
 - The Linux driver calls a line and a text area alike, so the helper asks the app
   itself, right before several lines are set, whether the field takes them.
 - A shortcut that the desktop or another program takes is refused. So is typing

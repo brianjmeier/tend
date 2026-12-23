@@ -82,6 +82,35 @@ describe("computer use on a Linux desktop", () => {
     });
   });
 
+  test("in front, the helper checks and presses by itself, whatever the pointer is to do", () => {
+    const at = { x: 10, y: 20 };
+    const to = { pid: 70, window_id: 7, delivery_mode: "foreground" };
+    const pointer = {
+      action: "pointer",
+      window: 7,
+      pid: 70,
+      bundle: "harbour-notes",
+      team: "Debian",
+      points: [at],
+    };
+    for (const [tool, input, does] of [
+      ["click", { count: 2 }, { does: "click", button: "left", count: 2 }],
+      [
+        "scroll",
+        { direction: "down", amount: 3 },
+        { does: "scroll", direction: "down", notches: 3 },
+      ],
+      ["drag", {}, { does: "drag" }],
+    ] as const)
+      expect(linux.first(tool, { ...to, ...input }, [at], notes)).toEqual({
+        ...pointer,
+        ...does,
+      });
+    expect(
+      linux.first("click", { pid: 70, window_id: 7 }, [at], notes),
+    ).toBeNull();
+  });
+
   test("with one end of a drag outside the window, neither is aimed at", () => {
     const input = { window_id: 7, from_x: 1, from_y: 2, to_x: 3, to_y: 4 };
     expect(linux.first("drag", input, [{ x: 10, y: 20 }], notes)).toMatchObject(

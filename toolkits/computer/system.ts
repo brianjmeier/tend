@@ -118,6 +118,23 @@ const POINTS = [
   ["to_x", "to_y"],
 ] as const;
 
+/** What the person's pointer is to do, in the helper's words, or null for a call that uses none. */
+const gestureOf = (tool: string, input: Fields): Fields | null => {
+  if (tool === "click")
+    return {
+      does: "click",
+      button: input.button ?? "left",
+      count: input.count ?? 1,
+    };
+  if (tool === "scroll")
+    return {
+      does: "scroll",
+      direction: input.direction!,
+      notches: input.amount!,
+    };
+  return tool === "drag" ? { does: "drag" } : null;
+};
+
 /** Whether a call reads a window for its picture as well as its rows. */
 const isLook = (tool: string, input: Fields): boolean =>
   tool === "get_window_state" && input.include_screenshot !== false;
@@ -223,6 +240,21 @@ const x11 = (world: World): System => ({
       pid: input.pid!,
       ...(at === undefined ? {} : { at }),
     };
+    // The driver presses at a place on the screen, where another window can come up first. The helper looks and presses in one moment.
+    if (input.delivery_mode === "foreground") {
+      const does = gestureOf(tool, input);
+      return does === null
+        ? null
+        : {
+            action: "pointer",
+            window: input.window_id!,
+            pid: input.pid!,
+            bundle,
+            team,
+            points: points.map(({ x, y }) => ({ x, y })),
+            ...does,
+          };
+    }
     // The driver aims at a point of its own picture, which it never takes here, or at one of the screen.
     const aimed = POINTS.filter(([x]) => input[x] !== undefined).length;
     if (aimed > 0)

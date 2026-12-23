@@ -76,6 +76,8 @@ export type Seen = {
   inMenuBar(aim: Aim): boolean;
   /** Where that was on the person's screens. */
   at(aim: Aim): Spot | null;
+  /** Where that was from the window's own top left, also beyond its edges, as a menu's rows can be. */
+  fromCorner(aim: Aim): Spot | null;
   /** Where in the window a pointer sent to that element or point goes, since the window may have moved. Empty for a row outside the window, such as one of a menu that hangs over its edge. */
   pointsAt(aim: Aim): readonly Spot[];
 };
@@ -161,6 +163,12 @@ export const seenIn = (
       y: bounds.y + (aim.y * bounds.height) / picture.screenshot_height,
     };
   };
+  const fromCorner = (aim: Aim): Spot | null => {
+    const spot = at(aim);
+    return spot === null
+      ? null
+      : { x: spot.x - bounds.x, y: spot.y - bounds.y };
+  };
   return {
     window,
     reading:
@@ -174,11 +182,11 @@ export const seenIn = (
     isTextArea: (aim) => areas.has(aim),
     isOutOfSight: (aim) => outOfSight.has(aim),
     inMenuBar: (aim) => typeof aim === "string" && bar.has(numberOf(aim)),
+    fromCorner,
     pointsAt: (aim) => {
-      const spot = at(aim);
-      if (spot === null) return [];
-      const inside = { x: spot.x - bounds.x, y: spot.y - bounds.y };
-      return inside.x >= 0 &&
+      const inside = fromCorner(aim);
+      return inside !== null &&
+        inside.x >= 0 &&
         inside.y >= 0 &&
         inside.x < bounds.width &&
         inside.y < bounds.height

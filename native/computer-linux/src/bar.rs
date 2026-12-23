@@ -141,6 +141,7 @@ fn tell(line: &str) {
 }
 
 fn stop(bar: &Shared, tendy: &str) {
+    crate::pointer::stopped();
     tell(&serde_json::json!({ "kind": "stop", "tendy": tendy }).to_string());
     let left = bar.borrow().rows.iter().filter(|row| row.tendy != tendy).cloned().collect();
     show(bar, left);

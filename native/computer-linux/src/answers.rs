@@ -10,6 +10,7 @@ use crate::apps::{self, App};
 use crate::focus::{Field, Tree};
 use crate::keys::{self, What};
 use crate::picture::{self, Size};
+use crate::pointer::{self, Gesture};
 use crate::windows::{Desk, Panel};
 use crate::{Spot, desktop, identity};
 
@@ -51,6 +52,17 @@ enum Asked {
         /// How large the window was when its rows were read, and how large its picture is to be.
         of: Size,
         to: Size,
+    },
+    /// The person's own pointer, for one window of one app that is in front.
+    Pointer {
+        window: Window,
+        pid: u32,
+        bundle: String,
+        team: String,
+        /// Where in the window: one point, or both ends of a drag.
+        points: Vec<Spot>,
+        #[serde(flatten)]
+        gesture: Gesture,
     },
     /// Where points inside a window are on the screen now.
     Places { window: Window, points: Vec<Spot> },
@@ -204,6 +216,14 @@ impl Answers {
                 // A file dialog may have come up while it was taken.
                 may_be_seen().then(|| json!({ "kind": taken.kind, "data": taken.data, "plain": taken.is_partly_plain, "beside": beside }))
             }
+            Asked::Pointer { window, pid, bundle, team, points, gesture } => {
+                let is_app = identity::of_process(*pid).is_ok_and(|one| one.name == *bundle && one.list == team);
+                let done = if is_app { pointer::act(&self.desk, *window, *pid, points, gesture) } else { Err(CHANGED.to_owned()) };
+                Some(match done {
+                    Ok(()) => json!({ "sent": true, "verified": false, "words": "Done, with the person's own pointer. Whether it had an effect is not known." }),
+                    Err(why) => not_sent(&why),
+                })
+            }
             Asked::Places { window, points } => {
                 let places = points.iter().map(|point| self.desk.on_screen(*window, *point).ok()).collect::<Option<Vec<Spot>>>()?;
                 Some(json!({ "goes": true, "places": places }))
@@ -290,6 +310,9 @@ mod tests {
             r#"{"ask":5,"action":"menus","pid":70}"#,
             r#"{"ask":6,"action":"keys","window":7,"pid":70,"bundle":"notes","team":"Debian","text":"oat milk"}"#,
             r#"{"ask":7,"action":"picture","window":7,"pid":70,"bundle":"notes","team":"Debian","of":{"w":2560,"h":1600},"to":{"w":1280,"h":800}}"#,
+            r#"{"ask":9,"action":"pointer","window":7,"pid":70,"bundle":"notes","team":"Debian","points":[{"x":1,"y":2}],"does":"click","button":"left","count":2}"#,
+            r#"{"ask":9,"action":"pointer","window":7,"pid":70,"bundle":"notes","team":"Debian","points":[{"x":1,"y":2}],"does":"scroll","direction":"down","notches":3}"#,
+            r#"{"ask":9,"action":"pointer","window":7,"pid":70,"bundle":"notes","team":"Debian","points":[{"x":1,"y":2},{"x":3,"y":4}],"does":"drag"}"#,
             r#"{"ask":8,"action":"places","window":7,"points":[{"x":1,"y":2.5}]}"#,
         ] {
             assert!(reads(line), "{line}");

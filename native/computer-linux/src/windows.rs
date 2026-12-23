@@ -160,6 +160,27 @@ impl Desk {
         Ok(true)
     }
 
+    /// Whether a point that counts from the window's top left is inside it.
+    pub fn is_inside(&self, window: Window, point: Spot) -> Result<bool, Failed> {
+        let size = self.x.get_geometry(window)?.reply()?;
+        Ok(point.x >= 0.0 && point.y >= 0.0 && point.x < size.width.into() && point.y < size.height.into())
+    }
+
+    /// Whose the topmost window at a point is, counted from that window's top left.
+    pub fn owner_at(&self, window: Window, point: Spot) -> Result<Option<u32>, Failed> {
+        let at = self.on_screen(window, point)?;
+        let mut top = self.root;
+        // The window manager's frame is on top, and the app's own window is in it.
+        loop {
+            let below = self.x.translate_coordinates(self.root, top, at.x.round() as i16, at.y.round() as i16)?.reply()?.child;
+            if below == x11rb::NONE {
+                break;
+            }
+            top = below;
+        }
+        Ok(if top == self.root { None } else { self.owner(top).ok() })
+    }
+
     fn text(&self, window: Window, property: &str) -> String {
         let read = || -> Result<String, Failed> {
             let told = self.x.get_property(false, window, self.atom(property)?, AtomEnum::ANY, 0, 1024)?.reply()?;

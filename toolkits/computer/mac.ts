@@ -498,7 +498,11 @@ const macOn = ({ world, folder }: Tend): Mac => {
       { x: input.to_x, y: input.to_y },
     ].flatMap((spot) => numbersIn(spot, ["x", "y"]) ?? []);
     const aims = typeof element === "string" ? [element] : spots;
-    return aims.flatMap((aim) => seen?.pointsAt(aim)[0] ?? []);
+    // In front a row can be in a menu that hangs over the window's edge.
+    const isFront = input.delivery_mode === "foreground";
+    return aims.flatMap(
+      (aim) => (isFront ? seen?.fromCorner(aim) : seen?.pointsAt(aim)[0]) ?? [],
+    );
   };
 
   const call = async (

@@ -176,5 +176,54 @@ for (const app of APPS) {
     await Bun.sleep(200);
   }
 }
+/** Whether the button that programs press is down, as the X server has it. */
+const isDown = async (): Promise<boolean> =>
+  /button\[1\]=down/.test(
+    await shell("xinput", "query-state", "Virtual core XTEST pointer"),
+  );
+/** Ends a drag in its middle, and says how long the button stayed down and where the app saw it let go. */
+const cutShort = async (
+  how: string,
+  ends: () => Promise<unknown>,
+  is: (words: string) => boolean,
+): Promise<void> => {
+  const window = windows.get("gtk")!;
+  await shell("xdotool", "windowactivate", "--sync", String(window));
+  await look(tendy, window);
+  const from = logged("gtk").length;
+  const [x, y] = PLACES.gtk.drag;
+  const dragging = tendy.call("computer.drag", {
+    window,
+    ...{ x, y, toX: x + 200, toY: y + 10 },
+  });
+  for (let at = 0; at < 200 && !(await isDown()); at += 1) await Bun.sleep(2);
+  const wasDown = await isDown();
+  const since = performance.now();
+  await ends();
+  while ((await isDown()) && performance.now() - since < 3_000)
+    await Bun.sleep(5);
+  const ms = performance.now() - since;
+  const words = says(await dragging);
+  await Bun.sleep(200);
+  const let_ = logged("gtk", from).filter(({ what }) => what === "release");
+  const isKept = wasDown && !(await isDown()) && ms < 1_000 && is(words);
+  if (!isKept) wrong += 1;
+  note(
+    `${isKept ? "kept  " : "BROKEN"} ${how}: the button was ${wasDown ? "" : "never "}down, and up ${ms.toFixed(0)} ms later, let go at ${JSON.stringify(let_.map((one) => Math.round(Number(one.x))))} after a press at ${x}  (${words.slice(0, 120)})`,
+  );
+};
+await cutShort(
+  "the helper killed in the middle of a drag",
+  () => shell("pkill", "-9", "-x", "tend-computer"),
+  () => true,
+);
+await Bun.sleep(1_000);
+await tendy.call("computer.takeOver", { why: "trying the pointer" });
+// The last, since nothing is done for that Tendy after it.
+await cutShort(
+  "the person's Escape in the middle of a drag",
+  () => shell("python3", "/desk/hand.py", "key", "0xff1b"),
+  (words) => /pressed Stop/.test(words),
+);
 note(`${wrong} broken.`);
 process.exit(wrong === 0 ? 0 : 1);
