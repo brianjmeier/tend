@@ -1556,7 +1556,7 @@ const daemon = async (
         )?.read ?? null,
     teach: taught.teach,
     asks: () => up.asks.open(),
-    clear: (ask) => up.asks.dismiss(ask),
+    clear: (ask) => up.asks.dismiss(ask, "here"),
     answered: () => up.asks.answered(),
     journal: () => up.calls.journal(),
     delivered: () =>

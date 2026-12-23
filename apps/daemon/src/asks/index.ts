@@ -344,7 +344,7 @@ export type Asks = {
   answer(answering: Answering, from: SaidFrom): Promise<AnswerRead>;
   answeredFrom(ask: CallId, garden: TendyId): Promise<Answer>;
   undo(ask: CallId): Promise<Refusal>;
-  dismiss(ask: CallId): Promise<Answer>;
+  dismiss(ask: CallId, from: SaidFrom): Promise<Answer>;
   /** Whether an answer to it only gives the words back to the Tendy that asked, or closing it only takes a notice away. Where it does not, something is done because of it. */
   onlyTells(ask: CallId): boolean;
   dismissAll(tendy: TendyId, why: string): Promise<void>;
@@ -2191,7 +2191,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         .find((why): why is string => why !== null);
       if (edited !== undefined) return refusedRead(refusal("invalid", edited));
       if (seen.ask.askedBy === "program")
-        return read(await answerProgram(seen, given.replies));
+        return read(await answerProgram(seen, given.replies, by));
       if (seen.secrets !== null)
         return read(await answerSecrets(seen, seen.secrets, given.replies));
       const accepted = acceptedOf(seen.ask, given.replies);
@@ -2344,6 +2344,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   const answerProgram = async (
     part: Part,
     given: readonly CallReply[],
+    by: PickedBy,
   ): Promise<AnswerRead> => {
     const asked = askedOf(part.ask);
     const replies = given.map(spokenReply);
@@ -2368,7 +2369,8 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       replies: kept,
       order: nextOrder(),
     });
-    await heardPicks(part.ask, given, now, pageNow(part.ask), "here");
+    if (by !== "time")
+      await heardPicks(part.ask, given, now, pageNow(part.ask), by);
     return {
       kind: "answered",
       answered: {
@@ -2541,8 +2543,8 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       return done("closed", id);
     });
 
-  const dismiss = async (id: CallId): Promise<Answer> => {
-    const left = await leave(id, "here");
+  const dismiss = async (id: CallId, from: SaidFrom): Promise<Answer> => {
+    const left = await leave(id, from);
     if (left === null) return withdraw(PERSON, id, "");
     return left.kind === "answered" ? done("cleared", id) : left;
   };

@@ -559,7 +559,7 @@ export type Tendies = {
   template(tendy: TendyId): string | null;
   stop(tendy: TendyId, by: Hand): Promise<Stopping>;
   endRun(tendy: TendyId, waiting: readonly Delivery[]): void;
-  withdraw(saying: SayOf): Promise<TakenBack>;
+  withdraw(saying: SayOf, from: SaidFrom): Promise<TakenBack>;
   /** Nothing of the person's screen still waits to be read by this Tendy. */
   forgetScreen(tendy: TendyId): Promise<Answer>;
   steer(saying: SayOf): Promise<Answer>;
@@ -5606,7 +5606,7 @@ const roster = (
       }),
     );
 
-  const withdraw = (saying: SayOf): Promise<TakenBack> =>
+  const withdraw = (saying: SayOf, from: SaidFrom): Promise<TakenBack> =>
     withRun<TakenBack>(
       saying.tendy,
       (entry) =>
@@ -5614,7 +5614,7 @@ const roster = (
           "gone",
           `${entry.name} has no run, so nothing of yours waits queued for it`,
         ),
-      (_entry, conversation) => conversation.withdraw(saying.id),
+      (_entry, conversation) => conversation.withdraw(saying.id, from),
     );
 
   const forgetScreen = async (tendy: TendyId): Promise<Answer> => {

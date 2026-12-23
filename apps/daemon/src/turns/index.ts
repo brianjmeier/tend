@@ -230,7 +230,7 @@ export type Conversation = {
   deliver(delivery: Delivery): Promise<Delivered>;
   answer(id: AskedId, answer: AskAnswer): Promise<AskTaken>;
   stop(by: Hand): Promise<Stopped>;
-  withdraw(id: SayId): Promise<Withdrawn>;
+  withdraw(id: SayId, from: SaidFrom): Promise<Withdrawn>;
   forgetScreen(): Promise<void>;
   fyi(delivery: Delivery): Promise<Delivered>;
   unfyi(id: SayId, by: Hand): Promise<Withdrawn>;
@@ -537,6 +537,9 @@ const FYI_WAITS: SayWaits = { kind: "fyi" };
 
 const mayTakeBack = (delivery: Delivery, by: Hand): boolean =>
   by.kind === "person" || sameHand(delivery.by, by);
+
+export const NOT_SAID_THERE =
+  "A linked machine takes back only words said on one, so these still wait: take them back in Tend on the computer you sit at.";
 
 const FYI_GONE: Withdrawn = {
   kind: "refused",
@@ -2205,8 +2208,14 @@ const owned = ({
     };
   };
 
-  const withdrawOne = (id: SayId): Withdrawn => {
+  const withdrawOne = (id: SayId, from: SaidFrom): Withdrawn => {
     const delivery = queue.find(isSay(id));
+    const waits = delivery ?? fyis.find(isFyi(id));
+    if (from === "linked" && waits !== undefined && waits.from !== "linked")
+      return {
+        kind: "refused",
+        refusal: { kind: { kind: "denied" }, why: NOT_SAID_THERE },
+      };
     if (delivery === undefined && fyis.some(isFyi(id)))
       return unfyiOne(id, PERSON);
     if (delivery === undefined)
@@ -2322,7 +2331,7 @@ const owned = ({
       if (id !== null) remembered(owner.says, id, answer);
       return answer;
     },
-    withdraw: (id) => job(async () => withdrawOne(id)),
+    withdraw: (id, from) => job(async () => withdrawOne(id, from)),
     forgetScreen: () => job(async () => forgetScreen()),
     fyi: (delivery) => job(() => fyiOne(delivery)),
     unfyi: (id, by) => job(async () => unfyiOne(id, by)),

@@ -62,6 +62,7 @@ import {
   HANDED_BEFORE_RESTART,
   NEVER_READ,
   NO_LONGER_QUEUED,
+  NOT_SAID_THERE,
   SAYS_KEPT,
   STALL_SILENCE_MS,
   noLongerAsked,
@@ -689,9 +690,9 @@ describe("deliveries go in the way the program can take them", () => {
       ["person", "why?"],
       ["person", "and that?"],
     ]);
-    expect(await conversation.withdraw(SayId.spelled("say-two"))).toMatchObject(
-      { kind: "taken", words: "and that?" },
-    );
+    expect(
+      await conversation.withdraw(SayId.spelled("say-two"), "here"),
+    ).toMatchObject({ kind: "taken", words: "and that?" });
     b.freeCalls();
     await until(() => b.program.deliveries().length === 4);
     await settle();
@@ -3379,7 +3380,9 @@ describe("a queued letter", () => {
       about: { kind: "nothing" },
     };
     expect(queuesIn(seen).at(-1)).toEqual([shelf, honey]);
-    expect(await conversation.withdraw(SayId.spelled("mail-1"))).toEqual({
+    expect(
+      await conversation.withdraw(SayId.spelled("mail-1"), "here"),
+    ).toEqual({
       kind: "refused",
       refusal: { kind: { kind: "invalid" }, why: NO_LONGER_QUEUED },
     });
@@ -3425,16 +3428,53 @@ describe("a queued letter", () => {
 });
 
 describe("taking back one queued message", () => {
+  test("from a linked machine takes back only what was said there; from here takes back either", async () => {
+    const { conversation } = await busy(NONE);
+    const said = async (id: string, from: "here" | "linked" | "unknown") => {
+      await conversation.deliver({ ...say(`the ${id}`, id), from });
+      return SayId.spelled(id);
+    };
+    const [here, linked, before, both] = [
+      await said("say-here", "here"),
+      await said("say-linked", "linked"),
+      await said("say-before", "unknown"),
+      await said("say-both", "linked"),
+    ];
+    expect([
+      await conversation.withdraw(here, "linked"),
+      await conversation.withdraw(before, "linked"),
+      (await conversation.withdraw(linked, "linked")).kind,
+      (await conversation.withdraw(both, "here")).kind,
+      (await conversation.withdraw(here, "here")).kind,
+    ]).toEqual([
+      {
+        kind: "refused",
+        refusal: { kind: { kind: "denied" }, why: NOT_SAID_THERE },
+      },
+      {
+        kind: "refused",
+        refusal: { kind: { kind: "denied" }, why: NOT_SAID_THERE },
+      },
+      "taken",
+      "taken",
+      "taken",
+    ]);
+  });
+
   test("takes back only that message by its id and hands back its words; the rest still go, and one not queued is refused", async () => {
     const { b, conversation } = await busy(NONE);
     await conversation.deliver(say("and the honey", "say-honey"));
     await conversation.deliver(say("and the bread", "say-bread"));
-    expect(await conversation.withdraw(SayId.spelled("say-honey"))).toEqual({
+    expect(
+      await conversation.withdraw(SayId.spelled("say-honey"), "here"),
+    ).toEqual({
       kind: "taken",
       words: "and the honey",
       files: [],
     });
-    expect(await conversation.withdraw(SayId.spelled("say-honey"))).toEqual({
+    expect(
+      await conversation.withdraw(SayId.spelled("say-honey"), "here"),
+    ).toEqual({
       kind: "refused",
       refusal: { kind: { kind: "invalid" }, why: NO_LONGER_QUEUED },
     });
@@ -3460,7 +3500,7 @@ describe("taking back one queued message", () => {
       { words: "and the bread", files: [] },
     ]);
     expect(
-      await conversation.withdraw(SayId.spelled("say-bread")),
+      await conversation.withdraw(SayId.spelled("say-bread"), "here"),
     ).toMatchObject({ kind: "refused" });
   });
 });
@@ -3562,7 +3602,9 @@ describe("steering one queued message", () => {
     steering.refuseDelivery("the program is busy compacting");
     const answer = await conversation.steer(SayId.spelled("say-go"));
     expect(answer.kind).toBe("refused");
-    expect(await conversation.withdraw(SayId.spelled("say-go"))).toEqual({
+    expect(
+      await conversation.withdraw(SayId.spelled("say-go"), "here"),
+    ).toEqual({
       kind: "taken",
       words: "go on",
       files: [],
@@ -4058,7 +4100,7 @@ describe("a message steered into a live run", () => {
       ON_FAKE,
     );
     await settle();
-    const withdrawn = await reopened.withdraw(SayId.spelled("s-1"));
+    const withdrawn = await reopened.withdraw(SayId.spelled("s-1"), "here");
     const one = (await after.pages(BUILDER).page(null)).rows.find(
       (row) => row.row.kind === "person" && row.row.words === "one",
     )!.n;
@@ -5971,7 +6013,9 @@ describe("files said with words", () => {
         [{ name: "plan.md", mimeType: "text/markdown", sizeBytes: 6 }],
       ],
     ]);
-    expect(await conversation.withdraw(SayId.spelled("say-these"))).toEqual({
+    expect(
+      await conversation.withdraw(SayId.spelled("say-these"), "here"),
+    ).toEqual({
       kind: "taken",
       words: "and these",
       files: [notes],

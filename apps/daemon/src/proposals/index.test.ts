@@ -403,7 +403,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
 
   test("the person's clear drops each proposal, tells the Tendy once which, and leaves no card", async () => {
     const b = await bench(["Clover", "Sorrel"]);
-    await b.asks.dismiss(shown(b)[0]!.id);
+    await b.asks.dismiss(shown(b)[0]!.id, "here");
     await settle();
     expect([
       b.held.map((one) => one.decided),
@@ -426,7 +426,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
   test("a clear goes on past a drop that is refused: the Tendy is told what was dropped and what was not, and what was not waits on a card again", async () => {
     const b = await bench(["Clover", "Sorrel", "Yarrow"]);
     b.held[1]!.refusal = "Sorrel moved since";
-    await b.asks.dismiss(shown(b)[0]!.id);
+    await b.asks.dismiss(shown(b)[0]!.id, "here");
     await settle();
     expect([
       b.held.map((one) => one.decided),
