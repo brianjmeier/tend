@@ -132,7 +132,7 @@ const start = (
           name: "phone",
           relay: "https://relay.test",
           words: phoneWordsFor("phone"),
-          versions: { here: "0.0.1", computer: null },
+          versions: { here: "0.0.1", computer: null, outdated: false },
           forget: async () => {},
         })
       : WINDOW_REACH;

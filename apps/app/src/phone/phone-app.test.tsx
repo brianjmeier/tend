@@ -1058,7 +1058,7 @@ describe("this phone in settings", () => {
           name: "iPhone",
           relay: "https://relay.test",
           words: PHONE_WORDS,
-          versions: { here: "0.0.1", computer: null },
+          versions: { here: "0.0.1", computer: null, outdated: false },
           forget: () => {
             forgot.push("forgot");
             return asked;
@@ -1678,7 +1678,7 @@ describe("settings on the phone", () => {
       name: "iPhone",
       relay: "https://relay.test",
       words: PHONE_WORDS,
-      versions: { here: "0.0.1", computer: null },
+      versions: { here: "0.0.1", computer: null, outdated: false },
       forget,
     });
 

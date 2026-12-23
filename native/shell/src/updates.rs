@@ -126,10 +126,14 @@ async fn listed(url: &str) -> Result<Vec<Listed>, String> {
     response.json().await.map_err(unread)
 }
 
+const CANDIDATES_TRIED: usize = 3;
+
 /// A candidate's title counts its commits on main. The date only decides between titles without a count.
-fn newest_candidate(list: Vec<Listed>) -> Option<String> {
+fn newest_candidates(list: Vec<Listed>) -> Vec<String> {
     let named = |tag: &str| tag.strip_prefix("candidate-").is_some_and(|id| id.len() == 8 && id.bytes().all(|byte| byte.is_ascii_hexdigit()));
-    list.into_iter().filter(|one| !one.draft && named(&one.tag_name)).max_by(|one, other| one.commits().cmp(&other.commits()).then_with(|| one.created_at.cmp(&other.created_at))).map(|one| one.tag_name)
+    let mut candidates: Vec<Listed> = list.into_iter().filter(|one| !one.draft && named(&one.tag_name)).collect();
+    candidates.sort_by(|one, other| other.commits().cmp(&one.commits()).then_with(|| other.created_at.cmp(&one.created_at)));
+    candidates.into_iter().take(CANDIDATES_TRIED).map(|one| one.tag_name).collect()
 }
 
 fn newer_of<A>(released: Result<Option<Checked<A>>, String>, candidate: Result<Option<Checked<A>>, String>) -> Result<Option<Checked<A>>, String> {
@@ -180,9 +184,15 @@ struct Feed<R: Runtime> {
 
 impl<R: Runtime> Feed<R> {
     async fn candidate(&self, releases: &Releases) -> Result<Option<Checked<Update>>, String> {
-        let Some(tag) = newest_candidate(listed(&releases.list).await?) else { return Ok(None) };
-        let found = self.read(Some(format!("{}/{tag}/latest.json", releases.downloads)), Standing::Candidate).await?;
-        Ok(found.map(|checked| Checked { page: Some(format!("{}/{tag}", releases.pages)), ..checked }))
+        let mut first = None;
+        for tag in newest_candidates(listed(&releases.list).await?) {
+            let found = self.read(Some(format!("{}/{tag}/latest.json", releases.downloads)), Standing::Candidate).await;
+            if let Ok(Some(checked)) = found {
+                return Ok(Some(Checked { page: Some(format!("{}/{tag}", releases.pages)), ..checked }));
+            }
+            first.get_or_insert(found);
+        }
+        first.unwrap_or(Ok(None))
     }
 
     async fn read(&self, address: Option<String>, standing: Standing) -> Result<Option<Checked<Update>>, String> {
@@ -843,6 +853,18 @@ mod tests {
             { "tag_name": "candidate-ab12cd34", "name": "Candidate ab12cd34, commit 872 on main", "draft": false, "created_at": "2026-12-25T00:00:00Z" },
             { "tag_name": "candidate-bbbbbbbb", "name": "Candidate bbbbbbbb, commit 880 on main", "draft": false, "created_at": "2026-12-24T00:00:00Z" },
         ]).to_string();
+        let offer = Reader::on(&github(pages), HERE).chose(Offers::Candidates).await;
+        assert_eq!(offer.notes.as_deref(), Some(LATER));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn one_odd_title_does_not_hold_later_candidates_back() {
+        let mut pages = both("0.0.25+31efaa674eee", LATER);
+        pages[1].1 = serde_json::json!([
+            { "tag_name": "candidate-ab12cd34", "name": "Candidate ab12cd34, commit 9999 on main", "draft": false, "created_at": "2026-12-24T00:00:00Z" },
+            { "tag_name": "candidate-bbbbbbbb", "name": "Candidate bbbbbbbb, commit 880 on main", "draft": false, "created_at": "2026-12-24T00:00:00Z" },
+        ]).to_string();
+        pages.push(("/download/candidate-ab12cd34/latest.json", feed_of("0.0.26+860.dddddddd.0123456789ab")));
         let offer = Reader::on(&github(pages), HERE).chose(Offers::Candidates).await;
         assert_eq!(offer.notes.as_deref(), Some(LATER));
     }

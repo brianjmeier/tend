@@ -1211,7 +1211,7 @@ describe("a drawn view keeps its shape", () => {
         name: "phone",
         relay: "relay",
         words: phoneWordsFor("phone"),
-        versions: { here: "0.0.1", computer: null },
+        versions: { here: "0.0.1", computer: null, outdated: false },
         forget: async () => {},
       }),
     );

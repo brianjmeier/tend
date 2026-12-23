@@ -7,6 +7,7 @@ import {
 } from "../../packages/protocol/src/candidate";
 import { newerVersion } from "../../packages/protocol/src/health";
 import { $, Failed, hashOf, needed, Refused, runCheck } from "./gate";
+import { landedBetween, landedLines } from "./landed";
 import { repositoryReader } from "./protection";
 
 /** Check that one candidate may go to everyone, and say what goes out, before anything changes. */
@@ -65,11 +66,12 @@ const requireTested = (candidate: Release, tested: string): void => {
     );
 };
 
-const UNSIGNED = "No TestFlight build in this candidate.";
+const UNSIGNED =
+  "Mac build is ad hoc and not notarized by Apple. No TestFlight build in this candidate.";
 
 /** The App Store script reads these words, and passes over a release without a TestFlight build. */
 export const notesOf = (commit: string, candidate: string): string =>
-  `Source commit ${commit}${candidate.includes(UNSIGNED) ? ". Mac build is ad hoc and not notarized by Apple. No TestFlight build in this release." : ""}`;
+  `Source commit ${commit}${candidate.split(/\r?\n/).includes(UNSIGNED) ? ". Mac build is ad hoc and not notarized by Apple. No TestFlight build in this release." : ""}`;
 
 /** The released copy names its own files, so nothing it needs depends on the candidate's page. */
 export const feedFor = (feed: string, id: string, version: string): string => {
@@ -158,10 +160,7 @@ export const going = async (id: string, known: Known): Promise<Going> => {
       "",
       `### What landed since Tend ${released}`,
       "",
-      ...(landed.length === 0
-        ? ["Nothing."]
-        : landed.slice(0, 200).map((title) => `- ${title}`)),
-      ...(landed.length > 200 ? [`- and ${landed.length - 200} more`] : []),
+      ...landedLines(landed),
       "",
     ].join("\n"),
   };
@@ -208,9 +207,7 @@ const real = async (): Promise<Known> => {
     },
     landed: async (from, to) => {
       await $`git merge-base --is-ancestor ${to} refs/remotes/origin/main`;
-      const log =
-        await $`git log --no-merges --format=%s ${`${from}..${to}`}`.text();
-      return log.split("\n").filter((line) => line !== "");
+      return landedBetween(from, to);
     },
   };
 };

@@ -876,7 +876,7 @@ describe("coming back to the garden after an ask arrived away", () => {
         name: "iPhone",
         relay: "https://relay.test",
         words: phoneWordsFor("phone"),
-        versions: { here: "0.0.1", computer: null },
+        versions: { here: "0.0.1", computer: null, outdated: false },
         forget: async () => {},
       }),
     );

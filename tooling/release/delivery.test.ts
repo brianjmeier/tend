@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -18,6 +19,7 @@ import * as upgrade from "./upgrade";
 
 const commit = `ab12cd34${"0".repeat(32)}`;
 type Step = {
+  if?: string;
   uses?: string;
   run?: string;
   env?: Record<string, string>;
@@ -69,8 +71,7 @@ test("what was tested is recorded before anything is uploaded, and the draft is 
     "shasum -a 256 -c SHA256SUMS",
     "tested.txt",
     "gh release create",
-    "digest",
-    "--draft=false",
+    "diff tested.txt -\n          gh release edit".replace("          ", ""),
   ].map((words) => said.indexOf(words));
   expect(order).not.toContain(-1);
   expect(order).toEqual([...order].sort((one, other) => one - other));
@@ -108,12 +109,11 @@ test("a token that may touch workflow files makes every release", async () => {
 });
 
 test("a release and its tag appear together, and the next number still follows one that is already out", async () => {
-  const { release: job, next, play } = await jobsOf("release");
+  const { release: job, next } = await jobsOf("release");
   expect(runs(job!)).not.toMatch(/git (tag|push)|--verify-tag/);
   expect(runs(job!)).toContain('--target "$COMMIT"');
   expect(next!.if).toBeUndefined();
   expect(runs(next!)).toContain("gh pr list");
-  expect(play!.if).toContain("needs.release.outputs.done != 'true'");
 });
 
 test("the Play bundle lasts as long as a candidate can be released", async () => {
@@ -200,11 +200,14 @@ test("the released copy names its own files, so its updates outlive the candidat
 const GH = `#!/bin/bash
 case "$*" in
   *visibility*) echo public ;;
-  *compare/*) echo "- feat: One thing" ;;
-  *"releases?per_page"*) [[ -d "$STORE/draft" ]] && echo 7 ;;
+  *releases/tags/*)
+    [[ -f "$STORE/published" ]] || exit 1
+    cd "$STORE/draft" && shasum -a 256 -- * ;;
+  *"releases?per_page"*) [[ -d "$STORE/draft" && ! -f "$STORE/published" ]] && echo 7 ;;
   *releases/7*)
     cd "$STORE/draft" && shasum -a 256 -- * ;;
   "release create"*)
+    [[ ! -f "$STORE/published" ]] || { echo "a release with the same tag name already exists" >&2; exit 1; }
     mkdir "$STORE/draft"
     for one in "$@"; do [[ "$one" == files/* ]] && cp "$one" "$STORE/draft/"; done
     [[ -z "$SPOIL" ]] || echo changed > "$STORE/draft/$SPOIL" ;;
@@ -214,7 +217,7 @@ esac
 exit 0
 `;
 
-const completed = async (spoil: string, stale: boolean) => {
+const completed = async (spoil: string, stale: boolean, times = 1) => {
   const root = mkdtempSync(join(tmpdir(), "tend-complete-"));
   try {
     const files = join(root, "files");
@@ -242,31 +245,60 @@ const completed = async (spoil: string, stale: boolean) => {
     );
     await Bun.write(join(files, "SHA256SUMS"), sum("latest.json"));
     const { complete } = await jobsOf("cut-release");
-    const script = complete!
-      .steps!.filter((step) => step.run && !step.run.includes("APK_ID"))
-      .map((step) => `(\n${step.run}\n)`)
-      .join("\n");
-    const ran = Bun.spawnSync(["/bin/bash", "-eo", "pipefail", "-c", script], {
-      cwd: root,
-      env: {
-        PATH: `${bin}:/usr/bin:/bin`,
-        STORE: root,
-        SPOIL: spoil,
-        SOURCE: commit,
-        TAG: "candidate-ab12cd34",
-        VERSION: "0.0.26",
-        CURRENT: "0.0.25",
-        BASELINE: "0".repeat(40),
-        APPLE_MODE: "signed",
-        DISTRIBUTION: "owner/tend",
-        GITHUB_REPOSITORY: "owner/tend",
-        GITHUB_RUN_ID: "1",
-        GITHUB_STEP_SUMMARY: join(root, "summary"),
-      },
-    });
+    await Bun.write(
+      join(bin, "bun"),
+      '#!/bin/bash\necho "- feat: One thing"\n',
+    );
+    chmodSync(join(bin, "bun"), 0o755);
+    const output = join(root, "output");
+    const once = () => {
+      rmSync(join(root, "record"), { force: true });
+      rmSync(output, { force: true });
+      for (const step of complete!.steps!) {
+        const isOut =
+          existsSync(output) &&
+          readFileSync(output, "utf8").includes("out=true");
+        if (step.if !== undefined && isOut) continue;
+        if (step.uses?.startsWith("actions/upload-artifact@")) {
+          copyFileSync(join(root, "tested.txt"), join(root, "record"));
+          continue;
+        }
+        if (step.run === undefined || step.run.includes("APK_ID")) continue;
+        const ran = Bun.spawnSync(
+          ["/bin/bash", "-eo", "pipefail", "-c", step.run],
+          {
+            cwd: root,
+            env: {
+              PATH: `${bin}:/usr/bin:/bin`,
+              STORE: root,
+              SPOIL: spoil,
+              SOURCE: commit,
+              TAG: "candidate-ab12cd34",
+              VERSION: "0.0.26",
+              CURRENT: "0.0.25",
+              BASELINE: "0".repeat(40),
+              APPLE_MODE: "signed",
+              DISTRIBUTION: "owner/tend",
+              GITHUB_REPOSITORY: "owner/tend",
+              GITHUB_RUN_ID: "1",
+              GITHUB_OUTPUT: output,
+              GITHUB_STEP_SUMMARY: join(root, "summary"),
+            },
+          },
+        );
+        if (ran.exitCode !== 0) return ran;
+        if (existsSync(join(root, "published")) && !recorded)
+          recorded = existsSync(join(root, "record")) ? "before" : "after";
+      }
+      return null;
+    };
+    let recorded = "";
+    let ran = once();
+    for (let more = 1; more < times; more += 1) ran = once();
     return {
-      code: ran.exitCode,
-      said: ran.stderr.toString(),
+      code: ran?.exitCode ?? 0,
+      said: ran?.stderr.toString() ?? "",
+      recorded,
       published: existsSync(join(root, "published")),
       notes: existsSync(join(root, "notes.md"))
         ? readFileSync(join(root, "notes.md"), "utf8")
@@ -291,4 +323,56 @@ test("the steps themselves publish a whole candidate, and nothing when a file di
     expect(bad.code).not.toBe(0);
     expect(bad.published).toBe(false);
   }
+});
+
+test("the record is kept before the page is public, and a rerun after publishing ends well", async () => {
+  expect((await completed("", false)).recorded).toBe("before");
+  const again = await completed("", false, 2);
+  expect([again.said, again.code, again.published]).toEqual(["", 0, true]);
+  const { complete } = await jobsOf("cut-release");
+  const record = complete!.steps!.find((step) =>
+    step.uses?.startsWith("actions/upload-artifact@"),
+  )!;
+  expect(record.with!["overwrite"] as unknown).toBe(true);
+});
+
+test("a title is shown as it was written, whatever Markdown it holds", async () => {
+  const { landedLines } = await import("./landed");
+  expect(landedLines(["fix!: see [a](http://b) ![c] \\ `d` <e> @f"])).toEqual([
+    "- fix\\!: see \\[a\\](http://b) \\!\\[c\\] \\\\ \\`d\\` \\<e> @\u200bf",
+  ]);
+  expect(landedLines([])).toEqual(["Nothing."]);
+  const many = landedLines(Array(205).fill("one"));
+  expect([many.length, many.at(-1)]).toEqual([201, "- and 5 more"]);
+  const { complete } = await jobsOf("cut-release");
+  expect(runs(complete!)).toContain("bun tooling/release/landed.ts");
+});
+
+test("a commit title that quotes the unsigned line does not make a release unsigned", () => {
+  const line =
+    "Mac build is ad hoc and not notarized by Apple. No TestFlight build in this candidate.";
+  expect(release.notesOf(commit, `Candidate\n\n- docs: ${line}\n`)).toBe(
+    `Source commit ${commit}`,
+  );
+  expect(release.notesOf(commit, `Candidate\r\n\r\n${line}\r\n`)).toContain(
+    "No TestFlight build in this release.",
+  );
+});
+
+test("main moves on only from the released number", async () => {
+  const { numberAfter } = await import("./next-number");
+  expect(numberAfter("0.0.26", "0.0.26")).toBe("0.0.27");
+  expect(numberAfter("0.0.26", "0.0.27")).toBeNull();
+  expect(numberAfter("0.0.26", "0.1.0")).toBeNull();
+  const { next } = await jobsOf("release");
+  const said = runs(next!);
+  expect(said.indexOf('[[ -z "$next" ]]')).toBeGreaterThan(-1);
+  expect(said.indexOf('[[ -z "$next" ]]')).toBeLessThan(
+    said.indexOf("launched-with/released.json"),
+  );
+});
+
+test("a version that is already out still reaches Google Play", async () => {
+  const { play } = await jobsOf("release");
+  expect(play!.if).not.toContain("done");
 });

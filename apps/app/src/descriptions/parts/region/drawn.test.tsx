@@ -850,7 +850,7 @@ describe("Region of a drawing keeps the view's shape", () => {
       name: "phone",
       relay: "relay",
       words: phoneWordsFor("phone"),
-      versions: { here: "0.0.1", computer: null },
+      versions: { here: "0.0.1", computer: null, outdated: false },
       forget: async () => {},
     });
     const drawn = drawnWith(PLAN, {
