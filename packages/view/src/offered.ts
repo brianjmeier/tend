@@ -132,6 +132,8 @@ export const OFFERS = {
     "settings.writeHere",
   ],
   readHealth: ["daemon.report", "machines.links"],
+  readResources: ["resources.read"],
+  pressResources: ["resources.press"],
   dropWaiting: ["waiting.drop"],
   arrangeBoards: ["boards.discard", "boards.lock"],
   boardLayout: ["boards.layout"],

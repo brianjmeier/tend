@@ -9,6 +9,7 @@ import {
   RoleId,
   type Region,
   type RolePalette,
+  RESOURCES_REGION,
 } from "../../../../packages/protocol/src/index";
 import { CallName, ToolkitId } from "../../../../packages/tend/src/ids";
 import {
@@ -854,7 +855,7 @@ describe("the registry", () => {
     ).toEqual([CallName.spelled("shelf.peek")]);
   });
 
-  test("a role's board starts from the component it names, which a toolkit declares; every shipped role starts with the board it started with before components, with no Databases region on any, Home's with the Safety region below, and a Gardener's Home's with a canvas below that", async () => {
+  test("a role's board starts from the component it names, which a toolkit declares; every shipped role starts with the board it started with before components, with no Databases region on any, Home's with Resources and the Safety region below, and a Gardener's Home's with the Safety region and a canvas", async () => {
     const shipped = registryOf(
       await loadRegistry(
         realWorld().files,
@@ -870,7 +871,7 @@ describe("the registry", () => {
       source: own("safety-rules.refused"),
     };
     const [home, garden, pull] = [
-      [...MAIN_REGIONS.home, safety],
+      [...MAIN_REGIONS.home, RESOURCES_REGION, safety],
       MAIN_REGIONS.garden,
       MAIN_REGIONS["pull-request"],
     ];
@@ -879,7 +880,8 @@ describe("the registry", () => {
       builder: garden,
       fixer: pull,
       gardener: [
-        ...home,
+        ...MAIN_REGIONS.home,
+        safety,
         {
           id: "canvas",
           title: null,

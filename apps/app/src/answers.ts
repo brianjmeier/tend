@@ -11,6 +11,7 @@ import {
   type AgainAnswer,
   type ArchivedLine,
   type DaemonReport,
+  type MachineResources,
   type ListedSetting,
   type MachineLink,
 } from "../../../packages/protocol/src/index";
@@ -29,6 +30,7 @@ import type {
   LinksAnswer,
   PressAnswer,
   ReportAnswer,
+  ResourcesAnswer,
   RepositoryAnswer,
   SayAnswer,
   SettingsAnswer,
@@ -49,7 +51,9 @@ const GIVE_UP_REFUSED = "Tend could not give up this worktree.";
 const unreadWords = (tool: string, why: string): string =>
   `The daemon that hosts this board could not say what ${tool}'s fields take, so this press cannot be filled in: ${why}`;
 
-const pressAnswerOf = (called: Called<"boards.press">): PressAnswer => {
+const pressAnswerOf = (
+  called: Called<"boards.press"> | Called<"resources.press">,
+): PressAnswer => {
   if (isRefused(called)) return { kind: "refused", words: called.why };
   if (isWaits(called))
     return {
@@ -152,6 +156,15 @@ const reportAnswerOf = (called: Called<"daemon.report">): ReportAnswer => {
   const outcome = outcomeOf<DaemonReport>(called);
   return outcome.kind === "answer"
     ? { kind: "read", report: outcome.answer }
+    : { kind: "refused", why: outcome.why };
+};
+
+const resourcesAnswerOf = (
+  called: Called<"resources.read">,
+): ResourcesAnswer => {
+  const outcome = outcomeOf<MachineResources>(called);
+  return outcome.kind === "answer"
+    ? { kind: "read", resources: outcome.answer }
     : { kind: "refused", why: outcome.why };
 };
 
@@ -315,6 +328,21 @@ export const answersOn = (call: Call): Answering => ({
       (why) => ({
         kind: "refused",
         words: `Again failed before the daemon answered: ${why}`,
+      }),
+    ),
+  readResources: ({ machine }) =>
+    asked(
+      () => call("resources.read", { machine }),
+      resourcesAnswerOf,
+      (why) => ({ kind: "refused", why: `${FAILED}: ${why}` }),
+    ),
+  pressResource: ({ machine, toolkit, label, tool, input }) =>
+    asked(
+      () => call("resources.press", { machine, toolkit, label, tool, input }),
+      pressAnswerOf,
+      (why) => ({
+        kind: "refused",
+        words: `This press failed before the daemon answered: ${why}`,
       }),
     ),
   readReport: ({ machine }) =>

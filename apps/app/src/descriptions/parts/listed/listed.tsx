@@ -16,6 +16,7 @@ import { pressClass } from "../../../kit/primitives";
 import { usePresses } from "../../presses";
 import { useWindowPorts } from "../../window";
 import { regionIn, Unread, useLive, type Live } from "../../live";
+import { Resources } from "../../region-kinds/resources";
 import { drawn } from "../drawing";
 import { againWords, ageWords } from "./age";
 
@@ -283,6 +284,8 @@ function Shown({
   readonly live: Live;
 }) {
   const view = shown.view;
+  if (view?.shape === "resources")
+    return <Resources title={shown.region.title} view={view.view} />;
   if (view === null || view.shape !== "list")
     return <Unread missing={{ words: shown.trouble ?? WORDS.unread }} />;
   return (

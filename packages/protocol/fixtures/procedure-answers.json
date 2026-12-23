@@ -1364,6 +1364,49 @@
     ],
     "groups": []
   },
+  "resources.read": {
+    "load": { "average": 23.4, "cores": 8 },
+    "memory": { "total": 34359738368, "free": 5368709120 },
+    "disk": null,
+    "kinds": [
+      {
+        "toolkit": "databases",
+        "name": "Databases",
+        "leases": {
+          "kind": "read",
+          "rows": [
+            {
+              "id": "t-moss",
+              "reference": null,
+              "title": "Moss",
+              "end": "full",
+              "word": "ready",
+              "tone": "ok",
+              "press": null,
+              "also": null,
+              "address": "127.0.0.1:54322",
+              "opens": "t-moss",
+              "asks": null,
+              "group": "Databases",
+              "tags": [],
+              "progress": null
+            }
+          ]
+        }
+      },
+      {
+        "toolkit": "servers",
+        "name": "Servers",
+        "leases": { "kind": "failed", "why": "Leasehold did not answer" }
+      }
+    ]
+  },
+  "resources.press": {
+    "kind": "done",
+    "done": {
+      "released": true
+    }
+  },
   "worktrees.giveUp": {
     "kind": "done",
     "done": {

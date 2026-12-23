@@ -1240,7 +1240,13 @@ export const defineLeasePool = <
     ],
     words: {},
     publishes: {
-      leases: { shape: "list", every: MINUTE, params: [], read: published },
+      leases: {
+        shape: "list",
+        every: MINUTE,
+        params: [],
+        read: published,
+        lists: "leases",
+      },
     },
     base: false,
     supervises: null,

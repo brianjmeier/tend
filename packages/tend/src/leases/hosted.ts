@@ -498,7 +498,13 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       { id: id + "-status", every: 5000, when: nextNotice, then: notify },
     ],
     publishes: {
-      leases: { shape: "list", every: MINUTE, params: [], read: published },
+      leases: {
+        shape: "list",
+        every: MINUTE,
+        params: [],
+        read: published,
+        lists: "leases",
+      },
     },
     words: {},
     base: false,

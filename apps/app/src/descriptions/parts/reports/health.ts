@@ -66,7 +66,7 @@ const timesWords = (count: number): string =>
 
 const ms = (taken: number): string => `${taken} ms`;
 
-const outWords = (
+export const outWords = (
   entry: Extract<MachineEntry, { readonly kind: "notConnected" }>,
   link: MachineLink | null,
   now: number,

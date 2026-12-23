@@ -18,7 +18,14 @@ import {
   unlink,
   type FileHandle,
 } from "node:fs/promises";
-import { constants as systemConstants, uptime } from "node:os";
+import {
+  availableParallelism,
+  constants as systemConstants,
+  freemem,
+  loadavg,
+  totalmem,
+  uptime,
+} from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
 import {
@@ -76,6 +83,40 @@ const cpuOf = (cpu: ProcessCpu): (() => CpuUsage) => {
   return () => threadCpuUsage.call(cpu);
 };
 
+type ReadsLevel = (
+  name: Uint8Array,
+  into: Int32Array,
+  size: BigUint64Array,
+  from: null,
+  length: number,
+) => number;
+
+let readsLevel: ReadsLevel | null = null;
+
+const readsLevelOf = (): ReadsLevel => {
+  if (readsLevel !== null) return readsLevel;
+  const loaded = dlopen("/usr/lib/libSystem.B.dylib", {
+    sysctlbyname: {
+      args: [FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.u64],
+      returns: FFIType.i32,
+    },
+  });
+  readsLevel = (name, into, size, from, length) =>
+    loaded.symbols.sysctlbyname(name, into, size, from, length);
+  return readsLevel;
+};
+
+const MEMORY_LEVEL = new TextEncoder().encode("kern.memorystatus_level\0");
+
+// macOS counts memory it can take back at once as used, so its own level says what is free.
+const macFreeMemory = (): number => {
+  const level = new Int32Array(1);
+  const size = new BigUint64Array([BigInt(level.byteLength)]);
+  if (readsLevelOf()(MEMORY_LEVEL, level, size, null, 0) !== 0)
+    throw new Error("macOS did not say how much memory is free");
+  return Math.round((totalmem() * level[0]!) / 100);
+};
+
 const realGauges = (cpu: ProcessCpu): Gauges => {
   const used = cpuOf(cpu);
   return {
@@ -84,6 +125,12 @@ const realGauges = (cpu: ProcessCpu): Gauges => {
       const { user, system } = used();
       return (user + system) / 1_000;
     }),
+    load: gauge(() => loadavg()[0]!),
+    cores: gauge(availableParallelism),
+    memoryBytes: gauge(totalmem),
+    memoryFreeBytes: gauge(
+      process.platform === "darwin" ? macFreeMemory : freemem,
+    ),
   };
 };
 
@@ -821,6 +868,11 @@ const realFiles = (): Files => {
       io(path, async () => {
         const facts = await statfs(path);
         return facts.bavail * facts.bsize;
+      }),
+    capacity: (path) =>
+      io(path, async () => {
+        const facts = await statfs(path);
+        return facts.blocks * facts.bsize;
       }),
     isSymlink: async (path) => (await kind(path)).kind === "symlink",
     canonicalize: (path) => io(path, () => resolved(path)),

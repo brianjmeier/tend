@@ -414,6 +414,7 @@ export type Files = {
   stamp(path: string): Promise<string | null>;
   size(path: string): Promise<number | null>;
   free(path: string): Promise<number>;
+  capacity(path: string): Promise<number>;
   isSymlink(path: string): Promise<boolean>;
   canonicalize(path: string): Promise<string>;
   lock(path: string, holder: string): Promise<Locking>;
@@ -555,6 +556,10 @@ export type Lines = {
 export type Gauges = {
   heapBytes(): number | null;
   cpuMs(): number | null;
+  load(): number | null;
+  cores(): number | null;
+  memoryBytes(): number | null;
+  memoryFreeBytes(): number | null;
 };
 
 export const gauge =

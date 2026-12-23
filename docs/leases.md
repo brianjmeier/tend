@@ -41,6 +41,21 @@ and cleanup. The same Node engine serves standalone MCP clients. The
 supervised worker binds no second socket, never starts a background daemon
 and exits when Tend closes its pipe.
 
+## On a board
+
+Resources lists every lease on every machine in reach, grouped by machine
+and then by kind, under that machine's load, memory and disk. The page asks
+each machine for its own (`resources.read`) and sends Release and Keep back
+to the machine that holds the lease (`resources.press`), so it works
+wherever Home runs. The board of a garden below Home shows only what its
+Tendies hold.
+
+A toolkit's leases appear there when its published list says
+`lists: "leases"`. `resourcePools.clientPool` and `defineLeasePool` say it for you.
+
+On its first start with Resources, Tend turns each kept board's Databases,
+Browsers and Servers lists into one Resources in the place of the first.
+
 ## State and upgrades
 
 The worker keeps private state under `leasehold/` in the Tend data folder.

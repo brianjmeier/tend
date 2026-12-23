@@ -1264,6 +1264,12 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     };
   };
 
+  const gardenOf = (tendy: TendyId): ReadonlySet<TendyId> =>
+    new Set([
+      tendy,
+      ...startedOf(tendy).flatMap((one) => [...gardenOf(one.id)]),
+    ]);
+
   const core = (region: BoundRegion): SourceView | null => {
     switch (coreSourceOf(region.source.name)?.shape) {
       case "tendy":
@@ -1294,6 +1300,14 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
         };
       case "holds":
         return { shape: "holds", view: holds };
+      case "resources":
+        return {
+          shape: "resources",
+          view:
+            owner.parent === null
+              ? { of: "every garden" }
+              : { of: "this garden", tendies: gardenOf(owner.id) },
+        };
       case "list":
       case "graph":
       case undefined:

@@ -130,6 +130,18 @@ const heldAt = (doc: Doc, tendy: TendyId): Held => {
     : { kind: "unread" };
 };
 
+const BOARDS = `${partKey(["boards"])}/`;
+
+export const keptBoards = (
+  doc: Doc,
+): readonly (readonly [PartKey, GardenBoard])[] =>
+  doc.keys().flatMap((key) => {
+    if (!key.startsWith(BOARDS)) return [];
+    const tendy = key.slice(BOARDS.length);
+    const held = heldAt(doc, tendy as TendyId);
+    return held.kind === "kept" ? [[key, held.board] as const] : [];
+  });
+
 export const shownBoardOr = (
   doc: Doc,
   tendy: TendyId,

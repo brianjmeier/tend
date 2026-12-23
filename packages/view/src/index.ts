@@ -674,6 +674,10 @@ export type HoldsView = {
   readonly tendies: readonly HoldingView[];
 };
 
+export type ResourcesView =
+  | { readonly of: "every garden" }
+  | { readonly of: "this garden"; readonly tendies: ReadonlySet<TendyId> };
+
 export type ShapeViews = {
   readonly tendy: TendyHeaderView;
   readonly asks: AsksView;
@@ -685,6 +689,7 @@ export type ShapeViews = {
   readonly canvas: CanvasView;
   readonly holds: HoldsView;
   readonly graph: GraphView;
+  readonly resources: ResourcesView;
 };
 
 export type GraphRead = {

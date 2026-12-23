@@ -105,6 +105,7 @@ export const PHONE_CALLS: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
   "stored.write",
   "stored.next",
   "tendies.hosting",
+  "resources.read",
   "tendies.picks",
   "tendies.pin",
   "tendies.unpin",
