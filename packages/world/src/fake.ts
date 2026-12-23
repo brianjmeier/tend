@@ -558,6 +558,7 @@ export const fakeEnv = (): FakeEnv => {
 
 export type Script =
   | { readonly kind: "ends"; readonly output: Output }
+  | { readonly kind: "answers"; readonly to: (cmd: Command) => Output }
   | { readonly kind: "runs" };
 
 export type PipedProgram = {
@@ -646,11 +647,12 @@ const fakeTerminal = (
   return { shown, terminal };
 };
 
-type Scripted = {
+type Scripted<S = Script> = {
   readonly program: string;
   readonly args: readonly string[];
-  readonly script: Script;
+  readonly script: S;
 };
+type Settled = Exclude<Script, { readonly kind: "answers" }>;
 type GroupState = {
   readonly id: GroupId;
   exit: Exit | null;
@@ -705,7 +707,20 @@ export const fakeProcesses = (): FakeProcesses => {
   let nextGroup = 0;
   let boot = 0;
 
-  const scriptFor = (cmd: Command): Scripted | null => {
+  const scriptFor = (cmd: Command): Scripted<Settled> | null => {
+    const found = foundFor(cmd);
+    if (found === null) return null;
+    const { script } = found;
+    return {
+      ...found,
+      script:
+        script.kind === "answers"
+          ? { kind: "ends", output: script.to(cmd) }
+          : script,
+    };
+  };
+
+  const foundFor = (cmd: Command): Scripted | null => {
     const first = once.findIndex(
       (scripted) =>
         scripted.program === cmd.program && startsWith(cmd.args, scripted.args),
@@ -752,7 +767,7 @@ export const fakeProcesses = (): FakeProcesses => {
     | {
         readonly kind: "started";
         readonly group: Group;
-        readonly script: Script;
+        readonly script: Settled;
       }
     | { readonly kind: "not-found"; readonly program: string } => {
     const scripted = scriptFor(cmd);
