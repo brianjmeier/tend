@@ -1385,6 +1385,10 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tendies.putHomeOnHaiku": ROOT,
   "overlay.look": { kind: "machine", machine: "local" },
   "overlay.say": ROOT,
+  "phone.say": ROOT,
+  "phone.do": ROOT,
+  "phone.errands": ROOT,
+  "phone.errandEnded": ROOT,
   "code.draft": tendy("t-builder-1"),
   "code.review": DAEMON,
   "code.decide": DAEMON,
@@ -1644,6 +1648,7 @@ describe("what a link that gives no answer means", () => {
   const KEPT: readonly KeptName[] = [
     "settings.write",
     "overlay.say",
+    "phone.say",
     "boards.propose",
     "boards.drop",
     "boards.keep",

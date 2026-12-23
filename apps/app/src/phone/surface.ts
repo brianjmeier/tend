@@ -11,6 +11,7 @@ import {
   struct,
   text,
   union,
+  whole,
   words,
   type Decoder,
 } from "../../../../packages/protocol/src/decode";
@@ -29,6 +30,12 @@ import {
   deviceNameRefusal,
   isPairingPlace,
 } from "../../../../packages/protocol/src/phone";
+import {
+  phoneSight,
+  spokenOnPhone,
+  type Errand,
+  type PhoneSight,
+} from "../../../../packages/protocol/src/phone-agent";
 import { thrownWords } from "../../../../packages/world/src/index";
 import type { Shell } from "../shell-bridge";
 
@@ -64,6 +71,18 @@ export type Piece = {
 
 export const PIECE_LIMIT = 256 * 1024;
 
+export type TalkTo = "home" | "pinned";
+
+export type Talk = {
+  readonly id: string;
+  readonly words: string;
+  readonly at: number;
+  readonly to: TalkTo;
+  readonly seen: PhoneSight | null;
+};
+
+export type AssistantState = "unavailable" | "off" | "on";
+
 export type SurfaceRead = {
   readonly platform: PlatformKind;
   readonly push: PushState;
@@ -71,6 +90,8 @@ export type SurfaceRead = {
   readonly bubble: boolean;
   readonly open: string | null;
   readonly share: Share | null;
+  readonly talk: Talk | null;
+  readonly assistant: AssistantState;
   readonly update: boolean;
 };
 
@@ -79,6 +100,9 @@ export type SurfaceAsk =
   | { readonly kind: "pin"; readonly id: TendyId; readonly name: string }
   | { readonly kind: "bubble"; readonly on: boolean }
   | { readonly kind: "push"; readonly on: boolean }
+  | { readonly kind: "talked"; readonly id: string }
+  | { readonly kind: "assistant" }
+  | { readonly kind: "errand"; readonly errand: Errand }
   | { readonly kind: "stopNearby" }
   | { readonly kind: "clear" }
   | { readonly kind: "update"; readonly page: string };
@@ -184,6 +208,16 @@ const surfaceRead: Decoder<SurfaceRead> = struct<SurfaceRead>({
   bubble: flag,
   open: nullable(text),
   share: nullable(share),
+  talk: nullable(
+    struct<Talk>({
+      id: shareId,
+      words: spokenOnPhone,
+      at: whole,
+      to: words<TalkTo>(["home", "pinned"]),
+      seen: nullable(phoneSight),
+    }),
+  ),
+  assistant: words<AssistantState>(["unavailable", "off", "on"]),
   update: flag,
 });
 

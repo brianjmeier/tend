@@ -1,3 +1,11 @@
+import {
+  DO_SAYS,
+  errandAsked,
+  errandEnded,
+  errandsSeen,
+  phoneErrands,
+  phoneSaying,
+} from "./phone-agent";
 import { message, variants, type MessageOf } from "./message";
 import { saveAsked, saveDecided, saveFrom } from "./saving";
 import type { ReadingAt } from "../../world/src/index";
@@ -1456,6 +1464,26 @@ export const PROCEDURES = {
     procedure("theirMachine", askOn, answer, itsMachine, unkept),
   ),
   "phone.push": procedure("theirMachine", pushChoice, answer, daemon, unkept),
+  "phone.say": unreadNext(
+    procedure("theirMachine", phoneSaying, answer, theRoot, "kept"),
+  ),
+  "phone.do": withTool(
+    "judgedWhereItLands",
+    errandAsked,
+    answer,
+    theRoot,
+    unkept,
+    {
+      calls: ["phone.do"],
+      says: DO_SAYS,
+      onlyReads: false,
+      reachesTendies: false,
+    },
+  ),
+  "phone.errands": reading("theirMachine", errandsSeen, phoneErrands, theRoot),
+  "phone.errandEnded": unreadNext(
+    procedure("theirMachine", errandEnded, answer, theRoot, unkept),
+  ),
   "person.activity": procedure(
     "theirMachine",
     struct({

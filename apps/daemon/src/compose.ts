@@ -76,6 +76,8 @@ import {
   sameMcpProxySignIn,
   type McpProxySignIn,
   TEND_SERVER,
+  ON_THE_PHONE,
+  type Seen,
 } from "../../../packages/protocol/src/index";
 import { SEAL_VERSION } from "../../../packages/protocol/src/seal";
 import {
@@ -282,7 +284,11 @@ import { sightsOn } from "./overlay/sights";
 import { homeOnHaiku, type HomeOnHaiku } from "./models/home-haiku";
 import { LOOKING, lookingOn, NOT_SEEN_NOW } from "./overlay/look";
 import { overlayPageOn } from "./overlay/page";
-import { listedWords } from "../../../packages/protocol/src/overlay";
+import { errandsOn, PHONING } from "./phone/errands";
+import {
+  listedWords,
+  type SpokenSaying,
+} from "../../../packages/protocol/src/overlay";
 import {
   accountOf,
   ANYTHING,
@@ -1177,6 +1183,19 @@ const composeIn = async (
       asItsTendy(tend, LOOKING, null, async (by) =>
         linkWaited(outcomeIn(await asked("overlay.look", input, by))),
       ),
+    phone: (tend, errand) =>
+      asItsTendy(tend, PHONING, null, async (by) =>
+        linkWaited(
+          outcomeIn(
+            await askedIn(
+              "phone.do",
+              { errand },
+              by,
+              AbortSignal.any([unrouting.signal, tend.signal]),
+            ),
+          ),
+        ),
+      ),
   });
   const [ownFolder] = here.kind === "dialing" ? named() : [];
   const brought =
@@ -1566,6 +1585,11 @@ const composeIn = async (
     ask: (home, app) =>
       running.run(COMPUTER, "computer.askApp", { tendy: home, app }, null),
     overlay,
+  });
+  const errands = errandsOn({
+    root: () => roster.root(),
+    clock: world.clock,
+    ids: world.ids,
   });
   const zones = zonesTold({
     stored,
@@ -3797,6 +3821,23 @@ const composeIn = async (
     const home = roster.root();
     return home === null ? null : getTendy(roster.roster(), home);
   };
+  const saidToHome = async (
+    spoken: Pick<SpokenSaying, "id" | "words" | "pointed">,
+    seen: Seen | null,
+  ): Promise<Answer> => {
+    const entry = homeEntry();
+    if (entry === null) return refused("unreachable", HOME_NOT_HERE);
+    const saying = {
+      ...spoken,
+      tendy: entry.id,
+      goes: "now" as const,
+      files: [],
+    };
+    return roster.say(
+      seen === null ? saying : { ...saying, spokenAt: seen },
+      [],
+    );
+  };
   const haikuFor = (by: Hand): HomeOnHaiku =>
     homeOnHaiku({
       home: () => homeEntry()?.id ?? null,
@@ -4246,22 +4287,26 @@ const composeIn = async (
     procedure("overlay.look", "runtime", (input, as, signal) =>
       lookAtScreen(input, handOf(as), signal),
     ),
-    procedure("overlay.say", "app", async ({ seen, ...spoken }) => {
-      const entry = homeEntry();
-      return entry === null
-        ? refused("unreachable", HOME_NOT_HERE)
-        : roster.say(
-            {
-              ...spoken,
-              tendy: entry.id,
-              goes: "now",
-              files: [],
-              spokenAt: seen,
-            },
-            [],
-            "here",
-          );
-    }),
+    procedure("overlay.say", "app", ({ seen, ...spoken }) =>
+      saidToHome(spoken, seen),
+    ),
+    procedure("phone.say", "app", ({ id, words, seen }) =>
+      saidToHome(
+        { id, words, pointed: [] },
+        seen === null
+          ? null
+          : { app: seen.app, title: ON_THE_PHONE, text: seen.text },
+      ),
+    ),
+    procedure("phone.do", "runtime", ({ errand }, as, signal) =>
+      errands.ask(handOf(as), errand, signal),
+    ),
+    reading("phone.errands", "app", async (input, _as, signal) =>
+      answered(await errands.next(input, signal)),
+    ),
+    procedure("phone.errandEnded", "app", async (input) =>
+      errands.ended(input),
+    ),
     procedure("code.yours", "app", yoursHere),
     procedure("code.draft", "runtime", async (input, as) =>
       inTendsHand(as) && isFromHere(as)

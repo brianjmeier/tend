@@ -42,10 +42,23 @@ pub enum SurfaceRequest {
     Pin { id: String, name: String },
     Bubble { on: bool },
     Push { on: bool },
+    Talked { id: String },
+    Assistant,
+    Errand { errand: Errand },
     Nearby,
     StopNearby,
     Clear,
     Update { page: String },
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum Errand {
+    Link { url: String },
+    App { name: String },
+    Message { to: Option<String>, text: String },
+    Alarm { hour: u8, minute: u8, label: String },
+    Timer { seconds: u32, label: String },
 }
 
 #[cfg(target_os = "android")]

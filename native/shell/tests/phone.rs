@@ -99,11 +99,11 @@ fn the_page_is_handed_the_link_the_app_was_opened_with_once() {
 #[test]
 fn the_phone_accepts_only_the_surface_operations_it_offers() {
     use tend_window::phone::SurfaceRequest;
-    for request in [r#"{"kind":"read"}"#, r#"{"kind":"piece","id":"share","index":0,"offset":0,"length":42}"#, r#"{"kind":"pin","id":"t-moss","name":"Moss"}"#, r#"{"kind":"ack","id":"share"}"#, r#"{"kind":"push","on":true}"#, r#"{"kind":"bubble","on":false}"#, r#"{"kind":"nearby"}"#, r#"{"kind":"stopNearby"}"#, r#"{"kind":"clear"}"#] {
+    for request in [r#"{"kind":"read"}"#, r#"{"kind":"piece","id":"share","index":0,"offset":0,"length":42}"#, r#"{"kind":"pin","id":"t-moss","name":"Moss"}"#, r#"{"kind":"ack","id":"share"}"#, r#"{"kind":"push","on":true}"#, r#"{"kind":"bubble","on":false}"#, r#"{"kind":"nearby"}"#, r#"{"kind":"stopNearby"}"#, r#"{"kind":"clear"}"#, r#"{"kind":"talked","id":"talk"}"#, r#"{"kind":"assistant"}"#, r#"{"kind":"errand","errand":{"kind":"link","url":"https://example.com/"}}"#, r#"{"kind":"errand","errand":{"kind":"app","name":"Maps"}}"#, r#"{"kind":"errand","errand":{"kind":"message","to":null,"text":"On my way"}}"#, r#"{"kind":"errand","errand":{"kind":"alarm","hour":7,"minute":30,"label":"Up"}}"#, r#"{"kind":"errand","errand":{"kind":"timer","seconds":600,"label":""}}"#] {
         let read = serde_json::from_str::<SurfaceRequest>(request).expect("an offered action");
         assert_eq!(serde_json::to_value(read).expect("a request"), serde_json::from_str::<serde_json::Value>(request).expect("fixture"));
     }
-    for request in [r#"{"kind":"piece","id":"share","index":0,"offset":-1,"length":42}"#, r#"{"kind":"piece","path":"/tmp"}"#, r#"{"kind":"share","text":"go"}"#, r#"{"kind":"pin","name":"Moss"}"#, r#"{"kind":"push","on":true,"token":"someone"}"#, r#"{"kind":"stop_nearby"}"#, r#"{"kind":"Nearby"}"#] {
+    for request in [r#"{"kind":"piece","id":"share","index":0,"offset":-1,"length":42}"#, r#"{"kind":"piece","path":"/tmp"}"#, r#"{"kind":"share","text":"go"}"#, r#"{"kind":"pin","name":"Moss"}"#, r#"{"kind":"push","on":true,"token":"someone"}"#, r#"{"kind":"stop_nearby"}"#, r#"{"kind":"Nearby"}"#, r#"{"kind":"errand","errand":{"kind":"shell","run":"id"}}"#, r#"{"kind":"errand","errand":{"kind":"link","url":"https://example.com/","package":"other"}}"#, r#"{"kind":"errand","errand":{"kind":"alarm","hour":-1,"minute":0,"label":""}}"#] {
         assert!(serde_json::from_str::<SurfaceRequest>(request).is_err());
     }
 }

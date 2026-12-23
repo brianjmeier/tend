@@ -184,6 +184,7 @@ const KEPT_WORDS: { readonly [N in KeptName]: (about: string) => string } = {
   "tendies.end": (about) => `Ending ${about}`,
   "tendies.say": (about) => `Words to ${about}`,
   "overlay.say": (about) => `Words to ${about}`,
+  "phone.say": (about) => `Words to ${about}`,
   "tendies.takeRole": (about) => `A new role for ${about}`,
   "tendies.rename": (about) => `Renaming ${about}`,
   "tendies.move": (about) => `Asking to move ${about} to another garden`,

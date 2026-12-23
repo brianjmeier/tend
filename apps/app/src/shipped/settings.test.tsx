@@ -917,6 +917,8 @@ const NATIVE_IPHONE = nativeReach(
       bubble: false,
       open: null,
       share: null,
+      talk: null,
+      assistant: "unavailable",
       update: false,
     },
     ask: async () => ({ kind: "done" }),

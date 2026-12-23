@@ -140,6 +140,8 @@ const androidSurface = (
     bubble: false,
     open: null,
     share: null,
+    talk: null,
+    assistant: "unavailable",
     update: true,
   }),
   ask: async (ask) => {

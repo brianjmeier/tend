@@ -65,7 +65,9 @@ import {
   type NativePhone,
 } from "../kit/offered";
 import { heldArrivals, type HeldArrivals } from "./arrivals";
+import { Errands } from "./errand";
 import { Sharing } from "./share";
+import { Talking } from "./talk";
 import {
   BottomSheet,
   SheetPresses,
@@ -242,6 +244,7 @@ function Paired(props: PairedProps) {
     client,
     pairing,
     crypto,
+    clock,
     garden,
     native,
     arrivals,
@@ -341,6 +344,21 @@ function Paired(props: PairedProps) {
       >
         {garden(client, reach)}
       </Sharing>
+      <Talking
+        talk={read === null ? null : read.talk}
+        pin={pin}
+        up={state.kind === "up"}
+        call={client.call}
+        clock={clock}
+        ask={onAsk}
+        sent={arrivals.hand}
+      />
+      <Errands
+        on={state.kind === "up" && read !== null && read.platform === "android"}
+        call={client.call}
+        clock={clock}
+        ask={onAsk}
+      />
       {bubbled && share === null ? (
         <TendyBubble
           name={pin === null ? HOME_NAME : pin.name}
@@ -573,6 +591,7 @@ export function PhoneApp({
       if (
         read.pin !== null ||
         read.share !== null ||
+        read.talk !== null ||
         read.bubble ||
         (read.push.kind !== "off" && read.push.kind !== "unavailable")
       )

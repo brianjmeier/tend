@@ -9,4 +9,21 @@
     <string name="tend_widget">Open your Tendy</string>
     <string name="tend_share">Share with Tend</string>
     <string name="tend_share_failed">Could not save this share. Share fewer or smaller files or shorter text, or open Tend to send the shares already waiting.</string>
+    <string name="tend_assistant">Tend</string>
+    <string name="tend_talk">Talk to your Tendy</string>
+    <string name="tend_talk_widget">Talk to your Tendy</string>
+    <string name="tend_talk_listening">Listening on this phone</string>
+    <string name="tend_talk_listening_through">Listening through your phone\'s voice input</string>
+    <string name="tend_talk_beside">With the text of %1$s</string>
+    <string name="tend_talk_leave_out">Leave out</string>
+    <string name="tend_talk_cancel">Cancel</string>
+    <string name="tend_talk_done">Done</string>
+    <string name="tend_talk_again">Try again</string>
+    <string name="tend_talk_open">Open Tend</string>
+    <string name="tend_talk_nothing">Tend heard nothing, so nothing was sent.</string>
+    <string name="tend_talk_denied">Tend may not use the microphone. Allow it in the phone\'s settings, or type in Tend.</string>
+    <string name="tend_talk_none">This phone has no speech recognition. Type in Tend instead.</string>
+    <string name="tend_talk_offline">Your phone\'s voice input needs a connection. Nothing was sent.</string>
+    <string name="tend_talk_failed">Your phone\'s speech recognition stopped. Nothing was sent.</string>
+    <string name="tend_talk_full">Too much you said still waits to be sent. Open Tend to send it first.</string>
 </resources>
