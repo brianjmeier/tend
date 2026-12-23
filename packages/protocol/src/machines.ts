@@ -24,6 +24,7 @@ const placingStep = variants({
   fetching: {},
   sending: { arrived: whole, bytes: whole },
   resuming: { arrived: whole, bytes: whole },
+  waiting: { downloading: flag },
 });
 
 export type MachineStart = MessageOf<typeof machineStart>;
@@ -50,6 +51,10 @@ const placingWords = (
   if (step.kind === "preparing") return `getting Tend ${build} for ${machine}`;
   if (step.kind === "fetching")
     return `${machine} is downloading Tend ${build}`;
+  if (step.kind === "waiting")
+    return step.downloading
+      ? `the link to ${machine} stopped while it was downloading Tend ${build}, trying again soon`
+      : `the link to ${machine} stopped, trying again soon to put Tend ${build} there`;
   const there = `${megabytes(step.arrived)} of ${megabytes(step.bytes)} MB`;
   return step.kind === "sending"
     ? `sending Tend ${build} to ${machine}: ${there}`
