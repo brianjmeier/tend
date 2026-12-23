@@ -170,7 +170,7 @@ esac`;
       "tend-measure": transfer(receive),
       "tend-lost": transfer("exit 255"),
       "tend-trickle": transfer(
-        `( head -c 31 "${root}/received"; /bin/sleep 0.4; tail -c +32 "${root}/received" ) | ( ${linux(`${root}/quick:${SYS_PATH}`)} )`,
+        `( head -c 31 "${root}/received"; until [ -e "${root}/counted" ]; do /bin/sleep 0.02; done; tail -c +32 "${root}/received" ) | ( ${linux(`${root}/quick:${SYS_PATH}`)} )`,
       ),
       "tend-cut": transfer(
         `head -c 31 "${root}/received" | ( ${linux(SYS_PATH)} )`,
@@ -210,7 +210,11 @@ esac`;
   await stub("cut-off", {
     curl: `${into}; head -c 31 "${at}/linux-x64.tar.gz" > "$2"; echo 'Operation too slow' >&2; exit 28`,
   });
-  await stub("quick", { sleep: "exec /bin/sleep 0.05" });
+  // The rest of the archive follows only once its first 31 bytes were counted.
+  await stub("quick", {
+    sleep: `[ ! -e "${root}/counted" ] && exec /bin/sleep 0.02`,
+    wc: `n=$(${Bun.which("wc", { PATH: SYS_PATH })} "$@"); echo "$n"; if [ "$n" -eq 31 ]; then : > "${root}/counted"; fi`,
+  });
   await stub("full", { curl: "echo 'Failure writing output' >&2; exit 23" });
   await stub("little", {
     df: "printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/a b 900 900 0 100%% /home\\n'",
@@ -395,7 +399,7 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
     });
   });
 
-  test("an untrusted prefix cannot install a damaged peer, and retrying a rejected archive starts fresh", async () => {
+  test("an untrusted prefix cannot install a damaged peer: the archive is rejected there and sent again whole", async () => {
     const held = { ...ships, build: BuildId.spelled("home-4") };
     const send = () => ready(placed(held, "tend-measure"));
     const lost = await ready(placed(held, "tend-lost"));
@@ -404,11 +408,10 @@ describe("placing over the real ssh pipe, through a stand-in ssh, onto a home wi
     );
     const partial = `${ROOT()}/home-4.tar.gz.tend-handing`;
     await writeFile(partial, "wrong");
-    const answer = await send();
-    expect(answer.kind === "refused" && answer.why).toContain("sha256");
-    expect(await exists(partial)).toBe(false);
-    expect(await exists(`${ROOT()}/home-4`)).toBe(false);
+    handed = 0;
     expect((await send()).kind).toBe("ready");
+    expect(handed).toBe(2);
+    expect(await exists(partial)).toBe(false);
     expect((await stat(`${root}/received`)).size).toBe(
       ships.archives[0]!.bytes,
     );
