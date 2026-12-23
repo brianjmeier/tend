@@ -3,6 +3,8 @@ import { resolve } from "node:path";
 
 import {
   COMBINATIONS,
+  heldTo,
+  type Held,
   machines,
   missing,
   nameOf,
@@ -30,7 +32,9 @@ const WORKFLOW = Bun.YAML.parse(TEXT) as {
   >;
 };
 
-const whole = ({ distro, manager }: Try): Result => {
+const whole = ({ distro, manager }: Try, _nth: number, held: Held): Result => {
+  if (held === "screens")
+    return { ends: held, kept: PROMISES.screens, broken: 0 };
   const { ends } = COMBINATIONS.find(
     (one) => one.distro === distro && one.manager === manager,
   )!;
@@ -53,32 +57,38 @@ describe("a Linux desktop nobody checked never passes for one that was", () => {
   test("whole results pass, and one that is gone, short, broken or of the other kind does not", () => {
     expect(missing("all", 2, whole)).toEqual([]);
     const first = tries("all")[0]!;
+    const supported = whole(first, 1, "promises");
     const wrong: readonly (Result | null)[] = [
       null,
-      { ...whole(first), kept: PROMISES.supported - 1 },
-      { ...whole(first), kept: PROMISES.supported - 1, broken: 1 },
+      { ...supported, kept: PROMISES.supported - 1 },
+      { ...supported, kept: PROMISES.supported - 1, broken: 1 },
       { ends: "refused", kept: PROMISES.refused, broken: 0 },
     ];
     for (const result of wrong)
       expect(
-        missing("often", 2, (one, nth) =>
+        missing("often", 2, (one, nth, held) =>
           nth === 2 &&
+          held === "promises" &&
           one.manager === first.manager &&
           one.distro === first.distro &&
           one.arch === first.arch
             ? result
-            : whole(one),
+            : whole(one, nth, held),
         ),
       ).toHaveLength(1);
   });
 
   test("the table for people counts whole tries only, and each machine of CI is listed once", () => {
     const [first] = tries("all");
-    const table = tableOf("all", 3, (one, nth) =>
-      nameOf(one) === nameOf(first!) && nth === 1 ? null : whole(one),
+    const table = tableOf("all", 3, (one, nth, held) =>
+      nameOf(one) === nameOf(first!) && nth === 1 && held === "promises"
+        ? null
+        : whole(one, nth, held),
     );
     expect(table.match(/\| 2 of 3 \|/g)).toHaveLength(1);
-    expect(table.match(/\| 3 of 3 \|/g)).toHaveLength(tries("all").length - 1);
+    expect(table.match(/\| 3 of 3 \|/g)).toHaveLength(
+      tries("all").flatMap(heldTo).length - 1,
+    );
     const names = machines("all").map(({ distro, arch }) => distro + arch);
     expect(new Set(names).size).toBe(names.length);
     expect(names).toHaveLength(7);

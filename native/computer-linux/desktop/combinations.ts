@@ -11,6 +11,8 @@ import { readFileSync } from "node:fs";
 type Distro = "debian" | "ubuntu" | "arch" | "nixos";
 type Arch = "amd64" | "arm64";
 type Ends = "supported" | "refused";
+/** What a desktop is held to: the promises of its kind, and where it is supported on Debian, those with two screens too. */
+export type Held = "promises" | "screens";
 type Combination = {
   readonly distro: Distro;
   readonly manager: string;
@@ -27,9 +29,10 @@ export type Result = {
 };
 
 /** How many promises a whole run checks. One that leaves some out does not pass. */
-export const PROMISES: Readonly<Record<Ends, number>> = {
+export const PROMISES: Readonly<Record<Ends | "screens", number>> = {
   supported: 99,
   refused: 16,
+  screens: 16,
 };
 
 /** Arch publishes no image for arm64. */
@@ -116,9 +119,19 @@ export const machines = (
 export const nameOf = ({ distro, manager, arch }: Try): string =>
   `${distro}-${manager}-${arch}`;
 
+/** What each desktop is held to in one try. */
+export const heldTo = ({ distro, manager }: Try): readonly Held[] =>
+  distro === "debian" && endOf(distro, manager)?.ends === "supported"
+    ? ["promises", "screens"]
+    : ["promises"];
+
 /** What is wrong with one result, or null when it is whole. */
-const wrongOf = (one: Try, result: Result | null): string | null => {
-  const { ends } = endOf(one.distro, one.manager)!;
+const wrongOf = (
+  one: Try,
+  held: Held,
+  result: Result | null,
+): string | null => {
+  const ends = held === "screens" ? held : endOf(one.distro, one.manager)!.ends;
   if (result === null) return "no result, so nobody checked it";
   if (result.ends !== ends)
     return `was tried as ${result.ends}, and must be ${ends}`;
@@ -127,7 +140,7 @@ const wrongOf = (one: Try, result: Result | null): string | null => {
     : null;
 };
 
-type Read = (one: Try, nth: number) => Result | null;
+type Read = (one: Try, nth: number, held: Held) => Result | null;
 const nths = (times: number): readonly number[] =>
   Array.from({ length: times }, (_, at) => at + 1);
 
@@ -138,10 +151,14 @@ export const missing = (
   read: Read,
 ): readonly string[] =>
   tries(which).flatMap((one) =>
-    nths(times).flatMap((nth) => {
-      const wrong = wrongOf(one, read(one, nth));
-      return wrong === null ? [] : [`${nameOf(one)}, try ${nth}: ${wrong}.`];
-    }),
+    heldTo(one).flatMap((held) =>
+      nths(times).flatMap((nth) => {
+        const wrong = wrongOf(one, held, read(one, nth, held));
+        return wrong === null
+          ? []
+          : [`${nameOf(one)}, ${held}, try ${nth}: ${wrong}.`];
+      }),
+    ),
   );
 
 /** How often each passed whole, as a table for people. */
@@ -149,20 +166,22 @@ export const tableOf = (which: Which, times: number, read: Read): string =>
   [
     "| Distro | Window manager | Architecture | Must be | Whole tries |",
     "| --- | --- | --- | --- | --- |",
-    ...tries(which).map((one) => {
-      const whole = nths(times).filter(
-        (nth) => wrongOf(one, read(one, nth)) === null,
-      );
-      const { ends } = endOf(one.distro, one.manager)!;
-      return `| ${one.distro} | ${one.manager} | ${one.arch} | ${ends} | ${whole.length} of ${times} |`;
-    }),
+    ...tries(which).flatMap((one) =>
+      heldTo(one).map((held) => {
+        const whole = nths(times).filter(
+          (nth) => wrongOf(one, held, read(one, nth, held)) === null,
+        );
+        const { ends } = endOf(one.distro, one.manager)!;
+        return `| ${one.distro} | ${one.manager} | ${one.arch} | ${held === "screens" ? "supported, with two screens" : ends} | ${whole.length} of ${times} |`;
+      }),
+    ),
   ].join("\n");
 
 const readIn =
   (folder: string): Read =>
-  (one, nth) => {
+  (one, nth, held) => {
     try {
-      const file = `${folder}/${nameOf(one)}/${nth}/result.json`;
+      const file = `${folder}/${nameOf(one)}/${nth}/${held === "screens" ? "screens/" : ""}result.json`;
       return JSON.parse(readFileSync(file, "utf8")) as Result;
     } catch {
       return null;

@@ -116,9 +116,50 @@ jobs:
           include-hidden-files: true
           retention-days: 14
 
+  machine:
+    name: A whole computer · ${{ matrix.machine }}
+    needs: helper
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["debian-xfce", "ubuntu-openbox", "arch-hyprland"]' || '["debian-xfce"]') }}
+    # GitHub's arm64 machines run no virtual ones.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      MACHINE: ${{ matrix.machine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - id: install
+        run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: helper-amd64
+          path: .cache/computer-linux/built-amd64
+      - name: Let this job run virtual machines
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends qemu-system-x86 qemu-utils genisoimage socat imagemagick
+          sudo chmod a+rw /dev/kvm
+      - name: Sign in to it and hold every promise there
+        run: bun native/computer-linux/desktop/machine.ts "$MACHINE" "$TIMES"
+      - name: Keep what was found, with pictures of the screen
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: machine-${{ matrix.machine }}
+          path: .cache/computer-linux/machine-*
+          include-hidden-files: true
+          retention-days: 14
+
   every:
     name: Every desktop was tried whole
-    needs: [list, helper, try]
+    needs: [list, helper, try, machine]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -134,4 +175,9 @@ jobs:
           pattern: tried-*
           path: tried
           merge-multiple: true
-      - run: bun native/computer-linux/desktop/combinations.ts "$WHICH" "$TIMES" tried | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: No job may fail or be left out
+        run: jq -e 'all(.[]; .result == "success")' <<<"$NEEDS"
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+      - if: ${{ !cancelled() }}
+        run: bun native/computer-linux/desktop/combinations.ts "$WHICH" "$TIMES" tried | tee -a "$GITHUB_STEP_SUMMARY"

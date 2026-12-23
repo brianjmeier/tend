@@ -3,12 +3,13 @@
 #
 #   run.sh promises debian openbox          one combination, with all it needs built first
 #   run.sh pictures debian xfwm4            only what a picture of an allowed app shows while another app lies on top
+#   run.sh screens debian xfwm4 plain       the same desktop with two screens, or with the second one scaled
 #   run.sh bench debian xfwm4 task behind 20
 #   run.sh helper                           compiles the helper alone, and with CHECK=1 holds it to its own tests
 #   run.sh image debian                     builds that distro's desktop alone
 #   run.sh clean                            removes the images and what the builds kept
 #
-# With PREPARED=1 the first three build nothing. tries.ts tries every desktop of a distro that way, as GitHub does.
+# With PREPARED=1 the first four build nothing. tries.ts tries every desktop of a distro that way, as GitHub does.
 # combinations.ts names every combination and what it must end in. What was found lands in .cache/computer-linux, in a folder for each NTH try.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -57,6 +58,7 @@ fi
 tag=$image:$distro-$arch
 name=$image-$distro-$manager-$$
 out=$kept/$distro-$manager-$arch/${NTH:-1}
+[ "$what" != screens ] || out=$out/screens
 rm -f "$out/result.json"
 mkdir -p "$out"
 
@@ -84,6 +86,11 @@ if inside timeout 60 bash -c 'until [ -s /tmp/desktop.env ]; do sleep 0.2; done;
     probes=gtk
     # shellcheck disable=SC2086
     set -- "${only:-$expects}" $words
+  fi
+  if [ "$what" = screens ]; then
+    inside /desk/in.sh python3 /desk/hand.py screens 1280x800 1024x800
+    [ "$1" = plain ] || inside /desk/in.sh xrandr --output VNC-1 --scale 1.5x1.5
+    sleep 1
   fi
   # shellcheck disable=SC2086
   inside /desk/probes.sh $probes

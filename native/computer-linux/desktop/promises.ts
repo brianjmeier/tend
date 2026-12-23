@@ -192,7 +192,10 @@ const bar = async (): Promise<{
   y: number;
 } | null> => {
   await picture("bar");
-  for (const y of [22, 34, 46]) {
+  // Below the desktop's own panel, where it has one.
+  const area = await shell("xprop", "-root", "_NET_WORKAREA");
+  const top = Number(/= \d+, (\d+)/.exec(area)?.[1] ?? 0);
+  for (const y of [top + 22, top + 34, top + 46]) {
     const row = await shell(
       "convert",
       "/tmp/log/bar.png",
@@ -809,6 +812,8 @@ for (const app of APPS) {
     ),
   );
 }
+/** The person's mouse, as the X server calls it. */
+const HAND = process.env.HAND_MOUSE ?? "TigerVNC pointer";
 /** Which mouse buttons a device holds, as the X server has it. */
 const holdsButton = async (device: string): Promise<boolean> =>
   /button\[1\]=down/.test(await shell("xinput", "query-state", device));
@@ -837,10 +842,10 @@ await check("and leaves the button that the person holds", async () => {
   const [x, y] = (await shell("xdotool", "getmouselocation")).match(/\d+/g)!;
   const holding = hand("hold", x!, y!, "4");
   await Bun.sleep(300);
-  const before = await holdsButton("TigerVNC pointer");
+  const before = await holdsButton(HAND);
   await dragCutShort();
   await Bun.sleep(300);
-  const after = await holdsButton("TigerVNC pointer");
+  const after = await holdsButton(HAND);
   await holding;
   return (before && after) || `held before ${before}, after ${after}`;
 });

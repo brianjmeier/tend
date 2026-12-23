@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { nameOf, tries } from "./combinations";
+import { heldTo, nameOf, tries } from "./combinations";
 
 /**
  * Tries every desktop of a distro on this machine's own architecture, one after the other, and says how each try ended.
@@ -57,20 +57,24 @@ for (let nth = 1; nth <= times; nth += 1)
   for (const one of tries(which)) {
     const name = nameOf(one);
     if (one.distro !== distro || one.arch !== ARCH || gone.has(name)) continue;
-    const since = performance.now();
-    const { said, ended } = await run(["promises", distro, one.manager], {
-      PREPARED: "1",
-      NTH: String(nth),
-    });
-    const folder = join(REPO, ".cache/computer-linux", name, String(nth));
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, "said.txt"), said);
-    const lines = said.trimEnd().split("\n");
-    say(`- ${name}, try ${nth}: ${lines.at(-1)} In ${seconds(since)}.`);
-    if (ended === 0) continue;
-    missed += 1;
-    console.log(lines.filter((line) => !line.startsWith("kept")).join("\n"));
-    // One that does not even start at first has no more to tell.
-    if (nth === 1 && said.includes("so nothing was checked")) gone.add(name);
+    for (const held of heldTo(one)) {
+      const since = performance.now();
+      const { said, ended } = await run(
+        [held, distro, one.manager, ...(held === "screens" ? ["plain"] : [])],
+        { PREPARED: "1", NTH: String(nth) },
+      );
+      const folder = join(REPO, ".cache/computer-linux", name, String(nth));
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, `said-${held}.txt`), said);
+      const lines = said.trimEnd().split("\n");
+      say(
+        `- ${name}, ${held}, try ${nth}: ${lines.at(-1)} In ${seconds(since)}.`,
+      );
+      if (ended === 0) continue;
+      missed += 1;
+      console.log(lines.filter((line) => !line.startsWith("kept")).join("\n"));
+      // One that does not even start at first has no more to tell.
+      if (nth === 1 && said.includes("so nothing was checked")) gone.add(name);
+    }
   }
 process.exit(missed === 0 ? 0 : 1);
