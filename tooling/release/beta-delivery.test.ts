@@ -60,13 +60,14 @@ test("TestFlight must finish processing exactly one non-expired build", async ()
   ).rejects.toThrow("processing");
 });
 
-test("the exact app and build are checked before upload and their processing is checked after", async () => {
+test("a candidate goes out once its iPhone build is uploaded, without waiting for Apple", async () => {
   const source = await Bun.file(resolve(workflows, "cut-release.yml")).text();
   const before = source.indexOf("testflight.ts check");
   const upload = source.indexOf("altool --upload-app");
   expect(before).toBeGreaterThan(-1);
   expect(before).toBeLessThan(upload);
-  expect(source.indexOf("testflight.ts wait")).toBeGreaterThan(upload);
+  expect(source).not.toContain("testflight.ts wait");
+  expect(source).not.toMatch(/altool .*--wait/);
 });
 
 test("the TestFlight query distinguishes a build number from the app's marketing version and platform", () => {

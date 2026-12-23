@@ -124,9 +124,8 @@ jobs:
           held=$(ASC_KEY_PATH="$key" bun tooling/release/testflight.ts check)
           if [[ "$held" == missing ]]; then
             xcrun altool --validate-app "$ipa" "${auth[@]}"
-            xcrun altool --upload-app -f "$ipa" --wait "${auth[@]}"
+            xcrun altool --upload-app -f "$ipa" "${auth[@]}"
           fi
-          ASC_KEY_PATH="$key" bun tooling/release/testflight.ts wait
 
   complete:
     name: Offer the complete candidate
@@ -201,7 +200,8 @@ jobs:
             echo "Source commit $SOURCE"
             echo
             echo "Candidate \`${SOURCE:0:8}\` is for testing. It becomes Tend $VERSION if it is released to everyone."
-            if [[ "$APPLE_MODE" == unsigned ]]; then echo; echo "Mac build is ad hoc and not notarized by Apple. No TestFlight build in this candidate."; fi
+            echo
+            if [[ "$APPLE_MODE" == unsigned ]]; then echo "Mac build is ad hoc and not notarized by Apple. No TestFlight build in this candidate."; else echo "The iPhone build shows up in TestFlight once Apple has processed it."; fi
             echo
             echo "[Release it to everyone](https://github.com/$GITHUB_REPOSITORY/actions/workflows/release.yml) · [its checks](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
             echo

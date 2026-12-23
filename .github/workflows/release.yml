@@ -26,8 +26,69 @@ env:
   DISTRIBUTION: ${{ vars.TEND_RELEASE_REPOSITORY }}
 
 jobs:
+  check:
+    name: Check the candidate
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      iphone: ${{ steps.check.outputs.iphone }}
+      done: ${{ steps.check.outputs.done }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.5.0 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - id: check
+        name: Check the candidate and say what goes out
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+          CHANNEL_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASES: ${{ runner.temp }}/releases.json
+          NOTES: ${{ runner.temp }}/notes.md
+        run: |
+          gh api --paginate --slurp "repos/$DISTRIBUTION/releases?per_page=100" > "$RELEASES"
+          bun tooling/release/release.ts
+
+  # Never skipped as a job: GitHub would then skip every job after it too.
+  apple:
+    name: Wait for Apple
+    needs: [check]
+    runs-on: ubuntu-24.04
+    environment: deliver-ios
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.5.0 }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Wait until Apple has processed the iPhone build
+        if: needs.check.outputs.done != 'true' && needs.check.outputs.iphone != ''
+        env:
+          BUILD_NUMBER: ${{ needs.check.outputs.iphone }}
+          VERSION: ${{ needs.check.outputs.version }}
+          ASC_KEY_ID: ${{ vars.TESTFLIGHT_API_KEY_ID }}
+          ASC_ISSUER: ${{ vars.TESTFLIGHT_API_ISSUER }}
+          ASC_PRIVATE_KEY: ${{ secrets.TESTFLIGHT_API_PRIVATE_KEY }}
+        run: |
+          umask 077
+          : "${ASC_KEY_ID:?}" "${ASC_ISSUER:?}" "${ASC_PRIVATE_KEY:?}"
+          key=$(mktemp "$RUNNER_TEMP/tend-api.XXXXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$ASC_PRIVATE_KEY" > "$key"
+          unset ASC_PRIVATE_KEY
+          if ! ASC_KEY_PATH="$key" bun tooling/release/testflight.ts wait; then
+            printf '\n## Nothing was released\n\nApple has not finished iPhone build %s, or refused it. Look at it in App Store Connect, then run this again.\n' "$BUILD_NUMBER" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
   release:
     name: Release this candidate
+    needs: [check, apple]
     if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -43,7 +104,7 @@ jobs:
         with: { bun-version: 1.5.0 }
       - run: bun install --frozen-lockfile --ignore-scripts
       - id: check
-        name: Check the candidate and say what goes out
+        name: Check it again, since Apple may have taken a while
         env:
           CANDIDATE: ${{ inputs.candidate }}
           CHANNEL_TOKEN: ${{ github.token }}
@@ -52,7 +113,8 @@ jobs:
           NOTES: ${{ runner.temp }}/notes.md
         run: |
           gh api --paginate --slurp "repos/$DISTRIBUTION/releases?per_page=100" > "$RELEASES"
-          bun tooling/release/release.ts
+          said="$RUNNER_TEMP/said.md"
+          GITHUB_STEP_SUMMARY="$said" bun tooling/release/release.ts || { cat "$said" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
       - name: Give the same files their number and make them the latest release
         if: steps.check.outputs.done != 'true'
         env:

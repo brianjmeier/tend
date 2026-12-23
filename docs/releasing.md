@@ -243,8 +243,9 @@ still require verified production updater signatures, and the Android APK
 requires its normal release key. The five protected environments for
 release, Android and the three signed upgrade jobs remain mandatory.
 
-With `signed`, a candidate is offered only when notarization, TestFlight and the
-signed Android upgrade all passed.
+With `signed`, a candidate is offered only when notarization, the upload to TestFlight
+and the signed Android upgrade all passed. It goes to everyone only after Apple has
+processed its iPhone build.
 Missing and unrecognized values fail. An Apple failure can never select the unsigned path.
 Review the release configuration and user-facing download instructions
 before moving to signed builds.
@@ -368,7 +369,8 @@ main, or by hand. It
    one, then signs and notarizes the desktop, and does the same for the phones.
    The iPhone and iPad upgrades are skipped if [the maintainer's Mac](local-cd.md#before-landing-one-command)
    already passed them for the same files,
-4. sends the iPhone build to TestFlight once both sides passed,
+4. uploads the iPhone build to TestFlight once both sides passed. It does not wait for
+   Apple to process it, which can take half an hour,
 5. publishes one GitHub prerelease with exactly the files that were tested.
 
 One cut runs at a time. Landings during a cut become one more cut of the newest
@@ -397,7 +399,8 @@ Tend 0.0.25 and older have no such choice. Install the first candidate by hand f
 its page under [Releases](https://github.com/brianjmeier/tend/releases).
 
 A phone needs its computer's candidate, from TestFlight or the APK on the
-candidate's page. An Android phone on 0.0.25 or older cannot open that page itself:
+candidate's page. An iPhone can get its build later than the computer, once Apple has
+processed it. Until then the two may not connect. An Android phone on 0.0.25 or older cannot open that page itself:
 open it by hand. **See what’s new** on the update card opens the page, which lists
 what landed since the last release.
 
@@ -410,7 +413,8 @@ what landed since the last release.
 The run first says which candidate goes out, the number it becomes, when it was
 built and what landed since the last release. It stops, and changes nothing, if the
 id is wrong or old, if its checks did not finish, or if its files are not the ones
-that were tested. It can check this for 90 days after the cut.
+that were tested. It can check this for 90 days after the cut. It then waits up to
+30 minutes for Apple to finish the iPhone build, and stops if Apple refuses it.
 
 It then publishes the same files as `v0.0.26` and makes that the latest release.
 Nothing is built or signed again. Nix, the App Store check and, when on, Google Play

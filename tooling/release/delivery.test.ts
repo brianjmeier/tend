@@ -8,6 +8,7 @@ import {
   readFileSync,
   rmSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -83,6 +84,76 @@ test("TestFlight gets a build only after the desktop, Android and CI passed", as
   expect(flight!.needs).toEqual(["decide", "ci", "desktop", "phones"]);
   expect(flight!.environment).toBe("deliver-ios");
   expect(await text("mobile-release")).not.toContain("--upload-app");
+});
+
+test("a release goes to everyone only after Apple has processed its iPhone build", async () => {
+  const { check, apple, release: job } = await jobsOf("release");
+  expect(runs(check!)).toContain("bun tooling/release/release.ts");
+  expect(runs(apple!)).toContain("testflight.ts wait");
+  expect(apple!.needs).toEqual(["check"]);
+  // A skipped job would skip the next number and Google Play with it.
+  expect(apple!.if).toBeUndefined();
+  const wait = apple!.steps!.find((step) => step.run?.includes(" wait"))!;
+  expect(wait.if).toBe(
+    "needs.check.outputs.done != 'true' && needs.check.outputs.iphone != ''",
+  );
+  expect(job!.needs).toEqual(["check", "apple"]);
+  expect(job!.if).not.toMatch(/always|cancelled|failure/);
+});
+
+test("the key for TestFlight and the token that publishes never meet in one job", async () => {
+  const { check, apple, release: job } = await jobsOf("release");
+  expect(apple!.environment).toBe("deliver-ios");
+  expect(JSON.stringify(apple)).not.toContain("RELEASE_TOKEN");
+  for (const one of [check, job])
+    expect(JSON.stringify(one)).not.toContain("TESTFLIGHT");
+  expect(JSON.stringify(check)).not.toContain("RELEASE_TOKEN");
+});
+
+test("a release that Apple holds up says that nothing was released", async () => {
+  const { apple } = await jobsOf("release");
+  const step = apple!.steps!.find((one) =>
+    one.run?.includes("testflight.ts wait"),
+  )!;
+  const root = mkdtempSync(join(tmpdir(), "tend-apple-"));
+  try {
+    const ends = (code: number) => {
+      const bun = join(root, "bun");
+      const summary = join(root, `summary-${code}`);
+      writeFileSync(
+        bun,
+        `#!/bin/bash\ncat "$ASC_KEY_PATH" > "${root}/key"\necho "$ASC_KEY_PATH" > "${root}/path"\nexit ${code}\n`,
+      );
+      chmodSync(bun, 0o755);
+      writeFileSync(summary, "");
+      const ran = Bun.spawnSync(
+        ["/bin/bash", "-eo", "pipefail", "-c", step.run!],
+        {
+          env: {
+            PATH: `${root}:/usr/bin:/bin`,
+            RUNNER_TEMP: root,
+            ASC_KEY_ID: "KEY1",
+            ASC_ISSUER: "issuer",
+            ASC_PRIVATE_KEY: "pem",
+            BUILD_NUMBER: "10872",
+            VERSION: "0.0.26",
+            GITHUB_STEP_SUMMARY: summary,
+          },
+        },
+      );
+      expect(readFileSync(join(root, "key"), "utf8")).toBe("pem\n");
+      expect(existsSync(readFileSync(join(root, "path"), "utf8").trim())).toBe(
+        false,
+      );
+      return [ran.exitCode, readFileSync(summary, "utf8")] as const;
+    };
+    expect(ends(0)).toEqual([0, ""]);
+    const [code, said] = ends(1);
+    expect(code).not.toBe(0);
+    expect(said).toContain("Nothing was released");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("CI runs once for a cut", async () => {
