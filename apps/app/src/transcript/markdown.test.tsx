@@ -951,6 +951,24 @@ describe("links in plain words", () => {
     expect(opened).toEqual(["https://tend.dev/docs", "https://tend.dev/plan"]);
   });
 
+  test("a file's address, a script and Tend's own schemes are never links, even where the machine is known", () => {
+    const world = held(writes);
+    const text =
+      "file:///Users/fern/notes.md [notes](file:///Users/fern/notes.md) javascript://x/%0aalert(1) [run](javascript:alert) data:text/html,x tauri://localhost/ mailto:fern@example.com";
+    const view = render(
+      <WordsContext.Provider
+        value={{
+          ...world.words,
+          machine: fileMachineOf("studio", true, async () => []),
+        }}
+      >
+        <Linked text={text} />
+      </WordsContext.Provider>,
+    );
+    expect(view.container.textContent).toBe(text);
+    expect(view.queryByRole("link")).toBeNull();
+  });
+
   test("everything that is not a web address stays as it was written", () => {
     const text =
       "**Moss** calls `f`[0](x), [this](javascript:alert) and [that](/etc/hosts)";
