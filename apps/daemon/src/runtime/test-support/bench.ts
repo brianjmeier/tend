@@ -567,7 +567,7 @@ const daemon = async (
   const working = fakeRepo();
   let placed: string | null = null;
   let offered = 0;
-  const fetching = fetchedRepo(cloning, world.clock);
+  const fetching = fetchedRepo(cloning, world.clock, () => undefined);
   const worksHere = (): Works => {
     const repository = chosen.get(REPOSITORY);
     return typeof repository === "string" && repository !== ""

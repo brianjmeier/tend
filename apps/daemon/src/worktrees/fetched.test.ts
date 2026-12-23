@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { TendyId } from "../../../../packages/protocol/src/index";
+import { fakeRepo } from "../../../../packages/repo/src/fake";
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index";
 import { gitRepo } from "../../../../packages/repo/src/real";
 import { FETCHED_KEPT_MS } from "../../../../packages/tend/src/fetched";
@@ -120,6 +121,7 @@ describe("a garden's repository fetched over real git", () => {
         "the bench machine",
       ),
       clock,
+      () => undefined,
     );
     const kept = worktrees(repo, world.files, join(ROOT, "tendies"), {
       bytes: 100_000_000,
@@ -196,6 +198,7 @@ describe("a garden's repository fetched over real git", () => {
         "the bench machine",
       ),
       clock,
+      () => undefined,
     );
     const mossRemote = parseRemote(`file://${moss}`) as Remote;
     const fernRemote = parseRemote(`file://${fern}`) as Remote;
@@ -237,6 +240,7 @@ describe("a garden's repository fetched over real git", () => {
         "the bench machine",
       ),
       clock,
+      () => undefined,
     );
     await repo.ensure(asked, null);
     clock.advance(FETCHED_KEPT_MS);
@@ -263,6 +267,54 @@ describe("a garden's repository fetched over real git", () => {
       `file://${served}/o/wren.git`,
       { kind: "fetched", at: FAKE_START + FETCHED_KEPT_MS },
       pushed,
+    ]);
+  });
+});
+
+describe("what the log says of a repository's first copy", () => {
+  const SHELF = parseRemote("ssh://git.example/shelf.git") as Remote;
+
+  const copying = () => {
+    const held = fakeRepo();
+    held.serve(SHELF);
+    const clock = manualClock(FAKE_START);
+    const lines: string[] = [];
+    const { repo } = fetchedRepo(held, clock, (entry) => {
+      lines.push(entry.words);
+    });
+    return { held, clock, lines, repo };
+  };
+
+  const settle = (): Promise<void> =>
+    new Promise((resolve) => {
+      setImmediate(resolve);
+    });
+
+  test("one line when it starts and one when it ends, with the time it took, however many wait for it, and none for a later fetch", async () => {
+    const { held, clock, lines, repo } = copying();
+    held.stall(SHELF);
+    const first = repo.ensure(SHELF, null);
+    await settle();
+    const second = repo.ensure(SHELF, null);
+    await settle();
+    expect(lines).toEqual([
+      "preparing ssh://git.example/shelf.git: Tend makes its own copy",
+    ]);
+    clock.advance(4_100);
+    held.mend(SHELF);
+    await Promise.all([first, second]);
+    await repo.ensure(SHELF, null);
+    expect(lines.slice(1)).toEqual([
+      "prepared ssh://git.example/shelf.git in 4.1 s",
+    ]);
+  });
+
+  test("a copy that could not be made says why", async () => {
+    const { held, lines, repo } = copying();
+    held.cut(SHELF);
+    await repo.ensure(SHELF, null);
+    expect(lines.slice(1)).toEqual([
+      "could not prepare ssh://git.example/shelf.git, after 0 ms: ssh://git.example/shelf.git cannot be reached",
     ]);
   });
 });

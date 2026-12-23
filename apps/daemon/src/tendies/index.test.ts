@@ -159,6 +159,7 @@ import {
   type Roster,
   type RosterEntry,
 } from "../../../../packages/tend/src/ports";
+import { PREPARING_AFTER_MS, preparingKey } from "./preparing";
 import { BACKYARD_NAME } from "./snoozes";
 import {
   BACK_ASKED,
@@ -8014,6 +8015,260 @@ describe("a role whose Tendies work in a worktree", () => {
       b.roster.lines().length,
     ]).toEqual([0, revision, 1]);
     await b.stop();
+  });
+
+  describe("whose repository Tend is still preparing", () => {
+    const begun = (
+      b: Bench,
+      by: Hand,
+      over: { readonly brief?: string } = {},
+    ): Promise<Answer> =>
+      b.roster.start(
+        {
+          name: "Shelf work",
+          role: BUILDER,
+          parent: b.roster.root()!,
+          brief: "build the shelf",
+          machine: "local",
+          route: null,
+          works: { kind: "garden" },
+          once: null,
+          reads: { kind: "tip" },
+          tells: "nobody",
+          ...over,
+        },
+        by,
+        null,
+      );
+
+    const settled = async (): Promise<void> => {
+      for (let turn = 0; turn < 40; turn += 1) await settle();
+    };
+
+    const late = async (b: Bench, start: Promise<Answer>): Promise<Answer> => {
+      await settled();
+      b.fake.clock.advance(PREPARING_AFTER_MS);
+      return start;
+    };
+
+    const stalled = async (): Promise<{
+      readonly b: Bench;
+      readonly setup: Setup;
+      readonly fake: FakeWorld;
+    }> => {
+      const setup: Setup = {
+        ...worktreeSetup(),
+        can: { ...STEERS, fork: true },
+        reported: [],
+      };
+      const fake = fakeWorld(FAKE_START);
+      const b = await bench(fake, setup);
+      choose(setup, b.roster.root()!, REMOTE);
+      setup.repo.stall(REMOTE);
+      return { b, setup, fake };
+    };
+
+    const saidTo = (b: Bench): readonly string[] =>
+      b.program.deliveries().map((one) => one.text);
+
+    test("a start answers that the repository is being prepared, the Tendy says what it waits for, and it takes up its brief by itself once the repository is ready", async () => {
+      const { b, setup } = await stalled();
+      const answer = await late(b, begun(b, PERSON));
+      const tendy = startedTendy(answer);
+      expect(answer).toEqual(
+        doneAll({
+          started: tendy,
+          preparing:
+            "Shelf work is started and waits for Tend to prepare the repository shelf. It takes up its brief by itself once that is done, so do not start it again.",
+        }),
+      );
+      expect([b.roster.state(tendy), b.program.launches().length]).toEqual([
+        { kind: "waits", forStep: "Tend to prepare the repository shelf" },
+        0,
+      ]);
+      expect(
+        await b.roster.say(
+          {
+            tendy,
+            words: "hurry",
+            id: sayOf("hurry"),
+            goes: "after",
+            files: [],
+            pointed: [],
+          },
+          [],
+        ),
+      ).toMatchObject({
+        refusal: {
+          why: "Shelf work waits for Tend to prepare the repository shelf: speak to it once that is done",
+        },
+      });
+
+      setup.repo.mend(REMOTE);
+      await settled();
+      expect([
+        b.program.launches().map((plan) => plan.cwd),
+        recordOf(b, tendy).worktree,
+        saidTo(b),
+        b.writer.doc().part(preparingKey(tendy)),
+      ]).toEqual([
+        [`${TREES}/${tendy}`],
+        `${TREES}/${tendy}`,
+        ["build the shelf"],
+        null,
+      ]);
+      await b.stop();
+    });
+
+    test("the same start asked again meanwhile answers the same Tendy, and another start of that name is refused", async () => {
+      const { b, setup } = await stalled();
+      const first = await late(b, begun(b, PERSON));
+      const again = await begun(b, PERSON);
+      const other = await begun(b, PERSON, { brief: "paint the shelf" });
+      setup.repo.mend(REMOTE);
+      await settled();
+      expect(again).toEqual(first);
+      expect(other.kind).toBe("refused");
+      expect([b.roster.lines().length, b.program.launches().length]).toEqual([
+        2, 1,
+      ]);
+      await b.stop();
+    });
+
+    test("a daemon started again meanwhile goes on preparing it", async () => {
+      const { b, setup, fake } = await stalled();
+      const tendy = startedTendy(await late(b, begun(b, PERSON)));
+      await b.stop();
+      const again = await bench(fake, setup);
+      await settled();
+      expect(again.roster.state(tendy).kind).toBe("waits");
+      setup.repo.mend(REMOTE);
+      await settled();
+      expect([again.program.launches().length, saidTo(again)]).toEqual([
+        1,
+        ["build the shelf"],
+      ]);
+      await again.stop();
+    });
+
+    test("a repository that is ready soon answers a start as before, with the Tendy at work", async () => {
+      const { b, setup } = await stalled();
+      const start = begun(b, PERSON);
+      await settled();
+      setup.repo.mend(REMOTE);
+      const answer = await start;
+      const tendy = startedTendy(answer);
+      expect([answer, saidTo(b)]).toEqual([
+        done("started", tendy),
+        ["build the shelf"],
+      ]);
+      await b.stop();
+    });
+
+    test("it counts as at work, and is not started over before it has started", async () => {
+      const { b } = await stalled();
+      const tendy = startedTendy(await late(b, begun(b, PERSON)));
+      const over = await b.roster.startOver(tendy, PERSON);
+      expect(over).toMatchObject({
+        refusal: {
+          why: "Shelf work is still starting: start it over once it has started",
+        },
+      });
+      expect(b.roster.atWork()).toBe(1);
+      await b.stop();
+    });
+
+    test("one ended meanwhile stays ended, and leaves no worktree once the repository is ready", async () => {
+      const { b, setup } = await stalled();
+      const tendy = startedTendy(await late(b, begun(b, PERSON)));
+      expect((await b.roster.end(tendy, PERSON, "not needed")).kind).toBe(
+        "done",
+      );
+      setup.repo.mend(REMOTE);
+      await settled();
+      const held = await b.trees.held();
+      expect([
+        b.program.launches().length,
+        held.kind === "held" && held.held,
+        b.roster.lines().length,
+      ]).toEqual([0, [], 1]);
+      await b.stop();
+    });
+
+    const WHY = `Shelf work was not started, as its worktree of ${REMOTE} could not be checked out: ${REMOTE} cannot be reached`;
+
+    for (const [who, starter, told] of [
+      [
+        "the Tendy that started it is told",
+        "home",
+        `The builder you started could not begin. ${WHY}. Tend ended it, so it holds nothing: start it again from the brief, under a new key if you gave it one.`,
+      ],
+      [
+        "the garden's Tendy is told when the person started it",
+        "person",
+        `The builder the person started in your garden could not begin. ${WHY}. Tend ended it: tell the person, and start it again only if they ask.`,
+      ],
+    ] as const)
+      test(`one whose repository cannot be prepared is ended with why, and ${who}`, async () => {
+        const { b, setup } = await stalled();
+        const by: Hand =
+          starter === "person"
+            ? PERSON
+            : { kind: "tendy", tendy: b.roster.root()! };
+        const tendy = startedTendy(await late(b, begun(b, by)));
+        setup.repo.cut(REMOTE);
+        setup.repo.release(REMOTE);
+        await settled();
+        expect([recordOf(b, tendy).kind, saidTo(b)]).toEqual(["ended", [told]]);
+        await b.stop();
+      });
+
+    test("a fork waits for its repository too, and begins as a fork once it is ready", async () => {
+      const { b, setup } = await stalled();
+      const home = b.roster.root()!;
+      await b.roster.say(
+        {
+          tendy: home,
+          words: "plan the shelves",
+          id: sayOf("plan the shelves"),
+          goes: "now",
+          files: [],
+          pointed: [],
+        },
+        [],
+      );
+      await named(b, home);
+      const tendy = startedTendy(
+        await late(
+          b,
+          b.roster.startForked(
+            {
+              name: "Shelf work",
+              role: BUILDER,
+              parent: home,
+              brief: "build the shelf",
+              machine: "local",
+              route: null,
+              works: { kind: "garden" },
+              once: null,
+              reads: { kind: "tip" },
+              tells: "nobody",
+            },
+            home,
+          ),
+        ),
+      );
+      const before = b.program.launches().length;
+      setup.repo.mend(REMOTE);
+      await settled();
+      const plan = b.program.launches().at(-1)!;
+      expect([before, plan.resume?.kind, plan.cwd]).toEqual([
+        1,
+        "fork",
+        `${TREES}/${tendy}`,
+      ]);
+      await b.stop();
+    });
   });
 
   test("a start under a parent the other machine lists reads its repository up that parent's gardens here, and checks out on a branch named for the Tendy, launched there", async () => {

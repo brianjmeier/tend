@@ -896,7 +896,7 @@ const composeIn = async (
   } = composition;
   const workIn = workFolder(world.files, under);
   const machine = machineOf(here);
-  const { repo, fetches } = fetchedRepo(heldRepo, world.clock);
+  const { repo, fetches } = fetchedRepo(heldRepo, world.clock, diagnostics.log);
   await steps.next("the folder");
   const refusal = await refusedUnder(world, under, home);
   if (refusal !== null) return { kind: "refused", why: refusal };
