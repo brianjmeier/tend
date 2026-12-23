@@ -6,7 +6,8 @@ import {
   conciseArgs,
   MOST,
   type Machine,
-} from "./test-parallel";
+  planned,
+} from "./tests";
 
 const machine = (
   cores: number,
@@ -110,17 +111,16 @@ describe("the tests run as many at a time as the machine has cores free", () => 
 
 describe("non-TTY local runs default to concise failure-only output", () => {
   test("adds --only-failures when piped outside CI, unless verbose or custom reporter is requested", () => {
-    expect(conciseArgs(["./apps"], false, {})).toEqual([
+    expect(conciseArgs(["./apps"], false, false)).toEqual([
       "--only-failures",
       "./apps",
     ]);
-    expect(conciseArgs(["./apps"], true, {})).toEqual(["./apps"]);
-    expect(conciseArgs(["./apps"], false, { CI: "true" })).toEqual(["./apps"]);
-    expect(conciseArgs(["--verbose", "./apps"], false, {})).toEqual(["./apps"]);
-    expect(conciseArgs(["./apps"], false, { TEND_TEST_VERBOSE: "1" })).toEqual([
+    expect(conciseArgs(["./apps"], true, false)).toEqual(["./apps"]);
+    expect(conciseArgs(["./apps"], false, true)).toEqual(["./apps"]);
+    expect(conciseArgs(["--verbose", "./apps"], false, false)).toEqual([
       "./apps",
     ]);
-    expect(conciseArgs(["--dots", "./apps"], false, {})).toEqual([
+    expect(conciseArgs(["--dots", "./apps"], false, false)).toEqual([
       "--dots",
       "./apps",
     ]);
@@ -144,4 +144,48 @@ test("a hosted Linux suite runs browser tests once in isolation across all three
   expect(rest).toHaveLength(3);
   for (const args of rest)
     expect(args).toContain("--path-ignore-patterns=**/*.browser.test.ts");
+});
+
+describe("what bun run test starts", () => {
+  const TIMED = ["--timings=.cache/tend/test-timings.json", "--update-timings"];
+
+  test("with no name every test runs, with the lane's own beside them", () => {
+    const { args, withLane } = planned([]);
+    expect(withLane).toBeTrue();
+    expect(args).toContain("./tests");
+    expect(args).toContain("--path-ignore-patterns=**/*.lane.test.ts");
+    expect(args.join()).not.toContain("tracer");
+  });
+
+  test("options narrow every test, and files or folders replace the usual ones", () => {
+    expect(planned(["-t", "wake"])).toMatchObject({ withLane: true });
+    expect(planned(["./packages/kit", "--bail"])).toMatchObject({
+      args: ["--isolate=modules", ...TIMED, "./packages/kit", "--bail"],
+      withLane: false,
+    });
+    expect(planned(["--no-isolate", "./apps/app"]).args).toEqual([
+      ...TIMED,
+      "--no-isolate",
+      "./apps/app",
+    ]);
+  });
+
+  test("a changed run leaves the files to Bun and does not touch the timings", () => {
+    expect(planned(["--changed=main"])).toEqual({
+      run: "suite",
+      args: ["--isolate=modules", "--changed=main"],
+      timed: false,
+      withLane: false,
+    });
+  });
+
+  test("a name that is no suite is refused with the ones there are", async () => {
+    const ran = Bun.spawnSync(
+      [process.execPath, `${import.meta.dir}/tests.ts`, "sael"],
+      { stderr: "pipe" },
+    );
+    expect(ran.exitCode).toBe(2);
+    expect(ran.stderr.toString()).toContain("There is no suite named sael");
+    expect(ran.stderr.toString()).toContain("seal");
+  });
 });

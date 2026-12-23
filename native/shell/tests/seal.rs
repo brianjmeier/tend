@@ -535,7 +535,7 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     let code = match std::fs::read_to_string(FRAMING_BUILT) {
         Ok(code) => code,
         Err(error) => {
-            eprintln!("the app's framing is not built at {FRAMING_BUILT}: {error}; bun run test:seal builds it first: red");
+            eprintln!("the app's framing is not built at {FRAMING_BUILT}: {error}; bun run test seal builds it first: red");
             return ExitCode::FAILURE;
         }
     };

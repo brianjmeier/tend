@@ -44,37 +44,29 @@ const SOURCE = SOURCE_FOLDERS.map((folder) => `${folder}/`);
 const folders = (paths: readonly string[]): readonly string[] =>
   paths.map((path) => `./${path}`);
 
-const TESTS = "tooling/test-parallel.ts";
-
-const TEST_FLAGS = [
-  "--no-isolate",
-  "--timings=.cache/tend/test-timings.json",
-  "--update-timings",
-] as const;
+const TESTS = "tooling/tests.ts";
 
 export const TEST_GROUPS: readonly TestGroup[] = [
   {
     name: "types",
     roots: [...SOURCE, "tooling/", "tsconfig.json", "package.json", "bun.lock"],
-    args: ["run", "check-types"],
+    args: ["run", "check", "types"],
   },
   {
     name: "checks",
     roots: [...SOURCE, "tooling/", "tsconfig.json", "package.json"],
-    args: ["run", "check-deps"],
+    args: ["run", "check", "deps"],
   },
   {
     name: "app",
     roots: [...APP_TESTS, TESTS, "package.json", "bun.lock"],
-    args: [TESTS, "suite", ...TEST_FLAGS, ...folders(APP_TESTS)],
+    args: ["run", "test", "--no-isolate", ...folders(APP_TESTS)],
   },
   {
     name: "daemon",
     roots: [...DAEMON_TESTS, TESTS, "package.json", "bun.lock"],
     args: [
-      TESTS,
-      "suite",
-      ...TEST_FLAGS,
+      ...["run", "test", "--no-isolate"],
       "--path-ignore-patterns=**/*.lane.test.ts",
       ...folders(DAEMON_TESTS),
     ],
@@ -82,7 +74,7 @@ export const TEST_GROUPS: readonly TestGroup[] = [
   {
     name: "lane",
     roots: [...DAEMON_TESTS, TESTS, "package.json", "bun.lock"],
-    args: ["run", "test:lane"],
+    args: ["run", "test", "lane"],
   },
 ];
 

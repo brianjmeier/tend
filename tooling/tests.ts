@@ -1,0 +1,309 @@
+import { availableParallelism, cpus, loadavg } from "node:os";
+import { resolve } from "node:path";
+
+import { $ } from "bun";
+
+import { testSeal, testShell } from "./test-shell";
+import { ensurePinnedBun, run, withBunOnPath } from "./toolchain";
+import {
+  publishTimingsCache,
+  seedTimingsCache,
+  withCargoCache,
+} from "./worktree-cache";
+
+const REPO_ROOT = resolve(import.meta.dir, "..");
+const TIMINGS = ".cache/tend/test-timings.json";
+
+export type Machine = {
+  readonly cores: () => number;
+  readonly minuteLoad: () => number;
+  readonly busyCores?: () => number | null;
+  readonly use: "dedicated" | "shared";
+};
+
+export type Run = "suite" | "lane";
+
+export const MOST: { readonly [R in Run]: number } = { suite: 12, lane: 2 };
+
+export type Chosen = { readonly parallel: number; readonly words: string };
+
+export const sampleBusyCores = async (
+  windowMs: number = 80,
+): Promise<number | null> => {
+  const snap = () =>
+    cpus().map((core) => ({
+      total:
+        core.times.user +
+        core.times.nice +
+        core.times.sys +
+        core.times.idle +
+        core.times.irq,
+      idle: core.times.idle,
+    }));
+  const before = snap();
+  if (before.length === 0) return null;
+  await Bun.sleep(windowMs);
+  const after = snap();
+  if (after.length !== before.length) return null;
+  let totalDelta = 0;
+  let idleDelta = 0;
+  for (let i = 0; i < before.length; i += 1) {
+    totalDelta += after[i]!.total - before[i]!.total;
+    idleDelta += after[i]!.idle - before[i]!.idle;
+  }
+  if (totalDelta <= 0) return null;
+  const busyFraction = Math.max(0, Math.min(1, 1 - idleDelta / totalDelta));
+  return busyFraction * before.length;
+};
+
+export const chosen = (
+  machine: Machine,
+  run: Run,
+  override?: number | null,
+): Chosen => {
+  const cores = machine.cores();
+  const load = machine.minuteLoad();
+  if (override !== undefined && override !== null && override >= 1) {
+    const parallel = Math.max(1, Math.floor(override));
+    return {
+      parallel,
+      words: `bun test runs ${parallel} at a time: overridden via TEND_TEST_PARALLEL (${cores} cores)`,
+    };
+  }
+  if (machine.use === "dedicated") {
+    const parallel = Math.max(1, Math.min(MOST[run], cores - 1));
+    return {
+      parallel,
+      words: `bun test runs ${parallel} at a time: ${cores} cores, ${load.toFixed(1)} load over the last minute, at most ${MOST[run]} for the ${run}`,
+    };
+  }
+  const sampled = machine.busyCores?.() ?? null;
+  if (sampled !== null) {
+    const busy = Math.max(1, sampled);
+    const floor =
+      sampled < cores * 0.9
+        ? Math.min(4, Math.max(1, Math.floor(cores / 4)))
+        : 1;
+    const parallel = Math.min(
+      MOST[run],
+      Math.max(floor, Math.floor(cores - busy)),
+    );
+    return {
+      parallel,
+      words: `bun test runs ${parallel} at a time: ${cores} cores, ${sampled.toFixed(1)} busy (${load.toFixed(1)} load), at most ${MOST[run]} for the ${run}`,
+    };
+  }
+  const busy = Math.max(1, Math.ceil(load));
+  const parallel = Math.max(1, Math.min(MOST[run], cores - busy));
+  return {
+    parallel,
+    words: `bun test runs ${parallel} at a time: ${cores} cores, ${load.toFixed(1)} load over the last minute, at most ${MOST[run]} for the ${run}`,
+  };
+};
+
+const NOT_LANE = "--path-ignore-patterns=**/*.lane.test.ts";
+const NOT_TRACER = "--path-ignore-patterns=**/tests/tracer/**";
+const BROWSER_TESTS = ".browser.test.ts";
+
+export const batches = (
+  use: Machine["use"],
+  args: readonly string[],
+): readonly (readonly string[])[] => {
+  if (use === "shared" || !args.includes("./apps") || !args.includes("./tests"))
+    return [args];
+  if (args.includes(NOT_TRACER)) {
+    const shard = args.find((arg) => arg.startsWith("--shard="));
+    if (!shard) return [args];
+    const suite = [...args, `--path-ignore-patterns=**/*${BROWSER_TESTS}`];
+    return shard.startsWith("--shard=1/") ? [[BROWSER_TESTS], suite] : [suite];
+  }
+  return [
+    args.filter((arg) => arg !== "./tests"),
+    args.filter((arg) => !arg.startsWith("./") || arg === "./tests"),
+  ];
+};
+
+export const conciseArgs = (
+  args: readonly string[],
+  isTTY: boolean,
+  isCI: boolean,
+): readonly string[] => {
+  const verbose = args.includes("--verbose");
+  const cleaned = verbose ? args.filter((arg) => arg !== "--verbose") : args;
+  if (verbose) return cleaned;
+  const hasExplicitOutput = cleaned.some(
+    (arg) =>
+      arg === "--only-failures" ||
+      arg === "--dots" ||
+      arg === "--reporter" ||
+      arg.startsWith("--reporter="),
+  );
+  return hasExplicitOutput || isTTY || isCI
+    ? cleaned
+    : ["--only-failures", ...cleaned];
+};
+
+const parseOverride = (
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): number | null => {
+  const raw = env.TEND_TEST_PARALLEL?.trim();
+  if (raw === undefined || raw === "") return null;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed >= 1 ? parsed : null;
+};
+
+const ROOTS = [
+  ...["./apps", "./packages", "./roles", "./toolkits"],
+  ...["./tests", "./tooling"],
+];
+
+/** The suites `bun test` runs. CI runs them apart, on the machines each one needs. */
+export const BUN_SUITES = {
+  suite: [NOT_LANE, NOT_TRACER, ...ROOTS],
+  mac: [
+    "./tests/tracer",
+    "./apps/channel/src/real.test.ts",
+    "./apps/install/src/real.test.ts",
+    "./packages/world/src/real-terminal.test.ts",
+    "./tooling/local-run.test.ts",
+    "./tooling/release/ios-upgrade.test.ts",
+  ],
+  lane: [".lane.test.ts"],
+} as const;
+
+const OTHER_SUITES: Readonly<
+  Record<string, (args: readonly string[]) => Promise<number>>
+> = {
+  shell: testShell,
+  seal: testSeal,
+  computer: (args) =>
+    run([process.execPath, "native/computer/check.ts", ...args]),
+  landed: (args) =>
+    run([process.execPath, "apps/channel/src/main.ts", "landed", ...args]),
+};
+
+export type Plan = {
+  readonly run: Run;
+  readonly args: readonly string[];
+  readonly timed: boolean;
+  /** Everything was asked for, so the lane's tests run beside the rest. */
+  readonly withLane: boolean;
+};
+
+const isPath = (arg: string): boolean =>
+  !arg.startsWith("-") && /[./]/.test(arg);
+
+/** What `bun run test` starts: a named suite, the files it is given, or everything. */
+export const planned = (argv: readonly string[]): Plan => {
+  const [word, ...rest] = argv;
+  const named =
+    word !== undefined && Object.hasOwn(BUN_SUITES, word)
+      ? (word as keyof typeof BUN_SUITES)
+      : null;
+  const given = named === null ? argv : rest;
+  const isolated = given.some((arg) => /^--(no-)?isolate\b/.test(arg))
+    ? []
+    : ["--isolate=modules"];
+  if (named === "lane")
+    return {
+      run: "lane",
+      args: [...isolated, ...BUN_SUITES.lane, ...rest],
+      timed: false,
+      withLane: false,
+    };
+  // Bun picks the files that a change reaches, so there are no folders to name.
+  if (given.some((arg) => /^--changed\b/.test(arg)))
+    return {
+      run: "suite",
+      args: [...isolated, ...given],
+      timed: false,
+      withLane: false,
+    };
+  const everything = named === null && !argv.some(isPath);
+  return {
+    run: "suite",
+    args: [
+      ...isolated,
+      `--timings=${TIMINGS}`,
+      "--update-timings",
+      ...(named !== null ? BUN_SUITES[named] : []),
+      ...(everything ? [NOT_LANE, ...ROOTS] : []),
+      ...given,
+    ],
+    timed: true,
+    withLane: everything,
+  };
+};
+
+const runBunTests = async (plan: Plan): Promise<number> => {
+  const use: Machine["use"] =
+    process.env.RUNNER_ENVIRONMENT === "github-hosted" ? "dedicated" : "shared";
+  const sampledBusy = use === "shared" ? await sampleBusyCores() : null;
+  const machine: Machine = {
+    cores: availableParallelism,
+    minuteLoad: () => loadavg()[0]!,
+    busyCores: () => sampledBusy,
+    use,
+  };
+  const concise = (args: readonly string[]): readonly string[] =>
+    conciseArgs(args, Boolean(process.stdout.isTTY), process.env.CI === "true");
+  const { parallel, words } = chosen(machine, plan.run, parseOverride());
+  const args = concise(plan.args);
+  if (plan.timed) await seedTimingsCache(REPO_ROOT, TIMINGS);
+  console.log(words);
+  const hasOwnParallel = args.some((arg) => /^--parallel\b/.test(arg));
+  const runBatches = async (workers: number): Promise<number> => {
+    for (const batch of batches(use, args)) {
+      const count = batch.includes(BROWSER_TESTS) ? 1 : workers;
+      const code = await run([
+        process.execPath,
+        "test",
+        ...(hasOwnParallel ? [] : [`--parallel=${count}`]),
+        ...batch,
+      ]);
+      if (code !== 0) return code;
+    }
+    return 0;
+  };
+  const runLane = async (): Promise<number> => {
+    const workers = chosen(machine, "lane", null).parallel;
+    const lane = concise(planned(["lane"]).args);
+    const ran =
+      await $`${[process.execPath, "test", `--parallel=${workers}`, ...lane]}`
+        .env(withBunOnPath())
+        .nothrow()
+        .quiet();
+    process.stdout.write(`\n--- lane ---\n${ran.stdout}${ran.stderr}`);
+    return ran.exitCode;
+  };
+  const runAll = async (): Promise<number> => {
+    if (!plan.withLane) return runBatches(parallel);
+    if (parallel < 3) return (await runBatches(parallel)) || runLane();
+    const [suite, lane] = await Promise.all([
+      runBatches(parallel - 1),
+      runLane(),
+    ]);
+    return suite || lane;
+  };
+  const code =
+    args.includes("./tests") && !args.includes(NOT_TRACER)
+      ? await withCargoCache(runAll)
+      : await runAll();
+  if (plan.timed) await publishTimingsCache(REPO_ROOT, TIMINGS);
+  return code;
+};
+
+if (import.meta.main) {
+  await ensurePinnedBun();
+  const argv = process.argv.slice(2);
+  const [word, ...rest] = argv;
+  const other = word === undefined ? undefined : OTHER_SUITES[word];
+  const isSuite = word !== undefined && Object.hasOwn(BUN_SUITES, word);
+  if (other !== undefined) process.exitCode = await other(rest);
+  else if (word !== undefined && !isSuite && /^\w+$/.test(word)) {
+    console.error(
+      `There is no suite named ${word}. Run bun run test, give it test files, or name one of: ${[...Object.keys(BUN_SUITES), ...Object.keys(OTHER_SUITES)].join(", ")}`,
+    );
+    process.exitCode = 2;
+  } else process.exitCode = await runBunTests(planned(argv));
+}

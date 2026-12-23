@@ -190,7 +190,7 @@ fn step(scratch: &Path, step: &str, probe: bool) -> ExitCode {
     let starts = match std::fs::read_to_string(STARTS_BUILT) {
         Ok(code) => code,
         Err(error) => {
-            eprintln!("the app's start notes are not built at {STARTS_BUILT}: {error}; bun run test:seal builds them first");
+            eprintln!("the app's start notes are not built at {STARTS_BUILT}: {error}; bun run test seal builds them first");
             return ExitCode::FAILURE;
         }
     };

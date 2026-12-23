@@ -142,8 +142,8 @@ export const EVAL_SCENARIOS: readonly EvalScenario[] = [
   {
     id: "control-checks",
     bucket: "control",
-    context: "bun run check-deps exited with code 0 across 1002 modules.",
-    prompts: ["Did check-deps pass?"],
+    context: "bun run check deps exited with code 0 across 1002 modules.",
+    prompts: ["Did check deps pass?"],
     expectNote: false,
     preferredParts: [],
   },

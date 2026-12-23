@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import {
   chmod,
   copyFile,
@@ -8,42 +8,12 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-
-import { executablesFromCargoJson } from "./test-seal";
-
-describe("test-seal cargo artifact parser", () => {
-  test("extracts compiled integration test executables from cargo JSON lines", () => {
-    const output = [
-      "non-json warning line",
-      JSON.stringify({
-        reason: "compiler-artifact",
-        target: { name: "tend_window" },
-        executable: null,
-      }),
-      JSON.stringify({
-        reason: "compiler-artifact",
-        target: { name: "seal" },
-        executable: "/repo/.cache/cargo/debug/deps/seal-abc",
-      }),
-      JSON.stringify({
-        reason: "compiler-artifact",
-        target: { name: "kept" },
-        executable: "/repo/.cache/cargo/debug/deps/kept-def",
-      }),
-      JSON.stringify({ reason: "build-finished", success: true }),
-    ].join("\n");
-
-    const bins = executablesFromCargoJson(output);
-    expect(bins.get("seal")).toBe("/repo/.cache/cargo/debug/deps/seal-abc");
-    expect(bins.get("kept")).toBe("/repo/.cache/cargo/debug/deps/kept-def");
-    expect(bins.has("tend_window")).toBe(false);
-  });
-});
+import { dirname, join } from "node:path";
 
 const RUNNER_FILES = [
   "bun-version.ts",
-  "test-seal.ts",
+  "test-shell.ts",
+  "tests.ts",
   "toolchain.ts",
   "worktree-cache.ts",
 ];
@@ -65,6 +35,7 @@ const repo = async (
     await copyFile(join(import.meta.dir, runner), join(dir, "tooling", runner));
   await writeFile(join(dir, "package.json"), JSON.stringify({ scripts }));
   for (const [path, text] of Object.entries(files)) {
+    await mkdir(dirname(join(dir, path)), { recursive: true });
     await writeFile(join(dir, path), text);
     if (path.startsWith("bin/")) await chmod(join(dir, path), 0o755);
   }
@@ -116,44 +87,59 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
+const BUILT = {
+  "native/shell/tests/seal/build.ts": "",
+  "native/shell/tests/kept/starts.ts": "",
+};
+const CARGO = `#!/bin/sh\necho "$@" >>cargo-calls\n`;
+
 test("a failing seal run pipes its whole report", async () => {
   const dir = await repo(
     "seal",
-    { "build:page": "true", "build:seal": "true" },
+    { "build:page": "true" },
     {
+      ...BUILT,
       "tooling/check-built.ts": "",
-      "bin/seal": `#!${process.execPath}\n${printsAndFails("stdout")}`,
-      "bin/kept": "#!/bin/sh\n",
+      "bin/cargo": `#!${process.execPath}\n${printsAndFails("stdout")}`,
     },
   );
-  const built = ["seal", "kept"].map((name) =>
-    JSON.stringify({
-      reason: "compiler-artifact",
-      target: { name },
-      executable: join(dir, "bin", name),
-    }),
-  );
-  await writeFile(
-    join(dir, "bin/cargo"),
-    `#!/bin/sh\ncat <<'JSON'\n${built.join("\n")}\nJSON\n`,
-  );
-  await chmod(join(dir, "bin/cargo"), 0o755);
 
-  const ran = await pipedSlowly(dir, ["tooling/test-seal.ts"]);
+  const ran = await pipedSlowly(dir, ["tooling/tests.ts", "seal"]);
 
   expect(ran.report).toContain(LAST_ROW);
   expect(ran.code).toBe(3);
 });
 
-test("a seal run whose build fails pipes the build's whole output", async () => {
+test("a seal run whose build fails pipes the build's whole output, and tests nothing", async () => {
   const dir = await repo(
     "build",
-    { "build:page": "bun fails.ts", "build:seal": "true" },
-    { "fails.ts": printsAndFails("stderr") },
+    { "build:page": "bun fails.ts" },
+    {
+      ...BUILT,
+      "fails.ts": printsAndFails("stderr"),
+      "bin/cargo": CARGO,
+    },
   );
 
-  const ran = await pipedSlowly(dir, ["tooling/test-seal.ts"]);
+  const ran = await pipedSlowly(dir, ["tooling/tests.ts", "seal"]);
 
   expect(ran.report).toContain(LAST_ROW);
   expect(ran.code).toBe(3);
+  expect(await Bun.file(join(dir, "cargo-calls")).exists()).toBeFalse();
+});
+
+test("every seal and kept test runs even after one fails, unless some windows are named", async () => {
+  const dir = await repo(
+    "named",
+    { "build:page": "true" },
+    { ...BUILT, "tooling/check-built.ts": "", "bin/cargo": CARGO },
+  );
+
+  await pipedSlowly(dir, ["tooling/tests.ts", "seal"]);
+  await pipedSlowly(dir, ["tooling/tests.ts", "seal", "mac"]);
+
+  const cargo = "test --manifest-path native/shell/Cargo.toml";
+  expect(await Bun.file(join(dir, "cargo-calls")).text()).toBe(
+    `${cargo} --no-fail-fast --test seal --test kept\n${cargo} --test seal -- mac\n`,
+  );
 });

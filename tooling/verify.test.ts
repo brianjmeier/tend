@@ -1,65 +1,38 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  changedFiles,
-  failureExcerpt,
-  formatDuration,
-  inferredSuites,
-  parseVerifyArgs,
-  summarizeStepOutput,
-} from "./verify";
+import { durationWords, failureExcerpt, summaryOf } from "./checks";
+import { changedFiles, inferredSuites, optionsOf } from "./verify";
 
-describe("verify CLI argument parsing", () => {
-  test("defaults to full test scope with no extra native suites", () => {
-    expect(parseVerifyArgs([])).toMatchObject({
-      scope: "full",
-      auto: false,
-      shell: false,
-      seal: false,
-      computer: false,
-      words: false,
+describe("what verify is asked for", () => {
+  test("by itself it runs what the change touches", () => {
+    expect(optionsOf([])).toEqual({
+      scope: { kind: "touched" },
       verbose: false,
     });
   });
 
-  test("supports presets for gates, fast, changed, auto, and all", () => {
-    expect(parseVerifyArgs(["--gates"]).scope).toBe("none");
-    expect(parseVerifyArgs(["--fast", "--seal"])).toMatchObject({
-      scope: "fast",
-      seal: true,
+  test("it can run everything, the quick suite or only what a change reaches", () => {
+    expect(optionsOf(["--all"])?.scope).toEqual({ kind: "all" });
+    expect(optionsOf(["--fast", "--verbose"])).toEqual({
+      scope: { kind: "fast" },
+      verbose: true,
     });
-    expect(parseVerifyArgs(["--changed", "origin/main"])).toMatchObject({
-      scope: "changed",
-      changedRef: "origin/main",
-    });
-    expect(parseVerifyArgs(["--changed=main"])).toMatchObject({
-      scope: "changed",
-      changedRef: "main",
-    });
-    expect(parseVerifyArgs(["--auto", "main"])).toMatchObject({
-      auto: true,
-      autoBase: "main",
-    });
-    expect(parseVerifyArgs(["--all"], "darwin")).toMatchObject({
-      scope: "full",
-      shell: true,
-      seal: true,
-      computer: true,
-    });
-    expect(parseVerifyArgs(["--all"], "linux")).toMatchObject({
-      scope: "full",
-      shell: true,
-      seal: true,
-      computer: false,
-    });
+    for (const [asked, since] of [
+      [["--changed"], null],
+      [["--changed", "--verbose"], null],
+      [["--changed", "main"], "main"],
+      [["--changed=main"], "main"],
+    ] as const)
+      expect(optionsOf(asked)?.scope).toEqual({ kind: "changed", since });
   });
 
-  test("rejects unknown options", () => {
-    expect(() => parseVerifyArgs(["--bogus"])).toThrow("Unknown verify option");
+  test("an option it does not know is refused, and help is not a run", () => {
+    expect(() => optionsOf(["--auto"])).toThrow("Unknown verify option");
+    expect(optionsOf(["--fast", "--help"])).toBeNull();
   });
 });
 
-describe("verify --auto suite inference", () => {
+describe("the suites a change needs", () => {
   test("infers shell, seal, and computer suites from touched paths", () => {
     expect(inferredSuites(["apps/daemon/src/main.ts"], "darwin")).toEqual({
       shell: false,
@@ -124,7 +97,7 @@ describe("verify --auto suite inference", () => {
   });
 });
 
-describe("the files verify --auto counts as changed", () => {
+describe("the files verify counts as changed", () => {
   const git =
     (answers: Record<string, string>) => async (args: readonly string[]) => {
       const output = answers[args.join(" ")];
@@ -166,12 +139,12 @@ describe("verify output summaries", () => {
       " 1 skip",
       " 0 fail",
       "Ran 16292 tests across 1108 files. [45.10s]",
-      "--- test:lane ---",
+      "--- lane ---",
       " 53 pass",
       " 0 fail",
       "Ran 53 tests across 2 files. [8.20s]",
     ].join("\n");
-    expect(summarizeStepOutput("test", sample, 0)).toBe(
+    expect(summaryOf(sample, 0)).toBe(
       "16,335 pass, 0 fail, 1 skip (1,110 files)",
     );
   });
@@ -183,13 +156,23 @@ describe("verify output summaries", () => {
       "layout: laid out",
       "force quit while frozen: kept",
     ].join("\n");
-    expect(summarizeStepOutput("test:seal", sealOut, 0)).toBe(
+    expect(summaryOf(sealOut, 0)).toBe(
       "mac: sealed · layout: laid out · force quit while frozen: kept",
     );
-    expect(formatDuration(350)).toBe("350ms");
-    expect(formatDuration(12450)).toBe("12.45s");
+    expect(durationWords(350)).toBe("350ms");
+    expect(durationWords(12450)).toBe("12.45s");
     expect(
       failureExcerpt("line 1\n(fail) something broke\nline 3\n"),
     ).toContain("(fail) something broke");
   });
+});
+
+test("a check that does not exist is refused with the ones there are, and nothing runs", () => {
+  const ran = Bun.spawnSync(
+    [process.execPath, `${import.meta.dir}/checks.ts`, "types", "typos"],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+  expect([ran.exitCode, ran.stdout.toString()]).toEqual([2, ""]);
+  expect(ran.stderr.toString()).toContain("There is no check named typos");
+  expect(ran.stderr.toString()).toContain("clippy");
 });

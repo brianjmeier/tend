@@ -74,10 +74,10 @@ deploy builds it:
 
 ```sh
 cd ../.. && bun install --frozen-lockfile   # vercel.json installCommand
-cd ../.. && bun run site:scenes && bun apps/site/docs/reference.ts
+cd ../.. && bun run build:scenes && bun apps/site/docs/reference.ts
 ```
 
-`bun run site:scenes` runs `vite build --config apps/app/scenes/vite.config.ts`
+`bun run build:scenes` runs `vite build --config apps/app/scenes/vite.config.ts`
 and writes `apps/site/scenes/`. The Vercel project has "Include files outside
 the root directory in the Build Step" switched on, because the build reads
 `apps/app`, `packages` and the root `package.json`.

@@ -22,6 +22,7 @@ import { MAIN, sender } from "../tests/tracer/daemon";
 import { checkReload } from "../tests/tracer/check-reload";
 import { linkTrial } from "./bench-peer";
 import { MIXED_ROLES, processTree, runAgents, WAVES } from "./bench-agents";
+import { run as runProgram } from "./toolchain";
 import { forward, FRAMES, FRAME_BYTES, WARM_FRAMES } from "./bench-relay";
 
 const repo = resolve(import.meta.dir, "..");
@@ -456,4 +457,12 @@ const run = async () => {
     await rm(root, { recursive: true, force: true });
   }
 };
-if (import.meta.main) await run();
+if (import.meta.main) {
+  // bench-cross.ts imports this file, so it cannot be imported from here.
+  if (process.argv[2] === "cross")
+    process.exitCode = await runProgram([
+      ...[process.execPath, "tooling/bench-cross.ts"],
+      ...process.argv.slice(3),
+    ]);
+  else await run();
+}

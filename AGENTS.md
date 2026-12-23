@@ -44,12 +44,12 @@ How a change reaches main is in `docs/agents/landing.md`.
 - One long-lived per-user TypeScript daemon owns the state, the role and
   toolkit code, the streams, and real resource lifecycles.
 - Code in `apps/`, `packages/`, `native/`, `roles/`, `toolkits/` and `tests/`
-  imports nothing from outside those folders. `bun run check-tree` is the
-  gate.
+  imports nothing from outside those folders. `bun run check deps` is
+  the gate.
 - The daemon is plain TypeScript: `async`/`await`, an `AbortSignal` where
   work can be cancelled, no execution library. A daemon owner takes a scope
   from the one runtime in `apps/daemon/src/scope` and hands its background
-  work to that scope (`ownTask`). `bun run check-runtime` is the gate.
+  work to that scope (`ownTask`). `bun run check deps` is the gate.
 - IO is injected. Logic takes the clock, ids, files, processes and network
   from `packages/world`; tests pass the controlled ones through the same
   parameter.
@@ -62,7 +62,7 @@ How a change reaches main is in `docs/agents/landing.md`.
   `apps/app/src/design-system.css`.
 - Shared packages may not import application implementations. Only
   `packages/programs/src/adapters.ts` imports a program's adapter. Run
-  `bun run check-deps` after changing boundaries.
+  `bun run check deps` after changing boundaries.
 - A boundary is never a reason for a copy. When one refuses an import of
   something both sides need, that thing is in the wrong module: move it to
   where both may import it, and update its importers.
@@ -108,14 +108,12 @@ Keep behavior out of the launch prompt. The brief holds the assignment.
 
 ## Checks
 
-- `bun run check-types`
-- `bun run check-deps`
-- `bun run check-lint`
-- `bun run check-format`
-- `bun run check-tree`
-- `bun run test`, with the Bun version `mise.toml` pins
-- `bun run test:shell` for a change under `native/shell`
-- `bun run test:seal` for a change to the window's policy, its navigation
+- `bun run verify` runs all of these, and only what your change needs
+- `bun run check` for types, lint, format and architecture, or one of them,
+  as in `bun run check types`
+- `bun run test`, or some files, as in `bun run test ./packages/kit`
+- `bun run test shell` for a change under `native/shell`
+- `bun run test seal` for a change to the window's policy, its navigation
   rule or `native/shell/src/frames.js`
 
 ## Changes and coordination
