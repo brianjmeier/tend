@@ -79,6 +79,7 @@ export type ReportAnswer =
 
 export type ResourcesAnswer =
   | { readonly kind: "read"; readonly resources: MachineResources }
+  | { readonly kind: "unanswered" }
   | { readonly kind: "refused"; readonly why: string };
 
 export type SettingsOf = "home" | TendyId;
