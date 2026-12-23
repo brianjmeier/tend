@@ -26,7 +26,7 @@ import { serially } from "../scope/serial";
 import { heardOver, type Heard, type HeardKept } from "./heard";
 import { linksServing } from "./index";
 import type { Listings } from "./listings";
-import { readLinked } from "./linked";
+import { MACHINES_LINKED, namedOnce, readLinked, twiceWords } from "./linked";
 import { press, wireLink } from "./press";
 import {
   keepStarted,
@@ -91,7 +91,7 @@ export type LinkingOptions = {
   readonly world: Pick<World, "clock" | "ids">;
   readonly report: Report;
   readonly life: AbortSignal;
-  readonly listings: Pick<Listings, "follow" | "keepOnly">;
+  readonly listings: Pick<Listings, "follow" | "keepOnly" | "tendies">;
   readonly heard: HeardKept;
   readonly build: BuildId;
   readonly log: (entry: Entry) => void;
@@ -207,6 +207,12 @@ const pressOn = (
   });
 };
 
+type Twice = {
+  readonly host: string;
+  readonly since: string;
+  readonly why: string;
+};
+
 export const linking = (options: LinkingOptions): Linking => {
   const {
     credential,
@@ -223,6 +229,7 @@ export const linking = (options: LinkingOptions): Linking => {
   } = options;
   const links = linksServing(credential, serves, world, report, life);
   const kept = new Map<MachineId, Kept>();
+  const twice = new Map<MachineId, Twice>();
   const connects = hearing();
   const inTurn = serially();
 
@@ -446,22 +453,35 @@ export const linking = (options: LinkingOptions): Linking => {
   const followNow = async (value: Json): Promise<Answer> => {
     const read = readLinked(value);
     if (read.kind === "refused") return refused("invalid", read.why);
+    // The daemon there keeps its Tendies under the name it was started with, so that name stays.
+    const lists = new Set(listings.tendies().map((one) => one.machine));
+    const named = namedOnce(read.linked, (name) => lists.has(name));
     for (const [machine, was] of [...kept]) {
-      if (read.linked.get(machine) !== was.alias) unlink(machine, was);
+      if (named.linked.get(machine) !== was.alias) unlink(machine, was);
     }
-    await listings.keepOnly([...read.linked.keys()]);
-    await heard.keepOnly([...read.linked.keys()]);
-    for (const [machine, alias] of read.linked) {
+    const before = new Map(twice);
+    twice.clear();
+    for (const [machine, holder] of named.twice) {
+      const host = read.linked.get(machine)!;
+      const why = twiceWords(machine, host, holder);
+      const since = before.get(machine)?.since ?? nowAt(world.clock);
+      twice.set(machine, { host, since, why });
+      if (before.get(machine)?.why !== why)
+        report(`${MACHINES_LINKED}: ${machine} is not linked`, new Error(why));
+    }
+    await listings.keepOnly([...named.linked.keys()]);
+    await heard.keepOnly([...named.linked.keys()]);
+    for (const [machine, alias] of named.linked) {
       if (!kept.has(machine)) linkNew(machine, alias);
     }
-    return done("linked", [...read.linked.keys()]);
+    return done("linked", [...named.linked.keys()]);
   };
 
   return {
     follow: (value) => inTurn(() => followNow(value)),
     link: (machine) => links.get(machine),
-    links: () =>
-      [...kept].map(([machine, one]) => ({
+    links: () => [
+      ...[...kept].map(([machine, one]) => ({
         machine,
         host: one.alias,
         link: wireLink(one.link.state()),
@@ -470,10 +490,22 @@ export const linking = (options: LinkingOptions): Linking => {
         start: one.doing,
         ownHandOff: one.ownHandOff(),
       })),
+      ...[...twice].map(([machine, { host, since, why }]): MachineLink => ({
+        machine,
+        host,
+        link: { kind: "down", since },
+        seen: null,
+        build: null,
+        start: { kind: "failed", why },
+        ownHandOff: { kind: "clear" },
+      })),
+    ],
     entries: () => [...kept.values()].map((one) => one.heard.entry()),
     press: async (pressed) => {
       const machine = pressed.machine as MachineId;
       const one = kept.get(machine);
+      const other = twice.get(machine);
+      if (other !== undefined) return refused("invalid", other.why);
       if (one === undefined)
         return refused(
           { kind: "unknown", closest: closest(pressed.machine, kept.keys()) },

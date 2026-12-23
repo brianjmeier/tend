@@ -104,7 +104,11 @@ beforeAll(async () => {
       throw new Error(`${what}: ${String(error)}`);
     },
     life: life.signal,
-    listings: { follow: () => {}, keepOnly: async () => {} },
+    listings: {
+      follow: () => {},
+      keepOnly: async () => {},
+      tendies: () => [],
+    },
     heard: {
       seen: () => null,
       keep: async () => {},

@@ -88,7 +88,11 @@ const bench = (
           `${what}: ${error instanceof Error ? error.message : String(error)}`,
         ),
       life: life.signal,
-      listings: { follow: () => {}, keepOnly: async () => {} },
+      listings: {
+        follow: () => {},
+        keepOnly: async () => {},
+        tendies: () => [],
+      },
       heard: {
         seen: () => null,
         keep: async () => {},
@@ -332,6 +336,7 @@ describe("a linked daemon's handle on Home", () => {
       report: () => {},
       life: life.signal,
       listings: {
+        tendies: () => [],
         follow: (machine, over) => {
           followed.push([machine, over]);
         },
@@ -429,7 +434,11 @@ describe("the machines a daemon names in the app's data", () => {
       own: async () => ({ kind: "none" }),
       report: () => {},
       life: life.signal,
-      listings: { follow: () => {}, keepOnly: async () => {} },
+      listings: {
+        follow: () => {},
+        keepOnly: async () => {},
+        tendies: () => [],
+      },
       heard: {
         seen: () => null,
         keep: async () => {},
@@ -541,7 +550,11 @@ describe("the machines a daemon names in the app's data", () => {
       own: async () => ({ kind: "none" }),
       report: () => {},
       life: life.signal,
-      listings: { follow: () => {}, keepOnly: async () => {} },
+      listings: {
+        follow: () => {},
+        keepOnly: async () => {},
+        tendies: () => [],
+      },
       heard: {
         seen: (machine) => (machine === "local" ? kept : null),
         keep: async () => {},
@@ -605,7 +618,11 @@ describe("the machines a daemon names in the app's data", () => {
       own: async () => ({ kind: "none" }),
       report: () => {},
       life: life.signal,
-      listings: { follow: () => {}, keepOnly: async () => {} },
+      listings: {
+        follow: () => {},
+        keepOnly: async () => {},
+        tendies: () => [],
+      },
       heard: {
         seen: () => null,
         keep: async () => {},
