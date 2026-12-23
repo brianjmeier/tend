@@ -1595,13 +1595,14 @@ describe("the person clearing an ask without answering it", () => {
   });
 });
 
+const DEMO: Showing = {
+  key: "demo",
+  what: "The demo of the refunds page is recorded.",
+  context: "recording the refunds demo",
+  at: { kind: "link", url: "https://example.com/demo.mp4" },
+};
+
 describe("a look, which calls the person to see something and asks nothing", () => {
-  const DEMO: Showing = {
-    key: "demo",
-    what: "The demo of the refunds page is recorded.",
-    context: "recording the refunds demo",
-    at: { kind: "link", url: "https://example.com/demo.mp4" },
-  };
   const lookOf = (ask: Call) => [
     ask.from,
     ask.askedBy,
@@ -2046,40 +2047,41 @@ describe("what is kept", () => {
   });
 });
 
+const SHELF = ToolkitId.spelled("shelf");
+
+const NIGHTLY: OfferedCall = {
+  tool: "shelf.nightly",
+  input: { at: "midnight" },
+};
+
+const troubleOf = (from: RosterEntry): Trouble => {
+  const {
+    id: _id,
+    from: _from,
+    askedBy: _askedBy,
+    version: _version,
+    changes: _changes,
+    argument: _argument,
+    raisedAt: _raisedAt,
+    wants: _wants,
+    questions,
+    ...rest
+  } = askOf(from, BLOCKS);
+  return {
+    ...rest,
+    questions: questions.map(
+      ({ ownWords: _ownWords, settings: _settings, ...one }) => ({
+        ...one,
+        options: one.options.map((option, at) => ({
+          ...option,
+          call: at === 0 ? NIGHTLY : null,
+        })),
+      }),
+    ),
+  };
+};
+
 describe("trouble a toolkit's code shows, whose options may run its own tools", () => {
-  const SHELF = ToolkitId.spelled("shelf");
-  const NIGHTLY: OfferedCall = {
-    tool: "shelf.nightly",
-    input: { at: "midnight" },
-  };
-
-  const troubleOf = (from: RosterEntry): Trouble => {
-    const {
-      id: _id,
-      from: _from,
-      askedBy: _askedBy,
-      version: _version,
-      changes: _changes,
-      argument: _argument,
-      raisedAt: _raisedAt,
-      wants: _wants,
-      questions,
-      ...rest
-    } = askOf(from, BLOCKS);
-    return {
-      ...rest,
-      questions: questions.map(
-        ({ ownWords: _ownWords, settings: _settings, ...one }) => ({
-          ...one,
-          options: one.options.map((option, at) => ({
-            ...option,
-            call: at === 0 ? NIGHTLY : null,
-          })),
-        }),
-      ),
-    };
-  };
-
   test("after a restart on the same state, the option the person picks runs its tool for the Tendy it was raised as; a refused run leaves the ask open saying why, and the answer then goes to the Tendy as any other", async () => {
     const fake = fakeWorld(FAKE_START);
     const roster = fakeRoster([FERN, MOSS]);
@@ -3288,6 +3290,40 @@ const everyPart = (writer: Writer): string =>
       .keys()
       .map((key) => writer.doc().part(key)),
   );
+
+describe("what an answer does", () => {
+  test("a Tendy's own question and its look only tell that Tendy something; a card of a program, of a toolkit, for a secret or in Tend's name has Tend act on the answer", async () => {
+    const b = await bench(recording().send);
+    await b.asks.show(handOf(FERN), DEMO);
+    const tells = {
+      look: b.asks.open()[0]!.id,
+      question: await raised(b, FERN, BLOCKS),
+      nobody: CallId.spelled("ask-never-raised"),
+    };
+    const acts = {
+      program: await fromProgram(b, FERN, programAsked("toolu_acts", null)),
+      toolkit: idOf(
+        await b.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN), "tendy"),
+      ),
+      secret: idOf(await b.asks.raiseSecrets(FERN.id, SECRETS)),
+      safety: idOf(
+        await b.asks.raiseAs(FERN.id, askOf(FERN, BLOCKS), "safety"),
+      ),
+      reminder: idOf(
+        await b.asks.raiseAs(FERN.id, askOf(FERN, BLOCKS), "reminder"),
+      ),
+      proposal: idOf(
+        await b.asks.raiseAs(FERN.id, askOf(FERN, BLOCKS), "proposal"),
+      ),
+    };
+    const seen = (ids: Readonly<Record<string, CallId>>) =>
+      Object.entries(ids).map(([name, id]) => [name, b.asks.onlyTells(id)]);
+    expect([seen(tells), seen(acts)]).toEqual([
+      Object.keys(tells).map((name) => [name, true]),
+      Object.keys(acts).map((name) => [name, false]),
+    ]);
+  });
+});
 
 describe("an ask for secrets, opened by secrets.ask", () => {
   test("it asks one hidden question per secret, titled by its label, in the Tendy's name; answered, each typed secret is held under a handle, and the ask, the answer and the letter hold the handles and never the words", async () => {

@@ -343,6 +343,8 @@ export type Asks = {
   answeredFrom(ask: CallId, garden: TendyId): Promise<Answer>;
   undo(ask: CallId): Promise<Refusal>;
   dismiss(ask: CallId): Promise<Answer>;
+  /** Whether an answer to it only gives the words back to the Tendy that asked. Where it does not, something is done because of it. */
+  onlyTells(ask: CallId): boolean;
   dismissAll(tendy: TendyId, why: string): Promise<void>;
   leaving(tendy: TendyId, why: string): void;
   stays(tendy: TendyId): void;
@@ -1343,6 +1345,12 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     return done("dismissed", part.ask.id);
   };
 
+  const tells = (part: Part): boolean =>
+    part.ask.askedBy !== "program" &&
+    part.secrets === null &&
+    part.runs === null &&
+    heldOf(part.ask) === null;
+
   const openOf = (id: CallId): Part | null => {
     const part = parts.get(id);
     return part !== undefined && part.state.kind === "open" ? part : null;
@@ -2182,7 +2190,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       const accepted = acceptedOf(seen.ask, given.replies);
       if (typeof accepted === "string")
         return refusedRead(refusal("invalid", accepted));
-      if (heldOf(seen.ask) === null && seen.runs === null)
+      if (tells(seen))
         return read(
           await answered(seen, given, accepted, NOTHING_TAKEN, "person"),
         );
@@ -2667,6 +2675,10 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     answeredFrom,
     undo,
     dismiss,
+    onlyTells: (id) => {
+      const part = openOf(id);
+      return part === null || tells(part);
+    },
     dismissAll,
     leaving,
     stays,
