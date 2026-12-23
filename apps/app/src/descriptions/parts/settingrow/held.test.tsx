@@ -368,6 +368,48 @@ test("a settings proposal is answered by Save and Drop under its rows, never a l
   ]);
 });
 
+test("a settings proposal that can no longer be saved says why where Save would stand, and its Drop goes at once", async () => {
+  const why =
+    "Sound changed since this was proposed, so it can no longer be saved.";
+  const [question] = questionsOf(proposals);
+  const stale: Call = {
+    ...proposals,
+    wants: {
+      ...proposals.wants,
+      questions: [
+        {
+          ...question!,
+          options: [
+            { label: "Drop", consequence: why, lean: false, whole: null },
+          ],
+        },
+      ],
+    } as Call["wants"],
+  };
+  const { view, seen } = onBoard(mossDaemon(), stale);
+  await soundRow(view);
+  const said = [
+    view.queryByRole("button", { name: "Save" }),
+    view.queryByText("Nothing is written until you Save."),
+    view.queryAllByText(why, { selector: "p" }).length,
+  ];
+  await act(
+    async () =>
+      void fireEvent.click(view.getByRole("button", { name: "Drop" })),
+  );
+  expect([said, answersOf(seen)]).toEqual([
+    [null, null, 1],
+    [
+      {
+        kind: "answer",
+        ask: stale.id,
+        version: 1,
+        replies: [{ kind: "picked", labels: ["Drop"], words: "" }],
+      },
+    ],
+  ]);
+});
+
 test("a settings proposal has one Add words press, no field under each answer, and the words written go with the answer pressed", async () => {
   const { view, seen } = onBoard(mossDaemon(), proposals);
   await soundRow(view);

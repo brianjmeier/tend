@@ -323,11 +323,9 @@ test("a change of a list is said whole on its own line, however long, and not at
   ]);
 });
 
-test("a list that holds a part no field says is said as its code, so the part is never left out", () => {
+test("a list that holds a part no field says has no words, so the part is never left out in silence", () => {
   const odd = [{ name: "lamp", on: true, runs: "sh" }];
-  expect(valueWords(MACHINES, odd, NAMES)).toBe(
-    '`[{"name":"lamp","on":true,"runs":"sh"}]`',
-  );
+  expect(valueWords(MACHINES, odd, NAMES)).toBeNull();
 });
 
 test("a change of JSON says each part that changes, and a value that held no parts is left to be shown whole", () => {

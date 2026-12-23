@@ -407,7 +407,11 @@ type Checked =
       readonly chosen: readonly Chosen[];
       readonly runs: readonly Worded[];
     }
-  | { readonly kind: "refused"; readonly answer: Answer };
+  | {
+      readonly kind: "refused";
+      readonly answer: Answer;
+      readonly moved: string | null;
+    };
 
 type Shown =
   | { readonly kind: "shown"; readonly changes: readonly ProposedChange[] }
@@ -541,6 +545,9 @@ export const NO_SET_WAITS =
 
 export const WITHDRAW_IS_A_TENDYS =
   "settings.withdraw takes back a Tendy's own waiting set: the person drops a set with Drop on its card";
+
+const staleWords = (label: string): string =>
+  `${label} changed since this was proposed, so it can no longer be saved.`;
 
 export const SHOWN_SET_GONE =
   "the Tendy that proposed this set took it back or replaced it since it was shown, so nothing was written";
@@ -886,7 +893,16 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     changer: Changer,
     input: SettingsChange,
   ): Promise<Checked> => {
-    const refusing = (answer: Answer): Checked => ({ kind: "refused", answer });
+    let movedOn: string | null = null;
+    const moved = (label: string): string => {
+      movedOn = label;
+      return movedWords(changer, label);
+    };
+    const refusing = (answer: Answer): Checked => ({
+      kind: "refused",
+      answer,
+      moved: movedOn,
+    });
     if (input.changes.length === 0)
       return refusing(
         refused(
@@ -972,9 +988,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const composed =
       runs.length === 0
         ? null
-        : await options.runs.compose(input.garden, runs, (label) =>
-            movedWords(changer, label),
-          );
+        : await options.runs.compose(input.garden, runs, moved);
     if (composed !== null && composed.kind === "refused")
       return refusing(refused("invalid", composed.why));
     const ladders =
@@ -998,7 +1012,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         : settings.refusal(
             here ? { kind: "machine" } : scopeOf(input.garden),
             chosen,
-            (label) => movedWords(changer, label),
+            moved,
           );
     if (whole !== null) return refusing(whole);
     const unfit = here
@@ -1937,10 +1951,15 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const input = heldOf(tendy);
     if (input === null) return [];
     const proposal = proposals.get(tendy);
-    const [lines, shown] = await Promise.all([
+    const [lines, shown, checked] = await Promise.all([
       shownLines(input),
       shownOf(tendy, input),
+      check(
+        { kind: "proposed", by: tendy },
+        { ...input, changes: valuesOf(input.changes) },
+      ),
     ]);
+    const moved = checked.kind === "refused" ? checked.moved : null;
     const many = settingsCounted(input.changes.length);
     const here = onMachine(input);
     const servers =
@@ -1964,13 +1983,20 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
           servers ? `Change MCP servers on ${machine}` : title,
           ...lines,
         ].join("\n"),
-        yes: {
-          label: SETTINGS_SAVE,
-          consequence: servers
-            ? "Apply these changes."
-            : "Each is written as its row stands.",
+        yes:
+          moved === null
+            ? {
+                label: SETTINGS_SAVE,
+                consequence: servers
+                  ? "Apply these changes."
+                  : "Each is written as its row stands.",
+              }
+            : null,
+        no: {
+          label: "Drop",
+          consequence:
+            moved === null ? "Nothing is written." : staleWords(moved),
         },
-        no: { label: "Drop", consequence: "Nothing is written." },
         generation: proposal ?? null,
         tells: true,
         settings: await heldSettings(input, shown),

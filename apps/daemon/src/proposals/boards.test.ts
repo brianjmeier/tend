@@ -88,7 +88,7 @@ test("each region a Tendy proposed is one question in its own verb, naming the r
   await proposed(layouts, { kind: "add", region: notes }, FERN);
   const choices = await sourceOf(layouts)(FERN);
   expect(
-    choices.map((one) => [one.question, one.yes.label, one.no.label]),
+    choices.map((one) => [one.question, one.yes?.label, one.no.label]),
   ).toEqual([
     ["Add “Always running” to Home's board?", "Add", "Drop"],
     ["Remove “Always running” from Home's board?", "Remove", "Keep"],
