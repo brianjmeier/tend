@@ -90,6 +90,9 @@ const OR_ON_A_PHONE = ", or on a phone paired with it";
 export const doneHereWords = (procedure: ProcedureName): string =>
   `this is done ${AT_THE_COMPUTER}${PHONE_CALLS.has(procedure) ? OR_ON_A_PHONE : ""}, so nothing was done`;
 
+export const HELPER_UNREACHED =
+  "A toolkit's helper is told something only in Tend on the computer you sit at, or on a phone paired with it, so nothing was done";
+
 export type Writing =
   | {
       readonly kind: "value";

@@ -36,6 +36,7 @@ import {
 } from "../serve/index";
 import { callerOf, startingWords, unreadWords } from "./far";
 import { endedRefusal, forwarded, readOf, refusedAs } from "./forwarded";
+import { HELPER_UNREACHED, isFromHere } from "./from-here";
 import { peerRows, type JobOf } from "./settings-rows";
 import type { KeptByTendy } from "./listings";
 import type {
@@ -615,6 +616,8 @@ type Peers = {
 
 export type PeerOptions = Peers & {
   readonly keptFor: (what: KeptByTendy, id: string) => TendyId | null;
+  /** Whether a toolkit started this Tendy to help it, as Safety does its reviewer. */
+  readonly helper: (tendy: TendyId) => boolean;
 };
 
 const PEER_FORWARDS =
@@ -657,6 +660,25 @@ const peerRefusal = (
   return `${machine} answers no ${name} from a peer: it is about ${address.kind === "kept" ? `a kept ${address.what}` : `the ${address.kind}`}, and ${PEER_FORWARDS}`;
 };
 
+const handsItSomething = (name: ProcedureName): boolean =>
+  name === "asks.answer" ||
+  ["talks", "picksWhatIsOffered", "mailsATendy"].includes(
+    PROCEDURES[name].personAt,
+  );
+
+const helperRefusal = (
+  name: ProcedureName,
+  input: unknown,
+  as: Caller,
+  { root, keptFor, helper }: PeerOptions,
+): string | null => {
+  if (isFromHere(as) || !handsItSomething(name)) return null;
+  const resolved = addressOf(name, input, root);
+  const about =
+    resolved.kind === "unheard" ? null : aboutOf(resolved.address, keptFor);
+  return about !== null && helper(about) ? HELPER_UNREACHED : null;
+};
+
 export const forPeers = (
   handlers: readonly Handler[],
   options: PeerOptions,
@@ -665,7 +687,9 @@ export const forPeers = (
     name: handler.name,
     opens: handler.opens,
     run: async (input, as, signal) => {
-      const why = peerRefusal(handler.name, input, options);
+      const why =
+        peerRefusal(handler.name, input, options) ??
+        helperRefusal(handler.name, input, as, options);
       return why === null
         ? handler.run(input, as, signal)
         : refusedAs(handler.name, refusal("denied", why));

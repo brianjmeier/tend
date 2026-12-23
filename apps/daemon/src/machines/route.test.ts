@@ -34,6 +34,7 @@ import {
   type Served,
 } from "../link/index";
 import {
+  ASKED,
   handOf,
   reading,
   type Caller,
@@ -43,6 +44,7 @@ import {
 } from "../serve/index";
 import { appliedOn } from "./applied";
 import { farServed } from "./far";
+import { HELPER_UNREACHED } from "./from-here";
 import { unservedWords } from "./forwarded";
 import { openWriter } from "../state/index";
 import { forPeers, route, type Host, type RouteOptions } from "./route";
@@ -1480,9 +1482,16 @@ describe("what a daemon answers a peer", () => {
     "thread:th-root": ROOT,
   };
 
-  const peerBench = (machine: MachineId) => {
+  const peerBench = (machine: MachineId, helping = false) => {
     const ran: ProcedureName[] = [];
     const names: readonly ProcedureName[] = [
+      "tendies.say",
+      "tendies.steer",
+      "tendies.pin",
+      "tendies.unpin",
+      "mail.deliver",
+      "comments.send",
+      "tendies.stop",
       "tendies.state",
       "settings.write",
       "boards.page",
@@ -1509,11 +1518,12 @@ describe("what a daemon answers a peer", () => {
         hosts: (tendy) => tendy === NEAR || tendy === ROOT,
         root: () => ROOT,
         keptFor: (what, id) => PEER_KEPT[`${what}:${id}`] ?? null,
+        helper: (tendy) => tendy === NEAR && helping,
       },
     );
     const byName = new Map(handlers.map((one) => [one.name, one]));
-    const run = (name: ProcedureName, input: unknown) =>
-      byName.get(name)!.run(input, APP, new AbortController().signal);
+    const run = (name: ProcedureName, input: unknown, as: Caller = APP) =>
+      byName.get(name)!.run(input, as, new AbortController().signal);
     return { ran, run, handlers };
   };
 
@@ -1528,6 +1538,51 @@ describe("what a daemon answers a peer", () => {
       ? (answer.refusal?.why ?? "")
       : answer.kind;
   };
+
+  test("a toolkit's helper here hears only from this machine and from the one the person sits at; any other Tendy hears from each", async () => {
+    const tendy = { tendy: NEAR };
+    const asked: readonly (readonly [ProcedureName, unknown])[] = [
+      ["tendies.say", tendy],
+      ["tendies.steer", tendy],
+      ["tendies.pin", tendy],
+      ["tendies.unpin", tendy],
+      ["mail.deliver", { to: NEAR }],
+      ["comments.send", { letter: { to: NEAR, tendy: NEAR } }],
+      ["comments.reply", { thread: "th-near" }],
+      ["asks.answer", { ask: "ask-near" }],
+    ];
+    const from = (machine: MachineId | null, kind: "app" | "runtime") =>
+      ({
+        ...(kind === "app"
+          ? { kind }
+          : { kind, hand: { kind: "tend" } as const }),
+        made: ASKED,
+        claim: null,
+        from: machine === null ? "here" : { machine },
+      }) as Caller;
+    const outcomes = async (helping: boolean, as: Caller) => {
+      const b = peerBench(home, helping);
+      const reads = await Promise.all(
+        asked.map(([name, input]) => b.run(name, input, as)),
+      );
+      return reads.map(whyOf);
+    };
+    const linked = [from(devbox, "app"), from(devbox, "runtime")];
+    const near = [from(null, "app"), from(home, "app"), from(home, "runtime")];
+    for (const as of linked)
+      expect(await outcomes(true, as)).toEqual(
+        asked.map(() => HELPER_UNREACHED),
+      );
+    const taken = await outcomes(false, linked[0]!);
+    expect(taken).not.toContain(HELPER_UNREACHED);
+    for (const as of near) expect(await outcomes(true, as)).toEqual(taken);
+    const stopped = await peerBench(home, true).run(
+      "tendies.stop",
+      tendy,
+      linked[0]!,
+    );
+    expect(whyOf(stopped)).not.toBe(HELPER_UNREACHED);
+  });
 
   for (const machine of [home, devbox]) {
     test(`on ${machine}: about a Tendy it hosts, the handler runs; about one it does not host, the daemon, the caller or a kept thing, it is refused in words`, async () => {
@@ -1601,6 +1656,7 @@ describe("what a daemon answers a peer", () => {
           hosts: (tendy) => tendy === NEAR || tendy === ROOT,
           root: () => ROOT,
           keptFor: () => null,
+          helper: () => false,
         },
       );
       const [state, end] = handlers;
@@ -1764,6 +1820,13 @@ describe("what a daemon answers a peer", () => {
       ),
     ).toEqual(
       [
+        "tendies.say",
+        "tendies.steer",
+        "tendies.pin",
+        "tendies.unpin",
+        "mail.deliver",
+        "comments.send",
+        "tendies.stop",
         "tendies.state",
         "settings.write",
         "boards.page",

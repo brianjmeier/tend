@@ -1118,6 +1118,7 @@ describe("a call from a peer is judged after this daemon has read what the peer 
         hosts: () => false,
         root: () => null,
         keptFor: () => null,
+        helper: () => false,
       },
     );
     return farServed(
