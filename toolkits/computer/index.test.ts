@@ -62,6 +62,16 @@ const leavingOut = defineToolkit({
       control: { kind: "text", trims: true },
       refuses: () => null,
     },
+    {
+      id: "overlay.keys",
+      job: "overlay.look",
+      critical: null,
+      shownOn: "page",
+      label: "Keys",
+      default: "Control+Option+Space",
+      control: { kind: "text", trims: true },
+      refuses: () => null,
+    },
   ],
   secrets: [],
   tools: {},
@@ -678,6 +688,7 @@ describe("the person's Mac", () => {
 
   test("after taking over, a menu is chosen in front too", async () => {
     const { tend, mac } = ready();
+    await look(tend);
     await tend.call("computer.takeOver", { why: "saving" });
     await tend.call("computer.menu", { window: 7, path: ["File", "Save"] });
     expect(mac.asked.at(-1)!.input.delivery_mode).toBe("foreground");
@@ -843,6 +854,183 @@ describe("the person's Mac", () => {
     );
   });
 
+  describe("no way into a password field", () => {
+    const sends = [
+      "type_text",
+      "press_key",
+      "hotkey",
+      "set_value",
+      "invoke_menu",
+    ];
+    const sent = (mac: PlayedMac) =>
+      mac.asked.map((one) => one.tool).filter((one) => sends.includes(one));
+    const key = { window: 7, keys: ["t"] };
+
+    test("clicking the field, looking again, then pressing keys", async () => {
+      const { tend, mac } = ready();
+      await look(tend);
+      await tend.call("computer.click", click);
+      mac.keyboard({ focused: "password" });
+      await look(tend);
+      expect(why(await tend.call("computer.key", key))).toContain(
+        "password field",
+      );
+      expect(sent(mac)).toEqual([]);
+    });
+
+    test("a look with find, then typing at the field's point", async () => {
+      const { tend, mac } = ready();
+      await tend.call("computer.look", { window: 7, find: "Add" });
+      const typing = { window: 7, x: 900, y: 300, text: "tulip" };
+      expect(why(await tend.call("computer.type", typing))).toContain(
+        "left some of the window out",
+      );
+      await look(tend);
+      mac.keyboard({ at: "password" });
+      expect(why(await tend.call("computer.type", typing))).toContain(
+        "password field",
+      );
+      expect(sent(mac)).toEqual([]);
+    });
+
+    test("a page with more rows than a look holds, then typing at a point", async () => {
+      const { tend, mac } = ready((asked) => {
+        const answer = calmMac(asked);
+        return asked.tool === "get_window_state" && answer !== "never"
+          ? {
+              ...answer,
+              structuredContent: {
+                ...(answer.structuredContent as object),
+                truncated: true,
+              },
+            }
+          : answer;
+      });
+      await look(tend);
+      expect(
+        why(
+          await tend.call("computer.type", {
+            window: 7,
+            x: 900,
+            y: 300,
+            text: "tulip",
+          }),
+        ),
+      ).toContain("left some of the window out");
+      expect(sent(mac)).toEqual([]);
+    });
+
+    test("Tab into the field, then pressing keys", async () => {
+      const { tend, mac } = ready();
+      await look(tend);
+      expect(
+        (await tend.call("computer.key", { window: 7, keys: ["tab"] })).kind,
+      ).toBe("done");
+      mac.keyboard({ focused: "password" });
+      expect(why(await tend.call("computer.key", key))).toContain(
+        "password field",
+      );
+      expect(sent(mac)).toEqual(["press_key"]);
+    });
+
+    test("clicking the field, then Edit and Paste, by menu or by shortcut", async () => {
+      const { tend, mac } = ready();
+      await look(tend);
+      await tend.call("computer.click", click);
+      mac.keyboard({ focused: "password" });
+      for (const [call, input] of [
+        ["computer.menu", { window: 7, path: ["Edit", "Paste"] }],
+        ["computer.key", { window: 7, keys: ["command", "v"] }],
+      ] as const)
+        expect(why(await tend.call(call, input))).toContain("password field");
+      expect(sent(mac)).toEqual([]);
+    });
+
+    test("nor when the Mac cannot say what has the keyboard", async () => {
+      const { tend, mac } = ready();
+      await look(tend);
+      for (const focused of ["unknown"] as const) {
+        mac.keyboard({ focused });
+        expect(why(await tend.call("computer.key", key))).toContain(
+          "could not say",
+        );
+      }
+      mac.keyboard({ focused: "unknown" });
+      for (const [call, input] of [
+        ["computer.type", { ...click, text: "a" }],
+        ["computer.set", { ...click, value: "a" }],
+        ["computer.menu", { window: 7, path: ["Edit", "Paste"] }],
+      ] as const)
+        expect(why(await tend.call(call, input))).toContain("could not say");
+      expect(sent(mac)).toEqual([]);
+      mac.keyboard({ focused: "nothing" });
+      expect((await tend.call("computer.key", key)).kind).toBe("done");
+    });
+  });
+
+  test("keys that macOS or Tend takes are never sent, however they are spelled or set", async () => {
+    const { g, tend, mac } = ready();
+    await look(tend);
+    await tend.call("computer.takeOver", { why: "typing" });
+    const press = async (...keys: readonly string[]) =>
+      why(await tend.call("computer.key", { window: 7, keys }));
+    for (const keys of [
+      ["control", "option", "space"],
+      ["alt", "CTRL", "Space"],
+      ["command", "space"],
+      ["cmd", "tab"],
+      ["shift", "command", "tab"],
+      ["control", "command", "q"],
+    ])
+      expect(await press(...keys)).toContain("belong to macOS or to Tend");
+    g.choose("overlay.keys", "Shift+Command+KeyJ");
+    expect(await press("command", "shift", "j")).toContain("belong to");
+    expect(mac.asked.map((one) => one.tool)).not.toContain("hotkey");
+    expect(await press("command", "j")).toBeNull();
+    expect(await press("control", "option", "space")).toBeNull();
+    g.choose("overlay.keys", "Hyper+Banana");
+    expect(await press("command", "s")).toContain("belong to");
+    expect(await press("return")).toBeNull();
+    for (const keys of [["fn", "a"], ["hello"], ["a", "b"], ["!"], []])
+      expect(await press(...keys)).toContain("Give any of command");
+  });
+
+  test("in front, no key goes out while a window of Tend's could take it", async () => {
+    const { tend, mac } = ready();
+    await look(tend);
+    mac.keyboard({ tend: true });
+    const press = () =>
+      tend.call("computer.key", { window: 7, keys: ["return"] });
+    expect((await press()).kind).toBe("done");
+    await tend.call("computer.takeOver", { why: "typing" });
+    const before = mac.asked.length;
+    expect(why(await press())).toContain("Tend's own chat");
+    expect(
+      why(await tend.call("computer.type", { ...click, text: "a" })),
+    ).toContain("Tend's own chat");
+    expect(mac.asked.slice(before).map((one) => one.tool)).not.toContain(
+      "press_key",
+    );
+  });
+
+  test("a role that picks the two old names still loads, and is told what replaced them", async () => {
+    const g = garden({
+      toolkits: [computer, leavingOut],
+      roles: [
+        defineRole({
+          ...role("older", []),
+          tools: ["computer.screen", "computer.move"],
+        } as unknown as Parameters<typeof defineRole>[0]),
+      ],
+    });
+    const older = g.wear("older");
+    for (const call of ["computer.screen", "computer.move"])
+      expect(why(await older.call(call, {}))).toContain(
+        "computer.windows and computer.look",
+      );
+    expect(g.world.processes.ran()).toEqual([]);
+  });
+
   test("nothing is typed when the Mac cannot say whether a password field has the keyboard", async () => {
     const { tend, mac } = ready((asked) =>
       asked.tool === "check_permissions"
@@ -883,14 +1071,6 @@ describe("the person's Mac", () => {
       ["computer.type", { window: 7, x: 240, y: 120, text: "tulip" }],
     ] as const)
       expect(why(await tend.call(call, input))).toContain("password field");
-    await tend.call("computer.click", click);
-    expect(
-      why(await tend.call("computer.key", { window: 7, keys: ["t"] })),
-    ).toContain("password field");
-    await tend.call("computer.click", { window: 7, x: 900, y: 700 });
-    expect(
-      (await tend.call("computer.key", { window: 7, keys: ["t"] })).kind,
-    ).toBe("done");
     expect(mac.asked.map((one) => one.tool)).not.toContain("type_text");
     expect(
       (

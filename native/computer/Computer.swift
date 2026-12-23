@@ -97,6 +97,57 @@ enum Sense: String, Decodable {
 
 let TEND_BUNDLE = "dev.tend.window"
 
+/// What would get the keys: a password field, something else, nothing that could be one, or no way to tell.
+enum Field: String, Encodable {
+    case password, other, nothing, unknown
+
+    init(_ read: AXError, role: String?, subrole: String?) {
+        switch read {
+        case .success:
+            let isPassword = role == "AXSecureTextField" || subrole == kAXSecureTextFieldSubrole as String
+            self = isPassword ? .password : role == nil ? .unknown : .other
+        case .noValue: self = .nothing
+        default: self = .unknown
+        }
+    }
+}
+
+/// One element of an app, as the search for its keyboard reads it.
+struct Part {
+    let isPassword: Bool
+    let isFocused: () -> Bool
+    let children: () -> [Part]
+}
+
+/// macOS names no focused field for an app in the background, so its windows are searched for one.
+/// Without one, a password field anywhere, or too much to read, means nobody can tell where keys go.
+func searched(_ windows: [Part], atMost: Int, late: () -> Bool) -> Field {
+    var left = windows
+    var read = 0
+    var hasPassword = false
+    while let part = left.popLast() {
+        read += 1
+        if read > atMost || late() { return .unknown }
+        if part.isPassword { hasPassword = true }
+        let children = part.children()
+        if children.isEmpty || part.isPassword, part.isFocused() { return part.isPassword ? .password : .other }
+        left += children
+    }
+    return hasPassword ? .unknown : .nothing
+}
+
+struct Keyboard: Encodable {
+    let focused: Field
+    let at: Field?
+    /// Whether a window of Tend's own could take keys sent to the front.
+    let tend: Bool
+}
+
+/// Home's Tendy at rest holds nothing to type in. Its open chat and its bubble may. The bar and its edge are this program's.
+func takesKeys(owner: String, program: String, layer: Int, width: CGFloat) -> Bool {
+    owner == "Tend" && program != "tend-computer" && layer > 0 && width > 150
+}
+
 /// Which of the asked processes are in an app the person leaves out, and whether the app to open is one.
 struct LeftOut: Encodable, Equatable {
     let pids: [pid_t]
@@ -470,7 +521,7 @@ func checkListening(microphone: Bool, speech: Bool) throws {
 }
 
 enum Action: String, Decodable {
-    case glance, shot, listen, allow, bar, hidden
+    case glance, shot, listen, allow, bar, hidden, keyboard
 }
 
 struct Request: Decodable {
@@ -478,7 +529,7 @@ struct Request: Decodable {
     private let fields: KeyedDecodingContainer<Field>
 
     private enum Field: CodingKey {
-        case action, exclude, senses, hints, pids, app
+        case action, exclude, senses, hints, pids, app, at
     }
 
     init(_ data: Data) throws {
@@ -500,6 +551,11 @@ struct Request: Decodable {
 
     func pids() throws -> [pid_t] {
         try fields.decode([pid_t].self, forKey: .pids)
+    }
+
+    /// A point keys would be sent to, from the top left of the main screen.
+    func at() throws -> Act.Spot? {
+        try fields.decodeIfPresent(Act.Spot.self, forKey: .at)
     }
 
     /// An app a Tendy wants to open, by name, bundle id or path.

@@ -320,6 +320,51 @@ enum Mac {
         return Allowed(screen: screen, accessibility: accessibility, microphone: microphone, speech: speech)
     }
 
+    static func field(_ read: AXError, _ value: AXUIElement?) -> Field {
+        Field(read, role: value.flatMap { attribute($0, kAXRoleAttribute) as? String }, subrole: value.flatMap { attribute($0, kAXSubroleAttribute) as? String })
+    }
+
+    static func part(_ element: AXUIElement) -> Part {
+        Part(isPassword: field(.success, element) == .password,
+             isFocused: { attribute(element, kAXFocusedAttribute) as? Bool == true },
+             children: { (attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []).map(part) })
+    }
+
+    static func keyboard(of pids: [pid_t], at spot: Act.Spot?) -> Keyboard {
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 1)
+        var fronted: CFTypeRef?
+        var front: pid_t = 0
+        if AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute as CFString, &fronted) == .success, let fronted, CFGetTypeID(fronted) == AXUIElementGetTypeID() {
+            AXUIElementGetPid(fronted as! AXUIElement, &front)
+        }
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]
+        let floats = windows?.contains { row in
+            let bounds = (row[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) }
+            let program = (row[kCGWindowOwnerPID as String] as? pid_t).flatMap { try? executable($0) }?.lastPathComponent ?? ""
+            return takesKeys(owner: row[kCGWindowOwnerName as String] as? String ?? "", program: program, layer: row[kCGWindowLayer as String] as? Int ?? 0, width: bounds?.width ?? 0)
+        } ?? true
+        let tend = floats || NSRunningApplication(processIdentifier: front)?.bundleIdentifier == TEND_BUNDLE
+        guard let pid = pids.first, AXIsProcessTrusted() else { return Keyboard(focused: .unknown, at: spot.map { _ in .unknown }, tend: tend) }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 1)
+        var focused: CFTypeRef?
+        let read = AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &focused)
+        let has = focused.flatMap { CFGetTypeID($0) == AXUIElementGetTypeID() ? ($0 as! AXUIElement) : nil }
+        let there = spot.map { spot -> Field in
+            var under: AXUIElement?
+            let read = AXUIElementCopyElementAtPosition(app, Float(spot.x), Float(spot.y), &under)
+            return field(read, under)
+        }
+        var focus = field(read, has)
+        if focus == .nothing {
+            let until = ProcessInfo.processInfo.systemUptime + 2
+            let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement]
+            focus = windows.map { searched($0.map(part), atMost: 4000, late: { ProcessInfo.processInfo.systemUptime > until }) } ?? .unknown
+        }
+        return Keyboard(focused: focus, at: there, tend: tend)
+    }
+
     static func perform(_ request: Request) async throws {
         if request.action == .listen {
             try await Ear.listen(hints: try request.hints(), now: { ProcessInfo.processInfo.systemUptime }, tick: { try await Task.sleep(for: .milliseconds(500)) })
@@ -331,6 +376,10 @@ enum Mac {
         }
         if request.action == .allow {
             FileHandle.standardOutput.write(try JSONEncoder().encode(await allowed(try request.senses())))
+            return
+        }
+        if request.action == .keyboard {
+            FileHandle.standardOutput.write(try JSONEncoder().encode(keyboard(of: try request.pids(), at: try request.at())))
             return
         }
         if request.action == .hidden {

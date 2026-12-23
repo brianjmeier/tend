@@ -79,8 +79,8 @@ export type Seen = {
   isPassword(at: string | Spot): boolean;
   /** Whether a point of the picture is inside it. */
   holds(at: Spot): boolean;
-  /** Whether the last thing clicked in the window was a password field, so keys would go there. */
-  onPassword: boolean;
+  /** Whether the look left some of the window's rows out. */
+  readonly isPartial: boolean;
   inPicture(at: Spot): Spot;
 };
 
@@ -230,6 +230,37 @@ const leftOutBy = async (
     : "The Mac could not tell which apps the person leaves out, so nothing was done. Try again.";
 };
 
+const FIELDS = ["password", "other", "nothing", "unknown"] as const;
+type Field = (typeof FIELDS)[number];
+
+/** What would get the keys now, in that app and at that point. */
+export type Keyboard = {
+  readonly focused: Field;
+  readonly at: Field | null;
+  /** Whether a window of Tend's own could take keys sent to the front. */
+  readonly tend: boolean;
+};
+
+const fieldOf = (value: unknown): Field =>
+  FIELDS.find((one) => one === value) ?? "unknown";
+
+const keyboardOf = async (
+  world: World,
+  pid: number,
+  at: Spot | null,
+): Promise<Keyboard> => {
+  const said = await helperSays(world, {
+    action: "keyboard",
+    pids: [pid],
+    ...(at === null ? {} : { at: { x: at.x, y: at.y } }),
+  });
+  return {
+    focused: fieldOf(said?.focused),
+    at: at === null ? null : fieldOf(said?.at),
+    tend: said?.tend !== false,
+  };
+};
+
 export type Mac = {
   readonly ownApp: string | null;
   /** The windows a Tendy was last shown, by number. */
@@ -244,6 +275,7 @@ export type Mac = {
   takeOver(who: Who, why: string): Promise<string | null>;
   giveBack(tendy: TendyId): Promise<void>;
   isFront(tendy: TendyId): boolean;
+  keyboard(pid: number, at: Spot | null): Promise<Keyboard>;
   /** What each Tendy last saw in each window. */
   seen(tendy: TendyId, window: number): Seen | null;
   saw(tendy: TendyId, seen: Seen): void;
@@ -401,6 +433,7 @@ const macOn = (world: World): Mac => {
     },
     giveBack: leave,
     isFront: (tendy) => here.get(tendy)?.mode.kind === "front",
+    keyboard: (pid, at) => keyboardOf(world, pid, at),
     seen: (tendy, window) => looks.get(tendy)?.get(window) ?? null,
     saw: (tendy, seen) => {
       const kept = looks.get(tendy) ?? new Map<number, Seen>();
@@ -447,6 +480,7 @@ const numbersIn = <Key extends string>(
 export const seenIn = (
   window: number,
   facts: { readonly [key: string]: unknown },
+  isPartial: boolean,
 ): Seen | null => {
   const bounds = numbersIn(facts.window_bounds, ["x", "y", "width", "height"]);
   const picture = numbersIn(facts, ["screenshot_width", "screenshot_height"]);
@@ -474,7 +508,7 @@ export const seenIn = (
     window,
     elements,
     inPicture,
-    onPassword: false,
+    isPartial,
     holds: ({ x, y }) =>
       picture !== null &&
       x >= 0 &&

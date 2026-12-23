@@ -171,7 +171,11 @@ const looked = async (
     ...(input.find === undefined ? {} : { query: input.find }),
   });
   if (told.kind === "refused") return refused("invalid", inOurWords(told.why));
-  const seen = seenIn(window, told.facts);
+  const seen = seenIn(
+    window,
+    told.facts,
+    input.find !== undefined || told.facts.truncated === true,
+  );
   if (seen !== null) macOf(doing.tend.world).saw(doing.who.tendy, seen);
   const {
     tree_markdown: tree,
@@ -238,10 +242,82 @@ const showActing = (
 const NOWHERE =
   "Say where: give an element from computer.look, or both x and y.";
 
-const DRIVER_KEYS: { readonly [key: string]: string } = {
+const HELD: { readonly [spelled: string]: string } = {
   command: "cmd",
+  cmd: "cmd",
+  super: "cmd",
+  meta: "cmd",
   control: "ctrl",
+  ctrl: "ctrl",
+  option: "option",
+  alt: "option",
+  shift: "shift",
 };
+const PRESSED =
+  /^(?:[a-z0-9\-=[\]\\;',./`]|return|tab|escape|space|delete|up|down|left|right|home|end|pageup|pagedown|f(?:[1-9]|1[0-2]))$/;
+
+// Tend's settings name a key by where it is: KeyJ, Digit3, ArrowUp.
+const CODES: { readonly [code: string]: string } = {
+  enter: "return",
+  backquote: "`",
+  minus: "-",
+  equal: "=",
+  bracketleft: "[",
+  bracketright: "]",
+  backslash: "\\",
+  semicolon: ";",
+  quote: "'",
+  comma: ",",
+  period: ".",
+  slash: "/",
+};
+
+type Chord = { readonly held: readonly string[]; readonly key: string };
+
+/** Reads keys as a chord: what is held, then one key. Null for anything else. */
+const chordOf = (keys: readonly string[]): Chord | null => {
+  const spelled = keys.map((one) => one.trim().toLowerCase());
+  const last = spelled.at(-1) ?? "";
+  const key = CODES[last] ?? last.replace(/^(?:key|digit|arrow)(?=.)/, "");
+  const held = spelled.slice(0, -1).map((one) => HELD[one]);
+  return PRESSED.test(key) && !held.includes(undefined)
+    ? { held: [...new Set(held as string[])].sort(), key }
+    : null;
+};
+
+const isSame = (one: Chord, other: Chord): boolean =>
+  one.key === other.key && one.held.join() === other.held.join();
+
+// Lock, log out, pictures of the screen, spaces and input sources.
+const MACS_OWN = [
+  ["control", "command", "q"],
+  ["shift", "command", "q"],
+  ["shift", "command", "3"],
+  ["shift", "command", "4"],
+  ["shift", "command", "5"],
+  ["control", "space"],
+  ["control", "left"],
+  ["control", "right"],
+  ["control", "up"],
+  ["control", "down"],
+].flatMap((keys) => chordOf(keys) ?? []);
+
+/** Whether macOS or Tend takes a chord before any window sees it. */
+const isTaken = (tend: Tend, chord: Chord): boolean => {
+  if (chord.held.includes("cmd") && ["space", "tab"].includes(chord.key))
+    return true;
+  if (MACS_OWN.some((one) => isSame(one, chord))) return true;
+  const read = tend.setting("overlay.keys", text);
+  const own = read.kind === "value" ? chordOf(read.value.split("+")) : null;
+  // Keys nobody can read may be any chord.
+  return own === null ? chord.held.length > 0 : isSame(own, chord);
+};
+
+const NOT_KEYS =
+  'Give any of command, shift, option and control, then one key, such as ["return"] or ["command", "s"].';
+
+const TAKEN =
+  "Those keys belong to macOS or to Tend, not to a window, so they were not sent.";
 
 const secured = async (doing: Doing): Promise<boolean> => {
   const told = await ask(doing, "check_permissions", {});
@@ -255,6 +331,9 @@ const SECURE =
 
 const PASSWORD =
   "That is a password field, and only the person fills those in, even when the password is on the screen or they gave it to you. Ask them to do it.";
+
+const OURS_OPEN =
+  "Tend's own chat is open over the desktop and could take those keys, so nothing was sent. Work in the background, or ask the person to close it.";
 
 const LOOK_AGAIN =
   "That is not in your latest look at this window. Look again with computer.look, and use an element or a point from it.";
@@ -301,6 +380,52 @@ const landsIn = async (
   return true;
 };
 
+const PARTIAL =
+  "That look left some of the window out, so what is at a point cannot be told. Name an element, or look again without find.";
+
+const UNTOLD =
+  "The Mac could not say what has the keyboard in that window, so nothing was typed. Click where it should go and look again.";
+
+/** Why what an action types may not go where it would land now, or null when it may. */
+const notTyped = async (
+  doing: Doing,
+  name: Name,
+  target: Window,
+  seen: Seen,
+  {
+    element,
+    point,
+  }: { readonly element: string | null; readonly point: Spot | null },
+): Promise<Answer | null> => {
+  if (element === null && point !== null && seen.isPartial)
+    return refused("invalid", PARTIAL);
+  const aim = element ?? point;
+  if (aim !== null && seen.isPassword(aim)) return refused("denied", PASSWORD);
+  const mac = macOf(doing.tend.world);
+  const isFront = mac.isFront(doing.who.tendy);
+  // Whatever is in front now is not where the keys go: the window comes forward first.
+  if (
+    isFront &&
+    (
+      await ask(doing, "bring_to_front", {
+        pid: target.pid,
+        window_id: target.window,
+      })
+    ).kind === "refused"
+  )
+    return refused("unreachable", UNTOLD);
+  const { focused, at, tend } = await mac.keyboard(
+    target.pid,
+    element === null && point !== null ? seen.inPicture(point) : null,
+  );
+  if (focused === "password" || at === "password")
+    return refused("denied", PASSWORD);
+  if (tend && isFront) return refused("denied", OURS_OPEN);
+  return focused !== "unknown" && (at === null || at === "other")
+    ? null
+    : refused("unreachable", UNTOLD);
+};
+
 /** Why an action may not go where it was aimed, or null when it may. */
 const notHere = async (
   doing: Doing,
@@ -316,21 +441,20 @@ const notHere = async (
       : [];
   const points = [...point(x, y), ...point(toX, toY)];
   const isAimed = typeof element === "string" || points.length > 0;
-  if (name === "type" && !isAimed) return refused("invalid", NOWHERE);
-  if (!isAimed)
-    return name === "key" && seen?.onPassword === true
-      ? refused("denied", PASSWORD)
-      : null;
-  if (seen === null || !points.every(seen.holds))
-    return refused("invalid", LOOK_AGAIN);
+  if (["type", "click", "scroll", "set"].includes(name) && !isAimed)
+    return refused("invalid", NOWHERE);
+  if (seen === null) return refused("invalid", LOOK_AGAIN);
+  if (["type", "key", "set", "menu"].includes(name)) {
+    const why = await notTyped(doing, name, target, seen, {
+      element: typeof element === "string" ? element : null,
+      point: points[0] ?? null,
+    });
+    if (why !== null) return why;
+  }
+  if (!isAimed) return null;
+  if (!points.every(seen.holds)) return refused("invalid", LOOK_AGAIN);
   if (typeof element === "string" && !seen.elements.has(element))
     return refused("invalid", LOOK_AGAIN);
-  const isPassword = seen.isPassword(
-    typeof element === "string" ? element : points[0]!,
-  );
-  if (isPassword && ["type", "set", "key"].includes(name))
-    return refused("denied", PASSWORD);
-  if (name === "click") seen.onPassword = isPassword;
   if (
     name === "drag" &&
     isFront &&
@@ -358,6 +482,11 @@ const acted = async (
     showActing(doing, name, target, input);
     return answerOf(await ask(doing, tool, fields));
   };
+  const chord =
+    name === "key" ? chordOf(input.keys as readonly string[]) : null;
+  if (name === "key" && chord === null) return refused("invalid", NOT_KEYS);
+  if (chord !== null && isTaken(doing.tend, chord))
+    return refused("denied", TAKEN);
   const why = await notHere(doing, name, target, input, isFront);
   if (why !== null) return why;
   switch (name) {
@@ -383,12 +512,9 @@ const acted = async (
         : send("type_text", { ...aimed, text: input.text!, literal: true });
     case "key": {
       if (await secured(doing)) return refused("denied", SECURE);
-      const keys = (input.keys as readonly string[]).map(
-        (key) => DRIVER_KEYS[key] ?? key,
-      );
-      return keys.length === 1
-        ? send("press_key", { ...aimed, key: keys[0]! })
-        : send("hotkey", { ...aimed, keys });
+      return chord!.held.length === 0
+        ? send("press_key", { ...aimed, key: chord!.key })
+        : send("hotkey", { ...aimed, keys: [...chord!.held, chord!.key] });
     }
     case "set":
       return send("set_value", { ...base, ...at, value: input.value! });
@@ -565,6 +691,18 @@ const fromAfar = (
 ): Promise<Answer> =>
   here(tend, who as Who, name, isRecord(input) ? (input as Fields) : {});
 
+const REPLACED =
+  "computer.windows and computer.look replace this: list the windows, then look at one.";
+
+// shortcut: kept so a role that picks these still loads. Remove both after 0.0.25.
+const replaced = {
+  says: REPLACED,
+  input: {},
+  onlyReads: true,
+  calledBy: "anyone",
+  call: async () => refused("gone", REPLACED),
+} as const;
+
 export default defineToolkit({
   id: "computer",
   name: "Computer use",
@@ -701,6 +839,8 @@ export default defineToolkit({
       calledBy: "anyone",
       call: onMac("giveBack"),
     },
+    screen: replaced,
+    move: replaced,
     read: {
       says: "Read a window for a Tendy on another machine.",
       input: { ...wired, name: { type: "string", enum: READS } },
