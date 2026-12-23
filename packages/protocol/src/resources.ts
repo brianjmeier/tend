@@ -39,6 +39,45 @@ const resourceKind = struct<ResourceKind>({
   }),
 });
 
+const HELD_LEASES = "tend.resources.held.";
+
+export const heldLeasesKey = (garden: TendyId): string =>
+  `${HELD_LEASES}${garden}`;
+
+export const gardenOfHeldLeases = (key: string): string | null =>
+  key.startsWith(HELD_LEASES) ? key.slice(HELD_LEASES.length) : null;
+
+const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
+
+// A login, a query and a fragment can each hold a password or a token.
+export const safeAddress = (address: string): string => {
+  if (!/[@?#]/.test(address)) return address;
+  const scheme = SCHEME.exec(address)?.[0] ?? "";
+  const url = scheme === "" ? null : URL.parse(address);
+  if (url !== null && url.username === "" && url.password === "")
+    return address.split(/[?#]/)[0]!;
+  const rest = address.slice(scheme.length);
+  return `${scheme}${rest.slice(rest.lastIndexOf("@") + 1).split(/[?#]/)[0]!}`;
+};
+
+export const safeKinds = (
+  kinds: readonly ResourceKind[],
+): readonly ResourceKind[] =>
+  kinds.map((kind) =>
+    kind.leases.kind === "failed"
+      ? kind
+      : {
+          ...kind,
+          leases: {
+            kind: "read",
+            rows: kind.leases.rows.map((row) => ({
+              ...row,
+              address: row.address === null ? null : safeAddress(row.address),
+            })),
+          },
+        },
+  );
+
 export type LeasesHeld = {
   readonly kinds: readonly ResourceKind[];
   readonly at: number;

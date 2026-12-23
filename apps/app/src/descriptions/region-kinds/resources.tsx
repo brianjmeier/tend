@@ -281,6 +281,6 @@ export function Resources({
   readonly view: ResourcesView;
 }) {
   return useOffered().readResources ? (
-    <Reading title={title} view={view} />
+    <Reading key={view.garden} title={title} view={view} />
   ) : null;
 }

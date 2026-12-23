@@ -134,6 +134,12 @@ const drawn = (
   return drawnLiveStoring(TEXT, onHome(data), call, stored);
 };
 
+const heldOf = async (stored: Stored, garden: TendyId) => {
+  const read = await stored.read(`tend.resources.held.${garden}`);
+  if (read.kind !== "read") throw new Error(read.why);
+  return read.value;
+};
+
 const machineNamed = (container: HTMLElement, machine: string) =>
   container.querySelector<HTMLElement>(`[data-resources-machine="${machine}"]`);
 
@@ -470,4 +476,74 @@ test("where presses are not offered, as on a phone, the leases are shown without
     ["Thistle", null, null],
     ["Thistle", null, null],
   ]);
+});
+
+test("going from one garden to another starts afresh, so neither shows nor keeps the other's leases", async () => {
+  const stored = fakeStored();
+  const both = fixture();
+  const data: Data = {
+    ...both,
+    tendies: both.tendies.map((tendy) =>
+      tendy.id === MOSS
+        ? {
+            ...tendy,
+            board: lockedBoard({
+              id: "board.garden",
+              regions: [RESOURCES_REGION],
+            }),
+          }
+        : tendy,
+    ),
+  };
+  const machines: Record<string, MachineResources | "never answers"> = {
+    local: QUIET,
+    devbox: BUSY,
+  };
+  const { view, wentTo } = drawn(data, machines, stored);
+  await view.findByRole("region", { name: "Kilns" });
+  machines.local = "never answers";
+  machines.devbox = "never answers";
+  await act(async () => wentTo(MOSS));
+  expect([
+    view.queryByRole("region", { name: "Kilns" }),
+    view.queryAllByRole("button", { name: /^Release/ }).length,
+    await heldOf(stored, MOSS),
+  ]).toEqual([null, 0, null]);
+});
+
+test("the last-held copy leaves the store once nothing is held, rather than stay empty", async () => {
+  const stored = fakeStored();
+  const home = homeOf(fixture())!.id;
+  const machines: Record<string, MachineResources> = {
+    local: QUIET,
+    devbox: BUSY,
+  };
+  const { view, clock } = drawn(fixture(), machines, stored);
+  await view.findByRole("region", { name: "Kilns" });
+  await waitFor(async () => expect(await heldOf(stored, home)).not.toBeNull());
+  machines.devbox = QUIET;
+  await act(async () => clock.advance(60_000));
+  await act(async () => {});
+  expect(await heldOf(stored, home)).toBeNull();
+});
+
+test("an address from an older machine is shown without the login or the query it carries", async () => {
+  const lease = row(REED, "Thistle", "databases");
+  const { view } = drawn(fixture(), {
+    local: QUIET,
+    devbox: {
+      ...QUIET,
+      kinds: [
+        kindOf("databases", "Databases", {
+          ...lease,
+          address: "postgres://reed:hunter2@127.0.0.1:5432/app?key=s3cret",
+        }),
+      ],
+    },
+  });
+  const kind = await view.findByRole("region", { name: "Databases" });
+  expect([
+    textOf(kind).includes("postgres://127.0.0.1:5432/app"),
+    /reed:|hunter2|s3cret/.test(kind.outerHTML),
+  ]).toEqual([true, false]);
 });

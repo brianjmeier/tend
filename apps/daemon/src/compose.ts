@@ -369,6 +369,7 @@ import {
   type SecretStore,
 } from "./settings/index";
 import { keepAutomations } from "./settings/kept-automations";
+import { dropHeldLeases } from "./stored/held-leases";
 import { turnLeaseLists } from "./boards/lease-lists";
 import { openResources } from "./resources/index";
 import { keepDroppedToolkits } from "./settings/kept-toolkits";
@@ -4692,6 +4693,24 @@ const composeIn = async (
     "giving the Backyard the role its setting chooses",
     report,
     (signal) => eachChange(changes, () => snoozing.roleFollows(), signal),
+  );
+  ownTask(
+    runtime.scope("serve"),
+    "dropping what archived gardens were last known to lease",
+    report,
+    (signal) =>
+      eachChange(
+        changes,
+        () => {
+          const archived = new Set<string>(
+            [...roster.archived(), ...farListings.archived()].map(
+              (one) => one.id,
+            ),
+          );
+          return dropHeldLeases(writer, (garden) => archived.has(garden));
+        },
+        signal,
+      ),
   );
   ownTask(
     runtime.scope("serve"),

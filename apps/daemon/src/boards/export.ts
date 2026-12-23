@@ -11,6 +11,7 @@ import {
   render,
 } from "../../../../packages/renderer/src/boards/render";
 import {
+  boardShowsResources,
   snapshot,
   type PageIn,
 } from "../../../../packages/renderer/src/boards/snapshot";
@@ -35,10 +36,9 @@ export const exportBoard = async (
 ): Promise<Answer> => {
   const folder = `${under}/${by}/${world.ids.mint()}`;
   try {
-    const selected = selectBlocks(
-      snapshot(data, by, pageIn, world.clock.now(), await leases()),
-      scope,
-    );
+    const now = world.clock.now();
+    const held = boardShowsResources(data, by, now) ? await leases() : [];
+    const selected = selectBlocks(snapshot(data, by, pageIn, now, held), scope);
     if (selected.kind === "refused") return refused("invalid", selected.why);
     const title = data.tendies.find((one) => one.id === by)!.name;
     const exported = await render(

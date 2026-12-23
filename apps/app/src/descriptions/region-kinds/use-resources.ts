@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   decodeWith,
+  heldLeasesKey,
   leasesHeld,
+  safeKinds,
   type Json,
   type LeasesHeld,
   type ListedRow,
@@ -39,8 +41,6 @@ export type ResourcesRead = {
   readonly held: Held;
   readonly again: (machine: string) => Promise<void>;
 };
-
-const heldKey = (garden: TendyId): string => `tend.resources.held.${garden}`;
 
 const NOTHING_HELD: Held = {};
 
@@ -95,7 +95,7 @@ export const useResources = (
 
   useEffect(() => {
     let gone = false;
-    void stored.read(heldKey(garden)).then((read) => {
+    void stored.read(heldLeasesKey(garden)).then((read) => {
       if (gone) return;
       const kept =
         read.kind === "read" ? decodeWith(leasesHeld, read.value) : null;
@@ -117,7 +117,10 @@ export const useResources = (
     );
     if (next === held) return;
     setHeld(next);
-    void stored.write(heldKey(garden), next as unknown as Json);
+    void stored.write(
+      heldLeasesKey(garden),
+      Object.keys(next).length === 0 ? null : (next as unknown as Json),
+    );
   }, [reads, held, stored, garden]);
 
   const again = useCallback(
@@ -144,7 +147,13 @@ export const useResources = (
       known(({ heard }) =>
         answer.kind === "read"
           ? {
-              heard: { resources: answer.resources, at },
+              heard: {
+                resources: {
+                  ...answer.resources,
+                  kinds: safeKinds(answer.resources.kinds),
+                },
+                at,
+              },
               refused: null,
               slow: false,
             }

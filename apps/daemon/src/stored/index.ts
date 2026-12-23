@@ -29,7 +29,7 @@ export type Stored = {
 
 const SCOPE = "stored";
 
-const PREFIX = `${SCOPE}/`;
+export const STORED = `${SCOPE}/`;
 
 const bytesOf = (text: string): number => new TextEncoder().encode(text).length;
 
@@ -66,7 +66,7 @@ const partOf = (key: string): PartKey => partKey([SCOPE, key]);
 const valueIn = (doc: Doc, key: string): Json | null => doc.part(partOf(key));
 
 const countIn = (doc: Doc): number =>
-  doc.keys().filter((part) => part.startsWith(PREFIX)).length;
+  doc.keys().filter((part) => part.startsWith(STORED)).length;
 
 const same = (one: Json | null, other: Json | null): boolean =>
   JSON.stringify(one) === JSON.stringify(other);
