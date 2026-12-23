@@ -1697,24 +1697,73 @@ describe("what a link that gives no answer means", () => {
   });
 });
 
-describe("what a call leaves changed on the machine that answers it", () => {
+describe("what a call changes, by what the next call reads", () => {
   const names = Object.keys(PROCEDURES) as ProcedureName[];
   const changing = (changes: Changes): readonly ProcedureName[] =>
     names.filter((name) => PROCEDURES[name].changes === changes);
 
-  test("only file pieces, a draft, steering and a terminal change something no listing shows, and only a toolkit's tool changes what that tool does", () => {
-    expect([changing("unlisted"), changing("asItsTool")]).toEqual([
+  test("what changes nothing the next call reads is named here, so nothing joins it unseen, and only a toolkit's tool changes what that tool does", () => {
+    expect([
+      changing("nothingTheNextCallReads"),
+      changing("asItsTool"),
+    ]).toEqual([
       [
+        "accounts.signIn.begin",
+        "accounts.signIn.cancel",
+        "mcpProxy.signIn.begin",
+        "mcpProxy.signIn.complete",
+        "mcpProxy.signOut",
+        "mcpProxy.client.keep",
+        "overlay.screen",
+        "overlay.say",
+        "phone.pair",
+        "phone.revoke",
+        "phone.rekey",
+        "phone.approve",
+        "phone.decline",
         "shares.begin",
         "shares.append",
         "shares.complete",
+        "boards.saveFilter",
+        "boards.tell",
+        "boards.again",
+        "gardens.press",
+        "boards.view",
+        "boards.propose",
+        "boards.drop",
+        "boards.keep",
+        "boards.erase",
+        "boards.layout",
+        "boards.place",
+        "boards.discard",
+        "boards.lock",
+        "tendies.unstall",
+        "tendies.say",
         "tendies.keepDraft",
+        "tendies.order",
+        "tendies.startOver",
+        "tendies.bringBack",
+        "tendies.goBack",
+        "tendies.pin",
+        "tendies.unpin",
+        "tendies.stop",
+        "tendies.withdraw",
         "tendies.steer",
+        "tendies.compact",
+        "tendies.resume",
+        "tendies.continue",
+        "asks.answeredFrom",
         "files.write",
         "files.begin",
         "files.append",
         "files.complete",
         "files.discard",
+        "comments.send",
+        "comments.reply",
+        "comments.resolve",
+        "comments.delete",
+        "comments.clear",
+        "mail.deliver",
         "terminals.open",
         "terminals.write",
         "terminals.resize",
@@ -1724,12 +1773,16 @@ describe("what a call leaves changed on the machine that answers it", () => {
     ]);
   });
 
-  test("a call kept to be asked again may show in a listing, and a tool changes nothing exactly when it says it only reads", () => {
+  test("an answer can rename, snooze or delete a Tendy, and a dismissal closes an ask a save is decided by, so the next call reads both", () => {
+    expect([
+      PROCEDURES["asks.answer"].changes,
+      PROCEDURES["asks.dismiss"].changes,
+    ]).toEqual(["whatTheNextCallReads", "whatTheNextCallReads"]);
+  });
+
+  test("a tool changes nothing exactly when it says it only reads", () => {
     const tools: Readonly<Record<string, { readonly tool: ToolOf | null }>> =
       PROCEDURES;
-    expect(
-      KEPT_NAMES.filter((name) => PROCEDURES[name].changes !== "listed"),
-    ).toEqual([]);
     expect(
       names.filter((name) => {
         const tool = tools[name]!.tool;

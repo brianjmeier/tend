@@ -2806,7 +2806,7 @@ describe("what changes something on a linked machine answers once this machine h
 
   const RENAME = { tendy: FAR, name: "Shelf Lead" };
 
-  test("every procedure that crosses waits for that listing, but for one that only reads and one whose change no listing shows", async () => {
+  test("every procedure that crosses waits for that listing, but for one that only reads and one whose change the next call does not read", async () => {
     const seen: (readonly [string, string, string])[] = [];
     const wanted: (readonly [string, string, string])[] = [];
     for (const name of ALL) {
@@ -2824,14 +2824,31 @@ describe("what changes something on a linked machine answers once this machine h
       const { changes } = PROCEDURES[name];
       wanted.push([
         name,
-        changes === "nothing" || changes === "unlisted" ? "answered" : "waits",
+        changes === "nothing" || changes === "nothingTheNextCallReads"
+          ? "answered"
+          : "waits",
         "read",
       ]);
     }
     expect(seen).toEqual(wanted);
     expect(seen.filter(([, held]) => held === "waits").length).toBeGreaterThan(
-      50,
+      20,
     );
+  });
+
+  test("words to a Tendy and a stop are answered while a listing is held back, and neither asks for one", async () => {
+    for (const name of ["tendies.say", "tendies.stop"] as const) {
+      const b = await listedBench();
+      b.holdListing();
+      const { seen } = b.asked(name, await inputOf(name));
+      await settle();
+      b.life.abort();
+      expect([name, seen.read, b.listingsBegun()]).toEqual([
+        name,
+        { kind: "read", answer: await accepting(name) },
+        0,
+      ]);
+    }
   });
 
   test("a toolkit's tool run there waits only when the tool changes something", async () => {
