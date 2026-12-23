@@ -1031,6 +1031,10 @@ export function OverlayApp({
         {...keyboard.follows}
         onKeyDown={putAway}
       >
+        {/* It stands here before a card comes, or a screen reader would miss the first one. */}
+        <p role="status" data-overlay-said="" className="sr-only">
+          {toldCard === null ? "" : cardWords(toldCard)}
+        </p>
         <button
           ref={sprite}
           type="button"

@@ -2353,6 +2353,36 @@ describe("a card that a Tendy in Home raises after words over your other windows
     );
   });
 
+  test("a screen reader hears that a card came, once, and not again when what is around its line changes", async () => {
+    const m = await withCards([]);
+    const heard = document.querySelector("[data-overlay-said]")!;
+    expect([heard.getAttribute("role"), heard.textContent]).toEqual([
+      "status",
+      "",
+    ]);
+    const changes: string[] = [];
+    const watching = new MutationObserver(
+      () => void changes.push(heard.textContent ?? ""),
+    );
+    watching.observe(heard, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    await m.show([FIRST]);
+    await m.popped();
+    await m.show([FIRST, SECOND]);
+    await m.show([{ ...FIRST, version: FIRST.version + 1 }, SECOND]);
+    await act(async () => {});
+    expect([line(), changes]).toEqual([
+      `${PERILLA.name} asks: Use Chrome?Another card waits.`,
+      [`${PERILLA.name} asks: Use Chrome?`],
+    ]);
+    await m.show([]);
+    await waitFor(() => expect(heard.textContent).toBe(""));
+    watching.disconnect();
+  });
+
   test("a card answered elsewhere takes its line away at once", async () => {
     const m = await withCards([FIRST]);
     await m.popped();
