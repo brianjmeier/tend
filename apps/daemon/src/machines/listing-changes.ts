@@ -68,7 +68,7 @@ const keyOf = (row: Json): string | null => {
   return named.length === 0 ? null : named.join("/");
 };
 
-const rowsOf = (value: Json): ReadonlyMap<string, Json> | null => {
+export const rowsOf = (value: Json): ReadonlyMap<string, Json> | null => {
   if (!Array.isArray(value)) return null;
   const rows = new Map<string, Json>();
   for (const row of value as readonly Json[]) {
@@ -79,7 +79,7 @@ const rowsOf = (value: Json): ReadonlyMap<string, Json> | null => {
   return rows;
 };
 
-const sameOrder = (
+export const sameOrder = (
   was: ReadonlyMap<string, unknown>,
   now: ReadonlyMap<string, unknown>,
 ): boolean => {

@@ -1243,16 +1243,16 @@ export default defineRole({
       () => lookedOn(pair.home),
       (seen) => seen !== null,
     );
-    const kept = await keptListingOf(pair.home);
+    const kept = await keptListingOf(pair.home, "devbox");
     await clock.passes(10 * MINUTE_MS);
     const lastLook = await lookedOn(pair.far());
-    const keptAfter = await keptListingOf(pair.home);
+    const keptAfter = await keptListingOf(pair.home, "devbox");
     await pair.stop();
     expect([
       firstLook !== null,
       lastLook !== null && lastLook > firstLook!,
     ]).toEqual([true, true]);
-    expect(keptAfter).toBe(kept);
+    expect([kept === null, keptAfter]).toEqual([false, kept]);
     expect(pair.reports).toEqual([]);
   });
 
