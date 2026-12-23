@@ -13,6 +13,7 @@ import type { Safety } from "./gate/index";
 import { sealedClient } from "./phone/test-support/phone";
 import {
   ACCEPTANCE,
+  accountsOn,
   cleanupScratch,
   FAKE_REPO,
   farBuilder,
@@ -27,6 +28,9 @@ import {
   rulesCode,
   SDK,
   shaping,
+  SIGN_IN_PAGE,
+  signInPair,
+  SILENT_AFTER_CODE,
   startOn,
   stateValuesOf,
   tendyToken,
@@ -344,4 +348,24 @@ describe("a card of a Tendy on the linked machine, answered here", () => {
     await pair.stop();
     expect([saved.status, kept]).toEqual([200, ["off", "15"]]);
   });
+});
+
+test("a sign-in under way is shown only on the computer where it was begun, and a linked machine reads that computer's accounts", async () => {
+  const { pair } = await signInPair(SILENT_AFTER_CODE);
+  const begun = await rpc(pair.home, "accounts.signIn.begin", pair.home.app, {
+    machine: "local",
+    program: "stand-in",
+    account: { kind: "own" },
+  });
+  const here = await accountsOn(pair.home, "local");
+  const there = await accountsOn(pair.far(), "local");
+  await pair.stop();
+  expect(begun.status).toBe(200);
+  expect(JSON.stringify(here)).toContain(SIGN_IN_PAGE);
+  expect(there).toEqual(
+    (here as readonly { readonly [key: string]: Json }[]).map((one) => ({
+      ...one,
+      underWay: [],
+    })),
+  );
 });
