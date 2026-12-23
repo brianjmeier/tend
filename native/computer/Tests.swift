@@ -8,6 +8,17 @@ let WAIT = "wait"
 
 @main
 enum Tests {
+    @MainActor
+    static func refusedLater(_ words: String, _ attempt: () async throws -> Void) async throws {
+        do {
+            try await attempt()
+        } catch let failure as Failure {
+            precondition(failure.reason.contains(words), failure.reason)
+            return
+        }
+        preconditionFailure("Expected a refusal about \(words).")
+    }
+
     static func refused(_ words: String, _ attempt: () throws -> Void) throws {
         do {
             try attempt()
@@ -177,6 +188,24 @@ enum Tests {
         precondition(shown == 1 && pictures == 1)
         let dropped = try await picture(notes, true)
         precondition(dropped == nil && pictures == 2, "A picture an excluded app opened during is dropped")
+
+        pictures = 0
+        let shot = { (front: App, opened: Bool) async throws -> Int in
+            try await look.shot(behind: front) {
+                pictures += 1
+                return opened ? nil : 1
+            }
+        }
+        for front in [vault, App(pid: 9, bundle: "", name: "")] {
+            try await refusedLater("is in front") { _ = try await shot(front, false) }
+        }
+        precondition(pictures == 0, "No shot is taken while an excluded app, or one nobody can place, is in front")
+        try await refusedLater("opened while") { _ = try await shot(notes, true) }
+        let clear = try await shot(notes, false)
+        precondition(clear == 1 && pictures == 2)
+        let tend = App(pid: 4, bundle: "dev.tend.window", name: "Tend")
+        let besideTend = try await Look(leavingOut: ["Vault", "dev.tend.window"], apps: { _ in ["Tend.app"] }).shot(behind: tend) { 1 }
+        precondition(besideTend == 1, "Home still looks while Tend itself is in front")
     }
 
     static func listen() throws {
