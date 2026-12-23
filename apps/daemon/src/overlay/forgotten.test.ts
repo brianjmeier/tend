@@ -3,7 +3,13 @@ import { afterEach, expect, test } from "bun:test";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import { ASK_AGAIN_MS } from "../machines/waiting";
 import { openWriter } from "../state/index";
-import { HOME_SAW, homeSawOn, LATE, SOON_MS } from "./forgotten";
+import {
+  HOME_SAW,
+  ASK_AGAIN_AT_MOST_MS,
+  homeSawOn,
+  LATE,
+  SOON_MS,
+} from "./forgotten";
 import type { HomeSees } from "./index";
 
 const NOTES = { bundle: "com.example.notes", team: "HARBOUR" };
@@ -28,6 +34,7 @@ const bench = async () => {
   let answers: () => Promise<string | null> = async () => null;
   let asked = 0;
   let isHome = true;
+  let connects = (): void => {};
   const reported: string[] = [];
   const saw = homeSawOn({
     writer,
@@ -46,6 +53,7 @@ const bench = async () => {
     saw,
     clock,
     reported,
+    connects: () => connects(),
     home: (next: boolean) => {
       isHome = next;
     },
@@ -60,7 +68,9 @@ const bench = async () => {
     follows: async () => {
       const life = new AbortController();
       lives.push(life);
-      void saw.follow(life.signal);
+      void saw.follow((heard) => {
+        connects = heard;
+      }, life.signal);
       await settle();
     },
   };
@@ -98,15 +108,34 @@ test("refused or failed it says why, stays to be done, and is tried again until 
     b.clock.advance(ASK_AGAIN_MS);
     await settle();
     expect([b.asked(), b.kept()]).toEqual([3, BOTH]);
+    b.clock.advance(ASK_AGAIN_MS);
+    await settle();
+    expect(b.asked()).toBe(3);
     b.answers(async () => null);
     b.clock.advance(ASK_AGAIN_MS);
     await settle();
     expect([b.asked(), b.kept()]).toEqual([4, LESS]);
-    b.clock.advance(ASK_AGAIN_MS);
+    b.clock.advance(ASK_AGAIN_MS * 4);
     await settle();
     expect(b.asked()).toBe(4);
     expect(b.reported).toEqual([...reported]);
   }
+});
+
+test("a machine that connects is asked at once, however long it was refused", async () => {
+  const b = await bench();
+  b.answers(async () => "the link to devbox is down");
+  b.sees(LESS);
+  await b.follows();
+  for (let times = 0; times < 10; times += 1) {
+    b.clock.advance(ASK_AGAIN_AT_MOST_MS);
+    await settle();
+  }
+  const refused = b.asked();
+  b.answers(async () => null);
+  b.connects();
+  await settle();
+  expect([refused, b.asked(), b.kept()]).toEqual([11, 12, LESS]);
 });
 
 test("the person waits two seconds at most for it, and it goes on without them", async () => {

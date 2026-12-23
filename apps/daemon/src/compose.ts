@@ -5044,7 +5044,9 @@ const composeIn = async (
     report,
     (signal) => moves.follow(machines.connected, signal),
   );
-  ownTask(runtime.scope("serve"), UNDROPPED, report, homeSaw.follow);
+  ownTask(runtime.scope("serve"), UNDROPPED, report, (signal) =>
+    homeSaw.follow(machines.connected, signal),
+  );
   const zoneTold = (): void =>
     ownTask(
       runtime.scope("serve"),
