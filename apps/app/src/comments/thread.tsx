@@ -16,7 +16,7 @@ import {
 import { cx, Icon } from "../kit/icons";
 import { COMMENT_FIELD, pressClass, Press } from "../kit/primitives";
 import { usePresses } from "../descriptions/presses";
-import { Markdown } from "../transcript/markdown";
+import { Linked, Markdown } from "../transcript/markdown";
 import { instantWords } from "../transcript/turn-time";
 import {
   BoxedContext,
@@ -126,7 +126,7 @@ function Said({
           data-said-words=""
           className="m-0 whitespace-pre-wrap text-ui text-ink [overflow-wrap:anywhere]"
         >
-          {body}
+          <Linked text={body} />
         </p>
       )}
     </div>

@@ -5,7 +5,7 @@ import {
   thisOneIs,
   given,
   isWords,
-  longWordIn,
+  longWordBesideLinks,
   quoted,
   read,
   reasonsIn,
@@ -136,7 +136,7 @@ const sizeWrong = (said: string, { what, most }: Line): readonly string[] => {
     return [
       `${what} is at most ${most} words, and ${quoted(said)} holds ${wordsIn(said)}`,
     ];
-  return longWordIn(said, `${what} has`);
+  return longWordBesideLinks(said, `${what} has`);
 };
 
 const lineWrong = (said: string, line: Line): readonly string[] => {

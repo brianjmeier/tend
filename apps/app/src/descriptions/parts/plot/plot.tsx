@@ -20,8 +20,9 @@ import { Sprite } from "../../../face/sprite";
 import { cx } from "../../../kit/icons";
 import { useMachineWords, usePhoneApp } from "../../../kit/offered";
 import { FOCUS_RING } from "../../../kit/primitives";
-import { LiveText } from "../../../transcript/live-words";
-import { NO_TENDY_REFS, openGarden } from "../../../transcript/tendy-refs";
+import { InWordsOf } from "../../../transcript/live-words";
+import { Linked } from "../../../transcript/markdown";
+import { openGarden } from "../../../transcript/tendy-refs";
 import {
   needsUnder,
   Reading,
@@ -261,16 +262,13 @@ export const Grows = memo(function Grows({
       {grown.standing === "" ? null : (
         <p
           className={cx(
-            "m-0 min-w-0 max-w-full text-meta text-ink touch:text-ui [overflow-wrap:anywhere] [&_[data-live-word]]:z-[1]",
+            "m-0 min-w-0 max-w-full text-meta text-ink touch:text-ui [overflow-wrap:anywhere] [&_[data-live-word]]:z-[1] [&_a]:relative [&_a]:z-[1]",
             as === "row" && "flex-1",
           )}
         >
-          <LiveText
-            garden={grown.tendy.id}
-            text={grown.standing}
-            keyPrefix="plot"
-            tendies={NO_TENDY_REFS}
-          />
+          <InWordsOf garden={grown.tendy.id}>
+            <Linked text={grown.standing} />
+          </InWordsOf>
         </p>
       )}
       {lower ? (

@@ -53,6 +53,7 @@ import {
 } from "../graph/layout";
 import { grownOf, Grows } from "../plot/plot";
 import { PressButton, type Acting } from "../../../kit/press-button";
+import { Linked } from "../../../transcript/markdown";
 
 const NONE: Size = { width: 0, height: 0 };
 
@@ -257,7 +258,7 @@ function WorkBox({
               key={idx}
               className="m-0 text-meta text-muted [overflow-wrap:anywhere]"
             >
-              {line}
+              <Linked text={line} />
             </li>
           ))}
         </ul>
@@ -537,7 +538,7 @@ function PinCallout({
           {pin.mark}
         </span>
         <p className="m-0 text-meta text-ink [overflow-wrap:anywhere]">
-          {pin.note}
+          <Linked text={pin.note} />
         </p>
       </DiagramCard>
     </div>
@@ -837,7 +838,7 @@ function DiagramCanvas({
                 {pin.mark}
               </span>
               <span className="min-w-0 [overflow-wrap:anywhere]">
-                {pin.note}
+                <Linked text={pin.note} />
               </span>
             </li>
           ))}

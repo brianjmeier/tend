@@ -32,9 +32,8 @@ import { Tip, TipGroup } from "../../../kit/tip";
 import { PaneIdentity } from "../../../shell/pane-id";
 import { readKept, writeKept, type Stashes } from "../../../composer/stash";
 import { escStops } from "../../../conversation/stop";
-import { LiveText } from "../../../transcript/live-words";
+import { Linked } from "../../../transcript/markdown";
 import { useScroll } from "../../../transcript/scroll";
-import { NO_TENDY_REFS } from "../../../transcript/tendy-refs";
 import {
   NOT_HERE,
   standingIn,
@@ -175,12 +174,7 @@ function BubbleTitle({
                   : "not-has-[[data-live-word]]:truncate has-[[data-live-word]]:basis-full has-[[data-live-word]]:max-h-11 has-[[data-live-word]]:overflow-y-auto",
               )}
             >
-              <LiveText
-                garden={null}
-                text={line}
-                keyPrefix="standing"
-                tendies={NO_TENDY_REFS}
-              />
+              <Linked text={line} />
             </span>
           )}
           <span

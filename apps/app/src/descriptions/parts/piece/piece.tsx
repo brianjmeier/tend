@@ -16,6 +16,7 @@ import { drawn } from "../drawing";
 import { NO_TENDY } from "../hold/hold";
 import { MeterBar } from "../meter/meter";
 import { OpensWith } from "../../frame-state";
+import { Linked } from "../../../transcript/markdown";
 
 type Holder = {
   readonly id: TendyId;
@@ -62,7 +63,7 @@ function Worked({
         />
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
           <h3 className="m-0 min-w-0 max-w-full break-words text-ui font-semibold text-ink">
-            {name}
+            <Linked text={name} />
           </h3>
           <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-meta text-muted">
             <OpensWith act={stepIn}>
@@ -77,11 +78,13 @@ function Worked({
         </div>
         {reference === "" ? null : (
           <span className="mt-0.5 flex-none whitespace-nowrap font-mono text-fact text-muted">
-            {reference}
+            <Linked text={reference} />
           </span>
         )}
       </div>
-      <p className="m-0 text-meta text-muted">{state}</p>
+      <p className="m-0 text-meta text-muted">
+        <Linked text={state} />
+      </p>
       {checks > 0 ? (
         <MeterBar
           words={`${passed} of ${checks} checks pass`}

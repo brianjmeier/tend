@@ -24,15 +24,18 @@ export type Links = {
   readonly tendies: TendyRefs;
 };
 
-const INLINE_PATTERN = new RegExp(
-  [
-    "(`[^`\\n]*`)",
-    "(\\*\\*[^*\\n]+\\*\\*)",
-    "(\\*[^*\\n]+\\*)",
-    "(\\[[^\\]\\n]+\\]\\((?:<[^>\\n]+>|[^)\\s]+)\\))",
-    `(${AUTOLINK_PATTERN})`,
-  ].join("|"),
-);
+const MARKS = [
+  "(`[^`\\n]*`)",
+  "(\\*\\*[^*\\n]+\\*\\*)",
+  "(\\*[^*\\n]+\\*)",
+  "(\\[[^\\]\\n]+\\]\\((?:<[^>\\n]+>|[^)\\s]+)\\))",
+  `(${AUTOLINK_PATTERN})`,
+].join("|");
+
+const PLAIN_LINKS = [
+  "(\\[[^\\]\\n]+\\]\\([Hh][Tt][Tt][Pp][Ss]?://[^)\\s]+\\))",
+  `(${AUTOLINK_PATTERN})`,
+].join("|");
 
 export const WEB = /^https?:/i;
 
@@ -173,12 +176,13 @@ const tokenAt = (
     : { kind: "autolink", from, to: from + auto.consumed.length, link: auto };
 };
 
-export const inlineTokens = (
+const tokensIn = (
+  source: string,
   text: string,
   files: boolean,
 ): readonly InlineToken[] => {
   const tokens: InlineToken[] = [];
-  const pattern = new RegExp(INLINE_PATTERN.source, "g");
+  const pattern = new RegExp(source, "g");
   let match = pattern.exec(text);
   while (match !== null) {
     const from = match.index;
@@ -189,6 +193,11 @@ export const inlineTokens = (
   }
   return tokens;
 };
+
+export const inlineTokens = (
+  text: string,
+  files: boolean,
+): readonly InlineToken[] => tokensIn(MARKS, text, files);
 
 const markOf = (token: string, key: string, links: Links): ReactNode => {
   const named = token.startsWith("`")
@@ -242,7 +251,6 @@ const gap = (
   to > from
     ? [
         <LiveText
-          garden={null}
           key={`${key}-g`}
           text={text.slice(from, to)}
           keyPrefix={`${key}-g`}
@@ -251,14 +259,15 @@ const gap = (
       ]
     : [];
 
-export const renderMarkdownInline = (
+const renderTokens = (
+  source: string,
   text: string,
   keyPrefix: string,
   links: Links,
 ): ReactNode[] => {
   const nodes: ReactNode[] = [];
   let last = 0;
-  inlineTokens(text, links.file !== null).forEach((token, at) => {
+  tokensIn(source, text, links.file !== null).forEach((token, at) => {
     const key = `${keyPrefix}-i${at + 1}`;
     nodes.push(...gap(text, last, token.from, key, links));
     nodes.push(
@@ -278,38 +287,14 @@ export const renderMarkdownInline = (
   return nodes;
 };
 
-export const renderProseAutolinks = (
+export const renderMarkdownInline = (
   text: string,
   keyPrefix: string,
   links: Links,
-): ReactNode[] => {
-  const nodes: ReactNode[] = [];
-  const pattern = new RegExp(AUTOLINK_PATTERN, "g");
-  let last = 0;
-  let count = 0;
-  let match = pattern.exec(text);
-  while (match !== null) {
-    count += 1;
-    const auto = autolinkOf(text, match.index, match[0], links.file !== null);
-    if (auto === null) pattern.lastIndex = match.index + 1;
-    else {
-      nodes.push(
-        ...gap(text, last, match.index, `${keyPrefix}-a${count}`, links),
-      );
-      nodes.push(
-        anchorOf(
-          `${keyPrefix}-a${count}`,
-          auto.href,
-          auto.text,
-          auto.file,
-          links,
-        ),
-      );
-      last = match.index + auto.consumed.length;
-      pattern.lastIndex = last;
-    }
-    match = pattern.exec(text);
-  }
-  nodes.push(...gap(text, last, text.length, `${keyPrefix}-end`, links));
-  return nodes;
-};
+): ReactNode[] => renderTokens(MARKS, text, keyPrefix, links);
+
+export const renderPlainLinks = (
+  text: string,
+  keyPrefix: string,
+  links: Links,
+): ReactNode[] => renderTokens(PLAIN_LINKS, text, keyPrefix, links);

@@ -36,6 +36,7 @@ import { cx, Icon } from "../kit/icons";
 import { Loader } from "../kit/loader";
 import { choiceClass } from "../kit/primitives";
 import { KeyHint } from "../shell/key-hint";
+import { Linked } from "../transcript/markdown";
 
 export type QuestionProps = {
   readonly view: AskView;
@@ -249,12 +250,14 @@ function QuestionBlock(
       )}
     >
       {head === null ? null : (
-        <p className="m-0 break-words text-ui font-medium text-ink">{head}</p>
+        <p className="m-0 break-words text-ui font-medium text-ink">
+          <Linked text={head} />
+        </p>
       )}
       {details && <QuestionDetails text={under} />}
       {!details && under !== "" && (
         <p className="m-0 whitespace-pre-wrap break-words text-meta text-muted">
-          {under}
+          <Linked text={under} />
         </p>
       )}
       <QuestionInputs

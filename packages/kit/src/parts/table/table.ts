@@ -6,7 +6,7 @@ import {
   given,
   isToned,
   isWords,
-  longWordIn,
+  longWordBesideLinks,
   NAME_WORDS,
   nameWrong,
   quoted,
@@ -48,7 +48,7 @@ const cellWords = (
     return wrong(
       `a cell holds at most ${CELL_WORDS} words, and ${quoted(said)} in ${where} holds ${wordsIn(said)}`,
     );
-  const long = longWordIn(said, `a cell in ${where} has`);
+  const long = longWordBesideLinks(said, `a cell in ${where} has`);
   return long.length > 0 ? wrong(...long) : read({ words: said, tone });
 };
 
@@ -172,7 +172,7 @@ const unmatched = (
 
 export const Table = part({
   name: "Table",
-  description: `Rows of short cells under column headings, for many like things and what happens to each. Rows may be grouped, each group written ["name", [rows]] and folded behind its name and the count Tend counts; opensFirst opens the first group. A cell is words, at most ${CELL_WORDS}, or a state of at most ${STATE_WORDS} words with its tone, ["waits on you", "waits"], drawn as a chip in that tone, with a tone of ${TONE_NAMES}; a tone never stands alone. At most ${TABLE_ROWS} rows and ${TABLE_COLUMNS} columns; a heading and a group's name at most ${NAME_WORDS} words; a word at most ${WORD_CHARS} characters.`,
+  description: `Rows of short cells under column headings, for many like things and what happens to each. Rows may be grouped, each group written ["name", [rows]] and folded behind its name and the count Tend counts; opensFirst opens the first group. A cell is words, at most ${CELL_WORDS}, or a state of at most ${STATE_WORDS} words with its tone, ["waits on you", "waits"], drawn as a chip in that tone, with a tone of ${TONE_NAMES}; a tone never stands alone. At most ${TABLE_ROWS} rows and ${TABLE_COLUMNS} columns; a heading and a group's name at most ${NAME_WORDS} words; a word at most ${WORD_CHARS} characters, except a web address in a cell, which is drawn as a link.`,
   props: z
     .object({
       name: words,

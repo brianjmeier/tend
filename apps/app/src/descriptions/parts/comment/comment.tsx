@@ -5,6 +5,7 @@ import { cx } from "../../../kit/icons";
 import { drawn } from "../drawing";
 import { useSent } from "../fields";
 import { PressButton } from "../../../kit/press-button";
+import { Linked } from "../../../transcript/markdown";
 
 export const PinNumber = createContext<number | null>(null);
 
@@ -42,7 +43,7 @@ export const DrawnComment = drawn(Comment, ({ props, set }) => {
       {[...turnsIn(thread), ...added].map(([who, said], at) => (
         <p key={at} className="m-0 break-words text-muted">
           <b className="mr-1.5 font-semibold text-ink">{who}</b>
-          {said}
+          <Linked text={said} />
         </p>
       ))}
       <form

@@ -23,6 +23,7 @@ import {
 import {
   couldNotOpen,
   fileMachineOf,
+  Linked,
   Markdown,
   noHostFor,
   opensFromTheDesktop,
@@ -921,6 +922,42 @@ describe("markdown pipe tables", () => {
     );
     expect(view.getByText("Worker accounting:")).toBeTruthy();
     expect(view.getByRole("table")).toBeTruthy();
+  });
+});
+
+describe("links in plain words", () => {
+  const linked = (text: string) => {
+    const world = held(writes);
+    const tendies = tendyRefsOf(
+      [{ id: TendyId.spelled("t-moss"), name: "Moss" }],
+      () => {},
+    );
+    const view = render(
+      <WordsContext.Provider value={{ ...world.words, tendies }}>
+        <Linked text={text} />
+      </WordsContext.Provider>,
+    );
+    return { view, ...world };
+  };
+
+  test("a bare address and a named one both open outside", () => {
+    const { view, opened } = linked(
+      "See https://tend.dev/docs, or [the plan](https://tend.dev/plan).",
+    );
+    expect(view.container.textContent).toBe(
+      "See https://tend.dev/docs, or the plan.",
+    );
+    for (const link of view.getAllByRole("link")) fireEvent.click(link);
+    expect(opened).toEqual(["https://tend.dev/docs", "https://tend.dev/plan"]);
+  });
+
+  test("everything that is not a web address stays as it was written", () => {
+    const text =
+      "**Moss** calls `f`[0](x), [this](javascript:alert) and [that](/etc/hosts)";
+    const { view } = linked(text);
+    expect(view.container.textContent).toBe(text);
+    expect(view.queryByRole("link")).toBeNull();
+    expect(view.queryByRole("button")).toBeNull();
   });
 });
 

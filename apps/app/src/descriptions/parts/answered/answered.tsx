@@ -13,6 +13,7 @@ import type { Tendy as Planted } from "../../../../../../packages/view/src/index
 import { insideOf } from "../asks/asks";
 import { drawn } from "../drawing";
 import { PressButton } from "../../../kit/press-button";
+import { Linked } from "../../../transcript/markdown";
 
 type Reach = "own" | "inside";
 
@@ -69,11 +70,11 @@ function Option({ option }: { readonly option: AnsweredOptionView }) {
     >
       {option.picked ? <Marked /> : null}
       <span className="text-ui font-semibold text-ink [overflow-wrap:anywhere]">
-        {option.label}
+        <Linked text={option.label} />
       </span>
       {option.consequence === "" ? null : (
         <span className="text-meta text-muted [overflow-wrap:anywhere]">
-          {option.consequence}
+          <Linked text={option.consequence} />
         </span>
       )}
     </li>
@@ -91,7 +92,7 @@ function Asked({
     <div className="flex min-w-0 flex-col gap-2">
       {view.questions.length > 1 || question.words !== view.title ? (
         <p className="m-0 text-ui font-medium text-ink [overflow-wrap:anywhere]">
-          {question.words}
+          <Linked text={question.words} />
         </p>
       ) : null}
       {question.options.length === 0 ? null : (
@@ -108,7 +109,7 @@ function Asked({
         >
           <Marked />
           <span className="text-ui text-ink [overflow-wrap:anywhere]">
-            {question.reply}
+            <Linked text={question.reply} />
           </span>
         </div>
       )}
@@ -132,11 +133,11 @@ function Line({
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className="flex min-w-0 flex-1 basis-[16rem] flex-col gap-0.5">
           <span className="text-ui font-semibold text-ink [overflow-wrap:anywhere]">
-            {view.title}
+            <Linked text={view.title} />
           </span>
           {open ? null : (
             <span className="text-ui text-ink [overflow-wrap:anywhere]">
-              {view.said}
+              <Linked text={view.said} />
             </span>
           )}
           <span className="text-meta text-muted">
@@ -154,7 +155,7 @@ function Line({
         <div className="flex min-w-0 flex-col gap-3">
           {view.why === null ? null : (
             <p className="m-0 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]">
-              {view.why}
+              <Linked text={view.why} />
             </p>
           )}
           {view.questions.map((question) => (
