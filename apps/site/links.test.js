@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { readdir, readFile } from "node:fs/promises";
 import { Window } from "happy-dom";
 
-import { createLeaving } from "./tendy/leaving.js";
-import { COSTUMES } from "./tendy/morph.js";
+import { createLeaving, SEEN } from "./tendy/leaving.js";
+import { COSTUMES, createTendy } from "./tendy/morph.js";
 
 test("the site serves the front page without preview middleware or a password form", async () => {
   const root = new URL("./", import.meta.url);
@@ -244,14 +244,15 @@ test("each of Tendy's eyes holds one highlight at most, alike in both and never 
 
 const RELEASES = "https://github.com/brianjmeier/tend/releases/latest";
 
-/** A download link on a page, with a timer that runs when the test says so. */
+/** A page with two downloads and Docs, and a timer that runs when the test says so. */
 const downloadLink = ({ show, attributes = "" }) => {
-  const { document, MouseEvent } = new Window();
-  document.body.innerHTML = `<a href="${RELEASES}" ${attributes}>Download</a>`;
-  const link = document.querySelector("a");
+  const window = new Window();
+  const { document, MouseEvent } = window;
+  document.body.innerHTML = `<a id="download" href="${RELEASES}" ${attributes}>Download</a><a id="phone" href="phone/">Phone</a><a id="docs" href="docs/">Docs</a>`;
   const left = [];
   let timer = null;
   const leaving = createLeaving({
+    page: window,
     later: (done, ms) => {
       const mine = { done, ms };
       timer = mine;
@@ -260,30 +261,37 @@ const downloadLink = ({ show, attributes = "" }) => {
       };
     },
   });
-  link.addEventListener("click", (event) =>
-    leaving.press(event, link, show, 1000),
-  );
   document.body.addEventListener("click", (event) => {
+    const link = event.target.closest("a");
+    if (link.id !== "docs") leaving.press(event, link, show, SEEN);
     if (!event.defaultPrevented) left.push(link.getAttribute("href"));
     event.preventDefault();
   });
+  const pressOn =
+    (id) =>
+    (keys = {}) =>
+      document
+        .querySelector(id)
+        .dispatchEvent(
+          new MouseEvent("click", { bubbles: true, cancelable: true, ...keys }),
+        );
   return {
+    window,
     left,
     leaving,
     waits: () => timer?.ms ?? null,
     passWait: () => timer.done(),
-    press: (keys = {}) =>
-      link.dispatchEvent(
-        new MouseEvent("click", { bubbles: true, cancelable: true, ...keys }),
-      ),
+    press: pressOn("#download"),
+    pressPhone: pressOn("#phone"),
+    pressDocs: pressOn("#docs"),
   };
 };
 
-test("a download waits a second while Tendy changes, then goes where it always went", () => {
+test("a download waits while Tendy changes, then goes where it always went", () => {
   const page = downloadLink({ show: () => true });
   page.press();
   expect(page.left).toEqual([]);
-  expect(page.waits()).toBe(1000);
+  expect(page.waits()).toBe(SEEN);
   page.passWait();
   expect(page.left).toEqual([RELEASES]);
   expect(page.waits()).toBe(null);
@@ -337,10 +345,141 @@ test("a press that opens another tab or saves the file never waits", () => {
   }
 });
 
-test("a visitor who goes elsewhere during the wait is not pulled to the download", () => {
+test("a visitor who presses another link, or leaves another way, is not pulled to the download", () => {
+  for (const leave of [
+    (page) => page.pressDocs(),
+    (page) => page.window.dispatchEvent(new page.window.Event("beforeunload")),
+  ]) {
+    const page = downloadLink({ show: () => true });
+    page.press();
+    leave(page);
+    expect(page.waits()).toBe(null);
+    expect(page.left).not.toContain(RELEASES);
+  }
+});
+
+test("another download pressed during the wait goes at once, and the first is forgotten", () => {
   const page = downloadLink({ show: () => true });
   page.press();
-  page.leaving.drop();
+  page.pressPhone();
+  expect(page.left).toEqual(["phone/"]);
   expect(page.waits()).toBe(null);
-  expect(page.left).toEqual([]);
+});
+
+/** Tendy on a page with a graphics card that draws nothing, and time that moves when the test says so. */
+const tendyOnPage = async () => {
+  const window = new Window();
+  const { document } = window;
+  document.body.innerHTML = '<img id="peek" />';
+  const picture = document.querySelector("#peek");
+  const canvas = document.createElement("canvas");
+  const graphics = { lost: false };
+  const answers = {
+    isContextLost: () => graphics.lost,
+    getShaderParameter: () => true,
+    getProgramParameter: () => 0,
+  };
+  canvas.getContext = () =>
+    new Proxy({}, { get: (_, name) => answers[name] ?? (() => ({})) });
+  let frames = [],
+    timers = [],
+    clock = 0;
+  const tendy = createTendy({
+    canvas,
+    image: {},
+    rig: await Bun.file(new URL("tendy/morph.json", import.meta.url)).json(),
+    world: {
+      page: window,
+      frame: (next) => frames.push(next),
+      later: (done, ms) => {
+        const timer = { done, ms };
+        timers.push(timer);
+        return () => (timers = timers.filter((other) => other !== timer));
+      },
+      now: () => clock,
+      calm: () => false,
+      density: () => 1,
+    },
+  });
+  return {
+    tendy,
+    picture,
+    waits: () => timers.map((timer) => timer.ms),
+    click: (options) => {
+      const link = document.createElement("a");
+      const event = new window.MouseEvent("click", { cancelable: true });
+      tendy.press(event, link, null, options);
+      return event;
+    },
+    view: { picture, pose: "peek" },
+    pass: async (ms) => {
+      for (let passed = 0; passed < ms; passed += 16) {
+        clock += 16;
+        const now = frames;
+        frames = [];
+        for (const next of now) next(16);
+        for (const timer of [...timers]) {
+          timer.ms -= 16;
+          if (timer.ms > 0) continue;
+          timers = timers.filter((other) => other !== timer);
+          timer.done();
+        }
+      }
+      await Bun.sleep(0);
+    },
+    graphicsCard: (kind) => {
+      graphics.lost = kind === "lost";
+      canvas.dispatchEvent(
+        new window.Event(`webglcontext${kind}`, { cancelable: true }),
+      );
+    },
+  };
+};
+
+test("Tendy hides the picture while changed and gives it back after seven seconds", async () => {
+  const { tendy, picture, view, pass } = await tendyOnPage();
+  expect(tendy.next(view)).toBe(true);
+  expect(tendy.worn).toBe(picture);
+  expect(picture.style.visibility).toBe("hidden");
+  await pass(8000);
+  expect(tendy.worn).toBe(null);
+  expect(picture.style.visibility).toBe("");
+});
+
+test("there is nothing to see while the browser has dropped the graphics", async () => {
+  const { tendy, picture, view, graphicsCard } = await tendyOnPage();
+  tendy.next(view);
+  graphicsCard("lost");
+  expect(tendy.next(view)).toBe(false);
+  expect(picture.style.visibility).toBe("");
+  graphicsCard("restored");
+  expect(tendy.next(view)).toBe(true);
+});
+
+test("home is reached only when the picture is back, also after a press on the way", async () => {
+  const { tendy, picture, view, pass } = await tendyOnPage();
+  tendy.next(view);
+  await pass(1000);
+  let arrived = null;
+  tendy.home().then(() => (arrived = picture.style.visibility));
+  await pass(100);
+  tendy.next(view);
+  await pass(2000);
+  expect(arrived).toBe(null);
+  expect(picture.style.visibility).toBe("hidden");
+  await pass(8000);
+  expect(arrived).toBe("");
+});
+
+test("a page leaves when the whole change was seen, and within a second of the press", () => {
+  expect(SEEN).toBeGreaterThan(760);
+  expect(SEEN).toBeLessThan(900);
+});
+
+test("a link that Tendy taps after changing waits only for what is left of the change", async () => {
+  const { tendy, view, pass, click, waits } = await tendyOnPage();
+  tendy.next(view);
+  await pass(192);
+  expect(click({ changed: true }).defaultPrevented).toBe(true);
+  expect(waits()).toContain(SEEN - 192);
 });

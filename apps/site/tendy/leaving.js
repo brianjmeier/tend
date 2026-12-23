@@ -1,5 +1,7 @@
-// Holds a pressed link for a moment, so that what the press set off is seen
-// before the page goes. Whenever there is any doubt, the link is left alone.
+// How long a change is seen before the page goes: a change takes 760 ms, and WebKit
+// counts a timer as part of a press for one second only.
+export const SEEN = 800;
+
 const plain = (event, link) =>
   !event.defaultPrevented &&
   event.button === 0 &&
@@ -7,13 +9,24 @@ const plain = (event, link) =>
   (link.target === "" || link.target === "_self") &&
   !link.hasAttribute("download");
 
-// `later(done, ms)` starts a timer and returns what stops it.
-export function createLeaving({ later }) {
+// Holds a pressed link for a moment, so that what the press set off is seen
+// before the page goes. Whenever there is any doubt, the link is left alone.
+// `page` is the window, `later(done, ms)` starts a timer and returns what stops it.
+export function createLeaving({ page, later }) {
   let held = null,
+    released = null,
     following = false;
   const drop = () => {
-    held?.stop();
+    if (held === null) return;
+    held.stop();
     held = null;
+    page.removeEventListener("click", clicked, true);
+    page.removeEventListener("beforeunload", drop);
+  };
+  // Any other click ends the wait, also one that never gets as far as `press`.
+  const clicked = (event) => {
+    released = event;
+    drop();
   };
   const follow = () => {
     if (held === null) return;
@@ -24,15 +37,14 @@ export function createLeaving({ later }) {
     following = false;
   };
   return {
+    // Still true for the click that ends the wait, until everyone has seen it.
     get holding() {
-      return held !== null;
+      return held !== null || (released !== null && released.eventPhase !== 0);
     },
     // `show` starts what there is to see, and says whether there is anything.
     press(event, link, show, ms) {
-      if (following) return;
-      const again = held !== null;
+      if (following || released === event) return;
       drop();
-      if (again) return;
       let seen = false;
       try {
         seen = show();
@@ -42,6 +54,8 @@ export function createLeaving({ later }) {
       if (!seen || !plain(event, link)) return;
       event.preventDefault();
       held = { link, stop: later(follow, ms) };
+      page.addEventListener("click", clicked, true);
+      page.addEventListener("beforeunload", drop);
     },
     follow,
     drop,

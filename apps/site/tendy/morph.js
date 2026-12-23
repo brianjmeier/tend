@@ -1,6 +1,6 @@
-import { createLeaving } from "./leaving.js";
+import { createLeaving, SEEN } from "./leaving.js";
 
-// How a page uses this is in morph.md.
+// How a page uses this is in docs/tendy-emojis.md.
 //
 // Tendy changes into its emojis. Every drawing is cut into the same parts, each
 // with one outline that matches from drawing to drawing, so a leaf stays a leaf.
@@ -316,6 +316,7 @@ function painter(canvas, RIG, image) {
   };
   const SAME = [1, 0, 0, 1, 0, 0];
   return {
+    lost: () => gl.isContextLost(),
     begin(px, [y, sy]) {
       if (canvas.height !== px) canvas.width = canvas.height = px;
       gl.viewport(0, 0, px, px);
@@ -364,9 +365,8 @@ function painter(canvas, RIG, image) {
 }
 
 // `io` gives frame(callback), called with the milliseconds since the last one, calm() for reduced motion, and density().
-export function createMorph({ rig, image, io }) {
-  const POSES = rig.poses,
-    canvas = document.createElement("canvas");
+export function createMorph({ canvas, rig, image, io }) {
+  const POSES = rig.poses;
   canvas.className = "morph";
   canvas.hidden = true;
   canvas.setAttribute("aria-hidden", "true");
@@ -387,6 +387,7 @@ export function createMorph({ rig, image, io }) {
     home = null,
     running = false,
     fresh = false,
+    lost = false,
     px = 0,
     hops = [],
     calm = null,
@@ -557,7 +558,7 @@ export function createMorph({ rig, image, io }) {
       top: `${still.offsetTop + top * wide}px`,
       width: `${size * wide}px`,
       height: `${size * wide}px`,
-      zIndex: getComputedStyle(still).zIndex,
+      zIndex: still.ownerDocument.defaultView.getComputedStyle(still).zIndex,
     });
     measure();
     draw();
@@ -581,12 +582,11 @@ export function createMorph({ rig, image, io }) {
     else {
       running = false;
       settleAt(pose);
-      waiting.splice(0).forEach((f) => f());
     }
   };
   const morphTo = (name, over = 760) => {
     if (!POSES.includes(name)) throw new Error(`Tendy has no pose "${name}".`);
-    if (still === null || name === pose) return Promise.resolve();
+    if (still === null || name === pose) return;
     measure();
     ms = over;
     if (io.calm()) {
@@ -622,22 +622,23 @@ export function createMorph({ rig, image, io }) {
       hops.push({ at: t, ms, by: hops.length ? 0.4 : 1 });
     }
     pose = name;
-    const end = new Promise((f) => waiting.push(f));
     if (!running) {
       running = fresh = true;
       draw();
       io.frame(tick);
     }
-    return end;
   };
+  // The browser may drop the graphics at any time, and may give them back.
   canvas.addEventListener("webglcontextlost", (event) => {
     event.preventDefault();
+    lost = true;
     stand();
+    io.lost();
   });
-  canvas.addEventListener(
-    "webglcontextrestored",
-    () => (paint = painter(canvas, rig, image)),
-  );
+  canvas.addEventListener("webglcontextrestored", () => {
+    paint = painter(canvas, rig, image);
+    lost = false;
+  });
   return {
     canvas,
     morphTo,
@@ -647,6 +648,9 @@ export function createMorph({ rig, image, io }) {
     },
     get worn() {
       return still;
+    },
+    get ready() {
+      return !lost && !paint.lost();
     },
     // Take the place of a still picture on the page that shows the pose `as`.
     wear(picture, as) {
@@ -661,56 +665,47 @@ export function createMorph({ rig, image, io }) {
       still.style.visibility = "hidden";
     },
     fit,
-    home: (over = 460) =>
-      still === null ? Promise.resolve() : morphTo(home, over),
+    // Kept only when the picture is back, whatever happens on the way.
+    home(over) {
+      if (still === null) return Promise.resolve();
+      const back = new Promise((done) => waiting.push(done));
+      morphTo(home, over);
+      return back;
+    },
   };
-}
-
-async function loadMorph(io) {
-  const [rig, image] = await Promise.all([
-    fetch(new URL("morph.json", import.meta.url)).then((r) => {
-      if (!r.ok) throw new Error(`morph.json: ${r.status}`);
-      return r.json();
-    }),
-    new Promise((yes, no) => {
-      const art = new Image();
-      art.onload = () => yes(art);
-      art.onerror = no;
-      art.src = new URL("morph.webp", import.meta.url).href;
-    }),
-  ]);
-  return createMorph({ rig, image, io });
 }
 
 export const COSTUMES = ["shipit", "party", "avatar", "wow", "love"];
 
-export async function loadTendy() {
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  let last = 0,
-    turn = 0,
-    undress = 0,
+// `world` is what Tendy takes from the page: frame(callback), later(done, ms)
+// which returns what stops it, now() in milliseconds, calm() for reduced motion,
+// density(), and the window as `page`.
+export function createTendy({ canvas, rig, image, world }) {
+  let turn = 0,
+    changedAt = 0,
+    undress = () => {},
     broken = false;
-  const later = (done, ms) => {
-    const id = setTimeout(done, ms);
-    return () => clearTimeout(id);
-  };
-  const leaving = createLeaving({ later });
-  const morph = await loadMorph({
-    frame: (next) =>
-      requestAnimationFrame((at) => {
-        const passed = at - last;
-        last = at;
-        try {
-          next(passed);
-        } catch {
-          fail();
-        }
-      }),
-    calm: () => reduced.matches,
-    density: () => devicePixelRatio,
+  const leaving = createLeaving(world);
+  const morph = createMorph({
+    canvas,
+    rig,
+    image,
+    io: {
+      frame: (next) =>
+        world.frame((passed) => {
+          try {
+            next(passed);
+          } catch {
+            fail();
+          }
+        }),
+      calm: world.calm,
+      density: world.density,
+      lost: () => leaving.follow(),
+    },
   });
   const stand = () => {
-    clearTimeout(undress);
+    undress();
     if (morph.worn) morph.stand();
   };
   const fail = () => {
@@ -721,26 +716,32 @@ export async function loadTendy() {
       leaving.follow();
     }
   };
-  const home = async (ms = 320) => {
-    clearTimeout(undress);
-    if (!broken) await morph.home(ms);
-  };
-  const next = (view) => {
-    if (broken || view === null) return false;
+  const trying = (act) => {
     try {
-      morph.wear(view.picture, view.pose);
-      morph.morphTo(COSTUMES[turn++ % COSTUMES.length]);
+      return act();
     } catch {
       fail();
       return false;
     }
-    clearTimeout(undress);
-    undress = setTimeout(() => home(760), 7000);
-    return !reduced.matches;
   };
-  addEventListener("resize", () => morph.fit());
+  const home = async (ms = 320) => {
+    undress();
+    await trying(() => morph.home(ms));
+  };
+  const next = (view) => {
+    if (broken || view === null || !morph.ready) return false;
+    return trying(() => {
+      morph.wear(view.picture, view.pose);
+      morph.morphTo(COSTUMES[turn++ % COSTUMES.length]);
+      changedAt = world.now();
+      undress();
+      undress = world.later(() => home(760), 7000);
+      return !world.calm();
+    });
+  };
+  world.page.addEventListener("resize", () => trying(() => morph.fit()));
   // The browser may keep the page for the Back button: keep it at rest.
-  addEventListener("pagehide", () => {
+  world.page.addEventListener("pagehide", () => {
     leaving.drop();
     stand();
   });
@@ -754,12 +755,51 @@ export async function loadTendy() {
     get holding() {
       return leaving.holding;
     },
-    press: (event, link, view, { changed = false, wait = 1000 } = {}) =>
+    // `changed`: Tendy did so just before, so the link waits for what is left of it.
+    press: (event, link, view, { changed = false } = {}) =>
       leaving.press(
         event,
         link,
-        () => (changed ? morph.worn !== null && !reduced.matches : next(view)),
-        wait,
+        () => (changed ? morph.worn !== null && !world.calm() : next(view)),
+        changed ? Math.max(0, SEEN - (world.now() - changedAt)) : SEEN,
       ),
   };
+}
+
+export async function loadTendy() {
+  const [rig, image] = await Promise.all([
+    fetch(new URL("morph.json", import.meta.url)).then((r) => {
+      if (!r.ok) throw new Error(`morph.json: ${r.status}`);
+      return r.json();
+    }),
+    new Promise((yes, no) => {
+      const art = new Image();
+      art.onload = () => yes(art);
+      art.onerror = no;
+      art.src = new URL("morph.webp", import.meta.url).href;
+    }),
+  ]);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let last = 0;
+  return createTendy({
+    canvas: document.createElement("canvas"),
+    rig,
+    image,
+    world: {
+      frame: (next) =>
+        requestAnimationFrame((at) => {
+          const passed = at - last;
+          last = at;
+          next(passed);
+        }),
+      later: (done, ms) => {
+        const id = setTimeout(done, ms);
+        return () => clearTimeout(id);
+      },
+      now: () => performance.now(),
+      calm: () => reduced.matches,
+      density: () => devicePixelRatio,
+      page: window,
+    },
+  });
 }
