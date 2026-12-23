@@ -1,7 +1,7 @@
 {
-  "release": "0.0.24",
+  "release": "0.0.25",
   "pieces": {
-    "tool board.add": "aa2fe5450f6e3126",
+    "tool board.add": "292b8a6694644ac3",
     "tool board.comment": "cc5f3d85f10bde0a",
     "tool board.component": "d7f46b25c13ad23c",
     "tool board.describe": "3cebb009cc59d607",
@@ -63,12 +63,12 @@
     "tool memory.keep": "ddc1688499a9f236",
     "tool memory.recall": "02d5ca51f133107f",
     "tool memory.snapshot": "72072cfd69280e81",
-    "tool messages.ask": "0e6351e12f77b65a",
+    "tool messages.ask": "a06af6d3e51d559d",
     "tool messages.broadcast": "92a07b26e35ad46c",
     "tool messages.fyi": "35239616676dc703",
     "tool messages.mail": "b4375320d33b081b",
     "tool messages.revise": "94b4c9ac90da23cc",
-    "tool messages.show": "41daef11146ed193",
+    "tool messages.show": "47ea78eee0d70108",
     "tool messages.unfyi": "2ca219a85758ad7d",
     "tool messages.withdraw": "9414a25de58ead41",
     "tool models.askAgain": "e0311d3ffbded950",
@@ -103,7 +103,7 @@
     "tool pr.trainOff": "3a1cab0a57283cab",
     "tool pr.trainUnedge": "26341d17a2fe888d",
     "tool pr.unblock": "60029b844c470e62",
-    "tool pr.view": "4018f6a88ad43709",
+    "tool pr.view": "c38e4bdb7ae35132",
     "tool pr.waitFor": "8bc7f14fac4ab7e4",
     "tool reading.answer": "3ff03407d81a9200",
     "tool reading.waiting": "7b0578cd8d2e2e64",
@@ -126,12 +126,12 @@
     "tool settings.withdraw": "768408bf351a7890",
     "tool slack.read_channel": "6bba73bcdda91499",
     "tool slack.read_thread": "090d3f60cb25d496",
-    "tool slack.send_message": "c9186a3ba3e11f54",
+    "tool slack.send_message": "dbdf55889c9f84f7",
     "tool slack.unwatch": "1bc024efd68a18f2",
     "tool slack.watch": "29eb3e4940b2dbfe",
     "tool slack.whats_new": "932a4c44218a425b",
     "tool tendy.compact": "5aef0124a7e7a27a",
-    "tool tendy.listen": "9099e878f290a4c2",
+    "tool tendy.listen": "60d9bd941dd4c74a",
     "tool tendy.listeners": "6894a4694294eac2",
     "tool tendy.proposeName": "a41c4fa7ff3933f4",
     "tool tendy.standing": "9abc9e1cc63b896b",
@@ -279,7 +279,7 @@
         "launch": "a763d44054e2eee7",
         "skill advising": "2606f928dddc3104",
         "skill role": "cd9332b1e21d2eef",
-        "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
+        "skill speaking-as-tendy": "cc97979bdc04cb0e",
         "skill visual-kit": "7357919846e8d445",
         "skill work-and-dependencies": "692b8ec34330b7f8"
       }
@@ -447,7 +447,7 @@
         "skill relay-on-cloudflare": "47e9683482e3aa5f",
         "skill role": "aa3b57b51646b2ab",
         "skill saving": "149bf8d6d0ee22df",
-        "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
+        "skill speaking-as-tendy": "cc97979bdc04cb0e",
         "skill visual-kit": "7357919846e8d445",
         "skill work-and-dependencies": "692b8ec34330b7f8"
       }
@@ -609,7 +609,7 @@
         "launch": "a763d44054e2eee7",
         "skill advising": "2606f928dddc3104",
         "skill role": "b24e38cd56836dc5",
-        "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
+        "skill speaking-as-tendy": "cc97979bdc04cb0e",
         "skill visual-kit": "7357919846e8d445",
         "skill work-and-dependencies": "692b8ec34330b7f8"
       }
@@ -743,8 +743,8 @@
         "launch": "a763d44054e2eee7",
         "skill advising": "2606f928dddc3104",
         "skill mcp-servers": "91cd2e508de65162",
-        "skill role": "c862c399a76f860d",
-        "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
+        "skill role": "83ac1dc9a68c0dea",
+        "skill speaking-as-tendy": "cc97979bdc04cb0e",
         "skill visual-kit": "7357919846e8d445",
         "skill work-and-dependencies": "692b8ec34330b7f8"
       }
@@ -837,7 +837,7 @@
         "word work"
       ],
       "own": {
-        "launch": "024d203ffae0ff8b"
+        "launch": "90e629a9acf40c99"
       }
     },
     "reviewer": {
@@ -953,7 +953,7 @@
         "launch": "a763d44054e2eee7",
         "skill advising": "2606f928dddc3104",
         "skill role": "e9e9bc30229d14e6",
-        "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
+        "skill speaking-as-tendy": "cc97979bdc04cb0e",
         "skill visual-kit": "7357919846e8d445",
         "skill work-and-dependencies": "692b8ec34330b7f8"
       }
@@ -1035,7 +1035,7 @@
       ],
       "own": {
         "skill advising": "2606f928dddc3104",
-        "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
+        "skill speaking-as-tendy": "cc97979bdc04cb0e",
         "skill work-and-dependencies": "692b8ec34330b7f8"
       }
     },
@@ -1149,8 +1149,8 @@
       "own": {
         "launch": "a763d44054e2eee7",
         "skill advising": "2606f928dddc3104",
-        "skill role": "d82904cb55715856",
-        "skill speaking-as-tendy": "f0cedd2c89e6cf5a",
+        "skill role": "1e60b9564a0dae17",
+        "skill speaking-as-tendy": "cc97979bdc04cb0e",
         "skill visual-kit": "7357919846e8d445",
         "skill work-and-dependencies": "692b8ec34330b7f8"
       }
