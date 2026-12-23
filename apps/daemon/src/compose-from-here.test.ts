@@ -20,6 +20,7 @@ import {
   farBuilder,
   firstData,
   homeOf,
+  linesOf,
   linkedPairOn,
   listedOf,
   realBuild,
@@ -415,6 +416,50 @@ describe("a garden on this machine, moved from the linked one", () => {
       "done",
     ]);
   });
+});
+
+test("a Tendy on this machine is restored and given another role only here", async () => {
+  const { pair, root } = await paired(ACCEPTANCE, "yolo");
+  const near = await startOn(pair.home, root, "local", "yolo");
+  const ended = await startOn(pair.home, root, "local", "yolo");
+  await rpc(pair.home, "tendies.end", pair.home.app, {
+    tendy: ended,
+    why: "done",
+  });
+  await until(
+    async () =>
+      [
+        await linesOf(pair.far()),
+        await rpcAnswer(pair.far(), "tendies.archived", pair.far().app, {}),
+      ] as const,
+    ([lines, archived]) =>
+      lines.some((one) => one.id === near) &&
+      archived.some((one) => one.id === ended),
+  );
+  const both = async (daemon: Daemon) => [
+    (await rpc(daemon, "tendies.restore", daemon.app, { tendy: ended })).body,
+    (
+      await rpc(daemon, "tendies.takeRole", daemon.app, {
+        tendy: near,
+        role: "fixer",
+      })
+    ).body,
+  ];
+  const there = await both(pair.far());
+  const kept = await linesOf(pair.home);
+  const here = await both(pair.home);
+  await pair.stop();
+  expect(there.map((body) => whyOfBody(body))).toEqual(
+    there.map(() =>
+      expect.stringContaining("this can only be done in Tend on that computer"),
+    ),
+  );
+  expect(
+    kept
+      .filter((one) => [near, ended].includes(one.id))
+      .map((one) => [one.id, String(one.role)]),
+  ).toEqual([[near, "builder"]]);
+  expect(here.map((body) => kindOfBody(body))).toEqual(["done", "done"]);
 });
 
 test("a sign-in under way is shown only on the computer where it was begun, and a linked machine reads that computer's accounts", async () => {

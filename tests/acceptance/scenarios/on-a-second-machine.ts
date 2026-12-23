@@ -300,7 +300,7 @@ export const onASecondMachine: Scenario = {
       [`${fromDevbox} builder ${root}`],
     ]);
     expect(
-      await devbox.call("tendies.restore", { tendy: fromDevbox }, PERSON),
+      await home.call("tendies.restore", { tendy: fromDevbox }, PERSON),
     ).toMatchObject({ kind: "done" });
     const restored = await eventually(
       daemons,
