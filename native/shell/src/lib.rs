@@ -27,6 +27,8 @@ pub mod platform;
 #[cfg(desktop)]
 pub mod update_checks;
 #[cfg(desktop)]
+pub mod update_choice;
+#[cfg(desktop)]
 pub mod update_hold;
 #[cfg(desktop)]
 pub mod update_port;

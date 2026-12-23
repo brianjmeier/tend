@@ -113,6 +113,7 @@ pub fn with_invoke_handler(builder: Builder<Wry>) -> Builder<Wry> {
         updates::native_restart,
         updates::native_update_state,
         updates::native_update_check,
+        updates::native_update_choose,
         updates::native_update_prepare,
         updates::native_update_install,
         updates::native_update_cancel,

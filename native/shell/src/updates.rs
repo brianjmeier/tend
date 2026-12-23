@@ -4,6 +4,7 @@ use crate::update_checks::{Planned, UPDATE_CHECK_SOCKET, next_planned, start_che
 use crate::update_port::{Ported, needs_port, port};
 use crate::update_hold::{HOLD_KEEPALIVE, UpdatePermit, hold_when_idle};
 use crate::update_stager::{Behind, HEALTH_BOUND, MIB, StageIo, Stager, build_document, is_build_identity, layout_of, running_build_id, system_stage_io};
+use crate::update_choice::{Choice, Offers, Standing};
 use crate::updater::{ARTIFACT_CAP, Asked, Backend, Build, Checked, Download, Hold, Holding, InstallFailure, Installing, NextCheck, Phase, Preparing, Progress, Snapshot, StageFailure, Updater, Waited, Work, is_newer_build};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -33,6 +34,8 @@ pub struct PluginBackend<R: Runtime = tauri::Wry> {
     app: AppHandle<R>,
     running_build_id: String,
     stager: Result<Arc<Stager>, String>,
+    choice: Choice,
+    releases: Option<Releases>,
     door: Door,
 }
 
@@ -73,32 +76,60 @@ pub fn linux_window_build(application: &Path) -> Result<String, String> {
     build_document(application).map(|document| document.build)
 }
 
-fn github_releases(config: &tauri::Config) -> Option<String> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Releases {
+    list: String,
+    downloads: String,
+}
+
+fn github_releases(config: &tauri::Config) -> Option<Releases> {
     let endpoints = config.plugins.0.get("updater")?.get("endpoints")?.as_array()?;
     let [endpoint] = endpoints.as_slice() else { return None };
     let repo = endpoint.as_str()?.strip_prefix("https://github.com/")?.strip_suffix("/releases/latest/download/latest.json")?;
     let (owner, name) = repo.split_once('/')?;
     let valid = |part: &str| !matches!(part, "" | "." | "..") && part.bytes().all(|c| c.is_ascii_alphanumeric() || b"-._".contains(&c));
-    (valid(owner) && valid(name)).then(|| format!("https://api.github.com/repos/{repo}/releases?per_page=1"))
+    (valid(owner) && valid(name)).then(|| Releases {
+        list: format!("https://api.github.com/repos/{repo}/releases?per_page=30"),
+        downloads: format!("https://github.com/{repo}/releases/download"),
+    })
 }
 
-async fn check_channel(updater: &tauri_plugin_updater::Updater, releases: Option<&str>) -> tauri_plugin_updater::Result<Option<Update>> {
-    // The plugin collapses all unsuccessful HTTP statuses into ReleaseNotFound.
-    match (updater.check().await, releases) {
-        (Err(tauri_plugin_updater::Error::ReleaseNotFound), Some(url)) if confirmed_empty(url).await => Ok(None),
-        (result, _) => result,
-    }
+#[derive(serde::Deserialize)]
+struct Listed {
+    tag_name: String,
+    draft: bool,
+    created_at: String,
 }
 
-async fn confirmed_empty(url: &str) -> bool {
-    let Ok(client) = reqwest::Client::builder()
+async fn listed(url: &str) -> Result<Vec<Listed>, String> {
+    let unread = |error: reqwest::Error| format!("The list of versions could not be reached: {}", error.without_url());
+    let client = reqwest::Client::builder()
         .user_agent("Tend updater")
-        .timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::none())
-        .build() else { return false };
-    let Ok(response) = client.get(url).send().await else { return false };
-    response.status() == reqwest::StatusCode::OK
-        && response.json::<Vec<serde::de::IgnoredAny>>().await.is_ok_and(|list| list.is_empty())
+        .build()
+        .map_err(unread)?;
+    let response = client.get(url).send().await.map_err(unread)?;
+    if response.status() != reqwest::StatusCode::OK {
+        return Err(format!("The list of versions could not be read (HTTP {}). Try checking again later.", response.status().as_u16()));
+    }
+    response.json().await.map_err(unread)
+}
+
+/// GitHub dates a release by the commit its tag names, so the latest date is the candidate furthest along main.
+fn newest_candidate(list: Vec<Listed>) -> Option<String> {
+    let named = |tag: &str| tag.strip_prefix("candidate-").is_some_and(|id| id.len() == 8 && id.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    list.into_iter().filter(|one| !one.draft && named(&one.tag_name)).max_by(|one, other| one.created_at.cmp(&other.created_at)).map(|one| one.tag_name)
+}
+
+fn newer_of<A>(released: Result<Option<Checked<A>>, String>, candidate: Result<Option<Checked<A>>, String>) -> Result<Option<Checked<A>>, String> {
+    match (released, candidate) {
+        (Ok(Some(released)), Ok(Some(candidate))) if is_newer_build(&released.build.id, &candidate.build.id) => Ok(Some(candidate)),
+        (Ok(Some(released)), _) => Ok(Some(released)),
+        (_, Ok(Some(candidate))) => Ok(Some(candidate)),
+        (Err(why), _) | (_, Err(why)) => Err(why),
+        (Ok(None), Ok(None)) => Ok(None),
+    }
 }
 
 fn words(error: tauri_plugin_updater::Error) -> String {
@@ -129,6 +160,57 @@ fn blocking<T: Send + 'static>(stopped: &'static str, work: impl FnOnce() -> Res
     })
 }
 
+struct Feed<R: Runtime> {
+    app: AppHandle<R>,
+    running: String,
+    data: Option<String>,
+    executable: PathBuf,
+    choice: Choice,
+}
+
+impl<R: Runtime> Feed<R> {
+    async fn candidate(&self, releases: &Releases) -> Result<Option<Checked<Update>>, String> {
+        let Some(tag) = newest_candidate(listed(&releases.list).await?) else { return Ok(None) };
+        self.read(Some(format!("{}/{tag}/latest.json", releases.downloads)), Standing::Candidate).await
+    }
+
+    async fn read(&self, address: Option<String>, standing: Standing) -> Result<Option<Checked<Update>>, String> {
+        let (running, data) = (self.running.clone(), self.data.clone());
+        let named = Arc::new(Mutex::new(None));
+        let heard = named.clone();
+        let mut builder = self
+            .app
+            .updater_builder()
+            .timeout(CHECK_TIMEOUT)
+            .version_comparator(move |current, release| {
+                if let Ok(mut heard) = heard.lock() {
+                    *heard = release.notes.as_deref().and_then(build_of);
+                }
+                offered(&running, data.as_deref(), &current, &release.version, release.notes.as_deref())
+            })
+            .executable_path(&self.executable);
+        if let Some(address) = address {
+            let address = address.parse().map_err(|error| format!("The candidate's address could not be read: {error}"))?;
+            builder = builder.endpoints(vec![address]).map_err(words)?;
+        }
+        let found = builder.build().map_err(words)?.check().await.map_err(words)?;
+        if standing == Standing::Released
+            && let Ok(Some(build)) = named.lock().map(|named| named.clone())
+        {
+            self.choice.heard_released(&build.id);
+        }
+        let Some(update) = found else { return Ok(None) };
+        let build = update.body.as_deref().and_then(build_of).ok_or_else(|| "The update channel named no build.".to_string())?;
+        Ok(Some(Checked {
+            version: update.version.clone(),
+            notes: update.body.clone().filter(|notes| !notes.trim().is_empty()),
+            build,
+            standing,
+            artifact: update,
+        }))
+    }
+}
+
 impl<R: Runtime> Backend for PluginBackend<R> {
     type Artifact = Update;
     type InstallPermit = UpdatePermit;
@@ -137,6 +219,8 @@ impl<R: Runtime> Backend for PluginBackend<R> {
         let app = self.app.clone();
         let stager = self.stager.clone();
         let running = self.running_build_id.clone();
+        let choice = self.choice.clone();
+        let releases = self.releases.clone();
         Box::pin(async move {
             let (executable, data) = blocking("The update prerequisites could not be checked", move || {
                 let stager = stager?;
@@ -144,30 +228,10 @@ impl<R: Runtime> Backend for PluginBackend<R> {
                 stager.check_restart_with(data.is_some())?;
                 Ok((stager.layout.executable.clone(), data))
             }).await?;
-            let updater = app
-                .updater_builder()
-                .timeout(CHECK_TIMEOUT)
-                .version_comparator(move |current, release| offered(&running, data.as_deref(), &current, &release.version, release.notes.as_deref()))
-                .executable_path(executable)
-                .build()
-                .map_err(words)?;
-            match check_channel(&updater, github_releases(app.config()).as_deref()).await {
-                Ok(Some(update)) => {
-                    let build = update
-                        .body
-                        .as_deref()
-                        .and_then(build_of)
-                        .ok_or_else(|| "The update channel named no build.".to_string())?;
-                    Ok(Some(Checked {
-                        version: update.version.clone(),
-                        notes: update.body.clone().filter(|notes| !notes.trim().is_empty()),
-                        build,
-                        artifact: update,
-                    }))
-                }
-                Ok(None) => Ok(None),
-                Err(error) => Err(words(error)),
-            }
+            let feed = Feed { app, running, data, executable, choice: choice.clone() };
+            let released = feed.read(None, Standing::Released).await;
+            let (Offers::Candidates, Some(releases)) = (choice.offers(), releases) else { return released };
+            newer_of(released, feed.candidate(&releases).await)
         })
     }
 
@@ -261,6 +325,22 @@ impl<R: Runtime> Backend for PluginBackend<R> {
     fn commit_install(&self, permit: &UpdatePermit) -> Work<()> {
         permit.commit()
     }
+
+    fn offers(&self) -> Offers {
+        self.choice.offers()
+    }
+
+    fn choose(&self, offers: Offers) -> Result<(), String> {
+        self.choice.choose(offers)
+    }
+
+    fn running(&self) -> Standing {
+        self.choice.standing(&self.running_build_id)
+    }
+
+    fn running_build(&self) -> String {
+        self.running_build_id.clone()
+    }
 }
 
 async fn staged_on(stager: Result<Arc<Stager>, String>, build: Build, download: Download) -> Result<PathBuf, StageFailure> {
@@ -289,13 +369,13 @@ pub fn install_updates(app: &AppHandle, door: Door, data: &Path, behind: Behind)
     app.manage(BuildsState { behind: behind.clone(), window: running.clone(), socket: door.socket.clone() });
     let stager = layout.and_then(crate::platform::self_updating).map(|layout| Stager::new(layout, StageIo { behind, ..system_stage_io(door.socket.clone()) }));
     let planned = Planned::default();
-    let owner = install_updates_on(app, stager, running, door, next_planned(planned.clone()));
+    let owner = install_updates_on(app, stager, running, Choice::in_folder(data), door, next_planned(planned.clone()));
     if owner.read().is_ok_and(|snapshot| snapshot.phase != Phase::Unavailable) {
         start_checks(owner, data.join(UPDATE_CHECK_SOCKET), planned);
     }
 }
 
-fn install_updates_on<R: Runtime>(app: &AppHandle<R>, stager: Result<Stager, String>, running: Result<String, String>, door: Door, next_check: NextCheck) -> Arc<Updater<PluginBackend<R>>> {
+fn install_updates_on<R: Runtime>(app: &AppHandle<R>, stager: Result<Stager, String>, running: Result<String, String>, choice: Choice, door: Door, next_check: NextCheck) -> Arc<Updater<PluginBackend<R>>> {
     let (stager, running_build_id, unavailable) = match (stager, running) {
         (Ok(stager), Ok(running)) => {
             let unavailable = unavailable_reason(app.config(), &stager.layout.executable);
@@ -306,11 +386,11 @@ fn install_updates_on<R: Runtime>(app: &AppHandle<R>, stager: Result<Stager, Str
     let announcer = app.clone();
     let restarter = app.clone();
     let current = app.package_info().version.to_string();
-    let kept = stager.as_ref().ok().and_then(|stager| stager.kept(&current));
+    let kept = stager.as_ref().ok().and_then(|stager| stager.kept(&running_build_id));
     let owner = Updater::new(
         current,
         kept,
-        Arc::new(PluginBackend { app: app.clone(), running_build_id, stager, door }),
+        Arc::new(PluginBackend { app: app.clone(), running_build_id, stager, choice, releases: github_releases(app.config()), door }),
         unavailable,
         Arc::new(move |snapshot: Snapshot| {
             if let Err(error) = announcer.emit(UPDATE_STATE_EVENT, snapshot) {
@@ -350,6 +430,11 @@ pub fn native_update_state(app: AppHandle) -> Result<Snapshot, String> {
 #[tauri::command]
 pub async fn native_update_check(app: AppHandle) -> Result<Snapshot, String> {
     owner(&app).discover(Asked::Person).await
+}
+
+#[tauri::command]
+pub async fn native_update_choose(app: AppHandle, offers: Offers) -> Result<Snapshot, String> {
+    owner(&app).choose(offers).await
 }
 
 #[tauri::command]
@@ -519,6 +604,8 @@ mod tests {
                 app: app.handle().clone(),
                 running_build_id: app.package_info().version.to_string(),
                 stager: Ok(Arc::new(world.stager())),
+                choice: Choice::in_folder(&world.layout.data),
+                releases: None,
                 door: Door { socket: world.layout.data.join("daemon.sock"), credential: world.layout.data.join("app") },
             }),
             None,
@@ -600,33 +687,152 @@ mod tests {
     fn only_a_single_github_release_feed_has_a_public_release_list() {
         let list = |endpoints| github_releases(&config(serde_json::json!({ "endpoints": endpoints })));
         let feed = "https://github.com/example/tend/releases/latest/download/latest.json";
-        assert_eq!(list(vec![feed]).as_deref(), Some("https://api.github.com/repos/example/tend/releases?per_page=1"));
+        assert_eq!(list(vec![feed]), Some(Releases { list: "https://api.github.com/repos/example/tend/releases?per_page=30".into(), downloads: "https://github.com/example/tend/releases/download".into() }));
         assert_eq!(list(vec![feed, feed]), None);
         assert_eq!(list(vec!["http://127.0.0.1:5197/latest.json"]), None);
         assert_eq!(list(vec!["https://example.com/owner/repo/releases/latest/download/latest.json"]), None);
         assert_eq!(list(vec!["https://github.com/example/tend/releases/latest/download/other.json"]), None);
     }
 
-    #[tokio::test]
-    async fn a_missing_manifest_is_only_empty_if_the_public_release_list_is_empty() {
-        for (status, body, empty) in [
-            ("200 OK", "[\n]", true),
-            ("200 OK", r#"[{"tag_name":"v1"}]"#, false),
-            ("200 OK", "invalid", false),
-            ("403 Forbidden", "[]", false),
-            ("404 Not Found", "[]", false),
-            ("500 Server Error", "[]", false),
-        ] {
-            let channel = response("404 Not Found", "");
-            let releases = response(status, body);
-            let app = app(&channel, "RWT", "1.0.0");
-            let updater = app.updater().unwrap();
-            let checked = check_channel(&updater, Some(&releases.base)).await;
-            if empty {
-                assert!(matches!(checked, Ok(None)));
-            } else {
-                assert!(matches!(checked, Err(tauri_plugin_updater::Error::ReleaseNotFound)), "{status}: {body}");
+    const HERE: &str = "0.0.26+872.ab12cd34.0123456789ab";
+    const LATER: &str = "0.0.26+880.bbbbbbbb.0123456789ab";
+
+    /// A GitHub that answers each path with one body, or 503 for a path it is not given.
+    fn github(pages: Vec<(&'static str, String)>) -> Channel {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let requests = Arc::new(AtomicUsize::new(0));
+        let counted = requests.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { break };
+                let mut head = [0u8; 2048];
+                let read = stream.read(&mut head).unwrap_or(0);
+                let request = String::from_utf8_lossy(&head[..read]).to_string();
+                counted.fetch_add(1, Ordering::SeqCst);
+                let path = request.split(' ').nth(1).unwrap_or_default().to_owned();
+                match pages.iter().find(|(one, _)| *one == path) {
+                    Some((_, body)) => answer(&mut stream, "application/json", body.len(), body.as_bytes()),
+                    None => stream.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap(),
+                }
             }
+        });
+        Channel { base, requests, closed_early: Arc::new(AtomicUsize::new(0)) }
+    }
+
+    fn feed_of(build: &str) -> String {
+        let key = format!("{}-{}", if cfg!(target_os = "macos") { "darwin" } else { "linux" }, std::env::consts::ARCH);
+        serde_json::json!({
+            "version": build.split('+').next().unwrap(),
+            "notes": build,
+            "pub_date": "2026-12-24T00:00:00Z",
+            "platforms": { key: { "url": "https://example.test/app", "signature": "unread" } },
+        }).to_string()
+    }
+
+    fn list_of(entries: &[(&str, &str)]) -> String {
+        serde_json::Value::from(entries.iter().map(|(tag, at)| serde_json::json!({ "tag_name": tag, "draft": false, "created_at": at, "assets": [] })).collect::<Vec<_>>()).to_string()
+    }
+
+    struct Reader {
+        world: World,
+        owner: Arc<Updater<PluginBackend<tauri::test::MockRuntime>>>,
+        _app: tauri::App<tauri::test::MockRuntime>,
+    }
+
+    impl Reader {
+        fn on(channel: &Channel, running: &str) -> Self {
+            let world = World::new();
+            let app = app(channel, "RWT", running.split('+').next().unwrap());
+            let backend = PluginBackend {
+                app: app.handle().clone(),
+                running_build_id: running.into(),
+                stager: Ok(Arc::new(world.stager())),
+                choice: Choice::in_folder(&world.layout.data),
+                releases: Some(Releases { list: format!("{}/list", channel.base), downloads: format!("{}/download", channel.base) }),
+                door: Door { socket: world.layout.data.join("daemon.sock"), credential: world.layout.data.join("app") },
+            };
+            let owner = Updater::new(running.split('+').next().unwrap().into(), None, Arc::new(backend), None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|| None));
+            Self { world, owner, _app: app }
+        }
+
+        async fn asked(&self) -> Snapshot {
+            self.owner.discover(Asked::Person).await.unwrap();
+            settle(&self.owner, &[Phase::Available, Phase::Failed, Phase::Idle]).await
+        }
+
+        async fn chose(&self, offers: Offers) -> Snapshot {
+            self.owner.choose(offers).await.unwrap();
+            settle(&self.owner, &[Phase::Available, Phase::Failed, Phase::Idle]).await
+        }
+    }
+
+    fn both(released: &str, candidate: &str) -> Vec<(&'static str, String)> {
+        vec![
+            ("/latest.json", feed_of(released)),
+            ("/list", list_of(&[("v0.0.25", "2026-12-23T00:00:00Z"), ("candidate-bbbbbbbb", "2026-12-24T12:00:00Z"), ("candidate-ab12cd34", "2026-12-24T09:00:00Z"), ("candidates", "2026-12-25T00:00:00Z")])),
+            ("/download/candidate-bbbbbbbb/latest.json", feed_of(candidate)),
+        ]
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn only_released_versions_are_offered_until_candidates_are_chosen() {
+        let channel = github(both("0.0.25+31efaa674eee", LATER));
+        let here = Reader::on(&channel, "0.0.25+31efaa674eee");
+        let released = here.asked().await;
+        assert_eq!((released.phase, released.version, released.offers), (Phase::Idle, None, Offers::Released));
+        assert_eq!(channel.requests.load(Ordering::SeqCst), 1, "the list of candidates is not even asked for");
+        std::fs::write(here.world.layout.data.join("update-choice"), "broken").unwrap();
+        assert_eq!(here.asked().await.phase, Phase::Idle);
+
+        let offer = here.chose(Offers::Candidates).await;
+        assert_eq!((offer.phase, offer.offered, offer.notes.as_deref()), (Phase::Available, Some(Standing::Candidate), Some(LATER)));
+
+        let back = here.chose(Offers::Released).await;
+        assert_eq!((back.phase, back.version, back.token), (Phase::Idle, None, None));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn on_candidates_the_newer_of_both_is_offered_and_never_an_older_one() {
+        let next = "0.0.27+901.cccccccc.0123456789ab";
+        for (running, released, candidate, expected) in [
+            (HERE, "0.0.25+31efaa674eee", LATER, Some((LATER, Standing::Candidate))),
+            (HERE, next, LATER, Some((next, Standing::Released))),
+            (HERE, LATER, LATER, Some((LATER, Standing::Released))),
+            (LATER, "0.0.25+31efaa674eee", HERE, None),
+            (LATER, HERE, LATER, None),
+        ] {
+            let here = Reader::on(&github(both(released, candidate)), running);
+            let offer = here.chose(Offers::Candidates).await;
+            assert_eq!(offer.notes.as_deref().zip(offer.offered), expected, "{running}: {released} and {candidate}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_candidate_learns_that_it_was_released_and_is_offered_nothing() {
+        let here = Reader::on(&github(both(HERE, HERE)), HERE);
+        let state = here.chose(Offers::Candidates).await;
+        assert_eq!((state.phase, state.running, state.version), (Phase::Idle, Standing::Released, None));
+        let candidate = Reader::on(&github(both("0.0.25+31efaa674eee", HERE)), HERE).chose(Offers::Candidates).await;
+        assert_eq!((candidate.phase, candidate.running), (Phase::Idle, Standing::Candidate));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn when_github_answers_only_in_part_the_part_it_answers_still_counts() {
+        let released = "0.0.27+901.cccccccc.0123456789ab";
+        let only_released = Reader::on(&github(vec![("/latest.json", feed_of(released))]), HERE).chose(Offers::Candidates).await;
+        assert_eq!((only_released.phase, only_released.offered), (Phase::Available, Some(Standing::Released)));
+        let mut pages = both(released, LATER);
+        pages.remove(0);
+        let only_candidate = Reader::on(&github(pages), HERE).chose(Offers::Candidates).await;
+        assert_eq!((only_candidate.phase, only_candidate.offered), (Phase::Available, Some(Standing::Candidate)));
+        let current = Reader::on(&github(vec![("/latest.json", feed_of(HERE))]), HERE).chose(Offers::Candidates).await;
+        assert_eq!(current.phase, Phase::Failed, "nothing newer is only said when both were read");
+        let down = Reader::on(&github(vec![]), HERE).chose(Offers::Candidates).await;
+        assert_eq!((down.phase, down.version, down.offers), (Phase::Failed, None, Offers::Candidates));
+        for list in ["{}".to_owned(), "[]".to_owned(), list_of(&[("candidate-zzzzzzzz", "2026-12-24T12:00:00Z")])] {
+            let offer = Reader::on(&github(vec![("/latest.json", feed_of(HERE)), ("/list", list)]), HERE).chose(Offers::Candidates).await;
+            assert_eq!(offer.version, None);
         }
     }
 
@@ -771,7 +977,7 @@ mod tests {
             .expect("the shell starts with the committed updater block");
         let world = World::new();
         let door = Door { socket: world.layout.data.join("daemon.sock"), credential: world.layout.data.join("app") };
-        install_updates_on(app.handle(), Ok(world.stager()), Ok(RUNNING_ID.into()), door, Arc::new(|| None));
+        install_updates_on(app.handle(), Ok(world.stager()), Ok(RUNNING_ID.into()), Choice::in_folder(&world.layout.data), door, Arc::new(|| None));
         let owner = app.state::<UpdatesState<tauri::test::MockRuntime>>().owner.clone();
         assert_eq!(owner.read().unwrap().phase, Phase::Idle);
     }
@@ -786,7 +992,7 @@ mod tests {
         context.config_mut().plugins.0.insert("updater".into(), serde_json::json!({ "pubkey": "RWT", "endpoints": ["http://127.0.0.1:5197/latest.json"] }));
         let app = tauri::test::mock_builder().plugin(tauri_plugin_updater::Builder::new().build()).build(context).unwrap();
         let door = Door { socket: world.layout.data.join("daemon.sock"), credential: world.layout.data.join("app") };
-        install_updates_on(app.handle(), Ok(world.stager()), Err("The window names no build.".into()), door, Arc::new(|| None));
+        install_updates_on(app.handle(), Ok(world.stager()), Err("The window names no build.".into()), Choice::in_folder(&world.layout.data), door, Arc::new(|| None));
         let state = app.state::<UpdatesState<tauri::test::MockRuntime>>().owner.read().unwrap();
         assert_eq!((state.phase, state.message.as_deref()), (Phase::Unavailable, Some("The window names no build.")));
     }

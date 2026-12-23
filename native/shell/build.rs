@@ -13,6 +13,7 @@ const DESKTOP: &[&str] = &[
     "native_restart",
     "native_update_state",
     "native_update_check",
+    "native_update_choose",
     "native_update_prepare",
     "native_update_install",
     "native_update_cancel",

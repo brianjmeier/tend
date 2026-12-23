@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { newerVersion } from "../../../../packages/protocol/src/index";
-import type { UpdateSnapshot, UpdatesPort } from "./updates";
+import { isNewer, type UpdateSnapshot, type UpdatesPort } from "./updates";
 
 const failureWords = (error: unknown): string => {
   if (error instanceof Error && error.message !== "") return error.message;
@@ -65,8 +64,7 @@ export const useUpdateSnapshot = (port: UpdatesPort): Followed => {
     setAttempt((value) => value + 1);
   };
   const shown: UpdateSnapshot | null =
-    snapshot?.phase === "available" &&
-    !newerVersion(snapshot.version, snapshot.currentVersion)
+    snapshot?.phase === "available" && !isNewer(snapshot)
       ? {
           ...snapshot,
           phase: "idle",

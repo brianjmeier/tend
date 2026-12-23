@@ -284,6 +284,7 @@ const STILL: UpdatesPort = {
   install: () => NEVER,
   switchNow: () => NEVER,
   retry: () => NEVER,
+  choose: () => NEVER,
   subscribe: () => NEVER,
   builds: () => NEVER,
   restart: () => NEVER,

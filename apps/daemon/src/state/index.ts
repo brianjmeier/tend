@@ -1,7 +1,7 @@
 import {
   BuildId,
   newerBuild,
-  versionOfBuild,
+  buildCalled,
   type Json,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
@@ -761,7 +761,7 @@ export const writtenByNewer = (state: string, version: number): string =>
   `${state} was written by a newer daemon (state version ${version})`;
 
 export const lastUsedWith = (data: BuildId, ours: BuildId): string =>
-  `your gardens were last used with Tend ${versionOfBuild(data)}, and this copy is the older ${versionOfBuild(ours)}. Update Tend to open them`;
+  `your gardens were last used with Tend ${buildCalled(data)}, and this copy is the older ${buildCalled(ours)}. Update Tend to open them`;
 
 const openAs = async (
   place: Place,

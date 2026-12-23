@@ -81,6 +81,10 @@ const SNAPSHOT: UpdateSnapshot = {
   staged: { buildId: "0.0.1-alpha.86+cccccccccccc", untested: false },
   waiting: null,
   kept: null,
+  build: "",
+  running: "released",
+  offered: null,
+  offers: "released",
 };
 
 const updatesWorld = () => {
@@ -105,6 +109,10 @@ const updatesWorld = () => {
     },
     retry: async () => {
       done.push("retry");
+      return SNAPSHOT;
+    },
+    choose: async (offers) => {
+      done.push(`choose ${offers}`);
       return SNAPSHOT;
     },
     subscribe: async () => () => {},
@@ -215,6 +223,8 @@ test("an update the gate refuses installs, switches and retries nothing, and ans
     await port.install("staged-86"),
     await port.switchNow(),
     await port.retry(),
+    await port.choose("candidates"),
+    await port.choose("released"),
   ];
   expect([gate.said, world.done, answers]).toEqual([
     [
@@ -242,9 +252,17 @@ test("an update the gate refuses installs, switches and retries nothing, and ans
         title: "Retry the update of Tend?",
         why: "Tend restarts for every garden on this machine",
       },
+      {
+        title: "Offer candidates on this computer too?",
+        why: "Candidates are new builds still being tested",
+      },
+      {
+        title: "Offer only released versions on this computer?",
+        why: "A downloaded candidate is dropped, and Tend keeps the version it runs",
+      },
     ],
     [],
-    [SNAPSHOT, SNAPSHOT, SNAPSHOT, SNAPSHOT, SNAPSHOT, SNAPSHOT],
+    answers.map(() => SNAPSHOT),
   ]);
 });
 

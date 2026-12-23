@@ -472,6 +472,16 @@ export const askingUpdates = (
     switchNow: () =>
       asked(UPDATE_ASKED.switchNow, port.switchNow, RESTARTS_EVERY_GARDEN),
     retry: () => asked(UPDATE_ASKED.retry, port.retry, RESTARTS_EVERY_GARDEN),
+    choose: (offers) =>
+      asked(
+        offers === "candidates"
+          ? "Offer candidates on this computer too?"
+          : "Offer only released versions on this computer?",
+        () => port.choose(offers),
+        offers === "candidates"
+          ? "Candidates are new builds still being tested"
+          : "A downloaded candidate is dropped, and Tend keeps the version it runs",
+      ),
     subscribe: port.subscribe,
     builds: port.builds,
     restart: port.restart,
