@@ -633,13 +633,11 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
       requeue: true,
       requeueMethod: "SQUASH",
     });
-    const both = book([...sets, set("#4", "person")], {});
     const writes = (blocked: Blocked, one: Shown, stops: Stops) =>
       owed(blocked, unmet(blocked), one, stops).writes;
     const readied = owed(made, unmet(made), shown({ draft: true }), OPEN);
     expect([
       writes(open, shown({ queued: true, autoMerge: true }), OPEN),
-      writes(both, shown({}), OPEN),
       writes(made, shown({ draft: true, autoMerge: true }), OPEN),
       readied.writes,
       readied.next(made, took("ready"))?.drafted,
@@ -648,13 +646,44 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
       writes(open, shown({ draft: true }), OPEN),
     ]).toEqual([
       ["dequeue", "autoMergeOff"],
-      ["draft"],
       ["autoMergeOff"],
       ["ready"],
       false,
       true,
       [],
       [],
+    ]);
+  });
+
+  test("waiting on work that lands first beside a person's review it stays ready for that review, held from merging, while that wait alone still makes it a draft (PULL-5)", () => {
+    const review = set("review: kim", "person");
+    const lands = [set("#4", "person"), set("GAR-12", "person")];
+    const both = book([review, ...lands], {});
+    const alone = book(lands, {});
+    const made = book([review, ...lands], {
+      drafted: true,
+      requeue: true,
+      requeueMethod: "SQUASH",
+    });
+    const writes = (blocked: Blocked, one: Shown) =>
+      owed(blocked, judge(blocked, handFacts({}), new Set()), one, OPEN).writes;
+    const judged = judge(both, handFacts({}), new Set());
+    expect([
+      writes(both, shown({ queued: true, autoMerge: true })),
+      writes(both, shown({})),
+      writes(made, shown({ draft: true })),
+      writes(alone, shown({})),
+      blockedRefusal(7, both, HEAD, names)?.includes("leave draft"),
+      blocksView(both.blocks, names).map((one) => one.keepsDraft),
+      movedNote(judged, "draft", HEAD, names),
+    ]).toEqual([
+      ["dequeue", "autoMergeOff"],
+      [],
+      ["ready"],
+      ["draft"],
+      false,
+      [false, false, false],
+      null,
     ]);
   });
 

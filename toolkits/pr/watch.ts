@@ -28,8 +28,8 @@ import {
   WAIT_LASTS_WORDS,
   type Debt,
   type Owing,
-  type Upstream,
 } from "./owes";
+import type { Upstream } from "./blocks";
 import { failedOf, forLook, fresh, SETTLED, type PrRef } from "./reads";
 import { changeAt, keyOf, readRecord, type PrRecord } from "./record";
 import { endStale, staleReadings } from "./reading";
