@@ -92,10 +92,6 @@ const updatesWorld = () => {
   const done: string[] = [];
   const port: UpdatesPort = {
     state: async () => SNAPSHOT,
-    prepare: async (_, step) => {
-      done.push(step);
-      return SNAPSHOT;
-    },
     cancel: async () => {
       done.push("cancel");
       return SNAPSHOT;
@@ -218,8 +214,6 @@ test("an update the gate refuses installs, switches and retries nothing, and ans
   const gate = refusing();
   const port = askingUpdates(world.port, gate.asks);
   const answers = [
-    await port.prepare("offer", "download"),
-    await port.prepare("offer", "stage"),
     await port.cancel(),
     await port.install("staged-86"),
     await port.switchNow(),
@@ -229,14 +223,6 @@ test("an update the gate refuses installs, switches and retries nothing, and ans
   ];
   expect([gate.said, world.done, answers]).toEqual([
     [
-      {
-        title: "Download the Tend update?",
-        why: "Your current version stays open until you refresh",
-      },
-      {
-        title: "Install the Tend update?",
-        why: "Your current version stays open until you refresh",
-      },
       {
         title: "Cancel the pending update?",
         why: "Tend keeps running the current version",

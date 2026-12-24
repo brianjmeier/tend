@@ -61,9 +61,6 @@ const workOf = (
   press: UpdatePress,
 ): Promise<UpdateSnapshot> => {
   switch (press.act) {
-    case "download":
-    case "stage":
-      return port.prepare(press.token, press.act);
     case "install":
       return port.install(press.token);
     case "switchNow":
@@ -168,10 +165,8 @@ const steps = ["Download", "Install", "Refresh"] as const;
 
 const currentStep = (phase: UpdateSnapshot["phase"]): number | null => {
   switch (phase) {
-    case "available":
     case "downloading":
       return 0;
-    case "downloaded":
     case "staging":
     case "ready":
       return 1;
@@ -266,10 +261,8 @@ function UpdateSteps({
 
 const helper = (phase: UpdateSnapshot["phase"]): string | null => {
   switch (phase) {
-    case "available":
-      return "Tend will verify the download while you work.";
-    case "downloaded":
-      return "Install the update while your current version stays open.";
+    case "downloading":
+      return "Tend downloads and checks the update while you work.";
     case "staging":
       return "Installing and checking the new version…";
     case "staged":
@@ -366,8 +359,7 @@ function SidebarUpdate({
   const line = updateLineOf(snapshot);
   const problem =
     failure !== null ||
-    (snapshot.message !== null &&
-      (snapshot.phase === "downloaded" || snapshot.phase === "staged")) ||
+    (snapshot.message !== null && snapshot.phase === "staged") ||
     snapshot.phase === "failed" ||
     snapshot.phase === "ready" ||
     snapshot.phase === "incomplete";
@@ -402,7 +394,6 @@ function SidebarUpdate({
   if (snapshot.phase === "checking") detail = progressOf(snapshot);
   else if (snapshot.phase === "waiting" && snapshot.waiting === null)
     detail = "Checking for active work…";
-  else if (snapshot.phase === "downloaded") detail = snapshot.message;
   else if (snapshot.phase === "staged")
     detail = [
       snapshot.staged.untested ? "Untested build" : "",

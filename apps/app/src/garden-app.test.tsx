@@ -6048,11 +6048,11 @@ describe("a sidebar update that cannot draw", () => {
   test("leaves the out-of-reach banner and the frame intact", async () => {
     const unreadable = {
       revision: 1,
-      get phase(): "idle" {
+      phase: "idle",
+      currentVersion: "0.1.1",
+      get version(): null {
         throw new Error("the snapshot cannot be read");
       },
-      currentVersion: "0.1.1",
-      version: null,
       token: null,
       downloaded: null,
       total: null,
@@ -6069,7 +6069,6 @@ describe("a sidebar update that cannot draw", () => {
     } satisfies UpdateSnapshot;
     const port: UpdatesPort = {
       state: async () => unreadable,
-      prepare: async () => unreadable,
       cancel: async () => unreadable,
       install: async () => unreadable,
       switchNow: async () => unreadable,

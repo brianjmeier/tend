@@ -467,8 +467,6 @@ describe("the port over the window's commands", () => {
           : idle;
       },
     });
-    await port.prepare("offered", "download");
-    await port.prepare("offered", "stage");
     await port.cancel();
     await port.install("staged-token");
     await port.switchNow();
@@ -479,8 +477,6 @@ describe("the port over the window's commands", () => {
     });
     await port.restart();
     expect(calls).toEqual([
-      ["native_update_prepare", { token: "offered", step: "download" }],
-      ["native_update_prepare", { token: "offered", step: "stage" }],
       ["native_update_cancel", {}],
       ["native_update_install", { token: "staged-token" }],
       ["native_update_switch_now", {}],

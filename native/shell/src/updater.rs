@@ -124,28 +124,13 @@ pub fn is_newer_build(than: &str, candidate: &str) -> bool {
     build_order(candidate, than).is_some_and(std::cmp::Ordering::is_gt)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Preparation {
-    Download,
-    Stage,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Flow {
-    Interactive,
-    Prefetch,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Phase {
     Unavailable,
     Idle,
     Checking,
-    Available,
     Downloading,
-    Downloaded,
     Ready,
     Staging,
     Staged,
@@ -308,14 +293,6 @@ impl<B: Backend> Updater<B> {
     }
 
     pub async fn check(self: &Arc<Self>, asked: Asked) -> Result<Snapshot, String> {
-        self.check_with(asked, Flow::Prefetch).await
-    }
-
-    pub async fn discover(self: &Arc<Self>, asked: Asked) -> Result<Snapshot, String> {
-        self.check_with(asked, Flow::Interactive).await
-    }
-
-    async fn check_with(self: &Arc<Self>, asked: Asked, flow: Flow) -> Result<Snapshot, String> {
         let mut task = self.prepare().await?;
         let view = {
             let mut state = self.lock()?;
@@ -329,7 +306,6 @@ impl<B: Backend> Updater<B> {
                 Arc::downgrade(self),
                 self.backend.clone(),
                 generation,
-                flow,
                 asked,
             )));
             state.view.clone()
@@ -338,14 +314,14 @@ impl<B: Backend> Updater<B> {
         Ok(view)
     }
 
-    async fn refresh(owner: Weak<Self>, backend: Arc<B>, generation: u64, flow: Flow, asked: Asked) {
+    async fn refresh(owner: Weak<Self>, backend: Arc<B>, generation: u64, asked: Asked) {
         let checked = backend.check().await;
         let running = backend.running();
         if let Some(next) = Self::step(&owner, generation, |state| {
             state.view.running = running;
-            state.after_check(checked, generation, flow == Flow::Interactive)
+            state.after_check(checked, generation)
         }) {
-            Self::proceed(owner, backend, generation, flow, asked, next).await;
+            Self::proceed(owner, backend, generation, asked, next).await;
         }
     }
 
@@ -383,39 +359,7 @@ impl<B: Backend> Updater<B> {
         self.check(Asked::Person).await
     }
 
-    pub async fn prepare_update(self: &Arc<Self>, token: &str, step: Preparation) -> Result<Snapshot, String> {
-        let mut task = self.prepare().await?;
-        let view = {
-            let mut state = self.lock()?;
-            let Some(candidate) = state.candidate.as_ref().filter(|c| c.token == token) else {
-                return Err("That update has changed. Check for updates again.".into());
-            };
-            let (next, phase) = match (step, state.view.phase, &candidate.prepared) {
-                (Preparation::Download, Phase::Available, Prepared::Offered) =>
-                    (Next::Download(candidate.artifact.clone(), candidate.build.clone()), Phase::Downloading),
-                (Preparation::Stage, Phase::Downloaded, Prepared::Fetched(bytes)) =>
-                    (Next::Stage(candidate.build.clone(), bytes.clone()), Phase::Staging),
-                _ => return Err("This update step is no longer available.".into()),
-            };
-            state.advance()?;
-            state.generation += 1;
-            state.asked = Asked::Person;
-            state.view.phase = phase;
-            state.view.message = None;
-            if phase == Phase::Downloading {
-                state.view.downloaded = Some(0);
-                state.view.total = None;
-            }
-            *task = Some(tokio::spawn(Self::proceed(
-                Arc::downgrade(self), self.backend.clone(), state.generation, Flow::Interactive, Asked::Person, next,
-            )));
-            state.view.clone()
-        };
-        (self.emit)(view.clone());
-        Ok(view)
-    }
-
-    async fn proceed(owner: Weak<Self>, backend: Arc<B>, generation: u64, flow: Flow, asked: Asked, next: Next<B::Artifact>) {
+    async fn proceed(owner: Weak<Self>, backend: Arc<B>, generation: u64, asked: Asked, next: Next<B::Artifact>) {
         let (build, download) = match next {
             Next::Rest => return,
             Next::Stage(build, download) => (build, download),
@@ -423,7 +367,7 @@ impl<B: Backend> Updater<B> {
                 let downloaded = backend
                     .download(artifact, build.clone(), Self::progress(owner.clone(), generation))
                     .await;
-                let Some(Some(download)) = Self::step(&owner, generation, |state| state.after_download(downloaded, flow == Flow::Interactive)) else {
+                let Some(Some(download)) = Self::step(&owner, generation, |state| state.after_download(downloaded)) else {
                     return;
                 };
                 (build, download)
@@ -953,69 +897,19 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn a_desktop_offer_requires_download_then_stage_then_refresh() {
-        let (owner, backend, restarts) = world(false);
-        owner.discover(Asked::Schedule).await.unwrap();
-        let offer = phase(&owner, Phase::Available).await;
-        let token = offer.token.as_deref().unwrap();
-        assert!(backend.downloads.lock().unwrap().is_empty());
-        assert!(owner.prepare_update(token, Preparation::Stage).await.is_err());
-        assert!(owner.install(token).await.is_err());
-        assert!(owner.prepare_update("stale", Preparation::Download).await.is_err());
-        owner.prepare_update(token, Preparation::Download).await.unwrap();
-        let saved = phase(&owner, Phase::Downloaded).await;
-        assert_eq!((saved.downloaded, saved.total), (Some(3), Some(3)));
-        assert!(backend.stages.lock().unwrap().is_empty());
-        assert!(owner.install(token).await.is_err());
-        assert!(owner.prepare_update(token, Preparation::Download).await.is_err());
-        owner.discover(Asked::Schedule).await.unwrap();
-        phase(&owner, Phase::Downloaded).await;
-        owner.prepare_update(token, Preparation::Stage).await.unwrap();
-        phase(&owner, Phase::Staged).await;
-        assert_eq!(backend.stages.lock().unwrap().len(), 1);
-        assert_eq!(backend.downloads.lock().unwrap().len(), 1);
-        assert!(backend.installs.lock().unwrap().is_empty());
-        assert_eq!(restarts.load(Ordering::SeqCst), 0);
-        owner.install(token).await.unwrap();
-        phase(&owner, Phase::Installing).await;
-        backend.install_gate.release();
-        owner.shutdown().await.unwrap();
-        assert_eq!(restarts.load(Ordering::SeqCst), 1);
-    }
-
-    #[tokio::test]
-    async fn a_local_poke_can_prefetch_the_same_offer_without_downloading_it_twice() {
-        for downloaded in [false, true] {
-            let (owner, backend, _) = world(false);
-            owner.discover(Asked::Schedule).await.unwrap();
-            let offer = phase(&owner, Phase::Available).await;
-            if downloaded {
-                owner.prepare_update(offer.token.as_deref().unwrap(), Preparation::Download).await.unwrap();
-                phase(&owner, Phase::Downloaded).await;
-            }
-            assert_eq!(settled_on(&owner, Asked::Schedule).await.phase, Phase::Staged);
-            assert_eq!(backend.downloads.lock().unwrap().len(), 1);
-            assert_eq!(backend.stages.lock().unwrap().len(), 1);
-            assert!(backend.installs.lock().unwrap().is_empty());
-            owner.shutdown().await.unwrap();
-        }
-    }
-
-    #[tokio::test]
-    async fn cancelling_a_persons_download_returns_to_the_offer_and_a_new_offer_rejects_old_clicks() {
+    async fn a_canceled_download_is_tried_again_at_the_next_check_and_a_new_offer_rejects_old_presses() {
         let (owner, backend, _) = world(false);
-        owner.discover(Asked::Person).await.unwrap();
-        let offer = phase(&owner, Phase::Available).await;
-        let token = offer.token.as_deref().unwrap();
         backend.download_gate.held.store(true, Ordering::SeqCst);
-        owner.prepare_update(token, Preparation::Download).await.unwrap();
+        owner.check(Asked::Person).await.unwrap();
+        let offer = phase(&owner, Phase::Downloading).await;
         let canceled = owner.cancel().await.unwrap();
-        assert_eq!((canceled.phase, canceled.downloaded), (Phase::Available, None));
+        assert_eq!((canceled.phase, canceled.downloaded, canceled.token), (Phase::Idle, None, None));
+        backend.download_gate.held.store(false, Ordering::SeqCst);
         backend.offer("2.0.0-alpha.87", "2.0.0-alpha.87+bbbbbbbbbbbb", false);
-        owner.discover(Asked::Schedule).await.unwrap();
-        let next = phase(&owner, Phase::Available).await;
+        let next = settled_on(&owner, Asked::Schedule).await;
+        assert_eq!(next.phase, Phase::Staged);
         assert_ne!(next.token, offer.token);
-        assert!(owner.prepare_update(token, Preparation::Download).await.is_err());
+        assert!(owner.install(offer.token.as_deref().unwrap()).await.is_err());
         owner.shutdown().await.unwrap();
     }
 
@@ -1087,15 +981,13 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn a_person_sees_which_download_failed_before_refreshing_into_an_older_version() {
+    async fn a_failed_newer_download_says_which_failed_before_refreshing_into_an_older_version() {
         let (owner, backend, _) = world(false);
         let old = staged(&owner).await;
         backend.offer("2.0.0-alpha.87", "2.0.0-alpha.87+bbbbbbbbbbbb", false);
         *backend.refuse_download.lock().unwrap() = Some("Signature mismatch.".into());
-        owner.discover(Asked::Schedule).await.unwrap();
-        let offer = phase(&owner, Phase::Available).await;
-        owner.prepare_update(offer.token.as_deref().unwrap(), Preparation::Download).await.unwrap();
-        let kept = phase(&owner, Phase::Staged).await;
+        let kept = settled_on(&owner, Asked::Schedule).await;
+        assert_eq!(kept.phase, Phase::Staged);
         assert_eq!(kept.token, Some(old));
         assert_eq!(kept.message.as_deref(), Some("Could not download alpha.87. Signature mismatch. Kept alpha.86. Trying again at 19:40."));
         owner.shutdown().await.unwrap();

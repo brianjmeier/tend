@@ -98,7 +98,6 @@ const updatesPort = (installed: string[]): UpdatesPort => ({
     installed.push(token);
     return STAGED;
   },
-  prepare: async () => STAGED,
   cancel: async () => STAGED,
   switchNow: async () => STAGED,
   retry: async () => STAGED,

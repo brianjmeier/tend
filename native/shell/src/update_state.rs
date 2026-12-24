@@ -26,7 +26,6 @@ pub(crate) struct Candidate<A> {
 }
 
 pub(crate) enum Prepared {
-    Offered,
     Fetching,
     Fetched(Download),
     Refused(Download, String),
@@ -36,7 +35,7 @@ pub(crate) enum Prepared {
 impl Prepared {
     fn download(&self) -> Option<&Download> {
         match self {
-            Prepared::Offered | Prepared::Fetching => None,
+            Prepared::Fetching => None,
             Prepared::Fetched(download) | Prepared::Refused(download, _) | Prepared::Staged(download) => Some(download),
         }
     }
@@ -120,16 +119,8 @@ impl<B: Backend> State<B> {
         if !self.candidate.as_ref().is_some_and(|candidate| candidate.prepared.settled()) {
             self.candidate = self.fallback.take();
         }
-        if !matches!(self.candidate.as_ref().map(|c| &c.prepared), Some(Prepared::Offered)) {
-            self.fallback = None;
-        }
+        self.fallback = None;
         self.view.phase = match self.candidate.as_ref().map(|candidate| &candidate.prepared) {
-            Some(Prepared::Offered) => {
-                self.view.downloaded = None;
-                self.view.total = None;
-                Phase::Available
-            }
-            Some(Prepared::Fetched(_)) => Phase::Downloaded,
             Some(Prepared::Staged(..)) => Phase::Staged,
             Some(Prepared::Refused(_, sentence)) => {
                 self.view.message = Some(sentence.clone());
@@ -152,7 +143,7 @@ impl<B: Backend> State<B> {
         self.view.message = Some(self.retried(sentence));
         self.view.version = version;
     }
-    pub(crate) fn after_check(&mut self, result: Result<Option<Checked<B::Artifact>>, String>, generation: u64, interactive: bool) -> Next<B::Artifact> {
+    pub(crate) fn after_check(&mut self, result: Result<Option<Checked<B::Artifact>>, String>, generation: u64) -> Next<B::Artifact> {
         let checked = match result {
             Err(message) => {
                 self.rest();
@@ -163,9 +154,6 @@ impl<B: Backend> State<B> {
                 return Next::Rest;
             }
             Ok(None) => {
-                if matches!(self.candidate.as_ref().map(|c| &c.prepared), Some(Prepared::Offered)) {
-                    self.candidate = self.fallback.take();
-                }
                 self.rest();
                 if self.candidate.is_none() && self.asked == Asked::Person {
                     self.view.message = Some("No newer version is available.".into());
@@ -180,28 +168,16 @@ impl<B: Backend> State<B> {
             if candidate.build.id == checked.build.id {
                 candidate.standing = checked.standing;
                 candidate.page = checked.page;
-                match &candidate.prepared {
-                    Prepared::Offered if !interactive => {
-                        self.view.phase = Phase::Downloading;
-                        self.view.downloaded = Some(0);
-                        self.view.total = None;
-                        return Next::Download(candidate.artifact.clone(), candidate.build.clone());
-                    }
-                    Prepared::Refused(download, _) | Prepared::Fetched(download)
-                        if !interactive || matches!(candidate.prepared, Prepared::Refused(..)) => {
-                        self.view.phase = Phase::Staging;
-                        return Next::Stage(candidate.build.clone(), download.clone());
-                    }
-                    _ => {}
+                if let Prepared::Refused(download, _) | Prepared::Fetched(download) = &candidate.prepared {
+                    self.view.phase = Phase::Staging;
+                    return Next::Stage(candidate.build.clone(), download.clone());
                 }
             }
             self.rest();
             return Next::Rest;
         }
         let artifact = Arc::new(checked.artifact);
-        if !matches!(self.candidate.as_ref().map(|c| &c.prepared), Some(Prepared::Offered)) {
-            self.fallback = self.candidate.take();
-        }
+        self.fallback = self.candidate.take();
         self.candidate = Some(Candidate {
             version: checked.version,
             notes: checked.notes,
@@ -210,28 +186,22 @@ impl<B: Backend> State<B> {
             page: checked.page,
             artifact: artifact.clone(),
             token: format!("update-{generation}"),
-            prepared: if interactive { Prepared::Offered } else { Prepared::Fetching },
+            prepared: Prepared::Fetching,
         });
         self.describe();
-        if interactive {
-            self.view.phase = Phase::Available;
-            self.view.downloaded = None;
-            self.view.total = None;
-            return Next::Rest;
-        }
         self.view.phase = Phase::Downloading;
         self.view.downloaded = Some(0);
         self.view.total = None;
         Next::Download(artifact, checked.build)
     }
-    pub(crate) fn after_download(&mut self, result: Result<Download, String>, interactive: bool) -> Option<Download> {
+    pub(crate) fn after_download(&mut self, result: Result<Download, String>) -> Option<Download> {
         match (result, self.candidate.as_mut()) {
             (Ok(download), Some(candidate)) => {
                 candidate.prepared = Prepared::Fetched(download.clone());
                 self.fallback = None;
-                self.view.phase = if interactive { Phase::Downloaded } else { Phase::Staging };
+                self.view.phase = Phase::Staging;
                 self.describe();
-                (!interactive).then_some(download)
+                Some(download)
             }
             (Ok(_), None) => {
                 self.rest();

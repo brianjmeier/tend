@@ -13,8 +13,6 @@ export const UPDATE_PHASES = [
   "unavailable",
   "idle",
   "checking",
-  "available",
-  "downloaded",
   "downloading",
   "staging",
   "ready",
@@ -68,7 +66,7 @@ export type UpdateSnapshot = Basis &
         readonly waiting: null;
       }
     | ({
-        readonly phase: "available" | "downloaded" | "downloading" | "staging";
+        readonly phase: "downloading" | "staging";
         readonly message: string | null;
         readonly waiting: null;
       } & Offered)
@@ -120,10 +118,6 @@ export type Builds =
 
 export type UpdatesPort = {
   readonly state: () => Promise<UpdateSnapshot>;
-  readonly prepare: (
-    token: string,
-    step: "download" | "stage",
-  ) => Promise<UpdateSnapshot>;
   readonly cancel: () => Promise<UpdateSnapshot>;
   readonly install: (token: string) => Promise<UpdateSnapshot>;
   readonly switchNow: () => Promise<UpdateSnapshot>;
@@ -159,8 +153,6 @@ const FIELDS = [
 const STAGED_FIELDS = ["buildId", "untested"];
 const WAITING_FIELDS = ["conversations", "remote", "deploy"];
 const OFFERED = new Set([
-  "available",
-  "downloaded",
   "downloading",
   "staging",
   "ready",
@@ -230,13 +222,6 @@ export const decodeUpdateSnapshot = (value: unknown): UpdateSnapshot => {
     throw refused();
   if (OFFERED.has(row.phase) && (!text(row.version) || !text(row.token)))
     throw refused();
-  if (
-    row.phase === "downloaded" &&
-    (!count(row.downloaded) ||
-      row.downloaded === 0 ||
-      row.total !== row.downloaded)
-  )
-    throw refused();
   if (row.phase === "ready" && !text(row.message)) throw refused();
   if (row.phase === "installing" && !text(row.version)) throw refused();
   if (row.phase === "failed" && (!text(row.message) || row.token !== null))
@@ -303,7 +288,6 @@ export const updatesPortOf = (shell: ShellCommands): UpdatesPort => {
   ): Promise<UpdateSnapshot> => accept(await shell.invoke(name, args));
   return {
     state: () => command("native_update_state", {}),
-    prepare: (token, step) => command("native_update_prepare", { token, step }),
     cancel: () => command("native_update_cancel", {}),
     install: (token) => command("native_update_install", { token }),
     switchNow: () => command("native_update_switch_now", {}),
@@ -340,18 +324,6 @@ export const updatesPortOf = (shell: ShellCommands): UpdatesPort => {
 };
 
 export type UpdatePress =
-  | {
-      readonly label: "Download";
-      readonly icon: IconName;
-      readonly act: "download";
-      readonly token: string;
-    }
-  | {
-      readonly label: "Install";
-      readonly icon: IconName;
-      readonly act: "stage";
-      readonly token: string;
-    }
   | {
       readonly label: "Refresh";
       readonly icon: IconName;
@@ -487,20 +459,6 @@ const news = (words: string, press: UpdatePress | null): UpdateLine => ({
 
 export const updateLineOf = (snapshot: UpdateSnapshot): UpdateLine => {
   switch (snapshot.phase) {
-    case "available":
-      return news(`${offeredName(snapshot)} is available`, {
-        label: "Download",
-        icon: "download",
-        act: "download",
-        token: snapshot.token,
-      });
-    case "downloaded":
-      return news(snapshot.message ?? `${offeredName(snapshot)} downloaded`, {
-        label: "Install",
-        icon: "package",
-        act: "stage",
-        token: snapshot.token,
-      });
     case "staged": {
       const name = shortName(snapshot);
       const ready = snapshot.staged.untested
@@ -573,10 +531,6 @@ export const updateStatusOf = (snapshot: UpdateSnapshot): UpdateStatus => {
   switch (snapshot.phase) {
     case "idle":
       return { tone: "fine", words: "up to date" };
-    case "available":
-      return { tone: "needs", words: "available" };
-    case "downloaded":
-      return { tone: "fine", words: "downloaded" };
     case "staged":
       return { tone: "needs", words: "update ready" };
     case "waiting":
@@ -620,8 +574,6 @@ export const progressOf = (snapshot: UpdateSnapshot): string | null => {
     case "unavailable":
     case "idle":
     case "incomplete":
-    case "available":
-    case "downloaded":
     case "staged":
     case "waiting":
     case "ready":

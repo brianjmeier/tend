@@ -449,14 +449,6 @@ export const askingUpdates = (
     (await asks(async () => ({ title, why }))) ? call() : port.state();
   return {
     state: port.state,
-    prepare: (token, step) =>
-      asked(
-        step === "download"
-          ? "Download the Tend update?"
-          : "Install the Tend update?",
-        () => port.prepare(token, step),
-        "Your current version stays open until you refresh",
-      ),
     cancel: () =>
       asked(
         "Cancel the pending update?",

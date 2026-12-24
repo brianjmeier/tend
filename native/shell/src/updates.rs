@@ -481,11 +481,6 @@ pub async fn native_update_choose(app: AppHandle, offers: Offers) -> Result<Snap
 }
 
 #[tauri::command]
-pub async fn native_update_prepare(app: AppHandle, token: String, step: crate::updater::Preparation) -> Result<Snapshot, String> {
-    owner(&app).prepare_update(&token, step).await
-}
-
-#[tauri::command]
 pub async fn native_update_install(app: AppHandle, token: String) -> Result<Snapshot, String> {
     owner(&app).install(&token).await
 }
@@ -668,17 +663,7 @@ mod tests {
         let world = World::new();
         *world.staged_id.lock().unwrap() = "1.0.1+abcdefabcdef".into();
         let owner = owner_of(&app, &world);
-        owner.discover(Asked::Person).await.unwrap();
-        let offer = settle(&owner, &[Phase::Available, Phase::Failed, Phase::Idle]).await;
-        let token = offer.token.as_deref().unwrap();
-        let folder = world.staged("1.0.1+abcdefabcdef");
-        assert!(!folder.join("Tend-1.0.1.app.tar.gz").exists());
-        owner.prepare_update(token, crate::updater::Preparation::Download).await.unwrap();
-        let saved = settle(&owner, &[Phase::Downloaded, Phase::Failed]).await;
-        assert_eq!(saved.phase, Phase::Downloaded);
-        assert!(folder.join("Tend-1.0.1.app.tar.gz").is_file());
-        assert!(!folder.join("Tend.app").exists());
-        owner.prepare_update(token, crate::updater::Preparation::Stage).await.unwrap();
+        owner.check(Asked::Schedule).await.unwrap();
         let staged = settle(&owner, &[Phase::Staged, Phase::Ready, Phase::Failed, Phase::Idle]).await;
         assert_eq!(staged.phase, Phase::Staged, "{staged:?}");
         assert_eq!(staged.version.as_deref(), Some("1.0.1"));
@@ -836,8 +821,9 @@ mod tests {
         }
 
         async fn asked(&self) -> Snapshot {
-            self.owner.discover(Asked::Person).await.unwrap();
-            settle(&self.owner, &[Phase::Available, Phase::Failed, Phase::Idle]).await
+            let from = self.emitted.lock().unwrap().len();
+            self.owner.check(Asked::Person).await.unwrap();
+            self.offered(from).await
         }
 
         async fn chose(&self, offers: Offers) -> Snapshot {
@@ -1002,8 +988,8 @@ mod tests {
             let app = app(&channel, &key, "1.0.0");
             let world = World::new();
             let owner = owner_of(&app, &world);
-            owner.discover(Asked::Person).await.unwrap();
-            let result = settle(&owner, &[Phase::Idle, Phase::Failed, Phase::Available]).await;
+            owner.check(Asked::Person).await.unwrap();
+            let result = settle(&owner, &[Phase::Idle, Phase::Failed]).await;
             assert_eq!((result.phase, result.version, result.token), (expected, None, None));
             if expected == Phase::Idle {
                 assert_eq!(result.message.as_deref(), Some("No newer version is available."));
