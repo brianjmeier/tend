@@ -27,12 +27,15 @@ import {
   absentOr,
   CHECKS,
   headCommit,
+  redChecksOf,
+  rollup,
   shape,
   suiteJob,
   supersededCancellations,
   type HeadCommit,
   type PrFacts,
   type PullState,
+  type Rollup,
 } from "../github/facts";
 import { allChecks, pull, type History } from "../github/pulls";
 import { withDismissals } from "./dismissals";
@@ -669,11 +672,29 @@ const noLog = (run: Run, why: string): CheckLog => ({
   cut: why,
 });
 
+export type FailedOn = {
+  readonly branch: string;
+  readonly pull: number | null;
+  readonly commit: string;
+  readonly at: string | null;
+};
+
+export type Elsewhere =
+  | {
+      readonly kind: "failed";
+      readonly looked: string;
+      readonly on: readonly FailedOn[];
+    }
+  | { readonly kind: "none"; readonly looked: string }
+  | { readonly kind: "unread"; readonly why: string };
+
+export type FailingCheck = CheckLog & { readonly failedElsewhere: Elsewhere };
+
 export type LogsAnswer =
   | {
       readonly kind: "found";
       readonly head: string;
-      readonly checks: readonly CheckLog[];
+      readonly checks: readonly FailingCheck[];
       readonly cut: string | null;
     }
   | Refused;
@@ -819,6 +840,153 @@ const logOf = async (
   );
 };
 
+export const ELSEWHERE_COMMITS = 10;
+export const ELSEWHERE_PULLS = 20;
+
+const LATELY_QUERY = `
+query($owner: String!, $name: String!, $commits: Int!, $pulls: Int!) {
+  rateLimit { cost remaining resetAt }
+  repository(owner: $owner, name: $name) {
+    defaultBranchRef { name target { ... on Commit { history(first: $commits) { nodes { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } } } }
+    pullRequests(states: OPEN, first: $pulls, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes {
+      number headRefName
+      commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
+    } }
+  }
+}`;
+
+type Ran = {
+  readonly oid: string;
+  readonly committedDate: string | null;
+  readonly statusCheckRollup: Rollup | null;
+};
+
+const ran = shape<Ran>({
+  oid: text,
+  committedDate: absentOr(text, null),
+  statusCheckRollup: absentOr(rollup, null),
+});
+
+const lately = shape<{
+  readonly repository: {
+    readonly defaultBranchRef: {
+      readonly name: string;
+      readonly target: {
+        readonly history: { readonly nodes: readonly Ran[] } | null;
+      } | null;
+    } | null;
+    readonly pullRequests: {
+      readonly nodes: readonly {
+        readonly number: number;
+        readonly headRefName: string;
+        readonly commits: HeadCommit;
+      }[];
+    };
+  };
+}>({
+  repository: shape({
+    defaultBranchRef: absentOr(
+      shape({
+        name: text,
+        target: absentOr(
+          shape({
+            history: absentOr(shape({ nodes: list(ran) }), null),
+          }),
+          null,
+        ),
+      }),
+      null,
+    ),
+    pullRequests: shape({
+      nodes: list(
+        shape({ number: whole, headRefName: text, commits: headCommit }),
+      ),
+    }),
+  }),
+});
+
+type Seen = {
+  readonly on: Omit<FailedOn, "at">;
+  readonly committed: string | null;
+  readonly rollup: Rollup | null;
+};
+
+const failedLately = async (
+  github: Client,
+  ref: PrRef,
+  within: number,
+): Promise<
+  | {
+      readonly kind: "seen";
+      readonly looked: string;
+      readonly seen: readonly Seen[];
+    }
+  | { readonly kind: "unread"; readonly why: string }
+> => {
+  const read = await github.within(within, async (bounded) => {
+    const raw = await bounded.graphql(LATELY_QUERY, {
+      owner: ref.owner,
+      name: ref.repo,
+      commits: ELSEWHERE_COMMITS,
+      pulls: ELSEWHERE_PULLS,
+    });
+    if (raw.kind === "fault") return raw;
+    const answered = decodeWith(lately, raw.value);
+    return answered.kind === "refused"
+      ? { kind: "fault", fault: { kind: "decode", why: answered.why } }
+      : { kind: "read", value: answered.value.repository };
+  });
+  if (read.kind === "fault")
+    return { kind: "unread", why: faultWords(read.fault) };
+  const branch = read.value.defaultBranchRef;
+  const commits =
+    branch === null
+      ? []
+      : (branch.target?.history?.nodes ?? []).map((commit): Seen => ({
+          on: { branch: branch.name, pull: null, commit: commit.oid },
+          committed: commit.committedDate,
+          rollup: commit.statusCheckRollup,
+        }));
+  const pulls = read.value.pullRequests.nodes.flatMap((other): Seen[] =>
+    other.number === ref.number || other.commits.oid === null
+      ? []
+      : [
+          {
+            on: {
+              branch: other.headRefName,
+              pull: other.number,
+              commit: other.commits.oid,
+            },
+            committed: other.commits.at,
+            rollup: other.commits.rollup,
+          },
+        ],
+  );
+  const looked = [
+    ...(branch === null
+      ? []
+      : [`the last ${commits.length} commits of ${branch.name}`]),
+    `the heads of the ${pulls.length} other open pull requests updated last`,
+  ].join(" and ");
+  return { kind: "seen", looked, seen: [...commits, ...pulls] };
+};
+
+const elsewhereOf = (
+  found: Awaited<ReturnType<typeof failedLately>>,
+  check: string,
+): Elsewhere => {
+  if (found.kind === "unread") return found;
+  const on = found.seen.flatMap((one): FailedOn[] => {
+    const red = redChecksOf(one.rollup).find((run) => run.name === check);
+    return red === undefined
+      ? []
+      : [{ ...one.on, at: red.at ?? one.committed }];
+  });
+  return on.length === 0
+    ? { kind: "none", looked: found.looked }
+    : { kind: "failed", looked: found.looked, on };
+};
+
 export const logs = async (tend: Tend, ref: PrRef): Promise<LogsAnswer> => {
   const github = client(tend);
   const clock = tend.world.clock;
@@ -855,15 +1023,25 @@ export const logs = async (tend: Tend, ref: PrRef): Promise<LogsAnswer> => {
       url: run.html_url,
     }))
     .filter(failing);
-  const checks: CheckLog[] = [];
+  const elsewhere =
+    failed.length === 0 ? null : failedLately(github, ref, left());
+  const tails: CheckLog[] = [];
   for (const run of failed) {
     const one =
       clock.now() >= until
         ? logged(unreadInTime(run))
         : await logOf(github, ref, run, left());
     if (one.kind === "refused") return one;
-    checks.push(one.log);
+    tails.push(one.log);
   }
+  const looked = elsewhere === null ? null : await elsewhere;
+  const checks =
+    looked === null
+      ? []
+      : tails.map((one): FailingCheck => ({
+          ...one,
+          failedElsewhere: elsewhereOf(looked, one.check),
+        }));
   const unread = listed.value.total_count - listed.value.check_runs.length;
   return {
     kind: "found",
