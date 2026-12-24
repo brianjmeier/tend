@@ -5222,14 +5222,32 @@
     },
     "overlay.here": {
       "input": {
-        "struct": {
-          "changes": "whole",
-          "shown": "flag"
+        "filledSince": {
+          "letGo": null
+        },
+        "of": {
+          "struct": {
+            "changes": "whole",
+            "shown": "flag",
+            "letGo": {
+              "nullable": {
+                "struct": {
+                  "n": "whole",
+                  "keyboard": {
+                    "words": ["elsewhere", "let-go", "used", "writing"]
+                  }
+                }
+              }
+            }
+          }
         }
       },
       "answer": {
         "struct": {
-          "changes": "whole"
+          "changes": "whole",
+          "letGo": {
+            "nullable": "whole"
+          }
         }
       }
     },

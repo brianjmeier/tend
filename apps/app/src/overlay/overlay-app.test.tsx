@@ -25,7 +25,7 @@ import {
   type Call,
   type ProposedSettings,
 } from "../../../../packages/protocol/src/index";
-import type { Glance } from "../../../../packages/protocol/src/overlay";
+import type { Glance, LetGo } from "../../../../packages/protocol/src/overlay";
 import type { Data } from "../../../../packages/view/src/index";
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake";
 import { manualClock, seqIds } from "../../../../packages/world/src/fake";
@@ -35,15 +35,17 @@ import { pickingNothing } from "../../test-support/files";
 import { fakeScroll } from "../../test-support/scroll";
 import { fakeVisibility } from "../../test-support/visibility";
 import { OverlayApp, SETTLE_AFTER_MS } from "./overlay-app";
+import { PRESSED_FOR_MS } from "./in-use";
 import { AT_REST, type TrayPort, type TrayShown } from "./tray";
 import { memoryNotes } from "../../test-support/starts";
 import { fakeStored } from "../stored/fake";
 import { RESTING_APPEARANCE } from "../../test-support/appearance";
 import { letThrough } from "../../test-support/typed-gate";
 
-import type {
-  Call as Ask,
-  Client,
+import {
+  answerOf,
+  type Call as Ask,
+  type Client,
 } from "../../../../packages/client/src/index";
 import { overlayHome, overlaySetting } from "../../test-support/overlay";
 import {
@@ -86,6 +88,10 @@ const fakeTray = () => {
     holds: (kind) => void asked.push(`holds ${kind}`),
     tell: (telling) => void asked.push(`tell ${telling}`),
     settled: () => void asked.push("settled"),
+    letGo: async (inUse) => {
+      asked.push(`let go, in use: ${inUse}`);
+      return inUse ? "kept" : "let-go";
+    },
   };
   return {
     tray,
@@ -107,12 +113,8 @@ const calm = (data: Data): Data => ({
 
 const mounted = (data: Data | null) => mountedWith(data, () => NOWHERE);
 
-const mountedWith = (
-  data: Data | null,
-  stashes: Stashes,
-  more: Script = {},
-) => {
-  const client = fakeClient({
+const clientOf = (data: Data | null, more: Script = {}) =>
+  fakeClient({
     live: [
       {
         kind: "stand",
@@ -133,6 +135,13 @@ const mountedWith = (
       ...more,
     },
   });
+
+const mountedWith = (
+  data: Data | null,
+  stashes: Stashes,
+  more: Script = {},
+) => {
+  const client = clientOf(data, more);
   return {
     ...renderOverlay(client, manualClock(FIXTURE_NOW), stashes),
     client,
@@ -165,6 +174,29 @@ const renderOverlay = (
     />,
   );
   return { view, asked, told, clock, visibility };
+};
+
+/** Holds the call by which the daemon asks the page for the keyboard, and hears what the page says. */
+const askedForIt = (client: Client) => {
+  const heard: LetGo[] = [];
+  let answers = (_n: number): void => {};
+  const call = ((name: string, input: { readonly letGo: LetGo }) => {
+    if (name !== "overlay.here")
+      return client.call(name as never, input as never);
+    heard.push(input.letGo);
+    return new Promise((said) => {
+      answers = (letGo) =>
+        said(answerOf("overlay.here", 200, { changes: 0, letGo }));
+    });
+  }) as unknown as Client["call"];
+  return {
+    client: { ...client, call },
+    asks: async (n: number) => {
+      await act(async () => answers(n));
+      await waitFor(() => expect(heard.at(-1)?.n).toBe(n));
+      return heard.at(-1)?.keyboard;
+    },
+  };
 };
 
 const TURNED_ON = overlaySetting("overlay.on", "on", { kind: "toggle" }, "off");
@@ -907,6 +939,145 @@ describe("Home's Tendy over your other windows", () => {
     expect(told()).toEqual([true, false]);
     act(visibility.show);
     expect(told()).toEqual([true, false, true]);
+  });
+
+  describe("asked to let the keyboard go for a Tendy that takes over", () => {
+    const opened = async (client: Client, clock = manualClock(FIXTURE_NOW)) => {
+      const keyboard = askedForIt(client);
+      const { asked, told } = renderOverlay(
+        keyboard.client,
+        clock,
+        () => NOWHERE,
+      );
+      await sprite();
+      const opens = async () => {
+        told({ kind: "open", left: true, up: true });
+        return body().findByRole("textbox", { name: "Message" });
+      };
+      let n = 0;
+      return {
+        field: await opens(),
+        asked,
+        asks: () => keyboard.asks((n += 1)),
+        waits: (ms: number) => act(() => clock.advance(ms)),
+        reopens: () => {
+          told({ kind: "away", left: true, up: true });
+          return opens();
+        },
+      };
+    };
+
+    test("the open chat does while only Tend put the keyboard in its empty box, and stays open", async () => {
+      const m = await opened(clientOf(calm(fixture())));
+      expect(document.activeElement).toBe(m.field);
+      expect([await m.asks(), m.asked.at(-1)]).toEqual([
+        "let-go",
+        "let go, in use: false",
+      ]);
+      expect(body().getByRole("textbox", { name: "Message" })).toBe(m.field);
+    });
+
+    test("once the person has pressed in the empty box they are writing, however long they think, until the chat closes", async () => {
+      const m = await opened(clientOf(calm(fixture())));
+      fireEvent.pointerDown(m.field);
+      m.waits(5_000);
+      const pressed = [await m.asks(), m.asked.at(-1)];
+      await m.reopens();
+      expect([pressed, await m.asks()]).toEqual([
+        ["writing", "let go, in use: true"],
+        "let-go",
+      ]);
+    });
+
+    test("going to the box with Tab is the person's too", async () => {
+      const m = await opened(clientOf(calm(fixture())));
+      const tendy = body().getByRole("button", { name: "Talk to Home" });
+      act(() => tendy.focus());
+      fireEvent.keyDown(tendy, { key: "Tab", code: "Tab" });
+      act(() => m.field.focus());
+      m.waits(5_000);
+      expect(await m.asks()).toBe("writing");
+    });
+
+    test("words count as writing, also after the person took them out again, until they are sent", async () => {
+      const m = await opened(clientOf(calm(fixture())));
+      const types = (value: string) =>
+        fireEvent.input(m.field, { target: { value } });
+      types("Wait");
+      const typed = await m.asks();
+      types("");
+      m.waits(5_000);
+      const deleted = await m.asks();
+      types("Go on");
+      fireEvent.keyDown(m.field, { key: "Enter", code: "Enter" });
+      await waitFor(() =>
+        expect((m.field as HTMLTextAreaElement).value).toBe(""),
+      );
+      expect([typed, deleted, await m.asks()]).toEqual([
+        "writing",
+        "writing",
+        "let-go",
+      ]);
+    });
+
+    test("a press or a key elsewhere in the chat keeps it for two seconds", async () => {
+      const m = await opened(clientOf(calm(fixture())));
+      fireEvent.pointerDown(body().getByRole("log"));
+      const pressed = await m.asks();
+      m.waits(PRESSED_FOR_MS);
+      expect([pressed, await m.asks()]).toEqual(["used", "let-go"]);
+    });
+
+    test("a passage quoted or a file put in the box is writing, also after it was taken out, and an open picker is in use", async () => {
+      const home = await connected();
+      home.program.play([{ kind: "say", text: "The lockfile is stale." }]);
+      await act(() => home.ask("why is it red?"));
+      const m = await opened(home.client, home.clock);
+      const answer = await body().findByText("The lockfile is stale.");
+
+      const picker = body().getByRole("button", {
+        name: /^Choose the program and model\./,
+      });
+      fireEvent.click(picker);
+      await body().findByRole("dialog");
+      const picking = await m.asks();
+      fireEvent.click(picker);
+      await waitFor(() => expect(body().queryByRole("dialog")).toBeNull());
+
+      act(() => {
+        document.getSelection()!.selectAllChildren(answer);
+        document.dispatchEvent(
+          new document.defaultView!.Event("selectionchange"),
+        );
+      });
+      fireEvent.click(
+        body().getByRole("button", { name: "Comment on the selection" }),
+      );
+      const quoted = [await m.asks()];
+      fireEvent.click(body().getByRole("button", { name: "Remove quote 1" }));
+      quoted.push(await m.asks());
+
+      const field = await m.reopens();
+      const again = await m.asks();
+      const png = new File([new Uint8Array(3)], "shot.png", {
+        type: "image/png",
+      });
+      fireEvent.paste(field, {
+        clipboardData: { items: [{ kind: "file", getAsFile: () => png }] },
+      });
+      const remove = await body().findByRole("button", {
+        name: "Remove shot.png",
+      });
+      const attached = [await m.asks()];
+      fireEvent.click(remove);
+      attached.push(await m.asks());
+      expect([picking, quoted, again, attached]).toEqual([
+        "used",
+        ["writing", "writing"],
+        "let-go",
+        ["writing", "writing"],
+      ]);
+    });
   });
 
   test("wake words changed in Settings while it listens lean the microphone toward them and wake Tendy from then on", async () => {

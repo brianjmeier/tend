@@ -2,7 +2,11 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-import type { TrayPort, TrayShown } from "../../app/src/overlay/tray";
+import type {
+  KeyboardLet,
+  TrayPort,
+  TrayShown,
+} from "../../app/src/overlay/tray";
 import type { Heard, Shell } from "../../app/src/shell-bridge";
 import type { ShellCommands } from "../../app/src/updates/updates";
 import type { FullScreen } from "../../app/src/screen/window-screen";
@@ -51,6 +55,7 @@ export const trayIn = (
           void invoke("overlay_holds", { holds: kind }).catch(said),
         tell: (telling) => void invoke("overlay_tell", { telling }).catch(said),
         settled: () => void invoke("overlay_settled").catch(said),
+        letGo: (inUse) => invoke<KeyboardLet>("overlay_let_go", { inUse }),
       }
     : null;
 

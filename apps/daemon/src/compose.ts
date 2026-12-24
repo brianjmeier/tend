@@ -2674,7 +2674,7 @@ const composeIn = async (
       asks.raiseFor(toolkit, owner, trouble, named),
     offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
     offered: (toolkit, by) => offers.offered(toolkit, by),
-    computer: { allowApp: apps.allow },
+    computer: { allowApp: apps.allow, freeKeyboard: overlayPage.letGo },
     lastWrote: (tendy) => wrote.at(tendy),
     troubles: () => troubleGroups(),
     openAsks: () => asks.open(),

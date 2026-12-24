@@ -1,5 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import {
+  NONE_READ,
+  NOT_ASKED,
+  type LetGo,
+} from "../../../packages/protocol/src/overlay";
+import {
   cleanupScratch,
   FAKE_REPO,
   homeOf,
@@ -120,6 +125,30 @@ test("Tendies on both sides of a link use the person's Mac by name, and never Te
           })
         ).kind,
       ).toBe("refused");
+      // The overlay's chat has the keyboard, and its page says what the person does there.
+      const page = (changes: number, letGo: LetGo) =>
+        rpcAnswer(pair.home, "overlay.here", pair.home.app, {
+          changes,
+          shown: true,
+          letGo,
+        });
+      const clicks = () =>
+        mcpCalled(daemon, token, "computer_click", { ...click, window: 7 });
+      const { changes } = await page(NONE_READ, NOT_ASKED);
+      await mcpCalled(daemon, token, "computer_takeOver", { why: "sorting" });
+      mac.now({ front: false });
+      const hears = page(changes, NOT_ASKED);
+      const whileWriting = clicks();
+      const first = (await hears).letGo!;
+      const hearsAgain = page(changes, { n: first, keyboard: "writing" });
+      expect(JSON.stringify(await whileWriting)).toContain(
+        "The person is writing in Tend's chat",
+      );
+      const afterwards = clicks();
+      const second = (await hearsAgain).letGo!;
+      mac.now({ front: true });
+      void page(changes, { n: second, keyboard: "let-go" }).catch(() => {});
+      expect(await afterwards).toMatchObject({ kind: "done" });
       await mcpCalled(daemon, token, "computer_giveBack", {});
     }
     expect(listings[0]).toEqual(listings[1]);
@@ -147,7 +176,7 @@ test("Tendies on both sides of a link use the person's Mac by name, and never Te
       mac.asked.flatMap((one) =>
         one.tool === "click" ? [one.input.session] : [],
       ),
-    ).toEqual([far, near]);
+    ).toEqual([far, far, near, near]);
     expect(mac.misfits).toEqual([]);
     expect([...ran]).toEqual(["dialing"]);
   } finally {

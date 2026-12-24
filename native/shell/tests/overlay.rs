@@ -3,7 +3,7 @@
 
 use std::cell::Cell;
 
-use tend_window::overlay::{AT_REST, Area, Holds, Keyboard, LINE, OVERLAY, Point, SEAT_FILE, Shown, TRAY, Toward, Tray, away_on, bottom_up, carried_to, ends_app, give_back, keys_of, leaves_first, pressed, settles, told_to, read_seat, rest_of, retold, seat_in, seat_of, shown_of, size_of, toward_of, write_seat};
+use tend_window::overlay::{AT_REST, Area, Holds, Keyboard, KeyboardLet, LINE, OVERLAY, Point, SEAT_FILE, Shown, TRAY, Toward, Tray, away_on, bottom_up, carried_to, ends_app, give_back, keys_of, leaves_first, let_go_unless, pressed, settles, told_to, read_seat, rest_of, retold, seat_in, seat_of, shown_of, size_of, toward_of, write_seat};
 
 const BUILT_IN: Area = Area { x: 0.0, y: 25.0, width: 1512.0, height: 920.0 };
 const BESIDE: Area = Area { x: 1512.0, y: -300.0, width: 1920.0, height: 1080.0 };
@@ -210,6 +210,17 @@ fn a_chat_opened_over_one_of_tends_windows_gives_the_keyboard_to_the_one_used_la
 fn a_chat_without_the_keyboard_is_put_away_without_moving_it() {
     let mac = Mac::with_in_front("Chrome", "a page");
     assert_eq!((give_back(&mac), mac.asked.get(), mac.typing_reaches()), (Ok(()), 0, "a page"));
+}
+
+#[test]
+fn for_a_tendy_that_takes_over_the_open_chat_lets_the_keyboard_go_unless_the_page_says_it_is_in_use() {
+    let mac = Mac::with_in_front("Chrome", "a page");
+    assert_eq!((let_go_unless(true, &mac), mac.asked.get()), (Ok(KeyboardLet::Elsewhere), 0));
+    mac.chat_takes_it();
+    assert_eq!((let_go_unless(true, &mac), mac.typing_reaches()), (Ok(KeyboardLet::Kept), CHAT));
+    assert_eq!((let_go_unless(false, &mac), mac.typing_reaches()), (Ok(KeyboardLet::LetGo), "a page"));
+    let told = [KeyboardLet::Elsewhere, KeyboardLet::LetGo, KeyboardLet::Kept].map(|one| serde_json::to_value(one).expect("it is written"));
+    assert_eq!(told, ["elsewhere", "let-go", "kept"]);
 }
 
 #[test]

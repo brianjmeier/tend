@@ -105,6 +105,7 @@ pub fn with_invoke_handler(builder: Builder<Wry>) -> Builder<Wry> {
         overlay::overlay_holds,
         overlay::overlay_tell,
         overlay::overlay_settled,
+        overlay::overlay_let_go,
         overlay::overlay_watch
     ])
 }

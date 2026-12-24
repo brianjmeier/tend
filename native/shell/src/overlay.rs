@@ -186,6 +186,25 @@ pub fn give_back(keyboard: &impl Keyboard) -> Result<(), String> {
     if keyboard.is_with_the_chat() { Err("Home's Tendy could not let the keyboard go".to_owned()) } else { Ok(()) }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum KeyboardLet {
+    Elsewhere,
+    LetGo,
+    Kept,
+}
+
+/// Lets the keyboard go for a Tendy that takes over. Only the page knows whether the person uses it there.
+pub fn let_go_unless(in_use: bool, keyboard: &impl Keyboard) -> Result<KeyboardLet, String> {
+    if !keyboard.is_with_the_chat() {
+        return Ok(KeyboardLet::Elsewhere);
+    }
+    if in_use {
+        return Ok(KeyboardLet::Kept);
+    }
+    give_back(keyboard).map(|()| KeyboardLet::LetGo)
+}
+
 pub fn pressed(tray: Tray) -> Tray {
     match tray {
         Tray::Away | Tray::Told => Tray::Open,
@@ -311,8 +330,12 @@ impl Keyboard for OnThisMac<'_> {
     }
 }
 
+fn on_this_mac(panel: &NSPanel) -> Result<OnThisMac<'_>, String> {
+    Ok(OnThisMac { panel, tend: NSApplication::sharedApplication(main_thread()?) })
+}
+
 fn given_back(panel: &NSPanel) -> Result<(), String> {
-    give_back(&OnThisMac { panel, tend: NSApplication::sharedApplication(main_thread()?) })
+    give_back(&on_this_mac(panel)?)
 }
 
 fn told(overlay: &Overlay, shown: Shown) -> Result<(), String> {
@@ -576,6 +599,11 @@ pub fn overlay_tell(app: AppHandle, overlay: State<'_, Overlay>, telling: bool) 
 pub fn overlay_settled(app: AppHandle, overlay: State<'_, Overlay>) -> Result<(), String> {
     let shown = overlay.with(|held| held.shown)?;
     settle(&app, shown)
+}
+
+#[tauri::command]
+pub fn overlay_let_go(app: AppHandle, in_use: bool) -> Result<KeyboardLet, String> {
+    app.get_webview_panel(OVERLAY).map_or(Ok(KeyboardLet::Elsewhere), |panel| let_go_unless(in_use, &on_this_mac(panel.as_panel())?))
 }
 
 #[tauri::command]

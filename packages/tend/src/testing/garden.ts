@@ -411,6 +411,7 @@ import {
   type Describing,
   type TendyKept,
 } from "../describe";
+import type { ChatKeyboard } from "../../../protocol/src/overlay";
 import { pageBodyRefusal } from "../../../protocol/src/page-check";
 import { drawnStaysWords, eraser, nothingDrawnWords } from "../erase";
 import { placer } from "../place";
@@ -586,6 +587,8 @@ export type Garden = RoleBook &
     erase(tendy: TendyId, card: Erased): Promise<Answer>;
     place(tendy: TendyId, place: CardPlace): Promise<Answer>;
     folder(yours: YourFolder): void;
+    /** What the overlay's chat does when a Tendy that takes over needs the keyboard. It does not have it before this is called. */
+    chat(asked: () => ChatKeyboard): void;
     lock(tendy: TendyId): Answer;
     drop(tendy: TendyId, proposal: string): Answer;
     proposedName(tendy: TendyId): string | null;
@@ -2457,6 +2460,7 @@ export const gardenDescribedBy = (
   };
   const worktreeName = (tendy: TendyId): string =>
     getTendy(roster.roster(), tendy)?.name ?? tendy;
+  let chatAsked = (): ChatKeyboard => "elsewhere";
   const codeHere: { now: CodeHere } = {
     now: { sdk: FAKE_SDK, yours: { kind: "unnamed", from: "here" } },
   };
@@ -3389,6 +3393,7 @@ export const gardenDescribedBy = (
           ]);
         return done("written", ALLOWED_APPS);
       },
+      freeKeyboard: async () => chatAsked(),
     },
     setting: (tend, setting) => {
       const declared = settings.get(setting);
@@ -4231,6 +4236,9 @@ export const gardenDescribedBy = (
     place: placedOn,
     folder: (yours) => {
       codeHere.now = { ...codeHere.now, yours };
+    },
+    chat: (asked) => {
+      chatAsked = asked;
     },
     lock: (tendy) => {
       const changed = locked(boardOf(tendy), {

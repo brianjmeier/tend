@@ -679,7 +679,11 @@
     "after": 3,
     "seen": { "started": true, "ready": true, "level": 0.25 }
   },
-  "overlay.here": { "changes": 2, "shown": true },
+  "overlay.here": {
+    "changes": 2,
+    "shown": true,
+    "letGo": { "n": 4, "keyboard": "let-go" }
+  },
   "overlay.there": {},
   "overlay.forget": {},
   "overlay.screen": {

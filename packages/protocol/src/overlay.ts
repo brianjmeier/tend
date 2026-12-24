@@ -313,16 +313,47 @@ export const hearing = union<Hearing>({
 
 export const NONE_READ = 0;
 
+/** What became of the keyboard when a Tendy took over and the overlay's chat was asked to let it go. The chat did not have it, it let go, the person has words in it, or it is in use in another way. */
+export type ChatKeyboard = "elsewhere" | "let-go" | "writing" | "used";
+
+export type LetGo = { readonly n: number; readonly keyboard: ChatKeyboard };
+
 export type OverlayHere = {
   readonly changes: number;
   readonly shown: boolean;
+  /** The page's last answer to being asked to let the keyboard go. Null from the page of an older build, which is not asked. */
+  readonly letGo: LetGo | null;
 };
 
-export const overlayHere = struct<OverlayHere>({ changes: whole, shown: flag });
+export const NOT_ASKED: LetGo = { n: 0, keyboard: "elsewhere" };
 
-export type OverlayChanges = { readonly changes: number };
+export const overlayHere = filledSince(
+  { letGo: null },
+  struct<OverlayHere>({
+    changes: whole,
+    shown: flag,
+    letGo: nullable(
+      struct<LetGo>({
+        n: whole,
+        keyboard: words(["elsewhere", "let-go", "writing", "used"]),
+      }),
+    ),
+  }),
+);
 
-export const overlayChanges = struct<OverlayChanges>({ changes: whole });
+export type OverlayChanges = {
+  readonly changes: number;
+  /** Set while a Tendy that takes over waits for the page to let the keyboard go. */
+  readonly letGo: number | null;
+};
+
+export const overlayChanges = struct<OverlayChanges>({
+  changes: whole,
+  letGo: nullable(whole),
+});
+
+/** How long a Tendy waits for that. A page that has not answered by then counts as in use. */
+export const LETS_GO_WITHIN_MS = 1_000;
 
 export type OverlayThere = { readonly there: boolean };
 

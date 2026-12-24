@@ -763,9 +763,10 @@ describe("listening on the Mac", () => {
           }),
         },
       });
-      await page.here({ changes: 0, shown: true }, never());
+      await page.here({ changes: 0, shown: true, letGo: null }, never());
       clock.advance(PAGE_GONE_MS - 1);
-      if (returns) void page.here({ changes: 1, shown: true }, never());
+      if (returns)
+        void page.here({ changes: 1, shown: true, letGo: null }, never());
       clock.advance(1);
       const looked = await look(
         { app: null },
