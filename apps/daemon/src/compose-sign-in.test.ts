@@ -109,6 +109,9 @@ const cardOf = async (b: Bench): Promise<Call | null> =>
     (one) => one.from === b.daemon.home && one.wants.kind === "secret",
   ) ?? null;
 
+const liveOf = (b: Bench, program: PipedProgram): boolean =>
+  b.fake.live().map(groupIdText).includes(groupIdText(program.group));
+
 const letterWith = async (
   b: Bench,
   tendy: TendyId,
@@ -217,5 +220,63 @@ describe("a Tendy asks the person to sign in to a program on its machine, and ne
     const still = await cardOf(b);
     await b.daemon.stop();
     expect([tried.status, still?.id]).toEqual([401, card.id]);
+  });
+  test("a card the person clears stops the program at once, and the Tendy hears the card was cleared", async () => {
+    const b = await bench();
+    const { program } = await asked(b);
+    const card = (await cardOf(b))!;
+    const cleared = await rpc(b.daemon, "asks.dismiss", b.daemon.app, {
+      ask: card.id,
+    });
+    const told = await letterWith(b, b.daemon.home, "cleared");
+    const live = await until(
+      async () => liveOf(b, program),
+      (seen) => !seen,
+    );
+    const gone = await cardOf(b);
+    await b.daemon.stop();
+    expect([cleared.status, live, gone]).toEqual([200, false, null]);
+    expect(told).toContain(card.id);
+  });
+
+  test("a card the Tendy withdraws stops the program at once", async () => {
+    const b = await bench();
+    const { program } = await asked(b);
+    const card = (await cardOf(b))!;
+    const withdrawn = await b.call("messages.withdraw", {
+      ask: card.id,
+      why: "the deploy check runs tomorrow instead",
+      answeredElsewhere: null,
+    });
+    const live = await until(
+      async () => liveOf(b, program),
+      (seen) => !seen,
+    );
+    await b.daemon.stop();
+    expect([withdrawn.kind, live]).toEqual(["done", false]);
+  });
+
+  test("a code typed just before the card's time, to a program that then hangs, ends at the card's time: the program is stopped and the Tendy hears the sign-in expired, never the runner's own words", async () => {
+    const b = await bench();
+    const { program } = await asked(b);
+    const card = (await cardOf(b))!;
+    b.daemon.clock.advance(SIGN_IN_ANSWER_WITHIN_MS - 1_000);
+    const answer = rpc(b.daemon, "asks.answer", b.daemon.app, {
+      ask: card.id,
+      version: card.version,
+      replies: [{ kind: "words", words: CODE }],
+    });
+    const sent = await firstSent(program);
+    b.daemon.clock.advance(1_000);
+    const answered = await answer;
+    const told = await letterWith(b, b.daemon.home, expiredWords("gcloud"));
+    const live = await until(
+      async () => liveOf(b, program),
+      (seen) => !seen,
+    );
+    await b.daemon.stop();
+    expect([sent, answered.status, live]).toEqual([`${CODE}\n`, 200, false]);
+    expect(told).toContain(expiredWords("gcloud"));
+    expect(told.includes("Start over")).toBe(false);
   });
 });

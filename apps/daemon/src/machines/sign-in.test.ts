@@ -84,6 +84,7 @@ const bench = async () => {
   return {
     fake,
     pipe,
+    signing,
     machines,
     reported,
     near: links.get(box) as Link,
@@ -167,6 +168,50 @@ describe("a machine's sign-in", () => {
       { started, standing: { step: 0, status: { kind: "waiting" } } },
     ] as never);
     expect([fake.processes.ran().length, reported]).toEqual([1, []]);
+  });
+
+  test("a Tendy's sign-in of the same program, in a slot of its own, is neither shown nor joined: a press starts the machine's own, and the code and the redial go to it", async () => {
+    const { fake, pipe, signing, machines, near, stop } = await bench();
+    fake.processes.scriptArgs(
+      "/bin/sh",
+      ["-c", MERGED, "sky", "login", "--no-browser"],
+      { kind: "runs" },
+    );
+    const told = `Go to the following link in your browser:\n\n    ${PAGE}\n\nEnter the verification code:`;
+    const tendys = signing.begin({
+      program: "sky",
+      shown: "Sky",
+      account: { kind: "own" },
+      executable: "sky",
+      signIn: SKY.signIn,
+      env: [],
+      slot: "tendy-fern sky",
+      pages: { kind: "on", hosts: SKY.pages },
+      signedIn: async () => {},
+    });
+    const theirs = await fake.processes.piped();
+    await printed(theirs, told);
+    await tendys;
+    const shown = machines.underWay(box);
+    const begun = machines.begin(box);
+    const own = await fake.processes.piped();
+    await printed(own, told);
+    const started = await begun;
+    const finishing = machines.complete("k-2", "good-code");
+    const sent = await firstSent(own);
+    pipe.admit(box);
+    fake.processes.end(own.group, { kind: "code", code: 0 });
+    await finishing;
+    await settle();
+    const live = fake.processes.live().length;
+    stop();
+    expect([
+      shown,
+      started.kind === "answered" ? started.value.key : started,
+      sent,
+      near.state().kind,
+      live,
+    ]).toEqual([null, "k-2", "good-code\n", "down", 1]);
   });
 
   test("the page offered is an https one on a host its cure allows: a notice's address and a plain http one printed first are passed over", async () => {

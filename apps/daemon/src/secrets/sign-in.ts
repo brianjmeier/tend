@@ -31,7 +31,7 @@ export const refusedWords = (program: string, why: string): string =>
   `${program} refused the sign-in: ${why}`;
 
 export const expiredWords = (program: string): string =>
-  `The sign-in to ${program} expired: the person did not answer within ${SIGN_IN_ANSWER_WITHIN_MS / 60_000} minutes, so it was stopped. Ask again when they can sign in.`;
+  `The sign-in to ${program} expired: it did not finish within ${SIGN_IN_ANSWER_WITHIN_MS / 60_000} minutes, so it was stopped. Ask again when the person can sign in.`;
 
 const SIGN_IN_ENDED = "That sign-in has ended.";
 
@@ -45,6 +45,7 @@ const BY_A_TENDY = {
 export type ProgramSignIns = {
   ask(tendy: TendyId, asked: ProgramSignIn): Promise<Answer>;
   typed(key: string, code: string): Promise<SignInTold>;
+  ended(key: string): Promise<void>;
 };
 
 export type ProgramSignInsOptions = {
@@ -60,6 +61,7 @@ export type ProgramSignInsOptions = {
 type Waiting = {
   readonly program: string;
   readonly settled: Promise<SignInStatus>;
+  readonly due: Promise<"due">;
   readonly timer: unknown;
   stage: "waiting" | "typed" | "ended";
 };
@@ -85,17 +87,16 @@ export const programSignIns = (
     waiting.forEach((one) => clock.clearTimeout(one.timer)),
   );
 
-  const ended = (key: string, words: string): Promise<void> => {
+  const told = (key: string, words: string): Promise<void> => {
     const one = waiting.get(key);
     if (one === undefined || one.stage !== "waiting") return Promise.resolve();
     one.stage = "ended";
     return options.asks().endSignIn(key, words);
   };
 
-  const expire = async (key: string): Promise<void> => {
+  const ended = async (key: string): Promise<void> => {
     const one = waiting.get(key);
-    if (one === undefined || one.stage !== "waiting") return;
-    await ended(key, expiredWords(one.program));
+    if (one !== undefined && one.stage === "waiting") one.stage = "ended";
     await signing.cancel(key);
   };
 
@@ -151,26 +152,27 @@ export const programSignIns = (
       await signing.cancel(key);
       return raised;
     }
+    const due = Promise.withResolvers<"due">();
     waiting.set(key, {
       program: cure.executable,
       settled,
-      timer: clock.setTimeout(
-        () =>
-          void expire(key).catch((error: unknown) =>
-            report(
-              `the ${cure.executable} sign-in did not expire cleanly`,
-              error,
-            ),
+      due: due.promise,
+      timer: clock.setTimeout(() => {
+        due.resolve("due");
+        void told(key, expiredWords(cure.executable)).catch((error: unknown) =>
+          report(
+            `the ${cure.executable} sign-in did not expire cleanly`,
+            error,
           ),
-        SIGN_IN_ANSWER_WITHIN_MS,
-      ),
+        );
+      }, SIGN_IN_ANSWER_WITHIN_MS),
       stage: "waiting",
     });
     void settled
       .then((status) => {
         const one = waiting.get(key);
         if (one !== undefined) clock.clearTimeout(one.timer);
-        return ended(key, wordsOf(cure.executable, status));
+        return told(key, wordsOf(cure.executable, status));
       })
       .finally(() => waiting.delete(key))
       .catch((error: unknown) =>
@@ -184,15 +186,24 @@ export const programSignIns = (
     if (one === undefined || one.stage !== "waiting")
       return { kind: "refused", why: SIGN_IN_ENDED };
     one.stage = "typed";
-    const handed = await signing.complete(key, code);
+    const handed = await Promise.race([signing.complete(key, code), one.due]);
+    if (handed === "due")
+      return { kind: "told", words: expiredWords(one.program) };
     if (handed.kind === "refused") {
       one.stage = "waiting";
       return { kind: "refused", why: handed.why };
     }
-    return { kind: "told", words: wordsOf(one.program, await one.settled) };
+    const status = await Promise.race([one.settled, one.due]);
+    return {
+      kind: "told",
+      words:
+        status === "due"
+          ? expiredWords(one.program)
+          : wordsOf(one.program, status),
+    };
   };
 
-  return { ask, typed };
+  return { ask, typed, ended };
 };
 
 export const signInToolkit = (signing: () => ProgramSignIns): Toolkit =>

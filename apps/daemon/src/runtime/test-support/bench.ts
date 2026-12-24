@@ -899,6 +899,7 @@ const daemon = async (
         kind: "refused",
         why: "this bench signs in no program",
       }),
+      signInEnded: async () => {},
       picked: (tendy, picks, at) => talks.picked(tendy, picks, at),
       resume: (tendy) => roster.resume(tendy, PERSON),
       holdsPage: (tendy, region) => drawing.holdsPage(tendy, region),
