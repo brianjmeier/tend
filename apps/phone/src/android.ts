@@ -101,7 +101,11 @@ const NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS";
 
 const CAMERA = "android.permission.CAMERA";
 
-const ASKED_PERMISSIONS = [NOTIFICATIONS, CAMERA] as const;
+const MICROPHONE = "android.permission.RECORD_AUDIO";
+
+const ALARMS = "com.android.alarm.permission.SET_ALARM";
+
+const ASKED_PERMISSIONS = [NOTIFICATIONS, CAMERA, MICROPHONE, ALARMS] as const;
 
 const ALLOWED_PERMISSIONS = [
   "android.permission.INTERNET",
@@ -110,6 +114,9 @@ const ALLOWED_PERMISSIONS = [
 
 const CAMERA_OPTIONAL =
   '<uses-feature android:name="android.hardware.camera" android:required="false" />';
+
+const MICROPHONE_OPTIONAL =
+  '<uses-feature android:name="android.hardware.microphone" android:required="false" />';
 
 const NO_BACKUP = 'android:allowBackup="false"';
 
@@ -190,7 +197,69 @@ const SURFACE_COMPONENTS = `        <activity
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/tend_tendy_widget" />
-        </receiver>`;
+        </receiver>
+        <receiver
+            android:name=".TalkWidget"
+            android:exported="false"
+            android:label="@string/tend_talk_widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/tend_talk_widget" />
+        </receiver>
+        <activity
+            android:name=".TalkActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:label="@string/tend_talk"
+            android:theme="@android:style/Theme.Material.Dialog.NoActionBar"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|density|fontScale" />
+        <service
+            android:name=".TendAssistant"
+            android:enabled="@bool/tend_assistant"
+            android:exported="true"
+            android:label="@string/tend_assistant"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+            <meta-data android:name="android.voice_interaction" android:resource="@xml/tend_assistant" />
+        </service>
+        <service
+            android:name=".TendAssistantSessions"
+            android:enabled="@bool/tend_assistant"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+        <service
+            android:name=".NoRecognition"
+            android:enabled="@bool/tend_assistant"
+            android:exported="true"
+            android:label="@string/tend_assistant">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+            </intent-filter>
+            <meta-data android:name="android.speech" android:resource="@xml/tend_recognition" />
+        </service>`;
+
+const QUERIES_START = "<!-- tend:queries -->";
+
+const QUERIES_END = "<!-- /tend:queries -->";
+
+// Android hides other apps from this one unless it names what it looks for: speech recognition, and the apps a person can open.
+const QUERIES = `    ${QUERIES_START}
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+    ${QUERIES_END}
+`;
 
 const PUSH_COMPONENTS = `
         <service android:name=".PushService" android:exported="false">
@@ -322,8 +391,15 @@ export const patchAndroidManifest = (
         `$1<uses-permission android:name="${permission}" />$1$2`,
       );
   }
+  if (!next.includes(QUERIES_START))
+    next = next.replace(/([ \t]*<application\b)/, `${QUERIES}$1`);
   if (!next.includes(CAMERA_OPTIONAL))
     next = next.replace(/(\s*)(<application\b)/, `$1${CAMERA_OPTIONAL}$1$2`);
+  if (!next.includes(MICROPHONE_OPTIONAL))
+    next = next.replace(
+      /(\s*)(<application\b)/,
+      `$1${MICROPHONE_OPTIONAL}$1$2`,
+    );
   if (!next.includes("android:allowBackup=")) {
     next = next.replace(/<application\b/, `<application ${NO_BACKUP}`);
   }
@@ -418,12 +494,24 @@ export const manifestRefusals = (xml: string): readonly string[] => {
     refusals.push(
       "it does not declare the Tendy widget, bubble and share target",
     );
+  if (!xml.includes(QUERIES_START))
+    refusals.push(
+      "it does not say which apps it looks for, so the phone would find no speech recognition and no app to open",
+    );
   const permissions = [
     ...xml.matchAll(/<uses-permission\b[^>]*android:name="([^"]+)"/g),
   ].map((found) => found[1]!);
   if (!permissions.includes(CAMERA))
     refusals.push(
       `it does not ask for ${CAMERA}, so the phone could not scan a pairing code`,
+    );
+  if (!permissions.includes(MICROPHONE))
+    refusals.push(
+      `it does not ask for ${MICROPHONE}, so the person could not talk to the phone`,
+    );
+  if (!xml.includes(MICROPHONE_OPTIONAL))
+    refusals.push(
+      "it does not mark the microphone as optional, so a tablet without one could not install it",
     );
   if (!xml.includes(CAMERA_OPTIONAL))
     refusals.push(

@@ -5503,6 +5503,143 @@
         }
       }
     },
+    "phone.do": {
+      "input": {
+        "struct": {
+          "errand": {
+            "union": {
+              "link": {
+                "url": {
+                  "refined": "text"
+                }
+              },
+              "app": {
+                "name": {
+                  "refined": "text"
+                }
+              },
+              "message": {
+                "to": {
+                  "nullable": {
+                    "refined": "text"
+                  }
+                },
+                "text": {
+                  "refined": "text"
+                }
+              },
+              "alarm": {
+                "hour": {
+                  "refined": "whole"
+                },
+                "minute": {
+                  "refined": "whole"
+                },
+                "label": {
+                  "refined": "text"
+                }
+              },
+              "timer": {
+                "seconds": {
+                  "refined": "whole"
+                },
+                "label": {
+                  "refined": "text"
+                }
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "phone.errandEnded": {
+      "input": {
+        "struct": {
+          "id": "text",
+          "outcome": {
+            "union": {
+              "done": {},
+              "declined": {},
+              "failed": {
+                "why": {
+                  "refined": "text"
+                }
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "phone.errands": {
+      "input": {
+        "struct": {
+          "seen": {
+            "list": "text"
+          },
+          "shown": "flag"
+        }
+      },
+      "answer": {
+        "struct": {
+          "errands": {
+            "list": {
+              "struct": {
+                "id": "text",
+                "errand": {
+                  "union": {
+                    "link": {
+                      "url": {
+                        "refined": "text"
+                      }
+                    },
+                    "app": {
+                      "name": {
+                        "refined": "text"
+                      }
+                    },
+                    "message": {
+                      "to": {
+                        "nullable": {
+                          "refined": "text"
+                        }
+                      },
+                      "text": {
+                        "refined": "text"
+                      }
+                    },
+                    "alarm": {
+                      "hour": {
+                        "refined": "whole"
+                      },
+                      "minute": {
+                        "refined": "whole"
+                      },
+                      "label": {
+                        "refined": "text"
+                      }
+                    },
+                    "timer": {
+                      "seconds": {
+                        "refined": "whole"
+                      },
+                      "label": {
+                        "refined": "text"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "phone.pair": {
       "input": {
         "struct": {
@@ -5558,6 +5695,33 @@
         "struct": {
           "machine": "text",
           "device": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "phone.say": {
+      "input": {
+        "struct": {
+          "id": {
+            "id": "SayId"
+          },
+          "words": {
+            "refined": "text"
+          },
+          "seen": {
+            "nullable": {
+              "struct": {
+                "app": {
+                  "refined": "text"
+                },
+                "text": {
+                  "refined": "text"
+                }
+              }
+            }
+          }
         }
       },
       "answer": {

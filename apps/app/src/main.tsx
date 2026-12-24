@@ -547,6 +547,7 @@ const startPhone = (links: Links): void => {
         links={links}
         clock={clock}
         every={every}
+        visibility={visibility}
         garden={(client, reach) =>
           garden(
             browserBindings(client),

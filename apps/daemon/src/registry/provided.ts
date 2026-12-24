@@ -1,6 +1,7 @@
 import type { LookAsked } from "../../../../packages/protocol/src/overlay";
 import type {
   Answer,
+  Errand,
   ModelsAskedAgain,
   TendyId,
   TendyStart,
@@ -19,6 +20,7 @@ import type { McpProxy } from "../mcp-proxy/index";
 import type { Route } from "../mcp-proxy/redefined";
 import { mcpProxyToolkit } from "../mcp-proxy/toolkit";
 import { lookToolkit } from "../overlay/look";
+import { phoneToolkit } from "../phone/errands";
 import type { Plugins } from "../plugins/index";
 import { pluginsToolkit } from "../plugins/toolkit";
 import { signInToolkit, type ProgramSignIns } from "../secrets/sign-in";
@@ -44,6 +46,7 @@ type Ports = {
   readonly views: () => Views;
   readonly signIn: () => ProgramSignIns;
   readonly look: (tend: Tend, asked: LookAsked) => Promise<Answer>;
+  readonly phone: (tend: Tend, errand: Errand) => Promise<Answer>;
 };
 
 export const providedToolkits = (ports: Ports): readonly Toolkit[] => [
@@ -60,6 +63,7 @@ export const providedToolkits = (ports: Ports): readonly Toolkit[] => [
   modelsToolkit(ports.again),
   viewsToolkit(ports.views),
   lookToolkit(ports.look),
+  phoneToolkit(ports.phone),
 ];
 
 const cannotCall = (): never => {
@@ -85,4 +89,5 @@ export const forInspection = (): readonly Toolkit[] =>
     views: cannotCall,
     signIn: cannotCall,
     look: cannotCall,
+    phone: cannotCall,
   });

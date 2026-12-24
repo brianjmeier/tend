@@ -33,6 +33,7 @@ export default defineRole({
     "secrets.signIn",
     "models.askAgain",
     "overlay.look",
+    "phone.do",
     "browsers.releaseFor",
     "browsers.using",
     "servers.releaseFor",

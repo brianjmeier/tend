@@ -59,6 +59,7 @@ export * from "./keys";
 export * from "./relay";
 export * from "./seal";
 export * from "./phone";
+export * from "./phone-agent";
 export * from "./stored";
 export * from "./plugins";
 export * from "./board-view";
