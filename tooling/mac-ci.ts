@@ -215,7 +215,7 @@ const runJob = async (
   const checkout = join(run.scratch, job.id);
   const temp = join(run.scratch, `${job.id}-temp`);
   mkdirSync(join(temp, "home"), { recursive: true });
-  await cloneAt(commit, checkout);
+  await cloneAt(REPO_ROOT, commit, checkout);
   const kept = join(run.cache, `cargo-${job.id}`);
   const cargo = join(checkout, ".cache", "cargo");
   mkdirSync(join(checkout, ".cache"), { recursive: true });

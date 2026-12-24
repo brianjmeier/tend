@@ -460,7 +460,7 @@ const elder = async (closers: Closers): Promise<void> => {
   mkdirSync(from);
   const source = await mkdtemp(join(temp, "tend-elder-"));
   closers.push(() => rm(source, { recursive: true, force: true }));
-  await checkedOut(commit, source);
+  await checkedOut({ env: process.env, cwd: process.cwd() }, commit, source);
   shareCargo(source);
   await publishedBeside(target, build, source, from);
   const driver = join(root, "elder-driver");
