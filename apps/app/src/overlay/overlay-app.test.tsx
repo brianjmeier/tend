@@ -50,6 +50,7 @@ import {
 } from "./overlay-app";
 import { PRESSED_FOR_MS } from "./in-use";
 import { AT_REST, type TrayPort, type TrayShown } from "./tray";
+import { JUST_CHANGED } from "./waiting-card";
 import { memoryNotes } from "../../test-support/starts";
 import { fakeStored } from "../stored/fake";
 import { RESTING_APPEARANCE } from "../../test-support/appearance";
@@ -2122,7 +2123,7 @@ describe("a card that a Tendy in Home raises after words over your other windows
     document.querySelector('[data-overlay-bubble="card"]')?.textContent;
 
   test("the bubble names who asks and what, and that another waits; a press opens the chat with that card, and its own press answers it", async () => {
-    const m = await withCards([SECOND, FIRST]);
+    const m = await withCards([FIRST, SECOND]);
     await m.popped();
     expect(line()).toBe(`${PERILLA.name} asks: Use Chrome?Another card waits.`);
     await m.stands();
@@ -2259,9 +2260,36 @@ describe("a card that a Tendy in Home raises after words over your other windows
     ]);
   });
 
+  test("a link that changed under the pointer opens nothing for half a second, as the card's answers do, and then opens where it now leads", async () => {
+    const m = await withCards([signInByHome]);
+    m.opens();
+    await m.stands();
+    const link = () => body().getByRole("link", { name: "Open link" });
+    const elsewhere = "https://accounts.example.test/device?code=ABCD-5678";
+    await m.show([
+      {
+        ...signInByHome,
+        version: signInByHome.version + 1,
+        wants: {
+          kind: "look",
+          what: "The sign-in page for gcloud",
+          at: { kind: "link", url: elsewhere },
+        },
+      },
+    ]);
+    fireEvent.click(link());
+    expect([m.opened, body().queryByText(JUST_CHANGED) !== null]).toEqual([
+      [],
+      true,
+    ]);
+    await m.stands();
+    fireEvent.click(link());
+    expect(m.opened).toEqual([elsewhere]);
+  });
+
   test("Home's own card has its line too, in Home's name, and stands once: above the chat in its turn, and not in the chat as well", async () => {
     const own = { ...cardAs("ask-own", 43, "Which page?"), from: HOME.id };
-    const m = await withCards([own, FIRST]);
+    const m = await withCards([FIRST, own]);
     await m.popped();
     expect(line()).toBe(`${PERILLA.name} asks: Use Chrome?Another card waits.`);
     m.opens();
@@ -2533,7 +2561,28 @@ describe("a card that a Tendy in Home raises after words over your other windows
     await m.says(said(2, 40, "The footer is in."));
     expect([line(), reply()]).toEqual([undefined, "The footer is in."]);
     await m.show([FIRST, SECOND]);
-    expect(reply()).toBe("The footer is in.");
+    expect([line(), reply()]).toEqual([
+      `${PERILLA.name} asks: Use Chrome?Another card waits.`,
+      undefined,
+    ]);
+  });
+
+  test("of the cards that wait, the one that came here first is named first, whatever the clocks of their machines say", async () => {
+    const m = await withCards([SECOND]);
+    await m.popped();
+    await m.show([FIRST, SECOND]);
+    expect(line()).toBe(
+      `${PERILLA.name} asks: Which footer?Another card waits.`,
+    );
+    m.opens();
+    expect(m.cards()).toEqual(["ask-footer"]);
+  });
+
+  test("a card that is listed twice for a moment, by two machines, still shows", async () => {
+    const m = await withCards([FIRST]);
+    await m.show([FIRST, FIRST]);
+    await m.popped();
+    expect(line()).toStartWith(`${PERILLA.name} asks: Use Chrome?`);
   });
 
   test("a second card that comes while the chat holds the first is named once the chat is closed, and the first is not named again", async () => {

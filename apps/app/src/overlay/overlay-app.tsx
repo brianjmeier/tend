@@ -91,7 +91,12 @@ import {
   type Reply,
   type ReadUpTo,
 } from "./bubble";
-import { moreWords, useCards, type WaitingCard as Waiting } from "./cards";
+import {
+  cardsAfter,
+  moreWords,
+  useCards,
+  type WaitingCard as Waiting,
+} from "./cards";
 import { WaitingCard } from "./waiting-card";
 import { useStoodAWhile, type StandTimers } from "./stood";
 import { ASKED_KEY, askedHere } from "./asked-here";
@@ -390,16 +395,20 @@ const wordsOf = (spoken: Spoken): string => {
 
 const replyKey = ({ n }: Reply): string => `reply ${n}`;
 
+type Turns = ReadonlyMap<string, number>;
+
+const turnsOf = (was: Turns, here: readonly string[]): Turns => {
+  let last = Math.max(0, ...was.values());
+  const now = new Map(here.map((one) => [one, was.get(one) ?? (last += 1)]));
+  return now.size === was.size && here.every((one) => was.has(one)) ? was : now;
+};
+
 /** The turn in which each of these came to this page. The machines that stamp cards and replies can have clocks that differ. */
 const useCame = (here: readonly string[] | null) => {
-  const turns = useRef<ReadonlyMap<string, number>>(new Map());
-  if (here !== null) {
-    let last = Math.max(0, ...turns.current.values());
-    turns.current = new Map(
-      here.map((one) => [one, turns.current.get(one) ?? (last += 1)]),
-    );
-  }
-  return (one: string): number => turns.current.get(one) ?? 0;
+  const [was, setTurns] = useState<Turns>(new Map());
+  const turns = here === null ? was : turnsOf(was, here);
+  if (turns !== was) setTurns(turns);
+  return (one: string): number => turns.get(one) ?? 0;
 };
 
 type Announced = { readonly key: string; readonly words: string };
@@ -927,10 +936,18 @@ export function OverlayApp({
     clock,
     isAskedHere,
   );
+  const before = since === null ? null : (askedFrom(since)?.before ?? null);
+  const raised = data === null ? [] : cardsAfter(data, before, now);
+  const came = useCame(
+    talkable === null || replies.kind === "reading"
+      ? null
+      : [
+          ...(replies.latest === null ? [] : [replyKey(replies.latest)]),
+          ...raised.map(({ ask }) => ask),
+        ],
+  );
   const cards = useCards(
-    data,
-    since === null ? null : (askedFrom(since)?.before ?? null),
-    now,
+    [...raised].sort((one, other) => came(one.ask) - came(other.ask)),
     shown.kind === "open",
     stashes,
   );
@@ -949,19 +966,10 @@ export function OverlayApp({
     cards.told !== null ||
     senses.heard !== null ||
     note !== null;
-  const came = useCame(
-    talkable === null || replies.kind === "reading"
-      ? null
-      : [
-          ...(replies.latest === null ? [] : [replyKey(replies.latest)]),
-          ...cards.raised,
-        ],
-  );
   /** The one that came last shows, and the other once that one is put away. */
   const isCardNewer =
-    cards.told !== null &&
-    (bubble.told === null ||
-      came(cards.told.card.ask) > came(replyKey(bubble.told)));
+    cards.newest !== null &&
+    (bubble.told === null || came(cards.newest) > came(replyKey(bubble.told)));
   const spokenNow: Spoken | null =
     shown.kind !== "told"
       ? null
@@ -1051,9 +1059,9 @@ export function OverlayApp({
   /** Home's cards that wait their turn above. A question the message box answers is never out of sight. */
   const notInTheChat = ({ data, home }: NonNullable<typeof talking>) => {
     const boxed = boxAnswerOf(data, home.id)?.ask;
-    return cards.raised.filter(
-      (ask) => ask !== boxed || ask === cards.held?.card.ask,
-    );
+    return raised
+      .map(({ ask }) => ask)
+      .filter((ask) => ask !== boxed || ask === cards.held?.card.ask);
   };
 
   const onAct: Acts = async (act) => {
