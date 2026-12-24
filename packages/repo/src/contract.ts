@@ -14,10 +14,12 @@ import {
 } from "../../world/src/index";
 import {
   detachedWords,
+  nestedWords,
   savedElsewhereWords,
   strandedOntoWords,
   underwayWords,
   type Checkout,
+  type Nested,
   type Remote,
   type Repo,
   type RepoDir,
@@ -43,6 +45,10 @@ export type Bench = {
   holds(at: string, path: string): Promise<boolean>;
   submoduleCommitted(at: string): Promise<string>;
   trackedClone(at: string): Promise<string>;
+  nestedSubmoduleTagged(at: string): Promise<string>;
+  submoduleRemoved(at: string): Promise<string>;
+  submoduleElsewhere(at: string, elsewhere: string): Promise<string>;
+  cloneInSubmodule(at: string): Promise<string>;
   kept(dir: RepoDir, ref: RefName): Promise<readonly string[] | null>;
   commit(at: string): Promise<CommitId>;
   advance(branch: Branch): Promise<CommitId>;
@@ -123,6 +129,19 @@ const MOST = 1000;
 
 const everything = (): boolean => true;
 const first = (base: RefName): RefName => ref(`${base}/1`);
+
+const placeless = <A extends { readonly kind: string }>(
+  answer: A | { readonly kind: "nested"; readonly nested: readonly Nested[] },
+): unknown =>
+  answer.kind === "nested" && "nested" in answer
+    ? {
+        kind: answer.kind,
+        nested: answer.nested.map((one) => ({
+          path: one.path,
+          kind: one.kind,
+        })),
+      }
+    : answer;
 const MAIN = "main";
 
 const ensured = async ({ repo, bench }: RepoSubject): Promise<RepoDir> =>
@@ -1017,7 +1036,7 @@ export const repoClauses: Readonly<
           await repo.removeWorktree(at("edited"), base, MOST),
           await repo.removeWorktree(at("committed"), base, MOST),
           await repo.removeWorktree(at("tracked"), base, MOST),
-        ],
+        ].map(placeless),
         [
           { kind: "nested", nested: [{ path: made.cloned, kind: "clone" }] },
           {
@@ -1055,6 +1074,78 @@ export const repoClauses: Readonly<
         ),
         [true, true, true, true],
         "a nested repository's work was deleted",
+      );
+    },
+
+  "a submodule's git folder kept with the worktree holds work at any depth, and keeps the worktree, named, with a push named only where a push can release it: commits only a tag holds in a submodule inside a submodule, commits in a submodule removed from the worktree, commits only another worktree of the submodule holds, and a clone in a folder the submodule ignores":
+    async (subject) => {
+      const { repo, bench } = subject;
+      const at = (name: string): string => `${bench.base}/${name}`;
+      const base = ref(`refs/tend/changes/${WORK}-modules`);
+      const names = ["tagged", "removed", "elsewhere", "ignored"] as const;
+      const dir = await worktree(
+        subject,
+        at("tagged"),
+        branch(`${WORK}-tagged`),
+      );
+      for (const name of names.slice(1))
+        await worktree(subject, at(name), branch(`${WORK}-${name}`));
+      const made = {
+        tagged: await bench.nestedSubmoduleTagged(at("tagged")),
+        removed: await bench.submoduleRemoved(at("removed")),
+        elsewhere: await bench.submoduleElsewhere(
+          at("elsewhere"),
+          at("elsewhere-worktree"),
+        ),
+        ignored: await bench.cloneInSubmodule(at("ignored")),
+      };
+      same(
+        "checkout",
+        await Promise.all(
+          names.map(
+            async (name) => (await checkedOut(subject, at(name))).changed,
+          ),
+        ),
+        [false, false, false, false],
+        "a worktree whose submodule's work sits only in its git folder does not read clean",
+      );
+      const answers = await Promise.all(
+        names.map((name) => repo.removeWorktree(at(name), base, MOST)),
+      );
+      same(
+        "removeWorktree",
+        answers.map(placeless),
+        [
+          { kind: "nested", nested: [{ path: made.tagged, kind: "pinned" }] },
+          {
+            kind: "nested",
+            nested: [{ path: made.removed, kind: "submodule" }],
+          },
+          {
+            kind: "nested",
+            nested: [{ path: made.elsewhere, kind: "pinned" }],
+          },
+          { kind: "nested", nested: [{ path: made.ignored, kind: "clone" }] },
+        ],
+        "a worktree whose submodule's git folder holds work was not refused naming it",
+      );
+      same(
+        "worktrees",
+        done("worktrees", await repo.worktrees(dir))
+          .worktrees.map((one) => one.at)
+          .sort(),
+        names.map(at).sort(),
+        "a worktree whose submodule's git folder holds work was removed",
+      );
+      same(
+        "words",
+        answers.map((answer) =>
+          answer.kind === "nested"
+            ? nestedWords(answer.nested).includes("pushed")
+            : null,
+        ),
+        [false, true, false, false],
+        "the words name a push where none can release the work, or none where one can",
       );
     },
 
