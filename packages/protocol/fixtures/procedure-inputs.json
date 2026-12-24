@@ -670,7 +670,8 @@
   },
   "mcpProxy.signIn.begin": {
     "machine": "mac",
-    "server": "notes"
+    "server": "notes",
+    "start": "afresh"
   },
   "mcpProxy.signIn.complete": {
     "machine": "mac",

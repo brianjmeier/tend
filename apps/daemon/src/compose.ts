@@ -2332,7 +2332,7 @@ const composeIn = async (
         ? exchanged
         : { kind: "told", words: exchanged.words };
     },
-    signInEnded: (key) => askedSigning.ended(key),
+    signInEnded: (key, otherCards) => askedSigning.ended(key, otherCards),
     picked: (tendy, picks, at) => talks.picked(tendy, picks, at),
     resume: (tendy) => roster.resume(tendy, PERSON),
     holdsPage: (tendy, region) => drawing.holdsPage(tendy, region),
@@ -4135,7 +4135,9 @@ const composeIn = async (
       answeredRead(await proxying.listing(input.server)),
     ),
     reading("mcpProxy.signIn.begin", "app", async (input) =>
-      answeredRead(await askedSigning.open("mcpServer", input.server)),
+      answeredRead(
+        await askedSigning.open("mcpServer", input.server, input.start),
+      ),
     ),
     procedure("mcpProxy.signIn.complete", "app", async (input) =>
       signedInFromSettings(

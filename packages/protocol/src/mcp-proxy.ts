@@ -9,6 +9,7 @@ import {
   struct,
   text,
   union,
+  words,
   type Json,
 } from "./decode";
 import type { ListControl } from "./settings";
@@ -56,6 +57,13 @@ export type McpProxyOn = { readonly machine: string };
 export type McpProxyServerOn = {
   readonly machine: string;
   readonly server: string;
+};
+
+/** Whether Settings' Sign in joins the sign-in already open for a server, or begins afresh, as Restart sign-in does. */
+export type McpProxySignInStart = "join" | "afresh";
+
+export type McpProxySignInBegin = McpProxyServerOn & {
+  readonly start: McpProxySignInStart;
 };
 
 export type McpProxyLanding = {
@@ -119,6 +127,12 @@ export const opensAsSignIn = (address: string): boolean => {
 };
 
 export const mcpProxyOn = struct<McpProxyOn>({ machine: text });
+
+export const mcpProxySignInBegin = struct<McpProxySignInBegin>({
+  machine: text,
+  server: text,
+  start: words<McpProxySignInStart>(["join", "afresh"]),
+});
 
 export const mcpProxyServerOn = struct<McpProxyServerOn>({
   machine: text,

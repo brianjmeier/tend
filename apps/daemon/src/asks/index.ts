@@ -264,8 +264,8 @@ export type AsksOptions = {
     code: string,
     ask: CallId,
   ) => Promise<SignInTold>;
-  /** Stops the sign-in under this key, once its card has ended however it ended. */
-  readonly signInEnded: (key: string) => Promise<void>;
+  /** Tells the sign-in under this key that one of its cards ended however it ended, and whether other cards of it are still open. */
+  readonly signInEnded: (key: string, otherCards: boolean) => Promise<void>;
   readonly picked: (
     tendy: TendyId,
     picks: readonly AnswerPick[],
@@ -1359,8 +1359,14 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   const signInsEnded = (ended: readonly Part[]): void =>
     ended.forEach((part) => {
       if (part.signIn === null) return;
+      const key = part.signIn;
       void options
-        .signInEnded(part.signIn)
+        .signInEnded(
+          key,
+          openParts.some(
+            (one) => one.signIn === key && one.ask.id !== part.ask.id,
+          ),
+        )
         .catch((error: unknown) =>
           report(`the sign-in of ${part.ask.id} was not stopped`, error),
         );
