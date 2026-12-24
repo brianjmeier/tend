@@ -59,6 +59,10 @@ const arrivedOf = (
     : null;
 };
 
+/** Whether the driver stopped in the middle of a text. Its own count of what arrived can be late. */
+export const isCut = ({ code, isCut: cut }: Told["facts"]): boolean =>
+  cut === true || code === "type_text_incomplete";
+
 /** What became of one piece. When it ended the typing, why, and whether the piece itself may have been sent. */
 export type Sent =
   | { readonly kind: "sent"; readonly told: Told }
@@ -84,9 +88,9 @@ export const typesLong = async (
   /** How far it came, with a piece of which nobody knows. */
   const soFar = (unsure: string): string =>
     `The first ${done} of ${all} characters were sent${unsure === "" ? "" : `, and up to ${lengthOf(unsure)} more may have been`}`;
-  const told = (words: string, verified: boolean): Told => ({
+  const told = (words: string, verified: boolean, isCut = false): Told => ({
     kind: "told",
-    facts: { verified },
+    facts: { verified, isCut },
     pieces: [{ type: "text", text: words }],
   });
   for (const piece of pieces) {
@@ -114,6 +118,7 @@ export const typesLong = async (
         kind: "typed",
         told: told(
           `The rest was not taken. ${soFar(arrived === null ? piece : "")}. The field may have lost the keyboard. Look, then type the rest with another call.`,
+          true,
           true,
         ),
       };

@@ -14,7 +14,7 @@ import {
 import { allow, askApp, CARD_NEEDED, cardGone, notNow } from "./allow";
 import type { Acting } from "./bar";
 import { changedInTime, changeByThemselves } from "./changed";
-import { readBack } from "./read-back";
+import { readBack, typedSoFar } from "./read-back";
 import type { Told } from "./driver";
 import {
   macOf,
@@ -37,7 +37,7 @@ import {
 } from "./seen";
 import { SCREEN } from "./skill";
 import { heardOf } from "./stops";
-import { keyInside } from "./typing";
+import { isCut, keyInside } from "./typing";
 import {
   inOurWords,
   MAY_BE_OLD,
@@ -470,18 +470,38 @@ const acted = async (
       does: SEEN_DOING[name],
       at: aim === null ? null : seen.at(aim),
     });
+    const before =
+      name === "type" && typeof aim === "string"
+        ? await mac.holds(doing, target, aim)
+        : null;
     const told = ofPointing(
       name,
       await mac.act(doing, target, tool, fields, front),
     );
     // What a scroll or a drag did is in the picture, not in the rows.
     if (["scroll", "drag"].includes(name)) return answerOf(told);
-    const said =
-      name === "type"
-        ? ofTyping(ofWriting(told))
-        : front === null
-          ? ofWriting(told)
-          : withoutFront(told, ANY_FRONT, [], []);
+    const typed =
+      before !== null && isCut(told.facts)
+        ? await typedSoFar(
+            doing,
+            target,
+            aim as string,
+            input.text as string,
+            before,
+          )
+        : null;
+    const said: Told =
+      typed !== null && (typed.isAny || told.kind === "told")
+        ? {
+            kind: "told",
+            facts: {},
+            pieces: [{ type: "text", text: typed.words }],
+          }
+        : name === "type"
+          ? ofTyping(ofWriting(told))
+          : front === null
+            ? ofWriting(told)
+            : withoutFront(told, ANY_FRONT, [], []);
     if (said.kind === "refused") return answerOf(said);
     const { words, isSeen, rows } = await changedInTime(doing, target);
     mac.clicked(

@@ -166,9 +166,9 @@ describe("a long text", () => {
           }
         : calmMac(asked),
     );
-    const said = wordsOf(
-      await lost.tend.call("computer.type", { ...field, text: LONG }),
-    );
+    lost.mac.fieldHolds(() => null);
+    const cut = lost.tend.call("computer.type", { ...field, text: LONG });
+    const said = wordsOf((await timed(lost.g, cut, 5_000)).answer);
     expect(said).toContain(
       "The rest was not taken. The first 32 of 1980 characters were sent. ",
     );
@@ -187,12 +187,12 @@ describe("a long text", () => {
   });
 });
 
-describe("a piece that the field took in part", () => {
+describe("a piece that a field took in part which cannot be read", () => {
   const WORDS = "a line of words ".repeat(10);
   /** The driver takes the pieces before this one whole, and says this many letters of it arrived. */
   const typed = async (nth: number, delivered_chars: Json) => {
     let parts = 0;
-    const { tend } = await ready((asked) =>
+    const { g, mac, tend } = await ready((asked) =>
       asked.tool === "type_text" && (parts += 1) === nth
         ? {
             ...text(
@@ -206,7 +206,9 @@ describe("a piece that the field took in part", () => {
           }
         : calmMac(asked),
     );
-    return tend.call("computer.type", { ...field, text: WORDS });
+    mac.fieldHolds(() => null);
+    const calling = tend.call("computer.type", { ...field, text: WORDS });
+    return (await timed(g, calling, 5_000)).answer!;
   };
 
   test("counts with the letters sent, so that the rest repeats none", async () => {

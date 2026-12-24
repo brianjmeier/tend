@@ -38,10 +38,10 @@ const as =
         } as ReturnType<typeof text>);
   };
 
-/** Sets a value in a field that reads so afterwards, reading by reading, or as null when it cannot be read. */
-const sets = async (
+/** Writes into a field that reads so afterwards, reading by reading, or as null when it cannot be read. */
+const writes = async (
+  act: readonly [call: string, input: { readonly [name: string]: string }],
   readings: readonly (string | null)[],
-  value = VALUE,
   answers: Answers = as("AXTextField"),
   meanwhile: (all: {
     readonly mac: ReturnType<typeof playMac>;
@@ -68,9 +68,7 @@ const sets = async (
   await tend.call("computer.look", { window: 7 });
   meanwhile({ mac, g });
   let answer: Answer | null = null;
-  void tend
-    .call("computer.set", { ...field, value })
-    .then((one) => (answer = one));
+  void tend.call(act[0], { ...field, ...act[1] }).then((one) => (answer = one));
   const began = g.clock.now();
   while (answer === null && g.clock.now() - began < 10_000) {
     for (let turn = 0; turn < 400 && answer === null; turn += 1)
@@ -90,6 +88,13 @@ const sets = async (
     took: g.clock.now() - began,
   };
 };
+
+const sets = (
+  readings: readonly (string | null)[],
+  value = VALUE,
+  answers?: Answers,
+  meanwhile?: Parameters<typeof writes>[3],
+) => writes(["computer.set", { value }], readings, answers, meanwhile);
 
 describe("after a value was set", () => {
   test("the Tendy hears that the field holds it", async () => {
@@ -196,5 +201,72 @@ describe("after a value was set", () => {
     );
     expect(kind).toBe("done");
     expect(words).toContain("not known whether the field holds it");
+  });
+});
+
+describe("after the driver stopped in the middle of a text", () => {
+  const LONG = "a house by the sea with a wide door";
+  /** Types it, and the driver says of one piece that so many of its letters arrived. The first reading is of the field before that. */
+  const types = (
+    typed: string,
+    nth: number,
+    delivered_chars: number,
+    ...readings: readonly (string | null)[]
+  ) => {
+    let pieces = 0;
+    return writes(["computer.type", { text: typed }], readings, (asked) => {
+      if (asked.tool !== "type_text") return as("AXTextField")(asked);
+      pieces += 1;
+      return pieces < nth
+        ? text("Typed.", { verified: true })
+        : {
+            ...text("type_text incomplete: delivered some of it.", {
+              code: "type_text_incomplete",
+              delivered_chars,
+              effect: "partial",
+            }),
+            isError: true,
+          };
+    });
+  };
+
+  test.each([
+    ["a long one", LONG, 2, 3, "", "a house by the sea with", " a wide door"],
+    ["a short one", VALUE, 1, 2, "", "Porto", " by the sea"],
+    ["one after an o", "over there", 1, 0, "Porto", "Portoov", "er there"],
+  ] as const)(
+    "the Tendy hears what of %s is still missing, by the field and not by the driver's number",
+    async (_what, typed, nth, counted, before, held, rest) => {
+      const { kind, words } = await types(typed, nth, counted, before, held);
+      expect(kind).toBe("done");
+      expect(words).toContain(
+        `the field took the first ${held.length - before.length} of ${typed.length} characters`,
+      );
+      expect(words).toContain(`Still missing is "${rest}"`);
+      expect(words).not.toContain("were sent");
+    },
+  );
+
+  test("the Tendy hears that all of it is there, also when that shows a little later", async () => {
+    const { kind, words } = await types(LONG, 2, 3, "", "a house", LONG);
+    expect(kind).toBe("done");
+    expect(words).toContain("the field holds the whole text");
+    expect(words).not.toContain("missing");
+  });
+
+  test("the Tendy hears what the field holds when that is something else", async () => {
+    const { words } = await types(LONG, 2, 3, "", "Harbour");
+    expect(words).toContain('holds 7 characters now: "Harbour"');
+    expect(words).not.toContain("were sent");
+  });
+
+  test("a field that cannot be read leaves the driver's own number", async () => {
+    const { words } = await types(LONG, 2, 3, null);
+    expect(words).toContain("The first 19 of 35 characters were sent");
+  });
+
+  test("it stays refused when the field took nothing", async () => {
+    const { kind } = await types("over there", 1, 0, "Porto");
+    expect(kind).toBe("refused");
   });
 });

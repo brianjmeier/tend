@@ -40,24 +40,74 @@ const differs = (held: string, value: string): string =>
       : `holds ${lengthOf(held)} characters now where you gave ${lengthOf(value)}: ${shown(held)}`
   }. Set it again, unless the app writes it another way.`;
 
-/** What a Tendy hears of a field it has just set, by what the field holds now. The value was sent, so nothing that ends the reading makes it undone. */
+/** What a field holds once that is as wanted, or a moment later, or null when it cannot be read. What was written was sent, so nothing that ends the reading makes it undone. */
+const heldSoon = async (
+  doing: Doing,
+  target: Window,
+  element: string,
+  isWanted: (held: string) => boolean,
+): Promise<string | null> => {
+  const { tend, signal } = doing;
+  const { clock } = tend.world;
+  const ending = AbortSignal.any([tend.signal, signal]);
+  for (const began = clock.now(); ;) {
+    const held = await macOf(tend).holds(doing, target, element);
+    if (
+      (held !== null && isWanted(held)) ||
+      ending.aborted ||
+      clock.now() - began >= READS_FOR_MS
+    )
+      return held;
+    await sleep(clock, EVERY_MS, ending).catch(() => {});
+  }
+};
+
+/** What a Tendy hears of a field it has just set, by what the field holds now. */
 export const readBack = async (
   doing: Doing,
   target: Window,
   element: string,
   value: string,
 ): Promise<string> => {
-  const { tend, who, signal } = doing;
-  const { clock } = tend.world;
-  const mac = macOf(tend);
-  const role = mac.seen(who.tendy, target.window)?.fieldOf(element)?.role;
+  const { tend, who } = doing;
+  const seen = macOf(tend).seen(who.tendy, target.window);
+  const role = seen?.fieldOf(element)?.role;
   const isText = role !== undefined && TEXTS.includes(role);
-  const ending = AbortSignal.any([tend.signal, signal]);
-  for (const began = clock.now(); ;) {
-    const held = await mac.holds(doing, target, element);
-    if (held !== null && isHeld(held, value, isText)) return HOLDS_IT;
-    if (ending.aborted || clock.now() - began >= READS_FOR_MS)
-      return held === null ? NOT_READ_BACK : differs(held, value);
-    await sleep(clock, EVERY_MS, ending).catch(() => {});
-  }
+  const isIn = (held: string): boolean => isHeld(held, value, isText);
+  const held = await heldSoon(doing, target, element, isIn);
+  if (held === null) return NOT_READ_BACK;
+  return isIn(held) ? HOLDS_IT : differs(held, value);
+};
+
+/** How far a text came that the driver stopped in the middle of, by what its field held before and holds now. Null when that cannot be read. */
+export const typedSoFar = async (
+  doing: Doing,
+  target: Window,
+  element: string,
+  text: string,
+  before: string,
+): Promise<{ readonly isAny: boolean; readonly words: string } | null> => {
+  const isWhole = (held: string): boolean => held === before + text;
+  const held = await heldSoon(doing, target, element, isWhole);
+  if (held === null) return null;
+  if (isWhole(held))
+    return {
+      isAny: true,
+      words:
+        "Read back, the field holds the whole text. Type none of it again.",
+    };
+  const arrived = held.startsWith(before) ? held.slice(before.length) : null;
+  const holding =
+    held === ""
+      ? "holds nothing now"
+      : `holds ${lengthOf(held)} characters now: ${shown(held)}`;
+  return arrived !== null && text.startsWith(arrived)
+    ? {
+        isAny: arrived !== "",
+        words: `The text stopped early. Read back, the field took the first ${lengthOf(arrived)} of ${lengthOf(text)} characters. Still missing is ${shown(text.slice(arrived.length))}. Look whether that went into another field. If not, type only that with another call.`,
+      }
+    : {
+        isAny: true,
+        words: `The text stopped early. Read back, the field ${holding}. Compare that with your text before you type more of it.`,
+      };
 };

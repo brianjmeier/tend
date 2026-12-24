@@ -343,6 +343,10 @@ took the text. One such case: with macOS's "Add full stop with
 double-space" on, a page that stalls while text is typed can turn two of its
 spaces into ". ".
 
+When the driver stops in the middle of a text, Tend reads the field back. The Tendy
+hears how much of the text the field took and what is still missing, so it types only
+that. When the field cannot be read, the answer goes by the driver's count.
+
 After a click, typing, a key, a set value or a menu, the answer also names the
 rows of the window that are new, changed or gone since the last look, and any
 window that app opened, so a look is often not needed. A reading after an action
