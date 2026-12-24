@@ -163,10 +163,11 @@ const mountedWith = (
   stashes: Stashes,
   more: Script = {},
   rows: readonly Row[] = [],
+  paced: (client: Client) => Client = (client) => client,
 ) => {
   const client = clientOf(data, more, rows);
   return {
-    ...renderOverlay(client, manualClock(FIXTURE_NOW), stashes),
+    ...renderOverlay(paced(client), manualClock(FIXTURE_NOW), stashes),
     client,
   };
 };
@@ -2030,6 +2031,8 @@ describe("a card that a Tendy in Home raises after words over your other windows
       key === ASKED_KEY
         ? { read: () => JSON.stringify(["here"]), write: () => {} }
         : NOWHERE,
+    more: Script = {},
+    paced?: (client: Client) => Client,
   ) => {
     const mount = mountedWith(
       { ...base, asks },
@@ -2044,8 +2047,10 @@ describe("a card that a Tendy in Home raises after words over your other windows
             replies: [{ kind: "picked", labels: ["Save"], words: "" }],
           }),
         "asks.answeredFrom": () => answered({ kind: "done", done: {} }),
+        ...more,
       },
       rows,
+      paced,
     );
     await waitFor(() => expect(mount.asked).toContain("holds talk"));
     const { client, asked, told } = mount;
@@ -2122,6 +2127,94 @@ describe("a card that a Tendy in Home raises after words over your other windows
     expect([m.cards(), m.held()]).toEqual([["ask-footer"], true]);
     await m.show([]);
     expect(m.cards()).toEqual([]);
+  });
+
+  /** The Mac draws Home out at work, and the daemon says no more until the test loses it. */
+  const outAtWork = async () => {
+    const lost = Promise.withResolvers<void>();
+    let isTold = false;
+    const m = await withCards(
+      [],
+      undefined,
+      undefined,
+      {
+        "overlay.here": () =>
+          isTold
+            ? failed(503, "unreachable", "Tend's daemon is not answering")
+            : answered({ changes: 1, tendy: { n: 1, drawn: "hidden" } }),
+      },
+      (client) => ({
+        ...client,
+        call: (async (name: string, input: unknown) => {
+          if (name === "overlay.here" && isTold) await lost.promise;
+          const told = await client.call(name as never, input as never);
+          isTold ||= name === "overlay.here";
+          return told;
+        }) as Client["call"],
+      }),
+    );
+    const isSeen = (what: string): boolean => {
+      const one = document.querySelector(what);
+      return one !== null && one.closest(".invisible") === null;
+    };
+    const isDrawn = () => isSeen("[data-sprite=home]");
+    await waitFor(() => expect(isDrawn()).toBe(false));
+    return {
+      ...m,
+      isSeen,
+      isDrawn,
+      loses: () => act(async () => lost.resolve()),
+    };
+  };
+
+  test("while the Mac draws Home out at work, a card's line shows beside the place Home left, a press opens the chat with the card, and it is answered there", async () => {
+    const m = await outAtWork();
+    await m.show([FIRST]);
+    await m.popped();
+    const place = (await sprite()).closest("button")!;
+    const bubble = document.querySelector("[data-overlay-bubble]")!;
+    expect([line(), m.isSeen("[data-overlay-bubble]"), m.isDrawn()]).toEqual([
+      `${PERILLA.name} asks: Use Chrome?`,
+      true,
+      false,
+    ]);
+    expect([place.style.width, place.parentElement]).toEqual([
+      `${AT_REST.width}px`,
+      bubble.parentElement,
+    ]);
+    await m.stands();
+    fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
+    expect(m.asked.at(-1)).toBe("press");
+    m.opens();
+    await m.stands();
+    expect([m.cards(), m.isSeen("[data-overlay-card]"), m.isDrawn()]).toEqual([
+      ["ask-chrome"],
+      true,
+      false,
+    ]);
+    await act(
+      async () =>
+        void fireEvent.click(body().getByRole("radio", { name: "Save" })),
+    );
+    expect(m.answers()).toEqual([expect.objectContaining({ ask: FIRST.id })]);
+  });
+
+  test("a line that is up stays as it is when the overlay draws Home again, as when it loses the daemon", async () => {
+    const m = await outAtWork();
+    await m.show([FIRST]);
+    await m.popped();
+    const bubble = document.querySelector("[data-overlay-bubble]");
+    await m.stands();
+    const before = m.asked.length;
+    await m.loses();
+    await waitFor(() => expect(m.isDrawn()).toBe(true));
+    expect([
+      line(),
+      document.querySelector("[data-overlay-bubble]") === bubble,
+      m.asked.slice(before),
+    ]).toEqual([`${PERILLA.name} asks: Use Chrome?`, true, []]);
+    fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
+    expect(m.asked.at(-1)).toBe("press");
   });
 
   test("Home's own card has its line too, in Home's name, and stands once: above the chat in its turn, and not in the chat as well", async () => {
