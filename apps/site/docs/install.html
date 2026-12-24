@@ -76,7 +76,10 @@
           <li>
             <b>NixOS:</b> use the flake, since the Linux archive does not run on
             a standard NixOS system. Try it with
-            <code>nix run github:brianjmeier/tend</code>, or
+            <code
+              >nix --extra-experimental-features "nix-command flakes" run
+              github:brianjmeier/tend</code
+            >, or
             <a href="https://github.com/brianjmeier/tend#nixos"
               >add it to your configuration</a
             >
@@ -87,9 +90,12 @@
             <a href="https://github.com/brianjmeier/tend#other-linux"
               >install WebKitGTK 4.1 and the OpenSSH client</a
             >. Then download the <code>linux-x64</code> or
-            <code>linux-arm64</code> archive, unpack it and run
+            <code>linux-arm64</code> archive, unpack it into a folder you own,
+            such as one in your home folder, and run
             <code>Tend/bin/tend-window</code>. It starts Tend's daemon in your
-            systemd user session, so keep the folder where you unpacked it.
+            systemd user session, so keep the folder where you unpacked it. It
+            cannot update itself in a folder that belongs to another user or the
+            system, or that other users can write to.
           </li>
         </ul>
         <p>

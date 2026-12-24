@@ -46,15 +46,20 @@ To install it, add Tend to your system's `flake.nix`:
     nixosConfigurations.my-computer = nixpkgs.lib.nixosSystem {
       modules = [
         ./configuration.nix
-        { environment.systemPackages = [ tend.packages.x86_64-linux.default ]; }
+        ({ pkgs, ... }: {
+          environment.systemPackages = [
+            tend.packages.${pkgs.stdenv.hostPlatform.system}.default
+          ];
+        })
       ];
     };
   };
 }
 ```
 
-On an ARM computer, write `aarch64-linux` instead of `x86_64-linux`. Rebuild,
-then open **Tend** from your app menu or run `tend`.
+Write your computer's hostname instead of `my-computer`. Rebuild with
+`sudo nixos-rebuild switch --flake /etc/nixos`, then open **Tend** from your
+app menu or run `tend`.
 
 To update, run `nix flake update tend`, rebuild and open Tend again. That
 restarts its daemon, so let running work finish first.
@@ -70,14 +75,17 @@ For x64 and arm64, with systemd.
    | Distribution                              | Command                                               |
    | ----------------------------------------- | ----------------------------------------------------- |
    | Ubuntu 22.04 or later, Debian 12 or later | `sudo apt install libwebkit2gtk-4.1-0 openssh-client` |
-   | Fedora                                    | `sudo dnf install webkit2gtk4.1 openssh-clients`      |
+   | Fedora 43 or later                        | `sudo dnf install webkit2gtk4.1 openssh-clients`      |
    | Arch                                      | `sudo pacman -S webkit2gtk-4.1 openssh`               |
 
 2. Download `Tend-<version>-linux-x64.tar.gz` or `linux-arm64` from the
    [latest release](https://github.com/brianjmeier/tend/releases/latest).
-3. Unpack it where you want to keep it, then run `Tend/bin/tend-window`.
+3. Unpack it into a folder you own, such as one in your home folder, then run
+   `Tend/bin/tend-window`.
 
-Tend runs from that folder and updates itself there.
+Tend runs from that folder and updates itself there. It cannot update itself
+in a folder that belongs to another user or the system, such as `/opt`, or
+that other users can write to.
 
 Next, see [First run](https://tend.brianmeier.dev/docs/install.html#first-run).
 To run Tend from source, see [Contributing](#contributing).
