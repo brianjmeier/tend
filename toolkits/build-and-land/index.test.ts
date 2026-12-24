@@ -63,6 +63,7 @@ import buildAndLand, {
   noWaitWords,
   NOTHING_STARTED,
   notTenderWords,
+  otherBriefWords,
   PICKED_BY_THE_PERSON,
   PLAN_TO_BUILDERS,
   REVIEWER_ENDED_LINE,
@@ -5195,6 +5196,118 @@ describe("the plan says what waits on what", () => {
       ["Build the shelf.", "Put the jars on the shelf."],
       "assigned",
     ] as never);
+  });
+
+  const assignSwapped = (
+    loop: ReturnType<typeof loopGarden>,
+    during: (key: string) => Promise<void>,
+  ) =>
+    loop.g.swap({
+      kind: "toolkit",
+      toolkit: {
+        ...build,
+        tools: {
+          ...build.tools,
+          assign: {
+            ...build.tools.assign,
+            call: async (tend, input) => {
+              await during(String(input.key));
+              return build.tools.assign.call(
+                tend,
+                input as Parameters<typeof build.tools.assign.call>[1],
+              );
+            },
+          },
+        },
+      },
+    });
+
+  test("a ticket given another brief while its Builder starts keeps the brief it started from", async () => {
+    const loop = loopGarden();
+    const { g, lead, start, look, shows } = loop;
+    const briefed: Answer[] = [];
+    const asked = new Set<string>();
+    assignSwapped(loop, async (key) => {
+      if (asked.has(key) || key !== "jars") return;
+      asked.add(key);
+      briefed.push(
+        await lead.call("build-and-land.start", {
+          key: "jars",
+          brief: "Put the jars on the shelf, labels out.",
+          waitsOn: ["shelf"],
+        }),
+      );
+    });
+    const first = await start("shelf", "Build the shelf.");
+    doneOf(
+      await lead.call("build-and-land.start", {
+        key: "jars",
+        brief: "Put the jars on the shelf.",
+        waitsOn: ["shelf"],
+      }),
+    );
+    await firstRound(loop, first);
+    shows(first, { state: "MERGED" });
+    await look();
+    await look();
+    expect([
+      briefed.map(refusedAs),
+      g
+        .record()
+        .starts.filter((one) => String(one.role) === "builder")
+        .map((one) => one.brief),
+    ]).toEqual([
+      [["invalid", otherBriefWords("jars")]],
+      ["Build the shelf.", "Put the jars on the shelf."],
+    ] as never);
+  });
+
+  test("a ticket given another brief after a look read it and before that look claims it starts once, from the brief kept last", async () => {
+    const loop = loopGarden();
+    const { g, lead, start, look, shows } = loop;
+    const replaced: string[] = [];
+    const briefOf = (key: string) => `Fill the ${key}.`;
+    assignSwapped(loop, async (key) => {
+      const other = key === "jars" ? "lids" : key === "lids" ? "jars" : null;
+      if (replaced.length > 0 || other === null) return;
+      replaced.push(other);
+      doneOf(
+        await lead.call("build-and-land.start", {
+          key: other,
+          brief: `${briefOf(other)} Twice.`,
+          waitsOn: ["shelf"],
+        }),
+      );
+    });
+    const first = await start("shelf", "Build the shelf.");
+    for (const key of ["jars", "lids"])
+      doneOf(
+        await lead.call("build-and-land.start", {
+          key,
+          brief: briefOf(key),
+          waitsOn: ["shelf"],
+        }),
+      );
+    await firstRound(loop, first);
+    shows(first, { state: "MERGED" });
+    const briefs = () =>
+      g
+        .record()
+        .starts.filter((one) => String(one.role) === "builder")
+        .map((one) => one.brief)
+        .sort();
+    await look();
+    const once = briefs();
+    await look();
+    await look();
+    const other = replaced[0]!;
+    const own = other === "jars" ? "lids" : "jars";
+    const kept = [
+      "Build the shelf.",
+      briefOf(own),
+      `${briefOf(other)} Twice.`,
+    ].sort();
+    expect([once, briefs()]).toEqual([kept, kept] as never);
   });
 
   test("a ticket that waits on one dropped as it was started raises the ask that it will not land, and starts nothing", async () => {
