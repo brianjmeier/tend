@@ -449,18 +449,20 @@ enum Mac {
         let isUnder = frame.map { panelStops(shown, over: $0, of: pid) } ?? true
         let panel = isUnder ? .up : overApp(panels: filePanels(shown.filter { $0.pid == pid }, drawnBy: panes(everyWindow())),
                                             marks: marks(app), isShown: shown.contains { $0.number == window })
-        let field = try question.field().map { Self.field($0, isBegun: try question.begun(), in: window, at: frame, of: app) }
+        let (isBegun, reads) = (try question.begun(), try question.reads())
+        let field = try question.field().map { Self.field($0, isBegun: isBegun, in: window, at: frame, of: app) }
         let step = try question.gives()
         let mayGive = try panel == .none || (panel == .unsure && question.sure())
         let focused = try question.field().flatMap { looked in field.flatMap { field in step.flatMap { mayGive ? focus(field, looked, in: window, at: frame, of: app, pid, $0) : nil } } }
+        let typed = Typed(holds: { reads ? field?.part.flatMap { heldText(attribute($0, kAXValueAttribute)) } : nil },
+                          cursor: { isBegun ? cursor(in: field?.part, of: app, isSeen: shows(window, in: shown)) : nil })
         return Standing(pid: pid, app: identity(of: try owner(window), leaving: try question.excluded()), secure: secure(app, of: pid), panel: panel,
                      pointer: points.map { Pointer(front: frontApp() == pid, lands: lands($0, in: window, at: frame, ours: drawings(shown), taking: takesPointer)) },
                      field: focused?.field ?? field?.is,
                      persons: isPersons(pid),
                      keys: keys(of: pid),
                      keyboard: step == nil ? nil : focused?.keyboard ?? Focused.Keyboard.none,
-                     cursor: try question.begun() ? cursor(in: field?.part, of: app, isSeen: shows(window, in: shown)) : nil,
-                     holds: try question.reads() ? field?.part.flatMap { heldText(attribute($0, kAXValueAttribute)) } : nil)
+                     cursor: typed.cursor, holds: typed.holds)
     }
 
     nonisolated static func part(of app: AXUIElement, at place: CGPoint) -> AXUIElement? {

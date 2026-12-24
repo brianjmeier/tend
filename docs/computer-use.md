@@ -371,10 +371,11 @@ spaces into ". ".
 
 A letter that goes in by keys waits until the one before it shows in the field, or for
 0.7 seconds where it never shows. Before each one, Tend asks whether the field still has
-the cursor. When the page has moved it, nothing more is typed, and the Tendy hears how many
+the cursor. When it has not, nothing more is typed, and the Tendy hears how many
 letters went in and which field has the cursor now. So a code goes on into the next box
 by its row, and what belongs in a password field is left to the person. When another
-window covers the page, it tells late where its cursor is, so the text goes on there.
+window covers the page, it can tell late where its cursor is, so the text goes on there,
+unless the cursor is in a password field.
 
 When the driver stops in the middle of a text, Tend reads the field back for up to two
 seconds. While the field holds all that was sent, the text goes on. Otherwise, once the

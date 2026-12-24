@@ -535,8 +535,8 @@ enum TextCursor: Equatable, Encodable {
 
     init(isIn: Bool, now: FieldName?, isSeen: Bool) {
         if isIn { self = .there; return }
-        // A page that nobody sees says late where its cursor is.
-        guard isSeen, let now else { self = .unknown; return }
+        // A page that nobody sees can say late where its cursor is, and a password field is not risked for that.
+        guard let now, isSeen || now.isSecure else { self = .unknown; return }
         self = .moved(now)
     }
 
@@ -552,6 +552,17 @@ enum TextCursor: Equatable, Encodable {
             try said.encode(now.name, forKey: .name)
             try said.encode(now.isSecure, forKey: .isPassword)
         }
+    }
+}
+
+/// What a field holds, and where its page has the cursor, read in that order. A letter that shows can have its page take the cursor on, so a cursor from before that letter says nothing.
+struct Typed {
+    let holds: String?
+    let cursor: TextCursor?
+
+    init(holds: () -> String?, cursor: () -> TextCursor?) {
+        self.holds = holds()
+        self.cursor = cursor()
     }
 }
 

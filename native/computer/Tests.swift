@@ -566,6 +566,13 @@ enum Tests {
         precondition(TextCursor(isIn: true, now: street, isSeen: true) == .there && TextCursor(isIn: true, now: nil, isSeen: false) == .there)
         precondition(TextCursor(isIn: false, now: street, isSeen: true) == .moved(street))
         precondition(TextCursor(isIn: false, now: street, isSeen: false) == .unknown && TextCursor(isIn: false, now: nil, isSeen: true) == .unknown, "a page nobody sees says late where its cursor is")
+        let password = FieldName(role: "AXTextField", name: "Password", isSecure: true)
+        precondition(TextCursor(isIn: false, now: password, isSeen: false) == .moved(password) && TextCursor(isIn: true, now: password, isSeen: false) == .there, "a password field ends the text there as well")
+        // A letter shows, and its page takes the cursor on, between the first and the second reading.
+        var page = (text: "4", cursor: TextCursor.there)
+        func reads<Value>(_ value: Value) -> Value { page = ("48", .moved(password)); return value }
+        let typed = Typed(holds: { reads(page.text) }, cursor: { reads(page.cursor) })
+        precondition(typed.cursor == .moved(password) || typed.holds == "4", "a text that has changed never comes with a cursor from before")
         func pane(_ number: UInt32, _ x: CGFloat, _ width: CGFloat, layer: Int = 0, _ program: String = "/Applications/Notes.app/Contents/MacOS/Notes") -> Pane {
             Pane(number: number, pid: 1, layer: layer, bounds: CGRect(x: x, y: 0, width: width, height: 300), program: program)
         }
