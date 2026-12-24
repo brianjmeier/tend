@@ -92,12 +92,12 @@ import {
   type Uploaded,
 } from "../composer/attachments";
 import {
+  type SavedDraft,
   quotePrefix,
   replyOf,
   restoredDraft,
   savedDraft,
   withQuotes,
-  type SavedDraft,
 } from "../composer/quotes";
 import { isCommandLine, tendCommandsFor } from "../composer/commands";
 import { namingIn } from "../comments/naming";
@@ -232,6 +232,7 @@ import { useKeptSends } from "./use-kept-sends";
 import { useLive } from "./use-live";
 import { nameIn, useTendyWholes } from "./transcript";
 import { starterOpener, useAbove } from "./above";
+import { MakeRoom } from "../descriptions/seats";
 import { FinderContext, useFinder } from "../transcript/finding";
 import { useFolded, Widgets } from "./widgets";
 import { discarded, uploaded } from "./upload";
@@ -389,6 +390,8 @@ export const waitingWords = (
 
 const steersOf = (hosting: Hosting): boolean =>
   lastRead(hosting)?.can.steer ?? true;
+
+const FIND_LINE = /^\/find(?:\s+(.+))?$/s;
 
 const NOTHING_KNOWN: ProgramCan = { steer: false, compact: false };
 
@@ -726,6 +729,11 @@ export function Talk({
     starterOpener(data, onAct),
   );
   const finder = useFinder(client, tendy.id, transcript);
+  const makeRoom = useContext(MakeRoom);
+  const find = (words: string | null): void => {
+    finder.open(words);
+    makeRoom();
+  };
   const wholes = useTendyWholes(client, tendy.id);
   const { offered: offers, tellsTheLine } = useReach();
   const [moving, setMoving] = useState(false);
@@ -997,6 +1005,7 @@ export function Talk({
   };
 
   const send = (goes: Goes) => {
+    if (foundFromBox()) return;
     const words = held.draft.trim();
     if (words.length === 0 && held.files.length === 0) return;
     if (held.files.length === 0 && ranHere(words)) return;
@@ -1400,6 +1409,16 @@ export function Talk({
     "/fork": fork,
   };
 
+  // It is never the Tendy's to read, so what else the box holds stays there for the next message.
+  const foundFromBox = (): boolean => {
+    const finds = FIND_LINE.exec(replyOf(held).trim());
+    if (finds === null) return false;
+    browse.current = null;
+    onHeld((was) => ({ ...was, draft: quotePrefix(was.quotes) }));
+    find(finds[1]?.replace(/\s+/g, " ") ?? null);
+    return true;
+  };
+
   const ranHere = (words: string): boolean => {
     const run = local[words];
     if (run === undefined || !commandOffered(words.slice(1), offers))
@@ -1608,7 +1627,7 @@ export function Talk({
   };
   useBoxCommands(boxes, tendy.id, (command) => {
     if (command.kind === "find") {
-      finder.open();
+      find(null);
       return true;
     }
     if (command.kind === "move") {

@@ -505,6 +505,24 @@ describe("quoting the chat", () => {
     expect(body().queryByRole("region", { name: "Quoted text" })).toBeNull();
   });
 
+  test("/find under a quote opens the find bar, sends nothing and leaves the quote in the box", async () => {
+    const { client } = noting(fixture(), NOTHING_HELD);
+    await said();
+    selectIn(log(), "Shelf plan:");
+    fireEvent.keyDown(log(), { key: "m" });
+    const field = body().getByRole("textbox", { name: "Message" });
+    fireEvent.change(field, { target: { value: "/find plum" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect([
+      body().getByRole<HTMLInputElement>("searchbox").value,
+      draftOf(),
+      body()
+        .getByRole("region", { name: "Quoted text" })
+        .querySelector("blockquote")?.textContent,
+      sends(client),
+    ]).toEqual(["plum", "", "Shelf plan:", 0]);
+  });
+
   test("a quote stays in its own conversation when switching away and back", async () => {
     const { switchTo } = noting(fixture(), NOTHING_HELD);
     await said();
