@@ -71,14 +71,14 @@ export type Moved = {
 };
 export const movedTo = ({ role, name, isPassword }: Moved): string => {
   if (isPassword)
-    return "The page moved its cursor to a password field. What belongs there is left to the person.";
+    return "The cursor is now in a password field. What belongs there is left to the person.";
   if (role === "AXWebArea")
-    return "The page took its cursor out of the field. Look before you type the rest.";
+    return "The cursor is in no field any more. Look before you type the rest.";
   const field =
     name === ""
       ? `another field (${plain(role, 40)})`
       : `${quoted(plain(name, 60))} (${plain(role, 40)})`;
-  return `The page moved its cursor to ${field}. If the rest belongs there, look and type it there by its row.`;
+  return `The cursor is now in ${field}. If the rest belongs there, look and type it there by its row.`;
 };
 
 /** What became of one piece. When it ended the typing, why, and whether the piece itself may have been sent. */

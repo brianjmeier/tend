@@ -250,7 +250,9 @@ describe("a text the driver types by keys, as in a browser", () => {
     );
     expect(sentTo(mac)).toEqual(["4"]);
     expect(said).toContain("The first 1 of 6 characters were sent.");
-    expect(said).toContain('moved its cursor to "Digit 2" (AXTextField)');
+    expect(said).toContain('The cursor is now in "Digit 2" (AXTextField)');
+    // The person or another Tendy can have moved it as well.
+    expect(said).not.toContain("page moved");
     expect(said).toContain("type it there by its row");
   });
 
@@ -262,7 +264,7 @@ describe("a text the driver types by keys, as in a browser", () => {
       isPassword: false,
     });
     expect(sentTo(mac)).toEqual(["L", "i"]);
-    expect(said).toContain("took its cursor out of the field");
+    expect(said).toContain("The cursor is in no field any more");
     expect(said).not.toContain("Trip");
   });
 
@@ -275,7 +277,7 @@ describe("a text the driver types by keys, as in a browser", () => {
     });
     expect(sentTo(mac)).toEqual(["L", "i", "s"]);
     expect(said).toContain("The first 3 of 6 characters were sent.");
-    expect(said).toContain("moved its cursor to a password field");
+    expect(said).toContain("The cursor is now in a password field");
     expect(said).toContain("left to the person");
     expect(said).not.toContain("by its row");
   });
@@ -298,7 +300,7 @@ describe("a text the driver types by keys, as in a browser", () => {
       await tend.call("computer.type", { ...field, text: "Lisbon" }),
     );
     expect(sentTo(mac)).toEqual(["L"]);
-    expect(said).toContain("moved its cursor to a password field");
+    expect(said).toContain("The cursor is now in a password field");
   });
 
   /** Types into a page that shows each letter so much later. A letter that comes in while the driver writes the next one passes for that one, as with the real driver. */
@@ -366,7 +368,7 @@ describe("a text the driver types by keys, as in a browser", () => {
     for (const cursor of [{ is: "unknown" }, null]) {
       const { mac, said } = await moving(1, cursor);
       expect(sentTo(mac).join("")).toBe("Lisbon");
-      expect(said).not.toContain("moved its cursor");
+      expect(said).not.toContain("The cursor is");
     }
   });
 });
