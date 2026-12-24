@@ -109,6 +109,24 @@ describe("a click in front while the overlay's chat has the keyboard", () => {
     expect([answer.kind, asks, reached]).toEqual(["done", 1, ["click"]]);
   });
 
+  test("ends when the person presses Stop while the chat is asked, and raises no window after it", async () => {
+    const { g, tend, mac } = ready();
+    await look(tend);
+    await tend.call("computer.takeOver", { why: "sorting" });
+    mac.now({ front: false });
+    let asked = 0;
+    g.chat(async () => {
+      await mac.press(String(own(tend)));
+      await g.settle();
+      asked = mac.questions.length;
+      return "let-go" as const;
+    });
+    expect(why(await tend.call("computer.click", click))).toContain("Stop");
+    await g.settle();
+    expect(mac.questions.slice(asked)).toEqual([]);
+    expect(mac.asked.map((one) => one.tool)).not.toContain("click");
+  });
+
   test("is refused with nothing sent while the person writes there, and says to go on from behind or wait; else as for any window that does not come to the front", async () => {
     const [writing, used] = [await clicks("writing"), await clicks("used")];
     expect([writing.reached, used.reached]).toEqual([[], []]);

@@ -834,6 +834,7 @@ const macOn = ({ world, folder }: Tend): Mac => {
               if (now.pointer?.front === false) {
                 // The chat holds the keyboard while the app beneath stays in front, so no way to raise a window takes it back.
                 const keyboard = await onlyOurs(doing.tend).freeKeyboard();
+                doing.signal.throwIfAborted();
                 if (keyboard === "writing") throw held("unreachable", WRITING);
                 if (keyboard === "used")
                   throw held("unreachable", NOT_IN_FRONT);

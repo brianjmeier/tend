@@ -588,7 +588,7 @@ export type Garden = RoleBook &
     place(tendy: TendyId, place: CardPlace): Promise<Answer>;
     folder(yours: YourFolder): void;
     /** What the overlay's chat does when a Tendy that takes over needs the keyboard. It does not have it before this is called. */
-    chat(asked: () => ChatKeyboard): void;
+    chat(asked: () => ChatKeyboard | Promise<ChatKeyboard>): void;
     lock(tendy: TendyId): Answer;
     drop(tendy: TendyId, proposal: string): Answer;
     proposedName(tendy: TendyId): string | null;
@@ -2460,7 +2460,7 @@ export const gardenDescribedBy = (
   };
   const worktreeName = (tendy: TendyId): string =>
     getTendy(roster.roster(), tendy)?.name ?? tendy;
-  let chatAsked = (): ChatKeyboard => "elsewhere";
+  let chatAsked: Parameters<Garden["chat"]>[0] = () => "elsewhere";
   const codeHere: { now: CodeHere } = {
     now: { sdk: FAKE_SDK, yours: { kind: "unnamed", from: "here" } },
   };
