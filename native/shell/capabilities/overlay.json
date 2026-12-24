@@ -1,11 +1,12 @@
 {
   "identifier": "overlay",
-  "description": "Home's Tendy over your other windows reaches the daemon, is dragged, and opens and puts away its tray, shows Home's reply beside itself, lets the keyboard go, and says where it rests on the screen, only through the shell's commands. It sends no system alert and checks for no update.",
+  "description": "Home's Tendy over your other windows reaches the daemon, opens links in your browser, is dragged, and opens and puts away its tray, shows Home's reply beside itself, lets the keyboard go, and says where it rests on the screen, only through the shell's commands. It sends no system alert and checks for no update.",
   "windows": ["tend-overlay"],
   "permissions": [
     "allow-daemon-call",
     "allow-daemon-stream",
     "allow-daemon-stream-stop",
+    "allow-open-outside",
     "allow-overlay-press",
     "allow-overlay-put-away",
     "allow-overlay-drag",
