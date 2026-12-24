@@ -169,9 +169,14 @@ const renderOverlay = (
 ) => {
   const { tray, asked, told, has } = fakeTray();
   const visibility = fakeVisibility();
+  const opened: string[] = [];
   const view = render(
     <OverlayApp
       client={client}
+      outside={{
+        open: (href) => void opened.push(href),
+        copy: async () => {},
+      }}
       clock={clock}
       starts={memoryNotes().notes}
       stored={fakeStored()}
@@ -187,7 +192,7 @@ const renderOverlay = (
       platform="other"
     />,
   );
-  return { view, asked, told, has, clock, visibility };
+  return { view, asked, told, has, clock, visibility, opened };
 };
 
 /** Holds the call by which the daemon asks the page for the keyboard, and hears what the page says. */
@@ -1873,5 +1878,41 @@ describe("a set of settings Home's Tendy proposes, answered over your other wind
       rows[1]?.includes("The maps change"),
       rows[1]?.includes(JSON.stringify(maps)),
     ]).toEqual([2, true, true, true]);
+  });
+});
+
+describe("a link in a card over your other windows", () => {
+  const SIGN_IN = "https://accounts.example.test/device?code=WXYZ-1234";
+
+  const signInByHome: Call = {
+    id: CallId.spelled("ask-sign-in"),
+    from: JUNIPER,
+    askedBy: "tendy",
+    key: null,
+    version: 1,
+    changes: [],
+    context: "The sign-in code lasts five minutes.",
+    raisedAt: "2026-11-11T10:50:00Z",
+    wants: {
+      kind: "look",
+      what: "The sign-in page for gcloud",
+      at: { kind: "link", url: SIGN_IN },
+    },
+  };
+
+  test("Open link hands the address to the shell's opener from right there, and the overlay neither follows it nor sends you to Tend's own window", async () => {
+    const { told, opened } = mountedWith(
+      { ...calm(fixture()), asks: [signInByHome] },
+      () => NOWHERE,
+    );
+    await sprite();
+    told({ kind: "open", left: true, up: true });
+    const link = await body().findByRole("link", { name: "Open link" });
+    const followed = fireEvent.click(link);
+    expect([
+      opened,
+      followed,
+      document.body.textContent?.includes("opens from Tend's own window"),
+    ]).toEqual([[SIGN_IN], false, false]);
   });
 });

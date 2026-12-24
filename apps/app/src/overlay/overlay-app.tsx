@@ -112,6 +112,7 @@ const NO_PAGES: readonly DrawnPage[] = [];
 
 export type OverlayProps = {
   readonly client: Client;
+  readonly outside: Pick<Outside, "open" | "copy">;
   readonly clock: Clock;
   readonly ids: Ids;
   readonly viewer: ViewerClock;
@@ -628,9 +629,9 @@ const useLeaving = (kind: TrayShown["kind"], tray: TrayPort, clock: Timers) => {
   };
 };
 
-const OUTSIDE_FROM_HERE = (notice: (notice: Notice) => void): Outside => ({
-  open: () => notice({ words: FROM_TEND, tone: "info" }),
-  copy: (text) => navigator.clipboard.writeText(text),
+const outsideHere = ({ open, copy }: OverlayProps["outside"]): Outside => ({
+  open,
+  copy,
   file: async () => ({ kind: "refused", why: FROM_TEND }),
 });
 
@@ -655,6 +656,7 @@ function TrayNotice({
 
 export function OverlayApp({
   client,
+  outside: given,
   clock,
   ids,
   viewer,
@@ -773,7 +775,7 @@ export function OverlayApp({
     senses.ear,
     presenting,
   );
-  const outside = useMemo(() => OUTSIDE_FROM_HERE(setNotice), []);
+  const outside = useMemo(() => outsideHere(given), [given]);
   const draftsAt = useMemo(() => stashes(draftsKey("overlay")), [stashes]);
   const drafting = useDrafting(client.call, ids, data, draftsAt);
   const pages = usePageBook(
