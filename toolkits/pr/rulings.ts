@@ -23,6 +23,7 @@ export type Rulings = {
   readonly dismissalListsFindings: boolean;
   readonly holdMarker: string;
   readonly holdHours: number;
+  readonly peopleAfterBot: boolean;
   readonly reviewBot: string | null;
 };
 
@@ -37,6 +38,7 @@ export const DEFAULT_RULINGS: Rulings = {
   dismissalListsFindings: false,
   holdMarker: "",
   holdHours: 24,
+  peopleAfterBot: false,
   reviewBot: null,
 };
 
@@ -60,6 +62,7 @@ const DECLARED: readonly Declared[] = [
   "holdMarker",
   "holdHours",
   "mostFiles",
+  "peopleAfterBot",
 ];
 
 const LABELS: { readonly [K in Declared]: string } = {
@@ -84,6 +87,8 @@ const LABELS: { readonly [K in Declared]: string } = {
     "The most hours Tend waits on a reviewer's hold, counted from when its comment was last written",
   mostFiles:
     "The most files a pull request may change, up to 299 since GitHub counts no more: a branch that changes more is not opened until it is split. Empty turns the limit off",
+  peopleAfterBot:
+    "People are asked to review only once the review bot reviewed the head and nothing it found is owed, or once it left Tend's asks there unanswered",
 };
 
 const BY_AGENTS: readonly Declared[] = [
@@ -118,6 +123,7 @@ const CRITICAL: { readonly [K in Declared]: Critical } = {
     why: "it decides which pull requests may be opened without splitting",
     runs: "never",
   },
+  peopleAfterBot: null,
 };
 
 const idOf = (field: Declared): string => `pr.${field}`;
@@ -239,6 +245,7 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
   const dismissalListsFindings = read("dismissalListsFindings", flag);
   const holdMarker = read("holdMarker", text);
   const holdHours = read("holdHours", whole);
+  const peopleAfterBot = read("peopleAfterBot", flag);
   if (followUpsOnceApproved.kind === "refused") return followUpsOnceApproved;
   if (landNeedsApproval.kind === "refused") return landNeedsApproval;
   if (stackedStayDrafts.kind === "refused") return stackedStayDrafts;
@@ -249,6 +256,7 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
   if (dismissalListsFindings.kind === "refused") return dismissalListsFindings;
   if (holdMarker.kind === "refused") return holdMarker;
   if (holdHours.kind === "refused") return holdHours;
+  if (peopleAfterBot.kind === "refused") return peopleAfterBot;
   return {
     kind: "rulings",
     rulings: {
@@ -262,6 +270,7 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
       dismissalListsFindings: dismissalListsFindings.value,
       holdMarker: holdMarker.value.trim(),
       holdHours: holdHours.value,
+      peopleAfterBot: peopleAfterBot.value,
       reviewBot: reviewBotOf(tend),
     },
   };

@@ -8,6 +8,7 @@ import {
 } from "tend";
 
 import { identityKey, type PrFacts } from "../github/facts";
+import { heldDue } from "./after-bot";
 import { among, askedKey, askedOf, dueOf, type Asked } from "./asked";
 import { localNow, type Local } from "./at-write";
 import { forTender, linkOf, type Tended } from "./tender";
@@ -103,7 +104,9 @@ export const watchAsks = (
     ? dueOf(withoutOutvoted(tend, local, facts, rulings), record)
     : [];
   const again = askedAgainOf(facts, rulings, record);
-  return [...due, ...again.filter((login) => !among(due, login))];
+  const asks = [...due, ...again.filter((login) => !among(due, login))];
+  const held = heldDue(facts, local.kept, local.pull);
+  return [...asks, ...held.filter((login) => !among(asks, login))];
 };
 
 const requestedIn = (answer: Answer): readonly string[] | null => {
