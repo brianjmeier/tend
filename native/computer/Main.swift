@@ -445,7 +445,7 @@ enum Mac {
         let step = try question.gives()
         let mayGive = try panel == .none || (panel == .unsure && question.sure())
         let focused = try question.field().flatMap { looked in field.flatMap { field in step.flatMap { mayGive ? focus(field, looked, in: window, at: frame, of: app, pid, $0) : nil } } }
-        return Standing(pid: pid, app: identity(of: try owner(window), leaving: try question.excluded()), secure: IsSecureEventInputEnabled(), panel: panel,
+        return Standing(pid: pid, app: identity(of: try owner(window), leaving: try question.excluded()), secure: secure(app, of: pid), panel: panel,
                      pointer: try question.points().map { Pointer(front: frontApp() == pid, lands: lands($0, in: window, at: frame, ours: drawings(shown), taking: takesPointer)) },
                      field: focused?.field ?? field?.is,
                      persons: isPersons(pid),
@@ -583,6 +583,15 @@ enum Mac {
             let value = try read(kAXValueAttribute, of: label) as? String ?? ""
             return value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? try read(kAXTitleAttribute, of: label) as? String : value
         }
+    }
+
+    nonisolated static func secure(_ app: AXUIElement, of pid: pid_t) -> Secure {
+        guard IsSecureEventInputEnabled() else { return .off }
+        let holder = (CGSessionCopyCurrentDictionary() as? [String: Any])?["kCGSSessionSecureInputPID"] as? pid_t
+        let cursor = element(attribute(app, kAXFocusedUIElementAttribute)).map {
+            Cursor(role: attribute($0, kAXRoleAttribute) as? String ?? "", isEmpty: (attribute($0, kAXChildrenAttribute) as? [AXUIElement] ?? []).isEmpty)
+        }
+        return Secure(isOn: true, holder: holder, app: pid, cursor: cursor)
     }
 
     nonisolated static func takesPointer(_ point: CGPoint, below window: UInt32) -> UInt32 {

@@ -160,9 +160,10 @@ export const panelOver = (error: unknown): string | null =>
 
 const SECURE =
   "An app has secure keyboard entry on, as while a password is typed, and nothing goes into any field until it is off, so nothing was done.";
-const SECURE_FOR_OTHERS = `${SECURE} Let the person finish typing. If they type no password, ask them to quit the app that keeps it on.`;
+const SECURE_FOR_OTHERS = `${SECURE} Let the person finish typing, and click nothing until then. If they type no password, ask them to quit the app that keeps it on.`;
 /** For a Tendy that has taken over, whose click takes nobody out of a password. */
 const SECURE_WHEN_OVER = `${SECURE} If the page you work in has its cursor in a password field, click the field you want with computer.click first, then try again. Otherwise leave it to the person.`;
+const SECURE_LEFT = `${SECURE} This app was left with it on, and its page has the cursor in no field. Click the field you want with computer.click before you go on.`;
 
 const NOT_IN_FRONT =
   "That window could not be brought to the front, so nothing was sent. Work in it in the background, or try again.";
@@ -205,7 +206,8 @@ const keysIn = (said: unknown): Keys =>
 type Standing = {
   readonly pid: number;
   readonly app: AppHere;
-  readonly secure: boolean;
+  /** Whether macOS keeps the keys secret, or was only left so by this app, whose page has the cursor in no field any more. */
+  readonly secure: "off" | "left" | "on";
   /** Whether an Open or Save panel of the app is up, or that the Mac cannot tell. */
   readonly panel: "none" | "up" | "unsure";
   /** Whether its app is in front and a pointer would reach it. Null when no points were asked about. */
@@ -248,7 +250,7 @@ const standingIn = (said: Said | null): Standing | null => {
   if (
     app === null ||
     typeof pid !== "number" ||
-    typeof secure !== "boolean" ||
+    (secure !== "off" && secure !== "left" && secure !== "on") ||
     (panel !== "none" && panel !== "up" && panel !== "unsure") ||
     (field !== null && !isFieldNow(field))
   )
@@ -943,13 +945,16 @@ const macOn = (tend: Tend): Mac => {
     { secure, persons }: Pick<Standing, "secure" | "persons">,
     tendy: TendyId,
   ): void => {
-    if (secure && WRITES.includes(tool))
+    if (secure === "on" && WRITES.includes(tool))
       throw held(
         "denied",
         isOver(tendy) ? SECURE_WHEN_OVER : SECURE_FOR_OTHERS,
       );
     if (persons && tool !== "scroll" && !isOver(tendy))
       throw held("denied", tool === "launch_app" ? OPEN_ALREADY : ONLY_OVER);
+    // Its click is let through now, and that ends it.
+    if (secure === "left" && WRITES.includes(tool))
+      throw held("denied", SECURE_LEFT);
   };
 
   /** A window right before something goes to it from behind. */
@@ -1370,7 +1375,7 @@ const macOn = (tend: Tend): Mac => {
           async () => {
             const said = await read();
             const now = {
-              secure: false,
+              secure: "off" as const,
               persons: said?.persons !== false,
               keys: keysIn(said?.keys),
             };

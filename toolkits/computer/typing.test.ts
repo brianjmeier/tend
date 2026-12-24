@@ -284,7 +284,7 @@ describe("a text the driver types by keys, as in a browser", () => {
     const { mac, tend } = await ready((asked) => {
       if (asked.tool === "type_text")
         mac.now({
-          secure: true,
+          secure: "on",
           cursor: {
             is: "moved",
             role: "AXTextField",
@@ -448,8 +448,13 @@ describe("what ends a text before it is all typed", () => {
   ])[] = [
     [
       "a password is typed elsewhere",
-      (mac) => mac.now({ secure: true }),
-      "secure keyboard entry",
+      (mac) => mac.now({ secure: "on" }),
+      "click nothing until then",
+    ],
+    [
+      "the app was left with secure entry on",
+      (mac) => mac.now({ secure: "left" }),
+      "before you go on",
     ],
     [
       "a panel comes up",
@@ -515,9 +520,9 @@ describe("what ends a text before it is all typed", () => {
   );
 
   test("says that nothing was done, and no count, when it holds the first piece back", async () => {
-    const said = await typing(0, (mac) => mac.now({ secure: true }));
+    const said = await typing(0, (mac) => mac.now({ secure: "on" }));
     expect(said).toContain(
-      "so nothing was done. Let the person finish typing.",
+      "so nothing was done. Let the person finish typing,",
     );
     expect(said).not.toContain("The first");
   });

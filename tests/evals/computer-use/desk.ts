@@ -782,7 +782,7 @@ export const playDesk = (
     return {
       pid: app.pid,
       app: identity(app.app),
-      secure: false,
+      secure: "off",
       persons: typedIn === app.pid,
       panel: desk.apps.some((one) => one.pid === app.pid && one.panel?.())
         ? "up"

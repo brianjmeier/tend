@@ -327,10 +327,12 @@ app stays in front after the Tendy gives the Mac back, so for its next click the
 over again. When Tend cannot tell which app is in front, all of this holds too.
 
 While an app keeps macOS's secure keyboard entry on, as it does while you type a
-password, nothing goes into any field on the Mac. The Tendy hears to let you finish, or to
-ask you to quit an app that keeps it on without a password. One that has taken over hears
-to click the field it wants first, since a login page can have its cursor in the password
-field.
+password, nothing goes into any field on the Mac. The Tendy hears to let you finish and to
+click nothing until then, or to ask you to quit an app that keeps it on without a password.
+One that has taken over hears to click the field it wants first, since a login page can
+have its cursor in the password field. When the app the Tendy works in was left with it on,
+and its page has the cursor in no field, a click into the next field ends it, and the Tendy
+hears that.
 
 Before Tend sets the value of a field in a web page, it gives that field the keyboard of
 its page, and then holds the field against the look once more. In Chrome, and in apps

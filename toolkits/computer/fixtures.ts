@@ -354,7 +354,8 @@ type Allowed =
 
 /** What the helper says of a window, right before something is done there. */
 type Now = {
-  readonly secure: boolean;
+  /** Whether secure keyboard entry is on, or was only left on by the app of that window. */
+  readonly secure: "off" | "left" | "on";
   /** Whether what the person types may go to that app. */
   readonly persons: boolean;
   /** Who has the keyboard: that app, something over the app in front, the app the person went to, or nobody can tell. */
@@ -448,7 +449,7 @@ export const playMac = (
   const helper = `${folder}/tend-computer`;
   const apps = new Map<string, Partial<AppHere> | "cannot say">();
   let now: Now = {
-    secure: false,
+    secure: "off",
     persons: false,
     keys: "here",
     cursor: { is: "there" },
@@ -533,7 +534,7 @@ export const playMac = (
       told.gives !== undefined &&
       (now.panel === "none" ||
         (now.panel === "unsure" && told.sure === true)) &&
-      (!now.secure || told.gives === "raised") &&
+      (now.secure === "off" || told.gives === "raised") &&
       (!now.persons ||
         (now.keys === "here" && told.gives !== "behind") ||
         (now.keys === "unknown" && isAsked)) &&
@@ -547,7 +548,7 @@ export const playMac = (
           ...(told.gives === undefined ? {} : { keyboard }),
           // Where the page's own password field had it, the other field takes the keyboard from that.
           secure:
-            now.secure && !(told.gives === "raised" && keyboard === "has"),
+            told.gives === "raised" && keyboard === "has" ? "off" : now.secure,
           persons: now.persons,
           keys: now.keys,
           panel: now.panel,

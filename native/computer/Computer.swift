@@ -565,12 +565,31 @@ func shows(_ window: UInt32, in panes: [Pane]) -> Bool {
     }
 }
 
+/// What an app says has its cursor.
+struct Cursor {
+    let role: String
+    /// Whether it shows nothing inside itself.
+    let isEmpty: Bool
+}
+
+/// Whether macOS hides keys from listeners, as it does while a password is typed anywhere.
+enum Secure: String, Encodable {
+    case off, on
+    /// Only left on by this app, whose page has the cursor in no field any more. A click into another field ends it.
+    case left
+
+    /// Whatever may take a password counts as taking one: a terminal does in a plain text area, and a page that shows nothing may in a field nobody sees.
+    init(isOn: Bool, holder: pid_t?, app: pid_t, cursor: Cursor?) {
+        let isInNoField = cursor.map { $0.role == "AXWebArea" && !$0.isEmpty } ?? false
+        self = !isOn ? .off : holder == app && isInNoField ? .left : .on
+    }
+}
+
 /// A window right before it is acted in.
 struct Standing: Encodable {
     let pid: pid_t
     let app: Identity
-    /// Whether macOS hides keys from listeners, as it does while a password is typed anywhere.
-    let secure: Bool
+    let secure: Secure
     /// Whether an Open or Save panel of its app is up, or another panel that macOS draws lies over it.
     let panel: Over
     /// Read only when points were asked about.

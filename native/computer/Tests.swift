@@ -352,10 +352,10 @@ enum Tests {
         precondition(near(one, one.offsetBy(dx: 1, dy: -1)) && !near(one, two))
         let folder = URL(fileURLWithPath: "/Applications/Tend Beta.app/Contents/MacOS")
         precondition(isTends(program: folder.appendingPathComponent("tend-window"), beside: folder) && !isTends(program: nil, beside: folder) && !isTends(program: URL(fileURLWithPath: "/Applications/Notes.app/Contents/MacOS/Notes"), beside: folder))
-        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: true, panel: .unsure, pointer: Pointer(front: true, lands: false), field: .same, persons: true, keys: .over, keyboard: .has, cursor: .moved(FieldName(role: "AXTextField", name: "Digit 2", isSecure: true)), holds: "Porto"))
+        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: .left, panel: .unsure, pointer: Pointer(front: true, lands: false), field: .same, persons: true, keys: .over, keyboard: .has, cursor: .moved(FieldName(role: "AXTextField", name: "Digit 2", isSecure: true)), holds: "Porto"))
         let read = try JSONSerialization.jsonObject(with: line) as? [String: Any]
         let said = read?["said"] as? [String: Any]
-        precondition(read?["ask"] as? Int == 9 && said?["pid"] as? Int == 4 && said?["secure"] as? Bool == true && said?["panel"] as? String == "unsure" && (said?["app"] as? [String: Any])?["left"] as? Bool == true && (said?["pointer"] as? [String: Bool]) == ["front": true, "lands": false] && said?["field"] as? String == "same" && said?["holds"] as? String == "Porto" && said?["keys"] as? String == "over" && line.last == 0x0A)
+        precondition(read?["ask"] as? Int == 9 && said?["pid"] as? Int == 4 && said?["secure"] as? String == "left" && said?["panel"] as? String == "unsure" && (said?["app"] as? [String: Any])?["left"] as? Bool == true && (said?["pointer"] as? [String: Bool]) == ["front": true, "lands": false] && said?["field"] as? String == "same" && said?["holds"] as? String == "Porto" && said?["keys"] as? String == "over" && line.last == 0x0A)
         let moved = said?["cursor"] as? [String: Any]
         precondition(moved?["is"] as? String == "moved" && moved?["role"] as? String == "AXTextField" && moved?["name"] as? String == "Digit 2" && moved?["isPassword"] as? Bool == true)
         let looked = try question(#"{"ask":3,"action":"window","window":7,"exclude":[],"field":{"role":"AXTextField","name":"Town","x":10,"y":20.5}}"#).field()
@@ -582,6 +582,20 @@ enum Tests {
         let plain = try question(#"{"ask":3,"action":"window","window":7}"#)
         let (step, none, isSure) = (try asked.gives(), try plain.gives(), try asked.sure())
         precondition(step == .raised && none == nil && !isSure)
+    }
+
+    /// Whom macOS keeps the keys for, as it does while a password is typed.
+    static func keysKept() {
+        func kept(by holder: pid_t?, _ cursor: Cursor?, isOn: Bool = true) -> Secure { Secure(isOn: isOn, holder: holder, app: 7, cursor: cursor) }
+        let page = Cursor(role: "AXWebArea", isEmpty: false)
+        precondition(kept(by: 7, page) == .left, "the page took its cursor out of the password field, and the app keeps them on")
+        precondition(kept(by: nil, nil, isOn: false) == .off && kept(by: 7, page, isOn: false) == .off)
+        precondition(kept(by: 8, page) == .on && kept(by: nil, page) == .on, "another program takes a password, or nobody knows which")
+        precondition(kept(by: 7, nil) == .on, "nobody can tell where the cursor is")
+        precondition(kept(by: 7, Cursor(role: "AXWebArea", isEmpty: true)) == .on, "a page that shows nothing of itself may have the cursor in a password field")
+        for role in ["AXTextField", "AXTextArea", "AXWindow", "AXGroup", ""] {
+            precondition(kept(by: 7, Cursor(role: role, isEmpty: false)) == .on, "a terminal takes a password in a plain text area, so \(role) may be one")
+        }
     }
 
     static func question(_ line: String) throws -> Question {
@@ -831,6 +845,7 @@ enum Tests {
         try bar()
         try replacedApp()
         try makers()
+        keysKept()
         try replacedWhileRunning()
         try windows()
         asLooked()
