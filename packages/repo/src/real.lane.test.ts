@@ -1834,6 +1834,7 @@ describe("the git repo", () => {
       "GIT_ALLOW_PROTOCOL",
       "GIT_NO_REPLACE_OBJECTS",
       "GIT_OPTIONAL_LOCKS",
+      "GIT_NO_LAZY_FETCH",
       "GIT_DIR",
       "GIT_COMMON_DIR",
       "GIT_WORK_TREE",
@@ -1846,7 +1847,8 @@ describe("the git repo", () => {
       expect([
         env.get("GIT_CONFIG_GLOBAL"),
         env.get("GIT_CONFIG_NOSYSTEM"),
-      ]).toEqual(["/dev/null", "1"]);
+        env.get("GIT_NO_LAZY_FETCH"),
+      ]).toEqual(["/dev/null", "1", "1"]);
     }
     expect(
       written.filter(

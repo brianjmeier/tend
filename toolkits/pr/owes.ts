@@ -11,7 +11,7 @@ import {
   type Thread,
 } from "../github/facts";
 import { sameBlock } from "./blocks";
-import { closesFence, opensFence } from "./fences";
+import { closesFence, opensFence, underOf } from "./fences";
 import { approvedByPerson, byAuthor, byPerson, latestOpinions } from "./hands";
 import {
   type Block,
@@ -94,11 +94,13 @@ export const answerMarker = (finding: string): string =>
 
 const standsAlone = (body: string, line: string): boolean => {
   let fence: string | null = null;
+  let under = 0;
   for (const one of body.split(/\r?\n/)) {
     if (fence !== null) {
-      if (closesFence(fence, one)) fence = null;
+      if (closesFence(fence, one, under)) fence = null;
     } else {
-      fence = opensFence(one);
+      under = underOf(one, under);
+      fence = opensFence(one, under);
       if (fence === null && one.trim() === line) return true;
     }
   }

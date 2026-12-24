@@ -51,7 +51,7 @@ import { atWrite, type Local } from "./at-write";
 import { watchAsks } from "./asking";
 import { afterBot, CLEAR, hold, release } from "./after-bot";
 import { unedited } from "./depends";
-import { closesFence, opensFence } from "./fences";
+import { closesFence, opensFence, underOf } from "./fences";
 import { answerMarker } from "./owes";
 import { headMovedWords } from "./landing";
 import {
@@ -910,11 +910,12 @@ const apart = (words: string, files: readonly string[]): string => {
   const alone = new RegExp(`^(?:${reference.source})$`);
   const out: string[] = [];
   let fence: string | null = null;
+  let under = 0;
   let kept = false;
   let blankAfter = false;
   for (const line of words.split("\n")) {
     if (fence !== null) {
-      if (closesFence(fence, line)) fence = null;
+      if (closesFence(fence, line, under)) fence = null;
       out.push(line);
       continue;
     }
@@ -929,7 +930,8 @@ const apart = (words: string, files: readonly string[]): string => {
       blankAfter = false;
       kept = false;
     }
-    fence = opensFence(line);
+    under = underOf(line, under);
+    fence = opensFence(line, under);
     if (fence !== null || HEADING.test(line)) {
       kept = false;
       out.push(line);
