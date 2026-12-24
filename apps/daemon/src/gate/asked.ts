@@ -387,9 +387,9 @@ export const refusedTrouble = (
   told: ToolWords,
   reason: string,
   now: number,
-  remember = true,
-  keeps: string | null = null,
-  keptOn: KeptOn = "home",
+  remember: boolean,
+  keeps: string | null,
+  keptOn: KeptOn,
 ): CodeRaising => ({
   key: keyOf(call.gated),
   holdsUp: `${name}'s work that needs this call`,

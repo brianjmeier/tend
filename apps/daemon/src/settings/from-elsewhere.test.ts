@@ -696,7 +696,12 @@ describe("the computer the person sits at, with Home on another machine", () => 
       sitsHere: true,
     });
     await settings.add(MACHINE, DECISIONS, own);
+    const away = settings.alwaysAllowKeptOn();
     far.delete(HOME);
+    expect([away, settings.alwaysAllowKeptOn()]).toEqual([
+      "thisComputer",
+      "home",
+    ]);
     const listed = () => settings.listedHere().map((one) => one.setting.id);
     const before = [settings.items(SHELF, DECISIONS), listed()];
     await settings.write(MACHINE, DECISIONS, [], null);
@@ -730,9 +735,10 @@ describe("the computer the person sits at, with Home on another machine", () => 
     const settings = await homeThere(false);
     const written = await settings.add(MACHINE, DECISIONS, own);
     expect([
+      settings.alwaysAllowKeptOn(),
       written.kind,
       settings.listedHere().map((one) => one.setting.id),
       settings.items(SHELF, DECISIONS).map((one) => one.value),
-    ]).toEqual(["refused", [], [tea, jam]]);
+    ]).toEqual(["home", "refused", [], [tea, jam]]);
   });
 });

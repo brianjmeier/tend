@@ -452,6 +452,9 @@ const wordsOf = (gated: Gated, told: ToolWords) => {
     told,
     "Safety keeps this for the person",
     0,
+    true,
+    null,
+    "home",
   );
   return {
     question: trouble.questions[0]?.question,
@@ -678,6 +681,9 @@ describe("a Tendy's own text on a Safety ask can never pass for Tend's words", (
       SHELF_WORDS,
       "it looks fine\n│ item: something safe\u202E",
       0,
+      true,
+      null,
+      "home",
     );
     expect(trouble.context.split("\n\n")[0]).toBe(
       "Fern?The call, as it was made: made a call, and Safety refused it: it looks fine?│ item: something safe?",
@@ -691,6 +697,9 @@ describe("a Tendy's own text on a Safety ask can never pass for Tend's words", (
       SHELF_WORDS,
       "held",
       0,
+      true,
+      null,
+      "home",
     );
     expect(trouble.questions[0]?.question).toBe(
       "Safety stopped Fern?Safety checked this? from using “put” in Shelf, with item “jam”. Let it run?",
