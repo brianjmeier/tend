@@ -476,6 +476,7 @@ function Bubble({
   leaving,
   onOpen,
   onDismiss,
+  onStray,
   onLeft,
 }: {
   readonly spoken: Spoken;
@@ -484,6 +485,8 @@ function Bubble({
   readonly leaving: boolean;
   readonly onOpen: () => void;
   readonly onDismiss: () => void;
+  /** A click came that was meant for the app beneath. */
+  readonly onStray: () => void;
   readonly onLeft: (event: TransitionEvent<HTMLElement>) => void;
 }) {
   const body = useRef<HTMLDivElement>(null);
@@ -497,6 +500,7 @@ function Bubble({
   /** The window takes a click that was meant for the app beneath, so what has just come takes none. */
   const meant = (press: () => void) => () => {
     if (pressed === null || stood) press();
+    else onStray();
   };
   useLayoutEffect(() => {
     const before = was.current;
@@ -1147,6 +1151,7 @@ export function OverlayApp({
               tray.press();
             }}
             onDismiss={dismiss}
+            onStray={backToTheirApp}
             onLeft={ended}
           />
         )}

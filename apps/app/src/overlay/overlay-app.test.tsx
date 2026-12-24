@@ -2087,6 +2087,7 @@ describe("a card that a Tendy in Home raises after words over your other windows
         ),
     };
   };
+  const GAVE_BACK = "let go, in use: false, told";
   const line = () =>
     document.querySelector('[data-overlay-bubble="card"]')?.textContent;
 
@@ -2221,7 +2222,7 @@ describe("a card that a Tendy in Home raises after words over your other windows
     ]);
   });
 
-  test("a click in the line's first half second, meant for the app beneath it, neither opens the chat nor puts the line away, also when the line names the next card", async () => {
+  test("a click in the line's first half second, meant for the app beneath it, neither opens the chat nor puts the line away, and gives that app the keyboard back, also when the line names the next card", async () => {
     const m = await withCards([FIRST]);
     await m.popped();
     const clicked = () => {
@@ -2233,13 +2234,13 @@ describe("a card that a Tendy in Home raises after words over your other windows
       return m.asked.slice(before);
     };
     expect([clicked(), line()]).toEqual([
-      [],
+      [GAVE_BACK, GAVE_BACK],
       `${PERILLA.name} asks: Use Chrome?`,
     ]);
     await m.stands();
     await m.show([SECOND]);
     expect([clicked(), line()]).toEqual([
-      [],
+      [GAVE_BACK, GAVE_BACK],
       `${PERILLA.name} asks: Which footer?`,
     ]);
     await m.stands();
@@ -2276,8 +2277,7 @@ describe("a card that a Tendy in Home raises after words over your other windows
     await m.popped();
     await m.says(said(1, 45, "The footer is in."));
     await m.stands();
-    const gaveBack = () =>
-      m.asked.filter((one) => one === "let go, in use: false, told").length;
+    const gaveBack = () => m.asked.filter((one) => one === GAVE_BACK).length;
     expect(gaveBack()).toBe(0);
     hides("Dismiss Home's reply");
     expect([line(), gaveBack()]).toEqual([
@@ -2306,7 +2306,7 @@ describe("a card that a Tendy in Home raises after words over your other windows
       );
       return m.asked.slice(before);
     };
-    expect(clicked()).toEqual([]);
+    expect(clicked()).toEqual([GAVE_BACK]);
     hides("Dismiss Home's reply");
     expect(reply()).toBe("Perilla is on it.");
     await m.stands();
