@@ -7051,17 +7051,25 @@
         }
       },
       "answer": {
-        "struct": {
-          "found": {
-            "list": {
-              "struct": {
-                "tendy": {
-                  "id": "TendyId"
-                },
-                "rows": {
-                  "list": "whole"
+        "filledSince": {
+          "near": []
+        },
+        "of": {
+          "struct": {
+            "found": {
+              "list": {
+                "struct": {
+                  "tendy": {
+                    "id": "TendyId"
+                  },
+                  "rows": {
+                    "list": "whole"
+                  }
                 }
               }
+            },
+            "near": {
+              "list": "text"
             }
           }
         }

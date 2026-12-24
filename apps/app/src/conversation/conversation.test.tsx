@@ -5563,6 +5563,9 @@ describe("finding words in the conversation", () => {
       older,
       status(),
     ]).toEqual([false, true, true, "2 of 2", "1 of 2"]);
+    await looksUp(page, "jam qunice");
+    await waitFor(() => expect(status()).toBe("1 of 1 similar"));
+    expect(here()).toContain("quince");
     await looksUp(page, "marmalade");
     await waitFor(() => expect(status()).toBe("No matches"));
     expect(here()).toBeNull();
@@ -5608,6 +5611,7 @@ describe("finding words in the conversation", () => {
               { tendy: FERN, rows: [3] },
               { tendy: MOSS, rows: [] },
             ],
+            near: [],
           }),
         "tendies.above": ({ at }) =>
           at === null
@@ -5645,7 +5649,8 @@ describe("finding words in the conversation", () => {
   test("going to a message near the end does not follow the reply that streams under it", async () => {
     const page = talking(
       {
-        "tendies.find": () => answered({ found: [{ tendy: MOSS, rows: [4] }] }),
+        "tendies.find": () =>
+          answered({ found: [{ tendy: MOSS, rows: [4] }], near: [] }),
       },
       MOSS,
       fixture(),

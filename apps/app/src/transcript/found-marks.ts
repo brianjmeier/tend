@@ -1,7 +1,7 @@
 import { useEffect, useMemo, type RefObject } from "react";
 
-import { wordsPattern } from "../../../../packages/protocol/src/index";
-import type { Finding, Hit } from "./finding";
+import { wordsOf, wordsPattern } from "../../../../packages/protocol/src/index";
+import { NO_WORDS, type Finding, type Hit } from "./finding";
 import { entryHolding } from "./scroll";
 
 const FOUND = "tend-found";
@@ -36,11 +36,23 @@ const textIn = (entry: HTMLElement): readonly Text[] => {
   return found;
 };
 
-/** Words can run across elements, as in "the **bold** word", so they are looked for in the entry's text as one. */
-export const rangesIn = (
+const nearIn = (
   entry: HTMLElement,
-  words: string,
-): readonly Range[] => {
+  near: ReadonlySet<string>,
+): readonly Range[] =>
+  textIn(entry).flatMap((text) =>
+    wordsOf(text.data)
+      .filter((one) => near.has(one.word))
+      .map(({ from, to }) => {
+        const range = entry.ownerDocument.createRange();
+        range.setStart(text, from);
+        range.setEnd(text, to);
+        return range;
+      }),
+  );
+
+/** Words can run across elements, as in "the **bold** word", so they are looked for in the entry's text as one. */
+const exactIn = (entry: HTMLElement, words: string): readonly Range[] => {
   const pattern = wordsPattern(words);
   if (pattern === null) return [];
   const texts = textIn(entry);
@@ -68,6 +80,14 @@ export const rangesIn = (
     return range;
   });
 };
+
+export type Wanted = Pick<Finding, "words" | "near">;
+
+export const rangesIn = (
+  entry: HTMLElement,
+  { words, near }: Wanted,
+): readonly Range[] =>
+  near.length > 0 ? nearIn(entry, new Set(near)) : exactIn(entry, words);
 
 type Undo = () => void;
 
@@ -147,9 +167,10 @@ export const useFoundMarks = (
   scroller: RefObject<HTMLElement | null>,
   finding: Finding | null,
 ): void => {
-  const { tendy, words, hits, hit } = finding ?? {
+  const { tendy, words, near, hits, hit } = finding ?? {
     tendy: null,
     words: "",
+    near: NO_WORDS,
     hits: null,
     hit: null,
   };
@@ -158,16 +179,17 @@ export const useFoundMarks = (
     const found = new Set(hits.map(keyOf));
     return (entry) =>
       found.has(keyIn(entry, tendy))
-        ? painted(FOUND, 0, rangesIn(entry, words))
+        ? painted(FOUND, 0, rangesIn(entry, { words, near }))
         : null;
-  }, [tendy, words, hits]);
+  }, [tendy, words, near, hits]);
   const here = useMemo((): Mark | null => {
     if (tendy === null || hit === null) return null;
     return (entry) =>
       keyIn(entry, tendy) === keyOf(hit)
-        ? (painted(FOUND_HERE, 1, rangesIn(entry, words)) ?? outlined(entry))
+        ? (painted(FOUND_HERE, 1, rangesIn(entry, { words, near })) ??
+          outlined(entry))
         : null;
-  }, [tendy, words, hit]);
+  }, [tendy, words, near, hit]);
   useMarks(scroller, all);
   useMarks(scroller, here);
 };

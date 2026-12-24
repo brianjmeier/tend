@@ -1,3 +1,4 @@
+import { lookedUp } from "../turns/look-up";
 import {
   decodeWith,
   filledSince,
@@ -200,7 +201,7 @@ const unsoundWhy = (copy: Copy): string | null => {
 type CopyRead = {
   readonly home: TendyId;
   readonly revision: string;
-  readonly transcript: Pick<Transcript, "page" | "saying" | "whole">;
+  readonly transcript: Pick<Transcript, "page" | "saying" | "near" | "whole">;
   readonly pages: ReadonlyMap<PageId, PageRead>;
   draft(): Promise<string>;
 };
@@ -223,14 +224,11 @@ const COPIED: {
     answered(await copy.transcript.page(input.at)),
   "tendies.above": async () => answered({ kind: "none" }),
   "tendies.find": async (input, copy) =>
-    answered({
-      found: [
-        {
-          tendy: input.tendy,
-          rows: await copy.transcript.saying(input.words, null),
-        },
-      ],
-    }),
+    answered(
+      await lookedUp(input.words, [
+        { tendy: input.tendy, pages: copy.transcript, point: null },
+      ]),
+    ),
   "tendies.draft": async (_input, copy) => answered(await copy.draft()),
   "tendies.whole": async (input, copy) => {
     const read = await copy.transcript.whole(input.row, input.part, input.from);

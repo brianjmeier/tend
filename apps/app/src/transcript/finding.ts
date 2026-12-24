@@ -20,6 +20,7 @@ type Looked =
       readonly kind: "found";
       readonly words: string;
       readonly hits: readonly Hit[];
+      readonly near: readonly string[];
     }
   | { readonly kind: "failed"; readonly words: string; readonly why: string };
 
@@ -30,6 +31,8 @@ export type Finding = {
   readonly say: (words: string) => void;
   /** Newest first. Null until the words as they stand were looked up. */
   readonly hits: readonly Hit[] | null;
+  /** The words to mark in them when none says exactly what was looked for. */
+  readonly near: readonly string[];
   /** The message gone to, a new one each time it is gone to again. */
   readonly hit: Hit | null;
   readonly at: number;
@@ -42,6 +45,8 @@ export type Finding = {
 export const FinderContext = createContext<Finding | null>(null);
 
 const LOOKS_AFTER_MS = 150;
+
+export const NO_WORDS: readonly string[] = [];
 
 const NOTHING: Looked = { kind: "nothing" };
 
@@ -99,8 +104,9 @@ export const useFinder = (
               words: wanted,
               why: outcome.why,
             });
-          const hits = newestFirst(outcome.answer.found);
-          setLooked({ kind: "found", words: wanted, hits });
+          const { found, near } = outcome.answer;
+          const hits = newestFirst(found);
+          setLooked({ kind: "found", words: wanted, hits, near });
           setHit((was) => (placeOf(hits, was) >= 0 ? was : (hits[0] ?? null)));
         });
     }, LOOKS_AFTER_MS);
@@ -121,6 +127,7 @@ export const useFinder = (
       words,
       say: setWords,
       hits,
+      near: settled && looked.kind === "found" ? looked.near : NO_WORDS,
       hit: hits === null ? null : hit,
       at,
       why: settled && looked.kind === "failed" ? looked.why : null,

@@ -607,6 +607,7 @@ export const TranscriptView = memo(function TranscriptView({
   const restoring = useRef<Anchor | null>(
     first.kind === "at" ? first.at : null,
   );
+  const endsNext = useRef(false);
   const [following, setFollowing] = useState(first.kind === "end");
   const [reveal, setReveal] = useState<Reveal>(NOTHING_REVEALED);
   const rows = transcript.kind === "read" ? transcript.rows : NO_ROWS;
@@ -654,7 +655,10 @@ export const TranscriptView = memo(function TranscriptView({
     if (back !== null) {
       if (transcript.kind !== "read") return;
       const wanted = revealedTo(transcript.rows, back.row);
-      if (wanted === null) return latest();
+      if (wanted === null) {
+        endsNext.current = true;
+        return latest();
+      }
       if (wanted.boundary !== reveal.boundary || wanted.first !== reveal.first)
         return setReveal(wanted);
       restoring.current = null;
@@ -727,6 +731,10 @@ export const TranscriptView = memo(function TranscriptView({
   // Loading and drawing a message far back takes several commits, one step each.
   useLayoutEffect(() => {
     const log = scroller.current;
+    // The place kept for the reader is gone, and the next commit goes to the end.
+    const ends = endsNext.current;
+    endsNext.current = false;
+    if (ends) return;
     if (hit === null || own === null || finding === null || log === null) {
       bringing.current = null;
       return;
@@ -760,7 +768,7 @@ export const TranscriptView = memo(function TranscriptView({
     setLost(entry === null ? hit : null);
     if (entry === null) return;
     scroll.reveal(entry, "jump");
-    const words = rangesIn(entry, finding.words)[0]?.startContainer;
+    const words = rangesIn(entry, finding)[0]?.startContainer;
     const said = words?.parentElement ?? entry;
     const down = scroll.box(said, log).y - scroll.box(entry, log).y;
     scroll.move(log, scroll.position(log) + down - ABOVE_FOUND_PX);

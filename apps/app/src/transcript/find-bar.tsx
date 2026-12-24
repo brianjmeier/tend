@@ -68,6 +68,9 @@ export function FindBar({
           className="min-w-0 px-1 text-meta text-muted tabular-nums [overflow-wrap:anywhere]"
         >
           {saidOf(finding, lost)}
+          {finding.near.length > 0 && !lost ? (
+            <span className="phone:sr-only"> similar</span>
+          ) : null}
         </span>
         <GlyphPress
           glyph="chevron_u"

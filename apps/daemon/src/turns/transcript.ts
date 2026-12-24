@@ -6,6 +6,7 @@ import {
   struct,
   transcriptRow,
   WHOLE_PARTS,
+  wordsOf,
   wordsPattern,
   type At,
   type Cursor,
@@ -27,6 +28,7 @@ import {
   type Files,
 } from "../../../../packages/world/src/index";
 import { serially } from "../scope/serial";
+import { wordIndex, type Near } from "./word-index";
 
 export type {
   Cursor,
@@ -72,6 +74,7 @@ export type Transcript = {
   mark(): Promise<number>;
   upTo(point: number, before: number): Promise<TranscriptPage>;
   saying(words: string, point: number | null): Promise<readonly number[]>;
+  near(words: string, point: number | null): Promise<Near>;
   personLines(): Promise<readonly PersonLine[]>;
   standing(): Promise<readonly Row[]>;
   at(n: number): Promise<Found>;
@@ -227,6 +230,12 @@ export const transcript = (
   let loaded: Promise<void> | null = null;
   const write = serially();
 
+  const index = wordIndex(
+    clock,
+    () => lines.length,
+    (n) => rowAt(n).row,
+  );
+
   const load = (): Promise<void> => {
     loaded ??= files.read(path).then(
       (bytes) => {
@@ -285,6 +294,9 @@ export const transcript = (
     standingNs ??= stoodAt(lines.length);
     return standingNs;
   };
+
+  const stoodThen = (point: number | null): readonly number[] =>
+    point === null ? numbersStanding() : stoodAt(point);
 
   const heldOf = (name: string): readonly Held[] => {
     const [row, part] = nameOf(name).split(".");
@@ -472,9 +484,13 @@ export const transcript = (
     const pattern = wordsPattern(words);
     if (pattern === null) return [];
     await load();
-    return (point === null ? numbersStanding() : stoodAt(point)).filter((n) =>
-      saysWords(rowAt(n).row, pattern),
-    );
+    return stoodThen(point).filter((n) => saysWords(rowAt(n).row, pattern));
+  };
+
+  const near = async (words: string, point: number | null): Promise<Near> => {
+    await load();
+    const wanted = wordsOf(words).map((one) => one.word);
+    return index.near(wanted, () => stoodThen(point));
   };
 
   const standing = async (): Promise<readonly Row[]> => {
@@ -534,6 +550,7 @@ export const transcript = (
     mark,
     upTo,
     saying,
+    near,
     personLines,
     standing,
     at,
