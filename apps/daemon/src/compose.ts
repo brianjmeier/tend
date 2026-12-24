@@ -2245,6 +2245,7 @@ const composeIn = async (
     start: (start) => roster.start(start, PERSON, null),
     resultOf: (tendy) => roster.resultOf(tendy),
     hasEnded: (tendy) => roster.endedBy(tendy) !== null,
+    limit: (tendy) => roster.limitReach(tendy),
     end: (tendy, home, why) =>
       roster.end(tendy, { kind: "tendy", tendy: home }, why),
     asks: () => asking,

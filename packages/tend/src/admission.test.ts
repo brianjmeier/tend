@@ -762,6 +762,7 @@ describe("a Tendy started with limited reach", () => {
         says: "Hushes the bell.",
         input: {},
         onlyReads: false,
+        reachesTendies: false,
         calledBy: "anyone",
         call: async () => done("hushed", 0),
       },
@@ -841,7 +842,7 @@ describe("a Tendy started with limited reach", () => {
       ["bell.hush"],
       ["bell.ring", "bell.hush"],
       "ringer does not pick bell.ring",
-      "t-port was started with limited reach: it neither writes to another Tendy nor starts one, so bell.ring did not run",
+      "t-port was started with limited reach, so it holds only tools that read or that say they reach no other Tendy, and bell.ring is not one",
       "admitted",
       "admitted",
     ]);

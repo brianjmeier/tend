@@ -121,12 +121,13 @@ describe("defineTool checks one tool where it is declared", () => {
       calledBy: "anyone",
       call: async () => done("rung", true),
     } as const;
-    expect([defineTool(ringing).reachesTendies, add.reachesTendies]).toEqual([
-      true,
-      undefined,
-    ]);
+    expect([
+      defineTool(ringing).reachesTendies,
+      defineTool({ ...ringing, reachesTendies: false }).reachesTendies,
+      add.reachesTendies,
+    ]).toEqual([true, false, undefined]);
     const why =
-      "a tool: reachesTendies must be true, on a tool that changes something, or left out";
+      "a tool: reachesTendies must be true or false, on a tool that changes something, or left out";
     expect(() => defineTool({ ...ringing, onlyReads: true })).toThrow(why);
     expect(() =>
       defineTool({ ...ringing, reachesTendies: "yes" as never }),

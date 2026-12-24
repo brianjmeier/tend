@@ -333,7 +333,7 @@ describe("garden.about", () => {
       about.some((line) => line.startsWith("You can start")),
       about.some((line) => line.startsWith("A Tendy you start")),
     ]).toEqual([
-      "You were started with limited reach: you neither write to another Tendy nor start one, and hold no tool that would.",
+      "You were started with limited reach: you neither write to another Tendy nor start one, and hold only tools that read or that say they reach no other Tendy.",
       false,
       false,
     ]);

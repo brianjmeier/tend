@@ -186,6 +186,7 @@ import {
 } from "../../../../packages/tend/src/work";
 import {
   givenRoleRefusal,
+  limitedPressWords,
   limitedReachWords,
   othersAskWords,
   notOnRoster,
@@ -1792,6 +1793,16 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     );
   };
 
+  const drawnLimited = (drawnBy: Maker, tool: string): Answer | null => {
+    if (drawnBy.kind !== "tendy") return null;
+    const drawer = getTendy(lookup.now(), drawnBy.tendy);
+    const call = CallName.parse(tool);
+    return drawer?.reach !== "limited" ||
+      (call.kind !== "refused" && holding.heldWhenLimited(call.id))
+      ? null
+      : refused("denied", limitedPressWords(drawer.name, tool));
+  };
+
   const pressedHeld = async (
     tendy: TendyId,
     region: RegionId,
@@ -1800,6 +1811,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   ): Promise<Answer> => {
     if (held.kind === "refused") return held.answer;
     const { label, tool } = held.press;
+    const limited = drawnLimited(held.drawnBy, tool);
+    if (limited !== null) return limited;
     const input = held.input;
     const pressed: Pressed = {
       label,

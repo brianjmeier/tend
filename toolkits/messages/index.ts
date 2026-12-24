@@ -484,6 +484,7 @@ export default defineToolkit({
       says: "Ask when only the person can answer, in one or two sentences. A choice you made that the person may want otherwise is an ask too, waiting on the assumption you act on; a step they do outside Tend is an ask with one option. Offer only options you or a tool of yours can act on once picked: a pick reaches you as words, and nothing else is done with it. An open ask is not repeated in chat. The person knows a pull request or a ticket by its title, never its number: name it “its title” (#41), title first, or the ask is refused. A question about parts of your board is drawn beside them as an Ask in board.note instead, the same ask. Asks the person your questions, as your own ask under a key of yours, saying what waiting on it holds up; it waits on the person, blocking you or on an assumption you name. The person may write words under the option they pick, which reach you with it. Past answerWithinMinutes the person is told once that it waits; you are not woken. When the reasons need more than a line, put them on a page of your own board with board.page and name its region as the argument: when your board's description draws a Conversation, the person's card then offers to show them that page. When the question changes, revise it by its key instead of asking again.",
       input: asking,
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: async (tend, input) => ask(tend, input),
     },
@@ -491,6 +492,7 @@ export default defineToolkit({
       says: "Changes your open ask with this key in place: the person's card shows the new question, what it holds up now, and your change line saying what changed and why. An answer to the old version is refused.",
       input: { ...asking, change: "string" },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: async (tend, input) => revise(tend, input),
     },
@@ -502,6 +504,7 @@ export default defineToolkit({
         at: { type: "schema", schema: AT_SCHEMA },
       },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: async (tend, input) => show(tend, input),
     },
@@ -518,6 +521,7 @@ export default defineToolkit({
         },
       },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: async (tend, input) => {
         const read = decodeWith(

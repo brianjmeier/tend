@@ -2782,6 +2782,7 @@ describe("the roster", () => {
           says: "Hushes the bell.",
           input: {},
           onlyReads: false,
+          reachesTendies: false,
           calledBy: "anyone",
           call: async (): Promise<Answer> => done("hushed", true),
         },
@@ -2850,14 +2851,28 @@ describe("the roster", () => {
     const restarted = [reachOf(limited), reachOf(ordinary)];
     await again.roster.end(limited, PERSON, "done with it");
     const restored = kindOf(await again.roster.restore(limited, PERSON));
-    expect([launched, moved, restarted, restored, reachOf(limited)]).toEqual([
+    await again.roster.limitReach(ordinary);
+    await again.stop();
+    const third = await bench(fake, ringing);
+    const limitedLater = third.roster
+      .roster()
+      .entries.find((one) => one.id === ordinary)?.reach;
+    await third.stop();
+    expect([
+      launched,
+      moved,
+      restarted,
+      restored,
+      reachOf(limited),
+      limitedLater,
+    ]).toEqual([
       [["bell.hush"], ["bell.ring", "bell.hush"]],
       "done",
       ["limited", "all"],
       "done",
       "limited",
+      "limited",
     ]);
-    await again.stop();
   });
 
   test("a roster entry names the machine its record was started on, not the machine of the daemon that reads it", async () => {

@@ -273,7 +273,7 @@ const rolesWords = (tend: Tend, own: RosterEntry): readonly string[] => {
 };
 
 const LIMITED_REACH =
-  "You were started with limited reach: you neither write to another Tendy nor start one, and hold no tool that would.";
+  "You were started with limited reach: you neither write to another Tendy nor start one, and hold only tools that read or that say they reach no other Tendy.";
 
 const youWords = (tend: Tend): Answer => {
   const own = getTendy(tend.roster(), actsFor(tend.caller));
@@ -416,6 +416,7 @@ export const gardenWith = (limits: SourceLimits) =>
         says: "Leaves your own result, never another Tendy's. The Tendy that started you is woken by it once; others read it in garden.peers and garden.result. outcome is a short label of 1 to 40 characters on one line that the reader branches on, such as approved, changes wanted or done; words say the rest, up to 4,000 characters. A new result replaces the one before under a new id that the answer names, and nothing clears it.",
         input: { outcome: "string", words: "string" },
         onlyReads: false,
+        reachesTendies: false,
         calledBy: "anyone",
         call: async (tend, input) =>
           tend.leaveResult(input.outcome, input.words),
@@ -453,6 +454,7 @@ export const gardenWith = (limits: SourceLimits) =>
         says: "Ends a Tendy one level down in your garden, whoever started it there, and keeps why it ended. of is its id or its name. A Tendy deeper down is ended by the Tendy it grows under, and one with Tendies under it ends once they have ended. An ended Tendy is archived: the person can restore it or delete it. The answer says what became of its work, in words you can repeat to the person: work on no pushed branch is on no branch a pull request can open from.",
         input: { of: "string", why: "string" },
         onlyReads: false,
+        reachesTendies: true,
         calledBy: "anyone",
         call: async (tend, input) =>
           onPicked(pickLive(tend, input.of, "end", "end it"), (id) =>
@@ -470,6 +472,7 @@ export const gardenWith = (limits: SourceLimits) =>
         says: "Chooses the repository a garden works in when it has none of its own, and only one your brief or the person names, by its path or by its name, among those the garden's own machine holds: garden.repositories lists yours, garden.machines every machine's, and a garden on another machine is chosen for there. Never one you pick yourself, a path of your own or a new clone. An address the brief or the person names that the machine does not hold yet is proposed with settings.change as the garden's repository instead, and fetched once the person picks Save and a Tendy first works in it. With none named, choose nothing and do as garden.repositories says. Once a garden has its own, and for Home always, changing it is the person's, on that garden's board. garden is own for your own garden, or the name of a garden one level down inside it, as garden.peers lists it. From then on that garden works in it and no longer follows the garden above, and every garden inside it with none of its own follows it: so choose once, with own, for gardens inside that share one, and name a garden inside only when the work gives it another.",
         input: { garden: "string", repository: "string" },
         onlyReads: false,
+        reachesTendies: true,
         calledBy: "anyone",
         call: async (tend, input) =>
           input.garden === "own"
@@ -488,6 +491,7 @@ export const gardenWith = (limits: SourceLimits) =>
         says: "Renames a Tendy one level down in your garden. of is its id or its name; name is 1 to 64 characters that no other Tendy here goes by.",
         input: { of: "string", name: "string" },
         onlyReads: false,
+        reachesTendies: true,
         calledBy: "anyone",
         call: async (tend, input) =>
           onPicked(pickLive(tend, input.of, "rename", "rename it"), (id) =>
@@ -529,6 +533,7 @@ export const gardenWith = (limits: SourceLimits) =>
         says: "Proposes that an ended Tendy one level down in your garden be deleted for good, and why. It deletes nothing: it waits as one question on your proposals card, where the person picks Delete or Keep, and their answer reaches you as a letter. of is its id or its name, as garden.archived lists it, and a new proposal replaces the one before.",
         input: { of: "string", why: "string" },
         onlyReads: false,
+        reachesTendies: true,
         calledBy: "anyone",
         call: async (tend, input) =>
           onPicked(pickEnded(tend, input.of), (id) =>

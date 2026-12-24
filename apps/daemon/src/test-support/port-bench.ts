@@ -116,6 +116,7 @@ export type PortBench = {
   readonly reminders: Reminders;
   readonly started: TendyStart[];
   readonly ended: string[];
+  readonly limited: TendyId[];
   readonly said: string[];
   agent: Agent | "silent" | "refused";
   tsc: "works" | "stops" | (() => Promise<void>);
@@ -202,6 +203,7 @@ export const portBench = async (at: {
   const reminders = remindersHeld(clock);
   const started: TendyStart[] = [];
   const ended: string[] = [];
+  const limited: TendyId[] = [];
   const said: string[] = [];
   const results = new Set<TendyId>();
   const gone = new Set<TendyId>();
@@ -248,6 +250,9 @@ export const portBench = async (at: {
         return done("ended", tendy);
       },
       hasEnded: (tendy) => gone.has(tendy),
+      limit: async (tendy) => {
+        limited.push(tendy);
+      },
       resultOf: (tendy) =>
         results.has(tendy)
           ? done("result", { outcome: "done" })
@@ -279,6 +284,7 @@ export const portBench = async (at: {
     reminders,
     started,
     ended,
+    limited,
     said,
     agent: async () => {},
     tsc: "works",

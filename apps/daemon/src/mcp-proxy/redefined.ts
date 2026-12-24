@@ -184,7 +184,7 @@ const configuredHolding = (
       ),
     everyRoleReads: (call) => !internal.has(call) && held.everyRoleReads(call),
     calledBy: held.calledBy,
-    reachesTendies: held.reachesTendies,
+    heldWhenLimited: held.heldWhenLimited,
   };
 };
 
@@ -220,7 +220,7 @@ export const holdingWithServers = (
     starting: (role, reach, under) => current().starting(role, reach, under),
     everyRoleReads: (call) => current().everyRoleReads(call),
     calledBy: (call) => current().calledBy(call),
-    reachesTendies: (call) => current().reachesTendies(call),
+    heldWhenLimited: (call) => current().heldWhenLimited(call),
   };
 };
 

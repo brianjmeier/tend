@@ -517,6 +517,8 @@ export type Tendies = {
     signal: AbortSignal | null,
   ): Promise<Answer>;
   readingOf(tendy: TendyId): ReadingAt;
+  /** Limits the reach of a live Tendy for good. Nothing gives it back. */
+  limitReach(tendy: TendyId): Promise<void>;
   reloaded(): Promise<void>;
   finishing(tendy: TendyId): Finishing | "none";
   keepFinishing(tendy: TendyId, finishing: Finishing): Promise<void>;
@@ -6484,6 +6486,10 @@ const roster = (
     startForked,
     moveReading,
     readingOf: (tendy) => readsIn(writer.doc(), tendy),
+    limitReach: (tendy) =>
+      keep(tendy, (was) =>
+        was.reach === "limited" ? was : { ...was, reach: "limited" },
+      ),
     finishing: (tendy) => finishingIn(writer.doc(), tendy),
     keepFinishing,
     pressed: (tendy) => pressedIn(writer.doc(), tendy),

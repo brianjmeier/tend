@@ -52,7 +52,7 @@ export type Holding = {
   starting(role: RoleId, reach: TendyReach, under: RosterEntry | null): Held;
   everyRoleReads(call: CallName): boolean;
   calledBy(call: CallName): CalledBy | null;
-  reachesTendies(call: CallName): boolean;
+  heldWhenLimited(call: CallName): boolean;
 };
 
 export type Code = {
@@ -199,13 +199,19 @@ export const roleHeld = (
     : heldOf(code, worn, carriedBy(code, role, kept));
 };
 
+export const reachesNoTendy = (tool: Tool | null): boolean =>
+  tool !== null && (tool.onlyReads || tool.reachesTendies === false);
+
 export const withinReach = (held: Held, reach: TendyReach): Held =>
   reach === "all"
     ? held
-    : {
-        ...held,
-        tools: held.tools.filter((one) => one.tool?.reachesTendies !== true),
-      };
+    : { ...held, tools: held.tools.filter((one) => reachesNoTendy(one.tool)) };
+
+export const limitedPressWords = (name: string, tool: string): string =>
+  `${name} drew this press and was started with limited reach, so the press calls only tools that read or that say they reach no other Tendy, and ${tool} is not one`;
+
+export const limitedCallWords = (name: string, call: string): string =>
+  `${name} was started with limited reach, so it holds only tools that read or that say they reach no other Tendy, and ${call} is not one`;
 
 export const limitedReachWords = (name: string, what: string): string =>
   `${name} was started with limited reach: it neither writes to another Tendy nor starts one, so ${what} did not run`;
@@ -360,7 +366,7 @@ export const holding = (
     );
   },
   calledBy: (call) => toolOfCall(code(), call)?.calledBy ?? null,
-  reachesTendies: (call) => toolOfCall(code(), call)?.reachesTendies === true,
+  heldWhenLimited: (call) => reachesNoTendy(toolOfCall(code(), call)),
 });
 
 const ownCallWords = (

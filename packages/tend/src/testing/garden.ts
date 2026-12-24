@@ -4457,7 +4457,7 @@ export const gardenDescribedBy = (
     starting: held.starting,
     everyRoleReads: held.everyRoleReads,
     calledBy: held.calledBy,
-    reachesTendies: held.reachesTendies,
+    heldWhenLimited: held.heldWhenLimited,
     proxying: (real) => {
       proxied = real;
     },

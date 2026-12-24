@@ -350,6 +350,7 @@ export default defineToolkit({
         needs_reply: "boolean",
       },
       onlyReads: false,
+      reachesTendies: true,
       calledBy: "anyone",
       call: async (tend, input) => send(tend, input),
     },

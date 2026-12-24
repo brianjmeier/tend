@@ -76,6 +76,7 @@ export const mcpProxyToolkit = (
         says: "Call one tool of an MCP server Tend signs in to, by its <server>.<tool> name as target, with its arguments as a JSON object written out as text. The server's answer comes back as it gave it.",
         input: { target: "string", arguments: "string" },
         onlyReads: false,
+        reachesTendies: true,
         calledBy: "anyone",
         call: async (tend, input) => {
           const read = parsedArguments(input.arguments);

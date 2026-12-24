@@ -515,6 +515,7 @@ export default defineToolkit({
         },
       },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: async (tend, input) => {
         const body = decodeWith(writtenBody, input.body);
@@ -533,6 +534,7 @@ export default defineToolkit({
         tells: "boolean",
       },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: async (tend, input) => {
         const read = pressesWritten(input.presses);
@@ -550,6 +552,7 @@ export default defineToolkit({
       says: `Draws a view into a region of your own board, written as one JSON view of a kind the board draws (${DRAWN_KINDS.join(", ")}): its fields by kind are ${VIEW_FIELDS}; a stack, row, card or list holds views in items, and a press calls a tool with the input you fix when the person presses it, and may leave named fields of that input open, as open: ["field"], for the person to fill in; a field is fixed or left open, never both, and a press's label holds at most ${PRESS_LABEL_CHARS} characters. ${ROWS_ARE_A_SOURCE} ${RULE}`,
       input: { region: "string", view: "string" },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: async (tend, input) => {
         if (tend.caller.kind !== "tendy")
@@ -564,6 +567,7 @@ export default defineToolkit({
       says: `Writes your garden's description in OpenUI Lang. Read your visual-kit skill before composing the board. Write one statement per line as name = Part(...), with root = ... the entry, from the parts of Tend's kit, and a press written Press(\"word\", \"glyph\", @Do(\"what\")). Statements are merged by name into what your garden shows now, its role's template until you write your own: a name sent again replaces its statement, a new one is added, name = null takes one out, and a statement root no longer reaches is dropped and named in the answer; so sending everything rewrites the garden, and sending two lines changes two. A description with any problem is refused whole, each problem named by its statement, and your garden keeps what it said. When the person presses a press, you are told which. Your garden is yours to write; no lock is asked for. ${SHOWN_FROM_DATA} ${SETTINGS_PARTS}`,
       input: { statements: "string" },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: async (tend, input) => tend.describe(input.statements),
     },
@@ -571,6 +575,7 @@ export default defineToolkit({
       says: `Draws a visual card on your own board for the work at hand. Draw first when explaining a system, walking through code, comparing options or reporting progress, without waiting to be asked. Use chat alone for quick clarifications and one-line answers. Write one OpenUI Lang part or several statements starting with \`root =\`. Read your visual-kit skill to choose a layout. Call board.kit for exact signatures and examples. Use a Diagram for flows and architecture. Trace the path through the parts a change affects. Avoid paired Before and After text boxes. Never draw ASCII diagrams in chat or Markdown. ${dataSentences(calledIn)} ${NOTE_NAME_WORDS} A change that should last beyond this piece of work, such as a new way to show every review from now on, is a proposal, made with board.add or board.show. Take a note off with board.erase when the work it was for is done.`,
       input: { name: "string", title: "string", statements: "string" },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: async (tend, input) => {
         const answer = await tend.note(
@@ -594,6 +599,7 @@ export default defineToolkit({
         },
       },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: (tend, input) => {
         const read = decodeWith(elementsOf, input.elements);
@@ -619,6 +625,7 @@ export default defineToolkit({
         name: "string",
       },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: async (tend, input) => tend.erase(input.kind, input.name),
     },
@@ -631,6 +638,7 @@ export default defineToolkit({
         y: "number",
       },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: async (tend, input) =>
         tend.place(input.kind, input.name, input.x, input.y),
@@ -660,6 +668,7 @@ export default defineToolkit({
         },
       },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: async (tend, input) => {
         const proposed = proposedOf(input.title, input.params);
@@ -692,6 +701,7 @@ export default defineToolkit({
         },
       },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: async (tend, input) => {
         const named = ComponentId.parse(input.component);
@@ -832,6 +842,7 @@ export default defineToolkit({
       says: "Replies on a comment thread of your pages and cards, or on one you left with board.comment, by the thread id its letter or board.threads names. The person reads it on the card, and the other Tendy in the thread is told.",
       input: { thread: "string", body: "string" },
       onlyReads: false,
+      reachesTendies: true,
       calledBy: "anyone",
       call: async (tend, input) =>
         tend.reply(input.thread as ThreadId, input.body),
@@ -840,6 +851,7 @@ export default defineToolkit({
       says: "Resolves a comment thread of your pages, by its thread id, once it is answered.",
       input: { thread: "string" },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: async (tend, input) => tend.resolve(input.thread as ThreadId, true),
     },
@@ -847,6 +859,7 @@ export default defineToolkit({
       says: "Reopens a resolved comment thread of your pages, by its thread id, to reply on it again.",
       input: { thread: "string" },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: async (tend, input) =>
         tend.resolve(input.thread as ThreadId, false),

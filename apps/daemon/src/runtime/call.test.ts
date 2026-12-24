@@ -138,6 +138,7 @@ type Control = {
   archived: readonly ArchivedEntry[];
   root: TendyId | null;
   drawn: View | null;
+  drawnBy: Maker;
 };
 
 const control = (): Control => ({
@@ -165,6 +166,7 @@ const control = (): Control => ({
   ],
   root: HOME,
   drawn: null,
+  drawnBy: { kind: "unknown" },
 });
 
 const kept = <T extends string>(found: T | NameRefusal): T => {
@@ -335,6 +337,7 @@ const planted = (
         says: "Starts once.",
         input: { key: "string", role: "string", brief: "string" },
         onlyReads: false,
+        reachesTendies: false,
         calledBy: "anyone",
         call: async (tend, input) =>
           tend.start({
@@ -375,6 +378,7 @@ const planted = (
         says: "Mails a Tendy.",
         input: { to: "string", body: "string" },
         onlyReads: false,
+        reachesTendies: false,
         calledBy: "anyone",
         call: async (tend, input) =>
           tend.mail(TendyId.spelled(input.to), input.body),
@@ -1019,7 +1023,7 @@ const benchOn = async (
         drawnPresses(
           c.drawn === null
             ? null
-            : { presses: pressesOf(c.drawn), drawnBy: { kind: "unknown" } },
+            : { presses: pressesOf(c.drawn), drawnBy: c.drawnBy },
         ),
         sent,
         inputOf,
@@ -3129,6 +3133,56 @@ describe("a Tendy started with limited reach", () => {
       done("mailed", BUILDER),
       [`${BUILDER} mailed ${BUILDER}: a note to self`],
       [],
+    ]);
+  });
+
+  test("a press it drew calls only what it could call itself, in the person's name, and the same press drawn by a Tendy with all reach runs", async () => {
+    const pressing = async (
+      b: Bench,
+      tool: string,
+      input: Json,
+    ): Promise<Answer> => {
+      b.c.drawn = {
+        kind: "press",
+        label: "Try it",
+        tool,
+        input,
+        open: [],
+        glyph: null,
+      };
+      b.c.drawnBy = { kind: "tendy", tendy: BUILDER };
+      return b.calls.pressOn(
+        { kind: "tendy", tendy: BUILDER },
+        {
+          region: RegionId.spelled("canvas"),
+          at: 0,
+          label: "Try it",
+          tool,
+          input,
+        },
+        null,
+      );
+    };
+    const b = await limited();
+    const ending = { tendy: "t-other" };
+    const ended = await pressing(b, "probe.end", ending);
+    const peeked = await pressing(b, "shelf.peek", {});
+    const open = await bench(asIs);
+    const openEnded = await pressing(open, "probe.end", ending);
+    expect([
+      kindOf(ended),
+      whyOf(ended),
+      kindOf(peeked),
+      b.ends,
+      kindOf(openEnded),
+      open.ends.length,
+    ]).toEqual([
+      "denied",
+      `${BUILDER} drew this press and was started with limited reach, so the press calls only tools that read or that say they reach no other Tendy, and probe.end is not one`,
+      "done",
+      [],
+      "done",
+      1,
     ]);
   });
 
