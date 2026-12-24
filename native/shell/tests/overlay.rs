@@ -3,7 +3,7 @@
 
 use std::cell::Cell;
 
-use tend_window::overlay::{AT_REST, Area, Holds, Keyboard, KeyboardLet, LINE, OVERLAY, Point, SEAT_FILE, Shown, TRAY, Toward, Tray, away_on, bottom_up, carried_to, ends_app, give_back, keys_of, leaves_first, let_go_unless, pressed, settles, told_to, read_seat, rest_of, retold, seat_in, seat_of, shown_of, size_of, toward_of, write_seat};
+use tend_window::overlay::{AT_REST, Area, Does, Holds, Keyboard, KeyboardLet, LINE, OVERLAY, Point, SEAT_FILE, Shown, TRAY, Toward, Tray, away_on, bottom_up, carried_to, ends_app, give_back, keys_of, leaves_first, let_go_unless, on_holds, on_keys, pressed, settles, told_to, read_seat, rest_of, retold, seat_in, seat_of, shown_of, size_of, toward_of, write_seat};
 
 const BUILT_IN: Area = Area { x: 0.0, y: 25.0, width: 1512.0, height: 920.0 };
 const BESIDE: Area = Area { x: 1512.0, y: -300.0, width: 1920.0, height: 1080.0 };
@@ -298,6 +298,17 @@ fn the_page_hears_which_way_tendy_opens_even_while_away() {
 #[test]
 fn a_press_opens_the_tray_when_it_is_away_and_puts_it_away_when_it_is_open() {
     assert_eq!([pressed(Tray::Away), pressed(Tray::Open)], [Tray::Open, Tray::Away]);
+}
+
+#[test]
+fn the_shortcut_gives_an_open_chat_that_lost_the_keyboard_the_keyboard_back_and_puts_it_away_when_it_has_it() {
+    assert_eq!([Tray::Away, Tray::Told].map(|tray| [on_keys(tray, false), on_keys(tray, true)]), [[Does::Open { takes_keyboard: true }; 2]; 2]);
+    assert_eq!([on_keys(Tray::Open, false), on_keys(Tray::Open, true)], [Does::Open { takes_keyboard: true }, Does::PutAway]);
+}
+
+#[test]
+fn an_open_chat_that_only_changes_its_size_takes_the_keyboard_from_nobody() {
+    assert_eq!([Tray::Open, Tray::Away, Tray::Told].map(on_holds), [Some(Does::Open { takes_keyboard: false }), None, None]);
 }
 
 #[test]

@@ -212,6 +212,21 @@ pub fn pressed(tray: Tray) -> Tray {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Does {
+    Open { takes_keyboard: bool },
+    PutAway,
+}
+
+pub fn on_keys(shown: Tray, has_keyboard: bool) -> Does {
+    if shown == Tray::Open && has_keyboard { Does::PutAway } else { Does::Open { takes_keyboard: true } }
+}
+
+/// What the page has to hold can change at any moment, as when the daemon comes back, so this takes no keyboard.
+pub fn on_holds(shown: Tray) -> Option<Does> {
+    (shown == Tray::Open).then_some(Does::Open { takes_keyboard: false })
+}
+
 pub fn leaves_first(from: Tray) -> bool {
     from != Tray::Away
 }
@@ -438,29 +453,45 @@ fn on(app: &AppHandle, shell: &Shell, overlay: &Overlay, keys: &str) -> Result<(
     hold_keys(app, overlay, keys)
 }
 
+fn does(app: &AppHandle, what: Does) -> Result<(), String> {
+    match what {
+        Does::Open { takes_keyboard } => opened(app, takes_keyboard),
+        Does::PutAway => turned(app, Tray::Away),
+    }
+}
+
+fn opened(app: &AppHandle, takes_keyboard: bool) -> Result<(), String> {
+    let overlay = app.state::<Overlay>();
+    let Ok(panel) = app.get_webview_panel(OVERLAY) else {
+        return Ok(());
+    };
+    let (seat, holds) = overlay.with(|held| (held.seat, held.holds))?;
+    let (_, screens) = screens_of(app)?;
+    keep_seat(&overlay)?;
+    let opened = shown_of(seat, &screens, size_of(holds));
+    let now = Shown { kind: Tray::Open, toward: opened.toward };
+    overlay.with(|held| {
+        held.shown = now;
+        held.leaving = None;
+    })?;
+    placed(panel.as_panel(), opened.frame)?;
+    if takes_keyboard {
+        panel.make_key_window();
+        if !panel.as_panel().isKeyWindow() {
+            panel.make_key_and_order_front();
+        }
+    }
+    told(&overlay, now)
+}
+
 fn turned(app: &AppHandle, tray: Tray) -> Result<(), String> {
     let overlay = app.state::<Overlay>();
     let Ok(panel) = app.get_webview_panel(OVERLAY) else {
         return Ok(());
     };
-    let (seat, holds, shown) = overlay.with(|held| (held.seat, held.holds, held.shown))?;
+    let (seat, shown) = overlay.with(|held| (held.seat, held.shown))?;
     match tray {
-        Tray::Open => {
-            let (_, screens) = screens_of(app)?;
-            keep_seat(&overlay)?;
-            let opened = shown_of(seat, &screens, size_of(holds));
-            let now = Shown { kind: Tray::Open, toward: opened.toward };
-            overlay.with(|held| {
-                held.shown = now;
-                held.leaving = None;
-            })?;
-            placed(panel.as_panel(), opened.frame)?;
-            panel.make_key_window();
-            if !panel.as_panel().isKeyWindow() {
-                panel.make_key_and_order_front();
-            }
-            told(&overlay, now)
-        }
+        Tray::Open => opened(app, true),
         Tray::Told => {
             let (_, screens) = screens_of(app)?;
             keep_seat(&overlay)?;
@@ -523,11 +554,17 @@ fn press(app: &AppHandle) -> Result<(), String> {
     turned(app, pressed(shown.kind))
 }
 
+fn called(app: &AppHandle) -> Result<(), String> {
+    let shown = app.state::<Overlay>().with(|held| held.shown.kind)?;
+    let has_keyboard = app.get_webview_panel(OVERLAY).is_ok_and(|panel| panel.as_panel().isKeyWindow());
+    does(app, on_keys(shown, has_keyboard))
+}
+
 pub fn heard_keys(app: &AppHandle, shortcut: &Shortcut, event: &ShortcutEvent) {
     let ours = app.state::<Overlay>().with(|held| held.keys == Some(*shortcut)).unwrap_or(false);
     if ours && event.state == ShortcutState::Pressed {
         let pressing = app.clone();
-        drop(app.run_on_main_thread(move || drop(press(&pressing))));
+        drop(app.run_on_main_thread(move || drop(called(&pressing))));
     }
 }
 
@@ -581,12 +618,9 @@ pub fn overlay_put_away(app: AppHandle) -> Result<(), String> {
 pub fn overlay_holds(app: AppHandle, overlay: State<'_, Overlay>, holds: Holds) -> Result<(), String> {
     let shown = overlay.with(|held| {
         held.holds = holds;
-        held.shown
+        held.shown.kind
     })?;
-    match shown.kind {
-        Tray::Open => turned(&app, Tray::Open),
-        Tray::Away | Tray::Told => Ok(()),
-    }
+    on_holds(shown).map_or(Ok(()), |what| does(&app, what))
 }
 
 #[tauri::command]
