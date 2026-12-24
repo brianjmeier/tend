@@ -131,7 +131,7 @@ import {
   judgingOf,
   unreadWords,
   asksNow,
-  pressTakenBack,
+  pressRefused,
   yesByPress,
 } from "./yes";
 import { closedOf, howOf, type Closed } from "./tickets";
@@ -1835,8 +1835,12 @@ export const merge = async (
       position: facts.queuePosition,
     });
   if (facts.mergeQueue) {
-    const kept = person ? await yesByPress(tend, ref, facts) : null;
-    return kept ?? enqueued(tend, github, ref, facts);
+    const unkept = person ? await yesByPress(tend, ref, facts) : null;
+    if (unkept !== null) return unkept;
+    const joined = await enqueued(tend, github, ref, facts);
+    if (person && joined.kind === "refused")
+      await pressRefused(tend, ref, facts);
+    return joined;
   }
   if (how === "queue") return invalid(noQueueWords(ref.number));
   return merged(tend, ref, cleared.value, facts, how, async (no) => no);
@@ -1988,10 +1992,6 @@ const drafting = async (tend: Tend, ref: PrRef): Promise<Drafting> => {
   const github = client(tend);
   const found = await fresh(tend, ref, "all", github);
   if (found.kind !== "found") return found;
-  const back = thePerson(tend)
-    ? await pressTakenBack(tend, ref, found.facts)
-    : null;
-  if (back !== null) return back;
   const out =
     found.facts.queuePosition === null
       ? null
@@ -2049,15 +2049,17 @@ export const autoMerge = async (
     return { ...unedited(null), records, others: pressed };
   });
   if (cleared.kind === "refused") return cleared;
-  const said = await (on ? yesByPress : pressTakenBack)(tend, ref, facts);
-  if (said !== null) return said;
+  const unkept = on ? await yesByPress(tend, ref, facts) : null;
+  if (unkept !== null) return unkept;
   const write: Write = on ? "autoMergeOn" : "autoMergeOff";
   const sent =
     facts.autoMerge === on
       ? null
       : await sendWrite(tend, github, facts, write, PRESS_METHOD);
-  if (sent !== null && sent.kind === "fault")
+  if (sent !== null && sent.kind === "fault") {
+    if (on) await pressRefused(tend, ref, facts);
     return wroteRefusal(sent.fault, ref, WRITE_WORDS[write]);
+  }
   const changed = on
     ? await change(tend, ref, (now) => ({
         record: {

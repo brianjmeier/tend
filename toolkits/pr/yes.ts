@@ -18,10 +18,8 @@ import {
   agreementKey,
   decodeAgreement,
   openNeeds,
-  pressedAt,
   saidNotYet,
   saidYes,
-  unpressed,
   type Agreement,
   type Asking,
   type Judging,
@@ -214,7 +212,7 @@ export const askYes = async (
 ): Promise<Answer> => {
   const { facts, agreement } = judging;
   await closeOldCards(tend, ref);
-  const asks = openNeeds(agreement, judging.needs);
+  const asks = openNeeds(judging);
   const waits =
     facts.state === "open" &&
     asks.length > 0 &&
@@ -375,30 +373,31 @@ export const yesByPress = async (
     ruled.rulings,
   );
   if ("kind" in judging) return judging;
-  const at = tend.world.clock.now();
-  const covers = openNeeds(judging.agreement, judging.needs).map(
-    (one) => one.covers,
-  );
+  const pressed = {
+    head: facts.head,
+    after: facts.arms.log.at(-1)?.id ?? null,
+    covers: judging.needs.map((one) => one.covers),
+  };
   const changed = await changeAgreement(
     tend,
     agreementKey(changeOf(ref, facts)),
-    (kept) => pressedAt(kept, covers, facts.head, at),
+    (kept) => ({ ...kept, pressed, notYet: null }),
   );
   if (changed.kind === "refused") return changed;
   await closeCards(tend, ref);
   return null;
 };
 
-/** The person took their press back: the change is held as it was before it. */
-export const pressTakenBack = async (
+/** GitHub refused the press, so it armed nothing, and a later arming is not to be taken for it. */
+export const pressRefused = async (
   tend: Tend,
   ref: PrRef,
   facts: PrFacts,
-): Promise<Refused | null> => {
-  const key = agreementKey(changeOf(ref, facts));
-  if ((await tend.store.get(key)) === null) return null;
-  const changed = await changeAgreement(tend, key, unpressed);
-  return changed.kind === "refused" ? changed : null;
+): Promise<void> => {
+  await changeAgreement(tend, agreementKey(changeOf(ref, facts)), (kept) => ({
+    ...kept,
+    pressed: null,
+  }));
 };
 
 /** A merged change's agreement goes with it, so the next change on a branch of the same name starts with none. */

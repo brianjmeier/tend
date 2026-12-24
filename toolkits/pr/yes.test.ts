@@ -15,6 +15,7 @@ import branch from "../branch/index";
 import github from "../github/index";
 import {
   answer,
+  armsOf,
   detailOf,
   filesOf,
   GRAPHQL,
@@ -140,6 +141,8 @@ type Shows = {
   readonly more?: boolean;
   readonly renamed?: boolean;
   readonly queue?: "open" | "joined";
+  /** What GitHub logged of its arming so far, oldest first. */
+  readonly arms?: readonly string[];
   readonly labels?: readonly string[];
 };
 
@@ -199,6 +202,7 @@ const planted = async (
             labels: {
               nodes: (now.labels ?? []).map((name) => ({ name })),
             },
+            arms: armsOf(now.arms ?? []),
             files: filesOf(
               now.files ?? ["src/shelf.ts"],
               now.more,
@@ -265,15 +269,14 @@ const planted = async (
     expect(scripted.answers).toBe(readsSent());
   };
   const answered = new Set<string>();
-  const cards = () =>
-    g
+  // Those open now, whoever closed the others: Tend, or the person by a press elsewhere.
+  const cards = () => {
+    const open = g.tendOf(g.home).openAsks();
+    const ids = open.kind === "asks" ? open.asks.map((one) => one.ask) : [];
+    return g
       .record()
-      .asks.filter(
-        (one) =>
-          one.key === yesKey(ONE) &&
-          !answered.has(one.id) &&
-          !g.record().closes.some((closed) => closed.ask === one.id),
-      );
+      .asks.filter((one) => one.key === yesKey(ONE) && ids.includes(one.id));
+  };
   const says = async (label: string): Promise<void> => {
     const card = cards()[0]!;
     shows();
@@ -330,6 +333,7 @@ const planted = async (
     look,
     cards,
     says,
+    scripted,
     lists,
     shows,
     reviewedAs,
@@ -515,50 +519,162 @@ describe("a change that needs the person's yes", () => {
     expect([kindOf(joined), mutations(g)]).toEqual(["done", []]);
   });
 
-  // Turned on while our Reviewer reads and the yes is open, then taken back at the same head.
-  const pressedOn = async () => {
-    const made = await planted([LOOK]);
-    const { g, look, shows, reviewedAs } = made;
-    await reviewedAs("asked");
-    await look();
-    const person = g.press(g.home);
-    shows();
-    answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
-    doneOf(await person.call("pr.autoMerge", { ...ONE, on: true }));
-    return { ...made, person };
-  };
+  const ON = "AutoMergeEnabled";
+
+  const OFF = "AutoMergeDisabled";
 
   const HELD_AGAIN =
     "#1 does not land yet: round 1; your yes: a new look for the shelf";
 
-  test("auto-merge the person turned on, then off, lands nothing: the merge is held as before, and a bot that turns it on is undone", async () => {
-    const { g, fixer, person, shows, merging } = await pressedOn();
-    shows({ autoMerge: true });
+  // GitHub takes the next write.
+  const takes = ({ g, scripted }: Awaited<ReturnType<typeof planted>>) => {
+    scripted.answers += 1;
     answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
-    doneOf(await person.call("pr.autoMerge", { ...ONE, on: false }));
-    const refused = why(await merging(fixer));
+  };
+
+  const pressing = async (
+    made: Awaited<ReturnType<typeof planted>>,
+    on: boolean,
+    now: Shows,
+  ): Promise<void> => {
+    made.shows(now);
+    takes(made);
+    doneOf(
+      await made.g.press(made.g.home).call("pr.autoMerge", { ...ONE, on }),
+    );
+  };
+
+  // The person turns auto-merge on in Tend while our Reviewer reads and the yes is open.
+  const pressedOn = async () => {
+    const made = await planted([LOOK]);
+    await made.reviewedAs("asked");
+    await made.look();
+    await pressing(made, true, {});
+    return made;
+  };
+
+  test.each([
+    ["auto-merge", { autoMerge: true, arms: [ON] }],
+    [
+      "a place in the merge queue it became",
+      { queue: "joined", arms: [ON, "AddedToMergeQueue"] },
+    ],
+  ] as const)(
+    "while GitHub holds the person's own arming as %s, Tend leaves it on",
+    async (_name, now) => {
+      const { g, look } = await pressedOn();
+      const before = mutations(g).length;
+      await look(now);
+      expect(mutations(g).slice(before)).toEqual([]);
+    },
+  );
+
+  test("a press made after an earlier arming ended is known by the arming that came after it", async () => {
+    const made = await planted([LOOK]);
+    const { g, look, reviewedAs } = made;
+    await reviewedAs("asked");
+    await look({ arms: [ON, OFF] });
+    await pressing(made, true, { arms: [ON, OFF] });
     const before = mutations(g).length;
-    shows({ autoMerge: true }, 2);
-    answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
-    await g.advance(AFTERS_LOOK_MS);
-    await g.acted();
-    expect([refused, mutations(g).slice(before)]).toEqual([
+    await look({ autoMerge: true, arms: [ON, OFF, ON] });
+    expect(mutations(g).slice(before)).toEqual([]);
+  });
+
+  test("turned off in Tend, the change is held as before", async () => {
+    const made = await pressedOn();
+    await pressing(made, false, { autoMerge: true, arms: [ON] });
+    expect(why(await made.merging(made.fixer, { arms: [ON, OFF] }))).toBe(
       HELD_AGAIN,
-      ["disablePullRequestAutoMerge"],
+    );
+  });
+
+  test("turned off on GitHub, the change is held as before and the card comes back", async () => {
+    const { look, cards, fixer, merging } = await pressedOn();
+    const gone = { arms: [ON, OFF] };
+    await look({ autoMerge: true, arms: [ON] });
+    const during = cards().length;
+    await look(gone);
+    expect([during, cards().length, why(await merging(fixer, gone))]).toEqual([
+      0,
+      1,
+      HELD_AGAIN,
     ]);
   });
 
-  test("auto-merge taken off on GitHub itself passes our Reviewer no longer", async () => {
-    const { fixer, merging } = await pressedOn();
-    expect(why(await merging(fixer))).toBe("#1 does not land yet: round 1");
+  test.each([
+    ["turned off on GitHub", [ON, OFF, ON]],
+    ["made a draft", [ON, "ConvertToDraft", ON]],
+    [
+      "out of the merge queue",
+      [ON, "AddedToMergeQueue", "RemovedFromMergeQueue", ON],
+    ],
+  ])(
+    "once %s, another arming at the same head is not the person's: it is undone, and nothing merges",
+    async (_name, arms) => {
+      const { g, fixer, shows, merging } = await pressedOn();
+      const before = mutations(g).length;
+      shows({ autoMerge: true, arms }, 2);
+      answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
+      await g.advance(AFTERS_LOOK_MS);
+      await g.acted();
+      expect([
+        mutations(g).slice(before),
+        why(await merging(fixer, { autoMerge: true, arms })),
+      ]).toEqual([["disablePullRequestAutoMerge"], HELD_AGAIN]);
+    },
+  );
+
+  test("on, off after a push, on and off again: no yes is left behind, even once our Reviewer accepts", async () => {
+    const made = await planted([]);
+    const { fixer, look, merging, lists, pushes, proves, reviewedAs } = made;
+    const files = [MIGRATION];
+    await reviewedAs("asked");
+    lists("a1");
+    await look({ files });
+    await pressing(made, true, { files });
+    pushes();
+    await proves();
+    lists("a1");
+    await look({ files, arms: [ON, OFF] });
+    await pressing(made, true, { files, arms: [ON, OFF] });
+    const on = [ON, OFF, ON];
+    await pressing(made, false, { files, autoMerge: true, arms: on });
+    await reviewedAs("asked");
+    await reviewedAs("accepted");
+    expect(why(await merging(fixer, { files, arms: [...on, OFF] }))).toBe(
+      `#1 does not land yet: your yes: it changes ${MIGRATION}`,
+    );
   });
 
-  test("a draft the person makes of it takes the press back, too", async () => {
-    const { g, fixer, person, shows, merging } = await pressedOn();
-    shows({ autoMerge: true });
-    answer(g.world.http, graphqlOk({ done: { pullRequest: { number: 1 } } }));
-    doneOf(await person.call("pr.draft", ONE));
-    expect(why(await merging(fixer))).toBe(HELD_AGAIN);
+  test("a yes given on the card outlives a press that is taken back", async () => {
+    const made = await planted([LOOK]);
+    await made.look();
+    await made.says(YES);
+    await made.reviewedAs("asked");
+    await pressing(made, true, {});
+    expect(why(await made.merging(made.fixer, { arms: [ON, OFF] }))).toBe(
+      "#1 does not land yet: round 1",
+    );
+  });
+
+  test("a press GitHub refused is no press: a later arming is not taken for it", async () => {
+    const { g, fixer, look, reviewedAs, shows, merging } = await planted([
+      LOOK,
+    ]);
+    await reviewedAs("asked");
+    await look();
+    shows();
+    answer(
+      g.world.http,
+      ok({ errors: [{ type: "UNPROCESSABLE", message: "not now" }] }),
+    );
+    const pressed = await g
+      .press(g.home)
+      .call("pr.autoMerge", { ...ONE, on: true });
+    expect([
+      pressed.kind,
+      why(await merging(fixer, { autoMerge: true, arms: [ON] })),
+    ]).toEqual(["refused", HELD_AGAIN]);
   });
 
   test("our Reviewer holds nothing once the garden that asked it has ended", async () => {

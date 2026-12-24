@@ -14,12 +14,10 @@ import {
   holdsOf,
   NO_AGREEMENT,
   ourReview,
-  pressedAt,
-  saidNotYet,
+  pressStands,
   saidYes,
   shownAt,
   termsId,
-  unpressed,
   type Agreement,
   type Judging,
   type OurReview,
@@ -308,31 +306,133 @@ describe("the person's yes", () => {
   });
 });
 
-describe("a press that lands a change", () => {
-  const OPEN = asked(shown(NAMED, HEAD), HEAD);
-  const pressed = pressedAt(OPEN, [MIGRATION.covers], HEAD, NOW);
-  const holds = (kept: Agreement, facts: Partial<PrFacts>) =>
+describe("a press is one arming on GitHub", () => {
+  // Everything that can happen to a change's arming, by whoever does it, in Tend or on GitHub.
+  const STEPS = [
+    "person arms",
+    "another arms",
+    "arming joins the queue",
+    "arming ends",
+    "push",
+    "person says yes on the card",
+  ] as const;
+
+  type World = {
+    readonly kept: Agreement;
+    readonly log: PrFacts["arms"]["log"];
+    readonly armed: "no" | "auto-merge" | "queued";
+    readonly head: string;
+    /** What must hold, told from the steps alone. */
+    readonly personsArming: boolean;
+    readonly pressedHead: string | null;
+    readonly cardYes: boolean;
+  };
+
+  const START: World = {
+    kept: asked(shown(NAMED, HEAD), HEAD),
+    log: [],
+    armed: "no",
+    head: HEAD,
+    personsArming: false,
+    pressedHead: null,
+    cardYes: false,
+  };
+
+  const logged = (world: World, ends: boolean): World["log"] => [
+    ...world.log,
+    { id: `E${world.log.length + 1}`, ends },
+  ];
+
+  const armedNow = (world: World): World =>
+    world.armed === "no"
+      ? { ...world, armed: "auto-merge", log: logged(world, false) }
+      : world;
+
+  const after = (world: World, step: (typeof STEPS)[number]): World => {
+    if (step === "person arms")
+      return armedNow({
+        ...world,
+        kept: {
+          ...world.kept,
+          pressed: {
+            head: world.head,
+            after: world.log.at(-1)?.id ?? null,
+            covers: [MIGRATION.covers],
+          },
+        },
+        personsArming: true,
+        pressedHead: world.head,
+      });
+    if (step === "another arms") return armedNow(world);
+    if (step === "arming joins the queue")
+      return world.armed === "auto-merge"
+        ? { ...world, armed: "queued", log: logged(world, false) }
+        : world;
+    if (step === "arming ends")
+      return world.armed === "no"
+        ? world
+        : {
+            ...world,
+            armed: "no",
+            log: logged(world, true),
+            personsArming: false,
+          };
+    if (step === "push")
+      return { ...world, head: world.head === HEAD ? OLD_HEAD : HEAD };
+    return {
+      ...world,
+      kept: saidYes(world.kept, [MIGRATION.covers], NOW),
+      cardYes: true,
+    };
+  };
+
+  const heldBy = (world: World): readonly string[] =>
     holdsOf(
-      judging(kept, { ...APPROVED, ...facts }, { needs: [MIGRATION] }),
+      judging(
+        world.kept,
+        {
+          ...APPROVED,
+          head: world.head,
+          autoMerge: world.armed === "auto-merge",
+          queuePosition: world.armed === "queued" ? 1 : null,
+          arms: { log: world.log, whole: true },
+        },
+        { needs: [MIGRATION] },
+      ),
     ).map((one) => one.who);
 
-  test("passes our Reviewer and the yes at its head, while GitHub holds it", () => {
-    expect([
-      holds(pressed, { autoMerge: true }),
-      holds(pressed, {}),
-      holds(pressed, { autoMerge: true, head: OLD_HEAD }).includes(
-        "ourReviewer",
-      ),
-    ]).toEqual([[], ["ourReviewer"], true]);
+  const LONGEST = 5;
+
+  test("in every order of five things that can happen, our Reviewer is passed only by the person's own arming at that head, and the yes is theirs only by that arming or the card", () => {
+    const wrong: string[] = [];
+    const walk = (world: World, steps: readonly string[]): void => {
+      const held = heldBy(world);
+      const passes = world.personsArming && world.pressedHead === world.head;
+      if (
+        held.includes("ourReviewer") === passes ||
+        held.includes("person") === (world.personsArming || world.cardYes)
+      )
+        wrong.push(steps.join(", "));
+      if (steps.length < LONGEST)
+        for (const step of STEPS) walk(after(world, step), [...steps, step]);
+    };
+    walk(START, []);
+    expect(wrong.slice(0, 5)).toEqual([]);
   });
 
-  test("taken back, or answered with not yet, leaves nothing of itself, and a yes given before it stands", () => {
-    const before = saidYes(OPEN, ["choice:a look"], NOW);
-    const both = pressedAt(before, [MIGRATION.covers], HEAD, NOW);
-    expect([unpressed(both), saidNotYet(both, HEAD, NOW)]).toEqual([
-      before,
-      { ...before, notYet: { head: HEAD, at: NOW } },
-    ]);
+  test("an arming GitHub no longer shows is over, though its log does not say so yet", () => {
+    const { kept, log } = after(START, "person arms");
+    const at = (autoMerge: boolean) =>
+      pressStands(kept, handFacts({ autoMerge, arms: { log, whole: true } }));
+    expect([at(true), at(false)]).toEqual([true, false]);
+  });
+
+  test("a log that does not reach back to the press leaves it standing for nothing", () => {
+    const pressed = after(START, "person arms");
+    const cut = { log: [{ id: "E60", ends: false }], whole: false };
+    expect(
+      pressStands(pressed.kept, handFacts({ autoMerge: true, arms: cut })),
+    ).toBe(false);
   });
 });
 

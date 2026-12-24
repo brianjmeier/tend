@@ -84,6 +84,17 @@ query($owner: String!, $name: String!, $number: Int!, $before: String!) {
   }
 }`;
 
+// Whatever sets a pull request to land by itself, or ends that.
+const ARMING = [
+  "AUTO_MERGE_ENABLED_EVENT",
+  "AUTO_SQUASH_ENABLED_EVENT",
+  "AUTO_REBASE_ENABLED_EVENT",
+  "ADDED_TO_MERGE_QUEUE_EVENT",
+  "AUTO_MERGE_DISABLED_EVENT",
+  "REMOVED_FROM_MERGE_QUEUE_EVENT",
+  "CONVERT_TO_DRAFT_EVENT",
+];
+
 const detailQuery = (discussion: boolean) => `
 query($owner: String!, $name: String!, $number: Int!) {
   rateLimit { cost remaining resetAt }
@@ -93,6 +104,7 @@ query($owner: String!, $name: String!, $number: Int!) {
     pullRequest(number: $number) {
       id number title ${discussion ? "body " : ""}url author { __typename login } authorAssociation isCrossRepository labels(first: 100) { pageInfo { hasNextPage } nodes { name } } headRefOid headRefName baseRefName baseRefOid state mergedAt mergedBy { login } closedAt isDraft mergeable reviewDecision
       isMergeQueueEnabled mergeQueueEntry { position } autoMergeRequest { enabledAt mergeMethod }
+      arms: timelineItems(itemTypes: [${ARMING.join(", ")}], last: 50) { pageInfo { hasPreviousPage } nodes { __typename ... on Node { id } } }
       commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
       reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Mannequin { login } ... on Team { slug organization { login } } } } }
       reviews(last: 100) { ${REVIEW_NODES} }
@@ -284,6 +296,7 @@ export type PrFacts = {
   readonly queuePosition: number | null;
   readonly autoMerge: boolean;
   readonly autoMergeMethod: MergeMethod | null;
+  readonly arms: Arms;
   readonly mergeMethods: readonly MergeMethod[] | null;
   readonly ci: Ci | null;
   readonly passedChecks: readonly string[];
@@ -773,6 +786,7 @@ export type RawPull = {
   readonly isMergeQueueEnabled: boolean;
   readonly mergeQueueEntry: { readonly position: number } | null;
   readonly autoMergeRequest: Json;
+  readonly arms: Arms;
   readonly commits: HeadCommit;
   readonly reviewRequests: Requests;
   readonly reviews: Paged<Review | null>;
@@ -780,6 +794,49 @@ export type RawPull = {
   readonly comments: Paged<Comment>;
   readonly reviewThreads: Paged<RawThread>;
   readonly files: Changed | null;
+};
+
+/** GitHub's log of what set a pull request to land by itself and what ended that, oldest first; whole is false when it is only the end of the log. */
+export type Arms = {
+  readonly log: readonly { readonly id: string; readonly ends: boolean }[];
+  readonly whole: boolean;
+};
+
+const NO_LOG: Arms = { log: [], whole: false };
+
+const ENDS: ReadonlySet<string> = new Set([
+  "AutoMergeDisabledEvent",
+  "RemovedFromMergeQueueEvent",
+  "ConvertToDraftEvent",
+]);
+
+const armsLog: Decoder<Arms> = {
+  decode: (value, where, refuse) => {
+    const raw = shape<{
+      readonly nodes: readonly {
+        readonly __typename: string;
+        readonly id: string;
+      }[];
+      readonly pageInfo: { readonly hasPreviousPage: boolean };
+    }>({
+      nodes: list(
+        shape<{ readonly __typename: string; readonly id: string }>({
+          __typename: text,
+          id: text,
+        }),
+      ),
+      pageInfo: shape<{ readonly hasPreviousPage: boolean }>({
+        hasPreviousPage: flag,
+      }),
+    }).decode(value, where, refuse);
+    return {
+      log: raw.nodes.map((one) => ({
+        id: one.id,
+        ends: ENDS.has(one.__typename),
+      })),
+      whole: !raw.pageInfo.hasPreviousPage,
+    };
+  },
 };
 
 /** The paths a pull request changes; whole is false when GitHub listed only the first of them. */
@@ -1082,6 +1139,7 @@ export const rawPull = (discussion: boolean): Decoder<RawPull> =>
     ),
     closedAt: absentOr(text, null),
     autoMergeRequest: absentOr({ decode: (value) => value as Json }, null),
+    arms: absentOr(armsLog, NO_LOG),
     reviewRequests: requests,
     reviews: paged(review),
     timelineItems: absentOr(paged(dismissal), null),
@@ -1429,6 +1487,7 @@ export const factsOf = (
     queuePosition: raw.mergeQueueEntry?.position ?? null,
     autoMerge: raw.autoMergeRequest !== null,
     autoMergeMethod: methodOf(raw.autoMergeRequest),
+    arms: raw.arms,
     mergeMethods,
     ci,
     passedChecks: passed,
@@ -1576,6 +1635,10 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   queuePosition: nullable(whole),
   autoMerge: flag,
   autoMergeMethod: nullable(words<MergeMethod>(MERGE_METHODS)),
+  arms: struct<Arms>({
+    log: list(struct<Arms["log"][number]>({ id: text, ends: flag })),
+    whole: flag,
+  }),
   mergeMethods: nullable(list(words<MergeMethod>(MERGE_METHODS))),
   ci: nullable(words<Ci>(["green", "red", "running"])),
   passedChecks: list(text),
@@ -1629,6 +1692,7 @@ const ADDED_SINCE_FIRST: Pick<
   | "failedChecks"
   | "checks"
   | "autoMergeMethod"
+  | "arms"
   | "mergeMethods"
   | "endedAt"
   | "mergedBy"
@@ -1642,6 +1706,7 @@ const ADDED_SINCE_FIRST: Pick<
   failedChecks: [],
   checks: null,
   autoMergeMethod: null,
+  arms: NO_LOG,
   mergeMethods: null,
   endedAt: null,
   mergedBy: null,

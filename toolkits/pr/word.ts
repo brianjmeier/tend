@@ -492,7 +492,7 @@ export const pullDetail = async (
     ruled.rulings,
   );
   if ("kind" in judging) throw new Error(judging.why);
-  const asks = openNeeds(judging.agreement, judging.needs);
+  const asks = openNeeds(judging);
   const waits = await waitsNow(tend, ref, facts, kept.record, ruled.rulings);
   const stand = standOf(
     tender ?? tend.caller.garden,

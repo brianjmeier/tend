@@ -10,7 +10,7 @@ import {
   type Json,
 } from "tend";
 
-import { sameLogin, type PrFacts } from "../github/facts";
+import { sameLogin, type Arms, type PrFacts } from "../github/facts";
 import {
   botLogin,
   gates,
@@ -74,10 +74,10 @@ export type Yes = { readonly covers: string; readonly at: number };
 /** The person looked and did not say yes: they are asked again at a new head. */
 export type NotYet = { readonly head: string; readonly at: number };
 
-/** The person set this head to land by itself, with what that press said yes to. */
+/** The person set a head to land by itself: a yes to all it asked, and past the rest of its agreement at that head. after is the last thing GitHub had logged of its arming, so the press is known by the arming that came next. */
 export type Pressed = {
   readonly head: string;
-  readonly at: number;
+  readonly after: string | null;
   readonly covers: readonly string[];
 };
 
@@ -165,7 +165,7 @@ const agreement = struct<Agreement>({
   yes: list(struct<Yes>({ covers: text, at: whole })),
   notYet: nullable(struct<NotYet>({ head: text, at: whole })),
   pressed: nullable(
-    struct<Pressed>({ head: text, at: whole, covers: list(text) }),
+    struct<Pressed>({ head: text, after: nullable(text), covers: list(text) }),
   ),
 });
 
@@ -260,12 +260,6 @@ export type Asking = {
   readonly look: string;
 };
 
-export const openNeeds = (
-  kept: Agreement,
-  needs: readonly Asking[],
-): readonly Asking[] =>
-  needs.filter((need) => !kept.yes.some((yes) => yes.covers === need.covers));
-
 export const saidYes = (
   kept: Agreement,
   covers: readonly string[],
@@ -279,28 +273,29 @@ export const saidYes = (
   notYet: null,
 });
 
-/** The person's press takes with it a yes to what is still open, and only that, so the press can be taken back whole. */
-export const pressedAt = (
-  kept: Agreement,
-  covers: readonly string[],
-  head: string,
-  at: number,
-): Agreement => ({
-  ...saidYes(kept, covers, at),
-  pressed: { head, at, covers },
-});
-
-export const unpressed = (kept: Agreement): Agreement => ({
-  ...kept,
-  pressed: null,
-  yes: kept.yes.filter((yes) => !kept.pressed?.covers.includes(yes.covers)),
-});
-
 export const saidNotYet = (
   kept: Agreement,
   head: string,
   at: number,
-): Agreement => ({ ...unpressed(kept), notYet: { head, at } });
+): Agreement => ({ ...kept, pressed: null, notYet: { head, at } });
+
+// What GitHub logged of the arming since the press, or null where the log does not reach back to it.
+const loggedSince = (
+  { log, whole }: Arms,
+  after: string | null,
+): Arms["log"] | null => {
+  if (after === null) return whole ? log : null;
+  const at = log.findIndex((one) => one.id === after);
+  return at < 0 ? null : log.slice(at + 1);
+};
+
+/** A press lives until the first thing that ends its arming, wherever that was done. Nothing is taken back by hand, and no later arming is the person's. */
+export const pressStands = (kept: Agreement, facts: PrFacts): boolean => {
+  if (kept.pressed === null) return false;
+  if (!facts.autoMerge && facts.queuePosition === null) return false;
+  const since = loggedSince(facts.arms, kept.pressed.after);
+  return since !== null && !since.some((one) => one.ends);
+};
 
 export type Judging = {
   readonly agreement: Agreement;
@@ -315,6 +310,18 @@ export type Judging = {
   readonly carried: readonly string[];
   /** Why Tend cannot tell yet what needs the person, or null once it can. Nothing merges meanwhile. */
   readonly unread: string | null;
+};
+
+export const openNeeds = ({
+  agreement: kept,
+  facts,
+  needs,
+}: Judging): readonly Asking[] => {
+  const said = [
+    ...kept.yes.map((yes) => yes.covers),
+    ...(pressStands(kept, facts) ? (kept.pressed?.covers ?? []) : []),
+  ];
+  return needs.filter((need) => !said.includes(need.covers));
 };
 
 const drafts = (who: Who, line: string): Hold => ({
@@ -381,13 +388,9 @@ const ciHolds = (facts: PrFacts): readonly Hold[] =>
     ? [drafts("tender", "CI failing")]
     : [drafts("ci", facts.ci === "running" ? "CI running" : "no CI yet")];
 
-const yesHolds = ({
-  agreement: kept,
-  facts,
-  needs,
-}: Judging): readonly Hold[] =>
-  openNeeds(kept, needs).map((one) =>
-    kept.notYet?.head === facts.head
+const yesHolds = (judging: Judging): readonly Hold[] =>
+  openNeeds(judging).map((one) =>
+    judging.agreement.notYet?.head === judging.facts.head
       ? stays("tender", `you said not yet: ${one.what}`)
       : stays("person", `your yes: ${one.what}`),
   );
@@ -467,10 +470,8 @@ const ORDINALS = ["1st", "2nd", "3rd"];
 const queued = (position: number): Hold =>
   stays("queue", `${ORDINALS[position - 1] ?? `${position}th`} in queue`);
 
-// Only while GitHub still holds that press: once it is off or out of the queue, wherever that was done, the change is held as before.
-const landedByPress = ({ agreement: { pressed }, facts }: Judging): boolean =>
-  pressed?.head === facts.head &&
-  (facts.autoMerge || facts.queuePosition !== null);
+const landedByPress = ({ agreement: kept, facts }: Judging): boolean =>
+  kept.pressed?.head === facts.head && pressStands(kept, facts);
 
 /** What the agreement itself holds, beside what GitHub shows of any pull request. */
 export const agreementHolds = (judging: Judging): readonly Hold[] =>
