@@ -139,6 +139,8 @@ export type ListItems = {
   readonly shows: readonly (readonly string[])[];
   readonly starts: Json;
   readonly fields: readonly ItemField[];
+  /** The fields as the row of an item says them, by where the item comes from. */
+  readonly fieldsOf: (from: From) => readonly ItemField[];
   readonly offers: ItemOffers;
   readonly items: readonly ListItem[];
   readonly isOwn: (from: From) => boolean;
@@ -157,6 +159,7 @@ export function ListRows({
   shows,
   starts,
   fields,
+  fieldsOf,
   offers,
   items,
   isOwn,
@@ -308,7 +311,12 @@ export function ListRows({
                 <Shown
                   words={
                     torn === null
-                      ? shownWords(item.value, shows, fields, offers.timeZone)
+                      ? shownWords(
+                          item.value,
+                          shows,
+                          fieldsOf(item.from),
+                          offers.timeZone,
+                        )
                       : [torn]
                   }
                 />

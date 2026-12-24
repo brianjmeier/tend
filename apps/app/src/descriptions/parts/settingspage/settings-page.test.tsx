@@ -3270,6 +3270,67 @@ describe("Safety while Home runs on another machine", () => {
       expect([ruleWords(), noteOf()]).toEqual([["Allow"], null]);
     });
 
+    test.each([
+      [
+        "where the garden above decides",
+        null,
+        "Refuse, unless a more exact rule of Home's allows",
+      ],
+      [
+        "where it does not decide here",
+        HOME,
+        "Refuse, whatever a rule here allows",
+      ],
+    ] as const)(
+      "says in a garden's own list where a more exact rule counts, %s",
+      async (_where, passes, fromHome) => {
+        const garden = gardenId("builder 1");
+        const at: From = { kind: "chosen", at: garden };
+        const row = tiered([rm]);
+        const client = fakeClient({
+          live: [],
+          reachable: true,
+          stream: [],
+          script: {
+            "settings.list": () => answered([]),
+            "settings.listHere": () => answered([]),
+            "tendies.settings": () =>
+              answered([
+                {
+                  ...row,
+                  chosen: true,
+                  from: at,
+                  passes,
+                  items: [
+                    ...itemsOf([rm], at),
+                    ...itemsOf([rm], HERE),
+                    ...itemsOf([rm], AT_HOME),
+                  ],
+                },
+              ]),
+          },
+        });
+        cleanup();
+        await drawnIn(
+          dataOn("local", LOCAL),
+          client,
+          gardenOpening(garden, HOME),
+          null,
+          () => {},
+        );
+        await everyRowOf(garden);
+        expect(
+          within(rowAt(garden, RULES_ID))
+            .getAllByText(/^Refuse/)
+            .map((one) => one.textContent),
+        ).toEqual([
+          "Refuse, unless a more exact rule here allows",
+          "Refuse, unless a more exact rule on this computer allows",
+          fromHome,
+        ]);
+      },
+    );
+
     test("reads as it always does with Home on this computer", async () => {
       await shownWith(KEPT_WHILE_HOME_IS_HERE, tiered([ls, rm]));
       expect([ruleWords(), noteOf()]).toEqual([["Allow", REFUSES], null]);

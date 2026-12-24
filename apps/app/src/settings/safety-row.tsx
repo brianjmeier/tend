@@ -38,9 +38,10 @@ const UNLESS_ALLOWED = "deny";
 export const refusesUnless = (rule: Json): boolean =>
   isRecord(rule) && rule.tier === UNLESS_ALLOWED;
 
-/** The fields of Home's rules, with what such a rule does on this computer said of it. */
-export const awayFields = (
+/** The fields of a rule, with other words for a rule that refuses unless a more exact one allows. */
+export const withRefusalWords = (
   fields: readonly ItemField[],
+  wordsOf: (plain: string) => string,
 ): readonly ItemField[] =>
   fields.map((field) =>
     field.path.join(".") === "tier" && field.control.kind === "select"
@@ -50,10 +51,7 @@ export const awayFields = (
             ...field.control,
             options: field.control.options.map((option) =>
               option.value === UNLESS_ALLOWED
-                ? {
-                    ...option,
-                    words: `${option.words}. On this computer only Allow once gets past it`,
-                  }
+                ? { ...option, words: wordsOf(option.words) }
                 : option,
             ),
           },

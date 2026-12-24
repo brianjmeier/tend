@@ -5,6 +5,7 @@ import {
   sameJson,
   type DrawnControl,
   type From,
+  type ItemField,
   type Json,
   type ListControl,
   type ListedSetting,
@@ -48,9 +49,9 @@ import { OVERLAY_ALLOWED_SETTING } from "../../../../packages/protocol/src/overl
 import { readsAsAllowed } from "../../../../packages/tend/src/allowed-apps";
 import {
   addsToWords,
-  awayFields,
   HomeAwayShown,
   SAFETY_RULES,
+  withRefusalWords,
 } from "./safety-row";
 import { ImportRules } from "./import-rules";
 import { isSafetys } from "./safetys";
@@ -467,6 +468,28 @@ const removedWords = (above: From, at: RowAt): string => {
   return `Until they are removed, every call here is refused. Once they are removed, ${after}.`;
 };
 
+/** What a rule that refuses unless a more exact one allows says in this list. A more exact rule counts only where the refusing one stands, and one from a machine that does not decide here counts nowhere here. */
+const refusalWords = (
+  listed: ListedSetting,
+  from: From,
+  at: RowAt,
+  homeAway: boolean,
+): ((plain: string) => string) => {
+  if (at.marks === "home")
+    return (plain) =>
+      homeAway
+        ? `${plain}. On this computer only Allow once gets past it`
+        : plain;
+  const allowedBy = (where: string) => () =>
+    `Refuse, unless a more exact rule ${where} allows`;
+  if (isHere(from, at.here)) return allowedBy("here");
+  if (from.kind === "machine") return allowedBy(`on ${at.facts.satAt}`);
+  if (from.kind !== "chosen") return (plain) => plain;
+  return listed.passes === null
+    ? allowedBy(`of ${at.nameOf(from.at)}'s`)
+    : () => "Refuse, whatever a rule here allows";
+};
+
 const unreadable = (listed: ListedSetting): boolean =>
   !Array.isArray(listed.setting.value) &&
   listed.items?.length === 1 &&
@@ -490,8 +513,13 @@ export function ListRow({
   const own = isHere(listed.from, at.here);
   const isAllowedApps = setting.id === OVERLAY_ALLOWED_SETTING;
   const homeAway = useContext(HomeAwayShown);
-  const isHomesAway =
-    homeAway && at.marks === "home" && setting.id === SAFETY_RULES;
+  const fieldsOf = (from: From): readonly ItemField[] =>
+    setting.id === SAFETY_RULES
+      ? withRefusalWords(
+          control.fields,
+          refusalWords(listed, from, at, homeAway),
+        )
+      : control.fields;
   if (unreadable(listed))
     return (
       <div data-setting={setting.id} className={SETTING}>
@@ -544,7 +572,8 @@ export function ListRow({
         titledBy={control.titledBy}
         shows={control.shows}
         starts={control.starts}
-        fields={isHomesAway ? awayFields(control.fields) : control.fields}
+        fields={fieldsOf(at.here)}
+        fieldsOf={fieldsOf}
         offers={offersOf(at)}
         items={shownItems(listed, state.edits.get(setting.id), at.here)}
         isOwn={(from) => isHere(from, at.here)}
