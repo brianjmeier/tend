@@ -22,14 +22,24 @@ export const stayHere = (
   let changes = NONE_READ;
   let again: unknown = null;
   let letGo = NOT_ASKED;
+  let saysLetGo = true;
   const stay = async (mine: number, shown: boolean): Promise<void> => {
     const told = outcomeOf(
-      await call("overlay.here", { changes, shown, letGo }),
+      await call(
+        "overlay.here",
+        saysLetGo ? { changes, shown, letGo } : { changes, shown },
+      ),
     );
     if (mine !== run) return;
     if (told.kind !== "answer") {
       changes = NONE_READ;
       letGo = NOT_ASKED;
+      // The daemon of an older build refuses a field that it does not know.
+      saysLetGo = !(
+        saysLetGo &&
+        told.kind === "refused" &&
+        told.cause === "invalid"
+      );
       again = clock.setTimeout(() => void stay(mine, shown), HERE_AGAIN_MS);
       return;
     }
@@ -37,7 +47,7 @@ export const stayHere = (
       changes = told.answer.changes;
       changed();
     }
-    const n = told.answer.letGo;
+    const n = told.answer.letGo ?? null;
     if (n !== null) {
       const keyboard = await within<ChatKeyboard>(
         clock,
