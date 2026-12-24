@@ -47,6 +47,7 @@ import {
   OVERLAY_KEYS_SETTING,
   OVERLAY_LISTEN_SETTING,
   OVERLAY_ON_SETTING,
+  OVERLAY_OUT_OF_CAPTURES_SETTING,
   OVERLAY_WAKE_WORDS_SETTING,
   OVERLAY_WATCH_FOR_SETTING,
   OVERLAY_WATCH_SETTING,
@@ -599,9 +600,26 @@ export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
   },
 ];
 
-export const OVERLAY_HERE: readonly SettingId[] = OVERLAY_SETTINGS.map(
-  (setting) => setting.id,
+export const OVERLAY_OUT_OF_CAPTURES = SettingId.spelled(
+  OVERLAY_OUT_OF_CAPTURES_SETTING,
 );
+
+/** Declared only where macOS keeps such a window out of captures. */
+export const OVERLAY_OUT_OF_CAPTURES_DECL: SettingDecl = {
+  shownOn: "page",
+  job: tendJobId("look"),
+  id: OVERLAY_OUT_OF_CAPTURES,
+  label: "Keep Home's Tendy out of screen recordings and screens you share",
+  default: true,
+  control: { kind: "toggle" },
+  refuses: switchRefusal,
+  critical: null,
+};
+
+export const OVERLAY_HERE: readonly SettingId[] = [
+  ...OVERLAY_SETTINGS.map((setting) => setting.id),
+  OVERLAY_OUT_OF_CAPTURES,
+];
 
 export const CODE_OWN_SETTING: SettingDecl = {
   shownOn: "page",

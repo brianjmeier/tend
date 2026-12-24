@@ -268,8 +268,10 @@ const overlayShellWhile = (
   shell: Shell,
   signal: AbortSignal,
 ): OverlayShell => ({
-  set: (choice) =>
-    signal.aborted ? Promise.resolve(null) : overlayShellOf(shell).set(choice),
+  set: (choice, outOfCaptures) =>
+    signal.aborted
+      ? Promise.resolve(null)
+      : overlayShellOf(shell).set(choice, outOfCaptures),
 });
 
 const openingFor = (windows: BoardWindows): Opening =>

@@ -18,6 +18,7 @@ import { SOON_MS } from "./overlay/forgotten";
 import { NEEDS_MAC } from "./overlay/index";
 import { PHONE_AWAY } from "./phone/errands";
 import { LOOKED, OVERLAY_AWAY, OVERLAY_OFF } from "./overlay/look";
+import { SW_VERS } from "./overlay/captures";
 import {
   ACCEPTANCE,
   cleanupScratch,
@@ -1257,5 +1258,134 @@ test("Home's Tendy on another machine looks at the Mac's screen by the lists kep
     );
   } finally {
     await pair.stop();
+  }
+});
+
+/** A daemon on a Mac whose sw_vers says that, or on one where it cannot be read. */
+const onMacOS = (version: string | null): World => {
+  const real = helperStandIn(realWorld());
+  return {
+    ...real,
+    processes: {
+      ...real.processes,
+      run: async (cmd, signal) =>
+        cmd.program !== SW_VERS
+          ? real.processes.run(cmd, signal)
+          : version === null
+            ? { ...said(""), exit: { kind: "code", code: 1 } }
+            : said(`${version}\n`),
+    },
+  };
+};
+
+const capturesSetting = async (daemon: Daemon) =>
+  (
+    (await rpc(daemon, "settings.listHere", daemon.app, {})).body as {
+      readonly setting: { readonly id: string; readonly value: Json };
+    }[]
+  ).find((one) => one.setting.id === "overlay.outOfCaptures")?.setting.value ??
+  null;
+
+test("on macOS 27 the setting that keeps Home's Tendy out of recordings and shares is listed and on, takes only on or off, is never a garden's, and wakes the overlay's page at once", async () => {
+  const daemon = await startedOn(
+    onMacOS("27.2.1"),
+    ACCEPTANCE,
+    () => imported,
+    NONE,
+    "yolo",
+  );
+  try {
+    const home = await homeOf(daemon);
+    const before = await capturesSetting(daemon);
+    const { changes } = await rpcAnswer(daemon, "overlay.here", daemon.app, {
+      changes: 0,
+      shown: true,
+    });
+    const waits = rpcAnswer(daemon, "overlay.here", daemon.app, {
+      changes,
+      shown: true,
+    });
+    const written = [
+      await rpc(daemon, "settings.writeHere", daemon.app, {
+        id: "overlay.outOfCaptures",
+        path: [],
+        value: "no",
+      }),
+      await rpc(daemon, "settings.write", daemon.app, {
+        tendy: home,
+        id: "overlay.outOfCaptures",
+        path: [],
+        value: false,
+      }),
+      await rpc(daemon, "settings.writeHere", daemon.app, {
+        id: "overlay.outOfCaptures",
+        path: [],
+        value: false,
+      }),
+    ];
+    const heard = (await waits).changes;
+    expect([
+      before,
+      written.map((one) => (one.body as { kind: string }).kind),
+      heard > changes,
+      await capturesSetting(daemon),
+    ]).toEqual([true, ["refused", "refused", "done"], true, false]);
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("on older macOS, off a Mac or when the version cannot be read, the setting is not there: not listed, and a write or a Tendy's proposal of it is refused as unknown, with no card", async () => {
+  for (const version of ["26.7.3", "15.8.3", null]) {
+    const daemon = await startedOn(
+      onMacOS(version),
+      ACCEPTANCE,
+      () => imported,
+      NONE,
+      "yolo",
+    );
+    try {
+      const home = await homeOf(daemon);
+      const written = await rpc(daemon, "settings.writeHere", daemon.app, {
+        id: "overlay.outOfCaptures",
+        path: [],
+        value: false,
+      });
+      await rpcAnswer(daemon, "tendies.say", daemon.app, {
+        tendy: home,
+        words: "Keep out of my recordings.",
+        id: sayOf("Keep out of my recordings."),
+        goes: "now",
+        files: [],
+        pointed: [],
+      });
+      await launched(daemon, 1);
+      const proposed = await mcpCalled(
+        daemon,
+        tendyToken(daemon, 0),
+        "settings_change",
+        {
+          garden: home,
+          changes: [{ id: "overlay.outOfCaptures", value: false, was: true }],
+        },
+      );
+      const cards = await rpcAnswer(daemon, "asks.list", daemon.app, {});
+      const unknown = "nothing declares the setting overlay.outOfCaptures";
+      expect([
+        version,
+        await capturesSetting(daemon),
+        JSON.stringify(written.body),
+        JSON.stringify(proposed),
+        cards,
+      ]).toEqual([
+        version,
+        null,
+        expect.stringContaining(unknown),
+        expect.stringContaining(unknown),
+        [],
+      ]);
+    } finally {
+      await daemon.stop();
+    }
   }
 });

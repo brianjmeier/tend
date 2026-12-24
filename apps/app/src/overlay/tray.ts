@@ -24,6 +24,8 @@ export type TrayPort = {
   readonly holds: (kind: TrayHolds) => void;
   readonly tell: (telling: boolean) => void;
   readonly settled: () => void;
+  /** Keeps the window out of screen recordings and shares, or lets them show it, and answers once the window is so. */
+  readonly outOfCaptures: (out: boolean) => Promise<void>;
   /** The shell keeps the keyboard, too, when the chat is not as the page sees it, as when it has only just opened. */
   readonly letGo: (
     inUse: boolean,

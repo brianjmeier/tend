@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { UNPLANTED_WORDS } from "./tendies/kept";
+import { SW_VERS } from "./overlay/captures";
 import {
   chmod,
   cp,
@@ -341,7 +342,8 @@ describe("the composed daemon, over its socket", () => {
       processes: {
         ...real.processes,
         run: async (cmd, signal) => {
-          await free.promise;
+          // Only the reading of macOS at start goes through; the Tendy's own commands wait.
+          if (cmd.program !== SW_VERS) await free.promise;
           return real.processes.run(cmd, signal);
         },
       },
@@ -489,7 +491,8 @@ describe("the composed daemon, over its socket", () => {
       processes: {
         ...real.processes,
         run: async (cmd, signal) => {
-          await free.promise;
+          // Only the reading of macOS at start goes through; the Tendy's own commands wait.
+          if (cmd.program !== SW_VERS) await free.promise;
           return real.processes.run(cmd, signal);
         },
       },
