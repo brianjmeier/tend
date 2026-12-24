@@ -6,7 +6,7 @@ import {
   failed,
   type Frame,
 } from "../../../packages/client/src/fake";
-import type { PageAsked } from "../../../packages/protocol/src/index";
+import { formatOf, type PageAsked } from "../../../packages/protocol/src/index";
 import type { FixtureBody } from "../../../packages/view/src/fake";
 import type { DrawnPage } from "../../../packages/view/src/index";
 import { PagesContext, usePageBook } from "../src/pages/context";
@@ -31,7 +31,7 @@ export const namedBy = (bodies: readonly FixtureBody[]): readonly DrawnPage[] =>
   bodies.map(({ tendy, page, revision, body }) => ({
     tendy,
     page,
-    format: body.kind,
+    format: formatOf(body),
     revision,
   }));
 

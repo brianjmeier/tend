@@ -47,7 +47,7 @@ import {
   type MachineEntry,
   type ListItem,
   type Maker,
-  type PageBody,
+  type PageGiven,
   type PageId,
   type Pressed,
   type PressKept,
@@ -417,7 +417,7 @@ export type RuntimeOptions = {
     tendy: TendyId,
     region: RegionId,
     page: PageId,
-    body: PageBody,
+    body: PageGiven,
     made: Maker,
   ) => Promise<Answer>;
   readonly propose: (tendy: TendyId, edit: BoardEdit) => Promise<Answer>;

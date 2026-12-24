@@ -162,6 +162,7 @@ export type HomeMoveOptions = {
     | "rename"
   >;
   readonly conversations: string;
+  readonly pages: string;
   readonly link: (machine: MachineId) => Link | null;
   readonly linked: () => readonly MachineId[];
   readonly secrets: () => readonly SecretGiven[];

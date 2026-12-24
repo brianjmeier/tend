@@ -214,6 +214,65 @@ describe("board.page", () => {
     ] as never);
   });
 
+  test("fills a region with a page drawn from a file in the caller's folder, in the window it was made for", async () => {
+    const g = planted();
+    const drawer = g.wear("drawer");
+    const body = {
+      kind: "file",
+      file: "designs/sidebar.html",
+      width: 1280,
+      height: 800,
+    } as const;
+    expect(
+      await drawer.call("board.page", { region: "canvas", page: "mock", body }),
+    ).toEqual(pagedAnswer("mock", "canvas"));
+    expect(g.record().pages).toEqual([
+      {
+        by: drawer.caller.who,
+        region: "canvas",
+        page: "mock",
+        body,
+        made: { kind: "tendy", tendy: tendyOf(drawer.caller.who) },
+      },
+    ] as never);
+  });
+
+  test("a page from a file with no window, or a window of no pixels, is refused and nothing is drawn", async () => {
+    const g = planted();
+    const drawer = g.wear("drawer");
+    const bodies: readonly Json[] = [
+      { kind: "file", file: "sidebar.html" },
+      { kind: "file", file: "sidebar.html", width: 0, height: 800 },
+    ];
+    for (const body of bodies)
+      expect(
+        kindOf(
+          await drawer.call("board.page", {
+            region: "canvas",
+            page: "mock",
+            body,
+          }),
+        ),
+      ).toBe("invalid");
+    expect(g.record().pages).toEqual([]);
+  });
+
+  test("tells the agent a finished design is drawn from a file in its own look, sealed, kept as drawn, without its scripts on the phone, and never served on a port or a tunnel", () => {
+    const says = board.tools.page.says;
+    expect([
+      says.includes('{ kind: "file", file, width, height }'),
+      says.includes("8 MiB"),
+      says.includes("at most 8192 each way"),
+      says.includes("draw it again after you change the file"),
+      says.includes("no tend.press or tend.tell"),
+      says.includes("a link to one of its own #ids moves within it"),
+      says.includes(
+        "on the phone and the iPad it shows as it first draws, without its scripts",
+      ),
+      says.includes("Never serve it on a port or open a tunnel for it"),
+    ]).toEqual([true, true, true, true, true, true, true, true]);
+  });
+
   test("a page whose body is not one of html or markdown, or has none, is refused and nothing is drawn", async () => {
     const g = planted();
     const drawer = g.wear("drawer");
@@ -346,7 +405,10 @@ describe("board.scripted", () => {
       says.includes("never as the person's"),
     ]).toEqual([true, true, true, true]);
     expect(board.tools.page.says).toContain(
-      "Its scripts do not run: a page whose scripts run is drawn with board.scripted.",
+      "An html page's scripts do not run: a page whose scripts run in Tend's look, and may ask for a press or tell you, is drawn with board.scripted.",
+    );
+    expect(says).toContain(
+      "A finished design in its own look is drawn with board.page from a file.",
     );
   });
 
@@ -399,7 +461,7 @@ describe("board.scripted", () => {
       ]),
     ).toEqual([
       [
-        `Draws a page you wrote, its body { kind: "html", html } or { kind: "markdown", markdown }, in a region of your board, as wide as it needs: its words wrap at 720 pixels or less, and an svg keeps its own width, or its viewBox's when it gives none, widening the card rather than shrinking, and shown to its end up to a ceiling the app keeps; an html page taller than that, or one that grows with its own frame as one whose height is 100vh does, stops there until the person presses to see the rest`,
+        `Draws a page you wrote, its body { kind: "html", html }, { kind: "markdown", markdown } or { kind: "file", file, width, height }, in a region of your board, as wide as it needs: its words wrap at 720 pixels or less, and an svg keeps its own width, or its viewBox's when it gives none, widening the card rather than shrinking, and shown to its end up to a ceiling the app keeps; an html page taller than that, or one that grows with its own frame as one whose height is 100vh does, stops there until the person presses to see the rest`,
         1,
       ],
       [

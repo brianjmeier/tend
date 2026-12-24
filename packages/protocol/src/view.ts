@@ -11,6 +11,7 @@ import {
   list,
   NAMED,
   nullable,
+  refined,
   shaped,
   shapeNamed,
   struct,
@@ -20,6 +21,7 @@ import {
   words,
   type At,
   type Decoder,
+  type Schemed,
   type Shaped,
   type Json,
 } from "./decode";
@@ -437,6 +439,15 @@ export const pressesOf = (drawn: View): readonly Press[] => {
   return [];
 };
 
+export type PageFile = {
+  readonly kind: "file";
+  readonly name: string;
+  readonly hash: string;
+  readonly bytes: number;
+  readonly width: number;
+  readonly height: number;
+};
+
 export type PageBody =
   | { readonly kind: "html"; readonly html: string }
   | { readonly kind: "markdown"; readonly markdown: string }
@@ -445,25 +456,77 @@ export type PageBody =
       readonly html: string;
       readonly presses: readonly Press[];
       readonly tells: boolean;
+    }
+  | PageFile;
+
+export type PageGiven =
+  | Exclude<PageBody, PageFile>
+  | {
+      readonly kind: "file";
+      readonly file: string;
+      readonly width: number;
+      readonly height: number;
     };
+
+export const PAGE_WINDOW_MOST = 8192;
+
+const sideChecked = refined(whole, (pixels) =>
+  pixels > 0 && pixels <= PAGE_WINDOW_MOST
+    ? null
+    : `a page's window is 1 to ${PAGE_WINDOW_MOST} pixels each way`,
+);
+
+export const pageSide: Schemed<number> = {
+  decode: sideChecked.decode,
+  schema: { type: "integer", minimum: 1, maximum: PAGE_WINDOW_MOST },
+  shape: sideChecked.shape,
+};
 
 const WORDS_BODIES = {
   html: { html: text },
   markdown: { markdown: text },
 } as const;
 
+const FILE_BODY = {
+  name: text,
+  hash: text,
+  bytes: whole,
+  width: pageSide,
+  height: pageSide,
+} as const;
+
+const SCRIPTED_BODY = {
+  html: text,
+  presses: list(press),
+  tells: flag,
+} as const;
+
 export const pageBody = union<PageBody>({
   ...WORDS_BODIES,
-  scripted: { html: text, presses: list(press), tells: flag },
+  scripted: SCRIPTED_BODY,
+  file: FILE_BODY,
 });
 
-export type WordsBody = Exclude<PageBody, { readonly kind: "scripted" }>;
+export const pageGiven = union<PageGiven>({
+  ...WORDS_BODIES,
+  scripted: SCRIPTED_BODY,
+  file: { file: text, width: pageSide, height: pageSide },
+});
 
-export const wordsBody = union<WordsBody>(WORDS_BODIES);
+export type CrossedBody = Exclude<PageBody, { readonly kind: "scripted" }>;
 
-export type PageFormat = PageBody["kind"];
+export const crossedBody = union<CrossedBody>({
+  ...WORDS_BODIES,
+  file: FILE_BODY,
+});
+
+export type PageFormat = Exclude<PageBody["kind"], "file">;
 
 export const pageFormat = words<PageFormat>(["html", "markdown", "scripted"]);
+
+export const formatOf = (body: {
+  readonly kind: PageBody["kind"];
+}): PageFormat => (body.kind === "file" ? "scripted" : body.kind);
 
 export type Fill = MessageOf<typeof fill>;
 export const fill = variants({

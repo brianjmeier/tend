@@ -8,6 +8,7 @@ import {
   movedSinceRead,
   GATE_SAFETY,
   isApproval,
+  pageFileGone,
   raisedInName,
   SAFETY_REVIEWER,
   SAVE_REVIEW,
@@ -195,6 +196,7 @@ import {
   type Steps,
 } from "./diagnostics/start-phases";
 import { draws, drawnIn, forgotten } from "./draws/index";
+import { pageFiles } from "./draws/files";
 import { KIT_DESCRIBER, refusedIn } from "../../../packages/kit/src/index";
 import { descriptions } from "./descriptions/index";
 import { notes, withNoteSources } from "./notes/index";
@@ -1052,6 +1054,7 @@ const composeIn = async (
     files: world.files,
     ids: world.ids,
     conversations: `${under}/conversations`,
+    pages: `${under}/pages`,
     report,
   }).catch((error) =>
     report("recovering an interrupted Home installation", error),
@@ -1086,6 +1089,7 @@ const composeIn = async (
       : named()),
   ];
   const hashing = { files: world.files, digest: world.crypto.digest };
+  const keptPages = pageFiles(hashing, `${under}/pages`, report);
   const pluginPlace = async (): Promise<YourPlace> => {
     if (here.kind === "linked")
       return { kind: "refused", why: PLUGINS_WHERE_YOU_SIT };
@@ -1853,6 +1857,7 @@ const composeIn = async (
     report,
     shownOn: readingsOn,
   });
+  await keptPages.sweep(drawing.files());
   const joinedData = (): Data => {
     const own = roster.roster();
     return showing.data(
@@ -2389,6 +2394,7 @@ const composeIn = async (
     files: world.files,
     clock: world.clock,
     conversations: `${under}/conversations`,
+    pages: `${under}/pages`,
     state,
     drain: async (id) => {
       await talks.draft(id);
@@ -2405,6 +2411,7 @@ const composeIn = async (
     listed: farListings.readAfter,
     files: world.files,
     conversations: `${under}/conversations`,
+    pages: `${under}/pages`,
     link: machines.link,
     linked: machines.reaches,
     secrets: () => settings.secretsGiven(),
@@ -2691,8 +2698,19 @@ const composeIn = async (
             pressed,
           )
         : refused("unreachable", pressElsewhereWords(to)),
-    page: (tendy, region, page, body, made) =>
-      drawing.page(tendy, region, page, body, made),
+    page: async (tendy, region, page, body, made) => {
+      if (body.kind !== "file")
+        return drawing.page(tendy, region, page, body, made);
+      const drawn = await keptPages.drawFrom(
+        await workIn(tendy, getTendy(roster.roster(), tendy)?.worktree ?? null),
+        body,
+        (kept) => drawing.page(tendy, region, page, kept, made),
+        drawing.files,
+      );
+      return drawn.kind === "drawn"
+        ? drawn.answer
+        : refused("invalid", drawn.why);
+    },
     propose: async (tendy, edit) =>
       answerOf(
         await layouts.propose({ kind: "tendy", tendy }, edit, {
@@ -2707,6 +2725,7 @@ const composeIn = async (
         exportsFolder,
         joinedData(),
         drawing.pageIn,
+        keptPages.html,
         () => resources.kinds(by),
         by,
         format,
@@ -4459,6 +4478,17 @@ const composeIn = async (
     reading("boards.page", "app", async (input) => {
       const held = drawing.read(input.tendy, input.page);
       return held.kind === "held" ? answered(held.read) : unread(held.refusal);
+    }),
+    reading("boards.pageFile", "app", async (input) => {
+      const held = drawing.read(input.tendy, input.page);
+      if (held.kind === "refused") return unread(held.refusal);
+      const body = held.read.body;
+      if (body.kind !== "file" || body.hash !== input.hash)
+        return unread(refusalWith("invalid", pageFileGone(input.page)));
+      const piece = await keptPages.piece(input.hash, input.at);
+      return piece.kind === "piece"
+        ? answered(piece.piece)
+        : unread(refusalWith("unreachable", piece.why));
     }),
     reading("boards.phonePage", "app", async (input) => {
       const held = drawing.read(input.tendy, input.page);

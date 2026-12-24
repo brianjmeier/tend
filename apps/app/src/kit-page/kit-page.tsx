@@ -223,10 +223,11 @@ const pageKey = (tendy: TendyId, page: PageId): string =>
   JSON.stringify([tendy, page]);
 
 const KIT_PAGE_BODIES: ReadonlyMap<string, PageShown> = new Map(
-  fixtureBodies().map(({ tendy, page, body }) => [
-    pageKey(tendy, page),
-    { kind: "shown", body, refused: null },
-  ]),
+  fixtureBodies().flatMap(({ tendy, page, body }) =>
+    body.kind === "file"
+      ? []
+      : [[pageKey(tendy, page), { kind: "shown", body, refused: null }]],
+  ),
 );
 
 const NOT_IN_THE_KIT: PageShown = {

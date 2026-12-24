@@ -231,6 +231,8 @@ export const resting = (
   });
   const filesOf = (files: Files): Files => ({
     read: (path) => count(`files.read ${path}`, () => files.read(path)),
+    readRegular: (path, most) =>
+      count(`files.readRegular ${path}`, () => files.readRegular(path, most)),
     readRange: (path, offset, length) =>
       count(`files.readRange ${path}`, () =>
         files.readRange(path, offset, length),
@@ -1076,6 +1078,15 @@ export const memFiles = (): MemFiles => {
     },
     readRange: async (path, offset, length) =>
       (await files.read(path)).slice(offset, offset + length),
+    readRegular: async (path, most) => {
+      const entry = entries.get(reach(path, false));
+      if (entry === undefined) return { kind: "missing" };
+      if (entry.kind === "link") return { kind: "link" };
+      if (!hasBytes(entry)) return { kind: "special" };
+      if (entry.bytes.length > most)
+        return { kind: "over", size: entry.bytes.length };
+      return { kind: "read", bytes: entry.bytes.slice() };
+    },
     copyPrivate: async (from, to, most) => {
       const bytes = await files.read(from);
       if (bytes.length > most) return { kind: "over", most };

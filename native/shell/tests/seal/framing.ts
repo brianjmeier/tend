@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { KIT } from "../../../../packages/kit/src/index";
 import type { Call } from "../../../../packages/client/src/index";
 import {
+  formatOf,
   LadderName,
   PAGE_CONTRACT,
   ProgramName,
@@ -50,6 +51,7 @@ import type { FoldersOn } from "../../../../apps/app/src/kit/folder-picker";
 import { WINDOW_REACH } from "../../../../apps/app/src/kit/offered";
 import { pageBook, WHOLE_PAGES } from "../../../../apps/app/src/pages/book";
 import {
+  fileFraming,
   scriptedFraming,
   windowNonce,
   wordsFraming,
@@ -1504,7 +1506,7 @@ const drawPageOn = async (body: FramedBody, page: string, face: Face) => {
     kind: "page",
     tendy,
     page: PageId.spelled(page),
-    format: body.kind,
+    format: formatOf(body),
     revision: 1,
     on: PAGED_ON,
   } as const;
@@ -2269,6 +2271,7 @@ Object.defineProperty(globalThis, "tendFraming", {
     measureWordsScheme,
     measureCardsAligned,
     measureWordsDrag,
+    fileFraming,
     scriptedFraming,
     windowNonce,
     wordsFraming,
