@@ -970,6 +970,7 @@ describe("Home's Tendy over your other windows", () => {
         waits: (ms: number) => act(() => clock.advance(ms)),
         reopens: () => {
           told({ kind: "away", left: true, up: true });
+          act(() => clock.advance(SETTLE_AFTER_MS));
           return opens();
         },
       };
@@ -1029,6 +1030,39 @@ describe("Home's Tendy over your other windows", () => {
       act(() => m.field.focus());
       m.waits(60_000);
       expect(await m.asks()).toBe("writing");
+    });
+
+    test("where Tend puts the keyboard is not the person's, also when the last key they pressed was a Tab that went elsewhere, went nowhere, or was still down as the chat closed", async () => {
+      const m = await opened(clientOf(calm(fixture())));
+      const tab = { key: "Tab", code: "Tab" };
+      const box = () => body().getByRole("textbox", { name: "Message" });
+      const tendy = body().getByRole("button", { name: "Talk to Home" });
+      const later = () => {
+        m.waits(PRESSED_FOR_MS);
+        return m.asks();
+      };
+      const again = async () => {
+        const field = await m.reopens();
+        expect(document.activeElement).toBe(field);
+        return later();
+      };
+
+      fireEvent.keyDown(m.field, tab);
+      act(() => tendy.focus());
+      fireEvent.keyUp(tendy, tab);
+      act(() => box().focus());
+      const elsewhere = await later();
+
+      fireEvent.keyDown(box(), tab);
+      fireEvent.keyUp(box(), tab);
+      const nowhere = await again();
+
+      fireEvent.keyDown(box(), tab);
+      expect([elsewhere, nowhere, await again()]).toEqual([
+        "let-go",
+        "let-go",
+        "let-go",
+      ]);
     });
 
     test("words count as writing, also after the person took them out again, until they are sent, and sending counts as a press", async () => {
