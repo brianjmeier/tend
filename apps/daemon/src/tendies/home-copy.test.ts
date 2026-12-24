@@ -264,6 +264,7 @@ test("Home on a machine that is down is unreached here, its gardens on this mach
     worktree: null,
     state: { kind: "idle" },
     helping: null,
+    reach: "all",
     kept: { kind: "none" },
     turns: 0,
     result: null,

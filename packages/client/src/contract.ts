@@ -34,6 +34,7 @@ const START: InputOf<"tendies.start"> = {
   once: null,
   reads: { kind: "tip" },
   tells: "nobody",
+  reach: "all",
 };
 
 const sceneOf = (scene: Partial<Scene>): Scene => ({

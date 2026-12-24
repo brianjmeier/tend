@@ -114,6 +114,7 @@ test("New Tendy opened with ⌘N reads what the role may run on, says what each 
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
     ]),
   );

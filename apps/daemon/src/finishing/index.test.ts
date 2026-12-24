@@ -150,6 +150,7 @@ const entry = (
   worktree: null,
   state,
   helping: null,
+  reach: "all",
   kept: { kind: "none" },
   turns: 1,
   result,

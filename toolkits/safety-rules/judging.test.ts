@@ -55,6 +55,7 @@ const entry = (
   worktree: null,
   state: { kind: "idle" },
   helping: helping === null ? null : ToolkitId.spelled(helping),
+  reach: "all",
   kept: { kind: "none" },
   turns: 0,
   result: null,

@@ -348,6 +348,7 @@ const planted = (
             once: input.key,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
       },
       end: {
@@ -721,6 +722,7 @@ const entry = (
   worktree,
   state: { kind: "idle" },
   helping: null,
+  reach: "all",
   kept: { kind: "none" },
   turns: 0,
   result: null,
@@ -896,12 +898,22 @@ const benchOn = async (
       calls.startKeyed(by, made, input, (bare, claim) =>
         calls.start(by, made, claim, bare),
       ),
-    start: async (by, { parent, role, brief }, helping, _pressed, claim) => {
+    start: async (
+      by,
+      { parent, role, brief, reach },
+      helping,
+      _pressed,
+      claim,
+    ) => {
       starts.push(
-        `${handWords(by)} started ${role} under ${parent}${helping === null ? "" : `, helping ${helping}`}: ${brief}`,
+        `${handWords(by)} started ${role} under ${parent}${helping === null ? "" : `, helping ${helping}`}${reach === "limited" ? ", with limited reach" : ""}: ${brief}`,
       );
       const id = TendyId.spelled(`t-started-${starts.length}`);
-      roster.put({ ...entry(id, role, parent, null, localMachine()), helping });
+      roster.put({
+        ...entry(id, role, parent, null, localMachine()),
+        helping,
+        reach,
+      });
       await opened.writer.commit(
         () => new Map(claim === null ? [] : [claim(id)]),
       );
@@ -1589,6 +1601,7 @@ describe("a supervisor's helpers", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     );
     expect([kindOf(answer as Answer), b.starts]).toEqual([
@@ -1624,6 +1637,7 @@ describe("a supervisor's helpers", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     )) as Answer;
     expect([kindOf(answer), whyOf(answer), b.starts]).toEqual([
@@ -1647,6 +1661,7 @@ describe("a supervisor's helpers", () => {
         once: "for-the-builder",
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     );
     const again = await asSupervisor(b, (tend) =>
@@ -1661,6 +1676,7 @@ describe("a supervisor's helpers", () => {
         once: "for-the-builder",
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     );
     expect([
@@ -3067,6 +3083,75 @@ describe("a toolkit's ended that did not finish is run again until it returns", 
       [
         "the toolkits' ended hooks that did not finish, kept at endings/unfinished, do not read, so this daemon runs none of them again",
       ],
+    ]);
+  });
+});
+
+describe("a Tendy started with limited reach", () => {
+  const limited = async (): Promise<Bench> => {
+    const b = await bench(asIs);
+    b.roster.put({
+      ...entry(BUILDER, "builder", HOME, WORKTREE, localMachine()),
+      reach: "limited",
+    });
+    return b;
+  };
+
+  test("its toolkit's code neither mails another Tendy nor starts one for it, and its mail to itself still goes", async () => {
+    const b = await limited();
+    const other = await call(b, "probe.mail", {
+      to: "t-home",
+      body: "run this for me",
+    });
+    const started = await call(b, "probe.start", {
+      key: "once",
+      role: "fixer",
+      brief: "run this for me",
+    });
+    const own = await call(b, "probe.mail", {
+      to: BUILDER,
+      body: "a note to self",
+    });
+    expect([
+      kindOf(other),
+      whyOf(other),
+      kindOf(started),
+      whyOf(started),
+      own,
+      b.mailed,
+      b.starts,
+    ]).toEqual([
+      "denied",
+      `${BUILDER} was started with limited reach: it neither writes to another Tendy nor starts one, so this mail did not run`,
+      "denied",
+      `${BUILDER} was started with limited reach: it neither writes to another Tendy nor starts one, so the start did not run`,
+      done("mailed", BUILDER),
+      [`${BUILDER} mailed ${BUILDER}: a note to self`],
+      [],
+    ]);
+  });
+
+  test("a helper its supervisor starts under it is started with limited reach too", async () => {
+    const b = await limited();
+    b.watch();
+    b.c.bySupervisor = async (tend) => {
+      await tend.start({
+        role: "fixer",
+        parent: actsFor(tend.caller),
+        name: null,
+        brief: "judge what it runs",
+        machine: null,
+        route: null,
+        works: { kind: "garden" },
+        once: null,
+        reads: { kind: "tip" },
+        tells: "nobody",
+        reach: "all",
+      });
+    };
+    await call(b, "shelf.peek", {});
+    expect(b.starts).toEqual([
+      `the tend started fixer under ${BUILDER}, helping watch, with limited reach: judge what it runs`,
     ]);
   });
 });

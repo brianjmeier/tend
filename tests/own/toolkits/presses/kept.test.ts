@@ -63,6 +63,7 @@ const twoGardens = async () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     }),
   );
   if (started === null) throw new Error("the inner merger did not start");

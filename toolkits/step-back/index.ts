@@ -390,6 +390,7 @@ const advised = async (tend: Tend, at: KeptAs<Advising>): Promise<Outcome> => {
     once: key,
     reads: { kind: "tip" },
     tells: "starter",
+    reach: "all",
   });
   const started = valueOf(answer, "started", text);
   if (started.kind !== "value")

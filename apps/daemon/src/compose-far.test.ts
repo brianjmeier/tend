@@ -336,6 +336,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     }).then((answer) => {
       started = true;
       return answer;
@@ -390,6 +391,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
         once: "the jam shelf",
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
     pair.holdListingsOut();
     let answered = false;
@@ -953,6 +955,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       })
     ).body;
     const launches = pair.far().program.launches().length;
@@ -2153,6 +2156,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
       );
       const tendy = startedBy(answer);
@@ -2201,6 +2205,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const poster = startedBy(answer)!;
     await listedOn(pair.home, poster);
@@ -2337,6 +2342,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       );
       if (tendy === null) throw new Error("not started");
@@ -2413,6 +2419,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     )!;
     await listedOn(pair.home, poster);
@@ -2478,6 +2485,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     )!;
     await listedOn(pair.home, inner);
@@ -3249,6 +3257,7 @@ describe("a Tendy on devbox starts and ends Tendies under it", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const launches = pair.home.program.launches().length;
     await pair.home.stop();
@@ -3310,6 +3319,7 @@ describe("the runtime asks through the table, in the hand that acts, across the 
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     )!;
     await listedOn(pair.far(), atHome);

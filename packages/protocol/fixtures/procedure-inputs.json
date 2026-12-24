@@ -292,7 +292,8 @@
     "reads": {
       "kind": "tip"
     },
-    "tells": "nobody"
+    "tells": "nobody",
+    "reach": "all"
   },
   "tendies.startHome": {
     "machine": "mac"

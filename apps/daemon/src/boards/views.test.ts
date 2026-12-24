@@ -32,6 +32,7 @@ const entry = (id: TendyId, parent: TendyId | null): RosterEntry => ({
   worktree: null,
   state: { kind: "idle" },
   helping: null,
+  reach: "all",
   kept: { kind: "none" },
   turns: 0,
   result: null,

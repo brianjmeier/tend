@@ -562,6 +562,7 @@ test("a Tendy's proposal the person saves stops listening before it asks Home's 
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       })) as never,
     )!;
     await launched(mac, 1);

@@ -311,6 +311,7 @@ const adopt = async (
     once: startKey(orphan.pull, orphan.orphaning),
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   });
   const fixer = valueOf(started, "started", text);
   if (fixer.kind !== "value")

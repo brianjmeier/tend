@@ -166,6 +166,7 @@ const builderOn = async (home: string, machine: string): Promise<string> => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }) as Promise<Answer>,
     (seen) => seen.kind === "done",
   )) as Answer;

@@ -8,6 +8,7 @@ import {
   type Answer,
   type Json,
   type Refusal,
+  type TendyReach,
 } from "../../protocol/src/index";
 import { done } from "./answers";
 import { defineRole, type Role } from "./role";
@@ -30,6 +31,7 @@ import { garden, type Garden } from "./testing/index";
 import { fakeRoster } from "./testing/fakes";
 import { localMachine } from "../../world/src/index";
 import { admission, admit, listing, reachTendy } from "./admission";
+import { holding } from "./holding";
 import { onlyToolkitsWords } from "./tool";
 
 type Verdict = "admitted" | Refusal;
@@ -739,6 +741,113 @@ describe("a tool only toolkits call", () => {
   });
 });
 
+describe("a Tendy started with limited reach", () => {
+  const bell = defineToolkit({
+    id: "bell",
+    name: "Bell",
+    needs: "Needs nothing beside it.",
+    jobs: [],
+    settings: [],
+    secrets: [],
+    tools: {
+      ring: {
+        says: "Rings another Tendy.",
+        input: {},
+        onlyReads: false,
+        reachesTendies: true,
+        calledBy: "anyone",
+        call: async () => done("rung", 0),
+      },
+      hush: {
+        says: "Hushes the bell.",
+        input: {},
+        onlyReads: false,
+        calledBy: "anyone",
+        call: async () => done("hushed", 0),
+      },
+    },
+    listens: [],
+    words: {},
+    publishes: {},
+    base: false,
+    supervises: null,
+    skills: [],
+    components: {},
+    results: [],
+    ended: async () => {},
+  });
+  const ringer = carrying("ringer", ["bell.ring", "bell.hush"], []);
+  const held = holding(
+    () => ({
+      role: (id) => (id === ringer.id ? ringer : null),
+      toolkit: (id) => (id === bell.id ? bell : null),
+    }),
+    () => [],
+  );
+  const one = (id: string, reach: TendyReach): RosterEntry => ({
+    id: TendyId.spelled(id),
+    name: id,
+    role: ringer.id,
+    parent: null,
+    machine: localMachine(),
+    worktree: null,
+    state: { kind: "idle" },
+    helping: null,
+    reach,
+    kept: { kind: "none" },
+    turns: 0,
+    result: null,
+    runsOn: null,
+    snooze: { kind: "awake" },
+    owing: "nothing",
+    generation: 0,
+    stall: null,
+  });
+  const roster = fakeRoster([
+    one("t-port", "limited"),
+    one("t-moss", "all"),
+  ]).roster();
+  const asked = (
+    tendy: string,
+    within: string | null,
+    call: string,
+  ): string => {
+    const answer = admit(
+      {
+        caller: tendyCaller(one(tendy, "all")),
+        within: within === null ? null : ToolkitId.spelled(within),
+        call: CallName.spelled(call),
+        input: {},
+      },
+      roster,
+      held,
+    );
+    return answer.kind === "admitted" ? "admitted" : answer.refusal.why;
+  };
+
+  test("is not listed a tool that reaches other Tendies, and a call to one is refused, directly or from a toolkit's code", () => {
+    const listed = (tendy: string): readonly string[] =>
+      listing(TendyId.spelled(tendy), roster, held).tools.map(
+        (tool) => tool.call,
+      );
+    expect([
+      listed("t-port"),
+      listed("t-moss"),
+      asked("t-port", null, "bell.ring"),
+      asked("t-port", "shelf", "bell.ring"),
+      asked("t-port", "shelf", "bell.hush"),
+      asked("t-moss", "shelf", "bell.ring"),
+    ]).toEqual([
+      ["bell.hush"],
+      ["bell.ring", "bell.hush"],
+      "ringer does not pick bell.ring",
+      "t-port was started with limited reach: it neither writes to another Tendy nor starts one, so bell.ring did not run",
+      "admitted",
+      "admitted",
+    ]);
+  });
+});
+
 describe("reachTendy", () => {
   const at = (
     id: string,
@@ -755,6 +864,7 @@ describe("reachTendy", () => {
     worktree: null,
     state: { kind: "idle" },
     helping: helping === null ? null : ToolkitId.spelled(helping),
+    reach: "all",
     kept: { kind: "none" },
     turns: 0,
     result: null,

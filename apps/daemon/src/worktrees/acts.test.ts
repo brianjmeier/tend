@@ -42,6 +42,7 @@ const entry = (worktree: string | null): RosterEntry => ({
   worktree,
   state: { kind: "idle" },
   helping: null,
+  reach: "all",
   kept: { kind: "none" },
   turns: 0,
   result: null,

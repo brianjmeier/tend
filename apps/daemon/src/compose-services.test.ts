@@ -553,6 +553,7 @@ export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listen
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     );
     if (started === null)
@@ -3829,6 +3830,7 @@ describe("the update hold on the real daemon", () => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           })
         ).body,
       ),

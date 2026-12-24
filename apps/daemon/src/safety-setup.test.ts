@@ -247,6 +247,7 @@ const builderOf = async (daemon: Daemon): Promise<string> => {
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   })) as Answer;
   if (startedBy(answer) === null) throw new Error(JSON.stringify(answer));
   const launches = daemon.program.launches();
@@ -577,6 +578,7 @@ describe("Safety on a machine, by the cards of the reviewer's map that run there
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     })) as Answer;
     await daemon.stop();
     expect(judged).toContain(

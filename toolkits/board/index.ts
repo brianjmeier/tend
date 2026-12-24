@@ -784,6 +784,7 @@ export default defineToolkit({
         body: "string",
       },
       onlyReads: false,
+      reachesTendies: true,
       calledBy: "anyone",
       call: async (tend, input) => {
         const roster = tend.roster();

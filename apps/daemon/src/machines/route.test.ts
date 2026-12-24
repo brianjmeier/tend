@@ -1041,6 +1041,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     b.life.abort();
     expect(unlinked).toEqual({

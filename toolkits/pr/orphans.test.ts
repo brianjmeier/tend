@@ -497,6 +497,7 @@ describe("takes one Tendy makes at once", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const innerId = (
       started.kind === "done" ? started.done.started : ""

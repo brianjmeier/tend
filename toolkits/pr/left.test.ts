@@ -274,6 +274,7 @@ describe("pr.take picks a left pull request up again", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const builder = (
       started.kind === "done" ? started.done.started : ""
@@ -353,6 +354,7 @@ describe("pr.leave lets a Tendy leave a pull request alone", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const builder = (
       started.kind === "done" ? started.done.started : ""

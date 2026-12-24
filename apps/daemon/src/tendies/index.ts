@@ -55,6 +55,7 @@ import {
   ToolkitId,
   struct,
   TendyId,
+  tendyReach,
   tendyResult,
   text,
   union,
@@ -94,6 +95,7 @@ import {
   type KeptProgram,
   type LadderStep,
   type TendyLine,
+  type TendyReach,
   type TendyResult,
   type StartWorks,
   type TendyStart,
@@ -447,7 +449,11 @@ export type TendiesOptions = {
   readonly holds: (entry: RosterEntry) => TendyHolds;
   readonly knownBy: () => KnownByOf;
   readonly holding: Pick<Holding, "starting" | "holds">;
-  readonly owes: (role: RoleId, under: RosterEntry | null) => boolean;
+  readonly owes: (
+    role: RoleId,
+    reach: TendyReach,
+    under: RosterEntry | null,
+  ) => boolean;
   readonly readings: (
     garden: TendyId,
     sources: readonly SourceBinding[],
@@ -749,6 +755,7 @@ type Live = {
   readonly routes: Routes | null;
   readonly worktree: string | null;
   readonly helping: ToolkitId | null;
+  readonly reach: TendyReach;
   readonly turns: number;
   readonly result: TendyResult | null;
   readonly proposedName: string | null;
@@ -780,6 +787,7 @@ type Ended = {
   readonly endedBy: Hand;
   readonly worktree: GivenUp | null;
   readonly life: Life;
+  readonly reach: TendyReach;
   readonly turns: number;
   readonly result: TendyResult | null;
   readonly proposedName: string | null;
@@ -810,6 +818,7 @@ const liveAgain = (
     ...was,
     routes,
     worktree,
+    reach: record.reach,
     turns: record.turns,
     result: record.result,
     proposedName: record.proposedName,
@@ -883,7 +892,7 @@ const givenUp = kindFilledSince(
 const kept: Decoder<Kept> = droppedSince(
   ["turn", "interrupted"],
   filledSince(
-    { standing: NO_STANDING, generation: 0 },
+    { standing: NO_STANDING, generation: 0, reach: "all" },
     union<Kept>({
       live: {
         id: TendyId,
@@ -898,6 +907,7 @@ const kept: Decoder<Kept> = droppedSince(
         routes: nullable(routes),
         worktree: nullable(text),
         helping: nullable(ToolkitId),
+        reach: tendyReach,
         turns: whole,
         result: nullable(tendyResult),
         proposedName: nullable(text),
@@ -925,6 +935,7 @@ const kept: Decoder<Kept> = droppedSince(
           },
           lost: {},
         }),
+        reach: tendyReach,
         turns: whole,
         result: nullable(tendyResult),
         proposedName: nullable(text),
@@ -1578,6 +1589,7 @@ const roster = (
     const parent = placed.parent === null ? null : live(placed.parent);
     return options.owes(
       placed.role,
+      placed.reach,
       parent !== null && isLive(parent) ? rosterEntry(parent) : null,
     )
       ? [
@@ -1595,6 +1607,7 @@ const roster = (
     const there = elsewhere().find((one) => one.id === above) ?? null;
     return wearing.starting(
       entry.role,
+      entry.reach,
       parent !== null && isLive(parent) ? rosterEntry(parent) : there,
     );
   };
@@ -2216,6 +2229,7 @@ const roster = (
       routes: { home: spawn.route, on: spawn.route },
       worktree: null,
       helping: asked.helping,
+      reach: start.reach,
       turns: 0,
       result: null,
       proposedName: null,
@@ -2702,6 +2716,7 @@ const roster = (
       routes: null,
       worktree: null,
       helping: null,
+      reach: "all",
       turns: 0,
       result: null,
       proposedName: null,
@@ -3062,6 +3077,7 @@ const roster = (
       proposedName,
       standing,
       generation,
+      reach,
       ...life
     } = entry;
     const endedAt = at();
@@ -3076,6 +3092,7 @@ const roster = (
       endedBy: by,
       worktree,
       life: { kind: "kept", why: why.trim(), ...life },
+      reach,
       turns,
       result,
       proposedName,
@@ -4059,6 +4076,7 @@ const roster = (
       routes: null,
       worktree: null,
       helping: null,
+      reach: "all",
       turns: 0,
       result: null,
       proposedName: null,
@@ -5912,6 +5930,7 @@ const roster = (
     worktree: entry.worktree,
     state: currentState,
     helping: entry.helping,
+    reach: entry.reach,
     kept: keptHere(entry.id),
     turns: entry.turns,
     result: entry.result,

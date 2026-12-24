@@ -15,6 +15,7 @@ import {
   type SettingId,
   type Telling,
   type TendyId,
+  type TendyReach,
   type TendyResult,
   type ToolkitId,
   type WorkState,
@@ -64,6 +65,7 @@ export type RosterEntry = {
   readonly worktree: string | null;
   readonly state: WorkState;
   readonly helping: ToolkitId | null;
+  readonly reach: TendyReach;
   readonly kept: KeptPlace;
   readonly turns: number;
   readonly result: TendyResult | null;

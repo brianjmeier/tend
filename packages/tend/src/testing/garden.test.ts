@@ -351,6 +351,7 @@ const startedBy = async (
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     }),
     "started",
   ) as TendyId;
@@ -1106,6 +1107,7 @@ describe("Tendies", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     expect(answer.kind === "refused" && answer.refusal.kind.kind).toBe(
       "unknown",
@@ -1668,6 +1670,7 @@ describe("the person's press", () => {
         once: "plan",
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     ).toEqual(
       await person.start({
@@ -1681,6 +1684,7 @@ describe("the person's press", () => {
         once: "plan",
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     );
     const mailed = await person.mail(tendy, "skip Friday");
@@ -1923,6 +1927,7 @@ describe("a supervisor's helpers", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       ),
       "started",
@@ -1953,6 +1958,7 @@ describe("a supervisor's helpers", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     );
     expect([kindOf(answer), why(answer)]).toEqual([
@@ -1977,6 +1983,7 @@ describe("a supervisor's helpers", () => {
         once: "for-one",
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
     const underHome = g.wear("planner");
     const first = await asSupervisor(underHome, once);
@@ -2009,6 +2016,7 @@ describe("a supervisor's helpers", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const byPerson = await person.start({
       role: "aide",
@@ -2021,6 +2029,7 @@ describe("a supervisor's helpers", () => {
       once: "aide",
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     expect(
       [byTendy, byPerson].map((answer) => [kindOf(answer), why(answer)]),
@@ -2046,6 +2055,7 @@ describe("a supervisor's helpers", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       ),
       "started",
@@ -2078,6 +2088,7 @@ describe("a supervisor's helpers", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       ),
       "started",
@@ -2095,6 +2106,7 @@ describe("a supervisor's helpers", () => {
           once: "second",
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       ),
       "started",
@@ -2133,6 +2145,7 @@ describe("a supervisor's helpers", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       ),
       "started",
@@ -2383,6 +2396,7 @@ describe("a garden's repository chosen on the machine it stands on, when that is
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     if (started.kind !== "done")
       throw new Error(`the lead started nothing: ${why(started)}`);

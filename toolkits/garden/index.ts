@@ -272,6 +272,9 @@ const rolesWords = (tend: Tend, own: RosterEntry): readonly string[] => {
   });
 };
 
+const LIMITED_REACH =
+  "You were started with limited reach: you neither write to another Tendy nor start one, and hold no tool that would.";
+
 const youWords = (tend: Tend): Answer => {
   const own = getTendy(tend.roster(), actsFor(tend.caller));
   if (own === null)
@@ -288,11 +291,14 @@ const youWords = (tend: Tend): Answer => {
     [
       `You are ${own.name}, ${own.parent === null ? "the Tendy of Home," : "a Tendy"} wearing the role ${own.role}.`,
       standsWords(tend, own),
-      "You can start these roles:",
-      ...rolesWords(tend, own),
+      ...(own.reach === "limited"
+        ? [LIMITED_REACH]
+        : ["You can start these roles:", ...rolesWords(tend, own)]),
       `You run on the machine ${own.machine}.`,
       works,
-      "A Tendy you start works in a folder of its own, not in yours.",
+      ...(own.reach === "limited"
+        ? []
+        : ["A Tendy you start works in a folder of its own, not in yours."]),
       runsOnWords(own),
       ...(tend.opensRole() ? [OPEN_ROLE] : []),
     ].join("\n"),
@@ -390,6 +396,7 @@ export const gardenWith = (limits: SourceLimits) =>
           place: "string",
         },
         onlyReads: false,
+        reachesTendies: true,
         calledBy: "anyone",
         call: async (tend, input) => {
           const place = placedOf(input.place, input.brief);
@@ -491,6 +498,7 @@ export const gardenWith = (limits: SourceLimits) =>
         says: "Changes the role of a Tendy one level down in your garden to the role named, and that Tendy is told you changed it. of is its id or its name. Its next turn starts with the new role's tools and skills. Nobody else is told: `garden.peers` shows its new role. It may move to another program.",
         input: { of: "string", role: "string" },
         onlyReads: false,
+        reachesTendies: true,
         calledBy: "anyone",
         call: async (tend, input) =>
           onPicked(

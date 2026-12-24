@@ -2032,6 +2032,7 @@ function Shell(props: ShellProps) {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     );
     if (outcome.kind === "refused")

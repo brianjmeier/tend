@@ -3,15 +3,16 @@ import {
   type Answer,
   type RoleId,
   type TendyId,
+  type TendyReach,
   type TendyStart,
 } from "../../protocol/src/index";
 import { TIP } from "../../world/src/index";
 import { derivedAsking } from "./derived";
 import { refused } from "./answers";
-import { givenRoleRefusal, type Code } from "./holding";
+import { givenRoleRefusal, limitedReachWords, type Code } from "./holding";
 import type { ToolkitId } from "./ids";
 import type { Toolkit } from "./toolkit";
-import { getTendy, tendyAbove, type Roster } from "./ports";
+import { getTendy, tendyAbove, type Roster, type RosterEntry } from "./ports";
 import {
   HOME_STANDS_IN_NO_GARDEN,
   PLACES,
@@ -33,11 +34,17 @@ export const startsByTheTool = (
     (tend, asked) =>
       asked.name === null
         ? Promise.resolve(refused("invalid", NAMED_BY_A_TENDY))
-        : port(tend, { ...asked, reads: TIP, tells: "starter" }),
+        : port(tend, {
+            ...asked,
+            reads: TIP,
+            tells: "starter",
+            reach: "all",
+          }),
   );
 
 export type Briefed = (
   role: RoleId,
+  reach: TendyReach,
   brief: string,
   parent: TendyId,
 ) => Answer | null;
@@ -55,6 +62,8 @@ export const tendyStartRefusal = (
       "denied",
       `a Tendy starts another only while it stands on the roster, and ${by} does not`,
     );
+  const limited = limitedStartRefusal(own);
+  if (limited !== null) return limited;
   if (input.brief.trim() === "")
     return refused(
       "invalid",
@@ -73,10 +82,17 @@ export const tendyStartRefusal = (
     );
   return (
     givenRoleRefusal(code, own.role, input.role) ??
-    briefed(input.role, input.brief, input.parent) ??
+    briefed(input.role, input.reach, input.brief, input.parent) ??
     place
   );
 };
+
+export const limitedStartRefusal = (
+  own: Pick<RosterEntry, "name" | "reach">,
+): Answer | null =>
+  own.reach === "limited"
+    ? refused("denied", limitedReachWords(own.name, "the start"))
+    : null;
 
 export const onceRefusal = (input: TendyStart): Answer | null =>
   input.once !== null && input.once.trim() === ""

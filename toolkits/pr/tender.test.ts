@@ -293,6 +293,7 @@ describe("a garden that ends lets go of the pull requests opened in it", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const inner = g.tendOf(
       (started.kind === "done" ? started.done.started : "") as TendyId,

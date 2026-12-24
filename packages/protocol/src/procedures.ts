@@ -509,6 +509,7 @@ export type TendyStart = {
   readonly once: string | null;
   readonly reads: ReadingAt;
   readonly tells: Tells;
+  readonly reach: TendyReach;
 };
 export type StartWorks =
   | { readonly kind: "garden" }
@@ -526,7 +527,13 @@ const tells: Schemed<Tells> = {
   ...words(TELLS),
   schema: { type: "string", enum: [...TELLS] },
 };
-export type StartAsk = Omit<TendyStart, "reads" | "tells">;
+export type TendyReach = "all" | "limited";
+export const REACHES: readonly TendyReach[] = ["all", "limited"];
+export const tendyReach: Schemed<TendyReach> = {
+  ...words(REACHES),
+  schema: { type: "string", enum: [...REACHES] },
+};
+export type StartAsk = Omit<TendyStart, "reads" | "tells" | "reach">;
 const asked = {
   role: RoleId,
   parent: TendyId,
@@ -542,6 +549,7 @@ export const tendyStart = struct<TendyStart>({
   ...asked,
   reads: readingAt,
   tells,
+  reach: tendyReach,
 });
 const startAddress = (input: TendyStart): Address =>
   input.machine === null ? caller() : itsMachine({ machine: input.machine });
@@ -915,6 +923,8 @@ export type ToolOf = {
   readonly calls: readonly string[];
   readonly says: string;
   readonly onlyReads: boolean;
+  /** It speaks to another Tendy or starts one: a Tendy started with limited reach does not hold it. */
+  readonly reachesTendies?: true;
 };
 
 export type Procedure<I, A, S extends Silent, P extends PersonAt = PersonAt> = {
@@ -1664,6 +1674,7 @@ export const PROCEDURES = {
       calls: ["garden.start", "garden.startOnce"],
       says: START_SAYS,
       onlyReads: false,
+      reachesTendies: true,
     },
   ),
   "tendies.startHome": procedure(
@@ -1735,6 +1746,7 @@ export const PROCEDURES = {
       calls: ["garden.move"],
       says: MOVE_SAYS,
       onlyReads: false,
+      reachesTendies: true,
     },
   ),
   "tendies.answerMove": withTool(

@@ -1435,6 +1435,7 @@ describe("the garden shell on the daemon's data", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
     ]);
     expect(body().queryByRole("dialog")).toBeNull();
@@ -1794,6 +1795,7 @@ describe("the garden shell on the daemon's data", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
     ]);
     expect(await body().findByText("no procedure tendies.start")).toBeDefined();
@@ -1979,6 +1981,7 @@ describe("the garden shell on the daemon's data", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
     ]);
     const again = await body().findByRole("region", {
@@ -4903,6 +4906,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
     ]);
   });
@@ -4930,6 +4934,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
     ]);
   });
@@ -4962,6 +4967,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
     ]);
   });

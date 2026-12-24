@@ -19,6 +19,7 @@ import {
   AUTOMATIONS_DEFAULT,
   AUTOMATIONS_OPTIONS,
   sameJson,
+  type TendyReach,
   type TendyStart,
   type Tells,
   pageToldRefusal,
@@ -954,6 +955,7 @@ export const gardenDescribedBy = (
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      reach: "all",
       kept: { kind: "none" },
       turns: 0,
       result: null,
@@ -1439,11 +1441,16 @@ export const gardenDescribedBy = (
     started.set(garden, [...(started.get(garden) ?? []), pair]);
     return done("written", "roles.board");
   };
-  const briefFor = (to: RoleId, brief: string, under: TendyId): Answer | null =>
+  const briefFor = (
+    to: RoleId,
+    reach: TendyReach,
+    brief: string,
+    under: TendyId,
+  ): Answer | null =>
     briefRefusal(
       [...toolkits.values()].flatMap(callsOf),
       held
-        .starting(to, getTendy(roster.roster(), under))
+        .starting(to, reach, getTendy(roster.roster(), under))
         .tools.map((one) => one.call),
       to,
       brief,
@@ -1491,15 +1498,16 @@ export const gardenDescribedBy = (
     startable().map((one) => ({
       ...one,
       holds: held
-        .starting(one.role, getTendy(roster.roster(), garden))
+        .starting(one.role, "all", getTendy(roster.roster(), garden))
         .tools.map((tool) => tool.call),
     }));
 
   const owesAt = (
     role: RoleId,
+    reach: TendyReach,
     under: RosterEntry | null,
   ): Pick<RosterEntry, "owing" | "generation"> =>
-    resultsHeld(code, held.starting(role, under)).length > 0
+    resultsHeld(code, held.starting(role, reach, under)).length > 0
       ? { owing: "open", generation: 1 }
       : { owing: "nothing", generation: 0 };
 
@@ -1507,6 +1515,7 @@ export const gardenDescribedBy = (
     role: RoleId,
     parent: TendyId,
     helping: ToolkitId | null,
+    reach: TendyReach,
     name: string | null,
     machine: string | null,
   ): TendyId => {
@@ -1524,12 +1533,13 @@ export const gardenDescribedBy = (
           : null,
       state: { kind: "idle" },
       helping,
+      reach,
       kept: { kind: "none" },
       turns: 0,
       result: null,
       runsOn: null,
       snooze: { kind: "awake" },
-      ...owesAt(role, getTendy(roster.roster(), parent)),
+      ...owesAt(role, reach, getTendy(roster.roster(), parent)),
       stall: null,
     });
     since.set(`tendy:${tendy}`, ticks());
@@ -1578,10 +1588,11 @@ export const gardenDescribedBy = (
     const by = tend.caller.who;
     const briefed = (
       role: RoleId,
+      reach: TendyReach,
       brief: string,
       parent: TendyId,
     ): Answer | null =>
-      roles.has(role) ? briefFor(role, brief, parent) : null;
+      roles.has(role) ? briefFor(role, reach, brief, parent) : null;
     const wrong =
       tend.caller.kind === "supervisor"
         ? helperParentRefusal(tend.caller.toolkit, tend.caller.owner, input)
@@ -1590,7 +1601,8 @@ export const gardenDescribedBy = (
     const place =
       by.kind === "tendy"
         ? tendyStartRefusal(roster.roster(), code, by.tendy, input, briefed)
-        : (briefed(input.role, input.brief, input.parent) ?? "inside");
+        : (briefed(input.role, input.reach, input.brief, input.parent) ??
+          "inside");
     return typeof place === "string" ? startedWith(tend, input, place) : place;
   };
 
@@ -1624,7 +1636,14 @@ export const gardenDescribedBy = (
     if (unpinned !== null) return unpinned;
     const helping =
       tend.caller.kind === "supervisor" ? tend.caller.toolkit : null;
-    const tendy = plant(role, parent, helping, tidied, input.machine);
+    const tendy = plant(
+      role,
+      parent,
+      helping,
+      input.reach,
+      tidied,
+      input.machine,
+    );
     if (input.reads.kind === "commit") pins.set(tendy, input.reads);
     const started: Started = {
       by,
@@ -2759,6 +2778,7 @@ export const gardenDescribedBy = (
         once: null,
         reads: { kind: "tip" },
         tells: "starter",
+        reach: "all",
       });
       if (started.kind === "done")
         kept.forks.push(started.done.started as TendyId);
@@ -4168,7 +4188,7 @@ export const gardenDescribedBy = (
         throw new Error(
           "exactly one Tendy is the Gardener, and the garden planted it",
         );
-      return tendOf(plant(worn.id, HOME, null, null, null));
+      return tendOf(plant(worn.id, HOME, null, "all", null, null));
     },
     worktree: (tendy, remote, checkedOut = tendy) => {
       worktrees.set(tendy, {
@@ -4437,6 +4457,7 @@ export const gardenDescribedBy = (
     starting: held.starting,
     everyRoleReads: held.everyRoleReads,
     calledBy: held.calledBy,
+    reachesTendies: held.reachesTendies,
     proxying: (real) => {
       proxied = real;
     },

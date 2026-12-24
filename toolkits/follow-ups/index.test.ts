@@ -193,6 +193,7 @@ const planted = async (facts: Json, served = 300) => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     )!;
   };
@@ -1488,6 +1489,7 @@ describe("one owner, the pull request", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     )!;
     expect(
@@ -1659,6 +1661,7 @@ describe("one owner, the pull request", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     )!;
     expect(g.carry(sub, "fixer", "follow-ups").kind).toBe("done");
@@ -1674,6 +1677,7 @@ describe("one owner, the pull request", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     )!;
     await ended(fixer);
@@ -1831,6 +1835,7 @@ describe("one owner, the pull request", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     )!;
     expect(
@@ -1863,6 +1868,7 @@ describe("one owner, the pull request", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     )!;
     expect(g.carry(mid, "fixer", "follow-ups").kind).toBe("done");
@@ -1889,6 +1895,7 @@ describe("one owner, the pull request", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     )!;
     expect(

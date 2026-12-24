@@ -1182,6 +1182,7 @@ describe("the composed daemon sends a start's brief as the Tendy's first words",
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const tendy = startedBy(answer.body as Answer)!;
     const rows = await until(
@@ -3004,6 +3005,7 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       })
     ).body;
     const toHome = (
@@ -3562,6 +3564,7 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     await daemon.stop();
     expect([
@@ -5473,6 +5476,7 @@ describe("the composed daemon starts a supervisor's helper", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       })
     ).body;
     const leadSafety = async (value: Safety) =>

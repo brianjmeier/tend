@@ -542,6 +542,7 @@ const startedBy = async (
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     }),
   ).started as TendyId;
   const entry = getTendy(g.roster.roster(), started);

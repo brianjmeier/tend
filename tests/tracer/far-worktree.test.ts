@@ -208,6 +208,7 @@ const ran = async (root: string): Promise<Seen> => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
     const unchosen = await until(
       "the start refused for no repository chosen",

@@ -1018,6 +1018,7 @@ describe("a garden on another machine", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         })
       ).body,
     );

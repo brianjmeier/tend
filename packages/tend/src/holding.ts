@@ -10,6 +10,7 @@ import {
   type ProgramTools,
   type Skill,
   type TendyId,
+  type TendyReach,
 } from "../../protocol/src/index";
 import { refused } from "./answers";
 import type { Listener } from "./declare";
@@ -48,9 +49,10 @@ export type Held = {
 
 export type Holding = {
   holds(entry: RosterEntry): Held;
-  starting(role: RoleId, under: RosterEntry | null): Held;
+  starting(role: RoleId, reach: TendyReach, under: RosterEntry | null): Held;
   everyRoleReads(call: CallName): boolean;
   calledBy(call: CallName): CalledBy | null;
+  reachesTendies(call: CallName): boolean;
 };
 
 export type Code = {
@@ -197,6 +199,17 @@ export const roleHeld = (
     : heldOf(code, worn, carriedBy(code, role, kept));
 };
 
+export const withinReach = (held: Held, reach: TendyReach): Held =>
+  reach === "all"
+    ? held
+    : {
+        ...held,
+        tools: held.tools.filter((one) => one.tool?.reachesTendies !== true),
+      };
+
+export const limitedReachWords = (name: string, what: string): string =>
+  `${name} was started with limited reach: it neither writes to another Tendy nor starts one, so ${what} did not run`;
+
 export const heldAway = (code: Toolkits, held: Held): Held => {
   const homes = new Set(
     held.toolkits.filter((id) => {
@@ -322,13 +335,19 @@ export const holding = (
   holds: (entry) => {
     const now = code();
     const held = roleHeld(now, entry.role, carried(entry));
-    return entry.parent === null ? held : heldAway(now, held);
+    return withinReach(
+      entry.parent === null ? held : heldAway(now, held),
+      entry.reach,
+    );
   },
-  starting: (role, under) => {
+  starting: (role, reach, under) => {
     const now = code();
-    return under === null
-      ? roleHeld(now, role)
-      : heldAway(now, roleHeld(now, role, carried({ ...under, role })));
+    return withinReach(
+      under === null
+        ? roleHeld(now, role)
+        : heldAway(now, roleHeld(now, role, carried({ ...under, role }))),
+      reach,
+    );
   },
   everyRoleReads: (call) => {
     const now = code();
@@ -338,6 +357,7 @@ export const holding = (
     );
   },
   calledBy: (call) => toolOfCall(code(), call)?.calledBy ?? null,
+  reachesTendies: (call) => toolOfCall(code(), call)?.reachesTendies === true,
 });
 
 const ownCallWords = (
