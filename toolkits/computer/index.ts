@@ -360,6 +360,9 @@ const LOOK_AGAIN =
 const OUT_OF_SIGHT =
   "That row is out of sight in its window, so nothing was done. Bring it into view with computer.scroll, or open what it is in, then look again and use its new element.";
 
+const NOT_IN_PICTURE =
+  "A double click goes to a row's place in your latest picture, and this row has none, so nothing was done. Bring it into view with computer.scroll, then look again and use its new element.";
+
 const APPLE =
   "That is the Apple menu, which can lock, log out, restart or shut down the person's Mac and change its settings. Only the person uses it, so nothing was chosen. Do not look for another way.";
 
@@ -429,7 +432,12 @@ const acted = async (
         )
       : null;
   if (key !== null) return refused("invalid", key);
-  const at = typeof aim === "string" ? { element_token: aim } : aim;
+  // The driver presses an element once, however many clicks it is asked for.
+  const isRowTwice =
+    name === "click" && input.count === 2 && typeof aim === "string";
+  const to = isRowTwice ? seen.inPicture(aim) : aim;
+  if (isRowTwice && to === null) return refused("invalid", NOT_IN_PICTURE);
+  const at = typeof to === "string" ? { element_token: to } : to;
   const isUnread = typeof aim !== "string" && seen.isMissingRows;
   const points = aims.flatMap(seen.pointsAt);
   const click: Click | null =
