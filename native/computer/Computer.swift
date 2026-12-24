@@ -528,12 +528,68 @@ func takesKeyboard(has: () -> Bool, gives: () -> Void, waits: () -> Void) -> Boo
     return has()
 }
 
+/// Whether the field a text goes into still has the cursor, which a page can move after any letter.
+enum TextCursor: Equatable, Encodable {
+    case there, unknown
+    case moved(FieldName)
+
+    init(isIn: Bool, now: FieldName?, isSeen: Bool) {
+        if isIn { self = .there; return }
+        // A page that nobody sees says late where its cursor is.
+        guard isSeen, let now else { self = .unknown; return }
+        self = .moved(now)
+    }
+
+    private enum Key: CodingKey { case `is`, role, name, isPassword }
+    func encode(to encoder: Encoder) throws {
+        var said = encoder.container(keyedBy: Key.self)
+        switch self {
+        case .there: try said.encode("there", forKey: .is)
+        case .unknown: try said.encode("unknown", forKey: .is)
+        case .moved(let now):
+            try said.encode("moved", forKey: .is)
+            try said.encode(now.role, forKey: .role)
+            try said.encode(now.name, forKey: .name)
+            try said.encode(now.isSecure, forKey: .isPassword)
+        }
+    }
+}
+
+/// Whether any of a window shows. Only windows of apps cover one: what the bar, the driver and macOS draw over everything lets it show.
+func shows(_ window: UInt32, in panes: [Pane]) -> Bool {
+    guard let at = panes.firstIndex(where: { $0.number == window }), let frame = panes[at].bounds else { return false }
+    let ours = drawings(panes)
+    let over = panes[..<at].filter { $0.layer == 0 && !ours.contains($0.number) }.compactMap(\.bounds)
+    return stride(from: frame.minX + 1, to: frame.maxX, by: 12).contains { x in
+        stride(from: frame.minY + 1, to: frame.maxY, by: 12).contains { y in !over.contains { $0.contains(CGPoint(x: x, y: y)) } }
+    }
+}
+
+/// What an app says has its cursor.
+struct Cursor {
+    let role: String
+    /// Whether it shows nothing inside itself.
+    let isEmpty: Bool
+}
+
+/// Whether macOS hides keys from listeners, as it does while a password is typed anywhere.
+enum Secure: String, Encodable {
+    case off, on
+    /// Only left on by this app, whose page has the cursor in no field any more. A click into another field ends it.
+    case left
+
+    /// Whatever may take a password counts as taking one: a terminal does in a plain text area, and a page that shows nothing may in a field nobody sees.
+    init(isOn: Bool, holder: pid_t?, app: pid_t, cursor: Cursor?) {
+        let isInNoField = cursor.map { $0.role == "AXWebArea" && !$0.isEmpty } ?? false
+        self = !isOn ? .off : holder == app && isInNoField ? .left : .on
+    }
+}
+
 /// A window right before it is acted in.
 struct Standing: Encodable {
     let pid: pid_t
     let app: Identity
-    /// Whether macOS hides keys from listeners, as it does while a password is typed anywhere.
-    let secure: Bool
+    let secure: Secure
     /// Whether an Open or Save panel of its app is up, or another panel that macOS draws lies over it.
     let panel: Over
     /// Read only when points were asked about.
@@ -545,6 +601,8 @@ struct Standing: Encodable {
     let keys: Keys
     /// Whether that field has the keyboard of its page. Read only when it was to be given that.
     let keyboard: Focused.Keyboard?
+    /// Read only for a further piece of a text.
+    let cursor: TextCursor?
     /// What that field holds, where that was asked and can be read.
     let holds: String?
 }

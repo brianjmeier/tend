@@ -535,13 +535,17 @@ export const playDesk = (
     if (into === undefined || !isField(into) || into.misses === true)
       return text(
         `📨 Sent (unverified) ${words.length} char(s) via CGEvent (30ms delay). — driver could not confirm the text landed; verify via screenshot, and re-call with delivery_mode:"foreground" if it didn't.`,
-        { verified: false, effect: "unverifiable" },
+        {
+          verified: false,
+          effect: "unverifiable",
+          route: "synthetic_events",
+        },
       );
     app.put?.(into.id, allSelected ? words : `${into.value ?? ""}${words}`);
     allSelected = false;
     return text(
       `✅ Inserted ${words.length} char(s) via AX into ${into.role} "${into.name}".`,
-      { verified: true, effect: "confirmed" },
+      { verified: true, effect: "confirmed", route: "accessibility" },
     );
   };
 
@@ -778,7 +782,7 @@ export const playDesk = (
     return {
       pid: app.pid,
       app: identity(app.app),
-      secure: false,
+      secure: "off",
       persons: typedIn === app.pid,
       panel: desk.apps.some((one) => one.pid === app.pid && one.panel?.())
         ? "up"
