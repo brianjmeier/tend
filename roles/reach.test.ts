@@ -31,7 +31,7 @@ test("every tool that changes something and a Tendy started with limited reach c
   expect(undecided).toEqual([]);
 });
 
-test("an Agent with limited reach changes only its own board, its looks, its values and its result", () => {
+test("an Agent with limited reach changes only its own board, its looks and its result", () => {
   const held = withinReach(roleHeld(code, RoleId.spelled("agent")), "limited");
   expect(
     held.tools
@@ -56,8 +56,6 @@ test("an Agent with limited reach changes only its own board, its looks, its val
       "garden.leaveResult",
       "messages.show",
       "messages.withdraw",
-      "values.make",
-      "values.set",
     ].sort(),
   );
 });
