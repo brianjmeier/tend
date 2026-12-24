@@ -3907,21 +3907,27 @@
                 "lastSeen": "at",
                 "giveUp": {
                   "nullable": {
-                    "struct": {
-                      "owner": {
-                        "id": "TendyId"
-                      },
-                      "holds": {
-                        "list": {
-                          "struct": {
-                            "path": "text",
-                            "place": {
-                              "words": ["modules", "worktree"]
+                    "filledSince": {
+                      "holds": [],
+                      "whole": false
+                    },
+                    "of": {
+                      "struct": {
+                        "owner": {
+                          "id": "TendyId"
+                        },
+                        "holds": {
+                          "list": {
+                            "struct": {
+                              "path": "text",
+                              "place": {
+                                "words": ["modules", "worktree"]
+                              }
                             }
                           }
-                        }
-                      },
-                      "whole": "flag"
+                        },
+                        "whole": "flag"
+                      }
                     }
                   }
                 }

@@ -1,6 +1,7 @@
 import { message, type MessageOf } from "./message";
 import {
   at,
+  filledSince,
   flag,
   list,
   nullable,
@@ -164,11 +165,14 @@ export const daemonReport = message({
       firstSeen: at,
       lastSeen: at,
       giveUp: nullable(
-        struct<{ readonly owner: TendyId } & ShownHolds>({
-          owner: TendyId,
-          holds: list(heldRepository),
-          whole: flag,
-        }),
+        filledSince(
+          { holds: [], whole: false },
+          struct<{ readonly owner: TendyId } & ShownHolds>({
+            owner: TendyId,
+            holds: list(heldRepository),
+            whole: flag,
+          }),
+        ),
       ),
     }),
   ),
