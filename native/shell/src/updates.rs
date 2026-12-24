@@ -1,6 +1,6 @@
 use crate::builds::{Builds, builds_of};
 use crate::door::Door;
-use crate::update_checks::{Planned, UPDATE_CHECK_SOCKET, next_planned, start_checks};
+use crate::update_checks::{Planned, Sleep, UPDATE_CHECK_SOCKET, next_planned, real_sleep, start_checks};
 use crate::update_port::{Ported, needs_port, port};
 use crate::update_hold::{HOLD_KEEPALIVE, UpdatePermit, hold_when_idle};
 use crate::update_stager::{Behind, HEALTH_BOUND, MIB, StageIo, Stager, build_document, is_build_identity, layout_of, running_build_id, system_stage_io};
@@ -38,6 +38,7 @@ pub struct PluginBackend<R: Runtime = tauri::Wry> {
     choice: Choice,
     releases: Option<Releases>,
     door: Door,
+    sleep: Sleep,
 }
 
 pub fn build_of(notes: &str) -> Option<Build> {
@@ -186,6 +187,7 @@ struct Feed<R: Runtime> {
     data: Option<String>,
     executable: PathBuf,
     choice: Choice,
+    sleep: Sleep,
 }
 
 impl<R: Runtime> Feed<R> {
@@ -201,9 +203,11 @@ impl<R: Runtime> Feed<R> {
             }
             first.unwrap_or(Ok(None))
         };
-        tokio::time::timeout(releases.search, search)
-            .await
-            .unwrap_or_else(|_| Err("The candidates could not all be read in time. Try checking again later.".into()))
+        tokio::select! {
+            biased;
+            found = search => found,
+            () = (self.sleep)(releases.search) => Err("The candidates could not all be read in time. Try checking again later.".into()),
+        }
     }
 
     async fn read(&self, address: Option<String>, standing: Standing) -> Result<Option<Checked<Update>>, String> {
@@ -254,6 +258,7 @@ impl<R: Runtime> Backend for PluginBackend<R> {
         let running = self.running_build_id.clone();
         let choice = self.choice.clone();
         let releases = self.releases.clone();
+        let sleep = self.sleep.clone();
         Box::pin(async move {
             let (executable, data) = blocking("The update prerequisites could not be checked", move || {
                 let stager = stager?;
@@ -261,7 +266,7 @@ impl<R: Runtime> Backend for PluginBackend<R> {
                 stager.check_restart_with(data.is_some())?;
                 Ok((stager.layout.executable.clone(), data))
             }).await?;
-            let feed = Feed { app, running, data, executable, choice: choice.clone() };
+            let feed = Feed { app, running, data, executable, choice: choice.clone(), sleep };
             let released = feed.read(None, Standing::Released).await;
             let (Offers::Candidates, Some(releases)) = (choice.offers(), releases) else { return released };
             newer_of(released, feed.candidate(&releases).await)
@@ -428,7 +433,7 @@ fn install_updates_on<R: Runtime>(app: &AppHandle<R>, stager: Result<Stager, Str
     let owner = Updater::new(
         current,
         kept,
-        Arc::new(PluginBackend { app: app.clone(), running_build_id, stager, choice, releases: github_releases(app.config()), door }),
+        Arc::new(PluginBackend { app: app.clone(), running_build_id, stager, choice, releases: github_releases(app.config()), door, sleep: real_sleep() }),
         unavailable,
         Arc::new(move |snapshot: Snapshot| {
             if let Err(error) = announcer.emit(UPDATE_STATE_EVENT, snapshot) {
@@ -645,6 +650,7 @@ mod tests {
                 choice: Choice::in_folder(&world.layout.data),
                 releases: None,
                 door: Door { socket: world.layout.data.join("daemon.sock"), credential: world.layout.data.join("app") },
+                sleep: never(),
             }),
             None,
             Arc::new(|_| {}),
@@ -742,6 +748,7 @@ mod tests {
         let requests = Arc::new(AtomicUsize::new(0));
         let counted = requests.clone();
         std::thread::spawn(move || {
+            let mut held = Vec::new();
             for stream in listener.incoming() {
                 let Ok(mut stream) = stream else { break };
                 let mut head = [0u8; 2048];
@@ -750,12 +757,7 @@ mod tests {
                 counted.fetch_add(1, Ordering::SeqCst);
                 let path = request.split(' ').nth(1).unwrap_or_default().to_owned();
                 match pages.iter().find(|(one, _)| *one == path) {
-                    Some((_, body)) if body == STALLS => {
-                        std::thread::spawn(move || {
-                            std::thread::sleep(Duration::from_secs(60));
-                            drop(stream);
-                        });
-                    }
+                    Some((_, body)) if body == STALLS => held.push(stream),
                     Some((_, body)) => answer(&mut stream, "application/json", body.len(), body.as_bytes()),
                     None => stream.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap(),
                 }
@@ -765,6 +767,14 @@ mod tests {
     }
 
     const STALLS: &str = "this page never answers";
+
+    fn never() -> Sleep {
+        Arc::new(|_| Box::pin(std::future::pending()))
+    }
+
+    fn at_once() -> Sleep {
+        Arc::new(|_| Box::pin(std::future::ready(())))
+    }
 
     fn feed_of(build: &str) -> String {
         let key = format!("{}-{}", if cfg!(target_os = "macos") { "darwin" } else { "linux" }, std::env::consts::ARCH);
@@ -788,10 +798,10 @@ mod tests {
 
     impl Reader {
         fn on(channel: &Channel, running: &str) -> Self {
-            Self::searching(channel, running, CANDIDATE_SEARCH)
+            Self::sleeping(channel, running, never())
         }
 
-        fn searching(channel: &Channel, running: &str, search: Duration) -> Self {
+        fn sleeping(channel: &Channel, running: &str, sleep: Sleep) -> Self {
             let world = World::new();
             let app = app(channel, "RWT", running.split('+').next().unwrap());
             let backend = PluginBackend {
@@ -799,8 +809,9 @@ mod tests {
                 running_build_id: running.into(),
                 stager: Ok(Arc::new(world.stager())),
                 choice: Choice::in_folder(&world.layout.data),
-                releases: Some(Releases { list: format!("{}/list", channel.base), downloads: format!("{}/download", channel.base), pages: "https://github.com/example/tend/releases/tag".into(), search }),
+                releases: Some(Releases { list: format!("{}/list", channel.base), downloads: format!("{}/download", channel.base), pages: "https://github.com/example/tend/releases/tag".into(), search: CANDIDATE_SEARCH }),
                 door: Door { socket: world.layout.data.join("daemon.sock"), credential: world.layout.data.join("app") },
+                sleep,
             };
             let owner = Updater::new(running.split('+').next().unwrap().into(), None, Arc::new(backend), None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|| None));
             Self { world, owner, _app: app }
@@ -911,15 +922,12 @@ mod tests {
     async fn one_limit_holds_the_whole_candidate_search_and_a_released_offer_still_stands() {
         let titled = |count: u64| serde_json::json!({ "tag_name": format!("candidate-{count:08}"), "name": format!("Candidate {count:08}, commit {count} on main"), "draft": false, "created_at": "2026-12-24T00:00:00Z" });
         let list = serde_json::Value::from([890, 885].map(titled).to_vec()).to_string();
-        let released = "0.0.27+901.cccccccc.0123456789ab";
         let pages = |released: &str| vec![("/latest.json", feed_of(released)), ("/list", list.clone()), ("/download/candidate-00000890/latest.json", STALLS.to_owned()), ("/download/candidate-00000885/latest.json", STALLS.to_owned())];
-        let started = std::time::Instant::now();
-        let stalled = Reader::searching(&github(pages("0.0.25+31efaa674eee")), HERE, Duration::from_millis(300)).chose(Offers::Candidates).await;
+        let stalled = Reader::sleeping(&github(pages("0.0.25+31efaa674eee")), HERE, at_once()).chose(Offers::Candidates).await;
         assert_eq!(stalled.phase, Phase::Failed);
         assert!(stalled.message.as_deref().is_some_and(|said| said.contains("could not all be read in time")), "{:?}", stalled.message);
-        let offered = Reader::searching(&github(pages(released)), HERE, Duration::from_millis(300)).chose(Offers::Candidates).await;
+        let offered = Reader::sleeping(&github(pages("0.0.27+901.cccccccc.0123456789ab")), HERE, at_once()).chose(Offers::Candidates).await;
         assert_eq!((offered.phase, offered.offered), (Phase::Available, Some(Standing::Released)));
-        assert!(started.elapsed() < CHECK_TIMEOUT, "the search ended at its own limit, not at the {}-second limit of each request", CHECK_TIMEOUT.as_secs());
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
