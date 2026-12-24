@@ -6288,6 +6288,37 @@ describe("build-and-land.take puts work already in progress in", () => {
     ] as never);
   });
 
+  test("past 40 nodes, one Fixer beside a landed change and many open ones is drawn once, and what is kept fits the graph", async () => {
+    const loop = loopGarden();
+    const { g, look, flow } = loop;
+    const fixer = await plantedFixer(loop, "Kettle");
+    doneOf(await tendsAndTaken(loop, fixer, 1));
+    answer(
+      g.world.http,
+      detailOf(
+        { ...pull(1, 1), id: "PR1", baseRefOid: BASE, state: "MERGED" },
+        { login: TEND },
+      ),
+    );
+    await look();
+    for (const number of Array.from({ length: 40 }, (_, at) => at + 2))
+      doneOf(
+        await g
+          .tendOf(fixer)
+          .call("seam.take", { owner: "o", repo: "r", number }),
+      );
+    const read = (await flow()) as {
+      readonly name: string;
+      readonly nodes: readonly (readonly Json[])[];
+    };
+    expect([
+      read.nodes.length,
+      drawable(read),
+      read.nodes.some((one) => one[1] === "o/r#1"),
+      read.name,
+    ]).toEqual([40, [], false, leftOutName(2, 1)] as never);
+  });
+
   test("a Builder put in with build-and-land.take after its hand-in, before a look found its pull request, keeps one record: one Reviewer and one change for that pull request", async () => {
     const loop = loopGarden();
     const { lead, start, handIn, found, shows, look, reviewers, flow } = loop;
@@ -7161,7 +7192,28 @@ describe("the flow on the head's board", () => {
       titles.includes("k2"),
       titles.length,
       read.name,
-    ]).toEqual([40, false, false, 20, leftOutName(2)] as never);
+    ]).toEqual([40, false, false, 20, leftOutName(2, 0)] as never);
+  });
+
+  test("past 40 nodes of open changes only, the ones that moved last leave and the one waiting longest stays, and the name says how many left out are open", async () => {
+    const loop = loopGarden();
+    const { g, start, flow } = loop;
+    for (const n of Array.from({ length: 22 }, (_, at) => at + 1)) {
+      await start(`k${n}`, `Build k${n}.`);
+      await g.advance(1_000);
+    }
+    const read = (await flow()) as {
+      readonly name: string;
+      readonly nodes: readonly (readonly Json[])[];
+    };
+    const titles = read.nodes
+      .filter((one) => one.length === 6)
+      .map((one) => one[1]);
+    expect([
+      read.nodes.length,
+      ["k1", "k2", "k21", "k22"].filter((key) => titles.includes(key)),
+      read.name,
+    ]).toEqual([40, ["k1", "k2"], leftOutName(2, 2)] as never);
   });
 
   test("past 40 changes under a garden above, landed changes leave first, the one that landed first before the other, then stopped ones, and the name says how many were left out", async () => {
@@ -7197,8 +7249,8 @@ describe("the flow on the head's board", () => {
     const one = await drawn();
     await startIn(loop, alder, "k42");
     expect([one, await drawn()]).toEqual([
-      [40, ["k1", "k2"], leftOutName(1)],
-      [40, ["k1"], leftOutName(2)],
+      [40, ["k1", "k2"], leftOutName(1, 0)],
+      [40, ["k1"], leftOutName(2, 0)],
     ] as never);
   });
 

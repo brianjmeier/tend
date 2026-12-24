@@ -2972,8 +2972,10 @@ const titleOf = (loop: Loop): string => {
     : `${loop.pull.owner}/${loop.pull.repo}#${loop.pull.number}`;
 };
 
+const OPEN_LEAVES = 2;
+
 const leavesOf = (step: Step): number =>
-  step === "landed" ? 0 : step === "stopped" ? 1 : 2;
+  step === "landed" ? 0 : step === "stopped" ? 1 : OPEN_LEAVES;
 
 const changeOf = async (
   tend: Tend,
@@ -3194,7 +3196,7 @@ const unloopedIn = async (
           title: by[0]!.name,
           stands: { step: "stalled", line: UNLOOPED_LINE },
           address: url,
-          leaves: 2,
+          leaves: OPEN_LEAVES,
           movedAt: 0,
           beside,
           waitsOn: [],
@@ -3265,7 +3267,7 @@ const tendedOutside = async (
       title: `${one.owner}/${one.repo}#${one.number}`,
       stands: { step: "stalled", line: TENDED_OUTSIDE_LINE },
       address: one.link,
-      leaves: 2,
+      leaves: OPEN_LEAVES,
       movedAt: 0,
       beside: own
         ? [
@@ -3284,9 +3286,13 @@ const sizeOf = (changes: readonly Change[]): number =>
   changes.length +
   new Set(changes.flatMap((one) => one.beside.map((by) => by.tendy))).size;
 
+const isOpen = (change: Change): boolean => change.leaves === OPEN_LEAVES;
+
 const leftOutOf = (changes: readonly Change[]): readonly Change[] => {
   const order = [...changes].sort(
-    (one, other) => one.leaves - other.leaves || one.movedAt - other.movedAt,
+    (one, other) =>
+      one.leaves - other.leaves ||
+      (isOpen(one) ? other.movedAt - one.movedAt : one.movedAt - other.movedAt),
   );
   return order.reduce<readonly Change[]>(
     (out, one) =>
@@ -3356,7 +3362,10 @@ const flowOf = async (tend: Tend, reading: TendyId): Promise<Json> => {
     }),
   ]);
   return {
-    name: out.length === 0 ? FLOW_NAME : leftOutName(out.length),
+    name:
+      out.length === 0
+        ? FLOW_NAME
+        : leftOutName(out.length, out.filter(isOpen).length),
     none: NOTHING_STARTED,
     nodes,
     edges: edges.slice(0, MOST_EDGES),

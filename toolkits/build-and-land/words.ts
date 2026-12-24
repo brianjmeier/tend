@@ -397,8 +397,10 @@ export const NOTHING_STARTED =
 export const FLOW_SAYS =
   "Each change Build and land holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its key, its line the round and the verdict, its state one of waiting, assigned, building, handed in, in review, changes asked, approved, ready, waits on you, in merge queue, landed, stalled or stopped, and its web address its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. A change that reads stalled names what holds it on its line. A pull request a Builder of yours handed in outside Build and land reads stalled at its address, as Build and land neither reviews it nor knows if it is still open: check it, and put it in with build-and-land.take if it still needs review. So does a pull request a Tendy of yours tends that Build and land does not hold: put it in with build-and-land.take to have it reviewed and landed. Approved in Build and land is not approved on GitHub: a line that says not on GitHub names the reviewers who still hold it and who clears that, and Tend neither merges nor asks the person to land it meanwhile. The person reads the same graph, so do not tell them what it shows.";
 
-export const leftOutName = (count: number): string =>
-  `${FLOW_NAME}, ${count} left out`;
+export const leftOutName = (count: number, open: number): string =>
+  open === 0
+    ? `${FLOW_NAME}, ${count} left out`
+    : `${FLOW_NAME}, ${count} left out, ${open} of them open`;
 
 export const roundLine = (round: number, verdict: string): string => {
   if (round === 0) return "";
