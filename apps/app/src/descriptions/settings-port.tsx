@@ -432,7 +432,7 @@ export const askingSections = (
 const UPDATE_ASKED = {
   install: "Refresh Tend to use the new version?",
   switchNow: "Switch Tend to the new build now?",
-  retry: "Retry the update of Tend?",
+  retry: "Check for a newer Tend?",
 } as const;
 
 const RESTARTS_EVERY_GARDEN = "Tend restarts for every garden on this machine";
@@ -463,7 +463,12 @@ export const askingUpdates = (
       ),
     switchNow: () =>
       asked(UPDATE_ASKED.switchNow, port.switchNow, RESTARTS_EVERY_GARDEN),
-    retry: () => asked(UPDATE_ASKED.retry, port.retry, RESTARTS_EVERY_GARDEN),
+    retry: () =>
+      asked(
+        UPDATE_ASKED.retry,
+        port.retry,
+        "Tend downloads and prepares a newer build; nothing restarts until someone presses Refresh",
+      ),
     choose: (offers) =>
       asked(
         offers === "candidates"

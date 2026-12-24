@@ -237,8 +237,8 @@ test("an update the gate refuses installs, switches and retries nothing, and ans
         why: "Tend restarts for every garden on this machine",
       },
       {
-        title: "Retry the update of Tend?",
-        why: "Tend restarts for every garden on this machine",
+        title: "Check for a newer Tend?",
+        why: "Tend downloads and prepares a newer build; nothing restarts until someone presses Refresh",
       },
       {
         title: "Offer candidates on this computer too?",
