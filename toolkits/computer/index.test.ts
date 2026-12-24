@@ -2183,11 +2183,24 @@ describe("the person's Mac", () => {
       expect(clicks(mac)).toEqual([]);
     });
 
-    test("is sent once more with the real pointer when the app takes nothing else", async () => {
-      const { tend, mac } = await takingOver(POINTER_READER, calmMac);
-      expect((await tend.call("computer.click", place)).kind).toBe("done");
-      expect(clicks(mac)).toEqual(["background", "foreground"]);
-    });
+    test.each([
+      ["the app takes nothing else", POINTER_READER],
+      // The driver opens a dropdown of a page in Chrome only so, also when Chrome is in front.
+      [
+        "it opens a dropdown of a web page",
+        {
+          ...text("Not opened.", { code: "select_menu_would_raise_window" }),
+          isError: true,
+        },
+      ],
+    ])(
+      "is sent once more with the real pointer when %s",
+      async (_when, answer) => {
+        const { tend, mac } = await takingOver(answer, calmMac);
+        expect((await tend.call("computer.click", place)).kind).toBe("done");
+        expect(clicks(mac)).toEqual(["background", "foreground"]);
+      },
+    );
 
     test("with the real pointer it is not sent where another window would catch it", async () => {
       const { tend, mac } = await takingOver(POINTER_READER, calmMac);
