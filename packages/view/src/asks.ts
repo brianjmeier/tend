@@ -38,6 +38,7 @@ import {
   type AskOptionView,
   type AskQuestionView,
   type AskView,
+  type WordsDrawn,
   type CallWants,
   type AskWho,
   type LookShows,
@@ -136,6 +137,12 @@ const titleOf = (ask: Call): string => {
     ? firstLine(first.question)
     : `${capitalised(countedWord(questionsOf(ask).length))} questions`;
 };
+
+const wordsDrawnOf = (ask: Call): WordsDrawn =>
+  ask.wants.kind === "signIn" ||
+  (ask.wants.kind === "secret" && ask.wants.signIn !== null)
+    ? "plain"
+    : "linked";
 
 const toldOf = (ask: Call): string =>
   ask.askedBy === "program" && questionsOf(ask).length > 0 ? "" : ask.context;
@@ -398,6 +405,7 @@ export const askViewOf = (
     title: titleOf(ask),
     line: askLineOf(ask),
     why: whyOf(ask),
+    wordsDrawn: wordsDrawnOf(ask),
     wants: wantsOf(data, tendy, ask),
     questions: questionsOf(ask).map((question, index) =>
       questionView(ask, question, index),
@@ -642,6 +650,7 @@ export type AnsweredView = {
   readonly who: AskWho;
   readonly title: string;
   readonly why: string | null;
+  readonly wordsDrawn: WordsDrawn;
   readonly said: string;
   readonly at: string;
   readonly questions: readonly AnsweredQuestionView[];
@@ -734,6 +743,7 @@ const answeredViewOf = (
   who: askWhoOf(data, tendy),
   title: titleOf(answered.ask),
   why: whyOf(answered.ask),
+  wordsDrawn: wordsDrawnOf(answered.ask),
   said: saidOf(answered),
   at: atOf(answered, now),
   questions: questionsOf(answered.ask).map((question, index) =>

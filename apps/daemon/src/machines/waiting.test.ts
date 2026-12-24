@@ -285,8 +285,12 @@ const bench = async (
     clock: w.clock,
     ids,
     waits: b.waits,
-    neverWritten: (_name, input) =>
-      JSON.stringify(input).includes(HIDDEN) ? "a hidden answer" : null,
+    neverWritten: (_name, input) => {
+      const said = JSON.stringify(input);
+      if (said.includes(HIDDEN))
+        return { kind: "hidden", what: "a hidden answer" };
+      return said.includes(UNLISTED) ? { kind: "unlisted" } : null;
+    },
     readAfter: async () => true,
     toolChangesNoneOfIt: () => false,
     keepStarted: async () => {},
@@ -400,6 +404,54 @@ const AT = new Date(FAKE_START).toISOString();
 
 const HIDDEN = "the passcode 4471";
 
+const UNLISTED = "to a card no longer listed";
+
+test("words typed into an answer an older version kept are gone from the state document once this daemon opens it, and the answer waits to be given again instead of being sent", async () => {
+  const b = await bench("down", FAR);
+  const answer = (id: string, refused: Json): Json => ({
+    id,
+    procedure: "asks.answer",
+    about: { kind: "kept", what: "ask", id: "ask-far" },
+    input: {
+      ask: "ask-far",
+      version: 1,
+      replies: [
+        { kind: "picked", labels: ["Yes"], words: "" },
+        { kind: "words", words: HIDDEN },
+      ],
+    },
+    hand: { kind: "person" },
+    machine: devbox,
+    at: AT,
+    refused,
+  });
+  await b.writer.commit(
+    () =>
+      new Map([
+        [
+          WAITING,
+          [
+            answer("call-waiting", null),
+            answer("call-refused", {
+              kind: { kind: "unreachable" },
+              why: "devbox refused it",
+            }),
+          ],
+        ],
+      ]),
+  );
+  await b.restart();
+  b.follow();
+  await mend(b);
+  const stored = JSON.stringify(b.writer.doc().part(WAITING) ?? []);
+  expect([stored.includes(HIDDEN), b.inputs, b.kept().length]).toEqual([
+    false,
+    [],
+    2,
+  ]);
+  expect(b.kept().every((line) => line.includes(" refused: "))).toBe(true);
+});
+
 test("words an older version kept with what was on the screen go without it once the link is back", async () => {
   const b = await bench("down", FAR);
   const spoken = { words: "What is this?", id: "say-old", pointed: [] };
@@ -440,7 +492,9 @@ describe("a call that must never be written is not kept", () => {
     const read = (await b.say(FAR, HIDDEN)) as {
       readonly answer: { readonly refusal: { readonly why: string } };
     };
-    expect(read.answer.refusal.why).toBe(notWritten(devbox, "a hidden answer"));
+    expect(read.answer.refusal.why).toBe(
+      notWritten(devbox, { kind: "hidden", what: "a hidden answer" }),
+    );
     expect([
       b.kept(),
       b.waits.listed(),
@@ -455,9 +509,25 @@ describe("a call that must never be written is not kept", () => {
       readonly answer: { readonly refusal: { readonly why: string } };
     };
     expect([read.answer.refusal.why, b.kept().length]).toEqual([
-      notWritten(devbox, "a hidden answer"),
+      notWritten(devbox, { kind: "hidden", what: "a hidden answer" }),
       1,
     ]);
+  });
+});
+
+describe("an answer to a card no longer listed is not kept", () => {
+  test("with its link giving no answer it is refused in words that say the card is no longer listed, not to send it again", async () => {
+    const b = await bench("down");
+    const read = (await b.say(FAR, UNLISTED)) as {
+      readonly answer: { readonly refusal: { readonly why: string } };
+    };
+    const why = read.answer.refusal.why;
+    expect([
+      why === notWritten(devbox, { kind: "unlisted" }),
+      why.includes("no longer listed"),
+      why.includes("send it again"),
+      b.kept(),
+    ]).toEqual([true, true, false, []]);
   });
 });
 

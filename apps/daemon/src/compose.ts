@@ -154,8 +154,8 @@ import {
 } from "../../../packages/world/src/index";
 import {
   HIDDEN_ANSWER,
-  hiddenAnswer,
   openAsks,
+  unwrittenAnswer,
   SAID_INSTEAD,
   takenOf,
   type Asks,
@@ -245,6 +245,7 @@ import {
   hostingOf,
   route,
   type RouteOptions,
+  type Unwritten,
 } from "./machines/route";
 import { writtenTo, wroteFromHere } from "./tendies/wrote";
 import { heardKept } from "./machines/heard";
@@ -4685,11 +4686,12 @@ const composeIn = async (
       shelf === null ? noShelf() : changedRead(await shelf.again(input.id)),
     ),
   ];
-  const neverWritten = (name: KeptName, input: unknown): string | null =>
-    name === "asks.answer" &&
-    hiddenAnswer(farListings.asks(), input as Answering)
-      ? HIDDEN_ANSWER
-      : null;
+  const neverWritten = (name: KeptName, input: unknown): Unwritten | null => {
+    if (name !== "asks.answer") return null;
+    const verdict = unwrittenAnswer(farListings.asks(), input as Answering);
+    if (verdict === "hidden") return { kind: "hidden", what: HIDDEN_ANSWER };
+    return verdict === "unlisted" ? { kind: "unlisted" } : null;
+  };
   const tableRoute: RouteOptions = {
     jobOf: (id) => settings.declared(id)?.job ?? null,
     machine,

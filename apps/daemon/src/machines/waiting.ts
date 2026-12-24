@@ -5,6 +5,7 @@ import {
   closest,
   decodeWith,
   hand,
+  isRecord,
   json,
   KEPT_NAMES,
   letterFrom,
@@ -215,6 +216,33 @@ const storedOf = (writer: Writer, report: Report): readonly Stored[] => {
   return [];
 };
 
+export const TYPED_UNKEPT =
+  "an earlier Tend kept the words typed into this answer, and they are no longer kept: answer the card again";
+
+const isTyped = (reply: Json): boolean =>
+  isRecord(reply) && reply.kind === "words" && reply.words !== "";
+
+const typedIn = (call: Stored): readonly Json[] | null => {
+  if (call.procedure !== "asks.answer" || !isRecord(call.input)) return null;
+  const replies = call.input.replies;
+  return Array.isArray(replies) && replies.some(isTyped) ? replies : null;
+};
+
+const untyped = (call: Stored): Stored => {
+  const replies = typedIn(call);
+  if (replies === null || !isRecord(call.input)) return call;
+  return {
+    ...call,
+    input: {
+      ...call.input,
+      replies: replies.map((reply) =>
+        isTyped(reply) ? { kind: "words", words: "" } : reply,
+      ),
+    },
+    refused: call.refused ?? refusal("invalid", TYPED_UNKEPT),
+  };
+};
+
 const letterAbout = (procedure: KeptName, input: Json): MailAbout => {
   if (procedure !== "mail.deliver") return ABOUT_NOTHING;
   const read = decodeWith(mailing, input);
@@ -231,8 +259,10 @@ const lineOf = (call: Waiting): WaitingCall => {
 
 export const openWaits = (options: WaitsOptions): Waits => {
   const { writer, clock, ids, link, named, tell, touched, report } = options;
-  let calls: readonly Waiting[] = storedOf(writer, report).map((one) => ({
-    ...one,
+  const stored = storedOf(writer, report);
+  const untypedOnOpen = stored.some((one) => typedIn(one) !== null);
+  let calls: readonly Waiting[] = stored.map((one) => ({
+    ...untyped(one),
     machine: one.machine as MachineId,
   }));
   let asking: Asking | null = null;
@@ -503,6 +533,13 @@ export const openWaits = (options: WaitsOptions): Waits => {
       return done("dropped", id);
     },
     follow: async (again, signal) => {
+      if (untypedOnOpen)
+        await written().catch((error: unknown) =>
+          report(
+            "the words typed into answers an earlier Tend kept were dropped here, but this daemon's state document did not write without them",
+            error,
+          ),
+        );
       asking = { again, signal };
       machines().forEach((machine) => {
         watch(machine);

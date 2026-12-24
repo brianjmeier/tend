@@ -21,7 +21,8 @@ import {
   noteOfStatement,
 } from "../../../../../../packages/tend/src/describe";
 import { NoteHere } from "../fact/fact";
-import { Linked } from "../../../transcript/markdown";
+import { Drawn } from "../../../transcript/markdown";
+import type { WordsDrawn } from "../../../../../../packages/view/src/index";
 
 const HOLDING_WIDE: Readonly<Record<SizedBy, string>> = {
   "what it holds": "has-[[data-wide]]:w-max",
@@ -65,9 +66,11 @@ export function CardFace({
 
 export function CardTitle({
   words,
+  wordsDrawn,
   byline,
 }: {
   readonly words: string;
+  readonly wordsDrawn: WordsDrawn;
   readonly byline: string | null;
 }) {
   return (
@@ -76,7 +79,7 @@ export function CardTitle({
       className="-mx-3.5 -mt-3.5 flex min-w-0 max-w-none! items-baseline gap-2 self-stretch border-b border-line px-3.5 py-2"
     >
       <h2 className="m-0 min-w-0 flex-1 break-words text-ui font-semibold text-ink">
-        <Linked text={words} />
+        <Drawn text={words} drawn={wordsDrawn} />
       </h2>
       {byline === null ? null : (
         <p
@@ -105,7 +108,7 @@ function Titled({
   if (title === undefined) return held(children);
   return (
     <>
-      <CardTitle words={title.props.words} byline={null} />
+      <CardTitle words={title.props.words} wordsDrawn="linked" byline={null} />
       {held(rest)}
     </>
   );
