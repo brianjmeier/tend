@@ -6,6 +6,7 @@ import {
 } from "../../../../../../packages/kit/src/parts/gardensettings/gardensettings";
 import {
   plainOf,
+  tendJobId,
   type JobId,
   type ListedSetting,
   type SettingId,
@@ -332,17 +333,25 @@ const unheardWords = (
     : `${at.nameOf(far.at)} is on a machine not heard from, so these are the defaults until it answers.`;
 };
 
+const SAFETY = tendJobId("safety");
+
+export const isSafetys = (listed: ListedSetting): boolean =>
+  listed.job.id === SAFETY;
+
 const passedWords = (
   listed: readonly ListedSetting[],
   at: RowAt,
 ): string | null => {
-  const [first, ...more] = listed.filter((one) => one.passes !== null);
+  const passed = listed.filter((one) => one.passes !== null);
+  const [first] = passed;
   if (first === undefined || first.passes === null) return null;
-  const what =
-    more.length === 0
-      ? `${first.setting.label} here is`
+  const what = (): string => {
+    if (passed.length === 1) return `${first.setting.label} here is`;
+    return passed.every(isSafetys)
+      ? "what Safety allows here is"
       : "the critical settings here are";
-  return `${at.nameOf(first.passes)} runs on a linked machine, so ${what} not decided there.`;
+  };
+  return `${at.nameOf(first.passes)} runs on a linked machine, so ${what()} not decided there.`;
 };
 
 export const EVERY_GARDEN_STARTS = "every garden starts from these";
