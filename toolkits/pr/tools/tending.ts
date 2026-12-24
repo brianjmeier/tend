@@ -6,10 +6,12 @@ import {
   nullable,
   struct,
   text,
+  type Answer,
+  type Tend,
 } from "tend";
 
 import {
-  branchConflict,
+  branchHeld,
   tendedByCaller,
   tendersOf,
   leave,
@@ -18,6 +20,7 @@ import {
   offHere,
   take,
   worktreeOn,
+  type BranchHeld,
 } from "../tender";
 import { LEAVE_SAYS } from "../left";
 import { answered, PR, refOf } from "./answers";
@@ -37,9 +40,47 @@ export const TENDED_SAYS =
 export const TENDER_SAYS =
   "Who tends one pull request now: tender is the id of the Tendy that tends it, or null when none does, and link is its address.";
 
+const heldAcross = async (
+  tend: Tend,
+  by: string,
+  repository: string,
+  branch: string,
+  held: BranchHeld,
+): Promise<Answer> => {
+  if (held.kind === "taken") return refused("denied", held.why);
+  // A peer reports only its own records. No recursive fan-out.
+  const answers = await Promise.all(
+    tend
+      .linked()
+      .flatMap((peer) =>
+        peer.kind === "notConnected"
+          ? []
+          : [
+              askedOn(
+                tend,
+                peer.machine,
+                "pr.checkBranch",
+                { by, repository, branch, linked: false },
+                "branch ownership",
+                struct<{ why: string | null }>({ why: nullable(text) }),
+              ),
+            ],
+      ),
+  );
+  for (const answer of answers) {
+    if (answer.kind === "unread")
+      return refused(
+        "unreachable",
+        `${answer.why}. Tend cannot rule out that a Tendy there works on ${branch}, so nothing was changed, and calling again changes nothing until it answers`,
+      );
+    if (answer.there.why) return refused("denied", answer.there.why);
+  }
+  return doneAll({ available: true });
+};
+
 export const tendingTools = {
   checkBranch: defineTool({
-    says: "Check the live pull request assignment before a worktree takes or writes a branch.",
+    says: "Check the live pull request assignment before a worktree moves onto a branch.",
     input: {
       by: "string",
       repository: "string",
@@ -49,37 +90,22 @@ export const tendingTools = {
     calledBy: "toolkits",
     onlyReads: true,
     call: async (tend, { by, repository, branch, linked }) => {
-      const why = await branchConflict(tend, by, repository, branch);
-      if (!linked) return doneAll({ why });
-      if (why) return refused("denied", why);
-      // A peer reports only its own records. No recursive fan-out.
-      const answers = await Promise.all(
-        tend
-          .linked()
-          .flatMap((peer) =>
-            peer.kind === "notConnected"
-              ? []
-              : [
-                  askedOn(
-                    tend,
-                    peer.machine,
-                    "pr.checkBranch",
-                    { by, repository, branch, linked: false },
-                    "branch ownership",
-                    struct<{ why: string | null }>({ why: nullable(text) }),
-                  ),
-                ],
-          ),
-      );
-      for (const answer of answers) {
-        if (answer.kind === "unread")
-          return refused(
-            "unreachable",
-            `${answer.why}. Tend cannot rule out that a Tendy there works on ${branch}, so nothing was changed: call this again`,
-          );
-        if (answer.there.why) return refused("denied", answer.there.why);
-      }
-      return doneAll({ available: true });
+      const held = await branchHeld(tend, by, repository, branch);
+      if (!linked)
+        return doneAll({ why: held.kind === "taken" ? held.why : null });
+      return heldAcross(tend, by, repository, branch, held);
+    },
+  }),
+  checkWrite: defineTool({
+    says: "Check the live pull request assignment before a worktree writes the branch it stands on. A Tendy that tends the pull request on that branch writes it without asking other machines, since its take already asked them.",
+    input: { by: "string", repository: "string", branch: "string" },
+    calledBy: "toolkits",
+    onlyReads: true,
+    call: async (tend, { by, repository, branch }) => {
+      const held = await branchHeld(tend, by, repository, branch);
+      return held.kind === "yours"
+        ? doneAll({ available: true })
+        : heldAcross(tend, by, repository, branch, held);
     },
   }),
   take: defineTool({

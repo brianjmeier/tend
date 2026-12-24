@@ -675,9 +675,69 @@ describe("a take records its tending first and moves only onto an open pull requ
     expect([waited <= FAR_READ_MS, kindOf(pushed), why(pushed)]).toEqual([
       true,
       "denied",
-      `devbox did not answer within ${FAR_READ_MS / 1000} s, so it is not read. Tend cannot rule out that a Tendy there works on ${idOf(taker)}, so nothing was changed: call this again`,
+      `devbox did not answer within ${FAR_READ_MS / 1000} s, so it is not read. Tend cannot rule out that a Tendy there works on ${idOf(taker)}, so nothing was changed, and calling again changes nothing until it answers`,
     ]);
     expect(g.record().pushes).toEqual([]);
+  });
+
+  test("a Tendy that tends the pull request pushes its branch while the person's own machine does not answer, without asking it", async () => {
+    const g = planted();
+    const head = g.wear("fixer");
+    const child = await startedBy(head, g, "devbox");
+    shows(g, 1, {});
+    expect((await child.call("pr.take", ONE)).kind).toBe("done");
+    g.link("mac", { kind: "hangs" });
+    const asked = g.record().ranOn.length;
+    const { answer: pushed } = await drive(
+      g,
+      pushes(child, "robin/pr-1"),
+      1_000,
+      TOOL_DEADLINE_MS,
+    );
+    expect([
+      pushed.kind,
+      g.record().pushes.map((one): string => one.push.to),
+      g.record().ranOn.slice(asked),
+    ]).toEqual(["done", ["refs/heads/robin/pr-1"], []]);
+  });
+
+  test("a Tendy that does not tend the branch it stands on pushes nothing while the machine where a Tendy tends it does not answer, and is not told to call again", async () => {
+    const g = planted();
+    const holder = fixer(g, ORIGIN);
+    const there = await startedBy(holder, g, "devbox");
+    g.link("devbox", { kind: "answers", held: [], lacks: [] });
+    expect(
+      (await there.call("branch.stand", { branch: "robin/pr-1" })).kind,
+    ).toBe("done");
+    shows(g, 1, {});
+    expect((await holder.call("pr.take", ONE)).kind).toBe("done");
+    g.link("mac", { kind: "hangs" });
+    const { answer: pushed } = await drive(
+      g,
+      pushes(there, "robin/pr-1"),
+      1_000,
+      TOOL_DEADLINE_MS,
+    );
+    expect([kindOf(pushed), why(pushed), g.record().pushes]).toEqual([
+      "denied",
+      `mac did not answer within ${FAR_READ_MS / 1000} s, so it is not read. Tend cannot rule out that a Tendy there works on robin/pr-1, so nothing was changed, and calling again changes nothing until it answers`,
+      [],
+    ]);
+  });
+
+  test("a take on one machine still asks the others, so it is refused while a Tendy on another tends the pull request, though the take records its tending first", async () => {
+    const g = planted();
+    const holder = fixer(g, ORIGIN);
+    const there = await startedBy(holder, g, "devbox");
+    g.link("devbox", { kind: "answers", held: [], lacks: [] });
+    shows(g, 1, {});
+    expect((await holder.call("pr.take", ONE)).kind).toBe("done");
+    shows(g, 1, {});
+    const took = await there.call("pr.take", ONE);
+    expect([kindOf(took), why(took).includes(nameOf(holder))]).toEqual([
+      "denied",
+      true,
+    ]);
   });
 
   test("a head leaving a pull request its child tends on another machine moves the child's worktree there, and the child no longer pushes that branch", async () => {

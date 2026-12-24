@@ -228,7 +228,13 @@ export const worktrees = (
     spec: CheckoutSpec,
     signal: AbortSignal | null,
   ): Promise<CheckedOut> => {
-    const conflict = await check?.(owner, spec.remote, spec.branch, signal);
+    const conflict = await check?.(
+      owner,
+      spec.remote,
+      spec.branch,
+      "moves",
+      signal,
+    );
     if (conflict) return { kind: "refused", why: conflict };
     const ensured = await repo.ensure(spec.remote, signal);
     if (ensured.kind !== "ensured") return ensured;

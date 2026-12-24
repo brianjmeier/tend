@@ -3171,6 +3171,7 @@ export const gardenDescribedBy = (
         by,
         own.remote,
         own.branch,
+        "stands",
         tend.signal,
       );
       if (conflict) return refused("denied", conflict);
@@ -3283,6 +3284,7 @@ export const gardenDescribedBy = (
         tendy,
         own.remote,
         target,
+        "moves",
         tend.signal,
       );
       if (conflict) return refused("denied", conflict);

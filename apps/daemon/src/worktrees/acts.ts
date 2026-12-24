@@ -127,6 +127,7 @@ export const worktreeActs = (
             tendy,
             clone.remote,
             found.branch,
+            "stands",
             write,
           );
           if (conflict) return no(refused("denied", conflict));
@@ -209,7 +210,13 @@ export const worktreeActs = (
         if (checked.kind === "elsewhere") return done("off", to.branch);
         if (checked.kind !== "attached") return faulted(checked);
       }
-      const conflict = await check?.(tendy, from.remote, target, signal);
+      const conflict = await check?.(
+        tendy,
+        from.remote,
+        target,
+        "moves",
+        signal,
+      );
       if (conflict) return refused("denied", conflict);
       const moved = await repo.move(
         from.at,
