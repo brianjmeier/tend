@@ -220,7 +220,7 @@ describe("what was said to the phone", () => {
 });
 
 describe("the text of the screen, as the computer gets it", () => {
-  test("only the words go unless the person pressed Include, and a new gesture starts with the text left out", async () => {
+  test("only the words go unless the person pressed Include for that message, and a press on one message carries to no other", async () => {
     const { client, daemons } = await connectedApp();
     try {
       const local = daemons.daemon(0);

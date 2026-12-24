@@ -184,6 +184,8 @@ export function Errands({
   const [ended, setEnded] = useState<ReadonlySet<string>>(new Set<string>());
   const [armed, setArmed] = useState<string | null>(null);
   const pressing = useRef(false);
+  // A second tap before the next sheet is drawn finds this one answered.
+  const answered = useRef(new Set<string>());
   const drawn = useRef(true);
   useEffect(() => {
     drawn.current = true;
@@ -203,11 +205,12 @@ export function Errands({
   if (next === undefined || !inFront) return null;
   const { id, errand } = next;
   const end = async (decide: () => Promise<ErrandOutcome>): Promise<void> => {
-    if (pressing.current) return;
+    if (pressing.current || answered.current.has(id)) return;
     pressing.current = true;
     const outcome = await decide().finally(() => {
       pressing.current = false;
     });
+    answered.current.add(id);
     setEnded((was) => new Set([...was, id]));
     await reported(call, clock, { id, outcome }, () => drawn.current);
   };
