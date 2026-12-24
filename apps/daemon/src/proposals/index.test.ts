@@ -67,6 +67,7 @@ const FERN: RosterEntry = {
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 };
 
 type Held = {

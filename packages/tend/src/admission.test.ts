@@ -803,6 +803,7 @@ describe("a Tendy started with limited reach", () => {
     owing: "nothing",
     generation: 0,
     stall: null,
+    restsOn: "nothing",
   });
   const roster = fakeRoster([
     one("t-port", "limited"),
@@ -874,6 +875,7 @@ describe("reachTendy", () => {
     owing: "nothing",
     generation: 0,
     stall: null,
+    restsOn: "nothing",
   });
   const roster = fakeRoster([
     at("t-home", "home", GARDENER, null, null),

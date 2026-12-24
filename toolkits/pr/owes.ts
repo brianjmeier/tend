@@ -551,6 +551,21 @@ export const upstreamOf = (
   now: number,
 ): readonly Upstream[] => waitsAged(record, now, "fresh");
 
+// When the waits upstream stop excusing its tender: the last time the tender named one of them, plus how long a wait lasts.
+export const upstreamUntil = (
+  record: PrRecord,
+  upstream: readonly Upstream[],
+): number =>
+  Math.max(
+    ...(record.blocked?.blocks ?? []).flatMap((set) =>
+      upstream.some((one) => sameBlock(one, set.block))
+        ? set.reasons
+            .filter((reason) => reason.kind === "hand")
+            .map((reason) => reason.at)
+        : [],
+    ),
+  ) + WAIT_LASTS_MS;
+
 export const expiredOf = (record: PrRecord, now: number): readonly Upstream[] =>
   waitsAged(record, now, "expired");
 

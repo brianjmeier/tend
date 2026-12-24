@@ -74,7 +74,11 @@ export type RosterEntry = {
   readonly owing: Owing;
   readonly generation: number;
   readonly stall: Stall | null;
+  readonly restsOn: RestOn;
 };
+
+export type RestOn =
+  "nothing" | "own" | "started" | "promised" | "approval" | "snoozed";
 
 export type Snooze =
   | { readonly kind: "awake" }
@@ -87,10 +91,8 @@ export type Snooze =
 
 export const AWAKE: Snooze = { kind: "awake" };
 
-const PERSONS_TIME = "the time the person gave, ";
-
 export const personsTimeWords = (when: string): string =>
-  `${PERSONS_TIME}${when}`;
+  `the time the person gave, ${when}`;
 
 export const sleepsInOwnGarden = (
   entry: Pick<RosterEntry, "id" | "snooze">,
@@ -104,14 +106,11 @@ export const restsOnPersonsTime = (
   entry.snooze.kind === "snoozed" &&
   Date.parse(entry.snooze.until) > now;
 
+const RESTING_ON: readonly RestOn[] = ["promised", "approval", "snoozed"];
+
 export const restsNow = (
-  entry: Pick<RosterEntry, "id" | "snooze" | "state">,
-  now: number,
-): boolean =>
-  atRest(entry.state) ||
-  (entry.state.kind === "waits" &&
-    entry.state.forStep.startsWith(PERSONS_TIME) &&
-    restsOnPersonsTime(entry, now));
+  entry: Pick<RosterEntry, "state" | "restsOn">,
+): boolean => atRest(entry.state) || RESTING_ON.includes(entry.restsOn);
 
 export type Owing = "nothing" | "open" | "reminded" | "missed";
 

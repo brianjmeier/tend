@@ -5,6 +5,7 @@ import {
   RoleId,
   ToolkitId,
   type At,
+  type CallId,
   type TendyId,
 } from "../../protocol/src/index";
 import type { MachineId } from "../../world/src/index";
@@ -68,6 +69,7 @@ const entry = (
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 });
 
 const roster: Roster = {
@@ -594,7 +596,7 @@ test("a caller says once what it acts as: a Tendy in its garden, a supervisor of
   });
 });
 
-test("a Tendy rests on the person's time only while its own garden is snoozed and the time is still ahead; resting then counts as resting for the lease pools, working or any other wait does not", () => {
+test("a Tendy rests on the person's time only while its own garden is snoozed and the time is still ahead; for the lease pools it rests while it waits on the person's time, a promise or the person's answer, by the kind of its rest, and not while its own work or a Tendy it started goes on", () => {
   const now = Date.parse("2026-12-24T12:00:00.000Z");
   const later = "2026-12-28T09:00:00.000Z" as At;
   const fern = entry("t-aaaa1111bbbb", "quiet fern", "t-home", "builder", null);
@@ -627,12 +629,20 @@ test("a Tendy rests on the person's time only while its own garden is snoozed an
     ),
     restsOnPersonsTime(fern, now),
   ]).toEqual([true, false, false, false]);
+  const promised = { kind: "waits" as const, forStep: "its jam" };
+  const started = { kind: "waits" as const, forStep: "moss" };
+  const asked = {
+    kind: "waitingOnYou" as const,
+    ask: "c-proposal" as CallId,
+    since: "2026-12-24T11:00:00.000Z" as At,
+  };
   expect([
-    restsNow(fern, now),
-    restsNow({ ...own, state: waits }, now),
-    restsNow({ ...own, state: working }, now),
-    restsNow({ ...own, state: background }, now),
-    restsNow({ ...fern, state: waits }, now),
-    restsNow({ ...snoozedBy("t-home", later), state: waits }, now),
-  ]).toEqual([true, true, false, false, false, false]);
+    restsNow(fern),
+    restsNow({ ...own, state: waits, restsOn: "snoozed" }),
+    restsNow({ ...fern, state: promised, restsOn: "promised" }),
+    restsNow({ ...fern, state: asked, restsOn: "approval" }),
+    restsNow({ ...own, state: working, restsOn: "own" }),
+    restsNow({ ...own, state: background, restsOn: "own" }),
+    restsNow({ ...fern, state: started, restsOn: "started" }),
+  ]).toEqual([true, true, true, true, false, false, false]);
 });
