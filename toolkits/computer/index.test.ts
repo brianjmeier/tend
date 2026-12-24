@@ -1251,6 +1251,7 @@ describe("the person's Mac", () => {
   });
 
   test.each([
+    ["a double click on a row", "computer.click", { ...click, count: 2 }],
     ["a click at a place", "computer.click", { window: 7, x: 240, y: 120 }],
     [
       "a scroll at a place",
@@ -1277,6 +1278,80 @@ describe("the person's Mac", () => {
       }
     },
   );
+
+  describe("a double click on a row", () => {
+    // The driver presses a row once, however many clicks it is asked for.
+    const twice = { ...click, count: 2 };
+    /** A window whose one row or whose picture is another way than usual. */
+    const showing = (facts: { readonly [key: string]: Json }) =>
+      ready((asked) => {
+        const seen = calmMac(asked);
+        if (asked.tool !== "get_window_state" || seen === "never") return seen;
+        return {
+          ...seen,
+          structuredContent: {
+            ...(seen as { readonly structuredContent: object })
+              .structuredContent,
+            ...facts,
+          },
+        };
+      });
+
+    test.each([
+      ["from behind", false],
+      ["while taking over", true],
+    ])("%s goes to the row's place in the picture", async (_how, isFront) => {
+      const { tend, mac } = ready();
+      await look(tend);
+      if (isFront) await tend.call("computer.takeOver", { why: "sorting" });
+      expect((await tend.call("computer.click", twice)).kind).toBe("done");
+      const { input } = mac.asked.at(-1)!;
+      // The row's middle is at 120, 60 in a window whose picture has twice its size.
+      expect(input).toMatchObject({ x: 240, y: 120, count: 2 });
+      expect(input).not.toHaveProperty("element_token");
+      expect(input).not.toHaveProperty("delivery_mode");
+    });
+
+    test.each([
+      [
+        "the row is outside the window",
+        {
+          elements: [
+            {
+              element_token: "s00000001:1",
+              role: "AXRow",
+              frame: { x: 200, y: 900, w: 40, h: 20 },
+            },
+          ],
+        },
+      ],
+      ...(["w", "h"] as const).map(
+        (side) =>
+          [
+            `the row is only a line at the window's edge, as Chrome has one that is scrolled out of it, by its ${side}`,
+            {
+              elements: [
+                {
+                  element_token: "s00000001:1",
+                  role: "AXButton",
+                  frame: { x: 200, y: 160, w: 40, h: 20, [side]: 1 },
+                },
+              ],
+            },
+          ] as const,
+      ),
+      ["the look has no picture", { screenshot_width: null }],
+    ])("is refused when %s, and says what to do", async (_why, facts) => {
+      const { tend, mac } = showing(facts);
+      await look(tend);
+      const words = why(await tend.call("computer.click", twice));
+      expect(words).toContain("nothing was done");
+      expect(words).toContain("computer.scroll");
+      expect(words).toContain("look again");
+      expect(mac.asked.map(({ tool }) => tool)).not.toContain("click");
+      expect((await tend.call("computer.click", click)).kind).toBe("done");
+    });
+  });
 
   test("keys that are no shortcut of one key are refused by name, and none is sent", async () => {
     const { tend, mac } = ready();
