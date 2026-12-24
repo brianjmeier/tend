@@ -566,6 +566,13 @@ struct Typed {
     }
 }
 
+/// Whether a row of a look shows at its middle: it is what the app shows there, or holds that. Something else can lie over it, such as a header that stays while the rows scroll.
+func showsRow<Part>(_ row: FieldName, at place: CGPoint, _ shown: [Part], read: (Part) -> [FieldName?], frame: (Part) -> CGRect?) -> Bool {
+    shown.contains { part in
+        frame(part).map { abs($0.midX - place.x) < 2 && abs($0.midY - place.y) < 2 } == true && read(part).contains(row)
+    }
+}
+
 /// Asks what lies at a place until the answer holds. Chrome works that out only once it is asked, later for a page that nobody sees, and can answer from before meanwhile.
 /// So a part of its page counts once it is named twice in a row. The bare page may be all there is, so that is asked for only so long.
 func asksUntilSure<Part>(_ ask: () -> Part?, isWeb: (Part) -> Bool, isPage: (Part) -> Bool, same: (Part, Part) -> Bool, isOver: () -> Bool, waits: () -> Void) {
@@ -617,6 +624,8 @@ struct Standing: Encodable {
     let panel: Over
     /// Read only when points were asked about.
     let pointer: Pointer?
+    /// Whether a row still shows where it was in the look. Read only when one was asked about.
+    let row: Bool?
     /// Read only when a field was asked about.
     let field: FieldNow?
     /// Whether what the person types now may go to that app.
@@ -1130,7 +1139,7 @@ struct Question: Decodable {
     let action: Action
     private let fields: KeyedDecodingContainer<Field>
 
-    private enum Field: CodingKey { case ask, action, exclude, pid, app, raise, window, windows, points, field, begun, gives, sure, reads }
+    private enum Field: CodingKey { case ask, action, exclude, pid, app, raise, window, windows, points, asks, row, field, begun, gives, sure, reads }
 
     init(from decoder: Decoder) throws {
         fields = try decoder.container(keyedBy: Field.self)
@@ -1143,6 +1152,10 @@ struct Question: Decodable {
     /// The window that is acted in.
     func window() throws -> UInt32 { try fields.decode(UInt32.self, forKey: .window) }
     func points() throws -> [CGPoint]? { try fields.decodeIfPresent([Act.Spot].self, forKey: .points)?.map { CGPoint(x: $0.x, y: $0.y) } }
+    /// Whether the app is to say first what lies at those points, since the driver goes by that.
+    func asks() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .asks) ?? false }
+    /// A row that has to show at its middle.
+    func row() throws -> Looked? { try fields.decodeIfPresent(Looked.self, forKey: .row) }
     /// A field by its row in a look, with its middle from the corner of the window.
     struct Looked: Decodable, Equatable, Sendable {
         let role: String

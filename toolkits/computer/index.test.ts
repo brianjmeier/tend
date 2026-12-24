@@ -1251,33 +1251,52 @@ describe("the person's Mac", () => {
   });
 
   test.each([
-    ["a double click on a row", "computer.click", { ...click, count: 2 }],
-    ["a click at a place", "computer.click", { window: 7, x: 240, y: 120 }],
-    [
-      "a scroll at a place",
-      "computer.scroll",
-      { window: 7, x: 240, y: 120, direction: "down", notches: 2 },
-    ],
+    ["a double click on a row", { ...click, count: 2 }, true],
+    ["a click at a place", { window: 7, x: 240, y: 120 }, true],
+    ["a click on a row, which the driver presses by itself", click, false],
   ] as const)(
-    "%s: the app is asked what lies there before the driver goes by it, from behind and in front",
-    async (_what, call, input) => {
+    "%s: the app is asked first what lies there only where the driver goes by that",
+    async (_what, input, asks) => {
       for (const isFront of [false, true]) {
         const asked: Json[] = [];
         const { tend, mac } = ready((one) => {
-          if (["click", "scroll"].includes(one.tool))
-            asked.push(
-              (mac.questions.at(-1) as { readonly points?: Json }).points ??
-                null,
-            );
+          if (one.tool === "click") asked.push(mac.questions.at(-1)!);
           return calmMac(one);
         });
         await look(tend);
         if (isFront) await tend.call("computer.takeOver", { why: "sorting" });
-        expect((await tend.call(call, input)).kind).toBe("done");
-        expect(asked).toEqual([[{ x: 120, y: 60 }]]);
+        expect((await tend.call("computer.click", input)).kind).toBe("done");
+        expect(asked).toHaveLength(1);
+        if (asks)
+          expect(asked[0]).toMatchObject({
+            points: [{ x: 120, y: 60 }],
+            asks: true,
+          });
+        else expect(asked[0]).not.toHaveProperty("asks");
       }
     },
   );
+
+  test("the app is asked first for a click with the person's own pointer too, and never for a scroll or a drag", async () => {
+    const { tend, mac } = ready();
+    await look(tend);
+    const asks = () =>
+      mac.questions.filter((one) => (one as { asks?: boolean }).asks).length;
+    const place = { window: 7, x: 240, y: 120 };
+    const scroll = { ...place, direction: "down", notches: 2 };
+    expect((await tend.call("computer.scroll", scroll)).kind).toBe("done");
+    await tend.call("computer.takeOver", { why: "sorting" });
+    expect((await tend.call("computer.scroll", scroll)).kind).toBe("done");
+    expect(
+      (await tend.call("computer.drag", { ...place, toX: 300, toY: 130 })).kind,
+    ).toBe("done");
+    expect(asks()).toBe(0);
+    // The second one at the same place goes with the pointer.
+    for (const _ of [1, 2])
+      expect((await tend.call("computer.click", click)).kind).toBe("done");
+    expect(mac.asked.at(-1)!.input.delivery_mode ?? null).toBe("foreground");
+    expect(asks()).toBe(1);
+  });
 
   describe("a double click on a row", () => {
     // The driver presses a row once, however many clicks it is asked for.
@@ -1310,6 +1329,39 @@ describe("the person's Mac", () => {
       expect(input).toMatchObject({ x: 240, y: 120, count: 2 });
       expect(input).not.toHaveProperty("element_token");
       expect(input).not.toHaveProperty("delivery_mode");
+    });
+
+    test.each([
+      ["from behind", false],
+      ["while taking over", true],
+    ])(
+      "%s is refused when something else lies over the row's middle, such as a header, and goes on once nothing does",
+      async (_how, isFront) => {
+        const { tend, mac } = ready();
+        await look(tend);
+        if (isFront) await tend.call("computer.takeOver", { why: "sorting" });
+        mac.now({ row: false });
+        const words = why(await tend.call("computer.click", twice));
+        expect(words).toContain("Something else lies over the middle");
+        expect(words).toContain("nothing was done");
+        // A header that stays, or another window of the app, which taking over brings this one before.
+        expect(words).toContain("computer.scroll");
+        expect(words).toContain("computer.takeOver");
+        expect(mac.asked.map(({ tool }) => tool)).not.toContain("click");
+        expect(mac.questions.at(-1)).toMatchObject({
+          row: { role: "AXButton", x: 120, y: 60 },
+        });
+        mac.now({ row: true });
+        expect((await tend.call("computer.click", twice)).kind).toBe("done");
+      },
+    );
+
+    test("holds no other click against the row", async () => {
+      const { tend, mac } = ready();
+      await look(tend);
+      mac.now({ row: false });
+      for (const input of [click, { window: 7, x: 240, y: 120, count: 2 }])
+        expect((await tend.call("computer.click", input)).kind).toBe("done");
     });
 
     test.each([

@@ -480,7 +480,14 @@ const acted = async (
     });
     const told = ofPointing(
       name,
-      await mac.act(doing, target, tool, fields, points, front),
+      await mac.act(
+        doing,
+        target,
+        tool,
+        fields,
+        { points, row: isRowTwice ? seen.fieldOf(aim) : null },
+        front,
+      ),
     );
     // What a scroll or a drag did is in the picture, not in the rows.
     if (["scroll", "drag"].includes(name)) return answerOf(told);

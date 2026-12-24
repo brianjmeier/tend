@@ -314,7 +314,9 @@ field.
 
 The driver presses a row once, however many clicks it is asked for. So a double
 click on a row goes to its place in the latest picture. A row without one, such as
-one that is scrolled out of the window, is refused until a look shows it.
+one that is scrolled out of the window, is refused until a look shows it. So is one with
+something else over its middle, such as a header that stays while the rows scroll, or
+another window of the app.
 
 `computer.type` takes one line, in every field. The driver presses a Tab in a text
 as the key, which could move on to another field, a password field among them, and a

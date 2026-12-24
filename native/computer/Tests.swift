@@ -334,6 +334,13 @@ enum Tests {
         precondition(filePanels([page, own], drawnBy: [page, own, shown(3, 9, sheet, service)]) == [2], "the window of the app it draws in")
         precondition(filePanels([page, own], drawnBy: [page, own, shown(3, 9, aside, service)]).isEmpty, "a drawing without a window of the app is one that was closed")
         precondition(filePanels([page, own], drawnBy: [page, own, shown(3, 9, sheet, panel)]).isEmpty)
+        // An app is asked what lies at a place first, which can take it a while.
+        func around(opens: Bool) -> Around {
+            var (now, drawn) = ([page], [Pane]())
+            return Around(1, of: 4, asks: { if opens { (now, drawn) = ([own, page], [shown(3, 9, sheet, service)]) } },
+                          shown: { now }, frame: { host }, every: { now + drawn }, marks: { [] })
+        }
+        precondition(around(opens: false).panel == .none && around(opens: true).panel == .up, "a panel that opens meanwhile counts")
         func over(_ marks: [String]?, panels: Set<UInt32> = [], isShown: Bool = true) -> Over { overApp(panels: panels, marks: marks, isShown: isShown) }
         precondition(over(["open-panel"]) == .up && over(["", "save-panel"]) == .up && over([], panels: [2]) == .up)
         precondition(over([]) == .none && over(["", "alert", "my-open-panel-settings"]) == .none, "an ordinary dialog stays usable")
@@ -352,17 +359,20 @@ enum Tests {
         precondition(near(one, one.offsetBy(dx: 1, dy: -1)) && !near(one, two))
         let folder = URL(fileURLWithPath: "/Applications/Tend Beta.app/Contents/MacOS")
         precondition(isTends(program: folder.appendingPathComponent("tend-window"), beside: folder) && !isTends(program: nil, beside: folder) && !isTends(program: URL(fileURLWithPath: "/Applications/Notes.app/Contents/MacOS/Notes"), beside: folder))
-        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: .left, panel: .unsure, pointer: Pointer(front: true, lands: false), field: .same, persons: true, keys: .over, keyboard: .has, cursor: .moved(FieldName(role: "AXTextField", name: "Digit 2", isSecure: true)), holds: "Porto"))
+        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: .left, panel: .unsure, pointer: Pointer(front: true, lands: false), row: false, field: .same, persons: true, keys: .over, keyboard: .has, cursor: .moved(FieldName(role: "AXTextField", name: "Digit 2", isSecure: true)), holds: "Porto"))
         let read = try JSONSerialization.jsonObject(with: line) as? [String: Any]
         let said = read?["said"] as? [String: Any]
-        precondition(read?["ask"] as? Int == 9 && said?["pid"] as? Int == 4 && said?["secure"] as? String == "left" && said?["panel"] as? String == "unsure" && (said?["app"] as? [String: Any])?["left"] as? Bool == true && (said?["pointer"] as? [String: Bool]) == ["front": true, "lands": false] && said?["field"] as? String == "same" && said?["holds"] as? String == "Porto" && said?["keys"] as? String == "over" && line.last == 0x0A)
+        precondition(read?["ask"] as? Int == 9 && said?["pid"] as? Int == 4 && said?["secure"] as? String == "left" && said?["panel"] as? String == "unsure" && (said?["app"] as? [String: Any])?["left"] as? Bool == true && (said?["pointer"] as? [String: Bool]) == ["front": true, "lands": false] && said?["field"] as? String == "same" && said?["holds"] as? String == "Porto" && said?["keys"] as? String == "over" && said?["row"] as? Bool == false && line.last == 0x0A)
         let moved = said?["cursor"] as? [String: Any]
         precondition(moved?["is"] as? String == "moved" && moved?["role"] as? String == "AXTextField" && moved?["name"] as? String == "Digit 2" && moved?["isPassword"] as? Bool == true)
         let looked = try question(#"{"ask":3,"action":"window","window":7,"exclude":[],"field":{"role":"AXTextField","name":"Town","x":10,"y":20.5}}"#).field()
         precondition(looked == Question.Looked(role: "AXTextField", name: "Town", x: 10, y: 20.5))
         let unasked = try question(#"{"ask":3,"action":"window","window":7,"exclude":[]}"#)
-        let (field, reads) = (try unasked.field(), try unasked.reads())
-        precondition(field == nil && !reads)
+        let (field, reads, asks, row) = (try unasked.field(), try unasked.reads(), try unasked.asks(), try unasked.row())
+        precondition(field == nil && !reads && !asks && row == nil)
+        let twice = try question(#"{"ask":3,"action":"window","window":7,"points":[{"x":10,"y":20}],"asks":true,"row":{"role":"AXRow","name":"Lisbon","x":10,"y":20}}"#)
+        let (first, shows) = (try twice.asks(), try twice.row())
+        precondition(first && shows == Question.Looked(role: "AXRow", name: "Lisbon", x: 10, y: 20))
         let alsoRead = try question(#"{"ask":3,"action":"window","window":7,"exclude":[],"reads":true}"#).reads()
         precondition(alsoRead)
         precondition(heldText("Porto") == "Porto" && heldText(NSNumber(value: 0.5)) == "0.5" && heldText(nil) == nil && heldText(["Porto"]) == nil)
@@ -591,6 +601,16 @@ enum Tests {
         precondition(asked(["button", "page", "page", "button"]) == 5 && asked(["link", "button"]) == 3, "Chrome takes an early answer back")
         precondition(asked(["page"]) == 8, "the bare page may be all there is")
         precondition(asked(["row"]) == 1 && asked([nil]) == 1, "only a web page answers from before")
+        // Whether a row still shows at its middle: what the app shows there, with what holds it.
+        let row = FieldName(role: "AXRow", name: "Lisbon", isSecure: false)
+        typealias Part = (name: FieldName?, frame: CGRect?)
+        let whole = CGRect(x: 0, y: 90, width: 400, height: 20)
+        func isOpen(_ shown: [Part]) -> Bool { showsRow(row, at: CGPoint(x: 200, y: 100), shown, read: { [$0.name] }, frame: \.frame) }
+        let (words, lisbon) = (Part(FieldName(role: "AXStaticText", name: "Lisbon", isSecure: false), whole), Part(row, whole))
+        precondition(isOpen([lisbon]) && isOpen([words, lisbon]), "it is there itself, or holds what is")
+        let header = Part(FieldName(role: "AXHeading", name: "Cities", isSecure: false), CGRect(x: 0, y: 80, width: 400, height: 40))
+        precondition(!isOpen([header]) && !isOpen([words]) && !isOpen([]), "something else lies over it")
+        precondition(!isOpen([Part(row, whole.offsetBy(dx: 0, dy: 8))]) && !isOpen([Part(row, nil)]) && !isOpen([Part(nil, whole)]), "it has moved, or cannot be read")
         let copy = URL(fileURLWithPath: "/Users/me/Applications/Notes.app")
         let app = URL(fileURLWithPath: "/Applications/Notes.app")
         precondition(isRunning(app, nil, as: app, "") && isRunning(copy, "com.apple.Notes", as: app, "com.apple.Notes"), "a second copy of an app is that app")

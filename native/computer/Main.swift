@@ -435,20 +435,16 @@ enum Mac {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 1)
         if try question.raise(), keyWindow(of: pid, app) != window { raise(window, of: pid, app) }
-        guard let rows = onScreen() else { throw Failure("The Mac could not list its windows.") }
-        let shown = panes(rows)
-        let frame = row(window).flatMap(bounds)
         let points = try question.points()
-        if let frame {
-            for point in points ?? [] {
-                let end = DispatchTime.now() + .milliseconds(500)
-                asksUntilSure({ part(of: app, at: CGPoint(x: frame.minX + point.x, y: frame.minY + point.y)) },
-                              isWeb: isChrome, isPage: { attribute($0, kAXRoleAttribute) as? String == "AXWebArea" }, same: { CFEqual($0, $1) }, isOver: { DispatchTime.now() >= end }, waits: { usleep(20_000) })
-            }
-        }
-        let isUnder = frame.map { panelStops(shown, over: $0, of: pid) } ?? true
-        let panel = isUnder ? .up : overApp(panels: filePanels(shown.filter { $0.pid == pid }, drawnBy: panes(everyWindow())),
-                                            marks: marks(app), isShown: shown.contains { $0.number == window })
+        let asked = try question.asks() ? points ?? [] : []
+        let around = try Around(window, of: pid, asks: {
+            guard !asked.isEmpty, let frame = row(window).flatMap(bounds) else { return }
+            for point in asked { settles(app, at: CGPoint(x: frame.minX + point.x, y: frame.minY + point.y)) }
+        }, shown: {
+            guard let rows = onScreen() else { throw Failure("The Mac could not list its windows.") }
+            return panes(rows)
+        }, frame: { row(window).flatMap(bounds) }, every: { panes(everyWindow()) }, marks: { marks(app) })
+        let (shown, frame, panel) = (around.shown, around.frame, around.panel)
         let (isBegun, reads) = (try question.begun(), try question.reads())
         let field = try question.field().map { Self.field($0, isBegun: isBegun, in: window, at: frame, of: app) }
         let step = try question.gives()
@@ -458,11 +454,24 @@ enum Mac {
                           cursor: { isBegun ? cursor(in: field?.part, of: app, isSeen: shows(window, in: shown)) : nil })
         return Standing(pid: pid, app: identity(of: try owner(window), leaving: try question.excluded()), secure: secure(app, of: pid), panel: panel,
                      pointer: points.map { Pointer(front: frontApp() == pid, lands: lands($0, in: window, at: frame, ours: drawings(shown), taking: takesPointer)) },
+                     row: try question.row().map { looked in frame.map { isOpen(looked, at: $0, of: app) } ?? false },
                      field: focused?.field ?? field?.is,
                      persons: isPersons(pid),
                      keys: keys(of: pid),
                      keyboard: step == nil ? nil : focused?.keyboard ?? Focused.Keyboard.none,
                      cursor: typed.cursor, holds: typed.holds)
+    }
+
+    nonisolated static func settles(_ app: AXUIElement, at place: CGPoint) {
+        let end = DispatchTime.now() + .milliseconds(500)
+        asksUntilSure({ part(of: app, at: place) }, isWeb: isChrome, isPage: { attribute($0, kAXRoleAttribute) as? String == "AXWebArea" }, same: { CFEqual($0, $1) },
+                      isOver: { DispatchTime.now() >= end }, waits: { usleep(20_000) })
+    }
+
+    nonisolated static func isOpen(_ row: Question.Looked, at frame: CGRect, of app: AXUIElement) -> Bool {
+        let place = CGPoint(x: frame.minX + row.x, y: frame.minY + row.y)
+        return showsRow(FieldName(row), at: place, shownAt(place, of: app, most: 10) { placeOf($0).map { near($0, frame) } ?? false },
+                        read: { part in FieldName.of(FieldName(row)) { try words($0, of: part) } }, frame: placeOf)
     }
 
     nonisolated static func part(of app: AXUIElement, at place: CGPoint) -> AXUIElement? {
@@ -543,7 +552,7 @@ enum Mac {
     /// Reads the fields of the window with that frame that are like this one.
     private nonisolated static func fields(like looked: Question.Looked, at frame: CGRect, of app: AXUIElement) -> Fields<AXUIElement> {
         func isHere(_ window: AXUIElement) -> Bool { placeOf(window).map { near($0, frame) } ?? false }
-        return Fields(windows: windows(of: app).filter(isHere), most: MOST_PARTS, shown: { shownAt($0, of: app, isHere) }, children: { part in
+        return Fields(windows: windows(of: app).filter(isHere), most: MOST_PARTS, shown: { shownAt($0, of: app, most: 5, isHere) }, children: { part in
             try answered(part, kAXChildrenAttribute) as? [AXUIElement] ?? []
         }, frame: { part in
             var (origin, size) = (CGPoint.zero, CGSize.zero)
@@ -574,12 +583,12 @@ enum Mac {
     }
 
     /// What the app shows at a place, with what holds it.
-    nonisolated static func shownAt(_ place: CGPoint, of app: AXUIElement, _ isHere: (AXUIElement) -> Bool) -> [AXUIElement] {
+    nonisolated static func shownAt(_ place: CGPoint, of app: AXUIElement, most: Int, _ isHere: (AXUIElement) -> Bool) -> [AXUIElement] {
         guard let hit = part(of: app, at: place),
               // A sheet's own parts name the window under it, and the sheet as what they stand on.
               [kAXWindowAttribute, kAXTopLevelUIElementAttribute].contains(where: { element(attribute(hit, $0)).map(isHere) == true }) else { return [] }
         var parts = [hit]
-        while parts.count < 5, let around = element(attribute(parts.last!, kAXParentAttribute)) { parts.append(around) }
+        while parts.count < most, let around = element(attribute(parts.last!, kAXParentAttribute)) { parts.append(around) }
         return parts
     }
 
