@@ -948,10 +948,17 @@ export const models = (options: ModelsOptions): Models => {
     };
   };
 
-  const unstartedOnPool = (walk: PoolWalk, role: RoleId): string =>
-    orderOnPool({ ...walk, bans: [] }, null).length > 0
+  const unstartedOnPool = (
+    garden: TendyId,
+    walk: PoolWalk,
+    role: RoleId,
+  ): string => {
+    if (!walk.accounts.some((one) => runsHere(garden)(one.account)))
+      return `The fallback pool ${walk.name} has no account that runs on ${words.here()}, where this Tendy runs: add one for ${words.here()} to it under Fallbacks.`;
+    return orderOnPool({ ...walk, bans: [] }, null).length > 0
       ? `Every model the fallback pool ${walk.name} runs ${words.role(role)} on here is banned: change ${BANNED_MODELS_TITLE}, or the pool under Fallbacks, in Settings.`
       : `No account in the fallback pool ${walk.name} can run ${words.role(role)} on ${words.here()}.`;
+  };
 
   const usesPools = (garden: TendyId): boolean =>
     maps(garden).length === 0 && poolsOf(garden).length > 0;
@@ -1050,7 +1057,7 @@ export const models = (options: ModelsOptions): Models => {
         );
       const first = firstForStart(orderOnPool(walk, null));
       if (first !== undefined) return { kind: "route", route: first };
-      const why = unstartedOnPool(walk, role);
+      const why = unstartedOnPool(garden, walk, role);
       keepHeld(garden, role, why);
       return {
         kind: "refused",
@@ -1537,7 +1544,7 @@ export const models = (options: ModelsOptions): Models => {
         ? {
             kind: "refused",
             map: walk.name,
-            why: unstartedOnPool(walk, role),
+            why: unstartedOnPool(garden, walk, role),
           }
         : { kind: "runs", map: walk.name, program: first.program };
     }

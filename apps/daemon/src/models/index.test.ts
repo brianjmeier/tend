@@ -411,7 +411,7 @@ describe("spawn resolution", () => {
     });
     const { models } = await bench(setup);
     const pool =
-      "No account in the fallback pool shared can run the role builder on birchwood.";
+      "The fallback pool shared has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Fallbacks.";
     expect([
       whyOf(
         models().startSpawn(GARDEN, BUILDER, null, {
