@@ -837,7 +837,7 @@ test("words said to the phone reach Home as the person's, alone or with the app 
       id,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     });
     const said = { kind: "done", done: { said: home } };
     // Home may still be ending the turn before, so these words land or queue.
