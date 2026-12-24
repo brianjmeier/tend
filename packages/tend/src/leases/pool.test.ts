@@ -90,6 +90,7 @@ const makeCacheToolkit = () => {
     leaseSays: "Leases an isolated cache instance.",
     specOf: (input) => ({ tier: input.tier }),
     driver,
+    buildsWithin: MINUTE,
   });
 
   return { toolkit, started, removed, live };

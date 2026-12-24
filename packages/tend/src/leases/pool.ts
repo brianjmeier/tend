@@ -101,6 +101,7 @@ export type LeasePoolOptions<
   readonly leaseSays: string;
   readonly specOf: (input: InferToolInput<I>) => Spec;
   readonly driver: ResourceDriver<Spec, Connect, Built>;
+  readonly buildsWithin: number;
 };
 
 export const defineLeasePool = <
@@ -111,7 +112,16 @@ export const defineLeasePool = <
 >(
   options: LeasePoolOptions<I, Spec, Connect, Built>,
 ): Toolkit => {
-  const { id, name, needs, leaseInput, leaseSays, specOf, driver } = options;
+  const {
+    id,
+    name,
+    needs,
+    leaseInput,
+    leaseSays,
+    specOf,
+    driver,
+    buildsWithin,
+  } = options;
   const { label } = driver;
   const toolkitId = ToolkitId.spelled(id);
   const MOST = `${id}.maxRunning`;
@@ -397,7 +407,7 @@ export const defineLeasePool = <
       isRecord(answer.done.lease) &&
       answer.done.lease.kind === "building"
     )
-      await tend.promise(tendy, PROMISE, `its ${label.singular}`);
+      await tend.promise(tendy, PROMISE, `its ${label.singular}`, buildsWithin);
     return answer;
   };
 

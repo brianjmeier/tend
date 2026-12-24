@@ -343,6 +343,8 @@ import {
   finishingKey,
   finishingPart,
   firstRound,
+  promiseHolder,
+  promisesNow,
   roundAhead,
   type Finishing,
 } from "./finishing";
@@ -1854,21 +1856,33 @@ const roster = (
     };
   };
 
+  const promiseHeld = promiseHolder(
+    (toolkit) => options.registry().toolkit(toolkit) !== null,
+    (entry) => options.holding.holds(entry).toolkits,
+  );
+
   const waitsOnPromised = (tendy: TendyId): WorkState | null => {
-    const kept = finishingIn(writer.doc(), tendy);
-    return kept === "none" || kept.promised.length === 0
+    const doc = writer.doc();
+    const kept = finishingIn(doc, tendy);
+    const record = find(tendy);
+    if (kept === "none" || record === null || record.kind !== "live")
+      return null;
+    const entry = rosterEntryWith(record, doc, IDLE, options.names);
+    const { waits } = promisesNow(
+      kept.promised,
+      (toolkit) => promiseHeld(entry, toolkit),
+      world.clock.now(),
+    );
+    return waits.length === 0
       ? null
-      : {
-          kind: "waits",
-          forStep: andJoined(kept.promised.map((one) => one.words)),
-        };
+      : { kind: "waits", forStep: andJoined(waits.map((one) => one.words)) };
   };
 
   const state = (tendy: TendyId): WorkState =>
     ownWork(tendy) ??
     waitsOnStarted(tendy) ??
-    waitsOnPromised(tendy) ??
     missedOf(tendy) ??
+    waitsOnPromised(tendy) ??
     IDLE;
 
   const line = (entry: Live): TendyLine => ({

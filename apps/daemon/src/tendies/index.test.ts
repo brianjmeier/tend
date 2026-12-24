@@ -2030,7 +2030,7 @@ describe("the roster", () => {
     ]);
   });
 
-  test("a resting Tendy a tool promised mail reads waiting on what it was promised, on its line too, and idle once nothing is promised", async () => {
+  test("a resting Tendy reads waiting on what a toolkit it holds promised it, on its line too; a promise run out or from a toolkit not loaded is not waited on; a stall shows over a promise; idle once nothing is promised", async () => {
     const b = await bench(fakeWorld(FAKE_START));
     const lead = await unbriefedUnder(b, b.roster.root()!);
     const child = await unbriefedUnder(b, lead, { kind: "tendy", tendy: lead });
@@ -2044,27 +2044,49 @@ describe("the roster", () => {
       settledRounds: [],
       promised: [],
     };
+    const later = new Date(FAKE_START + 3_600_000).toISOString();
+    const earlier = new Date(FAKE_START - 1).toISOString();
+    const shelf = ToolkitId.spelled("shelf");
     await b.roster.keepFinishing(child, {
       ...open,
       promised: [
+        { toolkit: shelf, key: "jam", words: "its jam", until: later },
+        { toolkit: shelf, key: "lid", words: "its lid", until: later },
+        { toolkit: shelf, key: "old", words: "its old jar", until: earlier },
         {
-          toolkit: "databases" as never,
+          toolkit: ToolkitId.spelled("databases"),
           key: "lease",
           words: "its database",
+          until: later,
         },
-        { toolkit: "browsers" as never, key: "lease", words: "its browser" },
       ],
     });
     const promised = b.roster.state(child);
     const line = b.roster.lines().find((one) => one.id === child)!.state;
+    const failure = "it went idle again after its reminder";
+    await b.roster.keepFinishing(child, {
+      ...open,
+      round: {
+        n: 1,
+        state: "missed",
+        cause: null,
+        miss: { at: earlier, owes: [], failure, told: true },
+      },
+      promised: [
+        { toolkit: shelf, key: "jam", words: "its jam", until: later },
+      ],
+    });
+    const stalled = b.roster.state(child).kind;
     await b.roster.keepFinishing(child, open);
     const kept = b.roster.state(child);
     await b.stop();
-    const waits = {
-      kind: "waits" as const,
-      forStep: "its database and its browser",
-    };
-    expect([promised, line, kept]).toEqual([waits, waits, { kind: "idle" }]);
+    const waits = { kind: "waits" as const, forStep: "its jam and its lid" };
+    expect([promised, line, stalled, kept]).toEqual([
+      waits,
+      waits,
+      "missed",
+      { kind: "idle" },
+    ]);
   });
 
   test("a Tendy stalled on a round its starter opened names no Tendy once that starter has ended, as no Tendy is told", async () => {

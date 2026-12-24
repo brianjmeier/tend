@@ -3018,11 +3018,25 @@ export const gardenDescribedBy = (
       obligations.delete(`${to} ${toolkit} ${key}`);
       return done("settled", { to, key });
     },
-    promise: async (_tend, toolkit, to, key, words) => {
-      if (getTendy(roster.roster(), to) === null)
+    promise: async (_tend, toolkit, to, key, words, within) => {
+      const promisedTo = getTendy(roster.roster(), to);
+      if (promisedTo === null)
         return refused("invalid", `no Tendy ${to} is on the roster`);
+      if (!held.holds(promisedTo).toolkits.includes(toolkit))
+        return refused(
+          "denied",
+          `${promisedTo.name} does not hold ${toolkit}, so ${toolkit} promises it nothing`,
+        );
       unpromised(to, toolkit, key);
-      promises.set(to, [...(promises.get(to) ?? []), { toolkit, key, words }]);
+      promises.set(to, [
+        ...(promises.get(to) ?? []),
+        {
+          toolkit,
+          key,
+          words,
+          until: new Date(fake.world.clock.now() + within).toISOString(),
+        },
+      ]);
       return done("promised", { to, key });
     },
     unpromise: async (tend, toolkit, to, key, mail) => {

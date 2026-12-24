@@ -2744,7 +2744,14 @@ export default defineToolkit({
       input: {},
       onlyReads: false,
       calledBy: "anyone",
-      call: async (tend) => mine(tend) === null ? refused("denied", "a Tendy orders") : tend.promise(mine(tend), "order", "its order"),
+      call: async (tend) => mine(tend) === null ? refused("denied", "a Tendy orders") : tend.promise(mine(tend), "order", "its order", 3600000),
+    },
+    placeFor: {
+      says: "Places an order for another Tendy.",
+      input: { to: "string" },
+      onlyReads: false,
+      calledBy: "anyone",
+      call: async (tend, input) => tend.promise(input.to, "order", "its order", 3600000),
     },
     cancel: {
       says: "Cancels your order.",
@@ -2774,7 +2781,7 @@ export default defineToolkit({
       `${code}/roles/builder.ts`,
       builder.replace(
         `"messages.mail"`,
-        `"messages.mail", "orders.place", "orders.cancel"`,
+        `"messages.mail", "orders.place", "orders.placeFor", "orders.cancel"`,
       ),
     );
     return code;
@@ -2818,16 +2825,25 @@ export default defineToolkit({
         {},
       );
       const reminded = await deliveredWith(daemon, idleReminder([], name));
+      const home = await homeOf(daemon);
+      const toHome = await tool(
+        daemon,
+        tendyToken(daemon, 1),
+        "orders.placeFor",
+        { to: home },
+      );
       expect([
         waits.find((one) => one.id === child)?.state,
         quiet,
         cancelled.kind,
         reminded.length,
+        toHome.kind === "refused" && toHome.refusal.why,
       ]).toEqual([
         { kind: "waits", forStep: "its order" },
         [[], []],
         "done",
         1,
+        expect.stringContaining("does not hold orders"),
       ]);
     } finally {
       await daemon.stop();

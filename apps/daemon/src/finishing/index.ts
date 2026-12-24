@@ -23,6 +23,7 @@ import {
   type RosterEntry,
 } from "../../../../packages/tend/src/ports";
 import type { Unstall } from "../../../../packages/protocol/src/index";
+import type { Clock } from "../../../../packages/world/src/index";
 import type { Report } from "../scope/task";
 import {
   excuses,
@@ -32,14 +33,19 @@ import {
   obligationsOnly,
   openRound,
   owesNoResult,
+  promisesNow,
   resultReminderKey,
   roundAhead,
   sameObligation,
   settledRoundOf,
   type Finishing,
   type Obligation,
+  type PromiseHolder,
+  type PromisesNow,
   type Round,
   type Sending,
+  type Unkept,
+  unkeptWords,
 } from "../tendies/finishing";
 
 export type FinishingOptions = {
@@ -52,11 +58,12 @@ export type FinishingOptions = {
   readonly send: (to: TendyId, words: string, key: string) => Promise<Answer>;
   readonly show: (tendy: TendyId, look: Showing) => Promise<Answer>;
   readonly owes: (entry: RosterEntry) => readonly CallName[];
+  readonly holder: PromiseHolder;
   readonly own: (
     what: string,
     work: (signal: AbortSignal) => Promise<void>,
   ) => void;
-  readonly now: () => number;
+  readonly clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">;
   readonly report: Report;
 };
 
@@ -95,6 +102,16 @@ export const unremindedWords = (name: string, why: string): string =>
   `${name} owes a result and could not be reminded of it: ${why}`;
 
 export const IDLE_AGAIN = "it went idle again after its reminder";
+
+export const unkeptReminder = (unkept: readonly Unkept[]): string =>
+  unkept.length === 0
+    ? ""
+    : ` What was promised to you will not come: ${unkept.map(unkeptWords).join("; ")}.`;
+
+export const unkeptFailure = (unkept: readonly Unkept[]): string =>
+  unkept.length === 0
+    ? IDLE_AGAIN
+    : `${IDLE_AGAIN}, and what was promised to it will not come: ${unkept.map(unkeptWords).join("; ")}`;
 
 export const NOT_STALLED = "nothing it owes is stalled now";
 
@@ -182,15 +199,34 @@ export const finishing = ({
   send,
   show,
   owes,
+  holder,
   own,
-  now,
+  clock,
   report,
 }: FinishingOptions): Finished => {
   const latest = new Map<TendyId, Finishing>();
   const open = new Set<TendyId>();
+  const armed = new Map<string, unknown>();
+  const now = (): number => clock.now();
 
   const partOf = (tendy: TendyId): Finishing | "none" =>
     latest.get(tendy) ?? kept(tendy);
+
+  const promisesOf = (entry: RosterEntry, part: Finishing): PromisesNow =>
+    promisesNow(part.promised, (toolkit) => holder(entry, toolkit), now());
+
+  const withoutUnkept = (
+    part: Finishing,
+    unkept: readonly Unkept[],
+  ): Finishing =>
+    unkept.length === 0
+      ? part
+      : {
+          ...part,
+          promised: part.promised.filter(
+            (one) => !unkept.some((gone) => sameObligation(gone, one)),
+          ),
+        };
 
   const waitsOnChildren = (
     tendy: TendyId,
@@ -277,22 +313,24 @@ export const finishing = ({
   ): Judged | null => {
     if (isOver(part.round)) return null;
     const calls = owes(entry);
+    const { unkept } = promisesOf(entry, part);
     if (starter === null && calls.length === 0)
-      return { next: closed(part), mail: null };
+      return { next: closed(withoutUnkept(part, unkept)), mail: null };
     if (part.round.state !== "open")
       return missed(
         entry,
-        part,
+        withoutUnkept(part, unkept),
         starter,
         calls,
-        IDLE_AGAIN,
+        unkeptFailure(unkept),
         idleTwiceWords(entry.name),
       );
     return {
       next: { ...part, round: { ...part.round, state: "reminded" } },
       mail: {
         to: entry.id,
-        words: idleReminder(calls, starter?.name ?? null),
+        words:
+          idleReminder(calls, starter?.name ?? null) + unkeptReminder(unkept),
         key: resultReminderKey(entry.id, part.round.n),
         kind: "reminder",
       },
@@ -300,15 +338,16 @@ export const finishing = ({
   };
 
   const waiting = (
-    tendy: TendyId,
+    entry: RosterEntry,
     part: Finishing,
     occasion: Occasion,
     entries: readonly RosterEntry[],
   ): boolean => {
+    const tendy = entry.id;
     if (occasion.kind === "ended" && occasion.ended.after !== "nothing")
       return true;
     return (
-      part.promised.length > 0 ||
+      promisesOf(entry, part).waits.length > 0 ||
       runs(tendy) ||
       awaitingApproval(tendy) ||
       waitsOnChildren(tendy, part, entries)
@@ -520,7 +559,7 @@ export const finishing = ({
       return null;
     if (occasion.kind === "reconciled" && part.round.state !== "open")
       return null;
-    return waiting(entry.id, part, occasion, entries)
+    return waiting(entry, part, occasion, entries)
       ? null
       : idlePath(entry, part, starter);
   };
@@ -580,6 +619,38 @@ export const finishing = ({
       );
   };
 
+  const promiseKey = (tendy: TendyId, one: Obligated): string =>
+    `${tendy}/${one.toolkit}/${one.key}`;
+
+  const disarm = (tendy: TendyId, one: Obligated): void => {
+    const key = promiseKey(tendy, one);
+    const timer = armed.get(key);
+    if (timer !== undefined) clock.clearTimeout(timer);
+    armed.delete(key);
+  };
+
+  const ranOut = (tendy: TendyId, one: Promised): void => {
+    armed.delete(promiseKey(tendy, one));
+    const part = partOf(tendy);
+    const still =
+      part !== "none" &&
+      part.promised.some(
+        (held) => sameObligation(held, one) && held.until === one.until,
+      );
+    if (still && !open.has(tendy)) judge(tendy, RECONCILED);
+  };
+
+  const arm = (tendy: TendyId, one: Promised): void => {
+    disarm(tendy, one);
+    armed.set(
+      promiseKey(tendy, one),
+      clock.setTimeout(
+        () => ranOut(tendy, one),
+        Math.max(0, Date.parse(one.until) - now()),
+      ),
+    );
+  };
+
   const resume = (): void => {
     const { entries } = roster();
     const listed = new Map<TendyId, RosterEntry>();
@@ -588,6 +659,7 @@ export const finishing = ({
     listed.forEach((entry) => {
       const was = partOf(entry.id);
       if (was === "none") return;
+      was.promised.forEach((one) => arm(entry.id, one));
       if (was.sending.length > 0)
         own(`telling again how ${entry.id} finished`, () =>
           deliver(entry.id, was.sending),
@@ -862,8 +934,10 @@ export const finishing = ({
         [],
         null,
       );
+      arm(tendy, promise);
     },
     unpromised: (tendy, of, how) => {
+      disarm(tendy, of);
       const was = partOf(tendy);
       if (
         was === "none" ||
@@ -883,11 +957,24 @@ export const finishing = ({
       if (how === "dropped" && !open.has(tendy)) judge(tendy, RECONCILED);
     },
     forget: (tendy) => {
+      for (const key of [...armed.keys()])
+        if (key.startsWith(`${tendy}/`)) {
+          clock.clearTimeout(armed.get(key));
+          armed.delete(key);
+        }
       latest.delete(tendy);
       open.delete(tendy);
     },
     resume,
     follow: async (signal) => {
+      signal.addEventListener(
+        "abort",
+        () => {
+          armed.forEach((timer) => clock.clearTimeout(timer));
+          armed.clear();
+        },
+        { once: true },
+      );
       for await (const { tendy, event } of turns.subscribe(signal)) {
         try {
           heard(tendy, event);

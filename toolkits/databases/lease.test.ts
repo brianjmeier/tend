@@ -23,8 +23,13 @@ const worker = defineRole({
 
 type Leased = "starting" | "ready" | "failed" | "gone";
 
-const PROMISED = [
-  { toolkit: "databases", key: "lease", words: "its database" },
+const promisedAt = (now: number) => [
+  {
+    toolkit: "databases",
+    key: "lease",
+    words: "its database",
+    until: new Date(now + 30 * 60_000).toISOString(),
+  },
 ];
 
 const fixture = (first: Leased) => {
@@ -90,13 +95,14 @@ const leaseOf = (answer: Answer): Json => {
 describe("databases.lease promises its holder the mail it says it sends", () => {
   test("a database still building is promised to its holder until the mail that it is ready ends the promise", async () => {
     const { g, w, owner, becomes, mails } = fixture("starting");
+    const asked = g.clock.now();
     const kind = leaseOf(await w.call("databases.lease", { needs: "db" }));
     const building = g.promised(owner);
     becomes("ready");
     await g.advance(5_000);
     expect([kind, building, g.promised(owner), mails()]).toEqual([
       "building",
-      PROMISED,
+      promisedAt(asked),
       [],
       [
         "Your database is ready. Call databases.held for the connection details.",
@@ -115,6 +121,19 @@ describe("databases.lease promises its holder the mail it says it sends", () => 
         "Your database failed. Do not use the saved address. Ask again with databases.lease.",
       ],
     ]);
+  });
+
+  test("a database asked again under the same lease id that fails again still ends its new promise with the mail that says so", async () => {
+    const { g, w, owner, becomes, mails } = fixture("starting");
+    await w.call("databases.lease", { needs: "db" });
+    becomes("failed");
+    await g.advance(5_000);
+    becomes("starting");
+    await w.call("databases.lease", { needs: "db" });
+    const again = g.promised(owner).length;
+    becomes("failed");
+    await g.advance(5_000);
+    expect([again, g.promised(owner), mails().length]).toEqual([1, [], 2]);
   });
 
   test("a database given back while it builds ends the promise with no mail", async () => {

@@ -61,6 +61,7 @@ type Options<I extends ToolInputSchema> = {
   skills?: readonly ToolkitSkillDeclaration[];
   limit: number;
   slots: number;
+  buildsWithin: number;
   idleMs: number;
   input: I;
   says: string;
@@ -150,6 +151,17 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     return result;
   };
   const toolkitId = ToolkitId.spelled(id);
+  const promised = async (tend: Tend, owner: string): Promise<void> => {
+    await tend.store.put(PROMISED + owner, true);
+    await tend.store.remove("notice." + owner);
+    const made = await tend.promise(
+      owner as TendyId,
+      LEASE,
+      "its " + singular,
+      options.buildsWithin,
+    );
+    if (made.kind === "refused") await tend.store.remove(PROMISED + owner);
+  };
   const limit = (tend: Tend) => settingOf(tend, id + ".maxRunning", whole);
   const held = async (tend: Tend, owner: string): Promise<View | null> => {
     if (!tend.resources) return null;
@@ -279,14 +291,8 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
             ),
           ),
         );
-        if (
-          !temporary &&
-          isRecord(next) &&
-          next.kind === "building" &&
-          (await tend.promise(owner as TendyId, LEASE, "its " + singular))
-            .kind !== "refused"
-        )
-          await tend.store.put(PROMISED + owner, true);
+        if (!temporary && isRecord(next) && next.kind === "building")
+          await promised(tend, owner);
         return done("lease", next);
       }
       const may: Cleared = temporary
