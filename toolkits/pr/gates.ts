@@ -85,16 +85,30 @@ const askedOfPeople = (facts: PrFacts): readonly string[] =>
       (facts.tend === null || !sameLogin(login, facts.tend)),
   );
 
+const seenAt = (atHead: readonly Review[]): string =>
+  atHead.length === 0
+    ? "none there"
+    : `${atHead.length} there, by ${atHead.map((review) => mention(review.by)).join(", ")}`;
+
 const approved = (facts: PrFacts, rulings: Rulings): Gate => {
+  const atHead = approvedByPerson(facts).filter(
+    (review) => review.head === facts.head,
+  );
+  if (
+    facts.decision === "REVIEW_REQUIRED" &&
+    (atHead.length > 0 || !rulings.landNeedsApproval)
+  )
+    return gate(
+      "approved",
+      false,
+      `GitHub still requires more approving reviews at the head before it merges: Tend sees ${seenAt(atHead)}`,
+    );
   if (!rulings.landNeedsApproval)
     return gate(
       "approved",
       true,
       "the rulings land a pull request without an approval",
     );
-  const atHead = approvedByPerson(facts).filter(
-    (review) => review.head === facts.head,
-  );
   if (atHead.length > 0)
     return gate(
       "approved",
