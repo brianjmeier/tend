@@ -54,6 +54,7 @@ describe("Safety and Automations where Home's value cannot be heard", () => {
       inUse: () => new Set(),
       hosts: (at) => at === HERE,
       satAt: () => false,
+      sitsHere: true,
       far: () => null,
       touched: () => {},
       report: () => {},

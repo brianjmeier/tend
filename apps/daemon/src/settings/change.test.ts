@@ -459,6 +459,16 @@ describe("a Tendy's set with a setting the question says as code or not in words
             true,
             { kind: "machine" },
           ),
+          listedOf(
+            "models.spent",
+            "Errors that mean a key is spent",
+            { kind: "text", trims: false },
+            "",
+            "Tend",
+            "models",
+            false,
+            { kind: "machine" },
+          ),
         ],
         refusal: () => null,
         writeAll: async (_scope, chosen) => {
@@ -735,7 +745,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     ]).toEqual([["devbox"], ["devbox"], null]);
   });
 
-  test("a search answers only what matches, a long value summed up, and the whole id answers the whole value", async () => {
+  test("a search answers only what matches, a long value summed up, and the whole id answers the whole value; what this machine keeps of a garden's setting is read with the garden's", async () => {
     const changing = changingOf(new Map());
     const nowOf = (answer: Answer): Json =>
       (

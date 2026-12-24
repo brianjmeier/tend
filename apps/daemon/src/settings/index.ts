@@ -19,6 +19,7 @@ import {
   type RoleId,
   type TendyId,
   type JobId,
+  tendJobId,
   tendJobListed,
 } from "../../../../packages/protocol/src/index";
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers";
@@ -123,6 +124,8 @@ export type SettingsOptions = {
   readonly hosts: (garden: TendyId) => boolean;
   /** Whether a garden runs on the machine the person sits at. */
   readonly satAt: (garden: TendyId) => boolean;
+  /** Whether this is the machine the person sits at. */
+  readonly sitsHere: boolean;
   readonly far: (garden: TendyId) => readonly GardenValue[] | null;
   readonly safety: (garden: TendyId) => Safety;
   readonly touched: () => void;
@@ -201,6 +204,8 @@ export const uncarriedWords = (id: string, toolkit: string): string =>
   `${id} is a setting of ${toolkit}, and no role carries ${toolkit}: carry it for a role through roles.carry, then read it again`;
 
 const GARDENS_JOB = tendJobListed("gardens");
+
+const SAFETY = tendJobId("safety");
 
 const jobIn =
   (jobs: ReadonlyMap<JobId, ListedJob>) =>
@@ -318,6 +323,9 @@ type Seen = {
 
 /** Whether a garden's values are read as Settings shows that garden, or as a Tendy hosted here takes them, up to the first garden that does not decide or past it. */
 type Reading = "shown" | "taken" | "past";
+
+/** Whom a garden's values are read for: the Tendies hosted here, or another machine, which takes what Home allows as Home has it. */
+type ReadFor = "here" | "elsewhere";
 
 type Choices = { readonly [id: string]: Json };
 
@@ -517,15 +525,25 @@ export const settingsOn = async (
     return { value: items.map((item) => item.value), from, items };
   };
 
-  /** Whether a garden on another machine decides a setting for a Tendy hosted here. The machine the person sits at decides each, Home each but whether calls are reviewed, and any other garden only what is not critical. */
+  /** Whether a setting lists what Safety allows and refuses, on the machine the person sits at. What it allows there is kept there. */
+  const allowsHere = ({ critical, job, control }: Declared): boolean =>
+    options.sitsHere &&
+    job.id === SAFETY &&
+    critical?.tightens !== undefined &&
+    listOf(control) !== null;
+
+  /** Whether a garden on another machine decides a setting for a Tendy hosted here. The machine the person sits at decides each, Home each but whether calls are reviewed and what is allowed on that machine, and any other garden only what is not critical. */
   const decides = (
     at: TendyId,
     id: SettingId,
-    { critical }: Declared,
+    declared: Declared,
+    readFor: ReadFor,
   ): boolean =>
-    critical === null ||
+    declared.critical === null ||
     options.satAt(at) ||
-    (at === root() && id !== GATE_SAFETY);
+    (at === root() &&
+      id !== GATE_SAFETY &&
+      !(readFor === "here" && allowsHere(declared)));
 
   const holdsBack = ({ critical }: Declared, value: Json): boolean =>
     critical?.tightens?.(value) === true;
@@ -536,13 +554,17 @@ export const settingsOn = async (
     id: SettingId,
     declared: Declared,
     reading: Reading,
+    readFor: ReadFor,
   ): Seen => {
     const [at, ...rest] = way;
-    if (at === undefined) return fallen(declared);
+    if (at === undefined)
+      return reading !== "shown" && readFor === "here" && allowsHere(declared)
+        ? seenHere(part, id, declared)
+        : fallen(declared);
     const from: From = { kind: "chosen", at };
     // Past a garden that does not decide, its machine says what is above it. So only Home decides from there on, and any other garden only holds back.
     const further = (next: Reading): Seen =>
-      walked(part, rest, id, declared, next);
+      walked(part, rest, id, declared, next, readFor);
     const heldBack = (chosen: Seen): Seen => {
       const taken = further("past");
       if (taken.items === null)
@@ -554,7 +576,8 @@ export const settingsOn = async (
     };
     if (!options.hosts(at)) {
       const listed = listedFor(at, id, declared);
-      if (reading === "shown" || decides(at, id, declared)) return listed;
+      if (reading === "shown" || decides(at, id, declared, readFor))
+        return listed;
       // It may narrow what is allowed above it, so until it is heard only what holds back comes past it.
       if (options.far(at) === null) {
         const items = (further("past").items ?? []).filter(({ value }) =>
@@ -620,7 +643,7 @@ export const settingsOn = async (
     const reach = reachOf(id, declared);
     return reach === "thisMachine"
       ? seenHere(part, id, declared)
-      : walked(part, wayUp(garden, reach), id, declared, reading);
+      : walked(part, wayUp(garden, reach), id, declared, reading, "here");
   };
 
   const aboveOf = (
@@ -635,6 +658,7 @@ export const settingsOn = async (
       id,
       declared,
       options.hosts(garden) ? "taken" : "shown",
+      "here",
     );
 
   /** The garden above one hosted here that does not decide this setting for it. */
@@ -645,7 +669,7 @@ export const settingsOn = async (
   ): TendyId | null =>
     options.hosts(garden)
       ? (wayUp(garden, reachOf(id, declared)).find(
-          (at) => !options.hosts(at) && !decides(at, id, declared),
+          (at) => !options.hosts(at) && !decides(at, id, declared, "here"),
         ) ?? null)
       : null;
 
@@ -755,9 +779,32 @@ export const settingsOn = async (
     return reach !== "homeAlone" || garden === root();
   };
 
+  /** Home, where it runs on another machine, so that what it allows does not count here. */
+  const homePassed = (declared: Declared): TendyId | null => {
+    const home = root();
+    return home !== null && !options.hosts(home) && allowsHere(declared)
+      ? home
+      : null;
+  };
+
+  /** Whether this machine keeps a setting of its own: what is only its own, and what it allows itself while Home runs on another machine. */
+  const keepsHere = (id: SettingId, declared: Declared): boolean =>
+    reachOf(id, declared) === "thisMachine" ||
+    homePassed(declared) !== null ||
+    (allowsHere(declared) &&
+      Object.hasOwn(choicesIn(writer.doc().part(MACHINE_PART)), id));
+
   const listedHere = (id: SettingId, declared: Declared): ListedSetting => {
     const doc = writer.doc();
     const read = seenHere((key) => doc.part(key), id, declared);
+    const home = homePassed(declared);
+    const uncounted =
+      home === null
+        ? []
+        : (listedFor(home, id, declared).items ?? []).filter(
+            ({ value, from }) =>
+              from.kind === "chosen" && !holdsBack(declared, value),
+          );
     return {
       setting: {
         id,
@@ -773,9 +820,9 @@ export const settingsOn = async (
       above: { kind: "default" },
       aboveValue: null,
       default: declared.default,
-      items: read.items,
+      items: read.items === null ? null : [...read.items, ...uncounted],
       critical: criticalListed(declared.critical),
-      passes: null,
+      passes: home,
     };
   };
 
@@ -815,10 +862,10 @@ export const settingsOn = async (
     id: SettingId,
     declared: Declared,
   ): Written | Answer => {
-    const here = reachOf(id, declared) === "thisMachine";
-    if (here && at.kind !== "machine")
+    const onlyHere = reachOf(id, declared) === "thisMachine";
+    if (onlyHere && at.kind !== "machine")
       return refused("invalid", thisMachineWords(id));
-    if (here)
+    if (at.kind === "machine" && keepsHere(id, declared))
       return {
         key: MACHINE_PART,
         now: (doc) => seenHere((key) => doc.part(key), id, declared).value,
@@ -1147,8 +1194,7 @@ export const settingsOn = async (
     },
     here: (id) => {
       const declared = declarationsNow().get(id);
-      if (declared === undefined || reachOf(id, declared) !== "thisMachine")
-        return null;
+      if (declared === undefined || !keepsHere(id, declared)) return null;
       const doc = writer.doc();
       const read = seenHere((key) => doc.part(key), id, declared);
       return {
@@ -1173,7 +1219,14 @@ export const settingsOn = async (
         garden,
         values: values.map(([id, declared]) => ({
           id,
-          ...seen((key) => doc.part(key), garden, id, declared, "taken"),
+          ...walked(
+            (key) => doc.part(key),
+            wayUp(garden, reachOf(id, declared)),
+            id,
+            declared,
+            "taken",
+            "elsewhere",
+          ),
         })),
       }));
     },
@@ -1213,8 +1266,7 @@ export const settingsOn = async (
       [...declarationsNow()]
         .filter(
           ([id, declared]) =>
-            reachOf(id, declared) === "thisMachine" &&
-            !options.chosenElsewhere.has(id),
+            keepsHere(id, declared) && !options.chosenElsewhere.has(id),
         )
         .map(([id, declared]) => listedHere(id, declared)),
     write: writeOne,

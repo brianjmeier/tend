@@ -885,6 +885,7 @@ describe("only that exact call, by that Tendy, closes its Safety ask", () => {
         closed.push([ask, how]);
       },
       decided: async () => refused("invalid", "no decision is kept here"),
+      keptOn: () => "home",
       keep: async () => doneAll({}),
       report: () => {},
     });

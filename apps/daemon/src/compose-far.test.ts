@@ -1285,7 +1285,7 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
   });
 });
 
-describe("Always allow on a Safety ask keeps the person's decision at Home, wherever Home and the Builder run", () => {
+describe("Always allow on a Safety ask keeps the person's decision at Home, and on the computer the person sits at while Home runs on another machine", () => {
   const pairWith = async (homeOn: "dialing" | "devbox") =>
     linkedPairOn(
       await rulesCode(),
@@ -1362,13 +1362,6 @@ describe("Always allow on a Safety ask keeps the person's decision at Home, wher
     ]);
   });
 
-  const decided = (says: string, pattern: string): Json => ({
-    says,
-    grants: { kind: "allow", on: "tool", pattern },
-    role: null,
-    until: { kind: "never" },
-  });
-
   const patternsOf = (decisions: Json): readonly Json[] =>
     Array.isArray(decisions)
       ? decisions.map(
@@ -1378,48 +1371,120 @@ describe("Always allow on a Safety ask keeps the person's decision at Home, wher
         )
       : [];
 
-  test("with Home on the far machine and its decisions changed there after this one last heard them, Always allow here adds only its decision to the list Home holds then, and a decision removed at Home stays removed", async () => {
-    const { pair, ask } = await refusedHere();
-    const peek = decided("Peek the shelf", "shelf.peek {}");
-    const pickles = decided(
-      "Pickles on the shelf",
-      'shelf.put {"item":"pickles"}',
-    );
-    const honey = decided("Honey on the shelf", 'shelf.put {"item":"honey"}');
-    await rpc(pair.far(), "settings.write", pair.far().app, {
-      tendy: await homeOf(pair.far()),
-      id: "safety-rules.decisions",
-      path: [],
-      value: [peek, pickles],
-    });
-    await until(
-      () => decisionsAt(pair.home),
-      (seen) => patternsOf(seen).length === 2,
-    );
-    pair.holdListingsOut();
-    await rpc(pair.far(), "settings.write", pair.far().app, {
-      tendy: await homeOf(pair.far()),
-      id: "safety-rules.decisions",
-      path: [],
-      value: [pickles, honey],
-    });
-    const answering = rpc(pair.home, "asks.answer", pair.home.app, {
+  const alwaysAllow = (daemon: Daemon, ask: string) =>
+    rpc(daemon, "asks.answer", daemon.app, {
       ask,
       version: 1,
       replies: [{ kind: "picked", labels: ["Always allow"], words: "" }],
     });
-    const kept = await until(
-      () => decisionsAt(pair.far()),
-      (seen) => patternsOf(seen).length === 3,
+
+  const keptHere = async (daemon: Daemon): Promise<Json> =>
+    listedOf(
+      (await rpc(daemon, "settings.listHere", daemon.app, {})).body,
+    ).find(([id]) => id === "safety-rules.decisions")?.[1] ?? null;
+
+  const checksOn = (daemon: Daemon): number =>
+    daemon.program.deliveries().filter((one) => RULES_CHECK.test(one.text))
+      .length;
+
+  test("with Home on the far machine, Always allow here is kept here and lets the call through in every garden here, and Home and its machine go on as they were", async () => {
+    const { pair, token, ask } = await refusedHere();
+    const root = await homeOf(pair.home);
+    const card = (await firstData(pair.home)).data.asks.find(
+      (one) => one.id === ask,
+    )!;
+    const answered = await alwaysAllow(pair.home, ask);
+    const jam = { call: "shelf.put", input: { item: "jam" } };
+    const first = (await rpc(pair.home, "tools.call", token, jam)).body;
+    const again = (await rpc(pair.home, "tools.call", token, jam)).body;
+    const launched = pair.home.program.launches().length;
+    await startOn(pair.home, root, "local", "reviewing");
+    const beside = (
+      await rpc(pair.home, "tools.call", tendyToken(pair.home, launched), jam)
+    ).body;
+    const reviewed = checksOn(pair.home);
+    const kept = [await keptHere(pair.home), await decisionsAt(pair.far())];
+    await rpc(pair.home, "settings.changeHere", pair.home.app, {
+      id: "safety-rules.decisions",
+      value: null,
+      was: kept[0]!,
+    });
+    const asked = arrived(pair.home, "tools.call", token, jam);
+    await until(
+      async () => checksOn(pair.home),
+      (count) => count > reviewed,
     );
-    pair.letListingsOutGo();
-    const answered = await answering;
     await pair.stop();
+    await (await asked).answer.catch(() => null);
+    expect(JSON.stringify(card)).toContain(
+      "Safety allows this exact call from now on in the gardens on this computer, as your decision in Settings › Safety › On this computer, where you can remove it",
+    );
     expect(answered.status).toBe(200);
-    expect(patternsOf(kept)).toEqual([
-      'shelf.put {"item":"pickles"}',
-      'shelf.put {"item":"honey"}',
-      'shelf.put {"item":"jam"}',
+    expect([first, again, beside].map(kindOfBody)).toEqual([
+      "done",
+      "done",
+      "done",
+    ]);
+    expect(kept.map(patternsOf)).toEqual([['shelf.put {"item":"jam"}'], []]);
+    expect(reviewed).toBe(1);
+  });
+
+  test("with Home on the far machine, what Home allows is reviewed here and not there, and what Home refuses is refused here too", async () => {
+    const pair = await pairWith("devbox");
+    const root = await homeOf(pair.home);
+    await startOn(pair.home, root, "local", "reviewing");
+    await startOn(pair.home, root, "devbox", "reviewing");
+    await rpc(pair.far(), "settings.write", pair.far().app, {
+      tendy: root,
+      id: "safety-rules.rules",
+      path: [],
+      value: [
+        { kind: "tool", tier: "allow", pattern: "shelf.put*" },
+        { kind: "tool", tier: "denyAbsolute", pattern: "shelf.peek*" },
+      ],
+    });
+    const uncounted = await until(
+      async () =>
+        (await rpcAnswer(pair.home, "settings.listHere", pair.home.app, {}))
+          .find((one) => one.setting.id === "safety-rules.rules")
+          ?.items?.map((one) => one.value) ?? [],
+      (items) => items.length > 0,
+    );
+    const peek = async (daemon: Daemon) =>
+      kindOfBody(
+        (
+          await rpc(daemon, "tools.call", tendyToken(daemon, 0), {
+            call: "shelf.peek",
+            input: {},
+          })
+        ).body,
+      );
+    const jam = { call: "shelf.put", input: { item: "jam" } };
+    const peeked = await peek(pair.home);
+    const there = kindOfBody(
+      (await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 0), jam))
+        .body,
+    );
+    const asked = arrived(
+      pair.home,
+      "tools.call",
+      tendyToken(pair.home, 0),
+      jam,
+    );
+    const reviewed = await until(
+      async () => checksOn(pair.home),
+      (count) => count > 0,
+    );
+    await pair.stop();
+    await (await asked).answer.catch(() => null);
+    expect([peeked, there, checksOn(pair.far()), reviewed]).toEqual([
+      "refused denied",
+      "done",
+      0,
+      1,
+    ]);
+    expect(uncounted).toEqual([
+      { kind: "tool", tier: "allow", pattern: "shelf.put*" },
     ]);
   });
 
@@ -1437,10 +1502,10 @@ describe("Always allow on a Safety ask keeps the person's decision at Home, wher
     pair.clock.leap(PING_WAIT_MS);
   };
 
-  test("with the link to Home's machine silent between the check and the send, Always allow here is refused saying Home's machine stopped answering so it may not have been kept, nothing waits to be sent, and Home never keeps it", async () => {
-    const { pair, ask } = await refusedHere();
+  test("with the link to Home's machine silent between the check and the send, Always allow on the far machine is refused saying Home's machine stopped answering so it may not have been kept, nothing waits to be sent, and Home never keeps it", async () => {
+    const { pair, ask } = await refusedOnFar();
     pair.silence();
-    const answering = await arrived(pair.home, "asks.answer", pair.home.app, {
+    const answering = await arrived(pair.far(), "asks.answer", pair.far().app, {
       ask,
       version: 1,
       replies: [{ kind: "picked", labels: ["Always allow"], words: "" }],
@@ -1448,38 +1513,15 @@ describe("Always allow on a Safety ask keeps the person's decision at Home, wher
     await leapedFor(pair.clock, QUIET_MS);
     await lostByBoth(pair);
     const always = await answering.answer;
-    const waiting = (await firstData(pair.home)).data.waiting;
+    const waiting = (await firstData(pair.far())).data.waiting;
     pair.mend();
     await leapedFor(pair.clock, QUIET_MS);
-    const kept = await decisionsAt(pair.far());
+    const kept = await decisionsAt(pair.home);
     await pair.stop();
     expect(
       (always.body as { readonly error: { readonly why: string } }).error.why,
     ).toBe(STOPPED_ANSWERING);
     expect([waiting, patternsOf(kept)]).toEqual([[], []]);
-  });
-
-  test("with the link silent once Home's machine has the send, Always allow here says it stopped answering so it may not have been kept, and Home has kept it", async () => {
-    const { pair, ask } = await refusedHere();
-    await bothRead(pair);
-    pair.dropReplyTo("settings.add");
-    const answering = rpc(pair.home, "asks.answer", pair.home.app, {
-      ask,
-      version: 1,
-      replies: [{ kind: "picked", labels: ["Always allow"], words: "" }],
-    });
-    const kept = await until(
-      () => decisionsAt(pair.far()),
-      (seen) => patternsOf(seen).length === 1,
-    );
-    await pair.clock.passes(QUIET_MS);
-    await lostByBoth(pair);
-    const always = await answering;
-    await pair.stop();
-    expect(
-      (always.body as { readonly error: { readonly why: string } }).error.why,
-    ).toBe(STOPPED_ANSWERING);
-    expect(patternsOf(kept)).toEqual(['shelf.put {"item":"jam"}']);
   });
 
   test("settings.add takes only Always allow's decisions: on the model ladders and on Home's rules it is refused in words that say what it is for, at Home and from the far machine across the link", async () => {
@@ -1626,35 +1668,31 @@ describe("Always allow on a Safety ask keeps the person's decision at Home, wher
     expect(checks).toEqual([1, 0, 1]);
   });
 
-  test("with Home's machine out of reach, Always allow here is refused saying so and that Allow once still works, nothing is kept to write later, and Allow once lets the call run", async () => {
-    const { pair, token, ask } = await refusedHere();
-    await pair.cut();
+  test("with Home's machine out of reach, Always allow on the far machine is refused saying so and that Allow once still works, nothing is kept to write later, and Allow once lets the call run", async () => {
+    const { pair, token, ask } = await refusedOnFar();
+    const far = pair.far();
+    await cutOff(pair);
     await until(
       async () =>
-        (await rpcAnswer(pair.home, "machines.links", pair.home.app, {})).every(
+        (await rpcAnswer(far, "machines.links", far.app, {})).every(
           (one) => one.link.kind !== "connected",
         ),
       (gone) => gone,
     );
-    const always = await rpc(pair.home, "asks.answer", pair.home.app, {
-      ask,
-      version: 1,
-      replies: [{ kind: "picked", labels: ["Always allow"], words: "" }],
-    });
-    const waiting = (await firstData(pair.home)).data.waiting;
-    const once = await rpc(pair.home, "asks.answer", pair.home.app, {
+    const always = await alwaysAllow(far, ask);
+    const waiting = (await firstData(far)).data.waiting;
+    const once = await rpc(far, "asks.answer", far.app, {
       ask,
       version: 1,
       replies: [{ kind: "picked", labels: ["Allow once"], words: "" }],
     });
     const put = (
-      await rpc(pair.home, "tools.call", token, {
+      await rpc(far, "tools.call", token, {
         call: "shelf.put",
         input: { item: "jam" },
       })
     ).body;
-    await pair.stopFar();
-    await pair.far().stop();
+    await pair.stop();
     expect(
       (always.body as { readonly error: { readonly why: string } }).error.why,
     ).toBe(
@@ -1665,6 +1703,23 @@ describe("Always allow on a Safety ask keeps the person's decision at Home, wher
       200,
       { kind: "done", done: { items: ["jam"] } },
     ]);
+  });
+
+  test("with Home's machine out of reach, Always allow here is kept here and lets the call run", async () => {
+    const { pair, token, ask } = await refusedHere();
+    await cutOff(pair);
+    const always = await alwaysAllow(pair.home, ask);
+    const kept = await keptHere(pair.home);
+    const put = (
+      await rpc(pair.home, "tools.call", token, {
+        call: "shelf.put",
+        input: { item: "jam" },
+      })
+    ).body;
+    await pair.stop();
+    expect(always.status).toBe(200);
+    expect(patternsOf(kept)).toEqual(['shelf.put {"item":"jam"}']);
+    expect(kindOfBody(put)).toBe("done");
   });
 });
 
