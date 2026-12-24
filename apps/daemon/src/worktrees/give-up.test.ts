@@ -95,6 +95,7 @@ const shed = async (): Promise<{
   const toolkits = worktreesToolkits(
     () => unowned,
     () => trees,
+    (tendy) => (tendy === moss ? "Moss" : null),
     SHED,
   );
   const tool = (name: string, tend: Tend, input: Json): Promise<Answer> => {
@@ -157,7 +158,7 @@ describe("giving up a worktree no Tendy owns, as a tool", () => {
       [],
     ]);
     expect(seen.mailed).toEqual([
-      `The person pressed Give up on the worktree: Given up: ${kept}.`,
+      `The person pressed Give up on the worktree of Moss: Given up: ${kept}.`,
     ]);
   });
 
@@ -179,6 +180,34 @@ describe("giving up a worktree no Tendy owns, as a tool", () => {
       ),
     ).toEqual(["denied", "invalid"]);
     expect(await owners(trees)).toEqual([moss]);
+  });
+});
+
+describe("the cards say whose work it is by name", () => {
+  const prose = (view: View | undefined): string =>
+    view?.kind === "card"
+      ? view.items
+          .flatMap((item) => (item.kind === "prose" ? [item.markdown] : []))
+          .join(" ")
+      : "";
+
+  test("the Give up card and the drop card name the Tendy, and one with no record says so in words, never by its id", async () => {
+    const { tool } = await shed();
+    const seen: Seen = { drawn: [], mailed: [] };
+    const nobody = TendyId.spelled("t-nobody");
+
+    await tool("drop", byFern(seen), {
+      machine: SHED,
+      tendy: moss,
+      branch: "moss-work",
+    });
+    await tool("giveUp", byFern(seen), { machine: SHED, owner: nobody });
+
+    expect(seen.drawn.map(prose)).toEqual([
+      `Drop the changes Moss left on moss-work, saved on ${SHED}? They are gone for good.`,
+      `Give up the worktree of a Tendy no longer on this machine's roster, on ${SHED}? No Tendy here owns it.`,
+    ]);
+    expect(seen.drawn.map(prose).join(" ")).not.toContain(nobody);
   });
 });
 
@@ -204,6 +233,7 @@ describe("changes saved on this machine, as tools", () => {
         saved: [
           {
             tendy: moss,
+            name: "Moss",
             branch: "moss-work",
             repository: remote,
             files: 1,
@@ -252,7 +282,7 @@ describe("changes saved on this machine, as tools", () => {
         ),
     ).toBe(true);
     expect(seen.mailed[0]).toBe(
-      `The person pressed Drop on the changes of ${moss} saved on moss-work: dropped ${MOSS_WORK}, 1 file of 1 byte.`,
+      `The person pressed Drop on the changes of Moss saved on moss-work: dropped ${MOSS_WORK}, 1 file of 1 byte.`,
     );
   });
 });

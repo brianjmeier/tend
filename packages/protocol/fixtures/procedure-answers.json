@@ -1431,6 +1431,7 @@
       "saved": [
         {
           "tendy": "t-moss",
+          "name": "Moss",
           "branch": "t-moss",
           "repository": "https://github.com/o/shed.git",
           "files": 2,

@@ -1166,6 +1166,7 @@ const composeIn = async (
     changing: () => changing,
     strays: () => unowned,
     saving: () => trees,
+    naming: (tendy) => roster.nameOf(tendy),
     machine,
     again: async (input) =>
       linkWaited(outcomeIn(await asked("models.askAgain", input, PERSON))),
