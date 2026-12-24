@@ -8,6 +8,7 @@ import {
   doneAll,
   filledSince,
   getTendy,
+  isRecord,
   json,
   list,
   nullable,
@@ -44,6 +45,7 @@ export type Result =
       readonly round: number;
       readonly branch: string;
       readonly head: string;
+      readonly why: string;
       readonly summary: string;
     }
   | { readonly kind: "stopped"; readonly round: number; readonly why: string };
@@ -84,10 +86,29 @@ const workCodec = union<Work>({
   findings: { findings: list(finding) },
 });
 
-export const resultCodec = union<Result>({
-  handedIn: { round: whole, branch: text, head: text, summary: text },
+const resultNow = union<Result>({
+  handedIn: {
+    round: whole,
+    branch: text,
+    head: text,
+    why: text,
+    summary: text,
+  },
   stopped: { round: whole, why: text },
 });
+
+export const resultCodec: Decoder<Result> = {
+  decode: (value, where, refuse) =>
+    resultNow.decode(
+      isRecord(value) &&
+        value["kind"] === "handedIn" &&
+        !Object.hasOwn(value, "why")
+        ? { ...value, why: "" }
+        : value,
+      where,
+      refuse,
+    ),
+};
 
 const claimCodec = struct<Claim>({ result: resultCodec, at: whole });
 
@@ -193,6 +214,9 @@ export const notACommitWords = (head: string): string =>
 
 export const EMPTY_SUMMARY =
   "the summary cannot be empty: say what the change does";
+
+export const EMPTY_HANDED_IN_WHY =
+  "the why cannot be empty: say what was wrong or missing before, and for whom";
 
 export const EMPTY_WHY =
   "the why cannot be empty: say what keeps the work from going on";
@@ -438,6 +462,7 @@ const received = async (
   const handed = await tend.call(DEFAULT_RECEIVER, {
     branch: result.branch,
     head: result.head,
+    why: result.why,
     summary: result.summary,
   });
   return handed.kind === "refused" && handed.refusal.kind.kind === "unknown"
@@ -621,6 +646,7 @@ const handIn = async (
   input: {
     readonly branch: string;
     readonly head: string;
+    readonly why: string;
     readonly summary: string;
   },
 ): Promise<Answer> => {
@@ -632,6 +658,7 @@ const handIn = async (
     return refused("invalid", notYourBranchWords(input.branch, here.branch));
   if (typeof parseCommitId(input.head) !== "string")
     return refused("invalid", notACommitWords(input.head));
+  if (input.why.trim() === "") return refused("invalid", EMPTY_HANDED_IN_WHY);
   if (input.summary.trim() === "") return refused("invalid", EMPTY_SUMMARY);
   const long = resultRefusal(HANDED_IN, input.summary);
   if (long !== null) return refused("invalid", long);
@@ -640,6 +667,7 @@ const handIn = async (
     round,
     branch: input.branch,
     head: input.head,
+    why: input.why,
     summary: input.summary,
   }));
 };
@@ -724,8 +752,13 @@ export default defineToolkit({
       call: assign,
     },
     handIn: {
-      says: "Hands in the commit you checked. Push the branch first for a pull request. A local hand-in uses this clone. The branch is the branch your worktree holds, head its full commit id, summary what the change does, its first line a title. This is your result: nothing else leaves it. Its answer says what received it, such as the pull request opened from your branch.",
-      input: { branch: "string", head: "string", summary: "string" },
+      says: "Hands in the commit you checked. Push the branch first for a pull request. A local hand-in uses this clone. The branch is the branch your worktree holds, head its full commit id, why what was wrong or missing before and for whom, summary what the change does, its first line a title. A pull request opened from it describes the why first, then the summary. This is your result: nothing else leaves it. Its answer says what received it, such as the pull request opened from your branch.",
+      input: {
+        branch: "string",
+        head: "string",
+        why: "string",
+        summary: "string",
+      },
       onlyReads: false,
       calledBy: "anyone",
       call: handIn,
@@ -738,7 +771,7 @@ export default defineToolkit({
       call: stop,
     },
     handedIn: {
-      says: "A Builder's last result, by its id: { kind: handedIn, round, branch, head, summary }, { kind: stopped, round, why }, or null before its first. It is kept after the Builder ends. pull is the address of the pull request its last hand-in opened by default, or null.",
+      says: "A Builder's last result, by its id: { kind: handedIn, round, branch, head, why, summary }, { kind: stopped, round, why }, or null before its first. It is kept after the Builder ends. pull is the address of the pull request its last hand-in opened by default, or null.",
       input: { of: "string" },
       onlyReads: true,
       calledBy: "anyone",

@@ -16,6 +16,7 @@ import { wrote, type Wrote } from "./send";
 export type HandedIn = {
   readonly branch: string;
   readonly head: string;
+  readonly why: string;
   readonly summary: string;
 };
 
@@ -134,7 +135,7 @@ export const handedIn = async (tend: Tend, asked: HandedIn): Promise<Wrote> => {
     head: asked.branch,
     base: looked.defaultBranchRef.name,
     title: titleOf(asked.summary),
-    body: asked.summary,
+    body: `${asked.why.trim()}\n\n${asked.summary.trim()}`,
   });
   return opened.kind === "done"
     ? wrote({

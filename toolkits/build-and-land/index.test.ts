@@ -307,9 +307,12 @@ const loopGarden = () => {
         }),
       );
     }
-    return g
-      .tendOf(builder)
-      .call("build.handIn", { branch: builder, head: at, summary });
+    return g.tendOf(builder).call("build.handIn", {
+      branch: builder,
+      head: at,
+      why: "Silent.",
+      summary,
+    });
   };
   const approvedAt = (at: string): { readonly [field: string]: Json } => ({
     reviews: startOf([
@@ -746,6 +749,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     const again = await g.tendOf(built).call("build.handIn", {
       branch: built,
       head: heads.get(built)!,
+      why: "Silent.",
       summary: "Build the shelf",
     });
     shows(built);
@@ -804,6 +808,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     return loop.g.tendOf(built).call("build.handIn", {
       branch: built,
       head: at,
+      why: "Silent.",
       summary: "Build the shelf",
     });
   };
@@ -864,6 +869,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     const again = await loop.g.tendOf(built).call("build.handIn", {
       branch: built,
       head: loop.heads.get(built)!,
+      why: "Silent.",
       summary: "Build the shelf",
     });
     loop.shows(built);
@@ -907,6 +913,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     const unreleased = await g.tendOf(builder).call("build.handIn", {
       branch: builder,
       head: at,
+      why: "Silent.",
       summary: "Build the shelf",
     });
     await look();
@@ -920,6 +927,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     const handed = await g.tendOf(builder).call("build.handIn", {
       branch: builder,
       head: at,
+      why: "Silent.",
       summary: "Build the shelf",
     });
     await look();
@@ -1538,6 +1546,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       await g.tendOf(built).call("build.handIn", {
         branch: built,
         head: at,
+        why: "Silent.",
         summary: "Build the shelf",
       }),
     );
@@ -1772,6 +1781,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       await g.tendOf(built).call("build.handIn", {
         branch: built,
         head: at,
+        why: "Silent.",
         summary: "The lid holds as it is",
       }),
     );

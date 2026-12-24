@@ -326,7 +326,7 @@ describe("pr.open", () => {
       (pr.tools as { readonly [name: string]: { readonly says: string } }).open
         ?.says,
     ).toBe(
-      "Open a draft pull request from a branch of the same repository, already pushed, into base; asked again for a branch that has an open pull request, it opens nothing and names that one. For a stacked one, base is its parent's branch.",
+      "Open a draft pull request from a branch of the same repository, already pushed, into base; asked again for a branch that has an open pull request, it opens nothing and names that one. For a stacked one, base is its parent's branch. body opens with why the change is made: what was wrong or missing before, and for whom; then what it does.",
     );
   });
 });
