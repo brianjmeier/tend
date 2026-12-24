@@ -56,7 +56,7 @@ const withAsks = (...asks: Call[]): Data => ({
 const shown = (
   data: Data,
   before: readonly CallId[] | null = [CallId.spelled("before")],
-) => cardsAfter(data, before, NOW).map(({ card }) => String(card.ask));
+) => cardsAfter(data, before, NOW).map(({ ask }) => String(ask));
 
 describe("since when the person has asked over the other windows", () => {
   test("it is the first of their latest words that all went out here, so asking about a card does not take it away", () => {
@@ -90,7 +90,7 @@ describe("since when the person has asked over the other windows", () => {
 });
 
 describe("the cards that show over the other windows", () => {
-  test("those that came after by Home or any Tendy that grows in it, oldest first, and none that was here before, whatever the clocks of their machines say", () => {
+  test("those that came after by Home or any Tendy that grows in it, and none that was here before, whatever the clocks of their machines say", () => {
     const data = withAsks(
       card("later", PERILLA.id, "2026-12-23T10:20:00Z"),
       card("sooner", INNER.id, "2026-12-23T10:10:00Z"),
@@ -99,7 +99,7 @@ describe("the cards that show over the other windows", () => {
       card("own", HOME.id, "2026-12-23T10:15:00Z"),
     );
     expect([shown(data), shown(data, null)]).toEqual([
-      ["behind", "sooner", "own", "later"],
+      ["later", "sooner", "behind", "own"],
       [],
     ]);
   });
