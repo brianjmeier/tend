@@ -5,7 +5,7 @@ use crate::update_port::{Ported, needs_port, port};
 use crate::update_hold::{HOLD_KEEPALIVE, UpdatePermit, hold_when_idle};
 use crate::update_stager::{Behind, HEALTH_BOUND, MIB, StageIo, Stager, build_document, is_build_identity, layout_of, running_build_id, system_stage_io};
 use crate::update_choice::{Choice, Offers, Standing};
-use crate::updater::{ARTIFACT_CAP, Asked, Backend, Build, Checked, Download, Hold, Holding, InstallFailure, Installing, NextCheck, Phase, Preparing, Progress, Snapshot, StageFailure, Updater, Waited, Work, is_newer_build};
+use crate::updater::{ARTIFACT_CAP, Asked, Backend, Build, Checked, Download, Hold, Holding, InstallFailure, Installing, NextCheck, Phase, Preparing, Progress, Snapshot, StageFailure, Updater, Waited, Work, commits_in, is_newer_build};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -126,14 +126,16 @@ async fn listed(url: &str) -> Result<Vec<Listed>, String> {
     response.json().await.map_err(unread)
 }
 
-const CANDIDATES_TRIED: usize = 3;
-
 /// A candidate's title counts its commits on main. The date only decides between titles without a count.
-fn newest_candidates(list: Vec<Listed>) -> Vec<String> {
+fn newest_candidates(list: Vec<Listed>, running: &str) -> Vec<String> {
     let named = |tag: &str| tag.strip_prefix("candidate-").is_some_and(|id| id.len() == 8 && id.bytes().all(|byte| byte.is_ascii_hexdigit()));
-    let mut candidates: Vec<Listed> = list.into_iter().filter(|one| !one.draft && named(&one.tag_name)).collect();
+    let ahead = |one: &Listed| match (one.commits(), commits_in(running)) {
+        (Some(listed), Some(here)) => listed > here,
+        _ => true,
+    };
+    let mut candidates: Vec<Listed> = list.into_iter().filter(|one| !one.draft && named(&one.tag_name) && ahead(one)).collect();
     candidates.sort_by(|one, other| other.commits().cmp(&one.commits()).then_with(|| other.created_at.cmp(&one.created_at)));
-    candidates.into_iter().take(CANDIDATES_TRIED).map(|one| one.tag_name).collect()
+    candidates.into_iter().map(|one| one.tag_name).collect()
 }
 
 fn newer_of<A>(released: Result<Option<Checked<A>>, String>, candidate: Result<Option<Checked<A>>, String>) -> Result<Option<Checked<A>>, String> {
@@ -185,7 +187,7 @@ struct Feed<R: Runtime> {
 impl<R: Runtime> Feed<R> {
     async fn candidate(&self, releases: &Releases) -> Result<Option<Checked<Update>>, String> {
         let mut first = None;
-        for tag in newest_candidates(listed(&releases.list).await?) {
+        for tag in newest_candidates(listed(&releases.list).await?, &self.running) {
             let found = self.read(Some(format!("{}/{tag}/latest.json", releases.downloads)), Standing::Candidate).await;
             if let Ok(Some(checked)) = found {
                 return Ok(Some(Checked { page: Some(format!("{}/{tag}", releases.pages)), ..checked }));
@@ -867,6 +869,21 @@ mod tests {
         pages.push(("/download/candidate-ab12cd34/latest.json", feed_of("0.0.26+860.dddddddd.0123456789ab")));
         let offer = Reader::on(&github(pages), HERE).chose(Offers::Candidates).await;
         assert_eq!(offer.notes.as_deref(), Some(LATER));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn broken_newest_candidates_do_not_strand_an_older_good_one() {
+        let titled = |count: u64| serde_json::json!({ "tag_name": format!("candidate-{count:08}"), "name": format!("Candidate {count:08}, commit {count} on main"), "draft": false, "created_at": "2026-12-24T00:00:00Z" });
+        let list = serde_json::Value::from((860..=890).rev().step_by(5).map(titled).collect::<Vec<_>>()).to_string();
+        let channel = github(vec![("/latest.json", feed_of("0.0.25+31efaa674eee")), ("/list", list), ("/download/candidate-00000875/latest.json", feed_of("0.0.26+875.cccccccc.0123456789ab"))]);
+        let offer = Reader::on(&channel, "0.0.26+870.ab12cd34.0123456789ab").chose(Offers::Candidates).await;
+        assert_eq!((offer.phase, offer.notes.as_deref()), (Phase::Available, Some("0.0.26+875.cccccccc.0123456789ab")));
+        assert_eq!(channel.requests.load(Ordering::SeqCst), 2 + 4, "the released feed, the list, and the four candidates from 890 down to 875");
+
+        let newest = github(vec![("/latest.json", feed_of("0.0.25+31efaa674eee")), ("/list", serde_json::Value::from((860..=890).rev().step_by(5).map(titled).collect::<Vec<_>>()).to_string())]);
+        let offer = Reader::on(&newest, "0.0.26+890.ab12cd34.0123456789ab").chose(Offers::Candidates).await;
+        assert_eq!((offer.phase, offer.version), (Phase::Idle, None));
+        assert_eq!(newest.requests.load(Ordering::SeqCst), 2, "no candidate at or behind the running build is asked for");
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

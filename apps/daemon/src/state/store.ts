@@ -9,6 +9,7 @@ import {
 
 import {
   DatabaseError,
+  thrownWords,
   type Database,
 } from "../../../../packages/world/src/index";
 
@@ -20,7 +21,16 @@ type Schema = {
   };
 };
 
-const VERSION = 1;
+export type Step = (database: Database) => void;
+
+const FIRST = 1;
+
+// Each step takes the database one state version on: the first from 1 to 2, the next from 2 to 3. A step is never edited or removed once shipped, because a database at any older version climbs every step after it.
+export const STEPS: readonly Step[] = [];
+
+const latestOf = (steps: readonly Step[]): number => FIRST + steps.length;
+
+const VERSION = latestOf(STEPS);
 
 export const WAL_KEPT_BYTES = 1 << 20;
 
@@ -53,8 +63,8 @@ const INSERT_DOCUMENT_QUERY = built
   .insertInto("document")
   .values({ revision: 0, build: null })
   .compile();
-const SET_VERSION_QUERY =
-  sql`pragma user_version = ${sql.lit(VERSION)}`.compile(built);
+const setVersion = (version: number) =>
+  sql`pragma user_version = ${sql.lit(version)}`.compile(built);
 const SELECT_DOCUMENT_QUERY = built
   .selectFrom("document")
   .select(["revision", "build"])
@@ -113,8 +123,24 @@ const made = (database: Database): void =>
     database.run(CREATE_PART_QUERY);
     database.run(CREATE_DOCUMENT_QUERY);
     database.run(INSERT_DOCUMENT_QUERY);
-    database.run(SET_VERSION_QUERY);
+    database.run(setVersion(FIRST));
   });
+
+const climbed = (database: Database, steps: readonly Step[]): void => {
+  const from = versionOf(database);
+  const to = latestOf(steps);
+  let at = from;
+  try {
+    database.atomically(() => {
+      for (; at < to; at += 1) steps[at - FIRST]!(database);
+      database.run(setVersion(to));
+    });
+  } catch (error) {
+    throw new Error(
+      `the state database could not be brought from state version ${from} to ${to}: its step from ${at} to ${at + 1} failed: ${thrownWords(error)}`,
+    );
+  }
+};
 
 const storedIn = (database: Database): Stored => {
   const [document] = database.rows(
@@ -157,14 +183,36 @@ export const inspected = (database: Database): Readied => {
   return { kind: "stored", stored: storedIn(database) };
 };
 
-export const readied = (database: Database): Readied => {
-  database.run(WAL_QUERY);
-  database.run(SYNC_QUERY);
-  database.run(JOURNAL_LIMIT_QUERY);
-  database.run(OVERWRITE_QUERY);
-  if (versionOf(database) === 0) made(database);
-  return inspected(database);
-};
+export type Standing =
+  | { readonly kind: "newer"; readonly version: number }
+  | { readonly kind: "older" }
+  | { readonly kind: "current" };
+
+export const standingThrough =
+  (steps: readonly Step[]) =>
+  (database: Database): Standing => {
+    const version = versionOf(database);
+    if (version > latestOf(steps)) return { kind: "newer", version };
+    return version < latestOf(steps) ? { kind: "older" } : { kind: "current" };
+  };
+
+export const readiedThrough =
+  (steps: readonly Step[], beforeClimbing: (database: Database) => void) =>
+  (database: Database): Readied => {
+    database.run(WAL_QUERY);
+    database.run(SYNC_QUERY);
+    database.run(JOURNAL_LIMIT_QUERY);
+    database.run(OVERWRITE_QUERY);
+    const isNew = versionOf(database) === 0;
+    if (isNew) made(database);
+    const standing = standingThrough(steps)(database);
+    if (standing.kind === "newer") return standing;
+    if (standing.kind === "older") {
+      if (!isNew) beforeClimbing(database);
+      climbed(database, steps);
+    }
+    return { kind: "stored", stored: storedIn(database) };
+  };
 
 export const land = (database: Database, landing: Landing): void =>
   database.atomically(() => {

@@ -9,6 +9,30 @@ person's state, the toolkits that work today will still work, and the
 phone can still read the garden. The person chooses when to switch. If a
 check fails, keep the working build and say what needs attention.
 
+## One download, every upgrade step
+
+An update goes straight from the build a machine runs to the newest one it
+may take, and never installs the builds in between. The new build carries
+every upgrade step ever shipped and takes, in order, each one the data has
+not had yet.
+
+- The [state database](../apps/daemon/src/state/store.ts) has numbered
+  steps: 1 to 2, 2 to 3, and so on. A start takes every missing step in one
+  transaction. If a step fails, the database stays as it was and the start
+  is refused in that step's words. A database newer than the build is
+  refused, as before.
+- Before the database climbs, Tend keeps a copy of it as the older build
+  left it, so that build can still be returned to.
+- Changes to what the state holds are listed once, in
+  [upgrades](../apps/daemon/src/upgrades/index.ts), and each marks itself
+  done. A start takes each one not done yet.
+- Before the switch, the staged check takes the same steps on its private
+  copy. A step that would fail refuses the update, and the current build
+  keeps running.
+- With candidates chosen, the app tries every listed candidate newer than
+  the running build, newest first, until one qualifies. A broken newest
+  candidate does not hold back an older good one.
+
 ## Which version matters?
 
 | Boundary      | What must agree                                                            | Proof                                                                                           |

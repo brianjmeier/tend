@@ -86,9 +86,15 @@ export const toldOnce = async ({
   await writer.commit(() => new Map([[key, true]]));
 };
 
+export const restoreDroppedToolkits = async (writer: Writer): Promise<void> => {
+  if (writer.doc().part(KEPT_TOOLKITS) === null) await writer.commit(restore);
+};
+
+export const tellKeptToolkits = (telling: Telling): Promise<void> =>
+  toldOnce({ ...telling, key: KEPT_TOOLKITS });
+
 export const keepDroppedToolkits = async (telling: Telling): Promise<void> => {
   if (telling.root() === null) return;
-  if (telling.writer.doc().part(KEPT_TOOLKITS) === null)
-    await telling.writer.commit(restore);
-  await toldOnce({ ...telling, key: KEPT_TOOLKITS });
+  await restoreDroppedToolkits(telling.writer);
+  await tellKeptToolkits(telling);
 };

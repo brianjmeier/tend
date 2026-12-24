@@ -11,6 +11,7 @@ import {
   writtenByNewer,
 } from "../state/index";
 import { movesDue, movesIn, movesWords, WHY_MOVED } from "../porting/sdk-moves";
+import { UPGRADES, upgradedCopy, type Upgrade } from "../upgrades/index";
 import {
   checkedCode,
   reachedFrom,
@@ -34,6 +35,7 @@ export type Preparing = {
   readonly build: BuildId;
   readonly compiler: Compiler;
   readonly against: Against;
+  readonly upgrades: readonly Upgrade[];
 };
 
 type Place = Pick<World, "files" | "clock" | "ids" | "databases" | "processes">;
@@ -77,8 +79,14 @@ const openedCopy = async (
       kind: "refused",
       why: `the private copy of ${preparing.state} is held by ${opened.holder}`,
     };
+  const upgraded = await upgradedCopy(opened.writer, preparing.upgrades);
   const folders = ownFoldersOf(chosenHere(opened.writer.doc(), CODE_OWN));
   await opened.writer.close();
+  if (upgraded.kind === "refused")
+    return {
+      kind: "refused",
+      why: `${preparing.state} would not finish upgrading under build ${preparing.build}: ${upgraded.why}`,
+    };
   if (opened.fellBack?.lost.kind === "unreadable") return unreadable(preparing);
   if (opened.fellBack?.lost.kind === "missing")
     return {
@@ -254,6 +262,7 @@ export const runPrepare = async (
       build,
       compiler,
       against: asked.against,
+      upgrades: UPGRADES,
     });
     if (prepared.kind === "refused") {
       say("err", `${prepared.why}\n`);
