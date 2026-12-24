@@ -47,6 +47,11 @@ export type SecretsAsked = {
   readonly ids: readonly SettingId[];
 };
 
+export type ProgramSignIn = {
+  readonly program: string;
+  readonly why: string;
+};
+
 const anyValue = (description: string): Schemed<Json> => ({
   ...json,
   schema: { description },
@@ -140,6 +145,17 @@ export const secretsAsked = struct<SecretsAsked>({
   garden: said(TendyId, GARDEN),
   ids: secretIds,
 });
+
+export const programSignIn = struct<ProgramSignIn>({
+  program: said(text, "The program's command, as gcloud."),
+  why: said(
+    text,
+    "What you need it signed in for, in one line the person reads on the card.",
+  ),
+});
+
+export const SECRETS_SIGN_IN_SAYS =
+  "Asks the person to sign in to a command-line program on the machine you run on, such as gcloud when its sign-in expired. Tend starts the program's sign-in here and puts a card on your board with its sign-in link and a hidden field for the code the page gives the person; their code goes straight to the program, and you never see it. You hear by letter that it is signed in, that the program refused the sign-in, or that it expired because the person did not answer in time. Never start a program's sign-in yourself, and never make a page or a tunnel for one.";
 
 export const SETTINGS_READ_SAYS = `Reads a garden's settings, to set the garden up as the person asks. Name the garden by its id or its name, as Home. With find null it lists every setting by section, each by its id and label only; Secrets, Roles, Toolkits and Boards are sections too, and Models and accounts also lists each machine, by what it offers. With find, such as spent, it answers only what matches a setting's label, id, section or words, or says that nothing here matches: then tell the person so at once, and do not look for it elsewhere. A setting found comes with its label, its section, what it holds now, what this garden holds itself as here (null when it takes the garden above's), what it takes, and critical: why a press on it on a board asks the person first and a move of a garden that changes it is told to them, or null. A long value comes summed up: find with the setting's whole id gives the whole value. A secret comes with its label and whether one is kept, never its value. A toolkit comes with needs, what it needs beside it, such as the role that carries it, other toolkits, a repository or Automations on: read it before you propose the toolkit, and propose all it needs in the same set. Under runs, a role's models and accounts, each by an id to change it with (roles.<role>.models, roles.<role>.accounts), what it is now, its words as the settings page shows them, the garden it comes from and critical. Under machines, what a machine offers: its programs, with the models and accounts each offers, or why nothing is offered from it. Under thisMachine, when you read your own garden and it is hosted on the machine you run on, that machine's name and those of its own settings that match, such as the person's folder of toolkits and roles. To show settings to the person, draw them on your board with board.describe in the parts the Settings page draws with: SettingRow(garden, id) for one, as SettingRow("home", "pr.landNeedsApproval"), GardenSettings(garden, shows) for a garden's, shows "set here" or "all", or a section such as GardensSection(); what the person presses there is written as theirs.`;
 

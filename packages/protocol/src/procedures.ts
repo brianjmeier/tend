@@ -70,7 +70,9 @@ import { boardLayout, gardenPress, layoutRequest } from "./described";
 import { WHY_AT_MOST, type After } from "./garden-tree";
 import { SNOOZE_SAYS, snoozing } from "./snooze";
 import {
+  programSignIn,
   SECRETS_ASK_SAYS,
+  SECRETS_SIGN_IN_SAYS,
   secretsAsked,
   SETTINGS_CHANGE_SAYS,
   SETTINGS_READ_SAYS,
@@ -1121,6 +1123,18 @@ export const PROCEDURES = {
     }),
     unkept,
     { calls: ["secrets.ask"], says: SECRETS_ASK_SAYS, onlyReads: false },
+  ),
+  "secrets.signIn": withTool(
+    "theirMachine",
+    programSignIn,
+    answer,
+    caller,
+    unkept,
+    {
+      calls: ["secrets.signIn"],
+      says: SECRETS_SIGN_IN_SAYS,
+      onlyReads: false,
+    },
   ),
   "settings.add": procedure(
     "judgedWhereItLands",

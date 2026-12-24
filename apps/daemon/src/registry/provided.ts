@@ -20,6 +20,7 @@ import { mcpProxyToolkit } from "../mcp-proxy/toolkit";
 import { lookToolkit } from "../overlay/look";
 import type { Plugins } from "../plugins/index";
 import { pluginsToolkit } from "../plugins/toolkit";
+import { signInToolkit, type ProgramSignIns } from "../secrets/sign-in";
 import { settingsToolkits, type Changing } from "../settings/change";
 import { worktreesToolkit } from "../worktrees/give-up";
 import type { Strays } from "../worktrees/index";
@@ -38,6 +39,7 @@ type Ports = {
   readonly machine: string;
   readonly again: (input: ModelsAskedAgain) => Promise<Answer>;
   readonly views: () => Views;
+  readonly signIn: () => ProgramSignIns;
   readonly look: (tend: Tend, asked: LookAsked) => Promise<Answer>;
 };
 
@@ -50,6 +52,7 @@ export const providedToolkits = (ports: Ports): readonly Toolkit[] => [
   ...moveToolkits(ports.moves),
   derivedToolkit("machines.held", "Garden", "anyRole", ports.machines),
   ...settingsToolkits(ports.changing),
+  signInToolkit(ports.signIn),
   worktreesToolkit(ports.strays, ports.machine),
   modelsToolkit(ports.again),
   viewsToolkit(ports.views),
@@ -75,5 +78,6 @@ export const forInspection = (): readonly Toolkit[] =>
     machine: "inspection",
     again: cannotCall,
     views: cannotCall,
+    signIn: cannotCall,
     look: cannotCall,
   });

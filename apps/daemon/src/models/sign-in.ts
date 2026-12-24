@@ -76,6 +76,7 @@ export type SignIns = {
   status(key: string): Signing<SignInStanding>;
   cancel(key: string): Promise<Signing<SignInStanding>>;
   underWay(program: string): readonly SignInUnderWay[];
+  settled(key: string): Promise<SignInStatus> | null;
 };
 
 export type SignInsOptions = {
@@ -492,5 +493,12 @@ export const signIns = (options: SignInsOptions): SignIns => {
           ],
     );
 
-  return { begin, complete, status, cancel, underWay };
+  return {
+    begin,
+    complete,
+    status,
+    cancel,
+    underWay,
+    settled: (key) => runs.get(key)?.settled ?? null,
+  };
 };

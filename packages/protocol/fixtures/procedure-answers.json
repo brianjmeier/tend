@@ -58,6 +58,13 @@
     "kind": "done",
     "done": { "asked": "ask-made-up" }
   },
+  "secrets.signIn": {
+    "kind": "queued",
+    "condition": {
+      "waitsFor": "the person to sign in to Google Cloud",
+      "on": { "kind": "asks", "asks": ["ask-made-up"] }
+    }
+  },
   "settings.listHere": [
     {
       "setting": {

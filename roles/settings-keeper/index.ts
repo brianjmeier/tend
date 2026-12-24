@@ -17,6 +17,7 @@ export default defineRole({
     "settings.change",
     "settings.withdraw",
     "secrets.ask",
+    "secrets.signIn",
     "models.askAgain",
   ],
   listens: [],
