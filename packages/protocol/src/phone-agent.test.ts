@@ -62,8 +62,15 @@ describe("what a Tendy may ask of the person's phone", () => {
         message("555&body=hi"),
         message(null, "  "),
         message(null, "a".repeat(PHONE_WORDS_MOST + 1)),
+        message("\u202Emoc.elpmaxe@ana"),
+        message("ana\u200B@example.com"),
+        message("x%3Fbcc%3Dy@example.com"),
+        message(null, "Pay \u202E01$\u202C now"),
       ].map(taken),
-    ).toEqual([false, false, false, false, false, false]);
+    ).toEqual(Array.from({ length: 10 }, () => false));
+    expect(
+      taken(message(null, "See you \u{1F468}\u200D\u{1F469}\u200D\u{1F467}")),
+    ).toBe(true);
   });
 
   test("an alarm is a time of day and a timer runs a second to a day", () => {
@@ -101,9 +108,11 @@ test("words said to the phone go with one app's screen or none, and neither runs
     saying("a".repeat(PHONE_WORDS_MOST + 1), null),
     saying("What is this?", seen("a".repeat(PHONE_SIGHT_MOST + 1))),
     saying("What is this?", { app: " ", text: "" }),
+    saying("What is this?", { app: "Slack\u202E", text: "" }),
   ]).toEqual([
     "decoded",
     "decoded",
+    "refused",
     "refused",
     "refused",
     "refused",

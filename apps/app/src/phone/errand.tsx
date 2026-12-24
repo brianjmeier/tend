@@ -14,6 +14,8 @@ import type { Asked, SurfaceAsk } from "./surface";
 
 export const ERRANDS_AGAIN_MS = 5_000;
 
+export const ERRAND_ARMS_MS = 700;
+
 const WHY_MOST = 500;
 
 const NONE: readonly PhoneErrand[] = [];
@@ -43,15 +45,31 @@ const lengthWords = (seconds: number): string => {
 const named = (label: string): string | null =>
   label.trim() === "" ? null : label;
 
-// The address as a browser would open it, so a look-alike name shows as what it is.
-const addressOf = (url: string): string => new URL(url).href;
+// A web or mail address as a browser would spell it, so a look-alike name shows as what it is.
+const hostOf = (domain: string): string =>
+  new URL(`https://${domain}`).hostname;
 
-export const errandShown = (errand: Errand): ErrandShown => {
+const recipientOf = (to: string): string => {
+  const at = to.lastIndexOf("@");
+  return at === -1 ? to : `${to.slice(0, at)}@${hostOf(to.slice(at + 1))}`;
+};
+
+/** The errand as the sheet shows it and the phone does it. */
+export const plainErrand = (errand: Errand): Errand => {
+  if (errand.kind === "link")
+    return { kind: "link", url: new URL(errand.url).href };
+  return errand.kind === "message" && errand.to !== null
+    ? { ...errand, to: recipientOf(errand.to) }
+    : errand;
+};
+
+export const errandShown = (asked: Errand): ErrandShown => {
+  const errand = plainErrand(asked);
   switch (errand.kind) {
     case "link":
       return {
         title: "Open this link?",
-        what: addressOf(errand.url),
+        what: errand.url,
         beside: null,
         press: "Open link",
         icon: "external",
@@ -141,8 +159,16 @@ export function Errands({
 }) {
   const errands = useErrands(on, call, clock);
   const [ended, setEnded] = useState<ReadonlySet<string>>(new Set<string>());
+  const [armed, setArmed] = useState<string | null>(null);
   const pressing = useRef(false);
   const next = errands.find((one) => !ended.has(one.id));
+  const nextId = next?.id ?? null;
+  // A press meant for the page beneath does nothing to a sheet that has just come up.
+  useEffect(() => {
+    if (nextId === null) return;
+    const timer = clock.setTimeout(() => setArmed(nextId), ERRAND_ARMS_MS);
+    return () => clock.clearTimeout(timer);
+  }, [nextId, clock]);
   if (next === undefined) return null;
   const { id, errand } = next;
   const end = async (decide: () => Promise<ErrandOutcome>): Promise<void> => {
@@ -159,8 +185,7 @@ export function Errands({
   const decline = (): void =>
     void end(async () => ({ kind: "declined" }) as const);
   const shown = errandShown(errand);
-  const allowed: Errand =
-    errand.kind === "link" ? { kind: "link", url: shown.what } : errand;
+  const allowed = plainErrand(errand);
   return (
     <BottomSheet key={id} title={shown.title} onDismiss={decline}>
       <p className="m-0 max-h-40 overflow-y-auto text-ui font-semibold whitespace-pre-wrap wrap-anywhere">
@@ -179,10 +204,12 @@ export function Errands({
             label: shown.press,
             icon: shown.icon,
             kind: "primary",
-            onPress: () =>
+            onPress: () => {
+              if (armed !== id) return;
               void end(async () =>
                 outcomeFrom(await ask({ kind: "errand", errand: allowed })),
-              ),
+              );
+            },
           },
           {
             key: "no",

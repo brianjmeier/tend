@@ -24,7 +24,12 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { FAKE_START, manualClock } from "../../../../packages/world/src/fake";
 import type { Arrival } from "../kit/offered";
-import { Errands, errandShown, ERRANDS_AGAIN_MS } from "./errand";
+import {
+  ERRAND_ARMS_MS,
+  Errands,
+  errandShown,
+  ERRANDS_AGAIN_MS,
+} from "./errand";
 import type { Asked, Pin, SurfaceAsk, Talk } from "./surface";
 import {
   TALK_FRESH_MS,
@@ -266,14 +271,19 @@ describe("what Home asks of the phone", () => {
     return { client: read, asks, clock };
   };
 
-  test("the phone does nothing until the person presses, then does exactly what the sheet showed and tells Home", async () => {
-    const { client, asks } = bench([link]);
+  test("the phone does nothing until the person presses on a sheet that has been up a moment, then does exactly what it showed and tells Home", async () => {
+    const { client, asks, clock } = bench([link]);
     await waitFor(() =>
       expect(body().getByRole("dialog").textContent).toContain(
         "https://example.com/report",
       ),
     );
     expect(asks).toEqual([]);
+    fireEvent.click(body().getByRole("button", { name: "Open link" }));
+    await settle();
+    expect(asks).toEqual([]);
+    clock.advance(ERRAND_ARMS_MS);
+    await settle();
     fireEvent.click(body().getByRole("button", { name: "Open link" }));
     await settle();
     expect([
@@ -306,11 +316,13 @@ describe("what Home asks of the phone", () => {
   });
 
   test("what the phone could not do reaches Home in the phone's words", async () => {
-    const { client } = bench([alarm], {
+    const { client, clock } = bench([alarm], {
       kind: "refused",
       why: "This phone has no clock app that takes alarms.",
     });
     await waitFor(() => body().getByRole("button", { name: "Set alarm" }));
+    clock.advance(ERRAND_ARMS_MS);
+    await settle();
     fireEvent.click(body().getByRole("button", { name: "Set alarm" }));
     await settle();
     expect(callsOf(client, "phone.errandEnded")).toEqual([
@@ -319,6 +331,37 @@ describe("what Home asks of the phone", () => {
         outcome: {
           kind: "failed",
           why: "This phone has no clock app that takes alarms.",
+        },
+      },
+    ]);
+  });
+
+  test("a mail address is shown and written as a browser spells its domain, so a look-alike shows as what it is", async () => {
+    const mail: PhoneErrand = {
+      id: "errand-3",
+      errand: {
+        kind: "message",
+        to: "support@b\u0430nk.example",
+        text: "My card is blocked",
+      },
+    };
+    const { asks, clock } = bench([mail]);
+    await waitFor(() =>
+      expect(body().getByRole("dialog").textContent).toContain(
+        "To support@xn--bnk-6cd.example.",
+      ),
+    );
+    clock.advance(ERRAND_ARMS_MS);
+    await settle();
+    fireEvent.click(body().getByRole("button", { name: "Start message" }));
+    await settle();
+    expect(asks).toEqual([
+      {
+        kind: "errand",
+        errand: {
+          kind: "message",
+          to: "support@xn--bnk-6cd.example",
+          text: "My card is blocked",
         },
       },
     ]);

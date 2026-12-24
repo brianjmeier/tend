@@ -23,7 +23,7 @@ export type PhoneSight = { readonly app: string; readonly text: string };
 
 export const phoneSight = struct<PhoneSight>({
   app: refined(text, (app) =>
-    app.trim() !== "" && app.length <= PHONE_APP_MOST
+    app.trim() !== "" && app.length <= PHONE_APP_MOST && !/\p{C}/u.test(app)
       ? null
       : `an app's name holds 1 to ${PHONE_APP_MOST} characters`,
   ),
@@ -113,10 +113,16 @@ const label = described(text, "what it is for, in a few words", (value) =>
 
 // Someone a message can be addressed to: a phone number or an email address, and nothing an address could carry more in.
 const RECIPIENT =
-  /^(?:\+?[0-9][0-9 ()-]{1,30}|[^\s@?&,;:/<>"]+@[^\s@?&,;:/<>"]+)$/;
+  /^(?:\+?[0-9][0-9 ()-]{1,30}|[^\s@?&,;:/<>"%]+@[^\s@?&,;:/<>"%]+)$/;
+
+// Characters that turn the direction of text, so what is shown would read as something else.
+const turning = (value: string): boolean =>
+  /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u.test(value);
 
 export const errand = union<Errand>({
-  link: { url: described(text, "the whole https address", linkRefusal) },
+  link: {
+    url: described(text, "the whole https or http address", linkRefusal),
+  },
   app: {
     name: described(
       text,
@@ -133,15 +139,15 @@ export const errand = union<Errand>({
         text,
         "a phone number or an email address, or null to let the person choose the app and who it goes to",
         (value) =>
-          RECIPIENT.test(value)
+          RECIPIENT.test(value) && !unprintable(value)
             ? null
             : "a message goes to one phone number or one email address",
       ),
     ),
     text: described(text, "the message, for the person to send", (value) =>
-      value.trim() !== "" && value.length <= PHONE_WORDS_MOST
+      value.trim() !== "" && value.length <= PHONE_WORDS_MOST && !turning(value)
         ? null
-        : `a message holds 1 to ${PHONE_WORDS_MOST} characters`,
+        : `a message holds 1 to ${PHONE_WORDS_MOST} characters, none that turn its direction`,
     ),
   },
   alarm: {
