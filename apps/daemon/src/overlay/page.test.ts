@@ -3,7 +3,10 @@ import { describe, expect, test } from "bun:test";
 import {
   HEARD_WAIT_MS,
   HERE_AGAIN_MS,
+  LETS_GO_WITHIN_MS,
   NONE_READ,
+  NOT_ASKED,
+  type LetGo,
 } from "../../../../packages/protocol/src/overlay";
 import { FAKE_START } from "../../../../packages/world/src/fake";
 import { manualClock } from "../../../../packages/world/src/manual-clock";
@@ -20,10 +23,14 @@ const made = () => {
     left += 1;
   });
   const answers: number[] = [];
-  const says = (changes: number, shown = true) => {
+  const says = (
+    changes: number,
+    shown = true,
+    letGo: LetGo | null = NOT_ASKED,
+  ) => {
     const quits = new AbortController();
     void page
-      .here({ changes, shown }, quits.signal)
+      .here({ changes, shown, letGo }, quits.signal)
       .then((told) => answers.push(told.changes));
     return quits;
   };
@@ -147,5 +154,61 @@ describe("the overlay's page saying it is there", () => {
     says(2);
     await settle();
     expect(answers).toEqual([2, 2]);
+  });
+});
+
+describe("the overlay's page asked to let the keyboard go", () => {
+  const asked = () => {
+    const { clock, page } = made();
+    const heard: (number | null)[] = [];
+    const says = (letGo: LetGo | null) =>
+      void page
+        .here({ changes: 1, shown: true, letGo }, new AbortController().signal)
+        .then((told) => heard.push(told.letGo));
+    return { clock, page, heard, says };
+  };
+
+  test("each page that waits hears it at once, and what one says is the answer, each time anew", async () => {
+    const { page, heard, says } = asked();
+    says(NOT_ASKED);
+    const first = page.letGo();
+    await settle();
+    says({ n: 1, keyboard: "let-go" });
+    const answers = [await first];
+    const second = page.letGo();
+    await settle();
+    says({ n: 2, keyboard: "writing" });
+    answers.push(await second);
+    expect([answers, heard]).toEqual([
+      ["let-go", "writing"],
+      [1, 2],
+    ]);
+  });
+
+  test("with no page there is nothing to let go, and one that does not answer in a second counts as in use, which it hears too late to answer", async () => {
+    const { clock, page, heard, says } = asked();
+    const none = await page.letGo();
+    says(NOT_ASKED);
+    const late = page.letGo();
+    await settle();
+    clock.advance(LETS_GO_WITHIN_MS);
+    const answers = [none, await late];
+    says({ n: 1, keyboard: "let-go" });
+    const next = page.letGo();
+    clock.advance(LETS_GO_WITHIN_MS);
+    answers.push(await next);
+    expect([answers, heard]).toEqual([
+      ["elsewhere", "used", "used"],
+      [1, 2],
+    ]);
+  });
+
+  test("a page of an older build, which knows nothing of this, is not woken for it and counts as in use", async () => {
+    const { clock, page, heard, says } = asked();
+    says(null);
+    const answer = page.letGo();
+    await settle();
+    clock.advance(LETS_GO_WITHIN_MS);
+    expect([await answer, heard]).toEqual(["used", []]);
   });
 });

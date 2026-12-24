@@ -254,6 +254,13 @@ when the window is on another space, where an app can stop drawing and the pictu
 why: the screen is locked, the app is starting or not responding, or the window
 is a popup whose rows are in another one.
 
+The overlay's chat has the keyboard while it is open. When a Tendy that has taken
+over clicks, the chat lets go of it and stays open. Once you have pressed in its box
+or put anything there, it keeps the keyboard until you send or close it, however
+long you think. The click is then refused, and the Tendy hears that you are writing.
+A click is also refused while another field, a menu or a picker is open there, while
+you dictate, and for two seconds after you pressed anything else in it.
+
 | Tool                | Does                                                                      |
 | ------------------- | ------------------------------------------------------------------------- |
 | `computer.open`     | Opens an app in the background.                                           |

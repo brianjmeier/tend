@@ -18,6 +18,7 @@ import {
   askFor,
   CARD_NEEDED,
   listUnread,
+  onlyOurs,
   type AppHere,
 } from "./allow";
 import {
@@ -138,6 +139,9 @@ const SECURE =
 
 const NOT_IN_FRONT =
   "That window could not be brought to the front, so nothing was sent. Work in it in the background, or try again.";
+
+const WRITING =
+  "The person is writing in Tend's chat, which has the keyboard, so nothing was sent. Give the computer back and go on in the background if you can. If not, wait until they have sent it.";
 
 const COVERED =
   "Another window would catch the pointer there, so nothing was done. Look again, or choose another point.";
@@ -827,6 +831,15 @@ const macOn = ({ world, folder }: Tend): Mac => {
             if (front !== null) {
               const points = front.points.map(({ x, y }) => ({ x, y }));
               let now = await stands(doing, target, { raise: true, points });
+              if (now.pointer?.front === false) {
+                // The chat holds the keyboard while the app beneath stays in front, so no way to raise a window takes it back.
+                const keyboard = await onlyOurs(doing.tend).freeKeyboard();
+                if (keyboard === "writing") throw held("unreachable", WRITING);
+                if (keyboard === "used")
+                  throw held("unreachable", NOT_IN_FRONT);
+                if (keyboard === "let-go")
+                  now = await stands(doing, target, { raise: true, points });
+              }
               if (now.pointer?.front === false) {
                 // The driver knows more ways to raise a window, and takes a second over each.
                 await call(doing, doing.who.tendy, "bring_to_front", at);

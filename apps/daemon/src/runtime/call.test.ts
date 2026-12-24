@@ -1099,6 +1099,7 @@ const benchOn = async (
       allowApp: async () => {
         throw new Error("no app is allowed here");
       },
+      freeKeyboard: async () => "elsewhere",
     },
     troubles: () => [],
     openAsks: () => [],

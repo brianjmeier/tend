@@ -181,7 +181,10 @@ const hostFor = (
   const settings = new Map<string, SettingValue>(declared);
   return {
     call: absent("call"),
-    computer: { allowApp: absent("allowApp") },
+    computer: {
+      allowApp: absent("allowApp"),
+      freeKeyboard: absent("freeKeyboard"),
+    },
     lastWrote: absent("lastWrote"),
     pressable: absent("pressable"),
     supervises: absent("supervises"),

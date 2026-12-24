@@ -10,6 +10,7 @@ import { fakeVisibility } from "../../test-support/visibility";
 import { driven } from "../../../../tests/acceptance/steps";
 import {
   NONE_READ,
+  NOT_ASKED,
   NOT_LISTENING,
   type Glance,
   type Hearing,
@@ -464,6 +465,7 @@ describe("talking once through the Mac's ear", () => {
                 clock,
                 fakeVisibility(),
                 () => void companion.reread(),
+                async () => "elsewhere",
               ),
             );
           return null;
@@ -575,6 +577,8 @@ const screenCall = (glances: readonly (Glance | "refuses")[]) => {
   return { calls, call };
 };
 
+const UNASKED = { changes: NONE_READ, letGo: NOT_ASKED };
+
 describe("whether Home's ear takes wake-word sentences", () => {
   test("only while Home's Tendy is on the screen to hear them, not from its settings alone nor while Tend is hidden", async () => {
     const home = await overlayHome(OVERLAY_LISTEN);
@@ -582,11 +586,11 @@ describe("whether Home's ear takes wake-word sentences", () => {
     const listens = async () => (await earPortsOf(call).wake()).listen;
     try {
       const unseen = await listens();
-      await call("overlay.here", { changes: NONE_READ, shown: true });
+      await call("overlay.here", { ...UNASKED, shown: true });
       const there = await listens();
-      await call("overlay.here", { changes: NONE_READ, shown: false });
+      await call("overlay.here", { ...UNASKED, shown: false });
       const hidden = await listens();
-      await call("overlay.here", { changes: NONE_READ, shown: true });
+      await call("overlay.here", { ...UNASKED, shown: true });
       await home.write(OVERLAY_LISTEN, false);
       const deaf = await listens();
       await home.write(OVERLAY_LISTEN, true);

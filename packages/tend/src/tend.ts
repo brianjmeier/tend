@@ -121,6 +121,7 @@ import {
   type OpenAsksRead,
   type TroublesOpenRead,
 } from "./open-asks";
+import type { ChatKeyboard } from "../../protocol/src/overlay";
 import type { AllowedApp } from "./allowed-apps";
 import { LANDED_BY_ITS_TENDY, PERSON_LANDS_NOTHING } from "./land";
 
@@ -375,6 +376,8 @@ export const RUN_AS_IS: RunAsked = { unset: [] };
 
 export type ComputerUse = {
   allowApp(app: AllowedApp): Promise<Answer>;
+  // Has the overlay's chat let the keyboard go for a Tendy that takes over, unless the person uses it there.
+  freeKeyboard(): Promise<ChatKeyboard>;
 };
 
 export type Tend = {
@@ -1393,6 +1396,10 @@ export const openTend = (opening: Opening): Opened => {
               answeredByThePerson(tend, COMPUTER)
                 ? act(() => host.computer.allowApp(app))
                 : Promise.resolve(refused("denied", APP_ALLOWED_BY_THE_PERSON)),
+            freeKeyboard: () =>
+              ending.signal.aborted
+                ? Promise.resolve("used")
+                : host.computer.freeKeyboard(),
           }
         : null,
     lastWrote: (tendy) => host.lastWrote(tendy),

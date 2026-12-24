@@ -1191,6 +1191,7 @@ const daemon = async (
         allowApp: async () => {
           throw new Error("no app is allowed here");
         },
+        freeKeyboard: async () => "elsewhere",
       },
       troubles: () => [...troubles],
       openAsks: () => asks.open(),

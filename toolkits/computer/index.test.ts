@@ -83,6 +83,42 @@ const until = async (is: () => boolean) => {
   expect(is()).toBe(true);
 };
 
+describe("a click in front while the overlay's chat has the keyboard", () => {
+  const clicks = async (keyboard: "let-go" | "writing" | "used") => {
+    const { g, tend, mac } = ready();
+    await look(tend);
+    await tend.call("computer.takeOver", { why: "sorting" });
+    mac.now({ front: false });
+    let asks = 0;
+    g.chat(() => {
+      asks += 1;
+      mac.now({ front: keyboard === "let-go" });
+      return keyboard;
+    });
+    const answer = await tend.call("computer.click", click);
+    const sent = mac.asked.map((one) => one.tool);
+    return {
+      answer,
+      asks,
+      reached: ["bring_to_front", "click"].filter((one) => sent.includes(one)),
+    };
+  };
+
+  test("lands once the chat has let go, without the driver raising the window again", async () => {
+    const { answer, asks, reached } = await clicks("let-go");
+    expect([answer.kind, asks, reached]).toEqual(["done", 1, ["click"]]);
+  });
+
+  test("is refused with nothing sent while the person writes there, and says to go on from behind or wait; else as for any window that does not come to the front", async () => {
+    const [writing, used] = [await clicks("writing"), await clicks("used")];
+    expect([writing.reached, used.reached]).toEqual([[], []]);
+    expect(why(writing.answer)).toBe(
+      "The person is writing in Tend's chat, which has the keyboard, so nothing was sent. Give the computer back and go on in the background if you can. If not, wait until they have sent it.",
+    );
+    expect(why(used.answer)).toContain("could not be brought to the front");
+  });
+});
+
 describe("a page whose rows come late", () => {
   /** Lets time pass for as long as a call waits. */
   const inTime = async (g: Garden, calling: Promise<Answer>) => {

@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -25,6 +26,7 @@ import type {
   TendyId,
   WaitingCall,
 } from "../../../../packages/protocol/src/index";
+import type { ChatKeyboard } from "../../../../packages/protocol/src/overlay";
 import type { Clock, Ids } from "../../../../packages/world/src/index";
 import type { FilePorts } from "../composer/attachments";
 import {
@@ -64,6 +66,7 @@ import {
 } from "./companion";
 import { SenseMarks } from "./ear-level";
 import { stayHere } from "./here";
+import { inUseOn, useWriting } from "./in-use";
 import type { EarState, HeardShown } from "./watch";
 import type { Pose } from "../../../../packages/view/src/index";
 import {
@@ -168,6 +171,7 @@ const useCompanion = (
   client: Client,
   clock: Timers,
   visibility: Visibility,
+  letsGo: () => Promise<ChatKeyboard>,
 ) => {
   useEffect(() => companion.stop, [companion]);
   useEffect(
@@ -177,8 +181,14 @@ const useCompanion = (
   useEffect(() => void companion.reread(), [companion, shown]);
   useEffect(
     () =>
-      stayHere(client.call, clock, visibility, () => void companion.reread()),
-    [client, clock, visibility, companion],
+      stayHere(
+        client.call,
+        clock,
+        visibility,
+        () => void companion.reread(),
+        letsGo,
+      ),
+    [client, clock, visibility, companion, letsGo],
   );
   return useSyncExternalStore(companion.watch, companion.shown);
 };
@@ -652,7 +662,27 @@ export function OverlayApp({
     () => sightingOf(client.call, allowingOf(client.call)),
     [client],
   );
-  const senses = useCompanion(companion, shown.kind, client, clock, visibility);
+  const writing = useWriting(
+    held.draft !== "" || held.files.length > 0,
+    shown.kind === "open",
+    clock.now,
+  );
+  const reads = useRef(writing);
+  reads.current = writing;
+  const letsGo = useCallback(async (): Promise<ChatKeyboard> => {
+    const { isWriting, untouchedMs } = reads.current;
+    const inUse = inUseOn(document, isWriting(), untouchedMs());
+    const keyboard = await tray.letGo(inUse !== null);
+    return keyboard === "kept" ? (inUse ?? "used") : keyboard;
+  }, [tray]);
+  const senses = useCompanion(
+    companion,
+    shown.kind,
+    client,
+    clock,
+    visibility,
+    letsGo,
+  );
   const sensing = sensesOf(senses.watching, senses.ear);
   const { leaving, ended } = useLeaving(shown.kind, tray, clock);
   const stage = leaving ?? shown.kind;
@@ -811,6 +841,7 @@ export function OverlayApp({
           "flex h-dvh w-dvw gap-2 overflow-hidden bg-transparent",
           laid,
         )}
+        {...writing.follows}
         onKeyDown={putAway}
       >
         <button
