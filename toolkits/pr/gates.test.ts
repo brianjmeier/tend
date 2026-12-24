@@ -319,6 +319,30 @@ describe("holds GitHub shows that no reading of the reviews may lift", () => {
     });
   });
 
+  test("GitHub's review-required decision holds the land past the approvals Tend counts at the head, and the rulings cannot lift it", () => {
+    const one = handFacts({ decision: "REVIEW_REQUIRED" });
+    expect(shut(one)).toEqual(["approved"]);
+    expect(whyOf(one, "approved")).toBe(
+      "GitHub still requires more approving reviews at the head before it merges: Tend sees 1 there, by @ana",
+    );
+    expect(landingOf(one, DEFAULT_RULINGS, NOW)).toBeNull();
+    expect(
+      landBlocks(one, DEFAULT_RULINGS, true, NOW).map((gate) => gate.gate),
+    ).toEqual(["approved"]);
+    const none = handFacts({ decision: "REVIEW_REQUIRED", reviews: [] });
+    expect(shutUnder(none, lenient)).toEqual(["approved"]);
+    expect(
+      gates(none, lenient, NOW).gates.find((gate) => gate.gate === "approved")
+        ?.why,
+    ).toBe(
+      "GitHub still requires more approving reviews at the head before it merges: Tend sees none there",
+    );
+    expect(whyOf(none, "approved")).toBe(
+      "no one but its author and Tend has approved it",
+    );
+    expect(shut(handFacts({ decision: "APPROVED" }))).toEqual([]);
+  });
+
   test("a change request Tend can read keeps its own words when GitHub's decision agrees", () => {
     const facts = handFacts({
       decision: "CHANGES_REQUESTED",
