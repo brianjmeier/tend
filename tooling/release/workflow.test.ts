@@ -356,17 +356,16 @@ test("a candidate is also updated to from the oldest candidate still offered, on
     const elder = steps.find((step) =>
       String(step.run ?? "").includes("desktop-release.ts elder"),
     );
-    expect(elder?.if).toBe("needs.plan.outputs.elder_tag != ''");
+    expect(elder?.if).toBe("needs.plan.outputs.elder_build != ''");
     expect(elder?.env).toEqual({
-      ELDER_TAG: "${{ needs.plan.outputs.elder_tag }}",
+      ELDER_BUILD: "${{ needs.plan.outputs.elder_build }}",
       ELDER_COMMIT: "${{ needs.plan.outputs.elder_commit }}",
-      ELDER_VERSION: "${{ needs.plan.outputs.elder_version }}",
     });
     expect(runs(name).indexOf("desktop-release.ts elder")).toBeGreaterThan(
       runs(name).indexOf("desktop-release.ts forward"),
     );
   }
-  for (const output of ["elder_tag", "elder_commit", "elder_version"])
+  for (const output of ["elder_build", "elder_commit"])
     expect(jobs["plan"]?.outputs?.[output]).toBe(
       `\${{ steps.plan.outputs.${output} }}`,
     );

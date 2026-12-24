@@ -1,6 +1,7 @@
 import {
   candidateTag,
   candidateIdOf,
+  releasePage,
 } from "../../packages/protocol/src/candidate";
 import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { PINS, pinnedIn, repinned } from "../../apps/channel/src/pins";
@@ -130,21 +131,18 @@ export const oldestCandidate = (
   releases: readonly Release[],
   released: number,
 ): string | null => {
-  const counted = releases.flatMap((one) => {
-    const commits = Number(COUNTED.exec(one.name ?? "")?.[1] ?? 0);
-    return !one.draft &&
-      one.prerelease &&
-      CANDIDATE.test(one.tag_name) &&
-      commits > released
-      ? [{ tag: one.tag_name, commits }]
-      : [];
-  });
-  const oldest = counted.reduce<(typeof counted)[number] | null>(
-    (found, one) =>
-      found === null || one.commits < found.commits ? one : found,
-    null,
+  const counted = releases
+    .filter(
+      (one) => !one.draft && one.prerelease && CANDIDATE.test(one.tag_name),
+    )
+    .map((one) => ({
+      tag: one.tag_name,
+      commits: Number(COUNTED.exec(one.name ?? "")?.[1] ?? 0),
+    }))
+    .filter((one) => one.commits > released);
+  return (
+    counted.sort((one, other) => one.commits - other.commits)[0]?.tag ?? null
   );
-  return oldest?.tag ?? null;
 };
 
 const APK = /^Tend-(\d+)\.apk$/;
@@ -319,11 +317,7 @@ const fromChannel = async (repo: string) => {
   };
 };
 
-type Elder = {
-  readonly tag: string;
-  readonly commit: string;
-  readonly version: string;
-};
+type Elder = { readonly commit: string; readonly build: string };
 
 const elderOf = async (
   repo: string,
@@ -339,11 +333,11 @@ const elderOf = async (
   const manifest = feed(await response.json());
   if (
     !COMMIT.test(manifest.commit) ||
-    !tag.endsWith(manifest.commit.slice(0, 8)) ||
-    candidateIdOf(manifest.notes)?.commit !== manifest.commit.slice(0, 8)
+    tag !== candidateTag(manifest.commit.slice(0, 8)) ||
+    releasePage(manifest.notes) !== tag
   )
     throw new Error(`${tag} does not name the commit it was cut from`);
-  return { tag, commit: manifest.commit, version: manifest.version };
+  return { commit: manifest.commit, build: manifest.notes };
 };
 
 const workflowPlan = async () => {
@@ -387,9 +381,8 @@ const workflowPlan = async () => {
     android_previous: String(channel.androidPrevious),
     android_published: androidPublished,
     tag: candidateTag(sha.slice(0, 8)),
-    elder_tag: channel.elder?.tag ?? "",
+    elder_build: channel.elder?.build ?? "",
     elder_commit: channel.elder?.commit ?? "",
-    elder_version: channel.elder?.version ?? "",
   };
   console.log(fields);
   for (const [key, value] of Object.entries(fields))

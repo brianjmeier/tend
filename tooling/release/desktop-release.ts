@@ -11,6 +11,12 @@ import {
 } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
+import {
+  candidateIdOf,
+  releasePage,
+  versionOfBuild,
+} from "../../packages/protocol/src/candidate";
+import { checkedOut } from "./source";
 
 import {
   $,
@@ -143,11 +149,12 @@ export const otherTrust = (
 /** The published app, held to the key and the address its own updater trusts. */
 const fetchPublished = async (
   target: Target,
-  version: string,
-  page: string,
+  build: string,
   out: string,
 ): Promise<void> => {
   const { bin, suffix } = TARGETS[target];
+  const version = versionOfBuild(build);
+  const page = releasePage(build);
   const distribution = needed("DISTRIBUTION");
   const key = (await $`bun tooling/release/desktop.ts key`.text()).trim();
   await Bun.write(join(out, "pubkey"), `${key}\n`);
@@ -165,6 +172,20 @@ const fetchPublished = async (
   );
   if (other !== null)
     throw new Failed(`the published ${version} app holds another ${other}`);
+};
+
+/** A published build beside the page its source builds, both needed before its updater can run. */
+const publishedBeside = async (
+  target: Target,
+  build: string,
+  source: string,
+  out: string,
+): Promise<void> => {
+  const fetched = await Promise.allSettled([
+    $`bun run build:page`.cwd(source),
+    fetchPublished(target, build, out),
+  ]);
+  for (const each of fetched) if (each.status === "rejected") throw each.reason;
 };
 
 /** What a repository that has released nothing yet upgrades from: a snapshot, built here. */
@@ -266,12 +287,7 @@ const pack = async (): Promise<void> => {
     mkdirSync(folder, { recursive: true });
 
   if (isPublished) {
-    const fetched = await Promise.allSettled([
-      $`bun run build:page`.cwd(previous),
-      fetchPublished(target, old, `v${old}`, folders.old),
-    ]);
-    for (const each of fetched)
-      if (each.status === "rejected") throw each.reason;
+    await publishedBeside(target, old, previous, folders.old);
   } else await buildFirst(target, previous, folders.old);
   await buildCandidate(target, next, folders.new);
   await requestsBeside(previous, folders.old);
@@ -431,11 +447,10 @@ const forward = async (closers: Closers): Promise<void> => {
 const elder = async (closers: Closers): Promise<void> => {
   const target = targetFor();
   const { app } = TARGETS[target];
-  const [tag, commit, old] = ["ELDER_TAG", "ELDER_COMMIT", "ELDER_VERSION"].map(
-    needed,
-  ) as [string, string, string];
-  if (!/^candidate-[0-9a-f]{8}$/.test(tag) || !/^[0-9a-f]{40}$/.test(commit))
-    throw new Refused(`${tag} at ${commit} is no candidate`);
+  const build = needed("ELDER_BUILD");
+  const commit = needed("ELDER_COMMIT");
+  if (candidateIdOf(build)?.commit !== commit.slice(0, 8))
+    throw new Refused(`${build} was not cut from ${commit}`);
   const temp = needed("RUNNER_TEMP");
   const root = join(temp, target);
   const candidate = join(root, "new");
@@ -445,21 +460,21 @@ const elder = async (closers: Closers): Promise<void> => {
   mkdirSync(from);
   const source = await mkdtemp(join(temp, "tend-elder-"));
   closers.push(() => rm(source, { recursive: true, force: true }));
-  await $`git clone --quiet --local --no-checkout . ${source}`;
-  await $`git -C ${source} checkout --quiet --detach ${commit}`;
-  await $`bun install --frozen-lockfile`.cwd(source);
+  await checkedOut(commit, source);
   shareCargo(source);
-  const fetched = await Promise.allSettled([
-    $`bun run build:page`.cwd(source),
-    fetchPublished(target, old, tag, from),
-  ]);
-  for (const each of fetched) if (each.status === "rejected") throw each.reason;
+  await publishedBeside(target, build, source, from);
   const driver = join(root, "elder-driver");
   await buildDriver(source, driver);
   await requestsBeside(source, from);
   await upgradeBoth(
     target,
-    { from, to: candidate, old, next: needed("VERSION"), driver },
+    {
+      from,
+      to: candidate,
+      old: versionOfBuild(build),
+      next: needed("VERSION"),
+      driver,
+    },
     null,
     closers,
   );
