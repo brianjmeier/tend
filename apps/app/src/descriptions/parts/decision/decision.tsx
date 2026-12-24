@@ -30,6 +30,12 @@ import {
   writesAt,
 } from "../../../asks/keys";
 import { KeyHint } from "../../../shell/key-hint";
+import {
+  MaskedField,
+  SIGN_IN_AT,
+  SignInPart,
+  type FieldStop,
+} from "../../../asks/sign-in-part";
 import { WRITE_KEY } from "../../../shell/keys";
 import {
   QuestionInputs,
@@ -178,7 +184,6 @@ function Question(props: QuestionProps) {
 const WORDS = {
   decision: "Waits for your decision",
   answer: "Waits for your answer",
-  signIn: "Sign in at",
   unpicked: "Pick one to answer",
   unwritten: "Write your answer to send it",
   send: "Answer",
@@ -465,7 +470,6 @@ function Proposal({
 
 const SECRETS = {
   keep: "Keep",
-  field: "Paste…",
   more: "More for this ask",
 } as const;
 
@@ -473,6 +477,22 @@ const heardWords = (who: string, count: number): string =>
   count === 1
     ? `${who} hears that you typed it, never what it is.`
     : `${who} hears that you typed them, never what they are.`;
+
+const secretStop = (
+  view: AskView,
+  at: number,
+  question: AskQuestionView,
+  held: boolean,
+): FieldStop => ({
+  marks: {
+    ...questionStop(view, held, "Secret", question.words),
+    "data-question": at,
+    "data-stop": "",
+    onKeyDown: writesAt,
+  },
+  hint: <KeyHint keys={WRITE_KEY} />,
+  shortcut: WRITE_KEY,
+});
 
 function SecretLine({
   view,
@@ -482,6 +502,7 @@ function SecretLine({
   held,
   answering,
   onEnter,
+  signIn,
 }: {
   readonly view: AskView;
   readonly at: number;
@@ -490,53 +511,23 @@ function SecretLine({
   readonly held: boolean;
   readonly answering: Pick<Answering, "write">;
   readonly onEnter: () => void;
+  readonly signIn: string | null;
 }) {
-  const id = useId();
+  const field = {
+    label: question.words,
+    value: chosen.words,
+    onChange: (words: string) => answering.write(at, words),
+    onEnter,
+    held,
+    stop: secretStop(view, at, question, held),
+  };
   return (
     <div className="border-t border-line px-3.5 py-2.5 first:border-t-0">
-      <div
-        {...questionStop(view, held, "Secret", question.words)}
-        data-question={at}
-        data-stop=""
-        onKeyDown={writesAt}
-        className={cx(
-          "flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5",
-          RING_ROUND,
-        )}
-      >
-        <label
-          htmlFor={id}
-          className="flex min-w-[180px] flex-1 items-start gap-1.5 break-words text-row-title font-semibold text-ink"
-        >
-          <span className="mt-[calc(0.5lh-6.5px)] flex flex-none">
-            <Icon name="key" size={13} />
-          </span>
-          <span className="min-w-0">
-            <Linked text={question.words} />
-          </span>
-        </label>
-        <KeyHint keys={WRITE_KEY} />
-        <input
-          id={id}
-          type="password"
-          aria-keyshortcuts={WRITE_KEY}
-          autoComplete="off"
-          spellCheck={false}
-          placeholder={SECRETS.field}
-          disabled={held}
-          className={cx(
-            FIELD,
-            "min-w-[200px] flex-1 font-mono text-fact placeholder:font-sans placeholder:text-ui placeholder:text-faint",
-          )}
-          value={chosen.words}
-          onChange={(event) => answering.write(at, event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            onEnter();
-          }}
-        />
-      </div>
+      {signIn === null ? (
+        <MaskedField {...field} />
+      ) : (
+        <SignInPart {...field} url={signIn} />
+      )}
     </div>
   );
 }
@@ -586,17 +577,10 @@ function SecretsAsk({
               held={busy}
               answering={answering}
               onEnter={send}
+              signIn={signIn}
             />
           ))}
         </div>
-        {signIn === null ? null : (
-          <p className="m-0 pb-2 text-ui text-ink">
-            {WORDS.signIn}{" "}
-            <span className="font-mono text-fact [overflow-wrap:anywhere]">
-              <Linked text={signIn} />
-            </span>
-          </p>
-        )}
         <div className="pb-2 empty:hidden">
           <WaitsForLink view={view} />
         </div>
@@ -762,7 +746,7 @@ function Deciding({
         ))}
         {asked.signIn === null ? null : (
           <p className="m-0 text-ui text-ink">
-            {WORDS.signIn}{" "}
+            {SIGN_IN_AT}{" "}
             <span className="font-mono text-fact [overflow-wrap:anywhere]">
               <Linked text={asked.signIn} />
             </span>

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  MCP_SIGN_IN_QUESTION,
   questionsOf,
   type Answer,
   type Call,
@@ -23,7 +24,6 @@ import {
 } from "./secrets/sign-in";
 import { SIGN_IN_EXCHANGE_GRACE_MS } from "./compose";
 import { fakeOAuthMcpServer } from "./mcp-proxy/fake-server";
-import { LANDED_QUESTION } from "./mcp-proxy/signer";
 import { fakeSecretStore } from "./settings/fake";
 import {
   buildersInWorld,
@@ -407,7 +407,7 @@ describe("a Tendy asks the person to sign in to an MCP server on its machine, th
         `Sign in to the MCP server notes: ${NOTES_WHY}`,
         "atOnce",
         true,
-        [[LANDED_QUESTION, "masked"]],
+        [[MCP_SIGN_IN_QUESTION, "masked"]],
       ],
     ]);
   });
@@ -462,7 +462,7 @@ describe("a Tendy asks the person to sign in to an MCP server on its machine, th
       (seen) => seen === null,
     );
     await b.daemon.stop();
-    expect(told).toContain("notes refused the sign-in: ");
+    expect(told).toContain('The MCP server "notes" refused the sign-in (');
     expect(told).toContain("invalid_grant");
     expect([signed, gone]).toEqual([false, null]);
   });
@@ -502,5 +502,76 @@ describe("a Tendy asks the person to sign in to an MCP server on its machine, th
       },
     });
     expect(card).toBeNull();
+  });
+});
+
+const settingsBegun = async (
+  b: Bench,
+): Promise<{ readonly key: string; readonly url: string }> =>
+  (
+    await rpc(b.daemon, "mcpProxy.signIn.begin", b.daemon.app, {
+      machine: "local",
+      server: "notes",
+    })
+  ).body as { readonly key: string; readonly url: string };
+
+const lettersWith = async (b: Bench, words: string): Promise<number> =>
+  (await rowsOf(b.daemon, b.daemon.home)).filter(
+    (row) => row.kind === "mail" && row.words.includes(words),
+  ).length;
+
+describe("a sign-in begun in Settings while a Tendy's card for the same server is open joins it", () => {
+  test("Settings and the card hold one sign-in: finished in Settings, the card closes and the Tendy hears one signed-in letter", async () => {
+    const b = await notesBench();
+    await notesAsked(b, "fromTheCard");
+    const card = (await cardOf(b))!;
+    const joined = await settingsBegun(b);
+    const finished = await rpc(
+      b.daemon,
+      "mcpProxy.signIn.complete",
+      b.daemon.app,
+      {
+        machine: "local",
+        key: joined.key,
+        landing: b.remote.approve(joined.url),
+      },
+    );
+    await letterWith(b, b.daemon.home, signedInWords("notes"));
+    const gone = await until(
+      () => cardOf(b),
+      (seen) => seen === null,
+    );
+    const signed = await notesSignedIn(b);
+    const told = await lettersWith(b, signedInWords("notes"));
+    const refusals = await lettersWith(b, "refused");
+    await b.daemon.stop();
+    expect([joined.url, finished.body, gone, signed, told, refusals]).toEqual([
+      pageOf(card),
+      { kind: "done", done: { signedIn: "notes" } },
+      null,
+      true,
+      1,
+      0,
+    ]);
+  });
+
+  test("Settings and the card hold one sign-in: finished on the card, the Tendy hears one signed-in letter and Settings has nothing left to finish", async () => {
+    const b = await notesBench();
+    await notesAsked(b, "fromTheCard");
+    const card = (await cardOf(b))!;
+    const joined = await settingsBegun(b);
+    const answered = await pasted(b, card, b.remote.approve(joined.url));
+    await letterWith(b, b.daemon.home, signedInWords("notes"));
+    const signed = await notesSignedIn(b);
+    const told = await lettersWith(b, signedInWords("notes"));
+    const refusals = await lettersWith(b, "refused");
+    await b.daemon.stop();
+    expect([joined.url, answered.status, signed, told, refusals]).toEqual([
+      pageOf(card),
+      200,
+      true,
+      1,
+      0,
+    ]);
   });
 });

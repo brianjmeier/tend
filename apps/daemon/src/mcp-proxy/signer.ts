@@ -1,12 +1,10 @@
 import {
+  MCP_SIGN_IN_QUESTION,
   opensAsSignIn,
   type SignInStatus,
 } from "../../../../packages/protocol/src/index";
 import type { Handed, Signer } from "../secrets/sign-in";
 import type { McpProxy } from "./index";
-
-export const LANDED_QUESTION =
-  "The full address your browser landed on after you approved, even if that page did not load";
 
 const HANDED: Handed = { kind: "handed" };
 
@@ -22,15 +20,19 @@ export const mcpServerSigner = (
     "names" | "beginSignIn" | "completeSignIn" | "signInWaits" | "endSignIn"
   >,
 ): Signer => {
-  const settling = new Map<string, (status: SignInStatus) => void>();
+  const settling = new Map<
+    string,
+    { readonly server: string; readonly settle: (status: SignInStatus) => void }
+  >();
   const settle = (key: string, status: SignInStatus): void => {
-    settling.get(key)?.(status);
+    settling.get(key)?.settle(status);
     settling.delete(key);
   };
   return {
     called: "MCP server",
+    refusal: (_named, why) => why,
     names: () => proxy.names(),
-    begin: async (_tendy, name) => {
+    begin: async (_slot, name) => {
       const begun = await proxy.beginSignIn(name);
       if (begun.kind === "refused") return begun;
       const { key, url } = begun.value;
@@ -38,18 +40,18 @@ export const mcpServerSigner = (
         proxy.endSignIn(key);
         return {
           kind: "refused",
-          why: "it gave a sign-in address Tend does not open",
+          why: `The MCP server "${name}" gave a sign-in address Tend does not open.`,
         };
       }
       const settled = Promise.withResolvers<SignInStatus>();
-      settling.set(key, settled.resolve);
+      settling.set(key, { server: name, settle: settled.resolve });
       return {
         kind: "begun",
         key,
         url,
         settled: settled.promise,
         shown: `the MCP server ${name}`,
-        question: LANDED_QUESTION,
+        question: MCP_SIGN_IN_QUESTION,
       };
     },
     complete: async (key, landing) => {
@@ -64,7 +66,14 @@ export const mcpServerSigner = (
     },
     cancel: async (key) => {
       proxy.endSignIn(key);
-      settle(key, failed("The sign-in stopped before it finished."));
+      const held = settling.get(key);
+      if (held === undefined) return;
+      settle(
+        key,
+        failed(
+          `The sign-in to the MCP server "${held.server}" stopped before it finished.`,
+        ),
+      );
     },
   };
 };

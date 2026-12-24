@@ -3778,8 +3778,12 @@ describe("a card for a program's sign-in, opened by raiseSignIn", () => {
     const mail = recording();
     const b = await bench(mail.send);
     const id = idOf(await b.asks.raiseSignIn(FERN.id, SIGNING_IN));
-    await b.asks.endSignIn("sign-in-1", "The sign-in expired.");
-    await b.asks.endSignIn("sign-in-1", "gcloud is signed in on this machine.");
+    await b.asks.endSignIn("sign-in-1", "The sign-in expired.", null);
+    await b.asks.endSignIn(
+      "sign-in-1",
+      "gcloud is signed in on this machine.",
+      null,
+    );
     await settle();
     const refused = await b.asks.answer(codeTyped(id), "here");
     expect([

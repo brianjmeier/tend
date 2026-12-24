@@ -103,6 +103,9 @@ export const mcpProxySignInStarted = struct<McpProxySignInStarted>({
   url: text,
 });
 
+export const MCP_SIGN_IN_QUESTION =
+  "The full address your browser landed on after you approved, even if that page did not load";
+
 const LOOPBACK: readonly string[] = ["localhost", "127.0.0.1", "[::1]"];
 
 /** Whether a sign-in address an MCP server gave is one Tend opens for the person. */

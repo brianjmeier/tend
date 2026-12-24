@@ -244,7 +244,7 @@ describe("MCP servers in this machine's settings", () => {
     ]).toEqual([false, true, false]);
   });
 
-  test("Sign in shows progress immediately, opens the browser once, and leaves a manual retry link", async () => {
+  test("Sign in shows progress immediately, opens the browser once, and draws the sign-in part with the page's link", async () => {
     const handed: string[] = [];
     const words: Outside = {
       open: (href) => void handed.push(href),
@@ -296,9 +296,7 @@ describe("MCP servers in this machine's settings", () => {
       ).disabled,
     ).toBe(true);
     expect(row.getByLabelText(LANDED_LABEL)).toBeDefined();
-    expect(
-      fireEvent.click(row.getByRole("link", { name: /Open the sign-in page/ })),
-    ).toBe(false);
+    expect(fireEvent.click(row.getByRole("link", { name: url }))).toBe(false);
     expect(handed).toEqual([url, url]);
   });
 
@@ -332,9 +330,12 @@ describe("MCP servers in this machine's settings", () => {
       LANDED_LABEL,
     )) as HTMLInputElement;
     expect(landing.type).toBe("password");
+    expect(landing.closest("[data-sign-in-part]")).not.toBeNull();
     expect(
       within(serverRow("notes"))
-        .getByRole("link", { name: /Open the sign-in page/ })
+        .getByRole("link", {
+          name: "https://notes.example.test/authorize?state=s-1",
+        })
         .getAttribute("href"),
     ).toBe("https://notes.example.test/authorize?state=s-1");
     await act(
@@ -777,7 +778,7 @@ describe("MCP servers in this machine's settings", () => {
     );
   });
 
-  test("every press in the rows carries a glyph", async () => {
+  test("every press in the rows carries a glyph, the sign-in page's address being words, not a press", async () => {
     const shown = daemon([NOTES], "answers");
     shown.signed.add("notes");
     const view = await opened(shown.client);
@@ -794,6 +795,7 @@ describe("MCP servers in this machine's settings", () => {
     expect(presses.length).toBeGreaterThan(5);
     expect(
       presses
+        .filter((one) => one.closest("[data-sign-in-part] p") === null)
         .filter((one) => one.querySelector("svg") === null)
         .map((one) => one.textContent),
     ).toEqual([]);
