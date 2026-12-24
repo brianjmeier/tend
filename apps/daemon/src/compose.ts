@@ -3007,11 +3007,6 @@ const composeIn = async (
       !waits.holds(on)
     );
   };
-  /** Whether what Always allow keeps of a call here is kept on this computer, since Home runs on another machine. */
-  const allowsHere = (): boolean => {
-    const home = roster.root();
-    return here.kind === "dialing" && home !== null && !hostedHere(home);
-  };
   const decidedAtHome = async (
     home: TendyId,
     decision: Json,
@@ -3043,11 +3038,11 @@ const composeIn = async (
     decided: decidedOf((garden, call, input) =>
       running.press(garden, call, input, null),
     ),
-    keptOn: () => (allowsHere() ? "thisComputer" : "home"),
+    keptOn: settings.alwaysAllowKeptOn,
     keep: (decision) =>
-      allowsHere()
-        ? settings.add({ kind: "machine" }, DECISIONS_SETTING, decision)
-        : atHome((home) => decidedAtHome(home, decision)),
+      settings.alwaysAllowKeptOn() === "home"
+        ? atHome((home) => decidedAtHome(home, decision))
+        : settings.add({ kind: "machine" }, DECISIONS_SETTING, decision),
     chose: choseIn(settings),
     report,
   });

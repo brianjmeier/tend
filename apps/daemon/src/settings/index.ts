@@ -39,6 +39,7 @@ import { type ToolkitId } from "../../../../packages/tend/src/ids";
 import type { SettingValue } from "../../../../packages/tend/src/tend";
 import { criticalListed } from "../../../../packages/view/src/setting-words";
 import { thrownWords } from "../../../../packages/world/src/index";
+import type { KeptOn } from "../gate/asked";
 import type { Safety } from "../gate/index";
 import { jobsHeld, type Registry } from "../registry/index";
 import { partKey } from "../runtime/stores";
@@ -174,6 +175,8 @@ export type Settings = {
   refusal(at: Scope, chosen: readonly Chosen[], moved: Moved): Answer | null;
   writeAll(at: Scope, chosen: readonly Chosen[], moved: Moved): Promise<Answer>;
   add(at: Scope, id: SettingId, item: Json): Promise<Answer>;
+  /** Where the decision of an Always allow on a card here is kept, and so where it counts. */
+  alwaysAllowKeptOn(): KeptOn;
   keepSecret(id: SettingId, value: string): Promise<Answer>;
   removeSecret(id: SettingId): Promise<Answer>;
   forget(garden: TendyId): Promise<void>;
@@ -790,13 +793,16 @@ export const settingsOn = async (
     return reach !== "homeAlone" || garden === root();
   };
 
-  /** Home, where it runs on another machine, so that what it allows does not count here. */
-  const homePassed = (declared: Declared): TendyId | null => {
+  /** Home, where it runs on another machine than the one the person sits at. What it allows does not count there. */
+  const homeAway = (): TendyId | null => {
     const home = root();
-    return home !== null && !options.hosts(home) && allowsHere(declared)
+    return options.sitsHere && home !== null && !options.hosts(home)
       ? home
       : null;
   };
+
+  const homePassed = (declared: Declared): TendyId | null =>
+    allowsHere(declared) ? homeAway() : null;
 
   /** Whether this machine keeps a setting of its own: what is only its own, and what it allows itself while Home runs on another machine. */
   const keepsHere = (id: SettingId, declared: Declared): boolean =>
@@ -1327,6 +1333,7 @@ export const settingsOn = async (
       return failed ?? answer;
     },
     add: addOne,
+    alwaysAllowKeptOn: () => (homeAway() === null ? "home" : "thisComputer"),
     keepSecret: async (id, value) => {
       const declared = declarationsNow().get(id);
       if (declared === undefined || declared.control.kind !== "secret")
