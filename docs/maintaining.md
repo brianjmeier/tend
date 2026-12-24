@@ -72,10 +72,22 @@ agent or `--cold` to [measure peer linking](backend-review.md).
 On Apple silicon with Docker, `bun run bench cross 3 100` measures
 [concurrent macOS to Linux links](backend-cross.md) over OpenSSH.
 
+## Branches
+
+Name a branch `<author>/<feature>`, such as `ada/calmer-cards`. The author is
+the person the work is for, never the agent program that wrote it. Workflows
+use `ci/`. A ruleset on GitHub lists the authors and refuses any other new
+branch, so add a maintainer there before their first push.
+
+GitHub deletes a branch when its pull request merges.
+[A workflow](../.github/workflows/closed-branch.yml) deletes it when the pull
+request is closed, unless the branch moved or an open pull request uses it.
+**Restore branch** on the pull request brings it back.
+
 ## CI and releases
 
 [CI](../.github/workflows/ci.yml) runs on pull requests except components
-targeting `codex/public/pre-main`. On a push to main,
+targeting an `<author>/pre-main` batch. On a push to main,
 [the main workflow](../.github/workflows/main.yml) reuses a successful PR
 check only for the same tree and base commit. Otherwise it runs CI again.
 [Upgrade checks](../.github/workflows/update.yml) run during delivery or when
