@@ -33,6 +33,7 @@ import {
 import type { Gated, MadeBy, RosterEntry } from "./ports";
 import {
   openTend,
+  RUN_AS_IS,
   TOOL_DEADLINE_MS,
   type Host,
   type Opened,
@@ -163,8 +164,8 @@ describe("a Tendy's own command", () => {
       ends(2, "", "no such command\n"),
     );
     const answers = [
-      await ownCommand(acts, opened.tend, TENDY, "git log"),
-      await ownCommand(acts, opened.tend, TENDY, "git nope"),
+      await ownCommand(acts, opened.tend, TENDY, "git log", RUN_AS_IS),
+      await ownCommand(acts, opened.tend, TENDY, "git nope", RUN_AS_IS),
     ];
     const ran = fake.processes
       .ran()
@@ -195,51 +196,74 @@ describe("a Tendy's own command", () => {
     const { fake, opened, acts } = bench(localMachine());
     fake.env.set("GH_TOKEN", "t-1");
     fake.processes.scriptArgs("/bin/sh", ["-c", "gh pr list"], ends(0, "", ""));
-    await ownCommand(acts, opened.tend, TENDY, "gh pr list");
+    await ownCommand(acts, opened.tend, TENDY, "gh pr list", RUN_AS_IS);
     expect(fake.processes.ran()[0]?.env).toEqual([["GH_TOKEN", "t-1"]]);
   });
 
-  test("output past OUTPUT_AT_MOST is cut, and cut says how much each stream was and how much is kept", async () => {
+  test("output past OUTPUT_AT_MOST keeps its first and last halves, so the end a command says last is never lost, and cut says how much each stream was and how much is kept", async () => {
     const { fake, opened, acts } = bench(localMachine());
-    const long = "a".repeat(OUTPUT_AT_MOST + 10);
+    const half = OUTPUT_AT_MOST / 2;
+    const long = `${"a".repeat(half)}${"x".repeat(10)}${"z".repeat(half)}`;
     fake.processes.scriptArgs(
       "/bin/sh",
       ["-c", "yes"],
-      ends(0, long, "b".repeat(OUTPUT_AT_MOST + 1)),
+      ends(0, long, `${"b".repeat(half + 1)}${"c".repeat(half)}`),
     );
-    const answer = await ownCommand(acts, opened.tend, TENDY, "yes");
+    const answer = await ownCommand(acts, opened.tend, TENDY, "yes", RUN_AS_IS);
     expect(answer).toEqual(
       doneAll({
         exit: { kind: "code", code: 0 },
-        stdout: "a".repeat(OUTPUT_AT_MOST),
-        stderr: "b".repeat(OUTPUT_AT_MOST),
-        cut: `stdout was ${OUTPUT_AT_MOST + 10} bytes and its first ${OUTPUT_AT_MOST} are kept; stderr was ${OUTPUT_AT_MOST + 1} bytes and its first ${OUTPUT_AT_MOST} are kept`,
+        stdout: `${"a".repeat(half)}\n…\n${"z".repeat(half)}`,
+        stderr: `${"b".repeat(half)}\n…\n${"c".repeat(half)}`,
+        cut: `stdout was ${OUTPUT_AT_MOST + 10} bytes and its first ${half} and last ${half} are kept; stderr was ${OUTPUT_AT_MOST + 1} bytes and its first ${half} and last ${half} are kept`,
       }),
     );
   });
 
-  test("a character the bound splits is left out whole, not kept as a broken one", async () => {
+  test("a character either bound splits is left out whole, not kept as a broken one", async () => {
     const { fake, opened, acts } = bench(localMachine());
+    const half = OUTPUT_AT_MOST / 2;
     fake.processes.scriptArgs(
       "/bin/sh",
       ["-c", "cat notes"],
-      ends(0, `${"a".repeat(OUTPUT_AT_MOST - 1)}é`, ""),
+      ends(
+        0,
+        `${"a".repeat(half - 1)}é${"b".repeat(half - 2)}é${"c".repeat(half - 1)}`,
+        "",
+      ),
     );
-    const answer = await ownCommand(acts, opened.tend, TENDY, "cat notes");
+    const answer = await ownCommand(
+      acts,
+      opened.tend,
+      TENDY,
+      "cat notes",
+      RUN_AS_IS,
+    );
     expect(answer).toEqual(
       doneAll({
         exit: { kind: "code", code: 0 },
-        stdout: "a".repeat(OUTPUT_AT_MOST - 1),
+        stdout: `${"a".repeat(half - 1)}\n…\n${"c".repeat(half - 1)}`,
         stderr: "",
-        cut: `stdout was ${OUTPUT_AT_MOST + 1} bytes and its first ${OUTPUT_AT_MOST} are kept`,
+        cut: `stdout was ${3 * half} bytes and its first ${half} and last ${half} are kept`,
       }),
     );
+  });
+
+  test("names it is asked to unset are left out of the environment, and the rest are handed on", async () => {
+    const { fake, opened, acts } = bench(localMachine());
+    fake.env.set("GH_TOKEN", "t-1");
+    fake.env.set("DATABASE_URL", "postgres://shared");
+    fake.processes.scriptArgs("/bin/sh", ["-c", "bun test"], ends(0, "", ""));
+    await ownCommand(acts, opened.tend, TENDY, "bun test", {
+      unset: ["DATABASE_URL"],
+    });
+    expect(fake.processes.ran()[0]?.env).toEqual([["GH_TOKEN", "t-1"]]);
   });
 
   test("a command still running at its deadline is stopped and refused in words", async () => {
     const { fake, opened, acts } = bench(localMachine());
     fake.processes.scriptArgs("/bin/sh", ["-c", "sleep 600"], { kind: "runs" });
-    const answer = ownCommand(acts, opened.tend, TENDY, "sleep 600");
+    const answer = ownCommand(acts, opened.tend, TENDY, "sleep 600", RUN_AS_IS);
     await armed(fake);
     fake.clock.advance(TOOL_DEADLINE_MS);
     expect([await answer, fake.clock.pending()]).toEqual([
@@ -251,7 +275,7 @@ describe("a Tendy's own command", () => {
   test("a command whose call ends is stopped and answered gone", async () => {
     const { fake, opened, acts } = bench(localMachine());
     fake.processes.scriptArgs("/bin/sh", ["-c", "sleep 600"], { kind: "runs" });
-    const answer = ownCommand(acts, opened.tend, TENDY, "sleep 600");
+    const answer = ownCommand(acts, opened.tend, TENDY, "sleep 600", RUN_AS_IS);
     await armed(fake);
     opened.end();
     expect([await answer, fake.clock.pending()]).toEqual([
@@ -262,7 +286,9 @@ describe("a Tendy's own command", () => {
 
   test("a program that does not start is refused in words", async () => {
     const { opened, acts } = bench(localMachine());
-    expect(await ownCommand(acts, opened.tend, TENDY, "git log")).toEqual(
+    expect(
+      await ownCommand(acts, opened.tend, TENDY, "git log", RUN_AS_IS),
+    ).toEqual(
       refused(
         "unreachable",
         notStartedWords("git log", "no program at /bin/sh"),
@@ -361,11 +387,15 @@ describe("the judgment before a command or a fetch", () => {
     const { fake, opened, acts, heard, rule } = bench(localMachine());
     const answers: Answer[] = [];
     rule({ kind: "refused", reason: "notes refused it: not on a Friday" });
-    answers.push(await ownCommand(acts, opened.tend, TENDY, "git push"));
+    answers.push(
+      await ownCommand(acts, opened.tend, TENDY, "git push", RUN_AS_IS),
+    );
     rule({ kind: "pending", check: "check-7" as never });
     answers.push(await ownFetch(acts, opened.tend, TENDY, URL));
     rule({ kind: "cancelled" });
-    answers.push(await ownCommand(acts, opened.tend, TENDY, "git push"));
+    answers.push(
+      await ownCommand(acts, opened.tend, TENDY, "git push", RUN_AS_IS),
+    );
     expect([answers, heard, fake.processes.ran(), fake.http.sent()]).toEqual([
       [
         refused("denied", "notes refused it: not on a Friday"),
@@ -386,7 +416,7 @@ describe("the judgment before a command or a fetch", () => {
     const away = "devbox" as MachineId;
     const { opened, acts, heard } = bench(away);
     expect([
-      await ownCommand(acts, opened.tend, TENDY, "git log"),
+      await ownCommand(acts, opened.tend, TENDY, "git log", RUN_AS_IS),
       heard,
     ]).toEqual([
       refused("invalid", awayActWords(entryOn(away), localMachine())),

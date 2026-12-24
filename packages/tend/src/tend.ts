@@ -368,6 +368,11 @@ export type ResourceClient = (
   },
 ) => Promise<Json>;
 
+// The names of the environment a command does not inherit.
+export type RunAsked = { readonly unset: readonly string[] };
+
+export const RUN_AS_IS: RunAsked = { unset: [] };
+
 export type Tend = {
   readonly caller: Caller;
   readonly madeBy: MadeBy;
@@ -470,7 +475,7 @@ export type Tend = {
   moveReading(tendy: TendyId, at: ReadingAt): Promise<Answer>;
   readingOf(tendy: TendyId): ReadingHere;
   give(path: string, label: string | null): Promise<Answer>;
-  run(line: string): Promise<Answer>;
+  run(line: string, asked?: RunAsked): Promise<Answer>;
   keptCommand(kept: KeptCommand): Promise<Answer>;
   fetch(url: string): Promise<Answer>;
   roster(): Roster;
@@ -666,7 +671,7 @@ export type Host = {
     path: string,
     label: string | null,
   ): Promise<Answer>;
-  run(tend: Tend, by: TendyId, line: string): Promise<Answer>;
+  run(tend: Tend, by: TendyId, line: string, asked: RunAsked): Promise<Answer>;
   keptCommand(tend: Tend, toolkit: ToolkitId, kept: KeptAsked): Promise<Answer>;
   fetch(tend: Tend, by: TendyId, url: string): Promise<Answer>;
   step<T>(tend: Tend, name: string, work: () => Promise<T>): Promise<T>;
@@ -1425,11 +1430,11 @@ export const openTend = (opening: Opening): Opened => {
       byItsOwn(GIVEN_BY_A_TENDY, (by) =>
         act(() => host.give(tend, by, path, label)),
       ),
-    run: (line) =>
+    run: (line, asked) =>
       byItsOwn(RUN_BY_ITS_TENDY, (by) =>
         line.trim() === ""
           ? Promise.resolve(refused("invalid", BLANK_COMMAND))
-          : act(() => host.run(tend, by, line)),
+          : act(() => host.run(tend, by, line, asked ?? RUN_AS_IS)),
       ),
     keptCommand: (kept) =>
       spelled(SettingId, kept.setting, (setting) =>

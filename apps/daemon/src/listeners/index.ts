@@ -512,11 +512,11 @@ const watched = (on: Opening, failings: Failing[]): Opening => ({
     ...on.host,
     call: async (tend, within, call, input) =>
       failedOn(failings, call, await on.host.call(tend, within, call, input)),
-    run: async (tend, by, line) =>
+    run: async (tend, by, line, asked) =>
       failedOn(
         failings,
         `the command \`${line}\``,
-        await on.host.run(tend, by, line),
+        await on.host.run(tend, by, line, asked),
       ),
     fetch: async (tend, by, url) =>
       failedOn(

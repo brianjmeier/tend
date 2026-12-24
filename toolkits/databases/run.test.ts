@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { defineRole, type Answer, type Json, type Tend } from "tend";
 import { garden } from "tend/testing";
 
-import { commandJudge } from "../safety-rules/fixtures";
+import { commandJudge, refusing } from "../safety-rules/fixtures";
 import databases from "./index";
 
 const worker = defineRole({
@@ -83,6 +83,7 @@ const fixture = () => {
     g,
     w,
     owner,
+    judge,
     shells,
     held: () => active,
     released: () => asked.filter((name) => name === "release").length,
@@ -155,9 +156,75 @@ describe("databases.run", () => {
     ]).toEqual([{ kind: "code", code: 1 }, "kept", true, true, 0]);
   });
 
+  test("a command Safety refuses runs nothing, and the database is kept", async () => {
+    const { w, judge, shells, held, released } = fixture();
+    judge.rules.now = () => refusing("not this one");
+    const ran = await w.call("databases.run", {
+      command: ["bun", "test"],
+      passed: "released",
+    });
+    expect([
+      ran.kind,
+      ran.kind === "refused" && ran.refusal.why.includes("is kept"),
+      shells(),
+      held(),
+      released(),
+    ]).toEqual(["refused", true, [], true, 0]);
+  });
+
+  test("a command that runs past its deadline is stopped, runs nothing more, and the database is kept", async () => {
+    const { g, w, shells, held, released } = fixture();
+    g.world.processes.scriptArgs("/bin/sh", ["-c", "bun test"], {
+      kind: "runs",
+    });
+    const ran = w.call("databases.run", {
+      command: ["bun", "test"],
+      passed: "released",
+    });
+    await settle(() => shells().length > 0);
+    g.clock.advance(60_000);
+    const answer = await ran;
+    expect([answer.kind, shells().length, held(), released()]).toEqual([
+      "refused",
+      1,
+      true,
+      0,
+    ]);
+  });
+
+  test("the command does not inherit a database address from Tend's own environment, so only the lease's env file can point it at one", async () => {
+    const { g, w, shells } = fixture();
+    g.choose("databases.checkout", {
+      envFile: ".env",
+      env: { SUPABASE_DB_URL: "{dbUrl}" },
+      seed: [],
+      seedNeeds: "db",
+      seedRequires: "",
+    });
+    for (const [name, value] of [
+      ["DATABASE_URL", "postgres://shared/db"],
+      ["PGHOST", "shared"],
+      ["PGPASSWORD", "secret"],
+      ["SUPABASE_DB_URL", "postgres://shared/db"],
+      ["SUPABASE_SERVICE_ROLE_KEY", "shared"],
+      ["HOME", "/home/me"],
+    ] as const)
+      g.world.env.set(name, value);
+    g.world.processes.scriptArgs(
+      "/bin/sh",
+      ["-c", "bun test"],
+      output(0, "ok\n"),
+    );
+    await w.call("databases.run", { command: ["bun", "test"], passed: "kept" });
+    expect([
+      shells().length,
+      g.world.processes.ran().find((one) => one.program === "/bin/sh")?.env,
+    ]).toEqual([1, [["HOME", "/home/me"]]]);
+  });
+
   test("the answer keeps only the end of a long output", async () => {
     const { g, w } = fixture();
-    const long = "x".repeat(20_000) + "the end\n";
+    const long = "x".repeat(200_000) + "the end\n";
     g.world.processes.scriptArgs(
       "/bin/sh",
       ["-c", "bun test"],

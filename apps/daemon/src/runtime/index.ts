@@ -1673,7 +1673,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         },
       ),
     give: async (_tend, by, path, label) => give(by, path, label),
-    run: (tend, by, line) => ownCommand(acts, tend, by, line),
+    run: (tend, by, line, asked) => ownCommand(acts, tend, by, line, asked),
     keptCommand: (tend, toolkit, kept) =>
       keptCommand(keptActs, tend, toolkit, kept),
     fetch: (tend, by, url) => ownFetch(acts, tend, by, url),
