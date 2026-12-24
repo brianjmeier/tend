@@ -88,6 +88,7 @@ export type SnoozesOptions = {
     work: (signal: AbortSignal) => Promise<void>,
   ) => void;
   readonly proposed: (tendy: TendyId) => void;
+  readonly woke: (tendy: TendyId) => void;
   readonly report: Report;
 };
 
@@ -420,6 +421,7 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
       garden,
       `${wokeFyi(name, placeName(out.woken.parent))}${late === null ? "" : ` ${late}`}`,
     );
+    inGarden(garden).forEach((one) => options.woke(one.id));
     await noticed(out.woken);
     return done("woken", out.woken.parent);
   };

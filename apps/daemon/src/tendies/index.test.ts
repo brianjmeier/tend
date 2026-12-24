@@ -178,6 +178,7 @@ import {
   homeRunsWords,
   intoBackyardWords,
   openTendies,
+  personsTimeWords,
   roleChangedWords,
   type OpenedTendies,
   type Tendies,
@@ -2031,6 +2032,28 @@ describe("the roster", () => {
       { kind: "idle" },
       { kind: "idle" },
     ]);
+  });
+
+  test("a resting Tendy in a garden the person snoozed reads waiting for the time the person gave, on its line too, until that time passes", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake);
+    const garden = await unbriefedUnder(b, b.roster.root()!);
+    const until = new Date(FAKE_START + 60 * 60_000).toISOString() as At;
+    await b.roster.snoozeInto({
+      garden,
+      until,
+      by: PERSON,
+      why: "",
+      above: [],
+      role: GARDENER,
+    });
+    const snoozed = b.roster.state(garden);
+    const line = b.roster.lines().find((one) => one.id === garden)!.state;
+    fake.clock.advance(60 * 60_000);
+    const passed = b.roster.state(garden);
+    await b.stop();
+    const waits = { kind: "waits" as const, forStep: personsTimeWords(until) };
+    expect([snoozed, line, passed]).toEqual([waits, waits, { kind: "idle" }]);
   });
 
   test("a resting Tendy reads waiting on what a toolkit it holds promised it, on its line too; a promise run out or from a toolkit not loaded is not waited on; a stall shows over a promise; idle once nothing is promised", async () => {

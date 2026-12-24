@@ -336,6 +336,23 @@ const bench = (shape: Shape) => {
       owned.unpromised(tendy, { toolkit: CHORES, key }, how);
       await settle();
     },
+    snoozed: (tendy: Tendy, until: number): void => {
+      const was = entries.get(tendy)!;
+      entries.set(tendy, {
+        ...was,
+        snooze: {
+          kind: "snoozed",
+          until: new Date(until).toISOString(),
+          with: tendy,
+          grewIn: was.parent ?? tendy,
+        },
+      });
+    },
+    woke: async (tendy: Tendy): Promise<void> => {
+      entries.set(tendy, { ...entries.get(tendy)!, snooze: { kind: "awake" } });
+      owned.woke(tendy);
+      await settle();
+    },
     turn: async (
       tendy: Tendy,
       ...events: readonly TurnEvent[]
@@ -1689,6 +1706,89 @@ describe("work a tool promised to mail back holds a Tendy's ended turns until th
   });
 });
 
+describe("a time the person gave, a snooze of the Tendy's garden, holds its ended turns until it comes", () => {
+  const MONDAY = AT + 4 * 24 * HOUR;
+
+  test("while the snooze holds, ended turns are neither reminded nor told to the starter", async () => {
+    const b = family(null);
+    b.snoozed(CHILD, MONDAY);
+    await b.turn(CHILD, IDLE);
+    await b.turn(CHILD, startedBy(BY_TEND), IDLE);
+    await b.turn(CHILD, { kind: "background", work: "none" });
+    await b.stop();
+    expect([b.sent, roundOf(b.parts.get(CHILD))]).toEqual([
+      [],
+      { n: 1, state: "open" },
+    ]);
+  });
+
+  test("at the wake the resting Tendy is reminded as usual, which wakes it, and resting again stalls it", async () => {
+    const b = family(null);
+    b.snoozed(CHILD, MONDAY);
+    await b.turn(CHILD, IDLE);
+    b.advance(MONDAY - AT);
+    await b.woke(CHILD);
+    const woken = b.sent.map((one) => one.key);
+    await b.turn(CHILD, startedBy(BY_TEND), IDLE);
+    await b.stop();
+    expect([woken, b.sent.map((one) => one.key)]).toEqual([
+      [REMINDER],
+      [REMINDER, TOLD_IDLE],
+    ]);
+  });
+
+  test("a wake during a turn judges nothing until that turn ends", async () => {
+    const b = family(null);
+    b.snoozed(CHILD, MONDAY);
+    await b.turn(CHILD, startedBy(BY_TEND));
+    await b.woke(CHILD);
+    const during = [...b.sent];
+    await b.turn(CHILD, IDLE);
+    await b.stop();
+    expect([during, b.sent.map((one) => one.key)]).toEqual([[], [REMINDER]]);
+  });
+
+  test("a snooze whose time has passed holds nothing: the Tendy that rests then is reminded", async () => {
+    const b = family(null);
+    b.snoozed(CHILD, AT + 60_000);
+    b.advance(60_000);
+    await b.turn(CHILD, IDLE);
+    await b.stop();
+    expect(b.sent.map((one) => one.key)).toEqual([REMINDER]);
+  });
+
+  test("the snooze still holds after a restart", async () => {
+    const b = family(null);
+    b.snoozed(CHILD, MONDAY);
+    await b.turn(CHILD, IDLE);
+    await b.restart();
+    await b.turn(CHILD, startedBy(BY_TEND), IDLE);
+    await b.stop();
+    expect(b.sent).toEqual([]);
+  });
+
+  test("the toolkit seeing work still owed reminds nothing while the snooze holds; after the wake it reminds as usual", async () => {
+    const b = bench({
+      parts: new Map(),
+      entries: [entry(LONE, null, null, { kind: "idle" })],
+    });
+    await b.oblige(LONE, "lid", "h1", "the lid: fix it");
+    b.snoozed(LONE, MONDAY);
+    await b.turn(LONE, IDLE);
+    const held = await b.oblige(LONE, "lid", "h1", "the lid: fix it");
+    const quiet = [...b.sent];
+    b.advance(MONDAY - AT);
+    await b.woke(LONE);
+    await b.oblige(LONE, "lid", "h1", "the lid: fix it");
+    await b.stop();
+    expect([held, quiet, b.sent.map((one) => one.words)]).toEqual([
+      "held",
+      [],
+      [stillOwedWords("the lid: fix it")],
+    ]);
+  });
+});
+
 describe("a Tendy whose work owes a result left with its toolkit's calls", () => {
   test("without a starter, one reminder leaves the result outstanding and later idle turns send nothing", async () => {
     const b = owing();
@@ -2430,7 +2530,7 @@ describe("a tended pull request, as pr's watch records it and the judge holds it
     await replay(await looked(ci("SUCCESS")));
     await b.stop();
     const failing =
-      "the fixes o/r#1 still needs: CI fails at the head. Read what it owes at https://github.com/o/r/pull/1 with `pr.owes` and do it, or, if it must wait for a ticket or pull request to land first, say which with `pr.waitFor`.";
+      "the fixes o/r#1 still needs: CI fails at the head. Read what it owes at https://github.com/o/r/pull/1 with `pr.owes` and do it, or, if it must wait for a ticket or pull request to land first, say which with `pr.waitFor`; if the person said to take it up at a later time, propose `garden.snooze` of your garden until then.";
     expect([
       pending,
       opened,

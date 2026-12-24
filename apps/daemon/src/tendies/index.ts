@@ -751,6 +751,9 @@ const OWED: WorkState = { kind: "working", verb: "working", silentFor: null };
 
 export const BACKGROUND_WORK = "its background work";
 
+export const personsTimeWords = (until: At): string =>
+  `the time the person gave, ${until}`;
+
 export const BACK_PERSON =
   "Only the person takes a Tendy's conversation back to an earlier message.";
 
@@ -1883,11 +1886,22 @@ const roster = (
       : { kind: "waits", forStep: andJoined(waits.map((one) => one.words)) };
   };
 
+  const waitsUntilWake = (tendy: TendyId): WorkState | null => {
+    const record = find(tendy);
+    if (record === null || record.kind !== "live") return null;
+    const snooze = snoozeOf(record);
+    return snooze.kind === "snoozed" &&
+      Date.parse(snooze.until) > world.clock.now()
+      ? { kind: "waits", forStep: personsTimeWords(snooze.until) }
+      : null;
+  };
+
   const state = (tendy: TendyId): WorkState =>
     ownWork(tendy) ??
     waitsOnStarted(tendy) ??
     missedOf(tendy) ??
     waitsOnPromised(tendy) ??
+    waitsUntilWake(tendy) ??
     IDLE;
 
   const line = (entry: Live): TendyLine => ({

@@ -82,6 +82,7 @@ export type Finished = {
   unpromised(tendy: TendyId, of: Obligated, how: "mailed" | "dropped"): void;
   unstall(tendy: TendyId, how: Unstall): Answer;
   unrevived(tendy: TendyId): void;
+  woke(tendy: TendyId): void;
   forget(tendy: TendyId): void;
   resume(): void;
   follow(signal: AbortSignal): Promise<void>;
@@ -141,11 +142,11 @@ type Occasion =
   | { readonly kind: "settled" }
   | { readonly kind: "result" }
   | { readonly kind: "reconciled" }
-  | { readonly kind: "unpromised" };
+  | { readonly kind: "lifted" };
 
 const RECONCILED: Occasion = { kind: "reconciled" };
 
-const UNPROMISED: Occasion = { kind: "unpromised" };
+const LIFTED: Occasion = { kind: "lifted" };
 
 type Judged = { readonly next: Finishing; readonly mail: Sending | null };
 
@@ -230,6 +231,9 @@ export const finishing = ({
             (one) => !unkept.some((gone) => sameObligation(gone, one)),
           ),
         };
+
+  const restsUntilWake = (entry: RosterEntry): boolean =>
+    entry.snooze.kind === "snoozed" && Date.parse(entry.snooze.until) > now();
 
   const waitsOnChildren = (
     tendy: TendyId,
@@ -351,6 +355,7 @@ export const finishing = ({
       return true;
     return (
       promisesOf(entry, part).waits.length > 0 ||
+      restsUntilWake(entry) ||
       runs(tendy) ||
       awaitingApproval(tendy) ||
       waitsOnChildren(tendy, part, entries)
@@ -647,7 +652,7 @@ export const finishing = ({
       part.promised.some(
         (held) => sameObligation(held, one) && held.until === one.until,
       );
-    if (still && !open.has(tendy)) judge(tendy, UNPROMISED);
+    if (still && !open.has(tendy)) judge(tendy, LIFTED);
   };
 
   const arm = (tendy: TendyId, one: Promised): void => {
@@ -892,9 +897,10 @@ export const finishing = ({
       )
         return false;
       const entry = getTendy(roster(), tendy);
-      const promised =
-        entry !== null && promisesOf(entry, was).waits.length > 0;
-      if (held.idle && !open.has(tendy) && !promised)
+      const excused =
+        entry !== null &&
+        (promisesOf(entry, was).waits.length > 0 || restsUntilWake(entry));
+      if (held.idle && !open.has(tendy) && !excused)
         confirmed(tendy, was, held);
       return true;
     },
@@ -968,7 +974,10 @@ export const finishing = ({
         [],
         null,
       );
-      if (how === "dropped" && !open.has(tendy)) judge(tendy, UNPROMISED);
+      if (how === "dropped" && !open.has(tendy)) judge(tendy, LIFTED);
+    },
+    woke: (tendy) => {
+      if (!open.has(tendy)) judge(tendy, LIFTED);
     },
     forget: (tendy) => {
       for (const key of [...armed.keys()])

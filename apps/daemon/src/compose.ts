@@ -358,7 +358,7 @@ import { warnLegacyLeases } from "./leasehold/legacy";
 import { tellOlderGit } from "./older-git/index";
 import { tellRenamedToolkits } from "./settings/renamed-toolkits";
 import { ownTask, type Report } from "./scope/task";
-import { finishing } from "./finishing/index";
+import { finishing, type Finished } from "./finishing/index";
 import {
   PHONE_ON,
   PHONE_RELAY,
@@ -1024,6 +1024,7 @@ const composeIn = async (
   let asking: Asks | null = null;
   let routed: Routing | null = null;
   let pacer: Pacer | null = null;
+  let finishedLater: Finished | null = null;
   const atOnceNow = (): AtOnce => {
     const home = roster.root();
     return atOnceOf(home === null ? null : settings.read(home, SNOOZE_AT_ONCE));
@@ -2188,6 +2189,7 @@ const composeIn = async (
     mail: toldByTend,
     own: (what, work) => ownTask(runtime.scope("runs"), what, report, work),
     proposed: (tendy) => proposals.later(tendy),
+    woke: (tendy) => finishedLater?.woke(tendy),
     report,
   });
   const offers = toolkitOffers({
@@ -2444,6 +2446,7 @@ const composeIn = async (
     clock: world.clock,
     report,
   });
+  finishedLater = finished;
   const releaser = releasing({
     world,
     turns: talks.events,
