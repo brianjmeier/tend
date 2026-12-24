@@ -298,6 +298,10 @@ Chromium and Electron apps often drop keys sent that way. The answer then tells
 the Tendy to look before it sends them again, and to try `computer.set` on a
 field.
 
+The driver presses a row once, however many clicks it is asked for. So a double
+click on a row goes to its place in the latest picture. A row without one, such as
+one that is scrolled out of the window, is refused until a look shows it.
+
 `computer.type` takes one line, in every field. The driver presses a Tab in a text
 as the key, which could move on to another field, a password field among them, and a
 line end as Return, which can send what stands there. Both are refused before

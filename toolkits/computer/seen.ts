@@ -95,6 +95,8 @@ export type Seen = {
   needsKeyboard(aim: Aim): boolean;
   /** Where in the window a pointer sent to that element or point goes, since the window may have moved. Empty for a row outside the window, such as one of a menu that hangs over its edge. */
   pointsAt(aim: Aim): readonly Spot[];
+  /** Where in the picture that is, or null when the picture does not show it. */
+  inPicture(aim: Aim): Spot | null;
 };
 
 const numbersIn = <Key extends string>(
@@ -160,6 +162,7 @@ export const seenIn = (
   const dropdowns = new Set<Aim>();
   const forKeyboard = new Set<Aim>();
   const outOfSight = new Set<Aim>();
+  const lines = new Set<Aim>();
   if (Array.isArray(facts.elements))
     for (const one of facts.elements) {
       if (!isRecord(one) || typeof one.element_token !== "string") continue;
@@ -170,6 +173,8 @@ export const seenIn = (
       }
       const [x, y] = [frame.x + frame.w / 2, frame.y + frame.h / 2];
       elements.set(one.element_token, { x, y });
+      // Chrome has a row that is scrolled out of the window as a line at its edge.
+      if (frame.w <= 1 || frame.h <= 1) lines.add(one.element_token);
       fields.set(one.element_token, {
         role: String(one.role),
         name: nameOf(one).trim(),
@@ -195,6 +200,14 @@ export const seenIn = (
       y: bounds.y + (aim.y * bounds.height) / picture.screenshot_height,
     };
   };
+  const inside = (aim: Aim): Spot | null => {
+    const spot = at(aim);
+    if (spot === null) return null;
+    const [x, y] = [spot.x - bounds.x, spot.y - bounds.y];
+    return x >= 0 && y >= 0 && x < bounds.width && y < bounds.height
+      ? { x, y }
+      : null;
+  };
   return {
     window,
     reading:
@@ -212,15 +225,17 @@ export const seenIn = (
     isOutOfSight: (aim) => outOfSight.has(aim),
     inMenuBar: (aim) => typeof aim === "string" && bar.has(numberOf(aim)),
     pointsAt: (aim) => {
-      const spot = at(aim);
-      if (spot === null) return [];
-      const inside = { x: spot.x - bounds.x, y: spot.y - bounds.y };
-      return inside.x >= 0 &&
-        inside.y >= 0 &&
-        inside.x < bounds.width &&
-        inside.y < bounds.height
-        ? [inside]
-        : [];
+      const spot = inside(aim);
+      return spot === null ? [] : [spot];
+    },
+    inPicture: (aim) => {
+      const spot = lines.has(aim) ? null : inside(aim);
+      return spot === null || picture === null
+        ? null
+        : {
+            x: (spot.x * picture.screenshot_width) / bounds.width,
+            y: (spot.y * picture.screenshot_height) / bounds.height,
+          };
     },
     shows: (aim) =>
       typeof aim === "string"
