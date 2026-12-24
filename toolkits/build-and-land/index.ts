@@ -2401,16 +2401,23 @@ const start = async (
   )
     return begin(tend, head, key, brief, "start");
   const fresh: Waiting = { key, brief, waitsOn, ask: "none", starting: false };
-  const kept = await tend.store.update(
-    waitKeyOf(head, key),
-    (now) => now ?? (fresh as unknown as Json),
-  );
+  const seen: { was: Waiting | null } = { was: null };
+  const kept = await tend.store.update(waitKeyOf(head, key), (now) => {
+    const read = decodeWith(waitingCodec, now);
+    seen.was = read.kind === "decoded" ? read.value : null;
+    if (seen.was === null) return fresh as unknown as Json;
+    return seen.was.starting
+      ? now
+      : ({ ...seen.was, brief, waitsOn } as unknown as Json);
+  });
   if (kept.kind !== "written") return KEPT_NOTHING;
-  const now = await waitingAt(tend, waitKeyOf(head, key));
-  if (now !== null && now.brief !== brief)
+  if (seen.was?.starting === true && !sameWait(seen.was, fresh))
     return refused("invalid", otherBriefWords(key));
   await placeFlow(tend, head);
-  return done("waits", { key, on: [...waitsOn] });
+  return done(
+    seen.was === null || sameWait(seen.was, fresh) ? "waits" : "replaced",
+    { key, on: [...waitsOn] },
+  );
 };
 
 const drop = async (tend: Tend, key: string): Promise<Answer> => {
@@ -3268,7 +3275,7 @@ export default defineToolkit({
         key: {
           type: "string",
           description:
-            "Names this Builder's work, yours alone: another ticket takes another key, and a key that started a Builder on another brief is refused.",
+            "Names this Builder's work, yours alone: another ticket takes another key. Until the ticket's Builder starts, another brief under its key replaces the one kept; once it started, another brief is refused.",
         },
         waitsOn: { type: "array", items: "string" },
       },
