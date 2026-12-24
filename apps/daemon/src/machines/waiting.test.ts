@@ -47,6 +47,7 @@ import {
   GIVEN_UP_AFTER_MS,
   openWaits,
   refusalOf,
+  UNREAD_WAITS,
   WAITING,
   WAITING_AT_MOST,
   waitingCalls,
@@ -405,6 +406,46 @@ const AT = new Date(FAKE_START).toISOString();
 const HIDDEN = "the passcode 4471";
 
 const UNLISTED = "to a card no longer listed";
+
+test("what was on a screen, kept by an older version with words said about an app or from the phone, is gone from the state document once this daemon opens it", async () => {
+  const b = await bench("down", FAR);
+  const kept = (id: string, procedure: string, input: Json): Json => ({
+    id,
+    procedure,
+    about: { kind: "tendy", tendy: FAR },
+    input,
+    hand: { kind: "person" },
+    machine: devbox,
+    at: AT,
+    refused: null,
+  });
+  await b.writer.commit(
+    () =>
+      new Map([
+        [
+          WAITING,
+          [
+            kept("call-overlay", "overlay.say", {
+              words: "What is this?",
+              id: "say-overlay",
+              pointed: [],
+              seen: { app: "Notes", title: "Ferns", text: HIDDEN },
+            }),
+            kept("call-phone", "phone.say", {
+              id: "say-phone",
+              words: "What is this?",
+              seen: { app: "Notes", text: HIDDEN },
+            }),
+          ],
+        ],
+      ]),
+  );
+  await b.restart();
+  b.follow();
+  await settle();
+  const stored = JSON.stringify(b.writer.doc().part(WAITING) ?? []);
+  expect([stored.includes(HIDDEN), b.kept().length]).toEqual([false, 2]);
+});
 
 test("words typed into an answer an older version kept are gone from the state document once this daemon opens it, and the answer waits to be given again instead of being sent", async () => {
   const b = await bench("down", FAR);
@@ -1249,6 +1290,37 @@ describe("the list", () => {
 });
 
 describe("a list of an older shape", () => {
+  test("does not read: it is dropped from the state document once the daemon opens it, before anything is kept", async () => {
+    const b = await bench("down", FAR);
+    await b.writer.commit(
+      () =>
+        new Map([
+          [
+            WAITING,
+            [
+              {
+                id: "call-newer",
+                procedure: "tendies.somethingNewer",
+                about: { kind: "tendy", tendy: FAR },
+                input: { words: HIDDEN },
+                hand: { kind: "person" },
+                machine: devbox,
+                at: AT,
+                refused: null,
+              },
+            ],
+          ],
+        ]),
+    );
+    await b.restart();
+    b.follow();
+    await settle();
+    expect([
+      b.writer.doc().part(WAITING) ?? null,
+      reported.splice(0).map((line) => line.split(":")[0]),
+    ]).toEqual([null, [UNREAD_WAITS]]);
+  });
+
   test("does not read: it is reported, and the daemon starts with an empty list that it writes over", async () => {
     const b = await bench("down");
     await b.writer.commit(
@@ -1275,9 +1347,7 @@ describe("a list of an older shape", () => {
     const holds = b.waits.holds(devbox);
     await b.mail(FAR, "new");
     expect(said).toHaveLength(1);
-    expect(said[0]).toStartWith(
-      "the calls that wait for a link do not read, so this daemon starts with none: ",
-    );
+    expect(said[0]).toStartWith(`${UNREAD_WAITS}: `);
     expect([holds, b.kept()]).toEqual([
       false,
       [`mail.deliver devbox new ${AT}`],
