@@ -30,6 +30,11 @@ export type Bench = {
   touch(at: string): Promise<void>;
   create(at: string): Promise<void>;
   ignore(at: string, folder: string): Promise<void>;
+  ignoreFile(at: string, name: string): Promise<void>;
+  nest(at: string, folder: string): Promise<void>;
+  track(at: string, folder: string): Promise<void>;
+  link(at: string, name: string): Promise<void>;
+  fill(path: string): Promise<void>;
   commit(at: string): Promise<CommitId>;
   advance(branch: Branch): Promise<CommitId>;
   offer(ref: RefName, on: Branch): Promise<CommitId>;
@@ -1627,24 +1632,39 @@ export const repoClauses: Readonly<
       done("unread", await repo.unread(at, null));
     },
 
-  "a worktree's ignored paths are the folders git ignores in it, each named whole, never a file only untracked, and a missing worktree is missing":
+  "a worktree's ignored folders are the folders git ignores in it, each named whole, and never a file, a link, a folder holding a tracked file or a repository of its own, or anything untracked; what is put aside is never listed; a missing worktree is missing":
     async (subject) => {
       const { repo, bench } = subject;
       const at = `${bench.base}/ignoring`;
       await worktree(subject, at, branch(`${WORK}-ignoring`));
       await bench.ignore(at, ".next");
       await bench.ignore(at, "apps/web/.next");
+      await bench.ignore(at, "out");
+      await bench.link(at, "out/elsewhere");
+      await bench.link(at, "cache");
+      await bench.ignoreFile(at, ".env");
+      await bench.nest(at, "data");
+      await bench.track(at, "dist");
       await bench.create(at);
+      const wanted = [".next", "apps/web/.next", "out"];
+      const first = done("ignored", await repo.ignored(at, null));
       same(
         "ignored",
-        done("ignored", await repo.ignored(at, null)).paths,
-        [".next", "apps/web/.next"],
-        "the ignored paths are not the two folders git ignores",
+        first.folders,
+        wanted,
+        "the ignored folders are not the three folders git ignores whole",
+      );
+      await bench.fill(`${first.aside}/half`);
+      same(
+        "ignored",
+        done("ignored", await repo.ignored(at, null)).folders,
+        wanted,
+        "what was put aside is listed as ignored",
       );
       faulted(
         await repo.ignored(`${bench.base}/nowhere`, null),
         "missing",
-        "the ignored paths of a worktree that is not there were not missing",
+        "the ignored folders of a worktree that is not there were not missing",
       );
     },
 

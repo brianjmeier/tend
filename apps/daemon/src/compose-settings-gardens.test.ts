@@ -642,7 +642,7 @@ describe("what a garden Tend keeps for Settings reaches at Home", () => {
       landing,
     ]).toEqual([
       ["Safety", "Models and accounts"],
-      [],
+      ["rebuildable.folders", "rebuildable.freeUnder"],
       true,
       ["roles.safety-reviewer.models", "roles.safety-reviewer.accounts"],
       "gate.safety",

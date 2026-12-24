@@ -13,6 +13,7 @@ import type { Toolkit } from "../../../../packages/tend/src/toolkit";
 import { decodeRules } from "../../../../toolkits/safety-rules/rules";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import { TEND_SETTINGS } from "../compose";
+import { REBUILDABLE_FOLDERS, REBUILDABLE_FREE_UNDER } from "./tend";
 import type { Registry } from "../registry/index";
 import { openWriter, type Writer } from "../state/index";
 import { fakeSecretStore } from "./fake";
@@ -216,6 +217,30 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
     expect(settings.taken(YARD, GATE_SAFETY)!.value).toBe("yolo");
   });
 
+  test("takes from a garden on a linked machine neither the folders Tend deletes here nor the free disk that starts it", async () => {
+    const settings = await settingsWith({
+      above,
+      far: new Map([
+        [
+          KITCHEN,
+          listedAt(KITCHEN, ({ id }) =>
+            id === REBUILDABLE_FREE_UNDER
+              ? 100_000
+              : id === REBUILDABLE_FOLDERS
+                ? { folder: ".env-folder" }
+                : THERE,
+          ),
+        ],
+      ]),
+      satAt: () => false,
+      sitsHere: true,
+    });
+    expect([
+      settings.taken(SHELF, REBUILDABLE_FREE_UNDER)!.value,
+      settings.taken(SHELF, REBUILDABLE_FOLDERS)!.value,
+    ]).toEqual([0, []]);
+  });
+
   test("takes each setting from the machine the person sits at", async () => {
     const settings = await settingsWith({
       above,
@@ -231,10 +256,10 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
     [
       "on the computer the person sits at",
       true,
-      [GATE_SAFETY, RULES, DECISIONS],
+      [GATE_SAFETY, RULES, DECISIONS, REBUILDABLE_FOLDERS],
     ],
   ] as const)(
-    "%s, takes each setting from Home wherever it runs, and from there what lets calls through",
+    "%s, takes each setting from Home wherever it runs, and from there what lets calls through or names what Tend deletes",
     async (_where, sitsHere, ownHere) => {
       const allowed: ReadonlyMap<string, Json> = new Map([
         [RULES, rule("allow", "ls")],

@@ -2094,7 +2094,7 @@ const composeIn = async (
             repo,
             files: world.files,
             owned: ownedTree,
-            tell: (head, words) => tell(head, words, null),
+            inform,
             report,
           },
           clearing,
