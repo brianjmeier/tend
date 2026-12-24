@@ -305,6 +305,7 @@ import {
   type GatedCall,
   type MadeBy,
   type Over,
+  type Promised,
   type RoleBook,
   type Roster,
   type RosterEntry,
@@ -643,6 +644,7 @@ export type Garden = RoleBook &
     ): void;
     unload(role: string): void;
     record(): Recorded;
+    promised(tendy: TendyId): readonly Promised[];
     keys(toolkit: string): Promise<readonly string[]>;
     trouble(group: ReportedGroup): void;
     proxying(real: Proxied): void;
@@ -2705,6 +2707,15 @@ export const gardenDescribedBy = (
 
   let proxied = NOTHING_PROXIED;
   const obligations = new Map<string, string>();
+  const promises = new Map<TendyId, readonly Promised[]>();
+  const unpromised = (to: TendyId, toolkit: ToolkitId, key: string): void => {
+    promises.set(
+      to,
+      (promises.get(to) ?? []).filter(
+        (one) => one.toolkit !== toolkit || one.key !== key,
+      ),
+    );
+  };
   const host: Host = {
     call: async (tend, within, call, input) => {
       const admission = admit(
@@ -3006,6 +3017,21 @@ export const gardenDescribedBy = (
     settled: async (_tend, toolkit, to, key) => {
       obligations.delete(`${to} ${toolkit} ${key}`);
       return done("settled", { to, key });
+    },
+    promise: async (_tend, toolkit, to, key, words) => {
+      if (getTendy(roster.roster(), to) === null)
+        return refused("invalid", `no Tendy ${to} is on the roster`);
+      unpromised(to, toolkit, key);
+      promises.set(to, [...(promises.get(to) ?? []), { toolkit, key, words }]);
+      return done("promised", { to, key });
+    },
+    unpromise: async (tend, toolkit, to, key, mail) => {
+      const sent =
+        mail === null
+          ? done("unpromised", { to, key })
+          : await host.mail(tend, toolkit, to, mail);
+      unpromised(to, toolkit, key);
+      return sent;
     },
     fyi: async (tend, _toolkit, to, body) => {
       if (body.trim() === "") return refused("invalid", FYI_SAYS_SOMETHING);
@@ -4464,6 +4490,7 @@ export const gardenDescribedBy = (
       settings = declaredSettings();
     },
     record: () => structuredClone(kept),
+    promised: (tendy) => promises.get(tendy) ?? [],
     trouble: (group) => {
       troubles.push(group);
     },

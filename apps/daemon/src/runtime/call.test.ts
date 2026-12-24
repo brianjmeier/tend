@@ -972,6 +972,8 @@ const benchOn = async (
       return done("mailed", to);
     },
     settled: async (_from, to) => done("settled", to),
+    promised: (to) => done("promised", to),
+    unpromised: () => undefined,
     fyi: async (_from, to) => done("fyi", to),
     unfyi: async (_by, _to, id) => done("unfyied", id),
     told: async (tendy) => ({

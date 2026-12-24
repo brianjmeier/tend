@@ -306,6 +306,22 @@ const bench = (shape: Shape) => {
       owned.settled(tendy, { toolkit, key });
       await settle();
     },
+    promise: async (
+      tendy: Tendy,
+      key: string,
+      words: string,
+    ): Promise<void> => {
+      owned.promised(tendy, { toolkit: CHORES, key, words });
+      await settle();
+    },
+    unpromise: async (
+      tendy: Tendy,
+      key: string,
+      how: "mailed" | "dropped",
+    ): Promise<void> => {
+      owned.unpromised(tendy, { toolkit: CHORES, key }, how);
+      await settle();
+    },
     turn: async (
       tendy: Tendy,
       ...events: readonly TurnEvent[]
@@ -1280,6 +1296,7 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
         sending: [],
         obligations: [],
         settledRounds: [],
+        promised: [],
       },
     ]);
   });
@@ -1467,6 +1484,74 @@ describe("what holds a reminder back and what does not, one owed result at a tim
       [REMINDER, TOLD_IDLE],
       { n: 1, state: "missed" },
     ]);
+  });
+});
+
+describe("work a tool promised to mail back holds a Tendy's ended turns until the tool ends it", () => {
+  test("while a promise holds, ended turns are neither reminded nor told to the starter", async () => {
+    const b = family(null);
+    await b.promise(CHILD, "lease", "its database");
+    await b.turn(CHILD, IDLE);
+    await b.turn(CHILD, startedBy(BY_TEND), IDLE);
+    await b.turn(CHILD, { kind: "background", work: "none" });
+    await b.stop();
+    expect([b.sent, roundOf(b.parts.get(CHILD))]).toEqual([
+      [],
+      { n: 1, state: "open" },
+    ]);
+  });
+
+  test("a promise kept by its mail judges nothing then, and the turn that mail starts is judged as usual when it ends", async () => {
+    const b = family(null);
+    await b.promise(CHILD, "lease", "its database");
+    await b.turn(CHILD, IDLE);
+    await b.unpromise(CHILD, "lease", "mailed");
+    const kept = [...b.sent];
+    await b.turn(CHILD, startedBy(BY_TEND), IDLE);
+    await b.stop();
+    expect([kept, b.sent.map((one) => one.key)]).toEqual([[], [REMINDER]]);
+  });
+
+  test("a promise dropped with no mail while the Tendy rests judges it at once: it is reminded", async () => {
+    const b = family(null);
+    await b.promise(CHILD, "lease", "its database");
+    await b.turn(CHILD, IDLE);
+    await b.unpromise(CHILD, "lease", "dropped");
+    await b.stop();
+    expect(b.sent.map((one) => one.key)).toEqual([REMINDER]);
+  });
+
+  test("a promise dropped during a turn judges nothing until that turn ends", async () => {
+    const b = family(null);
+    await b.promise(CHILD, "lease", "its database");
+    await b.turn(CHILD, startedBy(BY_TEND));
+    await b.unpromise(CHILD, "lease", "dropped");
+    const during = [...b.sent];
+    await b.turn(CHILD, IDLE);
+    await b.stop();
+    expect([during, b.sent.map((one) => one.key)]).toEqual([[], [REMINDER]]);
+  });
+
+  test("one promise ending leaves another still holding the Tendy's turns", async () => {
+    const b = family(null);
+    await b.promise(CHILD, "lease", "its database");
+    await b.promise(CHILD, "browser", "its browser");
+    await b.unpromise(CHILD, "lease", "dropped");
+    await b.turn(CHILD, IDLE);
+    await b.stop();
+    expect([
+      b.sent,
+      b.parts.get(CHILD)?.promised.map((one) => one.words),
+    ]).toEqual([[], ["its browser"]]);
+  });
+
+  test("a promise is kept over a restart and still holds the turn that ends after it", async () => {
+    const b = family(null);
+    await b.promise(CHILD, "lease", "its database");
+    await b.restart();
+    await b.turn(CHILD, IDLE);
+    await b.stop();
+    expect(b.sent).toEqual([]);
   });
 });
 

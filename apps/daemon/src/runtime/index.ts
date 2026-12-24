@@ -110,6 +110,7 @@ import {
   type RosterEntry,
   type ArchivedEntry,
   type Obligated,
+  type Promised,
   type TendyLookup,
   type Telling,
   tendyAbove,
@@ -362,6 +363,12 @@ export type RuntimeOptions = {
     to: TendyId,
     obligation: Obligated,
   ) => Promise<Answer>;
+  readonly promised: (to: TendyId, promise: Promised) => Answer;
+  readonly unpromised: (
+    to: TendyId,
+    of: Obligated,
+    how: "mailed" | "dropped",
+  ) => void;
   readonly fyi: (
     from: Hand,
     to: TendyId,
@@ -773,6 +780,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     openAsks,
     linked,
     settled,
+    promised,
+    unpromised,
     troubleOpen,
     noteFacts,
   } = options;
@@ -1610,6 +1619,23 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       ),
     settled: (tend, toolkit, to, key) =>
       settled(tend.caller.who, to, { toolkit, key }),
+    promise: async (tend, toolkit, to, key, words) =>
+      reachRefusal(tend.caller.who, to, "this promise") ??
+      promised(to, { toolkit, key, words }),
+    unpromise: async (tend, toolkit, to, key, mail) => {
+      const sent =
+        mail === null
+          ? done("unpromised", { to, key })
+          : (reachRefusal(tend.caller.who, to, "this mail") ??
+            unheard(tend.caller, to) ??
+            (await mailed(tend, toolkit, to, mail)));
+      unpromised(
+        to,
+        { toolkit, key },
+        mail === null || sent.kind === "refused" ? "dropped" : "mailed",
+      );
+      return sent;
+    },
     fyi: async (tend, toolkit, to, body) =>
       reachRefusal(tend.caller.who, to, "this fyi") ??
       unheard(tend.caller, to) ??

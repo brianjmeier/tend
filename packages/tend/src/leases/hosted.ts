@@ -103,6 +103,17 @@ const passes = (exit: Json): boolean =>
 const caller = (tend: Tend) =>
   tend.caller.kind === "tendy" ? tend.caller.who.tendy : null;
 const settled: Outcome = { kind: "settled" };
+const LEASE = "lease";
+const PROMISED = "promised.";
+const unpromised = async (
+  tend: Tend,
+  owner: string,
+  mail: string | null,
+): Promise<Answer> => {
+  const ended = await tend.unpromise(owner as TendyId, LEASE, mail);
+  if (ended.kind !== "refused") await tend.store.remove(PROMISED + owner);
+  return ended;
+};
 const entry = (tend: Tend, owner: string) =>
   getTendy(tend.roster(), owner as TendyId);
 function visible(tend: Tend, owner: string) {
@@ -217,6 +228,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
           action.lease === null ? { all: true } : { lease: action.lease },
           { owner, temporary },
         );
+        if (!temporary) await unpromised(tend, owner, null);
         return done(
           "released",
           Array.isArray(leases) ? leases.length > 0 : leases !== null,
@@ -258,14 +270,24 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
             );
           await tend.resources("release", { lease: prior.id }, { owner });
         }
-        const next = view(
-          await tend.resources(
-            "lease",
-            { variant: action.needs, waitMs: 0 },
-            { owner, temporary, launch: may.launch, limit: limit(tend) },
+        const next = project(
+          view(
+            await tend.resources(
+              "lease",
+              { variant: action.needs, waitMs: 0 },
+              { owner, temporary, launch: may.launch, limit: limit(tend) },
+            ),
           ),
         );
-        return done("lease", project(next));
+        if (
+          !temporary &&
+          isRecord(next) &&
+          next.kind === "building" &&
+          (await tend.promise(owner as TendyId, LEASE, "its " + singular))
+            .kind !== "refused"
+        )
+          await tend.store.put(PROMISED + owner, true);
+        return done("lease", next);
       }
       const may: Cleared = temporary
         ? { kind: "cleared", leases: [], launch: {} }
@@ -396,15 +418,18 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     if (!Array.isArray(rows)) return null;
     const summary = rows.find((row) => isRecord(row) && row.owner === owner);
     const one = summary ? view(summary) : null;
-    if (!one || !["ready", "failed", "stopped"].includes(one.state))
-      return null;
+    if (!one || one.state === "released")
+      return (await tend.store.get(PROMISED + owner)) === null
+        ? null
+        : { kind: "lost" as const, owner };
+    if (!["ready", "failed", "stopped"].includes(one.state)) return null;
     const holder = entry(tend, owner);
     const key = "notice." + owner;
     const noticed = async (state: string, body: string) => {
       const version = one.id + "." + state;
       return (await tend.store.get(key)) === version
         ? null
-        : { owner, body, key, version };
+        : { kind: "told" as const, owner, body, key, version };
     };
     if (one.state === "ready" && holder && !atRest(holder.state)) {
       // It marks only a lease that is ready, so no stopped one starts again here.
@@ -430,9 +455,15 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     tend: Tend,
     notice: NonNullable<Awaited<ReturnType<typeof nextNotice>>>,
   ): Promise<Outcome> => {
+    if (notice.kind === "lost") {
+      const dropped = await unpromised(tend, notice.owner, null);
+      return dropped.kind === "refused"
+        ? { kind: "failed", refusal: dropped.refusal }
+        : settled;
+    }
     const { owner, body, key, version } = notice;
     if ((await tend.store.get(key)) === version) return settled;
-    const result = await tend.mail(owner, body);
+    const result = await unpromised(tend, owner, body);
     if (result.kind === "refused")
       return { kind: "failed", refusal: result.refusal };
     await tend.store.put(key, version);
@@ -685,6 +716,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
           resources("release", { all: true }, { owner: tendy }),
         );
       await tend.store.remove("notice." + tendy);
+      await tend.store.remove(PROMISED + tendy);
     },
   });
   return { toolkit, guests };

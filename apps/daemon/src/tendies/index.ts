@@ -1854,8 +1854,22 @@ const roster = (
     };
   };
 
+  const waitsOnPromised = (tendy: TendyId): WorkState | null => {
+    const kept = finishingIn(writer.doc(), tendy);
+    return kept === "none" || kept.promised.length === 0
+      ? null
+      : {
+          kind: "waits",
+          forStep: andJoined(kept.promised.map((one) => one.words)),
+        };
+  };
+
   const state = (tendy: TendyId): WorkState =>
-    ownWork(tendy) ?? waitsOnStarted(tendy) ?? missedOf(tendy) ?? IDLE;
+    ownWork(tendy) ??
+    waitsOnStarted(tendy) ??
+    waitsOnPromised(tendy) ??
+    missedOf(tendy) ??
+    IDLE;
 
   const line = (entry: Live): TendyLine => ({
     id: entry.id,

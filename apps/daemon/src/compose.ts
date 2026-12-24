@@ -2612,6 +2612,13 @@ const composeIn = async (
       finished.settled(to, obligation);
       return done("settled", { to, key: obligation.key });
     },
+    promised: (to, promise) => {
+      if (getTendy(roster.roster(), to) === null)
+        return refused("invalid", `no Tendy ${to} is on the roster`);
+      finished.promised(to, promise);
+      return done("promised", { to, key: promise.key });
+    },
+    unpromised: (to, of, how) => finished.unpromised(to, of, how),
     fyi: (from, to, body, code) => letters.fyi(from, to, body, code),
     unfyi: (by, to, id) => letters.unfyi(by, to, id),
     told: async (tendy) => {

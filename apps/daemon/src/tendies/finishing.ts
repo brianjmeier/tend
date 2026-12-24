@@ -24,6 +24,7 @@ import { CallName, ToolkitId } from "../../../../packages/tend/src/ids";
 import type {
   Cause,
   Obligated,
+  Promised,
   RosterEntry,
   Stall,
 } from "../../../../packages/tend/src/ports";
@@ -69,6 +70,7 @@ export type Finishing = {
   readonly sending: readonly Sending[];
   readonly obligations: readonly Obligation[];
   readonly settledRounds: readonly SettledRound[];
+  readonly promised: readonly Promised[];
 };
 
 // The last round of each obligation its toolkit settled: assigned again, it counts on from there, so no reminder or stall reuses a mail key.
@@ -107,6 +109,12 @@ const roundCodec = filledSince(
   }),
 );
 
+const promisedCodec = struct<Promised>({
+  toolkit: ToolkitId,
+  key: text,
+  words: text,
+});
+
 const obligationCodec = struct<Obligation>({
   toolkit: ToolkitId,
   key: text,
@@ -117,7 +125,13 @@ const obligationCodec = struct<Obligation>({
 });
 
 const finishingCodec = filledSince(
-  { starterRound: null, sending: [], obligations: [], settledRounds: [] },
+  {
+    starterRound: null,
+    sending: [],
+    obligations: [],
+    settledRounds: [],
+    promised: [],
+  },
   struct<Finishing>({
     starter: nullable(TendyIdCodec),
     starterRound: nullable(whole),
@@ -126,6 +140,7 @@ const finishingCodec = filledSince(
     sending: list(sendingCodec),
     obligations: list(obligationCodec),
     settledRounds: list(settledRoundCodec),
+    promised: list(promisedCodec),
   }),
 );
 
@@ -166,6 +181,7 @@ export const firstRound = (
   sending: [],
   obligations: [],
   settledRounds: [],
+  promised: [],
 });
 
 const NO_RESULT: Round = { n: 0, state: "closed", cause: null, miss: null };
@@ -181,6 +197,7 @@ export const obligationsOnly = (): Finishing => ({
   sending: [],
   obligations: [],
   settledRounds: [],
+  promised: [],
 });
 
 export const sameObligation = (one: Obligated, other: Obligated): boolean =>

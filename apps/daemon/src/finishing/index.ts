@@ -18,6 +18,7 @@ import {
   getTendy,
   type Cause,
   type Obligated,
+  type Promised,
   type Roster,
   type RosterEntry,
 } from "../../../../packages/tend/src/ports";
@@ -70,6 +71,8 @@ export type Finished = {
   assigned(tendy: TendyId, by: Hand, about: Assigning | null): void;
   again(tendy: TendyId, about: Assigning): boolean;
   settled(tendy: TendyId, obligation: Obligated): void;
+  promised(tendy: TendyId, promise: Promised): void;
+  unpromised(tendy: TendyId, of: Obligated, how: "mailed" | "dropped"): void;
   unstall(tendy: TendyId, how: Unstall): Answer;
   unrevived(tendy: TendyId): void;
   forget(tendy: TendyId): void;
@@ -305,6 +308,7 @@ export const finishing = ({
     if (occasion.kind === "ended" && occasion.ended.after !== "nothing")
       return true;
     return (
+      part.promised.length > 0 ||
       runs(tendy) ||
       awaitingApproval(tendy) ||
       waitsOnChildren(tendy, part, entries)
@@ -841,6 +845,42 @@ export const finishing = ({
           [],
           null,
         );
+    },
+    promised: (tendy, promise) => {
+      const was = partOf(tendy);
+      const part = was === "none" ? obligationsOnly() : was;
+      settle(
+        tendy,
+        part,
+        {
+          ...part,
+          promised: [
+            ...part.promised.filter((one) => !sameObligation(one, promise)),
+            promise,
+          ],
+        },
+        [],
+        null,
+      );
+    },
+    unpromised: (tendy, of, how) => {
+      const was = partOf(tendy);
+      if (
+        was === "none" ||
+        !was.promised.some((one) => sameObligation(one, of))
+      )
+        return;
+      settle(
+        tendy,
+        was,
+        {
+          ...was,
+          promised: was.promised.filter((one) => !sameObligation(one, of)),
+        },
+        [],
+        null,
+      );
+      if (how === "dropped" && !open.has(tendy)) judge(tendy, RECONCILED);
     },
     forget: (tendy) => {
       latest.delete(tendy);
