@@ -133,6 +133,7 @@ import {
   type WholeRead,
   WHOLES_BYTES,
 } from "./transcript";
+import type { Near } from "./word-index";
 
 export type {
   Cursor,
@@ -313,6 +314,7 @@ export type Pages = {
   mark(): Promise<number>;
   upTo(point: number, before: number): Promise<TranscriptPage>;
   saying(words: string, point: number | null): Promise<readonly number[]>;
+  near(words: string, point: number | null): Promise<Near>;
   personLines(): Promise<readonly PersonLine[]>;
   whole(row: number, part: WholePart, from: number): Promise<WholeRead>;
 };
@@ -2970,6 +2972,7 @@ export const conversations = (
         mark: () => kept.mark(),
         upTo: (point, before) => kept.upTo(point, before),
         saying: (words, point) => kept.saying(words, point),
+        near: (words, point) => kept.near(words, point),
         personLines: () => kept.personLines(),
         whole: (row, part, from) => kept.whole(row, part, from),
       };

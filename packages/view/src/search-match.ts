@@ -1,9 +1,6 @@
-const searchText = (text: string): string =>
-  text
-    .normalize("NFKD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .replace(/[@#]/g, "");
+import { folded } from "../../protocol/src/index";
+
+const searchText = (text: string): string => folded(text).replace(/[@#]/g, "");
 
 export type MatchRange = readonly [number, number];
 

@@ -441,7 +441,7 @@ test("while Home is cut off, its conversation, draft and pages are read from the
     },
     "refused",
     { kind: "read", answer: { kind: "none" } },
-    { kind: "read", answer: { found: [{ tendy: FERN, rows: [0] }] } },
+    { kind: "read", answer: { found: [{ tendy: FERN, rows: [0] }], near: [] } },
   ]);
   expect([
     others,

@@ -344,6 +344,46 @@ test("words are found in what a message says as the page shows it, never in a to
   ]).toEqual([[0], [0], [1], [2]]);
 });
 
+test("words near the ones looked for are found in any order, with a typo or without an accent, and never for a short word or another first letter", async () => {
+  const kept = transcript(
+    memFiles(),
+    manualClock(FAKE_START),
+    PATH,
+    WHOLES_BYTES,
+  );
+  await kept.append([
+    { kind: "agent", words: "The **quince** jam is done.", ended: WHOLE },
+    { kind: "agent", words: "Meet at the café for jam.", ended: WHOLE },
+    { kind: "thinking", words: "quince jam", cut: WHOLE },
+  ]);
+  const rowsNear = async (words: string) => (await kept.near(words, null)).rows;
+  expect([
+    await kept.near("jam qunice", null),
+    await rowsNear("cafe"),
+    await rowsNear("qui jam"),
+    await rowsNear("jem"),
+    await rowsNear("since"),
+    await rowsNear("quince cafe"),
+    await rowsNear("?!"),
+    await rowsNear("jam ".repeat(5000)),
+    await rowsNear(Array.from({ length: 21 }, (_, n) => `jam${n}`).join(" ")),
+  ]).toEqual([
+    { rows: [0], words: ["quince", "jam"] },
+    [1],
+    [0],
+    [],
+    [],
+    [],
+    [],
+    [0, 1],
+    [],
+  ]);
+  await kept.append([{ kind: "agent", words: "More quinces.", ended: WHOLE }]);
+  expect(await rowsNear("qunice")).toEqual([0, 3]);
+  await kept.append([{ kind: "wentBack", before: 3 }]);
+  expect(await rowsNear("qunice")).toEqual([0]);
+});
+
 describe("the whole of a text a row cut", () => {
   const cutTool = (whole: string): Kept => {
     const made = kept(whole);

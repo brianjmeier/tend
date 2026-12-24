@@ -18833,7 +18833,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
     await told(b, 2);
     await turn(b, fern, "and the plum jars", "the plum jars are counted");
     await turn(b, moss, "build the plum shelf", "it stands");
-    const found = await b.roster.saying(moss, "plum");
+    const { found, near } = await b.roster.lookUp(moss, "plum");
     const saidAt = async (tendy: TendyId, words: string) =>
       (await b.talks.pages(tendy).page(null)).rows
         .filter(
@@ -18846,7 +18846,15 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
       { tendy: fern, rows: await saidAt(fern, "plum shelves") },
       { tendy: moss, rows: await saidAt(moss, "plum shelf") },
     ]);
+    expect(near).toEqual([]);
     expect(found.every((one) => one.rows.length > 0)).toBe(true);
+    expect(await b.roster.lookUp(moss, "shelves pulm")).toEqual({
+      found: [
+        { tendy: fern, rows: found[0]!.rows },
+        { tendy: moss, rows: [] },
+      ],
+      near: ["plum", "shelves"],
+    });
     await b.stop();
   });
 

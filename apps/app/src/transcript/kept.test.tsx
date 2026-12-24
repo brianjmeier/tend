@@ -96,6 +96,8 @@ const openedAt = (
     script: {
       "tendies.transcript": () =>
         answered({ rows: [], older: null, newer: null }),
+      "tendies.find": () =>
+        answered({ found: [{ tendy: MOSS, rows: [50] }], near: [] }),
       "boards.page": answersBodies(fixtureBodies()),
       "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }),
     },
@@ -196,6 +198,27 @@ describe("the chat's place is kept on this device for each Tendy", () => {
       again.scroll.held.at(-1),
       again.scroll.bottoms.count - bottoms,
     ]).toEqual([JAR_30, 0]);
+  });
+
+  test("a chat whose kept place is no longer loaded still goes to the first message found in it", async () => {
+    const device = aDevice();
+    const first = opened(device, [standing(rowsOf(60))]);
+    await shownRows();
+    await readTo(first, JAR_30);
+    await settled(first);
+    cleanup();
+    const again = opened(device, [standing(rowsOf(60).slice(40))]);
+    await shown("Moss put jar 50 on the shelf.");
+    fireEvent.keyDown(document.body, { key: "f", metaKey: true });
+    fireEvent.change(await within(document.body).findByRole("searchbox"), {
+      target: { value: "jar 50" },
+    });
+    await settled(again);
+    expect(
+      again.scroll.revealed.flatMap(
+        ({ element }) => element.dataset.entryKey ?? [],
+      ),
+    ).toEqual(["50"]);
   });
 
   test("a chat left in the middle, the garden closed before its place was written, is still where it was left: closing the window keeps it", async () => {

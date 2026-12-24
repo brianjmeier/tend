@@ -3562,7 +3562,7 @@ const composeIn = async (
     ),
     reading("tendies.find", "app", (input) =>
       readKept(input.tendy, async () =>
-        answered({ found: await roster.saying(input.tendy, input.words) }),
+        answered(await roster.lookUp(input.tendy, input.words)),
       ),
     ),
     reading("tendies.whole", "app", (input) =>

@@ -1,4 +1,4 @@
-import { list, struct, text, whole } from "./decode";
+import { filledSince, list, struct, text, whole } from "./decode";
 import { TendyId } from "./ids";
 import { unmarked } from "./markdown-blocks";
 import { message, type MessageOf } from "./message";
@@ -18,7 +18,14 @@ const foundIn = struct<FoundIn>({ tendy: TendyId, rows: list(whole) });
 
 /** Oldest conversation first: the ones it was forked from, then its own. */
 export type FoundWords = MessageOf<typeof foundWords>;
-export const foundWords = message({ found: list(foundIn) });
+export const foundWords = filledSince(
+  { near: [] },
+  message({
+    found: list(foundIn),
+    /** When no message says the words exactly, the words near them that the found ones say. */
+    near: list(text),
+  }),
+);
 
 /** One pattern for the daemon that finds a message and the page that marks the words in it. */
 export const wordsPattern = (words: string): RegExp | null => {
@@ -60,3 +67,6 @@ export const saysWords = (row: TranscriptRow, pattern: RegExp): boolean =>
       words.search(pattern) >= 0 ||
       unmarked(words.replace(/\s+/g, " ")).search(pattern) >= 0,
   );
+
+export const saidWords = (row: TranscriptRow): string =>
+  unmarked(readWords(row).join("\n"));
