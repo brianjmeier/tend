@@ -212,6 +212,17 @@ const EARLIER = {
         return done("left", input.key);
       },
     },
+    keptOf: {
+      says: "What is stored of a Tendy's change.",
+      input: { tendy: "string" },
+      onlyReads: true,
+      calledBy: "anyone",
+      call: async (tend: Tend, input: { readonly tendy: string }) =>
+        done(
+          "kept",
+          await tend.store.get(`${actsFor(tend.caller)}/${input.tendy}`),
+        ),
+    },
   },
 } as typeof buildAndLand;
 
@@ -3042,11 +3053,62 @@ describe("the flow lands what it approved, from the head's look", () => {
   });
 });
 
+const fixerStarted = async (
+  loop: ReturnType<typeof loopGarden>,
+  name: string,
+): Promise<TendyId> =>
+  String(
+    doneOf(
+      await loop.lead.start({
+        role: "fixer",
+        parent: actsFor(loop.lead.caller),
+        name,
+        brief: "Fix the kettle.",
+        machine: null,
+        route: null,
+        works: { kind: "garden" },
+        once: null,
+        reads: { kind: "tip" },
+        tells: "nobody",
+        reach: "all",
+      }),
+    ).started,
+  ) as TendyId;
+
+// A pull request GitHub itself would merge at this head.
+const greenAt = (at: string): Answered =>
+  detailOf(
+    {
+      ...pull(1, 1),
+      id: "PR1",
+      headRefOid: at,
+      baseRefOid: BASE,
+      isDraft: false,
+      reviews: startOf([
+        {
+          id: "R9",
+          author: { __typename: "User", login: "ana" },
+          authorAssociation: "MEMBER",
+          state: "APPROVED",
+          body: "",
+          commit: { oid: at },
+        },
+      ]),
+      commits: UNIT_PASSED,
+    },
+    { login: TEND },
+  );
+
 describe("one way to land, whoever built it", () => {
   const LOOK = "a new look for the shelf";
 
   const needsYou = [
-    { why: "choice", what: LOOK, look: "the demo on the pull request" },
+    {
+      why: "choice",
+      what: LOOK,
+      look: "the demo on the pull request",
+      files: ["docs/**"],
+    },
   ];
 
   const shownTo = (
@@ -3152,20 +3214,7 @@ describe("one way to land, whoever built it", () => {
   test("work put in with take leaves draft and merges like a Builder's, with nobody asked", async () => {
     const loop = loopGarden();
     const { g, lead, reviewers } = loop;
-    const started = await lead.start({
-      role: "fixer",
-      parent: actsFor(lead.caller),
-      name: "Kettle",
-      brief: "Fix the kettle.",
-      machine: null,
-      route: null,
-      works: { kind: "garden" },
-      once: null,
-      reads: { kind: "tip" },
-      tells: "nobody",
-      reach: "all",
-    });
-    const fixer = String(doneOf(started).started) as TendyId;
+    const fixer = await fixerStarted(loop, "Kettle");
     doneOf(await loop.takes(fixer, ONE));
     const at = g.offer(REMOTE).commit;
     const shown = (isDraft: boolean, times: number): void =>
@@ -3217,6 +3266,123 @@ describe("one way to land, whoever built it", () => {
       1,
       { kind: "asks", asks: [] },
     ] as never);
+  });
+
+  test("a change put in with no proof named merges for nobody: not its own Fixer, though GitHub would let it", async () => {
+    const loop = loopGarden();
+    const { g, lead, reviewers } = loop;
+    const fixer = await fixerStarted(loop, "Kettle");
+    doneOf(await g.tendOf(fixer).call("seam.take", ONE));
+    const at = g.offer(REMOTE).commit;
+    const shown = (): void => answer(g.world.http, greenAt(at));
+    shown();
+    doneOf(await lead.call("build-and-land.take", { tendy: fixer, ...ONE }));
+    shown();
+    const merged = await g.tendOf(fixer).call("seam.ask", {
+      call: "pr.merge",
+      input: { ...ONE, how: "squash", head: at },
+    });
+    expect([
+      refusedAs(merged)[0],
+      refusedAs(merged)[1]?.includes("names the proof"),
+      reviewers(),
+      merges(loop),
+    ]).toEqual(["denied", true, [], []] as never);
+  });
+
+  test("terms named after an earlier version approved a change are read before it lands: their proof is owed, and nothing merges on the old approval", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    doneOf(
+      await loop.lead.call("seam.ask", {
+        call: "pr.plant",
+        input: {
+          key: branchKey("o", "r", built),
+          value: JSON.stringify({
+            terms: {
+              proof: [{ kind: "shown", what: "a run on a copy of the shelf" }],
+              needsYou: [],
+              safe: [],
+              by: `tendy:${built}`,
+              at: 0,
+            },
+            shown: [],
+            review: null,
+            yes: [],
+            notYet: null,
+          }),
+        },
+      }),
+    );
+    shownTo(loop, built, LANDABLE, 3);
+    mergeable(loop, built);
+    await loop.look();
+    expect([
+      merges(loop),
+      mailedTo(loop, built).filter((one) =>
+        one.includes("a run on a copy of the shelf"),
+      ).length,
+    ]).toEqual([[], 1] as never);
+  });
+
+  test("a change whose Tendy ended goes on under the one that takes its pull request up, with a Reviewer at the head it pushed", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    const { g } = loop;
+    await g.leave(built, { kind: "person" });
+    const next = await fixerStarted(loop, "Lamp");
+    doneOf(await g.tendOf(next).call("seam.take", ONE));
+    const pushed = g.offer(REMOTE).commit;
+    loop.heads.set(built, pushed);
+    shownTo(loop, built, LANDABLE, 3);
+    await loop.look();
+    // Its agreement is kept by branch, so what proves it stands; the head it pushed owes it again.
+    const letters = mailedTo(loop, next).filter((one) =>
+      one.includes("pr.proved"),
+    );
+    const flow = await loop.flow();
+    expect([letters.length, loop.standOf(flow, "shelf")]).toEqual([
+      1,
+      ["its Fixer", "owes its proof: the tests pass at the…", LINK],
+    ] as never);
+  });
+
+  test("what is stored of a change has the fields the released version reads and no other", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    const { kept } = doneOf(
+      await loop.lead.call("build-and-land.keptOf", { tendy: built }),
+    );
+    const loopKept = kept as { readonly [field: string]: Json };
+    expect([
+      Object.keys(loopKept).sort(),
+      Object.keys(loopKept.pull as object).sort(),
+    ]).toEqual([
+      [
+        "asked",
+        "askedAt",
+        "asking",
+        "assigned",
+        "ciWait",
+        "handedBackAt",
+        "handedIn",
+        "held",
+        "movedAt",
+        "pull",
+        "readiedAt",
+        "reviewKey",
+        "reviewer",
+        "round",
+        "stuck",
+        "tendy",
+        "toldAt",
+        "toldWhy",
+        "tookOver",
+        "verdict",
+        "warned",
+      ],
+      ["number", "owner", "repo", "state", "url"],
+    ]);
   });
 
   test.each([["adr-merge-o/r#1-abc"], ["builder-ended-1-abc"]])(
@@ -4371,33 +4537,13 @@ describe("the plan says what waits on what", () => {
 });
 
 describe("build-and-land.take puts work already in progress in", () => {
-  const plantedFixer = async (
-    loop: ReturnType<typeof loopGarden>,
-    name: string,
-  ): Promise<TendyId> => {
-    const started = await loop.lead.start({
-      role: "fixer",
-      parent: actsFor(loop.lead.caller),
-      name,
-      brief: "Fix the kettle.",
-      machine: null,
-      route: null,
-      works: { kind: "garden" },
-      once: null,
-      reads: { kind: "tip" },
-      tells: "nobody",
-      reach: "all",
-    });
-    return String(doneOf(started).started) as TendyId;
-  };
-
   test.each(["person", "garden"] as const)(
     "after the %s ends the holder, a replacement can take the pull and enter review",
     async (by) => {
       const loop = loopGarden();
       const { g, head, lead, reviewers } = loop;
-      const first = await plantedFixer(loop, "Shelf");
-      const next = await plantedFixer(loop, "Desk");
+      const first = await fixerStarted(loop, "Shelf");
+      const next = await fixerStarted(loop, "Desk");
       const ref = { owner: "o", repo: "r", number: 1 };
       doneOf(await loop.takes(first, ref));
       const holder = async () =>
@@ -4441,10 +4587,10 @@ describe("build-and-land.take puts work already in progress in", () => {
       answer(g.world.http, shown);
       doneOf(await lead.call("build-and-land.take", { ...ref, tendy: fixer }));
     };
-    const first = await plantedFixer(loop, "Shelf");
+    const first = await fixerStarted(loop, "Shelf");
     await enter(first);
     await g.leave(first, { kind: "person" });
-    const next = await plantedFixer(loop, "Desk");
+    const next = await fixerStarted(loop, "Desk");
     await enter(next);
     const sent = g.world.http.sent().length;
     const read = await flow();
@@ -4632,7 +4778,7 @@ describe("build-and-land.take puts work already in progress in", () => {
   test("a Fixer whose pull request landed here is taken with each one it tends next, two of them in at once, each with its own Reviewer and drawn on the flow", async () => {
     const loop = loopGarden();
     const { g, look, reviewers, flow, stepOf } = loop;
-    const built = await plantedFixer(loop, "Kettle");
+    const built = await fixerStarted(loop, "Kettle");
     doneOf(await tendsAndTaken(loop, built, 1));
     answer(
       g.world.http,
@@ -4678,7 +4824,7 @@ describe("build-and-land.take puts work already in progress in", () => {
   test("a record kept by the earlier version, one per Tendy, still holds its pull request: taking it again starts no Reviewer, and another the Tendy tends goes in beside it", async () => {
     const loop = loopGarden();
     const { g, lead, head, reviewers, flow, stepOf } = loop;
-    const fixer = await plantedFixer(loop, "Kettle");
+    const fixer = await fixerStarted(loop, "Kettle");
     doneOf(await tendsAndTaken(loop, fixer, 1));
     const older = defineToolkit({
       id: "build-and-land",
@@ -4746,7 +4892,7 @@ describe("build-and-land.take puts work already in progress in", () => {
   test("a pull request a Tendy of the garden tends outside Build and land reads stalled at its address, saying nobody reviews it; once taken it is drawn once, in review", async () => {
     const loop = loopGarden();
     const { g, flow, standOf } = loop;
-    const fixer = await plantedFixer(loop, "Kettle");
+    const fixer = await fixerStarted(loop, "Kettle");
     doneOf(await loop.takes(fixer, { owner: "o", repo: "r", number: 1 }));
     const outside = await flow();
     const tends = (outside as { readonly edges: readonly (readonly Json[])[] })
@@ -4792,7 +4938,7 @@ describe("build-and-land.take puts work already in progress in", () => {
       }),
     );
     await g.leave(first, { kind: "person" });
-    const next = await plantedFixer(loop, "Desk");
+    const next = await fixerStarted(loop, "Desk");
     const ref = { owner: "o", repo: "r", number: 1 };
     doneOf(await loop.takes(next, ref));
     loop.shows(first);
@@ -4814,7 +4960,7 @@ describe("build-and-land.take puts work already in progress in", () => {
   test("a taken pull request the loop approved, idle Fixer, held only by a change request on an earlier head: the head is told once naming who clears it, the flow reads stalled, and clear of it the look merges nothing", async () => {
     const loop = loopGarden();
     const { g, lead, look, reviewers, toHead, entry } = loop;
-    const fixer = await plantedFixer(loop, "Kettle");
+    const fixer = await fixerStarted(loop, "Kettle");
     doneOf(await loop.takes(fixer, { owner: "o", repo: "r", number: 1 }));
     const offered = g.offer(REMOTE);
     const shownAs = (more: { readonly [field: string]: Json }) =>
@@ -4910,7 +5056,7 @@ describe("build-and-land.take puts work already in progress in", () => {
   test("a taken pull request the loop approved, idle Fixer, waiting only on an ordinary GitHub approval: the flow shows the wait without waking the head, and a change request on the same head tells the head once", async () => {
     const loop = loopGarden();
     const { g, lead, look, reviewers, toHead, entry } = loop;
-    const fixer = await plantedFixer(loop, "Kettle");
+    const fixer = await fixerStarted(loop, "Kettle");
     doneOf(await loop.takes(fixer, { owner: "o", repo: "r", number: 1 }));
     const offered = g.offer(REMOTE);
     const shownAs = (more: { readonly [field: string]: Json }) =>
@@ -5008,8 +5154,8 @@ describe("build-and-land.take puts work already in progress in", () => {
   test("a Tendy not one level down and one that does not tend the pull request are refused in words; a Fixer that tends it is put in, stays a Fixer, and one Reviewer is assigned at its head, whose review stays in Tend and is not posted on the pull request", async () => {
     const loop = loopGarden();
     const { g, lead, head, entry, look, reviewers } = loop;
-    const fixer = await plantedFixer(loop, "Kettle");
-    const other = await plantedFixer(loop, "Lamp");
+    const fixer = await fixerStarted(loop, "Kettle");
+    const other = await fixerStarted(loop, "Lamp");
     const stranger = idOf(g.wear("fixer"));
     doneOf(await loop.takes(fixer, { owner: "o", repo: "r", number: 1 }));
     const notBelow = await lead.call("build-and-land.take", {
@@ -5086,7 +5232,7 @@ describe("build-and-land.take puts work already in progress in", () => {
   test("a take whose pull request cannot be reviewed is refused and keeps nothing, promising no retry: taking it again mails nothing, the next look asks GitHub nothing and the flow draws it as tended outside Build and land", async () => {
     const loop = loopGarden();
     const { g, lead, look, reviewers, flow, stepOf, toHead } = loop;
-    const fixer = await plantedFixer(loop, "Kettle");
+    const fixer = await fixerStarted(loop, "Kettle");
     doneOf(await loop.takes(fixer, { owner: "o", repo: "r", number: 1 }));
     const forked = detailOf(
       {
@@ -5124,6 +5270,12 @@ describe("build-and-land.take puts work already in progress in", () => {
       g.world.http.sent().length - sent,
       stepOf(await flow(), "o/r#1"),
       toHead(),
+      doneOf(
+        await lead.call("seam.ask", {
+          call: "pr.peek",
+          input: { key: branchKey("o", "r", "robin/pr-1") },
+        }),
+      ).value,
     ]).toEqual([
       ["denied", FORKED_PULL],
       ["denied", FORKED_PULL],
@@ -5131,13 +5283,14 @@ describe("build-and-land.take puts work already in progress in", () => {
       0,
       "stalled",
       [],
+      expect.objectContaining({ review: null }),
     ] as never);
   });
 
   test("a taken pull request whose Reviewer ended raises the one ask, and Hand it in again gives it to exactly one new live Reviewer under the head at its head, so it reads in review", async () => {
     const loop = loopGarden();
     const { g, lead, head, entry, look, reviewers, asked, flow, stepOf } = loop;
-    const fixer = await plantedFixer(loop, "Kettle");
+    const fixer = await fixerStarted(loop, "Kettle");
     doneOf(await loop.takes(fixer, { owner: "o", repo: "r", number: 1 }));
     const at = g.offer(REMOTE).commit;
     const shown = detailOf(
@@ -5241,7 +5394,7 @@ describe("build-and-land.take puts work already in progress in", () => {
 
   test("a pull request tended outside Build and land goes by its title once Tend has read it", async () => {
     const loop = loopGarden();
-    const fixer = await plantedFixer(loop, "Kettle");
+    const fixer = await fixerStarted(loop, "Kettle");
     doneOf(await loop.takes(fixer, ONE));
     const stand: Stand = {
       by: fixer,
@@ -5271,7 +5424,7 @@ describe("build-and-land.take puts work already in progress in", () => {
   test("a pull request its Tendy still tends but no longer watches, as once it merged or closed, is not drawn as tended outside Build and land", async () => {
     const loop = loopGarden();
     const { g, lead, flow, stepOf } = loop;
-    const fixer = await plantedFixer(loop, "Kettle");
+    const fixer = await fixerStarted(loop, "Kettle");
     for (const number of [1, 2])
       doneOf(await loop.takes(fixer, { owner: "o", repo: "r", number }));
     g.swap({
@@ -5290,7 +5443,7 @@ describe("build-and-land.take puts work already in progress in", () => {
   test("a pull request a Tendy tends from a fork reads that the person reviews it by hand, not that build-and-land.take puts it in, which refuses it", async () => {
     const loop = loopGarden();
     const { g, lead, flow, standOf } = loop;
-    const fixer = await plantedFixer(loop, "Kettle");
+    const fixer = await fixerStarted(loop, "Kettle");
     doneOf(
       await g
         .tendOf(fixer)
@@ -5309,7 +5462,7 @@ describe("build-and-land.take puts work already in progress in", () => {
   test("past 40 nodes, one Fixer beside a landed change and many open ones is drawn once, and what is kept fits the graph", async () => {
     const loop = loopGarden();
     const { g, look, flow } = loop;
-    const fixer = await plantedFixer(loop, "Kettle");
+    const fixer = await fixerStarted(loop, "Kettle");
     doneOf(await tendsAndTaken(loop, fixer, 1));
     answer(
       g.world.http,
@@ -5380,7 +5533,7 @@ describe("build-and-land.take puts work already in progress in", () => {
   const takenAt = async (
     loop: ReturnType<typeof loopGarden>,
   ): Promise<{ readonly fixer: TendyId; readonly first: string }> => {
-    const fixer = await plantedFixer(loop, "Kettle");
+    const fixer = await fixerStarted(loop, "Kettle");
     doneOf(await loop.takes(fixer, { owner: "o", repo: "r", number: 1 }));
     const first = loop.g.offer(REMOTE).commit;
     answer(loop.g.world.http, pushedTo(loop, first));
@@ -5460,7 +5613,7 @@ describe("build-and-land.take puts work already in progress in", () => {
   test("a taken pull request keeps its Reviewer on the fourth and fifth heads without asking the person", async () => {
     const loop = loopGarden();
     const { g, lead, look, reviewers, asked, toHead } = loop;
-    const fixer = await plantedFixer(loop, "Kettle");
+    const fixer = await fixerStarted(loop, "Kettle");
     doneOf(await loop.takes(fixer, { owner: "o", repo: "r", number: 1 }));
     const shownAt = (commit: string) =>
       detailOf(

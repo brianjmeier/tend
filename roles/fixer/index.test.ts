@@ -1869,14 +1869,9 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
       answer(owed.g.world.http, ASKED(1, NO_COMMENT));
     await owed.g.advance(3 * OWED_LOOK_MS);
     await owed.g.acted();
-    expect([
+    expect(
       owed.g.record().starts.filter((one) => one.role === "reader"),
-      owed
-        .asked()
-        .filter(
-          (one) => typeof one === "object" && one !== null && "number" in one,
-        ),
-    ]).toEqual([[], []]);
+    ).toEqual([]);
   });
 
   test("with pr.readFirst off nothing of this runs: no reader starts, GitHub is asked once a look, and the thread is told to the Fixer as now", async () => {

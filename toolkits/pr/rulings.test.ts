@@ -127,7 +127,7 @@ describe("the rulings, as a set", () => {
         "**/migrations/**, **/*.tf, **/*.tfvars, **/Pulumi*.yaml, **/k8s/**, **/helm/**",
         "text",
       ],
-      ["pr.reviewerClearsHazards", false, "toggle"],
+      ["pr.reviewerClearsAddOnly", true, "toggle"],
       ["pr.nothingWithoutYou", "never", "text"],
       ["pr.mostFiles", "", "text"],
       ["pr.peopleAfterBot", false, "toggle"],
@@ -186,7 +186,7 @@ describe("the rulings, as a set", () => {
       ["pr.holdHours", "it decides which pull requests may land without you"],
       ["pr.hazardPaths", "it decides which pull requests may land without you"],
       [
-        "pr.reviewerClearsHazards",
+        "pr.reviewerClearsAddOnly",
         "it decides which pull requests may land without you",
       ],
       [

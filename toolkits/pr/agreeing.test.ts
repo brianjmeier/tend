@@ -89,7 +89,11 @@ describe("pr.agree names how the change on your worktree's branch is proven", ()
     ],
     [
       "a need that says nothing to look at",
-      { needsYou: [{ why: "choice", what: "a new look", look: " " }] },
+      {
+        needsYou: [
+          { why: "choice", what: "a new look", look: " ", files: ["src/**"] },
+        ],
+      },
       "what the person looks at is one line of at most 200 characters, without <, > or a line break",
     ],
   ])("%s is refused and nothing is kept", async (_name, over, said) => {
@@ -108,7 +112,12 @@ describe("pr.agree names how the change on your worktree's branch is proven", ()
       "pr.agree",
       naming({
         needsYou: [
-          { why: "hazard", what: "deploy after #41", look: "the order" },
+          {
+            why: "hazard",
+            what: "deploy after #41",
+            look: "the order",
+            files: ["src/**"],
+          },
         ],
       }),
     );

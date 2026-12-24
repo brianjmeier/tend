@@ -1,13 +1,8 @@
 import {
   callerOf,
-  list,
   parseCommitId,
-  struct,
-  text,
-  union,
   unnamedReference,
   unnamedWords,
-  words,
   type Json,
   type Tend,
 } from "tend";
@@ -16,7 +11,6 @@ import {
   agreed,
   branchKey,
   decodeAgreement,
-  NEED_WHYS,
   ourReview,
   shownAt,
   termsId,
@@ -24,7 +18,6 @@ import {
   type Agreement,
   type KeptAgreement,
   type Need,
-  type NeedWhy,
   type OurReview,
   type Proof,
   type Safe,
@@ -39,22 +32,15 @@ export type Naming = {
   readonly safe: readonly Safe[];
 };
 
-export const proofCodec = list(
-  union<Proof>({ check: { check: text }, shown: { what: text } }),
-);
+const LINE_AT_MOST = 200;
 
-export const needsCodec = list(
-  struct<Need>({ why: words<NeedWhy>(NEED_WHYS), what: text, look: text }),
-);
-
-export const safeCodec = list(struct<Safe>({ path: text, why: text }));
-
-export const LINE_AT_MOST = 200;
-
-export const EVIDENCE_AT_MOST = 2_000;
+const EVIDENCE_AT_MOST = 2_000;
 
 export const NO_PROOF =
   "name at least one proof: a check GitHub runs, or something you show at the head, such as a before and after comparison";
+
+export const NO_FILES =
+  "name the files each need is in, as paths where ** is any folders and * any name: the person's yes covers what those files hold, and only a change to them asks again";
 
 export const NOT_ON_GITHUB =
   "your worktree's repository is not on GitHub, so no pull request carries an agreement";
@@ -82,6 +68,8 @@ const wrongIn = (named: Naming): string | null => {
     ...named.needsYou.flatMap((one) => [
       oneLine("what needs the person", one.what),
       oneLine("what the person looks at", one.look),
+      one.files.length === 0 ? NO_FILES : null,
+      ...one.files.map((path) => oneLine("a path", path)),
     ]),
     ...named.safe.flatMap((one) => [
       oneLine("a path", one.path),
@@ -127,12 +115,12 @@ const unkept = (key: string): Refused => ({
   why: `pr could not keep ${key}, so nothing changed: call it again`,
 });
 
-export const readAgreement = async (
+const readAgreement = async (
   tend: Pick<Tend, "store">,
   key: string,
 ): Promise<KeptAgreement> => decodeAgreement(key, await tend.store.get(key));
 
-export type AgreementChanged = {
+type AgreementChanged = {
   readonly kind: "changed";
   readonly was: Agreement;
   readonly now: Agreement;
@@ -256,7 +244,7 @@ const proofLine = (kept: Agreement, head: string, proof: Proof): string => {
 };
 
 /** The agreement as its Reviewer reads it, with what was shown at the head it reads. */
-export const agreementWords = (kept: Agreement, head: string): string => {
+const agreementWords = (kept: Agreement, head: string): string => {
   const { terms } = kept;
   if (terms === null) return "";
   return [
@@ -271,7 +259,7 @@ export const agreementWords = (kept: Agreement, head: string): string => {
     ...(terms.safe.length === 0
       ? []
       : [
-          "It says these files are no deploy hazard:",
+          "It says these migrations only add, so they need no yes:",
           ...terms.safe.map((one) => `- ${one.path}: ${one.why}`),
         ]),
   ].join("\n");

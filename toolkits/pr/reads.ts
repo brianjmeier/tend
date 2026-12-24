@@ -359,7 +359,7 @@ export const find = async (
   return { kind: "found", rows, shown: rows.length, total, cut };
 };
 
-type File = {
+export type File = {
   readonly path: string;
   readonly id: string;
   readonly status: string;

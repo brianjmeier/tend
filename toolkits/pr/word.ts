@@ -15,7 +15,7 @@ import { dismissalAction } from "./dismissals";
 import { blocksView, openAt } from "./blocks";
 import { namesOf } from "./landing";
 import { pickUpAction } from "./left";
-import { openNeeds, type Asking } from "./agreement";
+import { openNeeds, type Asking, type Safe } from "./agreement";
 import { judgingNow } from "./yes";
 import { dismissalChoices, draftBlocks, landBlocks } from "./gates";
 import { short } from "./send";
@@ -420,6 +420,7 @@ const waitDetail = (one: Wait): string => {
 const detailsOf = (
   facts: PrFacts,
   waits: readonly Wait[],
+  cleared: readonly Safe[],
 ): Pick<WordDetail, "subtitle" | "card"> => {
   const branch = `${facts.headRef} → ${facts.baseRef} · ${short(facts.head)}`;
   const author = "@" + facts.author.login;
@@ -438,7 +439,14 @@ const detailsOf = (
     `CI ${facts.ci ?? "not reported"}`,
     `${threads} open ${threads === 1 ? "thread" : "threads"}`,
   ].join(" · ");
-  const contents = [`Text(${quoted(first.line)})`, ...others.map(waitDetail)];
+  const contents = [
+    `Text(${quoted(first.line)})`,
+    ...others.map(waitDetail),
+    ...cleared.map(
+      (one) =>
+        `Text(${quoted(`${one.path} only adds, so our Reviewer clears it: ${one.why}`)})`,
+    ),
+  ];
   return {
     subtitle: `${branch}\n${summary}`,
     card: `root = Stack("stack", [${contents.join(", ")}])`,
@@ -515,7 +523,7 @@ export const pullDetail = async (
     title: facts.title,
     url,
     status,
-    ...detailsOf(facts, waits),
+    ...detailsOf(facts, waits, judging.cleared),
     revision: JSON.stringify([
       nameOf(ref),
       facts.id,

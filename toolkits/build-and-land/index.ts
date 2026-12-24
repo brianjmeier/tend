@@ -21,6 +21,7 @@ import {
   outcomeOf,
   own,
   quoted,
+  refusal,
   refused,
   standingOf,
   standingWords,
@@ -300,18 +301,17 @@ const HELD_SINCE: HeldOn = {
 
 type CiWait = { readonly head: string; readonly failing: boolean };
 
-const pullCodec = filledSince(
-  { title: null, draft: null },
-  struct<Pull>({
-    owner: text,
-    repo: text,
-    number: whole,
-    url: text,
-    state: oneOf<State>(STATES),
-    title: nullable(text),
-    draft: nullable(flag),
-  }),
-);
+const pullCodec = struct<Omit<Pull, "title" | "draft">>({
+  owner: text,
+  repo: text,
+  number: whole,
+  url: text,
+  state: oneOf<State>(STATES),
+});
+
+type KeptLoop = Omit<Loop, "owes" | "stand" | "pull"> & {
+  readonly pull: Omit<Pull, "title" | "draft"> | null;
+};
 
 const loopCodec = filledSince(
   {
@@ -323,12 +323,10 @@ const loopCodec = filledSince(
     readiedAt: null,
     handedBackAt: null,
     stuck: null,
-    owes: null,
-    stand: null,
     held: null,
     ciWait: null,
   },
-  struct<Loop>({
+  struct<KeptLoop>({
     tendy: text,
     assigned: union<Assigned>({
       ticket: { key: text, brief: text, findings: list(findingCodec) },
@@ -350,8 +348,6 @@ const loopCodec = filledSince(
     readiedAt: nullable(text),
     handedBackAt: nullable(text),
     stuck: nullable(struct<Stuck>({ head: text, why: text })),
-    owes: nullable(struct<Owes>({ head: text, named: flag, what: list(text) })),
-    stand: nullable(struct<At>({ head: text, who: text, line: text })),
     held: nullable(
       filledSince(
         HELD_SINCE,
@@ -486,6 +482,11 @@ const rowsCodec = list(shape<Row>({ number: whole, url: text, headRef: text }));
 
 const LOOKED: Answer = done("looked", true);
 
+const FORK_REFUSED: Extract<Answer, { readonly kind: "refused" }> = {
+  kind: "refused",
+  refusal: refusal("denied", FORKED_PULL),
+};
+
 const NOT_A_TENDY = refused(
   "denied",
   "Build and land is run by the head of a garden, a Tendy",
@@ -546,23 +547,77 @@ const withoutAdr = (raw: Json | null): unknown => {
   return { ...loop, held: rest };
 };
 
-const loopIn = (raw: Json | null): Loop | null => {
+// What a look last saw of a change. The loop itself keeps the fields an earlier version reads, so one that runs again after an update still finds it.
+type Last = Pick<Loop, "owes" | "stand"> & Pick<Pull, "title" | "draft">;
+
+const NOTHING_SEEN: Last = {
+  owes: null,
+  stand: null,
+  title: null,
+  draft: null,
+};
+
+const lastCodec = struct<Last>({
+  owes: nullable(struct<Owes>({ head: text, named: flag, what: list(text) })),
+  stand: nullable(struct<At>({ head: text, who: text, line: text })),
+  title: nullable(text),
+  draft: nullable(flag),
+});
+
+const lastKeyOf = (key: string): string => `last/${key}`;
+
+const loopIn = (raw: Json | null, last: Last): Loop | null => {
   const read = decodeWith(loopCodec, withoutAdr(raw));
-  return read.kind === "decoded" ? read.value : null;
+  if (read.kind === "refused") return null;
+  const { owes, stand, title, draft } = last;
+  const { pull, ...loop } = read.value;
+  return {
+    ...loop,
+    owes,
+    stand,
+    pull: pull === null ? null : { ...pull, title, draft },
+  };
+};
+
+const lastAt = async (tend: Tend, key: string): Promise<Last> => {
+  const read = decodeWith(lastCodec, await tend.store.get(lastKeyOf(key)));
+  return read.kind === "decoded" ? read.value : NOTHING_SEEN;
 };
 
 const loopAt = async (tend: Tend, key: string): Promise<Loop | null> =>
-  loopIn(await tend.store.get(key));
+  loopIn(await tend.store.get(key), await lastAt(tend, key));
 
-const written = async (tend: Tend, key: string, loop: Loop): Promise<Answer> =>
-  (
-    await tend.store.put(key, {
-      ...loop,
-      movedAt: tend.world.clock.now(),
-    } as unknown as Json)
-  ).kind === "written"
+const keptOf = ({ owes: _owes, stand: _stand, pull, ...loop }: Loop): Json => {
+  if (pull === null) return { ...loop, pull } as unknown as Json;
+  const { title: _title, draft: _draft, ...rest } = pull;
+  return { ...loop, pull: rest } as unknown as Json;
+};
+
+const lastOf = ({ owes, stand, pull }: Loop): Last => ({
+  owes,
+  stand,
+  title: pull?.title ?? null,
+  draft: pull?.draft ?? null,
+});
+
+const written = async (
+  tend: Tend,
+  key: string,
+  loop: Loop,
+): Promise<Answer> => {
+  const kept = await tend.store.put(
+    key,
+    keptOf({ ...loop, movedAt: tend.world.clock.now() }),
+  );
+  if (kept.kind !== "written") return KEPT_NOTHING;
+  const last = lastOf(loop);
+  if (JSON.stringify(last) === JSON.stringify(await lastAt(tend, key)))
+    return LOOKED;
+  return (await tend.store.put(lastKeyOf(key), last as unknown as Json))
+    .kind === "written"
     ? LOOKED
     : KEPT_NOTHING;
+};
 
 const nameOf = (tend: Tend, tendy: string): string =>
   getTendy(tend.roster(), tendy as TendyId)?.name ?? tendy;
@@ -827,7 +882,6 @@ const reviewerFor = async (
   agreement: string,
 ): Promise<Answer> => {
   const focus = hand.round > STEP_BACK_AFTER ? STEP_BACK : "";
-  if (facts.fork) return refused("denied", FORKED_PULL);
   const where = await whereOf(tend);
   if (where.kind !== "where") return where;
   const reads = readingAtHead(pull, {
@@ -889,11 +943,20 @@ const reviewing = async (
   hand: Hand,
   builds: boolean,
 ): Promise<Answer> => {
+  if (facts.fork)
+    return stuckOn(tend, key, { ...loop, pull }, hand.head, FORK_REFUSED);
   const agreement = await agreedAt(tend, pull, hand);
   if (agreement.kind !== "agreed") return agreement;
   const { agreed } = agreement;
-  if (!facts.fork && (!agreed.named || agreed.owes.length > 0))
-    return proofOwed(tend, key, loop, pull, hand, agreed);
+  if (!agreed.named || agreed.owes.length > 0) {
+    // From here on it is ours to review, so it cannot merge while its proof is still to come.
+    const ours = agreed.reviewed
+      ? LOOKED
+      : await tellsReview(tend, pull, hand, hand.round, null, "asked");
+    return ours.kind === "done"
+      ? proofOwed(tend, key, loop, pull, hand, agreed)
+      : ours;
+  }
   let current = facts;
   let discussion = "";
   if (facts.decision === "CHANGES_REQUESTED") {
@@ -948,10 +1011,9 @@ const reviewing = async (
 };
 
 const lasting = (
-  refusal: Extract<Answer, { readonly kind: "refused" }>,
+  answer: Extract<Answer, { readonly kind: "refused" }>,
 ): boolean =>
-  refusal.refusal.kind.kind === "denied" ||
-  refusal.refusal.kind.kind === "gone";
+  answer.refusal.kind.kind === "denied" || answer.refusal.kind.kind === "gone";
 
 const neverReviewed = (loop: Loop): boolean =>
   loop.assigned.kind === "taken" &&
@@ -1152,8 +1214,9 @@ const changeLoop = async (
   after: Loop,
 ): Promise<"changed" | "moved" | "unkept"> => {
   let changed = false;
+  const last = await lastAt(tend, key);
   const kept = await tend.store.update(key, (raw) => {
-    const now = loopIn(raw);
+    const now = loopIn(raw, last);
     if (
       now === null ||
       now.round !== before.round ||
@@ -1165,7 +1228,7 @@ const changeLoop = async (
     )
       return raw;
     changed = true;
-    return {
+    return keptOf({
       ...now,
       verdict: after.verdict,
       assigned: after.assigned,
@@ -1173,7 +1236,7 @@ const changeLoop = async (
       asking: after.asking,
       askedAt: after.askedAt,
       movedAt: tend.world.clock.now(),
-    } as unknown as Json;
+    });
   });
   if (kept.kind !== "written") return "unkept";
   return changed ? "changed" : "moved";
@@ -1731,7 +1794,8 @@ const approvalStands = async (
   if (handed === null) return { kind: "stands" };
   const agreement = await agreedAt(tend, pull, handed);
   if (agreement.kind !== "agreed") return agreement;
-  if (!agreement.agreed.reviewed) {
+  // One an earlier version approved, before terms were named. Terms named since were read by nobody.
+  if (!agreement.agreed.reviewed && !agreement.agreed.named) {
     const kept = await tellsReview(
       tend,
       pull,
@@ -1950,6 +2014,20 @@ const briefOf = async (
   return loop?.assigned.kind === "ticket" ? loop.assigned.brief : null;
 };
 
+// Someone of this garden took the change up, so it goes on under them: the same as putting it in with take.
+const tookUp = async (
+  tend: Tend,
+  head: TendyId,
+  tendy: string,
+  pull: Pull,
+): Promise<Answer> => {
+  if (getTendy(tend.roster(), tendy as TendyId)?.parent !== head) return LOOKED;
+  const held = (await loopsOf(tend, head)).some(
+    (one) => one.tendy === tendy && one.pull?.url === pull.url,
+  );
+  return held ? LOOKED : take(tend, { tendy, ...refOf(pull) });
+};
+
 // A change whose Tendy ended lands like any other while its approved head stands. A head pushed since is nobody's until its garden's head gives it to someone.
 const settled = async (
   tend: Tend,
@@ -1980,14 +2058,14 @@ const settled = async (
       facts,
       DEQUEUED,
     );
-  if (loop.verdict !== "approve") return LOOKED;
   const tender = valueOf(
     await tend.call("pr.tender", refOf(pull)),
     "tender",
     nullable(text),
   );
   if (tender.kind !== "value") return tender;
-  if (tender.value !== null) return LOOKED;
+  if (tender.value !== null) return tookUp(tend, head, tender.value, pull);
+  if (loop.verdict !== "approve") return LOOKED;
   if (facts.head === loop.handedIn?.head)
     return landing(tend, head, key, loop, pull, facts);
   if (loop.handedBackAt === facts.head) return LOOKED;
@@ -2084,7 +2162,7 @@ const begin = async (
   );
   const kept = await tend.store.update(
     keyOf(head, builder.value),
-    (now) => now ?? (fresh as unknown as Json),
+    (now) => now ?? keptOf(fresh),
   );
   if (kept.kind !== "written") return KEPT_NOTHING;
   if ((await waitChanged(tend, at, () => null, "any")) === "unkept")
@@ -3353,7 +3431,8 @@ const gardenOfKey = (key: string): string => {
   return first === "wait" ||
     first === "flow" ||
     first === "delayed" ||
-    first === "lands"
+    first === "lands" ||
+    first === "last"
     ? (second ?? "")
     : (first ?? "");
 };

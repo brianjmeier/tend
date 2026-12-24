@@ -76,7 +76,7 @@ const book = (
 const OPEN: Stops = {
   stacked: false,
   changes: false,
-  yes: [],
+  own: [],
   draftBlocks: [],
 };
 
@@ -163,7 +163,7 @@ describe("who lifts a wait", () => {
       ]).toEqual([
         [],
         [],
-        `only the person or the Tendy that tends it lifts "${written}"`,
+        `only the person, the Tendy that tends it or the one at the head of its garden lifts "${written}"`,
       ]);
     },
   );
@@ -486,6 +486,18 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
     ]);
   });
 
+  test("what the agreement still holds takes auto-merge off, and turns it on again only once nothing of it is left", () => {
+    const own = ["round 1"];
+    const made = book([], { requeue: true, requeueMethod: "SQUASH" });
+    const writes = (blocked: Blocked | null, one: Shown, stops: Stops) =>
+      owedOf(blocked, [], one, stops).writes;
+    expect([
+      writes(null, shown({ autoMerge: true, queued: true }), { ...OPEN, own }),
+      writes(made, shown({}), { ...OPEN, own }),
+      writes(made, shown({}), OPEN),
+    ]).toEqual([["dequeue", "autoMergeOff"], [], ["autoMergeOn"]]);
+  });
+
   test("waiting on work that lands first beside a person's review it stays ready for that review, held from merging, while that wait alone still makes it a draft (PULL-5)", () => {
     const review = set("review: kim", "person");
     const lands = [set("#4", "person"), set("GAR-12", "person")];
@@ -563,11 +575,11 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
       ended,
       allMet(ended),
       shown({ draft: true, autoMerge: true }),
-      { ...OPEN, yes: ["your yes: an ADR"] },
+      { ...OPEN, own: ["your own: an ADR"] },
     );
     expect([owes.writes, owes.waits]).toEqual([
       ["autoMergeOff"],
-      ["your yes: an ADR"],
+      ["your own: an ADR"],
     ]);
   });
 
@@ -579,11 +591,11 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
     });
     const owes = owed(ended, allMet(ended), shown({ draft: true }), {
       ...OPEN,
-      yes: ["your yes: an ADR"],
+      own: ["your own: an ADR"],
     });
     expect([owes.writes, owes.waits]).toEqual([
       ["ready"],
-      ["your yes: an ADR"],
+      ["your own: an ADR"],
     ]);
   });
 

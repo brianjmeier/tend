@@ -24,6 +24,7 @@ import {
   endedBy,
   entryOf,
   hasTickets,
+  mayHoldItself,
   namesOf,
   planned,
   tendyHolders,
@@ -69,7 +70,20 @@ const aftersOf = (book: Blocked): readonly SetBlock[] =>
 const numberOf = (set: SetBlock): number =>
   set.block.kind === "pr" ? set.block.pr : 0;
 
-const kept = (record: PrRecord): boolean => record.blocked !== null;
+// GitHub's own auto-merge waits for nothing Tend holds, and a bot may turn it on again at any time.
+const watched = async (
+  tend: Tend,
+  pull: PrRef,
+  record: PrRecord,
+): Promise<boolean> => {
+  if (record.blocked !== null) return true;
+  if (record.tending === null || !record.tending.watching) return false;
+  const ruled = rulingsOf(tend);
+  return (
+    ruled.kind === "rulings" &&
+    (await mayHoldItself(tend, pull, record, ruled.rulings))
+  );
+};
 
 const waitingFor = async (tend: Tend): Promise<readonly Looked[] | null> => {
   const me = callerOf(tend);
@@ -84,8 +98,8 @@ const waitingFor = async (tend: Tend): Promise<readonly Looked[] | null> => {
     if (
       pull !== null &&
       read.kind === "kept" &&
-      kept(read.record) &&
-      lookerOf(tend, read.record) === me
+      lookerOf(tend, read.record) === me &&
+      (await watched(tend, pull, read.record))
     )
       looked.push({
         pull,
@@ -323,7 +337,7 @@ const owes = async (
   );
   const owesSome =
     plan.owed.writes.length > 0 ||
-    endedBy(one.book, found.facts).length > 0 ||
+    endedBy(one.book, found.facts, tend.world.clock.now()).length > 0 ||
     hasTickets(one.book) ||
     recordOwed(one.book, plan.owed.next(one.book, NOTHING_DONE)) ||
     merged.length > one.book.merged.length;

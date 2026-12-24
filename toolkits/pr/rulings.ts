@@ -12,6 +12,8 @@ import {
   type Tend,
 } from "tend";
 
+import { untilOf } from "./until";
+
 export type Rulings = {
   readonly followUpsOnceApproved: boolean;
   readonly landNeedsApproval: boolean;
@@ -24,7 +26,7 @@ export type Rulings = {
   readonly holdMarker: string;
   readonly holdHours: number;
   readonly hazardPaths: readonly string[];
-  readonly reviewerClearsHazards: boolean;
+  readonly reviewerClearsAddOnly: boolean;
   readonly nothingWithoutYou: string;
   readonly reviewBot: string | null;
 };
@@ -48,7 +50,7 @@ export const DEFAULT_RULINGS: Rulings = {
     "**/k8s/**",
     "**/helm/**",
   ],
-  reviewerClearsHazards: false,
+  reviewerClearsAddOnly: true,
   nothingWithoutYou: "never",
   reviewBot: null,
 };
@@ -82,7 +84,7 @@ const DECLARED: readonly Declared[] = [
   "holdMarker",
   "holdHours",
   "hazardPaths",
-  "reviewerClearsHazards",
+  "reviewerClearsAddOnly",
   "nothingWithoutYou",
   "mostFiles",
   "peopleAfterBot",
@@ -110,8 +112,8 @@ const LABELS: { readonly [K in Declared]: string } = {
     "The most hours Tend waits on a reviewer's hold, counted from when its comment was last written",
   hazardPaths:
     "Files whose change needs your yes before it lands, as paths separated by commas, where ** is any folders and * any name: by default migrations and infrastructure",
-  reviewerClearsHazards:
-    "The garden's own Reviewer may clear one of those files without you, once the change says why it is safe",
+  reviewerClearsAddOnly:
+    "The garden's own Reviewer may clear a new migration that only adds without you, once the change says why it is safe",
   nothingWithoutYou:
     "Whether every change waits for your yes before it lands: never, always, or until a time, as in until 2026-12-28T09:00:00Z",
   mostFiles:
@@ -149,7 +151,7 @@ const CRITICAL: { readonly [K in Declared]: Critical } = {
   holdMarker: { why: LANDING, runs: "never" },
   holdHours: { why: LANDING, runs: "never" },
   hazardPaths: { why: LANDING, runs: "never" },
-  reviewerClearsHazards: { why: LANDING, runs: "never" },
+  reviewerClearsAddOnly: { why: LANDING, runs: "never" },
   nothingWithoutYou: { why: LANDING, runs: "never" },
   mostFiles: {
     why: "it decides which pull requests may be opened without splitting",
@@ -215,13 +217,6 @@ const mostFiles: Decoder<number | null> = {
 export const mostFilesOf = (
   tend: Pick<Tend, "setting">,
 ): SettingRead<number | null> => tend.setting(idOf("mostFiles"), mostFiles);
-
-const UNTIL = /^until (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?Z)$/;
-
-const untilOf = (said: string): number | null => {
-  const at = Date.parse(UNTIL.exec(said.trim())?.[1] ?? "");
-  return Number.isNaN(at) ? null : at;
-};
 
 const refusesWithoutYou = (value: unknown): string | null =>
   typeof value === "string" &&
@@ -312,7 +307,7 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
   const holdMarker = read("holdMarker", text);
   const holdHours = read("holdHours", whole);
   const hazardPaths = tend.setting(idOf("hazardPaths"), text);
-  const reviewerClearsHazards = read("reviewerClearsHazards", flag);
+  const reviewerClearsAddOnly = read("reviewerClearsAddOnly", flag);
   const nothingWithoutYou = read("nothingWithoutYou", text);
   if (followUpsOnceApproved.kind === "refused") return followUpsOnceApproved;
   if (landNeedsApproval.kind === "refused") return landNeedsApproval;
@@ -325,7 +320,7 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
   if (holdMarker.kind === "refused") return holdMarker;
   if (holdHours.kind === "refused") return holdHours;
   if (hazardPaths.kind === "refused") return hazardPaths;
-  if (reviewerClearsHazards.kind === "refused") return reviewerClearsHazards;
+  if (reviewerClearsAddOnly.kind === "refused") return reviewerClearsAddOnly;
   if (nothingWithoutYou.kind === "refused") return nothingWithoutYou;
   return {
     kind: "rulings",
@@ -341,7 +336,7 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
       holdMarker: holdMarker.value.trim(),
       holdHours: holdHours.value,
       hazardPaths: globsIn(hazardPaths.value),
-      reviewerClearsHazards: reviewerClearsHazards.value,
+      reviewerClearsAddOnly: reviewerClearsAddOnly.value,
       nothingWithoutYou: nothingWithoutYou.value,
       reviewBot: reviewBotOf(tend),
     },

@@ -10,6 +10,7 @@ import {
 } from "tend";
 import { garden } from "tend/testing";
 
+import branch from "../branch/index";
 import github from "../github/index";
 import {
   answer,
@@ -24,11 +25,21 @@ import {
   TEND,
   why,
 } from "../github/fixtures";
-import { allSent, doneOf, ONE, PROOF, REST } from "./fixtures";
+import { allSent, doneOf, graphqlOk, ONE, PROOF, REST } from "./fixtures";
 import pr from "./index";
 import { keyOf } from "./record";
 import { WATCH_LOOK_MS } from "./watch";
-import { NOT_YET, notYetWords, ONLY_THE_PERSON, YES, yesKey } from "./yes";
+import { AFTERS_LOOK_MS } from "./afters";
+import { keepOurReview } from "./agreeing";
+import { LISTED_SHORT } from "./hazards";
+import {
+  NOT_YET,
+  notYetWords,
+  ONLY_THE_PERSON,
+  unreadWords,
+  YES,
+  yesKey,
+} from "./yes";
 
 const REMOTE = "https://github.com/o/r.git";
 
@@ -68,6 +79,27 @@ const EARLIER = {
         return done("kept", true);
       },
     },
+    plantReview: {
+      says: "Says where the garden's own Reviewer stands, as Build and land does.",
+      input: { branch: "string", head: "string", kind: "string" },
+      onlyReads: false,
+      calledBy: "anyone",
+      call: async (
+        tend: Tend,
+        input: {
+          readonly branch: string;
+          readonly head: string;
+          readonly kind: "asked" | "accepted";
+        },
+      ) => {
+        await keepOurReview(
+          tend,
+          { owner: "o", repo: "r", branch: input.branch },
+          { kind: input.kind, head: input.head, round: 1, by: "t-2" },
+        );
+        return done("kept", true);
+      },
+    },
   },
 } as typeof pr;
 
@@ -87,14 +119,14 @@ const role = defineRole({
   offeredFirst: false,
 });
 
-const READS_A_LOOK = 1;
-
-const CLOCKED_READS = 4;
+// The watch reads it once in fifteen minutes, and the clock that keeps what holds it every five.
+const READS_A_LOOK = 4;
 
 const LOOK = {
   why: "choice",
   what: "a new look for the shelf",
   look: "the demo at the top of the pull request",
+  files: ["docs/**"],
 } as const;
 
 type Shows = {
@@ -112,7 +144,7 @@ const planted = async (
   needsYou: readonly Json[],
   settings: { readonly [id: string]: string | boolean } = {},
 ) => {
-  const g = garden({ toolkits: [github, EARLIER], roles: [role] });
+  const g = garden({ toolkits: [github, EARLIER, branch], roles: [role] });
   Object.entries(settings).forEach(([id, value]) => g.choose(id, value));
   signedIn(g.world.processes, "t0ken");
   const fixer = g.wear("fixer");
@@ -210,7 +242,8 @@ const planted = async (
     answered.add(card.id);
   };
   // GitHub lists a file by the id of its content, which a rebase keeps and an edit changes.
-  const lists = (id: string): void =>
+  const lists = (id: string, sql = "drop table shelf;"): void => {
+    const lines = sql.split("\n");
     g.world.http.respond(
       "GET",
       `${REST}/pulls/1/files?per_page=100&page=1`,
@@ -219,11 +252,26 @@ const planted = async (
           filename: MIGRATION,
           sha: id,
           status: "added",
-          additions: 3,
+          additions: lines.length,
           deletions: 0,
+          patch: [
+            `@@ -0,0 +1,${lines.length} @@`,
+            ...lines.map((line) => `+${line}`),
+            "\\ No newline at end of file",
+          ].join("\n"),
         },
       ]),
     );
+  };
+  const reviewedAs = async (kind: "asked" | "accepted"): Promise<void> => {
+    doneOf(
+      await g.press(g.home).call("pr.plantReview", {
+        branch: me,
+        head: at.head,
+        kind,
+      }),
+    );
+  };
   const merging = async (tend: Tend, now: Shows = {}) => {
     shows(now);
     return tend.call("pr.merge", {
@@ -244,6 +292,8 @@ const planted = async (
     cards,
     says,
     lists,
+    shows,
+    reviewedAs,
     merging,
     pushes,
     proves,
@@ -328,6 +378,70 @@ describe("a change that needs the person's yes", () => {
     ]).toEqual([true, 0, 1]);
   });
 
+  test("a yes to a choice is to the files it is in: a push that leaves them alone asks nothing, one that changes them asks again", async () => {
+    const shelf = { files: ["src/shelf.ts", "src/lid.ts"] };
+    const { g, look, cards, says, pushes, proves } = await planted([
+      { ...LOOK, files: ["src/shelf.ts"] },
+    ]);
+    const holds = (id: string): void =>
+      g.world.http.respond(
+        "GET",
+        `${REST}/pulls/1/files?per_page=100&page=1`,
+        ok([
+          {
+            filename: "src/shelf.ts",
+            sha: id,
+            status: "modified",
+            additions: 1,
+            deletions: 1,
+            patch: "@@ -1 +1 @@\n-a\n+b",
+          },
+        ]),
+      );
+    holds("a1");
+    await look(shelf);
+    await says(YES);
+    pushes();
+    await proves();
+    holds("a1");
+    await look(shelf);
+    const elsewhere = cards().length;
+    pushes();
+    await proves();
+    holds("b2");
+    await look(shelf);
+    expect([elsewhere, cards().length]).toEqual([0, 1]);
+  });
+
+  test("a bot that turns auto-merge on while the yes is open is undone within five minutes, each time", async () => {
+    const { g, look, shows } = await planted([LOOK]);
+    await look();
+    const before = mutations(g).length;
+    const undone = (): number => mutations(g).length - before;
+    const seen: number[] = [];
+    for (const _ of [1, 2]) {
+      shows({ autoMerge: true }, 2);
+      answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
+      await g.advance(AFTERS_LOOK_MS);
+      await g.acted();
+      seen.push(undone());
+    }
+    expect(seen).toEqual([1, 2]);
+  });
+
+  test("not yet, once nobody is on the change, goes to the head of its garden", async () => {
+    const { g, me, look, says } = await planted([LOOK]);
+    await look();
+    await g.leave(me, { kind: "person" });
+    await says(NOT_YET);
+    expect(
+      g
+        .record()
+        .mails.filter((mail) => mail.to === g.home)
+        .map((mail) => mail.body),
+    ).toEqual([notYetWords(LINK, [LOOK.what])]);
+  });
+
   test("a Tendy cannot say it for them", async () => {
     const { fixer, at } = await planted([LOOK]);
     const said = await fixer.call("pr.sayYes", {
@@ -406,27 +520,117 @@ describe("a hazard code spots in the files", () => {
     await look(HELD);
     expect([cards().length, why(await merging(fixer, HELD))]).toEqual([
       0,
-      "#1 does not land yet: its changed files are read at the next look",
+      expect.stringContaining(
+        "#1 does not land yet: its changed files could not be read",
+      ),
     ]);
   });
 
-  test("a reason why it is safe clears it only where the person lets the Reviewer do so", async () => {
-    const asksWhen = async (cleared: boolean): Promise<number> => {
-      const { fixer, look, cards, lists } = await planted([], {
-        "pr.reviewerClearsHazards": cleared,
-      });
-      doneOf(
-        await fixer.call("pr.agree", {
-          proof: [{ kind: "shown", what: PROOF }],
-          needsYou: [],
-          safe: [{ path: MIGRATION, why: "adds a column that may be empty" }],
-        }),
-      );
-      lists("a1");
-      await look(HELD);
-      return cards().length;
+  const ADDS = "alter table shelf add column lid text;";
+
+  const WHY = "the column may be empty, and nothing reads it yet";
+
+  // One look after the change gave its reason and our Reviewer accepted it, then a merge.
+  const landsWith = async (
+    sql: string,
+    how: {
+      readonly reason: boolean;
+      readonly reviewed: boolean;
+      readonly setting: boolean;
+    },
+  ) => {
+    const made = await planted([], {
+      "pr.reviewerClearsAddOnly": how.setting,
+    });
+    const { g, fixer, look, cards, lists, reviewedAs, merging, at } = made;
+    doneOf(
+      await fixer.call("pr.agree", {
+        proof: [{ kind: "shown", what: PROOF }],
+        needsYou: [],
+        safe: how.reason ? [{ path: MIGRATION, why: WHY }] : [],
+      }),
+    );
+    if (how.reviewed) await reviewedAs("accepted");
+    lists("a1", sql);
+    await look(HELD);
+    g.world.http.respond(
+      "PUT",
+      `${REST}/pulls/1/merge`,
+      ok({ merged: true, sha: at.head }),
+    );
+    return {
+      ...made,
+      asked: cards().map((one) => one.context),
+      merged: kindOf(await merging(fixer, HELD)),
     };
-    expect([await asksWhen(false), await asksWhen(true)]).toEqual([1, 0]);
+  };
+
+  const CLEARED = { reason: true, reviewed: true, setting: true } as const;
+
+  test("a migration that only adds lands on our Reviewer's word, and its reason stands on the change", async () => {
+    const { asked, merged } = await landsWith(ADDS, CLEARED);
+    expect([asked, merged]).toEqual([[], "done"]);
+    const { g, fixer, look, lists, reviewedAs, shows } = await planted([]);
+    doneOf(
+      await fixer.call("pr.agree", {
+        proof: [{ kind: "shown", what: PROOF }],
+        needsYou: [],
+        safe: [{ path: MIGRATION, why: WHY }],
+      }),
+    );
+    await reviewedAs("accepted");
+    lists("a1", ADDS);
+    await look(HELD);
+    shows(HELD);
+    const card = await g.wordDetail(g.home, LINK);
+    expect(JSON.stringify(card)).toContain(
+      `${MIGRATION} only adds, so our Reviewer clears it: ${WHY}`,
+    );
+  });
+
+  test.each([
+    ["one that drops", "alter table shelf drop column lid;", CLEARED],
+    [
+      "one that adds and then changes rows",
+      `${ADDS}\nupdate shelf set lid = '';`,
+      CLEARED,
+    ],
+    ["one that only adds, with no reason", ADDS, { ...CLEARED, reason: false }],
+    [
+      "one that only adds, which none of our Reviewers read",
+      ADDS,
+      { ...CLEARED, reviewed: false },
+    ],
+    [
+      "any at all, where the person wants to see each",
+      ADDS,
+      { ...CLEARED, setting: false },
+    ],
+  ])(
+    "%s asks for the yes and does not merge without it",
+    async (_name, sql, how) => {
+      const { asked, merged } = await landsWith(sql, how);
+      expect([asked.length, merged]).toEqual([1, "denied"]);
+    },
+  );
+
+  test("the card names the first statement that does more than add", async () => {
+    const { asked } = await landsWith(`${ADDS}\ndrop table lids;`, CLEARED);
+    expect(asked[0]).toContain(
+      `what ${MIGRATION} does when it is deployed, first of all: drop table lids`,
+    );
+  });
+
+  test("a file GitHub names as changed and then does not list is not taken for no hazard", async () => {
+    const { g, fixer, merging } = await planted([]);
+    g.world.http.respond(
+      "GET",
+      `${REST}/pulls/1/files?per_page=100&page=1`,
+      ok([]),
+    );
+    expect(why(await merging(fixer, HELD))).toBe(
+      `#1 does not land yet: ${unreadWords(LISTED_SHORT)}`,
+    );
   });
 });
 
@@ -442,8 +646,7 @@ test("a hold an earlier version kept for the person holds the merge, not the dra
     reasons: [{ kind: "hand", by: "tendy:t-gone", at: 1 }],
   };
   await g.press(g.home).call("pr.plantHold", { set: JSON.stringify(kept) });
-  // The clock that keeps what blocks a pull request reads it, too.
-  await look({}, CLOCKED_READS);
+  await look();
   const waiting = [why(await merging(fixer)), cards().length, mutations(g)];
   await says(YES);
   g.world.http.respond(

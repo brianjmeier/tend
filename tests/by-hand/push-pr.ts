@@ -778,10 +778,7 @@ const check = async (given: Given): Promise<number> => {
     )
       return;
 
-    const drafted = await prCall("draft", pr.tools.draft, {
-      ...ref(),
-      blockedBy: "",
-    });
+    const drafted = await prCall("draft", pr.tools.draft, ref());
     if (
       !step(
         "11. pr.draft on a draft",

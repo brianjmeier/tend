@@ -6,6 +6,9 @@ import {
   change,
   decodeRecord,
   EMPTY,
+  NOT_BLOCKED,
+  setOf,
+  type PrRecord,
   keyOf,
   readRecord,
   storedRecord,
@@ -376,6 +379,56 @@ test("a 0.0.7 manual hold remains readable and effective on update", () => {
     expect(read.record.blocked?.unmet).toEqual([block]);
     expect(read.record.blocked?.blocks[0]?.by).toBe("person");
   }
+});
+
+test("a wait that ends at a time is stored in words an earlier version reads as something the person clears, and reads back as itself", () => {
+  const until = {
+    kind: "until",
+    at: Date.parse("2026-01-05T11:00:00Z"),
+  } as const;
+  const kept: PrRecord = {
+    ...EMPTY,
+    blocked: {
+      ...NOT_BLOCKED,
+      blocks: [setOf(until, [{ kind: "hand", by: "tendy:t-1", at: 1 }])],
+      unmet: [until],
+    },
+  };
+  const stored = storedRecord(kept);
+  const block = {
+    kind: "action",
+    doer: "person",
+    what: "until 2026-01-05T11:00:00Z",
+    startedBy: null,
+  };
+  expect(stored).toMatchObject({
+    blocked: { blocks: [{ block }], unmet: [block] },
+  });
+  expect(decodeRecord(KEY, stored)).toEqual({ kind: "kept", record: kept });
+});
+
+test("a preview an earlier version kept as proven still counts at that head, and is stored back with it", () => {
+  const proof = { kind: "preview", head: "a1", link: "l", by: "t", at: 1 };
+  const set = {
+    block: { kind: "preview" },
+    reasons: [{ kind: "hand", by: "tendy:t-1", at: 1 }],
+  };
+  const { carried: _carried, ...bare } = EMPTY;
+  const earlier = {
+    ...bare,
+    blocked: {
+      ...NOT_BLOCKED,
+      blocks: [set],
+      unmet: [{ kind: "preview" }],
+      proofs: [proof],
+    },
+  } as unknown as Json;
+  const read = decodeRecord(KEY, earlier);
+  if (read.kind === "refused") throw new Error(read.why);
+  expect([
+    read.record.carried.map((one) => [one.what, one.shownAt]),
+    storedRecord(read.record),
+  ]).toEqual([[["a preview round", ["a1"]]], earlier] as never);
 });
 
 describe("a wait kept before Tend recorded why it stands", () => {

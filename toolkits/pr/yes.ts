@@ -17,7 +17,6 @@ import {
   agreementHolds,
   agreementKey,
   decodeAgreement,
-  namedNeeds,
   openNeeds,
   saidYes,
   type Agreement,
@@ -27,10 +26,11 @@ import {
 import { fresh, type PrRef, type Refused } from "./reads";
 import { readRecord, type Carried, type PrRecord } from "./record";
 import { isAdr } from "./gates";
-import { hazardsOf, spot, spottedKey } from "./hazards";
+import { asksOf, spot, spottedKey } from "./hazards";
 import { everyChangeAsks, rulingsOf, type Rulings } from "./rulings";
 import { denied, named, wrote, type Wrote } from "./send";
 import { linkOf, tenderOf } from "./tender";
+import { clockWords } from "./until";
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -78,6 +78,7 @@ const turnOf = (record: PrRecord, facts: PrFacts): readonly string[] => {
     ? []
     : open.flatMap((block) => {
         if (block.kind === "pr") return [`#${block.pr}`];
+        if (block.kind === "until") return [clockWords(block.at)];
         return block.kind === "ticket" ? [block.ticket] : [];
       });
 };
@@ -95,11 +96,11 @@ export const judgingOf = (
   const read = decodeAgreement(key, kept(key));
   if (read.kind === "refused") return read;
   const { agreement } = read;
-  const hazards = hazardsOf(
+  const files = asksOf(
     kept(spottedKey(changeOf(ref, facts))),
     facts,
     rulings,
-    agreement.terms?.safe ?? [],
+    agreement,
   );
   return {
     agreement,
@@ -108,18 +109,23 @@ export const judgingOf = (
     now,
     turn: turnOf(record, facts),
     needs: [
-      ...namedNeeds(agreement),
       ...record.carried.flatMap(carriedAsk),
-      ...(hazards.kind === "asks" ? hazards.asks : []),
+      ...(files.kind === "asks" ? files.asks : []),
       ...(isAdr(facts, rulings) ? [adrAt(facts.head)] : []),
       ...(everyChangeAsks(rulings, now) ? [EVERY_CHANGE] : []),
     ],
+    cleared: files.kind === "asks" ? files.cleared : [],
     carried: record.carried.flatMap((one) =>
-      one.kind === "proof" ? [one.what] : [],
+      one.kind === "proof" && !one.shownAt.includes(facts.head)
+        ? [one.what]
+        : [],
     ),
-    unread: hazards.kind === "unread" ? hazards.why : null,
+    unread: files.kind === "unread" ? files.why : null,
   };
 };
+
+export const unreadWords = (why: string): string =>
+  `its changed files could not be read: ${why}`;
 
 export const judgingNow = async (
   tend: Tend,
@@ -128,7 +134,7 @@ export const judgingNow = async (
   facts: PrFacts,
   rulings: Rulings,
 ): Promise<Judging | Refused> => {
-  await spot(tend, ref, changeOf(ref, facts), facts, rulings);
+  const unread = await spot(tend, ref, changeOf(ref, facts), facts, rulings);
   const keys = [
     agreementKey(changeOf(ref, facts)),
     spottedKey(changeOf(ref, facts)),
@@ -138,7 +144,7 @@ export const judgingNow = async (
       keys.map(async (key) => [key, await tend.store.get(key)] as const),
     ),
   );
-  return judgingOf(
+  const judging = judgingOf(
     (key) => kept.get(key) ?? null,
     ref,
     record,
@@ -146,6 +152,9 @@ export const judgingNow = async (
     rulings,
     tend.world.clock.now(),
   );
+  return "kind" in judging || unread === null
+    ? judging
+    : { ...judging, unread: unreadWords(unread) };
 };
 
 const openCards = (tend: Tend, ref: PrRef) => {
@@ -227,7 +236,7 @@ export const askYes = async (
           {
             label: YES,
             consequence:
-              "Tend merges it once GitHub's approvals are in. You are asked again only if a later push adds something new to decide.",
+              "Tend merges it once GitHub's approvals are in. You are asked again only if a later push changes what you decided on, or adds something new to decide.",
             lean: false,
             whole: null,
             call: {
@@ -306,6 +315,13 @@ export const sayYes = async (tend: Tend, said: Said): Promise<Wrote> => {
   return wrote({ yes: said.covers });
 };
 
+const unreached = (why: string): Refused => ({
+  kind: "refused",
+  missingPull: false,
+  refusing: "unreachable",
+  why: `the change waits, but nobody was told: ${why}`,
+});
+
 export const notYetWords = (link: string, asked: readonly string[]): string =>
   `The person looked at ${link} and said not yet to: ${asked.join("; ")}. It does not merge at this head. Ask them what to change if they have not said, and hand in again; they are asked again at the new head.`;
 
@@ -324,11 +340,15 @@ export const sayNotYet = async (
   if (changed.kind === "refused") return changed;
   await closeCards(tend, ref);
   const record = await readRecord(tend, ref);
-  const tender =
-    record.kind === "kept" ? tenderOf(tend, record.record.tending) : null;
-  if (tender !== null)
-    await tend.mail(tender as TendyId, notYetWords(linkOf(ref), said.asked));
-  return wrote({ notYet: said.head, told: tender });
+  const tending = record.kind === "kept" ? record.record.tending : null;
+  // With nobody on the change any more, the head of its garden gives it to someone.
+  const told = tenderOf(tend, tending) ?? tending?.garden ?? tend.caller.garden;
+  const mailed = await tend.mail(
+    told as TendyId,
+    notYetWords(linkOf(ref), said.asked),
+  );
+  if (mailed.kind === "refused") return unreached(mailed.refusal.why);
+  return wrote({ notYet: said.head, told });
 };
 
 /** The person's own press on a change, such as turning its auto-merge on, is their yes to all it asks. */

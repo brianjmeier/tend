@@ -31,8 +31,8 @@ const QUEUE_IGNORES_METHOD: MergeMethod = "SQUASH";
 export type Stops = {
   readonly stacked: boolean;
   readonly changes: boolean;
-  /** The change waits for the person's yes, which holds its merge and never its draft. */
-  readonly yes: readonly string[];
+  /** What the change's own agreement still holds: its proof, our Reviewer or the person's yes. GitHub knows of none of it, so nothing may merge by itself meanwhile. */
+  readonly own: readonly string[];
   readonly draftBlocks: readonly string[];
 };
 
@@ -101,7 +101,7 @@ const answeredSince = (
 ];
 
 const standsInWay = (unmet: readonly Block[], stops: Stops): boolean =>
-  unmet.length > 0 || stops.yes.length > 0 || stops.changes;
+  unmet.length > 0 || stops.own.length > 0 || stops.changes;
 
 const readyMayGo = (
   book: Blocked,
@@ -184,7 +184,7 @@ const waitOwed = (
     writes,
     waits: [
       ...unmet.map((block) => blockedWords(block)),
-      ...stops.yes,
+      ...stops.own,
       ...standingNo(book, shown.head).map(answeredWords),
     ],
     next,
@@ -261,7 +261,7 @@ export const owedOf = (
 ): Owed => {
   const unmet = unmetOf(judged);
   const kept = book ?? NOT_BLOCKED;
-  return unmet.length > 0 || stops.yes.length > 0
+  return unmet.length > 0 || stops.own.length > 0
     ? waitOwed(kept, unmet, shown, stops)
     : releaseOwed(kept, shown, stops);
 };

@@ -31,7 +31,7 @@ const GONE_TOOLS: Readonly<Record<string, string>> = {
   "build-and-land.merge":
     "an approved change lands by itself now, and pr.agree says when one needs the person",
   "build-and-land.mergeAdr":
-    "Tend now asks for the person's yes to an ADR itself",
+    "Tend now asks for the person's yes to an ADR itself, on its own card",
 };
 
 // What a release took off `tend`, which a toolkit in the person's folder may still call.

@@ -19,9 +19,10 @@ import {
   type Write,
 } from "./record";
 import { reviewerOf, together } from "./reviewers";
+import { clockWords, untilOf, untilWords } from "./until";
 
 export const BLOCK_FORMS =
-  "#<pr> like #41, a ticket like GAR-12, check: <check>, approvals: <n> or review: <login>";
+  "#<pr> like #41, a ticket like GAR-12, check: <check>, approvals: <n>, review: <login> or until <time in UTC>, like until 2026-12-28T09:00Z";
 
 export const WORDS_AT_MOST = 200;
 
@@ -97,7 +98,8 @@ export const parseBlock = (written: string, own: number): Parsed => {
   if (trimmed.startsWith("#")) return prOf(trimmed, own);
   if (TICKET.test(trimmed))
     return parsed({ kind: "ticket", ticket: trimmed.toUpperCase() });
-  return namedOf(trimmed);
+  const at = untilOf(trimmed);
+  return at === null ? namedOf(trimmed) : parsed({ kind: "until", at });
 };
 
 const keyOfBlock = (block: Block): string => JSON.stringify(block);
@@ -116,6 +118,7 @@ export const byWords = (block: Block): string => {
   if (block.kind === "ticket") return block.ticket;
   if (block.kind === "check") return `check: ${block.check}`;
   if (block.kind === "approvals") return `approvals: ${block.count}`;
+  if (block.kind === "until") return untilWords(block.at);
   return `review: ${block.login}`;
 };
 
@@ -125,6 +128,7 @@ export const endsWords = (block: Block): string => {
     return `${block.ticket} closes: done, canceled, a duplicate or gone`;
   if (block.kind === "check")
     return `its ${block.check} check passes at the head`;
+  if (block.kind === "until") return `it is ${clockWords(block.at)}`;
   if (block.kind === "review")
     return `${block.login} approves it or asks for changes`;
   return `it has ${approvalWords(block.count)} at its head from people other than its author and ${NAME}`;
@@ -162,7 +166,7 @@ export type Changed =
 export type Setting = {
   readonly by: string;
   readonly person: boolean;
-  /** Whether by tends the pull request now, whoever set its waits. */
+  /** Whether by tends the pull request now, or heads its garden, whoever set its waits. */
   readonly tender: boolean;
   readonly at: number;
   readonly names: Names;
@@ -260,7 +264,7 @@ export const lifted = (
   if (!setting.tender)
     return {
       kind: "refused",
-      why: `only the person or the Tendy that tends it lifts "${by}"`,
+      why: `only the person, the Tendy that tends it or the one at the head of its garden lifts "${by}"`,
     };
   const left = set.reasons.filter(
     (one) => one.kind === "train" || one.by === PERSON,
@@ -337,6 +341,7 @@ export const blockedShort = (block: Block): string => {
   if (block.kind === "ticket") return `waits for ${block.ticket}`;
   if (block.kind === "check") return "needs a check";
   if (block.kind === "approvals") return `needs ${approvalWords(block.count)}`;
+  if (block.kind === "until") return `waits until ${clockWords(block.at)}`;
   return `waits for ${block.login}`;
 };
 

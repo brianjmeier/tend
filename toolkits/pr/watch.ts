@@ -131,9 +131,14 @@ const yesAsked = async (
   const judging = await judgingNow(tend, tended, record, facts, rulings);
   if ("kind" in judging) return failedOf(judging);
   const asked = await askYes(tend, tended, judging);
-  return asked.kind === "refused"
-    ? { kind: "failed", refusal: asked.refusal }
-    : null;
+  if (asked.kind === "refused")
+    return { kind: "failed", refusal: asked.refusal };
+  return judging.unread === null
+    ? null
+    : {
+        kind: "failed",
+        refusal: refusal("unreachable", `${named(tended)}: ${judging.unread}`),
+      };
 };
 
 const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {

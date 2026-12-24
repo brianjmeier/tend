@@ -188,7 +188,10 @@ describe("waits kept by older versions beside this one's", () => {
       ),
     );
     expect([moss.kind === "refused" ? moss.why : moss.kind, fern.kind]).toEqual(
-      ['only the person or the Tendy that tends it lifts "#2"', "committed"],
+      [
+        'only the person, the Tendy that tends it or the one at the head of its garden lifts "#2"',
+        "committed",
+      ],
     );
   });
 });

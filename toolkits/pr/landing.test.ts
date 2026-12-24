@@ -49,6 +49,7 @@ import {
   namesTicket,
   ownReviewWords,
   ownTicketWords,
+  UNTIL_WORDS,
 } from "./landing";
 import github from "../github/index";
 
@@ -549,7 +550,7 @@ describe("blocks: what a keep does", () => {
     const refusedAnswer = await blockAs(g.wear("fixer"), "soon");
     expect([kindOf(refusedAnswer), why(refusedAnswer)]).toEqual([
       "invalid",
-      '"soon" is nothing that ends by itself: write one of #<pr> like #41, a ticket like GAR-12, check: <check>, approvals: <n> or review: <login>. What proves the change, or needs the person, is named with pr.agree',
+      '"soon" is nothing that ends by itself: write one of #<pr> like #41, a ticket like GAR-12, check: <check>, approvals: <n>, review: <login> or until <time in UTC>, like until 2026-12-28T09:00Z. What proves the change, or needs the person, is named with pr.agree',
     ]);
     expect(g.world.http.sent()).toEqual([]);
   });
@@ -589,6 +590,48 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     expect([kindOf(refusedWait), why(refusedWait)]).toEqual([
       "denied",
       notTendedWords(ONE),
+    ]);
+  });
+
+  test("its turn at a time keeps it a draft until then, whoever set it: the head of its garden sets or lifts it as well as its tender", async () => {
+    const { g } = planted();
+    const head = g.wear("fixer");
+    const started = await head.start({
+      role: "fixer",
+      parent: actsFor(head.caller),
+      name: "Fern",
+      brief: "Fix the lid.",
+      machine: null,
+      route: null,
+      works: { kind: "garden" },
+      once: null,
+      reads: { kind: "tip" },
+      tells: "nobody",
+      reach: "all",
+    });
+    const fixer = g.tendOf(String(doneOf(started).started) as TendyId);
+    await call(fixer, "pr.take", ONE);
+    const now = g.clock.now();
+    const at = (ms: number): string =>
+      `until ${new Date(now + ms).toISOString().slice(0, 19)}Z`;
+    const HOUR = 60 * 60_000;
+    const past = await waitAs(fixer, at(-HOUR));
+    const far = await waitAs(fixer, at(8 * 24 * HOUR));
+    shows(g);
+    shows(g);
+    mutates(g, 1);
+    comments(g, 2);
+    const set = await waitAs(head, at(HOUR));
+    await g.advance(HOUR);
+    shows(g, DRAFT);
+    mutates(g, 1);
+    comments(g, 1);
+    const lifted = doneOf(await keepAs(fixer));
+    expect([why(past), why(far), kindOf(set), lifted.wrote]).toEqual([
+      UNTIL_WORDS,
+      UNTIL_WORDS,
+      "done",
+      ["ready"],
     ]);
   });
 

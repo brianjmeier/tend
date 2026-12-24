@@ -101,6 +101,7 @@ import {
 } from "./record";
 import { sameReviewer, together } from "./reviewers";
 import { spot, spottedKey } from "./hazards";
+import { readStand } from "./stand";
 import { everyChangeAsks, rulingsOf, type Rulings } from "./rulings";
 import { finishWord } from "./word-status";
 import {
@@ -124,17 +125,16 @@ import {
   agreementHolds,
   agreementKey,
   decodeAgreement,
-  namedNeeds,
-  openNeeds,
   type Hold as Held,
 } from "./agreement";
 import { promiseUpstream } from "./upstream";
-import { actorRefusal, actRefusal, forTender, lookerOf } from "./tender";
+import { actorRefusal, actRefusal, looksAfter, lookerOf } from "./tender";
 import {
   changeOf,
   forgetChange,
   judgingNow,
   judgingOf,
+  unreadWords,
   yesByPress,
 } from "./yes";
 import { closedOf, howOf, type Closed } from "./tickets";
@@ -465,9 +465,15 @@ type Lifted = {
   readonly failed: readonly Failure[];
 };
 
-export const endedBy = (book: Blocked, facts: PrFacts): readonly Ending[] =>
+export const endedBy = (
+  book: Blocked,
+  facts: PrFacts,
+  now: number,
+): readonly Ending[] =>
   book.blocks.flatMap((set) => {
     const { block, at } = set;
+    if (block.kind === "until")
+      return now >= block.at ? [{ set, why: "its time came" }] : [];
     if (block.kind === "check" && facts.passedChecks.includes(block.check))
       return [{ set, why: `its ${block.check} check passed` }];
     return block.kind === "review" && verdictSince(facts, block.login, at)
@@ -643,7 +649,10 @@ const liftEnded = async (
   facts: PrFacts,
 ): Promise<Lifted> => {
   const tickets = await closedTickets(tend, book);
-  const ending = [...endedBy(book, facts), ...tickets.ending];
+  const ending = [
+    ...endedBy(book, facts, tend.world.clock.now()),
+    ...tickets.ending,
+  ];
   if (ending.length === 0 && tickets.moving.length === 0)
     return { record, lifted: [], failed: tickets.failed };
   const changed = await change<Changes>(tend, ref, (now) => {
@@ -828,7 +837,7 @@ export const planned = (
   const owed = owedOf(book, judged, shownOf(facts), {
     stacked: blocks.some((one) => one.gate === "unstacked"),
     changes: changesStand(facts, rulings),
-    yes: own.filter((one) => one.holds === "merge").map((one) => one.line),
+    own: own.map((one) => one.line),
     draftBlocks: [
       ...blocks.map((one) => one.why),
       ...own.filter((one) => one.holds === "draft").map((one) => one.line),
@@ -1021,23 +1030,26 @@ const saysOf = (ref: PrRef, facts: PrFacts, no: AnsweredNo): string =>
 
 type Pass = { readonly answer: KeepAnswer; readonly again: boolean };
 
-// Whether a change nothing else blocks may still wait for the person's yes, told from what is kept, so a keep reads GitHub only then.
-const mayAskYes = async (
+/** Whether a change's own agreement may hold it, told from what is kept, so GitHub is read only then. */
+export const mayHoldItself = async (
   tend: Tend,
   ref: PrRef,
   record: PrRecord,
   rulings: Rulings,
 ): Promise<boolean> => {
-  const branch = record.tending?.branch ?? null;
-  if (branch === null) return false;
-  const change = { ...ref, fork: false, headRef: branch };
+  if (everyChangeAsks(rulings, tend.world.clock.now())) return true;
+  const fork = record.tending?.fork === true;
+  const branch =
+    record.tending?.branch ?? (await readStand(tend, ref))?.branch ?? null;
+  if (branch === null && !fork) return false;
+  const change = { ...ref, fork, headRef: branch ?? "" };
   const key = agreementKey(change);
   const read = decodeAgreement(key, await tend.store.get(key));
   return (
-    everyChangeAsks(rulings, tend.world.clock.now()) ||
-    (await tend.store.get(spottedKey(change))) !== null ||
-    (read.kind === "kept" &&
-      openNeeds(read.agreement, namedNeeds(read.agreement)).length > 0)
+    read.kind === "refused" ||
+    read.agreement.terms !== null ||
+    read.agreement.review !== null ||
+    (await tend.store.get(spottedKey(change))) !== null
   );
 };
 
@@ -1052,7 +1064,7 @@ const keepOnce = async (
   const record = ready.record;
   if (
     record.blocked === null &&
-    !(await mayAskYes(tend, ref, record, ready.rulings))
+    !(await mayHoldItself(tend, ref, record, ready.rulings))
   )
     return answer({
       kind: "settled",
@@ -1259,7 +1271,7 @@ export const settingOf = (
 ): Setting => ({
   by,
   person: thePerson(tend),
-  tender: record !== null && forTender(tend, record),
+  tender: record !== null && looksAfter(tend, record),
   at: tend.world.clock.now(),
   names: namesOf(tend),
 });
@@ -1490,18 +1502,30 @@ const reviewRefusal = async (
     : invalid(notAskedWords(ref, block.login));
 };
 
+const UNTIL_AT_MOST_MS = 7 * 24 * 60 * 60_000;
+
+export const UNTIL_WORDS =
+  "a wait ends at a time still to come, at most 7 days from now";
+
+const untilRefusal = (tend: Tend, block: Block): Refused | null => {
+  if (block.kind !== "until") return null;
+  const left = block.at - tend.world.clock.now();
+  return left > 0 && left <= UNTIL_AT_MOST_MS ? null : invalid(UNTIL_WORDS);
+};
+
 const blockRefusal = async (
   tend: Tend,
   ref: PrRef,
   block: Block,
 ): Promise<Refused | null> =>
+  untilRefusal(tend, block) ??
   (await ticketRefusal(tend, ref, block)) ??
   (await pullRefusal(tend, ref, block)) ??
   (await reviewRefusal(tend, ref, block));
 
 // A wait on work that must land first, or on a person's review: a block of a kind that ends by itself, so its end wakes whoever waits.
 export const notTendedWords = (ref: PrRef): string =>
-  `only the Tendy that tends ${named(ref)} says what it waits for`;
+  `only the Tendy that tends ${named(ref)}, or the one at the head of its garden, says what it waits for`;
 
 export const waitFor = async (
   tend: Tend,
@@ -1513,7 +1537,7 @@ export const waitFor = async (
   if (tend.caller.kind === "tendy") {
     const kept = await readRecord(tend, ref);
     if (kept.kind === "refused") return kept;
-    if (!forTender(tend, kept.record)) return denied(notTendedWords(ref));
+    if (!looksAfter(tend, kept.record)) return denied(notTendedWords(ref));
   }
   const refused = await blockRefusal(tend, ref, read.block);
   if (refused !== null) return refused;
@@ -1772,8 +1796,13 @@ export const merge = async (
   const facts = found.facts;
   if (facts.head !== head)
     return invalid(headMovedWords(ref.number, head, facts.head, "merge"));
-  if (!person)
-    await spot(tend, ref, changeOf(ref, facts), facts, ruled.rulings);
+  const unread = person
+    ? null
+    : await spot(tend, ref, changeOf(ref, facts), facts, ruled.rulings);
+  if (unread !== null)
+    return unreachable(
+      `#${ref.number} does not land yet: ${unreadWords(unread)}`,
+    );
   const cleared = await atWrite(tend, ref, (local) => {
     const now = rulingsOf(tend);
     if (now.kind === "refused") return invalid(now.refusal.why);

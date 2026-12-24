@@ -91,6 +91,14 @@ export const forTender = (tend: Tend, record: PrRecord): boolean => {
   return me !== null && tenderOf(tend, record.tending) === me;
 };
 
+/** Whoever tends a pull request, or stands at the head of the garden it is kept in. */
+export const looksAfter = (tend: Tend, record: PrRecord): boolean => {
+  const me = callerOf(tend);
+  return (
+    forTender(tend, record) || (me !== null && record.tending?.garden === me)
+  );
+};
+
 export const sameRef = (one: PrRef, other: PrRef): boolean =>
   keyOf(one) === keyOf(other);
 

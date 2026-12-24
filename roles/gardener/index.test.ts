@@ -405,7 +405,7 @@ describe("the Gardener looks for a pull request nobody tends in its garden", () 
     },
   };
 
-  test("of pr it picks pr.tended, pr.leave, pr.keepBlocks, the train's tools, which may draw a wait and release one by removing an edge but merge nothing, and pr.assignReview, and carries only the board: it neither takes nor opens a pull request", async () => {
+  test("of pr it picks pr.tended, pr.leave, pr.waitFor and pr.unblock for a change that must let others go first, pr.keepBlocks, the train's tools, which may draw a wait and release one by removing an edge but merge nothing, and pr.assignReview, and carries only the board: it neither takes nor opens a pull request", async () => {
     const g = planted();
     const home = g.tendOf(g.home);
     const [take, open, tended] = [
@@ -423,6 +423,8 @@ describe("the Gardener looks for a pull request nobody tends in its garden", () 
       [
         "pr.tended",
         "pr.leave",
+        "pr.waitFor",
+        "pr.unblock",
         "pr.keepBlocks",
         "pr.train",
         "pr.trainAdd",

@@ -12,9 +12,6 @@ import {
   agreed,
   decodeAgreement,
   holdsOf,
-  leavesDraft,
-  merges,
-  namedNeeds,
   NO_AGREEMENT,
   ourReview,
   saidYes,
@@ -94,10 +91,16 @@ const judging = (
   now: NOW,
   turn: [],
   needs: [],
+  cleared: [],
   carried: [],
   unread: null,
   ...over,
 });
+
+const leavesDraft = (one: Judging): boolean =>
+  holdsOf(one).every((hold) => hold.holds !== "draft");
+
+const merges = (one: Judging): boolean => holdsOf(one).length === 0;
 
 const first = (one: Judging): readonly [string, string] | null => {
   const [hold] = holdsOf(one);
@@ -292,16 +295,6 @@ describe("the person's yes", () => {
     ]).toEqual([
       ["tender", "you said not yet: adds a migration"],
       ["person", "your yes: adds a migration"],
-    ]);
-  });
-
-  test("what the terms name is asked by what it is, so other terms ask again", () => {
-    const named = agreed(NO_AGREEMENT, {
-      ...TERMS,
-      needsYou: [{ why: "choice", what: "a new look", look: "the demo" }],
-    });
-    expect(namedNeeds(named)).toEqual([
-      { covers: "choice:a new look", what: "a new look", look: "the demo" },
     ]);
   });
 });

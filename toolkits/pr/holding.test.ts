@@ -159,7 +159,7 @@ const run = (row: Row) => {
             ? null
             : withoutLifted(
                 book,
-                endedBy(book, facts).map((one) => one.set),
+                endedBy(book, facts, 0).map((one) => one.set),
               ),
       },
       facts,

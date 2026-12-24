@@ -34,6 +34,8 @@ export type Need = {
   readonly why: NeedWhy;
   readonly what: string;
   readonly look: string;
+  /** The files it is in, as paths where ** is any folders and * any name: a yes covers their content. */
+  readonly files: readonly string[];
 };
 
 export type Safe = { readonly path: string; readonly why: string };
@@ -105,14 +107,25 @@ export const agreementKey = (change: Change): string =>
     ? `${repositoryKey(change.owner, change.repo)}#${change.number}`
     : branchKey(change.owner, change.repo, change.headRef);
 
-const proof = union<Proof>({ check: { check: text }, shown: { what: text } });
+export const proofCodec = list(
+  union<Proof>({ check: { check: text }, shown: { what: text } }),
+);
+
+export const needsCodec = list(
+  struct<Need>({
+    why: words<NeedWhy>(NEED_WHYS),
+    what: text,
+    look: text,
+    files: list(text),
+  }),
+);
+
+export const safeCodec = list(struct<Safe>({ path: text, why: text }));
 
 const terms = struct<Terms>({
-  proof: list(proof),
-  needsYou: list(
-    struct<Need>({ why: words<NeedWhy>(NEED_WHYS), what: text, look: text }),
-  ),
-  safe: list(struct<Safe>({ path: text, why: text })),
+  proof: proofCodec,
+  needsYou: needsCodec,
+  safe: safeCodec,
   by: text,
   at: whole,
 });
@@ -232,13 +245,6 @@ export type Asking = {
   readonly look: string;
 };
 
-export const namedNeeds = (kept: Agreement): readonly Asking[] =>
-  (kept.terms?.needsYou ?? []).map(({ why, what, look }) => ({
-    covers: `${why}:${what}`,
-    what,
-    look,
-  }));
-
 export const openNeeds = (
   kept: Agreement,
   needs: readonly Asking[],
@@ -265,6 +271,8 @@ export type Judging = {
   readonly now: number;
   readonly turn: readonly string[];
   readonly needs: readonly Asking[];
+  /** Migrations that only add, which our Reviewer clears with the reason the change gives. */
+  readonly cleared: readonly Safe[];
   /** Proofs a version before agreements kept as blocks. They hold until the change's own terms name what proves it. */
   readonly carried: readonly string[];
   /** Why Tend cannot tell yet what needs the person, or null once it can. Nothing merges meanwhile. */
@@ -450,9 +458,3 @@ export const holdsOf = (judging: Judging): readonly Hold[] => {
     ? [queued(facts.queuePosition)]
     : held;
 };
-
-export const leavesDraft = (judging: Judging): boolean =>
-  holdsOf(judging).every((one) => one.holds !== "draft");
-
-export const merges = (judging: Judging): boolean =>
-  holdsOf(judging).length === 0;

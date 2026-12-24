@@ -17,6 +17,8 @@ import {
 import { MERGE_METHODS, type MergeMethod } from "../github/facts";
 import type { PrRef, Refused } from "./reads";
 
+import { untilOf, untilWords } from "./until";
+
 export type Claim = { readonly tendy: string; readonly until: number };
 
 export type Progress = {
@@ -32,7 +34,8 @@ export type Block =
   | { readonly kind: "ticket"; readonly ticket: string }
   | { readonly kind: "check"; readonly check: string }
   | { readonly kind: "approvals"; readonly count: number }
-  | { readonly kind: "review"; readonly login: string };
+  | { readonly kind: "review"; readonly login: string }
+  | { readonly kind: "until"; readonly at: number };
 
 export const REASON_KINDS = ["hand", "train", "earlier"] as const;
 
@@ -148,6 +151,9 @@ export type Carried = {
   readonly kind: "proof" | "person";
   readonly what: string;
   readonly kept: Json;
+  /** What that version kept as shown for it, and the heads it was shown at. */
+  readonly proofs: readonly Json[];
+  readonly shownAt: readonly string[];
 };
 
 export type PrRecord = {
@@ -220,6 +226,10 @@ const BLOCK: { readonly [K in Block["kind"]]: Decoder<Block> } = {
   review: struct<Extract<Block, { readonly kind: "review" }>>({
     kind: words(["review"]),
     login: text,
+  }),
+  until: struct<Extract<Block, { readonly kind: "until" }>>({
+    kind: words(["until"]),
+    at: whole,
   }),
 };
 
@@ -329,6 +339,8 @@ const record: Decoder<PrRecord> = struct<PrRecord>({
       kind: words<Carried["kind"]>(["proof", "person"]),
       what: text,
       kept: json,
+      proofs: list(json),
+      shownAt: list(text),
     }),
   ),
   claim: nullable(struct<Claim>({ tendy: text, until: whole })),
@@ -528,24 +540,66 @@ const carriedAs = (block: Json | undefined): CarriedAs | null => {
     : null;
 };
 
+// Versions before this one know no wait that ends at a time, so it is stored as something for the person to clear, in words that read back.
+const timed = (block: Json): Json => {
+  if (!isObject(block) || block.kind !== "action") return block;
+  const at = typeof block.what === "string" ? untilOf(block.what) : null;
+  return at === null ? block : { kind: "until", at };
+};
+
+const timedStored = (one: Block): Json =>
+  one.kind === "until"
+    ? {
+        kind: "action",
+        doer: "person",
+        what: untilWords(one.at),
+        startedBy: null,
+      }
+    : { ...one };
+
+const withTimed = (set: Json): Json =>
+  isObject(set) ? { ...set, block: timed(set.block ?? null) } : set;
+
 const carriedSet = (set: Json): CarriedAs | null =>
   isObject(set) ? carriedAs(set.block) : null;
+
+const blockOf = (kept: Json): Json =>
+  isObject(kept) ? (kept.block ?? null) : null;
+
+const kindOf = (set: Json): Json => {
+  const block = blockOf(set);
+  return isObject(block) ? (block.kind ?? null) : null;
+};
 
 const withCarried = (value: Fields): Fields => {
   const book = value.blocked;
   if (!isObject(book)) return { ...value, carried: [] };
-  const { proofs: _proofs, ...rest } = book;
-  const sets = listOf(book.blocks);
+  const { proofs, ...rest } = book;
+  const sets = listOf(book.blocks).map(withTimed);
+  const unmet = listOf(book.unmet).map(timed);
   return {
     ...value,
     carried: sets.flatMap((kept) => {
       const as = carriedSet(kept);
-      return as === null ? [] : [{ ...as, kept }];
+      if (as === null) return [];
+      const shown = listOf(proofs).filter(
+        (one) => isObject(one) && one.kind === kindOf(kept),
+      );
+      return [
+        {
+          ...as,
+          kept,
+          proofs: shown,
+          shownAt: shown.flatMap((one) =>
+            isObject(one) && typeof one.head === "string" ? [one.head] : [],
+          ),
+        },
+      ];
     }),
     blocked: {
       ...rest,
       blocks: sets.filter((set) => carriedSet(set) === null),
-      unmet: listOf(book.unmet).filter((one) => carriedAs(one) === null),
+      unmet: unmet.filter((one) => carriedAs(one) === null),
     },
   };
 };
@@ -587,9 +641,6 @@ const isEmpty = (kept: PrRecord): boolean =>
   kept.waits.length === 0 &&
   kept.tending === null;
 
-const blockOf = (kept: Json): Json =>
-  isObject(kept) ? (kept.block ?? null) : null;
-
 // Written as the versions before agreements wrote it, so one of them that runs again after an update still reads it.
 const blockedStored = ({ blocked: book, carried }: PrRecord): Json => {
   if (book === null && carried.length === 0) return null;
@@ -597,9 +648,12 @@ const blockedStored = ({ blocked: book, carried }: PrRecord): Json => {
   const { blocks, unmet, ...rest } = book ?? NOT_BLOCKED;
   return {
     ...rest,
-    blocks: [...blocks, ...kept],
-    unmet: [...unmet, ...kept.map(blockOf)],
-    proofs: [],
+    blocks: [
+      ...blocks.map((set) => ({ ...set, block: timedStored(set.block) })),
+      ...kept,
+    ],
+    unmet: [...unmet.map(timedStored), ...kept.map(blockOf)],
+    proofs: carried.flatMap((one) => one.proofs),
   } as unknown as Json;
 };
 

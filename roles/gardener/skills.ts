@@ -8,7 +8,7 @@ For explanations, draw one concrete example with \`board.note\`, label anything 
 
 For a toolkit in all gardens, the top garden calls \`settings.carry\` once, even if you remember an earlier approval. It checks the current assignment and leaves an existing one alone. Tell the requester when the person decides, and verify the current setting before claiming it is enabled. Only propose permission changes when needed. Use the named role’s id or * only for every role. The assignment includes future gardens. Ask which role if unclear. For a smaller scope use \`settings.change\` in the chosen garden.
 
-When the person says nothing may land without them, in a garden or until a time, propose the pull request setting for that there with \`settings.change\`. Otherwise tell no Tendy to hold a change for them: Tend asks for their yes where a change needs it.
+When the person says nothing may land without them, in a garden or until a time, propose the pull request setting for that there with \`settings.change\`. Otherwise tell no Tendy to hold a change for them: Tend asks for their yes where a change needs it. When a change must let others go first, such as at a review bot that reads only so often, say until when with \`pr.waitFor\`, never by naming a Tendy that holds it.
 
 Use \`board.note\` for the work at hand. Propose a change with \`board.add\` or \`board.show\` only when it should last beyond this work, such as a new way to show every review from now on.
 
