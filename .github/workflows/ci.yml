@@ -147,7 +147,7 @@ jobs:
           bun-version: 1.5.0
       - name: Rust as mise.toml names it
         run: |
-          rustup toolchain install 1.99.1 --profile minimal
+          rustup toolchain install 1.99.1 --profile minimal --component clippy
           rustup default 1.99.1
           cargo --version
       - name: Cache Cargo registry and compiled dependencies
