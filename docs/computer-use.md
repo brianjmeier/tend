@@ -574,6 +574,8 @@ A daemon with no helper beside it refuses in words.
   stays in the chat. Once you write to Home from Tend's own window or the phone, only
   Home's own cards stand in its chat. No Tendy can press it with computer use, as
   with every window of Tend.
+- **Screen shares.** These lines and cards, and Home's replies, stand over your other
+  apps, so others see them too when you share or record your whole screen.
 - **Haiku for Home.** Under the listening switch, "Home's Tendy answers on
   Haiku" pins Home's own Tendy, and no other, to Haiku through Claude Code.
   It is off by default. Turned off, Home has back the pin it had, or none.
