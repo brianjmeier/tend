@@ -92,6 +92,7 @@ import {
   repoPath,
   type PrRef,
   type Refused,
+  invalid,
 } from "./reads";
 import {
   change,
@@ -117,7 +118,6 @@ import {
   commentsPath,
   denied,
   GITHUB_SAID_NO,
-  invalid,
   named,
   pullPath,
   sentOnce,

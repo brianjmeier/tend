@@ -9,12 +9,12 @@ import {
   repoPath,
   unseenRepository,
   type Refused,
+  invalid,
 } from "./reads";
 import {
   blank,
   BODY_LIMIT,
   clipped,
-  invalid,
   lost,
   sentOnce,
   TITLE_LIMIT,
