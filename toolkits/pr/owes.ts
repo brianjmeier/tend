@@ -10,7 +10,14 @@ import {
   type Review,
   type Thread,
 } from "../github/facts";
-import { isUpstream, sameBlock, type Upstream } from "./blocks";
+import {
+  isExcuse,
+  isUpstream,
+  sameBlock,
+  type Excuse,
+  type Upstream,
+} from "./blocks";
+import { clockWords } from "./until";
 import { closesFence, opensFence, underOf } from "./fences";
 import { approvedByPerson, byAuthor, byPerson, latestOpinions } from "./hands";
 import {
@@ -523,68 +530,80 @@ export const WAIT_LASTS_MS = WAIT_LASTS_DAYS * 24 * 60 * 60_000;
 
 export const WAIT_LASTS_WORDS = `${WAIT_LASTS_DAYS} days`;
 
-type Age = "fresh" | "expired";
+type Excusing = { readonly block: Excuse; readonly ends: number };
 
-// Work that must land first: a ticket or pull request set by hand, not an arrow the merge train drew nor a block kept from before reasons were.
-const waitsAged = (
-  record: PrRecord,
-  now: number,
-  age: Age,
-): readonly Upstream[] => {
+// Set by hand, not an arrow the merge train drew nor a block kept from before reasons were. A time ends when it comes; work that lands first excuses for a while after a hand last named it.
+const excusesIn = (record: PrRecord): readonly Excusing[] => {
   const book = record.blocked;
   if (book === null) return [];
-  return book.blocks.flatMap((set) => {
-    const hands = set.reasons.filter((reason) => reason.kind === "hand");
+  return book.blocks.flatMap(({ block, reasons }) => {
+    const hands = reasons.flatMap((one) =>
+      one.kind === "hand" ? [one.at] : [],
+    );
     if (
-      !isUpstream(set.block) ||
+      !isExcuse(block) ||
       hands.length === 0 ||
-      !book.unmet.some((one) => sameBlock(one, set.block))
+      !book.unmet.some((one) => sameBlock(one, block))
     )
       return [];
-    const fresh = hands.some((reason) => now - reason.at < WAIT_LASTS_MS);
-    return fresh === (age === "fresh") ? [set.block] : [];
+    const ends =
+      block.kind === "until" ? block.at : Math.max(...hands) + WAIT_LASTS_MS;
+    return [{ block, ends }];
   });
 };
 
-export const upstreamOf = (
+/** What excuses its tender now, and until when: the last of them to end, as one alone excuses it. */
+export const excusedNow = (
   record: PrRecord,
   now: number,
-): readonly Upstream[] => waitsAged(record, now, "fresh");
+): { readonly by: readonly Excuse[]; readonly until: number } | null => {
+  const standing = excusesIn(record).filter((one) => now < one.ends);
+  return standing.length === 0
+    ? null
+    : {
+        by: standing.map((one) => one.block),
+        until: Math.max(...standing.map((one) => one.ends)),
+      };
+};
 
-// When the waits upstream stop excusing its tender: the last time the tender named one of them, plus how long a wait lasts.
-export const upstreamUntil = (
-  record: PrRecord,
-  upstream: readonly Upstream[],
-): number =>
-  Math.max(
-    ...(record.blocked?.blocks ?? []).flatMap((set) =>
-      upstream.some((one) => sameBlock(one, set.block))
-        ? set.reasons
-            .filter((reason) => reason.kind === "hand")
-            .map((reason) => reason.at)
-        : [],
-    ),
-  ) + WAIT_LASTS_MS;
-
+/** Work that has not landed for longer than a wait lasts. A time that came is no wait any more. */
 export const expiredOf = (record: PrRecord, now: number): readonly Upstream[] =>
-  waitsAged(record, now, "expired");
+  excusesIn(record).flatMap(({ block, ends }) =>
+    now >= ends && isUpstream(block) ? [block] : [],
+  );
 
 export const upstreamWords = (upstream: readonly Upstream[]): string =>
   upstream
     .map((block) => (block.kind === "ticket" ? block.ticket : `#${block.pr}`))
     .join(" and ");
 
-export const waitingWhy = (upstream: readonly Upstream[]): string =>
-  `it waits for ${upstreamWords(upstream)}, so nothing is owed until that ends or ${WAIT_LASTS_WORDS} pass; what still stands is owed again then`;
+const isTime = (
+  block: Excuse,
+): block is Extract<Excuse, { readonly kind: "until" }> =>
+  block.kind === "until";
 
-const waitingOn = (found: Sorted, upstream: readonly Upstream[]): Sorted => {
+/** What must come first, as what a pull request waits for reads: a time, then work that lands. */
+export const firstWords = (by: readonly Excuse[]): string => {
+  const lands = by.filter(isUpstream);
+  return [
+    ...by.filter(isTime).map((one) => clockWords(one.at)),
+    ...(lands.length === 0 ? [] : [`${upstreamWords(lands)} to land`]),
+  ].join(" and ");
+};
+
+export const waitingWhy = (by: readonly Excuse[]): string => {
+  const lands = by.some(isUpstream) ? ` or ${WAIT_LASTS_WORDS} pass` : "";
+  return `it waits for ${firstWords(by)}, so nothing is owed until that ends${lands}; what still stands is owed again then`;
+};
+
+const waitingOn = (found: Sorted, by: readonly Excuse[]): Sorted => {
   const held = found.owed.kind === "owed" ? found.owed.debts : [];
-  if (upstream.length === 0 || (held.length === 0 && found.unread.length === 0))
+  if (by.length === 0 || (held.length === 0 && found.unread.length === 0))
     return found;
   return {
     owed: {
       kind: "nothing",
-      why: waitingWhy(upstream),
+      why: waitingWhy(by),
       followUps: found.owed.followUps,
     },
     unread: [],
@@ -599,7 +618,7 @@ const waitingOn = (found: Sorted, upstream: readonly Upstream[]): Sorted => {
   };
 };
 
-// What its tender owes now, as every reader of the record judges it: nothing while it waits for work upstream.
+// What its tender owes now, as every reader of the record judges it: nothing while it waits for work that lands first or for a time.
 export const owedFindings = (
   facts: PrFacts,
   rulings: Rulings,
@@ -613,7 +632,7 @@ export const owedFindings = (
       record.verdicts,
       lapsedOf(record.waits, facts.head, now),
     ),
-    facts.state === "open" ? upstreamOf(record, now) : [],
+    facts.state === "open" ? (excusedNow(record, now)?.by ?? []) : [],
   );
 
 export const owes = (

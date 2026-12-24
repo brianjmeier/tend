@@ -456,6 +456,15 @@ export const openAt = (
 
 export type Upstream = Extract<Block, { readonly kind: "pr" | "ticket" }>;
 
+/** What sets aside what a pull request owes while it stands: work that lands first, or a time. */
+export type Excuse = Extract<
+  Block,
+  { readonly kind: "pr" | "ticket" | "until" }
+>;
+
+export const isExcuse = (block: Block): block is Excuse =>
+  isUpstream(block) || block.kind === "until";
+
 export const isUpstream = (block: Block): block is Upstream =>
   block.kind === "pr" || block.kind === "ticket";
 

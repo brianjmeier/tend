@@ -737,6 +737,65 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     expect([waiting, g.promised(tender)]).toEqual([["pr:o/r#1"], []] as never);
   });
 
+  const untilIn = (g: Garden, ms: number): string =>
+    `until ${new Date(g.world.clock.now() + ms).toISOString().slice(0, 19)}Z`;
+
+  const HOUR_MS = 60 * 60_000;
+
+  test("a time its tender waits until is promised to it up to that time, and beside a ticket until the later of the two ends", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    const tender = idOf(fixer);
+    await call(fixer, "pr.take", ONE);
+    const waits = async (on: string): Promise<Json> => {
+      doneOf(await waitAs(fixer, on));
+      return g
+        .promised(tender)
+        .map((one) => [
+          one.words,
+          Date.parse(one.until) - g.world.clock.now(),
+        ]) as unknown as Json;
+    };
+    shows(g);
+    mutates(g, 1);
+    comments(g, 3);
+    const alone = await waits(untilIn(g, HOUR_MS));
+    shows(g, DRAFT);
+    shows(g, DRAFT);
+    expect([alone, await waits("GAR-12")]).toEqual([
+      [["2026-01-05 10:00 UTC before o/r#1", HOUR_MS]],
+      [["2026-01-05 10:00 UTC and GAR-12 to land before o/r#1", WAIT_LASTS_MS]],
+    ]);
+  });
+
+  test("a tender waiting until a time owes nothing and holds a promise before then, and owes again with none after", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    const owing: Pull = { mergeable: "CONFLICTING" };
+    await call(fixer, "pr.take", ONE);
+    shows(g, owing);
+    mutates(g, 1);
+    comments(g, 2);
+    await waitAs(fixer, untilIn(g, HOUR_MS));
+    const stands = async (): Promise<Json> => {
+      shows(g, owing, DRAFT);
+      const { owed } = doneOf(await call(fixer, "pr.owes", ONE));
+      return [
+        (owed as { readonly kind: string }).kind,
+        g.promised(idOf(fixer)).length,
+      ];
+    };
+    const before = await stands();
+    // The lander here keeps it once a minute, beside pr's own clock.
+    for (let read = 0; read < 100; read += 1) shows(g, owing, DRAFT);
+    await g.advance(HOUR_MS);
+    await g.acted();
+    expect([before, await stands()]).toEqual([
+      ["nothing", 1],
+      ["owed", 0],
+    ]);
+  });
+
   test("a tender that leaves the pull request it waits on is promised nothing more about it", async () => {
     const { g } = planted();
     const fixer = g.wear("fixer");
