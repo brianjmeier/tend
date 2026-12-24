@@ -88,11 +88,11 @@ describe("a click in front while the overlay's chat has the keyboard", () => {
     const { g, tend, mac } = ready();
     await look(tend);
     await tend.call("computer.takeOver", { why: "sorting" });
-    mac.now({ front: false });
+    mac.now({ front: false, keys: "over" });
     let asks = 0;
     g.chat(() => {
       asks += 1;
-      mac.now({ front: keyboard === "let-go" });
+      mac.now(keyboard === "let-go" ? { front: true, keys: "here" } : {});
       return keyboard;
     });
     const answer = await tend.call("computer.click", click);
@@ -113,7 +113,7 @@ describe("a click in front while the overlay's chat has the keyboard", () => {
     const { g, tend, mac } = ready();
     await look(tend);
     await tend.call("computer.takeOver", { why: "sorting" });
-    mac.now({ front: false });
+    mac.now({ front: false, keys: "over" });
     let asked = 0;
     g.chat(async () => {
       await mac.press(String(own(tend)));
@@ -2222,7 +2222,7 @@ describe("the person's Mac", () => {
     test("nothing more is sent when the person takes the computer back in between", async () => {
       const { tend, mac } = await takingOver(POINTER_READER, calmMac);
       // Who acts there is asked first, then before each of the two clicks.
-      mac.atQuestion(3, () => void mac.press(own(tend) as string));
+      mac.atQuestion(4, () => void mac.press(own(tend) as string));
       expect(why(await tend.call("computer.click", place))).toContain(
         "pressed Stop",
       );
@@ -2267,7 +2267,7 @@ describe("the person's Mac", () => {
 
     test("nothing more is sent when the person closes the app in between", async () => {
       const { g, tend, mac } = await takingOver(POINTER_READER, calmMac);
-      mac.atQuestion(3, () => g.choose("overlay.allowed", []));
+      mac.atQuestion(4, () => g.choose("overlay.allowed", []));
       expect((await tend.call("computer.click", place)).kind).toBe("refused");
       expect(clicks(mac)).toEqual(["background"]);
     });
@@ -2283,13 +2283,13 @@ describe("the person's Mac", () => {
           if (asked.tool !== "click") return calmMac(asked);
           if (asked.input.delivery_mode === "foreground") return calmMac(asked);
           // It takes the keyboard after the first click.
-          mac.now({ front: false });
+          mac.now({ front: false, keys: "over" });
           return POINTER_READER as ReturnType<typeof text>;
         });
         await look(tend);
         await tend.call("computer.takeOver", { why: "sorting" });
         g.chat(() => {
-          mac.now({ front: keyboard === "let-go" });
+          mac.now(keyboard === "let-go" ? { front: true, keys: "here" } : {});
           return keyboard;
         });
         const answer = await tend.call("computer.click", place);
@@ -2302,7 +2302,7 @@ describe("the person's Mac", () => {
     test("a Stop while the chat is asked ends it before the real pointer is used", async () => {
       const { g, tend, mac } = ready((asked) => {
         if (asked.tool !== "click") return calmMac(asked);
-        mac.now({ front: false });
+        mac.now({ front: false, keys: "over" });
         return POINTER_READER as ReturnType<typeof text>;
       });
       await look(tend);
@@ -3010,11 +3010,11 @@ describe("the overlay's own Tendy", () => {
         shows(g, tend);
         await look(tend);
         await tend.call("computer.takeOver", { why: "sorting" });
-        mac.now({ persons: true, elsewhere: true });
+        mac.now({ persons: true, keys: "over" });
         let asks = 0;
         g.chat(() => {
           asks += 1;
-          mac.now({ elsewhere: keyboard !== "let-go" });
+          mac.now({ keys: keyboard === "let-go" ? "here" : "over" });
           return keyboard;
         });
         const answer = await tend.call(call, input);

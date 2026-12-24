@@ -469,8 +469,35 @@ func mayBeTypedIn(_ pid: pid_t, named: pid_t, front: pid_t, top: pid_t?) -> Bool
     [named, front, top].contains(pid) || (named == 0 && front == -1)
 }
 
-/// Whether the person is in the way of giving a field in their app the keyboard: until the Tendy has taken over, and then while something over that app has it, such as Home's chat, which is asked to let go first.
-func isInTheWay(persons: Bool, isOver: Bool, elsewhere: Bool) -> Bool { persons && (!isOver || elsewhere) }
+/// Who has the keyboard, seen from an app.
+enum Keys: String, Encodable {
+    case here
+    /// Something that lies over the app in front, such as Home's chat or a search of macOS.
+    case over
+    /// Another app, or the desktop, where the person went.
+    case away
+    /// macOS names nobody, as it often does with Chrome.
+    case unknown
+
+    /// By the program macOS names for the keyboard, or 0 for none, and the app in front, or -1 for none.
+    init(of pid: pid_t, named: pid_t, front: pid_t) {
+        self = switch named {
+        case 0: .unknown
+        case pid: .here
+        default: front == -1 || named == front ? .away : .over
+        }
+    }
+}
+
+/// Whether the person is in the way of giving a field in their app the keyboard: until the Tendy has taken over, and then until whoever may have it over that app was asked to let go.
+func isInTheWay(persons: Bool, _ keys: Keys, _ step: Question.Step) -> Bool {
+    guard persons else { return false }
+    return switch step {
+    case .behind: true
+    case .over: keys != .here
+    case .asked, .raised: keys != .here && keys != .unknown
+    }
+}
 
 /// The field that each window's text has begun in, for the further pieces of that text and to read what it holds.
 struct Begun<Part> {
@@ -515,8 +542,7 @@ struct Standing: Encodable {
     let field: FieldNow?
     /// Whether what the person types now may go to that app.
     let persons: Bool
-    /// Whether macOS names another program for the keyboard.
-    let elsewhere: Bool
+    let keys: Keys
     /// Whether that field has the keyboard of its page. Read only when it was to be given that.
     let keyboard: Focused.Keyboard?
     /// What that field holds, where that was asked and can be read.
@@ -535,9 +561,9 @@ struct Pointer: Encodable {
 struct Found: Encodable {
     let path: String
     let app: Identity
-    /// Whether what the person types now may go to that app, and whether macOS names another program for the keyboard all the same.
+    /// Whether what the person types now may go to that app.
     let persons: Bool
-    let elsewhere: Bool
+    let keys: Keys
 }
 
 /// Whether a program that runs is that app, or another copy of it.
@@ -1023,7 +1049,7 @@ struct Question: Decodable {
     let action: Action
     private let fields: KeyedDecodingContainer<Field>
 
-    private enum Field: CodingKey { case ask, action, exclude, pid, app, raise, window, windows, points, field, begun, gives, sure, over, raised, reads }
+    private enum Field: CodingKey { case ask, action, exclude, pid, app, raise, window, windows, points, field, begun, gives, sure, reads }
 
     init(from decoder: Decoder) throws {
         fields = try decoder.container(keyedBy: Field.self)
@@ -1044,13 +1070,12 @@ struct Question: Decodable {
         let y: CGFloat
     }
     func field() throws -> Looked? { try fields.decodeIfPresent(Looked.self, forKey: .field) }
-    /// Whether to give that field the keyboard of its page.
-    func gives() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .gives) ?? false }
+    /// How far a Tendy came that wants the field to have the keyboard of its page: it works from behind, has taken over, has also had Home's chat asked, or has had the window brought to the front as well.
+    enum Step: String, Decodable { case behind, over, asked, raised }
+    /// Nil when that field is not to be given the keyboard.
+    func gives() throws -> Step? { try fields.decodeIfPresent(Step.self, forKey: .gives) }
     /// Whether the driver was asked about a panel that the Mac cannot tell, and saw none.
     func sure() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .sure) ?? false }
-    /// Whether the Tendy has taken over, and whether the window was brought to the front for it just now.
-    func over() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .over) ?? false }
-    func raised() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .raised) ?? false }
     /// Whether a text has begun in that field already.
     func begun() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .begun) ?? false }
     /// Whether to read what the field holds.

@@ -787,9 +787,9 @@ export const playDesk = (
         ? {}
         : {
             field: stands,
-            ...(asked.gives === true
-              ? { keyboard: stands === "same" ? "has" : "none" }
-              : {}),
+            ...(asked.gives === undefined
+              ? {}
+              : { keyboard: stands === "same" ? "has" : "none" }),
             ...(asked.reads === true ? { holds: there?.value ?? "" } : {}),
           }),
       ...(points === undefined

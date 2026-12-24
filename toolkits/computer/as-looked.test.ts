@@ -641,11 +641,11 @@ describe.each(FROM_BEHIND)(
     ) => {
       const window = await page(town(), true);
       await window.takesOver();
-      window.now({ persons: true, elsewhere: true });
+      window.now({ persons: true, keys: "over" });
       let asks = 0;
       window.chat(() => {
         asks += 1;
-        window.now({ elsewhere: keyboard !== "let-go" });
+        window.now({ keys: keyboard === "let-go" ? "here" : "over" });
         return keyboard;
       });
       const answer = await window.uses(
@@ -680,14 +680,76 @@ describe.each(FROM_BEHIND)(
 test("a key does not follow the keyboard from the chat into a password field", async () => {
   const window = await page(town(), true);
   await window.takesOver();
-  window.now({ persons: true, elsewhere: true });
+  window.now({ persons: true, keys: "over" });
   window.chat(() => {
-    window.now({ elsewhere: false, secure: true });
+    window.now({ keys: "here", secure: true });
     return "let-go";
   });
   const key = await window.uses("computer.key", { ...AT, keys: ["a"] });
   expect(why(key)).toContain("secure keyboard entry on");
   expect(window.writes()).toEqual([]);
+});
+
+test.each(FROM_BEHIND)(
+  "%s: where macOS does not say who has the keyboard, the chat is asked first, and then it goes on",
+  async (_what, call, input, tool) => {
+    const window = await page(town(), true);
+    await window.takesOver();
+    window.now({ persons: true, keys: "unknown" });
+    const givenWhenAsked: number[] = [];
+    window.chat(() => {
+      givenWhenAsked.push(window.givenKeyboard().length);
+      return "elsewhere";
+    });
+    const does = () =>
+      window.uses(call, input as { readonly [name: string]: Json });
+    expect((await does()).kind).toBe("done");
+    expect(givenWhenAsked[0]).toBe(0);
+
+    const sent = window.sent(tool);
+    window.chat(() => "writing");
+    expect(why(await does())).toContain("writing in Tend's chat");
+    expect(window.sent(tool)).toBe(sent);
+  },
+);
+
+test.each(FROM_BEHIND.filter(([, call]) => call !== "computer.open"))(
+  "%s: once the person went to the desktop, the Tendy hears to click the window first, and then it goes on",
+  async (_what, call, input, tool) => {
+    const window = await page(town(), true);
+    await window.takesOver();
+    window.now({ persons: true, keys: "away" });
+    const does = () =>
+      window.uses(call, input as { readonly [name: string]: Json });
+    const words = why(await does());
+    expect(words).toContain("Click its window with computer.click");
+    expect(words).toContain("nothing was sent");
+    expect(words).not.toContain("Wait until");
+    expect(window.sent(tool)).toBe(0);
+
+    expect((await window.uses("computer.click", POINT)).kind).toBe("done");
+    expect(window.raises()).not.toEqual([]);
+    window.now({ keys: "here" });
+    expect((await does()).kind).toBe("done");
+  },
+);
+
+test("a click after taking over waits as well while something else has the keyboard, and brings no window forward", async () => {
+  for (const [keyboard, words] of [
+    ["elsewhere", "Something else has the keyboard"],
+    ["writing", "writing in Tend's chat"],
+  ] as const) {
+    const window = await page(town(), true);
+    await window.takesOver();
+    // Whichever app is beneath it.
+    for (const persons of [true, false]) {
+      window.now({ persons, keys: "over" });
+      window.chat(() => keyboard);
+      expect(why(await window.uses("computer.click", POINT))).toContain(words);
+    }
+    expect(window.raises()).toEqual([]);
+    expect(window.sent("click")).toBe(0);
+  }
 });
 
 test("the chat is not asked while the app has the keyboard itself", async () => {

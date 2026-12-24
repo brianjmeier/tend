@@ -442,14 +442,15 @@ enum Mac {
         let panel = isUnder ? .up : overApp(panels: filePanels(shown.filter { $0.pid == pid }, drawnBy: panes(everyWindow())),
                                             marks: marks(app), isShown: shown.contains { $0.number == window })
         let field = try question.field().map { Self.field($0, isBegun: try question.begun(), in: window, at: frame, of: app) }
-        let mayGive = try question.gives() && (panel == .none || (panel == .unsure && question.sure()))
-        let focused = try question.field().flatMap { looked in try field.flatMap { mayGive ? try focus($0, looked, in: window, at: frame, of: app, pid, question) : nil } }
+        let step = try question.gives()
+        let mayGive = try panel == .none || (panel == .unsure && question.sure())
+        let focused = try question.field().flatMap { looked in field.flatMap { field in step.flatMap { mayGive ? focus(field, looked, in: window, at: frame, of: app, pid, $0) : nil } } }
         return Standing(pid: pid, app: identity(of: try owner(window), leaving: try question.excluded()), secure: IsSecureEventInputEnabled(), panel: panel,
                      pointer: try question.points().map { Pointer(front: frontApp() == pid, lands: lands($0, in: window, at: frame, ours: drawings(shown), taking: takesPointer)) },
                      field: focused?.field ?? field?.is,
                      persons: isPersons(pid),
-                     elsewhere: isElsewhere(pid),
-                     keyboard: try question.gives() ? focused?.keyboard ?? Focused.Keyboard.none : nil,
+                     keys: keys(of: pid),
+                     keyboard: step == nil ? nil : focused?.keyboard ?? Focused.Keyboard.none,
                      holds: try question.reads() ? field?.part.flatMap { heldText(attribute($0, kAXValueAttribute)) } : nil)
     }
 
@@ -459,21 +460,20 @@ enum Mac {
         return mayBeTypedIn(pid, named: frontApp(), front: inFront(), top: top?[kCGWindowOwnerPID as String] as? pid_t)
     }
 
-    nonisolated static func isElsewhere(_ pid: pid_t) -> Bool { ![0, pid].contains(frontApp()) }
+    nonisolated static func keys(of pid: pid_t) -> Keys { Keys(of: pid, named: frontApp(), front: inFront()) }
 
     nonisolated static let MOST_PARTS = 4_000
 
     /// Gives a field the keyboard of its page while it is the one of the look. Its app stays in front or behind, as it was.
-    nonisolated static func focus(_ found: (is: FieldNow, part: AXUIElement?), _ looked: Question.Looked, in window: CGWindowID, at frame: CGRect?, of app: AXUIElement, _ pid: pid_t, _ question: Question) throws -> Focused? {
+    nonisolated static func focus(_ found: (is: FieldNow, part: AXUIElement?), _ looked: Question.Looked, in window: CGWindowID, at frame: CGRect?, of app: AXUIElement, _ pid: pid_t, _ step: Question.Step) -> Focused? {
         guard let frame else { return nil }
         // Without the same field nothing is given, so the app stands in for it.
         let part = found.part ?? app
         // Only the engine of Chrome, and of the apps built on it, has this attribute.
         let isChrome = attribute(part, "ChromeAXNodeId") != nil
         // A page can have a password field ready once its window comes to the front, and another field ends that.
-        let (isOver, isRaised) = (try question.over(), try question.raised())
-        return Focused(found.is, isChrome: isChrome, isFront: { keyWindow(of: pid, app) == window }, isSecure: { !isRaised && IsSecureEventInputEnabled() },
-                       isPersons: { isInTheWay(persons: isPersons(pid), isOver: isOver, elsewhere: isElsewhere(pid)) }, has: {
+        return Focused(found.is, isChrome: isChrome, isFront: { keyWindow(of: pid, app) == window }, isSecure: { step != .raised && IsSecureEventInputEnabled() },
+                       isPersons: { isInTheWay(persons: isPersons(pid), keys(of: pid), step) }, has: {
             // A page that nobody sees tells what changed in it once it is asked what lies somewhere in it.
             var middle: AXUIElement?
             AXUIElementCopyElementAtPosition(app, Float(frame.midX), Float(frame.midY), &middle)
@@ -604,7 +604,7 @@ enum Mac {
             .map(\.processIdentifier).first(where: isPersons)
         return Found(path: app.path, app: Identity(maker, name: shown, tend: [maker.bundle, bundle].contains(TEND_BUNDLE),
             left: leavesOut(excluded, bundle: bundle, name: shown, apps: names + enclosingApps(app) { _ in [] }), service: false),
-            persons: own != nil, elsewhere: own.map(isElsewhere) ?? false)
+            persons: own != nil, keys: keys(of: own ?? -1))
     }
 
     /// The titles of an app's menus from the left. The first is always the Apple menu, whatever it is called.

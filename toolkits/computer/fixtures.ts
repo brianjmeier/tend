@@ -353,8 +353,8 @@ type Now = {
   readonly secure: boolean;
   /** Whether what the person types may go to that app. */
   readonly persons: boolean;
-  /** Whether macOS names another program than that app for the keyboard. */
-  readonly elsewhere: boolean;
+  /** Who has the keyboard: that app, something over the app in front, the app the person went to, or nobody can tell. */
+  readonly keys: "here" | "over" | "away" | "unknown";
   /** Whether an Open or Save panel of the app is up, or that the Mac cannot tell. */
   readonly panel: "none" | "up" | "unsure";
   readonly front: boolean;
@@ -444,7 +444,7 @@ export const playMac = (
   let now: Now = {
     secure: false,
     persons: false,
-    elsewhere: false,
+    keys: "here",
     panel: "none",
     front: true,
     lands: true,
@@ -503,7 +503,7 @@ export const playMac = (
             path: `/Applications/${name}.app`,
             app,
             persons: now.persons,
-            elsewhere: now.elsewhere,
+            keys: now.keys,
           };
     }
     if (told.action === "owners") {
@@ -517,12 +517,15 @@ export const playMac = (
     const owner = ownerOf(told.window as Json, told.exclude);
     const looked = told.field as { readonly [key: string]: Json };
     // It looks for the person right before it gives a field the keyboard, and at the field once more after that.
+    const isAsked = told.gives === "asked" || told.gives === "raised";
     const mayGive =
-      told.gives === true &&
+      told.gives !== undefined &&
       (now.panel === "none" ||
         (now.panel === "unsure" && told.sure === true)) &&
-      (!now.secure || told.raised === true) &&
-      (!now.persons || (told.over === true && !now.elsewhere)) &&
+      (!now.secure || told.gives === "raised") &&
+      (!now.persons ||
+        (now.keys === "here" && told.gives !== "behind") ||
+        (now.keys === "unknown" && isAsked)) &&
       fieldNow(looked, false) === "same";
     const keyboard = mayGive ? keyboardIs() : "none";
     if (mayGive && keyboard !== "front") given.push(told.field as Json);
@@ -530,11 +533,12 @@ export const playMac = (
       ? "cannot say"
       : {
           ...owner,
-          ...(told.gives === true ? { keyboard } : {}),
-          // The page's own password field had it, and the other field took the keyboard from that.
-          secure: now.secure && told.raised !== true,
+          ...(told.gives === undefined ? {} : { keyboard }),
+          // Where the page's own password field had it, the other field takes the keyboard from that.
+          secure:
+            now.secure && !(told.gives === "raised" && keyboard === "has"),
           persons: now.persons,
-          elsewhere: now.elsewhere,
+          keys: now.keys,
           panel: now.panel,
           ...(told.points === undefined
             ? {}

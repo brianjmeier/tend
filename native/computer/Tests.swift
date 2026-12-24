@@ -352,10 +352,10 @@ enum Tests {
         precondition(near(one, one.offsetBy(dx: 1, dy: -1)) && !near(one, two))
         let folder = URL(fileURLWithPath: "/Applications/Tend Beta.app/Contents/MacOS")
         precondition(isTends(program: folder.appendingPathComponent("tend-window"), beside: folder) && !isTends(program: nil, beside: folder) && !isTends(program: URL(fileURLWithPath: "/Applications/Notes.app/Contents/MacOS/Notes"), beside: folder))
-        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: true, panel: .unsure, pointer: Pointer(front: true, lands: false), field: .same, persons: true, elsewhere: false, keyboard: .has, holds: "Porto"))
+        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: true, panel: .unsure, pointer: Pointer(front: true, lands: false), field: .same, persons: true, keys: .over, keyboard: .has, holds: "Porto"))
         let read = try JSONSerialization.jsonObject(with: line) as? [String: Any]
         let said = read?["said"] as? [String: Any]
-        precondition(read?["ask"] as? Int == 9 && said?["pid"] as? Int == 4 && said?["secure"] as? Bool == true && said?["panel"] as? String == "unsure" && (said?["app"] as? [String: Any])?["left"] as? Bool == true && (said?["pointer"] as? [String: Bool]) == ["front": true, "lands": false] && said?["field"] as? String == "same" && said?["holds"] as? String == "Porto" && line.last == 0x0A)
+        precondition(read?["ask"] as? Int == 9 && said?["pid"] as? Int == 4 && said?["secure"] as? Bool == true && said?["panel"] as? String == "unsure" && (said?["app"] as? [String: Any])?["left"] as? Bool == true && (said?["pointer"] as? [String: Bool]) == ["front": true, "lands": false] && said?["field"] as? String == "same" && said?["holds"] as? String == "Porto" && said?["keys"] as? String == "over" && line.last == 0x0A)
         let looked = try question(#"{"ask":3,"action":"window","window":7,"exclude":[],"field":{"role":"AXTextField","name":"Town","x":10,"y":20.5}}"#).field()
         precondition(looked == Question.Looked(role: "AXTextField", name: "Town", x: 10, y: 20.5))
         let unasked = try question(#"{"ask":3,"action":"window","window":7,"exclude":[]}"#)
@@ -549,19 +549,24 @@ enum Tests {
         precondition(persons(named: 41, front: 41, top: 41) && !persons(named: 50, front: 50, top: 50) && !persons(named: 0, front: 50, top: 50))
         precondition(persons(named: 0, front: 41, top: 41) && persons(named: 0, front: -1, top: nil), "in doubt it may")
         precondition(persons(named: 50, front: 41, top: 41) && persons(named: 50, front: 41, top: 50) && persons(named: 50, front: 50, top: 41), "while the person writes in Home's chat, the app beneath stays theirs")
-        precondition(isInTheWay(persons: true, isOver: false, elsewhere: false) && !isInTheWay(persons: true, isOver: true, elsewhere: false))
-        precondition(isInTheWay(persons: true, isOver: true, elsewhere: true), "what has the keyboard over the app is asked for it first")
-        precondition(!isInTheWay(persons: false, isOver: false, elsewhere: true), "the person is in another app")
+        precondition(Keys(of: 41, named: 41, front: 41) == .here && Keys(of: 41, named: 41, front: 50) == .here)
+        precondition(Keys(of: 41, named: 60, front: 41) == .over && Keys(of: 41, named: 60, front: 50) == .over, "a panel over the app in front has them, whichever app that is")
+        precondition(Keys(of: 41, named: 50, front: 50) == .away && Keys(of: 41, named: 50, front: -1) == .away, "the person went to another app, such as to the desktop")
+        precondition(Keys(of: 41, named: 0, front: 41) == .unknown && Keys(of: 41, named: 0, front: 50) == .unknown)
+        func gives(_ keys: Keys, _ step: Question.Step, persons: Bool = true) -> Bool { !isInTheWay(persons: persons, keys, step) }
+        for keys in [Keys.here, .over, .unknown, .away] {
+            precondition(!gives(keys, .behind) && gives(keys, .behind, persons: false) && gives(keys, .over, persons: false))
+            precondition(gives(keys, .over) == (keys == .here), "whoever may have them is asked first")
+            for step in [Question.Step.asked, .raised] { precondition(gives(keys, step) == [.here, .unknown].contains(keys), "\(keys) \(step)") }
+        }
         let copy = URL(fileURLWithPath: "/Users/me/Applications/Notes.app")
         let app = URL(fileURLWithPath: "/Applications/Notes.app")
         precondition(isRunning(app, nil, as: app, "") && isRunning(copy, "com.apple.Notes", as: app, "com.apple.Notes"), "a second copy of an app is that app")
         precondition(!isRunning(copy, "com.apple.Mail", as: app, "com.apple.Notes") && !isRunning(copy, "", as: app, "") && !isRunning(nil, nil, as: app, "com.apple.Notes"))
-        let asked = try question(#"{"ask":3,"action":"window","window":7,"gives":true,"over":true,"raised":true,"field":{"role":"AXTextField","name":"Town","x":10,"y":20}}"#)
+        let asked = try question(#"{"ask":3,"action":"window","window":7,"gives":"raised","field":{"role":"AXTextField","name":"Town","x":10,"y":20}}"#)
         let plain = try question(#"{"ask":3,"action":"window","window":7}"#)
-        let (gives, isOver, isRaised, isSure) = (try asked.gives(), try asked.over(), try asked.raised(), try asked.sure())
-        precondition(gives && isOver && isRaised && !isSure)
-        let none = [try plain.gives(), try plain.over(), try plain.raised(), try plain.sure()]
-        precondition(!none.contains(true))
+        let (step, none, isSure) = (try asked.gives(), try plain.gives(), try asked.sure())
+        precondition(step == .raised && none == nil && !isSure)
     }
 
     static func question(_ line: String) throws -> Question {
