@@ -302,7 +302,9 @@ front. Otherwise the Tendy takes over and clicks it, or leaves it to the person.
 
 After typing, the answer goes by what the driver could tell of the
 field. When it could not, the answer says that it is not known whether the field
-took the text.
+took the text. One such case: with macOS's "Add full stop with
+double-space" on, a page that stalls while text is typed can turn two of its
+spaces into ". ".
 
 After a click, typing, a key, a set value or a menu, the answer also names the
 rows of the window that are new, changed or gone since the last look, and any
