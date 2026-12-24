@@ -135,6 +135,21 @@ const walkedIn = async <T>(
 
 export const KEPT_PAGE = /^[0-9a-f]{64}\.html$/;
 
+export const PAGE_FILES_LACKING = "page files lacking";
+
+const hashOfPage = (path: string): string => path.slice(0, -".html".length);
+
+export const pageHolds = (page: SentFile): boolean =>
+  KEPT_PAGE.test(page.path) &&
+  new Bun.CryptoHasher("sha256")
+    .update(Buffer.from(page.bytes, "base64"))
+    .digest("hex") === hashOfPage(page.path);
+
+export const sentOnWire = (sent: Sent): Json => {
+  const { pages, ...rest } = sent;
+  return (pages.length === 0 ? rest : sent) as unknown as Json;
+};
+
 const keptPagesOf = (parts: readonly SentPart[]): readonly string[] => [
   ...new Set(
     parts.flatMap((part) =>
@@ -206,8 +221,8 @@ const unsoundWhy = (copy: Copy): string | null => {
       return "the copy names an invalid Settings garden";
     ids.add(garden.id);
   }
-  if (copy.home.pages.some((page) => !KEPT_PAGE.test(page.path)))
-    return "the copy names a page file that is not one Tend keeps";
+  if (copy.home.pages.some((page) => !pageHolds(page)))
+    return "the copy names a page file that is not one Tend keeps, or whose bytes are not its hash";
   const climbing = [
     ...copy.home.files,
     ...copy.home.gardens.flatMap((garden) => garden.files),
@@ -498,9 +513,25 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
       (was.revision === copy.revision || above(was.at, copy.home.at))
     )
       return was.revision;
+    const present = new Set(
+      copy.home.pages.map((page) => hashOfPage(page.path)),
+    );
+    const lacking = keptPagesOf(copy.home.parts).filter(
+      (hash) => !present.has(hash),
+    );
+    const carried =
+      lacking.length === 0
+        ? []
+        : ((await readNow())?.home.pages ?? []).filter((page) =>
+            lacking.includes(hashOfPage(page.path)),
+          );
+    const whole: Copy = {
+      ...copy,
+      home: { ...copy.home, pages: [...copy.home.pages, ...carried] },
+    };
     await files.writeDurable(
       kept,
-      new TextEncoder().encode(JSON.stringify(copy)),
+      new TextEncoder().encode(JSON.stringify(whole)),
     );
     await files.flushFolder(options.state);
     known = {
@@ -509,12 +540,13 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
       home,
       gardens: copy.home.gardens.map((g) => g.id),
     };
-    return copy.revision;
+    return carried.length < lacking.length ? PAGE_FILES_LACKING : copy.revision;
   };
   const keep = (input: Json, sender: string): Promise<string> =>
     inTurn(() => keepNow(input, sender));
 
   const acked = new Map<string, string>();
+  const pagesHeldBy = new Map<string, ReadonlySet<string>>();
 
   const send = async (
     peers: readonly string[],
@@ -543,10 +575,23 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     const due = peers.filter((peer) => acked.get(peer) !== revision);
     const home = due.length === 0 ? null : await payloadOf(held.at);
     if (home === null) return;
-    const copy: Copy = { revision, home };
-    for (const peer of due)
-      if ((await ask(peer, copy as unknown as Json)) === revision)
+    for (const peer of due) {
+      const held = pagesHeldBy.get(peer) ?? new Set<string>();
+      const pages = home.pages.filter(
+        (page) => !held.has(hashOfPage(page.path)),
+      );
+      const answer = await ask(peer, {
+        revision,
+        home: sentOnWire({ ...home, pages }),
+      });
+      if (answer === revision) {
         acked.set(peer, revision);
+        pagesHeldBy.set(
+          peer,
+          new Set(home.pages.map((page) => hashOfPage(page.path))),
+        );
+      } else pagesHeldBy.delete(peer);
+    }
   };
 
   const setAside = async (

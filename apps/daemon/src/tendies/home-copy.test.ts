@@ -1,8 +1,9 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 
 import {
   RoleId,
   TendyId,
+  type Json,
   type MachineEntry,
   type MachineReach,
   type Unreached,
@@ -20,8 +21,14 @@ import { drawsKey } from "../draws/index";
 import { transcript, WHOLES_BYTES } from "../turns/transcript";
 import { NOTHING_HELD, readHeld, writeHeld } from "../turns/held";
 import type { Delivery } from "../turns/index";
-import { homeCopy, type Copy, type HomeCopy } from "./home-copy";
+import {
+  homeCopy,
+  PAGE_FILES_LACKING,
+  type Copy,
+  type HomeCopy,
+} from "./home-copy";
 import type { HomeHeld } from "./index";
+import type { Homes } from "./home-rule";
 
 const keepDropped = async (
   telling: Parameters<typeof tellKeptToolkits>[0],
@@ -48,7 +55,11 @@ const copyAt = (revision: string, words: string, epoch: number): Copy => ({
   },
 });
 
-const benchOn = async (files: Files, held: HomeHeld | null = null) => {
+const benchOn = async (
+  files: Files,
+  held: HomeHeld | null = null,
+  homes: Homes = {},
+) => {
   const world = fakeWorld(FAKE_START);
   const opened = await openWriter(
     { ...world.world, files },
@@ -61,7 +72,7 @@ const benchOn = async (files: Files, held: HomeHeld | null = null) => {
     roster: {
       homeMoving: () => null,
       homeHeld: () => held,
-      homes: () => ({}),
+      homes: () => homes,
       root: () => null,
     },
     entries: () => [],
@@ -583,8 +594,8 @@ test("a newer copy is read from its own folder and the older one's folder is cle
 });
 
 test("a page Home drew from a file travels with Home: what is sent carries the kept file, and the copy answers its pieces while Home is cut off", async () => {
-  const hash = "a".repeat(64);
   const mock = "<!doctype html><title>Juniper</title><nav>Juniper</nav>";
+  const hash = new Bun.CryptoHasher("sha256").update(mock).digest("hex");
   const board = {
     revision: 1,
     draws: [],
@@ -634,6 +645,21 @@ test("a page Home drew from a file travels with Home: what is sent carries the k
     hash: "b".repeat(64),
     at: 0,
   });
+  const forged = await copy
+    .keep(
+      {
+        revision: "r-forged",
+        home: {
+          ...payload!,
+          pages: [{ path: `${hash}.html`, bytes: btoa("<p>forged</p>") }],
+        },
+      },
+      "the loft",
+    )
+    .then(
+      () => "kept",
+      () => "refused",
+    );
   const planted = await copy
     .keep(
       {
@@ -657,5 +683,130 @@ test("a page Home drew from a file travels with Home: what is sent carries the k
     kind: "read",
     answer: { data: Buffer.from(mock).toString("base64"), total: mock.length },
   });
-  expect([stale?.kind, planted]).toEqual(["refused", "refused"]);
+  expect([stale?.kind, forged, planted]).toEqual([
+    "refused",
+    "refused",
+    "refused",
+  ]);
+});
+
+describe("a copy of Home sent to another machine", () => {
+  const at = { epoch: 6, by: "the loft", generation: 1 };
+  const mock = "<!doctype html><title>Juniper</title><nav>Juniper</nav>";
+  const hash = new Bun.CryptoHasher("sha256").update(mock).digest("hex");
+  const designed = {
+    revision: 1,
+    draws: [],
+    pages: [
+      {
+        page: "sidebar",
+        body: {
+          kind: "file",
+          name: "sidebar.html",
+          hash,
+          bytes: mock.length,
+          width: 1280,
+          height: 800,
+        },
+        revision: 1,
+      },
+    ],
+  };
+  const homeHere: Homes = {
+    [FERN]: { kind: "holds", at, seen: at, mark: { kind: "rests" } },
+  };
+
+  const sender = async (withPage: boolean) => {
+    const files = fakeWorld(FAKE_START).files;
+    await files.createDirAll("/loft/tend/pages");
+    await files.writeAtomic(
+      `/loft/tend/pages/${hash}.html`,
+      new TextEncoder().encode(mock),
+    );
+    const bench = await benchOn(
+      files,
+      { tendy: FERN, at, record: { id: FERN, name: "Fern" }, gardens: [] },
+      homeHere,
+    );
+    if (withPage)
+      await bench.writer.commit(() => new Map([[drawsKey(FERN), designed]]));
+    return bench;
+  };
+
+  const sentPages = (input: Json): readonly unknown[] | null => {
+    const home = (input as { readonly home: Readonly<Record<string, unknown>> })
+      .home;
+    return Object.hasOwn(home, "pages")
+      ? (home.pages as readonly unknown[])
+      : null;
+  };
+
+  test("leaves out the page files when Home draws none, so an older machine still reads it", async () => {
+    const source = await sender(false);
+    const sent: Json[] = [];
+    await source.copy.send(["the shed"], async (_, input) => {
+      sent.push(input);
+      return null;
+    });
+    expect(sent.map(sentPages)).toEqual([null]);
+  });
+
+  test("sends a page file once to each machine that kept it, and the machine still answers its pieces from the copy before", async () => {
+    const source = await sender(true);
+    const shed = await benchOn(fakeWorld(FAKE_START).files);
+    const sent: Json[] = [];
+    const ask = async (_: string, input: Json): Promise<Json | null> => {
+      sent.push(input);
+      return shed.copy.keep(input, "the loft");
+    };
+    await source.copy.send(["the shed"], ask);
+    await source.writer.commit(
+      () => new Map([[drawsKey(FERN), { ...designed, revision: 2 }]]),
+    );
+    await source.copy.send(["the shed"], ask);
+    const piece = await shed.copy.reads("boards.pageFile", {
+      tendy: FERN,
+      page: "sidebar",
+      hash,
+      at: 0,
+    });
+    expect([
+      sent.length,
+      ...sent.map((one) => sentPages(one)?.length ?? 0),
+    ]).toEqual([2, 1, 0]);
+    expect(piece).toEqual({
+      kind: "read",
+      answer: {
+        data: Buffer.from(mock).toString("base64"),
+        total: mock.length,
+      },
+    });
+  });
+
+  test("a machine that lacks a page file a copy left out says so, and is sent it again", async () => {
+    const source = await sender(true);
+    const first = await benchOn(fakeWorld(FAKE_START).files);
+    const fresh = await benchOn(fakeWorld(FAKE_START).files);
+    let keeper = first;
+    const sent: Json[] = [];
+    const answers: unknown[] = [];
+    const ask = async (_: string, input: Json): Promise<Json | null> => {
+      sent.push(input);
+      const answer = await keeper.copy.keep(input, "the loft");
+      answers.push(answer);
+      return answer;
+    };
+    await source.copy.send(["the shed"], ask);
+    keeper = fresh;
+    await source.writer.commit(
+      () => new Map([[drawsKey(FERN), { ...designed, revision: 2 }]]),
+    );
+    await source.copy.send(["the shed"], ask);
+    await source.copy.send(["the shed"], ask);
+    expect([
+      sent.map((one) => sentPages(one)?.length ?? 0),
+      answers[1],
+      answers[2] === PAGE_FILES_LACKING,
+    ]).toEqual([[1, 0, 1], PAGE_FILES_LACKING, false]);
+  });
 });

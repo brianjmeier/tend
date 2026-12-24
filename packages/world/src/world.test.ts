@@ -303,7 +303,7 @@ filesContract("real", async () => ({
   root: await scratch(),
 }));
 test("a FIFO is refused without waiting on it, and a file with a second name is refused", async () => {
-  const root = await scratch();
+  const root = await real.files.canonicalize(await scratch());
   const fifo = join(root, "pipe.html");
   expect(Bun.spawnSync(["mkfifo", fifo]).exitCode).toBe(0);
   await writeFile(join(root, "page.html"), "<p>Juniper</p>");

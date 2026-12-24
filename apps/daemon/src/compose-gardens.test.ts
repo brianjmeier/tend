@@ -43,6 +43,7 @@ import {
   done,
   doneAll,
   pagedAnswer,
+  pagedFromFile,
   refused,
 } from "../../../packages/tend/src/answers";
 import { landedAnswer } from "../../../packages/tend/src/land";
@@ -7713,13 +7714,13 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     ).toBe(words);
   });
 
-  test("a Builder draws a page from an html file in its folder: boards.page answers its name, hash and window, boards.pageFile answers the file, and a file outside the folder is refused", async () => {
+  test("a Builder draws a page from an html file in its folder: the draw names the outside address it asks for, boards.page answers its name, hash and window, boards.pageFile answers the file, and a file outside the folder is refused", async () => {
     const under = await scratch();
     const daemon = await openedAt(await drawingCode(), under);
     const tendy = await startBuilder(daemon);
     const token = tendyToken(daemon, 0);
     const mock =
-      "<!doctype html><title>Juniper</title><style>nav{background:#1d3b2a;font-family:Juniper Sans}</style><nav>Juniper</nav>";
+      "<!doctype html><title>Juniper</title><link rel='stylesheet' href='https://fonts.example/juniper.css'><style>nav{background:#1d3b2a;font-family:Juniper Sans}</style><nav>Juniper</nav>";
     await writeFile(join(under, "work", tendy, "sidebar.html"), mock);
     await writeFile(join(under, "outside.html"), "<p>not yours</p>");
     const filed = (file: string) =>
@@ -7751,7 +7752,9 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     });
     const outside = await filed("../../outside.html");
     await daemon.stop();
-    expect(answer).toEqual(pagedAnswer("mock", "canvas"));
+    expect(answer).toEqual(
+      pagedFromFile("mock", "canvas", ["https://fonts.example/juniper.css"]),
+    );
     expect(read.body).toEqual({
       kind: "file",
       name: "sidebar.html",
