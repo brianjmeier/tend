@@ -3836,6 +3836,7 @@ const composeIn = async (
     return roster.say(
       seen === null ? saying : { ...saying, spokenAt: seen },
       [],
+      "here",
     );
   };
   const haikuFor = (by: Hand): HomeOnHaiku =>

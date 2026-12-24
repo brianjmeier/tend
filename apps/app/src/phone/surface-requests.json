@@ -30,6 +30,20 @@
     "on": true
   },
   {
+    "kind": "talked",
+    "id": "talk-1"
+  },
+  {
+    "kind": "assistant"
+  },
+  {
+    "kind": "errand",
+    "errand": {
+      "kind": "link",
+      "url": "https://example.com/"
+    }
+  },
+  {
     "kind": "stopNearby"
   },
   {
