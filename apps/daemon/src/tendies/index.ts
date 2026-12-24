@@ -113,6 +113,9 @@ import {
   type Seen,
   ABOUT_NOTHING,
   spokenWords,
+  isOnTheRemote,
+  refPlaceWords,
+  THIS_MACHINE,
 } from "../../../../packages/protocol/src/index";
 import type { KnownByOf } from "./known-by";
 import {
@@ -172,6 +175,7 @@ import type {
   BranchFrom,
   Remote,
   Worktree,
+  RepoFault,
 } from "../../../../packages/repo/src/index";
 import type { Data, Tendy } from "../../../../packages/view/src/index";
 import type { Cut, Revived } from "../boot/revive";
@@ -446,6 +450,7 @@ export type TendiesOptions = {
     | "checkout"
     | "giveUp"
     | "layBack"
+    | "layBackCommits"
     | "saved"
     | "read"
     | "unread"
@@ -1172,12 +1177,12 @@ const workOf = (
     return { work: `${name}'s reading copy of the repository is gone.` };
   if (gave.kind === "archived" && gave.changes === null)
     return {
-      work: `${name}'s folder is gone, and its commits that were on no pushed branch are kept with it in the archive: they come back when the person restores ${name}.`,
+      work: `${name}'s folder is gone, and its commits that were on no pushed branch are kept in this machine's clone: restoring ${name} brings them back, unless its own branch there has other commits that were never pushed.`,
       ref: gave.ref,
     };
   if (gave.kind === "archived")
     return {
-      work: `${name}'s folder is gone, its commits that were on no pushed branch are kept with it in the archive, and its changes that were not committed in this machine's clone: they come back when the person restores ${name}.`,
+      work: `${name}'s folder is gone, its commits that were on no pushed branch and its changes that were not committed are kept in this machine's clone: restoring ${name} brings them back, unless its own branch there has other commits that were never pushed.`,
       ref: gave.ref,
       changes: gave.changes,
     };
@@ -4907,7 +4912,7 @@ const roster = (
     (remote: Remote, why: string): string => {
       const given = record.worktree;
       if (given?.kind === "archived")
-        return `${record.name} was not restored, as its worktree of ${remote} could not be checked out again (its commits are kept at ${given.ref}): ${why}`;
+        return `${record.name} was not restored, as its worktree of ${remote} could not be checked out again (its commits are kept ${refPlaceWords(given.ref, THIS_MACHINE)}): ${why}`;
       if (given?.kind === "kept")
         return `${record.name} was not restored, as its worktree kept at ${given.at} could not be taken back: ${why}`;
       return `${record.name} was not restored, as its worktree of ${remote} could not be checked out: ${why}`;
@@ -4974,6 +4979,15 @@ const roster = (
     }
     if (place.kind !== "worktree" || checkout.at === null)
       return done("restored", record.id);
+    const at = heldAt(checkout.at, record.id);
+    const refusedBy = (error: unknown): RepoFault => ({
+      kind: "refused",
+      why: thrownWords(error),
+    });
+    const commits =
+      given?.kind === "archived"
+        ? await worktrees.layBackCommits(at, given.ref).catch(refusedBy)
+        : null;
     const changes =
       given === null
         ? null
@@ -4982,21 +4996,32 @@ const roster = (
           : goneSince
             ? await newestSave(record.id)
             : null;
-    if (changes === null) return done("restored", record.id);
-    const laid = await worktrees
-      .layBack(heldAt(checkout.at, record.id), changes)
-      .catch(
-        (error: unknown) =>
-          ({ kind: "refused", why: thrownWords(error) }) as const,
-      );
-    return laid.kind === "laid-back"
-      ? done("restored", record.id)
-      : doneAll({
-          restored: record.id,
-          work: `${record.name}'s changes that were not committed were not laid back in its worktree, and stay in this machine's clone.`,
-          changes,
-          why: faultWords(laid),
-        });
+    // Changes go back only on the commit they were made on, so once they are
+    // back the commits under them are too.
+    const laid =
+      changes === null
+        ? commits
+        : await worktrees.layBack(at, changes).catch(refusedBy);
+    if (laid === null || laid.kind === "laid-back")
+      return done("restored", record.id);
+    if (
+      given?.kind === "archived" &&
+      commits !== null &&
+      commits.kind !== "laid-back"
+    )
+      return doneAll({
+        restored: record.id,
+        work: `${record.name}'s branch is as Tend found it: what was kept for it was not laid back.`,
+        ref: given.ref,
+        ...(changes === null ? {} : { changes }),
+        why: faultWords(commits),
+      });
+    return doneAll({
+      restored: record.id,
+      work: `${record.name}'s changes that were not committed were not laid back in its worktree, and stay in this machine's clone.`,
+      changes,
+      why: faultWords(laid),
+    });
   };
 
   const restore = (tendy: TendyId, by: Hand): Promise<Answer> =>
@@ -5004,9 +5029,9 @@ const roster = (
 
   const leftBehind = async (record: Ended): Promise<void> => {
     const given = record.worktree;
-    if (given?.kind === "archived")
+    if (given?.kind === "archived" && isOnTheRemote(given.ref))
       report(
-        `forgetting ${record.name}: its archived commits stay at ${given.ref}`,
+        `forgetting ${record.name}: its archived commits stay ${refPlaceWords(given.ref, THIS_MACHINE)}`,
         new Error("Tend has no way to remove a ref from a remote yet"),
       );
     if (given?.kind === "kept") await givingUp(record, given.at);
