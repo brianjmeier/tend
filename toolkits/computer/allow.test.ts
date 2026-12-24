@@ -842,6 +842,20 @@ describe("the card that asks for an app", () => {
     expect(cards(g)).toEqual([]);
   });
 
+  test("an allowed app that changed on disk while it ran is to be started again, and nothing is said of its signature", async () => {
+    const { g, mac, tend } = ready();
+    allows(g, tend, ["Notes"]);
+    mac.app("Notes", { team: "", developer: "", bundle: "", replaced: true });
+    const said = why(await look(tend));
+    expect(said).toContain("changed on disk while it was running");
+    expect(said).toContain("quit it and start it again");
+    expect(said).not.toContain("signature");
+    expect(cards(g)).toEqual([]);
+
+    mac.app("Notes", appNamed("Notes"));
+    expect((await look(tend)).kind).toBe("done");
+  });
+
   const BROKEN: readonly (readonly [string, (one: Json) => Json])[] = [
     ["a field missing", (one) => without(one, "machine")],
     ["a field of another kind", (one) => ({ ...(one as object), team: 7 })],

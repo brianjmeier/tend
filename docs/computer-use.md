@@ -143,9 +143,9 @@ An app may update itself while it runs, as Chrome does. Its file is then another
 one than the program that runs. It is still the app you allowed when macOS says
 that the running program was signed as that app by that developer, and the new file
 is signed the same way. When something else lies there, or nothing, Tend cannot
-tell whose the program is and leaves it alone until it is started again. macOS
-before 14.4 cannot answer that, so there an updated app has to be started again
-too.
+tell whose the program is. It leaves the app alone, and the Tendy tells you that
+the app changed on disk and to start it again. macOS before 14.4 cannot answer
+that, so there every updated app has to be started again.
 
 Apps you leave out in Settings are never listed, seen, used or opened, even when
 they are also allowed. Tend's own windows are never open to a Tendy, so it

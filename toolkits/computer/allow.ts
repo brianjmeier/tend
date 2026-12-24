@@ -42,6 +42,8 @@ export type AppHere = {
   readonly developer: string;
   /** Whether Apple signed it for the App Store, which names the developer's team alone. */
   readonly store: boolean;
+  /** Whether its file changed or went away while it ran, so that nobody can tell any more who signed what runs. */
+  readonly replaced: boolean;
   readonly name: string;
   readonly tend: boolean;
   readonly left: boolean;
@@ -53,7 +55,7 @@ export const appIn = (value: unknown): AppHere | null =>
   ["bundle", "team", "developer", "name"].every(
     (key) => typeof value[key] === "string",
   ) &&
-  ["store", "tend", "left", "service"].every(
+  ["store", "replaced", "tend", "left", "service"].every(
     (key) => typeof value[key] === "boolean",
   )
     ? (value as AppHere)
@@ -64,6 +66,9 @@ export const listUnread = (list: "allows" | "leaves out"): string =>
 
 const unsignedWords = (name: string): string =>
   `${name} has no developer's signature that this computer can check, so it cannot be told from a copy, and the person cannot allow it. Nothing was seen or done. Tell them so, and do not look for another way.`;
+
+const replacedWords = (name: string): string =>
+  `${name} changed on disk while it was running, as an app does that updates itself, so Tend cannot tell whose the running program is. Nothing was seen or done. Ask the person to quit it and start it again, and try again when they have. Do not look for another way.`;
 
 const waitingWords = (name: string): string =>
   `The person has not allowed ${name} yet, so nothing of it was seen or done. A card asks them now, and you get a message when they answer. ${WHILE_IT_WAITS} Do what else you can without it, tell them what waits, and do not try ${name} again before they answer.`;
@@ -243,7 +248,11 @@ export const askFor = async (
   mayRaise: boolean,
 ): Promise<Answer> => {
   const name = quoted(plain(app.name, 40));
-  if (app.team === "") return refused("denied", unsignedWords(name));
+  if (app.team === "")
+    return refused(
+      "denied",
+      app.replaced ? replacedWords(name) : unsignedWords(name),
+    );
   if (tend.setting(ALLOWED_APPS, allowedApps).kind === "refused")
     return refused("unreachable", listUnread("allows"));
   const said = await saidOf(tend, who.tendy, app);

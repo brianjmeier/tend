@@ -181,8 +181,11 @@ struct Maker: Equatable {
     let developer: String
     /// Whether Apple signed it for the App Store, where the certificate names no developer.
     let store: Bool
+    /// Whether nobody is named because the file is another one by now, or gone.
+    var isReplaced = false
 
     static let nobody = Maker(bundle: "", team: "", developer: "", store: false)
+    static let replaced = Maker(bundle: "", team: "", developer: "", store: false, isReplaced: true)
     static let APPLE = "apple"
     static let STORE = "Apple Mac OS Application Signing"
 
@@ -226,10 +229,17 @@ struct Maker: Equatable {
             if maker != .nobody { return maker }
             said = SecCodeCheckValidity(code, [], nil)
         }
-        guard [errSecCSStaticCodeChanged, errSecCSBadObjectFormat].contains(said) else { return .nobody }
+        guard isAnotherFile(said, under: pid) else { return .nobody }
         // An app that updated itself runs on while its next version lies there. That file only gives the name to ask about, so its signature is enough and its pages are not read.
         let next = (try? executable(pid)).map { signed($0, kSecCSBasicValidateOnly) } ?? .nobody
-        return next != .nobody && runs(pid, as: next) ? next : .nobody
+        return next != .nobody && runs(pid, as: next) ? next : .replaced
+    }
+
+    /// Whether macOS says by this that a running program's file is no longer the one it was started from.
+    private static func isAnotherFile(_ said: OSStatus, under pid: pid_t) -> Bool {
+        // A program that never was signed lies there without a signature too.
+        if said == errSecCSUnsigned { return task(pid).flatMap { SecTaskCopySigningIdentifier($0, nil) } != nil }
+        return [errSecCSStaticCodeChanged, errSecCSBadObjectFormat, OSStatus(errSecErrnoBase) + ENOENT].contains(said)
     }
 
     /// Whether a running program was signed as that app by that developer, whatever its file is by now. Older macOS cannot tell, so there it was not.
@@ -281,6 +291,8 @@ struct Identity: Encodable {
     let team: String
     let developer: String
     let store: Bool
+    /// Whether its file changed or went away while it ran, so that nobody can tell any more who signed what runs.
+    let replaced: Bool
     let name: String
     let tend: Bool
     let left: Bool
@@ -290,7 +302,7 @@ struct Identity: Encodable {
     var signed: Signed { Signed(bundle: bundle, team: team) }
 
     init(_ maker: Maker, name: String, tend: Bool, left: Bool, service: Bool) {
-        (bundle, team, developer, store) = (maker.bundle, maker.team, maker.developer, maker.store)
+        (bundle, team, developer, store, replaced) = (maker.bundle, maker.team, maker.developer, maker.store, maker == .replaced)
         (self.name, self.tend, self.left, self.service) = (name, tend, left, service)
     }
 }
