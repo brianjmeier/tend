@@ -1668,6 +1668,7 @@ describe("runs", () => {
         kind: "not-waiting",
         why: "stand-in asks nothing",
       }),
+      recheckBackground: async () => {},
       compact: async () => ({ kind: "gone" }),
       events: async function* () {
         yield {
@@ -1766,6 +1767,7 @@ describe("runs", () => {
         kind: "not-waiting",
         why: "stand-in asks nothing",
       }),
+      recheckBackground: async () => {},
       compact: async () => ({ kind: "gone" }),
       events: async function* () {
         yield {
@@ -1821,6 +1823,7 @@ describe("runs", () => {
         kind: "not-waiting",
         why: "stand-in asks nothing",
       }),
+      recheckBackground: async () => {},
       compact: async () => ({ kind: "gone" }),
       events: async function* () {
         yield {
@@ -1890,6 +1893,7 @@ describe("runs", () => {
         kind: "not-waiting",
         why: "stand-in asks nothing",
       }),
+      recheckBackground: async () => {},
       compact: async () => ({ kind: "gone" }),
       events: async function* () {
         yield {
@@ -1981,6 +1985,7 @@ describe("runs", () => {
               kind: "not-waiting",
               why: "sleeper asks nothing",
             }),
+            recheckBackground: async () => {},
             compact: async () => ({ kind: "gone" }),
             events: async function* () {
               await ended;

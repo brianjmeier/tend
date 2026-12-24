@@ -17,6 +17,7 @@ import {
   type Fields,
 } from "../fields";
 import { ASK_USER_QUESTION } from "./asks";
+import { watchBackground, type BackgroundWatch } from "./background";
 import { CALLS } from "./hook";
 import {
   WindowName,
@@ -479,51 +480,13 @@ type Writing = {
   lines: number;
 };
 
-export type Follow = (line: string) => readonly ProgramEvent[];
-
-const backgroundTasks = () => {
-  const active = new Set<string>();
-  const started = (id: string | null): readonly ProgramEvent[] => {
-    if (!id) return [];
-    const running = active.size > 0;
-    active.add(id);
-    return running ? [] : [{ kind: "background", work: "running" }];
-  };
-  return (frame: Fields): readonly ProgramEvent[] => {
-    if (frame.isReplay === true) return [];
-    if (frame.type === "user") {
-      const result = fieldsOf(frame.tool_use_result);
-      return started(
-        textOf(result.backgroundTaskId) ??
-          (result.status === "async_launched" ? textOf(result.agentId) : null),
-      );
-    }
-    if (frame.type !== "system") return [];
-    if (frame.subtype === "background_tasks_changed") {
-      active.clear();
-      for (const task of listOf(frame.tasks)) {
-        const fields = fieldsOf(task);
-        started(textOf(fields.id) ?? textOf(fields.task_id));
-      }
-      return [];
-    }
-    const id = textOf(frame.task_id);
-    if (id === null) return [];
-    if (frame.subtype === "task_started") return started(id);
-    const finished =
-      frame.subtype === "task_updated" &&
-      ["completed", "failed", "stopped"].includes(
-        textOf(fieldsOf(frame.patch).status) ?? "",
-      );
-    if (frame.subtype !== "task_notification" && !finished) return [];
-    return active.delete(id) && active.size === 0
-      ? [{ kind: "background", work: "none" }]
-      : [];
-  };
+export type Follow = {
+  (line: string): readonly ProgramEvent[];
+  readonly background: BackgroundWatch;
 };
 
 export const following = (spent: SpentSigns): Follow => {
-  const tasks = backgroundTasks();
+  const background = watchBackground();
   let message: string | null = null;
   const streamed = new Set<string>();
   const parts = new Map<number, ItemRef>();
@@ -761,7 +724,7 @@ export const following = (spent: SpentSigns): Follow => {
     ];
   };
 
-  return (line) => {
+  const follow = (line: string): readonly ProgramEvent[] => {
     const frame = parsed(line);
     if (frame === null) return [];
     const after = boundary;
@@ -773,13 +736,14 @@ export const following = (spent: SpentSigns): Follow => {
           summary: textOf(fieldsOf(frame.message).content),
         },
       ];
-    const read = [...tasks(frame), ...heard(frame, line)];
+    const read = background.read(frame, heard(frame, line));
     boundary = read.some((event) => event.kind === "context-reset");
     const told: readonly ProgramEvent[] = after
       ? [{ kind: "context-reset", summary: null }]
       : [];
     return [...told, ...read.filter((event) => event.kind !== "context-reset")];
   };
+  return Object.assign(follow, { background });
 };
 
 export type StopAnswer = {

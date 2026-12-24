@@ -616,6 +616,7 @@ export const runs = (options: RunsOptions): Runs => {
         stop: () => inner.stop(),
         answer: (asked, answer) => inner.answer(asked, answer),
         compact: (keep) => inner.compact(keep),
+        recheckBackground: () => inner.recheckBackground(),
         events: async function* () {
           try {
             for await (const event of inner.events()) {

@@ -185,6 +185,10 @@ export const modelsEnv = (daemon: Daemon): Vars =>
 const homeOf = (home: Home | null): Vars =>
   home === null ? [] : [[home.variable, home.path]];
 
+const SAYS_SESSION_STATE: Vars = [
+  ["CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "1"],
+];
+
 export const launchEnv = (
   plan: LaunchPlan,
   daemon: Daemon,
@@ -192,6 +196,7 @@ export const launchEnv = (
 ): Vars =>
   onDaemon(
     daemon,
+    SAYS_SESSION_STATE,
     homeOf(home),
     Object.entries(plan.mcp.env),
     Object.entries(plan.hook?.env ?? {}),

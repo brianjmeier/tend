@@ -74,6 +74,7 @@ const fedProgram = () => {
     },
     stop: async () => ({ kind: "nothing-running" }),
     answer: async () => ({ kind: "not-waiting", why: "it asks nothing" }),
+    recheckBackground: async () => {},
     compact: async () => ({ kind: "taken" }),
   };
   return {
