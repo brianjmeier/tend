@@ -259,6 +259,8 @@ export type AsksOptions = {
   ) => string;
   /** Hands the code the person typed on a sign-in card to the sign-in waiting under its key. */
   readonly signIn: (key: string, code: string) => Promise<SignInTold>;
+  /** Stops the sign-in under this key, once its card has ended however it ended. */
+  readonly signInEnded: (key: string) => Promise<void>;
   readonly picked: (
     tendy: TendyId,
     picks: readonly AnswerPick[],
@@ -1345,11 +1347,22 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
 
   const isPart = (seen: Part | Refusal): seen is Part => "ask" in seen;
 
+  const signInsEnded = (ended: readonly Part[]): void =>
+    ended.forEach((part) => {
+      if (part.signIn === null) return;
+      void options
+        .signInEnded(part.signIn)
+        .catch((error: unknown) =>
+          report(`the sign-in of ${part.ask.id} was not stopped`, error),
+        );
+    });
+
   const settle = async (part: Part, state: Settled): Promise<Part> => {
     const next: Part = { ...part, state };
     disarm(part.ask.id);
     asleep.delete(part.ask.id);
     await keep([next]);
+    signInsEnded([next]);
     return next;
   };
 
@@ -2745,6 +2758,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         state: stateOf(part, now, first + index),
       })),
     );
+    signInsEnded(settling);
   };
 
   const reasons = new Map<TendyId, string>();

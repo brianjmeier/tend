@@ -2232,6 +2232,7 @@ const composeIn = async (
     hold: (tendy, garden, id, words) =>
       typedSecrets.hold({ tendy, garden, id }, words),
     signIn: (key, code) => programSigning.typed(key, code),
+    signInEnded: (key) => programSigning.ended(key),
     picked: (tendy, picks, at) => talks.picked(tendy, picks, at),
     resume: (tendy) => roster.resume(tendy, PERSON),
     holdsPage: (tendy, region) => drawing.holdsPage(tendy, region),

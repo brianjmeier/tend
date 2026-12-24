@@ -86,7 +86,7 @@ export const machineSignIns = (
 
   const waitingFor = (cure: SignInCure): SignInStarted | null =>
     options.signing
-      .underWay(cure.executable)
+      .underWay({ kind: "slot", slot: cure.executable })
       .find((one) => one.standing.status.kind === "waiting")?.started ?? null;
 
   const started = async (cure: SignInCure): Promise<Signing<SignInStarted>> => {
@@ -146,7 +146,9 @@ export const machineSignIns = (
     if (typeof machine !== "string") return null;
     const out = signedOutOf(options.link(machine));
     if (out === null) return null;
-    const live = options.signing.underWay(out.cure.executable).at(0);
+    const live = options.signing
+      .underWay({ kind: "slot", slot: out.cure.executable })
+      .at(0);
     return live === undefined
       ? heldSignedIn(machine, out)
       : { started: live.started, standing: live.standing };

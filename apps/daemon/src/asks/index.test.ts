@@ -241,6 +241,7 @@ type Bench = {
   readonly informed: { readonly garden: TendyId; readonly words: string }[];
   readonly typedCodes: { readonly key: string; readonly code: string }[];
   readonly tellings: SignInTold[];
+  readonly signInsEnded: readonly string[];
 };
 
 const SIGNED_IN_HERE = "gcloud is signed in on this machine.";
@@ -271,6 +272,7 @@ const opened = async (
   const runs: (() => Promise<Answer>)[] = [];
   const informed: Bench["informed"] = [];
   const typedCodes: Bench["typedCodes"] = [];
+  const signInsEnded: string[] = [];
   const tellings: SignInTold[] = [];
   const late: CallId[] = [];
   const made = await openAsks({
@@ -290,6 +292,9 @@ const opened = async (
     signIn: async (key, code) => {
       typedCodes.push({ key, code });
       return tellings.shift() ?? { kind: "told", words: SIGNED_IN_HERE };
+    },
+    signInEnded: async (key) => {
+      signInsEnded.push(key);
     },
     picked: async (tendy, picks) => {
       kept.push({ tendy, picks });
@@ -340,6 +345,7 @@ const opened = async (
     informed,
     typedCodes,
     tellings,
+    signInsEnded,
     late,
   };
 };
@@ -3781,6 +3787,26 @@ describe("a card for a program's sign-in, opened by raiseSignIn", () => {
       refused.kind,
       b.typedCodes,
     ]).toEqual([[], [["Closed by Tend: The sign-in expired."]], "refused", []]);
+  });
+
+  test("however its card ends, answered, cleared by the person, withdrawn by its Tendy, closed by another or ended with its Tendy, the sign-in under it is stopped", async () => {
+    const b = await bench(recording().send);
+    const raisedAs = async (key: string, by: RosterEntry): Promise<CallId> =>
+      idOf(await b.asks.raiseSignIn(by.id, { ...SIGNING_IN, key }));
+    const answered = await raisedAs("answered", FERN);
+    const cleared = await raisedAs("cleared", FERN);
+    const withdrawn = await raisedAs("withdrawn", FERN);
+    const closed = await raisedAs("closed", FERN);
+    await raisedAs("left", MOSS);
+    await b.asks.answer(codeTyped(answered), "here");
+    await b.asks.dismiss(cleared, "here");
+    await b.asks.withdraw(handOf(FERN), withdrawn, "not needed now");
+    await b.asks.close(handOf(MOSS), closed, "signed in elsewhere", null);
+    b.roster.remove(MOSS.id);
+    await settle();
+    expect([...b.signInsEnded].sort()).toEqual(
+      ["answered", "cleared", "closed", "left", "withdrawn"].sort(),
+    );
   });
 
   test("open when Tend starts again, the card closes, since its sign-in stopped with Tend, and its Tendy is told so", async () => {
