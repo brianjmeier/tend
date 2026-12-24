@@ -50,6 +50,7 @@ import {
 } from "./overlay-app";
 import { PRESSED_FOR_MS } from "./in-use";
 import { AT_REST, type TrayPort, type TrayShown } from "./tray";
+import { JUST_CHANGED } from "./waiting-card";
 import { memoryNotes } from "../../test-support/starts";
 import { fakeStored } from "../stored/fake";
 import { RESTING_APPEARANCE } from "../../test-support/appearance";
@@ -2257,6 +2258,33 @@ describe("a card that a Tendy in Home raises after words over your other windows
       [SIGN_IN],
       [],
     ]);
+  });
+
+  test("a link that changed under the pointer opens nothing for half a second, as the card's answers do, and then opens where it now leads", async () => {
+    const m = await withCards([signInByHome]);
+    m.opens();
+    await m.stands();
+    const link = () => body().getByRole("link", { name: "Open link" });
+    const elsewhere = "https://accounts.example.test/device?code=ABCD-5678";
+    await m.show([
+      {
+        ...signInByHome,
+        version: signInByHome.version + 1,
+        wants: {
+          kind: "look",
+          what: "The sign-in page for gcloud",
+          at: { kind: "link", url: elsewhere },
+        },
+      },
+    ]);
+    fireEvent.click(link());
+    expect([m.opened, body().queryByText(JUST_CHANGED) !== null]).toEqual([
+      [],
+      true,
+    ]);
+    await m.stands();
+    fireEvent.click(link());
+    expect(m.opened).toEqual([elsewhere]);
   });
 
   test("Home's own card has its line too, in Home's name, and stands once: above the chat in its turn, and not in the chat as well", async () => {

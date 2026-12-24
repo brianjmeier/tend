@@ -568,7 +568,7 @@ A daemon with no helper beside it refuses in words.
   note beside Tendy says so. A press opens
   the chat with that card above it. It is the same card as in Tend and on the phone.
   The line and the card take no press in their first half second, nor does a card
-  that has just changed. A click on the line that comes too soon gives your app the
+  that has just changed, its links included. A click on the line that comes too soon gives your app the
   keyboard back as well. Oldest first, one at a time, each with a line of its own. One
   that is answered anywhere
   is gone here at once. Putting the line away, or Skip, leaves the card waiting in
