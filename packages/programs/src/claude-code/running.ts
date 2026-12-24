@@ -32,6 +32,7 @@ export const runningOver = (
   piped: Piped,
   launched: Launched,
   spent: SpentSigns,
+  commandRuns: () => Promise<boolean>,
   signal: AbortSignal,
 ): Running => {
   const queue = eventQueue([{ kind: "launched", launched }]);
@@ -244,6 +245,15 @@ export const runningOver = (
       busy = false;
       compacting = false;
       return { kind: "gone" };
+    },
+    recheckBackground: async () => {
+      const { background } = follow;
+      const before = background.starts();
+      if (gone || background.heardSinceAsked() || (await commandRuns())) return;
+      if (gone || background.starts() !== before) return;
+      for (const event of background.unconfirmed())
+        for (const one of event.kind === "turn-ended" ? ended() : [event])
+          push(one);
     },
     answer: (id, answer) =>
       answeredWith("Claude Code", asks, id, answer, spelled, async (frames) => {

@@ -17,6 +17,7 @@ import {
   type Fields,
 } from "../fields";
 import { ASK_USER_QUESTION } from "./asks";
+import { watchBackground, type BackgroundWatch } from "./background";
 import { CALLS } from "./hook";
 import {
   WindowName,
@@ -479,110 +480,13 @@ type Writing = {
   lines: number;
 };
 
-export type Follow = (line: string) => readonly ProgramEvent[];
-
-const backgroundTasks = () => {
-  const active = new Set<string>();
-  const started = (id: string | null): readonly ProgramEvent[] => {
-    if (!id) return [];
-    const running = active.size > 0;
-    active.add(id);
-    return running ? [] : [{ kind: "background", work: "running" }];
-  };
-  return (frame: Fields): readonly ProgramEvent[] => {
-    if (frame.isReplay === true) return [];
-    if (frame.type === "user") {
-      const result = fieldsOf(frame.tool_use_result);
-      return started(
-        textOf(result.backgroundTaskId) ??
-          (result.status === "async_launched" ? textOf(result.agentId) : null),
-      );
-    }
-    if (frame.type !== "system") return [];
-    if (frame.subtype === "background_tasks_changed") {
-      active.clear();
-      for (const task of listOf(frame.tasks)) {
-        const fields = fieldsOf(task);
-        started(textOf(fields.id) ?? textOf(fields.task_id));
-      }
-      return [];
-    }
-    const id = textOf(frame.task_id);
-    if (id === null) return [];
-    if (frame.subtype === "task_started") return started(id);
-    const finished =
-      frame.subtype === "task_updated" &&
-      ["completed", "failed", "stopped"].includes(
-        textOf(fieldsOf(frame.patch).status) ?? "",
-      );
-    if (frame.subtype !== "task_notification" && !finished) return [];
-    return active.delete(id) && active.size === 0
-      ? [{ kind: "background", work: "none" }]
-      : [];
-  };
-};
-
-const READ_IN_A_TURN: readonly unknown[] = ["completed", "failed"];
-
-const endsATaskToRead = (frame: Fields): boolean =>
-  READ_IN_A_TURN.includes(
-    frame.subtype === "task_updated"
-      ? fieldsOf(frame.patch).status
-      : frame.status,
-  );
-
-// Claude Code reads a background task's end in a turn it starts itself, so the work is over only once its session is idle. A version that says no session state is taken at its task events.
-const restingOnceIdle = () => {
-  let session: "unsaid" | "running" | "idle" = "unsaid";
-  let unread = false;
-  let ended: readonly ProgramEvent[] = [];
-
-  const release = (): readonly ProgramEvent[] => {
-    const held = ended;
-    ended = [];
-    return held;
-  };
-
-  const idle = (): readonly ProgramEvent[] => {
-    const over: readonly ProgramEvent[] = unread
-      ? [{ kind: "background", work: "none" }]
-      : [];
-    unread = false;
-    return [...over, ...release()];
-  };
-
-  const passes = (frame: Fields, event: ProgramEvent): boolean => {
-    if (event.kind === "background") {
-      unread =
-        event.work === "none" &&
-        (unread || session === "running" || endsATaskToRead(frame));
-      return !unread;
-    }
-    if (event.kind !== "turn-ended" || !unread) return true;
-    ended = [event];
-    return false;
-  };
-
-  return (
-    frame: Fields,
-    read: readonly ProgramEvent[],
-  ): readonly ProgramEvent[] => {
-    if (frame.type === "system" && frame.subtype === "session_state_changed") {
-      session = frame.state === "idle" ? "idle" : "running";
-      return session === "idle" ? idle() : read;
-    }
-    if (session === "unsaid") return read;
-    const goesOn = frame.type === "system" && frame.subtype === "init";
-    return [
-      ...(goesOn ? release() : []),
-      ...read.filter((event) => passes(frame, event)),
-    ];
-  };
+export type Follow = {
+  (line: string): readonly ProgramEvent[];
+  readonly background: BackgroundWatch;
 };
 
 export const following = (spent: SpentSigns): Follow => {
-  const tasks = backgroundTasks();
-  const resting = restingOnceIdle();
+  const background = watchBackground();
   let message: string | null = null;
   const streamed = new Set<string>();
   const parts = new Map<number, ItemRef>();
@@ -820,7 +724,7 @@ export const following = (spent: SpentSigns): Follow => {
     ];
   };
 
-  return (line) => {
+  const follow = (line: string): readonly ProgramEvent[] => {
     const frame = parsed(line);
     if (frame === null) return [];
     const after = boundary;
@@ -832,13 +736,14 @@ export const following = (spent: SpentSigns): Follow => {
           summary: textOf(fieldsOf(frame.message).content),
         },
       ];
-    const read = resting(frame, [...tasks(frame), ...heard(frame, line)]);
+    const read = background.read(frame, heard(frame, line));
     boundary = read.some((event) => event.kind === "context-reset");
     const told: readonly ProgramEvent[] = after
       ? [{ kind: "context-reset", summary: null }]
       : [];
     return [...told, ...read.filter((event) => event.kind !== "context-reset")];
   };
+  return Object.assign(follow, { background });
 };
 
 export type StopAnswer = {

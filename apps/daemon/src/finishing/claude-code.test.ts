@@ -20,8 +20,18 @@ import {
   reminderRound,
   type Finishing,
 } from "../tendies/finishing";
-import { conversations, routeNamesOf, type Delivery } from "../turns/index";
-import { finishing, idleReminder, type Finished } from "./index";
+import {
+  BACKGROUND_RECHECK_MS,
+  conversations,
+  routeNamesOf,
+  type Delivery,
+} from "../turns/index";
+import {
+  finishing,
+  idleReminder,
+  idleTwiceWords,
+  type Finished,
+} from "./index";
 
 const LEAD = TendyId.spelled("t-lead");
 const FIXER = TendyId.spelled("t-fixer");
@@ -187,6 +197,24 @@ const fixerOnClaudeCode = async () => {
   const launch = await program.launch(PLAN, life.signal);
   if (launch.kind !== "running") throw new Error(JSON.stringify(launch));
   const piped = await w.processes.piped();
+  const own = piped.group.pgid;
+  const processes = (
+    ...rows: readonly (readonly [number, number, number])[]
+  ): void => {
+    w.processes.script("ps", {
+      kind: "ends",
+      output: {
+        exit: { kind: "code", code: 0 },
+        stdout: new TextEncoder().encode(
+          [[own, 1, own], [own + 1, own, own], ...rows]
+            .map((row) => ` ${row.join("  ")}\n`)
+            .join(""),
+        ),
+        stderr: new Uint8Array(),
+      },
+    });
+  };
+  processes();
   const prompted: string[] = [];
   void (async () => {
     for await (const line of lines(piped.sent)) {
@@ -202,6 +230,7 @@ const fixerOnClaudeCode = async () => {
   const report = (what: string, error: unknown): void => {
     reported.push(`${what}: ${String(error)}`);
   };
+  const toLead: string[] = [];
   let finished: Finished | null = null;
   const talks = conversations(
     w.world,
@@ -249,6 +278,7 @@ const fixerOnClaudeCode = async () => {
     send: async (to, words, key) => {
       if (to === FIXER)
         await talk.deliver(letter(TEND_HAND, words, reminderRound(to, key)));
+      else toLead.push(words);
       return done("mailed", to);
     },
     show: async (tendy) => done("shown", tendy),
@@ -278,6 +308,15 @@ const fixerOnClaudeCode = async () => {
   return {
     says,
     reported,
+    toLead,
+    state: () => ({ turn: talk.state().kind, background: talk.background() }),
+    commandRuns: () =>
+      processes([own + 20, own, own + 20], [own + 21, own + 20, own + 20]),
+    commandGone: () => processes(),
+    passes: async (ms: number): Promise<void> => {
+      w.clock.advance(ms);
+      await settle();
+    },
     reminders: () => prompted.filter((said) => said.includes(REMINDER)).length,
   };
 };
@@ -330,5 +369,64 @@ describe("a Tendy on Claude Code that rests on its own background commands", () 
     await b.says(...answers("first"));
     await b.says(RESULT, session("idle"));
     expect(b.reminders()).toBe(1);
+  });
+});
+
+describe("background work Claude Code never says is over", () => {
+  const leftRunning = async () => {
+    const b = await fixerOnClaudeCode();
+    await b.says(...answers("first"), ...startsCommand("a"));
+    await b.says(RESULT, session("idle"));
+    return b;
+  };
+
+  test("stops excusing its Tendy once it has aged and no process of it is left: reminded, then stalled", async () => {
+    const b = await leftRunning();
+    await b.passes(BACKGROUND_RECHECK_MS - 1);
+    const young = [b.reminders(), b.state().background];
+    await b.passes(1);
+    const aged = [b.reminders(), b.state().background];
+    await b.says(session("running"), ...goesOn, ...answers("second"));
+    await b.says(RESULT, session("idle"));
+    expect({ young, aged, toLead: b.toLead, reported: b.reported }).toEqual({
+      young: [0, "running"],
+      aged: [1, "none"],
+      toLead: [idleTwiceWords("moss")],
+      reported: [],
+    });
+  });
+
+  test("keeps its Tendy working at every recheck that finds its process, until one does not", async () => {
+    const b = await leftRunning();
+    b.commandRuns();
+    await b.passes(BACKGROUND_RECHECK_MS);
+    await b.passes(BACKGROUND_RECHECK_MS);
+    const found = [b.reminders(), b.state().background];
+    b.commandGone();
+    await b.passes(BACKGROUND_RECHECK_MS - 1);
+    const between = b.reminders();
+    await b.passes(1);
+    expect([found, between, b.reminders()]).toEqual([[0, "running"], 0, 1]);
+  });
+
+  test("ends a turn whose session never says it is idle, and its Tendy is judged", async () => {
+    const b = await fixerOnClaudeCode();
+    await b.says(...answers("first"), ...startsCommand("a"));
+    await b.says(...commandEnds("a"), RESULT);
+    const waiting = [b.state().turn, b.reminders()];
+    await b.passes(BACKGROUND_RECHECK_MS);
+    expect([waiting, b.reminders()]).toEqual([["working", 0], 1]);
+  });
+
+  test("excuses its Tendy while a background agent, which has no process, was heard since the last look", async () => {
+    const b = await fixerOnClaudeCode();
+    await b.says(...answers("first"), listed("agent"));
+    await b.says(RESULT);
+    await b.passes(BACKGROUND_RECHECK_MS - 1);
+    await b.says(system("task_progress", { task_id: "agent" }));
+    await b.passes(1);
+    const heard = b.reminders();
+    await b.passes(BACKGROUND_RECHECK_MS);
+    expect([heard, b.reminders()]).toEqual([0, 1]);
   });
 });

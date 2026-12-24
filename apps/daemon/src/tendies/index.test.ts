@@ -517,6 +517,7 @@ const failsToReopen = (
             kind: "not-waiting",
             why: "it never started",
           }),
+          recheckBackground: async () => {},
           compact: async () => ({ kind: "gone" }),
           events: async function* (): AsyncIterable<ProgramEvent> {
             await reopens.exits;
@@ -621,6 +622,7 @@ const compactingInATurn = (program: FakeProgram): FakeProgram => ({
       kind: "running",
       running: {
         ...inner,
+        recheckBackground: async () => {},
         compact: async () => {
           push(IN_A_TURN);
           return { kind: "taken" };

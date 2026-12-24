@@ -87,6 +87,7 @@ const wrapRunning = (running: Running, change: Partial<Running>): Running => ({
   stop: change.stop ?? running.stop,
   answer: change.answer ?? running.answer,
   compact: change.compact ?? running.compact,
+  recheckBackground: change.recheckBackground ?? running.recheckBackground,
 });
 
 type Bend = (
