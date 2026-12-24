@@ -281,14 +281,16 @@ const checkRuns = async (
   return checkRuns(github, query, head, page + 1, runs);
 };
 
+export const comparePath = (query: Query, base: string, head: string): string =>
+  `/repos/${encodeURIComponent(query.owner)}/${encodeURIComponent(query.repo)}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`;
+
 const behindOf = async (
   github: Client,
   query: Query,
   base: string,
   head: string,
 ): Promise<number | null> => {
-  const path = `/repos/${encodeURIComponent(query.owner)}/${encodeURIComponent(query.repo)}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`;
-  const read = await github.rest("GET", path, null);
+  const read = await github.rest("GET", comparePath(query, base, head), null);
   if (read.kind === "fault") return null;
   const behind = decodeWith(compared, read.value);
   return behind.kind === "decoded" ? behind.value : null;
