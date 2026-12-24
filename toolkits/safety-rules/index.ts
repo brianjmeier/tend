@@ -412,6 +412,7 @@ export default defineToolkit({
         why: "it is the fence every call of a Tendy passes",
         runs: "never",
         tightens: holdsBack,
+        widensOnlyHere: true,
       },
     },
     {
@@ -426,6 +427,7 @@ export default defineToolkit({
         why: "it is the fence every call of a Tendy passes",
         runs: "never",
         tightens: decidesAgainst,
+        widensOnlyHere: true,
       },
     },
     {

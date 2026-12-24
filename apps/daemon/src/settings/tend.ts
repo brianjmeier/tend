@@ -623,10 +623,10 @@ export const REBUILDABLE_FREE_UNDER = SettingId.spelled(
 export const REBUILDABLE_SETTINGS: readonly SettingDecl[] = [
   {
     shownOn: "page",
-    job: tendJobId("safety"),
+    job: tendJobId("gardens"),
     id: REBUILDABLE_FOLDERS,
     label:
-      "Folders Tend may delete from worktrees of Tendies at rest when this computer's disk runs low, as they build again on their own",
+      "Folders in this garden's worktrees that build again on their own, which Tend may delete from Tendies at rest when the disk runs low",
     default: [],
     control: {
       kind: "list",
@@ -647,11 +647,12 @@ export const REBUILDABLE_SETTINGS: readonly SettingDecl[] = [
       why: "it names folders Tend deletes from Tendies' worktrees",
       runs: "never",
       tightens: () => false,
+      widensOnlyHere: true,
     },
   },
   {
     shownOn: "page",
-    job: tendJobId("safety"),
+    job: tendJobId("gardens"),
     id: REBUILDABLE_FREE_UNDER,
     label:
       "Delete those folders when this computer has fewer free GB than this",

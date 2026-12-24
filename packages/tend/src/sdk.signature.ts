@@ -279,7 +279,7 @@ export const SHAPES: readonly (readonly [
   ["Condition", 23, "7c9326875e9cf6e7"],
   ["Control", 23, "745e41f99648c562"],
   ["Covers", 23, "26b76216b48d808a"],
-  ["Critical", 78, "88be9694a66e1cb2"],
+  ["Critical", 82, "251b171e4aefc386"],
   ["Decoder", 23, "92c55a36cf1f4011"],
   ["DrawnWords", 23, "c468521d756407ec"],
   ["Ending", 23, "6690eeecde0105c5"],
