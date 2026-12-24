@@ -680,15 +680,14 @@ describe("a take records its tending first and moves only onto an open pull requ
     expect(g.record().pushes).toEqual([]);
   });
 
-  test("a Tendy that tends the pull request pushes its branch while the person's own machine does not answer, without asking it", async () => {
+  test("a Tendy that tends the pull request pushes its branch while the person's own machine does not answer, once that machine's read times out", async () => {
     const g = planted();
     const head = g.wear("fixer");
     const child = await startedBy(head, g, "devbox");
     shows(g, 1, {});
     expect((await child.call("pr.take", ONE)).kind).toBe("done");
     g.link("mac", { kind: "hangs" });
-    const asked = g.record().ranOn.length;
-    const { answer: pushed } = await drive(
+    const { answer: pushed, waited } = await drive(
       g,
       pushes(child, "robin/pr-1"),
       1_000,
@@ -696,9 +695,9 @@ describe("a take records its tending first and moves only onto an open pull requ
     );
     expect([
       pushed.kind,
+      waited <= FAR_READ_MS,
       g.record().pushes.map((one): string => one.push.to),
-      g.record().ranOn.slice(asked),
-    ]).toEqual(["done", ["refs/heads/robin/pr-1"], []]);
+    ]).toEqual(["done", true, ["refs/heads/robin/pr-1"]]);
   });
 
   test("a Tendy that does not tend the branch it stands on pushes nothing while the machine where a Tendy tends it does not answer, and is not told to call again", async () => {
@@ -723,6 +722,73 @@ describe("a take records its tending first and moves only onto an open pull requ
       `mac did not answer within ${FAR_READ_MS / 1000} s, so it is not read. Tend cannot rule out that a Tendy there works on robin/pr-1, so nothing was changed, and calling again changes nothing until it answers`,
       [],
     ]);
+  });
+
+  test("a pull request both machines tend after a take while one was offline: the tender's write is refused once the other machine answers that its Tendy tends it", async () => {
+    const g = planted();
+    const holder = fixer(g, ORIGIN);
+    const there = await startedBy(holder, g, "devbox");
+    g.link("devbox", { kind: "answers", held: [], lacks: [] });
+    shows(g, 1, {});
+    expect((await there.call("pr.take", ONE)).kind).toBe("done");
+    g.link("devbox", { kind: "silent", reach: { kind: "trying" } });
+    shows(g, 1, {});
+    expect((await holder.call("pr.take", ONE)).kind).toBe("done");
+    g.link("devbox", { kind: "answers", held: [], lacks: [] });
+    const pushed = await pushes(there, "robin/pr-1");
+    expect([
+      kindOf(pushed),
+      why(pushed).includes(nameOf(holder)),
+      g.record().pushes,
+    ]).toEqual(["denied", true, []]);
+  });
+
+  test("a pr toolkit without pr.checkWrite still has a write asked of every machine through pr.checkBranch", async () => {
+    const g = plantedOf({
+      ...keeping,
+      tools: Object.fromEntries(
+        Object.entries(keeping.tools).filter(([name]) => name !== "checkWrite"),
+      ),
+    } as typeof keeping);
+    const holder = fixer(g, ORIGIN);
+    const there = await startedBy(holder, g, "devbox");
+    g.link("devbox", { kind: "answers", held: [], lacks: [] });
+    expect(
+      (await there.call("branch.stand", { branch: "robin/pr-1" })).kind,
+    ).toBe("done");
+    shows(g, 1, {});
+    expect((await holder.call("pr.take", ONE)).kind).toBe("done");
+    const pushed = await pushes(there, "robin/pr-1");
+    expect([
+      kindOf(pushed),
+      why(pushed).includes(nameOf(holder)),
+      g.record().pushes,
+    ]).toEqual(["denied", true, []]);
+  });
+
+  test("a first push leased on the branch being absent goes while another machine does not answer, and the same lease refuses it once the branch is there", async () => {
+    const g = planted();
+    const head = g.wear("fixer");
+    const child = await startedBy(head, g, "devbox");
+    g.link("mac", { kind: "hangs" });
+    const absent = (): Promise<Answer> =>
+      child.call("branch.push", {
+        branch: idOf(child),
+        lease: { kind: "absent" },
+      });
+    const { answer: first, waited } = await drive(
+      g,
+      absent(),
+      1_000,
+      TOOL_DEADLINE_MS,
+    );
+    const again = await absent();
+    expect([
+      first.kind,
+      waited,
+      kindOf(again),
+      g.record().pushes.map((one): string => one.push.to),
+    ]).toEqual(["done", 0, "invalid", [`refs/heads/${idOf(child)}`]]);
   });
 
   test("a take on one machine still asks the others, so it is refused while a Tendy on another tends the pull request, though the take records its tending first", async () => {

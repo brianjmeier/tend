@@ -100,7 +100,7 @@ const name = <T extends string>(parsed: T | NameRefusal): T => {
 
 const branch = (text: string): Branch => name(parseBranch(text));
 const ref = (text: string): RefName => name(parseRefName(text));
-const push = (to: RefName, lease: CommitId | null): Push => ({ to, lease });
+const push = (to: RefName, lease: Push["lease"]): Push => ({ to, lease });
 
 const WORK = "tend-contract";
 const MAIN = "main";
@@ -553,6 +553,20 @@ export const repoClauses: Readonly<
       );
       await bench.commit(at);
       done("a fast-forward push", await repo.push(at, push(ours, null), null));
+      await bench.commit(at);
+      faulted(
+        await repo.push(at, push(ours, "absent"), null),
+        "rejected",
+        "a push leased on the branch being absent went over a branch the remote has",
+      );
+      done(
+        "a push leased on the branch being absent, to a branch the remote lacks",
+        await repo.push(
+          at,
+          push(branchRef(branch(`${WORK}-new`)), "absent"),
+          null,
+        ),
+      );
     },
 
   "a worktree's committed head lands on the default branch as a fast-forward, its uncommitted changes left behind; once the default branch holds it, it is already there; a default branch that moved on refuses it and stays as it was; and a remote cut off is unreachable":

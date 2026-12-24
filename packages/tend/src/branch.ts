@@ -3,7 +3,7 @@ import { GITHUB, githubRepositoryOf } from "../../world/src/github";
 import type { Branch } from "../../world/src/index";
 import { CallName, toolkitOf, type ToolkitId } from "./ids";
 
-export type BranchUse = "stands" | "moves";
+export type BranchUse = "moves" | "writes" | "creates";
 
 export type CheckBranch = (
   by: TendyId,
@@ -26,9 +26,12 @@ export const checkBranch =
     ) => Promise<Answer>,
   ): CheckBranch =>
   async (by, remote, branch, use, signal) => {
-    const name = CallName.spelled(
-      use === "stands" ? "pr.checkWrite" : "pr.checkBranch",
-    );
+    if (use === "creates") return null;
+    const write = CallName.spelled("pr.checkWrite");
+    const name =
+      use === "writes" && available(write)
+        ? write
+        : CallName.spelled("pr.checkBranch");
     if (!available(name)) return null;
     const project = githubRepositoryOf(GITHUB, remote);
     if (!project) return null;
@@ -36,7 +39,7 @@ export const checkBranch =
     const answer = await run(
       toolkitOf(name),
       name,
-      use === "stands"
+      name === write
         ? { by, repository, branch }
         : { by, repository, branch, linked: true },
       signal,
