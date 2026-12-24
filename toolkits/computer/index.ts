@@ -452,7 +452,6 @@ const acted = async (
   let isByPointer = isSecond;
   const inFront: Front | null = mac.isFront(tendy)
     ? {
-        points,
         needsPointer:
           name === "click" && !isSecond
             ? (told) => {
@@ -473,7 +472,7 @@ const acted = async (
     });
     const told = ofPointing(
       name,
-      await mac.act(doing, target, tool, fields, front),
+      await mac.act(doing, target, tool, fields, points, front),
     );
     // What a scroll or a drag did is in the picture, not in the rows.
     if (["scroll", "drag"].includes(name)) return answerOf(told);

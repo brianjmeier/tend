@@ -1250,6 +1250,34 @@ describe("the person's Mac", () => {
     }
   });
 
+  test.each([
+    ["a click at a place", "computer.click", { window: 7, x: 240, y: 120 }],
+    [
+      "a scroll at a place",
+      "computer.scroll",
+      { window: 7, x: 240, y: 120, direction: "down", notches: 2 },
+    ],
+  ] as const)(
+    "%s: the app is asked what lies there before the driver goes by it, from behind and in front",
+    async (_what, call, input) => {
+      for (const isFront of [false, true]) {
+        const asked: Json[] = [];
+        const { tend, mac } = ready((one) => {
+          if (["click", "scroll"].includes(one.tool))
+            asked.push(
+              (mac.questions.at(-1) as { readonly points?: Json }).points ??
+                null,
+            );
+          return calmMac(one);
+        });
+        await look(tend);
+        if (isFront) await tend.call("computer.takeOver", { why: "sorting" });
+        expect((await tend.call(call, input)).kind).toBe("done");
+        expect(asked).toEqual([[{ x: 120, y: 60 }]]);
+      }
+    },
+  );
+
   test("keys that are no shortcut of one key are refused by name, and none is sent", async () => {
     const { tend, mac } = ready();
     await look(tend);
