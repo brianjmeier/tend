@@ -409,6 +409,7 @@ export type AskView<W extends CallWants = CallWants> = {
   readonly title: string;
   readonly line: string;
   readonly why: string | null;
+  readonly wordsDrawn: WordsDrawn;
   readonly wants: W;
   readonly questions: readonly AskQuestionView[];
   readonly sendsOnPick: boolean;
@@ -422,6 +423,8 @@ export type AskView<W extends CallWants = CallWants> = {
 };
 
 export type AskRaisedBy = "itself" | "tend";
+
+export type WordsDrawn = "linked" | "plain";
 
 export type ClearAsked = { readonly title: string; readonly body: string };
 

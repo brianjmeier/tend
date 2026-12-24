@@ -990,15 +990,15 @@ const keptOf = (
   replies: readonly CallReply[],
 ): readonly KeptReply[] => replies.map((reply, at) => keptAt(ask, reply, at));
 
-export const hiddenAnswer = (
+export const unwrittenAnswer = (
   asks: readonly Call[],
   answering: Answering,
-): boolean => {
+): "hidden" | "unlisted" | null => {
   const ask = asks.find((one) => one.id === answering.ask);
-  return (
-    ask !== undefined &&
-    answering.replies.some((reply, at) => isHidden(ask, reply, at))
-  );
+  if (ask === undefined) return "unlisted";
+  return answering.replies.some((reply, at) => isHidden(ask, reply, at))
+    ? "hidden"
+    : null;
 };
 
 const offeredOf = (one: Question): string =>

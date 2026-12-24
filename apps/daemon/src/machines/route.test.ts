@@ -49,7 +49,13 @@ import { farServed } from "./far";
 import { HELPER_UNREACHED } from "./from-here";
 import { unservedWords } from "./forwarded";
 import { openWriter } from "../state/index";
-import { forPeers, route, type Host, type RouteOptions } from "./route";
+import {
+  forPeers,
+  route,
+  type Host,
+  type RouteOptions,
+  type Unwritten,
+} from "./route";
 import { FAR_LISTED, listings, LISTED_WAIT_MS } from "./listings";
 import { openWaits } from "./waiting";
 
@@ -294,6 +300,7 @@ const bench = async (options: {
     "tendies.picks",
     "overlay.say",
     "overlay.forget",
+    "phone.say",
     OLDER_THERE,
   ];
   const routing: RouteOptions = {
@@ -1200,6 +1207,7 @@ describe("what is never sent", () => {
         "tendies.picks",
         "overlay.say",
         "overlay.forget",
+        "phone.say",
         OLDER_THERE,
       ]
         .map((name) => `${name} opens to the app`)
@@ -1964,6 +1972,24 @@ describe("a machine that is linked and does not answer", () => {
     b.life.abort();
   });
 
+  test("words said from the phone are kept to be sent later without what was on its screen", async () => {
+    const b = await hung(
+      "phone.say",
+      {
+        id: "say-1",
+        words: "What is this?",
+        seen: { app: "Notes", text: "Water on Monday" },
+      },
+      APP,
+      FAR,
+    );
+    await b.wait(FAR_READ_MS);
+    expect(b.written).toEqual([
+      { id: "say-1", words: "What is this?", seen: { app: "Notes", text: "" } },
+    ]);
+    b.life.abort();
+  });
+
   test("a toolkit's own tool run there is refused before the caller's own deadline, naming the machine and saying it may have run, and is not kept", async () => {
     const b = await hung(
       "tools.run",
@@ -2109,6 +2135,104 @@ describe("a machine that is linked and does not answer", () => {
       [{ kind: "waits", id: sentUnder[0]!, machine: home }],
       [{ id: sentUnder[0]!, goesOn: true }],
     ]);
+  });
+
+  test("an answer that may not be written down when it is sent still may not when its link ends unanswered later: it is refused and not kept", async () => {
+    const clock = manualClock(FAKE_START);
+    const pipe = fakePipe();
+    const credential = mintLinkCredential({ random: seededRandom(13n) });
+    const life = new AbortController();
+    const homeLife = new AbortController();
+    const sentUnder: string[] = [];
+    const written: unknown[] = [];
+    let listed: Unwritten | null = { kind: "hidden", what: "a hidden answer" };
+    const toHome = farLink(
+      pipe.serve(devbox),
+      home,
+      credential,
+      {
+        call: async () => ({ kind: "failed", why: "Home asks devbox nothing" }),
+        frames: async function* () {},
+        listedAt: () => LISTS_NOTHING,
+      },
+      { clock },
+      report,
+      life.signal,
+    ).link;
+    linkServing(
+      devbox,
+      pipe,
+      credential,
+      {
+        call: (id) => {
+          sentUnder.push(id);
+          return new Promise(() => {});
+        },
+        frames: async function* () {},
+        listedAt: () => LISTS_NOTHING,
+      },
+      { clock },
+      report,
+      homeLife.signal,
+    );
+    const [answer] = route(
+      [
+        reading("asks.answer", "app", async () => ({
+          kind: "read",
+          answer: HERE_ANSWERS["asks.answer"] as never,
+        })),
+      ],
+      {
+        jobOf: () => null,
+        machine: devbox,
+        host: () => ({ kind: "away", machine: home }),
+        keeps: (what, id) =>
+          what === "ask" && id === "ask-at-home" ? home : null,
+        root: () => HOME_ROOT,
+        link: (machine) => (machine === home ? toHome : null),
+        linked: () => [home],
+        clock,
+        ids: seqIds(),
+        waits: {
+          holds: () => false,
+          keep: async (call) => {
+            written.push(call.input);
+            return { kind: "kept" };
+          },
+        },
+        neverWritten: () => listed,
+        readAfter: async () => true,
+        toolChangesNoneOfIt: () => false,
+        keepStarted: async () => {},
+        report,
+        keptFor: () => null,
+        moving: () => null,
+        copied: async () => null,
+        life: life.signal,
+      },
+    );
+    await connected(toHome);
+    const seen: Read<unknown>[] = [];
+    void answer!
+      .run(
+        {
+          ask: "ask-at-home",
+          version: 1,
+          replies: [{ kind: "words", words: "typed-0451" }],
+        },
+        APP,
+        new AbortController().signal,
+      )
+      .then((read) => seen.push(read));
+    await until(() => sentUnder.length > 0);
+    listed = null;
+    homeLife.abort();
+    for (let left = FAR_CALL_MS; left > 0 && seen.length === 0; left -= 5_000) {
+      clock.advance(5_000);
+      await until(() => seen.length > 0);
+    }
+    life.abort();
+    expect([seen.map((read) => read.kind), written]).toEqual([["refused"], []]);
   });
 });
 

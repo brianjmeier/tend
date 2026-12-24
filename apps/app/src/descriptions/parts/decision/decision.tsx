@@ -21,6 +21,7 @@ import type {
   AskOptionView,
   AskQuestionView,
   AskView,
+  WordsDrawn,
 } from "../../../../../../packages/view/src/index";
 import { useAnswering, type Answering } from "../../../asks/answering";
 import {
@@ -78,7 +79,7 @@ import {
   useDrawnHere,
   useRevealAsk,
 } from "../../asked-about";
-import { Linked } from "../../../transcript/markdown";
+import { Drawn, Linked } from "../../../transcript/markdown";
 import { linksByName } from "../../../../../../packages/protocol/src/index";
 
 type Asked = {
@@ -91,6 +92,7 @@ type Asked = {
 type Answered = {
   readonly heading: string;
   readonly question: string;
+  readonly wordsDrawn: WordsDrawn;
   readonly said: string;
 };
 
@@ -211,6 +213,7 @@ const answeredOf = (
 ): Answered => ({
   heading: "Answered",
   question: view.title,
+  wordsDrawn: view.wordsDrawn,
   said: `You answered: ${answeredWords(view, replies)}.`,
 });
 
@@ -235,6 +238,7 @@ const settledOf = (live: Live, ask: string): Answered | null => {
     : {
         heading: settled.closed === "answered" ? "Answered" : "Closed",
         question: view.title,
+        wordsDrawn: view.wordsDrawn,
         said: `${view.said}.`,
       };
 };
@@ -353,6 +357,7 @@ function Proposal({
       >
         <CardTitle
           words={view.title}
+          wordsDrawn={view.wordsDrawn}
           byline={bylineOf(view, own, "proposed")}
         />
         <div className="pt-2 empty:hidden">
@@ -562,7 +567,11 @@ function SecretsAsk({
         tabIndex={-1}
         className={cx("flex w-full min-w-0 flex-col", FOCUS_RING)}
       >
-        <CardTitle words={view.title} byline={bylineOf(view, own, "asked")} />
+        <CardTitle
+          words={view.title}
+          wordsDrawn={view.wordsDrawn}
+          byline={bylineOf(view, own, "asked")}
+        />
         <div className="pt-2 empty:hidden">
           <AskStanding view={view} />
         </div>
@@ -816,7 +825,7 @@ function Done({ answered }: { readonly answered: Answered }) {
           id={heading}
           className="m-0 text-page-heading font-semibold text-ink [overflow-wrap:anywhere]"
         >
-          <Linked text={answered.question} />
+          <Drawn text={answered.question} drawn={answered.wordsDrawn} />
         </h3>
         <p className="m-0 text-ui text-muted">
           <Linked text={answered.said} />

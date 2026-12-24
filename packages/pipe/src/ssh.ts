@@ -55,7 +55,15 @@ const ALIAS = /^[A-Za-z0-9][A-Za-z0-9._@+-]{0,254}$/;
 export const CLOUD_SIGN_IN: SignInCure = {
   shown: "Google Cloud",
   executable: "gcloud",
-  signIn: { login: ["auth", "login", "--no-launch-browser"], device: false },
+  signIn: {
+    login: ["auth", "login", "--no-launch-browser"],
+    device: false,
+    logsOff: [
+      ["CLOUDSDK_CORE_DISABLE_FILE_LOGGING", "true"],
+      ["CLOUDSDK_CORE_VERBOSITY", "warning"],
+      ["CLOUDSDK_CORE_LOG_HTTP", "false"],
+    ],
+  },
   pages: ["accounts.google.com"],
 };
 
