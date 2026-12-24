@@ -4527,7 +4527,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     },
   ];
 
-  const ROUND_TWO = "Round 2: findings on your change.";
+  const ROUND_ONE = "Round 1 review of ";
 
   const reviewedAgain = (
     daemon: Heading,
@@ -4551,7 +4551,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     });
     const told = await stepped(
       daemon.clock,
-      () => lettersTo(daemon, builder, ROUND_TWO),
+      () => lettersTo(daemon, builder, ROUND_ONE),
       (seen) => seen.length > 0,
       (2 * LOOP_LOOK_MS) / STEP_MS,
     );
@@ -4583,7 +4583,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     const repeated = await act(daemon, AS_REVIEWER, "review.post", approval);
     const after = (await reviewersOn(daemon))[0]!.result;
     const role = await fixerOf(daemon, builder);
-    const letters = await lettersTo(daemon, builder, ROUND_TWO);
+    const letters = await lettersTo(daemon, builder, ROUND_ONE);
     const reviewing = (await reviewersOn(daemon)).map((one) => one.id);
     await daemon.stop();
     expect([
@@ -4723,7 +4723,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
       expect(first.kind).toBe("done");
       await stepped(
         daemon.clock,
-        () => lettersTo(daemon, builder, ROUND_TWO),
+        () => lettersTo(daemon, builder, ROUND_ONE),
         (seen) => seen.length > 0,
         (2 * LOOP_LOOK_MS) / STEP_MS,
       );

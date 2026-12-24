@@ -34,6 +34,8 @@ import build, {
   type Then,
 } from "./index";
 
+const REVIEWED = "0".repeat(40);
+
 const REMOTE = "https://github.com/o/r.git";
 
 const PULLS = "https://api.github.com/repos/o/r/pulls";
@@ -110,6 +112,8 @@ const SEAM = defineToolkit({
               findings: [
                 { path: "kettle.ts", line: 3, body: "The pitch is off." },
               ],
+              round: 1,
+              head: REVIEWED,
             },
             then: { kind: "tool", tool: "seam.receive" },
           });
@@ -640,6 +644,8 @@ describe("build.assign gives a Builder its work under a key", () => {
       {
         kind: "findings",
         findings: [{ path: "kettle.ts", line: 3, body: "The pitch is off." }],
+        round: 1,
+        head: REVIEWED,
       },
       { kind: "tool", tool: "seam.receive" },
     );
@@ -701,6 +707,8 @@ describe("build.assign gives a Builder its work under a key", () => {
       {
         kind: "findings",
         findings: [{ path: "kettle.ts", line: 3, body: "The pitch is off." }],
+        round: 1,
+        head: REVIEWED,
       },
       { kind: "tool", tool: "seam.receive" },
     );
@@ -726,7 +734,7 @@ describe("build.assign gives a Builder its work under a key", () => {
     ]);
   });
 
-  test("the same findings sent again before the Builder's next result open no second round and mail it nothing; after its next result they open the next", async () => {
+  test("the same findings sent again before the Builder's next result open no second round and mail it nothing; after its next result, the same findings from the next round's review open the next", async () => {
     const g = planted(ALL);
     const lead = g.wear("lead");
     const builder = builderOf(
@@ -746,6 +754,8 @@ describe("build.assign gives a Builder its work under a key", () => {
     const FINDINGS = {
       kind: "findings",
       findings: [{ path: "kettle.ts", line: 3, body: "The pitch is off." }],
+      round: 1,
+      head: REVIEWED,
     };
     const first = await assigned(g, lead, "kettle", FINDINGS, {
       kind: "tool",
@@ -764,10 +774,13 @@ describe("build.assign gives a Builder its work under a key", () => {
       why: "Silent.",
       summary: "Sing in tune.",
     });
-    const next = await assigned(g, lead, "kettle", FINDINGS, {
-      kind: "tool",
-      tool: "seam.receive",
-    });
+    const next = await assigned(
+      g,
+      lead,
+      "kettle",
+      { ...FINDINGS, round: 2 },
+      { kind: "tool", tool: "seam.receive" },
+    );
     expect([
       doneOf(first),
       doneOf(again),
@@ -798,6 +811,8 @@ describe("build.assign gives a Builder its work under a key", () => {
       {
         kind: "findings",
         findings: [{ path: "kettle.ts", line: 3, body: "Off." }],
+        round: 1,
+        head: REVIEWED,
       },
       DRAFT,
     );
@@ -1107,6 +1122,8 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
         {
           kind: "findings",
           findings: [{ path: "kettle.ts", line: 3, body: "The pitch is off." }],
+          round: 1,
+          head: REVIEWED,
         },
         { kind: "tool", tool: "seam.receive" },
       ),
@@ -1416,6 +1433,8 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
         {
           kind: "findings",
           findings: [{ path: "kettle.ts", line: 3, body: "Off." }],
+          round: 1,
+          head: REVIEWED,
         },
         { kind: "tool", tool: "seam.receive" },
       );
@@ -1976,6 +1995,8 @@ describe("build.handedIn reads a Builder's last result, typed", () => {
         {
           kind: "findings",
           findings: [{ path: "kettle.ts", line: 3, body: "Tune it." }],
+          round: 1,
+          head: REVIEWED,
         },
         DRAFT,
       ),
