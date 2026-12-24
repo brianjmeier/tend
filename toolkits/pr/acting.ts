@@ -2,6 +2,14 @@ import type { Tend, TendyId } from "tend";
 
 export const PR_TOOLKIT = "pr";
 
+export const WATCH = "watch";
+
+export const byWatch = (tend: Tend): boolean =>
+  tend.caller.kind === "tendy" &&
+  tend.madeBy.kind === "listener" &&
+  String(tend.madeBy.toolkit) === PR_TOOLKIT &&
+  String(tend.madeBy.listener) === WATCH;
+
 export type Acting =
   | { readonly kind: "person" }
   | { readonly kind: "tendy"; readonly tendy: TendyId }

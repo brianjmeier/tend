@@ -1,7 +1,7 @@
 import {
   dismissalOf,
   isTend,
-  dismissedByPerson,
+  dismissalCounts,
   mention,
   sameLogin,
   type Comment,
@@ -139,7 +139,7 @@ export const standingChangeRequests = (facts: PrFacts): readonly Review[] =>
     (review) =>
       wasChangeRequest(facts, review) &&
       !approvedLater(facts, review) &&
-      !dismissedByPerson(facts, review.id),
+      !dismissalCounts(facts, review.id),
   );
 
 export const dismissalChoices = (facts: PrFacts): readonly Review[] =>

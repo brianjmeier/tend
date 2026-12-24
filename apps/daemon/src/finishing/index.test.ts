@@ -23,7 +23,7 @@ import {
 } from "../../../../toolkits/github/fixtures";
 import github from "../../../../toolkits/github/index";
 import pr from "../../../../toolkits/pr/index";
-import { WATCH } from "../../../../toolkits/pr/outvoted-plan";
+import { WATCH } from "../../../../toolkits/pr/acting";
 import { keyOf } from "../../../../toolkits/pr/record";
 import { WATCH_LOOK_MS } from "../../../../toolkits/pr/watch";
 import {
