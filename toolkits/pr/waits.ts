@@ -21,7 +21,13 @@ import {
 import { botLogin, gates, type GateName } from "./gates";
 import { namesOf } from "./landing";
 import { short } from "./send";
-import { afterMsOf, botLookOf, MOST_ASKS, type BotLook } from "./nudge";
+import {
+  afterMsOf,
+  botLookOf,
+  moreMinutes,
+  MOST_ASKS,
+  type BotLook,
+} from "./nudge";
 import type { PrRef } from "./reads";
 import type { PrRecord, SetBlock } from "./record";
 import { sameReviewer } from "./reviewers";
@@ -51,11 +57,6 @@ const ORDINALS = ["1st", "2nd", "3rd"];
 
 const ordinal = (n: number): string => ORDINALS[n - 1] ?? `${n}th`;
 
-const minutes = (ms: number): string => {
-  const n = Math.max(1, Math.ceil(ms / 60_000));
-  return n === 1 ? "1 more minute" : `${n} more minutes`;
-};
-
 const botWait = (
   facts: PrFacts,
   look: BotLook,
@@ -82,7 +83,9 @@ const botWait = (
         "plain",
         `Tend asked ${name}`,
         line,
-        `It waits ${minutes(next.ms)} for the review. Do not ask it yourself.`,
+        next.limited
+          ? `It said its review limit was reached, so Tend asks it again in ${moreMinutes(next.ms)}. Do not ask it yourself.`
+          : `It waits ${moreMinutes(next.ms)} for the review. Do not ask it yourself.`,
       ),
     ];
   if (next.kind === "resolves")
