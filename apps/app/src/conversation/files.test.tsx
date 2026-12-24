@@ -290,6 +290,22 @@ const dragged = (files: readonly File[], types: readonly string[]) => ({
 });
 
 describe("files given to a Tendy from the box", () => {
+  test("/find beside a file opens the find bar, sends nothing and leaves the file in the box; words on two lines are one search", async () => {
+    const { picks, said } = talk(REED);
+    await attach(picks, [fileOf("plan.md", "text/markdown", "# plan")]);
+    await waitFor(() => expect(boxChips()).toHaveLength(1));
+    const field = await box();
+    fireEvent.change(field, { target: { value: "/find jam\nplum" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await settle();
+    expect([
+      body().getByRole<HTMLInputElement>("searchbox").value,
+      field.value,
+      boxChips().length,
+      said,
+    ]).toEqual(["jam plum", "", 1, []]);
+  });
+
   test("the paperclip's picked files upload at once and stand as chips of name and size; Send carries them with the words; × takes one off and discards it on the Tendy's machine", async () => {
     const { picks, said, store } = talk(REED);
     await attach(picks, [

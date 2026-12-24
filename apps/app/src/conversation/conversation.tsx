@@ -92,12 +92,12 @@ import {
   type Uploaded,
 } from "../composer/attachments";
 import {
+  type SavedDraft,
   quotePrefix,
   replyOf,
   restoredDraft,
   savedDraft,
   withQuotes,
-  type SavedDraft,
 } from "../composer/quotes";
 import { isCommandLine, tendCommandsFor } from "../composer/commands";
 import { namingIn } from "../comments/naming";
@@ -1005,6 +1005,7 @@ export function Talk({
   };
 
   const send = (goes: Goes) => {
+    if (foundFromBox()) return;
     const words = held.draft.trim();
     if (words.length === 0 && held.files.length === 0) return;
     if (held.files.length === 0 && ranHere(words)) return;
@@ -1408,14 +1409,17 @@ export function Talk({
     "/fork": fork,
   };
 
+  // It is never the Tendy's to read, so what else the box holds stays there for the next message.
+  const foundFromBox = (): boolean => {
+    const finds = FIND_LINE.exec(replyOf(held).trim());
+    if (finds === null) return false;
+    browse.current = null;
+    onHeld((was) => ({ ...was, draft: quotePrefix(was.quotes) }));
+    find(finds[1]?.replace(/\s+/g, " ") ?? null);
+    return true;
+  };
+
   const ranHere = (words: string): boolean => {
-    const finds = FIND_LINE.exec(words);
-    if (finds !== null) {
-      browse.current = null;
-      onHeld((was) => ({ ...was, draft: "" }));
-      find(finds[1] ?? null);
-      return true;
-    }
     const run = local[words];
     if (run === undefined || !commandOffered(words.slice(1), offers))
       return false;
