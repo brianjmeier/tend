@@ -442,11 +442,14 @@ enum Mac {
         let panel = isUnder ? .up : overApp(panels: filePanels(shown.filter { $0.pid == pid }, drawnBy: panes(everyWindow())),
                                             marks: marks(app), isShown: shown.contains { $0.number == window })
         let field = try question.field().map { Self.field($0, isBegun: try question.begun(), in: window, at: frame, of: app) }
+        let mayGive = try question.gives() && (panel == .none || (panel == .unsure && question.sure()))
+        let focused = try question.field().flatMap { looked in try field.flatMap { mayGive ? try focus($0, looked, in: window, at: frame, of: app, pid, question) : nil } }
         return Standing(pid: pid, app: identity(of: try owner(window), leaving: try question.excluded()), secure: IsSecureEventInputEnabled(), panel: panel,
                      pointer: try question.points().map { Pointer(front: frontApp() == pid, lands: lands($0, in: window, at: frame, ours: drawings(shown), taking: takesPointer)) },
-                     field: field?.is,
+                     field: focused?.field ?? field?.is,
                      persons: isPersons(pid),
                      elsewhere: isElsewhere(pid),
+                     keyboard: try question.gives() ? focused?.keyboard ?? Focused.Keyboard.none : nil,
                      holds: try question.reads() ? field?.part.flatMap { heldText(attribute($0, kAXValueAttribute)) } : nil)
     }
 
@@ -461,22 +464,16 @@ enum Mac {
     nonisolated static let MOST_PARTS = 4_000
 
     /// Gives a field the keyboard of its page while it is the one of the look. Its app stays in front or behind, as it was.
-    nonisolated static func focus(_ question: Question) throws -> Focused {
-        let window = try question.window()
-        let pid = try owner(window)
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 1)
-        guard let looked = try question.field() else { throw Failure("No field was named.") }
-        guard let frame = row(window).flatMap(bounds) else { throw Failure("The window is gone.") }
-        let (field, found) = now(looked, at: frame, of: app)
+    nonisolated static func focus(_ found: (is: FieldNow, part: AXUIElement?), _ looked: Question.Looked, in window: CGWindowID, at frame: CGRect?, of app: AXUIElement, _ pid: pid_t, _ question: Question) throws -> Focused? {
+        guard let frame else { return nil }
         // Without the same field nothing is given, so the app stands in for it.
-        let part = found ?? app
+        let part = found.part ?? app
         // Only the engine of Chrome, and of the apps built on it, has this attribute.
         let isChrome = attribute(part, "ChromeAXNodeId") != nil
         // A page can have a password field ready once its window comes to the front, and another field ends that.
         let (isOver, isRaised) = (try question.over(), try question.raised())
-        return Focused(field, isChrome: isChrome, isFront: { keyWindow(of: pid, app) == window }, isSecure: { !isRaised && IsSecureEventInputEnabled() },
-                       isPersons: { !isOver && isPersons(pid) }, has: {
+        return Focused(found.is, isChrome: isChrome, isFront: { keyWindow(of: pid, app) == window }, isSecure: { !isRaised && IsSecureEventInputEnabled() },
+                       isPersons: { isInTheWay(persons: isPersons(pid), isOver: isOver, elsewhere: isElsewhere(pid)) }, has: {
             // A page that nobody sees tells what changed in it once it is asked what lies somewhere in it.
             var middle: AXUIElement?
             AXUIElementCopyElementAtPosition(app, Float(frame.midX), Float(frame.midY), &middle)
@@ -626,7 +623,6 @@ enum Mac {
         case .menus: answered = try? answerLine(question.ask, menus(of: question.pid()))
         case .owners: answered = try? answerLine(question.ask, owners(question))
         case .window: answered = try? answerLine(question.ask, ready(question))
-        case .focus: answered = try? answerLine(question.ask, focus(question))
         case .app: answered = try? answerLine(question.ask, found(question.app(), leaving: question.excluded()))
         // The bar answers those itself: it alone heard who pressed, and knows where its Tendy goes.
         case .release, .arrived: answered = nil

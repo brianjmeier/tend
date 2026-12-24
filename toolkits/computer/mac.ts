@@ -196,6 +196,8 @@ type Standing = {
   readonly persons: boolean;
   /** Whether the Mac names another program for the keyboard, such as Home's chat over that app. */
   readonly elsewhere: boolean;
+  /** Whether that field has the keyboard of its page, where it was to be given that, or `front` when its window has to come to the front first. */
+  readonly keyboard: "has" | "none" | "front";
   /** What that field holds. Null when it was not asked or cannot be read. */
   readonly holds: string | null;
 };
@@ -229,6 +231,10 @@ const standingIn = (said: Said | null): Standing | null => {
     field,
     persons: said?.persons !== false,
     elsewhere: said?.elsewhere === true,
+    keyboard:
+      said?.keyboard === "has" || said?.keyboard === "front"
+        ? said.keyboard
+        : "none",
     holds: typeof said?.holds === "string" ? said.holds : null,
   };
 };
@@ -683,17 +689,24 @@ const macOn = (tend: Tend): Mac => {
       throw held("unreachable", PANEL_UNTOLD);
   };
 
+  /** Whose each window was when it was last asked about. */
+  const apps = new Map<number, AppHere>();
+
   const stands = async (
     doing: Doing,
     target: Window,
     more: Fields,
   ): Promise<Standing> => {
-    const read = async (): Promise<Standing> => {
+    const read = async (sure: Fields): Promise<Standing> => {
+      const last = apps.get(target.window);
+      // This asks for more than a reading, and the person may have closed the app to the Tendy since.
+      if (more.gives === true && last !== undefined) await judged(doing, last);
       const said = await bar?.ask({
         action: "window",
         window: target.window,
         exclude: leftOutOn(doing.tend),
         ...more,
+        ...sure,
       });
       const now = standingIn(said ?? null);
       if (now === null) throw held("unreachable", UNREAD_APPS);
@@ -701,13 +714,14 @@ const macOn = (tend: Tend): Mac => {
       await judged(doing, now.app);
       // Its files are no part of the app, whoever's program draws it.
       if (now.panel === "up") throw held("denied", PANEL);
+      apps.set(target.window, now.app);
       return now;
     };
-    let now = await read();
+    let now = await read({});
     if (now.panel === "unsure") {
       await hasNoPanel(doing, target);
       // That takes the driver a while.
-      now = await read();
+      now = await read({ sure: true });
     }
     // It may have been stopped, or have given the Mac back, while the Mac answered.
     doing.signal.throwIfAborted();
@@ -889,45 +903,7 @@ const macOn = (tend: Tend): Mac => {
       return now;
     });
 
-  /** Gives a field of a web page the keyboard of its page before its value is set. Some apps do that only in front, and only a Tendy that has taken over brings a window there. */
-  const givesKeyboard = async (
-    doing: Doing,
-    target: Window,
-    element: string,
-  ): Promise<void> => {
-    const { tendy } = doing.who;
-    const seen = looks.get(tendy)!.get(target.window)!;
-    if (!seen.needsKeyboard(element)) return;
-    const given = async (isRaised: boolean): Promise<unknown> => {
-      const said = await bar?.ask({
-        action: "focus",
-        window: target.window,
-        field: seen.fieldOf(element)!,
-        ...(isOver(tendy) ? { over: true } : {}),
-        ...(isRaised ? { raised: true } : {}),
-      });
-      if (!isRecord(said)) throw held("unreachable", UNREAD_APPS);
-      isAsLooked(said.field, false);
-      staysOutOfTheWay(
-        "set_value",
-        { secure: said.secure === true, persons: said.persons === true },
-        tendy,
-      );
-      return said.keyboard;
-    };
-    let keyboard = await given(false);
-    if (keyboard === "front") {
-      if (!isOver(tendy)) throw held("denied", ONLY_OVER);
-      await raised(doing, target, []);
-      keyboard = await given(true);
-      if (keyboard === "front") throw held("unreachable", NOT_IN_FRONT);
-    }
-    if (keyboard !== "has") throw held("unreachable", NO_KEYBOARD);
-    // It may have been stopped, or have given the Mac back, meanwhile.
-    doing.signal.throwIfAborted();
-  };
-
-  /** The window as it stands right before the driver writes into a field or presses a key there, with that field held against the look. */
+  /** The window as it stands right before the driver writes into a field or presses a key there, with that field held against the look. A field of a web page gets the keyboard of its page in the same step, before its value is set. Some apps do that only in front, and only a Tendy that has taken over brings a window there. */
   const standsAsLooked = async (
     doing: Doing,
     target: Window,
@@ -938,20 +914,36 @@ const macOn = (tend: Tend): Mac => {
   ): Promise<Standing> => {
     const seen = looks.get(doing.who.tendy)!.get(target.window)!;
     const isDropdown = !TYPES.includes(tool) && seen.isWebDropdown(element);
-    const now = await standsClear(
-      doing,
-      target,
-      {
-        field: seen.fieldOf(element),
-        ...(isBegun ? { begun: true } : {}),
-        ...(isDropdown ? { points: [] } : {}),
-      },
-      (now) => {
-        if (now.field === "secure") throw held("denied", PASSWORD);
-        staysOutOfTheWay(tool, now, doing.who.tendy);
-        isAsLooked(now.field, isBegun);
-      },
-    );
+    const gives = tool === "set_value" && seen.needsKeyboard(element);
+    const read = (more: Fields) =>
+      standsClear(
+        doing,
+        target,
+        {
+          field: seen.fieldOf(element),
+          ...(isBegun ? { begun: true } : {}),
+          ...(isDropdown ? { points: [] } : {}),
+          ...more,
+        },
+        (now) => {
+          if (now.field === "secure") throw held("denied", PASSWORD);
+          staysOutOfTheWay(tool, now, doing.who.tendy);
+          isAsLooked(now.field, isBegun);
+        },
+      );
+    if (gives) {
+      const over = { gives, over: isOver(doing.who.tendy) };
+      let now = await read(over);
+      if (now.keyboard === "front") {
+        if (!over.over) throw held("denied", ONLY_OVER);
+        await raised(doing, target, []);
+        now = await read({ ...over, raised: true });
+        if (now.keyboard === "front") throw held("unreachable", NOT_IN_FRONT);
+      }
+      if (now.keyboard !== "has") throw held("unreachable", NO_KEYBOARD);
+      return now;
+    }
+    const now = await read({});
     if (isDropdown && now.pointer?.front !== true)
       throw held("denied", WEB_DROPDOWN);
     return now;
@@ -1139,8 +1131,6 @@ const macOn = (tend: Tend): Mac => {
               : standsClear(doing, target, {}, (now) =>
                   staysOutOfTheWay(tool, now, doing.who.tendy),
                 ));
-            if (tool === "set_value" && typeof element === "string")
-              await givesKeyboard(doing, target, element);
             return sent(doing, now.app, tool, { ...at, ...input });
           }),
     holds: async (doing, target, element) => {

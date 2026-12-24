@@ -199,13 +199,17 @@ const page = async (
     /** The person types there, or a password is typed somewhere. */
     now: mac.now,
     chat: g.chat,
+    /** The person takes every app off the list of what a Tendy may use. */
+    closes: () => g.choose("overlay.allowed", []),
     takesOver: () =>
       tend.call("computer.takeOver", { why: "filling in a form" }),
     raises,
     /** The fields that were given the keyboard of their page. */
-    givenKeyboard: () =>
-      mac.questions.flatMap((asked) =>
-        isRecord(asked) && asked.action === "focus" ? [asked.field] : [],
+    givenKeyboard: () => mac.given,
+    /** What the helper was asked about a field before anything was written into it. */
+    fieldQuestions: () =>
+      mac.questions.filter(
+        (one) => isRecord(one) && one.field !== undefined && one.reads !== true,
       ),
     /** What the helper was asked about the field. */
     asked,
@@ -460,7 +464,22 @@ describe("a field of a web page", () => {
         { role, name: "Town", x: 120, y: 60 },
       ]);
       expect(window.held()).toMatchObject({ Town: WORDS });
+      expect(window.fieldQuestions()).toHaveLength(1);
     }
+  });
+
+  test("is given no keyboard once the person closed its app to the Tendy, also while a panel is looked for", async () => {
+    const window = await page(town());
+    let readings = 0;
+    window.whilePanelIsRead(() => {
+      readings += 1;
+      // The first is before the Tendy may use the app at all.
+      if (readings === 2) window.closes();
+    });
+    expect((await window.act("computer.set")).kind).toBe("refused");
+    expect(readings).toBe(2);
+    expect(window.givenKeyboard()).toEqual([]);
+    expect(window.writes()).toEqual([]);
   });
 
   test("is not written into when it does not take the keyboard, and the Tendy hears what to do", async () => {
@@ -640,6 +659,7 @@ describe.each(FROM_BEHIND)(
       const { window, answer } = await over("writing");
       expect(why(answer)).toContain("writing in Tend's chat");
       expect(window.sent(tool)).toBe(0);
+      expect(window.givenKeyboard()).toEqual([]);
     });
 
     test("goes on once the chat let the keyboard go, by how the window stands then", async () => {

@@ -759,7 +759,7 @@ export const playDesk = (
         ],
       };
     }
-    if (asked.action !== "window" && asked.action !== "focus")
+    if (asked.action !== "window")
       throw new Error("not played: " + asked.action);
     const app = shown().find((one) => one.window === asked.window);
     if (app === undefined) return {};
@@ -773,8 +773,6 @@ export const playDesk = (
         one.secure !== true,
     );
     const stands = there === undefined ? "changed" : "same";
-    if (asked.action === "focus")
-      return { field: stands, keyboard: stands === "same" ? "has" : "none" };
     const points = asked.points as
       readonly { readonly x: number; readonly y: number }[] | undefined;
     return {
@@ -789,6 +787,9 @@ export const playDesk = (
         ? {}
         : {
             field: stands,
+            ...(asked.gives === true
+              ? { keyboard: stands === "same" ? "has" : "none" }
+              : {}),
             ...(asked.reads === true ? { holds: there?.value ?? "" } : {}),
           }),
       ...(points === undefined

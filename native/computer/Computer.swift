@@ -433,25 +433,20 @@ struct Fields<Part> {
 func isAt(_ place: CGPoint, _ frame: CGRect) -> Bool { frame.insetBy(dx: -1, dy: -1).contains(place) }
 
 /// A field of a page right before its value is set.
-struct Focused: Encodable {
+struct Focused {
     /// Whether it has the keyboard of its page, or `front` where its window has to come to the front first.
     enum Keyboard: String, Encodable { case has, none, front }
 
     let field: FieldNow
     let keyboard: Keyboard
-    /// Whether a password is typed somewhere, and whether what the person types may go to that window, right before the keyboard was to be given. Null when it did not come to that.
-    let secure: Bool?
-    let persons: Bool?
 
     /// Chrome's pages give a field the keyboard wherever their window is. Others bring their app to the front for it, so there it is only given in front.
     init(_ field: FieldNow, isChrome: Bool, isFront: () -> Bool, isSecure: () -> Bool, isPersons: () -> Bool, has: () -> Bool, gives: () -> Void, waits: () -> Void, again: () -> FieldNow) {
         guard field == .same, isChrome || isFront() else {
-            (self.field, keyboard, secure, persons) = (field, field == .same ? .front : .none, nil, nil)
+            (self.field, keyboard) = (field, field == .same ? .front : .none)
             return
         }
-        let (secure, persons) = (isSecure(), isPersons())
-        (self.secure, self.persons) = (secure, persons)
-        guard !secure, !persons, takesKeyboard(has: has, gives: gives, waits: waits) else { (self.field, keyboard) = (field, .none); return }
+        guard !isSecure(), !isPersons(), takesKeyboard(has: has, gives: gives, waits: waits) else { (self.field, keyboard) = (field, .none); return }
         // A page can change a field once it has the keyboard, or take the keyboard on to another.
         self.field = again()
         keyboard = has() ? .has : .none
@@ -473,6 +468,9 @@ func isInside<Part>(_ part: Part, _ focused: Part?, same: (Part, Part) -> Bool, 
 func mayBeTypedIn(_ pid: pid_t, named: pid_t, front: pid_t, top: pid_t?) -> Bool {
     [named, front, top].contains(pid) || (named == 0 && front == -1)
 }
+
+/// Whether the person is in the way of giving a field in their app the keyboard: until the Tendy has taken over, and then while something over that app has it, such as Home's chat, which is asked to let go first.
+func isInTheWay(persons: Bool, isOver: Bool, elsewhere: Bool) -> Bool { persons && (!isOver || elsewhere) }
 
 /// Gives a field the keyboard of its page, unless it has it, and says whether it has it then.
 func takesKeyboard(has: () -> Bool, gives: () -> Void, waits: () -> Void) -> Bool {
@@ -501,6 +499,8 @@ struct Standing: Encodable {
     let persons: Bool
     /// Whether macOS names another program for the keyboard.
     let elsewhere: Bool
+    /// Whether that field has the keyboard of its page. Read only when it was to be given that.
+    let keyboard: Focused.Keyboard?
     /// What that field holds, where that was asked and can be read.
     let holds: String?
 }
@@ -1000,12 +1000,12 @@ struct Sent: Decodable {
 
 /// What the daemon asks the bar about the Mac. The number it asked with comes back with the answer.
 struct Question: Decodable {
-    enum Action: String, Decodable { case menus, owners, window, focus, app, release, arrived }
+    enum Action: String, Decodable { case menus, owners, window, app, release, arrived }
     let ask: Int
     let action: Action
     private let fields: KeyedDecodingContainer<Field>
 
-    private enum Field: CodingKey { case ask, action, exclude, pid, app, raise, window, windows, points, field, begun, over, raised, reads }
+    private enum Field: CodingKey { case ask, action, exclude, pid, app, raise, window, windows, points, field, begun, gives, sure, over, raised, reads }
 
     init(from decoder: Decoder) throws {
         fields = try decoder.container(keyedBy: Field.self)
@@ -1026,6 +1026,10 @@ struct Question: Decodable {
         let y: CGFloat
     }
     func field() throws -> Looked? { try fields.decodeIfPresent(Looked.self, forKey: .field) }
+    /// Whether to give that field the keyboard of its page.
+    func gives() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .gives) ?? false }
+    /// Whether the driver was asked about a panel that the Mac cannot tell, and saw none.
+    func sure() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .sure) ?? false }
     /// Whether the Tendy has taken over, and whether the window was brought to the front for it just now.
     func over() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .over) ?? false }
     func raised() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .raised) ?? false }
