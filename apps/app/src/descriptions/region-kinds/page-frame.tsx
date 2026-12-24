@@ -36,6 +36,7 @@ import type { TellAnswer } from "../acts";
 import { usePresses } from "../presses";
 import { PressCard } from "../../kit/press-card";
 import {
+  fileMarkOf,
   markOf,
   StartNotesContext,
   type PageStart,
@@ -387,26 +388,15 @@ type Shown = {
   readonly tendyName: string;
 };
 
-function ScriptedFrame({
-  title,
-  name,
-  body,
-  nonce,
-  on,
-  tendyName,
-  start,
-}: Shown & { readonly start: PageStart }) {
-  const { ask } = usePresses();
-  const asking = useRef(ask);
-  useLayoutEffect(() => {
-    asking.current = ask;
-  });
-  const frame = useRef<HTMLIFrameElement>(null);
-  const [noted, setNoted] = useState<
-    | { readonly kind: "unwritten" }
-    | { readonly kind: "written" }
-    | { readonly kind: "unkept"; readonly why: string }
-  >({ kind: "unwritten" });
+type Noted =
+  | { readonly kind: "unwritten" }
+  | { readonly kind: "written" }
+  | { readonly kind: "unkept"; readonly why: string };
+
+const useStarted = (
+  start: PageStart,
+): { readonly noted: Noted; readonly loaded: () => void } => {
+  const [noted, setNoted] = useState<Noted>({ kind: "unwritten" });
   const settling = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     const shown = { still: true };
@@ -428,6 +418,25 @@ function ScriptedFrame({
   const loaded = (): void => {
     if (settling.current === null) settling.current = start.settle();
   };
+  return { noted, loaded };
+};
+
+function ScriptedFrame({
+  title,
+  name,
+  body,
+  nonce,
+  on,
+  tendyName,
+  start,
+}: Shown & { readonly start: PageStart }) {
+  const { ask } = usePresses();
+  const asking = useRef(ask);
+  useLayoutEffect(() => {
+    asking.current = ask;
+  });
+  const frame = useRef<HTMLIFrameElement>(null);
+  const { noted, loaded } = useStarted(start);
   const [asked, setAsked] = useState<readonly number[]>([]);
   const [told, setTold] = useState<Told>({ kind: "none" });
   const telling = useRef(false);
@@ -667,7 +676,9 @@ function WordsFrame({
 function GuardedFrame(shown: Shown) {
   const notes = useStartNotes();
   const timers = useTimers();
-  const [start] = useState(() => notes.start(timers, shown.on, shown.body));
+  const [start] = useState(() =>
+    notes.start(timers, shown.on, markOf(shown.body)),
+  );
   const [running, setRunning] = useState(() => !start.stoppedLastTime());
   if (running) return <ScriptedFrame {...shown} start={start} />;
   return (
@@ -690,34 +701,47 @@ function GuardedFrame(shown: Shown) {
   );
 }
 
-function FileFrame({
-  title,
-  body,
-  nonce,
-}: {
+export const designBy = (tendyName: string): string => `Design by ${tendyName}`;
+
+type FileShown = {
   readonly title: string;
   readonly body: ShownFile;
-  readonly nonce: string | null;
+  readonly tendyName: string;
+};
+
+function FileMat({
+  title,
+  body,
+  tendyName,
+  runs,
+  above,
+  onLoad,
+}: FileShown & {
+  readonly runs: string | null;
+  readonly above: ReactNode;
+  readonly onLoad: () => void;
 }) {
   const framing = useMemo(
-    () => fileFraming(body.html, nonce, new window.DOMParser()),
-    [body.html, nonce],
+    () => fileFraming(body.html, runs, new window.DOMParser()),
+    [body.html, runs],
   );
   return (
     <div
       data-page-file={body.name}
-      className="flex flex-none flex-col gap-2 rounded-card bg-paper-deep p-3"
+      className="flex flex-none flex-col overflow-hidden rounded-card border border-line-strong bg-paper-deep"
     >
-      <p className="m-0 font-mono text-meta text-muted">{body.name}</p>
-      {nonce === null ? (
-        <p className="m-0 text-meta text-amber">{NO_NONCE}</p>
-      ) : null}
-      <div className="relative flex-none">
+      <p className="m-0 flex flex-wrap items-baseline gap-x-2 bg-ink px-3 py-1.5 text-meta text-surface">
+        <span className="font-semibold">{designBy(tendyName)}</span>
+        <span className="font-mono">{body.name}</span>
+      </p>
+      {above === null ? null : <div className="px-3 pt-2">{above}</div>}
+      <div className="relative flex-none p-3">
         <Marked>
           <iframe
             title={title}
             sandbox={framing.sandbox}
             srcDoc={framing.srcdoc}
+            onLoad={onLoad}
             data-scripted=""
             className="block flex-none border-0 bg-surface"
             style={{ width: `${body.width}px`, height: `${body.height}px` }}
@@ -725,6 +749,102 @@ function FileFrame({
         </Marked>
       </div>
     </div>
+  );
+}
+
+const saidLine = (said: string): ReactNode => (
+  <p className="m-0 text-meta text-amber">{said}</p>
+);
+
+function FileRunning({
+  start,
+  nonce,
+  ...shown
+}: FileShown & { readonly start: PageStart; readonly nonce: string }) {
+  const { noted, loaded } = useStarted(start);
+  if (noted.kind === "unwritten") return null;
+  return (
+    <FileMat
+      {...shown}
+      runs={nonce}
+      above={
+        noted.kind === "unkept" ? (
+          <p role="alert" className="m-0 text-meta text-amber">
+            {unkeptWords(noted.why)}
+          </p>
+        ) : null
+      }
+      onLoad={loaded}
+    />
+  );
+}
+
+const NOT_LOADED = (): void => {};
+
+function GuardedFile({
+  on,
+  nonce,
+  ...shown
+}: FileShown & { readonly on: PressedOn; readonly nonce: string }) {
+  const notes = useStartNotes();
+  const timers = useTimers();
+  const [start] = useState(() =>
+    notes.start(timers, on, fileMarkOf(shown.body.hash)),
+  );
+  const [running, setRunning] = useState(() => !start.stoppedLastTime());
+  if (running) return <FileRunning {...shown} start={start} nonce={nonce} />;
+  return (
+    <FileMat
+      {...shown}
+      runs={null}
+      onLoad={NOT_LOADED}
+      above={
+        <div data-page-stopped="" className="flex flex-wrap items-center gap-2">
+          {saidLine(STOPPED_LAST_TIME)}
+          <PressButton
+            kind="quiet"
+            icon="play"
+            onClick={() => setRunning(true)}
+          >
+            {RUN_ANYWAY}
+          </PressButton>
+        </div>
+      }
+    />
+  );
+}
+
+function FileFrame({
+  on,
+  nonce,
+  ...shown
+}: FileShown & { readonly on: PressedOn; readonly nonce: string | null }) {
+  const scripts = shown.body.scripts;
+  if (scripts.kind === "held")
+    return (
+      <FileMat
+        {...shown}
+        runs={null}
+        onLoad={NOT_LOADED}
+        above={saidLine(scripts.said)}
+      />
+    );
+  if (nonce === null)
+    return (
+      <FileMat
+        {...shown}
+        runs={null}
+        onLoad={NOT_LOADED}
+        above={saidLine(NO_NONCE)}
+      />
+    );
+  return (
+    <GuardedFile
+      key={fileMarkOf(shown.body.hash)}
+      {...shown}
+      on={on}
+      nonce={nonce}
+    />
   );
 }
 
@@ -743,7 +863,15 @@ export function PageFrame({
 }) {
   const nonce = windowNonce(document);
   if (body.kind === "file")
-    return <FileFrame title={title} body={body} nonce={nonce} />;
+    return (
+      <FileFrame
+        title={title}
+        body={body}
+        tendyName={tendyName}
+        on={on}
+        nonce={nonce}
+      />
+    );
   if (body.kind === "scripted" && nonce !== null)
     return (
       <GuardedFrame

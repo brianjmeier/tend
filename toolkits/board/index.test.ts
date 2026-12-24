@@ -257,16 +257,20 @@ describe("board.page", () => {
     expect(g.record().pages).toEqual([]);
   });
 
-  test("tells the agent a finished design is drawn from a file in its own look, sealed, kept as drawn, on the phone too, and never served on a port or a tunnel", () => {
+  test("tells the agent a finished design is drawn from a file in its own look, sealed, kept as drawn, without its scripts on the phone, and never served on a port or a tunnel", () => {
     const says = board.tools.page.says;
     expect([
       says.includes('{ kind: "file", file, width, height }'),
-      says.includes("64 MiB"),
+      says.includes("8 MiB"),
+      says.includes("at most 8192 each way"),
       says.includes("draw it again after you change the file"),
       says.includes("no tend.press or tend.tell"),
-      says.includes("on the phone and on the iPad"),
-      says.includes("never serve it on a port or open a tunnel for it"),
-    ]).toEqual([true, true, true, true, true, true]);
+      says.includes("a link to one of its own #ids moves within it"),
+      says.includes(
+        "on the phone and the iPad it shows as it first draws, without its scripts",
+      ),
+      says.includes("Never serve it on a port or open a tunnel for it"),
+    ]).toEqual([true, true, true, true, true, true, true, true]);
   });
 
   test("a page whose body is not one of html or markdown, or has none, is refused and nothing is drawn", async () => {

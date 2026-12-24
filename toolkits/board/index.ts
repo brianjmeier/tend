@@ -18,6 +18,7 @@ import {
   PAGE_BOUNDS,
   PAGE_COLOURS,
   PAGE_FILE_BYTES,
+  PAGE_WINDOW_MOST,
   pageSide,
   PAGE_TOLD,
   PAGE_TYPE,
@@ -313,7 +314,7 @@ const handName = (roster: Roster, hand: Hand): string => {
 const BODY_WORDS =
   '{ kind: "html", html }, { kind: "markdown", markdown } or { kind: "file", file, width, height }';
 
-const FROM_A_FILE = `A finished design or mock in its own colours, type, logo and pictures is drawn from a file: { kind: "file", file, width, height } names one .html document in your folder, at most ${PAGE_FILE_BYTES / (1024 * 1024)} MiB, with its styles, scripts, fonts and pictures written into it as data: addresses, and the window it was made for in pixels, as 1280 by 800, or 390 by 844 for a phone. Tend keeps a copy of it as it is when drawn: draw it again after you change the file. Its scripts run, and the rules above on colours, type and words do not hold for it. It is sealed: nothing loads from an address, no link leaves it, and it has no tend.press or tend.tell, so it reaches nothing outside its frame; inline handlers such as onclick do not run, so attach handlers with addEventListener. It is shown on the board, on the phone and on the iPad under its file's name, where the person clicks through it and comments on it: never serve it on a port or open a tunnel for it.`;
+const FROM_A_FILE = `A finished design or mock in its own colours, type, logo and pictures is drawn from a file: { kind: "file", file, width, height } names one .html document in your folder, at most ${PAGE_FILE_BYTES / (1024 * 1024)} MiB, with its styles, scripts, fonts and pictures written into it as data: addresses, and the window it was made for in pixels, at most ${PAGE_WINDOW_MOST} each way, as 1280 by 800, or 390 by 844 for a phone. Tend keeps a copy of it as it is when drawn: draw it again after you change the file. Its scripts run, and the rules above on colours, type and words do not hold for it. It is sealed: nothing loads from an address, a link to one of its own #ids moves within it and no other link leaves it, and it has no tend.press or tend.tell, so it reaches nothing outside its frame; inline handlers such as onclick do not run, so attach handlers with addEventListener. It is shown under a band that says it is your design, where the person clicks through it and comments on it; on the phone and the iPad it shows as it first draws, without its scripts. Never serve it on a port or open a tunnel for it.`;
 
 const ELEMENTS_WORDS = '{ kind: "whole" } or { kind: "some", elements: [...] }';
 

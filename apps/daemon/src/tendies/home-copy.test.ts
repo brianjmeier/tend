@@ -43,6 +43,7 @@ const copyAt = (revision: string, words: string, epoch: number): Copy => ({
     at: { epoch, by: epoch === 0 ? "" : "the loft", generation: 3 },
     parts: [{ key: `boards/${FERN}`, value: { said: words } }],
     files: [{ path: "rows.jsonl", bytes: btoa(words) }],
+    pages: [],
     secrets: [],
   },
 });
@@ -69,6 +70,7 @@ const benchOn = async (files: Files, held: HomeHeld | null = null) => {
     files,
     clock: world.world.clock,
     conversations: "/loft/tend/conversations",
+    pages: "/loft/tend/pages",
     state: STATE,
     secrets: () => [],
     drain: async () => {},
@@ -303,6 +305,7 @@ test("Home on a machine that is down is unreached here, its gardens on this mach
       files: world.files,
       clock: world.world.clock,
       conversations: "/loft/tend/conversations",
+      pages: "/loft/tend/pages",
       state: STATE,
       secrets: () => [],
       drain: async () => {},
@@ -575,4 +578,82 @@ test("a newer copy is read from its own folder and the older one's folder is cle
     1,
     "refused",
   ]);
+});
+
+test("a page Home drew from a file travels with Home: what is sent carries the kept file, and the copy answers its pieces while Home is cut off", async () => {
+  const hash = "a".repeat(64);
+  const mock = "<!doctype html><title>Juniper</title><nav>Juniper</nav>";
+  const board = {
+    revision: 1,
+    draws: [],
+    pages: [
+      {
+        page: "sidebar",
+        body: {
+          kind: "file",
+          name: "sidebar.html",
+          hash,
+          bytes: mock.length,
+          width: 1280,
+          height: 800,
+        },
+        revision: 1,
+      },
+    ],
+  };
+  const at = { epoch: 4, by: "the loft", generation: 1 };
+  const shed = fakeWorld(FAKE_START);
+  await shed.files.createDirAll("/loft/tend/pages");
+  await shed.files.writeAtomic(
+    `/loft/tend/pages/${hash}.html`,
+    new TextEncoder().encode(mock),
+  );
+  const source = await benchOn(shed.files, {
+    tendy: FERN,
+    at,
+    record: { id: FERN, name: "Fern" },
+    gardens: [],
+  });
+  await source.writer.commit(() => new Map([[drawsKey(FERN), board]]));
+  const payload = await source.copy.payloadOf(at);
+
+  const loft = fakeWorld(FAKE_START);
+  const { copy } = await benchOn(loft.files);
+  await copy.keep({ revision: "r-pages", home: payload! }, "the loft");
+  const piece = await copy.reads("boards.pageFile", {
+    tendy: FERN,
+    page: "sidebar",
+    hash,
+    at: 0,
+  });
+  const stale = await copy.reads("boards.pageFile", {
+    tendy: FERN,
+    page: "sidebar",
+    hash: "b".repeat(64),
+    at: 0,
+  });
+  const planted = await copy
+    .keep(
+      {
+        revision: "r-planted",
+        home: {
+          ...payload!,
+          pages: [{ path: "../escape", bytes: btoa("no") }],
+        },
+      },
+      "the loft",
+    )
+    .then(
+      () => "kept",
+      () => "refused",
+    );
+
+  expect(payload?.pages).toEqual([
+    { path: `${hash}.html`, bytes: Buffer.from(mock).toString("base64") },
+  ]);
+  expect(piece).toEqual({
+    kind: "read",
+    answer: { data: Buffer.from(mock).toString("base64"), total: mock.length },
+  });
+  expect([stale?.kind, planted]).toEqual(["refused", "refused"]);
 });

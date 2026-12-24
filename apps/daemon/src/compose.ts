@@ -1053,6 +1053,7 @@ const composeIn = async (
     files: world.files,
     ids: world.ids,
     conversations: `${under}/conversations`,
+    pages: `${under}/pages`,
     report,
   }).catch((error) =>
     report("recovering an interrupted Home installation", error),
@@ -1087,7 +1088,7 @@ const composeIn = async (
       : named()),
   ];
   const hashing = { files: world.files, digest: world.crypto.digest };
-  const keptPages = pageFiles(hashing, `${under}/pages`);
+  const keptPages = pageFiles(hashing, `${under}/pages`, report);
   const pluginPlace = async (): Promise<YourPlace> => {
     if (here.kind === "linked")
       return { kind: "refused", why: PLUGINS_WHERE_YOU_SIT };
@@ -2390,6 +2391,7 @@ const composeIn = async (
     files: world.files,
     clock: world.clock,
     conversations: `${under}/conversations`,
+    pages: `${under}/pages`,
     state,
     drain: async (id) => {
       await talks.draft(id);
@@ -2406,6 +2408,7 @@ const composeIn = async (
     listed: farListings.readAfter,
     files: world.files,
     conversations: `${under}/conversations`,
+    pages: `${under}/pages`,
     link: machines.link,
     linked: machines.reaches,
     secrets: () => settings.secretsGiven(),

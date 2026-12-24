@@ -171,6 +171,8 @@ export const scriptedFraming = (
   srcdoc: scriptedDoc(html, nonce, parser, face, look),
 });
 
+const OWN_DOCUMENT = "about:srcdoc";
+
 const fileDoc = (
   html: string,
   nonce: string | null,
@@ -186,7 +188,7 @@ const fileDoc = (
   policy.setAttribute("http-equiv", "Content-Security-Policy");
   policy.setAttribute("content", PAGE_CONTRACT.file.policy);
   const base = doc.createElement("base");
-  base.setAttribute("target", PAGE_CONTRACT.target);
+  base.setAttribute("href", OWN_DOCUMENT);
   doc.head.prepend(policy, base);
   return `<!doctype html>${doc.documentElement.outerHTML}`;
 };

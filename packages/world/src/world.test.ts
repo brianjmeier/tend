@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import {
   chmod,
+  link,
   mkdir,
   mkdtemp,
   readlink,
@@ -301,6 +302,18 @@ filesContract("real", async () => ({
   files: real.files,
   root: await scratch(),
 }));
+test("a FIFO is refused without waiting on it, and a file with a second name is refused", async () => {
+  const root = await scratch();
+  const fifo = join(root, "pipe.html");
+  expect(Bun.spawnSync(["mkfifo", fifo]).exitCode).toBe(0);
+  await writeFile(join(root, "page.html"), "<p>Juniper</p>");
+  await link(join(root, "page.html"), join(root, "also.html"));
+  expect([
+    await real.files.readRegular(fifo, 1024),
+    await real.files.readRegular(join(root, "page.html"), 1024),
+  ]).toEqual([{ kind: "special" }, { kind: "named twice" }]);
+});
+
 databasesContract("real", async () => ({
   databases: real.databases,
   files: real.files,

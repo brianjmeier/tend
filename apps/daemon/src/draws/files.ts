@@ -9,8 +9,10 @@ import {
   FileError,
   hexOf,
   type Files,
+  type RegularRead,
 } from "../../../../packages/world/src/index";
 import { serially } from "../scope/serial";
+import type { Report } from "../scope/task";
 
 export type GivenFile = Extract<PageGiven, { readonly kind: "file" }>;
 
@@ -59,9 +61,29 @@ const outside = (file: string, folder: string): Taken => ({
   why: `${file} is not a file inside your folder ${folder}: draw a page from an .html file inside it`,
 });
 
+const unreadWords = (
+  file: string,
+  folder: string,
+  read: Exclude<RegularRead, { readonly kind: "read" }>,
+): string => {
+  switch (read.kind) {
+    case "missing":
+      return `there is no file ${file} in your folder ${folder}`;
+    case "link":
+      return `${file} turned into a link as Tend read it: draw a page from the file itself, inside your folder ${folder}`;
+    case "special":
+      return `${file} is not a regular file: draw a page from an .html file`;
+    case "named twice":
+      return `${file} has a second name elsewhere, so Tend cannot tell it is only in your folder: draw a page from a copy of it`;
+    case "over":
+      return `${file} has ${read.size.toLocaleString("en-US")} bytes, and Tend reads it whole into memory to keep it, so a page from a file holds at most ${PAGE_FILE_BYTES / MIB} MiB`;
+  }
+};
+
 export const pageFiles = (
   { files, digest }: Hashing,
   under: string,
+  report: Report,
 ): PageFiles => {
   const keptAt = (hash: string): string => `${under}/${hash}.html`;
 
@@ -96,13 +118,10 @@ export const pageFiles = (
         kind: "refused",
         why: `${given.file} is not an .html file: a page is drawn from one html document, with its styles, scripts, fonts and pictures written into it`,
       };
-    const size = (await files.size(real)) ?? 0;
-    if (size > PAGE_FILE_BYTES)
-      return {
-        kind: "refused",
-        why: `${given.file} has ${size.toLocaleString("en-US")} bytes, and Tend reads it whole into memory to keep it, so a page from a file holds at most ${PAGE_FILE_BYTES / MIB} MiB`,
-      };
-    const bytes = await files.read(real);
+    const read = await files.readRegular(real, PAGE_FILE_BYTES);
+    if (read.kind !== "read")
+      return { kind: "refused", why: unreadWords(given.file, folder, read) };
+    const bytes = read.bytes;
     const hash = hexOf(await digest(bytes));
     if ((await files.size(keptAt(hash))) === null) {
       await files.createDirAll(under);
@@ -122,11 +141,15 @@ export const pageFiles = (
   };
 
   const sweep = async (named: ReadonlySet<string>): Promise<void> => {
-    if ((await files.kind(under)).kind !== "folder") return;
-    const gone = (await files.list(under)).filter(
-      (path) => !named.has(nameOf(path).replace(/\.html$/, "")),
-    );
-    await Promise.all(gone.map((path) => files.remove(path)));
+    try {
+      if ((await files.kind(under)).kind !== "folder") return;
+      const gone = (await files.list(under)).filter(
+        (path) => !named.has(nameOf(path).replace(/\.html$/, "")),
+      );
+      await Promise.all(gone.map((path) => files.remove(path)));
+    } catch (error) {
+      report("sweeping page files no page names", error);
+    }
   };
 
   const filing = serially();

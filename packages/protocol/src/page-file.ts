@@ -1,7 +1,7 @@
 import { struct, text, whole } from "./decode";
 import { PageId, TendyId } from "./ids";
 
-export const PAGE_FILE_BYTES = 64 * 1024 * 1024;
+export const PAGE_FILE_BYTES = 8 * 1024 * 1024;
 
 export const PAGE_PIECE_BYTES = 128 * 1024;
 

@@ -190,6 +190,7 @@ export type PhoneWords = {
   readonly offer: (offer: Offer, held: Held) => OfferShown;
   readonly line: (state: RelayState, now: number) => LineShown | null;
   readonly notCrossed: string;
+  readonly scriptsHeld: string;
 };
 
 export const phoneWordsFor = (device: Device): PhoneWords => {
@@ -484,6 +485,7 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     offer,
     line,
     notCrossed: `This page is drawn on the computer only: it runs a script, and scripts do not run on ${it}.`,
+    scriptsHeld: `Its scripts run on the computer only, so on ${it} it shows as it first draws and does not click through.`,
   };
 };
 

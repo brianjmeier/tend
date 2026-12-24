@@ -16,12 +16,17 @@ import type { DrawnPage } from "../../../../packages/view/src/index";
 import type { PhoneWords } from "../../../../packages/view/src/phone-line";
 import { outcomeOf, type Outcome } from "../outcome";
 
+export type FileScripts =
+  { readonly kind: "run" } | { readonly kind: "held"; readonly said: string };
+
 export type ShownFile = {
   readonly kind: "file";
   readonly name: string;
+  readonly hash: string;
   readonly html: string;
   readonly width: number;
   readonly height: number;
+  readonly scripts: FileScripts;
 };
 
 export type ShownBody = Exclude<PageBody, PageFile> | ShownFile;
@@ -80,6 +85,7 @@ export type PageGot =
       readonly kind: "crossed";
       readonly revision: number;
       readonly body: PageBody;
+      readonly scripts: FileScripts;
     }
   | {
       readonly kind: "notCrossed";
@@ -96,15 +102,26 @@ export const WHOLE_PAGES: PageReader = async (call, asked) => {
   const read = await call("boards.page", asked);
   return isRefused(read) || isWaits(read)
     ? read
-    : { kind: "crossed", revision: read.revision, body: read.body };
+    : {
+        kind: "crossed",
+        revision: read.revision,
+        body: read.body,
+        scripts: { kind: "run" },
+      };
 };
 
 export const wordsPages =
   (words: PhoneWords): PageReader =>
   async (call, asked) => {
     const read = await call("boards.phonePage", asked);
-    if (isRefused(read) || isWaits(read) || read.kind === "crossed")
-      return read;
+    if (isRefused(read) || isWaits(read)) return read;
+    if (read.kind === "crossed")
+      return {
+        kind: "crossed",
+        revision: read.revision,
+        body: read.body,
+        scripts: { kind: "held", said: words.scriptsHeld },
+      };
     return {
       kind: "notCrossed",
       revision: read.revision,
@@ -158,6 +175,19 @@ export const pageBook = (call: Call, read: PageReader): PageBook => {
   const listeners = new Set<() => void>();
   const files = new Map<string, Promise<Outcome<string>>>();
 
+  const dropUnshown = (): void => {
+    const shown = new Set(
+      [...entries.values()].flatMap((entry) =>
+        entry.held?.kind === "crossed" && entry.held.body.kind === "file"
+          ? [entry.held.body.hash]
+          : [],
+      ),
+    );
+    [...files.keys()]
+      .filter((hash) => !shown.has(hash))
+      .forEach((hash) => files.delete(hash));
+  };
+
   const htmlOf = (
     asked: PageAsked,
     file: PageFile,
@@ -196,9 +226,11 @@ export const pageBook = (call: Call, read: PageReader): PageBook => {
             body: {
               kind: "file",
               name: body.name,
+              hash: body.hash,
               html: html.answer,
               width: body.width,
               height: body.height,
+              scripts: got.scripts,
             },
           },
         }
@@ -234,6 +266,7 @@ export const pageBook = (call: Call, read: PageReader): PageBook => {
         answer.revision < entry.asked ||
         (entry.held !== null && answer.revision < entry.held.revision);
       if (!older) entry.held = answer;
+      dropUnshown();
       changed(entry);
     });
   };
@@ -265,6 +298,7 @@ export const pageBook = (call: Call, read: PageReader): PageBook => {
       const kept = new Set(named.map((one) => keyOf(one.tendy, one.page)));
       const gone = [...entries.keys()].filter((key) => !kept.has(key));
       gone.forEach((key) => entries.delete(key));
+      dropUnshown();
       if (gone.length > 0) listeners.forEach((listener) => listener());
       const unreached = [...entries.values()].filter(
         (entry) => entry.refused !== null && entry.refused.unreached,

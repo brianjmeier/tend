@@ -51,7 +51,7 @@ test("a stalled database cannot keep a window from opening, and an ordinary clos
   expect(result.kind).toBe("refused");
   const earlier = earlierStorage({});
   const starts = () =>
-    startNotes(keptNotes(result, earlier.keeps)).start(clock, ON, SPINS);
+    startNotes(keptNotes(result, earlier.keeps)).start(clock, ON, MARK);
   expect((await starts().starting()).kind).toBe("refused");
   expect(earlier.kept(KEY)).toBe(MARK);
   expect(starts().stoppedLastTime()).toBe(true);
@@ -115,7 +115,7 @@ describe("a scripted page's start note kept in the window's database", () => {
   test("is read back at the next launch from what the database held when it opened, so the page does not run", () => {
     const { base } = heldBase(new Map([[KEY, MARK]]));
     const notes = startNotes(keptNotes(opened(base), earlierStorage({}).keeps));
-    expect(notes.start(manualClock(0), ON, SPINS).stoppedLastTime()).toBe(true);
+    expect(notes.start(manualClock(0), ON, MARK).stoppedLastTime()).toBe(true);
   });
 
   test("left in the window's storage by an earlier version still stops the page, and settling clears it there and in the database", () => {
@@ -123,8 +123,8 @@ describe("a scripted page's start note kept in the window's database", () => {
     const earlier = earlierStorage({ [KEY]: MARK });
     const notes = startNotes(keptNotes(opened(base), earlier.keeps));
     const clock = manualClock(0);
-    const stopped = notes.start(clock, ON, SPINS).stoppedLastTime();
-    const again = notes.start(clock, ON, SPINS);
+    const stopped = notes.start(clock, ON, MARK).stoppedLastTime();
+    const again = notes.start(clock, ON, MARK);
     void again.starting();
     answer({ kind: "written" });
     again.settle();
@@ -144,7 +144,7 @@ describe("a scripted page's start note kept in the window's database", () => {
     const starting = startNotes(
       keptNotes(opened(base), earlierStorage({}).keeps),
     )
-      .start(manualClock(0), ON, SPINS)
+      .start(manualClock(0), ON, MARK)
       .starting();
     const before = await pending(starting);
     answer({ kind: "written" });
@@ -156,7 +156,7 @@ describe("a scripted page's start note kept in the window's database", () => {
     const starting = startNotes(
       keptNotes(opened(base), earlierStorage({}).keeps),
     )
-      .start(manualClock(0), ON, SPINS)
+      .start(manualClock(0), ON, MARK)
       .starting();
     answer({ kind: "refused", why: "The quota has been exceeded." });
     expect(await starting).toEqual({
@@ -173,7 +173,7 @@ describe("a scripted page's start note kept in the window's database", () => {
         earlierStorage({ [KEY]: MARK }).keeps,
       ),
     );
-    const start = notes.start(manualClock(0), ON, SPINS);
+    const start = notes.start(manualClock(0), ON, MARK);
     const stopped = start.stoppedLastTime();
     expect([stopped, await start.starting()]).toEqual([
       true,
@@ -184,7 +184,7 @@ describe("a scripted page's start note kept in the window's database", () => {
   test("taken off before the database has answered asks to remove it after the write it asked for, so the remove lands last", () => {
     const { base, steps, answer } = heldBase(new Map());
     const keeps = keptNotes(opened(base), earlierStorage({}).keeps);
-    const start = startNotes(keeps).start(manualClock(0), ON, SPINS);
+    const start = startNotes(keeps).start(manualClock(0), ON, MARK);
     void start.starting();
     start.ended();
     answer({ kind: "written" });

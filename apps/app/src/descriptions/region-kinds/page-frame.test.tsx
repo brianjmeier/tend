@@ -30,6 +30,7 @@ import { NONCE_NAME, type PageAnswer, type PageAsks } from "./framing";
 import { pageLook } from "./page-look";
 import {
   ASKS_AREA,
+  designBy,
   NO_NONCE,
   NOTHING_ASKED,
   PageFrame,
@@ -43,6 +44,7 @@ import { StartNotesContext } from "../starts";
 import { PressesIn } from "../presses";
 import { recordedPresses } from "../../../test-support/descriptions/seen-live";
 import {
+  fileMarkOf,
   markOf,
   SETTLED_MS,
   startKey,
@@ -312,15 +314,18 @@ describe("a page in a region", () => {
 });
 
 describe("a page drawn from a file", () => {
-  const SIDEBAR: FramedBody = {
+  const HASH = "a".repeat(64);
+  const SIDEBAR: Extract<FramedBody, { readonly kind: "file" }> = {
     kind: "file",
     name: "sidebar.html",
-    html: "<!doctype html><html><head><title>Juniper</title><style>@font-face{font-family:J;src:url(data:font/woff2;base64,AAAA)}nav{background:#1d3b2a}</style></head><body><nav>Juniper</nav><script>document.body.dataset.ran = 'yes'</script></body></html>",
+    hash: HASH,
+    html: "<!doctype html><html><head><title>Juniper</title><style>@font-face{font-family:J;src:url(data:font/woff2;base64,AAAA)}nav{background:#1d3b2a}</style></head><body><nav><a href='#orders'>Orders</a></nav><script>document.body.dataset.ran = 'yes'</script></body></html>",
     width: 1280,
     height: 800,
+    scripts: { kind: "run" },
   };
 
-  test("runs its own scripts under the window's nonce and its own policy, which lets data: fonts in, with no object of Tend's, no colour scheme and no look of Tend's", async () => {
+  test("runs its own scripts under the window's nonce and its own policy, which lets data: fonts in, with no object of Tend's, no colour scheme and no look of Tend's, and its own document as its base, so a link to one of its ids moves within it", async () => {
     windowGives(NONCE);
     const { frame } = await framed(SIDEBAR, {});
     const srcdoc = frame.getAttribute("srcdoc")!;
@@ -338,6 +343,8 @@ describe("a page drawn from a file", () => {
       srcdoc.includes(PAGE_CONTRACT.object),
       srcdoc.includes("color-scheme"),
       srcdoc.includes("--ink"),
+      head.querySelector("base")?.getAttribute("href"),
+      head.querySelector("base")?.hasAttribute("target"),
     ]).toEqual([
       "allow-scripts",
       PAGE_CONTRACT.file.policy,
@@ -345,33 +352,91 @@ describe("a page drawn from a file", () => {
       false,
       false,
       false,
+      "about:srcdoc",
+      false,
     ]);
     expect(PAGE_CONTRACT.file.policy).toContain("font-src data:");
     expect(PAGE_CONTRACT.file.sandbox).toBe(PAGE_CONTRACT.scripted.sandbox);
   });
 
-  test("is laid out in the window it was drawn for, under its file's name, on a mat apart from the card, and asks for no press", async () => {
+  test("is laid out in the window it was drawn for, under a band Tend draws outside the frame that says whose design it is and its file, and asks for no press", async () => {
     windowGives(NONCE);
     const { container, frame } = await framed(SIDEBAR, {});
-    const holder = container.querySelector("[data-page-file]")!;
+    const holder = container.querySelector("[data-page-file]") as HTMLElement;
+    const band = within(holder).getByText(designBy("Willow")).parentElement!;
     expect([
       frame.style.width,
       frame.style.height,
       holder.getAttribute("data-page-file"),
-      within(holder as HTMLElement).getByText("sidebar.html") !== null,
+      band.textContent,
+      band.contains(frame),
       holder.contains(frame),
       container.querySelectorAll("button").length,
-    ]).toEqual(["1280px", "800px", "sidebar.html", true, true, 0]);
+    ]).toEqual([
+      "1280px",
+      "800px",
+      "sidebar.html",
+      `${designBy("Willow")}sidebar.html`,
+      false,
+      true,
+      0,
+    ]);
   });
 
-  test("in a window that gives no nonce runs nothing and says so, still under its name", async () => {
+  test("in a window that gives no nonce runs nothing and says so, still under its band", async () => {
     const { container, frame } = await framed(SIDEBAR, {});
     expect([
       frame.getAttribute("sandbox"),
-      frame.getAttribute("srcdoc")!.includes("nonce"),
+      frame.getAttribute("srcdoc")!.includes("<script"),
       container.textContent?.includes(NO_NONCE),
-      container.textContent?.includes("sidebar.html"),
+      container.textContent?.includes(designBy("Willow")),
     ]).toEqual(["", false, true, true]);
+  });
+
+  test("on the phone runs no script, says why in the phone's words, and keeps no note that it is starting", async () => {
+    windowGives(NONCE);
+    const held = memoryNotes();
+    const said = "Its scripts run on the computer only.";
+    const { container, frame } = await framedWith(
+      held.notes,
+      { ...SIDEBAR, scripts: { kind: "held", said } },
+      ON,
+      {},
+    );
+    expect([
+      frame.getAttribute("sandbox"),
+      frame.getAttribute("srcdoc")!.includes("<script"),
+      container.textContent?.includes(said),
+      held.kept(startKey(ON)),
+    ]).toEqual(["", false, true, null]);
+  });
+
+  test("keeps a note keyed by its file while it starts, so one that stopped the app is shown without its scripts until the person runs it anyway", async () => {
+    windowGives(NONCE);
+    const running = memoryNotes();
+    await framedWith(running.notes, SIDEBAR, ON, {});
+    const kept = running.kept(startKey(ON));
+    cleanup();
+    const stopped = memoryNotes();
+    stopped.keeps(startKey(ON)).write(fileMarkOf(HASH));
+    const { container } = await framedWith(stopped.notes, SIDEBAR, ON, {});
+    const shown = [
+      container.querySelector("iframe")?.getAttribute("sandbox"),
+      container.querySelector("[data-page-stopped]")?.textContent,
+    ];
+    fireEvent.click(container.querySelector("[data-page-stopped] button")!);
+    await notesAnswered();
+    expect([
+      kept,
+      shown,
+      container.querySelector("iframe")?.getAttribute("sandbox"),
+      container.querySelector("[data-page-stopped]"),
+    ]).toEqual([
+      fileMarkOf(HASH),
+      ["", `${STOPPED_LAST_TIME}${RUN_ANYWAY}`],
+      "allow-scripts",
+      null,
+    ]);
   });
 });
 

@@ -468,13 +468,17 @@ export type PageGiven =
       readonly height: number;
     };
 
+export const PAGE_WINDOW_MOST = 8192;
+
 const sideChecked = refined(whole, (pixels) =>
-  pixels > 0 ? null : "a page's window is at least 1 pixel each way",
+  pixels > 0 && pixels <= PAGE_WINDOW_MOST
+    ? null
+    : `a page's window is 1 to ${PAGE_WINDOW_MOST} pixels each way`,
 );
 
 export const pageSide: Schemed<number> = {
   decode: sideChecked.decode,
-  schema: { type: "integer", minimum: 1 },
+  schema: { type: "integer", minimum: 1, maximum: PAGE_WINDOW_MOST },
   shape: sideChecked.shape,
 };
 

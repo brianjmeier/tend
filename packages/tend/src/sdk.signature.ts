@@ -225,6 +225,7 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["readsAsPattern", 78],
   ["PAGE_FILE_BYTES", 90],
   ["pageSide", 90],
+  ["PAGE_WINDOW_MOST", 90],
 ];
 
 export const GONE: readonly (readonly [
@@ -442,7 +443,7 @@ export const SHAPES: readonly (readonly [
   ["WorktreeHere", 23, "9d6743838dca4b0c"],
   ["WorktreeLeaving", 23, "f68b5d0809fe7666"],
   ["WorktreeMove", 23, "90786518ca856316"],
-  ["World", 81, "5ce60f809f77a5a0"],
+  ["World", 90, "8bd953c55ebcffb9"],
   ["Written", 23, "27ee55a53a3e951c"],
   ["YourFolder", 23, "f432b5c54199798c"],
   ["BoardScope", 59, "dccbc2f417d9f351"],

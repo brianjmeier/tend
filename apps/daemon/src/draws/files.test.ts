@@ -6,6 +6,7 @@ import {
   type PageFile,
 } from "../../../../packages/protocol/src/index";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
+import type { RegularRead } from "../../../../packages/world/src/index";
 import { pageFiles, type GivenFile, type PageFiles } from "./files";
 
 const FOLDER = "/home/someone/work/fern";
@@ -19,6 +20,12 @@ type Taken =
   | { readonly kind: "kept"; readonly body: PageFile }
   | { readonly kind: "refused"; readonly why: string };
 
+const reported: string[] = [];
+
+const REPORT = (what: string): void => {
+  reported.push(what);
+};
+
 const opened = async (): Promise<{
   readonly files: PageFiles;
   readonly world: ReturnType<typeof fakeWorld>["world"];
@@ -30,7 +37,7 @@ const opened = async (): Promise<{
     `${FOLDER}/designs/sidebar.html`,
     encoder.encode(MOCK),
   );
-  const files = pageFiles({ files: world.files, digest: sha256 }, KEPT);
+  const files = pageFiles({ files: world.files, digest: sha256 }, KEPT, REPORT);
   const named = new Set<string>();
   return {
     world,
@@ -308,5 +315,75 @@ describe("drawing pages from files at the same time", () => {
     expect(answer.kind).toBe("refused");
     expect(drawn).toEqual([]);
     expect(await world.files.kind(KEPT)).toEqual({ kind: "missing" });
+  });
+});
+
+describe("a file that is not one plain file inside the folder when it is read", () => {
+  const readSeeing = async (
+    seen: Exclude<RegularRead, { readonly kind: "read" }>,
+  ): Promise<string> => {
+    const { world } = await opened();
+    const files = pageFiles(
+      {
+        files: { ...world.files, readRegular: async () => seen },
+        digest: sha256,
+      },
+      KEPT,
+      REPORT,
+    );
+    const drawn = await files.drawFrom(
+      FOLDER,
+      { kind: "file", file: "designs/sidebar.html", width: 800, height: 600 },
+      async () => "drawn",
+      () => new Set(),
+    );
+    expect(await world.files.kind(KEPT)).toEqual({ kind: "missing" });
+    return drawn.kind === "refused" ? drawn.why : "drawn";
+  };
+
+  test("turned into a link between the check and the read is refused, and nothing is kept", async () => {
+    expect(await readSeeing({ kind: "link" })).toContain(
+      "turned into a link as Tend read it",
+    );
+  });
+
+  test("with a second name elsewhere, or not a regular file, is refused, and nothing is kept", async () => {
+    expect([
+      await readSeeing({ kind: "named twice" }),
+      await readSeeing({ kind: "special" }),
+    ]).toEqual([
+      "designs/sidebar.html has a second name elsewhere, so Tend cannot tell it is only in your folder: draw a page from a copy of it",
+      "designs/sidebar.html is not a regular file: draw a page from an .html file",
+    ]);
+  });
+});
+
+describe("a sweep that fails", () => {
+  test("is reported and the draw still answers", async () => {
+    const { world } = await opened();
+    reported.length = 0;
+    const files = pageFiles(
+      {
+        files: {
+          ...world.files,
+          list: async () => {
+            throw new Error("the disk went away");
+          },
+        },
+        digest: sha256,
+      },
+      KEPT,
+      REPORT,
+    );
+    const drawn = await files.drawFrom(
+      FOLDER,
+      { kind: "file", file: "designs/sidebar.html", width: 800, height: 600 },
+      async () => "drawn",
+      () => new Set(),
+    );
+    expect([drawn, reported]).toEqual([
+      { kind: "drawn", answer: "drawn" },
+      ["sweeping page files no page names"],
+    ]);
   });
 });

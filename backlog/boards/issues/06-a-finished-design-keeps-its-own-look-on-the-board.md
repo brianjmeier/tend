@@ -39,6 +39,6 @@ made for. Tend keeps a copy by its SHA-256 outside the state document
 (`apps/daemon/src/draws/files.ts`) and serves it with `boards.pageFile` in
 pieces of 128 KiB, so links and the phone carry it once per change. The frame
 has the scripted page's sandbox and seal plus `data:` fonts, no `tend` object,
-and sits on a mat under its file's name. It shows on the phone and iPad too.
+and sits on a mat under its file's name. On the phone and iPad it shows without its scripts.
 One limit stays: a file is read whole into the daemon's memory, so it holds at
-most 64 MiB.
+most 8 MiB.

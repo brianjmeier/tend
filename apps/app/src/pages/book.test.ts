@@ -135,25 +135,90 @@ describe("a page drawn from a file", () => {
     };
   };
 
-  test("is read in pieces and shown whole, with its name and window, on the computer and on the phone", async () => {
+  test("is read in pieces and shown whole, with its name and window: its scripts run on the computer, and on the phone are held with the phone's words", async () => {
+    const shown: PageShown[] = [];
     for (const reader of ["whole", "phone"] as const) {
       const { book, asked } = fileBook(reader);
       const settled = settledOf(book);
       book.want(OTTER, SOWING, 1);
-
-      expect(await settled).toEqual({
-        kind: "shown",
-        body: {
-          kind: "file",
-          name: "sidebar.html",
-          html: MOCK,
-          width: 1280,
-          height: 800,
-        },
-        refused: null,
-      });
+      shown.push(await settled);
       expect(asked.length).toBe(Math.ceil(BYTES.length / PIECE));
     }
+
+    const body = {
+      kind: "file" as const,
+      name: "sidebar.html",
+      hash: HASH,
+      html: MOCK,
+      width: 1280,
+      height: 800,
+    };
+    expect(shown).toEqual([
+      {
+        kind: "shown",
+        body: { ...body, scripts: { kind: "run" } },
+        refused: null,
+      },
+      {
+        kind: "shown",
+        body: {
+          ...body,
+          scripts: { kind: "held", said: phoneWordsFor("phone").scriptsHeld },
+        },
+        refused: null,
+      },
+    ]);
+  });
+
+  test("drawn over with another file is let go, so drawn back it is fetched again", async () => {
+    const OTHER = "f".repeat(64);
+    const bodies = [HASH, OTHER, HASH];
+    const asked: string[] = [];
+    let revision = 0;
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "boards.page": () => {
+          revision += 1;
+          return answered({
+            revision,
+            body: { ...FILE_PAGE, hash: bodies[revision - 1]! },
+          });
+        },
+        "boards.pageFile": (input) => {
+          const { hash } = input as { hash: string };
+          asked.push(hash);
+          return answered({
+            data: Buffer.from(BYTES).toString("base64"),
+            total: BYTES.length,
+          });
+        },
+      },
+    });
+    const book = pageBook(client.call, WHOLE_PAGES);
+    const showing = (hash: string): Promise<void> =>
+      new Promise((resolve) => {
+        const stop = book.subscribe(() => {
+          const shown = book.shown(OTTER, SOWING);
+          if (
+            shown.kind !== "shown" ||
+            shown.body.kind !== "file" ||
+            shown.body.hash !== hash
+          )
+            return;
+          stop();
+          resolve();
+        });
+      });
+    for (const [at, hash] of bodies.entries()) {
+      const shown = showing(hash);
+      book.want(OTTER, SOWING, at + 1);
+      await shown;
+    }
+
+    expect(asked).toEqual([HASH, OTHER, HASH]);
   });
 
   test("is fetched once for its hash, however often its page is drawn again", async () => {
