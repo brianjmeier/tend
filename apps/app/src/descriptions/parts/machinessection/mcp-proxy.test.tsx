@@ -410,6 +410,25 @@ describe("MCP servers in this machine's settings", () => {
     ]);
   });
 
+  test("Sign in after Cancel begins that server's sign-in afresh, so a broken page does not come back", async () => {
+    const shown = daemon([NOTES], "answers");
+    await opened(shown.client);
+    await waitFor(() => expect(serverRow("notes")).not.toBeNull());
+    const row = within(serverRow("notes"));
+    await press(row.getByRole("button", { name: "Sign in" }));
+    await row.findByLabelText(LANDED_LABEL);
+    await press(row.getByRole("button", { name: "Cancel" }));
+    await press(row.getByRole("button", { name: "Sign in" }));
+    await row.findByLabelText(LANDED_LABEL);
+    await press(row.getByRole("button", { name: "Cancel" }));
+    await press(row.getByRole("button", { name: "Sign in" }));
+    expect(shown.called("mcpProxy.signIn.begin")).toEqual([
+      { machine: "mac", server: "notes", start: "join" },
+      { machine: "mac", server: "notes", start: "afresh" },
+      { machine: "mac", server: "notes", start: "afresh" },
+    ]);
+  });
+
   const entry = (): HTMLElement =>
     document.querySelector(
       "[data-mcp-proxy-servers] [data-list-entry]",
