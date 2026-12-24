@@ -50,6 +50,7 @@ import {
   SETTLED,
   type PrRef,
   type Refused,
+  invalid,
 } from "./reads";
 import { change, keyOf, type PrRecord } from "./record";
 import { BOT_ASK, botOf, namedIn } from "./rulings";
@@ -58,7 +59,6 @@ import {
   blank,
   commentsPath,
   postedOf,
-  invalid,
   lost,
   sentOnce,
   short,

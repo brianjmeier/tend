@@ -9,8 +9,9 @@ import {
   repositoryIn,
   unseenRepository,
   type Refused,
+  invalid,
 } from "./reads";
-import { invalid, wrote, type Wrote } from "./send";
+import { wrote, type Wrote } from "./send";
 
 export type HandedIn = {
   readonly branch: string;

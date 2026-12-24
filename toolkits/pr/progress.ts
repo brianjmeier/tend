@@ -2,13 +2,12 @@ import type { Json, Tend, World } from "tend";
 
 import { client, type Client } from "../github/client";
 import { ownWords, progressOf, type ProgressState } from "../garden/voice";
-import { fresh, isMissing, type PrRef, type Refused } from "./reads";
+import { fresh, isMissing, type PrRef, type Refused, invalid } from "./reads";
 import { change, readRecord, type Progress } from "./record";
 import {
   blank,
   commentPath,
   commentsPath,
-  invalid,
   postedOf,
   sentOnce,
   wrote,

@@ -21,7 +21,7 @@ import { handedToChildren } from "../github/sign-in";
 import { dismissalOf, mention, shape, type PrFacts } from "../github/facts";
 import { commented, ownWords, replied, type Reply } from "../garden/voice";
 import { drawSeed } from "./progress";
-import { discussion, fresh, type PrRef, type Refused } from "./reads";
+import { discussion, fresh, type PrRef, type Refused, invalid } from "./reads";
 import {
   REFUSED_BY_GITHUB,
   reviewerOf,
@@ -53,7 +53,6 @@ import {
   BODY_LIMIT,
   clipped,
   commentsPath,
-  invalid,
   named,
   pullPath,
   sentOnce,

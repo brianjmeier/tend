@@ -7,7 +7,8 @@ import {
   type FindingVerdict,
   type Judged,
 } from "./record";
-import { blank, clipped, invalid, wrote, type Wrote } from "./send";
+import { invalid } from "./reads";
+import { blank, clipped, wrote, type Wrote } from "./send";
 
 export type Judging = {
   readonly finding: string;

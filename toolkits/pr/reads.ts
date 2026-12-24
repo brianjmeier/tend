@@ -907,7 +907,7 @@ export type JobLog =
     }
   | Refused;
 
-const invalid = (why: string): Refused => ({
+export const invalid = (why: string): Refused => ({
   kind: "refused",
   missingPull: false,
   refusing: "invalid",
