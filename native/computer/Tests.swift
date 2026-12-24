@@ -455,7 +455,7 @@ enum Tests {
                 if part.name == failing { throw Failure("not read") }
                 return part
             }
-            let (parts, isWhole) = partsAt(place, everywhere: false, from: [window], most: most, children: { $0.inside }, frame: { try read($0).frame })
+            let (parts, isWhole) = partsAt(place, everywhere: false, from: [window], most: most, children: { (one: Part) in one.inside }, frame: { (one: Part) in try read(one).frame })
             return (parts.map(\.name), isWhole)
         }
         func names(_ place: CGPoint) -> [String] { search(place).names }
@@ -477,13 +477,13 @@ enum Tests {
         ])
         /// The fields of that window, where one part cannot be read or tells no children.
         func fields(most: Int = 100, unread: String? = nil, childless: String? = nil) -> Fields<Part> {
-            Fields(windows: [list], most: most, shown: { _ in [] }, children: { part in
+            Fields(windows: [list], most: most, shown: { _ in [] }, children: { (part: Part) in
                 if part.name == childless { throw Failure("not read") }
                 return part.inside
-            }, frame: { part in
+            }, frame: { (part: Part) in
                 if part.name == unread { throw Failure("not read") }
                 return part.frame
-            }, read: { $0.inside.isEmpty ? [field($0.name, secure: $0.name == "Key")] : [] })
+            }, read: { (one: Part) -> [FieldName?] in one.inside.isEmpty ? [field(one.name, secure: one.name == "Key")] : [] })
         }
         func standing(_ name: String, _ y: CGFloat, everywhere: Bool = true, in all: Fields<Part>? = nil) -> (is: FieldNow, part: Part?) {
             (all ?? fields()).now(field(name), at: CGPoint(x: 70, y: y), everywhere: everywhere)
@@ -523,7 +523,8 @@ enum Tests {
         precondition(further(7, town, since: nil, now: (.renamed, nil)) == (.changed, nil) && further(7, village, since: .same, now: (.renamed, nil)) == (.changed, nil), "another one in its place")
         begun.begins(7, town, in: nil)
         precondition(further(7, town, since: .same) == (.changed, nil), "none was found when the text began")
-        let shows = Fields(windows: [list], most: 100, shown: { _ in [row("Key")!] }, children: { $0.inside }, frame: { $0.frame }, read: { $0.inside.isEmpty ? [field($0.name, secure: $0.name == "Key")] : [] })
+        let shows = Fields(windows: [list], most: 100, shown: { _ in [row("Key")!] }, children: { (one: Part) in one.inside }, frame: { (one: Part) in one.frame },
+                           read: { (one: Part) -> [FieldName?] in one.inside.isEmpty ? [field(one.name, secure: one.name == "Key")] : [] })
         precondition(since("Town", row("Town"), in: shows) == .secure, "a password field that shows where it is now")
     }
 
@@ -559,9 +560,9 @@ enum Tests {
         precondition(focused(keeps: false) == (.same, .none, 1), "a page can take the keyboard on to another field")
         // A date is typed into a part of its field, so what holds the keyboard may lie inside it.
         let around = [3: 2, 2: 1, 1: 0]
-        func holds(_ part: Int, _ focused: Int?) -> Bool { isInside(part, focused, same: ==, around: { around[$0] }) }
+        func holds(_ part: Int, _ focused: Int?) -> Bool { isInside(part, focused, same: { (a: Int, b: Int) in a == b }, around: { (one: Int) in around[one] }) }
         precondition(holds(3, 3) && holds(1, 3) && !holds(3, 1) && !holds(4, 3) && !holds(3, nil))
-        precondition(!isInside(-1, 0, same: ==, around: { $0 + 1 }), "it ends in a page that goes round")
+        precondition(!isInside(-1, 0, same: { (a: Int, b: Int) in a == b }, around: { (one: Int) in one + 1 }), "it ends in a page that goes round")
         // Of an app 41 and another one, 50.
         func persons(named: pid_t, front: pid_t, top: pid_t?) -> Bool { mayBeTypedIn(41, named: named, front: front, top: top) }
         precondition(persons(named: 41, front: 41, top: 41) && !persons(named: 50, front: 50, top: 50) && !persons(named: 0, front: 50, top: 50))
@@ -613,7 +614,7 @@ enum Tests {
         let row = FieldName(role: "AXRow", name: "Lisbon", isSecure: false)
         typealias Part = (name: FieldName?, frame: CGRect?)
         let whole = CGRect(x: 0, y: 90, width: 400, height: 20)
-        func isOpen(_ shown: [Part]) -> Bool { showsRow(row, at: CGPoint(x: 200, y: 100), shown, read: { [$0.name] }, frame: \.frame) }
+        func isOpen(_ shown: [Part]) -> Bool { showsRow(row, at: CGPoint(x: 200, y: 100), shown, read: { (one: Part) in [one.name] }, frame: { (one: Part) in one.frame }) }
         let (words, lisbon) = (Part(FieldName(role: "AXStaticText", name: "Lisbon", isSecure: false), whole), Part(row, whole))
         precondition(isOpen([lisbon]) && isOpen([words, lisbon]), "it is there itself, or holds what is")
         let header = Part(FieldName(role: "AXHeading", name: "Cities", isSecure: false), CGRect(x: 0, y: 80, width: 400, height: 40))
