@@ -316,9 +316,15 @@ While an app is in front, you may be typing in it. In an app you are using, in a
 windows, a Tendy takes over before it writes, presses a key, clicks, chooses from a menu or
 opens the app again, and hears so. Until then it can look and scroll there. This holds for
 every click, since the driver decides only during a click whether it uses a pointer. While
-you write in Home's chat, the app beneath the chat counts as the one you are using. When
-Tend cannot tell which app is in front, all of this holds too. While macOS reports secure
-keyboard entry, nothing goes into any field.
+you write in Home's chat, the app beneath the chat counts as the one you are using. An
+app stays in front after the Tendy gives the Mac back, so for its next click there it takes
+over again. When Tend cannot tell which app is in front, all of this holds too.
+
+While an app keeps macOS's secure keyboard entry on, as it does while you type a
+password, nothing goes into any field on the Mac. The Tendy hears to let you finish, or to
+ask you to quit an app that keeps it on without a password. One that has taken over hears
+to click the field it wants first, since a login page can have its cursor in the password
+field.
 
 Before Tend sets the value of a field in a web page, it gives that field the keyboard of
 its page, and then holds the field against the look once more. In Chrome, and in apps

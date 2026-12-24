@@ -190,8 +190,12 @@ const page = async (
         return is;
       }),
     /** Its app gives a field the keyboard only once its window was brought to the front. */
-    needsFront: () =>
-      mac.keyboardIs(() => (raises().length > 0 ? "has" : "front")),
+    needsFront: (onceThere = (): void => {}) =>
+      mac.keyboardIs(() => {
+        if (raises().length === 0) return "front";
+        onceThere();
+        return "has";
+      }),
     /** The person types there, or a password is typed somewhere. */
     now: mac.now,
     chat: g.chat,
@@ -293,8 +297,12 @@ describe.each(Object.keys(ACTS) as Act[])("before %s", (act) => {
     window.now({ secure: true });
     for (const isOver of [false, true]) {
       if (isOver) await window.takesOver();
-      expect(why(await window.act(act))).toContain("secure keyboard entry on");
+      const words = why(await window.act(act));
+      expect(words).toContain("secure keyboard entry on");
+      expect(words).toContain("nothing goes into any field");
       expect(window.writes()).toEqual([]);
+      // Elsewhere a click could take the person out of the password they type.
+      expect(words.includes("computer.click")).toBe(isOver);
     }
   });
 
@@ -476,6 +484,26 @@ describe("a field of a web page", () => {
     expect((await window.act("computer.set")).kind).toBe("done");
     expect(window.held()).toMatchObject({ Town: WORDS });
     expect(window.raises()).toHaveLength(1);
+  });
+
+  test("is not given the keyboard once the person goes into its window, or types a password, meanwhile", async () => {
+    for (const [now, words] of [
+      [{ persons: true }, "only once you have taken over"],
+      [{ secure: true }, "secure keyboard entry on"],
+    ] as const) {
+      const window = await page(town());
+      window.keyboard("has", () => window.now(now));
+      expect(why(await window.act("computer.set"))).toContain(words);
+      expect(window.writes()).toEqual([]);
+    }
+  });
+
+  test("is set also when its own page has a password field ready once it comes to the front", async () => {
+    const window = await page(town(), true);
+    window.needsFront(() => window.now({ secure: true }));
+    await window.takesOver();
+    expect((await window.act("computer.set")).kind).toBe("done");
+    expect(window.held()).toMatchObject({ Town: WORDS });
   });
 
   test("a Tendy that has taken over is not told to do so when the window does not stay in front", async () => {

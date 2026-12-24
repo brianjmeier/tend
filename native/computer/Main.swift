@@ -447,6 +447,7 @@ enum Mac {
                      persons: isPersons(pid))
     }
 
+    /// Whether what the person types now may go to that app.
     nonisolated static func isPersons(_ pid: pid_t) -> Bool {
         let top = (onScreen() ?? []).first { $0[kCGWindowLayer as String] as? Int == 0 }
         return mayBeTypedIn(pid, named: frontApp(), front: inFront(), top: top?[kCGWindowOwnerPID as String] as? pid_t)
@@ -467,7 +468,10 @@ enum Mac {
         let part = found ?? app
         // Only the engine of Chrome, and of the apps built on it, has this attribute.
         let isChrome = attribute(part, "ChromeAXNodeId") != nil
-        return Focused(field, isChrome: isChrome, isFront: { keyWindow(of: pid, app) == window }, has: {
+        // A page can have a password field ready once its window comes to the front, and another field ends that.
+        let (isOver, isRaised) = (try question.over(), try question.raised())
+        return Focused(field, isChrome: isChrome, isFront: { keyWindow(of: pid, app) == window }, isSecure: { !isRaised && IsSecureEventInputEnabled() },
+                       isPersons: { !isOver && isPersons(pid) }, has: {
             // A page that nobody sees tells what changed in it once it is asked what lies somewhere in it.
             var middle: AXUIElement?
             AXUIElementCopyElementAtPosition(app, Float(frame.midX), Float(frame.midY), &middle)

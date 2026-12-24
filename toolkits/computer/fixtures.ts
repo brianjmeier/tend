@@ -506,7 +506,17 @@ export const playMac = (
         told.field as { readonly [key: string]: Json },
         false,
       );
-      return { field, keyboard: field === "same" ? keyboard : "none" };
+      // It looks for the person once more right before it gives the keyboard.
+      const isThere = keyboard !== "front";
+      const secure = isThere && now.secure && told.raised !== true;
+      const persons = isThere && now.persons && told.over !== true;
+      const isGiven = field === "same" && !secure && !persons;
+      return {
+        field,
+        secure,
+        persons,
+        keyboard: isGiven ? keyboard : "none",
+      };
     }
     const owner = ownerOf(told.window as Json, told.exclude);
     return owner === null || owner.app === null

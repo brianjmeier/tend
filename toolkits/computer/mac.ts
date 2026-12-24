@@ -149,7 +149,10 @@ export const panelOver = (error: unknown): string | null =>
     : null;
 
 const SECURE =
-  "A password field somewhere on the Mac has secure keyboard entry on, so nothing was typed. Let the person fill it in.";
+  "An app has secure keyboard entry on, as while a password is typed, and nothing goes into any field until it is off, so nothing was done.";
+const SECURE_FOR_OTHERS = `${SECURE} Let the person finish typing. If they type no password, ask them to quit the app that keeps it on.`;
+/** For a Tendy that has taken over, whose click takes nobody out of a password. */
+const SECURE_WHEN_OVER = `${SECURE} If the page you work in has its cursor in a password field, click the field you want with computer.click first, then try again. Otherwise leave it to the person.`;
 
 const NOT_IN_FRONT =
   "That window could not be brought to the front, so nothing was sent. Work in it in the background, or try again.";
@@ -829,7 +832,11 @@ const macOn = (tend: Tend): Mac => {
     { secure, persons }: Pick<Standing, "secure" | "persons">,
     tendy: TendyId,
   ): void => {
-    if (secure && WRITES.includes(tool)) throw held("denied", SECURE);
+    if (secure && WRITES.includes(tool))
+      throw held(
+        "denied",
+        isOver(tendy) ? SECURE_WHEN_OVER : SECURE_FOR_OTHERS,
+      );
     if (persons && tool !== "scroll" && !isOver(tendy))
       throw held("denied", tool === "launch_app" ? OPEN_ALREADY : ONLY_OVER);
   };
@@ -863,21 +870,28 @@ const macOn = (tend: Tend): Mac => {
     const { tendy } = doing.who;
     const seen = looks.get(tendy)!.get(target.window)!;
     if (!seen.needsKeyboard(element)) return;
-    const given = async (): Promise<unknown> => {
+    const given = async (isRaised: boolean): Promise<unknown> => {
       const said = await bar?.ask({
         action: "focus",
         window: target.window,
         field: seen.fieldOf(element)!,
+        ...(isOver(tendy) ? { over: true } : {}),
+        ...(isRaised ? { raised: true } : {}),
       });
       if (!isRecord(said)) throw held("unreachable", UNREAD_APPS);
       isAsLooked(said.field, false);
+      staysOutOfTheWay(
+        "set_value",
+        { secure: said.secure === true, persons: said.persons === true },
+        tendy,
+      );
       return said.keyboard;
     };
-    let keyboard = await given();
+    let keyboard = await given(false);
     if (keyboard === "front") {
       if (!isOver(tendy)) throw held("denied", ONLY_OVER);
       await raised(doing, target, []);
-      keyboard = await given();
+      keyboard = await given(true);
       if (keyboard === "front") throw held("unreachable", NOT_IN_FRONT);
     }
     if (keyboard !== "has") throw held("unreachable", NO_KEYBOARD);

@@ -1150,7 +1150,9 @@ describe("the person's Mac", () => {
       ["computer.key", { ...click, keys: ["return"] }],
       ["computer.key", { ...click, keys: ["command", "v"] }],
     ] as const)
-      expect(why(await tend.call(call, input))).toContain("password field");
+      expect(why(await tend.call(call, input))).toContain(
+        "secure keyboard entry on",
+      );
     for (const tool of ["type_text", "press_key", "hotkey"])
       expect(mac.asked.map((one) => one.tool)).not.toContain(tool);
   });

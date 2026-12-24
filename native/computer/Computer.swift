@@ -436,12 +436,19 @@ struct Focused: Encodable {
 
     let field: FieldNow
     let keyboard: Keyboard
+    /// Whether a password is typed somewhere, and whether what the person types may go to that window, right before the keyboard was to be given. Null when it did not come to that.
+    let secure: Bool?
+    let persons: Bool?
 
     /// Chrome's pages give a field the keyboard wherever their window is. Others bring their app to the front for it, so there it is only given in front.
-    init(_ field: FieldNow, isChrome: Bool, isFront: () -> Bool, has: () -> Bool, gives: () -> Void, waits: () -> Void, again: () -> FieldNow) {
-        guard field == .same else { (self.field, keyboard) = (field, .none); return }
-        guard isChrome || isFront() else { (self.field, keyboard) = (field, .front); return }
-        guard takesKeyboard(has: has, gives: gives, waits: waits) else { (self.field, keyboard) = (field, .none); return }
+    init(_ field: FieldNow, isChrome: Bool, isFront: () -> Bool, isSecure: () -> Bool, isPersons: () -> Bool, has: () -> Bool, gives: () -> Void, waits: () -> Void, again: () -> FieldNow) {
+        guard field == .same, isChrome || isFront() else {
+            (self.field, keyboard, secure, persons) = (field, field == .same ? .front : .none, nil, nil)
+            return
+        }
+        let (secure, persons) = (isSecure(), isPersons())
+        (self.secure, self.persons) = (secure, persons)
+        guard !secure, !persons, takesKeyboard(has: has, gives: gives, waits: waits) else { (self.field, keyboard) = (field, .none); return }
         // A page can change a field once it has the keyboard, or take the keyboard on to another.
         self.field = again()
         keyboard = has() ? .has : .none
@@ -987,7 +994,7 @@ struct Question: Decodable {
     let action: Action
     private let fields: KeyedDecodingContainer<Field>
 
-    private enum Field: CodingKey { case ask, action, exclude, pid, app, raise, window, windows, points, field, begun }
+    private enum Field: CodingKey { case ask, action, exclude, pid, app, raise, window, windows, points, field, begun, over, raised }
 
     init(from decoder: Decoder) throws {
         fields = try decoder.container(keyedBy: Field.self)
@@ -1008,6 +1015,9 @@ struct Question: Decodable {
         let y: CGFloat
     }
     func field() throws -> Looked? { try fields.decodeIfPresent(Looked.self, forKey: .field) }
+    /// Whether the Tendy has taken over, and whether the window was brought to the front for it just now.
+    func over() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .over) ?? false }
+    func raised() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .raised) ?? false }
     /// Whether a text has begun in that field already.
     func begun() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .begun) ?? false }
     func windows() throws -> [UInt32] { try fields.decode([UInt32].self, forKey: .windows) }

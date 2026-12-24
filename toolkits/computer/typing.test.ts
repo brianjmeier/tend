@@ -316,7 +316,9 @@ describe("what ends a text before it is all typed", () => {
 
   test("says that nothing was done, and no count, when it holds the first piece back", async () => {
     const said = await typing(0, (mac) => mac.now({ secure: true }));
-    expect(said).toContain("so nothing was typed. Let the person fill it in.");
+    expect(said).toContain(
+      "so nothing was done. Let the person finish typing.",
+    );
     expect(said).not.toContain("The first");
   });
 });

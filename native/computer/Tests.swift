@@ -507,9 +507,10 @@ enum Tests {
         precondition(takes(after: nil) == (false, 1), "one that never has it does not take it")
         precondition(takes(after: nil, has: true) == (true, 0), "one that has it is left alone")
         /// What comes of it, and how often anything was done to give it the keyboard.
-        func focused(_ field: FieldNow = .same, isChrome: Bool = true, isFront: Bool = false, takes: Bool = true, keeps: Bool = true, again: FieldNow = .same) -> (field: FieldNow, keyboard: Focused.Keyboard, given: Int) {
+        func focused(_ field: FieldNow = .same, isChrome: Bool = true, isFront: Bool = false, isSecure: Bool = false, isPersons: Bool = false, takes: Bool = true, keeps: Bool = true,
+                     again: FieldNow = .same) -> (field: FieldNow, keyboard: Focused.Keyboard, given: Int) {
             var (given, isAsked) = (0, false)
-            let one = Focused(field, isChrome: isChrome, isFront: { isFront }, has: { given > 0 && takes && (keeps || !isAsked) }, gives: { given += 1 }, waits: {},
+            let one = Focused(field, isChrome: isChrome, isFront: { isFront }, isSecure: { isSecure }, isPersons: { isPersons }, has: { given > 0 && takes && (keeps || !isAsked) }, gives: { given += 1 }, waits: {},
                               again: { isAsked = true; return again })
             return (one.field, one.keyboard, given)
         }
@@ -517,6 +518,8 @@ enum Tests {
         precondition(focused(isChrome: false) == (.same, .front, 0) && focused(isChrome: false, isFront: true) == (.same, .has, 1), "an app that comes to the front for it")
         precondition(focused(.changed) == (.changed, .none, 0) && focused(.secure) == (.secure, .none, 0), "nothing moves for another field")
         precondition(focused(takes: false) == (.same, .none, 1))
+        precondition(focused(isSecure: true) == (.same, .none, 0) && focused(isPersons: true) == (.same, .none, 0), "nothing moves once the person types there, or a password anywhere")
+        precondition(focused(isChrome: false, isSecure: true) == (.same, .front, 0), "its window comes to the front first")
         precondition(focused(again: .secure) == (.secure, .has, 1) && focused(again: .changed) == (.changed, .has, 1), "a page can change a field once it has the keyboard")
         precondition(focused(keeps: false) == (.same, .none, 1), "a page can take the keyboard on to another field")
         // A date is typed into a part of its field, so what holds the keyboard may lie inside it.
@@ -529,9 +532,12 @@ enum Tests {
         precondition(persons(named: 41, front: 41, top: 41) && !persons(named: 50, front: 50, top: 50) && !persons(named: 0, front: 50, top: 50))
         precondition(persons(named: 0, front: 41, top: 41) && persons(named: 0, front: -1, top: nil), "in doubt it may")
         precondition(persons(named: 50, front: 41, top: 41) && persons(named: 50, front: 41, top: 50) && persons(named: 50, front: 50, top: 41), "while the person writes in Home's chat, the app beneath stays theirs")
-        let asked = try question(#"{"ask":3,"action":"focus","window":7,"field":{"role":"AXTextField","name":"Town","x":10,"y":20}}"#)
-        let line = try String(decoding: answerLine(asked.ask, Focused(.same, isChrome: true, isFront: { false }, has: { true }, gives: {}, waits: {}, again: { .same })), as: UTF8.self)
-        precondition(asked.action == .focus && line.contains(#""keyboard":"has""#) && line.contains(#""field":"same""#), line)
+        let asked = try question(#"{"ask":3,"action":"focus","window":7,"over":true,"raised":true,"field":{"role":"AXTextField","name":"Town","x":10,"y":20}}"#)
+        let line = try String(decoding: answerLine(asked.ask, Focused(.same, isChrome: true, isFront: { false }, isSecure: { false }, isPersons: { true }, has: { true }, gives: {}, waits: {}, again: { .same })), as: UTF8.self)
+        precondition(line.contains(#""persons":true"#) && line.contains(#""secure":false"#), line)
+        let (isOver, isRaised, isNot) = (try asked.over(), try asked.raised(), try question(#"{"ask":3,"action":"focus"}"#).over())
+        precondition(isOver && isRaised && !isNot)
+        precondition(asked.action == .focus && line.contains(#""keyboard":"none""#) && line.contains(#""field":"same""#), line)
     }
 
     static func question(_ line: String) throws -> Question {
