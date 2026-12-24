@@ -1,6 +1,6 @@
 ID: TURN-2
-Status: in-progress
-Landed:
+Status: landed
+Landed: ca8b37734
 Type: bug
 Created: 2026-12-24
 Project: turns
