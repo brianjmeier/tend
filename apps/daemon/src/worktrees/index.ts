@@ -193,6 +193,7 @@ export const worktrees = (
   repo: Repo,
   files: Files,
   root: string,
+  largest: number,
   check?: CheckBranch,
 ): Worktrees | { readonly kind: "refused"; readonly why: string } => {
   const why = rootRefusal(root);
@@ -331,7 +332,7 @@ export const worktrees = (
       return failed(
         `its commits could not be archived: ${faultWords(archived)}`,
       );
-    const removed = await repo.removeWorktree(worktree.at, changes);
+    const removed = await repo.removeWorktree(worktree.at, changes, largest);
     if (removed.kind !== "removed" && removed.kind !== "missing")
       return failed(faultWords(removed));
     const kept = removed.kind === "removed" ? removed.changes : null;

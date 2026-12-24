@@ -667,7 +667,12 @@ const daemon = async (
         program: (_garden, program) => program,
       },
     });
-    const trees = worktrees(working, world.files, `${UNDER}/worktrees`);
+    const trees = worktrees(
+      working,
+      world.files,
+      `${UNDER}/worktrees`,
+      100_000_000,
+    );
     if ("kind" in trees) throw new Error(trees.why);
     let asking: Asks | null = null;
     let shownReadings: Pick<Listeners, "readings"> | null = null;

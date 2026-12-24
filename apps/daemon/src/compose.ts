@@ -631,6 +631,9 @@ const DECISIONS_SETTING = SettingId.spelled(DECISIONS);
 
 const CREDENTIAL_BYTES = 32;
 
+// GitHub refuses a file over 100 MB, so no file a Tendy could push is larger.
+const LARGEST_KEPT_BYTES = 100_000_000;
+
 export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers");
 
 const MCP_PROXY_SERVERS_SETTING: SettingDecl = {
@@ -901,7 +904,13 @@ const composeIn = async (
     (name) => registry().tool(name) !== null,
     (within, name, input, signal) => running.run(within, name, input, signal),
   );
-  const trees = worktrees(repo, world.files, composition.worktrees, check);
+  const trees = worktrees(
+    repo,
+    world.files,
+    composition.worktrees,
+    LARGEST_KEPT_BYTES,
+    check,
+  );
   if ("kind" in trees) return { kind: "refused", why: trees.why };
   const state = `${under}/state`;
   await steps.next("the state document");

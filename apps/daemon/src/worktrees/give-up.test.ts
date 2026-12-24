@@ -70,7 +70,7 @@ const shed = async (): Promise<{
 }> => {
   const repo = fakeRepo();
   repo.serve(remote);
-  const trees = worktrees(repo, memFiles(), ROOT);
+  const trees = worktrees(repo, memFiles(), ROOT, 100_000_000);
   if ("kind" in trees) throw new Error(trees.why);
   await trees.checkout(
     moss,

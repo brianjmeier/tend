@@ -113,6 +113,7 @@ const served = async (): Promise<{
     ),
     world.files,
     root,
+    100_000_000,
   );
   if ("kind" in made) throw new Error(made.why);
   return {

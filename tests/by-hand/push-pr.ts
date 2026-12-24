@@ -313,7 +313,7 @@ const check = async (given: Given): Promise<number> => {
     GITHUB,
     "the bench machine",
   );
-  const kept = worktrees(repo, world.files, `${tmp}/worktrees`);
+  const kept = worktrees(repo, world.files, `${tmp}/worktrees`, 100_000_000);
   if ("kind" in kept) {
     console.log(`the worktrees cannot live under ${tmp}: ${kept.why}`);
     return 1;

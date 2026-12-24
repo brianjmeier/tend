@@ -7,6 +7,7 @@ import {
   type FakeRepo,
 } from "../../../../packages/repo/src/fake";
 import {
+  oversizedWords,
   parseRemote,
   type Remote,
   type Repo,
@@ -40,6 +41,7 @@ import {
 
 const ROOT = "/work/tendies";
 const REMOVED = { kind: "removed", changes: null } as const;
+const LARGEST = 1000;
 const remote = parseRemote("ssh://git.example/hours.git") as Remote;
 const branch = (text: string): Branch => parseBranch(text) as Branch;
 const ash = TendyId.spelled("t-ash");
@@ -53,7 +55,7 @@ const served = (): FakeRepo => {
 };
 
 const overIn = (repo: Repo, files: Files): Worktrees => {
-  const made = worktrees(foldered(repo, files), files, ROOT);
+  const made = worktrees(foldered(repo, files), files, ROOT, LARGEST);
   if ("kind" in made) throw new Error(made.why);
   return made;
 };
@@ -289,7 +291,7 @@ describe("worktrees", () => {
   });
 
   test("a root with a dot-folder segment is refused, saying why", () => {
-    const made = worktrees(served(), memFiles(), "/a/.local/b");
+    const made = worktrees(served(), memFiles(), "/a/.local/b", LARGEST);
 
     expect("kind" in made ? made.kind : null).toBe("refused");
     expect("kind" in made ? made.why : "").toContain("dot-folder");
@@ -298,7 +300,7 @@ describe("worktrees", () => {
   test("a root that is not an absolute path, or has an empty segment, is refused", () => {
     expect(
       ["work/tendies", "/work//tendies", "/work/tendies/", ""].map((root) => {
-        const made = worktrees(served(), memFiles(), root);
+        const made = worktrees(served(), memFiles(), root, LARGEST);
         return "kind" in made ? made.kind : "made";
       }),
     ).toEqual(["refused", "refused", "refused", "refused"]);
@@ -309,10 +311,10 @@ describe("worktrees", () => {
     const stuck = `${ROOT}/t-birch`;
     const repo: Repo = {
       ...fake,
-      removeWorktree: async (at, changes) =>
+      removeWorktree: async (at, changes, most) =>
         at === stuck
           ? { kind: "refused", why: "the folder is busy" }
-          : fake.removeWorktree(at, changes),
+          : fake.removeWorktree(at, changes, most),
     };
     const kept = over(repo);
     const live = TendyId.spelled("t-live");
@@ -481,6 +483,28 @@ describe("worktrees", () => {
       changes: ref("refs/tend/changes/t-dock/dock-work"),
     });
     expect(await heldBy(kept)).toEqual([]);
+  });
+
+  test("give up keeps a worktree holding a file no commit holds over the most it keeps, naming the file, and removes nothing", async () => {
+    const fake = served();
+    const kept = over(fake);
+    const held = tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    fake.touch(held.at);
+    const large = fake.large(held.at, LARGEST + 1);
+    if (large.kind !== "created") throw new Error("no file");
+
+    expect(await kept.giveUp(held, null)).toEqual({
+      kind: "failed",
+      at: held.at,
+      why: oversizedWords([large.file], LARGEST),
+    });
+    expect((await heldBy(kept)).map((one) => one.owner)).toEqual([ash]);
   });
 
   test("give up keeps a worktree whose unpushed commits cannot be archived, naming the fault, and removes nothing", async () => {
@@ -1119,7 +1143,7 @@ describe("giving up a worktree answers what happened, one reason for each way it
     const fake = served();
     const seen = await givenUp(
       fake,
-      (repo, at) => repo.removeWorktree(at, archive),
+      (repo, at) => repo.removeWorktree(at, archive, LARGEST),
       fake,
     );
     expect(seen.up).toEqual({ kind: "missing" });
