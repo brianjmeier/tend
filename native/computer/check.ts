@@ -8,7 +8,7 @@ const root = join(import.meta.dir, "../..");
 const out = join(root, ".cache/computer");
 mkdirSync(out, { recursive: true });
 const compile = (sources: readonly string[], to: string) =>
-  $`swiftc -parse-as-library -target arm64-apple-macosx14.0 ${sources.map((name) => join(import.meta.dir, name))} -o ${join(out, to)}`;
+  $`swiftc -parse-as-library -target arm64-apple-macosx14.0 -Xlinker -weak_framework -Xlinker LightweightCodeRequirements ${sources.map((name) => join(import.meta.dir, name))} -o ${join(out, to)}`;
 await Promise.all([
   compile(
     ["Computer.swift", "Panels.swift", "Acting.swift", "Tests.swift"],

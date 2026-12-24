@@ -52,6 +52,53 @@ export const driverFetched = async (
   return null;
 };
 
+/** What the played toolchain makes of the computer use helper. */
+export type HelperBuilt =
+  | "builds"
+  | "does not build"
+  | "links for good"
+  | "wants a newer macOS"
+  | "cannot be read";
+
+const FRAMEWORKS = "/System/Library/Frameworks";
+
+/** The helper is what it was linked with, so that reading it back says how it was asked for. */
+const linked = (args: readonly string[], how: HelperBuilt): string => {
+  const asked = args[args.indexOf("-target") + 1]!.replace(/^.*macosx/, "");
+  const newer = "LightweightCodeRequirements";
+  const isWeak = args.join(" ").includes(`-weak_framework -Xlinker ${newer}`);
+  return [
+    "Load command 0",
+    "      cmd LC_BUILD_VERSION",
+    `    minos ${how === "wants a newer macOS" ? "26.0" : asked}`,
+    "Load command 1",
+    "          cmd LC_LOAD_DYLIB",
+    `         name ${FRAMEWORKS}/AppKit.framework/Versions/C/AppKit (offset 24)`,
+    "Load command 2",
+    `          cmd ${isWeak && how !== "links for good" ? "LC_LOAD_WEAK_DYLIB" : "LC_LOAD_DYLIB"}`,
+    `         name ${FRAMEWORKS}/${newer}.framework/Versions/A/${newer} (offset 24)`,
+  ].join("\n");
+};
+
+/** Stands in for the programs that build the computer use helper and read it back. */
+export const helperBuilt = async (
+  files: Files,
+  { program, args }: Command,
+  how: HelperBuilt,
+): Promise<Output | null> => {
+  if (program === "/usr/bin/swiftc") {
+    if (how === "does not build") return ended(1, "swift build failed");
+    await files.writeProgram(
+      args.at(-1)!,
+      new TextEncoder().encode(linked(args, how)),
+    );
+    return ended(0, "");
+  }
+  if (program !== "/usr/bin/otool") return null;
+  if (how === "cannot be read") return ended(1, "not an object file");
+  return { ...ended(0, ""), stdout: await files.read(args.at(-1)!) };
+};
+
 export const writePinned = (files: Files, repo: string): Promise<void> =>
   files.writeAtomic(archiveOf(repo), PINNED);
 
