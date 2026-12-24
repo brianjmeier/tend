@@ -297,6 +297,24 @@ export const withoutSecrets = (rows: string, elements: unknown): string => {
 
 const ROW = /^([+~-])\s+(?:-\s+)?(?:\[(\d+)\]\s*)?(\S.*)$/;
 
+/** Which rows a reading says are new, changed or gone: a changed one by its number, the others by their kind, since they are numbered anew. */
+export const rowsTouched = ({
+  tree_diff,
+}: {
+  readonly [key: string]: unknown;
+}): ReadonlySet<string> =>
+  new Set(
+    String(tree_diff ?? "")
+      .split("\n")
+      .flatMap((line) => {
+        const [, sign, number, row = ""] = ROW.exec(line) ?? [];
+        if (sign === undefined) return [];
+        return [
+          `${sign}${sign === "~" && number !== undefined ? number : /^\S+/.exec(row)![0]}`,
+        ];
+      }),
+  );
+
 /** The rows a reading says are new, changed or gone. They carry no number: a Tendy acts only on what a look showed. */
 export const changedRows = (
   { tree_diff, elements }: { readonly [key: string]: unknown },
