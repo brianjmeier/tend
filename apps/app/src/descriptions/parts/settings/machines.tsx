@@ -43,6 +43,7 @@ import type { MachineRowAt } from "../../../settings/row-at";
 import { ROW } from "../../../settings/row";
 import { reaching, type AsksFirst } from "../../../settings/asked-change";
 import {
+  only,
   useDeclared,
   type DeclaredState,
 } from "../../../settings/use-declared";
@@ -56,6 +57,7 @@ import type { ViewerClock } from "../../../transcript/turn-time";
 import { useMachineLinks, type MachineLinks } from "../../../use-machine-links";
 import { useSettingsReaders, type SectionCalls } from "../../settings-port";
 import {
+  isSafetys,
   plainIn,
   SAID_HERE,
   SettingRows,
@@ -111,6 +113,20 @@ type Owned = {
   readonly asked: AskedOn;
   readonly linking: LinkingPlace;
   readonly away: string | null;
+};
+
+/** What this machine keeps of its own, as Settings draws it: Safety's in the Safety section, the rest under this machine. */
+export const useKeptHere = (sections: SectionCalls): DeclaredState => {
+  const here = sections.settingsHere;
+  const read = useCallback(async () => drawnHere(await here.read()), [here]);
+  return useDeclared(
+    sections.listings,
+    sections.secrets,
+    here.write,
+    THIS_MACHINE,
+    read,
+    useEveryGardenOn("this machine"),
+  );
 };
 
 const useEveryGardenOn = (name: string): AsksFirst =>
@@ -234,16 +250,7 @@ function MachineSettings({
   readonly sections: SectionCalls;
   readonly owned: Owned;
 }) {
-  const here = sections.settingsHere;
-  const read = useCallback(async () => drawnHere(await here.read()), [here]);
-  const declared = useDeclared(
-    sections.listings,
-    sections.secrets,
-    here.write,
-    THIS_MACHINE,
-    read,
-    useEveryGardenOn("this machine"),
-  );
+  const declared = only(useKeptHere(sections), (one) => !isSafetys(one));
   const none =
     declared.listing.kind === "read" && declared.listing.listed.length === 0;
   return (

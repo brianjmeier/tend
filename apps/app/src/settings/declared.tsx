@@ -241,8 +241,21 @@ const sourceOf = (from: From, at: RowAt): Mark | null => {
   };
 };
 
-export const markOf = (from: From, at: RowAt): Mark | null =>
-  at.marks === "garden" && at.drawn.kind === "live" ? sourceOf(from, at) : null;
+/** This machine's own list holds, beside its own, what of the garden above does not count here. */
+const uncountedOf = (from: From, at: RowAt): Mark | null =>
+  from.kind === "chosen"
+    ? {
+        words: `${at.nameOf(from.at)}'s, does not count here`,
+        tone: "plain",
+      }
+    : null;
+
+export const markOf = (from: From, at: RowAt): Mark | null => {
+  if (at.marks === "machine") return uncountedOf(from, at);
+  return at.marks === "garden" && at.drawn.kind === "live"
+    ? sourceOf(from, at)
+    : null;
+};
 
 export function Was({ was }: { readonly was: HeldWas }) {
   return (

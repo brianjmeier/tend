@@ -2967,16 +2967,24 @@ describe("a garden's settings", () => {
     [
       "its critical settings",
       ["agents.sound", "agents.bell"],
+      "look",
       "Home runs on a linked machine, so the critical settings here are not decided there.",
     ],
     [
       "one of them",
       ["agents.sound"],
+      "look",
       "Home runs on a linked machine, so Sound here is not decided there.",
     ],
-  ])(
+    [
+      "what Safety allows",
+      ["agents.sound", "agents.bell"],
+      "safety",
+      "Home runs on a linked machine, so what Safety allows here is not decided there.",
+    ],
+  ] as const)(
     "a garden under one on a linked machine says once that %s cannot be decided there",
-    async (_which, passing, words) => {
+    async (_which, passing, job, words) => {
       const listed = (id: string, label: string): ListedSetting => ({
         setting: {
           id: SettingId.spelled(id),
@@ -2986,12 +2994,12 @@ describe("a garden's settings", () => {
           value: true,
         },
         heading: "Agents",
-        job: tendJobListed("look"),
+        job: tendJobListed(job),
         chosen: false,
         from: { kind: "default" },
         above: { kind: "default" },
         critical: null,
-        passes: passing.includes(id) ? HOME : null,
+        passes: (passing as readonly string[]).includes(id) ? HOME : null,
         aboveValue: true,
         default: true,
         items: null,
@@ -3017,6 +3025,109 @@ describe("a garden's settings", () => {
       ).toEqual([words]);
     },
   );
+});
+
+describe("Safety while Home runs on another machine", () => {
+  const RULES_ID = SettingId.spelled(RULES.id);
+  const [ls, make, rm] = [
+    { kind: "command", tier: "allow", pattern: "ls" },
+    { kind: "command", tier: "allow", pattern: "make bread" },
+    { kind: "command", tier: "deny", pattern: "rm *" },
+  ];
+  const AT_HOME: From = { kind: "chosen", at: HOME };
+  const HERE: From = { kind: "machine" };
+  const rulesRow = (
+    own: readonly Json[],
+    from: From,
+    items: readonly ListItem[],
+    passes: TendyId | null,
+  ): ListedSetting => ({
+    setting: {
+      id: RULES_ID,
+      path: [],
+      label: RULES.label,
+      control: RULES.control,
+      value: [...own],
+    },
+    heading: RULES.heading,
+    job: tendJobListed("safety"),
+    chosen: own.length > 0,
+    from,
+    above: { kind: "default" },
+    critical: null,
+    passes,
+    aboveValue: null,
+    default: [],
+    items,
+  });
+  const itemsOf = (values: readonly Json[], from: From): readonly ListItem[] =>
+    values.map((value) => ({ value, from }));
+
+  const shownWith = async (here: readonly ListedSetting[]) => {
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "settings.list": () =>
+          answered([
+            rulesRow([ls, rm], AT_HOME, itemsOf([ls, rm], AT_HOME), null),
+          ]),
+        "settings.listHere": () => answered(here),
+        "settings.changeHere": ({ id }) =>
+          answered({ kind: "done", done: { changed: [id] } }),
+      },
+    });
+    cleanup();
+    await drawnIn(
+      dataOn("local", LOCAL),
+      client,
+      atJob("safety"),
+      null,
+      () => {},
+    );
+    await waitFor(() => expect(row(RULES_ID)).not.toBeNull());
+    await act(async () => {});
+    return client;
+  };
+  const group = (): HTMLElement | null =>
+    within(document.body).queryByRole("region", { name: "On this computer" });
+
+  test("what is kept on this computer stands in a group of its own, with what of Home's does not count here, and is taken out there", async () => {
+    const client = await shownWith([
+      rulesRow(
+        [make],
+        HERE,
+        [...itemsOf([make], HERE), ...itemsOf([ls], AT_HOME)],
+        HOME,
+      ),
+    ]);
+    const here = within(group()!);
+    expect(
+      [...group()!.querySelectorAll("[data-source-mark]")].map(
+        (one) => one.textContent,
+      ),
+    ).toEqual(["Home's, does not count here"]);
+    expect([
+      here.getByText("make bread").textContent,
+      here.getByText("ls").textContent,
+      here.queryByText("rm *"),
+      here.queryByRole("button", { name: "Remove ls" }),
+    ]).toEqual(["make bread", "ls", null, null]);
+    await press(here.getByRole("button", { name: "Remove make bread" }));
+    await waitFor(() =>
+      expect(
+        client.calls
+          .filter((one) => one.name === "settings.changeHere")
+          .map((one) => one.input),
+      ).toEqual([{ id: RULES_ID, value: null, was: [make] }]),
+    );
+  });
+
+  test("with nothing listed for this computer, the group is not there", async () => {
+    await shownWith([]);
+    expect(group()).toBeNull();
+  });
 });
 
 const WORDS = "made-up-secret-words-3f9";
