@@ -1,9 +1,11 @@
 import {
   archiveOf,
   driverFetched,
+  helperBuilt,
   writeFaces,
   writePinned,
   type Fetched,
+  type HelperBuilt,
 } from "./mac-driver-fixture";
 import { SHEETS } from "../../app/src/face/sprite";
 import { FACES } from "./app";
@@ -121,7 +123,7 @@ type Bench = {
 };
 
 type Fails = {
-  readonly swift: boolean;
+  readonly helper: HelperBuilt;
   readonly cargo: boolean;
   readonly sign: boolean;
   readonly verify: boolean;
@@ -129,7 +131,7 @@ type Fails = {
 };
 
 const NONE: Fails = {
-  swift: false,
+  helper: "builds",
   cargo: false,
   sign: false,
   verify: false,
@@ -170,16 +172,10 @@ const benched = async (fails: Fails = NONE): Promise<Bench> => {
     ...bench.processes,
     run: async (cmd) => {
       ran.push(cmd);
-      if (cmd.program === "/usr/bin/swiftc") {
-        if (fails.swift) return said("swift build failed", 1);
-        await bench.files.writeProgram(
-          cmd.args.at(-1)!,
-          encoded("computer use"),
-        );
-        return said("");
-      }
-      const driver = await driverFetched(bench.files, cmd, fails.driver);
-      if (driver !== null) return driver;
+      const fetchedOrBuilt =
+        (await driverFetched(bench.files, cmd, fails.driver)) ??
+        (await helperBuilt(bench.files, cmd, fails.helper));
+      if (fetchedOrBuilt !== null) return fetchedOrBuilt;
       if (cmd.program === CARGO) {
         if (fails.cargo)
           return said("error[E0425]: cannot find value `x`", 101);
@@ -694,13 +690,31 @@ describe("what stops the build command from making the app", () => {
   test("an app missing computer use stops before signing", async () => {
     const { answer, signed } = await refusalOf(ASKED, BUILT, {
       ...NONE,
-      swift: true,
+      helper: "does not build",
     });
     expect(answer).toEqual({
       kind: "refused",
       why: "The Mac computer use helper did not build: swift build failed",
     });
     expect(signed).toEqual([]);
+  });
+
+  test("a computer use helper that would not start on the oldest macOS Tend runs on stops the build before signing", async () => {
+    for (const [helper, words] of [
+      ["links for good", "it cannot start without LightweightCodeRequirements"],
+      ["wants a newer macOS", "it was built for macOS 26.0"],
+      ["cannot be read", "not an object file"],
+    ] as const) {
+      const { answer, signed } = await refusalOf(ASKED, BUILT, {
+        ...NONE,
+        helper,
+      });
+      expect(answer).toEqual({
+        kind: "refused",
+        why: `The Mac computer use helper would not start on macOS 14.0: ${words}`,
+      });
+      expect(signed).toEqual([]);
+    }
   });
 
   test("a Tendy over the desktop wears the sheet it wears in the window", () => {
