@@ -35,6 +35,7 @@ const dismissed = (review: string, by: Author | null): Dismissal => ({
   review,
   by,
   was: "CHANGES_REQUESTED",
+  byPush: false,
 });
 
 const kim = person("kim");
@@ -112,6 +113,24 @@ describe("whether a pull request may land", () => {
         }),
       ),
     ).toEqual([]);
+  });
+
+  test("an approval after a change request answers it for good, though a push dismissed that approval", () => {
+    const reviews = [
+      reviewed("R1", kim, "CHANGES_REQUESTED", OLD_HEAD),
+      reviewed("R2", kim, "DISMISSED", OLD_HEAD),
+      reviewed("R3", ana, "APPROVED", HEAD),
+    ];
+    const pushed = handFacts({
+      reviews,
+      dismissals: [{ review: "R2", by: ana, was: "APPROVED", byPush: true }],
+    });
+    expect(shut(pushed)).toEqual([]);
+    const withdrawn = handFacts({
+      reviews,
+      dismissals: [{ review: "R2", by: kim, was: "APPROVED", byPush: false }],
+    });
+    expect(shut(withdrawn)).toEqual(["changesAnswered"]);
   });
 
   test("a change request blocks until a person dismisses it", () => {
