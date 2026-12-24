@@ -850,15 +850,55 @@ const stuckOn = async (
 const asksOfGone = (key: string, loop: Loop): boolean =>
   loop.asking === reviewerGoneKey(recordOf(key));
 
+const replacedReview = async (
+  tend: Tend,
+  head: TendyId,
+  key: string,
+  loop: Loop,
+  pull: Pull,
+  builds: boolean,
+): Promise<{ readonly kind: "loop"; readonly loop: Loop } | Answer> => {
+  const handed = loop.handedIn;
+  if (handed === null || loop.verdict !== null) return { kind: "loop", loop };
+  const read = valueOf(
+    await tend.call("review.reviewed", { key: loop.reviewKey ?? pull.url }),
+    "reviewed",
+    reviewedCodec,
+  );
+  if (read.kind !== "value") return read;
+  const review = reviewAt(read.value?.rounds ?? [], handed.head, loop.round);
+  if (review?.verdict !== "changes") return { kind: "loop", loop };
+  const after = afterVerdict(loop, review, builds);
+  const sent = await claimedThen(tend, key, loop, after, () =>
+    loop.round > STEP_BACK_AFTER
+      ? tend.mail(
+          head,
+          reviewDirection(
+            nameOf(tend, loop.tendy),
+            pull.url,
+            handed.head,
+            findingLines(review.findings),
+          ),
+        )
+      : acted(tend, loop, pull, handed, review, builds),
+  );
+  if (sent.kind === "moved") return LOOKED;
+  return sent.kind === "done" ? { kind: "loop", loop: after } : sent;
+};
+
 const handedTo = async (
   tend: Tend,
+  head: TendyId,
   key: string,
-  was: Loop,
+  before: Loop,
   pull: Pull,
   facts: Facts,
   hand: Hand,
   builds: boolean,
 ): Promise<Answer> => {
+  const missed = await replacedReview(tend, head, key, before, pull, builds);
+  if (missed.kind !== "loop") return missed;
+  const was = missed.loop;
   const closed = asksOfGone(key, was)
     ? await askClosed(tend, reviewerGoneKey(recordOf(key)), HANDED_IN_AGAIN_WHY)
     : LOOKED;
@@ -940,7 +980,12 @@ const acted = async (
     return tend.call("build.assign", {
       key: loop.assigned.key,
       role: BUILDER_ROLE,
-      work: { kind: "findings", findings: review.findings as unknown as Json },
+      work: {
+        kind: "findings",
+        findings: review.findings as unknown as Json,
+        round: Math.max(loop.round, 1),
+        head: handed.head,
+      },
       then: { kind: "draft" },
     });
   if (builder) {
@@ -1002,6 +1047,24 @@ const changeLoop = async (
   return changed ? "changed" : "moved";
 };
 
+const claimedThen = async (
+  tend: Tend,
+  key: string,
+  loop: Loop,
+  after: Loop,
+  act: () => Promise<Answer>,
+): Promise<{ readonly kind: "moved" } | Answer> => {
+  const claim = await changeLoop(tend, key, loop, after);
+  if (claim === "unkept") return KEPT_NOTHING;
+  if (claim === "moved") return { kind: "moved" };
+  const acts = await act();
+  if (acts.kind !== "refused") return acts;
+  const release = () => changeLoop(tend, key, after, loop);
+  if ((await release()) === "unkept" && (await release()) === "unkept")
+    return KEPT_NOTHING;
+  return acts;
+};
+
 const sendAfterChange = async (
   tend: Tend,
   head: TendyId,
@@ -1010,15 +1073,10 @@ const sendAfterChange = async (
   after: Loop,
   words: string,
 ): Promise<Answer> => {
-  const claim = await changeLoop(tend, key, loop, after);
-  if (claim === "unkept") return KEPT_NOTHING;
-  if (claim === "moved") return LOOKED;
-  const told = await tend.mail(head, words);
-  if (told.kind !== "refused") return told;
-  const release = () => changeLoop(tend, key, after, loop);
-  if ((await release()) === "unkept" && (await release()) === "unkept")
-    return KEPT_NOTHING;
-  return told;
+  const sent = await claimedThen(tend, key, loop, after, () =>
+    tend.mail(head, words),
+  );
+  return sent.kind === "moved" ? LOOKED : sent;
 };
 
 type Rounds = NonNullable<Reviewed>["rounds"];
@@ -1777,7 +1835,7 @@ const lookedOpen = async (
   if (builds && (next?.head ?? loop.handedIn?.head) !== facts.head)
     return LOOKED;
   if (next !== null)
-    return handedTo(tend, key, loop, pull, facts, next, builds);
+    return handedTo(tend, head, key, loop, pull, facts, next, builds);
   if (loop.handedIn === null) return LOOKED;
   if (loop.reviewer === null)
     return reviewing(

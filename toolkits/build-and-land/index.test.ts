@@ -1808,6 +1808,47 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     ] as never);
   });
 
+  test("findings posted on a head its Builder replaced meanwhile still reach the Builder, marked as about that head and under the round the Reviewer used; the newer head goes to the same Reviewer as round 2, whose findings reach the Builder as round 2", async () => {
+    const loop = loopGarden();
+    const { g, start, shows, look, heads, reviewers } = loop;
+    const built = await start("shelf", "Build the shelf.");
+    const reviewer = await firstRound(loop, built);
+    const first = heads.get(built)!;
+    doneOf(await loop.handIn(built, "Keep the lid on"));
+    const second = heads.get(built)!;
+    doneOf(
+      await g.tendOf(reviewer).call("review.post", {
+        head: first,
+        verdict: "changes",
+        summary: "Ran the shelf tests.",
+        findings: [FINDING],
+      }),
+    );
+    shows(built);
+    await look();
+    const replaced = mailedTo(loop, built);
+    doneOf(await loop.post(reviewer, built, "changes"));
+    shows(built);
+    await look();
+    const letters = mailedTo(loop, built).filter((one) =>
+      one.includes("src/shelf.ts:4: It drops the lid."),
+    );
+    expect([
+      replaced.filter((one) => one.includes(FINDING.body)).length,
+      letters.map((one) => one.split("\n")[0]),
+      g.standsAt(reviewer),
+      reviewers(),
+    ]).toEqual([
+      1,
+      [
+        `Round 1 review of ${first}, a head you have handed in again since: findings. Check each against your newest head, fix what still holds, then hand in again with build.handIn, or stop with build.stop.`,
+        `Round 2 review of ${second}: findings on your change. Check each against the code, fix what holds, then hand in again with build.handIn, or stop with build.stop.`,
+      ],
+      second,
+      [reviewer],
+    ] as never);
+  });
+
   test("an ask raised whose record could not be kept is not raised twice: the next look keeps it and tells the head once", async () => {
     const loop = loopGarden();
     const { g, start, look, shows, asked, toHead, entry } = loop;
@@ -6346,6 +6387,105 @@ describe("build-and-land.take puts work already in progress in", () => {
       1,
       1,
     ] as never);
+  });
+
+  const pushedTo = (
+    loop: ReturnType<typeof loopGarden>,
+    commit: string,
+  ): Answered =>
+    detailOf(
+      {
+        ...pull(1, 1),
+        id: "PR1",
+        headRefOid: commit,
+        baseRefOid: BASE,
+        isDraft: false,
+      },
+      { login: TEND },
+    );
+
+  const takenAt = async (
+    loop: ReturnType<typeof loopGarden>,
+  ): Promise<{ readonly fixer: TendyId; readonly first: string }> => {
+    const fixer = await plantedFixer(loop, "Kettle");
+    doneOf(
+      await loop.g
+        .tendOf(fixer)
+        .call("seam.take", { owner: "o", repo: "r", number: 1 }),
+    );
+    const first = loop.g.offer(REMOTE).commit;
+    answer(loop.g.world.http, pushedTo(loop, first));
+    doneOf(
+      await loop.lead.call("build-and-land.take", {
+        tendy: fixer,
+        owner: "o",
+        repo: "r",
+        number: 1,
+      }),
+    );
+    return { fixer, first };
+  };
+
+  test.each([0, 1])(
+    "findings on a head its Fixer pushed over reach the Fixer once, even when keeping the look's save %d fails and the next look tries again",
+    async (broken) => {
+      const loop = loopGarden();
+      const { g, look, reviewers } = loop;
+      const { fixer, first } = await takenAt(loop);
+      const reviewer = reviewers()[0]!;
+      doneOf(
+        await g.tendOf(reviewer).call("review.post", {
+          head: first,
+          verdict: "changes",
+          summary: "Ran the kettle tests.",
+          findings: [FINDING],
+        }),
+      );
+      const second = g.offer(REMOTE).commit;
+      g.breakOnce({ keep: "build-and-land" }, broken);
+      for (const _ of [1, 2, 3]) {
+        answer(g.world.http, pushedTo(loop, second));
+        await look();
+      }
+      expect([
+        mailedTo(loop, fixer).filter((one) => one.includes(FINDING.body))
+          .length,
+        g.standsAt(reviewer),
+        reviewers(),
+      ]).toEqual([1, second, [reviewer]] as never);
+    },
+  );
+
+  test("findings past the third round on a head its Fixer pushed over go to the garden head as a step back, not to the Fixer", async () => {
+    const loop = loopGarden();
+    const { g, look, reviewers, toHead } = loop;
+    const { fixer } = await takenAt(loop);
+    const reviewer = reviewers()[0]!;
+    const moved = async (): Promise<string> => {
+      const commit = g.offer(REMOTE).commit;
+      answer(g.world.http, pushedTo(loop, commit));
+      await look();
+      return commit;
+    };
+    await moved();
+    await moved();
+    const fourth = await moved();
+    doneOf(
+      await g.tendOf(reviewer).call("review.post", {
+        head: fourth,
+        verdict: "changes",
+        summary: "Ran the kettle tests.",
+        findings: [FINDING],
+      }),
+    );
+    const fifth = await moved();
+    expect([
+      mailedTo(loop, fixer).filter((one) => one.includes(FINDING.body)).length,
+      toHead().filter(
+        (one) => one.includes("step-back") && one.includes(FINDING.body),
+      ).length,
+      g.standsAt(reviewer),
+    ]).toEqual([0, 1, fifth] as never);
   });
 
   test("a taken pull request keeps its Reviewer on the fourth and fifth heads without asking the person", async () => {
