@@ -192,8 +192,11 @@ every app and space. It names the Tendy and says which of two things it does:
   screen. The
   person can also press Escape, except while a password field has the keyboard:
   macOS hides every key from Tend then, and the button still works. One Tendy at a time can take over. That Tendy
-  stands on the desktop in its role's colours, whether or not Home's overlay is
-  on. It flies to each thing it acts on in 120 ms, jabs at what it clicks, and
+  stands on the desktop in its role's colours, as big as the overlay draws Home.
+  When it is Home and the overlay shows it, it is the overlay's own Tendy: it
+  comes out from where the overlay shows it, and goes back there once you have
+  the computer again, so one Home stands on the screen. Any other Tendy, and
+  Home with the overlay off, comes out from under the bar. It flies to each thing it acts on in 120 ms, jabs at what it clicks, and
   types on a small keyboard of its own. All of that plays while the action runs,
   so it never slows one down. Each screen has a panel of its own for it, and it
   flies from one screen into the next. It follows the pointer through a drag. With Reduce
@@ -484,7 +487,11 @@ A daemon with no helper beside it refuses in words.
   as long as it lives, saying whether it is on the screen. A page hidden with
   Tend, or not shown yet, says it is not. It is how the daemon knows Tendy is
   on the screen, and how the page hears at once that one of the overlay's
-  settings changed. `overlay.there` says whether Tendy is on
+  settings changed. It also tells the page to hide Home's Tendy while computer
+  use draws it out at work, and to show it again; on its next call the page
+  says it did, and where Tendy's feet stand on the screen, which it reads from
+  the window with `overlay_seat`. A page that has not done so within a second
+  is not waited for. `overlay.there` says whether Tendy is on
   the screen.
   While Tend is hidden the page neither watches nor listens for the wake
   word, and it goes on with both when Tend is back. The time limit on

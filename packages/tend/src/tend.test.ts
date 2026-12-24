@@ -905,3 +905,54 @@ describe("the real tools of the MCP server a toolkit redefines", () => {
     ] as never);
   });
 });
+
+describe("the overlay's own drawing of a Tendy", () => {
+  const TENDY = TendyId.spelled("t-home");
+  const CORNER = { x: 1300, y: 860 };
+  const opened = (toolkit: string, told: string[]) =>
+    openTend({
+      host: new Proxy({} as Host, {
+        get: (_target, verb) =>
+          verb === "computer"
+            ? {
+                overlayTendy: async (tendy: TendyId, drawn: string) => {
+                  told.push(`${tendy} ${drawn}`);
+                  return CORNER;
+                },
+              }
+            : () => {
+                throw new Error(`${String(verb)} reached the host`);
+              },
+      }),
+      caller: toolkitCaller(TENDY),
+      madeBy: { kind: "caller" },
+      machine: localMachine(),
+      build: BuildId.spelled("test.1"),
+      builtFrom: FROM_UNKNOWN,
+      world: fakeWorld(0).world,
+      folders: "/under/toolkits",
+      store: {
+        get: async () => null,
+        put: async () => ({ kind: "written" }),
+        remove: async () => ({ kind: "written" }),
+        keys: async () => [],
+        update: async () => ({ kind: "written" }),
+        transact: async () => ({ kind: "written" }),
+      },
+      toolkit: ToolkitId.spelled(toolkit),
+    });
+
+  test("is hidden and shown for computer use alone, which hears where it stands, also once the call that took over has ended, since it goes back after", async () => {
+    const told: string[] = [];
+    const ours = opened("computer", told);
+    const hidden = await ours.tend.computer?.overlayTendy(TENDY, "hidden");
+    ours.end();
+    const shown = await ours.tend.computer?.overlayTendy(TENDY, "shown");
+    expect([hidden, shown, told, opened("shelf", told).tend.computer]).toEqual([
+      CORNER,
+      CORNER,
+      ["t-home hidden", "t-home shown"],
+      null,
+    ]);
+  });
+});

@@ -586,8 +586,8 @@ enum Mac {
         case .window: answered = try? answerLine(question.ask, ready(question))
         case .focus: answered = try? answerLine(question.ask, focus(question))
         case .app: answered = try? answerLine(question.ask, found(question.app(), leaving: question.excluded()))
-        // The bar does that itself, since it alone heard who pressed.
-        case .release: answered = nil
+        // The bar answers those itself: it alone heard who pressed, and knows where its Tendy goes.
+        case .release, .arrived: answered = nil
         }
         return answered ?? noAnswerLine(question.ask)
     }

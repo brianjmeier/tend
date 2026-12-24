@@ -19,6 +19,8 @@ export type Use = {
   readonly name: string;
   readonly face: string;
   readonly mode: Mode;
+  /** Where it comes out from to take over, and goes back to: where the overlay shows it. Null under the bar. */
+  readonly stands: Spot | null;
   // The app it last acted in from behind, which a later look does not hide.
   readonly worked: string | null;
 };
@@ -40,20 +42,24 @@ export type Row = {
   readonly press: string;
   readonly front: boolean;
   readonly face: string;
+  readonly stands: Spot | null;
 };
 
 /** What the Tendy on the desktop is seen doing, and where. With no place it stays where it is. */
-export type Act = {
+export type Acting = {
   readonly does: "click" | "type" | "go";
   readonly at: Spot | null;
 };
+
+/** Once it is back where it came out from, it leaves. */
+export type Act = Acting | { readonly does: "leave"; readonly at: null };
 
 export const NEEDS_MAC =
   "Computer use needs the person's Mac running Tend for macOS.";
 
 export const rowOf = (
   tendy: TendyId,
-  { name, face, mode }: Omit<Use, "worked">,
+  { name, face, mode, stands }: Omit<Use, "worked">,
 ): Row => {
   if (mode.kind === "front")
     return {
@@ -62,6 +68,7 @@ export const rowOf = (
       press: "Take it back",
       front: true,
       face,
+      stands,
     };
   return {
     tendy,
@@ -72,6 +79,7 @@ export const rowOf = (
     press: "Stop",
     front: false,
     face,
+    stands: null,
   };
 };
 
@@ -93,6 +101,7 @@ export const pastRowOf = (
     press: "Stop",
     front: false,
     face,
+    stands: null,
   };
 };
 
@@ -100,6 +109,7 @@ export const openBar = async (
   world: World,
   helper: string,
   stop: (tendy: TendyId) => void,
+  ended: () => void,
 ): Promise<Bar | string> => {
   const started = await world.processes.pipe({
     program: helper,
@@ -133,6 +143,7 @@ export const openBar = async (
         over = true;
         resolve(false);
         for (const settle of waiting.values()) settle(null);
+        ended();
       });
   });
   await write({ action: "bar" }).catch(close);

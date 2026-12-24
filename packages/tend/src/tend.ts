@@ -121,7 +121,7 @@ import {
   type OpenAsksRead,
   type TroublesOpenRead,
 } from "./open-asks";
-import type { ChatKeyboard } from "../../protocol/src/overlay";
+import type { ChatKeyboard, Drawn, OnScreen } from "../../protocol/src/overlay";
 import type { AllowedApp } from "./allowed-apps";
 import { LANDED_BY_ITS_TENDY, PERSON_LANDS_NOTHING } from "./land";
 
@@ -378,6 +378,8 @@ export type ComputerUse = {
   allowApp(app: AllowedApp): Promise<Answer>;
   // Has the overlay's chat let the keyboard go for a Tendy that takes over, unless the person uses it there.
   freeKeyboard(): Promise<ChatKeyboard>;
+  // Has the overlay show or hide its own drawing of that Tendy, while computer use draws it out at work, and answers where it stands: the point under its feet on the screen. Null when the overlay does not show that Tendy, or did not do it within a second.
+  overlayTendy(tendy: TendyId, drawn: Drawn): Promise<OnScreen | null>;
 };
 
 export type Tend = {
@@ -1400,6 +1402,8 @@ export const openTend = (opening: Opening): Opened => {
               ending.signal.aborted
                 ? Promise.resolve("used")
                 : host.computer.freeKeyboard(),
+            overlayTendy: (tendy, drawn) =>
+              host.computer.overlayTendy(tendy, drawn),
           }
         : null,
     lastWrote: (tendy) => host.lastWrote(tendy),

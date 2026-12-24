@@ -51,6 +51,11 @@ final class Bar: NSObject {
     /// The one Tendy, drawn once for each screen, since macOS shows a window on one screen only.
     private var actors: [Actor] = []
     private var face: String?
+    /// Where the overlay shows the Tendy, which came out from there and goes back there before it leaves.
+    private var home: CGPoint?
+    /// When the Tendy stands where it was last sent.
+    private var arrives: CFTimeInterval = 0
+    private var goesHome = false
     private var monitors: [Any] = []
     private var presses = Presses()
     private var buttonMonitors: [Any] = []
@@ -66,6 +71,10 @@ final class Bar: NSObject {
                     if question.action == .release {
                         // The driver has just ended, and what was pressed until then may still be on its way here.
                         DispatchQueue.main.asyncAfter(deadline: .now() + STILL_COMING) { MainActor.assumeIsolated { self.release(question.ask) } }
+                        continue
+                    }
+                    if question.action == .arrived {
+                        Bar.onMain { self.arrived(question.ask) }
                         continue
                     }
                     // Through the main thread, so an answer means the rows sent before it are drawn. Then off it, so an app that hangs never holds Stop.
@@ -116,7 +125,7 @@ final class Bar: NSObject {
         edges = []
         let front = rows.contains(where: \.front)
         watch(front)
-        if !front { vanish() }
+        if !front { goBack() }
         guard !rows.isEmpty, let screen = NSScreen.screens.first else { return }
         if front {
             edges = NSScreen.screens.map { one in
@@ -141,10 +150,13 @@ final class Bar: NSObject {
         ])
     }
 
+    /// Where the Tendy comes out from: where the overlay shows it, or else under the bar.
     private func appear(under pill: NSRect) {
-        guard let face = rows.first(where: \.front)?.face else { return }
+        guard let row = rows.first(where: \.front) else { return }
+        goesHome = false
         let screens = NSScreen.screens.map(\.frame)
-        if actors.map(\.stage.frame) == screens, self.face == face { return }
+        let from = row.stands.flatMap(onScreen)
+        if actors.map(\.stage.frame) == screens, face == row.face, home == from { return }
         vanish()
         actors = screens.compactMap { screen in
             let view = NSView()
@@ -152,25 +164,54 @@ final class Bar: NSObject {
             let stage = panel(screen, view)
             stage.ignoresMouseEvents = true
             stage.orderFrontRegardless()
-            return Actor(face, on: stage, accent: ACCENT)
+            return Actor(row.face, on: stage, accent: ACCENT)
         }
-        self.face = face
-        actors.forEach { $0.appear(at: CGPoint(x: pill.midX, y: pill.minY)) }
+        face = row.face
+        home = from
+        arrives = CACurrentMediaTime()
+        if let from {
+            actors.forEach { $0.appear(standing: from) }
+        } else {
+            actors.forEach { $0.appear(at: CGPoint(x: pill.midX, y: pill.minY)) }
+        }
+    }
+
+    /// One that came out of the overlay goes back there and waits to leave, so the overlay shows its own first.
+    private func goBack() {
+        guard let home else { return vanish() }
+        guard !goesHome else { return }
+        goesHome = true
+        arrives = CACurrentMediaTime() + (actors.map { $0.back(to: home) }.max() ?? 0)
     }
 
     private func vanish() {
         actors.forEach { $0.leave() }
         actors = []
+        home = nil
+        goesHome = false
+    }
+
+    /// Answers once the Tendy stands where it was last sent.
+    private func arrived(_ ask: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, arrives - CACurrentMediaTime())) {
+            say((try? answerLine(ask, [String: Int]())) ?? noAnswerLine(ask))
+        }
+    }
+
+    /// A point from the top left of the main screen, as AppKit has it.
+    private func onScreen(_ spot: Act.Spot) -> CGPoint? {
+        NSScreen.screens.first.map { CGPoint(x: spot.x, y: $0.frame.maxY - spot.y) }
     }
 
     private func act(_ act: Act) {
-        guard let main = NSScreen.screens.first else { return }
-        let spot = act.at.map { CGPoint(x: $0.x, y: main.frame.maxY - $0.y) }
+        if act.does == .leave { return vanish() }
+        let spot = act.at.flatMap(onScreen)
         for actor in actors {
             switch act.does {
             case .click: actor.click(at: spot)
             case .type: actor.type(at: spot)
             case .go: if let spot { actor.go(to: spot) }
+            case .leave: break
             }
         }
     }

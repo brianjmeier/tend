@@ -12,7 +12,7 @@ import {
   type TendyId,
 } from "tend";
 import { allow, askApp, CARD_NEEDED, cardGone, notNow } from "./allow";
-import type { Act } from "./bar";
+import type { Acting } from "./bar";
 import { changedInTime } from "./changed";
 import type { Told } from "./driver";
 import {
@@ -302,7 +302,7 @@ const aimOf = ({ element, x, y }: Fields): Aim | null => {
   return typeof x === "number" && typeof y === "number" ? { x, y } : null;
 };
 
-const SEEN_DOING: { readonly [name in InWindow]: Act["does"] } = {
+const SEEN_DOING: { readonly [name in InWindow]: Acting["does"] } = {
   click: "click",
   set: "click",
   menu: "click",

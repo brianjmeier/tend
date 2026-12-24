@@ -7,6 +7,7 @@ import type {
   TrayPort,
   TrayShown,
 } from "../../app/src/overlay/tray";
+import type { OnScreen } from "../../../packages/protocol/src/overlay";
 import type { Heard, Shell } from "../../app/src/shell-bridge";
 import type { ShellCommands } from "../../app/src/updates/updates";
 import type { FullScreen } from "../../app/src/screen/window-screen";
@@ -67,6 +68,7 @@ export const trayIn = (
             window.removeEventListener("blur", lost);
           };
         },
+        seat: () => invoke<OnScreen>("overlay_seat"),
       }
     : null;
 

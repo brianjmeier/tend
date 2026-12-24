@@ -635,13 +635,19 @@ enum Tests {
     }
 
     static func bar() throws {
-        let sent = #"{"rows":[{"tendy":"a","words":"Perilla is using your computer: sorting slides","press":"Take it back","front":true,"face":"role-2"}]}"#
+        let sent = #"{"rows":[{"tendy":"a","words":"Perilla is using your computer: sorting slides","press":"Take it back","front":true,"face":"role-2","stands":null},{"tendy":"h","words":"Home is using your computer: filing","press":"Take it back","front":true,"face":"home","stands":{"x":1356,"y":960}}]}"#
         let rows = try JSONDecoder().decode(Sent.self, from: Data(sent.utf8)).rows
-        precondition(rows == [Row(tendy: "a", words: "Perilla is using your computer: sorting slides", press: "Take it back", front: true, face: "role-2")])
-        let acts = try [#"{"act":{"does":"click","at":{"x":12.5,"y":40}}}"#, #"{"act":{"does":"type","at":null}}"#, #"{"act":{"does":"go","at":null}}"#].map {
+        precondition(rows == [Row(tendy: "a", words: "Perilla is using your computer: sorting slides", press: "Take it back", front: true, face: "role-2", stands: nil),
+                              Row(tendy: "h", words: "Home is using your computer: filing", press: "Take it back", front: true, face: "home", stands: Act.Spot(x: 1356, y: 960))])
+        let acts = try [#"{"act":{"does":"click","at":{"x":12.5,"y":40}}}"#, #"{"act":{"does":"type","at":null}}"#, #"{"act":{"does":"go","at":null}}"#, #"{"act":{"does":"leave","at":null}}"#].map {
             try JSONDecoder().decode(Sent.self, from: Data($0.utf8)).act
         }
-        precondition(acts == [Act(does: .click, at: Act.Spot(x: 12.5, y: 40)), Act(does: .type, at: nil), Act(does: .go, at: nil)])
+        precondition(acts == [Act(does: .click, at: Act.Spot(x: 12.5, y: 40)), Act(does: .type, at: nil), Act(does: .go, at: nil), Act(does: .leave, at: nil)])
+        let arrived = try JSONDecoder().decode(Question.self, from: Data(#"{"ask":3,"action":"arrived"}"#.utf8))
+        precondition(arrived.ask == 3 && arrived.action == .arrived)
+        // Out of the overlay it stands just as the overlay draws it, with its feet on the point given.
+        let standing = Stance(standing: CGPoint(x: 1356, y: 140))
+        precondition(standing.feet == CGPoint(x: 1356, y: 140) && !standing.mirrored)
         precondition(Sheet.cell(Sheet.standing).maxY == 1 && Sheet.cell(9).minY == 0 && Sheet.cell(9).maxX == 1)
         let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
         for spot in [CGPoint(x: 100, y: 400), CGPoint(x: 990, y: 400)] {

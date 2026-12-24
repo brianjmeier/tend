@@ -466,6 +466,7 @@ describe("talking once through the Mac's ear", () => {
                 fakeVisibility(),
                 () => void companion.reread(),
                 async () => "elsewhere",
+                async () => null,
               ),
             );
           return null;

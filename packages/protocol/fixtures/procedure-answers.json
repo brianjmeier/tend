@@ -1641,7 +1641,11 @@
     "ready": true,
     "level": 0.4
   },
-  "overlay.here": { "changes": 3, "letGo": 4 },
+  "overlay.here": {
+    "changes": 3,
+    "letGo": 4,
+    "tendy": { "n": 5, "drawn": "hidden" }
+  },
   "overlay.there": { "there": true },
   "overlay.screen": { "kind": "done", "done": { "said": "t-home" } },
   "overlay.forget": { "kind": "done", "done": { "forgotten": "t-home" } },

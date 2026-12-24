@@ -1,8 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
+import { readFile, writeFile } from "node:fs/promises";
 import {
   NONE_READ,
   NOT_ASKED,
+  NOT_TOLD,
   type LetGo,
+  type TendyStands,
 } from "../../../packages/protocol/src/overlay";
 import {
   cleanupScratch,
@@ -16,11 +19,13 @@ import {
   realBuild,
   rpc,
   rpcAnswer,
+  sayOf,
   SDK,
   send,
   shaping,
   startOn,
   tendyToken,
+  launched,
   unshaped,
 } from "./test-support/compose-harness";
 import { codeWithComputer, playedMacApp } from "./test-support/compose-mac";
@@ -179,6 +184,75 @@ test("Tendies on both sides of a link use the person's Mac by name, and never Te
     ).toEqual([far, far, near, near]);
     expect(mac.misfits).toEqual([]);
     expect([...ran]).toEqual(["dialing"]);
+  } finally {
+    await pair.stop();
+  }
+});
+
+test("Home, which the overlay shows, takes over from where the overlay shows it, and the overlay hides its own until Home gives the computer back", async () => {
+  const code = await codeWithComputer();
+  const role = `${code}/roles/gardener.ts`;
+  await writeFile(
+    role,
+    (await readFile(role, "utf8")).replace(
+      "carries: []",
+      'carries: ["computer"]',
+    ),
+  );
+  const { mac, inApp } = playedMacApp();
+  shaping.world = (world) => inApp(world);
+  const pair = await linkedPairOn(
+    code,
+    (under) => realBuild(`${under}/builds`, SDK),
+    FAKE_REPO,
+    "yolo",
+    "dialing",
+  ).finally(unshaped);
+  try {
+    const daemon = pair.home;
+    const home = await homeOf(daemon);
+    const corner = { x: 1356, y: 960 };
+    const page = (changes: number, tendy: TendyStands) =>
+      rpcAnswer(daemon, "overlay.here", daemon.app, {
+        changes,
+        shown: true,
+        letGo: NOT_ASKED,
+        tendy,
+      });
+    const { changes } = await page(NONE_READ, NOT_TOLD);
+    await rpcAnswer(daemon, "tendies.say", daemon.app, {
+      tendy: home,
+      words: "Sort my notes.",
+      id: sayOf("Sort my notes."),
+      goes: "now",
+      files: [],
+      pointed: [],
+    });
+    await launched(daemon, 1);
+    const token = tendyToken(daemon, 0);
+    const told: string[] = [];
+    // The page does each thing it is told, standing where it rests, and says so on its next call.
+    const carriesOut = async (did: TendyStands): Promise<void> => {
+      const { tendy } = await page(changes, did);
+      if (tendy === null || tendy === undefined)
+        throw new Error("The daemon did not say how to draw Home's Tendy");
+      told.push(tendy.drawn);
+      const done = { n: tendy.n, stands: corner };
+      if (told.length < 3) return carriesOut(done);
+      void page(changes, done).catch(() => {});
+    };
+    const following = carriesOut(NOT_TOLD);
+    await mcpCalled(daemon, token, "computer_takeOver", { why: "sorting" });
+    const out = [JSON.stringify(mac.rows.at(-1)), [...told]];
+    await mcpCalled(daemon, token, "computer_giveBack", {});
+    await following;
+    expect([out, told]).toEqual([
+      [
+        expect.stringContaining('"stands":{"x":1356,"y":960}'),
+        ["shown", "hidden"],
+      ],
+      ["shown", "hidden", "shown"],
+    ]);
   } finally {
     await pair.stop();
   }
