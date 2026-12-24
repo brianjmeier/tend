@@ -264,6 +264,7 @@ const boxed = (
             <OnTheMac>
               <Talk
                 sighting={null}
+                lostKeyboard={false}
                 platform="other"
                 pointing={NOT_POINTING}
                 asked="shown"

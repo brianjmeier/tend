@@ -1,6 +1,8 @@
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
@@ -9,9 +11,10 @@ import {
 
 import type { ChatKeyboard } from "../../../../packages/protocol/src/overlay";
 import { STOP_LISTENING } from "../composer/composer";
+import type { TrayPort } from "./tray";
 
-/** How long a press or a key outside the message box counts. */
-export const PRESSED_FOR_MS = 2_000;
+/** How long the person may still be about to type after a press or a key, after they opened the chat or sent from it, and after it got the keyboard in any other way. */
+export const PRESSED_FOR_MS = 5_000;
 
 const TYPED_IN =
   "textarea, input:not([type=checkbox], [type=radio], [type=button])";
@@ -52,8 +55,9 @@ export const inUseOn = (
 const isBox = (target: EventTarget): boolean =>
   target instanceof Element && target.matches(MESSAGE);
 
-/** Follows whether the person writes in the chat: from their press in its box, or from anything in it, until they send or the chat closes. Where Tend itself puts the keyboard is not theirs. */
-export const useWriting = (
+/** Follows what the person does with the chat's keyboard. They write from their press in its box, or from anything in it, until they send or the chat closes. Where Tend itself puts the keyboard is not theirs. */
+export const useKeyboard = (
+  tray: Pick<TrayPort, "keyboard">,
   holds: boolean,
   isOpen: boolean,
   now: () => number,
@@ -63,28 +67,45 @@ export const useWriting = (
   const takesOut = useRef(false);
   const tabs = useRef(false);
   const pressedAt = useRef(now() - PRESSED_FOR_MS);
+  const [isLost, setLost] = useState(false);
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    pressedAt.current = now();
+    setLost(false);
+  }, [isOpen, now]);
   useLayoutEffect(() => {
     const isSent = held.current && !holds && !takesOut.current;
     if (!isOpen || isSent) isWriting.current = false;
     if (isOpen && holds) isWriting.current = true;
     held.current = holds;
   }, [holds, isOpen]);
-  const pressed = (target: EventTarget): void => {
+  useEffect(
+    () =>
+      tray.keyboard((has) => {
+        if (has) pressedAt.current = now();
+        setLost(!has);
+      }),
+    [tray, now],
+  );
+  const pressed = (): void => {
     takesOut.current = false;
-    if (!isBox(target)) pressedAt.current = now();
+    pressedAt.current = now();
   };
   return {
+    isLost,
+    lost: () => setLost(true),
     isWriting: () => isWriting.current,
     untouchedMs: () => now() - pressedAt.current,
     follows: {
       onPointerDownCapture: ({ target }: PointerEvent) => {
-        pressed(target);
+        pressed();
         tabs.current = false;
         if (isBox(target)) isWriting.current = true;
       },
-      onKeyDownCapture: ({ target, key }: KeyboardEvent) => {
-        pressed(target);
+      onKeyDownCapture: ({ key }: KeyboardEvent) => {
+        pressed();
         tabs.current = key === "Tab";
+        setLost(false);
       },
       onFocusCapture: ({ target }: FocusEvent) => {
         if (tabs.current && isBox(target)) isWriting.current = true;

@@ -299,6 +299,7 @@ const drawTalk = (
             <OnTheMac>
               <Talk
                 sighting={null}
+                lostKeyboard={false}
                 platform="other"
                 pointing={pointing}
                 asked="shown"
@@ -739,6 +740,7 @@ describe("a program's question in the conversation", () => {
                 <div data-ask={GO_ON.id} data-call={GO_ON.id} />
                 <Talk
                   sighting={null}
+                  lostKeyboard={false}
                   pointing={NOT_POINTING}
                   platform="other"
                   asked="left to the garden"
@@ -895,6 +897,7 @@ describe("a program's question in the conversation", () => {
             <OnTheMac>
               <Talk
                 sighting={null}
+                lostKeyboard={false}
                 pointing={NOT_POINTING}
                 platform="other"
                 asked="left to the garden"
@@ -3761,6 +3764,7 @@ describe("the conversation region", () => {
             <OnTheMac>
               <Talk
                 sighting={null}
+                lostKeyboard={false}
                 platform="other"
                 pointing={NOT_POINTING}
                 asked="shown"

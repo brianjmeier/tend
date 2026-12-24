@@ -17,7 +17,13 @@ export type TrayPort = {
   readonly holds: (kind: TrayHolds) => void;
   readonly tell: (telling: boolean) => void;
   readonly settled: () => void;
-  readonly letGo: (inUse: boolean) => Promise<KeyboardLet>;
+  /** The shell keeps the keyboard, too, when the chat is not as the page sees it, as when it has only just opened. */
+  readonly letGo: (
+    inUse: boolean,
+    sees: TrayShown["kind"],
+  ) => Promise<KeyboardLet>;
+  /** Tells each time the overlay's window gains or loses the keyboard. */
+  readonly keyboard: (told: (has: boolean) => void) => () => void;
 };
 
 export type TrayHolds = "talk" | "line";

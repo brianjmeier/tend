@@ -181,6 +181,7 @@ const noting = (first: Data, seeded: Held) => {
             <OnTheMac>
               <Talk
                 sighting={null}
+                lostKeyboard={false}
                 platform="other"
                 pointing={NOT_POINTING}
                 asked="shown"

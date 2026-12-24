@@ -2200,6 +2200,7 @@ function Shell(props: ShellProps) {
         onAct={onAct}
         files={files}
         sighting={null}
+        lostKeyboard={false}
       />
     );
   };

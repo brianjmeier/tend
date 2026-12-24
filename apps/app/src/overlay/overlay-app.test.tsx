@@ -77,6 +77,7 @@ const body = () => within(document.body);
 const fakeTray = () => {
   const asked: string[] = [];
   const heard: ((shown: TrayShown) => void)[] = [];
+  const keyboard: ((has: boolean) => void)[] = [];
   const tray: TrayPort = {
     watch: (shown) => {
       heard.push(shown);
@@ -88,15 +89,21 @@ const fakeTray = () => {
     holds: (kind) => void asked.push(`holds ${kind}`),
     tell: (telling) => void asked.push(`tell ${telling}`),
     settled: () => void asked.push("settled"),
-    letGo: async (inUse) => {
-      asked.push(`let go, in use: ${inUse}`);
+    letGo: async (inUse, sees) => {
+      asked.push(`let go, in use: ${inUse}, ${sees}`);
       return inUse ? "kept" : "let-go";
+    },
+    keyboard: (has) => {
+      keyboard.push(has);
+      return () => {};
     },
   };
   return {
     tray,
     asked,
     told: (shown: TrayShown) => act(() => heard.forEach((each) => each(shown))),
+    /** The window gains or loses the keyboard, for a reason the page does not see. */
+    has: (keys: boolean) => act(() => keyboard.forEach((each) => each(keys))),
   };
 };
 
@@ -153,7 +160,7 @@ const renderOverlay = (
   clock: ReturnType<typeof manualClock>,
   stashes: Stashes,
 ) => {
-  const { tray, asked, told } = fakeTray();
+  const { tray, asked, told, has } = fakeTray();
   const visibility = fakeVisibility();
   const view = render(
     <OverlayApp
@@ -173,7 +180,7 @@ const renderOverlay = (
       platform="other"
     />,
   );
-  return { view, asked, told, clock, visibility };
+  return { view, asked, told, has, clock, visibility };
 };
 
 /** Holds the call by which the daemon asks the page for the keyboard, and hears what the page says. */
@@ -944,7 +951,7 @@ describe("Home's Tendy over your other windows", () => {
   describe("asked to let the keyboard go for a Tendy that takes over", () => {
     const opened = async (client: Client, clock = manualClock(FIXTURE_NOW)) => {
       const keyboard = askedForIt(client);
-      const { asked, told } = renderOverlay(
+      const { asked, told, has } = renderOverlay(
         keyboard.client,
         clock,
         () => NOWHERE,
@@ -958,6 +965,7 @@ describe("Home's Tendy over your other windows", () => {
       return {
         field: await opens(),
         asked,
+        has,
         asks: () => keyboard.asks((n += 1)),
         waits: (ms: number) => act(() => clock.advance(ms)),
         reopens: () => {
@@ -967,26 +975,50 @@ describe("Home's Tendy over your other windows", () => {
       };
     };
 
-    test("the open chat does while only Tend put the keyboard in its empty box, and stays open", async () => {
+    test("whoever opens the chat is about to type, also by the shortcut, which the page never sees; when they have not for a while it lets go and stays open, and its box says so", async () => {
       const m = await opened(clientOf(calm(fixture())));
       expect(document.activeElement).toBe(m.field);
-      expect([await m.asks(), m.asked.at(-1)]).toEqual([
+      m.waits(PRESSED_FOR_MS - 1);
+      const [soon, says] = [await m.asks(), m.asked.at(-1)];
+      const before = m.field.getAttribute("placeholder");
+      m.waits(1);
+      expect([soon, says, await m.asks(), m.asked.at(-1)]).toEqual([
+        "used",
+        "let go, in use: true, open",
         "let-go",
-        "let go, in use: false",
+        "let go, in use: false, open",
       ]);
       expect(body().getByRole("textbox", { name: "Message" })).toBe(m.field);
+      expect([before, m.field.getAttribute("placeholder")]).toEqual([
+        "Message…",
+        "Press here to type",
+      ]);
+    });
+
+    test("the keyboard coming back to the chat, however it does, counts as a press, and the box says it can be typed in again", async () => {
+      const m = await opened(clientOf(calm(fixture())));
+      m.waits(PRESSED_FOR_MS);
+      await m.asks();
+      const lost = m.field.getAttribute("placeholder");
+      m.has(true);
+      expect([
+        lost,
+        m.field.getAttribute("placeholder"),
+        await m.asks(),
+      ]).toEqual(["Press here to type", "Message…", "used"]);
+      m.has(false);
+      expect(m.field.getAttribute("placeholder")).toBe("Press here to type");
+      expect((await m.reopens()).getAttribute("placeholder")).toBe("Message…");
     });
 
     test("once the person has pressed in the empty box they are writing, however long they think, until the chat closes", async () => {
       const m = await opened(clientOf(calm(fixture())));
       fireEvent.pointerDown(m.field);
-      m.waits(5_000);
-      const pressed = [await m.asks(), m.asked.at(-1)];
+      m.waits(60_000);
+      const pressed = await m.asks();
       await m.reopens();
-      expect([pressed, await m.asks()]).toEqual([
-        ["writing", "let go, in use: true"],
-        "let-go",
-      ]);
+      m.waits(PRESSED_FOR_MS);
+      expect([pressed, await m.asks()]).toEqual(["writing", "let-go"]);
     });
 
     test("going to the box with Tab is the person's too", async () => {
@@ -995,33 +1027,38 @@ describe("Home's Tendy over your other windows", () => {
       act(() => tendy.focus());
       fireEvent.keyDown(tendy, { key: "Tab", code: "Tab" });
       act(() => m.field.focus());
-      m.waits(5_000);
+      m.waits(60_000);
       expect(await m.asks()).toBe("writing");
     });
 
-    test("words count as writing, also after the person took them out again, until they are sent", async () => {
+    test("words count as writing, also after the person took them out again, until they are sent, and sending counts as a press", async () => {
       const m = await opened(clientOf(calm(fixture())));
       const types = (value: string) =>
         fireEvent.input(m.field, { target: { value } });
       types("Wait");
       const typed = await m.asks();
       types("");
-      m.waits(5_000);
+      m.waits(60_000);
       const deleted = await m.asks();
       types("Go on");
       fireEvent.keyDown(m.field, { key: "Enter", code: "Enter" });
       await waitFor(() =>
         expect((m.field as HTMLTextAreaElement).value).toBe(""),
       );
-      expect([typed, deleted, await m.asks()]).toEqual([
+      m.waits(PRESSED_FOR_MS - 1);
+      const sent = await m.asks();
+      m.waits(1);
+      expect([typed, deleted, sent, await m.asks()]).toEqual([
         "writing",
         "writing",
+        "used",
         "let-go",
       ]);
     });
 
-    test("a press or a key elsewhere in the chat keeps it for two seconds", async () => {
+    test("a press or a key elsewhere in the chat keeps it for a while", async () => {
       const m = await opened(clientOf(calm(fixture())));
+      m.waits(PRESSED_FOR_MS);
       fireEvent.pointerDown(body().getByRole("log"));
       const pressed = await m.asks();
       m.waits(PRESSED_FOR_MS);
@@ -1058,6 +1095,7 @@ describe("Home's Tendy over your other windows", () => {
       quoted.push(await m.asks());
 
       const field = await m.reopens();
+      m.waits(PRESSED_FOR_MS);
       const again = await m.asks();
       const png = new File([new Uint8Array(3)], "shot.png", {
         type: "image/png",
