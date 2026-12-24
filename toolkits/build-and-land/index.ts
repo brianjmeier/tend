@@ -800,7 +800,7 @@ type Agreed = {
   readonly owes: readonly string[];
   readonly words: string;
   readonly reviewed: boolean;
-  readonly current: boolean;
+  readonly accepted: boolean;
 };
 
 const agreedCodec = shape<Agreed>({
@@ -808,7 +808,7 @@ const agreedCodec = shape<Agreed>({
   owes: list(text),
   words: text,
   reviewed: flag,
-  current: flag,
+  accepted: flag,
 });
 
 const changeRef = (pull: Pull, hand: Handed) => ({
@@ -853,7 +853,7 @@ const proofOwed = async (
   loop: Loop,
   pull: Pull,
   hand: Hand,
-  { named, owes: what }: Agreed,
+  { named, owes: what }: Pick<Agreed, "named" | "owes">,
 ): Promise<Answer> => {
   const owes: Owes = { head: hand.head, named, what };
   if (JSON.stringify(loop.owes) === JSON.stringify(owes)) return LOOKED;
@@ -1620,6 +1620,21 @@ const landing = async (
     (readied.kind !== "refused" || readied.refusal.kind.kind !== "denied")
   )
     return readied;
+  // The approval stands, so a proof still owed is one an earlier version waited for: the change names it and is read again.
+  const stillOwed = own.value.some(
+    (one) => one.who === "tender" && one.holds === "draft",
+  );
+  if (stillOwed && loop.handedIn !== null) {
+    const round = loop.round + 1;
+    return proofOwed(
+      tend,
+      key,
+      { ...loop, round, verdict: null },
+      pull,
+      { ...loop.handedIn, round },
+      { named: false, owes: [] },
+    );
+  }
   const asked = own.value.some((one) => one.who === "person")
     ? await tend.call("pr.askYes", refOf(pull))
     : LOOKED;
@@ -1806,7 +1821,7 @@ const approvalStands = async (
     );
     return kept.kind === "done" ? { kind: "stands" } : kept;
   }
-  if (agreement.agreed.current) return { kind: "stands" };
+  if (agreement.agreed.accepted) return { kind: "stands" };
   const round = loop.round + 1;
   return reviewing(
     tend,

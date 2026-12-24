@@ -83,8 +83,16 @@ const liveSetter = (tend: Tend, record: PrRecord): TendyId | null => {
     ?.id ?? null) as TendyId | null;
 };
 
+// Once its tender ended, the head of its garden looks, so what holds it is still kept.
+const gardenHead = (tend: Tend, record: PrRecord): TendyId | null => {
+  const garden = record.tending?.garden ?? null;
+  return garden !== null && alive(tend, garden) ? (garden as TendyId) : null;
+};
+
 export const lookerOf = (tend: Tend, record: PrRecord): TendyId | null =>
-  tenderOf(tend, record.tending) ?? liveSetter(tend, record);
+  tenderOf(tend, record.tending) ??
+  liveSetter(tend, record) ??
+  gardenHead(tend, record);
 
 export const forTender = (tend: Tend, record: PrRecord): boolean => {
   const me = callerOf(tend);

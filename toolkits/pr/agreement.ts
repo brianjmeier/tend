@@ -64,6 +64,8 @@ export type OurReview = {
   readonly head: string;
   readonly round: number;
   readonly by: string | null;
+  /** Whose Reviewer it is: once that garden ends, nobody is left to accept the change. */
+  readonly garden: string;
   readonly terms: string;
 };
 
@@ -72,12 +74,16 @@ export type Yes = { readonly covers: string; readonly at: number };
 /** The person looked and did not say yes: they are asked again at a new head. */
 export type NotYet = { readonly head: string; readonly at: number };
 
+/** The person landed this head themselves, which passes all an agreement holds of it. */
+export type Pressed = { readonly head: string; readonly at: number };
+
 export type Agreement = {
   readonly terms: Terms | null;
   readonly shown: readonly Shown[];
   readonly review: OurReview | null;
   readonly yes: readonly Yes[];
   readonly notYet: NotYet | null;
+  readonly pressed: Pressed | null;
 };
 
 export const NO_AGREEMENT: Agreement = {
@@ -86,6 +92,7 @@ export const NO_AGREEMENT: Agreement = {
   review: null,
   yes: [],
   notYet: null,
+  pressed: null,
 };
 
 export const AGREED_PREFIX = "agreed:";
@@ -147,11 +154,13 @@ const agreement = struct<Agreement>({
       head: text,
       round: whole,
       by: nullable(text),
+      garden: text,
       terms: text,
     }),
   ),
   yes: list(struct<Yes>({ covers: text, at: whole })),
   notYet: nullable(struct<NotYet>({ head: text, at: whole })),
+  pressed: nullable(struct<Pressed>({ head: text, at: whole })),
 });
 
 export type KeptAgreement =
@@ -297,7 +306,7 @@ export const unshown = (
       !kept.shown.some((had) => had.what === one.what && had.head === head),
   );
 
-const acceptedNow = (kept: Agreement, head: string): boolean =>
+export const acceptedNow = (kept: Agreement, head: string): boolean =>
   kept.review?.kind === "accepted" &&
   kept.review.head === head &&
   kept.review.terms === termsId(kept.terms);
@@ -310,10 +319,11 @@ const proofHolds = ({
   facts,
   carried,
 }: Judging): readonly Hold[] => {
+  // An earlier version's approval never read what it still waited for, so that stands until the change names its proof.
+  if (kept.terms === null && carried.length > 0) return carried.map(owesProof);
   if (acceptedNow(kept, facts.head)) return [];
   if (kept.terms !== null)
     return unshown(kept, facts.head).map((one) => owesProof(one.what));
-  if (carried.length > 0) return carried.map(owesProof);
   return kept.review === null ? [] : [drafts("tender", "names the proof")];
 };
 
@@ -336,12 +346,11 @@ const checkHolds = (kept: Agreement, facts: PrFacts): readonly Hold[] =>
       : [],
   );
 
-const ciHolds = (kept: Agreement, facts: PrFacts): readonly Hold[] => {
-  if (facts.ci === "red") return [drafts("tender", "CI failing")];
-  return facts.ci === "green"
-    ? checkHolds(kept, facts)
+// A check the agreement names says nothing more until the checks are in.
+const ciHolds = (facts: PrFacts): readonly Hold[] =>
+  facts.ci === "red"
+    ? [drafts("tender", "CI failing")]
     : [drafts("ci", facts.ci === "running" ? "CI running" : "no CI yet")];
-};
 
 const yesHolds = ({
   agreement: kept,
@@ -429,25 +438,31 @@ const ORDINALS = ["1st", "2nd", "3rd"];
 const queued = (position: number): Hold =>
   stays("queue", `${ORDINALS[position - 1] ?? `${position}th`} in queue`);
 
+const landedByPress = ({ agreement: { pressed }, facts }: Judging): boolean =>
+  pressed?.head === facts.head;
+
 /** What the agreement itself holds, beside what GitHub shows of any pull request. */
-export const agreementHolds = (judging: Judging): readonly Hold[] => [
-  ...proofHolds(judging),
-  ...reviewHolds(judging.agreement, judging.facts),
-  ...checkHolds(judging.agreement, judging.facts),
-  ...unreadHolds(judging),
-  ...yesHolds(judging),
-];
+export const agreementHolds = (judging: Judging): readonly Hold[] =>
+  landedByPress(judging)
+    ? []
+    : [
+        ...proofHolds(judging),
+        ...reviewHolds(judging.agreement, judging.facts),
+        ...checkHolds(judging.agreement, judging.facts),
+        ...unreadHolds(judging),
+        ...yesHolds(judging),
+      ];
 
 /** Everything a change waits for now, first the one that has it. */
 export const holdsOf = (judging: Judging): readonly Hold[] => {
-  const { agreement: kept, facts, turn } = judging;
+  const { facts, turn } = judging;
+  const own = agreementHolds(judging);
   const all: readonly Hold[] = [
-    ...proofHolds(judging),
-    ...reviewHolds(kept, facts),
-    ...ciHolds(kept, facts),
+    ...own.filter((one) => one.who !== "ci"),
+    ...(facts.ci === "green"
+      ? own.filter((one) => one.who === "ci")
+      : ciHolds(facts)),
     ...(turn.length === 0 ? [] : [drafts("turn", `after ${together(turn)}`)]),
-    ...unreadHolds(judging),
-    ...yesHolds(judging),
     ...gateHolds(judging),
   ];
   const held = [

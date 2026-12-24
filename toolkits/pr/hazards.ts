@@ -35,6 +35,7 @@ export type Spotted = {
 
 export type SpottedFile = {
   readonly path: string;
+  readonly was: string | null;
   readonly id: string;
   /** What it does past adding, or null for a migration that only adds. */
   readonly beyond: string | null;
@@ -44,7 +45,12 @@ const spottedCodec = struct<Spotted>({
   head: text,
   globs: list(text),
   files: list(
-    struct<SpottedFile>({ path: text, id: text, beyond: nullable(text) }),
+    struct<SpottedFile>({
+      path: text,
+      was: nullable(text),
+      id: text,
+      beyond: nullable(text),
+    }),
   ),
   whole: flag,
 });
@@ -61,10 +67,22 @@ const pieceOf = (piece: string): string => {
 };
 
 export const matches = (glob: string, path: string): boolean =>
-  new RegExp(`^${(glob.match(PIECE) ?? []).map(pieceOf).join("")}$`).test(path);
+  new RegExp(`^${(glob.match(PIECE) ?? []).map(pieceOf).join("")}$`, "i").test(
+    path,
+  );
 
 const isIn = (globs: readonly string[], path: string): boolean =>
   globs.some((glob) => matches(glob, path));
+
+// A file moved out of a watched path changes what is deployed as much as one moved in.
+const touches = (
+  globs: readonly string[],
+  { path, was }: Pick<SpottedFile, "path" | "was">,
+): boolean => isIn(globs, path) || (was !== null && isIn(globs, was));
+
+// Where a file stands is part of what was seen of it, beside what it holds.
+const seenAs = ({ path, was, id }: SpottedFile): string =>
+  `${was === null ? path : `${was} > ${path}`} ${id}`;
 
 const globsOf = (
   rulings: Rulings,
@@ -118,11 +136,11 @@ const UNREAD: Asks = {
 export const LISTED_SHORT =
   "GitHub did not list every file it says the change has";
 
-const PAST_THE_LIST: Asking = {
-  covers: "files-past-the-list",
+const pastTheList = (head: string): Asking => ({
+  covers: `files-past-the-list:${head}`,
   what: "it changes more files than GitHub lists, so Tend cannot rule out a migration or infrastructure",
   look: "the files it changes",
-};
+});
 
 const lookAt = ({ path, beyond }: SpottedFile): string => {
   if (beyond === null)
@@ -133,8 +151,11 @@ const lookAt = ({ path, beyond }: SpottedFile): string => {
 };
 
 const hazardAsk = (one: SpottedFile): Asking => ({
-  covers: `file:${one.id}`,
-  what: `it changes ${one.path}`,
+  covers: `file:${seenAs(one)}`,
+  what:
+    one.was === null
+      ? `it changes ${one.path}`
+      : `it moves ${one.was} to ${one.path}`,
   look: lookAt(one),
 });
 
@@ -144,8 +165,8 @@ const needAsk = (
   seen: Pick<Spotted, "head" | "files" | "whole">,
 ): Asking => {
   const ids = seen.files
-    .filter((one) => isIn(files, one.path))
-    .map((one) => one.id)
+    .filter((one) => touches(files, one))
+    .map(seenAs)
     .sort();
   const of =
     ids.length === 0 || !seen.whole ? `at ${seen.head}` : ids.join(" ");
@@ -155,6 +176,7 @@ const needAsk = (
 const mayHold = (facts: PrFacts, globs: readonly string[]): boolean =>
   facts.changed === null ||
   !facts.changed.whole ||
+  facts.changed.moved ||
   facts.changed.paths.some((path) => isIn(globs, path));
 
 const seenAt = (
@@ -182,9 +204,7 @@ export const asksOf = (
   const { terms, review } = agreement;
   const seen = seenAt(kept, facts, globsOf(rulings, terms));
   if (seen === null) return UNREAD;
-  const hazards = seen.files.filter((one) =>
-    isIn(rulings.hazardPaths, one.path),
-  );
+  const hazards = seen.files.filter((one) => touches(rulings.hazardPaths, one));
   // With no Reviewer of ours on the change, nobody has judged the reason.
   const cleared =
     rulings.reviewerClearsAddOnly && review !== null
@@ -201,7 +221,7 @@ export const asksOf = (
       ...hazards
         .filter((file) => !cleared.some((one) => one.path === file.path))
         .map(hazardAsk),
-      ...(seen.whole ? [] : [PAST_THE_LIST]),
+      ...(seen.whole ? [] : [pastTheList(seen.head)]),
     ],
     cleared,
   };
@@ -222,20 +242,30 @@ export const spot = async (
   if (facts.state !== "open" || !mayHold(facts, globs)) return null;
   const key = spottedKey(change);
   if (seenAt(await tend.store.get(key), facts, globs) !== null) return null;
-  const listed = facts.changed?.whole
-    ? new Set(facts.changed.paths.filter((path) => isIn(globs, path)))
-    : "all";
-  const files = await listFiles(client(tend), ref, listed);
+  const named = facts.changed?.whole === true ? facts.changed : null;
+  const wanted =
+    named === null
+      ? []
+      : named.paths.filter((path) => named.moved || isIn(globs, path));
+  const files = await listFiles(
+    client(tend),
+    ref,
+    named === null || named.moved ? "all" : new Set(wanted),
+  );
   if (files.kind === "fault") return faultRefusal(files.fault).why;
   const found = new Set(files.value.files.map((one) => one.path));
-  if (listed !== "all" && [...listed].some((path) => !found.has(path)))
-    return LISTED_SHORT;
+  if (wanted.some((path) => !found.has(path))) return LISTED_SHORT;
   await tend.store.put(key, {
     head: facts.head,
     globs,
     files: files.value.files
-      .filter((one) => isIn(globs, one.path))
-      .map((one) => ({ path: one.path, id: one.id, beyond: beyondOf(one) })),
+      .filter((one) => touches(globs, one))
+      .map((one) => ({
+        path: one.path,
+        was: one.was,
+        id: one.id,
+        beyond: beyondOf(one),
+      })),
     whole: !files.value.cut,
   });
   return null;

@@ -23,7 +23,7 @@ import {
   type Asking,
   type Judging,
 } from "./agreement";
-import { fresh, type PrRef, type Refused } from "./reads";
+import { fresh, invalid, type PrRef, type Refused } from "./reads";
 import { readRecord, type Carried, type PrRecord } from "./record";
 import { isAdr } from "./gates";
 import { asksOf, spot, spottedKey } from "./hazards";
@@ -163,6 +163,10 @@ const openCards = (tend: Tend, ref: PrRef) => {
     ? read.asks.filter((one) => one.key === yesKey(ref))
     : [];
 };
+
+/** Whether a card asks the person about this change now. */
+export const asksNow = (tend: Tend, ref: PrRef): boolean =>
+  openCards(tend, ref).length > 0;
 
 const closeCards = async (tend: Tend, ref: PrRef): Promise<void> => {
   for (const one of openCards(tend, ref))
@@ -351,16 +355,16 @@ export const sayNotYet = async (
   return wrote({ notYet: said.head, told });
 };
 
-/** The person's own press on a change, such as turning its auto-merge on, is their yes to all it asks. */
+/** The person's own press that lands a change, now or once GitHub lets it, is their yes to all it asks and passes the rest of its agreement at that head. */
 export const yesByPress = async (
   tend: Tend,
   ref: PrRef,
   facts: PrFacts,
-): Promise<void> => {
-  const key = agreementKey(changeOf(ref, facts));
+): Promise<Refused | null> => {
   const ruled = rulingsOf(tend);
+  if (ruled.kind === "refused") return invalid(ruled.refusal.why);
   const record = await readRecord(tend, ref);
-  if (ruled.kind === "refused" || record.kind === "refused") return;
+  if (record.kind === "refused") return record;
   const judging = await judgingNow(
     tend,
     ref,
@@ -368,17 +372,22 @@ export const yesByPress = async (
     facts,
     ruled.rulings,
   );
-  if ("kind" in judging) return;
-  const asks = openNeeds(judging.agreement, judging.needs);
-  if (asks.length === 0) return;
-  await changeAgreement(tend, key, (kept) =>
-    saidYes(
-      kept,
-      asks.map((one) => one.covers),
-      tend.world.clock.now(),
-    ),
+  if ("kind" in judging) return judging;
+  const at = tend.world.clock.now();
+  const covers = openNeeds(judging.agreement, judging.needs).map(
+    (one) => one.covers,
   );
+  const changed = await changeAgreement(
+    tend,
+    agreementKey(changeOf(ref, facts)),
+    (kept) => ({
+      ...saidYes(kept, covers, at),
+      pressed: { head: facts.head, at },
+    }),
+  );
+  if (changed.kind === "refused") return changed;
   await closeCards(tend, ref);
+  return null;
 };
 
 /** A merged change's agreement goes with it, so the next change on a branch of the same name starts with none. */

@@ -5,10 +5,13 @@ import {
   unnamedWords,
   type Json,
   type Tend,
+  type TendyId,
 } from "tend";
 
 import {
+  acceptedNow,
   agreed,
+  AGREED_PREFIX,
   branchKey,
   decodeAgreement,
   ourReview,
@@ -286,7 +289,7 @@ export const agreedOn = async (
     owes: unshown(kept, at.head).map((one) => one.what),
     words: agreementWords(kept, at.head),
     reviewed: kept.review !== null,
-    current: kept.review !== null && kept.review.terms === termsId(kept.terms),
+    accepted: acceptedNow(kept, at.head),
   });
 };
 
@@ -297,12 +300,30 @@ export const keepOurReview = async (
     readonly repo: string;
     readonly branch: string;
   },
-  review: Omit<OurReview, "terms">,
+  review: Omit<OurReview, "terms" | "garden">,
 ): Promise<Wrote> => {
+  const garden = callerOf(tend) ?? tend.caller.garden;
   const changed = await changeAgreement(
     tend,
     branchKey(at.owner, at.repo, at.branch),
-    (kept) => ourReview(kept, review),
+    (kept) => ourReview(kept, { ...review, garden }),
   );
   return changed.kind === "refused" ? changed : wrote({ kept: review.kind });
+};
+
+/** Once a garden ends, what its Reviewer had not accepted is held for a Reviewer no longer: another garden may take the change, and the rest of its agreement stands. */
+export const endReviews = async (
+  tend: Tend,
+  garden: TendyId,
+): Promise<void> => {
+  const keys = (await tend.store.keys()).filter((key) =>
+    key.startsWith(AGREED_PREFIX),
+  );
+  for (const key of keys) {
+    const read = await readAgreement(tend, key);
+    if (read.kind === "kept" && read.agreement.review?.garden === garden)
+      await changeAgreement(tend, key, (kept) =>
+        kept.review?.garden === garden ? { ...kept, review: null } : kept,
+      );
+  }
 };

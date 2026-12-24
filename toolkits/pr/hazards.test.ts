@@ -13,6 +13,10 @@ test("the paths Tend watches by default find migrations and infrastructure at an
       "infra/main.tf",
       "Pulumi.prod.yaml",
       "deploy/k8s/web.yaml",
+      "src/Shop/Migrations/20260101_Lids.cs",
+      "db/migrate/20260101_add_lids.rb",
+      "alembic/versions/1a2b_lids.py",
+      "INFRA/MAIN.TF",
     ].filter(spotted).length,
     others: [
       "src/migrations.ts",
@@ -20,5 +24,5 @@ test("the paths Tend watches by default find migrations and infrastructure at an
       "src/main.tfx",
       "k8s.yaml",
     ].filter(spotted),
-  }).toEqual({ hazards: 5, others: [] });
+  }).toEqual({ hazards: 9, others: [] });
 });

@@ -83,7 +83,7 @@ export const agreementTools = {
     call: (tend, input) => askYesOn(tend, input),
   }),
   agreed: defineTool({
-    says: "What a change's agreement says at a head: whether its proof is named, which proofs that head still owes, the agreement in words, whether the garden's own Reviewer was asked, and whether it was asked on the terms as they stand now.",
+    says: "What a change's agreement says at a head: whether its proof is named, which proofs that head still owes, the agreement in words, whether the garden's own Reviewer was asked, and whether it accepted this head on the terms as they stand now.",
     input: {
       owner: "string",
       repo: "string",

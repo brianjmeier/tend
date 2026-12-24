@@ -101,7 +101,7 @@ query($owner: String!, $name: String!, $number: Int!) {
         discussion
           ? `comments(last: ${COMMENT_WINDOW}) { ${COMMENT_NODES} }
       reviewThreads(last: 100) { ${THREAD_NODES} }
-      files(first: 100) { pageInfo { hasNextPage } nodes { path } }`
+      files(first: 100) { pageInfo { hasNextPage } nodes { path changeType } }`
           : ""
       }
     }
@@ -786,20 +786,31 @@ export type RawPull = {
 export type Changed = {
   readonly paths: readonly string[];
   readonly whole: boolean;
+  /** One of them moved, from a path GitHub names only in the full list. */
+  readonly moved: boolean;
 };
 
 const changedFiles: Decoder<Changed> = {
   decode: (value, where, refuse) => {
     const raw = shape<{
-      readonly nodes: readonly { readonly path: string }[];
+      readonly nodes: readonly {
+        readonly path: string;
+        readonly changeType: string;
+      }[];
       readonly pageInfo: { readonly hasNextPage: boolean };
     }>({
-      nodes: list(shape<{ readonly path: string }>({ path: text })),
+      nodes: list(
+        shape<{ readonly path: string; readonly changeType: string }>({
+          path: text,
+          changeType: text,
+        }),
+      ),
       pageInfo: shape<{ readonly hasNextPage: boolean }>({ hasNextPage: flag }),
     }).decode(value, where, refuse);
     return {
       paths: raw.nodes.map((one) => one.path),
       whole: !raw.pageInfo.hasNextPage,
+      moved: raw.nodes.some((one) => one.changeType === "RENAMED"),
     };
   },
 };
@@ -1605,7 +1616,9 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   whole: flag,
   comments: list(keptComment),
   threads: list(keptThread),
-  changed: nullable(struct<Changed>({ paths: list(text), whole: flag })),
+  changed: nullable(
+    struct<Changed>({ paths: list(text), whole: flag, moved: flag }),
+  ),
 });
 
 const ADDED_SINCE_FIRST: Pick<

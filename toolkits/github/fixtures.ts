@@ -116,9 +116,13 @@ export const pageBefore = (
   nodes,
 });
 
-export const filesOf = (paths: readonly string[], more = false): Json => ({
+export const filesOf = (
+  paths: readonly string[],
+  more = false,
+  changeType = "MODIFIED",
+): Json => ({
   pageInfo: { hasNextPage: more },
-  nodes: paths.map((path) => ({ path })),
+  nodes: paths.map((path) => ({ path, changeType })),
 });
 
 export type Pull = { [field: string]: Json };
@@ -376,6 +380,6 @@ export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   whole: true,
   comments: [],
   threads: [],
-  changed: { paths: ["src/kettle.ts"], whole: true },
+  changed: { paths: ["src/kettle.ts"], whole: true, moved: false },
   ...changes,
 });

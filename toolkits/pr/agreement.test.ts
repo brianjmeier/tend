@@ -68,7 +68,13 @@ const shown = (agreement: Agreement, head: string): Agreement =>
 const review = (
   kind: OurReview["kind"],
   head: string,
-): Omit<OurReview, "terms"> => ({ kind, head, round: 1, by: "t-2" });
+): Omit<OurReview, "terms"> => ({
+  kind,
+  head,
+  round: 1,
+  by: "t-2",
+  garden: "t-head",
+});
 
 const asked = (agreement: Agreement, head: string): Agreement =>
   ourReview(agreement, review("asked", head));

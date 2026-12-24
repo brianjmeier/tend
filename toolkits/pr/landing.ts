@@ -121,12 +121,7 @@ import {
   wroteRefusal,
   type Wrote,
 } from "./send";
-import {
-  agreementHolds,
-  agreementKey,
-  decodeAgreement,
-  type Hold as Held,
-} from "./agreement";
+import { agreementHolds, agreementKey, type Hold as Held } from "./agreement";
 import { promiseUpstream } from "./upstream";
 import { actorRefusal, actRefusal, looksAfter, lookerOf } from "./tender";
 import {
@@ -135,6 +130,7 @@ import {
   judgingNow,
   judgingOf,
   unreadWords,
+  asksNow,
   yesByPress,
 } from "./yes";
 import { closedOf, howOf, type Closed } from "./tickets";
@@ -1037,18 +1033,15 @@ export const mayHoldItself = async (
   record: PrRecord,
   rulings: Rulings,
 ): Promise<boolean> => {
-  if (everyChangeAsks(rulings, tend.world.clock.now())) return true;
+  if (everyChangeAsks(rulings, tend.world.clock.now()) || asksNow(tend, ref))
+    return true;
   const fork = record.tending?.fork === true;
   const branch =
     record.tending?.branch ?? (await readStand(tend, ref))?.branch ?? null;
   if (branch === null && !fork) return false;
   const change = { ...ref, fork, headRef: branch ?? "" };
-  const key = agreementKey(change);
-  const read = decodeAgreement(key, await tend.store.get(key));
   return (
-    read.kind === "refused" ||
-    read.agreement.terms !== null ||
-    read.agreement.review !== null ||
+    (await tend.store.get(agreementKey(change))) !== null ||
     (await tend.store.get(spottedKey(change))) !== null
   );
 };
@@ -1840,7 +1833,10 @@ export const merge = async (
       head: facts.head,
       position: facts.queuePosition,
     });
-  if (facts.mergeQueue) return enqueued(tend, github, ref, facts);
+  if (facts.mergeQueue) {
+    const kept = person ? await yesByPress(tend, ref, facts) : null;
+    return kept ?? enqueued(tend, github, ref, facts);
+  }
   if (how === "queue") return invalid(noQueueWords(ref.number));
   return merged(tend, ref, cleared.value, facts, how, async (no) => no);
 };
@@ -2048,6 +2044,8 @@ export const autoMerge = async (
     return { ...unedited(null), records, others: pressed };
   });
   if (cleared.kind === "refused") return cleared;
+  const said = on ? await yesByPress(tend, ref, facts) : null;
+  if (said !== null) return said;
   const write: Write = on ? "autoMergeOn" : "autoMergeOff";
   const sent =
     facts.autoMerge === on
@@ -2066,7 +2064,6 @@ export const autoMerge = async (
       }))
     : null;
   if (changed !== null && changed.kind === "refused") return changed;
-  if (on) await yesByPress(tend, ref, facts);
   return wrote({ autoMerge: on, sent: sent !== null });
 };
 

@@ -124,7 +124,7 @@ describe("the rulings, as a set", () => {
       ["pr.holdHours", 24, "count"],
       [
         "pr.hazardPaths",
-        "**/migrations/**, **/*.tf, **/*.tfvars, **/Pulumi*.yaml, **/k8s/**, **/helm/**",
+        "**/migrations/**, **/db/migrate/**, **/alembic/versions/**, **/*.tf, **/*.tfvars, **/Pulumi*.yaml, **/k8s/**, **/helm/**",
         "text",
       ],
       ["pr.reviewerClearsAddOnly", true, "toggle"],

@@ -1,6 +1,7 @@
 import { BOARD_COMPONENTS, defineToolkit, KNOWN_BY, own } from "tend";
 
 import { afters } from "./afters";
+import { endReviews } from "./agreeing";
 import { endClaims } from "./claims";
 import { dismissalsHere } from "./dismissals";
 import { farTools } from "./far";
@@ -118,5 +119,6 @@ export default defineToolkit({
     await endReviewing(tend, tendy);
     await endReading(tend, tendy);
     await endOpenPulls(tend, tendy);
+    await endReviews(tend, tendy);
   },
 });

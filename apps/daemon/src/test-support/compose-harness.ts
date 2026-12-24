@@ -4234,7 +4234,7 @@ export const shownPull = (
   comments: { nodes: [] },
   files: {
     pageInfo: { hasNextPage: false },
-    nodes: [{ path: "src/shelf.ts" }],
+    nodes: [{ path: "src/shelf.ts", changeType: "MODIFIED" }],
   },
   reviewThreads: { nodes: threads },
 });

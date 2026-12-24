@@ -368,6 +368,7 @@ const loopGarden = () => {
             review: null,
             yes: [],
             notYet: null,
+            pressed: null,
           }),
         },
       }),
@@ -3290,6 +3291,89 @@ describe("one way to land, whoever built it", () => {
     ]).toEqual(["denied", true, [], []] as never);
   });
 
+  const peeked = async (
+    loop: ReturnType<typeof loopGarden>,
+    key: string,
+  ): Promise<{ readonly [field: string]: Json }> =>
+    doneOf(
+      await loop.lead.call("seam.ask", { call: "pr.peek", input: { key } }),
+    ).value as { readonly [field: string]: Json };
+
+  const planted = async (
+    loop: ReturnType<typeof loopGarden>,
+    key: string,
+    value: Json,
+  ): Promise<void> => {
+    doneOf(
+      await loop.lead.call("seam.ask", {
+        call: "pr.plant",
+        input: { key, value: JSON.stringify(value) },
+      }),
+    );
+  };
+
+  test("a proof an earlier version still waited for holds the change it approved, and its Fixer is told once to name what proves it", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    await planted(loop, branchKey("o", "r", built), {
+      terms: null,
+      shown: [],
+      review: null,
+      yes: [],
+      notYet: null,
+      pressed: null,
+    });
+    const preview = { kind: "preview" };
+    await planted(loop, "pr:o/r#1", {
+      ...(await peeked(loop, "pr:o/r#1")),
+      blocked: {
+        blocks: [
+          {
+            block: preview,
+            reasons: [{ kind: "hand", by: "person", at: 0 }],
+          },
+        ],
+        proofs: [],
+        unmet: [preview],
+        judgedAt: null,
+        drafted: false,
+        requeue: false,
+        requeueMethod: null,
+        merged: [],
+        noted: null,
+        answeredNo: [],
+      },
+    });
+    for (const _ of [1, 2, 3]) {
+      shownTo(loop, built, LANDABLE, 3);
+      await loop.look();
+    }
+    expect([
+      merges(loop),
+      mailedTo(loop, built).filter((one) => one.includes("no agreed proof"))
+        .length,
+    ]).toEqual([[], 1] as never);
+  });
+
+  test("a restart after a Reviewer was marked asked, and before it was, asks it at the next look", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    const [reviewer] = loop.reviewers();
+    const key = branchKey("o", "r", built);
+    const kept = await peeked(loop, key);
+    await planted(loop, key, {
+      ...kept,
+      review: { ...(kept.review as object), kind: "asked" },
+    });
+    const before = mailedTo(loop, reviewer!).length;
+    shownTo(loop, built, LANDABLE, 3);
+    await loop.look();
+    expect([mailedTo(loop, reviewer!).length - before, merges(loop)]).toEqual([
+      1,
+      [],
+    ] as never);
+  });
+
   test("terms named after an earlier version approved a change are read before it lands: their proof is owed, and nothing merges on the old approval", async () => {
     const loop = loopGarden();
     const built = await fixerOf(loop);
@@ -3310,6 +3394,7 @@ describe("one way to land, whoever built it", () => {
             review: null,
             yes: [],
             notYet: null,
+            pressed: null,
           }),
         },
       }),

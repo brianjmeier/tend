@@ -1,3 +1,5 @@
+import { isRecord, type Json } from "tend";
+
 /** What a call is named now that a role, a Tendy or a kept value may still name as it was. */
 export const RENAMED_TOOLKITS = [
   {
@@ -32,6 +34,27 @@ const GONE_TOOLS: Readonly<Record<string, string>> = {
     "an approved change lands by itself now, and pr.agree says when one needs the person",
   "build-and-land.mergeAdr":
     "Tend now asks for the person's yes to an ADR itself, on its own card",
+};
+
+// Tools whose input a release changed: a field only the old input had, and what to do now.
+const CHANGED_TOOLS: Readonly<
+  Record<string, { readonly field: string; readonly instead: string }>
+> = {
+  "pr.proved": {
+    field: "block",
+    instead:
+      "pr.proved no longer proves a block: name what proves the change with pr.agree, then record it here with what, head and evidence, the link in evidence",
+  },
+};
+
+/** What to say to a call that still sends a tool its old input, or null. */
+export const oldInputWords = (name: string, input: Json): string | null => {
+  const changed = Object.hasOwn(CHANGED_TOOLS, name)
+    ? CHANGED_TOOLS[name]!
+    : null;
+  return changed !== null && isRecord(input) && changed.field in input
+    ? changed.instead
+    : null;
 };
 
 // What a release took off `tend`, which a toolkit in the person's folder may still call.

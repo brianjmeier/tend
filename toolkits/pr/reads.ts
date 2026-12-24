@@ -69,7 +69,7 @@ export const FIND_LIMIT = 100;
 export const PAGE_BYTES = 40_000;
 export const LOG_LINES = 200;
 export const JOB_LINES = 500;
-const MOST_FILE_PAGES = 30;
+export const MOST_FILE_PAGES = 30;
 const FILES_PER_PAGE = 100;
 
 const encoder = new TextEncoder();
@@ -361,6 +361,8 @@ export const find = async (
 
 export type File = {
   readonly path: string;
+  /** Where it was before this change moved it, or null where it did not. */
+  readonly was: string | null;
   readonly id: string;
   readonly status: string;
   readonly additions: number;
@@ -372,6 +374,7 @@ const file: Decoder<File> = {
   decode: (value, where, refuse) => {
     const raw = shape<{
       readonly filename: string;
+      readonly previous_filename: string | null;
       readonly sha: string | null;
       readonly status: string;
       readonly additions: number;
@@ -379,6 +382,7 @@ const file: Decoder<File> = {
       readonly patch: string | null;
     }>({
       filename: text,
+      previous_filename: absentOr(text, null),
       sha: absentOr(text, null),
       status: text,
       additions: whole,
@@ -387,6 +391,7 @@ const file: Decoder<File> = {
     }).decode(value, where, refuse);
     return {
       path: raw.filename,
+      was: raw.previous_filename,
       id: `${raw.sha ?? raw.filename}${raw.status === "removed" ? ":removed" : ""}`,
       status: raw.status,
       additions: raw.additions,
@@ -465,15 +470,17 @@ export type Chunk = {
 };
 
 const pagesOf = (files: readonly File[]): readonly (readonly Chunk[])[] => {
-  const chunks = files.flatMap(({ patch, id: _id, ...one }): Chunk[] => {
-    if (patch === null) return [{ ...one, patch: NO_PATCH, part: null }];
-    const pieces = piecesOf(patch, PAGE_BYTES);
-    return pieces.map((piece, at) => ({
-      ...one,
-      patch: piece,
-      part: pieces.length === 1 ? null : `${at + 1} of ${pieces.length}`,
-    }));
-  });
+  const chunks = files.flatMap(
+    ({ patch, id: _id, was: _was, ...one }): Chunk[] => {
+      if (patch === null) return [{ ...one, patch: NO_PATCH, part: null }];
+      const pieces = piecesOf(patch, PAGE_BYTES);
+      return pieces.map((piece, at) => ({
+        ...one,
+        patch: piece,
+        part: pieces.length === 1 ? null : `${at + 1} of ${pieces.length}`,
+      }));
+    },
+  );
   return chunks.reduce<{ readonly pages: Chunk[][]; size: number }>(
     (packed, chunk) => {
       const bytes = bytesOf(chunk.patch);
@@ -537,7 +544,7 @@ export const diff = async (
     scope.kind === "all"
       ? pagesOf(read.value.files)
       : [
-          read.value.files.map(({ id: _id, ...one }) => ({
+          read.value.files.map(({ id: _id, was: _was, ...one }) => ({
             ...one,
             patch: one.patch ?? NO_PATCH,
             part: null,

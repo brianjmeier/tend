@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  actsFor,
   defineRole,
   done,
   isRecord,
@@ -8,7 +9,7 @@ import {
   type Tend,
   type TendyId,
 } from "tend";
-import { garden } from "tend/testing";
+import { garden, type Garden } from "tend/testing";
 
 import branch from "../branch/index";
 import github from "../github/index";
@@ -32,6 +33,7 @@ import { WATCH_LOOK_MS } from "./watch";
 import { AFTERS_LOOK_MS } from "./afters";
 import { keepOurReview } from "./agreeing";
 import { LISTED_SHORT } from "./hazards";
+import { MOST_FILE_PAGES } from "./reads";
 import {
   NOT_YET,
   notYetWords,
@@ -105,7 +107,7 @@ const EARLIER = {
 
 const role = defineRole({
   id: "fixer",
-  tools: Object.keys(pr.tools).map((name) => `pr.${name}`),
+  tools: Object.keys(EARLIER.tools).map((name) => `pr.${name}`),
   listens: [],
   skills: [],
   settings: [],
@@ -135,19 +137,45 @@ type Shows = {
   readonly autoMerge?: boolean;
   readonly requested?: readonly string[];
   readonly files?: readonly string[];
+  readonly more?: boolean;
+  readonly renamed?: boolean;
+  readonly queue?: "open" | "joined";
   readonly labels?: readonly string[];
 };
 
 const MIGRATION = "db/migrations/7-shelves.sql";
 
+const startedBy = async (g: Garden, head: Tend): Promise<Tend> =>
+  g.tendOf(
+    String(
+      doneOf(
+        await head.start({
+          role: "fixer",
+          parent: actsFor(head.caller),
+          name: "Fern",
+          brief: "Fix the lid.",
+          machine: null,
+          route: null,
+          works: { kind: "garden" },
+          once: null,
+          reads: { kind: "tip" },
+          tells: "nobody",
+          reach: "all",
+        }),
+      ).started,
+    ) as TendyId,
+  );
+
+// needsYou null leaves the change with nothing agreed on it; under a head, it stands in that head's garden.
 const planted = async (
-  needsYou: readonly Json[],
+  needsYou: readonly Json[] | null,
   settings: { readonly [id: string]: string | boolean } = {},
+  headed = false,
 ) => {
   const g = garden({ toolkits: [github, EARLIER, branch], roles: [role] });
   Object.entries(settings).forEach(([id, value]) => g.choose(id, value));
   signedIn(g.world.processes, "t0ken");
-  const fixer = g.wear("fixer");
+  const fixer = headed ? await startedBy(g, g.wear("fixer")) : g.wear("fixer");
   if (fixer.caller.who.kind !== "tendy") throw new Error("not a Tendy");
   const me: TendyId = fixer.caller.who.tendy;
   g.worktree(me, REMOTE);
@@ -171,7 +199,18 @@ const planted = async (
             labels: {
               nodes: (now.labels ?? []).map((name) => ({ name })),
             },
-            files: filesOf(now.files ?? ["src/shelf.ts"]),
+            files: filesOf(
+              now.files ?? ["src/shelf.ts"],
+              now.more,
+              now.renamed === true ? "RENAMED" : "MODIFIED",
+            ),
+            ...(now.queue === undefined
+              ? {}
+              : {
+                  isMergeQueueEnabled: true,
+                  mergeQueueEntry:
+                    now.queue === "joined" ? { position: 1 } : null,
+                }),
             ...(now.autoMerge === true
               ? { autoMergeRequest: { mergeMethod: "SQUASH" } }
               : {}),
@@ -217,7 +256,7 @@ const planted = async (
       }),
     );
   };
-  await proves();
+  if (needsYou !== null) await proves();
   const look = async (now: Shows = {}, reads = READS_A_LOOK): Promise<void> => {
     shows(now, reads);
     await g.advance(WATCH_LOOK_MS);
@@ -310,6 +349,7 @@ const mutations = (g: Parameters<typeof allSent>[0]): readonly string[] =>
       "convertPullRequestToDraft",
       "markPullRequestReadyForReview",
       "disablePullRequestAutoMerge",
+      "dequeuePullRequest",
     ].filter((name) => query.includes(name));
   });
 
@@ -427,6 +467,76 @@ describe("a change that needs the person's yes", () => {
       seen.push(undone());
     }
     expect(seen).toEqual([1, 2]);
+  });
+
+  test("an ADR that waits for the yes, with nothing agreed on it, has auto-merge turned off within five minutes", async () => {
+    const { g, fixer, look, shows } = await planted(null);
+    const adr = { labels: ["adr"] };
+    await look(adr, 2);
+    shows({ ...adr, autoMerge: true }, 2);
+    answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
+    await g.advance(AFTERS_LOOK_MS);
+    await g.acted();
+    expect([mutations(g), fixer.caller.kind]).toEqual([
+      ["disablePullRequestAutoMerge"],
+      "tendy",
+    ]);
+  });
+
+  test("once its Tendy ended, the head of its garden's clock turns auto-merge off while the yes is open", async () => {
+    const { g, me, look, shows } = await planted([LOOK], {}, true);
+    await look();
+    await g.leave(me, { kind: "person" });
+    // The look for pull requests nobody tends reads it once, too.
+    shows({ autoMerge: true }, 3);
+    answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
+    await g.advance(AFTERS_LOOK_MS);
+    await g.acted();
+    expect(mutations(g)).toEqual(["disablePullRequestAutoMerge"]);
+  });
+
+  test("what the person merges themselves stays in the merge queue: their press is their yes, and passes our Reviewer at that head", async () => {
+    const { g, look, shows, reviewedAs, at } = await planted([LOOK]);
+    await reviewedAs("asked");
+    await look();
+    shows({ queue: "open" });
+    answer(
+      g.world.http,
+      graphqlOk({ enqueuePullRequest: { mergeQueueEntry: { position: 1 } } }),
+    );
+    const joined = await g.press(g.home).call("pr.merge", {
+      ...ONE,
+      how: "queue",
+      head: at.head,
+    });
+    shows({ queue: "joined" }, 3);
+    await g.advance(AFTERS_LOOK_MS);
+    await g.acted();
+    expect([kindOf(joined), mutations(g)]).toEqual(["done", []]);
+  });
+
+  test("our Reviewer holds nothing once the garden that asked it has ended", async () => {
+    const { g, fixer, merging, at, me } = await planted([]);
+    const other = g.wear("fixer");
+    doneOf(
+      await other.call("pr.plantReview", {
+        branch: me,
+        head: at.head,
+        kind: "asked",
+      }),
+    );
+    const during = why(await merging(fixer));
+    if (other.caller.who.kind !== "tendy") throw new Error("not a Tendy");
+    await g.leave(other.caller.who.tendy, { kind: "person" });
+    g.world.http.respond(
+      "PUT",
+      `${REST}/pulls/1/merge`,
+      ok({ merged: true, sha: at.head }),
+    );
+    expect([during, kindOf(await merging(fixer))]).toEqual([
+      "#1 does not land yet: round 1",
+      "done",
+    ]);
   });
 
   test("not yet, once nobody is on the change, goes to the head of its garden", async () => {
@@ -619,6 +729,80 @@ describe("a hazard code spots in the files", () => {
     expect(asked[0]).toContain(
       `what ${MIGRATION} does when it is deployed, first of all: drop table lids`,
     );
+  });
+
+  const listing = (g: Garden, files: readonly Json[]): void =>
+    g.world.http.respond(
+      "GET",
+      `${REST}/pulls/1/files?per_page=100&page=1`,
+      ok(files),
+    );
+
+  const movedTo = (filename: string, from: string): Json => ({
+    filename,
+    previous_filename: from,
+    sha: "a1",
+    status: "renamed",
+    additions: 0,
+    deletions: 0,
+  });
+
+  test.each([
+    ["infra/main.tf.off", "infra/main.tf"],
+    ["db/old/7-shelves.sql", MIGRATION],
+  ])(
+    "a file moved out of a watched path, to %s, asks for the yes and does not merge without it",
+    async (now, was) => {
+      const { g, fixer, look, cards, merging } = await planted([]);
+      const moved = { files: [now], renamed: true };
+      listing(g, [movedTo(now, was)]);
+      await look(moved);
+      expect([
+        cards().map((one) => one.context.includes(`it moves ${was} to ${now}`)),
+        kindOf(await merging(fixer, moved)),
+      ]).toEqual([[true], "denied"]);
+    },
+  );
+
+  test("a yes to a file does not cover the same content once it is moved", async () => {
+    const { g, look, cards, says, pushes, proves, lists } = await planted([]);
+    lists("a1");
+    await look(HELD);
+    await says(YES);
+    pushes();
+    await proves();
+    const now = "db/old/7-shelves.sql";
+    listing(g, [movedTo(now, MIGRATION)]);
+    await look({ files: [now], renamed: true });
+    expect(cards()).toHaveLength(1);
+  });
+
+  test("a yes to a change GitHub lists only in part is to that head alone", async () => {
+    const { g, look, cards, says, pushes, proves } = await planted([]);
+    const cut = { files: ["src/shelf.ts"], more: true };
+    const lists300Pages = (): void => {
+      const page = Array.from({ length: 100 }, (_, at) => ({
+        filename: `src/${at}.ts`,
+        sha: `s${at}`,
+        status: "modified",
+        additions: 1,
+        deletions: 1,
+      }));
+      for (let at = 1; at <= MOST_FILE_PAGES; at += 1)
+        g.world.http.respond(
+          "GET",
+          `${REST}/pulls/1/files?per_page=100&page=${at}`,
+          ok(page),
+        );
+    };
+    lists300Pages();
+    await look(cut);
+    await says(YES);
+    pushes();
+    await proves();
+    lists300Pages();
+    await look(cut);
+    expect(cards()).toHaveLength(1);
   });
 
   test("a file GitHub names as changed and then does not list is not taken for no hazard", async () => {

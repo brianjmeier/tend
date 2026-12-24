@@ -44,6 +44,8 @@ export const DEFAULT_RULINGS: Rulings = {
   holdHours: 24,
   hazardPaths: [
     "**/migrations/**",
+    "**/db/migrate/**",
+    "**/alembic/versions/**",
     "**/*.tf",
     "**/*.tfvars",
     "**/Pulumi*.yaml",
