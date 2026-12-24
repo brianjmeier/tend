@@ -366,8 +366,9 @@ main, or by hand. It
    the last candidate or release, judged by [what the build takes in](../tooling/release/installed.ts),
 2. waits for main's own check of the same commit, and runs CI only if that did not
    pass,
-3. tests the upgrade from the latest release, and from this candidate to a later
-   one, then signs and notarizes the desktop, and does the same for the phones.
+3. tests the upgrade from the latest release, from the oldest candidate still
+   offered since that release, and from this candidate to a later one, then
+   signs and notarizes the desktop, and does the same for the phones.
    The iPhone and iPad upgrades are skipped if [the maintainer's Mac](local-cd.md#before-landing-one-command)
    already passed them for the same files,
 4. uploads the iPhone build to TestFlight once both sides passed. It does not wait for

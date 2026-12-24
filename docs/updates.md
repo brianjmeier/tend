@@ -241,7 +241,8 @@ branch, installed app and local development feed alone.
    reused version. Only then make that release the latest. A failed upload
    or signing job must leave the previous offer reachable. A public
    download must work without a GitHub token in the app.
-4. Test the full upgrade from the prior release on a disposable machine.
+4. Test the full upgrade from the prior release, and from the oldest
+   candidate still offered since it, on a disposable machine.
    Exercise a corrupt download, a modified toolkit, a busy daemon, an
    offline peer and a rejected activation. Measure time to a working Home.
    Check that the previous build still opens the matching state. For a

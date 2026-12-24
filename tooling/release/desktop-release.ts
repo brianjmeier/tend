@@ -144,13 +144,14 @@ export const otherTrust = (
 const fetchPublished = async (
   target: Target,
   version: string,
+  page: string,
   out: string,
 ): Promise<void> => {
   const { bin, suffix } = TARGETS[target];
   const distribution = needed("DISTRIBUTION");
   const key = (await $`bun tooling/release/desktop.ts key`.text()).trim();
   await Bun.write(join(out, "pubkey"), `${key}\n`);
-  const url = `https://github.com/${distribution}/releases/download/v${version}/Tend-${version}-${suffix}`;
+  const url = `https://github.com/${distribution}/releases/download/${page}/Tend-${version}-${suffix}`;
   const archive = join(out, "published.tar.gz");
   for (const ext of ["", ".sig"])
     await $`curl --proto =https --proto-redir =https -fsSL --retry 3 ${url + ext} -o ${archive + ext}`;
@@ -267,7 +268,7 @@ const pack = async (): Promise<void> => {
   if (isPublished) {
     const fetched = await Promise.allSettled([
       $`bun run build:page`.cwd(previous),
-      fetchPublished(target, old, folders.old),
+      fetchPublished(target, old, `v${old}`, folders.old),
     ]);
     for (const each of fetched)
       if (each.status === "rejected") throw each.reason;
@@ -426,6 +427,44 @@ const forward = async (closers: Closers): Promise<void> => {
   );
 };
 
+/** The oldest candidate still offered updates itself to this one, across every upgrade step that landed since. */
+const elder = async (closers: Closers): Promise<void> => {
+  const target = targetFor();
+  const { app } = TARGETS[target];
+  const [tag, commit, old] = ["ELDER_TAG", "ELDER_COMMIT", "ELDER_VERSION"].map(
+    needed,
+  ) as [string, string, string];
+  if (!/^candidate-[0-9a-f]{8}$/.test(tag) || !/^[0-9a-f]{40}$/.test(commit))
+    throw new Refused(`${tag} at ${commit} is no candidate`);
+  const temp = needed("RUNNER_TEMP");
+  const root = join(temp, target);
+  const candidate = join(root, "new");
+  if (!existsSync(join(candidate, app)))
+    throw new Refused(`${candidate} holds no candidate to update to`);
+  const from = join(root, "elder");
+  mkdirSync(from);
+  const source = await mkdtemp(join(temp, "tend-elder-"));
+  closers.push(() => rm(source, { recursive: true, force: true }));
+  await $`git clone --quiet --local --no-checkout . ${source}`;
+  await $`git -C ${source} checkout --quiet --detach ${commit}`;
+  await $`bun install --frozen-lockfile`.cwd(source);
+  shareCargo(source);
+  const fetched = await Promise.allSettled([
+    $`bun run build:page`.cwd(source),
+    fetchPublished(target, old, tag, from),
+  ]);
+  for (const each of fetched) if (each.status === "rejected") throw each.reason;
+  const driver = join(root, "elder-driver");
+  await buildDriver(source, driver);
+  await requestsBeside(source, from);
+  await upgradeBoth(
+    target,
+    { from, to: candidate, old, next: needed("VERSION"), driver },
+    null,
+    closers,
+  );
+};
+
 /** Whether a peer's archive is exactly the one the signed app says it ships. */
 export const shipsPeer = (
   manifest: {
@@ -505,7 +544,7 @@ const signed = async (closers: Closers): Promise<void> => {
 };
 
 const USAGE =
-  "usage: bun tooling/release/desktop-release.ts package, probe, forward, signed, or restore <target>...";
+  "usage: bun tooling/release/desktop-release.ts package, probe, forward, elder, signed, or restore <target>...";
 
 const main = async (words: readonly string[], closers: Closers) => {
   const [verb, ...rest] = words;
@@ -514,6 +553,7 @@ const main = async (words: readonly string[], closers: Closers) => {
     if (verb === "package") return pack();
     if (verb === "probe") return probe(closers);
     if (verb === "forward") return forward(closers);
+    if (verb === "elder") return elder(closers);
     if (verb === "signed") return signed(closers);
   }
   throw new Refused(USAGE);

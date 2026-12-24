@@ -346,6 +346,32 @@ test("before accepting a candidate, launch it and prove it can itself install th
   );
 });
 
+test("a candidate is also updated to from the oldest candidate still offered, on every desktop target", () => {
+  for (const name of [
+    "package-mac",
+    "package-linux-x64",
+    "package-linux-arm64",
+  ]) {
+    const steps = jobs[name]?.steps ?? [];
+    const elder = steps.find((step) =>
+      String(step.run ?? "").includes("desktop-release.ts elder"),
+    );
+    expect(elder?.if).toBe("needs.plan.outputs.elder_tag != ''");
+    expect(elder?.env).toEqual({
+      ELDER_TAG: "${{ needs.plan.outputs.elder_tag }}",
+      ELDER_COMMIT: "${{ needs.plan.outputs.elder_commit }}",
+      ELDER_VERSION: "${{ needs.plan.outputs.elder_version }}",
+    });
+    expect(runs(name).indexOf("desktop-release.ts elder")).toBeGreaterThan(
+      runs(name).indexOf("desktop-release.ts forward"),
+    );
+  }
+  for (const output of ["elder_tag", "elder_commit", "elder_version"])
+    expect(jobs["plan"]?.outputs?.[output]).toBe(
+      `\${{ steps.plan.outputs.${output} }}`,
+    );
+});
+
 test("release jobs select their Apple mode explicitly and compare build IDs before using release keys", async () => {
   expect(runs("plan")).toContain("${TEND_APPLE_DISTRIBUTION:?}");
   const prepare = runs("sign");
