@@ -232,8 +232,8 @@ describe("what Tend added to bring a folder up to its SDK is told to the person 
       end: async () => NOT_HERE,
       asks: () =>
         ({
-          stateAs: async (_tendy: TendyId, _key: string, one: Stated) => {
-            stated.push(one);
+          stateAs: async (_tendy: TendyId, _key: string, one: () => Stated) => {
+            stated.push(one());
           },
         }) as unknown as Asks,
       say: async (_tendy, words) => {

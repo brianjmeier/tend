@@ -15,7 +15,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { RoleId } from "../../../../packages/protocol/src/index";
-import { CallName } from "../../../../packages/tend/src/ids";
+import { CallName, ToolkitId } from "../../../../packages/tend/src/ids";
+import { garden } from "../../../../packages/tend/src/testing/index";
 import * as sdk from "../../../../packages/tend/src/index";
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake";
 import { realWorld } from "../../../../packages/world/src/real";
@@ -71,6 +72,9 @@ export default defineToolkit({
 })
 `;
 
+const GARDENER_ROLE = `import {defineRole} from "tend"
+export default defineRole({id:"gardener",tools:["shelf.count"],listens:[],skills:[],settings:[],secrets:[],board:"shelf.desk",helpers:[],carries:[],worksIn:{kind:"folder"},programTools:"all",palette:"home",offeredFirst:false})`;
+
 const helper = (says: string): string =>
   `export const says = ${JSON.stringify(says)}\n`;
 
@@ -113,6 +117,82 @@ const filesIn = async (folder: string): Promise<readonly string[]> =>
     .sort();
 
 describe("the real build", () => {
+  test("a toolkit in your folder that calls what the SDK no longer has still loads and is listed, its other tools work, its folder notes the call by name, and the call says what is missing", async () => {
+    const root = await scratch();
+    const code = join(root, "code");
+    const mine = join(root, "mine");
+    for (const folder of ["roles", "toolkits", "lib"])
+      await mkdir(join(mine, folder), { recursive: true });
+    await mkdir(join(code, "roles"));
+    await writeFile(
+      join(code, "roles/gardener.ts"),
+      GARDENER_ROLE.replaceAll("shelf.", "bench."),
+    );
+    await writeFile(join(code, "lib/says.ts"), helper("Counts"));
+    await writeFile(
+      join(code, "toolkits/bench.ts"),
+      TOOL.replace(`"shelf"`, `"bench"`).replace(`"Shelf"`, `"Bench"`),
+    );
+    await writeFile(
+      join(mine, "roles/keeper.ts"),
+      GARDENER_ROLE.replace(`"gardener"`, `"keeper"`).replace(
+        `"shelf.count"`,
+        `"shelf.count","shelf.tidy"`,
+      ),
+    );
+    await writeFile(join(mine, "lib/says.ts"), helper("Counts"));
+    await writeFile(
+      join(mine, "toolkits/shelf.ts"),
+      TOOL.replace(
+        "tools: {",
+        `tools: { tidy: { says, input: {}, onlyReads: true, calledBy: "anyone", call: async (tend) => tend.proposeDeletion("t-moss", "tidy") },`,
+      ),
+    );
+    const stop = new AbortController();
+    try {
+      const loaded = await loadCode(
+        { files: realWorld().files, clock: fakeWorld(FAKE_START).clock },
+        realBuild(join(root, "builds"), SDK),
+        async () => [code, mine],
+        [],
+        stop.signal,
+      );
+      if (loaded.kind === "refused") throw new Error(loaded.why);
+      const now = loaded.code.now();
+      const tend = garden({
+        toolkits: [now.toolkit(ToolkitId.spelled("shelf"))!],
+        roles: [now.role(RoleId.spelled("keeper"))!],
+      }).wear("keeper");
+      expect(refusedIn(loaded.code.state())).toEqual([]);
+      expect(
+        loaded.code
+          .state()
+          .folders.map((folder) => [
+            folder.kind,
+            folder.kind === "current"
+              ? folder.notes.filter((note) => note.includes("proposeDeletion"))
+              : [],
+          ]),
+      ).toEqual([
+        ["current", []],
+        [
+          "current",
+          [
+            expect.stringContaining(
+              "Shelf (toolkits/shelf.ts) calls tend.proposeDeletion, which Tend no longer has",
+            ),
+          ],
+        ],
+      ]);
+      expect(await tend.call("shelf.count", {})).toEqual(sdk.done("count", 0));
+      expect(JSON.stringify(await tend.call("shelf.tidy", {}))).toContain(
+        "tend.proposeDeletion is not a function",
+      );
+    } finally {
+      stop.abort();
+    }
+  });
+
   test("a linked toolkit recovers after a missing external import appears and follows a retargeted helper", async () => {
     const root = await scratch();
     const code = join(root, "code");
@@ -128,11 +208,7 @@ describe("the real build", () => {
     await writeFile(source, TOOL.replace("../lib/says", "./says.js"));
     await symlink(source, join(code, "toolkits/shelf.ts"));
     await mkdir(join(code, "roles"));
-    await writeFile(
-      join(code, "roles/gardener.ts"),
-      `import {defineRole} from "tend"
-export default defineRole({id:"gardener",tools:["shelf.count"],listens:[],skills:[],settings:[],secrets:[],board:"shelf.desk",helpers:[],carries:[],worksIn:{kind:"folder"},programTools:"all",palette:"home",offeredFirst:false})`,
-    );
+    await writeFile(join(code, "roles/gardener.ts"), GARDENER_ROLE);
     const stop = new AbortController();
     try {
       const loaded = await loadCode(

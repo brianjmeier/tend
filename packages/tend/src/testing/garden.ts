@@ -1723,7 +1723,6 @@ export const gardenDescribedBy = (
         endedBy: by,
         why,
         result: entry.result,
-        deletion: null,
       },
       helping: entry.helping,
     });
@@ -1945,49 +1944,6 @@ export const gardenDescribedBy = (
       ),
     );
     return done("after", after);
-  };
-
-  const proposeDeletionNow = (
-    tend: Tend,
-    tendy: TendyId,
-    why: string,
-  ): Answer => {
-    const who = tend.caller.who;
-    const found = archive.get(tendy);
-    const live = getTendy(roster.roster(), tendy);
-    if (found === undefined && live !== null)
-      return refused(
-        "invalid",
-        `${live.name} has not ended: a deletion is proposed for an ended Tendy`,
-      );
-    if (found === undefined)
-      return refused(
-        { kind: "unknown", closest: [] },
-        `no ended Tendy ${tendy} is kept`,
-      );
-    if (found.helping !== null)
-      return refused(
-        "denied",
-        `${found.entry.name} was a helper of ${found.helping}, so it is not yours to propose for deletion`,
-      );
-    if (who.kind !== "tendy" || found.entry.parent !== who.tendy)
-      return refused(
-        "denied",
-        `${found.entry.name} may be proposed for deletion by the Tendy whose garden it grew in`,
-      );
-    if (why.trim() === "")
-      return refused(
-        "invalid",
-        `say why ${found.entry.name} should be deleted for good: a proposal keeps its why`,
-      );
-    archive.set(tendy, {
-      ...found,
-      entry: {
-        ...found.entry,
-        deletion: { by: who.tendy, why: why.trim(), at: at() },
-      },
-    });
-    return done("proposed", tendy);
   };
 
   const standingOf = (id: string): TendyKept => {
@@ -2871,8 +2827,6 @@ export const gardenDescribedBy = (
         ? chosenFor(garden, repository)
         : refused("invalid", unheld);
     },
-    proposeDeletion: async (tend, tendy, why) =>
-      proposeDeletionNow(tend, tendy, why),
     archived: (tend) => archivedFor(tend),
     above: async () => ({ kind: "none" }),
     takeRole: async (tend, by, role) => takeRoleNow(tend, by, null, role),

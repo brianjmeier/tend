@@ -76,6 +76,7 @@ const CARD: AskView = {
       settings: null,
     },
   ],
+  forAll: [],
   sendsOnPick: true,
   raisedBy: "itself",
   clear: {
@@ -119,6 +120,54 @@ test("an ask card says what waiting on it holds up and what changed in it last, 
       ask: CAP,
       version: 3,
       replies: [{ kind: "picked", labels: ["Per plan"], words: "" }],
+    },
+  ]);
+});
+
+test("Delete all answers every question on the card with Delete, whatever was picked, and sends it once", async () => {
+  const acts: Act[] = [];
+  const asked = (name: string): AskView["questions"][number] => ({
+    ...CARD.questions[0]!,
+    key: name,
+    words: `Delete ${name} for good?`,
+    options: [
+      { key: "A", label: "Delete", consequence: "", lean: false },
+      { key: "B", label: "Keep", consequence: "", lean: false },
+    ],
+  });
+  const view = render(
+    <AskCard
+      ask={{
+        ...CARD,
+        questions: [asked("Clover"), asked("Sorrel")],
+        forAll: [
+          { label: "Delete", word: "Delete all 2", says: "All 2." },
+          { label: "Keep", word: "Keep all 2", says: "All 2." },
+        ],
+        sendsOnPick: false,
+        raisedBy: "tend",
+      }}
+      onAct={(act) => void acts.push(act)}
+      opens={false}
+      rows={null}
+    />,
+  );
+  fireEvent.click(view.getAllByRole("radio", { name: "Keep" })[0]!);
+  expect(acts).toEqual([]);
+  const all = view.getByRole("button", { name: "Delete all 2" });
+  await act(async () => {
+    fireEvent.click(all);
+    fireEvent.click(all);
+  });
+  expect(acts).toEqual([
+    {
+      kind: "answer",
+      ask: CAP,
+      version: 3,
+      replies: [
+        { kind: "picked", labels: ["Delete"], words: "" },
+        { kind: "picked", labels: ["Delete"], words: "" },
+      ],
     },
   ]);
 });
@@ -208,6 +257,7 @@ test("a Tendy's own Skip option and leaving a question out send distinct replies
     <AskCard
       ask={{
         ...CARD,
+        forAll: [],
         sendsOnPick: false,
         questions: [question, { ...question, key: "second" }],
       }}
@@ -277,6 +327,7 @@ test("a card of a Tendy's question offers My own answer, sent with Enter once it
 
 const TWO_QUESTIONS: AskView = {
   ...CARD,
+  forAll: [],
   sendsOnPick: false,
   questions: [
     { ...CARD.questions[0]!, ownWords: "each option" },
@@ -372,6 +423,7 @@ test("the words field takes lines: Shift+Enter writes a new line and sends nothi
   const acts: Act[] = [];
   const two: AskView = {
     ...CARD,
+    forAll: [],
     sendsOnPick: false,
     questions: CARD.questions.map((one) => ({
       ...one,
@@ -431,6 +483,7 @@ test("an ask past its time says on its card how far past it is", () => {
 test("a card whose question changed starts its picks over and keeps the words being typed", () => {
   const several: AskView = {
     ...CARD,
+    forAll: [],
     sendsOnPick: false,
     questions: CARD.questions.map((one) => ({
       ...one,
@@ -481,6 +534,7 @@ test("a card whose questions moved keeps the words under each option with its ow
   });
   const card: AskView = {
     ...CARD,
+    forAll: [],
     sendsOnPick: false,
     questions: [deleting("Clover"), deleting("Sorrel")],
   };
@@ -516,6 +570,7 @@ test("a card whose questions moved keeps the words under each option with its ow
 test("a card whose question was reworded in place keeps the words being typed and the words under each option", () => {
   const shown: AskView = {
     ...CARD,
+    forAll: [],
     sendsOnPick: false,
     questions: CARD.questions.map((one) => ({ ...one, ownWords: "shown" })),
   };
@@ -544,6 +599,7 @@ test("a card whose question was reworded in place keeps the words being typed an
   cleanup();
   const under: AskView = {
     ...CARD,
+    forAll: [],
     sendsOnPick: false,
     questions: CARD.questions.map((one) => ({
       ...one,
@@ -597,6 +653,7 @@ test("two questions worded alike each keep their own words when the card changes
   };
   const card: AskView = {
     ...CARD,
+    forAll: [],
     sendsOnPick: false,
     questions: [deleting, { ...deleting, key: "delete-2" }],
   };
@@ -921,6 +978,7 @@ test("a single click on a chat option that sends on pick still answers once, and
 test("a several-pick question in chat offers checkboxes in a group", () => {
   const several: AskView = {
     ...CARD,
+    forAll: [],
     sendsOnPick: false,
     questions: CARD.questions.map((one) => ({ ...one, several: true })),
   };
@@ -942,6 +1000,7 @@ test("a several-pick question in chat offers checkboxes in a group", () => {
 test("a chat question's own-words field sits right under its options, inside the question, not after the card's sends", () => {
   const shown: AskView = {
     ...CARD,
+    forAll: [],
     sendsOnPick: false,
     questions: CARD.questions.map((one) => ({ ...one, ownWords: "shown" })),
   };

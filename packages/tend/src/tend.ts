@@ -412,7 +412,6 @@ export type Tend = {
     garden: TendyId | "own",
     repository: string,
   ): Promise<Answer>;
-  proposeDeletion(tendy: TendyId, why: string): Promise<Answer>;
   archived(): readonly ArchivedEntry[];
   forkedFrom(page: string): Promise<Answer>;
   takeRole(role: string): Promise<Answer>;
@@ -547,7 +546,6 @@ export type Host = {
     garden: TendyId,
     repository: string,
   ): Promise<Answer>;
-  proposeDeletion(tend: Tend, tendy: TendyId, why: string): Promise<Answer>;
   archived(tend: Tend): readonly ArchivedEntry[];
   above(tend: Tend, at: AboveAt | null): Promise<Above>;
   takeRole(tend: Tend, by: TendyId, role: RoleId): Promise<Answer>;
@@ -1212,8 +1210,6 @@ export const openTend = (opening: Opening): Opened => {
             host.chooseRepository(tend, by, chosen, repository),
           );
     },
-    proposeDeletion: (tendy, why) =>
-      act(() => host.proposeDeletion(tend, tendy, why)),
     archived: () => host.archived(tend),
     forkedFrom: (page) => {
       const paged = pageOf(page);

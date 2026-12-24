@@ -186,7 +186,7 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
     ).toEqual([]);
   });
 
-  test("its own picks only read, yet it starts, renames and ends a Tendy of its own and proposes deleting it, holding the garden toolkit as every role does", async () => {
+  test("its own picks only read, yet it starts, renames and ends a Tendy of its own, holding the garden toolkit as every role does", async () => {
     const g = garden({ toolkits: [gardenToolkit], roles: [reviewer, builder] });
     const own = g.wear("reviewer");
     const started = await own.call("garden.start", {
@@ -208,15 +208,10 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
       of: "missing test",
       why: "the test is written",
     });
-    const proposed = await own.call("garden.proposeDeletion", {
-      of: "missing test",
-      why: "nothing in it is needed again",
-    });
-    expect([started.kind, renamed, ended, proposed]).toEqual([
+    expect([started.kind, renamed, ended]).toEqual([
       "done",
       { kind: "done", done: { name: "missing test" } },
       { kind: "done", done: { ended: id } },
-      { kind: "done", done: { proposed: id } },
     ] as never);
   });
 });

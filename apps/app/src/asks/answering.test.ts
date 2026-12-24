@@ -153,3 +153,41 @@ test("words typed on a question that changed are kept only where it takes words 
   rerender({ ask: { ...taking("shown"), version: view.version + 2 } });
   expect(result.current.chosen[0]?.words).toBe("");
 });
+
+test("when a question joins a card Tend raised, a pick stands on each question that is the same as it was, and one whose option now does something else is picked again", () => {
+  const view = capView();
+  const [cap] = view.questions;
+  const asked = (words: string, consequence: string) => ({
+    ...cap!,
+    key: words,
+    words,
+    options: ["Delete", "Keep"].map((label, at) => ({
+      key: "AB"[at]!,
+      label,
+      consequence,
+      lean: false,
+    })),
+  });
+  const card = (version: number, questions: AskView["questions"]): AskView => ({
+    ...view,
+    version,
+    questions,
+    sendsOnPick: false,
+    raisedBy: "tend",
+  });
+  const { result, rerender } = answered(
+    card(1, [asked("Clover?", "It goes."), asked("Sorrel?", "It goes.")]),
+    acting().act,
+  );
+  act(() => result.current.choose(0, "Delete"));
+  act(() => result.current.choose(1, "Keep"));
+  const picks = () => result.current.chosen.map((one) => one.picked);
+  rerender({
+    ask: card(2, [
+      asked("Sorrel?", "It goes."),
+      asked("Yarrow?", "It goes."),
+      asked("Clover?", "Its commits stay."),
+    ]),
+  });
+  expect(picks()).toEqual([["Keep"], [], []]);
+});
