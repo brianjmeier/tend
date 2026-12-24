@@ -80,9 +80,10 @@ use `ci/`. A ruleset on GitHub lists the authors and refuses any other new
 branch, so add a maintainer there before their first push.
 
 GitHub deletes a branch when its pull request merges.
-[A workflow](../.github/workflows/closed-branch.yml) deletes it when the pull
-request is closed, unless the branch moved or an open pull request uses it.
-**Restore branch** on the pull request brings it back.
+[An hourly workflow](../.github/workflows/closed-branch.yml) deletes it when the
+pull request is closed, unless the branch moved or an open pull request uses it.
+**Restore branch** on the pull request brings it back. The workflow deletes it
+again if the pull request closed less than 6 hours ago and is still closed.
 
 ## CI and releases
 
