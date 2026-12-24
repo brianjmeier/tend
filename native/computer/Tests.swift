@@ -594,7 +594,8 @@ enum Tests {
         // How often an app is asked what lies at a place: it answers one after the other, and stays with the last. Each answer takes it a while, and after eight the time is over.
         func asked(_ answers: [String?]) -> Int {
             var count = 0
-            asksUntilSure({ count += 1; return answers[min(count, answers.count) - 1] }, isWeb: { $0 != "row" }, isPage: { $0 == "page" }, same: ==, isOver: { count == 8 }, waits: {})
+            let ask: () -> String? = { count += 1; return answers[min(count, answers.count) - 1] }
+            asksUntilSure(ask, isWeb: { $0 != "row" }, isPage: { $0 == "page" }, same: { (a: String, b: String) in a == b }, isOver: { count == 8 }, waits: {})
             return count
         }
         precondition(asked(["button"]) == 2 && asked(["page", "button"]) == 3, "a part of a page counts once it is named twice in a row")
