@@ -20,9 +20,18 @@ import {
   type Pull,
 } from "../github/fixtures";
 import type { Names } from "./blocks";
-import { PIPELINE, PIPELINE_EVERY_MS, pipelineOf } from "./pipeline";
-import { standOf } from "./stand";
-import { ONE, planted, REST } from "./fixtures";
+import { OPEN_PULLS_LOOK_MS } from "./open-pulls";
+import {
+  BETWEEN_TENDIES,
+  NOBODY_HAS_IT,
+  NOT_READ_YET,
+  PEOPLE_CAN_LOOK,
+  PIPELINE,
+  PIPELINE_EVERY_MS,
+  pipelineOf,
+} from "./pipeline";
+import { hasNow, standOf } from "./stand";
+import { graphqlOk, ONE, planted, REST } from "./fixtures";
 import pr from "./index";
 import { EMPTY, NOT_BLOCKED, setOf, type Block, type PrRecord } from "./record";
 import { DEFAULT_RULINGS } from "./rulings";
@@ -51,6 +60,7 @@ const row = (
   word: string,
   tone: string,
   group: string,
+  has: string,
 ): Json => ({
   id: "o/r#1",
   title: "PR 1",
@@ -58,12 +68,15 @@ const row = (
   word,
   tone,
   group,
-  tags: [],
+  tags: [has],
   progress: null,
 });
 
 const line = (version: number): Json =>
-  pipelineOf([row(version, READY.short, READY.tone, "Waits on you")], []);
+  pipelineOf(
+    [row(version, READY.short, READY.tone, "Waits on you", "you")],
+    [],
+  );
 
 const NONE: Json = pipelineOf([], []);
 
@@ -118,7 +131,18 @@ describe("the held pull requests stand in a pipeline, by code", () => {
     ];
     expect(seen).toEqual([
       line(1),
-      pipelineOf([row(2, "needs approval", "plain", "Reviews")], []),
+      pipelineOf(
+        [
+          row(
+            2,
+            "needs approval",
+            "plain",
+            PEOPLE_CAN_LOOK,
+            "people on GitHub",
+          ),
+        ],
+        [],
+      ),
       line(2),
     ]);
   });
@@ -210,6 +234,125 @@ describe("the held pull requests stand in a pipeline, by code", () => {
     const g = planted("t0ken");
     await g.wear("fixer").leaveResult("fixed", "abc1234: the lid stays on.");
     expect(await look(g, pull(1, 1))).toEqual(NONE);
+  });
+});
+
+type Listed = {
+  readonly id: string;
+  readonly title: string;
+  readonly word: string;
+  readonly group: string;
+  readonly tags: readonly string[];
+};
+
+describe("every open pull request Tend opened is on the list, whoever has it", () => {
+  const node = (number: number, title: string, isDraft: boolean): Json => ({
+    number,
+    title,
+    url: `https://github.com/o/r/pull/${number}`,
+    author: { login: TEND },
+    isDraft,
+    headRefName: `work-${number}`,
+    baseRefName: "main",
+    headRefOid: head(number, 1),
+    updatedAt: "2026-01-04T00:00:00Z",
+    labels: { nodes: [] },
+  });
+  const found = (nodes: readonly Json[], total: number) =>
+    graphqlOk({
+      rateLimit: { cost: 1, remaining: 4000, resetAt: "2026-01-05T10:00:00Z" },
+      search: { issueCount: total, nodes },
+    });
+  const listed = (g: Garden): readonly (readonly Json[])[] =>
+    (
+      g.published(`pr.${PIPELINE}`) as { readonly items: readonly Listed[] }
+    ).items.map(({ id, title, word, group, tags }) => [
+      id,
+      title,
+      word,
+      group,
+      [...tags],
+    ]);
+  const searches = (g: Garden): readonly string[] =>
+    g.world.http
+      .sent()
+      .filter((one) => one.url === GRAPHQL)
+      .map((one) => JSON.parse(new TextDecoder().decode(one.body)).variables.q)
+      .filter((q) => typeof q === "string");
+  const inRepository = (): Garden => {
+    const g = planted("t0ken");
+    g.choose("repository", "https://github.com/o/r.git");
+    return g;
+  };
+  const looked = async (g: Garden): Promise<void> => {
+    await g.advance(OPEN_PULLS_LOOK_MS);
+    await g.acted();
+    await g.advance(PIPELINE_EVERY_MS);
+  };
+
+  test("a draft nobody tends is listed by its title among those between Tendies, and one that is ready among those people can look at", async () => {
+    const g = inRepository();
+    g.wear("fixer");
+    answer(
+      g.world.http,
+      found(
+        [node(7, "Keep the lid on", true), node(8, "Oil the hinge", false)],
+        2,
+      ),
+    );
+    await looked(g);
+    expect([listed(g), searches(g)]).toEqual([
+      [
+        ["o/r#7", "Keep the lid on", NOBODY_HAS_IT, BETWEEN_TENDIES, []],
+        ["o/r#8", "Oil the hinge", NOBODY_HAS_IT, PEOPLE_CAN_LOOK, []],
+      ],
+      ["repo:o/r is:pr is:open author:@me"],
+    ]);
+  });
+
+  test("one a Tendy tends is listed once, and says it is not read yet until its first look", async () => {
+    const g = inRepository();
+    await g.wear("fixer").call("pr.take", ONE);
+    const listing = found([node(1, "Keep the lid on", true)], 1);
+    // The watch reads first, and cannot read a list as one pull request.
+    answer(g.world.http, listing);
+    answer(g.world.http, listing);
+    await looked(g);
+    expect(listed(g)).toEqual([
+      [
+        "o/r#1",
+        "Keep the lid on",
+        NOT_READ_YET,
+        BETWEEN_TENDIES,
+        ["its Tendy"],
+      ],
+    ]);
+  });
+
+  test("those GitHub counts past what one read shows are said, not dropped", async () => {
+    const g = inRepository();
+    g.wear("fixer");
+    answer(g.world.http, found([node(7, "Keep the lid on", true)], 13));
+    await looked(g);
+    expect(listed(g).at(-1)).toEqual([
+      "o/r",
+      "12 more open pull requests",
+      "read on GitHub",
+      PEOPLE_CAN_LOOK,
+      [],
+    ]);
+  });
+
+  test("the list goes with the Tendy that read it", async () => {
+    const g = inRepository();
+    const reader = g.wear("fixer");
+    answer(g.world.http, found([node(7, "Keep the lid on", true)], 1));
+    await looked(g);
+    const before = listed(g).length;
+    if (reader.caller.who.kind !== "tendy") throw new Error("not a Tendy");
+    await g.leave(reader.caller.who.tendy, { kind: "person" });
+    await g.advance(PIPELINE_EVERY_MS);
+    expect([before, listed(g)]).toEqual([1, []]);
   });
 });
 
@@ -336,7 +479,40 @@ describe("where a pull request stands", () => {
       NAMES,
     );
     const stand = standOf("t-fern", 0, facts, DEFAULT_RULINGS, waits);
+    expect(hasNow(stand!)).toBe("you");
     expect([waits[0]?.short, stand?.yours]).toEqual(["your yes: an ADR", true]);
+  });
+});
+
+describe("who has a pull request now", () => {
+  test("proof its Tendy owes is its Tendy's, never the person's", () => {
+    const facts = handFacts({ draft: true });
+    const stand = standOf(
+      "t-fern",
+      0,
+      facts,
+      DEFAULT_RULINGS,
+      waitsOf(
+        facts,
+        EMPTY,
+        DEFAULT_RULINGS,
+        {
+          bot: null,
+          asked: ASKED_NONE,
+          own: [
+            { who: "tender", line: "owes its proof: a demo", holds: "draft" },
+          ],
+        },
+        0,
+        null,
+        NAMES,
+      ),
+    )!;
+    expect([hasNow(stand), stand.short, stand.yours]).toEqual([
+      "its Tendy",
+      "owes its proof: a demo",
+      false,
+    ]);
   });
 });
 
@@ -375,7 +551,9 @@ describe("the saved ready-to-land column", () => {
     const before = [g.world.http.sent().length, g.world.processes.ran().length];
     await column(g);
     await g.advance(60_000);
-    expect(shown(g)).toEqual(ready([row(1, READY.short, READY.tone, name)]));
+    expect(shown(g)).toEqual(
+      ready([row(1, READY.short, READY.tone, name, "you")]),
+    );
     expect([
       g.world.http.sent().length,
       g.world.processes.ran().length,
@@ -384,7 +562,9 @@ describe("the saved ready-to-land column", () => {
     await look(g, pushed(2, false));
     expect(shown(g)).toEqual(ready([]));
     await look(g, pushed(2, true));
-    expect(shown(g)).toEqual(ready([row(2, READY.short, READY.tone, name)]));
+    expect(shown(g)).toEqual(
+      ready([row(2, READY.short, READY.tone, name, "you")]),
+    );
     await look(g, { ...pull(1, 2), state: "MERGED" });
     expect(shown(g)).toEqual(ready([]));
   });
@@ -442,7 +622,9 @@ describe("the saved ready-to-land column", () => {
     if (fixer.caller.who.kind !== "tendy") throw new Error("missing Fixer");
     await column(g);
     await look(g, pull(1, 1));
-    expect(shown(g)).toEqual(ready([row(1, READY.short, READY.tone, name)]));
+    expect(shown(g)).toEqual(
+      ready([row(1, READY.short, READY.tone, name, "you")]),
+    );
     await g.leave(fixer.caller.who.tendy, { kind: "tendy", tendy: g.home });
     await g.advance(60_000);
     expect([g.published("pr.pipeline"), shown(g)]).toEqual([NONE, ready([])]);
@@ -457,7 +639,7 @@ describe("the saved ready-to-land column", () => {
     answer(g.world.http, detailOf(pull(1, 1), { login: TEND }));
     await g.advance(WATCH_LOOK_MS);
     await g.acted();
-    const listed = ready([row(1, READY.short, READY.tone, name)]);
+    const listed = ready([row(1, READY.short, READY.tone, name, "you")]);
     answer(g.world.http, status(502, [], ""));
     await g.advance(WATCH_LOOK_MS);
     await g.acted();

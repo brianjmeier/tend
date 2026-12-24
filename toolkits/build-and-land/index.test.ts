@@ -36,6 +36,7 @@ import {
   type Answered,
 } from "../github/fixtures";
 import pr from "../pr/index";
+import type { Stand } from "../pr/stand";
 import { PULL_HEAD_QUERY } from "../github/facts";
 import { branchKey } from "../pr/agreement";
 import {
@@ -47,7 +48,6 @@ import {
   proves,
 } from "../pr/fixtures";
 import { YES, yesKey } from "../pr/yes";
-import { unreviewedLetter } from "./words";
 import { FORKED_PULL } from "../pr/reviewing";
 import { graphOf } from "../../packages/kit/src/parts/graph/graph";
 import review from "../review/index";
@@ -83,6 +83,7 @@ import buildAndLand, {
   waitClosedTrouble,
   waitedOnWords,
 } from "./index";
+import { draftLine, unreviewedLetter } from "./words";
 
 const IDLE_AGAIN = "it went idle again with no result after its reminder";
 
@@ -105,6 +106,30 @@ const ticket = (key: string) => ({ key, brief: null });
 const BASE = pullHead(0, 1);
 
 const receipts: Json[] = [];
+
+// CI green, with the one check a taken pull request names as its proof.
+const UNIT_PASSED = {
+  nodes: [
+    {
+      commit: {
+        statusCheckRollup: {
+          state: "SUCCESS",
+          contexts: {
+            pageInfo: { hasNextPage: false, endCursor: null },
+            nodes: [
+              {
+                __typename: "CheckRun",
+                name: "unit",
+                status: "COMPLETED",
+                conclusion: "SUCCESS",
+              },
+            ],
+          },
+        },
+      },
+    },
+  ],
+};
 
 const SEAM = defineToolkit({
   id: "seam",
@@ -283,6 +308,7 @@ const loopGarden = () => {
         await lead.call("build-and-land.start", { key, brief, waitsOn: [] }),
       ).started,
     ) as TendyId;
+    titles.set(builder, key);
     if (
       !g
         .record()
@@ -294,6 +320,7 @@ const loopGarden = () => {
     return builder;
   };
   const numbers = new Map<TendyId, number>();
+  const titles = new Map<TendyId, string>();
   const heads = new Map<TendyId, string>();
   // Through the seam: a role that picked pr's own tools would carry pr's listeners, too.
   const provesAt = (builder: TendyId, at: string): Promise<void> => {
@@ -419,6 +446,9 @@ const loopGarden = () => {
     detailOf(
       {
         ...pull(number, 1),
+        ...(titles.has(branch as TendyId)
+          ? { title: titles.get(branch as TendyId)! }
+          : {}),
         id: `PR${number}`,
         headRefOid: at,
         headRefName: branch,
@@ -520,7 +550,11 @@ const loopGarden = () => {
   const standOf = (read: Json, title: string): readonly Json[] | null => {
     const node = (
       read as { readonly nodes: readonly (readonly Json[])[] }
-    ).nodes.find((one) => one.length === 6 && one[1] === title);
+    ).nodes.find(
+      (one) =>
+        one.length === 6 &&
+        (one[1] === title || String(one[1]).replace(/ #\d+$/, "") === title),
+    );
     return node === undefined
       ? null
       : [(node[3] as readonly Json[])[0]!, node[2]!, node[5]!];
@@ -571,6 +605,7 @@ const loopGarden = () => {
     leavesOpen,
     heads,
     numbers,
+    titles,
   };
 };
 
@@ -838,7 +873,7 @@ describe("the head that starts a change waits on it, through Build and land's pr
     await loop.look();
     expect([started, reviewing, loop.g.promised(loop.head)]).toEqual([
       ["shelf to land"],
-      ["shelf to land (in review, round 1)"],
+      ["shelf #1 to land (our Reviewer, draft · round 1)"],
       [],
     ] as never);
   });
@@ -867,9 +902,9 @@ describe("the head that starts a change waits on it, through Build and land's pr
     ]).toEqual([
       [],
       [
-        "shelf to land (assigned); lid to land (waiting, waiting for shelf to land)",
+        "shelf to land (its Builder, starts); lid to land (waiting, waiting for shelf to land)",
       ],
-      ["shelf to land (assigned)"],
+      ["shelf to land (its Builder, starts)"],
     ] as never);
   });
 });
@@ -979,7 +1014,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       { number: 1, url: LINK, opened: false, owes: [] },
       1,
       1,
-      "in review",
+      "our Reviewer",
       "nothing",
     ] as never);
   });
@@ -1017,11 +1052,11 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       stepOf(await flow(), "shelf"),
       entry(built)?.owing,
     ]).toEqual([
-      ["unreachable", 1, "in review", "open", null],
+      ["unreachable", 1, "our Reviewer", "open", null],
       { number: 1, url: LINK, opened: true, owes: [] },
       1,
       1,
-      "in review",
+      "our Reviewer",
       "nothing",
     ] as never);
   });
@@ -1132,7 +1167,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       heads.get(built),
       [reviewer],
       1,
-      "in review",
+      "our Reviewer",
       "nothing",
     ] as never);
   });
@@ -1221,8 +1256,8 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     expect(brief).toContain("Build the shelf.");
     expect(brief).toContain("src/shelf.ts:4: It drops the lid.");
     expect(standOf(await flow(), "shelf")?.slice(0, 2)).toEqual([
-      "in review",
-      "round 4 · step back",
+      "our Reviewer",
+      "draft · round 4",
     ]);
     expect(g.record().asks).toHaveLength(0);
     expect(toHead()).toEqual([]);
@@ -1247,7 +1282,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     expect(toHead()[0]).toContain(LINK);
     expect(toHead()[0]).toContain("It drops the lid.");
     expect(mailedTo(loop, built)).toEqual(before);
-    expect(stepOf(await flow(), "shelf")).toBe("changes asked");
+    expect(stepOf(await flow(), "shelf")).toBe("its Builder");
     expect(readies()).toBe(0);
     expect(g.record().asks).toHaveLength(0);
 
@@ -1258,7 +1293,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     await nextRound(loop, built, "The hinge now holds under load");
     expect(String(g.standsAt(reviewer))).toBe(heads.get(built)!);
     expect(reviewers()).toEqual([reviewer]);
-    expect(stepOf(await flow(), "shelf")).toBe("in review");
+    expect(stepOf(await flow(), "shelf")).toBe("our Reviewer");
     expect(toHead()).toHaveLength(1);
   });
 
@@ -1450,7 +1485,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     shows(built);
     await look();
     expect((await g.answer(ask.id, "Wait for me")).kind).toBe("refused");
-    expect(stepOf(await flow(), "shelf")).toBe("in review");
+    expect(stepOf(await flow(), "shelf")).toBe("our Reviewer");
     expect(String(g.standsAt(reviewer))).toBe(heads.get(built)!);
     expect(
       mailedTo(loop, reviewer).filter((body) => body.includes("Step back")),
@@ -1466,7 +1501,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     loop.shows(built);
     await loop.look();
     expect(mailedTo(loop, reviewer)).toEqual(before);
-    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("waits on you");
+    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("you");
   });
 
   for (const after of [0, 1])
@@ -1477,7 +1512,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
         loop.shows(built);
         await loop.look();
       }
-      expect(loop.stepOf(await loop.flow(), "shelf")).toBe("in review");
+      expect(loop.stepOf(await loop.flow(), "shelf")).toBe("our Reviewer");
       expect(String(loop.g.standsAt(reviewer))).toBe(loop.heads.get(built)!);
       expect(
         mailedTo(loop, reviewer).filter((body) => body.includes("Step back")),
@@ -1509,7 +1544,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     await loop.look();
     expect(answers.map((answer) => answer.kind)).toEqual(["done"]);
     expect(mailedTo(loop, reviewer)).toEqual(before);
-    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("waits on you");
+    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("you");
   });
 
   test("the earlier version's Wait for me is respected if the person already chose it", async () => {
@@ -1519,7 +1554,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     loop.shows(built);
     await loop.look();
     expect(mailedTo(loop, reviewer)).toEqual(messages);
-    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("waits on you");
+    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("you");
   });
 
   test("an approval in the loop passes optional findings to the new Fixer once, without a GitHub review", async () => {
@@ -1757,7 +1792,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       );
     expect([findings.length, stepOf(await flow(), "shelf")]).toEqual([
       1,
-      "changes asked",
+      "its Builder",
     ] as never);
   });
 
@@ -1820,7 +1855,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       g.record().roleChanges,
       g.record().mails,
       loop.stepOf(await loop.flow(), "shelf"),
-    ]).toEqual(["builder", [], [], "in review"] as never);
+    ]).toEqual(["builder", [], [], "our Reviewer"] as never);
   });
 
   test("a Builder whose turn ends with no hand-in hears nothing from the loop, and nor does the head", async () => {
@@ -1846,11 +1881,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       asked(reviewerGoneKey(built)).length,
       toHead(),
       loop.stepOf(await loop.flow(), "shelf"),
-    ]).toEqual([
-      1,
-      [reviewerGoneLetter(entry(built)!.name)],
-      "waits on you",
-    ] as never);
+    ]).toEqual([1, [reviewerGoneLetter(entry(built)!.name)], "you"] as never);
   });
 
   test("the ask a Reviewer gone raises offers one option, which gives the work to a new Reviewer under the head at the head and round it waits at; again it starts none, at a head the work moved from it is refused, and the head's agent cannot route it", async () => {
@@ -1918,7 +1949,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       ["invalid", MOVED_SINCE_ASKED],
       2,
       1,
-      "in review",
+      "our Reviewer",
     ] as never);
   });
 
@@ -2539,7 +2570,7 @@ describe("the flow lands what it approved, from the head's look", () => {
       told[0]?.includes("Pull request is not mergeable"),
       landsAsked(refusing).length,
       enqueues,
-    ]).toEqual(["in merge queue", "landed", 1, true, 1, 1] as never);
+    ]).toEqual(["merge queue", "landed", 1, true, 1, 1] as never);
   });
 
   test("GitHub refusing a plain merge tells its holder once a head, in GitHub's words, and raises one ask; the look after at that head sends no merge again, and once the person answers the next look tries it again", async () => {
@@ -2902,10 +2933,10 @@ describe("the flow lands what it approved, from the head's look", () => {
       enqueues(),
       loop.stepOf(await loop.flow(), "shelf"),
     ]).toEqual([
-      [1, "in merge queue"],
-      [1, "waits on you", 1, 1],
+      [1, "merge queue"],
+      [1, "you", 1, 1],
       2,
-      "in merge queue",
+      "merge queue",
     ] as never);
   });
 
@@ -3004,7 +3035,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     const failing = JSON.stringify(loop.standOf(await loop.flow(), "shelf"));
     expect([
       before.includes("CI"),
-      pending.includes("waiting for CI"),
+      pending.includes("CI running"),
       failing.includes("CI failing"),
       openOf(loop),
     ]).toEqual([false, true, true, []] as never);
@@ -3081,7 +3112,7 @@ describe("one way to land, whoever built it", () => {
     mergeable(loop, built);
     await loop.look();
     expect([waiting, merges(loop).length, yesCards(loop).length]).toEqual([
-      [0, 1, ["waits on you", `your yes: ${LOOK}`], []],
+      [0, 1, ["you", `your yes: ${LOOK}`], []],
       1,
       1,
     ] as never);
@@ -3158,28 +3189,7 @@ describe("one way to land, whoever built it", () => {
                   commit: { oid: at },
                 },
               ]),
-              commits: {
-                nodes: [
-                  {
-                    commit: {
-                      statusCheckRollup: {
-                        state: "SUCCESS",
-                        contexts: {
-                          pageInfo: { hasNextPage: false, endCursor: null },
-                          nodes: [
-                            {
-                              __typename: "CheckRun",
-                              name: "unit",
-                              status: "COMPLETED",
-                              conclusion: "SUCCESS",
-                            },
-                          ],
-                        },
-                      },
-                    },
-                  },
-                ],
-              },
+              commits: UNIT_PASSED,
             },
             { login: TEND },
           ),
@@ -3432,7 +3442,7 @@ describe("the plan says what waits on what", () => {
     const shelves = (
       (await flow()) as { readonly nodes: readonly (readonly Json[])[] }
     ).nodes
-      .filter((one) => one.length === 6 && one[1] === "shelf")
+      .filter((one) => one.length === 6 && one[1] === "shelf #1")
       .map((one) => (one[3] as readonly Json[])[0]);
     expect([
       second !== first,
@@ -3495,7 +3505,7 @@ describe("the plan says what waits on what", () => {
       standing(),
       asked("waits-on-closed-jars").length,
     ]).toEqual([
-      [1, "waits on you"],
+      [1, "you"],
       [0, 1, "waiting"],
       ["Put the jars on the shelf."],
       0,
@@ -3538,7 +3548,7 @@ describe("the plan says what waits on what", () => {
     ]).toEqual([
       ["waiting", "Waiting for desk to land · 1 more", ""],
       ["waiting", "Waiting for desk to land", ""],
-      ["waits on you", "Stalled · desk's Builder ended, no pull request", ""],
+      ["you", "Stalled · desk's Builder ended, no pull request", ""],
       ["stalled", "Stalled · desk's Builder ended, no pull request", ""],
       true,
       0,
@@ -3687,10 +3697,10 @@ describe("the plan says what waits on what", () => {
       stepOf(await flow(), "jars"),
     ]).toEqual([
       "waiting",
-      [1, "waits on you"],
+      [1, "you"],
       [0, "waiting", 2],
       ["Build the shelf.", "Build the shelf.", "Put the jars on the shelf."],
-      "assigned",
+      "its Builder",
     ] as never);
   });
 
@@ -3790,7 +3800,7 @@ describe("the plan says what waits on what", () => {
       .map((one) => (one[3] as readonly Json[])[0]);
     expect([lids, jars]).toEqual([
       [waitClosedTrouble(ticket("lids"), ticket("jars"), "held", 0).context],
-      ["assigned"],
+      ["its Builder"],
     ] as never);
   });
 
@@ -3933,7 +3943,7 @@ describe("the plan says what waits on what", () => {
       ["refused", "refused", "refused"],
       null,
       null,
-      "assigned",
+      "its Builder",
     ] as never);
   });
 
@@ -4042,7 +4052,7 @@ describe("the plan says what waits on what", () => {
     ]).toEqual([
       ["done", "done"],
       ["Build the shelf.", "New brief."],
-      "assigned",
+      "its Builder",
     ] as never);
   });
 
@@ -4211,7 +4221,7 @@ describe("the plan says what waits on what", () => {
     ]).toEqual([
       [["invalid", startingWords("jars")]],
       ["Build the shelf.", "Put the jars on the shelf."],
-      "assigned",
+      "its Builder",
     ] as never);
   });
 
@@ -4518,7 +4528,7 @@ describe("build-and-land.take puts work already in progress in", () => {
       doneOf(taken),
       assigned,
       change[1],
-      stepOf(read, "shelf"),
+      stepOf(read, "PR 1"),
       edges.filter((one) => one[1] === change[0]).map((one) => one[2]),
       g
         .record()
@@ -4528,8 +4538,8 @@ describe("build-and-land.take puts work already in progress in", () => {
       "stopped",
       { taken: { link: LINK, reviewer: reviewers()[0]! } },
       1,
-      "shelf",
-      "in review",
+      "PR 1 #1",
+      "our Reviewer",
       ["tends", "reviews", "waits on"],
       ["Build the shelf.", "Put the jars on the shelf."],
     ] as never);
@@ -4609,12 +4619,12 @@ describe("build-and-land.take puts work already in progress in", () => {
     expect([
       doneOf(taken),
       stepOf(read, "shelf") === before,
-      stepOf(read, "o/r#1"),
+      stepOf(read, "PR 1"),
       reviewers().length,
     ]).toEqual([
       { taken: { link: LINK, reviewer: reviewers()[0]! } },
       true,
-      "in review",
+      "our Reviewer",
       1,
     ] as never);
   });
@@ -4643,9 +4653,9 @@ describe("build-and-land.take puts work already in progress in", () => {
       doneOf(third),
       doneOf(again),
       fresh.length,
-      stepOf(read, "o/r#1"),
-      stepOf(read, "o/r#2"),
-      stepOf(read, "o/r#3"),
+      stepOf(read, "PR 1"),
+      stepOf(read, "PR 2"),
+      stepOf(read, "PR 3"),
       drawable(read),
     ]).toEqual([
       {
@@ -4659,8 +4669,8 @@ describe("build-and-land.take puts work already in progress in", () => {
       },
       2,
       "landed",
-      "in review",
-      "in review",
+      "our Reviewer",
+      "our Reviewer",
       [],
     ] as never);
   });
@@ -4716,8 +4726,8 @@ describe("build-and-land.take puts work already in progress in", () => {
       doneOf(again),
       doneOf(next),
       reviewers().length,
-      stepOf(read, "o/r#1"),
-      stepOf(read, "o/r#2"),
+      stepOf(read, "PR 1"),
+      stepOf(read, "PR 2"),
     ]).toEqual([
       true,
       { taken: { link: LINK, reviewer: first } },
@@ -4728,8 +4738,8 @@ describe("build-and-land.take puts work already in progress in", () => {
         },
       },
       2,
-      "in review",
-      "in review",
+      "our Reviewer",
+      "our Reviewer",
     ] as never);
   });
 
@@ -4757,7 +4767,7 @@ describe("build-and-land.take puts work already in progress in", () => {
       standOf(outside, "o/r#1"),
       tends.map((one) => [one[0], one[2]]),
       drawable(outside),
-      standOf(inside, "o/r#1")?.[0],
+      standOf(inside, "PR 1")?.[0],
       (inside as { readonly nodes: readonly (readonly Json[])[] }).nodes.filter(
         (one) => one[5] === LINK,
       ).length,
@@ -4765,7 +4775,7 @@ describe("build-and-land.take puts work already in progress in", () => {
       ["stalled", TENDED_OUTSIDE_LINE, LINK],
       [[fixer, "tends"]],
       [],
-      "in review",
+      "our Reviewer",
       1,
     ] as never);
   });
@@ -4815,9 +4825,7 @@ describe("build-and-land.take puts work already in progress in", () => {
           headRefOid: offered.commit,
           baseRefOid: BASE,
           isDraft: false,
-          commits: {
-            nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }],
-          },
+          commits: UNIT_PASSED,
           ...more,
         },
         { login: TEND },
@@ -4863,7 +4871,7 @@ describe("build-and-land.take puts work already in progress in", () => {
       await look();
     }
     const told = toHead().filter((one) => one.includes("kim"));
-    const held = loop.standOf(await loop.flow(), "o/r#1");
+    const held = loop.standOf(await loop.flow(), "PR 1");
     expect([held?.[1], drawable(await loop.flow())]).toEqual([
       "Changes @kim",
       [],
@@ -4876,7 +4884,7 @@ describe("build-and-land.take puts work already in progress in", () => {
       ok({ merged: true, sha: offered.commit }),
     );
     await look();
-    const cleared = loop.standOf(await loop.flow(), "o/r#1");
+    const cleared = loop.standOf(await loop.flow(), "PR 1");
     expect([
       told.length,
       told[0]?.includes(LINK),
@@ -4886,18 +4894,7 @@ describe("build-and-land.take puts work already in progress in", () => {
       landsAsked(loop),
       cleared?.[0],
       String(cleared?.[1]).includes("kim"),
-      FLOW_SAYS.includes("not on GitHub"),
-    ]).toEqual([
-      1,
-      true,
-      "stalled",
-      true,
-      [],
-      [],
-      "approved",
-      false,
-      true,
-    ] as never);
+    ]).toEqual([1, true, "stalled", true, [], [], "Tend", false] as never);
     const letter = String(told[0]);
     expect([
       letter.includes("pr.owes"),
@@ -4924,9 +4921,7 @@ describe("build-and-land.take puts work already in progress in", () => {
           headRefOid: offered.commit,
           baseRefOid: BASE,
           isDraft: false,
-          commits: {
-            nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }],
-          },
+          commits: UNIT_PASSED,
           ...more,
         },
         { login: TEND },
@@ -4982,7 +4977,7 @@ describe("build-and-land.take puts work already in progress in", () => {
     }
     const waiting = [
       toHead().length - before,
-      loop.standOf(await loop.flow(), "o/r#1")?.slice(0, 2),
+      loop.standOf(await loop.flow(), "PR 1")?.slice(0, 2),
       drawable(await loop.flow()),
     ];
     for (const _ of [1, 2]) {
@@ -4995,12 +4990,12 @@ describe("build-and-land.take puts work already in progress in", () => {
       waiting,
       told.length,
       told[0]?.includes("@kim requested changes"),
-      loop.standOf(await loop.flow(), "o/r#1")?.slice(0, 2),
+      loop.standOf(await loop.flow(), "PR 1")?.slice(0, 2),
       drawable(await loop.flow()),
       merges(loop),
       landsAsked(loop),
     ]).toEqual([
-      [0, ["in review", "Needs GitHub approval"], []],
+      [0, ["people on GitHub", "approval on GitHub"], []],
       1,
       true,
       ["stalled", "Changes @kim · needs GitHub approval"],
@@ -5188,12 +5183,12 @@ describe("build-and-land.take puts work already in progress in", () => {
         entry(one) !== null,
         g.standsAt(one),
       ]),
-      stepOf(await flow(), "o/r#1"),
+      stepOf(await flow(), "PR 1"),
     ]).toEqual([
       [["Hand it in again"]],
       "done",
       [[head, true, at]],
-      "in review",
+      "our Reviewer",
     ] as never);
   });
 
@@ -5243,6 +5238,35 @@ describe("build-and-land.take puts work already in progress in", () => {
       results: [],
       ended: async () => {},
     });
+
+  test("a pull request tended outside Build and land goes by its title once Tend has read it", async () => {
+    const loop = loopGarden();
+    const fixer = await plantedFixer(loop, "Kettle");
+    doneOf(await loop.takes(fixer, ONE));
+    const stand: Stand = {
+      by: fixer,
+      head: BASE,
+      branch: "robin/pr-1",
+      title: "Oil the hinge",
+      at: 0,
+      stage: "reviews",
+      short: "needs approval",
+      tone: "plain",
+      yours: false,
+      waits: [],
+    };
+    doneOf(
+      await loop.lead.call("seam.ask", {
+        call: "pr.plant",
+        input: { key: "stand:pr:o/r#1", value: JSON.stringify(stand) },
+      }),
+    );
+    expect(loop.standOf(await loop.flow(), "Oil the hinge")).toEqual([
+      "stalled",
+      TENDED_OUTSIDE_LINE,
+      LINK,
+    ]);
+  });
 
   test("a pull request its Tendy still tends but no longer watches, as once it merged or closed, is not drawn as tended outside Build and land", async () => {
     const loop = loopGarden();
@@ -5478,7 +5502,7 @@ describe("build-and-land.take puts work already in progress in", () => {
     expect(asked(roundsKey(fixer))).toHaveLength(0);
     expect(toHead()).toEqual([]);
     expect([atSecond, atThird]).toEqual([second, [third, 0]] as never);
-    expect(loop.stepOf(await loop.flow(), "o/r#1")).toBe("in review");
+    expect(loop.stepOf(await loop.flow(), "PR 1")).toBe("our Reviewer");
   });
 });
 
@@ -5519,6 +5543,7 @@ const startIn = async (
     ).started,
   ) as TendyId;
   loop.g.worktree(builder, REMOTE);
+  loop.titles.set(builder, key);
   return builder;
 };
 
@@ -5586,20 +5611,42 @@ describe("the flow on the head's board", () => {
     shows(built, { ...inQueue, state: "MERGED" });
     await look();
     await now();
-    const approved = "round 2, approved";
     expect(seen).toEqual([
-      ["assigned", "", ""],
-      ["building", "", ""],
-      ["handed in", "round 1", ""],
-      ["in review", "round 1", LINK],
-      ["changes asked", "round 1, changes asked", LINK],
-      ["handed in", "round 2", LINK],
-      ["in review", "round 2", LINK],
-      ["approved", approved, LINK],
-      ["ready", approved, LINK],
-      ["in merge queue", approved, LINK],
-      ["landed", approved, LINK],
+      ["its Builder", "starts", ""],
+      ["its Builder", "works on it", ""],
+      ["our Reviewer", "round 1", ""],
+      ["our Reviewer", "draft · round 1", LINK],
+      ["its Builder", "draft · changes asked, round 1", LINK],
+      ["our Reviewer", "draft · round 2", LINK],
+      ["our Reviewer", "draft · round 2", LINK],
+      ["Tend", "draft · lands it at the next look", LINK],
+      ["people on GitHub", "approval on GitHub", LINK],
+      ["merge queue", "", LINK],
+      ["landed", "round 2", LINK],
     ] as never);
+  });
+
+  test("a ticket known only by its number is titled by what its brief opens with, then by its pull request's title once there is one", async () => {
+    const loop = loopGarden();
+    const built = await loop.start(
+      "THE-12",
+      "Keep the lid on the shelf.\n\nIt slides off.",
+    );
+    const titled = async (): Promise<readonly Json[]> =>
+      (
+        (await loop.flow()) as {
+          readonly nodes: readonly (readonly Json[])[];
+        }
+      ).nodes
+        .filter((one) => one.length === 6)
+        .map((one) => one[1]!);
+    const before = await titled();
+    loop.titles.set(built, "fix(shelf): Keep the lid on when the door shuts");
+    await firstRound(loop, built);
+    expect([before, await titled()]).toEqual([
+      ["“Keep the lid on the shelf.” (THE-12)"],
+      ["fix(shelf): Keep the lid on when the… #1"],
+    ]);
   });
 
   test("a pull request closed unmerged reads stopped; a merged one reads landed, and stays drawn after its Builder ends", async () => {
@@ -5623,7 +5670,7 @@ describe("the flow on the head's board", () => {
     ] as never);
   });
 
-  test("a land ask in a garden reads waits on you there and in the garden above, and once the person answers it the step moves on in both", async () => {
+  test("a land ask in a garden reads waits on you there and in the garden above, and still does once they answer, for as long as it stays the draft it was put back to", async () => {
     const loop = loopGarden();
     const { g, lead } = loop;
     const alder = await gardenUnder(loop, "Alder");
@@ -5652,8 +5699,8 @@ describe("the flow on the head's board", () => {
       )!;
     doneOf(await g.answer(ask.id, "I do it"));
     expect([asked, await looked()]).toEqual([
-      ["waits on you", "waits on you"],
-      ["ready", "ready"],
+      ["you", "you"],
+      ["you", "you"],
     ] as never);
   });
 
@@ -5691,8 +5738,8 @@ describe("the flow on the head's board", () => {
       waits,
       closing.stepOf(await closing.flow(), "jars"),
     ]).toEqual([
-      ["waits on you", REVIEWER_ENDED_LINE, LINK],
-      "waits on you",
+      ["you", draftLine(REVIEWER_ENDED_LINE), LINK],
+      "you",
       "stalled",
     ] as never);
   });
@@ -5739,8 +5786,8 @@ describe("the flow on the head's board", () => {
     owes(idle, "missed", false);
     owes(waiting, "missed", true);
     expect([first, await both()]).toEqual([
-      ["building", "building"],
-      ["stalled", "building"],
+      ["its Builder", "its Builder"],
+      ["stalled", "its Builder"],
     ] as never);
   });
 
@@ -5786,8 +5833,8 @@ describe("the flow on the head's board", () => {
       await reads({ kind: "stoppedByDaemon", revival: { kind: "untried" } }),
     ];
     expect(steps).toEqual([
-      "building",
-      "building",
+      "its Builder",
+      "its Builder",
       "stalled",
       "stalled",
     ] as never);
@@ -5841,8 +5888,8 @@ describe("the flow on the head's board", () => {
       true,
       true,
       1,
-      "in review",
-      "assigned",
+      "our Reviewer",
+      "its Builder",
     ] as never);
   });
 
@@ -5885,7 +5932,7 @@ describe("the flow on the head's board", () => {
       stuck,
       reviewers().length,
       standOf(await flow(), "shelf")?.[0],
-    ]).toEqual([["stalled", true, 1, 0], 1, "in review"] as never);
+    ]).toEqual([["stalled", true, 1, 0], 1, "our Reviewer"] as never);
   });
 
   test("a new round whose Reviewer is refused drops the last round's Reviewer, reads stalled with the cause, raises no Reviewer-ended ask, and retries until one starts", async () => {
@@ -5919,7 +5966,7 @@ describe("the flow on the head's board", () => {
       loop.asked(reviewerGoneKey(built)).length,
       reviewers().length,
       standOf(await flow(), "shelf")?.[0],
-    ]).toEqual(["stalled", true, 0, 2, "in review"] as never);
+    ]).toEqual(["stalled", true, 0, 2, "our Reviewer"] as never);
   });
 
   const assignAlone = async (
@@ -6083,7 +6130,7 @@ describe("the flow on the head's board", () => {
       String(idle?.[1]).includes("shelf"),
       idle?.[2],
       drawable(await flow()),
-    ]).toEqual(["changes asked", "stalled", true, LINK, []] as never);
+    ]).toEqual(["its Builder", "stalled", true, LINK, []] as never);
   });
 
   test("a Builder that leaves stopped reads stopped with its why as the line, and one that ends with no result reads stopped", async () => {
@@ -6124,7 +6171,7 @@ describe("the flow on the head's board", () => {
         name: FLOW_NAME,
         none: NOTHING_STARTED,
         nodes: [
-          ["w1", "shelf", "", ["assigned", "plain"], lane, ""],
+          ["w1", "shelf", "starts", ["its Builder", "plain"], lane, ""],
           ["tendy", built, lane],
           [
             "w2",
@@ -6155,17 +6202,17 @@ describe("the flow on the head's board", () => {
     const reviewer = reviewers().at(-1)!;
     const seedNode = [
       "w1",
-      "seed",
-      "round 1",
-      ["in review", "plain"],
+      "seed #1",
+      "draft · round 1",
+      ["our Reviewer", "plain"],
       "Alder's garden",
       LINK,
     ];
     const netsNode = (id: string) => [
       id,
       "nets",
-      "",
-      ["assigned", "plain"],
+      "starts",
+      ["its Builder", "plain"],
       "Birch's garden",
       "",
     ];
@@ -6277,7 +6324,7 @@ describe("the flow on the head's board", () => {
       return [
         read.nodes.length,
         ["k1", "k2", "k3"].filter((key) =>
-          read.nodes.some((one) => one[1] === key),
+          read.nodes.some((one) => String(one[1]).split(" #")[0] === key),
         ),
         read.name,
       ];

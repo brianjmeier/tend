@@ -196,6 +196,33 @@ describe("who has a change, and what it waits for", () => {
     expect(first(one)).toEqual([...expected]);
   });
 
+  test("with nobody asked, the review bot has it until it reads the head, and then people on GitHub do", () => {
+    const rulings = { ...DEFAULT_RULINGS, reviewBot: "lint-bot" };
+    const at = (facts: Partial<PrFacts>) =>
+      first(judging(PROVED, { ...GREEN, draft: false, ...facts }, { rulings }));
+    expect([
+      at({}),
+      at({ requestedReviewers: ["kim"] }),
+      at({ reviews: [reviewed("R1", person("lint-bot"), "COMMENTED", HEAD)] }),
+    ]).toEqual([
+      ["bot", "reads it"],
+      ["reviewer", "kim to approve"],
+      ["reviewer", "approval on GitHub"],
+    ]);
+  });
+
+  test("changes asked on GitHub name who asked", () => {
+    expect(
+      first(
+        judging(PROVED, {
+          ...GREEN,
+          draft: false,
+          reviews: [reviewed("R1", person("kim"), "CHANGES_REQUESTED", HEAD)],
+        }),
+      ),
+    ).toEqual(["reviewer", "changes asked by kim"]);
+  });
+
   test("proved, accepted, green and approved, nothing holds it", () => {
     expect(holdsOf(judging(PROVED, APPROVED))).toEqual([]);
   });

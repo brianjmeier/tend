@@ -12,6 +12,7 @@ import { PULL_REQUESTS } from "./left";
 import { BOT_ASK_SETTING, NUDGE_AFTER_SETTING } from "./nudge";
 import { orphans } from "./orphans";
 import { PULL_WORD, pullDetail, pullWord } from "./word";
+import { endOpenPulls, readingOpen } from "./open-pulls";
 import { landable, PIPELINE, PIPELINE_EVERY_MS, pipeline } from "./pipeline";
 import { endReading, readingTools } from "./reading";
 import { assignReview, endReviewing, reviewed } from "./reviewing";
@@ -59,7 +60,7 @@ export default defineToolkit({
     reviewed,
     ...readingTools,
   },
-  listens: [watching, orphans, afters, placing, farChecks],
+  listens: [watching, readingOpen, orphans, afters, placing, farChecks],
   words: { pull: { pattern: PULL_WORD, read: pullWord, detail: pullDetail } },
   publishes: {
     [PIPELINE]: { shape: "list", every: PIPELINE_EVERY_MS, read: pipeline },
@@ -116,5 +117,6 @@ export default defineToolkit({
     await endTendings(tend, ending);
     await endReviewing(tend, tendy);
     await endReading(tend, tendy);
+    await endOpenPulls(tend, tendy);
   },
 });

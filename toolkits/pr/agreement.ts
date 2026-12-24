@@ -11,7 +11,13 @@ import {
 } from "tend";
 
 import { sameLogin, type PrFacts } from "../github/facts";
-import { botLogin, gates, type Gate, type GateName } from "./gates";
+import {
+  botLogin,
+  gates,
+  standingChangeRequests,
+  type Gate,
+  type GateName,
+} from "./gates";
 import type { PrRef, Refused } from "./reads";
 import { together } from "./reviewers";
 import type { Rulings } from "./rulings";
@@ -194,10 +200,24 @@ export type Who =
   | "ourReviewer"
   | "ci"
   | "turn"
+  | "bot"
   | "reviewer"
   | "person"
   | "queue"
   | "tend";
+
+/** Who has a change, in the words every board says it in. */
+export const WHO_HAS = {
+  tender: "its Tendy",
+  ourReviewer: "our Reviewer",
+  ci: "checks",
+  turn: "its turn",
+  bot: "the review bot",
+  reviewer: "people on GitHub",
+  person: "you",
+  queue: "merge queue",
+  tend: "Tend",
+} as const satisfies { readonly [W in Who]: string };
 
 export type Hold = {
   readonly who: Who;
@@ -329,13 +349,34 @@ const yesHolds = ({
 const unreadHolds = ({ unread }: Judging): readonly Hold[] =>
   unread === null ? [] : [stays("tend", unread)];
 
-const people = (facts: PrFacts): string => {
-  const asked = facts.requestedReviewers.filter(
+const askers = (facts: PrFacts): string => {
+  const asked = standingChangeRequests(facts).flatMap((review) =>
+    review.by === null ? [] : [review.by.login],
+  );
+  return asked.length === 0 ? "a reviewer" : together([...new Set(asked)]);
+};
+
+const askedPeople = (facts: PrFacts): readonly string[] =>
+  facts.requestedReviewers.filter(
     (login) =>
       !botLogin(login) &&
       !sameLogin(login, facts.author.login) &&
       (facts.tend === null || !sameLogin(login, facts.tend)),
   );
+
+// Nobody is asked yet and the bot has not read this head: it has the change until it does.
+const botReads = (facts: PrFacts, { reviewBot }: Rulings): boolean =>
+  reviewBot !== null &&
+  askedPeople(facts).length === 0 &&
+  !facts.reviews.some(
+    (review) =>
+      review.head === facts.head &&
+      review.by !== null &&
+      sameLogin(review.by.login, reviewBot),
+  );
+
+const people = (facts: PrFacts): string => {
+  const asked = askedPeople(facts);
   return asked.length === 0
     ? "approval on GitHub"
     : `${together(asked)} to approve`;
@@ -343,7 +384,8 @@ const people = (facts: PrFacts): string => {
 
 // What our own holds say already is left out here: the draft itself, and CI.
 const GATE_HOLDS: {
-  readonly [G in GateName]: ((facts: PrFacts, one: Gate) => Hold) | null;
+  readonly [G in GateName]:
+    ((facts: PrFacts, one: Gate, rulings: Rulings) => Hold) | null;
 } = {
   ready: null,
   ciGreen: null,
@@ -353,16 +395,26 @@ const GATE_HOLDS: {
     facts.mergeable === "CONFLICTING"
       ? stays("tender", `conflicts with ${facts.baseRef}`)
       : stays("tend", "checking conflicts"),
-  changesAnswered: () => stays("reviewer", "changes asked on GitHub"),
-  approved: (facts) => stays("reviewer", people(facts)),
+  changesAnswered: (facts) =>
+    stays("reviewer", `changes asked by ${askers(facts)}`),
+  approved: (facts, _one, rulings) =>
+    botReads(facts, rulings)
+      ? stays("bot", "reads it")
+      : stays("reviewer", people(facts)),
   notHeld: () => stays("reviewer", "held by a reviewer"),
 };
 
-const gateHolds = ({ facts, rulings, now }: Judging): readonly Hold[] =>
-  gates(facts, rulings, now).gates.flatMap((one) => {
-    const hold = one.passes ? null : GATE_HOLDS[one.gate];
-    return hold === null ? [] : [hold(facts, one)];
+// A reviewer who asked for changes says more than an approval that is missing, so theirs comes first.
+const gateHolds = ({ facts, rulings, now }: Judging): readonly Hold[] => {
+  const failing = gates(facts, rulings, now).gates.filter((one) => !one.passes);
+  return [
+    ...failing.filter((one) => one.gate === "changesAnswered"),
+    ...failing.filter((one) => one.gate !== "changesAnswered"),
+  ].flatMap((one) => {
+    const hold = GATE_HOLDS[one.gate];
+    return hold === null ? [] : [hold(facts, one, rulings)];
   });
+};
 
 const ORDINALS = ["1st", "2nd", "3rd"];
 

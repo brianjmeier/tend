@@ -1143,9 +1143,11 @@ describe("the watch decides from one plan, and each write judges it again at its
     ]);
     await g.advance(60_000);
     const pipeline = g.published("pr.pipeline") as {
-      items: readonly { readonly group: string }[];
+      items: readonly { readonly group: string; readonly tags: Json }[];
     };
-    expect(pipeline.items.map((one) => one.group)).toEqual(["Queue"]);
+    expect(pipeline.items.map((one) => [one.group, one.tags])).toEqual([
+      ["People can look", ["merge queue"]],
+    ]);
   });
 
   test("while a train holds it, the outvoted reviewer of a pull request Tend wrote is asked again as usual", async () => {

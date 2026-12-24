@@ -67,6 +67,7 @@ import {
   READ_PULL,
   readingAtHead,
 } from "../pr/reviewing";
+import { WHO_HAS, type Who } from "../pr/agreement";
 import { clipped } from "../pr/train-graph";
 import {
   findingCodec,
@@ -129,6 +130,13 @@ import {
   STEP_BACK,
   CONTINUED_REVIEW,
   roundLine,
+  DRAFTED_LINE,
+  draftLine,
+  LANDS_IT,
+  NAMES_PROOF_LINE,
+  NOT_MERGED_LINE,
+  owesLine,
+  ticketNamed,
   reviewDirection,
   PROOF_JUDGED,
   proofKey,
@@ -228,6 +236,9 @@ type Pull = {
   readonly number: number;
   readonly url: string;
   readonly state: State;
+  /** Its title and whether it is a draft, as GitHub showed them at the last look, or null before one. */
+  readonly title: string | null;
+  readonly draft: boolean | null;
 };
 
 type Handed = { readonly branch: string; readonly head: string };
@@ -289,13 +300,18 @@ const HELD_SINCE: HeldOn = {
 
 type CiWait = { readonly head: string; readonly failing: boolean };
 
-const pullCodec = struct<Pull>({
-  owner: text,
-  repo: text,
-  number: whole,
-  url: text,
-  state: oneOf<State>(STATES),
-});
+const pullCodec = filledSince(
+  { title: null, draft: null },
+  struct<Pull>({
+    owner: text,
+    repo: text,
+    number: whole,
+    url: text,
+    state: oneOf<State>(STATES),
+    title: nullable(text),
+    draft: nullable(flag),
+  }),
+);
 
 const loopCodec = filledSince(
   {
@@ -650,6 +666,8 @@ const pullOf = async (
             number: row.number,
             url: row.url,
             state: "open",
+            title: null,
+            draft: null,
           },
   };
 };
@@ -1529,7 +1547,11 @@ const landing = async (
       ? await tend.call("pr.ready", refOf(pull))
       : null;
   if (readied?.kind === "done")
-    return written(tend, key, { ...loop, readiedAt: facts.head });
+    return written(tend, key, {
+      ...loop,
+      readiedAt: facts.head,
+      pull: { ...pull, draft: false },
+    });
   if (
     readied !== null &&
     (readied.kind !== "refused" || readied.refusal.kind.kind !== "denied")
@@ -1673,16 +1695,23 @@ const lookAt = async (
   if (facts.state !== "open")
     return endedAs(tend, head, key, loop, found.pull, facts.state);
   const left = found.pull.state === "queued" && facts.queuePosition === null;
-  const pull: Pull = left ? { ...found.pull, state: "open" } : found.pull;
+  const shown = { title: facts.title, draft: facts.draft };
+  const pull: Pull = {
+    ...found.pull,
+    ...shown,
+    ...(left ? { state: "open" } : {}),
+  };
+  const same =
+    loop.pull === null || JSON.stringify(pull) === JSON.stringify(loop.pull);
   if (left && facts.head === loop.handedIn?.head)
     return refusedMerge(tend, key, loop, pull, facts, DEQUEUED);
-  const moved = left ? await written(tend, key, { ...loop, pull }) : LOOKED;
+  const moved = same ? LOOKED : await written(tend, key, { ...loop, pull });
   if (moved.kind !== "done") return moved;
   return lookedOpen(
     tend,
     head,
     key,
-    left ? { ...loop, pull } : loop,
+    same ? loop : { ...loop, pull },
     pull,
     facts,
     handed.hand,
@@ -2321,8 +2350,8 @@ const UNWAITED: ReadonlySet<Step> = new Set<Step>([
   "stalled",
 ]);
 
-const landingWords = ({ title, stands }: Change): string =>
-  `${title} to land (${stands.step}${stands.line === "" ? "" : `, ${stands.line.charAt(0).toLowerCase()}${stands.line.slice(1)}`})`;
+const landingWords = ({ title, stands: { step, line } }: Change): string =>
+  `${title} to land (${[step, line.replace(/^Waiting\b/, "waiting")].filter(Boolean).join(", ")})`;
 
 const landsCodec = struct<{ readonly words: string; readonly at: number }>({
   words: text,
@@ -2575,6 +2604,8 @@ const take = async (
     number: input.number,
     url: link.value,
     state: "open",
+    title: null,
+    draft: null,
   };
   const records = await Promise.all(
     (await loopKeysOf(tend, head))
@@ -2630,17 +2661,19 @@ const take = async (
   });
 };
 
+// Who has a change now. What it still waits for is its line.
 type Step =
   | "waiting"
-  | "assigned"
-  | "building"
-  | "handed in"
-  | "in review"
-  | "changes asked"
-  | "approved"
-  | "ready"
-  | "waits on you"
-  | "in merge queue"
+  | "its turn"
+  | "its Builder"
+  | "its Fixer"
+  | "our Reviewer"
+  | "checks"
+  | "the review bot"
+  | "people on GitHub"
+  | "you"
+  | "Tend"
+  | "merge queue"
   | "landed"
   | "stalled"
   | "stopped";
@@ -2648,24 +2681,20 @@ type Step =
 const TONES: { readonly [step in Step]: "plain" | "good" | "warn" | "waits" } =
   {
     waiting: "plain",
-    assigned: "plain",
-    building: "plain",
-    "handed in": "plain",
-    "in review": "plain",
-    "changes asked": "warn",
-    approved: "good",
-    ready: "good",
-    "waits on you": "waits",
-    "in merge queue": "good",
+    "its turn": "plain",
+    "its Builder": "plain",
+    "its Fixer": "plain",
+    "our Reviewer": "plain",
+    checks: "plain",
+    "the review bot": "plain",
+    "people on GitHub": "plain",
+    you: "waits",
+    Tend: "plain",
+    "merge queue": "good",
     landed: "good",
     stalled: "warn",
     stopped: "warn",
   };
-
-const VERDICT_WORDS: { readonly [verdict in Verdict]: string } = {
-  approve: "approved",
-  changes: "changes asked",
-};
 
 const MOST_NODES = 40;
 
@@ -2712,6 +2741,37 @@ const owed = (owing: RosterEntry | null, step: Step, line: string): Stands => ({
   line,
 });
 
+const worksOn = (tendy: RosterEntry | null, loop: Loop): Step =>
+  tendy?.role === BUILDER_ROLE && loop.assigned.kind !== "taken"
+    ? "its Builder"
+    : "its Fixer";
+
+// Its tender goes by its role here, and so does a word this version does not know.
+const hasStep = (who: string): Step | null =>
+  Object.hasOwn(WHO_HAS, who) && who !== "tender"
+    ? WHO_HAS[who as Exclude<Who, "tender">]
+    : null;
+
+// An approved head, as pr judged it at the last look.
+const approvedStands = (
+  loop: Loop,
+  handed: string,
+  tendy: RosterEntry | null,
+): Stands => {
+  if (loop.ciWait?.head === handed)
+    return loop.ciWait.failing
+      ? { step: worksOn(tendy, loop), line: CI_FAILING }
+      : { step: "checks", line: CI_WAITING };
+  if (loop.held?.head === handed && heldActs(loop.held) && idle(tendy))
+    return { step: "stalled", line: githubHeldLine(loop.held) };
+  if (loop.stand?.head === handed)
+    return {
+      step: hasStep(loop.stand.who) ?? worksOn(tendy, loop),
+      line: loop.stand.line,
+    };
+  return { step: "Tend", line: LANDS_IT };
+};
+
 const standsOf = (
   roster: Roster,
   loop: Loop,
@@ -2719,26 +2779,26 @@ const standsOf = (
   verdict: Verdict | null,
 ): Stands => {
   const handed = loop.handedIn?.head ?? null;
-  const round = roundLine(
-    loop.round,
-    verdict === null ? "" : VERDICT_WORDS[verdict],
-  );
   const tendy = getTendy(roster, loop.tendy as TendyId);
-  if (loop.pull?.state === "merged") return { step: "landed", line: round };
+  if (loop.pull?.state === "merged")
+    return { step: "landed", line: roundLine(loop.round) };
   if (loop.pull?.state === "closed")
     return { step: "stopped", line: CLOSED_LINE };
-  if (loop.pull?.state === "queued")
-    return { step: "in merge queue", line: round };
+  if (loop.pull?.state === "queued") return { step: "merge queue", line: "" };
   if (result?.kind === "stopped")
     return { step: "stopped", line: clipped(result.why, LINE_WORDS) };
   if (tendy === null && result === null && handed === null)
     return { step: "stopped", line: ENDED_LINE };
-  const asking: Step = loop.asking === null ? "handed in" : "waits on you";
-  if (loop.asked) return { step: "waits on you", line: "review on hold" };
+  if (loop.asked) return { step: "you", line: "review on hold" };
   if (handed !== null && loop.warned === handed)
-    return { step: asking, line: REVIEWER_ENDED_LINE };
+    return {
+      step: loop.asking === null ? "our Reviewer" : "you",
+      line: REVIEWER_ENDED_LINE,
+    };
+  if (handed !== null && loop.pull?.draft === true && loop.readiedAt === handed)
+    return { step: "you", line: DRAFTED_LINE };
   if (loop.asking !== null && loop.askedAt === handed)
-    return { step: "waits on you", line: round };
+    return { step: "you", line: NOT_MERGED_LINE };
   if (
     tendy === null &&
     loop.handedBackAt !== null &&
@@ -2749,59 +2809,35 @@ const standsOf = (
     result?.kind === "handedIn" &&
     (handed === null || result.round > loop.round)
   )
-    return { step: "handed in", line: roundLine(result.round, "") };
+    return { step: "our Reviewer", line: roundLine(result.round) };
   if (handed !== null && loop.reviewer === null && loop.stuck?.head === handed)
     return {
       step: "stalled",
       line: noReviewerLine(clipped(loop.stuck.why, LINE_WORDS - 3)),
     };
-  if (handed === null)
+  const works = worksOn(tendy, loop);
+  if (handed !== null && loop.owes?.head === handed)
     return owed(
       tendy,
-      tendy?.turns === 0 && loop.assigned.kind !== "taken"
-        ? "assigned"
-        : "building",
-      "",
+      works,
+      loop.owes.named ? owesLine(loop.owes.what) : NAMES_PROOF_LINE,
     );
-  if (verdict === "approve" && loop.ciWait?.head === handed)
-    return {
-      step: loop.readiedAt === handed ? "ready" : "approved",
-      line: roundLine(
-        loop.round,
-        loop.ciWait.failing ? CI_FAILING : CI_WAITING,
-      ),
-    };
-  if (
-    verdict === "approve" &&
-    loop.stand?.head === handed &&
-    loop.stand.who === "person"
-  )
-    return { step: "waits on you", line: loop.stand.line };
-  if (verdict === "approve" && loop.held?.head === handed)
-    return {
-      step: heldActs(loop.held) && idle(tendy) ? "stalled" : "in review",
-      line: githubHeldLine(loop.held),
-    };
-  if (verdict === "approve")
-    return {
-      step: loop.readiedAt === handed ? "ready" : "approved",
-      line: round,
-    };
+  if (handed === null)
+    return owed(tendy, works, tendy?.turns === 0 ? "starts" : "works on it");
+  if (verdict === "approve") return approvedStands(loop, handed, tendy);
   if (steppedBack(loop))
-    return {
-      step: "changes asked",
-      line: `round ${loop.round} · with garden lead`,
-    };
+    return { step: works, line: `${roundLine(loop.round)}, with garden lead` };
   if (loop.verdict === "changes" && tendy !== null && idle(tendy))
     return {
       step: "stalled",
       line: idleLine(clipped(tendy.name, LINE_WORDS - 4)),
     };
-  if (verdict === "changes") return owed(tendy, "changes asked", round);
+  if (verdict === "changes")
+    return owed(tendy, works, `changes asked, ${roundLine(loop.round)}`);
   return owed(
     loop.reviewer === null ? null : getTendy(roster, loop.reviewer as TendyId),
-    "in review",
-    round,
+    "our Reviewer",
+    roundLine(loop.round),
   );
 };
 
@@ -2841,15 +2877,29 @@ const besideOf = (roster: Roster, loop: Loop): readonly Beside[] =>
         ]),
   ].filter((one) => getTendy(roster, one.tendy) !== null);
 
-const titleOf = (loop: Loop): string => {
-  const key = ticketKeyOf(loop);
-  if (key !== null) return key;
-  return loop.pull === null
-    ? loop.tendy
-    : `${loop.pull.owner}/${loop.pull.repo}#${loop.pull.number}`;
+// A pull request by its title and number. Before it has one, the ticket by what its brief opens with.
+// A pull request goes by its title and number, and by its address until Tend has read the title.
+const pullTitle = (
+  { owner, repo, number }: Pick<Pull, "owner" | "repo" | "number">,
+  title: string | null,
+): string =>
+  title === null
+    ? `${owner}/${repo}#${number}`
+    : `${clipped(title, TITLE_WORDS - 1)} #${number}`;
+
+const ticketTitle = (ticket: Pick<Waiting, "key" | "brief">): string =>
+  ticketNamed(ticket, (first) => clipped(first, TITLE_WORDS - 1));
+
+const titleOf = ({ pull, assigned, tendy }: Loop): string => {
+  if (assigned.kind === "ticket" && (pull === null || pull.title === null))
+    return ticketTitle(assigned);
+  return pull === null ? tendy : pullTitle(pull, pull.title);
 };
 
 const OPEN_LEAVES = 2;
+
+const isOpenStep = (step: Step): boolean =>
+  step !== "landed" && step !== "stopped";
 
 const leavesOf = (step: Step): number =>
   step === "landed" ? 0 : step === "stopped" ? 1 : OPEN_LEAVES;
@@ -2867,9 +2917,14 @@ const changeOf = async (
   ]);
   const roster = tend.roster();
   const current = standsOf(roster, loop, result, verdict);
-  const stands = delayed
-    ? { ...current, line: "Waiting for GitHub. Retrying next look." }
-    : current;
+  const line = delayed
+    ? "Waiting for GitHub. Retrying next look."
+    : current.line;
+  const drafted = loop.pull?.draft === true && isOpenStep(current.step);
+  const stands = {
+    ...current,
+    line: drafted ? draftLine(line) : line,
+  };
   return {
     garden,
     ticket: ticketKeyOf(loop),
@@ -2880,12 +2935,14 @@ const changeOf = async (
     movedAt: loop.movedAt,
     beside: own ? besideOf(roster, loop) : [],
     waitsOn: [],
-    withHead: current.step === "changes asked" && steppedBack(loop),
+    withHead:
+      current.step === worksOn(getTendy(roster, loop.tendy as TendyId), loop) &&
+      steppedBack(loop),
   };
 };
 
 const waitingStep = (waiting: Waiting, seen: Observed): Step => {
-  if (waiting.ask === "open") return "waits on you";
+  if (waiting.ask === "open") return "you";
   return seen.closed !== null ? "stalled" : "waiting";
 };
 
@@ -2897,7 +2954,7 @@ const waitingChange = (
 ): Change => ({
   garden,
   ticket: waiting.key,
-  title: waiting.key,
+  title: ticketTitle(waiting),
   stands: {
     step: waitingStep(waiting, seen),
     line: clipped(standingLine(standingWords(seen.standing, now)), LINE_WORDS),
@@ -3054,6 +3111,11 @@ const unloopedIn = async (
   );
   const pulled = handed.filter((one) => one !== null);
   const urls = [...new Set(pulled.map(({ url }) => url))];
+  const tended = new Map(
+    urls.length === 0
+      ? []
+      : (await tendingsOf(tend)).map((one) => [one.link, one] as const),
+  );
   const changes = await Promise.all(
     urls.map(async (url): Promise<[string, Change | null]> => {
       const covered = await reviewedHead(tend, url);
@@ -3061,6 +3123,7 @@ const unloopedIn = async (
         .filter((one) => one.url === url && one.head !== covered)
         .map(({ one }) => one);
       if (by.length === 0) return [url, null];
+      const tending = tended.get(url);
       const beside = own
         ? by.map((one) => ({
             tendy: one.id,
@@ -3073,7 +3136,10 @@ const unloopedIn = async (
         {
           garden,
           ticket: null,
-          title: by[0]!.name,
+          title:
+            tending?.title == null
+              ? by[0]!.name
+              : pullTitle(tending, tending.title),
           stands: { step: "stalled", line: UNLOOPED_LINE },
           address: url,
           leaves: OPEN_LEAVES,
@@ -3095,6 +3161,7 @@ type Tending = {
   readonly number: number;
   readonly link: string;
   readonly fork: boolean | null;
+  readonly title: string | null;
 };
 
 const tendingsCodec = list(
@@ -3105,8 +3172,18 @@ const tendingsCodec = list(
     number: whole,
     link: text,
     fork: nullable(flag),
+    title: nullable(text),
   }),
 );
+
+const tendingsOf = async (tend: Tend): Promise<readonly Tending[]> => {
+  const read = valueOf(
+    await tend.call("pr.tendings", {}),
+    "tendings",
+    tendingsCodec,
+  );
+  return read.kind === "value" ? read.value : [];
+};
 
 const ownPullOf = async (tend: Tend, loop: Loop): Promise<string | null> => {
   if (loop.pull !== null) return loop.pull.url;
@@ -3125,14 +3202,8 @@ const tendedOutside = async (
   loops: readonly Loop[],
   direct: ReadonlySet<string>,
 ): Promise<readonly Change[]> => {
-  const read = valueOf(
-    await tend.call("pr.tendings", {}),
-    "tendings",
-    tendingsCodec,
-  );
-  if (read.kind !== "value") return [];
   const roster = tend.roster();
-  const below = read.value.filter(
+  const below = (await tendingsOf(tend)).filter(
     (one) =>
       getTendy(roster, one.tendy as TendyId)?.parent === garden &&
       !direct.has(one.link),
@@ -3146,7 +3217,7 @@ const tendedOutside = async (
     .map((one) => ({
       garden,
       ticket: null,
-      title: `${one.owner}/${one.repo}#${one.number}`,
+      title: pullTitle(one, one.title),
       stands: {
         step: "stalled",
         line: one.fork === true ? FORKED_OUTSIDE_LINE : TENDED_OUTSIDE_LINE,

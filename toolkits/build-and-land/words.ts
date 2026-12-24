@@ -161,7 +161,7 @@ export const unreviewedLetter = (url: string, head: string): string =>
 
 export const DEQUEUED = "it left the merge queue at this head";
 
-export const CI_WAITING = "waiting for CI";
+export const CI_WAITING = "CI running";
 
 export const CI_FAILING = "CI failing";
 
@@ -187,13 +187,21 @@ export type Named = { readonly key: string; readonly brief: string | null };
 const TITLE_CHARS = 90;
 
 // A ticket's key is what the head called it. Where that is only a number, its brief's first line says what it is.
-const ticketNamed = ({ key, brief }: Named): string => {
-  const first = brief?.trim().split("\n")[0] ?? "";
-  const short =
-    first.length > TITLE_CHARS ? `${first.slice(0, TITLE_CHARS - 1)}…` : first;
-  return unnamedReference([key]) === null || short === ""
+const firstLine = (brief: string | null): string =>
+  brief?.trim().split("\n")[0] ?? "";
+
+const shortened = (first: string): string =>
+  first.length > TITLE_CHARS ? `${first.slice(0, TITLE_CHARS - 1)}…` : first;
+
+/** A ticket by its key where that says what it is, else by what its brief opens with and the key. */
+export const ticketNamed = (
+  { key, brief }: Named,
+  cut: (first: string) => string = shortened,
+): string => {
+  const first = cut(firstLine(brief));
+  return unnamedReference([key]) === null || first === ""
     ? key
-    : titled(short, key);
+    : titled(first, key);
 };
 
 export const waitClosedTrouble = (
@@ -282,20 +290,29 @@ export const NOTHING_STARTED =
   "No Builder yet: agree a plan with this garden's Tendy, and one Builder starts for each ticket.";
 
 export const FLOW_SAYS =
-  "Each change Build and land holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its key, its line the round and the verdict, its state one of waiting, assigned, building, handed in, in review, changes asked, approved, ready, waits on you, in merge queue, landed, stalled or stopped, and its web address its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. A change that reads stalled names what holds it on its line. A pull request a Builder of yours handed in outside Build and land reads stalled at its address, as Build and land neither reviews it nor knows if it is still open: check it, and put it in with build-and-land.take if it still needs review. So does a pull request a Tendy of your own garden tends that Build and land does not hold: put it in with build-and-land.take to have it reviewed, unless its line says it comes from a fork, which take refuses and the person reviews by hand. Approved in Build and land is not approved on GitHub: a line that says not on GitHub names the reviewers who still hold it and who clears that, and Tend neither merges nor asks the person to land it meanwhile. The person reads the same graph, so do not tell them what it shows.";
+  "Each change Build and land holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its pull request, or by its ticket while it has none. Its state says who has it now: waiting for another ticket, its Builder, its Fixer, our Reviewer, checks, the review bot, people on GitHub, you (the person), its turn in a stack, Tend, merge queue, landed, stalled or stopped. Its line says what it still waits for, and opens with draft while it is one. Its web address is its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. A change that reads stalled names what holds it on its line. A pull request a Builder of yours handed in outside Build and land reads stalled at its address, as Build and land neither reviews it nor knows if it is still open: check it, and put it in with build-and-land.take if it still needs review. So does a pull request a Tendy of your own garden tends that Build and land does not hold: put it in with build-and-land.take to have it reviewed, unless its line says it comes from a fork, which take refuses and the person reviews by hand. What our Reviewer accepts still needs its approvals on GitHub: Tend lands it by itself once it has them and nothing else holds it. The person reads the same graph, so do not tell them what it shows.";
 
 export const leftOutName = (count: number, open: number): string =>
   open === 0
     ? `${FLOW_NAME}, ${count} left out`
     : `${FLOW_NAME}, ${count} left out, ${open} of them open`;
 
-export const roundLine = (round: number, verdict: string): string => {
-  if (round === 0) return "";
-  if (verdict) return `round ${round}, ${verdict}`;
-  return round > STEP_BACK_AFTER
-    ? `round ${round} · step back`
-    : `round ${round}`;
-};
+export const roundLine = (round: number): string =>
+  round === 0 ? "" : `round ${round}`;
+
+export const draftLine = (line: string): string =>
+  line === "" ? "draft" : `draft · ${line}`;
+
+export const NAMES_PROOF_LINE = "names the proof";
+
+export const owesLine = (what: readonly string[]): string =>
+  `owes its proof: ${what[0] ?? "to be named"}`;
+
+export const LANDS_IT = "lands it at the next look";
+
+export const DRAFTED_LINE = "put back after it was ready";
+
+export const NOT_MERGED_LINE = "GitHub did not merge it";
 
 export const standingLine = (words: readonly string[]): string =>
   words.length <= 1

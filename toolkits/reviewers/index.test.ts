@@ -14,7 +14,6 @@ import {
   TEND,
 } from "../github/fixtures";
 import memory from "../memory/index";
-import pr from "../pr/index";
 import review from "../review/index";
 import { otherReviewWords } from "../review/index";
 import { commented } from "../garden/voice";
@@ -37,6 +36,7 @@ import {
   REVIEWING,
   localSettings,
   plantedWith,
+  pr,
   settingsFor,
   asksForChanges,
   BOT,
