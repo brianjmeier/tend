@@ -23,16 +23,25 @@ not had yet.
   is refused in that step's words. A database newer than the build is
   refused, as before.
 - Before the database climbs, Tend keeps a copy of it as the older build
-  left it, so that build can still be returned to.
+  left it, so that build can still be returned to. The copy is flushed to
+  disk and read back before any step runs, and a copy cut off halfway is
+  never kept. A copy older than the database it came from is replaced.
+  A linked machine cannot yet go back to the older build once its
+  database has climbed.
 - Changes to what the state holds are listed once, in
-  [upgrades](../apps/daemon/src/upgrades/index.ts), and each marks itself
-  done. A start takes each one not done yet.
+  [upgrades](../apps/daemon/src/upgrades/index.ts). Each changes only what
+  it has not changed yet, and a start takes them all.
 - Before the switch, the staged check takes the same steps on its private
-  copy. A step that would fail refuses the update, and the current build
-  keeps running.
-- With candidates chosen, the app tries every listed candidate newer than
-  the running build, newest first, until one qualifies. A broken newest
-  candidate does not hold back an older good one.
+  copy. A step that would refuse the start refuses the update, and the
+  current build keeps running. A step a start would only retry lets the
+  update go on, and the check says which upgrades the new build will
+  start with unfinished.
+- With candidates chosen, the app reads the update details of every
+  listed candidate newer than the running build, newest first, for up to
+  a minute, and offers the first that qualifies. A candidate whose details
+  do not read does not hold back an older good one. Only those details
+  decide: if the download, its signature or the staged check fails later,
+  the app does not go back to an older candidate.
 
 ## Which version matters?
 

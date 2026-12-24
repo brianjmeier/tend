@@ -15,6 +15,7 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 pub const UPDATE_STATE_EVENT: &str = "tend://update-state";
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+const CANDIDATE_SEARCH: Duration = Duration::from_secs(60);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const DOWNLOAD_IDLE: Duration = Duration::from_secs(30);
 const PROGRESS_EVERY: Duration = Duration::from_millis(200);
@@ -81,6 +82,7 @@ struct Releases {
     list: String,
     downloads: String,
     pages: String,
+    search: Duration,
 }
 
 fn github_releases(config: &tauri::Config) -> Option<Releases> {
@@ -93,6 +95,7 @@ fn github_releases(config: &tauri::Config) -> Option<Releases> {
         list: format!("https://api.github.com/repos/{repo}/releases?per_page=30"),
         downloads: format!("https://github.com/{repo}/releases/download"),
         pages: format!("https://github.com/{repo}/releases/tag"),
+        search: CANDIDATE_SEARCH,
     })
 }
 
@@ -187,15 +190,20 @@ struct Feed<R: Runtime> {
 
 impl<R: Runtime> Feed<R> {
     async fn candidate(&self, releases: &Releases) -> Result<Option<Checked<Update>>, String> {
-        let mut first = None;
-        for tag in newest_candidates(listed(&releases.list).await?, &self.running) {
-            let found = self.read(Some(format!("{}/{tag}/latest.json", releases.downloads)), Standing::Candidate).await;
-            if let Ok(Some(checked)) = found {
-                return Ok(Some(Checked { page: Some(format!("{}/{tag}", releases.pages)), ..checked }));
+        let search = async {
+            let mut first = None;
+            for tag in newest_candidates(listed(&releases.list).await?, &self.running) {
+                let found = self.read(Some(format!("{}/{tag}/latest.json", releases.downloads)), Standing::Candidate).await;
+                if let Ok(Some(checked)) = found {
+                    return Ok(Some(Checked { page: Some(format!("{}/{tag}", releases.pages)), ..checked }));
+                }
+                first.get_or_insert(found);
             }
-            first.get_or_insert(found);
-        }
-        first.unwrap_or(Ok(None))
+            first.unwrap_or(Ok(None))
+        };
+        tokio::time::timeout(releases.search, search)
+            .await
+            .unwrap_or_else(|_| Err("The candidates could not all be read in time. Try checking again later.".into()))
     }
 
     async fn read(&self, address: Option<String>, standing: Standing) -> Result<Option<Checked<Update>>, String> {
@@ -717,7 +725,7 @@ mod tests {
     fn only_a_single_github_release_feed_has_a_public_release_list() {
         let list = |endpoints| github_releases(&config(serde_json::json!({ "endpoints": endpoints })));
         let feed = "https://github.com/example/tend/releases/latest/download/latest.json";
-        assert_eq!(list(vec![feed]), Some(Releases { list: "https://api.github.com/repos/example/tend/releases?per_page=30".into(), downloads: "https://github.com/example/tend/releases/download".into(), pages: "https://github.com/example/tend/releases/tag".into() }));
+        assert_eq!(list(vec![feed]), Some(Releases { list: "https://api.github.com/repos/example/tend/releases?per_page=30".into(), downloads: "https://github.com/example/tend/releases/download".into(), pages: "https://github.com/example/tend/releases/tag".into(), search: CANDIDATE_SEARCH }));
         assert_eq!(list(vec![feed, feed]), None);
         assert_eq!(list(vec!["http://127.0.0.1:5197/latest.json"]), None);
         assert_eq!(list(vec!["https://example.com/owner/repo/releases/latest/download/latest.json"]), None);
@@ -742,6 +750,12 @@ mod tests {
                 counted.fetch_add(1, Ordering::SeqCst);
                 let path = request.split(' ').nth(1).unwrap_or_default().to_owned();
                 match pages.iter().find(|(one, _)| *one == path) {
+                    Some((_, body)) if body == STALLS => {
+                        std::thread::spawn(move || {
+                            std::thread::sleep(Duration::from_secs(60));
+                            drop(stream);
+                        });
+                    }
                     Some((_, body)) => answer(&mut stream, "application/json", body.len(), body.as_bytes()),
                     None => stream.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap(),
                 }
@@ -749,6 +763,8 @@ mod tests {
         });
         Channel { base, requests, closed_early: Arc::new(AtomicUsize::new(0)) }
     }
+
+    const STALLS: &str = "this page never answers";
 
     fn feed_of(build: &str) -> String {
         let key = format!("{}-{}", if cfg!(target_os = "macos") { "darwin" } else { "linux" }, std::env::consts::ARCH);
@@ -772,6 +788,10 @@ mod tests {
 
     impl Reader {
         fn on(channel: &Channel, running: &str) -> Self {
+            Self::searching(channel, running, CANDIDATE_SEARCH)
+        }
+
+        fn searching(channel: &Channel, running: &str, search: Duration) -> Self {
             let world = World::new();
             let app = app(channel, "RWT", running.split('+').next().unwrap());
             let backend = PluginBackend {
@@ -779,7 +799,7 @@ mod tests {
                 running_build_id: running.into(),
                 stager: Ok(Arc::new(world.stager())),
                 choice: Choice::in_folder(&world.layout.data),
-                releases: Some(Releases { list: format!("{}/list", channel.base), downloads: format!("{}/download", channel.base), pages: "https://github.com/example/tend/releases/tag".into() }),
+                releases: Some(Releases { list: format!("{}/list", channel.base), downloads: format!("{}/download", channel.base), pages: "https://github.com/example/tend/releases/tag".into(), search }),
                 door: Door { socket: world.layout.data.join("daemon.sock"), credential: world.layout.data.join("app") },
             };
             let owner = Updater::new(running.split('+').next().unwrap().into(), None, Arc::new(backend), None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|| None));
@@ -885,6 +905,21 @@ mod tests {
         let offer = Reader::on(&newest, "0.0.26+890.ab12cd34.0123456789ab").chose(Offers::Candidates).await;
         assert_eq!((offer.phase, offer.version), (Phase::Idle, None));
         assert_eq!(newest.requests.load(Ordering::SeqCst), 2, "no candidate at or behind the running build is asked for");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn one_limit_holds_the_whole_candidate_search_and_a_released_offer_still_stands() {
+        let titled = |count: u64| serde_json::json!({ "tag_name": format!("candidate-{count:08}"), "name": format!("Candidate {count:08}, commit {count} on main"), "draft": false, "created_at": "2026-12-24T00:00:00Z" });
+        let list = serde_json::Value::from([890, 885].map(titled).to_vec()).to_string();
+        let released = "0.0.27+901.cccccccc.0123456789ab";
+        let pages = |released: &str| vec![("/latest.json", feed_of(released)), ("/list", list.clone()), ("/download/candidate-00000890/latest.json", STALLS.to_owned()), ("/download/candidate-00000885/latest.json", STALLS.to_owned())];
+        let started = std::time::Instant::now();
+        let stalled = Reader::searching(&github(pages("0.0.25+31efaa674eee")), HERE, Duration::from_millis(300)).chose(Offers::Candidates).await;
+        assert_eq!(stalled.phase, Phase::Failed);
+        assert!(stalled.message.as_deref().is_some_and(|said| said.contains("could not all be read in time")), "{:?}", stalled.message);
+        let offered = Reader::searching(&github(pages(released)), HERE, Duration::from_millis(300)).chose(Offers::Candidates).await;
+        assert_eq!((offered.phase, offered.offered), (Phase::Available, Some(Standing::Released)));
+        assert!(started.elapsed() < CHECK_TIMEOUT, "the search ended at its own limit, not at the {}-second limit of each request", CHECK_TIMEOUT.as_secs());
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
