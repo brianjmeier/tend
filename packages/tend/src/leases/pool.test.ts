@@ -90,6 +90,7 @@ const makeCacheToolkit = () => {
     leaseSays: "Leases an isolated cache instance.",
     specOf: (input) => ({ tier: input.tier }),
     driver,
+    buildsWithin: MINUTE,
   });
 
   return { toolkit, started, removed, live };
@@ -158,6 +159,29 @@ describe("defineLeasePool generic engine", () => {
     await look(g, BUILD_LOOK_MS);
     expect(started).toEqual(["cache-1"]);
     expect(leaseOf(await worker.call("caches.held", {})).kind).toBe("ready");
+  });
+
+  test("a lease still building is promised to its holder until its ready mail, and one given back while waiting ends the promise with no mail", async () => {
+    const { toolkit } = makeCacheToolkit();
+    const g = garden({ toolkits: [toolkit], roles: [workerRole] });
+    g.choose("caches.maxRunning", 1);
+    const first = g.wear("worker");
+    const second = g.wear("worker");
+    const [one, two] = [idOf(first), idOf(second)];
+    await first.call("caches.lease", { tier: "small" });
+    await second.call("caches.lease", { tier: "small" });
+    const asked = [g.promised(one), g.promised(two)].map((all) =>
+      all.map((promise) => promise.words),
+    );
+    await look(g, BUILD_LOOK_MS);
+    await second.call("caches.release", {});
+    const mailedTo = g.record().mails.map((mail) => mail.to);
+    expect([asked, g.promised(one), g.promised(two), mailedTo]).toEqual([
+      [["its cache"], ["its cache"]],
+      [],
+      [],
+      [one],
+    ]);
   });
 
   test("tears down previous instance when rebuilding after a spec change", async () => {

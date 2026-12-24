@@ -224,6 +224,8 @@ const hostFor = (
     mail: absent("mail"),
     assign: absent("assign"),
     settled: absent("settled"),
+    promise: absent("promise"),
+    unpromise: absent("unpromise"),
     fyi: absent("fyi"),
     unfyi: absent("unfyi"),
     draw: absent("draw"),

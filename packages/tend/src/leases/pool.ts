@@ -1,5 +1,6 @@
 import {
   atRest,
+  isRecord,
   placeWordsOf,
   whole,
   words,
@@ -78,6 +79,7 @@ export const BUILD_LOOK_MS = 5_000;
 export const IDLE_LOOK_MS = MINUTE;
 
 const SETTLED: Outcome = { kind: "settled" };
+const PROMISE = "lease";
 const CLOSED = "the call ended before the lease was kept";
 
 const failedOutcome = (why: string): Outcome => ({
@@ -99,6 +101,7 @@ export type LeasePoolOptions<
   readonly leaseSays: string;
   readonly specOf: (input: InferToolInput<I>) => Spec;
   readonly driver: ResourceDriver<Spec, Connect, Built>;
+  readonly buildsWithin: number;
 };
 
 export const defineLeasePool = <
@@ -109,7 +112,16 @@ export const defineLeasePool = <
 >(
   options: LeasePoolOptions<I, Spec, Connect, Built>,
 ): Toolkit => {
-  const { id, name, needs, leaseInput, leaseSays, specOf, driver } = options;
+  const {
+    id,
+    name,
+    needs,
+    leaseInput,
+    leaseSays,
+    specOf,
+    driver,
+    buildsWithin,
+  } = options;
   const { label } = driver;
   const toolkitId = ToolkitId.spelled(id);
   const MOST = `${id}.maxRunning`;
@@ -389,7 +401,14 @@ export const defineLeasePool = <
       return [withLease(leases, tendy, next), next];
     });
     if (changed.kind === "closed") return refused("gone", CLOSED);
-    return heldAnswer(tend, tendy, "lease");
+    const answer = await heldAnswer(tend, tendy, "lease");
+    if (
+      answer.kind === "done" &&
+      isRecord(answer.done.lease) &&
+      answer.done.lease.kind === "building"
+    )
+      await tend.promise(tendy, PROMISE, `its ${label.singular}`, buildsWithin);
+    return answer;
   };
 
   const releaseCall = async (tend: Tend): Promise<Answer> => {
@@ -403,6 +422,7 @@ export const defineLeasePool = <
         : [withLease(leases, tendy, released(own)), true];
     });
     if (changed.kind === "closed") return refused("gone", CLOSED);
+    if (changed.value) await tend.unpromise(tendy, PROMISE, null);
     return done("released", changed.value);
   };
 
@@ -517,6 +537,7 @@ export const defineLeasePool = <
           : [withLease(leases, tendy, released(own)), true];
       });
       if (changed.kind !== "written") return refused("gone", CLOSED);
+      if (changed.value) await tend.unpromise(tendy as TendyId, PROMISE, null);
       return changed.value
         ? done("released", tendy)
         : refused(
@@ -525,17 +546,28 @@ export const defineLeasePool = <
           );
     });
 
+  const outcomeOf = (sent: Answer): Outcome =>
+    sent.kind === "refused"
+      ? { kind: "failed", refusal: sent.refusal }
+      : SETTLED;
+
   const mailTendy = async (
     tend: Tend,
     to: string,
     body: string,
-  ): Promise<Outcome> => {
-    if (entryOf(tend, to) === null) return SETTLED;
-    const sent = await tend.mail(to as TendyId, body);
-    return sent.kind === "refused"
-      ? { kind: "failed", refusal: sent.refusal }
-      : SETTLED;
-  };
+  ): Promise<Outcome> =>
+    entryOf(tend, to) === null
+      ? SETTLED
+      : outcomeOf(await tend.mail(to as TendyId, body));
+
+  const kept = async (
+    tend: Tend,
+    to: string,
+    mail: string | null,
+  ): Promise<Outcome> =>
+    entryOf(tend, to) === null
+      ? SETTLED
+      : outcomeOf(await tend.unpromise(to as TendyId, PROMISE, mail));
 
   const toBuild = async (
     tend: Tend,
@@ -701,12 +733,10 @@ export const defineLeasePool = <
         },
       );
 
-      if (discardedBuilt !== null) {
+      if (discardedBuilt !== null)
         await driver
           .remove(ctx, { ...target, built: discardedBuilt })
           .catch(() => undefined);
-        return SETTLED;
-      }
 
       if (updated.kind === "written" && updated.value !== null) {
         const lease = updated.value;
@@ -714,15 +744,17 @@ export const defineLeasePool = <
           const body = driver.readyWords
             ? driver.readyWords(lease, finalOutcome.connect)
             : `Your ${label.singular} (${driver.describeSpec(lease.spec)}) is ready: ${JSON.stringify(finalOutcome.connect)}. Give it back with ${id}.release when you are done.`;
-          return mailTendy(tend, target.tendy, body);
+          return kept(tend, target.tendy, body);
         }
-        return mailTendy(
+        return kept(
           tend,
           target.tendy,
           `Your ${label.singular} could not be started: ${finalOutcome.why}`,
         );
       }
-      return SETTLED;
+      return updated.kind === "written"
+        ? kept(tend, target.tendy, null)
+        : SETTLED;
     });
   };
 

@@ -2729,6 +2729,127 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     }
   });
 
+  const ORDERS = `import { defineToolkit, done, refused } from "tend";
+const mine = (tend) => tend.caller.kind === "tendy" ? tend.caller.who.tendy : null;
+export default defineToolkit({
+  id: "orders",
+  name: "Orders",
+  needs: "Needs nothing beside it.",
+  jobs: [],
+  settings: [],
+  secrets: [],
+  tools: {
+    place: {
+      says: "Places an order and mails you when it comes.",
+      input: {},
+      onlyReads: false,
+      calledBy: "anyone",
+      call: async (tend) => mine(tend) === null ? refused("denied", "a Tendy orders") : tend.promise(mine(tend), "order", "its order", 3600000),
+    },
+    placeFor: {
+      says: "Places an order for another Tendy.",
+      input: { to: "string" },
+      onlyReads: false,
+      calledBy: "anyone",
+      call: async (tend, input) => tend.promise(input.to, "order", "its order", 3600000),
+    },
+    cancel: {
+      says: "Cancels your order.",
+      input: {},
+      onlyReads: false,
+      calledBy: "anyone",
+      call: async (tend) => mine(tend) === null ? refused("denied", "a Tendy orders") : tend.unpromise(mine(tend), "order", null),
+    },
+  },
+  listens: [],
+  words: {},
+  publishes: {},
+  base: false,
+  supervises: null,
+  skills: [],
+  components: {},
+  results: [],
+  ended: async () => {},
+});
+`;
+
+  const orderingCode = async (): Promise<string> => {
+    const code = await resultCode();
+    await writeFile(`${code}/toolkits/orders.ts`, ORDERS);
+    const builder = await readFile(`${code}/roles/builder.ts`, "utf8");
+    await writeFile(
+      `${code}/roles/builder.ts`,
+      builder.replace(
+        `"messages.mail"`,
+        `"messages.mail", "orders.place", "orders.placeFor", "orders.cancel"`,
+      ),
+    );
+    return code;
+  };
+
+  test("a child a toolkit promised mail rests waiting on it, unreminded and untold, and is reminded once the toolkit drops the promise with no mail", async () => {
+    const daemon = await openedOn(
+      await orderingCode(),
+      await scratch(),
+      manualClock(FAKE_START),
+      sourcesCounted(),
+    );
+    try {
+      const parent = await startUnder(daemon, "builder", await homeOf(daemon));
+      const name = (await linesOf(daemon)).find(
+        (one) => one.id === parent,
+      )!.name;
+      daemon.program.play([
+        { kind: "call", tool: "orders_place" },
+        { kind: "say", text: "I wait for the order." },
+      ]);
+      const child = await startChild(
+        daemon,
+        tendyToken(daemon, 0),
+        parent,
+        "Order taker",
+      );
+      const waits = await until(
+        () => linesOf(daemon),
+        (lines) =>
+          lines.find((one) => one.id === child)?.state.kind === "waits",
+      );
+      const quiet = [
+        await lettersTo(daemon, child, idleReminder([], name)),
+        await lettersTo(daemon, parent, idleTwiceWords("Order taker")),
+      ];
+      const cancelled = await tool(
+        daemon,
+        tendyToken(daemon, 1),
+        "orders.cancel",
+        {},
+      );
+      const reminded = await deliveredWith(daemon, idleReminder([], name));
+      const home = await homeOf(daemon);
+      const toHome = await tool(
+        daemon,
+        tendyToken(daemon, 1),
+        "orders.placeFor",
+        { to: home },
+      );
+      expect([
+        waits.find((one) => one.id === child)?.state,
+        quiet,
+        cancelled.kind,
+        reminded.length,
+        toHome.kind === "refused" && toHome.refusal.why,
+      ]).toEqual([
+        { kind: "waits", forStep: "its order" },
+        [[], []],
+        "done",
+        1,
+        expect.stringContaining("does not hold orders"),
+      ]);
+    } finally {
+      await daemon.stop();
+    }
+  });
+
   const working = (
     daemon: Daemon,
     tendy: TendyId,

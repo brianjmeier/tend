@@ -1123,6 +1123,8 @@ const daemon = async (
       assign: (from, to, body) => send(from, to, body, null, ABOUT_NOTHING),
       settled: async (_from, to, obligation) =>
         done("settled", { to, key: obligation.key }),
+      promised: (to, promise) => done("promised", { to, key: promise.key }),
+      unpromised: () => undefined,
       fyi: (from, to, body, code) => letters.fyi(from, to, body, code),
       unfyi: (by, to, id) => letters.unfyi(by, to, id),
       told: (tendy) => roster.told(tendy),
