@@ -183,6 +183,7 @@ type CheckLog = {
   readonly toLine: number;
   readonly ofLines: number;
   readonly cut: string | null;
+  readonly failedElsewhere: Json;
 };
 
 const checkLog = struct<CheckLog>({
@@ -194,6 +195,7 @@ const checkLog = struct<CheckLog>({
   toLine: whole,
   ofLines: whole,
   cut: nullable(text),
+  failedElsewhere: json,
 });
 
 const short = (head: string): string => head.slice(0, 7);

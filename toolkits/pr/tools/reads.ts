@@ -26,6 +26,8 @@ import { owedFindings, type Sorted } from "../owes";
 import {
   forLook,
   diff,
+  ELSEWHERE_COMMITS,
+  ELSEWHERE_PULLS,
   find,
   fresh,
   JOB_LINES,
@@ -302,7 +304,7 @@ export const readTools = {
     },
   }),
   logs: defineTool({
-    says: `Logs of a repository's checks, read now, without terminal colour codes. of { kind: "failing", number } reads the checks failing at that pull request's head: each check's last ${LOG_LINES} lines up to its last error, saying which lines it left out and where the whole log is. of { kind: "job", job, lines } reads one GitHub Actions job's log on any commit, whatever its conclusion; job is its id or its link. lines { kind: "range", from, to } answers those lines, counted from 1; lines { kind: "matching", words, around } answers each line holding any of the words, in any case, with around lines before and after it, joined into parts. Both answer ofLines, how many lines the whole log has, and at most ${JOB_LINES} of its lines, with cut saying what was left out. A log GitHub could not give, or gave empty, is refused, never answered as no match.`,
+    says: `Logs of a repository's checks, read now, without terminal colour codes. of { kind: "failing", number } reads the checks failing at that pull request's head: each check's last ${LOG_LINES} lines up to its last error, saying which lines it left out and where the whole log is, and failedElsewhere: where the same check failed lately on the last ${ELSEWHERE_COMMITS} commits of the default branch and at the heads of the ${ELSEWHERE_PULLS} open pull requests updated last, with the commit and when; kind "none" when it failed on none of them, "unread" when GitHub could not be asked. of { kind: "job", job, lines } reads one GitHub Actions job's log on any commit, whatever its conclusion; job is its id or its link. lines { kind: "range", from, to } answers those lines, counted from 1; lines { kind: "matching", words, around } answers each line holding any of the words, in any case, with around lines before and after it, joined into parts. Both answer ofLines, how many lines the whole log has, and at most ${JOB_LINES} of its lines, with cut saying what was left out. A log GitHub could not give, or gave empty, is refused, never answered as no match.`,
     input: {
       owner: "string",
       repo: "string",

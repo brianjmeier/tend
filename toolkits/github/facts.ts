@@ -664,7 +664,7 @@ type PageEnd = {
   readonly endCursor: string | null;
 };
 
-const rollup: Decoder<Rollup> = {
+export const rollup: Decoder<Rollup> = {
   decode: (value, where, refuse) => {
     const raw = shape<{
       readonly state: string;
@@ -1284,6 +1284,18 @@ const seenOf = (one: Check): CheckSeen => ({
   by: one.by,
   ci: ciOfCheck(one),
 });
+
+export type RedCheck = { readonly name: string; readonly at: string | null };
+
+export const redChecksOf = (read: Rollup | null): readonly RedCheck[] =>
+  read?.contexts == null
+    ? []
+    : latestOf(ofNewestRuns(read.contexts.checks))
+        .filter((one) => ciOfCheck(one) === "red")
+        .map((one) => ({
+          name: nameOf(one),
+          at: one.kind === "run" ? one.completedAt : null,
+        }));
 
 export const ciOf = (
   read: Rollup | null,
