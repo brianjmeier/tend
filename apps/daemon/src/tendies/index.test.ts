@@ -1818,6 +1818,7 @@ describe("the roster", () => {
           sending: [],
           obligations: [],
           settledRounds: [],
+          promised: [],
         },
         "none",
         "none",
@@ -1858,6 +1859,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      promised: [],
     });
     const child = await startOne();
     const kept = b.roster.finishing(child);
@@ -1869,6 +1871,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      promised: [],
     });
     const afterResult = b.roster.finishing(await startOne());
     await b.roster.keepFinishing(child, {
@@ -1965,6 +1968,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      promised: [],
     });
     const missed = b.roster.state(child);
     const line = b.roster.lines().find((one) => one.id === child)!.state;
@@ -1989,6 +1993,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      promised: [],
     });
     const calls = b.roster.state(child);
     await b.roster.keepFinishing(child, {
@@ -1999,6 +2004,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      promised: [],
     });
     const reopened = b.roster.state(child);
     await b.stop();
@@ -2024,6 +2030,65 @@ describe("the roster", () => {
     ]);
   });
 
+  test("a resting Tendy reads waiting on what a toolkit it holds promised it, on its line too; a promise run out or from a toolkit not loaded is not waited on; a stall shows over a promise; idle once nothing is promised", async () => {
+    const b = await bench(fakeWorld(FAKE_START));
+    const lead = await unbriefedUnder(b, b.roster.root()!);
+    const child = await unbriefedUnder(b, lead, { kind: "tendy", tendy: lead });
+    const open: Finishing = {
+      starter: lead,
+      starterRound: null,
+      round: { n: 1, state: "open", cause: null, miss: null },
+      told: { kind: "none" },
+      sending: [],
+      obligations: [],
+      settledRounds: [],
+      promised: [],
+    };
+    const later = new Date(FAKE_START + 3_600_000).toISOString();
+    const earlier = new Date(FAKE_START - 1).toISOString();
+    const shelf = ToolkitId.spelled("shelf");
+    await b.roster.keepFinishing(child, {
+      ...open,
+      promised: [
+        { toolkit: shelf, key: "jam", words: "its jam", until: later },
+        { toolkit: shelf, key: "lid", words: "its lid", until: later },
+        { toolkit: shelf, key: "old", words: "its old jar", until: earlier },
+        {
+          toolkit: ToolkitId.spelled("databases"),
+          key: "lease",
+          words: "its database",
+          until: later,
+        },
+      ],
+    });
+    const promised = b.roster.state(child);
+    const line = b.roster.lines().find((one) => one.id === child)!.state;
+    const failure = "it went idle again after its reminder";
+    await b.roster.keepFinishing(child, {
+      ...open,
+      round: {
+        n: 1,
+        state: "missed",
+        cause: null,
+        miss: { at: earlier, owes: [], failure, told: true },
+      },
+      promised: [
+        { toolkit: shelf, key: "jam", words: "its jam", until: later },
+      ],
+    });
+    const stalled = b.roster.state(child).kind;
+    await b.roster.keepFinishing(child, open);
+    const kept = b.roster.state(child);
+    await b.stop();
+    const waits = { kind: "waits" as const, forStep: "its jam and its lid" };
+    expect([promised, line, stalled, kept]).toEqual([
+      waits,
+      waits,
+      "missed",
+      { kind: "idle" },
+    ]);
+  });
+
   test("a Tendy stalled on a round its starter opened names no Tendy once that starter has ended, as no Tendy is told", async () => {
     const b = await bench(fakeWorld(FAKE_START));
     const root = b.roster.root()!;
@@ -2044,6 +2109,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      promised: [],
     });
     await b.roster.end(lead, PERSON, "done with it");
     const state = b.roster.state(child);
@@ -2087,6 +2153,7 @@ describe("the roster", () => {
           },
         ],
         settledRounds: [],
+        promised: [],
       });
     await stalledTold(true);
     const told = b.roster.state(child);
@@ -2132,6 +2199,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      promised: [],
     });
     await settle();
     const before = {
@@ -2187,6 +2255,7 @@ describe("the roster", () => {
           },
         ],
         settledRounds: [],
+        promised: [],
       });
     await owing(
       "the fixes acme/shop#7 still needs: CI fails. Read what it owes with `pr.owes` and do it.",
@@ -3839,6 +3908,7 @@ describe("what a Tendy holds is kept with it", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      promised: [],
     });
     const missed = owing(b, builder);
     await b.stop();

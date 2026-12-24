@@ -438,6 +438,13 @@ export type Tend = {
   mail(to: TendyId, body: string): Promise<Answer>;
   assign(to: TendyId, words: string, about: Assignment | null): Promise<Answer>;
   settled(to: TendyId, key: string): Promise<Answer>;
+  promise(
+    to: TendyId,
+    key: string,
+    words: string,
+    within: number,
+  ): Promise<Answer>;
+  unpromise(to: TendyId, key: string, mail: string | null): Promise<Answer>;
   draw(region: string, view: View, words: DrawnWords): Promise<Answer>;
   fyi(to: TendyId, body: string): Promise<Answer>;
   unfyi(to: TendyId, fyi: string): Promise<Answer>;
@@ -603,6 +610,21 @@ export type Host = {
     toolkit: ToolkitId,
     to: TendyId,
     key: string,
+  ): Promise<Answer>;
+  promise(
+    tend: Tend,
+    toolkit: ToolkitId,
+    to: TendyId,
+    key: string,
+    words: string,
+    within: number,
+  ): Promise<Answer>;
+  unpromise(
+    tend: Tend,
+    toolkit: ToolkitId,
+    to: TendyId,
+    key: string,
+    mail: string | null,
   ): Promise<Answer>;
   fyi(
     tend: Tend,
@@ -786,6 +808,12 @@ export const GARDEN_TROUBLE_BY_ITS_TOOLKIT =
 
 export const ASSIGNED_BY_A_TOOLKIT =
   "work is assigned by a toolkit's own code, which reopens the round its Tendy owes a result for: a Tendy mails, and the person says it";
+
+export const PROMISED_BY_A_TOOLKIT =
+  "mail is promised by a toolkit's own code, about work it finishes for a Tendy: a Tendy and the person promise none";
+
+export const PROMISE_WITHIN =
+  "a promise holds for a whole number of milliseconds above zero, as long as the work may take: past it, its Tendy is judged as if nothing was promised";
 
 export const RESULT_LEFT_BY_ITS_TENDY =
   "a result is left by a Tendy, as its own and nobody else's: the person, a supervisor and a toolkit's own hand leave none";
@@ -1272,6 +1300,16 @@ export const openTend = (opening: Opening): Opened => {
       toolkit === null
         ? Promise.resolve(refused("denied", ASSIGNED_BY_A_TOOLKIT))
         : act(() => host.settled(tend, toolkit, to, key)),
+    promise: (to, key, words, within) =>
+      toolkit === null
+        ? Promise.resolve(refused("denied", PROMISED_BY_A_TOOLKIT))
+        : !Number.isSafeInteger(within) || within <= 0
+          ? Promise.resolve(refused("invalid", PROMISE_WITHIN))
+          : act(() => host.promise(tend, toolkit, to, key, words, within)),
+    unpromise: (to, key, mail) =>
+      toolkit === null
+        ? Promise.resolve(refused("denied", PROMISED_BY_A_TOOLKIT))
+        : act(() => host.unpromise(tend, toolkit, to, key, mail)),
     draw: (region, view, words) => {
       if (words === "own")
         return spelled(RegionId, region, (id) =>

@@ -7,6 +7,7 @@ const pool = resourcePools.clientPool({
   variants: BROWSER_NEEDS,
   limit: 4,
   slots: 32,
+  buildsWithin: 5 * 60_000,
   idleMs: 900000,
   id: "browsers",
   name: "Browsers",

@@ -526,6 +526,7 @@ import {
 } from "./state/index";
 import { openTendies, type Tendies } from "./tendies/index";
 import { snoozesShown } from "./tendies/snoozes";
+import { promiseHolder } from "./tendies/finishing";
 import { movesKept, movesOn } from "./tendies/moves";
 import { recoverHomeInstall } from "./tendies/home-install";
 import { homeCopy } from "./tendies/home-copy";
@@ -2412,6 +2413,10 @@ const composeIn = async (
     names: routeNames,
   });
   routed = following;
+  const promiseHeld = promiseHolder(
+    (toolkit) => registry().toolkit(toolkit) !== null,
+    (entry) => held.holds(entry).toolkits,
+  );
   const finished = finishing({
     turns: talks.events,
     roster: () => ({ entries: [...roster.roster().entries, ...farEntries()] }),
@@ -2424,8 +2429,9 @@ const composeIn = async (
       letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),
     show: (tendy, look) => asks.showAs(tendy, look, "reminder"),
     owes: (entry) => resultsHeld(registry(), held.holds(entry)),
+    holder: promiseHeld,
     own: (what, work) => ownTask(runtime.scope("runs"), what, report, work),
-    now: () => world.clock.now(),
+    clock: world.clock,
     report,
   });
   const releaser = releasing({
@@ -2612,6 +2618,19 @@ const composeIn = async (
       finished.settled(to, obligation);
       return done("settled", { to, key: obligation.key });
     },
+    promised: (to, promise) => {
+      const entry = getTendy(roster.roster(), to);
+      if (entry === null)
+        return refused("invalid", `no Tendy ${to} is on the roster`);
+      if (promiseHeld(entry, promise.toolkit) !== "held")
+        return refused(
+          "denied",
+          `${entry.name} does not hold ${promise.toolkit}, so ${promise.toolkit} promises it nothing`,
+        );
+      finished.promised(to, promise);
+      return done("promised", { to, key: promise.key });
+    },
+    unpromised: (to, of, how) => finished.unpromised(to, of, how),
     fyi: (from, to, body, code) => letters.fyi(from, to, body, code),
     unfyi: (by, to, id) => letters.unfyi(by, to, id),
     told: async (tendy) => {

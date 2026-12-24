@@ -27,6 +27,7 @@ const pool = resourcePools.clientPool({
   variants: NEEDS,
   limit: 8,
   slots: 100,
+  buildsWithin: 30 * 60_000,
   idleMs: 7200000,
   requiresWorkspace: true,
   needs:

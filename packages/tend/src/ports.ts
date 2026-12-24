@@ -96,6 +96,11 @@ export type Cause = {
 
 export type Obligated = { readonly toolkit: ToolkitId; readonly key: string };
 
+export type Promised = Obligated & {
+  readonly words: string;
+  readonly until: At;
+};
+
 export type Stall = {
   readonly owes: readonly CallName[];
   readonly cause: Cause | null;
