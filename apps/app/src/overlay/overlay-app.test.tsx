@@ -2759,6 +2759,19 @@ describe("a card that a Tendy in Home raises after words over your other windows
     expect([before, during]).toEqual([CARD_LINE, undefined]);
   });
 
+  test("turning the setting on puts a card's line beside Tendy away until the shell has the window out", async () => {
+    const m = await guarded([FIRST], false);
+    await m.popped();
+    const release = m.capturesSlowly();
+    await m.turns(true);
+    await waitFor(() => expect(m.asked).toContain("out of captures: true"));
+    await act(async () => {});
+    const during = line();
+    await release();
+    await waitFor(() => expect(line()).toBe(CARD_LINE));
+    expect(during).toBeUndefined();
+  });
+
   test("Home's reply that comes while an older card's line is up shows in its place, and once it is put away the line has its turn", async () => {
     const m = await withCards([FIRST]);
     await m.popped();

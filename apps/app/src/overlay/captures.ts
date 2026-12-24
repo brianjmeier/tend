@@ -37,13 +37,19 @@ export const capturesFollowed = (
   let reads = 0;
   let again: unknown = null;
   let settled: Promise<void> = Promise.resolve();
+  let isKept = false;
+  const see = (captures: Captures): void => {
+    isKept = captures.kind === "kept";
+    seen(captures);
+  };
   const failed = (words: string): void => {
-    seen({ kind: "failed", words });
+    see({ kind: "failed", words });
     again = clock.setTimeout(() => void read(), HERE_AGAIN_MS);
   };
   const settle = async (out: boolean, run: number): Promise<void> => {
     if (run !== reads) return;
     if (out !== told) {
+      if (isKept) see({ kind: "reading" });
       const kept = await keep(out).then(
         () => true,
         () => false,
@@ -54,7 +60,7 @@ export const capturesFollowed = (
       }
       told = out;
     }
-    if (run === reads) seen({ kind: "kept" });
+    if (run === reads) see({ kind: "kept" });
   };
   const read = async (): Promise<void> => {
     clock.clearTimeout(again);
