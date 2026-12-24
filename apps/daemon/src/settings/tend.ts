@@ -226,13 +226,19 @@ const movedSettings = (
   });
 };
 
-const safetyMoved = (was: Safety, becomes: Safety): MovedSetting => ({
-  id: GATE_SAFETY,
-  label: GATE_SAFETY_SETTING.label,
-  critical: GATE_SAFETY_SETTING.critical !== null,
-  was: SAFETY_WORDS[was].toLowerCase(),
-  becomes: SAFETY_WORDS[becomes].toLowerCase(),
-});
+export const safetyMoved = (
+  was: Safety,
+  becomes: Safety,
+): MovedSetting | null =>
+  was === becomes
+    ? null
+    : {
+        id: GATE_SAFETY,
+        label: GATE_SAFETY_SETTING.label,
+        critical: GATE_SAFETY_SETTING.critical !== null,
+        was: SAFETY_WORDS[was].toLowerCase(),
+        becomes: SAFETY_WORDS[becomes].toLowerCase(),
+      };
 
 // Where a command kept in a setting comes from. A value that reads the same as the declared default counts as not chosen.
 export const chosenAt =
@@ -283,13 +289,10 @@ export const moveChanges =
       return entry === null ? "a garden no longer listed" : gardenCalled(entry);
     };
     const moved = movedSettings(settings, garden, from, to);
-    const [was, becomes] = [safety(from), safety(to)];
-    return was === becomes
+    const changed = safetyMoved(safety(from), safety(to));
+    return changed === null
       ? moved
-      : [
-          safetyMoved(was, becomes),
-          ...moved.filter((one) => one.id !== GATE_SAFETY),
-        ];
+      : [changed, ...moved.filter((one) => one.id !== GATE_SAFETY)];
   };
 
 export const FIRST_RUN = SettingId.spelled("first-run");

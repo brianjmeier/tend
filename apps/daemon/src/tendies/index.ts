@@ -263,6 +263,7 @@ import {
   backyardIn,
   earlierOf,
   placeBack,
+  placeWithout,
   snoozesIn,
   snoozesPart,
   SNOOZES,
@@ -275,6 +276,7 @@ import {
   type Snoozes,
   type Awoke,
   type WakeTold,
+  type WokenBy,
 } from "./snoozes";
 import {
   intoKeptWords,
@@ -601,6 +603,7 @@ export type Tendies = {
   wakeOut(
     garden: TendyId,
     told: (snoozed: Snoozed) => WakeTold,
+    by: WokenBy,
   ): Promise<WokeOut>;
   woken(): readonly Awoke[];
   wokenTold(id: string): Promise<void>;
@@ -634,6 +637,8 @@ export type SnoozedInto =
 export type WokeOut =
   | { readonly kind: "woken"; readonly woken: Awoke }
   | { readonly kind: "awake" }
+  /** The garden it grew in is not listed. Only the person at this computer puts it into the next one up. */
+  | { readonly kind: "unheard"; readonly into: TendyId }
   | Refused;
 
 export const BACKYARD_ROLE_LABEL = "The Backyard's role";
@@ -3923,12 +3928,14 @@ const roster = (
       : kept;
   };
 
+  const listed = (id: TendyId): boolean => {
+    const record = find(id);
+    if (record !== null) return record.kind === "live" && !ending.has(id);
+    return elsewhere().some((one) => one.id === id);
+  };
+
   const grounds = (home: TendyId): Grounds => ({
-    living: (id) => {
-      const record = find(id);
-      if (record !== null) return record.kind === "live" && !ending.has(id);
-      return elsewhere().some((one) => one.id === id);
-    },
+    ended: (id) => find(id) !== null && !listed(id),
     backyard: (id) => id === backyardId,
     parentOf: liveParentOf,
     home,
@@ -3940,7 +3947,7 @@ const roster = (
     const now = grounds(home);
     const without: Grounds = {
       ...now,
-      living: (id) => id !== leaving && now.living(id),
+      ended: (id) => id === leaving || now.ended(id),
     };
     return [...snoozed]
       .filter(([, { place }]) => placeBack(place, now).parent === leaving)
@@ -4379,6 +4386,7 @@ const roster = (
   const wakeOut = (
     garden: TendyId,
     told: (snoozed: Snoozed) => WakeTold,
+    by: WokenBy,
   ): Promise<WokeOut> =>
     inTurn(async () => {
       const one = snoozed.get(garden);
@@ -4388,7 +4396,15 @@ const roster = (
         return { kind: "awake" };
       if (home === null)
         return refusedWith("unreachable", homeUnreachedWords(entry.name));
-      const back = placeBack(one.place, grounds(home));
+      const known = grounds(home);
+      const grewIn = placeBack(one.place, known).parent;
+      const back = placeBack(one.place, {
+        ...known,
+        ended: (id) => !listed(id),
+      });
+      const unheard = grewIn !== back.parent;
+      if (unheard && by !== "personHere")
+        return { kind: "unheard", into: back.parent };
       const refusing = replantRefusal({
         tendy: entry,
         parent: back.parent,
@@ -4411,7 +4427,7 @@ const roster = (
         woke: at(),
         parent: back.parent,
         after,
-        grewIn: one.place.parent,
+        grewIn: unheard ? grewIn : one.place.parent,
         ...told(one),
       };
       await commitRoster(
@@ -4634,6 +4650,21 @@ const roster = (
       );
   };
 
+  const placesWithout = (gone: TendyId): Snoozes =>
+    new Map(
+      [...snoozed].map(([garden, one]) => [
+        garden,
+        {
+          ...one,
+          place: placeWithout(one.place, gone, root() ?? gone, (parent) =>
+            order
+              .filter((id) => id !== garden && liveParentOf(id) === parent)
+              .reverse(),
+          ),
+        },
+      ]),
+    );
+
   const forgetNow = async (tendy: TendyId, by: Hand): Promise<Answer> => {
     const record = find(tendy);
     if (record === null) return unkept(tendy);
@@ -4649,10 +4680,14 @@ const roster = (
       );
     try {
       await inTurn(async () => {
+        const left = placesWithout(tendy);
         await writer.commit(
           (doc) =>
             new Map<PartKey, Json | null>([
               [INDEX, { ids: order.filter((id) => id !== tendy) }],
+              ...(left.size === 0
+                ? []
+                : [[SNOOZES, snoozesPart(left)] as const]),
               ...partsNaming(doc, (segment) => segment === tendy).map(
                 (part) => [part, null] as const,
               ),
@@ -4660,6 +4695,7 @@ const roster = (
             ]),
         );
         records.delete(tendy);
+        left.forEach((one, garden) => snoozed.set(garden, one));
         order.splice(order.indexOf(tendy), 1);
         revised();
         keptSaid.delete(tendy);

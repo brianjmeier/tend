@@ -83,7 +83,7 @@ export const standsUnderNoneLinked = (
     (one) => gardens.hosts(one) || gardens.satAt(one),
   );
 
-const AT_THE_COMPUTER = "in Tend on the computer you sit at";
+export const AT_THE_COMPUTER = "in Tend on the computer you sit at";
 
 const OR_ON_A_PHONE = ", or on a phone paired with it";
 

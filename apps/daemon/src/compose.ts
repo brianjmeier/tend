@@ -437,6 +437,7 @@ import {
   MODELS_SPENT,
   MODELS_SPENT_SETTING,
   moveChanges,
+  safetyMoved,
   spentSignsIn,
   offeredIn,
   GATE_SAFETY_SETTING,
@@ -1135,7 +1136,9 @@ const composeIn = async (
     start: (tend, input) => running.startBy(tend, input),
     order: (_tend, input) => roster.order(input),
     snooze: (tend, input) =>
-      asItsTendy(tend, SNOOZING, null, (by) => snoozing.act(input, by)),
+      asItsTendy(tend, SNOOZING, null, (by) =>
+        snoozing.act(input, by, "anyoneElse"),
+      ),
     moves: () => agreed,
     machines: (tend) =>
       machinesListed(AbortSignal.any([unrouting.signal, tend.signal])),
@@ -2068,6 +2071,12 @@ const composeIn = async (
     roster,
     joined: showing.roster,
     named: tendyNamed,
+    hasEnded: (tendy) =>
+      roster.endedBy(tendy) !== null || farListings.ended(tendy) !== null,
+    safetyMoves: (from, to) =>
+      from === to || roster.endedBy(from) !== null
+        ? null
+        : safetyMoved(gating.safety(from), gating.safety(to)),
     asks: () => asking?.open() ?? [],
     show: (tendy, look) =>
       asking === null
@@ -3527,7 +3536,11 @@ const composeIn = async (
     }),
     procedure("tendies.order", "app", (input) => roster.order(input)),
     procedure("tendies.snooze", "app", (input, as) =>
-      snoozing.act(input, handOf(as)),
+      snoozing.act(
+        input,
+        handOf(as),
+        isFromHere(as) ? "personHere" : "anyoneElse",
+      ),
     ),
     reading("tendies.hosting", "app", async (input) => {
       const read = roster.hosting(input.tendy);
