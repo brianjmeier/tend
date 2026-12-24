@@ -1197,10 +1197,8 @@ const blocksAnswer = async (
 ): Promise<Wrote> => {
   const now = await readRecord(tend, ref);
   if (now.kind === "refused") return now;
-  const blocks = blocksView(
-    (now.record.blocked ?? NOT_BLOCKED).blocks,
-    namesOf(tend),
-  );
+  const book = now.record.blocked;
+  const blocks = blocksView(openAt(book, lastJudged(book)), namesOf(tend));
   const notes = more.map((one) => `${one.what}: ${one.why}`);
   if (kept.kind === "refused")
     return unreachable(
@@ -1966,7 +1964,7 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
     const book = local.record.blocked;
     const open = openAt(book, facts.head);
     const itself = mergesByItself(shownOf(facts));
-    const held = open.some((set) => keepsDraft(set.block))
+    const held = keepsDraft(open.map((set) => set.block))
       ? blockedRefusal(ref.number, book, facts.head, namesOf(tend))
       : itself !== null
         ? mergesTooSoon(
@@ -2077,8 +2075,13 @@ export const draft = async (
     doersOf(tend),
     doerOf(tend, presser),
   );
-  if (read.kind === "block" && !keepsDraft(read.block))
-    return invalid(OPEN_FOR_REVIEW);
+  if (read.kind === "block") {
+    const kept = await readRecord(tend, ref);
+    if (kept.kind === "refused") return kept;
+    const book = kept.record.blocked;
+    const open = openAt(book, lastJudged(book)).map((set) => set.block);
+    if (!keepsDraft([...open, read.block])) return invalid(OPEN_FOR_REVIEW);
+  }
   const made = await drafting(tend, ref);
   if (made.kind === "refused") return made;
   const base = { draft: ref.number, sent: made.sent, dequeued: made.dequeued };

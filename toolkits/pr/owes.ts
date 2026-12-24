@@ -10,11 +10,10 @@ import {
   type Review,
   type Thread,
 } from "../github/facts";
-import { sameBlock } from "./blocks";
+import { isUpstream, sameBlock, type Upstream } from "./blocks";
 import { closesFence, opensFence, underOf } from "./fences";
 import { approvedByPerson, byAuthor, byPerson, latestOpinions } from "./hands";
 import {
-  type Block,
   type FindingVerdict,
   type Judged,
   type PrRecord,
@@ -516,11 +515,6 @@ const sorted = (
 };
 
 export const findings = sorted;
-
-export type Upstream = Extract<Block, { readonly kind: "pr" | "ticket" }>;
-
-const isUpstream = (block: Block): block is Upstream =>
-  block.kind === "pr" || block.kind === "ticket";
 
 // How long a wait excuses its tender: past it the work is owed again, and the tender says again what it waits for if it still does.
 const WAIT_LASTS_DAYS = 3;
