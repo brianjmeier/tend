@@ -334,8 +334,8 @@ app draws itself has no such name, so Tend does not know it. Another panel that
 macOS draws stops the window under it, and another app's only when it covers the
 whole window. While taking over, a click goes to the app itself, so a window over
 the point does not catch it. When the driver says that it sent nothing, because
-the app takes only the real pointer or the page has no rows, the click is sent
-once more with that pointer. A click with it, a
+the app takes only the real pointer, the page has no rows or the click would open
+a dropdown of a web page, the click is sent once more with that pointer. A click with it, a
 scroll or either end of a drag that another window would catch is not sent. Only
 for a click with the real pointer a small gap stays open: a window that comes up
 in the moment between this check and the press can still catch it. Tend

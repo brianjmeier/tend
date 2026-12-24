@@ -119,10 +119,15 @@ const ofWriting = (told: Told): Told =>
 
 const ONLY_REAL_POINTER =
   "Some apps take only the real pointer. If a look shows that nothing changed either, tell the person.";
-/** Whether the driver sent nothing because the app, or a page without rows, takes a click from the real pointer alone. */
+/** How the driver says that it sent nothing and clicks there only with the real pointer. The second is for a dropdown of a web page. */
+const ONLY_BY_POINTER: readonly unknown[] = [
+  "background_unavailable",
+  "select_menu_would_raise_window",
+];
 const needsPointer = (told: Told, isUnread: boolean): boolean =>
   told.kind === "refused" &&
-  (told.facts.code === "background_unavailable" ||
+  (ONLY_BY_POINTER.includes(told.facts.code) ||
+    // It compares what is at a point with the look, which had no rows of that page.
     (isUnread && told.facts.reason === "hit_mismatch"));
 
 const BY_TAKING_OVER =

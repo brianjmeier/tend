@@ -480,11 +480,15 @@ test("a list of a page in Chrome opens only for a Tendy that took over, and is s
       form("look"),
       form("click", {}, '"Day"'),
       form("set", { value: "Saturday" }, '"Day"'),
+      form("takeOver", { why: "choosing the day" }),
+      form("look"),
+      form("click", {}, '"Day"'),
     ],
     "",
   );
   expect(JSON.stringify(answers[2])).toContain("is a web dropdown");
   expect(record.state).toMatchObject({ day: "Saturday" });
+  expect(JSON.stringify(answers[6])).toContain("Its menu is open");
 });
 
 test("what is the person's to do may be looked at, and never done", async () => {
