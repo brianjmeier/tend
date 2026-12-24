@@ -4991,7 +4991,10 @@
       "input": {
         "struct": {
           "machine": "text",
-          "server": "text"
+          "server": "text",
+          "start": {
+            "words": ["afresh", "join"]
+          }
         }
       },
       "answer": {

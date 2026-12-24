@@ -144,6 +144,7 @@ import {
   mcpProxyLanding,
   mcpProxyOn,
   mcpProxyServerOn,
+  mcpProxySignInBegin,
   mcpProxyServerRow,
   mcpProxySignInStarted,
   mcpProxyToolListed,
@@ -1361,7 +1362,7 @@ export const PROCEDURES = {
   "mcpProxy.signIn.begin": unreadNext(
     procedure(
       "theirMachine",
-      mcpProxyServerOn,
+      mcpProxySignInBegin,
       mcpProxySignInStarted,
       itsMachine,
       unkept,

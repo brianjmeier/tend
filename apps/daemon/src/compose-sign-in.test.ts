@@ -326,8 +326,15 @@ describe("a Tendy asks the person to sign in to a program on its machine, and ne
 
 const NOTES_WHY = "the weekly summary reads the team's notes";
 
+type TokenHold = {
+  readonly asked: Promise<void>;
+  readonly release: () => void;
+};
+
 type NotesBench = Bench & {
   readonly remote: ReturnType<typeof fakeOAuthMcpServer>;
+  /** Holds the next code exchange at the server until released. */
+  readonly holdToken: () => TokenHold;
 };
 
 const notesBench = async (): Promise<NotesBench> => {
@@ -338,12 +345,37 @@ const notesBench = async (): Promise<NotesBench> => {
     clients: REGISTERED,
   });
   const fake = fakeProcesses();
+  let held: { readonly asked: () => void; readonly go: Promise<void> } | null =
+    null;
+  const holdToken = (): TokenHold => {
+    const asked = Promise.withResolvers<void>();
+    const go = Promise.withResolvers<void>();
+    held = { asked: asked.resolve, go: go.promise };
+    return { asked: asked.promise, release: go.resolve };
+  };
   const daemon = await buildersInWorld(
     await scratch(),
     NONE,
     await staticRealRolesCode(),
     fakeSecretStore(),
-    (world) => ({ ...world, http: servedBy(remote, world.http) }),
+    (world) => {
+      const served = servedBy(remote, world.http);
+      return {
+        ...world,
+        http: {
+          ...served,
+          send: async (request, signal) => {
+            const hold = held;
+            if (hold !== null && request.url === `${NOTES_ORIGIN}/token`) {
+              held = null;
+              hold.asked();
+              await hold.go;
+            }
+            return served.send(request, signal);
+          },
+        },
+      };
+    },
   );
   await rpc(daemon, "settings.writeHere", daemon.app, {
     id: "mcpProxy.servers",
@@ -352,7 +384,7 @@ const notesBench = async (): Promise<NotesBench> => {
   });
   const call = await callerIn(daemon, daemon.home);
   const token = tendyToken(daemon, daemon.program.launches().length - 1);
-  return { daemon, fake, call, token, remote };
+  return { daemon, fake, call, token, remote, holdToken };
 };
 
 const notesAsked = (b: Bench, opens: string): Promise<Answer> =>
@@ -507,13 +539,25 @@ describe("a Tendy asks the person to sign in to an MCP server on its machine, th
 
 const settingsBegun = async (
   b: Bench,
+  start: "join" | "afresh",
 ): Promise<{ readonly key: string; readonly url: string }> =>
   (
     await rpc(b.daemon, "mcpProxy.signIn.begin", b.daemon.app, {
       machine: "local",
       server: "notes",
+      start,
     })
   ).body as { readonly key: string; readonly url: string };
+
+const settingsFinished = (
+  b: NotesBench,
+  begun: { readonly key: string; readonly url: string },
+) =>
+  rpc(b.daemon, "mcpProxy.signIn.complete", b.daemon.app, {
+    machine: "local",
+    key: begun.key,
+    landing: b.remote.approve(begun.url),
+  });
 
 const lettersWith = async (b: Bench, words: string): Promise<number> =>
   (await rowsOf(b.daemon, b.daemon.home)).filter(
@@ -525,7 +569,7 @@ describe("a sign-in begun in Settings while a Tendy's card for the same server i
     const b = await notesBench();
     await notesAsked(b, "fromTheCard");
     const card = (await cardOf(b))!;
-    const joined = await settingsBegun(b);
+    const joined = await settingsBegun(b, "join");
     const finished = await rpc(
       b.daemon,
       "mcpProxy.signIn.complete",
@@ -559,7 +603,7 @@ describe("a sign-in begun in Settings while a Tendy's card for the same server i
     const b = await notesBench();
     await notesAsked(b, "fromTheCard");
     const card = (await cardOf(b))!;
-    const joined = await settingsBegun(b);
+    const joined = await settingsBegun(b, "join");
     const answered = await pasted(b, card, b.remote.approve(joined.url));
     await letterWith(b, b.daemon.home, signedInWords("notes"));
     const signed = await notesSignedIn(b);
@@ -608,5 +652,104 @@ describe("one card per Tendy and sign-in", () => {
     );
     await b.daemon.stop();
     expect([cards.length, again]).toEqual([1, first]);
+  });
+});
+
+describe("a Tendy opens a server's sign-in page at once no more than once a while", () => {
+  test("asking at once, withdrawing the card and asking again opens the page once; the later cards open from their link, and once the while has passed the page opens at once again", async () => {
+    const b = await notesBench();
+    const opens: string[] = [];
+    for (let round = 0; round < 3; round += 1) {
+      await notesAsked(b, "atOnce");
+      const card = (await cardOf(b))!;
+      opens.push(
+        card.wants.kind === "secret" ? (card.wants.signIn?.opens ?? "") : "",
+      );
+      await b.call("messages.withdraw", {
+        ask: card.id,
+        why: "asking again",
+        answeredElsewhere: null,
+      });
+      await until(
+        () => cardOf(b),
+        (seen) => seen === null,
+      );
+    }
+    b.daemon.clock.advance(SIGN_IN_ANSWER_WITHIN_MS);
+    await notesAsked(b, "atOnce");
+    const later = await cardOf(b);
+    await b.daemon.stop();
+    expect([
+      ...opens,
+      later?.wants.kind === "secret" ? later.wants.signIn?.opens : null,
+    ]).toEqual(["atOnce", "fromTheCard", "fromTheCard", "atOnce"]);
+  });
+});
+
+describe("a sign-in others still use outlives one card that ends", () => {
+  test("a card cleared while Settings holds the same sign-in leaves it open, and Settings finishes it", async () => {
+    const b = await notesBench();
+    const begun = await settingsBegun(b, "join");
+    await notesAsked(b, "fromTheCard");
+    const card = (await cardOf(b))!;
+    await rpc(b.daemon, "asks.dismiss", b.daemon.app, { ask: card.id });
+    await until(
+      () => cardOf(b),
+      (seen) => seen === null,
+    );
+    const finished = await settingsFinished(b, begun);
+    const signed = await notesSignedIn(b);
+    await b.daemon.stop();
+    expect([finished.body, signed]).toEqual([
+      { kind: "done", done: { signedIn: "notes" } },
+      true,
+    ]);
+  });
+
+  test("a card cleared while Settings' paste is being checked stops nothing: the server is signed in and Settings says so", async () => {
+    const b = await notesBench();
+    const begun = await settingsBegun(b, "join");
+    await notesAsked(b, "fromTheCard");
+    const card = (await cardOf(b))!;
+    const hold = b.holdToken();
+    const finishing = settingsFinished(b, begun);
+    await hold.asked;
+    await rpc(b.daemon, "asks.dismiss", b.daemon.app, { ask: card.id });
+    await until(
+      () => cardOf(b),
+      (seen) => seen === null,
+    );
+    hold.release();
+    const finished = await finishing;
+    const signed = await notesSignedIn(b);
+    await b.daemon.stop();
+    expect([finished.body, signed]).toEqual([
+      { kind: "done", done: { signedIn: "notes" } },
+      true,
+    ]);
+  });
+});
+
+describe("Restart sign-in in Settings begins afresh", () => {
+  test("a restart drops the waiting sign-in, whose card closes in words that say a newer one began, and the new one signs in", async () => {
+    const b = await notesBench();
+    await notesAsked(b, "fromTheCard");
+    const card = (await cardOf(b))!;
+    const fresh = await settingsBegun(b, "afresh");
+    const told = await letterWith(b, b.daemon.home, "began");
+    const gone = await until(
+      () => cardOf(b),
+      (seen) => seen === null,
+    );
+    const finished = await settingsFinished(b, fresh);
+    await b.daemon.stop();
+    expect(fresh.url === pageOf(card)).toBe(false);
+    expect(told).toContain(
+      'A newer sign-in to the MCP server "notes" began, so this one stopped.',
+    );
+    expect([gone, finished.body]).toEqual([
+      null,
+      { kind: "done", done: { signedIn: "notes" } },
+    ]);
   });
 });

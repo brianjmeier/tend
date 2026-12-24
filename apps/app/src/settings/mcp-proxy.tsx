@@ -31,6 +31,7 @@ import {
   type McpProxySecret,
   type McpProxyServer,
   type McpProxyServerRow,
+  type McpProxySignInStart,
   type McpProxySignInStarted,
   type McpProxyToolListed,
 } from "../../../../packages/protocol/src/index";
@@ -76,7 +77,10 @@ export type McpProxyCalls = {
   readonly machine: string;
   readonly list: () => Called<readonly McpProxyServerRow[]>;
   readonly tools: (server: string) => Called<readonly McpProxyToolListed[]>;
-  readonly begin: (server: string) => Called<McpProxySignInStarted>;
+  readonly begin: (
+    server: string,
+    start: McpProxySignInStart,
+  ) => Called<McpProxySignInStarted>;
   readonly complete: (key: string, landing: string) => Called<Answer>;
   readonly signOut: (server: string) => Called<Answer>;
   readonly keep: (
@@ -94,7 +98,8 @@ export const mcpProxyCalls = (call: Call, machine: string): McpProxyCalls => ({
   machine,
   list: () => call("mcpProxy.list", { machine }),
   tools: (server) => call("mcpProxy.tools", { machine, server }),
-  begin: (server) => call("mcpProxy.signIn.begin", { machine, server }),
+  begin: (server, start) =>
+    call("mcpProxy.signIn.begin", { machine, server, start }),
   complete: (key, landing) =>
     call("mcpProxy.signIn.complete", { machine, key, landing }),
   signOut: (server) => call("mcpProxy.signOut", { machine, server }),
@@ -356,13 +361,13 @@ function useMcpSignIn(
     },
     [calls.machine],
   );
-  const begin = async (row: McpProxyServerRow) => {
+  const begin = async (row: McpProxyServerRow, start: McpProxySignInStart) => {
     const server = row.name;
     const request = ++serial.current;
     fail(null);
     setFlow({ kind: "opening", server });
     try {
-      const outcome = outcomeOf(await calls.begin(server));
+      const outcome = outcomeOf(await calls.begin(server, start));
       if (request !== serial.current) return;
       if (outcome.kind !== "answer") {
         cancel();
@@ -456,7 +461,7 @@ function useMcpSignIn(
         type="button"
         disabled={busy}
         className={pressClass("ghost")}
-        onClick={() => void begin(row)}
+        onClick={() => void begin(row, restart ? "afresh" : "join")}
       >
         <Icon name="external" size={14} />
         {restart ? "Restart sign-in" : label}

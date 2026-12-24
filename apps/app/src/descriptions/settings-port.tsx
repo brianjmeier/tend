@@ -390,9 +390,9 @@ export const askingSections = (
         machine: calls.machine,
         list: calls.list,
         tools: calls.tools,
-        begin: (server) =>
+        begin: (server, start) =>
           asked(`Sign in to ${server} on ${named(machine)}?`, () =>
-            calls.begin(server),
+            calls.begin(server, start),
           ),
         complete: calls.complete,
         signOut: (server) =>

@@ -2432,11 +2432,13 @@ describe("MCP servers through the composed daemon", () => {
     const asTendy = await rpc(daemon, "mcpProxy.signIn.begin", token, {
       machine: "local",
       server: "notes",
+      start: "join",
     });
     const elsewhere = (
       await rpc(daemon, "mcpProxy.signIn.begin", daemon.app, {
         machine: "nowhere",
         server: "notes",
+        start: "join",
       })
     ).status;
     await signedIn(daemon);
@@ -2811,6 +2813,7 @@ describe("a machine's accounts and its own settings are answered by that machine
       await rpc(pair.home, "mcpProxy.signIn.begin", pair.home.app, {
         machine: "devbox",
         server: "notes",
+        start: "join",
       })
     ).body as { key: string; url: string };
     const done = (

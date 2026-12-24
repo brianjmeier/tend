@@ -147,7 +147,7 @@ test("every press the port hands out that reaches past a garden asks first in wo
     await sections.homeMoves.stop("ask"),
     await sections.homeMoves.stop("leave"),
     await sections.phone("mac", async () => {}).pair(),
-    await mcp.begin("notes"),
+    await mcp.begin("notes", "join"),
     await mcp.signOut("notes"),
     await mcp.keep("chat", "made-up", {
       url: "https://chat.example/mcp",
