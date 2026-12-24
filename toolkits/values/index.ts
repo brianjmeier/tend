@@ -713,7 +713,7 @@ export default defineToolkit({
         region: "string",
       },
       onlyReads: false,
-      reachesTendies: false,
+      reachesTendies: true,
       calledBy: "anyone",
       call: async (tend, input) =>
         make(tend, {
@@ -730,7 +730,7 @@ export default defineToolkit({
       says: "Sets the value of a name your own garden holds, never one of a garden above it, to what its control takes: on or off for a toggle, one of its options for a choice, or words. The person sets any value from the board; a Tendy sets only one it made, and only when it made it to be set by the person and itself.",
       input: { name: "string", to: "string" },
       onlyReads: false,
-      reachesTendies: false,
+      reachesTendies: true,
       calledBy: "anyone",
       call: async (tend, input) => set(tend, input.name, input.to),
     },
