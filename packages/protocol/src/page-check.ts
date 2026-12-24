@@ -381,6 +381,17 @@ const RAW_ELEMENTS = new Set([
 
 type Scanning = { at: number; steps: number; readonly found: string[] };
 
+const searched = (
+  text: string,
+  needle: string,
+  from: number,
+  scan: { steps: number },
+): number => {
+  const found = text.indexOf(needle, from);
+  scan.steps += (found === -1 ? text.length : found) - from;
+  return found;
+};
+
 const moved = (scan: Scanning, to: number): void => {
   scan.steps += Math.max(1, to - scan.at);
   scan.at = to;
@@ -394,7 +405,7 @@ const spaceSkipped = (text: string, scan: Scanning): void => {
 
 const quotedTo = (text: string, scan: Scanning): string | null => {
   const quote = text[scan.at]!;
-  const end = text.indexOf(quote, scan.at + 1);
+  const end = searched(text, quote, scan.at + 1, scan);
   if (end === -1) return null;
   const value = text.slice(scan.at + 1, end);
   moved(scan, end + 1);
@@ -406,8 +417,8 @@ const ADDRESS_ENDS = new Set([")", "(", "'", '"']);
 const cssScanned = (css: string, into: Scanning): void => {
   const lower = css.toLowerCase();
   const scan: Scanning = { at: 0, steps: 0, found: into.found };
-  let url = lower.indexOf("url(");
-  let imported = lower.indexOf("@import");
+  let url = searched(lower, "url(", 0, scan);
+  let imported = searched(lower, "@import", 0, scan);
   while (url !== -1 || imported !== -1) {
     const isUrl = url !== -1 && (imported === -1 || url < imported);
     moved(scan, isUrl ? url + 4 : imported + 7);
@@ -431,9 +442,10 @@ const cssScanned = (css: string, into: Scanning): void => {
       spaceSkipped(css, scan);
       if (css[scan.at] === ")") scan.found.push(value);
     }
-    if (url !== -1 && url < scan.at) url = lower.indexOf("url(", scan.at);
+    if (url !== -1 && url < scan.at)
+      url = searched(lower, "url(", scan.at, scan);
     if (imported !== -1 && imported < scan.at)
-      imported = lower.indexOf("@import", scan.at);
+      imported = searched(lower, "@import", scan.at, scan);
   }
   into.steps += scan.steps;
 };
@@ -513,18 +525,18 @@ export const addressScan = (
   const lower = html.toLowerCase();
   const scan: Scanning = { at: 0, steps: 0, found: [] };
   for (;;) {
-    const opens = html.indexOf("<", scan.at);
+    const opens = searched(html, "<", scan.at, scan);
     if (opens === -1) break;
     moved(scan, opens);
     if (html.startsWith("<!--", opens)) {
-      const end = html.indexOf("-->", opens + 4);
+      const end = searched(html, "-->", opens + 4, scan);
       if (end === -1) break;
       moved(scan, end + 3);
       continue;
     }
     const after = html[opens + 1] ?? "";
     if (after === "/") {
-      const end = html.indexOf(">", opens);
+      const end = searched(html, ">", opens, scan);
       if (end === -1) break;
       moved(scan, end + 1);
       continue;
@@ -536,7 +548,7 @@ export const addressScan = (
     const name = tagScanned(html, lower, scan);
     if (name === null) break;
     if (RAW_ELEMENTS.has(name)) {
-      const end = lower.indexOf(`</${name}`, scan.at);
+      const end = searched(lower, `</${name}`, scan.at, scan);
       const stop = end === -1 ? html.length : end;
       if (name === "style") cssScanned(html.slice(scan.at, stop), scan);
       moved(scan, stop);

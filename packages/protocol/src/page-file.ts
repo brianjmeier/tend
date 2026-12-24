@@ -31,8 +31,15 @@ export const pageFileGone = (page: string): string =>
 
 const NAMED_AT_MOST = 5;
 
+export const ADDRESS_SHOWN_CHARS = 120;
+
+const shortened = (address: string): string =>
+  address.length <= ADDRESS_SHOWN_CHARS
+    ? address
+    : `${address.slice(0, ADDRESS_SHOWN_CHARS - 1)}…`;
+
 export const outsideWords = (addresses: readonly string[]): string => {
-  const named = addresses.slice(0, NAMED_AT_MOST).join(", ");
+  const named = addresses.slice(0, NAMED_AT_MOST).map(shortened).join(", ");
   const more =
     addresses.length > NAMED_AT_MOST
       ? ` and ${addresses.length - NAMED_AT_MOST} more`
