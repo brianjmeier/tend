@@ -88,6 +88,16 @@ const fromOthers = (
 const hasWords = (body: string): boolean =>
   body.trim() !== "" && !onlyMarkers(body);
 
+export const answerMarker = (finding: string): string =>
+  `<!-- tend answers ${finding} -->`;
+
+const answeredInConversation = (facts: PrFacts, finding: string): boolean =>
+  facts.comments.some(
+    (comment) =>
+      (byAuthor(facts, comment.by) || tends(facts, comment.by)) &&
+      comment.body.includes(answerMarker(finding)),
+  );
+
 const isCommentBy = (
   facts: PrFacts,
   review: Review,
@@ -206,7 +216,7 @@ const leftOf = (
   bot,
 });
 
-const left = (facts: PrFacts, reading: boolean): readonly Left[] => [
+const everyLeft = (facts: PrFacts, reading: boolean): readonly Left[] => [
   ...facts.reviews
     .filter((review) => isApprovalWithWords(facts, review))
     .map((review) =>
@@ -272,6 +282,11 @@ const left = (facts: PrFacts, reading: boolean): readonly Left[] => [
       ),
     ),
 ];
+
+const left = (facts: PrFacts, reading: boolean): readonly Left[] =>
+  everyLeft(facts, reading).filter(
+    (one) => !answeredInConversation(facts, one.debt.id),
+  );
 
 const feedback = (facts: PrFacts, reading: boolean): readonly Debt[] =>
   left(facts, reading).flatMap((one) =>

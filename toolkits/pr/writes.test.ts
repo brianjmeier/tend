@@ -48,6 +48,7 @@ import {
   REPLIES_WITHIN_MS,
 } from "./writes";
 import { ONLY_THE_OPENING } from "./landing";
+import { answerMarker } from "./owes";
 import { CATCHES, commented } from "../garden/voice";
 
 const GRAPHQL_URL = "https://api.github.com/graphql";
@@ -455,6 +456,50 @@ describe("pr.reply", () => {
         url: COMMENTS,
         body: { body: "🌱 Tendy here. Thanks, all." },
       },
+    ]);
+  });
+
+  test("a finding with no thread is answered in the conversation, marked as answering it; one not on the pull request, or a thread named as one, is refused alone", async () => {
+    const g = planted("t0ken");
+    answer(g.world.http, detail(1, 1));
+    g.world.http.respond(
+      "POST",
+      COMMENTS,
+      ok({ id: 5, html_url: "https://github.com/o/r/pull/1#c5" }),
+    );
+    const done = doneOf(
+      await asFixer(g, "pr.reply", {
+        ...ONE,
+        replies: [
+          {
+            outcome: "left as it is",
+            finding: "comment:C1",
+            body: "The walkthrough asks for nothing.",
+          },
+          { outcome: "asked", finding: "comment-review:R9", body: "Which?" },
+          { outcome: "asked", finding: "thread:T1", body: "Which?" },
+        ],
+      }),
+    );
+    expect(done.results).toEqual([
+      {
+        to: "comment:C1",
+        ok: true,
+        posted: "https://github.com/o/r/pull/1#c5",
+      },
+      {
+        to: "comment-review:R9",
+        ok: false,
+        why: "o/r#1 has no finding comment-review:R9: pr.owes names its findings; nothing was sent for it",
+      },
+      {
+        to: "thread:T1",
+        ok: false,
+        why: "a finding with no thread is named as pr.owes names it, comment-review:, comment: or approval: and its id, not thread:T1; a thread is answered by thread; nothing was sent for it",
+      },
+    ]);
+    expect(sentBodies(g)).toEqual([
+      `🌱 Tendy: leaving this one as it is. The walkthrough asks for nothing.\n\n${answerMarker("comment:C1")}`,
     ]);
   });
 

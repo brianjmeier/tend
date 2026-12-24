@@ -20,7 +20,9 @@ import { client, faultWords, type Client, type Fault } from "../github/client";
 import { handedToChildren } from "../github/sign-in";
 import {
   absentOr,
+  AT_ANY_HEAD,
   dismissalOf,
+  foundOf,
   mention,
   shape,
   type PrFacts,
@@ -49,6 +51,7 @@ import { atWrite, type Local } from "./at-write";
 import { watchAsks } from "./asking";
 import { afterBot, CLEAR, hold, release } from "./after-bot";
 import { unedited } from "./depends";
+import { answerMarker } from "./owes";
 import { headMovedWords } from "./landing";
 import {
   attemptClaimed,
@@ -157,10 +160,16 @@ type OnThread = {
   readonly resolve: boolean;
 };
 
+type OnFinding = { readonly finding: string; readonly body: string };
+
+type Outcomes<On> =
+  | ({ readonly kind: "fixed"; readonly commit: string } & On)
+  | ({ readonly kind: "left as it is" } & On)
+  | ({ readonly kind: "asked" } & On);
+
 type ReplyKind =
-  | ({ readonly kind: "fixed"; readonly commit: string } & OnThread)
-  | ({ readonly kind: "left as it is" } & OnThread)
-  | ({ readonly kind: "asked" } & OnThread)
+  | Outcomes<OnThread>
+  | Outcomes<OnFinding>
   | { readonly kind: "comment"; readonly body: string };
 
 export type ReplyItem = ReplyKind extends infer One
@@ -176,6 +185,14 @@ const replyKind = union<ReplyKind>({
   "left as it is": ON_THREAD,
   asked: ON_THREAD,
   comment: { body: text },
+});
+
+const ON_FINDING = { finding: text, body: text };
+
+const findingKind = union<Outcomes<OnFinding>>({
+  fixed: { ...ON_FINDING, commit: text },
+  "left as it is": ON_FINDING,
+  asked: ON_FINDING,
 });
 
 const variant = (
@@ -202,17 +219,30 @@ const THREAD_FIELDS = {
   },
 };
 
+const FINDING_FIELDS = {
+  finding: {
+    type: "string",
+    description:
+      "The finding with no thread it answers, as pr.owes names it: comment-review:, comment: or approval: and its id.",
+  },
+  body: STRING,
+};
+
+const COMMIT_FIELD = {
+  commit: {
+    type: "string",
+    description: "The hash of the commit that fixed it.",
+  },
+};
+
 export const REPLY_SCHEMA: Json = {
   oneOf: [
-    variant("fixed", {
-      ...THREAD_FIELDS,
-      commit: {
-        type: "string",
-        description: "The hash of the commit that fixed it.",
-      },
-    }),
+    variant("fixed", { ...THREAD_FIELDS, ...COMMIT_FIELD }),
     variant("left as it is", THREAD_FIELDS),
     variant("asked", THREAD_FIELDS),
+    variant("fixed", { ...FINDING_FIELDS, ...COMMIT_FIELD }),
+    variant("left as it is", FINDING_FIELDS),
+    variant("asked", FINDING_FIELDS),
     variant("comment", { body: STRING }),
   ],
 };
@@ -225,11 +255,17 @@ export const decodeReply = (value: Json): ReadReply => {
   if (!isRecord(value))
     return { kind: "refused", why: "a reply is an object with its outcome" };
   const { outcome, ...rest } = value;
-  const read = decodeWith(replyKind, { kind: outcome, ...rest });
+  const read = decodeWith<ReplyKind>(
+    "finding" in rest ? findingKind : replyKind,
+    {
+      kind: outcome,
+      ...rest,
+    },
+  );
   if (read.kind === "refused")
     return {
       kind: "refused",
-      why: `outcome is fixed (thread, commit, body, resolve), left as it is or asked (thread, body, resolve), or comment (body): ${read.why.replace("value.kind", "outcome")}`,
+      why: `outcome is fixed (thread, commit, body, resolve), left as it is or asked (thread, body, resolve), or comment (body); a finding with no thread is answered with finding in place of thread and no resolve: ${read.why.replace("value.kind", "outcome")}`,
     };
   const { kind, ...fields } = read.value;
   return { kind: "decoded", value: { outcome: kind, ...fields } as ReplyItem };
@@ -249,8 +285,40 @@ const replyOf = (
   return { kind: "left as it is" };
 };
 
-const toOf = (item: ReplyItem): string =>
-  item.outcome === "comment" ? "comment" : item.thread;
+const toOf = (item: ReplyItem): string => {
+  if (item.outcome === "comment") return "comment";
+  return "finding" in item ? item.finding : item.thread;
+};
+
+const THREADLESS = /^(?:comment-review|comment|approval):\S+$/;
+
+const foreignFinding = (ref: PrRef, finding: string): string =>
+  THREADLESS.test(finding)
+    ? `${named(ref)} has no finding ${finding}: pr.owes names its findings; nothing was sent for it`
+    : `a finding with no thread is named as pr.owes names it, comment-review:, comment: or approval: and its id, not ${finding}; a thread is answered by thread; nothing was sent for it`;
+
+const ownsFinding = (facts: PrFacts, finding: string): boolean =>
+  THREADLESS.test(finding) && foundOf(facts, AT_ANY_HEAD, finding) !== null;
+
+type Where =
+  | {
+      readonly kind: "thread";
+      readonly thread: string;
+      readonly resolve: boolean;
+    }
+  | { readonly kind: "conversation"; readonly marker: string | null };
+
+const whereOf = (item: ReplyItem): Where => {
+  if (item.outcome === "comment") return { kind: "conversation", marker: null };
+  return "finding" in item
+    ? { kind: "conversation", marker: answerMarker(item.finding) }
+    : { kind: "thread", thread: item.thread, resolve: item.resolve };
+};
+
+const marked = (words: string, marker: string | null): string =>
+  marker === null
+    ? clipped(words, BODY_LIMIT)
+    : `${clipped(words, BODY_LIMIT - marker.length - 2)}\n\n${marker}`;
 
 type ItemAnswer =
   | { readonly kind: "item"; readonly item: { readonly [field: string]: Json } }
@@ -270,21 +338,23 @@ const replyOne = async (
   });
   if (blank(item.outcome === "fixed" ? item.body : ownWords(item.body)))
     return failed("the reply's body is empty; nothing was sent for it");
-  if (item.outcome !== "comment" && !ownsThread(facts, item.thread))
-    return failed(foreignThread(ref, item.thread));
-  const thread = item.outcome === "comment" ? null : item.thread;
+  const where = whereOf(item);
+  if (where.kind === "thread" && !ownsThread(facts, where.thread))
+    return failed(foreignThread(ref, where.thread));
+  if ("finding" in item && !ownsFinding(facts, item.finding))
+    return failed(foreignFinding(ref, item.finding));
   const reply = item.outcome === "comment" ? null : replyOf(item, facts.tend);
   if (typeof reply === "string") return failed(reply);
-  const body = clipped(
+  const body = marked(
     reply === null
       ? commented(item.body)
       : replied(reply, drawSeed(tend.world), item.body),
-    BODY_LIMIT,
+    where.kind === "conversation" ? where.marker : null,
   );
   const sent = await sentOnce(tend, github, (within) =>
-    thread === null
+    where.kind === "conversation"
       ? within.rest("POST", commentsPath(ref), { body })
-      : within.graphql(ADD_REPLY, { thread, body }),
+      : within.graphql(ADD_REPLY, { thread: where.thread, body }),
   );
   if (sent.kind === "fault" && stops(sent.fault))
     return {
@@ -293,11 +363,21 @@ const replyOne = async (
     };
   if (sent.kind === "fault")
     return failed(wroteRefusal(sent.fault, ref, "the reply").why);
-  const url = thread === null ? urlOf(sent.value) : threadReplyUrl(sent.value);
-  if (item.outcome === "comment" || !item.resolve)
-    return { kind: "item", item: { to, ok: true, posted: url } };
+  if (where.kind === "conversation" || !where.resolve)
+    return {
+      kind: "item",
+      item: {
+        to,
+        ok: true,
+        posted:
+          where.kind === "conversation"
+            ? urlOf(sent.value)
+            : threadReplyUrl(sent.value),
+      },
+    };
+  const url = threadReplyUrl(sent.value);
   const resolved = await sentOnce(tend, github, (within) =>
-    within.graphql(RESOLVE, { thread }),
+    within.graphql(RESOLVE, { thread: where.thread }),
   );
   if (resolved.kind === "fault")
     return {

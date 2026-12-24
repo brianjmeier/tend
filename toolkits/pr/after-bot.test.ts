@@ -18,6 +18,7 @@ import { WATCH_LOOK_MS } from "./watch";
 
 const REQUESTED =
   "https://api.github.com/repos/o/r/pulls/1/requested_reviewers";
+const COMMENTS = "https://api.github.com/repos/o/r/issues/1/comments";
 const MINUTE = 60_000;
 const BOT = { __typename: "Bot", login: "review-bot" };
 const AT = head(1, 1);
@@ -173,6 +174,61 @@ describe("with people asked after the review bot", () => {
     await look(g, FINDINGS);
     expect(requests(g)).toEqual([]);
     await look(g, DEALT_WITH);
+    expect(requests(g)).toEqual([FERN]);
+  });
+
+  test("the bot's own approval of the head keeps the request held, and an answer to its finding sends it with no new head", async () => {
+    const g = await planted(true);
+    const approved = shown([
+      botReview(
+        "RB",
+        "COMMENTED",
+        "![P1 Badge] The kettle never closes its lid.",
+      ),
+      botReview("RA", "APPROVED", ""),
+    ]);
+    const held = await ask(g, approved);
+    expect(String(held["afterBot"])).toContain(
+      "what review-bot found waits for an answer or a fix: @review-bot left review comments at the head",
+    );
+    await look(g, approved);
+    expect(requests(g)).toEqual([]);
+    shows(g, approved, 1);
+    g.world.http.respond(
+      "POST",
+      COMMENTS,
+      ok({ id: 5, html_url: "https://github.com/o/r/pull/1#c5" }),
+    );
+    const replied = doneOf(
+      await g.wear("fixer").call("pr.reply", {
+        ...ONE,
+        replies: [
+          {
+            outcome: "left as it is",
+            finding: "comment-review:RB",
+            body: "The lid is closed in pour(), after the kettle boils.",
+          },
+        ],
+      }),
+    );
+    const posted = allSent(g).find(
+      (sent) => sent.method === "POST" && sent.url === COMMENTS,
+    );
+    const answered: Pull = {
+      ...approved,
+      comments: {
+        nodes: [
+          {
+            id: "C5",
+            author: { __typename: "User", login: TEND },
+            authorAssociation: "MEMBER",
+            body: String((posted?.body as { readonly body: string }).body),
+          },
+        ],
+      },
+    };
+    expect(replied["posted"]).toBe(1);
+    await look(g, answered);
     expect(requests(g)).toEqual([FERN]);
   });
 

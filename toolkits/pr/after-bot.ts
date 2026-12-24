@@ -2,8 +2,8 @@ import type { Json, Tend } from "tend";
 
 import { sameLogin, type PrFacts } from "../github/facts";
 import { among, heldKey, heldOf } from "./asked";
-import { botLookOf, MOST_ASKS } from "./nudge";
-import { owedFindings } from "./owes";
+import { botLookOf } from "./nudge";
+import { owedFindings, type Finding } from "./owes";
 import type { PrRef, Refused } from "./reads";
 import { readRecord, type PrRecord } from "./record";
 import { together } from "./reviewers";
@@ -19,18 +19,26 @@ export type AfterBot =
 
 export const CLEAR: AfterBot = { kind: "clear" };
 
-const owedToBot = (
+const toBot = (found: readonly Finding[], bot: string): readonly string[] =>
+  found
+    .filter((one) => sameLogin(one.to.replace(/^@/, ""), bot))
+    .map((one) => one.why);
+
+const leftByBot = (
   facts: PrFacts,
   record: PrRecord,
   rulings: Rulings,
   bot: string,
   now: number,
-): readonly string[] => {
+): string | null => {
   const found = owedFindings(facts, rulings, record, now);
-  const debts = found.owed.kind === "owed" ? found.owed.debts : [];
-  return [...debts, ...found.unread]
-    .filter((one) => sameLogin(one.to.replace(/^@/, ""), bot))
-    .map((one) => one.why);
+  const owed = toBot(found.owed.kind === "owed" ? found.owed.debts : [], bot);
+  if (owed.length > 0)
+    return `what ${bot} found waits for an answer or a fix: ${owed.join("; ")}`;
+  const unread = toBot(found.unread, bot);
+  return unread.length > 0
+    ? `what ${bot} found waits to be read: ${unread.join("; ")}`
+    : null;
 };
 
 export const afterBot = async (
@@ -50,24 +58,20 @@ export const afterBot = async (
   if (kept.kind === "refused") return kept;
   const look = await botLookOf(tend, ref, facts, kept.record);
   if (look === null) return CLEAR;
-  const owed = owedToBot(
+  const left = leftByBot(
     facts,
     kept.record,
     ruled.rulings,
     look.bot,
     tend.world.clock.now(),
   );
-  if (owed.length > 0)
-    return {
-      kind: "waits",
-      why: `what ${look.bot} found is still owed: ${owed.join("; ")}`,
-    };
+  if (left !== null) return { kind: "waits", why: left };
   const at = short(facts.head);
   if (look.next.kind === "reviewed") return CLEAR;
   if (look.next.kind === "used" || look.next.kind === "resolves")
     return {
       kind: "spent",
-      why: `${look.bot} did not review ${at} after Tend asked it ${MOST_ASKS} times, so the request went out without its review`,
+      why: `${look.bot} did not review ${at} after Tend asked it ${look.next.sent} times, so the request went out without its review`,
     };
   return { kind: "waits", why: `${look.bot} has not reviewed ${at}` };
 };
@@ -99,7 +103,7 @@ export const hold = async (
   return wrote({
     requested: [],
     held: [...asking],
-    afterBot: `${why}. People are asked after the review bot here, so Tend asks ${together(asking)} by itself once the bot reviewed the head and nothing it found is owed, or once it left Tend's ${MOST_ASKS} asks at the head unanswered.${record.kind === "kept" ? watchedWords(tend, ref, record.record) : ""}`,
+    afterBot: `${why}. People are asked after the review bot here, so Tend asks ${together(asking)} by itself once the bot reviewed the head and nothing it found waits to be read or answered, or once Tend's asks to it at the head are spent without a review.${record.kind === "kept" ? watchedWords(tend, ref, record.record) : ""}`,
     ...notAsked,
   });
 };

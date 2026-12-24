@@ -12,6 +12,7 @@ import {
 } from "../github/fixtures";
 import type { Comment, PrFacts, Thread } from "../github/facts";
 import {
+  answerMarker,
   findings,
   expiredOf,
   owedFindings,
@@ -988,6 +989,53 @@ describe("what a pull request owes when its findings are read first", () => {
       owed.kind === "owed" ? owed.debts.map((debt) => debt.why) : [],
     ).toEqual([
       "@kim's thread is unresolved; could not be read: the reader's model refused: out of credit",
+    ]);
+  });
+
+  test("a finding without a thread that its tender answered in the conversation is owed no more and waits for no reading, whatever its read or verdict", () => {
+    const answers = (...found: readonly string[]): readonly Comment[] =>
+      found.map((finding, at) => ({
+        id: `A${at}`,
+        by: person(TEND),
+        association: "MEMBER",
+        body: `🌱 Tendy: leaving this one as it is. It holds.\n\n${answerMarker(finding)}`,
+        at: SINCE_HEAD,
+        edited: null,
+      }));
+    const facts = handFacts({
+      ...feedback,
+      comments: [
+        ...(feedback.comments ?? []),
+        ...answers("comment-review:R2", "comment:C1"),
+      ],
+    });
+    const strangers = handFacts({
+      ...feedback,
+      comments: [
+        ...(feedback.comments ?? []),
+        ...answers("comment-review:R2").map((one) => ({
+          ...one,
+          by: person("moss"),
+        })),
+      ],
+    });
+    expect([
+      ids(owes(facts, DEFAULT_RULINGS, [], [])),
+      unreadIds(facts, []),
+      owing(
+        owes(
+          facts,
+          READING,
+          [judged("comment-review:R2", "needs-change")],
+          lapsed("comment:C1"),
+        ),
+      ),
+      ids(owes(strangers, DEFAULT_RULINGS, [], [])),
+    ]).toEqual([
+      ["thread:T1"],
+      ["thread:T1"],
+      [],
+      ["comment-review:R2", "comment:C1", "comment:A0", "thread:T1"],
     ]);
   });
 

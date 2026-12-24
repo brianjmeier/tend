@@ -361,7 +361,7 @@ describe("what a pull request waits on, at its head", () => {
     );
     expect([first?.short, first?.line, first?.then]).toEqual([
       "Tend asked coderabbitai",
-      "coderabbitai has not reviewed aaaaaaa. Tend asked it 1 of 3 times.",
+      "coderabbitai has not reviewed aaaaaaa. Tend has spent 1 of its 3 asks at this head; an ask the bot met with its review limit is not counted.",
       "It said its review limit was reached, so Tend asks it again in 21 more minutes. Do not ask it yourself.",
     ]);
   });
@@ -467,7 +467,7 @@ describe("what a pull request waits on, at its head", () => {
       AFTER,
       NAMES,
     );
-    expect(first?.line).toContain("2 of 3");
+    expect(first?.line).toContain("spent 2 of its 3 asks");
     expect(first?.who).toBe("tend");
   });
 

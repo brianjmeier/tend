@@ -139,7 +139,7 @@ export const writeTools = {
     },
   }),
   reply: defineTool({
-    says: `Post replies on a pull request as Tendy, each with its outcome: fixed (commit names the commit that fixed it), left as it is (body says why) or asked (the person decides; body says what you asked) answers a review thread named by its id from pr.view, and resolve says whether to resolve it; comment is a comment of your own on no thread, with only its body. Tend writes the opening that names Tendy and says the outcome, so body is only what follows it, in plain words. A reply shaped wrong for its outcome refuses the whole call, before anything is sent. One result per reply, and a thread not on this pull request is refused alone. Replies GitHub is slow to take stop being sent after a while, each answered not sent: send only those again. ${FIX_THE_KIND}`,
+    says: `Post replies on a pull request as Tendy, each with its outcome: fixed (commit names the commit that fixed it), left as it is (body says why) or asked (the person decides; body says what you asked) answers a review thread named by its id from pr.view, and resolve says whether to resolve it, or, with finding in place of thread and no resolve, answers in the conversation a finding with no thread, named as pr.owes names it, which it then owes no more; comment is a comment of your own on no thread, with only its body. Tend writes the opening that names Tendy and says the outcome, so body is only what follows it, in plain words. A reply shaped wrong for its outcome refuses the whole call, before anything is sent. One result per reply, and a thread not on this pull request is refused alone. Replies GitHub is slow to take stop being sent after a while, each answered not sent: send only those again. ${FIX_THE_KIND}`,
     input: {
       ...PR,
       replies: {
@@ -148,7 +148,7 @@ export const writeTools = {
           type: "schema",
           schema: REPLY_SCHEMA,
           description:
-            '{ outcome: "fixed", thread, commit, body, resolve }, { outcome: "left as it is" | "asked", thread, body, resolve }, or { outcome: "comment", body }',
+            '{ outcome: "fixed", thread, commit, body, resolve }, { outcome: "left as it is" | "asked", thread, body, resolve }, the same with finding in place of thread and no resolve, or { outcome: "comment", body }',
         },
       },
     },
