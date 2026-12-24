@@ -1401,6 +1401,13 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return own?.reach === "limited" ? own : null;
   };
 
+  const replyRefusal = (by: Hand): Answer | null => {
+    const own = by.kind === "tendy" ? getTendy(lookup.now(), by.tendy) : null;
+    return own?.reach === "limited"
+      ? refused("denied", limitedReachWords(own.name, "this reply"))
+      : null;
+  };
+
   const reachRefusal = (by: Hand, to: TendyId, what: string): Answer | null => {
     const own = limitedToward(by, to);
     return own === null
@@ -1645,7 +1652,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     comment: async (by, letter) =>
       reachRefusal(by, letter.to, "this comment") ??
       comments.deliver(by, letter, `tool-${world.ids.mint()}`),
-    reply: comments.reply,
+    reply: async (by, thread, body) =>
+      replyRefusal(by) ?? comments.reply(by, thread, body),
     resolve: comments.resolve,
     threads: comments.threads,
     board: (tend, tendy) =>
