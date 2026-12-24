@@ -19,6 +19,7 @@ import {
   linkOf,
   offHere,
   take,
+  watchedTendings,
   worktreeOn,
   type BranchHeld,
 } from "../tender";
@@ -39,6 +40,9 @@ export const TENDED_SAYS =
 
 export const TENDER_SAYS =
   "Who tends one pull request now: tender is the id of the Tendy that tends it, or null when none does, and link is its address.";
+
+export const TENDINGS_SAYS =
+  "Every pull request a live Tendy tends and still watches, open and not left, each with its tender: [{ tendy, owner, repo, number, link }].";
 
 const heldAcross = async (
   tend: Tend,
@@ -144,6 +148,22 @@ export const tendingTools = {
           link: one.link,
         })),
         worktreeOn: await worktreeOn(tend),
+      }),
+  }),
+  tendings: defineTool({
+    says: TENDINGS_SAYS,
+    input: {},
+    onlyReads: true,
+    calledBy: "any-toolkit",
+    call: async (tend) =>
+      doneAll({
+        tendings: (await watchedTendings(tend)).map(({ tendy, tended }) => ({
+          tendy,
+          owner: tended.owner,
+          repo: tended.repo,
+          number: tended.number,
+          link: tended.link,
+        })),
       }),
   }),
   tender: defineTool({

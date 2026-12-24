@@ -19,17 +19,18 @@ const byLink = (pull: TitledPull): string => titled(pull.title, pull.url);
 
 const shortOf = (head: string): string => head.slice(0, 7);
 
-export const reviewerGoneKey = (tendy: string): string =>
-  `reviewer-ended-${tendy}`;
+export const reviewerGoneKey = (record: string): string =>
+  `reviewer-ended-${record}`;
 
 export const reviewerGoneTrouble = (
   name: string,
+  record: string,
   tendy: string,
   head: string,
   round: number,
   now: number,
 ): Trouble => ({
-  key: reviewerGoneKey(tendy),
+  key: reviewerGoneKey(record),
   holdsUp: `the review of ${name}'s work`,
   context: `The Reviewer of ${name}'s work ended before it posted its review, so that work is not reviewed, and it does not land unreviewed.`,
   questions: [
@@ -369,9 +370,6 @@ export const notTenderWords = (
     ? `Nobody tends ${link}. ${name} can go into Build and land once it takes the pull request with pr.take.`
     : `${holder} tends ${link}. Only the Tendy that tends it can go into Build and land for it. ${name} was not added.`;
 
-export const otherPullWords = (name: string, link: string): string =>
-  `${name}'s work is in Build and land on ${link} already, so no other is put in for it`;
-
 export const START_SAYS = `Starts a Builder in your garden for one ticket of a plan the person agreed: call it once for each ticket they asked to build, with a key of that ticket's own and a brief that holds the person's words as they said them, where the ticket lives, and what the Builder needs that the ticket does not hold, since it starts from that brief. Asked again with the same key and brief it answers the Builder it started and starts none. A ticket that still waits takes a new brief under its key, and its Builder starts from the brief kept last. waitsOn names, by key, the tickets of the same plan it waits on, or none: a ticket that waits starts no Builder until the last one it waits on lands. Its work is reviewed when it hands it in, and approved work leaves draft once its checks pass and merges once nothing holds it, or the person is asked when only they can clear what does. Start a Builder with this, not \`garden.start\`, whose Builder nothing reviews; a Tendy already started that tends a pull request goes in with build-and-land.take. After your last start, tell the person in one line that the Builders stand on your board's graph, where they speak to each one: do not relay what a Builder says.`;
 
 export const DROP_SAYS =
@@ -397,7 +395,7 @@ export const NOTHING_STARTED =
   "No Builder yet: agree a plan with this garden's Tendy, and one Builder starts for each ticket.";
 
 export const FLOW_SAYS =
-  "Each change Build and land holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its key, its line the round and the verdict, its state one of waiting, assigned, building, handed in, in review, changes asked, approved, ready, waits on you, in merge queue, landed, stalled or stopped, and its web address its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. A change that reads stalled names what holds it on its line. A pull request a Builder of yours handed in outside Build and land reads stalled at its address, as Build and land neither reviews it nor knows if it is still open: check it, and put it in with build-and-land.take if it still needs review. Approved in Build and land is not approved on GitHub: a line that says not on GitHub names the reviewers who still hold it and who clears that, and Tend neither merges nor asks the person to land it meanwhile. The person reads the same graph, so do not tell them what it shows.";
+  "Each change Build and land holds in your garden and in every garden under yours, as the person sees it on your board: one work node per change, titled by its key, its line the round and the verdict, its state one of waiting, assigned, building, handed in, in review, changes asked, approved, ready, waits on you, in merge queue, landed, stalled or stopped, and its web address its pull request. Each node stands in the lane of the garden that runs it. In your own garden its Builder and its Reviewer stand beside it, and a ticket that waits has an edge to each it waits on. A change that reads stalled names what holds it on its line. A pull request a Builder of yours handed in outside Build and land reads stalled at its address, as Build and land neither reviews it nor knows if it is still open: check it, and put it in with build-and-land.take if it still needs review. So does a pull request a Tendy of yours tends that Build and land does not hold: put it in with build-and-land.take to have it reviewed and landed. Approved in Build and land is not approved on GitHub: a line that says not on GitHub names the reviewers who still hold it and who clears that, and Tend neither merges nor asks the person to land it meanwhile. The person reads the same graph, so do not tell them what it shows.";
 
 export const leftOutName = (count: number): string =>
   `${FLOW_NAME}, ${count} left out`;
@@ -429,6 +427,9 @@ export const noReviewerLetter = (
 
 export const UNLOOPED_LINE =
   "handed in outside Build and land: check it, then build-and-land.take it if still open";
+
+export const TENDED_OUTSIDE_LINE =
+  "tended outside Build and land: build-and-land.take it";
 
 export const idleLine = (name: string): string =>
   `${name} idle · changes asked`;

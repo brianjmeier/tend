@@ -72,6 +72,7 @@ import buildAndLand, {
   roundsKey,
   startingWords,
   STILL_DRAFT,
+  TENDED_OUTSIDE_LINE,
   unknownWaitWords,
   waitClosedTrouble,
   waitedOnWords,
@@ -5567,9 +5568,34 @@ describe("build-and-land.take puts work already in progress in", () => {
     ]).toEqual(["stopped", ["denied", FORKED_PULL], "stopped", []] as never);
   });
 
-  test("a Tendy whose own work here still runs is not taken with another pull request", async () => {
+  const shownOpen = (
+    loop: ReturnType<typeof loopGarden>,
+    number: number,
+  ): Answered =>
+    detailOf(
+      {
+        ...pull(number, 1),
+        id: `PR${number}`,
+        headRefOid: loop.g.offer(REMOTE).commit,
+        baseRefOid: BASE,
+      },
+      { login: TEND },
+    );
+
+  const tendsAndTaken = async (
+    loop: ReturnType<typeof loopGarden>,
+    tendy: TendyId,
+    number: number,
+  ): Promise<Answer> => {
+    const ref = { owner: "o", repo: "r", number };
+    doneOf(await loop.g.tendOf(tendy).call("seam.take", ref));
+    answer(loop.g.world.http, shownOpen(loop, number));
+    return loop.lead.call("build-and-land.take", { ...ref, tendy });
+  };
+
+  test("a Tendy whose own work here still runs is taken with another pull request it tends, beside that work", async () => {
     const loop = loopGarden();
-    const { g, lead, reviewers, flow, stepOf } = loop;
+    const { lead, reviewers, flow, stepOf } = loop;
     const built = String(
       doneOf(
         await lead.call("build-and-land.start", {
@@ -5580,24 +5606,174 @@ describe("build-and-land.take puts work already in progress in", () => {
       ).started,
     ) as TendyId;
     doneOf(await lead.changeRole(built, "fixer"));
-    const ref = { owner: "o", repo: "r", number: 1 };
-    doneOf(await g.tendOf(built).call("seam.take", ref));
     const before = stepOf(await flow(), "shelf");
-    const taken = await lead.call("build-and-land.take", {
-      ...ref,
-      tendy: built,
-    });
+    const taken = await tendsAndTaken(loop, built, 1);
+    const read = await flow();
     expect([
-      refusedAs(taken),
-      stepOf(await flow(), "shelf") === before,
-      reviewers(),
+      doneOf(taken),
+      stepOf(read, "shelf") === before,
+      stepOf(read, "o/r#1"),
+      reviewers().length,
     ]).toEqual([
-      [
-        "invalid",
-        "shelf's work is in Build and land on its own work already, so no other is put in for it",
-      ],
+      { taken: { link: LINK, reviewer: reviewers()[0]! } },
       true,
+      "in review",
+      1,
+    ] as never);
+  });
+
+  test("a Fixer whose pull request landed here is taken with each one it tends next, two of them in at once, each with its own Reviewer and drawn on the flow", async () => {
+    const loop = loopGarden();
+    const { g, look, reviewers, flow, stepOf } = loop;
+    const built = await plantedFixer(loop, "Kettle");
+    doneOf(await tendsAndTaken(loop, built, 1));
+    answer(
+      g.world.http,
+      detailOf(
+        { ...pull(1, 1), id: "PR1", baseRefOid: BASE, state: "MERGED" },
+        { login: TEND },
+      ),
+    );
+    await look();
+    const before = reviewers();
+    const second = await tendsAndTaken(loop, built, 2);
+    const third = await tendsAndTaken(loop, built, 3);
+    const again = await tendsAndTaken(loop, built, 2);
+    const fresh = reviewers().filter((one) => !before.includes(one));
+    const read = await flow();
+    expect([
+      doneOf(second),
+      doneOf(third),
+      doneOf(again),
+      fresh.length,
+      stepOf(read, "o/r#1"),
+      stepOf(read, "o/r#2"),
+      stepOf(read, "o/r#3"),
+      drawable(read),
+    ]).toEqual([
+      {
+        taken: { link: "https://github.com/o/r/pull/2", reviewer: fresh[0]! },
+      },
+      {
+        taken: { link: "https://github.com/o/r/pull/3", reviewer: fresh[1]! },
+      },
+      {
+        taken: { link: "https://github.com/o/r/pull/2", reviewer: fresh[0]! },
+      },
+      2,
+      "landed",
+      "in review",
+      "in review",
       [],
+    ] as never);
+  });
+
+  test("a record kept by the earlier version, one per Tendy, still holds its pull request: taking it again starts no Reviewer, and another the Tendy tends goes in beside it", async () => {
+    const loop = loopGarden();
+    const { g, lead, head, reviewers, flow, stepOf } = loop;
+    const fixer = await plantedFixer(loop, "Kettle");
+    doneOf(await tendsAndTaken(loop, fixer, 1));
+    const older = defineToolkit({
+      id: "build-and-land",
+      name: "Build and land",
+      needs: "Needs nothing beside it.",
+      jobs: [],
+      settings: [],
+      secrets: [],
+      tools: {
+        older: {
+          says: "Keeps each record under its Tendy, as an older Tend kept it.",
+          input: {},
+          onlyReads: false,
+          calledBy: "anyone",
+          call: async (tend) => {
+            const kept = `${head}/${fixer}/o/r/1`;
+            const record = await tend.store.get(kept);
+            await tend.store.put(`${head}/${fixer}`, record);
+            await tend.store.remove(kept);
+            return done("kept", (await tend.store.keys()) as Json);
+          },
+        },
+      },
+      listens: [],
+      base: false,
+      supervises: null,
+      words: {},
+      publishes: {},
+      skills: [],
+      components: {},
+      results: [],
+      ended: async () => {},
+    });
+    g.swap({ kind: "toolkit", toolkit: older });
+    const keys = doneOf(
+      await lead.call("seam.ask", { call: "build-and-land.older", input: {} }),
+    ).kept;
+    g.swap({ kind: "toolkit", toolkit: buildAndLand });
+    const first = reviewers()[0]!;
+    const again = await tendsAndTaken(loop, fixer, 1);
+    const next = await tendsAndTaken(loop, fixer, 2);
+    const read = await flow();
+    expect([
+      (keys as readonly string[]).includes(`${head}/${fixer}`),
+      doneOf(again),
+      doneOf(next),
+      reviewers().length,
+      stepOf(read, "o/r#1"),
+      stepOf(read, "o/r#2"),
+    ]).toEqual([
+      true,
+      { taken: { link: LINK, reviewer: first } },
+      {
+        taken: {
+          link: "https://github.com/o/r/pull/2",
+          reviewer: reviewers()[1]!,
+        },
+      },
+      2,
+      "in review",
+      "in review",
+    ] as never);
+  });
+
+  test("a pull request a Tendy of the garden tends outside Build and land reads stalled at its address, saying nobody reviews it; once taken it is drawn once, in review", async () => {
+    const loop = loopGarden();
+    const { g, flow, standOf } = loop;
+    const fixer = await plantedFixer(loop, "Kettle");
+    doneOf(
+      await g
+        .tendOf(fixer)
+        .call("seam.take", { owner: "o", repo: "r", number: 1 }),
+    );
+    const outside = await flow();
+    const tends = (outside as { readonly edges: readonly (readonly Json[])[] })
+      .edges;
+    const shown = shownOpen(loop, 1);
+    answer(g.world.http, shown);
+    answer(g.world.http, shown);
+    doneOf(
+      await loop.lead.call("build-and-land.take", {
+        owner: "o",
+        repo: "r",
+        number: 1,
+        tendy: fixer,
+      }),
+    );
+    const inside = await flow();
+    expect([
+      standOf(outside, "o/r#1"),
+      tends.map((one) => [one[0], one[2]]),
+      drawable(outside),
+      standOf(inside, "o/r#1")?.[0],
+      (inside as { readonly nodes: readonly (readonly Json[])[] }).nodes.filter(
+        (one) => one[5] === LINK,
+      ).length,
+    ]).toEqual([
+      ["stalled", TENDED_OUTSIDE_LINE, LINK],
+      [[fixer, "tends"]],
+      [],
+      "in review",
+      1,
     ] as never);
   });
 
@@ -5931,7 +6107,7 @@ describe("build-and-land.take puts work already in progress in", () => {
     ] as never);
   });
 
-  test("a take whose pull request cannot be reviewed is refused and keeps nothing, promising no retry: taking it again mails nothing, the next look asks GitHub nothing and the flow draws no Tendy", async () => {
+  test("a take whose pull request cannot be reviewed is refused and keeps nothing, promising no retry: taking it again mails nothing, the next look asks GitHub nothing and the flow draws it as tended outside Build and land", async () => {
     const loop = loopGarden();
     const { g, lead, look, reviewers, flow, stepOf, toHead } = loop;
     const fixer = await plantedFixer(loop, "Kettle");
@@ -5981,7 +6157,7 @@ describe("build-and-land.take puts work already in progress in", () => {
       ["denied", FORKED_PULL],
       [],
       0,
-      null,
+      "stalled",
       [],
     ] as never);
   });
@@ -6024,7 +6200,7 @@ describe("build-and-land.take puts work already in progress in", () => {
     const gone = reviewers()[0]!;
     await g.leave(gone, { kind: "person" });
     await looked(1);
-    const raised = asked(reviewerGoneKey(fixer));
+    const raised = asked(reviewerGoneKey(`${fixer}/o/r/1`));
     const picked = await g.answer(raised[0]!.id, "Hand it in again");
     await looked(2);
     await looked(1);
@@ -6045,6 +6221,99 @@ describe("build-and-land.take puts work already in progress in", () => {
       "done",
       [[head, true, at]],
       "in review",
+    ] as never);
+  });
+
+  const unwatched = (number: number) =>
+    defineToolkit({
+      id: "pr",
+      name: "Pull requests",
+      needs: "Needs nothing beside it.",
+      jobs: [],
+      settings: [],
+      secrets: [],
+      tools: {
+        unwatch: {
+          says: "Stops watching one pull request, as pr does once it merged.",
+          input: {},
+          onlyReads: false,
+          calledBy: "anyone",
+          call: async (tend) => {
+            for (const key of await tend.store.keys())
+              await tend.store.update(key, (now) => {
+                const record = now as {
+                  readonly tending?: {
+                    readonly pull: { readonly number: number };
+                  } | null;
+                } | null;
+                return record?.tending?.pull.number === number
+                  ? ({
+                      ...record,
+                      tending: { ...record.tending, watching: false },
+                    } as unknown as Json)
+                  : now;
+              });
+            return done("unwatched", number);
+          },
+        },
+      },
+      listens: [],
+      base: false,
+      supervises: null,
+      words: {},
+      publishes: {},
+      skills: [],
+      components: {},
+      results: [],
+      ended: async () => {},
+    });
+
+  test("a pull request its Tendy still tends but no longer watches, as once it merged or closed, is not drawn as tended outside Build and land", async () => {
+    const loop = loopGarden();
+    const { g, lead, flow, stepOf } = loop;
+    const fixer = await plantedFixer(loop, "Kettle");
+    for (const number of [1, 2])
+      doneOf(
+        await g
+          .tendOf(fixer)
+          .call("seam.take", { owner: "o", repo: "r", number }),
+      );
+    g.swap({ kind: "toolkit", toolkit: unwatched(1) });
+    doneOf(await lead.call("seam.ask", { call: "pr.unwatch", input: {} }));
+    g.swap({ kind: "toolkit", toolkit: pr });
+    const read = await flow();
+    expect([stepOf(read, "o/r#1"), stepOf(read, "o/r#2")]).toEqual([
+      null,
+      "stalled",
+    ] as never);
+  });
+
+  test("a Builder put in with build-and-land.take after its hand-in, before a look found its pull request, keeps one record: one Reviewer and one change for that pull request", async () => {
+    const loop = loopGarden();
+    const { lead, start, handIn, found, shows, look, reviewers, flow } = loop;
+    const built = await start("shelf", "Build the shelf.");
+    doneOf(await handIn(built, "Build the shelf"));
+    found(built);
+    shows(built);
+    const taken = await lead.call("build-and-land.take", {
+      owner: "o",
+      repo: "r",
+      number: 1,
+      tendy: built,
+    });
+    shows(built);
+    await look();
+    const read = await flow();
+    expect([
+      doneOf(taken),
+      reviewers().length,
+      (read as { readonly nodes: readonly (readonly Json[])[] }).nodes.filter(
+        (one) => one[5] === LINK,
+      ).length,
+    ]).toEqual([
+      { taken: { link: LINK, reviewer: reviewers()[0]! } },
+      1,
+      1,
     ] as never);
   });
 
