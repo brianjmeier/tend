@@ -466,15 +466,17 @@ const countAt = (asks: Asks | null, head: string, now: number) => {
   const slots = slotsAt(asks, head);
   const posted = slots.filter((one) => one.sent);
   const last = posted.at(-1);
-  const limited = last?.limited ?? null;
+  const free = Math.min(
+    MOST_ASKS,
+    posted.filter((one) => one.limited !== null).length,
+  );
+  const named = last?.limited ?? null;
+  const floor = last === undefined ? 0 : last.at + RETRY_AFTER_MS;
   return {
-    asked: posted.filter((one) => one.limited === null).length,
+    asked: posted.length - free,
     checking: posted.length !== slots.length,
-    limited: limited !== null,
-    wait:
-      last === undefined
-        ? 0
-        : Math.max(0, (limited ?? last.at + RETRY_AFTER_MS) - now),
+    limited: named !== null && named > floor,
+    wait: Math.max(0, Math.max(named ?? 0, floor) - now),
   };
 };
 
