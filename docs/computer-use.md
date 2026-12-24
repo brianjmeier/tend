@@ -337,7 +337,8 @@ the point does not catch it. When the driver says that it sent nothing, because
 the app takes only the real pointer, the page has no rows or the click would open
 a dropdown of a web page, the click is sent once more with that pointer. A click with it, a
 scroll or either end of a drag that another window would catch is not sent. Only
-for a click with the real pointer a small gap stays open: a window that comes up
+for a click with the real pointer, dropdowns of web pages among them, a small gap
+stays open: a window that comes up
 in the moment between this check and the press can still catch it. Tend
 places the point in the window where it is now, and macOS says which window of
 any layer would take the pointer there. Only the bar's own windows and the
