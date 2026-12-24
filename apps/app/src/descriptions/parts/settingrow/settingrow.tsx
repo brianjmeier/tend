@@ -23,6 +23,7 @@ import {
 import {
   machineWords,
   namedMachinesOf,
+  satAtWordsIn,
   secretWords,
 } from "../../../../../../packages/view/src/machines";
 import { programItems } from "../../../settings/declared";
@@ -87,6 +88,7 @@ const factsOf = (
     homeOn: machineWords(home.machine),
     gardens: gardensOf(data),
     secrets: secretWords(data),
+    satAt: satAtWordsIn(data),
     machines: namedMachinesOf(data),
     roles,
     mapRoles: mapRolesOf(data.roles),

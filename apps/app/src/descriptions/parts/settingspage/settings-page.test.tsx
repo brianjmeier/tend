@@ -3124,6 +3124,90 @@ describe("Safety while Home runs on another machine", () => {
     );
   });
 
+  test("a garden's list marks what is kept on its computer, in this computer's window and in a linked machine's", async () => {
+    const marksFrom = async (window: string) => {
+      const client = fakeClient({
+        live: [],
+        reachable: true,
+        stream: [],
+        script: {
+          "settings.list": () => answered([]),
+          "settings.listHere": () => answered([]),
+          "tendies.settings": () =>
+            answered([rulesRow([make], HERE, itemsOf([make], HERE), HOME)]),
+        },
+      });
+      cleanup();
+      await drawnIn(
+        dataOn(window, LOCAL),
+        client,
+        gardenOpening(gardenId("builder 1"), HOME),
+        null,
+        () => {},
+      );
+      await everyRowOf(gardenId("builder 1"));
+      return [
+        ...gardenShown(gardenId("builder 1"))!.querySelectorAll(
+          "[data-source-mark]",
+        ),
+      ].map((one) => one.textContent);
+    };
+    expect([await marksFrom("local"), await marksFrom("devbox")]).toEqual([
+      ["on this computer"],
+      ["on the machine you sit at"],
+    ]);
+  });
+
+  test("a linked machine's window names Home in what does not count on the computer the person sits at, and marks Safety's lists alone", async () => {
+    const folders = rulesRow([], HERE, itemsOf([ls], AT_HOME), null);
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "settings.list": () => answered([]),
+        "settings.listHere": () => answered([]),
+        "accounts.list": () => answered([]),
+        "machines.links": () => answered([]),
+        "settings.listOn": () =>
+          answered([
+            rulesRow([], HERE, itemsOf([ls], AT_HOME), HOME),
+            {
+              ...folders,
+              setting: {
+                ...folders.setting,
+                id: SettingId.spelled("notes.kept"),
+                label: "Notes",
+              },
+              job: tendJobListed("gardens"),
+            },
+          ]),
+      },
+    });
+    cleanup();
+    await drawnIn(
+      dataOn("devbox", [
+        { value: "local", label: "the machine you sit at" },
+        { value: "devbox", label: "devbox" },
+      ]),
+      client,
+      atJob("machines"),
+      null,
+      () => {},
+    );
+    const marksOf = (id: string) =>
+      [
+        ...document.querySelectorAll(
+          `[data-machine-group="local"] [data-setting="${id}"] [data-source-mark]`,
+        ),
+      ].map((one) => one.textContent);
+    await waitFor(() => expect(marksOf(RULES_ID)).toHaveLength(1));
+    expect([marksOf(RULES_ID), marksOf("notes.kept")]).toEqual([
+      ["Home's, does not count here"],
+      [],
+    ]);
+  });
+
   test("with nothing listed for this computer, the group is not there", async () => {
     await shownWith([]);
     expect(group()).toBeNull();
@@ -4925,49 +5009,47 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
   });
 
   test.each([
-    [
-      "on this computer, with Home on a linked machine, says",
-      "local",
-      "devbox",
-      1,
-    ],
-    ["on this computer, with Home on it, says nothing of", "local", "local", 0],
-    [
-      "on the linked machine Home runs on, says nothing of",
-      "devbox",
-      "devbox",
-      0,
-    ],
-  ] as const)(
-    "a picked file %s what the rules can do on this computer",
-    async (_where, here, homeOn, said) => {
-      const data = dataOn(here, [
-        { value: "local", label: "the machine you sit at" },
-        { value: "devbox", label: "devbox" },
-      ]);
-      cleanup();
-      await drawnIn(
-        {
-          ...data,
-          tendies: data.tendies.map((one) =>
-            one.id === HOME ? { ...one, machine: homeOn } : one,
-          ),
-        },
-        atHome([RULES], ALWAYS).client,
-        atJob("safety"),
-        null,
-        () => {},
-      );
-      await waitFor(() => expect(row(RULES.id)).not.toBeNull());
-      await picked("old-rules.json", JSON.stringify(OLD));
-      await waitFor(() => expect(writePress()).not.toBeNull());
-      expect(
-        within(row(RULES.id)).queryAllByText(
-          "Home runs on a linked machine, so imported rules can refuse calls on your computer but allow none there. Add what may run there to On this computer, under Safety on your computer.",
-        ),
-      ).toHaveLength(said);
-    },
-  );
+    ["where Home's rules only refuse on this computer, says so", HOME, 1],
+    ["where they count as Home has them, says nothing of it", null, 0],
+  ] as const)("a picked file, %s", async (_where, passes, said) => {
+    const listed = (id: TendyId | null): ListedSetting => ({
+      setting: {
+        id: SettingId.spelled(RULES.id),
+        path: [],
+        label: RULES.label,
+        control: RULES.control,
+        value: [],
+      },
+      heading: RULES.heading,
+      job: tendJobListed("safety"),
+      chosen: false,
+      from: { kind: "default" },
+      above: { kind: "default" },
+      critical: null,
+      passes: id,
+      aboveValue: null,
+      default: [],
+      items: [],
+    });
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "settings.list": () => answered([listed(null)]),
+        "settings.listHere": () =>
+          answered(passes === null ? [] : [listed(passes)]),
+      },
+    });
+    await openHome(client);
+    await picked("old-rules.json", JSON.stringify(OLD));
+    await waitFor(() => expect(writePress()).not.toBeNull());
+    expect(
+      within(row(RULES.id)).queryAllByText(
+        "Home runs on a linked machine, so imported rules can refuse calls on your computer but allow none there.",
+      ),
+    ).toHaveLength(said);
+  });
 
   test("a file that is not JSON, or not in the old shape, is refused in words that say what was read, and nothing is written", async () => {
     const home = await opened();

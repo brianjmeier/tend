@@ -19,6 +19,8 @@ export type RowFacts = {
   readonly mapRoles: readonly Choice<RoleId>[];
   readonly gardens: readonly Choice<TendyId>[];
   readonly secrets: string;
+  /** What the computer the person sits at is called in this window. */
+  readonly satAt: string;
   readonly now: number;
   readonly viewer: ViewerClock;
 };
@@ -35,6 +37,8 @@ export type GardenCalls = {
   readonly readPicks: ReadMachinePicks;
   readonly readCarried: ReadCarried;
   readonly readStarts: ReadStarts;
+  /** Whether Home's rules can only refuse on the computer this window is on. */
+  readonly homeOnlyRefuses: () => Promise<boolean>;
   readonly reviewer: ReviewerPlace;
 };
 

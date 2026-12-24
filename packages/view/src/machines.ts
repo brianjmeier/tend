@@ -21,15 +21,9 @@ export const THIS_MACHINE_WORDS = "this machine";
 export const hereMachineOf = (data: Pick<Data, "machines">): string | null =>
   data.machines.find((one) => one.kind === "here")?.machine ?? null;
 
-/** Whether the person sits here while Home runs on a linked machine. */
-export const homeIsLinked = (data: Data): boolean => {
-  const home = rootMachine(data);
-  return (
-    home !== null &&
-    home !== DIALING_MACHINE &&
-    hereMachineOf(data) === DIALING_MACHINE
-  );
-};
+/** What the computer the person sits at is called in this window. */
+export const satAtWordsIn = (data: Pick<Data, "machines">): string =>
+  hereMachineOf(data) === DIALING_MACHINE ? "this computer" : SAT_AT_WORDS;
 
 export const machineWordsAt =
   (here: string | null) =>

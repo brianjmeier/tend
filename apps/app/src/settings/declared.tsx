@@ -48,6 +48,7 @@ import { OVERLAY_ALLOWED_SETTING } from "../../../../packages/protocol/src/overl
 import { readsAsAllowed } from "../../../../packages/tend/src/allowed-apps";
 import { addsToWords, SAFETY_RULES } from "./safety-row";
 import { ImportRules } from "./import-rules";
+import { isSafetys } from "./safetys";
 import {
   fieldPlaceOf,
   offersOf,
@@ -228,12 +229,9 @@ function End({ children }: { readonly children: ReactNode }) {
 export const asWords = (name: string): string => `as ${name}`;
 
 const sourceOf = (from: From, at: RowAt): Mark | null => {
-  if (
-    at.marks === "machine" ||
-    from.kind === "machine" ||
-    from.kind === "unheard"
-  )
-    return null;
+  if (at.marks === "machine" || from.kind === "unheard") return null;
+  if (from.kind === "machine")
+    return { words: `on ${at.facts.satAt}`, tone: "plain" };
   if (isHere(from, at.here)) return { words: SET_HERE, tone: "accent" };
   return {
     words: asWords(from.kind === "chosen" ? at.nameOf(from.at) : HOME_NAME),
@@ -241,21 +239,21 @@ const sourceOf = (from: From, at: RowAt): Mark | null => {
   };
 };
 
-/** This machine's own list holds, beside its own, what of the garden above does not count here. */
-const uncountedOf = (from: From, at: RowAt): Mark | null =>
-  from.kind === "chosen"
+/** What a machine keeps of Safety's lists is listed with what of Home's does not count there. */
+const uncountedOf = (
+  listed: ListedSetting,
+  from: From,
+  at: RowAt,
+): Mark | null =>
+  isSafetys(listed) && from.kind === "chosen"
     ? {
         words: `${at.nameOf(from.at)}'s, does not count here`,
         tone: "plain",
       }
     : null;
 
-export const markOf = (from: From, at: RowAt): Mark | null => {
-  if (at.marks === "machine") return uncountedOf(from, at);
-  return at.marks === "garden" && at.drawn.kind === "live"
-    ? sourceOf(from, at)
-    : null;
-};
+export const markOf = (from: From, at: RowAt): Mark | null =>
+  at.marks === "garden" && at.drawn.kind === "live" ? sourceOf(from, at) : null;
 
 export function Was({ was }: { readonly was: HeldWas }) {
   return (
@@ -523,6 +521,7 @@ export function ListRow({
                   isHere(item.from, at.here),
                 ).length
               }
+              onlyRefuses={at.garden.homeOnlyRefuses}
               onImport={(value) => state.save(setting, value)}
             />
           ) : null
@@ -539,7 +538,11 @@ export function ListRow({
         offers={offersOf(at)}
         items={shownItems(listed, state.edits.get(setting.id), at.here)}
         isOwn={(from) => isHere(from, at.here)}
-        words={(from) => markOf(from, at)}
+        words={(from) =>
+          at.marks === "machine"
+            ? uncountedOf(listed, from, at)
+            : markOf(from, at)
+        }
         write={(own) => void state.write(setting, ownEdit(own))}
         save={(own) => state.save(setting, own)}
         kept={keptAt}

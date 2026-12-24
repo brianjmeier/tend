@@ -41,6 +41,7 @@ export type PlaceCalls = {
   readonly programsOn: (machine: string) => Promise<ProgramsRead>;
   readonly readCarried: ReadCarried;
   readonly readStarts: ReadStarts;
+  readonly homeOnlyRefuses: () => Promise<boolean>;
   readonly readPicks: (garden: TendyId) => ReadMachinePicks;
   readonly served: (garden: TendyId) => Promise<Picks>;
   readonly startsOn: (garden: TendyId, machine: string) => Promise<StartsRead>;
@@ -60,6 +61,13 @@ export const placeCallsOn = (call: Call, here: string | null): PlaceCalls => {
     programsOn: (machine) => programsOn(call, machine),
     readCarried: (garden) => call("tendies.carried", { tendy: garden }),
     readStarts: (garden) => call("tendies.starts", { tendy: garden }),
+    homeOnlyRefuses: async () => {
+      const listed = outcomeOf(await call("settings.listHere", {}));
+      return (
+        listed.kind === "answer" &&
+        listed.answer.some((one) => one.passes !== null)
+      );
+    },
     readPicks: (garden) => {
       const made =
         picks.get(garden) ??
@@ -110,6 +118,7 @@ export const PLACE_CALLS_NONE: PlaceCalls = {
   programsOn: async () => ({ kind: "refused", why: NOWHERE }),
   readCarried: async () => refusal("invalid", NOWHERE),
   readStarts: async () => refusal("invalid", NOWHERE),
+  homeOnlyRefuses: async () => false,
   readPicks: () => readNowhere,
   served: async () => PICKS_NOWHERE,
   startsOn: async () => ({ kind: "read", starts: { kind: "unserved" } }),
@@ -121,6 +130,7 @@ export type PlaceFacts = {
   readonly homeOn: string;
   readonly gardens: readonly Garden[];
   readonly secrets: string;
+  readonly satAt: string;
   readonly machines: readonly Choice<string>[];
   readonly roles: readonly Choice<RoleId>[];
   readonly mapRoles: readonly Choice<RoleId>[];
@@ -196,6 +206,7 @@ export const gardenPlaces = (
         mapRoles: facts.mapRoles,
         gardens: choices,
         secrets: facts.secrets,
+        satAt: facts.satAt,
         now: facts.now,
         viewer: facts.viewer,
       },
@@ -210,6 +221,7 @@ export const gardenPlaces = (
         readPicks: calls.readPicks(garden),
         readCarried: calls.readCarried,
         readStarts: calls.readStarts,
+        homeOnlyRefuses: calls.homeOnlyRefuses,
         reviewer: { served: calls.served, keep, startsOn: calls.startsOn },
       },
     };
