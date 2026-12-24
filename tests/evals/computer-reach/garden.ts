@@ -116,7 +116,10 @@ export const reachGarden = async ({
   );
   const g = gardenDescribedBy(
     {
-      toolkits: [...toolkits, personsSettings(scenario.leavesOut ?? "")],
+      toolkits: [
+        ...toolkits,
+        personsSettings(scenario.leavesOut ?? "", "not listed"),
+      ],
       roles: await shippedIn<Role>("roles", ROLES),
     },
     KIT_DESCRIBER,

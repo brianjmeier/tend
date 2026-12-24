@@ -56,19 +56,24 @@ goes with the words you say over an app, and the pictures it takes with
 `overlay.look` come only from windows of apps you allowed for Home. It is the
 same list, the same card and the same check.
 
-On macOS 27 and later, Settings has **Keep Home's Tendy out of screen recordings
-and screens you share**, on until you turn it off. While it is on, Home's Tendy
-over your other windows stays out of screen recordings and screens you share.
-Nothing Home says and no card shows beside it until its window is kept out; when
-the window cannot be kept out, the chat says so and Tend tries again. Turn the
-setting off to film Home's Tendy, as for a demo; the window follows at once.
-When Tend's window has not read the setting as on by the time it makes Home's
-Tendy's window, as when it could not reach its daemon, that window starts out
-shown in recordings, and nothing Home says and no card shows until the setting
-is read, so for that time a recording can show Tendy alone. On older
-macOS, or on a Mac whose version Tend cannot read, the setting is not there and
-Home's Tendy shows in recordings and shares; Tend's log says when it could not
-read the version. Tend's own window is never kept out.
+On macOS 27 and later, Settings has **Keep Tend over your other apps out of
+screen recordings and screens you share**, on until you turn it off. While it is
+on, Home's Tendy over your other windows stays out of screen recordings and
+screens you share, and so do the bar, the green edge and the Tendy on the
+desktop while a Tendy uses your computer. Nothing Home says and no card shows
+beside Home's Tendy until its window is kept out; when the window cannot be kept
+out, the chat says so and Tend tries again. The bar is kept out once Tend tells
+it so, with each thing it shows; when that does not reach it, the bar shows in
+recordings. The bar holds only who uses your computer, what for in the Tendy's
+own few words, and Stop or Take it back. Turn the setting off to film Tend at
+work, as for a demo: Home's Tendy follows at once, and the bar with the next
+thing it shows. When Tend's window has not read the setting as on by the time
+it makes Home's Tendy's window, as when it could not reach its daemon, that
+window starts out shown in recordings, and nothing Home says and no card shows
+until the setting is read, so for that time a recording can show Tendy alone.
+On older macOS, or on a Mac whose version Tend cannot read, the setting is not
+there, and Home's Tendy and the bar show in recordings and shares; Tend's log
+says when it could not read the version. Tend's own window is never kept out.
 
 The first time a Tendy needs an app, a card asks:
 
@@ -460,6 +465,8 @@ the daemon. It checks that its direct parent is the adjacent daemon. It takes
 a JSON request on stdin, opens no listener and writes no file.
 
 `bar` shows the rows above and says when one is stopped, until its input closes.
+Each line it is sent says whether to keep its windows out of screen recordings
+and shares, as the setting above is on and listed.
 It also answers whose a window is, by the signature of the program that owns it,
 whether that app is from the App Store, and whether it is Tend or an app the
 person leaves out. It brings a window to the front when asked, says whether a
@@ -637,7 +644,9 @@ A daemon with no helper beside it refuses in words.
   Home's own cards stand in its chat. No Tendy can press it with computer use, as
   with every window of Tend.
 - **Screen shares.** These lines and cards, and Home's replies, stand over your other
-  apps, so others see them too when you share or record your whole screen.
+  apps. Where **Keep Tend over your other apps out of screen recordings and
+  screens you share** is off, or not there on older macOS, others see them too
+  when you share or record your whole screen.
 - **Haiku for Home.** Under the listening switch, "Home's Tendy answers on
   Haiku" pins Home's own Tendy, and no other, to Haiku through Claude Code.
   It is off by default. Turned off, Home has back the pin it had, or none.

@@ -1,4 +1,5 @@
 import {
+  flag,
   isRecord,
   listedWords,
   type Json,
@@ -26,6 +27,7 @@ import {
   missingGrants,
   NEEDS_MAC,
   openBar,
+  OUT_OF_CAPTURES,
   pastRowOf,
   rowOf,
   type Acting,
@@ -209,6 +211,16 @@ const neverUsed = (app: AppHere): Held | null => {
   if (app.tend) return held("gone", NO_WINDOW);
   if (app.left) return held("denied", LEFT_OUT);
   return app.service ? held("denied", PANEL) : null;
+};
+
+/** Whether the person keeps Tend out of screen recordings and shares here: Tend lists that setting only where macOS keeps such a window out, and it is on. */
+const keptOutOn = (tend: Tend): boolean => {
+  try {
+    const read = tend.setting(OUT_OF_CAPTURES, flag);
+    return read.kind === "value" && read.value;
+  } catch {
+    return false;
+  }
 };
 
 /** The apps the person leaves out, which they choose on their Mac. */
@@ -469,7 +481,9 @@ const macOn = (tend: Tend): Mac => {
     void move(async () => {
       await up?.ask({ action: "arrived" });
       await overlayTendy(tendy, "shown");
-      await up?.act({ does: "leave", at: null }).catch(() => up.close());
+      await up
+        ?.act({ does: "leave", at: null }, keptOutOn(tend))
+        .catch(() => up.close());
     });
   };
 
@@ -477,7 +491,7 @@ const macOn = (tend: Tend): Mac => {
     const rows = [...onBar].map(([tendy, one]) =>
       one.isHere ? rowOf(tendy, one) : pastRowOf(tendy, one),
     );
-    await bar?.show(rows).catch(() => bar?.close());
+    await bar?.show(rows, keptOutOn(tend)).catch(() => bar?.close());
     if (lent !== null && hereNow(lent)?.mode.kind !== "front") sendBack();
   };
 
@@ -1475,7 +1489,7 @@ const macOn = (tend: Tend): Mac => {
     },
     showActing: (tendy, act) => {
       if (hereNow(tendy)?.mode.kind === "front")
-        bar?.act(act).catch(() => bar?.close());
+        bar?.act(act, keptOutOn(tend)).catch(() => bar?.close());
     },
     during: async (tendy, act) => {
       const { signal } = stopOf(tendy);

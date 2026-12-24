@@ -604,12 +604,13 @@ export const OVERLAY_OUT_OF_CAPTURES = SettingId.spelled(
   OVERLAY_OUT_OF_CAPTURES_SETTING,
 );
 
-/** Declared only where macOS keeps such a window out of captures. */
+/** Keeps Home's Tendy over other apps, and the bar of a Tendy using the computer, out of captures. Declared only where macOS keeps such a window out of captures. */
 export const OVERLAY_OUT_OF_CAPTURES_DECL: SettingDecl = {
   shownOn: "page",
   job: tendJobId("look"),
   id: OVERLAY_OUT_OF_CAPTURES,
-  label: "Keep Home's Tendy out of screen recordings and screens you share",
+  label:
+    "Keep Tend over your other apps out of screen recordings and screens you share",
   default: true,
   control: { kind: "toggle" },
   refuses: switchRefusal,

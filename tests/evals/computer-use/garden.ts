@@ -118,7 +118,7 @@ export const macGarden = async (scenario: Scenario) => {
         messages,
         board,
         computer,
-        personsSettings(scenario.leavesOut ?? ""),
+        personsSettings(scenario.leavesOut ?? "", "not listed"),
       ],
       roles: [
         {

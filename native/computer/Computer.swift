@@ -1146,9 +1146,11 @@ struct Act: Decodable, Equatable {
     let at: Spot?
 }
 
+/// What the daemon sends the bar. Each line says too whether its windows are kept out of screen recordings and shares.
 struct Sent: Decodable {
     let rows: [Row]?
     let act: Act?
+    let outOfCaptures: Bool?
 }
 
 /// What the daemon asks the bar about the Mac. The number it asked with comes back with the answer.

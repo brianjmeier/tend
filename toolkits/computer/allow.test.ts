@@ -35,7 +35,7 @@ afterEach(() => {
 
 const ready = (answers: Answers = calmMac, onMac: Toolkit = computer) => {
   const planted = garden({
-    toolkits: [onMac, personsSettings("")],
+    toolkits: [onMac, personsSettings("", "not listed")],
     roles: [role("driver", ["computer"])],
   });
   const settle = (tendy: TendyId, machine: string) =>

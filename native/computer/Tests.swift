@@ -851,6 +851,25 @@ enum Tests {
         try presses()
     }
 
+    /// The bar's windows, kept out of screen recordings and shares only once a line says so. None of them is ever shown here.
+    @MainActor
+    static func barWindows() throws {
+        let decoder = JSONDecoder()
+        let told: [Bool?] = try [#"{"rows":[],"outOfCaptures":true}"#, #"{"act":{"does":"go","at":null},"outOfCaptures":false}"#, #"{"rows":[]}"#].map { (line: String) -> Bool? in
+            try decoder.decode(Sent.self, from: Data(line.utf8)).outOfCaptures
+        }
+        precondition(told == [true, false, nil], "\(told)")
+        let frame = NSRect(x: 0, y: 0, width: 40, height: 40)
+        let kept = barPanel(frame, NSView(), keptOut: true)
+        let shown = barPanel(frame, NSView(), keptOut: false)
+        precondition(kept.sharingType == .none && shown.sharingType == .readOnly && !kept.isVisible && !shown.isVisible)
+        let stage = barPanel(frame, NSView(), keptOut: false)
+        keepOut([stage], true)
+        precondition(stage.sharingType == .none)
+        keepOut([stage], false)
+        precondition(stage.sharingType == .readOnly)
+    }
+
     /// Who pressed what, in order, from events that are made and never posted.
     static func presses() throws {
         func kept(_ heard: [(CGEventType, pid: Int64)], down: Set<CGMouseButton>) -> Set<CGMouseButton> {
@@ -880,6 +899,7 @@ enum Tests {
         precondition(kept([(.mouseMoved, hand), (.leftMouseDragged, hand)], down: [.left]) == [.left], "a move is no press")
     }
 
+    @MainActor
     static func main() async throws {
         if CommandLine.arguments.dropFirst().first == WAIT {
             _ = readLine()
@@ -913,6 +933,7 @@ enum Tests {
         let portrait = View(display: 2, bounds: CGRect(x: 0, y: 0, width: 1200, height: 1920), application: 8, window: kCGNullWindowID)
         precondition(portrait.width == 800 && portrait.height == 1280)
         try bar()
+        try barWindows()
         try replacedApp()
         try makers()
         keysKept()
