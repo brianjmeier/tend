@@ -376,8 +376,7 @@ pub fn window_for<'app>(app: &'app AppHandle, shell: &Shell, overlay: &Overlay, 
         .shadow(false)
         .resizable(false)
         .skip_taskbar(true)
-        .accept_first_mouse(true)
-        .content_protected(true))
+        .accept_first_mouse(true))
 }
 
 pub fn floated(window: &WebviewWindow) -> Result<(), String> {

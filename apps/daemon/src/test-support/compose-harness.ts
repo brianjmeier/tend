@@ -1,4 +1,5 @@
 import { fakeSsh, type FakeSsh } from "../../../../toolkits/tunnels/fixtures";
+import { SW_VERS } from "../overlay/captures";
 import { ISOLATE_FLAG, type IsolateCommand } from "../isolate/index";
 import { rmSync } from "node:fs";
 import {
@@ -318,6 +319,7 @@ export const helperStandIn = (real: World): World => {
   ): Promise<Output> => {
     if (
       cmd.program === "gh" ||
+      cmd.program === SW_VERS ||
       (cmd.program === "git" && cmd.args[0] === "credential")
     )
       return ended(1);

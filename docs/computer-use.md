@@ -56,12 +56,13 @@ goes with the words you say over an app, and the pictures it takes with
 `overlay.look` come only from windows of apps you allowed for Home. It is the
 same list, the same card and the same check.
 
-Home's Tendy over your other windows is kept out of screen recordings and screens
-you share while **Keep Home's Tendy out of screen recordings and screens you
-share** is on in Settings, as it is until you turn it off. Tend marks its window
-so that macOS leaves it out of what other apps capture; whether an app honours
-that is up to macOS and the app. Turn it off to film Home's Tendy, as for a demo.
-The window follows the change at once. Tend's own window is never kept out.
+On macOS 27 and later, Settings has **Keep Home's Tendy out of screen recordings
+and screens you share**, on until you turn it off. While it is on, Home's Tendy
+over your other windows stays out of screen recordings and screens you share, and
+its window is kept out before it shows anything Home says or any card. Turn it
+off to film Home's Tendy, as for a demo; the window follows at once. On older
+macOS the setting is not there, and the overlay shows in recordings and shares.
+Tend's own window is never kept out.
 
 The first time a Tendy needs an app, a card asks:
 

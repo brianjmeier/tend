@@ -28,6 +28,7 @@ import {
   type Row,
 } from "../../../../packages/protocol/src/index";
 import {
+  HERE_AGAIN_MS,
   OVERLAY_OUT_OF_CAPTURES_SETTING,
   type DrawsTendy,
   type Glance,
@@ -96,6 +97,7 @@ const fakeTray = () => {
   const heard: ((shown: TrayShown) => void)[] = [];
   const keyboard: ((has: boolean) => void)[] = [];
   let isStuck = false;
+  let captured: Promise<void> = Promise.resolve();
   const tray: TrayPort = {
     watch: (shown) => {
       heard.push(shown);
@@ -107,7 +109,10 @@ const fakeTray = () => {
     holds: (kind) => void asked.push(`holds ${kind}`),
     tell: (telling) => void asked.push(`tell ${telling}`),
     settled: () => void asked.push("settled"),
-    outOfCaptures: (out) => void asked.push(`out of captures: ${out}`),
+    outOfCaptures: async (out) => {
+      asked.push(`out of captures: ${out}`);
+      await captured;
+    },
     letGo: async (inUse, sees) => {
       asked.push(`let go, in use: ${inUse}, ${sees}`);
       if (isStuck) throw "Home's Tendy could not let the keyboard go";
@@ -128,6 +133,12 @@ const fakeTray = () => {
     /** From now the window cannot let the keyboard go, or can again. */
     sticks: (now: boolean) => {
       isStuck = now;
+    },
+    /** The shell takes its time to keep the window out of captures, until the returned call. */
+    capturesSlowly: () => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      captured = promise;
+      return () => act(async () => resolve());
     },
   };
 };
@@ -191,7 +202,7 @@ const renderOverlay = (
   clock: ReturnType<typeof manualClock>,
   stashes: Stashes,
 ) => {
-  const { tray, asked, told, has, sticks } = fakeTray();
+  const { tray, asked, told, has, sticks, capturesSlowly } = fakeTray();
   const visibility = fakeVisibility();
   const opened: string[] = [];
   const view = render(
@@ -216,7 +227,17 @@ const renderOverlay = (
       platform="other"
     />,
   );
-  return { view, asked, told, has, sticks, clock, visibility, opened };
+  return {
+    view,
+    asked,
+    told,
+    has,
+    sticks,
+    capturesSlowly,
+    clock,
+    visibility,
+    opened,
+  };
 };
 
 /** Holds the call by which the daemon asks the page for the keyboard, and hears what the page says. */
@@ -1852,21 +1873,100 @@ describe("Home's Tendy while the Mac draws it out at work", () => {
 });
 
 describe("Home's Tendy in screen recordings and shares", () => {
-  test("is kept out of them from the start, and shown in them the moment the person turns that off, with no restart", async () => {
-    const home = await connected();
-    const { asked } = renderOverlay(home.client, home.clock, () => NOWHERE);
-    const captures = () =>
-      asked.filter((one) => one.startsWith("out of captures"));
-    await waitFor(() => expect(captures()).toEqual(["out of captures: true"]));
-    await act(() =>
-      home.write(SettingId.spelled(OVERLAY_OUT_OF_CAPTURES_SETTING), false),
+  const OUT_OF_CAPTURES = (value: boolean) =>
+    overlaySetting(
+      OVERLAY_OUT_OF_CAPTURES_SETTING,
+      value,
+      { kind: "toggle" },
+      true,
     );
+  /** The overlay over a daemon that lists the setting so, or not at all as on older macOS, and tells the page of a change only when the test says. */
+  const over = (listed: boolean | "not listed", data: Data) => {
+    let value = listed;
+    let changes: number | null = null;
+    const client = clientOf(data, {
+      "settings.listHere": () =>
+        answered([
+          TURNED_ON,
+          ...(value === "not listed" ? [] : [OUT_OF_CAPTURES(value)]),
+        ]),
+      "overlay.here": () => {
+        const now = changes;
+        changes = null;
+        return now === null
+          ? failed(503, "unreachable", "Tend's daemon is not answering")
+          : answered({ changes: now });
+      },
+    });
+    const clock = manualClock(FIXTURE_NOW);
+    const shown = renderOverlay(client, clock, () => NOWHERE);
+    return {
+      ...shown,
+      captures: () =>
+        shown.asked.filter((one) => one.startsWith("out of captures")),
+      turns: async (now: boolean) => {
+        value = now;
+        changes = 7;
+        await act(async () => clock.advance(HERE_AGAIN_MS));
+      },
+    };
+  };
+
+  test("on a Mac that lists the setting, the window is kept out from the start, and shown in them the moment the person turns that off, with no restart", async () => {
+    const scene = over(true, calm(fixture()));
     await waitFor(() =>
-      expect(captures()).toEqual([
+      expect(scene.captures()).toEqual(["out of captures: true"]),
+    );
+    await scene.turns(false);
+    await waitFor(() =>
+      expect(scene.captures()).toEqual([
         "out of captures: true",
         "out of captures: false",
       ]),
     );
+  });
+
+  test("where the setting is not listed, as on older macOS, or is off, the window is never told to stay out", async () => {
+    for (const listed of ["not listed", false] as const) {
+      const scene = over(listed, calm(fixture()));
+      await waitFor(() => expect(scene.asked).toContain("holds talk"));
+      await act(async () => {});
+      expect([listed, scene.captures()]).toEqual([listed, []]);
+      cleanup();
+    }
+  });
+
+  test("with the setting on, no card is drawn before the window is out of captures", async () => {
+    const data = {
+      ...calm(fixture()),
+      asks: [
+        proposedByHome("Change 1 setting on this machine (local)", {
+          kind: "machine",
+          machine: "local",
+          rows: [
+            {
+              id: SettingId.spelled("overlay.watch"),
+              label: "Watching",
+              to: "on",
+              critical: null,
+            },
+          ],
+        }),
+      ],
+    };
+    const scene = over(true, data);
+    const release = scene.capturesSlowly();
+    scene.told({ kind: "open", left: true, up: true });
+    await waitFor(() =>
+      expect(scene.captures()).toEqual(["out of captures: true"]),
+    );
+    await act(async () => {});
+    const before = body().queryByRole("radio", { name: "Save" });
+    await release();
+    expect([
+      before,
+      await body().findByRole("radio", { name: "Save" }),
+    ]).toEqual([null, expect.anything()]);
   });
 });
 
@@ -2440,6 +2540,51 @@ describe("a card that a Tendy in Home raises after words over your other windows
     document.querySelector('[data-overlay-bubble="reply"]')?.textContent;
   const hides = (words: string) =>
     fireEvent.click(body().getByRole("button", { name: words }));
+
+  test("with the window to be kept out of recordings, neither a card's line nor Home's news shows beside Tendy until the shell has it out, and each shows the moment it has", async () => {
+    const out = answered([
+      TURNED_ON,
+      overlaySetting(
+        OVERLAY_OUT_OF_CAPTURES_SETTING,
+        true,
+        { kind: "toggle" },
+        true,
+      ),
+    ]);
+    for (const comes of ["card", "news"] as const) {
+      const listed = Promise.withResolvers<void>();
+      const paced = (client: Client): Client => ({
+        ...client,
+        call: (async (name: string, input: unknown) => {
+          if (name === "settings.listHere") await listed.promise;
+          return client.call(name as never, input as never);
+        }) as Client["call"],
+      });
+      const m = await withCards(
+        comes === "card" ? [FIRST] : [],
+        [words(0, "here")],
+        askedAfter(),
+        { "settings.listHere": () => out },
+        paced,
+      );
+      const release = m.capturesSlowly();
+      listed.resolve();
+      await waitFor(() => expect(m.asked).toContain("out of captures: true"));
+      if (comes === "news") await m.says(said(1, 45, "The footer is in."));
+      await act(async () => {});
+      const before = [m.tells(), line(), reply()];
+      await release();
+      await m.popped();
+      expect([comes, before, comes === "card" ? line() : reply()]).toEqual([
+        comes,
+        [[], undefined, undefined],
+        comes === "card"
+          ? `${PERILLA.name} asks: Use Chrome?`
+          : "The footer is in.",
+      ]);
+      cleanup();
+    }
+  });
 
   test("Home's reply that comes while an older card's line is up shows in its place, and once it is put away the line has its turn", async () => {
     const m = await withCards([FIRST]);

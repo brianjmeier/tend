@@ -919,8 +919,12 @@ export function OverlayApp({
     return went === "kept" ? (inUse ?? "used") : went;
   }, [tray]);
   const drawn = useDrawn(tray, sprite);
+  const [capturesRead, setCapturesRead] = useState(false);
   const captures = useMemo(
-    () => capturesFollowed(client.call, tray.outOfCaptures),
+    () =>
+      capturesFollowed(client.call, tray.outOfCaptures, () =>
+        setCapturesRead(true),
+      ),
     [client, tray],
   );
   const senses = useCompanion(
@@ -938,7 +942,8 @@ export function OverlayApp({
   const stage = leaving ?? shown.kind;
   const talkable = data !== null && home !== null ? { data, home } : null;
   const holds = talkable === null ? "line" : "talk";
-  const talking = stage === "open" ? talkable : null;
+  // What Home says waits until the window is kept out of captures, where it is to be.
+  const talking = stage === "open" && capturesRead ? talkable : null;
   const lineShown = stage === "open" && talkable === null;
   const open = shown.kind === "open" && talkable !== null;
   const { replies, isWhole, since } = useHomesTalk(
@@ -973,16 +978,17 @@ export function OverlayApp({
   const keysBack = useBackToTheirApp(tray, shown.kind);
   const note = keysBack.note ?? noted.note;
   const telling =
-    bubble.told !== null ||
-    cards.told !== null ||
-    senses.heard !== null ||
-    note !== null;
+    capturesRead &&
+    (bubble.told !== null ||
+      cards.told !== null ||
+      senses.heard !== null ||
+      note !== null);
   /** The one that came last shows, and the other once that one is put away. */
   const isCardNewer =
     cards.newest !== null &&
     (bubble.told === null || came(cards.newest) > came(replyKey(bubble.told)));
   const spokenNow: Spoken | null =
-    shown.kind !== "told"
+    shown.kind !== "told" || !capturesRead
       ? null
       : senses.heard !== null
         ? { look: "heard", heard: senses.heard, note }
