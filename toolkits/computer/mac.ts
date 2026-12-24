@@ -844,7 +844,16 @@ const macOn = (tend: Tend): Mac => {
   ): Promise<Told> =>
     unlessClosed(await watched(doing, app, doing.who.tendy, tool, input));
 
-  /** Reads who has the keyboard, and reads anew once Home's chat was asked to let it go, which it does unless the person uses it there. The chat holds it while the app beneath stays in front, so no way to raise a window takes it back. Anything else that lies over that app with the keyboard, such as a search of macOS, keeps it. */
+  /** Has Home's chat let the keyboard go, which it does unless the person uses it there, and says whether it had it. The chat holds it while the app beneath stays in front, so no way to raise a window takes it back. */
+  const chatLetsGo = async (doing: Doing): Promise<boolean> => {
+    const chat = await onlyOurs(doing.tend).freeKeyboard();
+    doing.signal.throwIfAborted();
+    if (chat === "writing") throw held("unreachable", WRITING);
+    if (chat === "used") throw held("unreachable", NOT_IN_FRONT);
+    return chat === "let-go";
+  };
+
+  /** Reads who has the keyboard, and reads anew once the chat was asked to let it go. Anything else that lies over the app in front with the keyboard, such as a search of macOS, keeps it. */
   const withKeyboard = async <Now extends Pick<Standing, "keys">>(
     doing: Doing,
     /** Whether what is to be done could take the keyboard from there. */
@@ -853,10 +862,7 @@ const macOn = (tend: Tend): Mac => {
   ): Promise<Now> => {
     const now = await read(false);
     if (!["over", "unknown"].includes(now.keys) || !matters(now)) return now;
-    const chat = await onlyOurs(doing.tend).freeKeyboard();
-    doing.signal.throwIfAborted();
-    if (chat === "writing") throw held("unreachable", WRITING);
-    if (chat === "used") throw held("unreachable", NOT_IN_FRONT);
+    await chatLetsGo(doing);
     const after = await read(true);
     if (after.keys === "over" && matters(after))
       throw held("unreachable", KEYBOARD_ELSEWHERE);
@@ -871,6 +877,9 @@ const macOn = (tend: Tend): Mac => {
       () => stands(doing, target, {}),
     );
     let now = await stands(doing, target, { raise: true, points });
+    // The person may have gone to the chat since.
+    if (now.pointer?.front === false && (await chatLetsGo(doing)))
+      now = await stands(doing, target, { raise: true, points });
     if (now.pointer?.front === false) {
       // The driver knows more ways to raise a window, and takes a second over each.
       await call(doing, doing.who.tendy, "bring_to_front", {

@@ -83,12 +83,15 @@ const until = async (is: () => boolean) => {
   expect(is()).toBe(true);
 };
 
-describe("a click in front while the overlay's chat has the keyboard", () => {
+describe.each([
+  ["has the keyboard", "over"],
+  ["gets it right before the window is brought to the front", "here"],
+] as const)("a click in front while the overlay's chat %s", (_when, keys) => {
   const clicks = async (keyboard: "let-go" | "writing" | "used") => {
     const { g, tend, mac } = ready();
     await look(tend);
     await tend.call("computer.takeOver", { why: "sorting" });
-    mac.now({ front: false, keys: "over" });
+    mac.now({ front: false, keys });
     let asks = 0;
     g.chat(() => {
       asks += 1;
@@ -113,7 +116,7 @@ describe("a click in front while the overlay's chat has the keyboard", () => {
     const { g, tend, mac } = ready();
     await look(tend);
     await tend.call("computer.takeOver", { why: "sorting" });
-    mac.now({ front: false, keys: "over" });
+    mac.now({ front: false, keys });
     let asked = 0;
     g.chat(async () => {
       await mac.press(String(own(tend)));
