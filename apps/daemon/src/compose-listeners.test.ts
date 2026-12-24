@@ -5247,6 +5247,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
   const pausedGraphql = (world: World, paused: Paused): World => ({
     ...world,
     http: {
+      ...world.http,
       send: (request, signal) => {
         if (!paused.armed || request.url !== GITHUB_GRAPHQL)
           return world.http.send(request, signal);

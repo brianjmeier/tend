@@ -1852,6 +1852,7 @@ describe("a released PR stays released while the watch runs", () => {
                 input: Parameters<typeof keeping.tools.askBot.call>[1],
               ) => {
                 const http: typeof tend.world.http = {
+                  ...tend.world.http,
                   send: async (request, signal) => {
                     const response = await tend.world.http.send(
                       request,

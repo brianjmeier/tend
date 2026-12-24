@@ -53,6 +53,7 @@ import {
   type Group,
   type GroupId,
   type Http,
+  type HttpStreamed,
   type HttpAnswer,
   type HttpRequest,
   type Ids,
@@ -978,20 +979,43 @@ const fetched = async (
   return fetched(redirected(request, response), signal, hops + 1);
 };
 
+const failed = (
+  error: unknown,
+  signal: AbortSignal | null,
+): Exclude<HttpAnswer, { readonly kind: "response" }> => {
+  if (signal !== null && signal.aborted) throw signal.reason;
+  const why = String(error);
+  if (UNREACHABLE.has(errorCode(error))) return { kind: "unreachable", why };
+  return { kind: "broken", why };
+};
+
+const streamed = async (
+  request: HttpRequest,
+  signal: AbortSignal | null,
+): Promise<HttpStreamed> => {
+  if (signal !== null && signal.aborted) throw signal.reason;
+  try {
+    const response = await fetched(request, signal, 0);
+    return {
+      kind: "response",
+      status: response.status,
+      headers: [...response.headers.entries()],
+      body: response.body ?? new Blob().stream(),
+    };
+  } catch (error) {
+    return failed(error, signal);
+  }
+};
+
 const realHttp: Http = {
+  stream: streamed,
   send: async (request, signal): Promise<HttpAnswer> => {
-    if (signal !== null && signal.aborted) throw signal.reason;
+    const answer = await streamed(request, signal);
+    if (answer.kind !== "response") return answer;
     try {
-      const response = await fetched(request, signal, 0);
-      const headers = [...response.headers.entries()];
-      const body = new Uint8Array(await response.arrayBuffer());
-      return { kind: "response", status: response.status, headers, body };
+      return { ...answer, body: await new Response(answer.body).bytes() };
     } catch (error) {
-      if (signal !== null && signal.aborted) throw signal.reason;
-      const why = String(error);
-      if (UNREACHABLE.has(errorCode(error)))
-        return { kind: "unreachable", why };
-      return { kind: "broken", why };
+      return failed(error, signal);
     }
   },
 };
