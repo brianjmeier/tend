@@ -93,6 +93,20 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
     ]);
   });
 
+  test("the Builder's and the Fixer's words on findings fix the kind of mistake a finding is one example of, and say where they looked", () => {
+    const fixing = builder.skills.find((one) => one.name === "fixing")!;
+    expect(
+      [skillText(fixing), opening(fixer)!.body].map((body) => [
+        body.includes("one example of a kind of mistake"),
+        body.includes("not only the line named"),
+        body.includes("where you looked"),
+      ]),
+    ).toEqual([
+      [true, true, true],
+      [true, true, true],
+    ]);
+  });
+
   test("the opening summaries leave rebase conditions to the full instructions", () => {
     const fixing = builder.skills.find((one) => one.name === "fixing")!;
     for (const skill of [fixing, fixer.skills.find(isOpening)!]) {

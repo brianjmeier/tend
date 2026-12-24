@@ -343,6 +343,19 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
     ] as never);
   });
 
+  test("the letter for a new head asks for each earlier finding's kind of mistake beside its fix, not only its line", async () => {
+    const g = planted();
+    const lead = g.wear("lead");
+    const first = g.offer(REMOTE);
+    const reviewer = reviewerOf(await assigned(lead, first, 1, KEEP));
+    await posted(g.tendOf(reviewer), first.commit, "changes", [FINDING]);
+    await assigned(lead, g.offer(REMOTE), 2, KEEP);
+    const letter = g.record().mails.find((one) => one.to === reviewer)?.body;
+    expect(letter).toContain(
+      "Your earlier findings on it. Check each at this head first, then look for the same kind of mistake beside its fix and anywhere else in the change:",
+    );
+  });
+
   test("an unreachable head sends no new assignment and the same round can be retried", async () => {
     const g = planted();
     const lead = g.wear("lead");
@@ -582,6 +595,12 @@ describe("review.assign gives a change to one Reviewer under a key", () => {
 });
 
 describe("review.post is the Reviewer's one way out", () => {
+  test("its words say a finding is one example of a kind of mistake, and that it names the kind and every place it holds", () => {
+    expect(review.tools.post.says).toContain(
+      "A finding is one example of a kind of mistake: ask what made it possible, and name in its body that kind and every place in the change where it holds.",
+    );
+  });
+
   const onChange = async (then: Receiver) => {
     const g = planted();
     const lead = g.wear("lead");
