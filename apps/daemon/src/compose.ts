@@ -284,7 +284,7 @@ import { sightsOn } from "./overlay/sights";
 import { homeOnHaiku, type HomeOnHaiku } from "./models/home-haiku";
 import { LOOKING, lookingOn, NOT_SEEN_NOW } from "./overlay/look";
 import { overlayPageOn } from "./overlay/page";
-import { capturesHideOverlayOn, macOSOf } from "./overlay/captures";
+import { capturesHideOverlay } from "./overlay/captures";
 import { errandsOn, PHONING } from "./phone/errands";
 import {
   listedWords,
@@ -1261,7 +1261,7 @@ const composeIn = async (
     ),
     (job) => jobsHeld(registry().toolkits()).skills.get(job) ?? null,
   );
-  const tendSettings = capturesHideOverlayOn(await macOSOf(world.processes))
+  const tendSettings = (await capturesHideOverlay(world.processes, diagnostics))
     ? [...TEND_SETTINGS, OVERLAY_OUT_OF_CAPTURES_DECL]
     : TEND_SETTINGS;
   const declared = declarationsOf(registry(), tendSettings);

@@ -312,14 +312,19 @@ export const ended = (code: number): Output => ({
   stdout: new Uint8Array(),
   stderr: new Uint8Array(),
 });
+const NO_SW_VERS: Output = {
+  exit: { kind: "not-started", why: `no program at ${SW_VERS}` },
+  stdout: new Uint8Array(),
+  stderr: new Uint8Array(),
+};
 export const helperStandIn = (real: World): World => {
   const run = async (
     cmd: Command,
     signal: AbortSignal | null,
   ): Promise<Output> => {
+    if (cmd.program === SW_VERS) return NO_SW_VERS;
     if (
       cmd.program === "gh" ||
-      cmd.program === SW_VERS ||
       (cmd.program === "git" && cmd.args[0] === "credential")
     )
       return ended(1);
