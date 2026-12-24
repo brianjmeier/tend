@@ -589,6 +589,7 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     let laid_out = base_window == LAID_OUT;
     let edges: Arc<OnceLock<(u32, u32)>> = Arc::default();
     let reaching = Arc::clone(&edges);
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut, reason = "only a Mac sets the activation policy, which changes the app"))]
     let mut app = window::app(shell)
         .setup(move |app| {
             #[cfg(target_os = "macos")]
