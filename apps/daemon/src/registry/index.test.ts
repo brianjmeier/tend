@@ -690,15 +690,23 @@ describe("the registry", () => {
     });
   });
 
-  test.each(["computer.screen", "computer.move"])(
-    "a role that still picks %s, which is gone, is refused with what to pick in its place",
-    async (gone) => {
+  const LOOKS = "use computer.windows and computer.look in its place";
+  test.each([
+    ["computer.screen", LOOKS],
+    ["computer.move", LOOKS],
+    [
+      "garden.proposeDeletion",
+      "Tend now asks the person itself whether to delete or keep a Tendy that ended",
+    ],
+  ])(
+    "a role that still picks %s, which is gone, is refused with what stands in its place",
+    async (gone, instead) => {
       const { files, load } = await planted({
         "/code/roles/gardener.ts": { default: bare("gardener", [gone]) },
       });
       expect(await loadRegistry(files, load, ["/code"], [])).toEqual({
         kind: "refused",
-        why: `/code/roles/gardener.ts: gardener picks ${gone}, which no toolkit has: use computer.windows and computer.look in its place`,
+        why: `/code/roles/gardener.ts: gardener picks ${gone}, which no toolkit has: ${instead}`,
       });
     },
   );

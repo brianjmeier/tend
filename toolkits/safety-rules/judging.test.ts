@@ -220,11 +220,6 @@ const CALLS: readonly (readonly [string, GatedCall, RuleId])[] = [
     "shared-rules",
   ],
   [
-    "a proposed deletion of one of its own",
-    toolCall("garden.proposeDeletion", { of: "below", why: "done" }),
-    "shared-rules",
-  ],
-  [
     "the result of a Tendy out of reach",
     toolCall("garden.result", { of: "stranger" }),
     "shared-rules",

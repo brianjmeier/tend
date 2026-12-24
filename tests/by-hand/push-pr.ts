@@ -211,7 +211,6 @@ const hostFor = (
     rename: absent("rename"),
     repositories: absent("repositories"),
     chooseRepository: absent("chooseRepository"),
-    proposeDeletion: absent("proposeDeletion"),
     archived: absent("archived"),
     ask: absent("ask"),
     revise: absent("revise"),

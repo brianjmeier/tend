@@ -5,7 +5,6 @@ import {
   type Answer,
   type At,
   type CheckId,
-  type Deletion,
   type Hand,
   type Json,
   type KeptPlace,
@@ -147,7 +146,6 @@ export type ArchivedEntry = {
   readonly endedBy: Hand;
   readonly why: string | null;
   readonly result: TendyResult | null;
-  readonly deletion: Deletion | null;
 };
 
 export type TendyRef = string;

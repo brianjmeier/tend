@@ -177,6 +177,7 @@ import {
   plainRole,
   postCode,
   pressCard,
+  endedCardOf,
   proposalsOf,
   raiseAsk,
   readRoles,
@@ -586,10 +587,10 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     ]);
   });
 
-  test("three deletions Home's Tendy proposed and its settings change are answered from one card, each by its own pick: one deleted, one kept, one deleted, the set written, and one letter tells the Tendy every pick", async () => {
+  test("two Tendies Home's Tendy ends stand on one card of Tend's own, beside its settings change: one deleted, one kept, the chat holds only the person's own answer, no letter is sent and no turn starts, and the kept one never comes back", async () => {
     const { daemon, call, shed } = await homeTendyIn();
     const ended: TendyId[] = [];
-    for (const name of ["Clover shelf", "Sorrel shelf", "Yarrow shelf"]) {
+    for (const name of ["Clover shelf", "Sorrel shelf"]) {
       const started = startedBy(
         await call("garden.start", {
           role: "gardener",
@@ -603,82 +604,63 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
         }),
       )!;
       await call("garden.end", { of: started, why: "the shelf is checked" });
-      await call("garden.proposeDeletion", {
-        of: started,
-        why: "nothing in it is needed again",
-      });
       ended.push(started);
     }
     await call("settings.change", shedSet(shed));
-    const ask = (await proposalsOf(daemon, daemon.home))!;
-    const answered = await answerCard(daemon, daemon.home, [
-      "Delete",
-      "Keep",
-      "Delete",
-      "Save",
-    ]);
+    const ask = (await until(
+      () => endedCardOf(daemon, daemon.home),
+      (card) => card !== null && questionsOf(card).length === 2,
+    ))!;
+    const proposal = (await proposalsOf(daemon, daemon.home))!;
+    const rowsBefore = await rowsOf(daemon, daemon.home);
+    const launchesBefore = daemon.program.launches().length;
+    const byTendy = await call("asks.answer", {});
+    const answered = await rpc(daemon, "asks.answer", daemon.app, {
+      ask: ask.id,
+      version: ask.version,
+      replies: ["Delete", "Keep"].map((label) => ({
+        kind: "picked",
+        labels: [label],
+        words: "",
+      })),
+    });
+    const left = await until(
+      () => endedCardOf(daemon, daemon.home),
+      (card) => card === null,
+    );
     const archived = (
       await rpcAnswer(daemon, "tendies.archived", daemon.app, {})
     )
       .filter((one) => ended.includes(one.id))
       .map((one) => [one.name, one.deletion]);
-    const after = await shedChosen(daemon, shed);
-    await toldOf(
-      daemon,
-      daemon.home,
-      "4. Change 4 settings in Shed reviews → Save",
-    );
-    const letters = (await rowsOf(daemon, daemon.home)).flatMap((row) =>
-      row.kind === "mail" && row.words.startsWith("[tend answer]")
-        ? [row.words]
-        : [],
-    );
-    const left = await proposalsOf(daemon, daemon.home);
+    const rowsAfter = await rowsOf(daemon, daemon.home);
+    const launchesAfter = daemon.program.launches().length;
     await daemon.stop();
     expect(
       questionsOf(ask).map((one) => [
         one.question,
-        one.options.map((option) => option.label),
+        one.options.map((option) => [option.label, option.whole?.label]),
       ]),
-    ).toEqual([
-      [
-        "Delete Clover shelf for good?\nnothing in it is needed again",
-        ["Delete", "Keep"],
-      ],
-      [
-        "Delete Sorrel shelf for good?\nnothing in it is needed again",
-        ["Delete", "Keep"],
-      ],
-      [
-        "Delete Yarrow shelf for good?\nnothing in it is needed again",
-        ["Delete", "Keep"],
-      ],
-      [SHED_CARD.join("\n"), ["Save", "Drop"]],
+    ).toEqual(
+      ["Clover shelf", "Sorrel shelf"].map((name) => [
+        `Delete ${name} for good?\nWhy it ended: the shelf is checked`,
+        [
+          ["Delete", "Delete all 2"],
+          ["Keep", "Keep all 2"],
+        ],
+      ]),
+    );
+    expect(questionsOf(proposal).map((one) => one.question)).toEqual([
+      SHED_CARD.join("\n"),
     ]);
-    expect([answered.kind, archived, left]).toEqual([
-      "done",
-      [["Sorrel shelf", null]],
-      null,
-    ]);
-    expect(after.map(([id, , chosen]) => [id, chosen])).toEqual([
-      ["automations", true],
-      ["roles.carry", true],
-      ["roles.board", true],
-      ["reviewers.autoReview", true],
-    ]);
-    expect(letters).toEqual([
-      [
-        `[tend answer] ${ask.id} — asked ${ask.raisedAt.slice(11, 16)} UTC`,
-        "1. Delete Clover shelf for good? → Delete",
-        "   nothing in it is needed again",
-        "2. Delete Sorrel shelf for good? → Keep",
-        "   nothing in it is needed again",
-        "3. Delete Yarrow shelf for good? → Delete",
-        "   nothing in it is needed again",
-        "4. Change 4 settings in Shed reviews → Save",
-        ...SHED_CARD.slice(1).map((line) => `   ${line}`),
-      ].join("\n"),
-    ]);
+    expect([
+      byTendy.kind,
+      answered.status,
+      archived,
+      left,
+      rowsAfter.slice(rowsBefore.length).map((row) => row.kind),
+      launchesAfter - launchesBefore,
+    ]).toEqual(["refused", 200, [["Sorrel shelf", null]], null, ["answer"], 0]);
   });
 
   test("the person drops the set: nothing is written, the card leaves, the Tendy is told by the answer, and no answer runs again", async () => {
@@ -966,7 +948,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     expect(card.presses.map((one) => one.label)).toEqual(["Save", "Drop"]);
   });
 
-  test("a Tendy withdraws its own waiting set: nothing is written, an answer to the card as it was shown is refused, the deletion it proposed beside it stays, and a second withdraw finds no set", async () => {
+  test("a Tendy withdraws its own waiting set: nothing is written, an answer to the card as it was shown is refused, and a second withdraw finds no set", async () => {
     const code = await shedCode();
     const { daemon, call } = await homeCallerOn(code, fakeSecretStore());
     await setHomeAutomations(daemon, "off");
@@ -982,44 +964,22 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
         once: null,
       }),
     )!;
-    const clover = startedBy(
-      await call("garden.start", {
-        role: "gardener",
-        parent: daemon.home,
-        name: "Clover shelf",
-        brief: "Check a shelf.",
-        machine: null,
-        route: null,
-        works: { kind: "garden" },
-        once: null,
-      }),
-    )!;
-    await call("garden.end", { of: clover, why: "the shelf is checked" });
-    await call("garden.proposeDeletion", {
-      of: clover,
-      why: "nothing in it is needed again",
-    });
     await call("settings.change", shedSet(shed));
     const shown = (await proposalsOf(daemon, daemon.home))!;
     const withdrawn = await call("settings.withdraw", {});
     const stale = await rpc(daemon, "asks.answer", daemon.app, {
       ask: shown.id,
       version: shown.version,
-      replies: [
-        { kind: "picked", labels: ["Delete"], words: "" },
-        { kind: "picked", labels: ["Save"], words: "" },
-      ],
+      replies: [{ kind: "picked", labels: ["Save"], words: "" }],
     });
-    const left = questionsOf((await proposalsOf(daemon, daemon.home))!).map(
-      (one) => one.question,
-    );
+    const left = await proposalsOf(daemon, daemon.home);
     const after = await shedChosen(daemon, shed);
     const again = await call("settings.withdraw", {});
     await daemon.stop();
     expect([withdrawn, stale.status === 200, left, again]).toEqual([
       done("withdrawn", SETTINGS_WITHDRAWN(SHED)),
       false,
-      ["Delete Clover shelf for good?\nnothing in it is needed again"],
+      null,
       refused("gone", NO_SET_WAITS),
     ]);
     expect(after).toEqual([

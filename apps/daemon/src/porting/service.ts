@@ -330,15 +330,19 @@ export const porting = (options: PortingOptions): Porting => {
     const stated = reminderStated(
       key,
       context,
-      {
-        question,
-        options: [{ label: ASK, consequence: words, lean: false, whole: null }],
-        several: false,
-        settings: null,
-      },
+      [
+        {
+          question,
+          options: [
+            { label: ASK, consequence: words, lean: false, whole: null },
+          ],
+          several: false,
+          settings: null,
+        },
+      ],
       world.clock.now(),
     );
-    await asks.stateAs(home, key, stated, "reminder", "keep");
+    await asks.stateAs(home, key, () => stated, "reminder", "keep");
     return "told";
   };
 
@@ -364,7 +368,7 @@ export const porting = (options: PortingOptions): Porting => {
     if (open !== null && open.key !== null)
       await options
         .asks()
-        ?.stateAs(open.from, open.key, null, "reminder", "keep");
+        ?.stateAs(open.from, open.key, () => null, "reminder", "keep");
   };
 
   const endedByTend = async (tendy: TendyId, why: string): Promise<Answer> => {

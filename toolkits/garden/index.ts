@@ -56,8 +56,6 @@ const ownLive = (tend: Tend): readonly Own[] =>
       (entry) => tendyAbove(entry) === actsFor(tend.caller) && isListed(entry),
     );
 
-const ownEnded = (tend: Tend): readonly Own[] => tend.archived();
-
 const each = (own: readonly Own[]): string => {
   const named = own.map((one) => `${one.name} (${one.id})`);
   return named.length < 2
@@ -65,14 +63,15 @@ const each = (own: readonly Own[]): string => {
     : `${named.slice(0, -1).join(", ")} and ${named.at(-1)}`;
 };
 
+const YOURS = "Tendies one level down in your garden";
+
 type Act = {
-  readonly what: string;
   readonly verb: string;
   readonly may: string;
 };
 
-const yoursWords = (own: readonly Own[], what: string): string =>
-  own.length === 0 ? `You have no ${what}.` : `The ${what} are ${each(own)}.`;
+const yoursWords = (own: readonly Own[]): string =>
+  own.length === 0 ? `You have no ${YOURS}.` : `The ${YOURS} are ${each(own)}.`;
 
 const notYoursWords = (
   roster: Roster,
@@ -95,7 +94,7 @@ type Sight = {
 
 const deniedWords = (sight: Sight, entry: RosterEntry, act: Act): string =>
   entry.id === sight.you
-    ? `${entry.name} (${entry.id}) is you, not one of the ${act.what}.`
+    ? `${entry.name} (${entry.id}) is you, not one of the ${YOURS}.`
     : notYoursWords(sight.roster, entry, act);
 
 const pick = (
@@ -111,7 +110,7 @@ const pick = (
       kind: "refused",
       answer: refused(
         "invalid",
-        `${of} names ${found.length} of the ${act.what}: ${each(own.filter((one) => found.includes(one.id)))}. Name one by its full id.`,
+        `${of} names ${found.length} of the ${YOURS}: ${each(own.filter((one) => found.includes(one.id)))}. Name one by its full id.`,
       ),
     };
   const sighted = tendiesNamed(of, sight.seen).flatMap((id) =>
@@ -122,7 +121,7 @@ const pick = (
       kind: "refused",
       answer: refused(
         "invalid",
-        `${of} names ${sighted.length} Tendies you can see, and none of them is yours to ${act.verb}: ${each(sighted)}. ${yoursWords(own, act.what)}`,
+        `${of} names ${sighted.length} Tendies you can see, and none of them is yours to ${act.verb}: ${each(sighted)}. ${yoursWords(own)}`,
       ),
     };
   if (sighted.length === 1)
@@ -130,7 +129,7 @@ const pick = (
       kind: "refused",
       answer: refused(
         "denied",
-        `${deniedWords(sight, sighted[0]!, act)} ${yoursWords(own, act.what)}`,
+        `${deniedWords(sight, sighted[0]!, act)} ${yoursWords(own)}`,
       ),
     };
   const listed = own.length === 0 ? "you have none" : `they are ${each(own)}`;
@@ -144,14 +143,10 @@ const pick = (
           own.map((one) => one.name),
         ),
       },
-      `${of} names none of the ${act.what}, and ${listed}`,
+      `${of} names none of the ${YOURS}, and ${listed}`,
     ),
   };
 };
-
-const LIVE = "Tendies one level down in your garden";
-
-const ENDED = "ended Tendies one level down in your garden";
 
 const inSight = (tend: Tend, own: readonly Own[]): Sight => {
   const roster = tend.roster();
@@ -173,28 +168,7 @@ const pickLive = (
   may: string,
 ): Picked => {
   const own = ownLive(tend);
-  return pick(of, own, inSight(tend, own), { what: LIVE, verb, may });
-};
-
-const pickEnded = (tend: Tend, of: string): Picked => {
-  const ended = ownEnded(tend);
-  const live = ownLive(tend);
-  const named =
-    tendiesNamed(of, ended).length === 0 ? tendiesNamed(of, live) : [];
-  const [still, ...more] = live.filter((one) => named.includes(one.id));
-  if (still !== undefined && more.length === 0)
-    return {
-      kind: "refused",
-      answer: refused(
-        "invalid",
-        `${still.name} (${still.id}) is yours but still live: end it first, then propose its deletion.`,
-      ),
-    };
-  return pick(of, ended, inSight(tend, live), {
-    what: ENDED,
-    verb: "propose the deletion of",
-    may: "end it and then propose its deletion",
-  });
+  return pick(of, own, inSight(tend, own), { verb, may });
 };
 
 const KEYS = WORDS.map((one) => one.word);
@@ -451,7 +425,7 @@ export const gardenWith = (limits: SourceLimits) =>
           ),
       },
       end: {
-        says: "Ends a Tendy one level down in your garden, whoever started it there, and keeps why it ended. of is its id or its name. A Tendy deeper down is ended by the Tendy it grows under, and one with Tendies under it ends once they have ended. An ended Tendy is archived: the person can restore it or delete it. The answer says what became of its work, in words you can repeat to the person: work on no pushed branch is on no branch a pull request can open from.",
+        says: "Ends a Tendy one level down in your garden, whoever started it there, and keeps why it ended. of is its id or its name. A Tendy deeper down is ended by the Tendy it grows under, and one with Tendies under it ends once they have ended. An ended Tendy is archived, and Tend itself asks the person whether to delete or keep it, so never ask them that. The answer says what became of its work, in words you can repeat to the person: work on no pushed branch is on no branch a pull request can open from.",
         input: { of: "string", why: "string" },
         onlyReads: false,
         reachesTendies: true,
@@ -511,7 +485,7 @@ export const gardenWith = (limits: SourceLimits) =>
           ),
       },
       archived: {
-        says: "The Tendies one level down in your garden that have ended: each one's id, name, role, when and why it ended, the last result it left (its id, outcome, words and when) or null, and the deletion proposed for it (who, why and when) or null.",
+        says: "The Tendies one level down in your garden that have ended: each one's id, name, role, when and why it ended, and the last result it left (its id, outcome, words and when) or null.",
         input: {},
         onlyReads: true,
         calledBy: "anyone",
@@ -525,19 +499,7 @@ export const gardenWith = (limits: SourceLimits) =>
               endedAt: one.endedAt,
               why: one.why,
               result: one.result,
-              deletion: one.deletion,
             })),
-          ),
-      },
-      proposeDeletion: {
-        says: "Proposes that an ended Tendy one level down in your garden be deleted for good, and why. It deletes nothing: it waits as one question on your proposals card, where the person picks Delete or Keep, and their answer reaches you as a letter. of is its id or its name, as garden.archived lists it, and a new proposal replaces the one before.",
-        input: { of: "string", why: "string" },
-        onlyReads: false,
-        reachesTendies: true,
-        calledBy: "anyone",
-        call: async (tend, input) =>
-          onPicked(pickEnded(tend, input.of), (id) =>
-            tend.proposeDeletion(id, input.why),
           ),
       },
     },

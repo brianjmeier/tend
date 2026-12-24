@@ -7,6 +7,7 @@ import type {
   ShownPage,
 } from "../../../../packages/view/src/index";
 import { waitsWords } from "../../../../packages/view/src/waiting";
+import { forAllKey, type Answering } from "./answering";
 import { SENDS } from "./keys";
 import { useShowWords } from "./shown-page";
 import { cx, Icon } from "../kit/icons";
@@ -82,6 +83,30 @@ export function AnswerPress({
       {ready ? <KeyHint keys="↵" /> : null}
     </PressButton>
   );
+}
+
+export function ForAllPresses({
+  view,
+  answering: { pressed, held, pickForAll },
+}: {
+  readonly view: AskView;
+  readonly answering: Pick<Answering, "pressed" | "held" | "pickForAll">;
+}) {
+  return view.forAll.map(({ label, word, says }) => {
+    const going = pressed === forAllKey(label) && !held;
+    return (
+      <PressButton
+        key={label}
+        look="plain"
+        glyph={going ? "busy" : "check"}
+        word={word}
+        title={says}
+        aria-busy={going || undefined}
+        disabled={held || pressed !== null}
+        onPress={() => pickForAll(label)}
+      />
+    );
+  });
 }
 
 export function CallFoot({

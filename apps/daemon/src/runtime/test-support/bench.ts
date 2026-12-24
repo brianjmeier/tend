@@ -1053,8 +1053,6 @@ const daemon = async (
         }),
       chooseRepository: async (_garden, repository) =>
         refused("invalid", heldRefusal(repository, [], HERE)!),
-      proposeDeletion: (by, tendy, why) =>
-        roster.proposeDeletion(tendy, by, why),
       archived: () => roster.archivedEntries(),
       above: (tendy, at) => roster.above(tendy, at),
       endedBy: (tendy) => roster.endedBy(tendy),

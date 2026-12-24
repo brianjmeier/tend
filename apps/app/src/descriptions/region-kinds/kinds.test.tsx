@@ -162,6 +162,7 @@ const ASK: AskView = {
   wordsDrawn: "linked",
   wants: { kind: "answer" },
   questions: [],
+  forAll: [],
   sendsOnPick: false,
   raisedBy: "itself",
   clear: {

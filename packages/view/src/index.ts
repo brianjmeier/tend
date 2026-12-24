@@ -412,6 +412,7 @@ export type AskView<W extends CallWants = CallWants> = {
   readonly wordsDrawn: WordsDrawn;
   readonly wants: W;
   readonly questions: readonly AskQuestionView[];
+  readonly forAll: readonly PickForAll[];
   readonly sendsOnPick: boolean;
   readonly raisedBy: AskRaisedBy;
   readonly clear: ClearOne;
@@ -420,6 +421,13 @@ export type AskView<W extends CallWants = CallWants> = {
   readonly argument: ShownPage | null;
   readonly waitsFor: string | null;
   readonly wentAheadOn: string | null;
+};
+
+/** One press that answers every question on the card with the same option, and sends it. */
+export type PickForAll = {
+  readonly label: string;
+  readonly word: string;
+  readonly says: string;
 };
 
 export type AskRaisedBy = "itself" | "tend";

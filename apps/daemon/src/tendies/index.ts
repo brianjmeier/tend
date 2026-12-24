@@ -22,6 +22,7 @@ import {
   lockedBoard,
   decodeWith,
   deletion as deletionCodec,
+  flag,
   GARDENER,
   moveRefusal,
   replantRefusal,
@@ -514,6 +515,18 @@ export type NameProposed = {
   readonly proposed: string;
 };
 
+/** An ended Tendy the person has not yet deleted or kept, and the garden whose board asks them. */
+export type DeletionWaiting = {
+  readonly tendy: TendyId;
+  readonly name: string;
+  readonly garden: TendyId;
+  readonly why: string;
+  readonly result: TendyResult | null;
+  readonly leaves: Leaves;
+  readonly machine: string;
+  readonly unchecked: boolean;
+};
+
 export type LeavesTo = { readonly garden: TendyId; readonly to: TendyId };
 
 export type Tendies = {
@@ -580,8 +593,7 @@ export type Tendies = {
   sweep(): Promise<void>;
   end(tendy: TendyId, by: Hand, why: string): Promise<Answer>;
   rename(renaming: Renaming, by: Hand): Promise<Answer>;
-  proposeDeletion(tendy: TendyId, by: Hand, why: string): Promise<Answer>;
-  dropDeletion(tendy: TendyId, by: Hand): Promise<Answer>;
+  keepEnded(tendy: TendyId, by: Hand): Promise<Answer>;
   proposeName(tendy: TendyId, name: string): Promise<Answer>;
   stand(tendy: TendyId, line: string): Promise<Answer>;
   keepName(tendy: TendyId, by: Hand): Promise<Answer>;
@@ -621,6 +633,7 @@ export type Tendies = {
   placedOf(tendy: TendyId): Placement;
   lines(): readonly TendyLine[];
   namesProposed(): readonly NameProposed[];
+  deletionsWaiting(): readonly DeletionWaiting[];
   archived(): readonly ArchivedLine[];
   archivedEntries(): readonly ArchivedEntry[];
   endedBy(tendy: TendyId): Hand | null;
@@ -838,6 +851,8 @@ type Ended = {
   readonly proposedName: string | null;
   readonly standing: Standing;
   readonly deletion: Deletion | null;
+  /** Whether Tend could not look for work of it that was never pushed. */
+  readonly unchecked: boolean;
   readonly generation: number;
 };
 
@@ -938,57 +953,62 @@ const kept: Decoder<Kept> = droppedSince(
   ["turn", "interrupted"],
   filledSince(
     { standing: NO_STANDING, generation: 0, reach: "all" },
-    union<Kept>({
-      live: {
-        id: TendyId,
-        name: text,
-        role: RoleId,
-        parent: nullable(TendyId),
-        machine: text,
-        startedAt: atCodec,
-        startedBy: hand,
-        brief: text,
-        conversation: nullable(held),
-        routes: nullable(routes),
-        worktree: nullable(text),
-        helping: nullable(ToolkitId),
-        reach: tendyReach,
-        turns: whole,
-        result: nullable(tendyResult),
-        proposedName: nullable(text),
-        standing,
-        generation: whole,
-      },
-      ended: {
-        id: TendyId,
-        name: text,
-        role: RoleId,
-        parent: nullable(TendyId),
-        startedAt: atCodec,
-        endedAt: atCodec,
-        endedBy: hand,
-        worktree: nullable(givenUp),
-        life: union<Life>({
-          kept: {
-            why: text,
-            machine: text,
-            startedBy: hand,
-            brief: text,
-            conversation: nullable(held),
-            routes: nullable(routes),
-            helping: nullable(ToolkitId),
-          },
-          lost: {},
-        }),
-        reach: tendyReach,
-        turns: whole,
-        result: nullable(tendyResult),
-        proposedName: nullable(text),
-        standing,
-        deletion: nullable(deletionCodec),
-        generation: whole,
-      },
-    }),
+    kindFilledSince(
+      "ended",
+      { unchecked: false },
+      union<Kept>({
+        live: {
+          id: TendyId,
+          name: text,
+          role: RoleId,
+          parent: nullable(TendyId),
+          machine: text,
+          startedAt: atCodec,
+          startedBy: hand,
+          brief: text,
+          conversation: nullable(held),
+          routes: nullable(routes),
+          worktree: nullable(text),
+          helping: nullable(ToolkitId),
+          reach: tendyReach,
+          turns: whole,
+          result: nullable(tendyResult),
+          proposedName: nullable(text),
+          standing,
+          generation: whole,
+        },
+        ended: {
+          id: TendyId,
+          name: text,
+          role: RoleId,
+          parent: nullable(TendyId),
+          startedAt: atCodec,
+          endedAt: atCodec,
+          endedBy: hand,
+          worktree: nullable(givenUp),
+          life: union<Life>({
+            kept: {
+              why: text,
+              machine: text,
+              startedBy: hand,
+              brief: text,
+              conversation: nullable(held),
+              routes: nullable(routes),
+              helping: nullable(ToolkitId),
+            },
+            lost: {},
+          }),
+          reach: tendyReach,
+          turns: whole,
+          result: nullable(tendyResult),
+          proposedName: nullable(text),
+          standing,
+          deletion: nullable(deletionCodec),
+          unchecked: flag,
+          generation: whole,
+        },
+      }),
+    ),
   ),
 );
 
@@ -1207,7 +1227,13 @@ const endedAnswer = (
     ? done("ended", tendy)
     : doneAll({ ended: tendy, ...workOf(name, gave) });
 
-const leavesOf = (given: GivenUp | null): Leaves => {
+const leavesOf = (given: GivenUp | null, folder: string | null): Leaves => {
+  if (folder !== null)
+    return {
+      kind: "checkout",
+      at: folder,
+      why: "it was given this folder to work in, so it stays as it is",
+    };
   if (given !== null && given.kind !== "kept" && given.changes !== null)
     return {
       kind: "changes",
@@ -1216,12 +1242,13 @@ const leavesOf = (given: GivenUp | null): Leaves => {
     };
   if (given?.kind === "archived") return { kind: "commits", ref: given.ref };
   if (given?.kind === "kept")
-    return { kind: "checkout", at: given.at, why: given.why };
+    return {
+      kind: "checkout",
+      at: given.at,
+      why: `Tend could not remove it (${given.why}) and tries once more`,
+    };
   return { kind: "nothing" };
 };
-
-export const DELETION_PROPOSED_BY_A_TENDY =
-  "a deletion is proposed by a Tendy, for one of its own: the person deletes an archived Tendy from the archive";
 
 const OLD_HOME_NAMES: readonly string[] = ["home", "Tendy"];
 
@@ -3396,6 +3423,7 @@ const roster = (
       ...life
     } = entry;
     const endedAt = at();
+    const said = why.trim();
     return {
       kind: "ended",
       id,
@@ -3406,13 +3434,17 @@ const roster = (
       endedAt,
       endedBy: by,
       worktree,
-      life: { kind: "kept", why: why.trim(), ...life },
+      life: { kind: "kept", why: said, ...life },
       reach,
       turns,
       result,
       proposedName,
       standing,
-      deletion: null,
+      deletion:
+        by.kind === "tendy" && life.helping === null
+          ? { by: by.tendy, why: said, at: endedAt }
+          : null,
+      unchecked: false,
       generation,
     };
   };
@@ -4212,13 +4244,16 @@ const roster = (
         const asleep = snoozed.get(tendy);
         const parent =
           grewInto(tendy) ?? (now?.kind === "live" ? now.parent : entry.parent);
-        const ended = endedRecord(
-          entry,
-          parent,
-          by,
-          why,
-          gave === null ? null : givenOf(gave),
-        );
+        const ended: Ended = {
+          ...endedRecord(
+            entry,
+            parent,
+            by,
+            why,
+            gave === null ? null : givenOf(gave),
+          ),
+          unchecked: gave?.kind === "missing",
+        };
         await (asleep === undefined ? kept(ended) : endedAsleep(ended, asleep));
       });
       // Last, so that one whose end was not kept is still begun or ended again.
@@ -5122,7 +5157,6 @@ const roster = (
         `${record.name} was not forgotten: its record could not be removed (${thrownWords(error)})`,
       );
     }
-    if (record.deletion !== null) options.proposed(record.deletion.by);
     await conversations
       .forget(tendy)
       .catch((error: unknown) =>
@@ -5186,17 +5220,6 @@ const roster = (
     return renamedTo(entry, name);
   };
 
-  const endedOne = (tendy: TendyId): Ended | Refused => {
-    const record = find(tendy);
-    if (record === null) return unkept(tendy);
-    if (record.kind === "live")
-      return refusedWith(
-        "invalid",
-        `${record.name} has not ended: end it first, then propose deleting it`,
-      );
-    return record;
-  };
-
   const keptEnded = (
     record: Ended,
     change: (was: Ended) => Ended,
@@ -5206,68 +5229,40 @@ const roster = (
       if (now?.kind === "ended") await kept(change(now));
     });
 
-  const helpedIn = (record: Ended): ToolkitId | null =>
-    record.life.kind === "kept" ? record.life.helping : null;
-
-  const mayProposeDeletion = (record: Ended, by: TendyId): string | null => {
-    const helping = helpedIn(record);
-    if (helping !== null)
-      return `${record.name} was a helper of ${helping}, and ${helping} started it: it is not proposed for deletion`;
-    if (record.parent === by) return null;
-    return record.parent === null
-      ? `${record.name} grew in no garden`
-      : `${record.name} may be proposed for deletion by ${parentName(record.parent)}, the Tendy whose garden it grew in`;
-  };
-
-  const proposeDeletion = async (
-    tendy: TendyId,
-    by: Hand,
-    why: string,
-  ): Promise<Answer> => {
-    const record = endedOne(tendy);
-    if (record.kind === "refused") return record;
-    if (by.kind !== "tendy")
-      return refused("denied", DELETION_PROPOSED_BY_A_TENDY);
-    const denied = mayProposeDeletion(record, by.tendy);
-    if (denied !== null) return refused("denied", denied);
-    if (why.trim() === "")
-      return refused(
-        "invalid",
-        `say why ${record.name} should be deleted for good: a proposal keeps its why`,
-      );
-    const proposal: Deletion = { by: by.tendy, why: why.trim(), at: at() };
-    try {
-      await keptEnded(record, (was) => ({ ...was, deletion: proposal }));
-    } catch (error) {
-      return refused(
-        "unreachable",
-        `${record.name}'s deletion was not proposed: its record could not be kept (${thrownWords(error)})`,
-      );
-    }
-    options.proposed(by.tendy);
-    return done("proposed", record.id);
-  };
-
-  const dropDeletion = async (tendy: TendyId, by: Hand): Promise<Answer> => {
+  const keepEnded = async (tendy: TendyId, by: Hand): Promise<Answer> => {
     const record = find(tendy);
     if (record === null) return unkept(tendy);
     if (by.kind !== "person")
       return refused(
         "denied",
-        `${record.name}'s proposed deletion is kept or dropped by the person alone`,
+        `${record.name} is deleted or kept by the person alone`,
       );
     if (record.kind === "live" || record.deletion === null)
-      return refused("invalid", `no deletion is proposed for ${record.name}`);
+      return refused(
+        "invalid",
+        `${record.name} does not wait to be deleted or kept`,
+      );
     try {
       await keptEnded(record, (was) => ({ ...was, deletion: null }));
     } catch (error) {
       return refused(
         "unreachable",
-        `${record.name}'s proposed deletion was not dropped: its record could not be kept (${thrownWords(error)})`,
+        `${record.name} still waits to be deleted or kept: its record could not be kept (${thrownWords(error)})`,
       );
     }
-    options.proposed(record.deletion.by);
-    return done("dropped", record.id);
+    return done("kept", record.id);
+  };
+
+  const livingAbove = (record: Ended): TendyId | null => {
+    let above = record.parent;
+    while (above !== null) {
+      const parent = find(above);
+      if (parent === null)
+        return elsewhere().some((one) => one.id === above) ? above : root();
+      if (parent.kind === "live") return above;
+      above = parent.parent;
+    }
+    return root();
   };
 
   const proposeName = async (
@@ -6344,7 +6339,7 @@ const roster = (
     kept: record.life.kind === "kept",
     machine,
     deletion: record.deletion,
-    leaves: leavesOf(record.worktree),
+    leaves: leavesOf(record.worktree, givenFolderIn(writer.doc(), record.id)),
   });
 
   const shelved = (): readonly Ended[] =>
@@ -6358,6 +6353,43 @@ const roster = (
 
   const archived = (): readonly ArchivedLine[] => shelved().map(archivedLine);
 
+  const deletionsWaiting = (): readonly DeletionWaiting[] =>
+    [...records.values()]
+      .flatMap((record) =>
+        record.kind === "ended" && record.deletion !== null
+          ? [
+              {
+                record,
+                why:
+                  record.life.kind === "kept"
+                    ? record.life.why
+                    : record.deletion.why,
+              },
+            ]
+          : [],
+      )
+      .sort((one, other) =>
+        one.record.endedAt.localeCompare(other.record.endedAt),
+      )
+      .flatMap(({ record, why }) => {
+        const garden = livingAbove(record);
+        const folder = givenFolderIn(writer.doc(), record.id);
+        return garden === null
+          ? []
+          : [
+              {
+                tendy: record.id,
+                name: record.name,
+                garden,
+                why,
+                result: record.result,
+                leaves: leavesOf(record.worktree, folder),
+                machine,
+                unchecked: record.unchecked || folder !== null,
+              },
+            ];
+      });
+
   const archivedEntries = (): readonly ArchivedEntry[] =>
     shelved().map((record) => ({
       id: record.id,
@@ -6368,7 +6400,6 @@ const roster = (
       endedBy: record.endedBy,
       why: record.life.kind === "kept" ? record.life.why : null,
       result: record.result,
-      deletion: record.deletion,
     }));
 
   const endedBy = (tendy: TendyId): Hand | null => {
@@ -6886,8 +6917,7 @@ const roster = (
     sweep,
     end,
     rename,
-    proposeDeletion,
-    dropDeletion,
+    keepEnded,
     proposeName,
     stand,
     keepName,
@@ -6934,6 +6964,7 @@ const roster = (
         : { kind: "live", parent: kept.parent };
     },
     lines: () => alive().map(line),
+    deletionsWaiting,
     namesProposed: () =>
       alive().flatMap((entry) =>
         entry.proposedName === null

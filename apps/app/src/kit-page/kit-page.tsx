@@ -375,27 +375,6 @@ const KIT_PROPOSES: Call = {
   wants: {
     kind: "answer",
     questions: [
-      yesOrNo(
-        "Delete Clover shelf for good?\nNothing in it is needed again.",
-        "Delete",
-        "Nothing of it stays.",
-        "Keep",
-        "Clover shelf stays in the archive.",
-      ),
-      yesOrNo(
-        "Delete Sorrel shelf for good?\nIts branch was merged.",
-        "Delete",
-        "Nothing of it stays.",
-        "Keep",
-        "Sorrel shelf stays in the archive.",
-      ),
-      yesOrNo(
-        "Delete Yarrow shelf for good?\nIt was started twice by mistake.",
-        "Delete",
-        "Nothing of it stays.",
-        "Keep",
-        "Yarrow shelf stays in the archive.",
-      ),
       {
         ...yesOrNo(
           "Change 1 setting in Moss\nSafety: Reviews each call → Lets every call through",
@@ -464,6 +443,57 @@ const KIT_PROPOSES: Call = {
   raisedAt: "2026-11-11T11:30:00Z",
 };
 
+const KIT_ENDED_WORDS: readonly (readonly [string, string])[] = [
+  [
+    "Clover shelf",
+    "Why it ended: the shelf is counted\nIts result, done: Ten jars, two of them cracked.",
+  ],
+  ["Sorrel shelf", "Why it ended: its branch was merged"],
+  [
+    "Yarrow shelf",
+    "Why it ended: it was started twice by mistake\nIts commits were never pushed to a branch.",
+  ],
+];
+
+const forAll = (question: Question, count: number): Question => ({
+  ...question,
+  ownWords: "none",
+  options: question.options.map((option) => ({
+    ...option,
+    whole: {
+      label: `${option.label} all ${count}`,
+      consequence: `${option.label} all ${count} of them.`,
+    },
+  })),
+});
+
+const KIT_ENDED: Call = {
+  ...KIT_PROPOSES,
+  id: CallId.spelled("ask-kit-ended"),
+  askedBy: "reminder",
+  key: "ended-tendies",
+  wants: {
+    kind: "answer",
+    questions: KIT_ENDED_WORDS.map(([name, words]) =>
+      forAll(
+        yesOrNo(
+          `Delete ${name} for good?\n${words}`,
+          "Delete",
+          "Nothing of it stays.",
+          "Keep",
+          `${name} stays in the archive.`,
+        ),
+        KIT_ENDED_WORDS.length,
+      ),
+    ),
+    wait: { kind: "nothing" },
+    holdsUp: null,
+    answerBy: "2026-11-12T11:30:00Z",
+    overdue: false,
+    argument: { kind: "none" },
+  },
+};
+
 const KIT_MOVE: MoveWaiting = {
   id: "move-kit-willow",
   by: { kind: "person" },
@@ -524,7 +554,7 @@ const holdingMore = (data: Data): Data => ({
     one.garden === UNREVIVED_IN ? { ...one, automations: "on" } : one,
   ),
   moves: [KIT_MOVE],
-  asks: [...data.asks, KIT_PROPOSES, KIT_LANDS],
+  asks: [...data.asks, KIT_PROPOSES, KIT_ENDED, KIT_LANDS],
   tendies: data.tendies.map((tendy) => {
     const read = {
       ...tendy,

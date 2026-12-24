@@ -153,7 +153,7 @@ export const staysWords = (leaves: Leaves, machine: string): string => {
       `Its changes that were not committed can no longer be restored: they stay only ${refPlaceWords(leaves.ref, machine)}.`,
     ].join(" ");
   if (leaves.kind === "checkout")
-    return `Its checkout stays at ${leaves.at}: ${leaves.why}.`;
+    return `Its folder is at ${leaves.at}: ${leaves.why}.`;
   return "Nothing of it stays.";
 };
 

@@ -67,6 +67,7 @@ const CAP_ASK: AskView = {
       settings: null,
     },
   ],
+  forAll: [],
   sendsOnPick: true,
   raisedBy: "itself",
   clear: {
@@ -125,6 +126,7 @@ const SPLIT_ASK: AskView = {
       settings: null,
     },
   ],
+  forAll: [],
   sendsOnPick: false,
   raisedBy: "itself",
   clear: {
@@ -158,6 +160,7 @@ const LOOK: AskView = {
     shows: { kind: "link", url: "https://example.com/refunds-demo" },
   },
   questions: [],
+  forAll: [],
   sendsOnPick: false,
   clear: {
     act: { kind: "dismiss", ask: DEMO },
