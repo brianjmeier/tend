@@ -57,7 +57,7 @@ import { Card, InOneCard, useCard } from "../../card";
 import { DrawingCard, RegionHeading } from "../../region-kinds/regions";
 import { useNotesOfAsks } from "../../asked-about";
 import { CardFace, CardTitle } from "../card/card";
-import { Linked } from "../../../transcript/markdown";
+import { Drawn } from "../../../transcript/markdown";
 
 type Reach = "own" | "inside";
 
@@ -154,7 +154,7 @@ function Closed({
       <AlertMark size={15} />
       <span className="flex min-w-0 flex-1 basis-[11rem] flex-col touch:basis-[16rem]">
         <span className="text-ui font-semibold text-ink [overflow-wrap:anywhere]">
-          <Linked text={ask.title} />
+          <Drawn text={ask.title} drawn={ask.wordsDrawn} />
         </span>
         {own ? null : (
           <span className="text-meta text-muted">
@@ -262,7 +262,7 @@ function OneNote({
   return (
     <CallHolder ask={first} name={title}>
       <CardFace stop={false}>
-        <CardTitle words={title} byline={null} />
+        <CardTitle words={title} wordsDrawn={first.wordsDrawn} byline={null} />
         <InOneCard.Provider value={title}>
           <div
             data-asks-note=""

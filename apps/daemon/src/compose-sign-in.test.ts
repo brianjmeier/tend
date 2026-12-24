@@ -190,6 +190,21 @@ describe("a Tendy asks the person to sign in to a program on its machine, and ne
     ]);
   });
 
+  test("the program's sign-in runs with the environment it declares", async () => {
+    const b = await bench();
+    await asked(b);
+    const started = b.fake
+      .ran()
+      .find((cmd) => cmd.args.join(" ") === LOGIN.join(" "));
+    await b.daemon.stop();
+    const env = new Map(started?.env ?? []);
+    expect([
+      env.get("CLOUDSDK_CORE_DISABLE_FILE_LOGGING"),
+      env.get("CLOUDSDK_CORE_VERBOSITY"),
+      env.get("CLOUDSDK_CORE_LOG_HTTP"),
+    ]).toEqual(["true", "warning", "false"]);
+  });
+
   test("the person's code goes to the program's stdin, the Tendy hears it signed in, and the code is in no answer, letter, stream or file", async () => {
     const b = await bench();
     const { answer, program } = await asked(b);

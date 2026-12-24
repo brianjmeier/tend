@@ -12,6 +12,7 @@ import {
   type TableAlignment,
 } from "../../../../packages/protocol/src/markdown-blocks";
 import type { MachineLink } from "../../../../packages/protocol/src/index";
+import type { WordsDrawn } from "../../../../packages/view/src/index";
 import {
   renderMarkdownInline,
   renderPlainLinks,
@@ -168,6 +169,30 @@ export function Linked({ text }: { readonly text: string }) {
   return (
     <NoLiveWords>
       <LinkedLive text={text} />
+    </NoLiveWords>
+  );
+}
+
+export function DrawnLive({
+  text,
+  drawn,
+}: {
+  readonly text: string;
+  readonly drawn: WordsDrawn;
+}) {
+  return drawn === "linked" ? <LinkedLive text={text} /> : <>{text}</>;
+}
+
+export function Drawn({
+  text,
+  drawn,
+}: {
+  readonly text: string;
+  readonly drawn: WordsDrawn;
+}) {
+  return (
+    <NoLiveWords>
+      <DrawnLive text={text} drawn={drawn} />
     </NoLiveWords>
   );
 }

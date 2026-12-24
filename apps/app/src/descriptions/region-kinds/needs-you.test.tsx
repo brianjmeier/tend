@@ -54,6 +54,7 @@ const CAP_ASK: AskView = {
   title: "Cap per endpoint, or per plan?",
   line: "Cap per endpoint, or per plan?",
   why: null,
+  wordsDrawn: "linked",
   wants: { kind: "answer" },
   questions: [
     {
@@ -102,6 +103,7 @@ const SPLIT_ASK: AskView = {
   title: "Two questions",
   line: "Which slice goes first? And one more question.",
   why: null,
+  wordsDrawn: "linked",
   wants: { kind: "answer" },
   questions: [
     {

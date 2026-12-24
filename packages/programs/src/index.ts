@@ -1,4 +1,5 @@
 import type { NativeMcp } from "./mcp";
+import type { Vars } from "./environment";
 import {
   GRAMMAR,
   idKind,
@@ -703,6 +704,7 @@ export const sharedTakes = (
 export type SignIn = {
   readonly login: readonly string[];
   readonly device: boolean;
+  readonly logsOff: Vars;
 };
 
 export type SignedInFile = {

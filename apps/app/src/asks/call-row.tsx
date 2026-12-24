@@ -8,7 +8,7 @@ import { cx } from "../kit/icons";
 import { FACT } from "../kit/list-row";
 import { FOCUS_RING } from "../kit/primitives";
 import { RoleChip } from "../kit/role-chip";
-import { LinkedLive } from "../transcript/markdown";
+import { DrawnLive } from "../transcript/markdown";
 import { linksByName } from "../../../../packages/protocol/src/index";
 
 export type CallKeys = {
@@ -62,14 +62,14 @@ export function CallRow({
           <span className={cx(FACT, "flex-none")}>{view.at}</span>
         </div>
         <p className="m-0 mt-1 text-ui font-semibold text-ink [overflow-wrap:anywhere]">
-          <LinkedLive text={view.title} />
+          <DrawnLive text={view.title} drawn={view.wordsDrawn} />
         </p>
         {why === null ? null : (
           <p
             data-ask-why=""
             className="m-0 mt-1 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]"
           >
-            <LinkedLive text={why} />
+            <DrawnLive text={why} drawn={view.wordsDrawn} />
           </p>
         )}
         <div className="mt-2 flex min-w-0 flex-col gap-2 empty:hidden">

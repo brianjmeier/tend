@@ -159,6 +159,7 @@ const ASK: AskView = {
   title: "Cap per endpoint, or per plan?",
   line: "Cap per endpoint, or per plan?",
   why: null,
+  wordsDrawn: "linked",
   wants: { kind: "answer" },
   questions: [],
   sendsOnPick: false,

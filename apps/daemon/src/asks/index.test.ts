@@ -73,7 +73,7 @@ import {
 } from "../state/index";
 import {
   ASKS_KEPT,
-  hiddenAnswer,
+  unwrittenAnswer,
   type AnswerRead,
   LOOK_UNANSWERED,
   SHOWN_CHANGED,
@@ -3301,34 +3301,34 @@ describe("an answer that holds hidden words", () => {
     raisedAt: at,
   };
 
-  test("is one with words for a masked question; picks, words for a shown question and an ask not listed are not", () => {
+  test("is never written down with words for a masked question or to an ask no longer listed; picks and words for a shown question are", () => {
     const answering = (
       ask: string,
       replies: Answering["replies"],
     ): Answering => ({ ask: CallId.spelled(ask), version: 1, replies });
     expect([
-      hiddenAnswer(
+      unwrittenAnswer(
         [asked],
         answering("ask-far", [
           pickedReply("Yes", ""),
           { kind: "words", words: "npm_x" },
         ]),
       ),
-      hiddenAnswer(
+      unwrittenAnswer(
         [asked],
         answering("ask-far", [
           { kind: "words", words: "go" },
           { kind: "picked", labels: [], words: "" },
         ]),
       ),
-      hiddenAnswer(
+      unwrittenAnswer(
         [asked],
         answering("ask-other", [
           pickedReply("Yes", ""),
           { kind: "words", words: "npm_x" },
         ]),
       ),
-    ]).toEqual([true, false, false]);
+    ]).toEqual(["hidden", null, "unlisted"]);
   });
 });
 
@@ -3659,8 +3659,12 @@ describe("an ask for secrets, opened by secrets.ask", () => {
     const b = await bench(recording().send);
     const id = idOf(await b.asks.raiseSecrets(FERN.id, SECRETS));
     expect(
-      hiddenAnswer(b.asks.open(), { ask: id, version: 1, replies: [...TYPED] }),
-    ).toBe(true);
+      unwrittenAnswer(b.asks.open(), {
+        ask: id,
+        version: 1,
+        replies: [...TYPED],
+      }),
+    ).toBe("hidden");
   });
 
   test("after a restart on the same state an open ask for secrets stays open and is answered as before", async () => {
