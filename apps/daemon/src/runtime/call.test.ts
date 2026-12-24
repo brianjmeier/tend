@@ -454,6 +454,7 @@ const planted = (
         says: "Replies on a thread.",
         input: { thread: "string" },
         onlyReads: false,
+        reachesTendies: false,
         calledBy: "anyone",
         call: async (tend, input) =>
           tend.reply(ThreadId.spelled(input.thread), "fixed"),
@@ -3183,6 +3184,16 @@ describe("a Tendy started with limited reach", () => {
       [],
       "done",
       1,
+    ]);
+  });
+
+  test("its toolkit's code replies on no comment thread for it", async () => {
+    const b = await limited();
+    const replied = await call(b, "probe.reply", { thread: "th-1" });
+    expect([kindOf(replied), whyOf(replied), b.c.events]).toEqual([
+      "denied",
+      `${BUILDER} was started with limited reach: it neither writes to another Tendy nor starts one, so this reply did not run`,
+      [],
     ]);
   });
 
