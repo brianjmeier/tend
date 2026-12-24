@@ -38,6 +38,7 @@ import {
   rpc,
   scratch,
   servedBy,
+  startUnder,
   staticRealRolesCode,
   tendyToken,
   until,
@@ -651,7 +652,9 @@ describe("one card per Tendy and sign-in", () => {
       (one) => one.from === b.daemon.home,
     );
     await b.daemon.stop();
-    expect([cards.length, again]).toEqual([1, first]);
+    const waitedOn = (answer: Answer): unknown =>
+      answer.kind === "queued" ? answer.condition.on : answer;
+    expect([cards.length, waitedOn(again)]).toEqual([1, waitedOn(first)]);
   });
 });
 
@@ -751,5 +754,62 @@ describe("Restart sign-in in Settings begins afresh", () => {
       null,
       { kind: "done", done: { signedIn: "notes" } },
     ]);
+  });
+});
+
+describe("two Tendies' cards on one sign-in", () => {
+  test("clearing one Tendy's card leaves the sign-in open for the other's, which the person finishes, and that Tendy hears it signed in", async () => {
+    const b = await notesBench();
+    const second = await startUnder(b.daemon, "gardener", b.daemon.home);
+    const secondCall = await callerIn(b.daemon, second);
+    await notesAsked(b, "fromTheCard");
+    await secondCall("secrets.signIn", {
+      kind: "mcpServer",
+      name: "notes",
+      why: NOTES_WHY,
+      opens: "fromTheCard",
+    });
+    const cards = (await firstData(b.daemon)).data.asks.filter(
+      (one) => one.wants.kind === "secret",
+    );
+    const mine = cards.find((one) => one.from === b.daemon.home)!;
+    const theirs = cards.find((one) => one.from === second)!;
+    await rpc(b.daemon, "asks.dismiss", b.daemon.app, { ask: mine.id });
+    await until(
+      () => cardOf(b),
+      (seen) => seen === null,
+    );
+    const answered = await pasted(b, theirs, b.remote.approve(pageOf(theirs)));
+    const told = await letterWith(b, second, signedInWords("notes"));
+    const signed = await notesSignedIn(b);
+    await b.daemon.stop();
+    expect([cards.length, pageOf(mine) === pageOf(theirs)]).toEqual([2, true]);
+    expect([answered.status, signed]).toEqual([200, true]);
+    expect(told).toContain(signedInWords("notes"));
+  });
+});
+
+describe("a Tendy hears when the page it asked to open at once opens from the card instead", () => {
+  test("the second at-once ask within the while answers that the person opens the page from the card", async () => {
+    const b = await notesBench();
+    const first = await notesAsked(b, "atOnce");
+    const card = (await cardOf(b))!;
+    await b.call("messages.withdraw", {
+      ask: card.id,
+      why: "asking again",
+      answeredElsewhere: null,
+    });
+    await until(
+      () => cardOf(b),
+      (seen) => seen === null,
+    );
+    const again = await notesAsked(b, "atOnce");
+    await b.daemon.stop();
+    const waitsFor = (answer: Answer): string =>
+      answer.kind === "queued" ? answer.condition.waitsFor : "";
+    expect(waitsFor(first).includes("from the card")).toBe(false);
+    expect(waitsFor(again)).toContain(
+      "opening its page from the card's link: Tend opened it at once for you less than 5 minutes ago, so it did not open it again",
+    );
   });
 });
