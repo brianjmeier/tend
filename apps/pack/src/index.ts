@@ -516,6 +516,7 @@ export const LEASE_WORKER = [
   "src/drivers/index.ts",
   "src/drivers/supabase/checkout.ts",
   "src/drivers/supabase/commands.ts",
+  "src/drivers/supabase/connect.ts",
   "src/drivers/supabase/files.ts",
   "src/drivers/supabase/index.ts",
   "src/drivers/supabase/project.ts",

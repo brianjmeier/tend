@@ -1130,6 +1130,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       env: {
         DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:54322/postgres",
       },
+      otherEnvFiles: {},
       seed: ["bun", "run", "db:seed", "--fixtures", "acceptance"],
       seedNeeds: "db",
       seedRequires: "",
@@ -1182,7 +1183,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       AUTOMATIONS_SAY,
       {
         label:
-          "How a checkout is pointed at its database and seeded: the env file and its lines, and the seed command with what it needs",
+          "How a checkout is pointed at its database and seeded: the env files and their lines, and the seed command with what it needs",
         to: null,
         effect: [
           '`envFile`: `""` → `".env"`',
