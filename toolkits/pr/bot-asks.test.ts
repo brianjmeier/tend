@@ -1551,7 +1551,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
 
   test("pr.askBot says the rule it keeps, and pr.resolveBot keeps its words from main", () => {
     expect(pr.tools.askBot?.says).toBe(
-      "Ask the review bot for a review: posts exactly the comment the person's pr.botAsk setting names, which names the bot with @. Up to three confirmed asks per head, at least 15 minutes apart. An ask the bot answers with its review limit reached spends none of the three, and the next waits until the time the bot names. Tend posts only while the pull request is open, not a draft, has no conflicts, every check but the bot's own is green, the bot's own check is not running, the head is as old as pr.botNudgeAfter and the bot has left no review on that commit. Called by hand or by Tend's clock, the rule decides: where no ask is due it posts nothing and says why. A lost response spends no ask and starts no wait until GitHub shows the comment. Tend checks before retrying. After three confirmed asks with no review on the commit, Tend's clock asks the bot to resolve its threads.",
+      "Ask the review bot for a review: posts exactly the comment the person's pr.botAsk setting names, which names the bot with @. Up to three confirmed asks per head, at least 15 minutes apart. Up to three asks the bot answers with its review limit reached spend none of the three, and the next waits until the time the bot names if that is later. Tend posts only while the pull request is open, not a draft, has no conflicts, every check but the bot's own is green, the bot's own check is not running, the head is as old as pr.botNudgeAfter and the bot has left no review on that commit. Called by hand or by Tend's clock, the rule decides: where no ask is due it posts nothing and says why. A lost response spends no ask and starts no wait until GitHub shows the comment. Tend checks before retrying. After three confirmed asks with no review on the commit, Tend's clock asks the bot to resolve its threads.",
     );
     expect(pr.tools.resolveBot?.says).toBe(
       "Ask the review bot to resolve its threads: posts exactly the comment the person's pr.botNudge setting names, once per head; asked again at the same head it posts nothing and says so.",
@@ -1742,26 +1742,30 @@ describe("the review bot named in pr.botAsk is nudged by the clock alone when it
     expect(postsSeen(g)).toEqual([CR_ASK, CR_ASK, CR_ASK, CR_RESOLVE]);
   });
 
-  test("an ask the bot answers with its review limit reached spends none of the three, and the next waits until the time the bot names", async () => {
-    const SECOND = 1000;
-    const limited = (second: number, minutes: number): Shown => ({
-      ...RIPE_CR,
-      comments: [
-        {
-          id: "SUM",
-          author: RABBIT,
-          body: `Review limit reached. Next included review available in ${minutes} minutes.`,
-          createdAt: at(-60),
-          lastEditedAt: new Date(START + second * SECOND).toISOString(),
-        },
-      ],
-    });
-    const { g, call } = unheld(CR_ASK, CR_RESOLVE);
-    posting(g, 4);
-    const askAt = async (second: number, shown: Shown) => {
+  const SECOND = 1000;
+  const limited = (second: number, minutes: number): Shown => ({
+    ...RIPE_CR,
+    comments: [
+      {
+        id: "SUM",
+        author: RABBIT,
+        body: `Review limit reached. Next included review available in ${minutes} minutes.`,
+        createdAt: at(-60),
+        lastEditedAt: new Date(START + second * SECOND).toISOString(),
+      },
+    ],
+  });
+  const askingAt =
+    (g: Garden, call: (name: string) => Promise<Answer>) =>
+    async (second: number, shown: Shown) => {
       await g.advance(START + second * SECOND - g.world.clock.now());
       return doneOf(await byHand(g, call, shown));
     };
+
+  test("an ask the bot answers with its review limit reached spends none of the three, and the next waits until the time the bot names", async () => {
+    const { g, call } = unheld(CR_ASK, CR_RESOLVE);
+    posting(g, 4);
+    const askAt = askingAt(g, call);
     const first = await askAt(0, RIPE_CR);
     const second = await askAt(1797, limited(11, 7));
     const early = await askAt(3597, limited(1808, 41));
@@ -1780,6 +1784,32 @@ describe("the review bot named in pr.botAsk is nudged by the clock alone when it
       false,
     ]);
     expect(postsSeen(g)).toEqual([CR_ASK, CR_ASK, CR_ASK]);
+  });
+
+  test("a bot that says its next review is available in 0 minutes after every ask is asked no sooner than every 15 minutes, and its limited asks spend the three only past their own three", async () => {
+    const { g, call } = unheld(CR_ASK, CR_RESOLVE);
+    posting(g, 8);
+    const askAt = askingAt(g, call);
+    const asks = [0, 900, 1800, 2700, 3600, 4500, 5400];
+    const answers = await asks.reduce<
+      Promise<readonly { early: boolean; due: boolean }[]>
+    >(async (before, second, n) => {
+      const done = await before;
+      const shown = n === 0 ? RIPE_CR : limited((asks[n - 1] ?? 0) + 11, 0);
+      const early = n > 0 && Boolean((await askAt(second - 60, shown)).posted);
+      const due = Boolean((await askAt(second, shown)).posted);
+      return [...done, { early, due }];
+    }, Promise.resolve([]));
+    expect(answers).toEqual([
+      { early: false, due: true },
+      { early: false, due: true },
+      { early: false, due: true },
+      { early: false, due: true },
+      { early: false, due: true },
+      { early: false, due: true },
+      { early: false, due: false },
+    ]);
+    expect(postsSeen(g).length).toBe(6);
   });
 
   test("a rate-limited or review-limit reply that says reviewing, or another bot saying it is reviewing, never holds the resolve back", async () => {
