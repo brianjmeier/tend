@@ -33,6 +33,7 @@ import { decoded } from "../../packages/protocol/test-support/decoded";
 import { missingPull, missingRepository } from "./fixtures";
 import pr from "./index";
 import {
+  JOB_LINES,
   LOG_LINES,
   LOGS_WITHIN_MS,
   PAGE_BYTES,
@@ -80,6 +81,8 @@ const planted = (token: string | null): Garden => {
 };
 
 const ONE = { owner: "o", repo: "r", number: 1 };
+
+const FAILING = { owner: "o", repo: "r", of: { kind: "failing", number: 1 } };
 
 const call = (g: Garden, name: string, input: Json): Promise<Answer> =>
   g.wear("lander").call(name, input);
@@ -758,7 +761,11 @@ test("a superseded review job is absent from the head, its CI debt and its logs"
       await call(
         g,
         name,
-        name === "pr.view" ? { ...ONE, reading: "whole" } : ONE,
+        name === "pr.view"
+          ? { ...ONE, reading: "whole" }
+          : name === "pr.logs"
+            ? FAILING
+            : ONE,
       ),
     );
     if (name === "pr.view")
@@ -796,7 +803,7 @@ describe("pr.logs", () => {
       status(200, [], "\u001b[31mlint slow\u001b[0m\n"),
     );
 
-    const done = doneOf(await call(g, "pr.logs", ONE));
+    const done = doneOf(await call(g, "pr.logs", FAILING));
     const [e2e, lint] = done.checks as readonly {
       readonly check: string;
       readonly log: string;
@@ -843,7 +850,7 @@ describe("pr.logs", () => {
       `${REST}/commits/${head(1, 3)}/check-runs?per_page=100`,
       ok({ total_count: 0, check_runs: [] }),
     );
-    const done = doneOf(await call(g, "pr.logs", ONE));
+    const done = doneOf(await call(g, "pr.logs", FAILING));
     const asked = g.world.http
       .sent()
       .filter((request) => request.method === "POST")
@@ -882,7 +889,7 @@ describe("pr.logs", () => {
     for (const job of [21, 22])
       g.world.http.respondNever("GET", `${REST}/actions/jobs/${job}/logs`);
     let finished = false;
-    const reading = call(g, "pr.logs", ONE).then((answer) => {
+    const reading = call(g, "pr.logs", FAILING).then((answer) => {
       finished = true;
       return answer;
     });
@@ -912,7 +919,7 @@ describe("pr.logs", () => {
     );
     g.world.http.respondNever("GET", `${REST}/actions/jobs/21/logs`);
     g.world.http.respondNever("GET", `${REST}/actions/jobs/22/logs`);
-    const reading = call(g, "pr.logs", ONE);
+    const reading = call(g, "pr.logs", FAILING);
     await flush();
     g.clock.advance(READ_STALL_MS);
     await flush();
@@ -954,7 +961,8 @@ describe("pr.logs", () => {
       status(404, [], '{"message": "Not Found"}'),
     );
 
-    const [deploy] = doneOf(await call(g, "pr.logs", ONE)).checks as readonly {
+    const [deploy] = doneOf(await call(g, "pr.logs", FAILING))
+      .checks as readonly {
       readonly log: string | null;
       readonly cut: string;
     }[];
@@ -973,19 +981,270 @@ describe("pr.logs", () => {
       RUNS,
       ok({ total_count: 1, check_runs: [checkRun(11, "unit", "success")] }),
     );
-    expect(doneOf(await call(g, "pr.logs", ONE)).checks).toEqual([]);
+    expect(doneOf(await call(g, "pr.logs", FAILING)).checks).toEqual([]);
   });
 
   test("a GitHub fault is refused unreachable", () =>
-    faulted("pr.logs", ONE, (g) => {
+    faulted("pr.logs", FAILING, (g) => {
       answer(g.world.http, detail(1, 1));
       g.world.http.respond("GET", RUNS, broken);
     }));
 
-  test("a missing token is refused invalid", () => noToken("pr.logs", ONE));
+  test("a missing token is refused invalid", () => noToken("pr.logs", FAILING));
 
   test("a pull request that does not exist is refused gone", () =>
-    gone("pr.logs", ONE, (g) => answer(g.world.http, missingPull)));
+    gone("pr.logs", FAILING, (g) => answer(g.world.http, missingPull)));
+
+  test("a failing check whose log GitHub answers empty says so", async () => {
+    const g = planted("t0ken");
+    answer(g.world.http, detail(1, 1));
+    g.world.http.respond(
+      "GET",
+      RUNS,
+      ok({ total_count: 1, check_runs: [checkRun(15, "e2e", "failure")] }),
+    );
+    g.world.http.respond(
+      "GET",
+      `${REST}/actions/jobs/15/logs`,
+      status(200, [], "\u001b[0m\n"),
+    );
+
+    const [e2e] = doneOf(await call(g, "pr.logs", FAILING)).checks as readonly {
+      readonly log: string | null;
+      readonly cut: string;
+    }[];
+
+    expect([e2e?.log, e2e?.cut]).toEqual([
+      null,
+      "GitHub answered the log of e2e empty: read it at https://github.com/o/r/runs/15",
+    ]);
+  });
+});
+
+describe("pr.logs of one job", () => {
+  const jobOf = (job: Json, lines: Json): Json => ({
+    owner: "o",
+    repo: "r",
+    of: { kind: "job", job, lines },
+  });
+
+  const logged = (body: string): Garden => {
+    const g = planted("t0ken");
+    g.world.http.respond(
+      "GET",
+      `${REST}/actions/jobs/77/logs`,
+      status(200, [], body),
+    );
+    return g;
+  };
+
+  const coloured = (count: number): string =>
+    `${Array.from({ length: count }, (_, at) => `\u001b[32mstep ${at + 1}\u001b[0m`).join("\n")}\n`;
+
+  test("answers a range of lines by the job's id, without colour codes, and how many lines the log has", async () => {
+    const g = logged(coloured(30));
+    const done = doneOf(
+      await call(g, "pr.logs", jobOf(77, { kind: "range", from: 10, to: 12 })),
+    );
+    expect(done).toEqual({
+      job: 77,
+      ofLines: 30,
+      fromLine: 10,
+      toLine: 12,
+      log: "step 10\nstep 11\nstep 12",
+      cut: null,
+    });
+  });
+
+  test("reads the job a link names, on any commit, and a range past the end stops at the last line", async () => {
+    const g = logged(coloured(30));
+    const done = doneOf(
+      await call(
+        g,
+        "pr.logs",
+        jobOf("https://github.com/o/r/actions/runs/5/job/77?pr=3", {
+          kind: "range",
+          from: 29,
+          to: 90,
+        }),
+      ),
+    );
+    expect([done.fromLine, done.toLine, done.log, done.cut]).toEqual([
+      29,
+      30,
+      "step 29\nstep 30",
+      null,
+    ]);
+  });
+
+  test("a range longer than one answer holds says where to read on", async () => {
+    const g = logged(coloured(JOB_LINES + 100));
+    const done = doneOf(
+      await call(
+        g,
+        "pr.logs",
+        jobOf(77, { kind: "range", from: 1, to: JOB_LINES + 100 }),
+      ),
+    );
+    expect([done.fromLine, done.toLine, done.cut]).toEqual([
+      1,
+      JOB_LINES,
+      `lines ${JOB_LINES + 1} to ${JOB_LINES + 100} are not shown: read them with a range from line ${JOB_LINES + 1}`,
+    ]);
+  });
+
+  test("answers the lines holding any of the words, ignoring case, with lines around each, in parts", async () => {
+    const lines = Array.from({ length: 25 }, (_, at) => `step ${at + 1}`);
+    lines[4] = "\u001b[31mFAIL kettle\u001b[0m";
+    lines[6] = "fail lid";
+    lines[19] = "Timeout in spout";
+    const g = logged(`${lines.join("\n")}\n`);
+    const done = doneOf(
+      await call(
+        g,
+        "pr.logs",
+        jobOf(77, { kind: "matching", words: ["fail", "timeout"], around: 1 }),
+      ),
+    );
+    expect(done).toEqual({
+      job: 77,
+      ofLines: 25,
+      matched: 3,
+      parts: [
+        {
+          fromLine: 4,
+          toLine: 8,
+          log: "step 4\nFAIL kettle\nstep 6\nfail lid\nstep 8",
+        },
+        {
+          fromLine: 19,
+          toLine: 21,
+          log: "step 19\nTimeout in spout\nstep 21",
+        },
+      ],
+      cut: null,
+    });
+  });
+
+  test("words no line holds answer no parts, with how many lines were read", async () => {
+    const g = logged(coloured(12));
+    const done = doneOf(
+      await call(
+        g,
+        "pr.logs",
+        jobOf(77, { kind: "matching", words: ["panic"], around: 2 }),
+      ),
+    );
+    expect([done.ofLines, done.matched, done.parts, done.cut]).toEqual([
+      12,
+      0,
+      [],
+      null,
+    ]);
+  });
+
+  test("an empty log is refused as empty, never answered as no match", async () => {
+    const g = logged("\u001b[0m\n");
+    const answered = await call(
+      g,
+      "pr.logs",
+      jobOf(77, { kind: "matching", words: ["error"], around: 2 }),
+    );
+    expect([kindOf(answered), why(answered)]).toEqual([
+      "gone",
+      "GitHub answered the log of job 77 empty",
+    ]);
+  });
+
+  test("a log GitHub keeps no more is refused gone", async () => {
+    const g = planted("t0ken");
+    g.world.http.respond(
+      "GET",
+      `${REST}/actions/jobs/77/logs`,
+      status(404, [], '{"message": "Not Found"}'),
+    );
+    const answered = await call(
+      g,
+      "pr.logs",
+      jobOf(77, { kind: "range", from: 1, to: 10 }),
+    );
+    expect([kindOf(answered), why(answered)]).toEqual([
+      "gone",
+      "GitHub keeps no log for job 77: it is not a GitHub Actions job, or its log expired",
+    ]);
+  });
+
+  test("a log GitHub fails to give is refused unreachable", async () => {
+    const g = planted("t0ken");
+    g.world.http.respond("GET", `${REST}/actions/jobs/77/logs`, broken);
+    const answered = await call(
+      g,
+      "pr.logs",
+      jobOf(77, { kind: "range", from: 1, to: 10 }),
+    );
+    expect([kindOf(answered), why(answered)]).toEqual([
+      "unreachable",
+      "GitHub answered HTTP 502",
+    ]);
+  });
+
+  test("a range starting past the log's end is refused with its length", async () => {
+    const g = logged(coloured(30));
+    const answered = await call(
+      g,
+      "pr.logs",
+      jobOf(77, { kind: "range", from: 31, to: 40 }),
+    );
+    expect([kindOf(answered), why(answered)]).toEqual([
+      "invalid",
+      "the log of job 77 has 30 lines, so line 31 is past its end",
+    ]);
+  });
+
+  test("a link to another repository's job, or to no job, is refused before anything is read", async () => {
+    const g = planted("t0ken");
+    const other = await call(
+      g,
+      "pr.logs",
+      jobOf("https://github.com/x/y/actions/runs/5/job/77", {
+        kind: "range",
+        from: 1,
+        to: 10,
+      }),
+    );
+    const nothing = await call(
+      g,
+      "pr.logs",
+      jobOf("https://github.com/o/r/pull/3", {
+        kind: "range",
+        from: 1,
+        to: 10,
+      }),
+    );
+    expect([why(other), why(nothing), g.world.http.sent()]).toEqual([
+      "https://github.com/x/y/actions/runs/5/job/77 is a job of x/y, not o/r",
+      "job is a job's id or its link, as https://github.com/o/r/actions/runs/<run>/job/<job>; https://github.com/o/r/pull/3 is neither",
+      [],
+    ]);
+  });
+
+  test("a range or words that ask for nothing are refused invalid", async () => {
+    const g = planted("t0ken");
+    const backwards = await call(
+      g,
+      "pr.logs",
+      jobOf(77, { kind: "range", from: 9, to: 3 }),
+    );
+    const blank = await call(
+      g,
+      "pr.logs",
+      jobOf(77, { kind: "matching", words: [""], around: 1 }),
+    );
+    expect([why(backwards), why(blank)]).toEqual([
+      "a range runs from line 1 or later to a line no earlier than from",
+      "words holds at least one word, none of them empty",
+    ]);
+  });
 });
 
 const gates = list(
