@@ -20,7 +20,7 @@
         "d3-shape": "3.2.0",
         "jsqr": "1.4.0",
         "kysely": "^0.29.9",
-        "leasehold": "github:brianjmeier/leasehold#bde40f1c535723f2902c0367fcb16bfd664da504",
+        "leasehold": "github:brianjmeier/leasehold#6bcdbdd42bbc71ac53b2d6fc56c20641578305e8",
         "lucide-react": "^1.24.0",
         "mermaid": "12.0.0",
         "react": "^19.2.7",
@@ -463,7 +463,7 @@
 
     "layout-base": ["layout-base@1.0.2", "", {}, "sha512-8h2oVEZNktL4BH2JCOI90iD1yXwL6iNW7KcCKT2QZgQJR2vbqDsldCTPRU9NifTCqHZci57XvQQ15YTu+sTYPg=="],
 
-    "leasehold": ["leasehold@github:brianjmeier/leasehold#bde40f1", { "bin": { "leasehold": "./bin/leasehold" } }, "brianjmeier-leasehold-bde40f1", "sha512-8rw/s7dSjFhnFG1D4K+hyfnsQdN7y/PJv246oc78Dw0CNMTc9+Xb8qlfVI6cLs7qXJZWSyIeTQMjmm1RJLrP4w=="],
+    "leasehold": ["leasehold@github:brianjmeier/leasehold#6bcdbdd", { "bin": { "leasehold": "./bin/leasehold" } }, "brianjmeier-leasehold-6bcdbdd", "sha512-/QOrQ+r2+fbpgtK61YmjOWrcI2wdq7PnFyPm4syRDmYbXOp5XnCT2dhjzDYpcyZirhvL3x0FoXjfxP2Um589Iw=="],
 
     "lightningcss": ["lightningcss@1.32.0", "", { "dependencies": { "detect-libc": "^2.0.3" }, "optionalDependencies": { "lightningcss-android-arm64": "1.32.0", "lightningcss-darwin-arm64": "1.32.0", "lightningcss-darwin-x64": "1.32.0", "lightningcss-freebsd-x64": "1.32.0", "lightningcss-linux-arm-gnueabihf": "1.32.0", "lightningcss-linux-arm64-gnu": "1.32.0", "lightningcss-linux-arm64-musl": "1.32.0", "lightningcss-linux-x64-gnu": "1.32.0", "lightningcss-linux-x64-musl": "1.32.0", "lightningcss-win32-arm64-msvc": "1.32.0", "lightningcss-win32-x64-msvc": "1.32.0" } }, "sha512-NXYBzinNrblfraPGyrbPoD19C1h9lfI/1mzgWYvXUTe414Gz/X1FD2XBZSZM7rRTrMA8JL3OtAaGifrIKhQ5yQ=="],
 

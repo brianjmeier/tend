@@ -47,7 +47,7 @@ const KEPT = {
   databases: {
     setting: "databases.checkout",
     label:
-      "How a checkout is pointed at its database and seeded: the env file and its lines, and the seed command with what it needs",
+      "How a checkout is pointed at its database and seeded: the env files and their lines, and the seed command with what it needs",
     value: recipe(["seed"], { DATABASE_URL: "{dbUrl}" }, ".env"),
     line: "DATABASE_URL='{dbUrl}' seed",
     launched: { checkout: { seed: ["seed"] } },

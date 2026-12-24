@@ -11,6 +11,7 @@ import {
   readFile,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -138,6 +139,15 @@ import { worktrees } from "../worktrees/index";
 import { FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY } from "../tendies/home-move";
 
 export const BOARD_KIT = resolve(import.meta.dir, "../../../../toolkits/board");
+// The app carries this package beside the toolkits that import it.
+const carriesLeasehold = async (code: string): Promise<void> => {
+  await mkdir(`${code}/node_modules`, { recursive: true });
+  await symlink(
+    resolve(import.meta.dir, "../../../../node_modules/leasehold"),
+    `${code}/node_modules/leasehold`,
+  );
+};
+
 export const DATABASES_KIT = resolve(
   import.meta.dir,
   "../../../../toolkits/databases",
@@ -168,6 +178,7 @@ export const boardBeside = async (code: string): Promise<void> => {
     recursive: true,
     filter: (from) => !from.endsWith(".test.ts"),
   });
+  await carriesLeasehold(code);
   await cp(DATABASES_KIT, `${code}/toolkits/databases`, {
     recursive: true,
     filter: (from) => !from.endsWith(".test.ts") && !from.endsWith("/check.ts"),
@@ -1388,6 +1399,7 @@ const writeRealRolesCode = async (code: string): Promise<void> => {
     recursive: true,
     filter: kept,
   });
+  await carriesLeasehold(code);
   await cp(resolve(ROOT, "toolkits"), `${code}/toolkits`, {
     recursive: true,
     filter: kept,

@@ -41,6 +41,28 @@ and cleanup. The same Node engine serves standalone MCP clients. The
 supervised worker binds no second socket, never starts a background daemon
 and exits when Tend closes its pipe.
 
+Leasehold also owns the rules of a checkout's recipe, the
+`databases.checkout` setting. The databases toolkit imports them from
+`leasehold/checkout` and keeps no copy. A recipe can write several env files
+and name other database roles:
+
+```json
+{
+  "envFile": ".env",
+  "env": { "DATABASE_URL": "{dbUrl}", "APP_DATABASE_URL": "{dbUrl:app_user}" },
+  "otherEnvFiles": {
+    "apps/web/.env.local": { "DATABASE_URL": "{dbUrl:app_user}" }
+  },
+  "seed": ["bun", "run", "db:seed"],
+  "seedNeeds": "db",
+  "seedRequires": "node_modules"
+}
+```
+
+`{dbUrl:app_user}` logs in as `app_user`, a role the migrations or the seed
+create. Its password belongs to that lease alone, so a URL left from an ended
+lease cannot reach the next one on its port.
+
 ## On a board
 
 Resources lists every lease on every machine in reach, grouped by machine
@@ -77,7 +99,7 @@ blocks startup to prevent two owners from managing the same stack.
 ## Connect another MCP client
 
 With Tend running, configure the client to run `leasehold mcp --tend`. Use
-the [client configurations](https://github.com/brianjmeier/leasehold/tree/bde40f1c535723f2902c0367fcb16bfd664da504/adapters/tend)
+the [client configurations](https://github.com/brianjmeier/leasehold/tree/6bcdbdd42bbc71ac53b2d6fc56c20641578305e8/adapters/tend)
 or point your client at `node_modules/.bin/leasehold` in this checkout.
 The bridge requires Node 22.18 or later. It exits if it cannot reach Tend.
 
