@@ -65,7 +65,7 @@ const botWait = (
   const next = look.next;
   if (next.kind === "reviewed") return [];
   const name = look.bot;
-  const line = `${name} has not reviewed ${short(facts.head)}. Tend has spent ${next.asked} of its ${MOST_ASKS} asks at this head; an ask the bot met with its review limit is not counted.`;
+  const line = `${name} has not reviewed ${short(facts.head)}. Tend has spent ${next.asked} of its ${MOST_ASKS} asks at this head.`;
   if (next.kind === "checking")
     return [
       wait(

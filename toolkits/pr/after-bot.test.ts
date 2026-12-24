@@ -252,7 +252,7 @@ describe("with people asked after the review bot", () => {
     const sent = await ask(g, UNREVIEWED);
     expect(sent["requested"]).toEqual(["fern-dev"]);
     expect(String(sent["afterBot"])).toContain(
-      "review-bot did not review 0000000",
+      "review-bot did not review 0000000 after Tend spent its 3 asks at this head",
     );
   });
 });

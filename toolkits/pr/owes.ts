@@ -94,7 +94,7 @@ export const answerMarker = (finding: string): string =>
 const answeredInConversation = (facts: PrFacts, finding: string): boolean =>
   facts.comments.some(
     (comment) =>
-      (byAuthor(facts, comment.by) || tends(facts, comment.by)) &&
+      (byAuthor(facts, comment.by) || isTend(facts, comment.by)) &&
       comment.body.includes(answerMarker(finding)),
   );
 
