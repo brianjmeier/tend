@@ -2057,6 +2057,45 @@ describe("Home's Tendy in screen recordings and shares", () => {
     await waitFor(() => expect(document.activeElement).toBe(box));
   });
 
+  test("a change seen while the window shows in recordings holds Home's words until the setting is read again, and a reading that does not answer in time says so", async () => {
+    let hangs = false;
+    const scene = over(false, withCard(), (client) => ({
+      ...client,
+      call: (async (name: string, input: unknown) => {
+        if (name === "settings.listHere" && hangs) await new Promise(() => {});
+        return client.call(name as never, input as never);
+      }) as Client["call"],
+    }));
+    scene.told({ kind: "open", left: true, up: true });
+    await body().findByRole("radio", { name: "Save" });
+    hangs = true;
+    await scene.turns(true);
+    const during = [card(), body().queryByText(CAPTURES_UNREAD)];
+    await scene.later();
+    await body().findByText(CAPTURES_UNREAD);
+    expect([during, card()]).toEqual([[null, null], null]);
+  });
+
+  test("a change seen while the window is kept out, or where the setting is not listed, leaves the chat as it is while the setting is read again", async () => {
+    for (const listed of [true, "not listed"] as const) {
+      let hangs = false;
+      const scene = over(listed, withCard(), (client) => ({
+        ...client,
+        call: (async (name: string, input: unknown) => {
+          if (name === "settings.listHere" && hangs)
+            await new Promise(() => {});
+          return client.call(name as never, input as never);
+        }) as Client["call"],
+      }));
+      scene.told({ kind: "open", left: true, up: true });
+      await body().findByRole("radio", { name: "Save" });
+      hangs = true;
+      await scene.turns(false);
+      expect([listed, card()]).toEqual([listed, expect.anything()]);
+      cleanup();
+    }
+  });
+
   test("when the shell cannot keep the window out, nothing Home says and no card shows, the chat says why, and once a later try keeps it out they show", async () => {
     const scene = over(true, withCard());
     scene.unprotected(true);
