@@ -21,6 +21,7 @@ import {
 
 import { alwaysAnswer, noDecisionWords, PERSON_ONLY } from "./always";
 import { NEEDS_HOME, WINDOW_CREDENTIAL } from "./credential";
+import { WHOLE_ENVIRONMENT } from "./environment";
 import {
   decidesAgainst,
   decisionsRefusal,
@@ -540,6 +541,12 @@ export default defineToolkit({
         when: matched("window-credential"),
         then: async () =>
           standing({ kind: "refuse", reason: WINDOW_CREDENTIAL }, false),
+      },
+      {
+        id: "whole-environment",
+        when: matched("whole-environment"),
+        then: async () =>
+          standing({ kind: "refuse", reason: WHOLE_ENVIRONMENT }, false),
       },
       {
         id: "reviewer-runs-nothing",
