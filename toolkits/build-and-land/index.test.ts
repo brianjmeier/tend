@@ -37,7 +37,8 @@ import {
 } from "../github/fixtures";
 import pr from "../pr/index";
 import { PULL_HEAD_QUERY } from "../github/facts";
-import { allSent, graphqlOk, proves } from "../pr/fixtures";
+import { branchKey } from "../pr/agreement";
+import { allSent, graphqlOk, keeping, proves } from "../pr/fixtures";
 import { answersOf } from "../../packages/protocol/src/index";
 import { FORKED_PULL } from "../pr/reviewing";
 import { graphOf } from "../../packages/kit/src/parts/graph/graph";
@@ -233,7 +234,7 @@ type Shown = {
 const loopGarden = () => {
   receipts.length = 0;
   const g = garden({
-    toolkits: [buildAndLand, github, pr, build, review, SEAM],
+    toolkits: [buildAndLand, github, keeping, build, review, SEAM],
     roles: ROLES,
   });
   signedIn(g.world.processes, "t0ken");
@@ -266,6 +267,39 @@ const loopGarden = () => {
       { call: (call, input) => working.call("seam.ask", { call, input }) },
       at,
     );
+  };
+  // Takes a pull request and names a check as its proof, which every head owes nothing for but CI.
+  const takes = async (
+    tendy: TendyId,
+    ref: {
+      readonly owner: string;
+      readonly repo: string;
+      readonly number: number;
+    },
+  ): Promise<Answer> => {
+    const taken = await g.tendOf(tendy).call("seam.take", ref);
+    doneOf(
+      await lead.call("seam.ask", {
+        call: "pr.plant",
+        input: {
+          key: branchKey(ref.owner, ref.repo, `robin/pr-${ref.number}`),
+          value: JSON.stringify({
+            terms: {
+              proof: [{ kind: "check", check: "unit" }],
+              needsYou: [],
+              safe: [],
+              by: `tendy:${tendy}`,
+              at: 0,
+            },
+            shown: [],
+            review: null,
+            yes: [],
+            notYet: null,
+          }),
+        },
+      }),
+    );
+    return taken;
   };
   const handIn = async (builder: TendyId, summary: string): Promise<Answer> => {
     const at = g.commitIn(builder);
@@ -495,6 +529,7 @@ const loopGarden = () => {
     reviewedRound,
     reviewing,
     provesAt,
+    takes,
     heads,
     numbers,
   };
@@ -1589,6 +1624,79 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     expect(readies()).toBe(1);
   });
 
+  const asks = (loop: ReturnType<typeof loopGarden>, tendy: TendyId) =>
+    mailedTo(loop, tendy).filter((one) => one.includes("pr.proved"));
+
+  test("a head that owes its proof waits for it: its Builder is told once, no Reviewer starts, and one starts once the proof is in", async () => {
+    const loop = loopGarden();
+    const { g, start, handIn, found, shows, look, reviewers, heads } = loop;
+    const built = await start("shelf", "Build the shelf.");
+    await handIn(built, "Build the shelf");
+    const working = g.tendOf(built);
+    const names = (what: string): Promise<Answer> =>
+      working.call("seam.ask", {
+        call: "pr.agree",
+        input: { proof: [{ kind: "shown", what }], needsYou: [], safe: [] },
+      });
+    doneOf(await names("a demo of the lid"));
+    found(built);
+    shows(built);
+    await look();
+    shows(built);
+    await look();
+    const waiting = [reviewers().length, asks(loop, built).length];
+    doneOf(
+      await working.call("seam.ask", {
+        call: "pr.proved",
+        input: {
+          what: "a demo of the lid",
+          head: heads.get(built)!,
+          evidence: "the lid holds at 40 cm",
+        },
+      }),
+    );
+    shows(built);
+    await look();
+    const brief = g
+      .record()
+      .starts.find((one) => String(one.role) === "reviewer")?.brief;
+    expect([
+      waiting,
+      reviewers().length,
+      brief?.includes("> - a demo of the lid: the lid holds at 40 cm"),
+    ]).toEqual([[0, 1], 1, true]);
+  });
+
+  test("terms changed after the approval go back to the same Reviewer at the same head as a new round, and nothing lands meanwhile", async () => {
+    const loop = loopGarden();
+    const { g, start, post, shows, look, reviewers, readies, heads } = loop;
+    const built = await start("shelf", "Build the shelf.");
+    const reviewer = await firstRound(loop, built);
+    await post(reviewer, built, "approve");
+    shows(built);
+    await look();
+    doneOf(
+      await g.tendOf(built).call("seam.ask", {
+        call: "pr.agree",
+        input: {
+          proof: [{ kind: "check", check: "lint" }],
+          needsYou: [],
+          safe: [],
+        },
+      }),
+    );
+    shows(built, { ci: "SUCCESS" });
+    await look();
+    const letter = mailedTo(loop, reviewer).at(-1);
+    expect([
+      reviewers(),
+      letter?.startsWith("Round 2: review"),
+      letter?.includes(heads.get(built)!),
+      letter?.includes("the check lint"),
+      readies(),
+    ]).toEqual([[reviewer], true, true, true, 0]);
+  });
+
   test("a look that cannot send the findings, nor then write its record, sends them at the next look: the Builder is never left without them", async () => {
     const loop = loopGarden();
     const { g, start, shows, look, post, flow, stepOf } = loop;
@@ -1619,16 +1727,20 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     const { g, start, found, shows, look, reviewers, heads, numbers } = loop;
     const HERE = "/work/shelf";
     g.choose("repository", HERE);
-    g.world.processes.scriptArgs(
-      "git",
-      ["-C", HERE, "remote", "get-url", "origin"],
-      ends(0, "https://github.com/o/r\n"),
-    );
+    const originNamed = (): void =>
+      g.world.processes.scriptArgs(
+        "git",
+        ["-C", HERE, "remote", "get-url", "origin"],
+        ends(0, "https://github.com/o/r\n"),
+      );
+    originNamed();
     const built = await start("shelf", "Build the shelf.");
     g.worktree(built, HERE);
     const at = g.commitIn(built);
     heads.set(built, at);
     numbers.set(built, 1);
+    Array.from({ length: 2 }).forEach(() => originNamed());
+    await loop.provesAt(built, at);
     doneOf(
       await g.tendOf(built).call("build.handIn", {
         branch: built,
@@ -3381,11 +3493,7 @@ describe("the flow lands what it approved, from the head's look", () => {
       reach: "all",
     });
     const fixer = String(doneOf(started).started) as TendyId;
-    doneOf(
-      await g
-        .tendOf(fixer)
-        .call("seam.take", { owner: "o", repo: "r", number: 1 }),
-    );
+    doneOf(await loop.takes(fixer, { owner: "o", repo: "r", number: 1 }));
     const offered = g.offer(REMOTE);
     const shown = detailOf(
       {
@@ -3647,7 +3755,7 @@ describe("the flow lands what it approved, from the head's look", () => {
           ++reads === (during === "gates" ? 2 : 3)
         ) {
           await g.leave(built, { kind: "person" });
-          doneOf(await g.tendOf(next).call("seam.take", ref));
+          doneOf(await loop.takes(next, ref));
         }
         return send(request, signal);
       };
@@ -3787,6 +3895,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     const declined = [adrAsked(loop, at).length, openOf(loop), merges(loop)];
     const reviewer = loop.reviewers()[0]!;
     loop.heads.set(built, loop.g.commitIn(built));
+    await loop.provesAt(built, loop.heads.get(built)!);
     Array.from({ length: 2 }).forEach(() => loop.shows(built, ADR_READY));
     await loop.look();
     await postedOn(loop, reviewer, built, "approve");
@@ -3923,11 +4032,7 @@ describe("the flow lands what it approved, from the head's look", () => {
       reach: "all",
     });
     const next = String(doneOf(started).started) as TendyId;
-    doneOf(
-      await loop.g
-        .tendOf(next)
-        .call("seam.take", { owner: "o", repo: "r", number: 1 }),
-    );
+    doneOf(await loop.takes(next, { owner: "o", repo: "r", number: 1 }));
     await lookedAs(loop, built, ADR_READY, 1);
     expect(openOf(loop)).toEqual([]);
     await loop.g.leave(next, { kind: "person" });
@@ -5514,7 +5619,7 @@ describe("build-and-land.take puts work already in progress in", () => {
       const first = await plantedFixer(loop, "Shelf");
       const next = await plantedFixer(loop, "Desk");
       const ref = { owner: "o", repo: "r", number: 1 };
-      doneOf(await g.tendOf(first).call("seam.take", ref));
+      doneOf(await loop.takes(first, ref));
       const holder = async () =>
         doneOf(await lead.call("seam.ask", { call: "pr.tender", input: ref }))
           .tender;
@@ -5529,7 +5634,7 @@ describe("build-and-land.take puts work already in progress in", () => {
       expect(await holder()).toBeNull();
       expect(refusedAs(await enter())[1]).toContain("Nobody tends");
       expect(reviewers()).toHaveLength(0);
-      doneOf(await g.tendOf(next).call("seam.take", ref));
+      doneOf(await loop.takes(next, ref));
       expect(await holder()).toBe(next);
       const shown = detailOf(
         { ...pull(1, 1), headRefOid: g.offer(REMOTE).commit, baseRefOid: BASE },
@@ -5551,7 +5656,7 @@ describe("build-and-land.take puts work already in progress in", () => {
       { login: TEND },
     );
     const enter = async (fixer: TendyId): Promise<void> => {
-      doneOf(await g.tendOf(fixer).call("seam.take", ref));
+      doneOf(await loop.takes(fixer, ref));
       answer(g.world.http, shown);
       answer(g.world.http, shown);
       doneOf(await lead.call("build-and-land.take", { ...ref, tendy: fixer }));
@@ -5593,11 +5698,7 @@ describe("build-and-land.take puts work already in progress in", () => {
         .call("build.stop", { why: "The hand-in was refused." }),
     );
     doneOf(await lead.changeRole(built, "fixer"));
-    doneOf(
-      await g
-        .tendOf(built)
-        .call("seam.take", { owner: "o", repo: "r", number: 1 }),
-    );
+    doneOf(await loop.takes(built, { owner: "o", repo: "r", number: 1 }));
     return built;
   };
 
@@ -5714,7 +5815,7 @@ describe("build-and-land.take puts work already in progress in", () => {
     number: number,
   ): Promise<Answer> => {
     const ref = { owner: "o", repo: "r", number };
-    doneOf(await loop.g.tendOf(tendy).call("seam.take", ref));
+    doneOf(await loop.takes(tendy, ref));
     answer(loop.g.world.http, shownOpen(loop, number));
     return loop.lead.call("build-and-land.take", { ...ref, tendy });
   };
@@ -5866,11 +5967,7 @@ describe("build-and-land.take puts work already in progress in", () => {
     const loop = loopGarden();
     const { g, flow, standOf } = loop;
     const fixer = await plantedFixer(loop, "Kettle");
-    doneOf(
-      await g
-        .tendOf(fixer)
-        .call("seam.take", { owner: "o", repo: "r", number: 1 }),
-    );
+    doneOf(await loop.takes(fixer, { owner: "o", repo: "r", number: 1 }));
     const outside = await flow();
     const tends = (outside as { readonly edges: readonly (readonly Json[])[] })
       .edges;
@@ -5917,7 +6014,7 @@ describe("build-and-land.take puts work already in progress in", () => {
     await g.leave(first, { kind: "person" });
     const next = await plantedFixer(loop, "Desk");
     const ref = { owner: "o", repo: "r", number: 1 };
-    doneOf(await g.tendOf(next).call("seam.take", ref));
+    doneOf(await loop.takes(next, ref));
     loop.shows(first);
     loop.shows(first);
     doneOf(await lead.call("build-and-land.take", { ...ref, tendy: next }));
@@ -5938,11 +6035,7 @@ describe("build-and-land.take puts work already in progress in", () => {
     const loop = loopGarden();
     const { g, lead, look, reviewers, toHead, entry } = loop;
     const fixer = await plantedFixer(loop, "Kettle");
-    doneOf(
-      await g
-        .tendOf(fixer)
-        .call("seam.take", { owner: "o", repo: "r", number: 1 }),
-    );
+    doneOf(await loop.takes(fixer, { owner: "o", repo: "r", number: 1 }));
     const offered = g.offer(REMOTE);
     const shownAs = (more: { readonly [field: string]: Json }) =>
       detailOf(
@@ -6051,11 +6144,7 @@ describe("build-and-land.take puts work already in progress in", () => {
     const loop = loopGarden();
     const { g, lead, look, reviewers, toHead, entry } = loop;
     const fixer = await plantedFixer(loop, "Kettle");
-    doneOf(
-      await g
-        .tendOf(fixer)
-        .call("seam.take", { owner: "o", repo: "r", number: 1 }),
-    );
+    doneOf(await loop.takes(fixer, { owner: "o", repo: "r", number: 1 }));
     const offered = g.offer(REMOTE);
     const shownAs = (more: { readonly [field: string]: Json }) =>
       detailOf(
@@ -6157,11 +6246,7 @@ describe("build-and-land.take puts work already in progress in", () => {
     const fixer = await plantedFixer(loop, "Kettle");
     const other = await plantedFixer(loop, "Lamp");
     const stranger = idOf(g.wear("fixer"));
-    doneOf(
-      await g
-        .tendOf(fixer)
-        .call("seam.take", { owner: "o", repo: "r", number: 1 }),
-    );
+    doneOf(await loop.takes(fixer, { owner: "o", repo: "r", number: 1 }));
     const notBelow = await lead.call("build-and-land.take", {
       tendy: stranger,
       owner: "o",
@@ -6237,11 +6322,7 @@ describe("build-and-land.take puts work already in progress in", () => {
     const loop = loopGarden();
     const { g, lead, look, reviewers, flow, stepOf, toHead } = loop;
     const fixer = await plantedFixer(loop, "Kettle");
-    doneOf(
-      await g
-        .tendOf(fixer)
-        .call("seam.take", { owner: "o", repo: "r", number: 1 }),
-    );
+    doneOf(await loop.takes(fixer, { owner: "o", repo: "r", number: 1 }));
     const forked = detailOf(
       {
         ...pull(1, 1),
@@ -6292,11 +6373,7 @@ describe("build-and-land.take puts work already in progress in", () => {
     const loop = loopGarden();
     const { g, lead, head, entry, look, reviewers, asked, flow, stepOf } = loop;
     const fixer = await plantedFixer(loop, "Kettle");
-    doneOf(
-      await g
-        .tendOf(fixer)
-        .call("seam.take", { owner: "o", repo: "r", number: 1 }),
-    );
+    doneOf(await loop.takes(fixer, { owner: "o", repo: "r", number: 1 }));
     const at = g.offer(REMOTE).commit;
     const shown = detailOf(
       {
@@ -6402,11 +6479,7 @@ describe("build-and-land.take puts work already in progress in", () => {
     const { g, lead, flow, stepOf } = loop;
     const fixer = await plantedFixer(loop, "Kettle");
     for (const number of [1, 2])
-      doneOf(
-        await g
-          .tendOf(fixer)
-          .call("seam.take", { owner: "o", repo: "r", number }),
-      );
+      doneOf(await loop.takes(fixer, { owner: "o", repo: "r", number }));
     g.swap({
       kind: "toolkit",
       toolkit: tendingChanged(1, { watching: false }),
@@ -6453,11 +6526,7 @@ describe("build-and-land.take puts work already in progress in", () => {
     );
     await look();
     for (const number of Array.from({ length: 40 }, (_, at) => at + 2))
-      doneOf(
-        await g
-          .tendOf(fixer)
-          .call("seam.take", { owner: "o", repo: "r", number }),
-      );
+      doneOf(await loop.takes(fixer, { owner: "o", repo: "r", number }));
     const read = (await flow()) as {
       readonly name: string;
       readonly nodes: readonly (readonly Json[])[];
@@ -6518,11 +6587,7 @@ describe("build-and-land.take puts work already in progress in", () => {
     loop: ReturnType<typeof loopGarden>,
   ): Promise<{ readonly fixer: TendyId; readonly first: string }> => {
     const fixer = await plantedFixer(loop, "Kettle");
-    doneOf(
-      await loop.g
-        .tendOf(fixer)
-        .call("seam.take", { owner: "o", repo: "r", number: 1 }),
-    );
+    doneOf(await loop.takes(fixer, { owner: "o", repo: "r", number: 1 }));
     const first = loop.g.offer(REMOTE).commit;
     answer(loop.g.world.http, pushedTo(loop, first));
     doneOf(
@@ -6602,11 +6667,7 @@ describe("build-and-land.take puts work already in progress in", () => {
     const loop = loopGarden();
     const { g, lead, look, reviewers, asked, toHead } = loop;
     const fixer = await plantedFixer(loop, "Kettle");
-    doneOf(
-      await g
-        .tendOf(fixer)
-        .call("seam.take", { owner: "o", repo: "r", number: 1 }),
-    );
+    doneOf(await loop.takes(fixer, { owner: "o", repo: "r", number: 1 }));
     const shownAt = (commit: string) =>
       detailOf(
         {

@@ -4,7 +4,7 @@ import { defineRole, type Json, type Tend, type TendyId } from "tend";
 import { garden } from "tend/testing";
 
 import github from "../github/index";
-import { kindOf, signedIn, why } from "../github/fixtures";
+import { ends, kindOf, signedIn, why } from "../github/fixtures";
 import { BY_ITS_TENDY, NO_PROOF, NOT_ON_GITHUB } from "./agreeing";
 import { branchKey, decodeAgreement, type Agreement } from "./agreement";
 import { doneOf, keeping } from "./fixtures";
@@ -113,6 +113,17 @@ describe("pr.agree names how the change on your worktree's branch is proven", ()
       }),
     );
     expect(kindOf(answered)).toBe("invalid");
+  });
+
+  test("a worktree of a checkout here is of the repository its origin names on GitHub", async () => {
+    const { g, builder } = building("/work/shelf");
+    g.world.processes.scriptArgs(
+      "git",
+      ["-C", "/work/shelf", "remote", "get-url", "origin"],
+      ends(0, "https://github.com/o/r\n"),
+    );
+    doneOf(await builder.call("pr.agree", naming({})));
+    expect((await agreementIn(builder)).terms?.proof.length).toBe(2);
   });
 
   test("a repository outside GitHub has no agreement, and the person names none", async () => {

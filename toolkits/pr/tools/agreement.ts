@@ -2,6 +2,7 @@ import { decodeWith, defineTool, refused, type Answer } from "tend";
 
 import {
   agree,
+  agreedOn,
   keepOurReview,
   needsCodec,
   proofCodec,
@@ -81,6 +82,18 @@ export const agreementTools = {
     onlyReads: false,
     calledBy: "anyone",
     call: async (tend, input) => answered(await sayNotYet(tend, input)),
+  }),
+  agreed: defineTool({
+    says: "What a change's agreement says at a head: whether its proof is named, which proofs that head still owes, the agreement in words, whether the garden's own Reviewer was asked, and whether it was asked on the terms as they stand now.",
+    input: {
+      owner: "string",
+      repo: "string",
+      branch: "string",
+      head: "string",
+    },
+    onlyReads: true,
+    calledBy: "toolkit:build-and-land",
+    call: async (tend, input) => answered(await agreedOn(tend, input)),
   }),
   ourReview: defineTool({
     says: "Keeps where a garden's own Reviewer stands on a change: asked, accepted or changes, for a round at a head. What it accepted is the agreement as it stood when it was asked.",

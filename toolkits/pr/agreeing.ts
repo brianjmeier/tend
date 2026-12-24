@@ -30,6 +30,7 @@ import {
   type Safe,
 } from "./agreement";
 import { invalid, repositoryIn, type Refused } from "./reads";
+import { originOf } from "./reviewing";
 import { blank, wrote, type Wrote } from "./send";
 
 export type Naming = {
@@ -107,7 +108,8 @@ const onBranch = async (tend: Tend): Promise<On | Refused> => {
   if (me === null) return invalid(BY_ITS_TENDY);
   const here = await tend.worktree();
   if (here.kind === "none") return invalid(here.why);
-  const repository = repositoryIn(here.remote);
+  const repository =
+    repositoryIn(here.remote) ?? (await originOf(tend, here.remote));
   if (repository === null) return invalid(NOT_ON_GITHUB);
   const [owner, repo] = repository.split("/") as [string, string];
   return {
@@ -242,6 +244,62 @@ export const owedAtHandIn = async (
         kind: "owes",
         owes: unshown(kept.agreement, head).map((one) => one.what),
       };
+};
+
+const proofLine = (kept: Agreement, head: string, proof: Proof): string => {
+  if (proof.kind === "check")
+    return `- the check ${proof.check}, which Tend reads on GitHub itself`;
+  const shown = kept.shown.find(
+    (one) => one.what === proof.what && one.head === head,
+  );
+  return `- ${proof.what}: ${shown?.evidence ?? "not shown at this head"}`;
+};
+
+/** The agreement as its Reviewer reads it, with what was shown at the head it reads. */
+export const agreementWords = (kept: Agreement, head: string): string => {
+  const { terms } = kept;
+  if (terms === null) return "";
+  return [
+    "How it is proven:",
+    ...terms.proof.map((one) => proofLine(kept, head, one)),
+    ...(terms.needsYou.length === 0
+      ? ["It says it does not need the person."]
+      : [
+          "It needs the person for:",
+          ...terms.needsYou.map((one) => `- ${one.what} (${one.why})`),
+        ]),
+    ...(terms.safe.length === 0
+      ? []
+      : [
+          "It says these files are no deploy hazard:",
+          ...terms.safe.map((one) => `- ${one.path}: ${one.why}`),
+        ]),
+  ].join("\n");
+};
+
+/** What Build and land asks of an agreement before a Reviewer reads the change, and after. */
+export const agreedOn = async (
+  tend: Tend,
+  at: {
+    readonly owner: string;
+    readonly repo: string;
+    readonly branch: string;
+    readonly head: string;
+  },
+): Promise<Wrote> => {
+  const read = await readAgreement(
+    tend,
+    branchKey(at.owner, at.repo, at.branch),
+  );
+  if (read.kind === "refused") return read;
+  const kept = read.agreement;
+  return wrote({
+    named: kept.terms !== null,
+    owes: unshown(kept, at.head).map((one) => one.what),
+    words: agreementWords(kept, at.head),
+    reviewed: kept.review !== null,
+    current: kept.review !== null && kept.review.terms === termsId(kept.terms),
+  });
 };
 
 export const keepOurReview = async (

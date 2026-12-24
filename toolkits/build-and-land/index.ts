@@ -138,6 +138,9 @@ import {
   CONTINUED_REVIEW,
   roundLine,
   reviewDirection,
+  PROOF_JUDGED,
+  proofKey,
+  proofLetter,
   roundsKey,
   MERGE_SAYS,
   REVIEW_AGAIN_SAYS,
@@ -262,10 +265,18 @@ type Loop = {
   readonly readiedAt: string | null;
   readonly handedBackAt: string | null;
   readonly stuck: Stuck | null;
+  readonly owes: Owes | null;
   readonly held: Held | null;
   readonly adr: Adr | null;
   readonly ciWait: CiWait | null;
   readonly movedAt: number;
+};
+
+/** The proof a head still owes before its Reviewer reads it. */
+type Owes = {
+  readonly head: string;
+  readonly named: boolean;
+  readonly what: readonly string[];
 };
 
 type Stuck = { readonly head: string; readonly why: string };
@@ -306,6 +317,7 @@ const loopCodec = filledSince(
     readiedAt: null,
     handedBackAt: null,
     stuck: null,
+    owes: null,
     held: null,
     adr: null,
     ciWait: null,
@@ -332,6 +344,7 @@ const loopCodec = filledSince(
     readiedAt: nullable(text),
     handedBackAt: nullable(text),
     stuck: nullable(struct<Stuck>({ head: text, why: text })),
+    owes: nullable(struct<Owes>({ head: text, named: flag, what: list(text) })),
     held: nullable(
       filledSince(
         HELD_SINCE,
@@ -698,6 +711,82 @@ const reviewContext = (facts: PrFacts, rulings: Rulings): string => {
     .join(" ");
 };
 
+type Agreed = {
+  readonly named: boolean;
+  readonly owes: readonly string[];
+  readonly words: string;
+  readonly reviewed: boolean;
+  readonly current: boolean;
+};
+
+const agreedCodec = shape<Agreed>({
+  named: flag,
+  owes: list(text),
+  words: text,
+  reviewed: flag,
+  current: flag,
+});
+
+const changeRef = (pull: Pull, hand: Handed) => ({
+  owner: pull.owner,
+  repo: pull.repo,
+  branch: hand.branch,
+  head: hand.head,
+});
+
+const agreedAt = async (
+  tend: Tend,
+  pull: Pull,
+  hand: Handed,
+): Promise<{ readonly kind: "agreed"; readonly agreed: Agreed } | Answer> => {
+  const answer = await tend.call("pr.agreed", changeRef(pull, hand));
+  if (answer.kind !== "done") return answer;
+  const read = decodeWith(agreedCodec, answer.done);
+  return read.kind === "decoded"
+    ? { kind: "agreed", agreed: read.value }
+    : refused("invalid", `pr.agreed does not read: ${read.why}`);
+};
+
+const tellsReview = (
+  tend: Tend,
+  pull: Pull,
+  hand: Handed,
+  round: number,
+  by: string | null,
+  kind: "asked" | "accepted" | "changes",
+): Promise<Answer> =>
+  tend.call("pr.ourReview", {
+    ...changeRef(pull, hand),
+    round: Math.max(round, 1),
+    by,
+    kind,
+  });
+
+// A Reviewer reads the proof with the change, so it starts once what the change shows is in at that head.
+const proofOwed = async (
+  tend: Tend,
+  key: string,
+  loop: Loop,
+  pull: Pull,
+  hand: Hand,
+  { named, owes: what }: Agreed,
+): Promise<Answer> => {
+  const owes: Owes = { head: hand.head, named, what };
+  if (JSON.stringify(loop.owes) === JSON.stringify(owes)) return LOOKED;
+  const told = await tend.assign(
+    loop.tendy as TendyId,
+    proofLetter(pull.url, hand.head, named, what),
+    {
+      key: proofKey(pull.url),
+      generation: JSON.stringify(owes),
+      quiet: false,
+    },
+  );
+  return told.kind === "refused"
+    ? told
+    : written(tend, key, { ...loop, pull, owes });
+};
+
 const reviewerFor = async (
   tend: Tend,
   loop: Loop,
@@ -706,6 +795,7 @@ const reviewerFor = async (
   facts: Facts,
   hand: Hand,
   discussion: string,
+  agreement: string,
 ): Promise<Answer> => {
   const focus = hand.round > STEP_BACK_AFTER ? STEP_BACK : "";
   if (facts.fork) return refused("denied", FORKED_PULL);
@@ -726,7 +816,12 @@ const reviewerFor = async (
       reads,
     ),
     round: Math.max(hand.round, 1),
-    against: [againstOf(loop.assigned, pull), discussion, focus]
+    against: [
+      againstOf(loop.assigned, pull),
+      agreement === "" ? "" : `${PROOF_JUDGED}\n${quoted(agreement)}`,
+      discussion,
+      focus,
+    ]
       .filter(Boolean)
       .join("\n\n"),
     then: KEEP,
@@ -765,6 +860,11 @@ const reviewing = async (
   hand: Hand,
   builds: boolean,
 ): Promise<Answer> => {
+  const agreement = await agreedAt(tend, pull, hand);
+  if (agreement.kind !== "agreed") return agreement;
+  const { agreed } = agreement;
+  if (!facts.fork && (!agreed.named || agreed.owes.length > 0))
+    return proofOwed(tend, key, loop, pull, hand, agreed);
   let current = facts;
   let discussion = "";
   if (facts.decision === "CHANGES_REQUESTED") {
@@ -783,6 +883,17 @@ const reviewing = async (
     : null;
   if (moved !== null) return moved;
   const reviewKey = loop.reviewKey ?? pull.url;
+  const asked = await tellsReview(
+    tend,
+    pull,
+    hand,
+    hand.round,
+    loop.reviewer,
+    "asked",
+  );
+  if (asked.kind !== "done") return asked;
+  if (loop.owes !== null)
+    await tend.settled(loop.tendy as TendyId, proofKey(pull.url));
   const assignment = await reviewerFor(
     tend,
     loop,
@@ -791,6 +902,7 @@ const reviewing = async (
     current,
     hand,
     discussion,
+    agreed.words,
   );
   if (assignment.kind === "refused" && !unreached(assignment))
     return stuckOn(tend, key, { ...loop, pull }, hand.head, assignment);
@@ -802,6 +914,7 @@ const reviewing = async (
     reviewKey,
     warned: null,
     stuck: null,
+    owes: null,
   });
 };
 
@@ -1132,6 +1245,15 @@ const judged = async (
       reviewerGoneLetter(name),
     );
   }
+  const kept = await tellsReview(
+    tend,
+    pull,
+    handed,
+    loop.round,
+    loop.reviewer,
+    review.verdict === "approve" ? "accepted" : "changes",
+  );
+  if (kept.kind !== "done") return kept;
   const after = afterVerdict(loop, review, builds);
   if (loop.round > STEP_BACK_AFTER && review.verdict === "changes") {
     const blockers = findingLines(review.findings);
@@ -1822,6 +1944,43 @@ const lookAt = async (
   );
 };
 
+// An approval is of the agreement as its Reviewer read it: other terms are read again at the same head, as a new round.
+const approvalStands = async (
+  tend: Tend,
+  key: string,
+  loop: Loop,
+  pull: Pull,
+  facts: Facts,
+  builds: boolean,
+): Promise<{ readonly kind: "stands" } | Answer> => {
+  const handed = loop.handedIn;
+  if (handed === null) return { kind: "stands" };
+  const agreement = await agreedAt(tend, pull, handed);
+  if (agreement.kind !== "agreed") return agreement;
+  if (!agreement.agreed.reviewed) {
+    const kept = await tellsReview(
+      tend,
+      pull,
+      handed,
+      loop.round,
+      loop.reviewer,
+      "accepted",
+    );
+    return kept.kind === "done" ? { kind: "stands" } : kept;
+  }
+  if (agreement.agreed.current) return { kind: "stands" };
+  const round = loop.round + 1;
+  return reviewing(
+    tend,
+    key,
+    { ...loop, round, verdict: null, held: null },
+    pull,
+    facts,
+    { ...handed, round },
+    builds,
+  );
+};
+
 const lookedOpen = async (
   tend: Tend,
   head: TendyId,
@@ -1839,7 +1998,7 @@ const lookedOpen = async (
   if (next !== null)
     return handedTo(tend, head, key, loop, pull, facts, next, builds);
   if (loop.handedIn === null) return LOOKED;
-  if (loop.reviewer === null)
+  if (loop.reviewer === null || loop.owes?.head === loop.handedIn.head)
     return reviewing(
       tend,
       key,
@@ -1855,9 +2014,12 @@ const lookedOpen = async (
       : LOOKED;
   if (verdict.kind !== "done") return verdict;
   const now = await loopAt(tend, key);
-  return now !== null && now.pull !== null && now.verdict === "approve"
+  if (now === null || now.pull === null || now.verdict !== "approve")
+    return LOOKED;
+  const stands = await approvalStands(tend, key, now, now.pull, facts, builds);
+  return stands.kind === "stands"
     ? landing(tend, head, key, now, now.pull, facts)
-    : LOOKED;
+    : stands;
 };
 
 const loopKeysOf = async (
@@ -2131,6 +2293,7 @@ const freshLoop = (
   readiedAt: null,
   handedBackAt: null,
   stuck: null,
+  owes: null,
   held: null,
   adr: null,
   ciWait: null,

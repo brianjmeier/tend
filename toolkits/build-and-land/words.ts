@@ -55,6 +55,21 @@ export const reviewerGoneTrouble = (
   answerBy: stampOf(now + ANSWER_WITHIN_MS),
 });
 
+export const PROOF_JUDGED =
+  "The agreement below says how this change is proven and whether it needs the person. Judge it with the change. Is that proof strong enough for what the change risks, and does what was shown hold when you check it yourself? A change to permissions or to who sees customer data asks for every role against every route, or a formal model. A proof that is too weak, a need for the person it leaves out, or a reason a file is safe that does not hold is a finding.";
+
+export const proofKey = (url: string): string => `proof:${url}`;
+
+export const proofLetter = (
+  url: string,
+  head: string,
+  named: boolean,
+  owes: readonly string[],
+): string =>
+  named
+    ? `${url} at ${shortOf(head)} still owes its proof: ${owes.join("; ")}. Show it at that head and record it with pr.proved, or change what proves it with pr.agree. Its Reviewer reads the change once that is in.`
+    : `${url} has no agreed proof. Say with pr.agree how it is proven and whether it needs the person, then record what you show at ${shortOf(head)} with pr.proved. Its Reviewer reads the change once that is in.`;
+
 export const roundsKey = (tendy: string): string => `rounds-used-up-${tendy}`;
 
 export const STEP_BACK =
