@@ -206,15 +206,32 @@ const KEPT_WORDS: { readonly [N in KeptName]: (about: string) => string } = {
 
 type Asking = { readonly again: AskAgain; readonly signal: AbortSignal };
 
-const storedOf = (writer: Writer, report: Report): readonly Stored[] => {
+export const UNREAD_WAITS =
+  "the calls that wait for a link do not read, so this daemon starts with none and drops them";
+
+const storedOf = (
+  writer: Writer,
+  report: Report,
+): readonly Stored[] | "unread" => {
   const read = decodeWith(waitingCalls, writer.doc().part(WAITING) ?? []);
   if (read.kind === "decoded") return read.value;
-  report(
-    "the calls that wait for a link do not read, so this daemon starts with none",
-    new Error(read.why),
-  );
-  return [];
+  report(UNREAD_WAITS, new Error(read.why));
+  return "unread";
 };
+
+/** What is sent later holds nothing of the person's screen: they may take an app back meanwhile. */
+export const withoutScreen = (procedure: KeptName, input: Json): Json => {
+  if (!isRecord(input) || !isRecord(input.seen)) return input;
+  const app = input.seen.app;
+  if (app === undefined) return input;
+  if (procedure === "overlay.say")
+    return { ...input, seen: { app, title: "", text: "" } };
+  if (procedure === "phone.say") return { ...input, seen: { app, text: "" } };
+  return input;
+};
+
+const cleaned = (call: Stored): Stored =>
+  untyped({ ...call, input: withoutScreen(call.procedure, call.input) });
 
 export const TYPED_UNKEPT =
   "an earlier Tend kept the words typed into this answer, and they are no longer kept: answer the card again";
@@ -260,9 +277,11 @@ const lineOf = (call: Waiting): WaitingCall => {
 export const openWaits = (options: WaitsOptions): Waits => {
   const { writer, clock, ids, link, named, tell, touched, report } = options;
   const stored = storedOf(writer, report);
-  const untypedOnOpen = stored.some((one) => typedIn(one) !== null);
-  let calls: readonly Waiting[] = stored.map((one) => ({
-    ...untyped(one),
+  const opened = stored === "unread" ? [] : stored.map(cleaned);
+  const cleanedOnOpen =
+    stored === "unread" || JSON.stringify(opened) !== JSON.stringify(stored);
+  let calls: readonly Waiting[] = opened.map((one) => ({
+    ...one,
     machine: one.machine as MachineId,
   }));
   let asking: Asking | null = null;
@@ -533,10 +552,10 @@ export const openWaits = (options: WaitsOptions): Waits => {
       return done("dropped", id);
     },
     follow: async (again, signal) => {
-      if (untypedOnOpen)
+      if (cleanedOnOpen)
         await written().catch((error: unknown) =>
           report(
-            "the words typed into answers an earlier Tend kept were dropped here, but this daemon's state document did not write without them",
+            "what an earlier Tend kept of the calls that wait for a link was cleaned here, but this daemon's state document did not write without it",
             error,
           ),
         );

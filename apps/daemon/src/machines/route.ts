@@ -1,5 +1,3 @@
-import type { SpokenSaying } from "../../../../packages/protocol/src/overlay";
-import type { PhoneSaying } from "../../../../packages/protocol/src/phone-agent";
 import {
   closest,
   decodeWith,
@@ -40,13 +38,14 @@ import { endedRefusal, forwarded, readOf, refusedAs } from "./forwarded";
 import { HELPER_UNREACHED, isFromHere } from "./from-here";
 import { peerRows, type JobOf } from "./settings-rows";
 import type { KeptByTendy } from "./listings";
-import type {
-  AskAgain,
-  Asked,
-  Keeping,
-  Tried,
-  UnderWay,
-  Waits,
+import {
+  withoutScreen,
+  type AskAgain,
+  type Asked,
+  type Keeping,
+  type Tried,
+  type UnderWay,
+  type Waits,
 } from "./waiting";
 
 export type Host =
@@ -376,22 +375,6 @@ const keptIn = async (
   }
 };
 
-/** What is sent later holds nothing of the person's screen: they may take an app back meanwhile. Asked both when it is written down and when it goes, since an older version wrote the screen down too. */
-const withoutScreen = (name: KeptName, input: unknown): unknown => {
-  if (name === "overlay.say") {
-    const { seen, ...spoken } = input as SpokenSaying;
-    return { ...spoken, seen: { app: seen.app, title: "", text: "" } };
-  }
-  if (name === "phone.say") {
-    const { seen, ...said } = input as PhoneSaying;
-    return {
-      ...said,
-      seen: seen === null ? null : { app: seen.app, text: "" },
-    };
-  }
-  return input;
-};
-
 const askedOf = (
   name: KeptName,
   id: string,
@@ -403,7 +386,7 @@ const askedOf = (
   id,
   procedure: name,
   about,
-  input: withoutScreen(name, input) as Json,
+  input: withoutScreen(name, input as Json),
   hand: handOf(as),
   machine,
 });
@@ -634,12 +617,11 @@ export const askedAgain =
           `${call.procedure} was kept with something it no longer reads: ${read.why}`,
         ),
       );
-    const input = withoutScreen(call.procedure, read.value);
     return tried(
       door.handler,
-      targetOf(call.procedure, input, options),
+      targetOf(call.procedure, read.value, options),
       call.id,
-      input,
+      read.value,
       as,
       signal,
       options,
