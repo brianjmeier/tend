@@ -173,15 +173,17 @@ mod tests {
     }
 
     #[test]
-    fn tend_starts_its_own_program_where_macos_does_not_open_the_app() {
-        let folder = tempfile::tempdir().unwrap();
+    fn tend_starts_its_own_program_where_macos_does_not_open_the_app() -> std::io::Result<()> {
+        let folder = tempfile::tempdir()?;
         let programs = folder.path().join("Tend.app/Contents/MacOS");
-        std::fs::create_dir_all(&programs).unwrap();
+        std::fs::create_dir_all(&programs)?;
         let executable = programs.join("tend-window");
-        std::os::unix::fs::symlink("/usr/bin/touch", &executable).unwrap();
+        std::os::unix::fs::symlink("/usr/bin/touch", &executable)?;
         let started = folder.path().join("started");
-        let child = open_again(Path::new("/usr/bin/false"), &executable, &[started.clone().into()]).unwrap();
-        assert!(child.unwrap().wait().unwrap().success());
+        let child = open_again(Path::new("/usr/bin/false"), &executable, &[started.clone().into()])?;
+        let ended = child.map(|mut program| program.wait()).transpose()?;
+        assert!(ended.is_some_and(|status| status.success()));
         assert!(started.exists());
+        Ok(())
     }
 }
