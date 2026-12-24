@@ -8,6 +8,7 @@ export default defineRole({
     "crew.start",
     "crew.mail",
     "pantry.take",
+    "phone.do",
   ],
   listens: [],
   skills: [

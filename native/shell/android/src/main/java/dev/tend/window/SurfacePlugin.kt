@@ -14,6 +14,7 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import org.json.JSONException
 
 @Keep
 @TauriPlugin(permissions = [Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications")])
@@ -41,6 +42,9 @@ class SurfacePlugin(private val activity: Activity) : Plugin(activity) {
         "pin" -> done(invoke) { Surface.pin(activity, asked.text("id"), asked.text("name")) }
         "bubble" -> asked.flag("on").let { on -> Surface.bubble(activity, on); withNotifications(invoke, on) }
         "push" -> asked.flag("on").let { on -> Surface.push(activity, on); withNotifications(invoke, on) }
+        "talked" -> done(invoke) { Talks.sent(activity, asked.text("id")) }
+        "assistant" -> done(invoke) { Assistant.choose(activity) }
+        "errand" -> done(invoke) { Errands.run(activity, asked.getJSONObject("errand")) }
         "nearby" -> invoke.resolve(Nearby.look(activity))
         "stopNearby" -> done(invoke) { Nearby.stop() }
         "clear" -> done(invoke) {
@@ -52,6 +56,8 @@ class SurfacePlugin(private val activity: Activity) : Plugin(activity) {
       }
     } catch (refused: IllegalArgumentException) {
       invoke.reject(refused.message)
+    } catch (malformed: JSONException) {
+      invoke.reject("the phone could not read the request")
     }
   }
 

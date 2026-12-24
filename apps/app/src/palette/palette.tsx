@@ -39,7 +39,7 @@ import {
 } from "../../../../packages/view/src/search-match";
 import type { Layout } from "../screen/screen";
 import type { IconName } from "../kit/icons";
-import { ReachContext } from "../kit/offered";
+import { canAssist, ReachContext } from "../kit/offered";
 import { LabelText, Palette } from "../kit/palette";
 import { facedKey, facedParts } from "../shell/key-face";
 import { Kbd } from "../kit/primitives";
@@ -314,6 +314,7 @@ const useDeviceSettings = (): DeviceSettings => {
     kind: "own",
     title: reach.settings.phone.words.title,
     native: reach.native.kind === "native",
+    assistant: canAssist(reach.native),
   };
 };
 

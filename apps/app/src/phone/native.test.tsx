@@ -77,6 +77,7 @@ import {
   type Surface,
   type SurfaceAsk,
   type SurfaceRead,
+  type Talk,
 } from "./surface";
 
 afterEach(cleanup);
@@ -98,6 +99,15 @@ const SCRIPT: Script = {
     }),
 };
 
+const TALK: Talk = {
+  id: SHARE_ID,
+  words: "Have someone fix this",
+  at: FAKE_START,
+  to: "home",
+  offered: { app: "Slack", text: "The release build fails" },
+  included: true,
+};
+
 const RESTING: SurfaceRead = {
   platform: "android",
   push: { kind: "off" },
@@ -105,6 +115,8 @@ const RESTING: SurfaceRead = {
   bubble: false,
   open: null,
   share: null,
+  talk: null,
+  assistant: "unavailable",
   update: true,
 };
 
@@ -251,6 +263,7 @@ const drawn = (
 ) =>
   render(
     <PhoneApp
+      visibility={fakeVisibility()}
       keep={keep}
       reach={{
         lines: fake.lines,
@@ -343,6 +356,23 @@ describe("what the phone's shell says about its native surfaces", () => {
         open: "tend://pinned",
         share: { id: SHARE_ID, text: "a link" },
       },
+      {
+        ...RESTING,
+        talk: { ...TALK, offered: null, included: false },
+        assistant: "on",
+      },
+      { ...RESTING, talk: TALK },
+      { ...RESTING, talk: { ...TALK, id: "not-a-uuid" } },
+      { ...RESTING, talk: { ...TALK, words: " " } },
+      { ...RESTING, talk: { ...TALK, to: "t-moss" } },
+      {
+        ...RESTING,
+        talk: {
+          ...TALK,
+          offered: { app: "Slack", text: "a".repeat(4_097) },
+        },
+      },
+      { ...RESTING, assistant: "maybe" },
       { ...RESTING, share: { id: "not-a-uuid", text: "a link" } },
       { ...RESTING, share: { id: SHARE_ID, text: "" } },
       { ...RESTING, share: { id: SHARE_ID, text: "a".repeat(32_769) } },
@@ -357,6 +387,13 @@ describe("what the phone's shell says about its native surfaces", () => {
     expect(shown.map((one) => one !== null)).toEqual([
       true,
       true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
       false,
       false,
       false,
@@ -510,6 +547,52 @@ describe("an alert the phone was opened by", () => {
     await waitFor(() => expect(tabShown("Moss")).toBe(true));
   });
 
+  test("words said to the phone while Moss is open go to Home once with the screen beside them, are cleared, and Home comes to the front", async () => {
+    const { daemon, links, surface } = await mounted(
+      { open: "tend://pinned", pin: { id: MOSS, name: "Moss" } },
+      {
+        "phone.say": () => answered({ kind: "done", done: { said: "t-home" } }),
+      },
+    );
+    await waitFor(() => expect(tabShown("Moss")).toBe(true));
+    surface.change({ open: null, talk: TALK });
+    await act(async () => links.front());
+    await waitFor(() =>
+      expect(surface.asks).toContainEqual({ kind: "talked", id: TALK.id }),
+    );
+    surface.change({ talk: null });
+    await act(async () => links.front());
+    await waitFor(() => expect(gardenShown()).toBe(true));
+    expect(rpcBodies(daemon, "phone.say")).toEqual([
+      { id: TALK.id, words: TALK.words, seen: TALK.offered },
+    ]);
+  });
+
+  test("an Android phone shows what Home asks of it; an iPhone never offers to", async () => {
+    const asked: Script = {
+      "phone.errands": ({ seen }) =>
+        seen.length === 0
+          ? answered({
+              errands: [
+                { id: "errand-1", errand: { kind: "app", name: "Spotify" } },
+              ],
+            })
+          : failed(503, "machine", "nothing new"),
+    };
+    const android = await mounted({}, asked);
+    await waitFor(() =>
+      expect(
+        body().getByRole("dialog", { name: "Open this app?" }).textContent,
+      ).toContain("Spotify"),
+    );
+    expect(rpcBodies(android.daemon, "phone.errands").length).toBeGreaterThan(
+      0,
+    );
+    cleanup();
+    const iphone = await mounted({ platform: "ios" }, asked);
+    expect(rpcBodies(iphone.daemon, "phone.errands")).toEqual([]);
+  });
+
   test("a phone without native push does not repeatedly clear an empty surface", async () => {
     const fake = fakeWorld(FAKE_START);
     const surface = fakeSurface({ push: { kind: "unavailable" } });
@@ -527,6 +610,13 @@ describe("an alert the phone was opened by", () => {
     });
     drawn(fake, memoryKeep(), linksOver(surface));
     await waitFor(() => expect(surface.asks).toEqual([{ kind: "clear" }]));
+  });
+
+  test("with no pairing, words left from an earlier one are cleared and go nowhere", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const surface = fakeSurface({ talk: TALK });
+    drawn(fake, memoryKeep(), linksOver(surface));
+    await waitFor(() => expect(surface.asks).toContainEqual({ kind: "clear" }));
   });
 
   test("with no pairing, an alert opens nothing and a pin left from an earlier pairing is cleared", async () => {
@@ -627,6 +717,31 @@ describe("alerts on this phone", () => {
         { kind: "bubble", on: true },
       ]),
     );
+  });
+
+  test("Settings offers the phone's assistant only where the phone can have one, and says when Tend is it", async () => {
+    const settings = async () => {
+      fireEvent.click(
+        within(
+          document.querySelector("[data-shell-side]") as HTMLElement,
+        ).getByRole("button", { name: "Settings" }),
+      );
+      return waitFor(() =>
+        within(body().getByRole("region", { name: "This phone" })),
+      );
+    };
+    const { surface, links } = await mounted({ assistant: "off" });
+    const section = await settings();
+    fireEvent.click(section.getByRole("button", { name: "Choose Tend" }));
+    await waitFor(() => expect(surface.asks).toEqual([{ kind: "assistant" }]));
+    surface.change({ assistant: "on" });
+    await act(async () => links.front());
+    await waitFor(() =>
+      expect(section.getByRole("button", { name: "Change" })).toBeDefined(),
+    );
+    cleanup();
+    await mounted({});
+    expect((await settings()).queryByText("Assistant")).toBeNull();
   });
 
   test("Settings shows the Tendy the widget and bubble open: Home until another is pinned", async () => {

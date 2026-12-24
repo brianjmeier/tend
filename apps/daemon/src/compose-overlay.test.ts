@@ -6,14 +6,17 @@ import { realWorld } from "../../../packages/world/src/real";
 import type { World } from "../../../packages/world/src/index";
 import {
   ModelId,
+  ON_THE_PHONE,
   ProgramName,
   SPOKEN_SIGHT,
   startedBy,
+  type Answer,
   type Json,
   type TendyId,
 } from "../../../packages/protocol/src/index";
 import { SOON_MS } from "./overlay/forgotten";
 import { NEEDS_MAC } from "./overlay/index";
+import { PHONE_AWAY } from "./phone/errands";
 import { LOOKED, OVERLAY_AWAY, OVERLAY_OFF } from "./overlay/look";
 import {
   ACCEPTANCE,
@@ -154,7 +157,7 @@ test("the page gets what Home may see of the Mac's screen, by the daemon's own l
 
 /** Home on a Mac whose Terminal it may ask for, with the overlay on. */
 const homeOnMac = async () => {
-  const code = await homeLooks();
+  const code = await homeHolds("overlay.look");
   const daemon = await startedOn(
     onTheMac(),
     code,
@@ -387,7 +390,7 @@ test("each app the person takes back is forgotten, not only the first", async ()
 
 /** Home on devbox, and the person at a Mac whose Terminal they allowed it. */
 const homeOnDevbox = async (over = (world: World): World => world) => {
-  const code = await homeLooks();
+  const code = await homeHolds("overlay.look");
   shaping.world = (world, machine) =>
     machine.kind === "dialing" ? over(onTheMac([], world)) : world;
   const pair = await linkedPairOn(
@@ -802,6 +805,156 @@ test("the person's spoken words reach Home with what the screen showed: the word
   }
 });
 
+test("words said to the phone reach Home as the person's, alone or with the app in front named as the phone's, and a retry of one lands once", async () => {
+  const daemon = await started("yolo");
+  try {
+    const home = await homeOf(daemon);
+    daemon.program.play([{ kind: "say", text: "Starting one." }]);
+    const beside = {
+      id: "say-phone-1",
+      words: "Have someone fix this.",
+      seen: { app: "Slack", text: "The release build fails on Linux." },
+    };
+    const sent = await rpc(daemon, "phone.say", daemon.app, beside);
+    const again = await rpc(daemon, "phone.say", daemon.app, beside);
+    await until(
+      () => rowsOf(daemon, home),
+      (all) => all.some((row) => row.kind === "agent"),
+    );
+    daemon.program.play([{ kind: "say", text: "Will do." }]);
+    const alone = await rpc(daemon, "phone.say", daemon.app, {
+      id: "say-phone-2",
+      words: "Tell me when it is done.",
+      seen: null,
+    });
+    const rows = await until(
+      () => rowsOf(daemon, home),
+      (all) => all.filter((row) => row.kind === "agent").length === 2,
+    );
+    const person = (words: string, id: string) => ({
+      kind: "person",
+      words,
+      id,
+      files: [],
+      pointed: [],
+      how: { kind: "typed", from: "here" },
+    });
+    const said = { kind: "done", done: { said: home } };
+    // Home may still be ending the turn before, so these words land or queue.
+    expect(["done", "queued"]).toContain((alone.body as Answer).kind);
+    expect([
+      [sent.body, again.body],
+      rows.filter((row) => row.kind !== "turn" && row.kind !== "agent"),
+    ]).toEqual([
+      [said, said],
+      [
+        person(beside.words, beside.id),
+        {
+          kind: "screen",
+          app: "Slack",
+          title: ON_THE_PHONE,
+          text: "The release build fails on Linux.",
+          files: [],
+        },
+        person("Tell me when it is done.", "say-phone-2"),
+      ],
+    ]);
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("Home on another machine asks the phone paired with this one for one thing and hears what the person pressed; no garden inside it holds the call, and with no phone open or an errand no phone takes it is told so in words", async () => {
+  const pair = await linkedPairOn(
+    ACCEPTANCE,
+    (under) => realBuild(`${under}/builds`, SDK),
+    FAKE_REPO,
+    "yolo",
+    "devbox",
+  );
+  try {
+    const home = await homeOf(pair.home);
+    const inner = await startUnder(pair.home, "gardener", home);
+    const spoken = await rpc(pair.home, "phone.say", pair.home.app, {
+      id: sayOf("Time my tea"),
+      words: "Time my tea",
+      seen: null,
+    });
+    const told = await rpc(pair.home, "tendies.say", pair.home.app, {
+      tendy: inner,
+      words: "hello",
+      id: sayOf("hello"),
+      goes: "now",
+      files: [],
+      pointed: [],
+    });
+    expect([spoken.body, told.body]).toEqual([
+      expect.objectContaining({ kind: "done" }),
+      expect.objectContaining({ kind: "done" }),
+    ]);
+    await launched(pair.far(), 1);
+    await launched(pair.home, 1);
+    const homes = tendyToken(pair.far(), 0);
+    const holds = async (daemon: Daemon, token: string): Promise<boolean> =>
+      (await mcpListed(daemon, token)).some((tool) => tool.name === "phone_do");
+    expect([
+      await holds(pair.far(), homes),
+      await holds(pair.home, tendyToken(pair.home, 0)),
+    ]).toEqual([true, false]);
+
+    const ask = async (errand: Json): Promise<string> => {
+      const { result } = (
+        await send(pair.far(), "POST", "/v1/mcp", homes, {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "phone_do", arguments: { errand } },
+        })
+      ).body as { result: Pictured };
+      return JSON.stringify(result.content);
+    };
+    const timer = { kind: "timer", seconds: 600, label: "Tea" };
+    const away = await ask(timer);
+    const unsafe = await ask({ kind: "link", url: "intent://scan" });
+
+    const polled = rpc(pair.home, "phone.errands", pair.home.app, {
+      seen: [],
+      shown: true,
+    });
+    const asked = until(
+      () => ask(timer),
+      (said) => !said.includes(PHONE_AWAY),
+    );
+    const { errands } = (await polled).body as {
+      readonly errands: readonly {
+        readonly id: string;
+        readonly errand: Json;
+      }[];
+    };
+    const ended = await rpc(pair.home, "phone.errandEnded", pair.home.app, {
+      id: errands[0]!.id,
+      outcome: { kind: "done" },
+    });
+    expect([
+      away.includes(PHONE_AWAY),
+      unsafe.includes(PHONE_AWAY),
+      unsafe.includes("the errand given is not one it takes"),
+      errands.map((one) => one.errand),
+      ended.body,
+      (await asked).includes("timer"),
+    ]).toEqual([
+      true,
+      false,
+      true,
+      [timer],
+      { kind: "done", done: { errand: errands[0]!.id } },
+      true,
+    ]);
+  } finally {
+    await pair.stop();
+  }
+});
+
 test("Home alone goes on Haiku through Claude Code: a garden inside it keeps its own model, and turned off Home has back the pin it had, or none", async () => {
   const daemon = await started("yolo");
   try {
@@ -902,7 +1055,7 @@ test("Home alone goes on Haiku through Claude Code: a garden inside it keeps its
   }
 });
 
-const homeLooks = async (): Promise<string> => {
+const homeHolds = async (call: string): Promise<string> => {
   const code = await scratch();
   await cp(ACCEPTANCE, code, { recursive: true });
   await cp(`${ROOT}/toolkits/computer`, `${code}/toolkits/computer`, {
@@ -912,7 +1065,7 @@ const homeLooks = async (): Promise<string> => {
   const gardener = await readFile(role, "utf8");
   await writeFile(
     role,
-    gardener.replace(`"pantry.take"`, `"pantry.take", "overlay.look"`),
+    gardener.replace(`"pantry.take"`, `"pantry.take", "${call}"`),
   );
   return code;
 };
@@ -960,7 +1113,7 @@ const overlayOpened = (daemon: Daemon, shown = true): (() => void) => {
 };
 
 test("Home's Tendy on another machine looks at the Mac's screen by the lists kept on the Mac; no garden inside it holds the call, and with the overlay off, Tend closed or hidden, the permission missing or the Mac gone it is told so in words", async () => {
-  const code = await homeLooks();
+  const code = await homeHolds("overlay.look");
   const ran: [string, Json][] = [];
   let screen = true;
   shaping.world = (world, machine) => ({

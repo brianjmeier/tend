@@ -1792,6 +1792,26 @@
     }
   },
   "phone.push": { "kind": "done", "done": { "push": "off" } },
+  "phone.say": { "kind": "done", "done": { "said": "t-home" } },
+  "phone.do": { "kind": "done", "done": { "phone": "alarm" } },
+  "phone.errands": {
+    "errands": [
+      {
+        "id": "errand-1",
+        "errand": { "kind": "link", "url": "https://example.com/report" }
+      },
+      { "id": "errand-2", "errand": { "kind": "app", "name": "Spotify" } },
+      {
+        "id": "errand-3",
+        "errand": { "kind": "message", "to": null, "text": "On my way" }
+      },
+      {
+        "id": "errand-4",
+        "errand": { "kind": "timer", "seconds": 600, "label": "Tea" }
+      }
+    ]
+  },
+  "phone.errandEnded": { "kind": "done", "done": { "errand": "errand-1" } },
   "person.activity": { "active": true },
   "shares.receive": { "kind": "done", "done": { "mailed": "t-home" } },
   "shares.begin": { "kind": "begun", "upload": "u-8" },

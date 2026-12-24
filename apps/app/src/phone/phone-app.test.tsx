@@ -140,6 +140,8 @@ const androidSurface = (
     bubble: false,
     open: null,
     share: null,
+    talk: null,
+    assistant: "unavailable",
     update: true,
   }),
   ask: async (ask) => {
@@ -212,6 +214,7 @@ const mounted = async (
   const links = { ...fakeLinks(), surface };
   render(
     <PhoneApp
+      visibility={fakeVisibility()}
       keep={keep}
       reach={{
         lines: fake.lines,
@@ -391,6 +394,7 @@ describe("the phone with no pairing", () => {
     const keep = memoryKeep();
     render(
       <PhoneApp
+        visibility={fakeVisibility()}
         keep={keep}
         reach={{
           lines: fake.lines,
@@ -489,6 +493,7 @@ describe("the phone with no pairing", () => {
     const links = fakeLinks();
     render(
       <PhoneApp
+        visibility={fakeVisibility()}
         keep={keep}
         reach={{
           lines: fake.lines,
@@ -531,6 +536,7 @@ describe("the phone with no pairing", () => {
     const links = fakeLinks();
     render(
       <PhoneApp
+        visibility={fakeVisibility()}
         keep={keep}
         reach={{
           lines: fake.lines,
@@ -567,6 +573,7 @@ describe("the phone with no pairing", () => {
     links.hand(daemon.link);
     render(
       <PhoneApp
+        visibility={fakeVisibility()}
         keep={memoryKeep()}
         reach={{
           lines: { dial: () => new Promise(() => {}) },
@@ -887,6 +894,7 @@ describe("the phone with a pairing", () => {
     });
     render(
       <PhoneApp
+        visibility={fakeVisibility()}
         keep={keep}
         reach={{
           lines: fake.lines,
@@ -924,6 +932,7 @@ describe("the phone with a pairing", () => {
     keepPairing(keep, { ...daemon.sealed, device: "d-1", name: "iPhone" });
     render(
       <PhoneApp
+        visibility={fakeVisibility()}
         keep={keep}
         reach={{
           lines: fake.lines,
@@ -1144,6 +1153,7 @@ const leaving = async (script: Script, held: readonly string[]) => {
   keepPairing(keep, { ...daemon.sealed, device: "d-1", name: "iPhone" });
   render(
     <PhoneApp
+      visibility={fakeVisibility()}
       keep={keep}
       reach={{
         lines: fake.lines,
@@ -1177,6 +1187,7 @@ describe("an iPad", () => {
     keep.write("not a pairing");
     render(
       <PhoneApp
+        visibility={fakeVisibility()}
         keep={keep}
         reach={{
           lines: fake.lines,
@@ -1217,6 +1228,7 @@ describe("an iPad", () => {
     keepPairing(keep, { ...daemon.sealed, device: "d-1", name: "iPad" });
     render(
       <PhoneApp
+        visibility={fakeVisibility()}
         keep={keep}
         reach={{
           lines: fake.lines,
@@ -1334,6 +1346,7 @@ const replacing = async (held: readonly string[]) => {
   const links = fakeLinks();
   render(
     <PhoneApp
+      visibility={fakeVisibility()}
       keep={keep}
       reach={{
         lines: fake.lines,
@@ -1461,6 +1474,7 @@ describe("the page in the phone app's shell", () => {
     if (start.kind !== "phone") throw new Error(`the start was ${start.kind}`);
     render(
       <PhoneApp
+        visibility={fakeVisibility()}
         keep={memoryKeep()}
         reach={{
           lines: fake.lines,
@@ -1512,6 +1526,7 @@ describe("the page in the phone app's shell", () => {
       links.hand(daemon.link);
       render(
         <PhoneApp
+          visibility={fakeVisibility()}
           keep={memoryKeep()}
           reach={{ lines, crypto: fake.world.crypto, clock: fake.clock }}
           ours={OURS}

@@ -72,6 +72,9 @@ export type NativePhone =
 
 export const NO_NATIVE: NativePhone = { kind: "none" };
 
+export const canAssist = (native: NativePhone): boolean =>
+  native.kind === "native" && native.read.assistant !== "unavailable";
+
 const windowMachineWords: MachineNaming = (data) =>
   machineWordsAt(hereMachineOf(data));
 
