@@ -122,7 +122,7 @@ const readyMayGo = (
 ): boolean =>
   shown.draft &&
   book.drafted &&
-  !unmet.some(keepsDraft) &&
+  !keepsDraft(unmet) &&
   !(mergesByItself(shown) !== null && standsInWay(unmet, stops)) &&
   stops.draftBlocks.length === 0 &&
   allowedAt(book, shown.head)("ready");
@@ -137,7 +137,7 @@ const draftWrites = (
   const couldMerge =
     (shown.autoMerge && !allowed("autoMergeOff")) ||
     (shown.queued && !allowed("dequeue"));
-  if (unmet.some(keepsDraft) || couldMerge)
+  if (keepsDraft(unmet) || couldMerge)
     return shown.draft || book.drafted ? [] : ["draft"];
   return readyMayGo(book, unmet, shown, stops) ? ["ready"] : [];
 };
@@ -187,7 +187,7 @@ const waitOwed = (
         done.accepted.includes("draft") ||
         (now.drafted &&
           !done.accepted.includes("ready") &&
-          (shown.draft || unmet.some(keepsDraft))),
+          (shown.draft || keepsDraft(unmet))),
       requeue: now.requeue || takenOut(done),
       requeueMethod: requeueMethodOf(shown, done, now.requeueMethod),
       answeredNo: answeredSince(now, shown.head, done),

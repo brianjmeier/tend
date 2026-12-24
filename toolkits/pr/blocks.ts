@@ -494,7 +494,8 @@ export const movedNote = (
   names: Names,
 ): Note | null => {
   const unmet = judged.filter((one) => !one.met).map((one) => one.set);
-  const drafting = unmet.filter((set) => keepsDraft(set.block));
+  const keeping = draftingOf(unmet.map((set) => set.block));
+  const drafting = unmet.filter((set) => keeping.includes(set.block));
   if (write === "draft" && drafting.length > 0) {
     const words = movedToDraft(
       drafting.map(
@@ -587,7 +588,20 @@ export const openAt = (
   );
 };
 
-export const keepsDraft = (block: Block): boolean => block.kind !== "review";
+export type Upstream = Extract<Block, { readonly kind: "pr" | "ticket" }>;
+
+export const isUpstream = (block: Block): block is Upstream =>
+  block.kind === "pr" || block.kind === "ticket";
+
+const draftingOf = (blocks: readonly Block[]): readonly Block[] => {
+  const reviewed = blocks.some((block) => block.kind === "review");
+  return blocks.filter(
+    (block) => block.kind !== "review" && !(reviewed && isUpstream(block)),
+  );
+};
+
+export const keepsDraft = (blocks: readonly Block[]): boolean =>
+  draftingOf(blocks).length > 0;
 
 export const blockedRefusal = (
   number: number,
@@ -597,7 +611,7 @@ export const blockedRefusal = (
 ): string | null => {
   const open = openAt(book, head);
   if (open.length === 0) return null;
-  const held = open.some((set) => keepsDraft(set.block))
+  const held = keepsDraft(open.map((set) => set.block))
     ? "merge, close, leave draft or turn auto-merge on"
     : "merge, close or turn auto-merge on";
   return `#${number} waits for ${open.map((set) => byWords(set.block, names)).join(", ")}: it does not ${held}, for anyone, the person included, until each wait ends. pr.view says what ends each; pr.unblock removes one`;
@@ -608,16 +622,18 @@ export type Hold = Extract<Block, { readonly kind: "action" }>;
 export const isHold = (block: Block): block is Hold =>
   block.kind === "action" && block.doer === "person";
 
-export const blocksView = (sets: readonly SetBlock[], names: Names) =>
-  sets.map((set) => ({
+export const blocksView = (sets: readonly SetBlock[], names: Names) => {
+  const keeping = draftingOf(sets.map((set) => set.block));
+  return sets.map((set) => ({
     by: byWords(set.block, names),
     setBy: holdersOf(set, names),
     reasons: set.reasons.map((one) => reasonWords(one, names)),
     at: stamp(set.at),
     ends: endsWords(set.block, names),
     byThePerson: isHold(set.block),
-    keepsDraft: keepsDraft(set.block),
+    keepsDraft: keeping.includes(set.block),
   }));
+};
 
 export const withoutLifted = (
   book: Blocked,

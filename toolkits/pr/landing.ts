@@ -1966,7 +1966,7 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
     const book = local.record.blocked;
     const open = openAt(book, facts.head);
     const itself = mergesByItself(shownOf(facts));
-    const held = open.some((set) => keepsDraft(set.block))
+    const held = keepsDraft(open.map((set) => set.block))
       ? blockedRefusal(ref.number, book, facts.head, namesOf(tend))
       : itself !== null
         ? mergesTooSoon(
@@ -2077,7 +2077,7 @@ export const draft = async (
     doersOf(tend),
     doerOf(tend, presser),
   );
-  if (read.kind === "block" && !keepsDraft(read.block))
+  if (read.kind === "block" && !keepsDraft([read.block]))
     return invalid(OPEN_FOR_REVIEW);
   const made = await drafting(tend, ref);
   if (made.kind === "refused") return made;
