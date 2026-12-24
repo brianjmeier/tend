@@ -31,6 +31,7 @@ import {
   FORKED_BY_ITS_TENDY,
   NAME_PROPOSED_BY_ITS_TENDY,
   noWorktreeWords,
+  PROMISE_WITHIN,
   PERSON_HOLDS_NO_WORKTREE,
   PROPOSED_BY_ITS_TENDY,
   RESULT_LEFT_BY_ITS_TENDY,
@@ -321,6 +322,56 @@ describe("a verb only a Tendy may ask", () => {
         callers.map((caller) => [verb, caller.kind, words(caller.kind)]),
       ),
     );
+  });
+});
+
+describe("a promise's time limit", () => {
+  const TENDY = TendyId.spelled("t-fern");
+  const DAY = 24 * 60 * 60_000;
+  const store: Store = {
+    get: async () => null,
+    put: async () => ({ kind: "written" }),
+    remove: async () => ({ kind: "written" }),
+    keys: async () => [],
+    update: async () => ({ kind: "written" }),
+    transact: async () => ({ kind: "written" }),
+  };
+  const host = new Proxy({} as Host, {
+    get: (_target, verb) =>
+      verb === "promise"
+        ? async () => done("promised", TENDY)
+        : () => {
+            throw new Error(`${String(verb)} reached the host`);
+          },
+  });
+  const tend = openTend({
+    host,
+    caller: toolkitCaller(TENDY),
+    madeBy: { kind: "caller" },
+    machine: localMachine(),
+    build: BuildId.spelled("test.1"),
+    builtFrom: FROM_UNKNOWN,
+    world: fakeWorld(0).world,
+    folders: "/under/toolkits",
+    store,
+    toolkit: ToolkitId.spelled("shelf"),
+  }).tend;
+
+  test("is a whole number of milliseconds above zero and at most 24 days, so no timer overflows; any other is refused in its words before the host hears it", async () => {
+    const asked = await Promise.all(
+      [0, -1, 1.5, 25 * DAY, 24 * DAY, 60_000].map(async (within) => {
+        const answer = await tend.promise(TENDY, "jam", "its jam", within);
+        return answer.kind === "refused" ? answer.refusal.why : answer.kind;
+      }),
+    );
+    expect(asked).toEqual([
+      PROMISE_WITHIN,
+      PROMISE_WITHIN,
+      PROMISE_WITHIN,
+      PROMISE_WITHIN,
+      "done",
+      "done",
+    ]);
   });
 });
 

@@ -140,9 +140,12 @@ type Occasion =
   | { readonly kind: "ended"; readonly ended: Ended }
   | { readonly kind: "settled" }
   | { readonly kind: "result" }
-  | { readonly kind: "reconciled" };
+  | { readonly kind: "reconciled" }
+  | { readonly kind: "unpromised" };
 
 const RECONCILED: Occasion = { kind: "reconciled" };
+
+const UNPROMISED: Occasion = { kind: "unpromised" };
 
 type Judged = { readonly next: Finishing; readonly mail: Sending | null };
 
@@ -637,7 +640,7 @@ export const finishing = ({
       part.promised.some(
         (held) => sameObligation(held, one) && held.until === one.until,
       );
-    if (still && !open.has(tendy)) judge(tendy, RECONCILED);
+    if (still && !open.has(tendy)) judge(tendy, UNPROMISED);
   };
 
   const arm = (tendy: TendyId, one: Promised): void => {
@@ -881,7 +884,11 @@ export const finishing = ({
         held.generation !== about.generation
       )
         return false;
-      if (held.idle && !open.has(tendy)) confirmed(tendy, was, held);
+      const entry = getTendy(roster(), tendy);
+      const promised =
+        entry !== null && promisesOf(entry, was).waits.length > 0;
+      if (held.idle && !open.has(tendy) && !promised)
+        confirmed(tendy, was, held);
       return true;
     },
     settled: (tendy, obligation) => {
@@ -954,7 +961,7 @@ export const finishing = ({
         [],
         null,
       );
-      if (how === "dropped" && !open.has(tendy)) judge(tendy, RECONCILED);
+      if (how === "dropped" && !open.has(tendy)) judge(tendy, UNPROMISED);
     },
     forget: (tendy) => {
       for (const key of [...armed.keys()])

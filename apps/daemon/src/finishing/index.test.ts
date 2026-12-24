@@ -1628,6 +1628,38 @@ describe("work a tool promised to mail back holds a Tendy's ended turns until th
     ]);
   });
 
+  test("a promise made after the reminder that runs out judges the reminded round: its starter is told the Tendy stalled", async () => {
+    const b = family(null);
+    await b.turn(CHILD, IDLE);
+    await b.turn(CHILD, startedBy(BY_TEND));
+    await b.promise(CHILD, "lease", "its database", 60_000);
+    await b.turn(CHILD, IDLE);
+    const held = b.sent.map((one) => one.key);
+    b.advance(60_000);
+    await settle();
+    await b.stop();
+    expect([
+      held,
+      b.sent.map((one) => one.key),
+      b.parts.get(CHILD)?.round.miss?.failure,
+    ]).toEqual([
+      [REMINDER],
+      [REMINDER, TOLD_IDLE],
+      unkeptFailure([ranOut(60_000)]),
+    ]);
+  });
+
+  test("a promise made after the reminder that is dropped with no mail judges the reminded round at once", async () => {
+    const b = family(null);
+    await b.turn(CHILD, IDLE);
+    await b.turn(CHILD, startedBy(BY_TEND));
+    await b.promise(CHILD, "lease", "its database", HOUR);
+    await b.turn(CHILD, IDLE);
+    await b.unpromise(CHILD, "lease", "dropped");
+    await b.stop();
+    expect(b.sent.map((one) => one.key)).toEqual([REMINDER, TOLD_IDLE]);
+  });
+
   test("a promise is kept over a restart and still holds the turn that ends after it", async () => {
     const b = family(null);
     await b.promise(CHILD, "lease", "its database", HOUR);
@@ -1756,6 +1788,23 @@ describe("work a toolkit assigns under its own key is owed on its own, beside th
       ["assigned", "held", "assigned"],
       [{ key: "lid", generation: "h2 ci", n: 2, state: "open", idle: false }],
       { owing: "nothing", generation: 0, stall: null },
+    ]);
+  });
+
+  test("while a promise holds, the toolkit seeing its work still owed reminds nothing; once the promise ends, it reminds as usual", async () => {
+    const b = lone();
+    await b.oblige(LONE, "lid", "h1", LID);
+    await b.promise(LONE, "lease", "its database", HOUR);
+    await b.turn(LONE, IDLE);
+    const held = await b.oblige(LONE, "lid", "h1", LID);
+    const quiet = [...b.sent];
+    await b.unpromise(LONE, "lease", "mailed");
+    await b.oblige(LONE, "lid", "h1", LID);
+    await b.stop();
+    expect([held, quiet, b.sent.map((one) => one.key)]).toEqual([
+      "held",
+      [],
+      [keyed(LONE, "lid", 1)],
     ]);
   });
 
