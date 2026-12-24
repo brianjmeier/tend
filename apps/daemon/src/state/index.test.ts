@@ -984,7 +984,7 @@ describe("the state version's steps", () => {
 
   const cutting = (
     fake: FakeWorld,
-    how: "stops the start" | "seems to finish",
+    how: "stops the start" | "seems to finish" | "reports damage",
   ): Databases => ({
     open: (path) => {
       const database = fake.world.databases.open(path);
@@ -992,6 +992,12 @@ describe("the state version's steps", () => {
         ...database,
         copyTo: (to) => {
           if (!to.includes("keeping-before")) return database.copyTo(to);
+          if (how === "reports damage")
+            throw new DatabaseError(
+              "unreadable",
+              to,
+              "database disk image is malformed",
+            );
           const whole = `/scratch/${fake.world.ids.mint()}.db`;
           database.copyTo(whole);
           const bytes = fake.files.peek(whole)!;
@@ -1040,6 +1046,57 @@ describe("the state version's steps", () => {
           (name) => name.startsWith("before-") || name.startsWith("keeping-"),
         ),
     ]).toEqual([1, []]);
+  });
+
+  const damaged = async (place: Place): Promise<void> => {
+    await keptAs(place, A, 7);
+    await writtenBy(place, A, [1]);
+    const raw = place.databases.open(DB);
+    raw.run({
+      sql: "insert into part (key, value) values ('notes/torn', 'not json')",
+      parameters: [],
+    });
+    raw.close();
+  };
+
+  test("a database whose copy reports damage goes to the start's recovery, not a refusal", async () => {
+    const { place, fake } = bench();
+    await damaged(place);
+    const torn = { ...place, databases: cutting(fake, "reports damage") };
+
+    const answer = openedOf(await openBuildWriter(torn, DIR, `build ${B}`, B));
+    expect([answer.fellBack?.started, partsOf(answer.writer.doc())]).toEqual([
+      { kind: "before", build: A, slot: beforeSlotOf(DIR, A) },
+      { "notes/a": 7 },
+    ]);
+    await answer.writer.close();
+  });
+
+  test("a database with a part that does not read never replaces a good copy for the same build", async () => {
+    const { place } = bench();
+    await damaged(place);
+
+    const answer = await asBuild(place, B);
+    expect([answer.fellBack?.started, partsOf(answer.writer.doc())]).toEqual([
+      { kind: "before", build: A, slot: beforeSlotOf(DIR, A) },
+      { "notes/a": 7 },
+    ]);
+    await answer.writer.close();
+  });
+
+  test("copies left half-made under an earlier name are cleared too", async () => {
+    const { place, fake } = bench();
+    await writtenBy(place, A, [1]);
+    const raw = place.databases.open(DB);
+    raw.copyTo(`${DIR}/keeping-before-${A}/state.db`);
+    raw.close();
+
+    await (await asBuild(place, B)).writer.close();
+    expect(
+      (await fake.files.list(DIR))
+        .map((path) => path.slice(DIR.length + 1))
+        .filter((name) => name.startsWith("keeping-")),
+    ).toEqual([]);
   });
 
   test("a copy kept before a start that failed gives way to the older build's later writes", async () => {

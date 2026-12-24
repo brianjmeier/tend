@@ -26,6 +26,7 @@ import {
   lockPath,
 } from "./paths";
 import {
+  storedIn,
   writtenIn,
   inspected,
   land,
@@ -33,6 +34,7 @@ import {
   standingThrough,
   STEPS,
   type Readied,
+  type Written,
   type Standing,
   type Step,
   type Stored,
@@ -597,15 +599,28 @@ const beforeIn = (database: Database, writing: Writing): Before | null => {
     : null;
 };
 
+const wholeIn =
+  (path: string) =>
+  (database: Database): Written | null => {
+    decoded(path, storedIn(database));
+    return writtenIn(database);
+  };
+
+const KEEPING = "keeping-";
+
+const clearedLandings = async (files: Files, dir: string): Promise<void> => {
+  for (const one of await files.list(dir))
+    if (one.slice(dir.length + 1).startsWith(KEEPING)) await files.remove(one);
+};
+
 const keptBefore = async (
   place: Place,
   dir: string,
   writing: Writing,
 ): Promise<Kept | null> => {
-  if (!(await isFile(place.files, databasePath(dir)))) return null;
-  const landing = `${dir}/${LANDING}`;
-  await place.files.remove(landing);
   const path = databasePath(dir);
+  if (!(await isFile(place.files, path))) return null;
+  await clearedLandings(place.files, dir);
   const before = readOpened(place.databases, path, (database) =>
     beforeIn(database, writing),
   );
@@ -615,16 +630,30 @@ const keptBefore = async (
     ? readOpened(place.databases, databasePath(slot), writtenIn)
     : null;
   if (kept !== null && kept.revision >= before.revision) return null;
-  readOpened(place.databases, path, (database) =>
-    database.copyTo(databasePath(landing)),
-  );
-  const landed = readOpened(place.databases, databasePath(landing), writtenIn);
+  const landing = `${dir}/${LANDING}`;
+  const copied = readOpened(place.databases, path, (database) => {
+    database.copyTo(databasePath(landing));
+    return true;
+  });
+  const landed =
+    copied === null
+      ? null
+      : readOpened(
+          place.databases,
+          databasePath(landing),
+          wholeIn(databasePath(landing)),
+        );
+  if (landed === null) {
+    await place.files.remove(landing);
+    if (readOpened(place.databases, path, wholeIn(path)) === null) return null;
+  }
   if (landed?.build !== before.build || landed.revision !== before.revision) {
     await place.files.remove(landing);
     throw new Error(
       `the copy of ${path} kept for build ${before.build} does not read back as it was written, so this build does not start over it`,
     );
   }
+  await place.files.flushFolder(landing);
   await place.files.remove(slot);
   await place.files.rename(landing, slot);
   await place.files.flushFolder(dir);

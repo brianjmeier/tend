@@ -139,7 +139,7 @@ const climbed = (database: Database, steps: readonly Step[]): void => {
   }
 };
 
-const storedIn = (database: Database): Stored => {
+export const storedIn = (database: Database): Stored => {
   const [document] = database.rows(
     SELECT_DOCUMENT_QUERY,
   ) as unknown as readonly {
