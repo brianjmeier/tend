@@ -92,6 +92,8 @@ type InWindow = Exclude<OnMac, "windows" | "look" | "open">;
 
 // The driver would have keys sent to the front, which Tend never does.
 const TO_THE_FRONT = /foreground|delivery_mode/i;
+/** The same, and Tend's own advice to take over, for a Tendy that has. */
+const ANY_FRONT = /foreground|delivery_mode|computer\.takeOver/i;
 const NOT_FROM_BEHIND =
   "This app does not take that from Tend, so nothing was sent. For a field, try computer.set with its element. Otherwise tell the person what is left to do.";
 const MAY_NOT_ARRIVE =
@@ -100,12 +102,13 @@ const MAY_NOT_ARRIVE =
 /** What the driver says without its advice to go to the front, and what Tend says in its place. */
 const withoutFront = (
   told: Told,
+  front: RegExp,
   refusal: readonly string[],
   sent: readonly string[],
 ): Told => {
   const words = told.kind === "refused" ? told.why : textOf(told);
   const sentences = words.split(/(?<=[.!?])\s+/);
-  const kept = sentences.filter((one) => !TO_THE_FRONT.test(one));
+  const kept = sentences.filter((one) => !front.test(one));
   if (kept.length === sentences.length) return told;
   return told.kind === "refused"
     ? { ...told, why: [...kept, ...refusal].join(" ") }
@@ -115,7 +118,7 @@ const withoutFront = (
       };
 };
 const ofWriting = (told: Told): Told =>
-  withoutFront(told, [NOT_FROM_BEHIND], [MAY_NOT_ARRIVE]);
+  withoutFront(told, TO_THE_FRONT, [NOT_FROM_BEHIND], [MAY_NOT_ARRIVE]);
 
 const ONLY_REAL_POINTER =
   "Some apps take only the real pointer. If a look shows that nothing changed either, tell the person.";
@@ -126,6 +129,8 @@ const ONLY_BY_POINTER: readonly unknown[] = [
 ];
 const needsPointer = (told: Told, isUnread: boolean): boolean =>
   told.kind === "refused" &&
+  // It says so only as long as nothing was sent.
+  told.facts.effect === "refused" &&
   (ONLY_BY_POINTER.includes(told.facts.code) ||
     // It compares what is at a point with the look, which had no rows of that page.
     (isUnread && told.facts.reason === "hit_mismatch"));
@@ -446,7 +451,7 @@ const acted = async (
         ? ofTyping(ofWriting(told))
         : front === null
           ? ofWriting(told)
-          : withoutFront(told, [], []);
+          : withoutFront(told, ANY_FRONT, [], []);
     if (said.kind === "refused") return answerOf(said);
     const changed = await changedInTime(doing, target);
     const isInVain = changed === UNCHANGED && front !== null && !isByPointer;
