@@ -522,8 +522,67 @@ const backgroundTasks = () => {
   };
 };
 
+const READ_IN_A_TURN: readonly unknown[] = ["completed", "failed"];
+
+const endsATaskToRead = (frame: Fields): boolean =>
+  READ_IN_A_TURN.includes(
+    frame.subtype === "task_updated"
+      ? fieldsOf(frame.patch).status
+      : frame.status,
+  );
+
+// Claude Code reads a background task's end in a turn it starts itself, so the work is over only once its session is idle. A version that says no session state is taken at its task events.
+const restingOnceIdle = () => {
+  let session: "unsaid" | "running" | "idle" = "unsaid";
+  let unread = false;
+  let ended: readonly ProgramEvent[] = [];
+
+  const release = (): readonly ProgramEvent[] => {
+    const held = ended;
+    ended = [];
+    return held;
+  };
+
+  const idle = (): readonly ProgramEvent[] => {
+    const over: readonly ProgramEvent[] = unread
+      ? [{ kind: "background", work: "none" }]
+      : [];
+    unread = false;
+    return [...over, ...release()];
+  };
+
+  const passes = (frame: Fields, event: ProgramEvent): boolean => {
+    if (event.kind === "background") {
+      unread =
+        event.work === "none" &&
+        (unread || session === "running" || endsATaskToRead(frame));
+      return !unread;
+    }
+    if (event.kind !== "turn-ended" || !unread) return true;
+    ended = [event];
+    return false;
+  };
+
+  return (
+    frame: Fields,
+    read: readonly ProgramEvent[],
+  ): readonly ProgramEvent[] => {
+    if (frame.type === "system" && frame.subtype === "session_state_changed") {
+      session = frame.state === "idle" ? "idle" : "running";
+      return session === "idle" ? idle() : read;
+    }
+    if (session === "unsaid") return read;
+    const goesOn = frame.type === "system" && frame.subtype === "init";
+    return [
+      ...(goesOn ? release() : []),
+      ...read.filter((event) => passes(frame, event)),
+    ];
+  };
+};
+
 export const following = (spent: SpentSigns): Follow => {
   const tasks = backgroundTasks();
+  const resting = restingOnceIdle();
   let message: string | null = null;
   const streamed = new Set<string>();
   const parts = new Map<number, ItemRef>();
@@ -773,7 +832,7 @@ export const following = (spent: SpentSigns): Follow => {
           summary: textOf(fieldsOf(frame.message).content),
         },
       ];
-    const read = [...tasks(frame), ...heard(frame, line)];
+    const read = resting(frame, [...tasks(frame), ...heard(frame, line)]);
     boundary = read.some((event) => event.kind === "context-reset");
     const told: readonly ProgramEvent[] = after
       ? [{ kind: "context-reset", summary: null }]

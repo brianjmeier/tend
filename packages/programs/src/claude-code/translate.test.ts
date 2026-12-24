@@ -310,6 +310,101 @@ describe("a Claude Code line becomes the program's events", () => {
     expect(follow(finish)).toEqual([]);
   });
 
+  describe("once Claude Code says its session's state", () => {
+    const NONE_LEFT = { kind: "background", work: "none" } as const;
+    const system = (subtype: string, fields: object) =>
+      line({ type: "system", subtype, session_id: CONVERSATION, ...fields });
+    const session = (state: string) =>
+      system("session_state_changed", { state });
+    const listed = (...ids: readonly string[]) =>
+      system("background_tasks_changed", {
+        tasks: ids.map((task_id) => ({ task_id })),
+      });
+    const ends = (task_id: string, patched: string, status: string) => [
+      system("task_updated", { task_id, patch: { status: patched } }),
+      system("task_notification", { task_id, status }),
+      listed(),
+    ];
+    const edges = (...said: readonly string[]) => {
+      const follow = following(NO_SIGNS);
+      return said.map((one) =>
+        follow(one).filter(
+          (event) => event.kind === "background" || event.kind === "turn-ended",
+        ),
+      );
+    };
+
+    test("a task that ends between turns leaves work running until the turn that reads it is over", () => {
+      const told = edges(
+        session("running"),
+        listed("a"),
+        RESULT,
+        session("idle"),
+        ...ends("a", "completed", "completed"),
+        session("running"),
+        INIT,
+        RESULT,
+        session("idle"),
+      );
+      expect(told.slice(2)).toEqual([
+        [{ kind: "turn-ended" }],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [NONE_LEFT, { kind: "turn-ended" }],
+      ]);
+    });
+
+    test("a task that ends unread inside a turn leaves work running at that turn's end when Claude Code goes on, and none when it is idle", () => {
+      const turn = [
+        session("running"),
+        listed("a"),
+        ...ends("a", "failed", "failed"),
+        RESULT,
+      ];
+      expect(edges(...turn, INIT).slice(2)).toEqual([
+        [],
+        [],
+        [],
+        [],
+        [{ kind: "turn-ended" }],
+      ]);
+      expect(edges(...turn, session("idle")).at(-1)).toEqual([
+        NONE_LEFT,
+        { kind: "turn-ended" },
+      ]);
+    });
+
+    test("another task started in the turn that reads the first one's end keeps work running through that turn's end and the idle session", () => {
+      const told = edges(
+        session("running"),
+        listed("a"),
+        ...ends("a", "completed", "completed"),
+        listed("b"),
+        system("task_started", { task_id: "b" }),
+        RESULT,
+        session("idle"),
+      );
+      expect(told.flat()).not.toContainEqual(NONE_LEFT);
+      expect(told.at(-2)).toEqual([{ kind: "turn-ended" }]);
+    });
+
+    test("a task stopped while the session is idle, which no turn reads, says none at once", () => {
+      const told = edges(
+        session("running"),
+        listed("a"),
+        RESULT,
+        session("idle"),
+        ...ends("a", "killed", "stopped"),
+      );
+      expect(told.slice(4).flat()).toContainEqual(NONE_LEFT);
+    });
+  });
+
   test("background work running, ambient watchers included, says running, and none left says none", () => {
     const tasks = (listed: readonly object[]) =>
       line({
