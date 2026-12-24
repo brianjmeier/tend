@@ -3,13 +3,17 @@
 #
 #   run.sh promises debian openbox          one combination, with all it needs built first
 #   run.sh pictures debian xfwm4            only what a picture of an allowed app shows while another app lies on top
+#   run.sh races debian xfwm4 20            only where a pointer goes while other windows get in the way, 20 times each
+#   run.sh more debian xfwm4                only what a Tendy does while a second window or a menu of the same app is open
+#   run.sh fields debian openbox            only which field text and keys go into, in sight and wholly covered
+#   run.sh letters debian xfwm4 10          counts what of the person's typing comes, with and without a Tendy at work
 #   run.sh screens debian xfwm4 plain       the same desktop with two screens, or with the second one scaled
 #   run.sh bench debian xfwm4 task behind 20
 #   run.sh helper                           compiles the helper alone, and with CHECK=1 holds it to its own tests
 #   run.sh image debian                     builds that distro's desktop alone
 #   run.sh clean                            removes the images and what the builds kept
 #
-# With PREPARED=1 the first four build nothing. tries.ts tries every desktop of a distro that way, as GitHub does.
+# With PREPARED=1 the first eight build nothing. tries.ts tries every desktop of a distro that way, as GitHub does.
 # combinations.ts names every combination and what it must end in. What was found lands in .cache/computer-linux, in a folder for each NTH try.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -30,7 +34,7 @@ kept=$repo/.cache/computer-linux
 built=$kept/built-$arch
 mkdir -p "$built"
 
-build() { docker build --quiet --platform "linux/$arch" ${BASE:+--build-arg "BASE=$BASE"} --build-context "repo=$repo" --file "$here/images/$1.Dockerfile" --tag "$2" "$here" >/dev/null; }
+build() { docker build --quiet --platform "linux/$arch" ${BASE:+--build-arg "BASE=$BASE"} --build-context "repo=$repo" --build-context "built=$built" --file "$here/images/$1.Dockerfile" --tag "$2" "$here" >/dev/null; }
 helper() {
   build builder "$image-builder:$arch"
   docker run --rm --name "$image-build-$$" --platform "linux/$arch" ${CHECK:+--env CHECK=1} \
@@ -50,7 +54,7 @@ esac
 distro=$2 manager=$3
 shift 3
 only=
-[ "$what" != pictures ] || only=pictures what=promises
+case "$what" in pictures | races | more | fields | letters) only=$what what=promises ;; esac
 if [ -z "${PREPARED:-}" ]; then
   helper
   desktop "$distro"
@@ -65,18 +69,18 @@ mkdir -p "$out"
 trap 'docker rm -f "$name" >/dev/null 2>&1' EXIT
 docker run --detach --name "$name" --init --platform "linux/$arch" --shm-size=512m --user person \
   --volume "$repo:/repo:ro" --volume "$here:/desk:ro" "$tag" /desk/desktop.sh "$manager" >/dev/null
-docker cp --quiet "$built/." "$name:/opt/tend/"
 as_root() { docker exec --user root "$name" "$@"; }
-as_root chown -R root:root /opt/tend
-# A helper that came from another job has lost its right to run.
-as_root chmod -R a+rX /opt/tend
-as_root chmod a+x /opt/tend/bin/tend-computer
 if [ "$distro" = nixos ]; then
-  as_root fit-tend
-  # A person asks the store through this, which every NixOS runs.
+  # Its image holds Tend already, as nix/package.nix makes it. A person asks the store through this, which every NixOS runs.
   docker exec --detach --user root "$name" nix-daemon
+else
+  docker cp --quiet "$built/." "$name:/opt/tend/"
+  as_root chown -R root:root /opt/tend
+  # A helper that came from another job has lost its right to run.
+  as_root chmod -R a+rX /opt/tend
+  as_root chmod a+x /opt/tend/bin/tend-computer
 fi
-inside() { docker exec --user person --workdir /repo "$name" "$@"; }
+inside() { docker exec --user person --workdir /repo --env "NTH=${NTH:-1}" "$name" "$@"; }
 ended=0
 if inside timeout 60 bash -c 'until [ -s /tmp/desktop.env ]; do sleep 0.2; done; sleep 2'; then
   probes="terminal gtk qt electron secret"
@@ -85,7 +89,7 @@ if inside timeout 60 bash -c 'until [ -s /tmp/desktop.env ]; do sleep 0.2; done;
     # The first look is at the only window there is. The script opens the others itself.
     probes=gtk
     # shellcheck disable=SC2086
-    set -- "${only:-$expects}" $words
+    if [ -n "$only" ]; then set -- "$only" "$@"; else set -- "$expects" $words; fi
   fi
   if [ "$what" = screens ]; then
     inside /desk/in.sh python3 /desk/hand.py screens 1280x800 1024x800
@@ -95,7 +99,7 @@ if inside timeout 60 bash -c 'until [ -s /tmp/desktop.env ]; do sleep 0.2; done;
   # shellcheck disable=SC2086
   inside /desk/probes.sh $probes
   sleep "${SETTLES:-6}"
-  inside timeout 400 /desk/in.sh /opt/tend/bin/tend-daemon "native/computer-linux/desktop/$what.ts" "$@" || ended=$?
+  inside timeout 1500 /desk/in.sh /opt/tend/bin/tend-daemon "native/computer-linux/desktop/$what.ts" "$@" || ended=$?
 else
   echo "$manager did not start on $distro, so nothing was checked." >&2
   inside tail -n 20 /tmp/log/desktop.log >&2 || true

@@ -4,11 +4,14 @@
   flake,
   probe,
   electron,
+  # The driver, the helper and what goes with them, as the release holds them.
+  built,
   system ? builtins.currentSystem,
 }:
 
 let
-  inherit ((builtins.getFlake flake).inputs) nixpkgs;
+  tends = builtins.getFlake flake;
+  inherit (tends.inputs) nixpkgs;
   pkgs = import nixpkgs { inherit system; };
   inherit (pkgs) lib;
 
@@ -116,37 +119,22 @@ let
     '';
   };
 
-  # The Linux release, fitted to the store as nix/package.nix fits it.
-  fit = pkgs.writeShellScriptBin "fit-tend" ''
-    set -eu
-    work=$(mktemp -d)
-    cp -rL /opt/tend $work/tend
-    chmod -R u+w $work/tend
-    for one in $work/tend/bin/*; do
-      ${pkgs.patchelf}/bin/patchelf --set-interpreter ${pkgs.stdenv.cc.bintools.dynamicLinker} "$one"
-    done
-    # Bun needs nothing but glibc, and breaks when it is told where that is.
-    for one in cua-driver tend-computer; do
-      ${pkgs.patchelf}/bin/patchelf --set-rpath ${
-        lib.makeLibraryPath [
-          pkgs.at-spi2-core
-          pkgs.cairo
-          pkgs.glib
-          pkgs.gtk3
-          pkgs.libx11
-          pkgs.libxi
-          pkgs.libxkbcommon
-          pkgs.stdenv.cc.cc.lib
-        ]
-      } $work/tend/bin/$one
-    done
-    chmod -R a-w,a+rX $work/tend
-    store=$(nix-store --add $work/tend)
-    rm -rf /opt/tend
-    ln -s "$store" /opt/tend
-  '';
+  # What nix/package.nix makes of a release: the files of the last one, with what this change ships put in their place.
+  package = tends.packages.${system}.default;
+  tend = package.overrideAttrs {
+    src = pkgs.runCommand "tend-release" { } ''
+      mkdir $out
+      tar -xzf ${package.src} -C $out --strip-components=1
+      chmod -R u+w $out
+      cp -rf ${built}/. $out/
+    '';
+    # Bun stands where the daemon does, to run the tests, and has another version.
+    doInstallCheck = false;
+  };
 in
-(nixpkgs.lib.nixosSystem {
+{
+  inherit tend;
+  desktop = (nixpkgs.lib.nixosSystem {
   inherit system;
   modules = [
     {
@@ -161,7 +149,6 @@ in
         "/share"
       ];
       environment.systemPackages = [
-        fit
         (scripted "gtk" "gtk")
         (scripted "qt" "qt")
         (scripted "secret" "gtk")
@@ -194,4 +181,5 @@ in
       ];
     }
   ];
-}).config.system.build.toplevel
+}).config.system.build.toplevel;
+}
