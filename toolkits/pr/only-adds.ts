@@ -9,8 +9,6 @@ const beyond = (statement: string): Adds => ({ kind: "beyond", statement });
 
 export const UNREADABLE = "text Tend cannot read as plain SQL";
 
-const DOLLAR = /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/;
-
 // Where quoted text ends, or -1. A backslash in it ends the text in one database and not in another.
 const closes = (sql: string, from: number, quote: string): number => {
   const end = sql.indexOf(quote, from + 1);
@@ -31,15 +29,19 @@ const commentEnd = (sql: string, from: number): number => {
     : end + 2;
 };
 
+// What may stand outside quotes and comments. A dollar opens a block of code, and other signs mean one thing in one database and another in the next.
+const PLAIN = /[\w\s"'(),.;:=<>+*/%!|&?@~[\]{}-]/;
+
 // Each statement with its comments gone and its quoted text emptied, or null where the text is not plain enough to be sure.
 const statementsOf = (sql: string): readonly string[] | null => {
+  // Postgres ends a comment at a carriage return, too.
+  if (sql.includes("\r")) return null;
   const found: string[] = [];
   let so = "";
   let at = 0;
   while (at < sql.length) {
     const one = sql[at]!;
-    if (one === "\\" || one === "#" || one === "`") return null;
-    if (one === "$" && DOLLAR.test(sql.slice(at, at + 80))) return null;
+    if (!PLAIN.test(one)) return null;
     if (sql.startsWith("--", at) || sql.startsWith("/*", at)) {
       at = commentEnd(sql, at);
       if (at === -1) return null;
@@ -69,17 +71,21 @@ const statementsOf = (sql: string): readonly string[] | null => {
     .filter((one) => one !== "");
 };
 
-const NAME = String.raw`(?:"\w+"|\w+)(?: ?\. ?(?:"\w+"|\w+))?`;
+const WORD = String.raw`(?:"\w+"|\w+)`;
 
-const tableOf = (name: string): string => {
-  const parts = name
+const NAME = String.raw`${WORD}(?: ?\. ?${WORD})?`;
+
+const whole = (pattern: string): RegExp => new RegExp(`^${pattern}$`, "i");
+
+// A name with no schema may be found in another than the one written out, so the two are never taken for one table.
+const tableOf = (name: string): string =>
+  name
     .split(".")
     .map((part) => part.trim())
     .map((part) =>
       part.startsWith('"') ? part.slice(1, -1) : part.toLowerCase(),
-    );
-  return parts.length === 1 ? `public.${parts[0]}` : parts.join(".");
-};
+    )
+    .join(".");
 
 const splitTop = (words: string): readonly string[] => {
   const parts: string[] = [];
@@ -107,50 +113,77 @@ const wrapped = (words: string): boolean => {
   return false;
 };
 
-const LITERAL = String.raw`(?:''|-?\d+(?:\.\d+)?|true|false|null|now\(\)|current_timestamp)(?: ?:: ?\w+(?:\[\])?)?`;
+// Types that hold any value of their kind. A serial counts, and a type of someone's own may check the rows that are there.
+const TYPE = `(?:${[
+  "smallint|integer|int|int2|int4|int8|bigint|real|float4|float8|double precision",
+  String.raw`(?:numeric|decimal)(?: ?\(\d+(?: ?, ?\d+)?\))?`,
+  String.raw`text|(?:varchar|character varying|character|char)(?: ?\(\d+\))?`,
+  "boolean|bool|uuid|json|jsonb|bytea|inet|cidr|date|interval",
+  "(?:time|timestamp)(?: with time zone| without time zone)?|timetz|timestamptz",
+].join("|")})(?: ?\\[\\])?`;
 
-const TYPE = String.raw`\w+(?: (?:precision|varying|with time zone|without time zone))?(?: ?\([\d, ]+\))?(?: ?\[\])?`;
+const LITERAL = String.raw`(?:''|-?\d+(?:\.\d+)?|true|false|null|now\(\)|current_timestamp)(?: ?:: ?${TYPE})?`;
 
 // A column that is empty or holds one fixed value: neither reads nor rewrites the rows a table already has.
-const COLUMN = new RegExp(
-  `^add column (?:if not exists )?(?:"\\w+"|\\w+) (?!\\w*serial\\b)${TYPE}(?: null)?(?: default ${LITERAL}(?: not null)?| not null default ${LITERAL})?$`,
-  "i",
+const COLUMN = whole(
+  `add column (?:if not exists )?${WORD} ${TYPE}(?: null)?(?: default ${LITERAL}(?: not null)?| not null default ${LITERAL})?`,
 );
 
-const CREATE_TABLE = new RegExp(
-  `^create table (if not exists )?(${NAME}) ?(\\(.*)$`,
-  "i",
+const CREATE_TABLE = whole(`create table (if not exists )?(${NAME}) ?(\\(.*)`);
+
+const ALTER_TABLE = whole(
+  `alter table (?:if exists )?(?:only )?(${NAME}) (add column .*|(?:enable|force) row level security)`,
 );
 
-const ALTER_TABLE = new RegExp(
-  `^alter table (?:if exists )?(?:only )?(${NAME}) (.*)$`,
-  "i",
+const RULES_ROWS = whole("(?:enable|force) row level security");
+
+const INDEX = whole(
+  `create (unique )?index (concurrently )?(?:if not exists )?(?:${WORD} )?on (?:only )?(${NAME}) ?(?:using \\w+ ?)?\\(.*`,
 );
 
-const INDEX = new RegExp(
-  `^create (unique )?index (concurrently )?(?:if not exists )?(?:(?:"\\w+"|\\w+) )?on (?:only )?(${NAME})\\b`,
-  "i",
+const POLICY = whole(
+  `create policy ${WORD} on (${NAME})(?: (?:as|for|to|using|with)\\b.*)?`,
 );
 
-const ON_TABLE = new RegExp(
-  `^(?:create policy (?:"\\w+"|\\w+) on|grant [a-z, ]+ on(?: table)?) (${NAME}) `,
-  "i",
+const RIGHTS = "(?:select|insert|update|delete|truncate|references|trigger)";
+
+const GRANT = whole(
+  `grant (?:all(?: privileges)?|${RIGHTS}(?: ?, ?${RIGHTS})*) on (?:table )?(${NAME}) to ${WORD}(?: ?, ?${WORD})*`,
 );
 
 const NEW_ALONE: readonly RegExp[] = [
-  /^(?:begin|commit|start transaction)$/i,
-  /^set (?:local )?(?:lock_timeout|statement_timeout) ?(?:=|to) ?(?:''|\d+)$/i,
-  new RegExp(`^create schema (?:if not exists )?\\w+$`, "i"),
-  new RegExp(`^create type (${NAME}) as enum ?\\([', ]*\\)$`, "i"),
-  new RegExp(`^create sequence (?:if not exists )?(${NAME})$`, "i"),
+  whole("begin|commit|start transaction"),
+  whole(
+    "set (?:local )?(?:lock_timeout|statement_timeout) ?(?:=|to) ?(?:''|\\d+)",
+  ),
+  whole("create schema (?:if not exists )?\\w+"),
+  whole(`create type ${NAME} as enum ?\\((?:''(?: ?, ?'')*)?\\)`),
+  whole(`create sequence (?:if not exists )?${NAME}`),
 ];
 
-const RULES_ROWS = /^(?:enable|force) row level security$/i;
+const POINTS_AT = new RegExp(String.raw`\breferences (${NAME})`, "gi");
+
+// What a new table may not hold: a copy of another, or a pointer at one that was there, whose rows it would lock.
+const standsAlone = (
+  name: string,
+  columns: string,
+  made: ReadonlySet<string>,
+): boolean => {
+  const points = [...columns.matchAll(POINTS_AT)].map((one) =>
+    tableOf(one[1]!),
+  );
+  return (
+    wrapped(columns) &&
+    !/\blike\b/i.test(columns) &&
+    points.length === (columns.match(/references/gi) ?? []).length &&
+    points.every((one) => one === tableOf(name) || made.has(one))
+  );
+};
 
 const addsAlone = (statement: string, made: ReadonlySet<string>): boolean => {
   if (NEW_ALONE.some((one) => one.test(statement))) return true;
   const table = CREATE_TABLE.exec(statement);
-  if (table !== null) return wrapped(table[3]!);
+  if (table !== null) return standsAlone(table[2]!, table[3]!, made);
   const index = INDEX.exec(statement);
   if (index !== null)
     return (
@@ -164,7 +197,7 @@ const addsAlone = (statement: string, made: ReadonlySet<string>): boolean => {
         COLUMN.test(one) ||
         (RULES_ROWS.test(one) && made.has(tableOf(altered[1]!))),
     );
-  const on = ON_TABLE.exec(statement);
+  const on = POLICY.exec(statement) ?? GRANT.exec(statement);
   return on !== null && made.has(tableOf(on[1]!));
 };
 

@@ -16,10 +16,10 @@ describe("a migration that only adds", () => {
     [
       "a new table with its index, row rules, policy and grant",
       `-- The shelf; drop table is only a word here.
-       CREATE TABLE public.shelf (id int, "Name" text default 'a; drop table b');
+       CREATE TABLE shelf (id int, "Name" text default 'a; drop table b');
        CREATE UNIQUE INDEX shelf_name ON shelf ("Name");
        ALTER TABLE shelf ENABLE ROW LEVEL SECURITY;
-       CREATE POLICY own ON public.shelf FOR SELECT USING (id = 1);
+       CREATE POLICY own ON shelf FOR SELECT USING (id = 1);
        GRANT SELECT, INSERT ON TABLE shelf TO reader;`,
     ],
     [
@@ -37,6 +37,14 @@ describe("a migration that only adds", () => {
     [
       "a new type, in a transaction with a lock limit",
       "begin; set local lock_timeout = '2s'; create type lid as enum ('on', 'off'); commit;",
+    ],
+    [
+      "a new table that points at another it makes",
+      "create table a (id int primary key); create table b (a int references a (id), b int references b (a));",
+    ],
+    [
+      "a list of several rights on a table it makes",
+      "create table a (id int); grant select, insert on a to reader, writer;",
     ],
     ["a new schema", "create schema if not exists shop;"],
     ["a new sequence", "create sequence shop.shelf_no;"],
@@ -107,6 +115,21 @@ describe("a migration that may do more", () => {
       "a table that joins one that was there",
       "create table a partition of b for values in (1)",
     ],
+    [
+      "a new table that points at one that was there",
+      "create table a (id int references shelf (id))",
+    ],
+    [
+      "a new table made like another",
+      "create table a (like shelf including all)",
+    ],
+    ["a column of serial2", "alter table shelf add column n serial2"],
+    ["a column of serial4", "alter table shelf add column n serial4"],
+    ["a column of serial8", "alter table shelf add column n serial8"],
+    [
+      "a column of a type Tend does not know, which may check its rows",
+      "alter table shelf add column n positive_int",
+    ],
     ["deleting rows", "delete from shelf"],
     [
       "a default for a column that was there",
@@ -134,6 +157,31 @@ describe("a migration that may do more", () => {
     ["a new value in a type", "alter type lid add value ''"],
   ])("%s", (_name, sql) => {
     expect(statement(sql)).toBe(sql);
+  });
+
+  test.each([
+    [
+      "a grant that names a second table",
+      "create table a (id int); grant select on a, customers to anon",
+      "grant select on a, customers to anon",
+    ],
+    [
+      "a grant on every table, after making one named all",
+      'create table "all" (id int); grant select on all tables in schema public to anon',
+      "grant select on all tables in schema public to anon",
+    ],
+    [
+      "an index on another schema's table of a new one's name",
+      'create table a (id int); create index i on a."shelf" (id)',
+      'create index i on a."shelf" (id)',
+    ],
+    [
+      "an index on a table of another schema, after a new one unqualified",
+      "create table shelf (id int); create index i on public.shelf (id)",
+      "create index i on public.shelf (id)",
+    ],
+  ])("%s", (_name, sql, asks) => {
+    expect(statement(sql)).toBe(asks);
   });
 
   test("an index on a table made only if it was not there counts as one that was there", () => {
@@ -177,6 +225,19 @@ describe("a migration that may do more", () => {
       "an escaped quote",
       "create table a (n text default E'\\'; drop table b; --');",
     ],
+    [
+      "a comment a carriage return ends",
+      "create table a (id int); -- note\rdrop table shelf;",
+    ],
+    [
+      "a block of code under a tag that is not plain",
+      "do $é$ begin drop table a; end $é$;",
+    ],
+    [
+      "a block of code under a long tag",
+      `do $${"t".repeat(90)}$ begin drop table a; end $${"t".repeat(90)}$;`,
+    ],
+    ["a letter outside ASCII in a name", "create table é (id int)"],
     ["a quote left open", "create table a (n text default 'x);"],
     ["a command of psql", "\\i other.sql"],
   ])("%s is never called adding", (_name, sql) => {
