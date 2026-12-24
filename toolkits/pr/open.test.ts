@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import type { Json } from "tend";
+import { getTendy, type Json, type Tend } from "tend";
 import type { Garden } from "tend/testing";
 
 import {
   answer,
+  ends,
   kindOf,
   ok,
   status,
@@ -326,7 +327,113 @@ describe("pr.open", () => {
       (pr.tools as { readonly [name: string]: { readonly says: string } }).open
         ?.says,
     ).toBe(
-      "Open a draft pull request from a branch of the same repository, already pushed, into base; asked again for a branch that has an open pull request, it opens nothing and names that one. For a stacked one, base is its parent's branch.",
+      "Open a draft pull request from a branch of the same repository, already pushed, into base; asked again for a branch that has an open pull request, it opens nothing and names that one. For a stacked one, base is its parent's branch. With pr.mostFiles set, a branch that changes more files than that, counted in your checkout, is refused until it is split.",
     );
+  });
+});
+
+const CHECKOUT = "/w/kettle";
+
+const inCheckout = (g: Garden, files: readonly string[]): Tend => {
+  const fixer = g.wear("fixer");
+  if (fixer.caller.who.kind !== "tendy") throw new Error("not a Tendy");
+  g.roster.put({
+    ...getTendy(g.roster.roster(), fixer.caller.who.tendy)!,
+    worktree: CHECKOUT,
+  });
+  g.world.processes.scriptArgs(
+    "git",
+    ["-C", CHECKOUT, "diff"],
+    ends(0, files.map((file) => `${file}\n`).join("")),
+  );
+  return fixer;
+};
+
+const gitRan = (g: Garden): readonly (readonly string[])[] =>
+  g.world.processes
+    .ran()
+    .filter((one) => one.program === "git")
+    .map((one) => one.args);
+
+describe("pr.open and the most files a pull request may change", () => {
+  test("a branch that changes more files than the set limit is refused, saying the count, the limit and to split it, and nothing is sent", async () => {
+    const g = planted("t0ken");
+    g.choose("pr.mostFiles", "2");
+    const fixer = inCheckout(g, ["a.ts", "b.ts", "c.ts"]);
+    answer(g.world.http, looked(BOTH, []));
+    g.world.http.respond("POST", PULLS, ok(OPENED));
+    const answered = await call(fixer, "pr.open", ASKED);
+    expect([kindOf(answered), why(answered), posts(g)]).toEqual([
+      "invalid",
+      "robin/kettle changes 3 files against main, more than the 2 a pull request may change: split it into pull requests of at most 2 files each; nothing was sent",
+      [],
+    ]);
+  });
+
+  test("a branch at the limit opens, its files counted as GitHub will: the branch against where it left the base", async () => {
+    const g = planted("t0ken");
+    g.choose("pr.mostFiles", "2");
+    const fixer = inCheckout(g, ["a.ts", "b.ts"]);
+    answer(g.world.http, looked(BOTH, []));
+    g.world.http.respond("POST", PULLS, ok(OPENED));
+    const done = doneOf(await call(fixer, "pr.open", ASKED));
+    expect([done.number, gitRan(g)]).toEqual([
+      12,
+      [
+        [
+          "-C",
+          CHECKOUT,
+          "diff",
+          "--name-only",
+          "--find-renames",
+          "--end-of-options",
+          "refs/remotes/origin/main...refs/remotes/origin/robin/kettle",
+        ],
+      ],
+    ]);
+  });
+
+  test("with the limit off, as it starts, a branch of any size opens and no files are counted", async () => {
+    const g = planted("t0ken");
+    const fixer = inCheckout(g, ["a.ts", "b.ts", "c.ts"]);
+    answer(g.world.http, looked(BOTH, []));
+    g.world.http.respond("POST", PULLS, ok(OPENED));
+    const done = doneOf(await call(fixer, "pr.open", ASKED));
+    expect([done.number, gitRan(g)]).toEqual([12, []]);
+  });
+
+  test("with a limit set, a caller in no checkout is refused, since its files cannot be counted, and nothing is sent", async () => {
+    const g = planted("t0ken");
+    g.choose("pr.mostFiles", "2");
+    answer(g.world.http, looked(BOTH, []));
+    g.world.http.respond("POST", PULLS, ok(OPENED));
+    const answered = await asBuilder(g, ASKED);
+    expect([kindOf(answered), why(answered), posts(g)]).toEqual([
+      "invalid",
+      "the files robin/kettle changes against main are counted in the checkout that pushed it, and you stand in none: open it from there; nothing was sent",
+      [],
+    ]);
+  });
+
+  test("with a limit set, files git cannot count are refused with what git said, and nothing is sent", async () => {
+    const g = planted("t0ken");
+    g.choose("pr.mostFiles", "2");
+    const fixer = inCheckout(g, []);
+    g.world.processes.scriptArgs("git", ["-C", CHECKOUT, "diff"], {
+      kind: "ends",
+      output: {
+        exit: { kind: "code", code: 128 },
+        stdout: new Uint8Array(),
+        stderr: new TextEncoder().encode("fatal: bad revision\n"),
+      },
+    });
+    answer(g.world.http, looked(BOTH, []));
+    g.world.http.respond("POST", PULLS, ok(OPENED));
+    const answered = await call(fixer, "pr.open", ASKED);
+    expect([kindOf(answered), why(answered), posts(g)]).toEqual([
+      "invalid",
+      `the files robin/kettle changes against main could not be counted in ${CHECKOUT}: fatal: bad revision; nothing was sent`,
+      [],
+    ]);
   });
 });

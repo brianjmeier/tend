@@ -12,7 +12,15 @@ import { garden, type Garden } from "tend/testing";
 
 import build from "../build/index";
 import github from "../github/index";
-import { answer, kindOf, ok, signedIn, status, why } from "../github/fixtures";
+import {
+  answer,
+  ends,
+  kindOf,
+  ok,
+  signedIn,
+  status,
+  why,
+} from "../github/fixtures";
 import { notTheTipWords } from "./handed-in";
 import pr from "./index";
 
@@ -220,5 +228,69 @@ describe("pr.handedIn receives a Builder's hand-in", () => {
       denied,
     ]);
     expect(g.world.http.sent()).toEqual([]);
+  });
+});
+
+describe("pr.handedIn and the most files a pull request may change", () => {
+  const checkedOut = (g: Garden, files: readonly string[]) => {
+    const { builder, branch, head } = builderIn(g);
+    g.roster.put({
+      ...getTendy(g.roster.roster(), idOf(builder))!,
+      worktree: "/w/builder",
+    });
+    g.world.processes.scriptArgs(
+      "git",
+      ["-C", "/w/builder", "diff"],
+      ends(0, files.map((file) => `${file}\n`).join("")),
+    );
+    answer(g.world.http, looked(head, []));
+    answer(g.world.http, branchesFound(branch));
+    g.world.http.respond(
+      "POST",
+      PULLS,
+      ok({
+        number: 9,
+        html_url: "https://github.com/o/r/pull/9",
+        head: { sha: head },
+      }),
+    );
+    return { builder, branch, head };
+  };
+
+  test("a hand-in of a branch over the set limit opens nothing and keeps no result, saying the count, the limit and to split it", async () => {
+    const g = planted();
+    g.choose("pr.mostFiles", "2");
+    const { builder, branch, head } = checkedOut(g, ["a.ts", "b.ts", "c.ts"]);
+    const handed = await builder.call("build.handIn", {
+      branch,
+      head,
+      summary: "Sing.",
+    });
+    expect([
+      kindOf(handed),
+      why(handed),
+      posts(g),
+      getTendy(builder.roster(), idOf(builder))?.result,
+    ]).toEqual([
+      "invalid",
+      `${branch} changes 3 files against main, more than the 2 a pull request may change: split it into pull requests of at most 2 files each; nothing was sent`,
+      0,
+      null,
+    ]);
+  });
+
+  test("a hand-in of a branch within the set limit opens it", async () => {
+    const g = planted();
+    g.choose("pr.mostFiles", "2");
+    const { builder, branch, head } = checkedOut(g, ["a.ts", "b.ts"]);
+    const handed = await builder.call("build.handIn", {
+      branch,
+      head,
+      summary: "Sing.",
+    });
+    expect([doneOf(handed), posts(g)]).toEqual([
+      { number: 9, url: "https://github.com/o/r/pull/9", opened: true },
+      1,
+    ]);
   });
 });

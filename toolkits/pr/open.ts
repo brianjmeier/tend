@@ -1,9 +1,21 @@
-import { callerOf, decodeWith, flag, list, text, whole, type Tend } from "tend";
+import {
+  callerOf,
+  decodeWith,
+  flag,
+  list,
+  succeeded,
+  text,
+  whole,
+  type Tend,
+} from "tend";
 
 import { client, faultWords, type Client, type Fault } from "../github/client";
 import { absentOr, shape } from "../github/facts";
+import { handedToChildren } from "../github/sign-in";
+import { rulingsOf } from "./rulings";
 import { startTending } from "./tender";
 import {
+  checkoutOf,
   faultRefusal,
   isMissingRepository,
   repoPath,
@@ -143,6 +155,69 @@ const look = async (
   return null;
 };
 
+const changedFiles = async (
+  tend: Tend,
+  checkout: string,
+  asked: Opening,
+): Promise<number | string> => {
+  const output = await tend.world.processes.run(
+    {
+      program: "git",
+      args: [
+        "-C",
+        checkout,
+        "diff",
+        "--name-only",
+        "--find-renames",
+        "--end-of-options",
+        `refs/remotes/origin/${asked.base}...refs/remotes/origin/${asked.head}`,
+      ],
+      cwd: checkout,
+      env: handedToChildren(tend.world.env),
+      stdin: new Uint8Array(),
+    },
+    tend.signal,
+  );
+  const decoder = new TextDecoder();
+  if (!succeeded(output))
+    return (
+      decoder.decode(output.stderr).trim() ||
+      (output.exit.kind === "not-started"
+        ? output.exit.why
+        : `git exited ${JSON.stringify(output.exit)}`)
+    );
+  return decoder
+    .decode(output.stdout)
+    .split("\n")
+    .filter((line) => line !== "").length;
+};
+
+const overMostFiles = async (
+  tend: Tend,
+  asked: Opening,
+): Promise<Refused | null> => {
+  const ruled = rulingsOf(tend);
+  if (ruled.kind === "refused") return invalid(ruled.refusal.why);
+  const most = ruled.rulings.mostFiles;
+  if (most === null) return null;
+  const changes = `the files ${asked.head} changes against ${asked.base}`;
+  const checkout = checkoutOf(tend);
+  if (checkout === null)
+    return invalid(
+      `${changes} are counted in the checkout that pushed it, and you stand in none: open it from there; ${SENT_NONE}`,
+    );
+  const counted = await changedFiles(tend, checkout, asked);
+  if (typeof counted === "string")
+    return invalid(
+      `${changes} could not be counted in ${checkout}: ${counted}; ${SENT_NONE}`,
+    );
+  return counted > most
+    ? invalid(
+        `${asked.head} changes ${counted} files against ${asked.base}, more than the ${most} a pull request may change: split it into pull requests of at most ${most} files each; ${SENT_NONE}`,
+      )
+    : null;
+};
+
 const mayHaveLanded = (fault: Fault, asked: Opening): Refused => ({
   kind: "refused",
   missingPull: false,
@@ -174,6 +249,8 @@ export const open = async (tend: Tend, asked: Opening): Promise<Wrote> => {
   const github = client(tend);
   const standing = await look(github, asked);
   if (standing !== null) return standing;
+  const over = await overMostFiles(tend, asked);
+  if (over !== null) return over;
   const request = {
     title: clipped(asked.title, TITLE_LIMIT),
     head: asked.head,

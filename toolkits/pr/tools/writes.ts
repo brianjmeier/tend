@@ -71,7 +71,7 @@ const repliesOf = (
 
 export const writeTools = {
   open: defineTool({
-    says: "Open a draft pull request from a branch of the same repository, already pushed, into base; asked again for a branch that has an open pull request, it opens nothing and names that one. For a stacked one, base is its parent's branch.",
+    says: "Open a draft pull request from a branch of the same repository, already pushed, into base; asked again for a branch that has an open pull request, it opens nothing and names that one. For a stacked one, base is its parent's branch. With pr.mostFiles set, a branch that changes more files than that, counted in your checkout, is refused until it is split.",
     input: {
       owner: "string",
       repo: "string",
@@ -95,7 +95,7 @@ export const writeTools = {
       ),
   }),
   handedIn: defineTool({
-    says: "Receives a Builder's hand-in, inside its call to build.handIn: checks head is the branch's tip on GitHub, and answers the open pull request from the branch, or opens a draft into the default branch, titled by the summary's first line, which the Builder holds. A worktree whose remote is not on GitHub opens none, and its number and url are null.",
+    says: "Receives a Builder's hand-in, inside its call to build.handIn: checks head is the branch's tip on GitHub, and answers the open pull request from the branch, or opens a draft into the default branch, titled by the summary's first line, which the Builder holds. It opens as pr.open does, so pr.mostFiles holds it too. A worktree whose remote is not on GitHub opens none, and its number and url are null.",
     input: { branch: "string", head: "string", summary: "string" },
     onlyReads: false,
     calledBy: "toolkit:build",

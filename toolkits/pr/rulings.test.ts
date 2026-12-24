@@ -120,11 +120,23 @@ describe("the rulings, as a set", () => {
       ["pr.dismissalListsFindings", false, "toggle"],
       ["pr.holdMarker", "", "text"],
       ["pr.holdHours", 24, "count"],
+      ["pr.mostFiles", "", "text"],
     ]);
     expect(SETTINGS.every((one) => one.label.length > 0)).toBe(true);
     expect(SETTINGS.find((one) => one.id === "pr.adrLabel")?.label).toBe(
       "The label that marks an ADR, which lands only with the person's consent",
     );
+  });
+
+  test("the most files a pull request may change takes a whole number from 1, or nothing for no limit", () => {
+    const refuses = SETTINGS.find((one) => one.id === "pr.mostFiles")!.refuses;
+    expect(["", " 12 ", "0", "two", "1.5"].map(refuses)).toEqual([
+      null,
+      null,
+      '"0" is not a number of files: write a whole number from 1, or leave it empty',
+      '"two" is not a number of files: write a whole number from 1, or leave it empty',
+      '"1.5" is not a number of files: write a whole number from 1, or leave it empty',
+    ]);
   });
 
   test("every ruling that reaches landing or what the Fixer is told asks the person first when pressed on a board", () => {
@@ -160,6 +172,10 @@ describe("the rulings, as a set", () => {
       ],
       ["pr.holdMarker", "it decides which pull requests may land without you"],
       ["pr.holdHours", "it decides which pull requests may land without you"],
+      [
+        "pr.mostFiles",
+        "it decides which pull requests may be opened without splitting",
+      ],
     ]);
   });
 });
