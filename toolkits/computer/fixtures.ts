@@ -363,6 +363,7 @@ export const appNamed = (name: string): AppHere => ({
   team: "HARBOUR001",
   developer: "Harbour Ltd",
   store: false,
+  replaced: false,
   name,
   tend: name === "Tend" || name === "tend-computer",
   left: false,

@@ -65,6 +65,7 @@ const TERMINAL = {
   team: "apple",
   developer: "Apple",
   store: false,
+  replaced: false,
   name: "Terminal",
   tend: false,
   left: false,

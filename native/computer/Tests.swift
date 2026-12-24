@@ -466,7 +466,7 @@ enum Tests {
                                        (try written("words", Data("words".utf8)), "no program"), (nil, "nothing")]
         for (file, what) in files {
             let maker = try asked(one, then: file)
-            precondition(maker == .nobody, "with \(what) in its place nobody can tell whose the program is, not \(maker)")
+            precondition(maker == .replaced, "with \(what) in its place nobody can tell whose the program is, not \(maker)")
         }
         // The hashes of its pages come after its name, and the signature covers them.
         var forged = try Data(contentsOf: other)
@@ -476,6 +476,7 @@ enum Tests {
             let maker = try asked(program, then: forgery)
             precondition(maker.team.isEmpty, "a signature that does not hold names nobody, not \(maker)")
         }
+        precondition(Identity(.replaced, name: "Notes", tend: false, left: false, service: false).replaced && !Identity(.nobody, name: "Notes", tend: false, left: false, service: false).replaced)
         let bun = Maker.of(running: getppid())
         precondition(!bun.team.isEmpty, "This test needs to be started by Bun as its developer signed it, which `bun run test computer` does, and it was started by \((try? executable(getppid()).path) ?? "a program nobody can name"). Nothing was found wrong with Tend.")
         func others(_ bundle: String, _ team: String, store: Bool = false) -> Maker { Maker(bundle: bundle, team: team, developer: "", store: store) }

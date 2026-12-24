@@ -46,6 +46,7 @@ const SAFARI = {
   team: "apple",
   developer: "Apple",
   store: false,
+  replaced: false,
   name: "Safari",
   tend: false,
   left: false,
