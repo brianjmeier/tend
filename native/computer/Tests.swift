@@ -352,14 +352,18 @@ enum Tests {
         precondition(near(one, one.offsetBy(dx: 1, dy: -1)) && !near(one, two))
         let folder = URL(fileURLWithPath: "/Applications/Tend Beta.app/Contents/MacOS")
         precondition(isTends(program: folder.appendingPathComponent("tend-window"), beside: folder) && !isTends(program: nil, beside: folder) && !isTends(program: URL(fileURLWithPath: "/Applications/Notes.app/Contents/MacOS/Notes"), beside: folder))
-        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: true, panel: .unsure, pointer: Pointer(front: true, lands: false), field: .secure, persons: true))
+        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: true, panel: .unsure, pointer: Pointer(front: true, lands: false), field: .same, persons: true, holds: "Porto"))
         let read = try JSONSerialization.jsonObject(with: line) as? [String: Any]
         let said = read?["said"] as? [String: Any]
-        precondition(read?["ask"] as? Int == 9 && said?["pid"] as? Int == 4 && said?["secure"] as? Bool == true && said?["panel"] as? String == "unsure" && (said?["app"] as? [String: Any])?["left"] as? Bool == true && (said?["pointer"] as? [String: Bool]) == ["front": true, "lands": false] && said?["field"] as? String == "secure" && line.last == 0x0A)
+        precondition(read?["ask"] as? Int == 9 && said?["pid"] as? Int == 4 && said?["secure"] as? Bool == true && said?["panel"] as? String == "unsure" && (said?["app"] as? [String: Any])?["left"] as? Bool == true && (said?["pointer"] as? [String: Bool]) == ["front": true, "lands": false] && said?["field"] as? String == "same" && said?["holds"] as? String == "Porto" && line.last == 0x0A)
         let looked = try question(#"{"ask":3,"action":"window","window":7,"exclude":[],"field":{"role":"AXTextField","name":"Town","x":10,"y":20.5}}"#).field()
         precondition(looked == Question.Looked(role: "AXTextField", name: "Town", x: 10, y: 20.5))
-        let unasked = try question(#"{"ask":3,"action":"window","window":7,"exclude":[]}"#).field()
-        precondition(unasked == nil)
+        let unasked = try question(#"{"ask":3,"action":"window","window":7,"exclude":[]}"#)
+        let (field, reads) = (try unasked.field(), try unasked.reads())
+        precondition(field == nil && !reads)
+        let alsoRead = try question(#"{"ask":3,"action":"window","window":7,"exclude":[],"reads":true}"#).reads()
+        precondition(alsoRead)
+        precondition(heldText("Porto") == "Porto" && heldText(NSNumber(value: 0.5)) == "0.5" && heldText(nil) == nil && heldText(["Porto"]) == nil)
         let none = try JSONSerialization.jsonObject(with: noAnswerLine(9)) as? [String: Any]
         precondition(none?["ask"] as? Int == 9 && none?["said"] == nil)
         let nameless = try question(#"{"ask":1,"action":"window","exclude":[]}"#)

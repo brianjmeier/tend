@@ -191,6 +191,8 @@ type Standing = {
   readonly field: FieldNow | null;
   /** Whether what the person types may go to that app. It may unless the Mac says that it does not. */
   readonly persons: boolean;
+  /** What that field holds. Null when it was not asked or cannot be read. */
+  readonly holds: string | null;
 };
 /** How a field stands to its row in the look. Renamed is one of the same kind under another name. */
 const FIELD_NOW = ["same", "renamed", "secure", "unread", "changed"] as const;
@@ -221,6 +223,7 @@ const standingIn = (said: Said | null): Standing | null => {
         : null,
     field,
     persons: said?.persons !== false,
+    holds: typeof said?.holds === "string" ? said.holds : null,
   };
 };
 
@@ -282,6 +285,8 @@ export type Mac = {
     input: Fields,
     front: Front | null,
   ): Promise<Told>;
+  /** What the field a look showed holds now, or null when that cannot be read. */
+  holds(doing: Doing, target: Window, element: string): Promise<string | null>;
   /** Reads a window after an action, in a session of its own. */
   after(
     doing: Doing,
@@ -1124,6 +1129,20 @@ const macOn = (tend: Tend): Mac => {
               await givesKeyboard(doing, target, element);
             return sent(doing, now.app, tool, { ...at, ...input });
           }),
+    holds: async (doing, target, element) => {
+      const field =
+        looks.get(doing.who.tendy)?.get(target.window)?.fieldOf(element) ??
+        null;
+      const now = await stands({ ...doing, mayRaise: false }, target, {
+        field,
+        // Its page may have scrolled to it since.
+        begun: true,
+        reads: true,
+      }).catch(() => null);
+      return now?.field === "same" || now?.field === "renamed"
+        ? now.holds
+        : null;
+    },
     after: (doing, target, input, begins) =>
       after(
         doing,

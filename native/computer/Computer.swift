@@ -369,6 +369,9 @@ enum FieldNow: String, Encodable {
     }
 }
 
+/// What a field holds, as text. Nil for anything but a text or a number.
+func heldText(_ value: Any?) -> String? { value as? String ?? (value as? NSNumber)?.stringValue }
+
 /// The parts with a place, from the given windows down, and whether all that was searched could be read. What hangs over their edge counts too, and a part without a size of its own is looked into. Everywhere looks into every part, wherever it lies.
 func partsAt<Part>(_ place: CGPoint, everywhere: Bool, from windows: [Part], most: Int, children: (Part) throws -> [Part], frame: (Part) throws -> CGRect?) -> (parts: [Part], isWhole: Bool) {
     var (isWhole, read) = (true, 0)
@@ -496,6 +499,8 @@ struct Standing: Encodable {
     let field: FieldNow?
     /// Whether what the person types now may go to that app.
     let persons: Bool
+    /// What that field holds, where that was asked and can be read.
+    let holds: String?
 }
 
 /// What a pointer sent to a window would meet.
@@ -994,7 +999,7 @@ struct Question: Decodable {
     let action: Action
     private let fields: KeyedDecodingContainer<Field>
 
-    private enum Field: CodingKey { case ask, action, exclude, pid, app, raise, window, windows, points, field, begun, over, raised }
+    private enum Field: CodingKey { case ask, action, exclude, pid, app, raise, window, windows, points, field, begun, over, raised, reads }
 
     init(from decoder: Decoder) throws {
         fields = try decoder.container(keyedBy: Field.self)
@@ -1020,6 +1025,8 @@ struct Question: Decodable {
     func raised() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .raised) ?? false }
     /// Whether a text has begun in that field already.
     func begun() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .begun) ?? false }
+    /// Whether to read what the field holds.
+    func reads() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .reads) ?? false }
     func windows() throws -> [UInt32] { try fields.decode([UInt32].self, forKey: .windows) }
     /// Whether to bring it to the front first.
     func raise() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .raise) ?? false }

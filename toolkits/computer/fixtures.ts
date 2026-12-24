@@ -405,6 +405,8 @@ export type PlayedMac = {
   ): void;
   /** What comes of giving a field the keyboard of its page. It has it then unless a test says more. */
   keyboardIs(says: () => HelpersKeyboard): void;
+  /** What the helper reads in a field now, or null when it cannot. It is what was set there last unless a test says more. */
+  fieldHolds(reads: () => string | null): void;
   /** That window is an Open or Save panel. */
   panelIs(window: number): void;
   /** What the helper says an app's menus are called, from the left. */
@@ -445,6 +447,11 @@ export const playMac = (
   const panels = new Set<Json>();
   let fieldNow: Parameters<PlayedMac["fieldIs"]>[0] = () => "same";
   let keyboardIs: Parameters<PlayedMac["keyboardIs"]>[0] = () => "has";
+  let fieldReads: Parameters<PlayedMac["fieldHolds"]>[0] = () =>
+    String(
+      asked.filter(({ tool }) => tool === "set_value").at(-1)?.input.value ??
+        "",
+    );
   let helps: ((asked: { readonly [key: string]: Json }) => object) | null =
     null;
   let menus: Json = { titles: ["Apple", "Notes", "File", "Edit", "Probe"] };
@@ -529,6 +536,7 @@ export const playMac = (
           ...(told.points === undefined
             ? {}
             : { pointer: { front: now.front, lands: now.lands } }),
+          ...(told.reads === true ? { holds: fieldReads() } : {}),
           ...(isRecord(told.field)
             ? {
                 field: fieldNow(
@@ -737,6 +745,9 @@ export const playMac = (
     },
     keyboardIs: (says) => {
       keyboardIs = says;
+    },
+    fieldHolds: (reads) => {
+      fieldReads = reads;
     },
     panelIs: (window) => {
       panels.add(window);

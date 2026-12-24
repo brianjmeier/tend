@@ -333,6 +333,10 @@ come to the front for it, so there the Tendy has to take over first, and setting
 then brings the window to the front. When a field does not take the keyboard, nothing is
 written, and the Tendy hears to click it first.
 
+After a value was set, Tend reads the field once more, for less than a second. The
+Tendy hears that it holds the value, or what it holds instead and to set it again. When
+it cannot be read, the answer says that it is not known.
+
 After typing, the answer goes by what the driver could tell of the
 field. When it could not, the answer says that it is not known whether the field
 took the text. One such case: with macOS's "Add full stop with

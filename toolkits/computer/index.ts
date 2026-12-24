@@ -14,6 +14,7 @@ import {
 import { allow, askApp, CARD_NEEDED, cardGone, notNow } from "./allow";
 import type { Acting } from "./bar";
 import { changedInTime, changeByThemselves } from "./changed";
+import { readBack } from "./read-back";
 import type { Told } from "./driver";
 import {
   macOf,
@@ -493,6 +494,9 @@ const acted = async (
       "said",
       [
         inOurWords(textOf(said)),
+        ...(name === "set" && typeof aim === "string"
+          ? [await readBack(doing, target, aim, input.value as string)]
+          : []),
         ...(words === null ? [] : [words]),
         ...(click !== null && !isSeen && !isByPointer
           ? [ONLY_REAL_POINTER]

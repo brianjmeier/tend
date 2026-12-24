@@ -441,10 +441,12 @@ enum Mac {
         let isUnder = frame.map { panelStops(shown, over: $0, of: pid) } ?? true
         let panel = isUnder ? .up : overApp(panels: filePanels(shown.filter { $0.pid == pid }, drawnBy: panes(everyWindow())),
                                             marks: marks(app), isShown: shown.contains { $0.number == window })
+        let field = try question.field().map { Self.field($0, isBegun: try question.begun(), in: window, at: frame, of: app) }
         return Standing(pid: pid, app: identity(of: try owner(window), leaving: try question.excluded()), secure: IsSecureEventInputEnabled(), panel: panel,
                      pointer: try question.points().map { Pointer(front: frontApp() == pid, lands: lands($0, in: window, at: frame, ours: drawings(shown), taking: takesPointer)) },
-                     field: try question.field().map { field($0, isBegun: try question.begun(), in: window, at: frame, of: app) },
-                     persons: isPersons(pid))
+                     field: field?.is,
+                     persons: isPersons(pid),
+                     holds: try question.reads() ? field?.part.flatMap { heldText(attribute($0, kAXValueAttribute)) } : nil)
     }
 
     /// Whether what the person types now may go to that app.
@@ -485,16 +487,16 @@ enum Mac {
         })
     }
 
-    /// The field that was last found again, for the further pieces of a text that begins in it.
+    /// The field that was last found again, for the further pieces of a text that begins in it, and to read what it holds.
     private nonisolated static let lastFound = OSAllocatedUnfairLock<(window: UInt32, looked: Question.Looked, part: AXUIElement)?>(uncheckedState: nil)
 
-    /// How a field stands to its row in the look. Once a text has begun in it, the field itself counts, and not its place.
-    nonisolated static func field(_ looked: Question.Looked, isBegun: Bool, in window: UInt32, at frame: CGRect?, of app: AXUIElement) -> FieldNow {
+    /// How a field stands to its row in the look, with the field itself while it is there. Once something was written into it, the field itself counts, and not its place.
+    nonisolated static func field(_ looked: Question.Looked, isBegun: Bool, in window: UInt32, at frame: CGRect?, of app: AXUIElement) -> (is: FieldNow, part: AXUIElement?) {
         if isBegun, let frame, let last = lastFound.withLockUnchecked({ $0 }), last.window == window, last.looked == looked,
-           let since = settled({ fields(like: looked, at: frame, of: app).since(FieldName(looked), last.part) }, isUnread: { $0 == .unread }) { return since }
-        let (field, part) = now(looked, at: frame, of: app, everywhere: !isBegun)
-        if !isBegun { lastFound.withLockUnchecked { $0 = part.map { (window, looked, $0) } } }
-        return field
+           let since = settled({ fields(like: looked, at: frame, of: app).since(FieldName(looked), last.part) }, isUnread: { $0 == .unread }) { return (since, last.part) }
+        let found = now(looked, at: frame, of: app, everywhere: !isBegun)
+        if !isBegun { lastFound.withLockUnchecked { $0 = found.part.map { (window, looked, $0) } } }
+        return found
     }
 
     /// How a field of the window with that frame stands to its row in the look, by what its app says is there now, with that field when it is the same.

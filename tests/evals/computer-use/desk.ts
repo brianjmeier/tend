@@ -766,14 +766,13 @@ export const playDesk = (
     if (asked.raise === true) raise(app);
     const field = asked.field as
       { readonly role: string; readonly name: string } | undefined;
-    const stands = partsOf(app).some(
+    const there = partsOf(app).find(
       (one) =>
         one.role === field?.role &&
         one.name === field.name &&
         one.secure !== true,
-    )
-      ? "same"
-      : "changed";
+    );
+    const stands = there === undefined ? "changed" : "same";
     if (asked.action === "focus")
       return { field: stands, keyboard: stands === "same" ? "has" : "none" };
     const points = asked.points as
@@ -786,7 +785,12 @@ export const playDesk = (
       panel: desk.apps.some((one) => one.pid === app.pid && one.panel?.())
         ? "up"
         : "none",
-      ...(field === undefined ? {} : { field: stands }),
+      ...(field === undefined
+        ? {}
+        : {
+            field: stands,
+            ...(asked.reads === true ? { holds: there?.value ?? "" } : {}),
+          }),
       ...(points === undefined
         ? {}
         : {
