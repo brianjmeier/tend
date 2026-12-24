@@ -480,6 +480,16 @@ describe("the scan for outside addresses, on files of 8 KiB and 8 MiB", () => {
     expect(overSix(8 * 1024 * 1024)).toEqual([]);
   });
 
+  test("a srcset of a million candidates is read without running out of stack", () => {
+    const candidates = Array.from(
+      { length: 1_000_000 },
+      (_, at) => `p${at}.png 1x`,
+    );
+    expect(
+      outsideAddressesIn(`<img srcset="${candidates.join(", ")}">`).length,
+    ).toBe(1_000_000);
+  });
+
   test("an address after a long stretch of spaces inside url( is still found", () => {
     expect(
       outsideAddressesIn(

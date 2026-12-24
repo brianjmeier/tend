@@ -513,7 +513,8 @@ const tagScanned = (
       moved(scan, stop);
     }
   }
-  scan.found.push(...tagAddresses(name, attributes));
+  for (const address of tagAddresses(name, attributes))
+    scan.found.push(address);
   const style = attributes.get("style");
   if (style !== undefined) cssScanned(style, scan);
   return name;

@@ -19,7 +19,12 @@ import {
 import type { PhoneWords } from "../../../../packages/view/src/phone-line";
 import type { HomeElsewhere } from "../../../../packages/view/src/set-up";
 import { WHOLE_PAGES, wordsPages, type PageReader } from "../pages/book";
-import type { Asked, SurfaceAsk, SurfaceRead } from "../phone/surface";
+import type {
+  Asked,
+  PlatformKind,
+  SurfaceAsk,
+  SurfaceRead,
+} from "../phone/surface";
 
 export type Versions = {
   readonly here: string;
@@ -72,6 +77,26 @@ export type NativePhone =
 
 export const NO_NATIVE: NativePhone = { kind: "none" };
 
+export const SEALED_PHONES: ReadonlySet<PlatformKind> = new Set(["ios"]);
+
+export type DesignScripts =
+  { readonly kind: "run" } | { readonly kind: "held"; readonly said: string };
+
+const RUN: DesignScripts = { kind: "run" };
+
+const UNPROVEN: DesignScripts = {
+  kind: "held",
+  said: "Its scripts run only where Tend has proven its frames sealed, so here it shows as it first draws.",
+};
+
+export const designScriptsOn = (
+  native: NativePhone,
+  words: PhoneWords,
+): DesignScripts =>
+  native.kind === "native" && SEALED_PHONES.has(native.read.platform)
+    ? RUN
+    : { kind: "held", said: words.scriptsHeld };
+
 export const canAssist = (native: NativePhone): boolean =>
   native.kind === "native" && native.read.assistant !== "unavailable";
 
@@ -87,6 +112,7 @@ export type GardenReach = {
   readonly machineWords: MachineNaming;
   readonly arrivals: Arrivals;
   readonly native: NativePhone;
+  readonly designScripts: DesignScripts;
 };
 
 export const WINDOW_REACH: GardenReach = {
@@ -98,6 +124,7 @@ export const WINDOW_REACH: GardenReach = {
   machineWords: windowMachineWords,
   arrivals: NO_ARRIVALS,
   native: NO_NATIVE,
+  designScripts: RUN,
 };
 
 const THROUGH_THE_RELAY: Offered = offeredBy((name) => PHONE_CALLS.has(name));
@@ -118,6 +145,7 @@ export const nativeReach = (
   machineWords: () => phoneMachineWords,
   arrivals,
   native,
+  designScripts: designScriptsOn(native, phone.words),
 });
 
 export const relayReach = (phone: ThisPhone): GardenReach =>
@@ -142,3 +170,6 @@ export const useMachineWords = (): MachineNaming =>
 
 export const useNative = (): NativePhone =>
   useContext(ReachContext)?.native ?? NO_NATIVE;
+
+export const useDesignScripts = (): DesignScripts =>
+  useContext(ReachContext)?.designScripts ?? UNPROVEN;
