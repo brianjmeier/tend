@@ -4938,6 +4938,7 @@ export const signedIn = async (daemon: Proxying): Promise<Json> => {
     await rpc(daemon, "mcpProxy.signIn.begin", daemon.app, {
       machine: "local",
       server: "notes",
+      start: "join",
     })
   ).body as { key: string; url: string };
   return (
@@ -4987,6 +4988,7 @@ export const chatSignIn = async (
     await rpc(daemon, "mcpProxy.signIn.begin", daemon.app, {
       machine,
       server: "chat",
+      start: "join",
     })
   ).body as { key: string; url: string };
   return (

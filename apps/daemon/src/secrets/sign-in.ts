@@ -2,6 +2,8 @@ import {
   closest,
   type Answer,
   type CallId,
+  type McpProxySignInStart,
+  type SignInOpens,
   type SignInAsked,
   type SignInStatus,
   type SignInKind,
@@ -91,11 +93,16 @@ export type SignInOpened =
 
 export type AskedSignIns = {
   ask(tendy: TendyId, asked: SignInAsked): Promise<Answer>;
-  /** Begins the sign-in the person pressed for, or joins the one already open for it. */
-  open(kind: SignInKind, name: string): Promise<SignInOpened>;
+  /** Begins the sign-in the person pressed for in Settings, or joins the one already open for it unless they asked afresh. */
+  open(
+    kind: SignInKind,
+    name: string,
+    start: McpProxySignInStart,
+  ): Promise<SignInOpened>;
   /** Hands what the person pasted to the sign-in under this key, from the card it names or from elsewhere. */
   typed(key: string, code: string, from: CallId | null): Promise<Exchanged>;
-  ended(key: string): Promise<void>;
+  /** Stops the sign-in under this key once a card of it ended, unless another card, Settings or a paste still uses it. */
+  ended(key: string, otherCards: boolean): Promise<void>;
 };
 
 export type AskedSignInsOptions = {
@@ -120,6 +127,7 @@ type Waiting = {
   readonly due: Promise<"due">;
   readonly timer: unknown;
   stage: "waiting" | "typed" | "ended";
+  heldBySettings: boolean;
 };
 
 type Opening =
@@ -224,10 +232,11 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
     return options.asks().endSignIn(key, words, null);
   };
 
-  const ended = async (key: string): Promise<void> => {
+  const ended = async (key: string, otherCards: boolean): Promise<void> => {
     const one = waiting.get(key);
-    if (one === undefined) return;
-    if (one.stage === "waiting") one.stage = "ended";
+    if (one === undefined || one.stage === "typed") return;
+    if (one.stage === "waiting" && (otherCards || one.heldBySettings)) return;
+    one.stage = "ended";
     await one.signer.cancel(key);
   };
 
@@ -259,6 +268,7 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
           );
       }, SIGN_IN_ANSWER_WITHIN_MS),
       stage: "waiting",
+      heldBySettings: false,
     };
     waiting.set(key, one);
     bySubject.set(subject, key);
@@ -277,16 +287,22 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
     return one;
   };
 
+  const subjectOf = (kind: SignInKind, named: string): string =>
+    `${kind} ${named}`;
+
   const opened = (
     kind: SignInKind,
     named: string,
     slot: string,
+    start: McpProxySignInStart,
   ): Promise<Opening> => {
     const signer = options.signers[kind];
-    const subject = `${kind} ${named}`;
+    const subject = subjectOf(kind, named);
     const key = bySubject.get(subject);
     const one = key === undefined ? undefined : waiting.get(key);
-    if (key !== undefined && one !== undefined && one.stage !== "ended")
+    const joins =
+      one?.stage === "typed" || (one?.stage === "waiting" && start === "join");
+    if (key !== undefined && one !== undefined && joins)
       return Promise.resolve({ kind: "open", key, one, fresh: false });
     const pending = starting.get(subject);
     if (pending !== undefined)
@@ -318,6 +334,22 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
       : `Tend signs in no ${signer.called} called ${JSON.stringify(named)} on this machine: it signs in ${names.length === 0 ? `no ${signer.called}` : names.join(", ")}`;
   };
 
+  const openedAtOnce = new Map<string, number>();
+
+  const opensFor = (
+    tendy: TendyId,
+    subject: string,
+    opens: SignInOpens,
+  ): SignInOpens => {
+    if (opens === "fromTheCard") return opens;
+    const at = `${tendy} ${subject}`;
+    const last = openedAtOnce.get(at);
+    if (last !== undefined && clock.now() - last < SIGN_IN_ANSWER_WITHIN_MS)
+      return "fromTheCard";
+    openedAtOnce.set(at, clock.now());
+    return "atOnce";
+  };
+
   const ask = async (tendy: TendyId, asked: SignInAsked): Promise<Answer> => {
     const named = asked.name.trim();
     const missing = unknown(asked.kind, named);
@@ -335,7 +367,7 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
         "invalid",
         `say why you need ${named} signed in, so the person can judge it, and nothing was asked`,
       );
-    const opening = await opened(asked.kind, named, tendy);
+    const opening = await opened(asked.kind, named, tendy, "join");
     if (opening.kind === "refused")
       return refused(
         "unreachable",
@@ -344,7 +376,10 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
     const { key, one } = opening;
     const raised = await options.asks().raiseSignIn(tendy, {
       context: `Sign in to ${one.shown}: ${why}`,
-      link: { url: one.url, opens: asked.opens },
+      link: {
+        url: one.url,
+        opens: opensFor(tendy, subjectOf(asked.kind, named), asked.opens),
+      },
       question: one.question,
       key,
       answerBy: stampOf(one.dueAt),
@@ -358,13 +393,17 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
   const open = async (
     kind: SignInKind,
     name: string,
+    start: McpProxySignInStart,
   ): Promise<SignInOpened> => {
     const missing = unknown(kind, name);
     if (missing !== null) return { kind: "refused", why: missing };
-    const opening = await opened(kind, name, "settings");
-    return opening.kind === "refused"
-      ? opening
-      : { kind: "answered", value: { key: opening.key, url: opening.one.url } };
+    const opening = await opened(kind, name, "settings", start);
+    if (opening.kind === "refused") return opening;
+    opening.one.heldBySettings = true;
+    return {
+      kind: "answered",
+      value: { key: opening.key, url: opening.one.url },
+    };
   };
 
   const typed = async (

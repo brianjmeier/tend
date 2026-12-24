@@ -350,7 +350,7 @@ describe("MCP servers in this machine's settings", () => {
       shown.called("mcpProxy.signIn.begin"),
       shown.called("mcpProxy.signIn.complete"),
     ]).toEqual([
-      [{ machine: "mac", server: "notes" }],
+      [{ machine: "mac", server: "notes", start: "join" }],
       [{ machine: "mac", key: "k-notes", landing: LANDING }],
     ]);
     expect(
@@ -367,7 +367,7 @@ describe("MCP servers in this machine's settings", () => {
     ]);
   });
 
-  test("an address from another sign-in is refused in the daemon's words, and the field stays open", async () => {
+  test("an address from another sign-in is refused in the daemon's words, the field stays open, and Restart sign-in asks to begin afresh", async () => {
     const shown = daemon([NOTES], "answers");
     await opened(shown.client);
     await waitFor(() => expect(serverRow("notes")).not.toBeNull());
@@ -399,11 +399,15 @@ describe("MCP servers in this machine's settings", () => {
     expect(
       row.queryByRole("link", { name: /Open the sign-in page/ }),
     ).toBeNull();
-    expect(row.getByRole("button", { name: "Restart sign-in" })).toBeDefined();
     expect([
       serverRow("notes").dataset.mcpProxySignedIn,
       within(serverRow("notes")).queryByLabelText(LANDED_LABEL) !== null,
     ]).toEqual(["no", true]);
+    await press(row.getByRole("button", { name: "Restart sign-in" }));
+    expect(shown.called("mcpProxy.signIn.begin")).toEqual([
+      { machine: "mac", server: "notes", start: "join" },
+      { machine: "mac", server: "notes", start: "afresh" },
+    ]);
   });
 
   const entry = (): HTMLElement =>
@@ -1284,7 +1288,7 @@ test("on a board, a server's Sign in asks first naming the server and the machin
   await press(within(asking).getByRole("button", { name: "Change" }));
   await waitFor(() =>
     expect(shown.called("mcpProxy.signIn.begin")).toEqual([
-      { machine: "mac", server: "notes" },
+      { machine: "mac", server: "notes", start: "join" },
     ]),
   );
   expect([
