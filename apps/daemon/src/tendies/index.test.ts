@@ -18169,6 +18169,137 @@ describe("a garden snoozed in this machine's Backyard", () => {
     await b.stop();
   });
 
+  describe("that grew in a garden of another machine", () => {
+    const SORREL: RosterEntry = {
+      id: TendyId.spelled("t-sorrel"),
+      name: "Sorrel",
+      role: BUILDER,
+      parent: null,
+      machine: "devbox" as MachineId,
+      worktree: null,
+      state: { kind: "idle" },
+      helping: null,
+      kept: { kind: "none" },
+      turns: 0,
+      result: null,
+      runsOn: null,
+      snooze: { kind: "awake" },
+      owing: "nothing",
+      generation: 0,
+      stall: null,
+    };
+
+    const snoozedIn = async () => {
+      const elsewhere: RosterEntry[] = [];
+      const endedElsewhere = new Map<TendyId, string>();
+      const b = await bench(fakeWorld(FAKE_START), {
+        ...OPEN,
+        elsewhere,
+        endedElsewhere,
+      });
+      const home = b.roster.root()!;
+      elsewhere.push({ ...SORREL, parent: home });
+      const g = await builderUnder(b, SORREL.id);
+      const snooze = () =>
+        b.roster.snoozeInto({
+          garden: g,
+          until: UNTIL,
+          by: PERSON,
+          why: "",
+          above: [home],
+          role: GARDENER,
+        });
+      await snooze();
+      return { b, home, g, elsewhere, endedElsewhere, snooze };
+    };
+
+    test("stands in that garden while its machine does not list it, stays snoozed at its time, and wakes there once it is listed again", async () => {
+      const { b, home, g, elsewhere } = await snoozedIn();
+      const listed = elsewhere.splice(0);
+      const grewIn = b.roster.grewIn(g);
+      const early = await b.roster.wakeOut(g, NOTHING_TOLD, "anyoneElse");
+      const asleep = b.roster.snoozes().has(g);
+      elsewhere.push(...listed);
+      const woke = await b.roster.wakeOut(g, NOTHING_TOLD, "anyoneElse");
+      await b.stop();
+      expect([
+        grewIn,
+        early,
+        asleep,
+        woke.kind === "woken" ? woke.woken.parent : woke.kind,
+      ]).toEqual([SORREL.id, { kind: "unheard", into: home }, true, SORREL.id]);
+    });
+
+    test("goes into the next garden up where the person at this computer wakes it while its machine does not list that garden", async () => {
+      const { b, home, g, elsewhere } = await snoozedIn();
+      elsewhere.splice(0);
+      const woke = await b.roster.wakeOut(g, NOTHING_TOLD, "personHere");
+      const parent = recordOf(b, g).parent;
+      await b.stop();
+      expect([
+        woke.kind === "woken"
+          ? [woke.woken.grewIn, woke.woken.parent]
+          : woke.kind,
+        parent,
+      ]).toEqual([[SORREL.id, home], home]);
+    });
+
+    test("stands in that garden once its machine says that it has ended, until the person at this computer wakes it", async () => {
+      const { b, home, g, elsewhere, endedElsewhere } = await snoozedIn();
+      elsewhere.splice(0);
+      endedElsewhere.set(SORREL.id, SORREL.name);
+      const grewIn = b.roster.grewIn(g);
+      const early = await b.roster.wakeOut(g, NOTHING_TOLD, "anyoneElse");
+      const woke = await b.roster.wakeOut(g, NOTHING_TOLD, "personHere");
+      await b.stop();
+      expect([
+        grewIn,
+        early,
+        woke.kind === "woken" ? woke.woken.parent : woke.kind,
+      ]).toEqual([SORREL.id, { kind: "unheard", into: home }, home]);
+    });
+
+    test("ended while its machine does not list that garden, is kept as ended in it", async () => {
+      const { b, g, elsewhere } = await snoozedIn();
+      elsewhere.splice(0);
+      const ended = await b.roster.end(g, PERSON, "not needed");
+      const kept = b.roster.archived().find((one) => one.id === g);
+      await b.stop();
+      expect([ended.kind, kept?.parent]).toEqual(["done", SORREL.id]);
+    });
+  });
+
+  test("when the garden G grew in ended here and was deleted for good, G wakes at its time in the next garden up", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake);
+    const home = b.roster.root()!;
+    const m = await builderUnder(b, home);
+    const g = await builderUnder(b, m);
+    const beside = await builderUnder(b, home);
+    await b.roster.snoozeInto({
+      garden: g,
+      until: UNTIL,
+      by: PERSON,
+      why: "",
+      above: [home],
+      role: GARDENER,
+    });
+    await b.roster.end(m, PERSON, "its work is done");
+    const deleted = await b.roster.forget(m, PERSON);
+    const before = b.roster.grewIn(g);
+    await b.stop();
+    const again = await bench(fake);
+    const grewIn = again.roster.grewIn(g);
+    const woke = await again.roster.wakeOut(g, NOTHING_TOLD, "anyoneElse");
+    await again.stop();
+    expect([
+      deleted.kind,
+      before,
+      grewIn,
+      woke.kind === "woken" ? [woke.woken.parent, woke.woken.after] : woke.kind,
+    ]).toEqual(["done", home, home, [home, beside]]);
+  });
+
   test("a garden woken twice before its first notice is raised owes both notices, and telling one leaves the other owed", async () => {
     const b = await bench(fakeWorld(FAKE_START));
     const m = await builderUnder(b, b.roster.root()!);
@@ -18182,7 +18313,7 @@ describe("a garden snoozed in this machine's Backyard", () => {
         above: [],
         role: GARDENER,
       });
-      const woke = await b.roster.wakeOut(g, NOTHING_TOLD);
+      const woke = await b.roster.wakeOut(g, NOTHING_TOLD, "anyoneElse");
       return woke.kind === "woken" ? woke.woken.id : woke.kind;
     };
     const first = await snoozeAndWake();
@@ -18223,7 +18354,7 @@ describe("a garden snoozed in this machine's Backyard", () => {
       above: [],
       role: GARDENER,
     });
-    await b.roster.wakeOut(g, NOTHING_TOLD);
+    await b.roster.wakeOut(g, NOTHING_TOLD, "anyoneElse");
     await b.roster.end(f, PERSON, "not needed");
     const torn = b
       .sightings()
@@ -18262,7 +18393,7 @@ describe("a garden snoozed in this machine's Backyard", () => {
     });
     const ending = b.roster.end(g, PERSON, "not now");
     await reached.promise;
-    const woke = await b.roster.wakeOut(g, NOTHING_TOLD);
+    const woke = await b.roster.wakeOut(g, NOTHING_TOLD, "anyoneElse");
     gate.resolve();
     const ended = await ending;
     const archived = b.roster.archived().find((one) => one.id === g);

@@ -12,7 +12,13 @@ import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake";
 import { openWriter } from "../state/index";
 import { homeUnreachedWords, type WokeOut } from "../tendies/index";
 import type { Awoke, Snoozed } from "../tendies/snoozes";
-import { backInWords, lapsedWords, snoozesOn, wokeFyi } from "./index";
+import {
+  backInWords,
+  lapsedWords,
+  snoozesOn,
+  staysWords,
+  wokeFyi,
+} from "./index";
 
 const MINUTE_MS = 60_000;
 const G = TendyId.spelled("t-g");
@@ -47,6 +53,7 @@ describe("a garden whose wake is refused", () => {
       writer: opened.writer,
       roster: {
         snoozes: () => new Map([[G, DUE]]),
+        backyard: () => null,
         keptRefusal: () => null,
         snoozeInto: async () => ({
           kind: "refused",
@@ -68,6 +75,8 @@ describe("a garden whose wake is refused", () => {
       },
       joined: () => ({ entries: [] }),
       named: (tendy) => tendy,
+      hasEnded: () => false,
+      safetyMoves: () => null,
       asks: () => [],
       show: async () => done("shown", null),
       grownAbove: () => [],
@@ -155,6 +164,7 @@ const proposing = async (
     writer: opened.writer,
     roster: {
       snoozes: () => snoozes,
+      backyard: () => null,
       keptRefusal: () => null,
       snoozeInto: async (asked) => {
         const one: Snoozed = {
@@ -191,6 +201,8 @@ const proposing = async (
     },
     joined: () => ROSTER,
     named: (tendy) => tendy,
+    hasEnded: () => false,
+    safetyMoves: () => null,
     asks: () => [],
     show: async () => done("shown", null),
     grownAbove: () => [],
@@ -229,6 +241,7 @@ const proposing = async (
   const proposed = await snoozer.act(
     { of: G, until: IN_AN_HOUR, why: "" },
     { kind: "tendy", tendy: T },
+    "anyoneElse",
   );
   return { snoozer, snoozes, told, passHour, stop, proposed };
 };
@@ -277,10 +290,12 @@ describe("a Tendy's snooze proposal whose time passes", () => {
         why: "",
       },
       PERSON,
+      "personHere",
     );
     const woken = await snoozer.act(
       { of: G, until: { kind: "awake" }, why: "" },
       PERSON,
+      "personHere",
     );
     await passHour();
     const left = await snoozer.proposals(T);
@@ -316,6 +331,72 @@ describe("a Tendy's snooze proposal whose time passes", () => {
   });
 });
 
+describe("a garden whose time comes while the garden it grew in is not listed", () => {
+  test("stays snoozed, and the Backyard tells the person once why and how to wake it", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const opened = await openWriter(
+      fake.world,
+      "/under/state",
+      "the snoozes test",
+    );
+    if (opened.kind !== "opened") throw new Error(opened.kind);
+    const by: string[] = [];
+    const shown: (readonly [TendyId, string, string])[] = [];
+    const snoozer = snoozesOn({
+      clock: fake.clock,
+      ids: fake.world.ids,
+      writer: opened.writer,
+      roster: {
+        snoozes: () => new Map([[G, DUE]]),
+        backyard: () => T,
+        keptRefusal: () => null,
+        snoozeInto: async () => ({
+          kind: "refused",
+          refusal: { kind: { kind: "invalid" }, why: "not in this test" },
+        }),
+        wakeOut: async (_garden, _told, wakes): Promise<WokeOut> => {
+          by.push(wakes);
+          return { kind: "unheard", into: M };
+        },
+        woken: () => [],
+        wokenTold: async () => {},
+        backyardTakes: async () => done("role", RoleId.spelled("gardener")),
+      },
+      joined: () => ROSTER,
+      named: (tendy) => tendy,
+      hasEnded: () => false,
+      safetyMoves: () => null,
+      asks: () => [],
+      show: async (tendy, look) => {
+        shown.push([tendy, look.what, look.context]);
+        return done("raised", null);
+      },
+      grownAbove: () => [],
+      zone: () => "UTC",
+      role: () => RoleId.spelled("gardener"),
+      fyi: async () => done("told", null),
+      mail: async () => done("mailed", null),
+      own: () => {},
+      proposed: () => {},
+      report: () => {},
+    });
+    const life = new AbortController();
+    const following = snoozer.follow(life.signal);
+    for (let step = 0; step < 12; step += 1) {
+      await flushed();
+      fake.clock.advance(MINUTE_MS);
+    }
+    await flushed();
+    life.abort();
+    await following;
+    await opened.writer.close();
+    expect(by).toEqual(["anyoneElse", "anyoneElse", "anyoneElse"]);
+    expect(shown).toEqual([
+      [T, "Shed did not wake at 9:01.", staysWords("Shed", "Home")],
+    ]);
+  });
+});
+
 describe("a garden the person wakes past its time", () => {
   test("its notice says where it went back to and leaves out the late line, as the Tendies' fyi does", async () => {
     const fake = fakeWorld(FAKE_START);
@@ -334,6 +415,7 @@ describe("a garden the person wakes past its time", () => {
       writer: opened.writer,
       roster: {
         snoozes: () => snoozes,
+        backyard: () => null,
         keptRefusal: () => null,
         snoozeInto: async () => ({
           kind: "refused",
@@ -364,6 +446,8 @@ describe("a garden the person wakes past its time", () => {
       },
       joined: () => ROSTER,
       named: (tendy) => tendy,
+      hasEnded: () => false,
+      safetyMoves: () => null,
       asks: () => [],
       show: async (_tendy, look) => {
         said.push(`notice: ${look.context}`);
@@ -385,6 +469,7 @@ describe("a garden the person wakes past its time", () => {
     const woken = await snoozer.act(
       { of: G, until: { kind: "awake" }, why: "" },
       PERSON,
+      "personHere",
     );
     await opened.writer.close();
     expect(woken.kind).toBe("done");

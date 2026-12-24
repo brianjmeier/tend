@@ -623,6 +623,143 @@ describe("a garden on this machine, moved from the linked one", () => {
   });
 });
 
+describe("a snoozed garden here that grew in one on the linked machine", () => {
+  const LADDERS = SettingId.spelled("models.ladders");
+
+  const asleep = async () => {
+    const { pair, root } = await paired(await rulesCode(), "reviewing");
+    await rpcAnswer(pair.home, "settings.write", pair.home.app, {
+      tendy: root,
+      id: LADDERS,
+      path: [],
+      value: NO_REVIEWER_LADDERS,
+    });
+    const kitchen = await startOn(pair.home, root, "devbox", "reviewing");
+    const near = await startOn(pair.home, kitchen, "local", "reviewing");
+    const wake = (daemon: Daemon) =>
+      rpc(daemon, "tendies.snooze", daemon.app, {
+        of: near,
+        until: { kind: "awake" },
+        why: "",
+      });
+    const put = async () =>
+      (
+        await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), {
+          call: "shelf.put",
+          input: { item: "jam" },
+        })
+      ).body;
+    const parentOf = async (daemon: Daemon, tendy: TendyId) =>
+      (await linesOf(daemon)).find((one) => one.id === tendy)?.parent;
+    await until(
+      () => parentOf(pair.far(), near),
+      (parent) => parent === kitchen,
+    );
+    await rpc(pair.far(), "tendies.snooze", pair.far().app, {
+      of: near,
+      until: { kind: "preset", preset: "tomorrowMorning" },
+      why: "later",
+    });
+    await until(
+      () => parentOf(pair.far(), near),
+      (parent) => parent !== kitchen,
+    );
+    const listed = (lists: boolean) =>
+      until(
+        () => parentOf(pair.home, kitchen),
+        (parent) => (parent !== undefined) === lists,
+      );
+    return { pair, root, kitchen, near, wake, put, parentOf, listed };
+  };
+
+  test("is reviewed while that garden is not listed, and wakes there once it is listed again", async () => {
+    const { pair, kitchen, near, wake, put, parentOf, listed } = await asleep();
+    const link = (machines: Json) =>
+      rpc(pair.home, "settings.writeHere", pair.home.app, {
+        id: "machines.linked",
+        path: [],
+        value: machines,
+      });
+    await link({});
+    await listed(false);
+    const held = await put();
+    await link({ devbox: "devbox-host" });
+    await listed(true);
+    const woke = await wake(pair.home);
+    const parent = await parentOf(pair.home, near);
+    await pair.stop();
+    expect(whyOfBody(held)).toContain(
+      "The reviewer needs a program and an account under Fallbacks in Settings.",
+    );
+    expect(kindOfBody(woke.body)).toBe("done");
+    expect(parent).toBe(kitchen);
+  });
+
+  test("is reviewed once the linked machine ended that garden, until the person wakes it on this computer", async () => {
+    const { pair, root, kitchen, near, wake, put, parentOf, listed } =
+      await asleep();
+    const far = pair.far();
+    await rpc(far, "tendies.end", far.app, { tendy: kitchen, why: "done" });
+    await listed(false);
+    const held = await put();
+    const there = await wake(far);
+    const here = await wake(pair.home);
+    const parent = await parentOf(pair.home, near);
+    await pair.stop();
+    expect(whyOfBody(held)).toContain(
+      "The reviewer needs a program and an account under Fallbacks in Settings.",
+    );
+    expect([there, here].map(({ body }) => kindOfBody(body))).toEqual([
+      "refused unreachable",
+      "done",
+    ]);
+    expect(parent).toBe(root);
+  });
+
+  test("goes into another garden only where the person wakes it on this computer, and its notice says what it goes by since", async () => {
+    const { pair, root, kitchen, near, wake, put, parentOf, listed } =
+      await asleep();
+    const far = pair.far();
+    await rpc(far, "tendies.end", far.app, { tendy: kitchen, why: "done" });
+    const forgotten = await rpc(far, "tendies.forget", far.app, {
+      tendy: kitchen,
+    });
+    await listed(false);
+    await until(
+      () => rpcAnswer(pair.home, "tendies.archived", pair.home.app, {}),
+      (archived) => archived.every((one) => one.id !== kitchen),
+    );
+    const there = await wake(far);
+    const held = await put();
+    const here = await wake(pair.home);
+    const parent = await parentOf(pair.home, near);
+    const open = await put();
+    const notice = await until(
+      async () =>
+        (await firstData(pair.home)).data.asks.find(
+          (one) => one.from === near && one.wants.kind === "look",
+        ),
+      (seen) => seen !== undefined,
+    );
+    await pair.stop();
+    expect(kindOfBody(forgotten.body)).toBe("done");
+    expect(whyOfBody(there.body)).toContain(
+      "stays snoozed: the garden it grew in is not listed now, and it goes back there once that garden is listed again. To put it in Home instead, choose Wake now on its row in Tend on the computer you sit at.",
+    );
+    expect(whyOfBody(held)).toContain(
+      "The reviewer needs a program and an account under Fallbacks in Settings.",
+    );
+    expect([kindOfBody(here.body), parent, kindOfBody(open)]).toEqual([
+      "done",
+      root,
+      "done",
+    ]);
+    expect(notice?.context).toBe(
+      "The garden it grew in is not listed now, so it is back in Home, first, and goes by the settings there.\nSafety (critical): reviews each call, then lets every call through",
+    );
+  });
+});
+
 describe("Safety for a Tendy here", () => {
   test("is reviewed by what is chosen on this computer, wherever the garden above it runs and whoever started it", async () => {
     const { pair, root } = await paired(ACCEPTANCE, "reviewing");

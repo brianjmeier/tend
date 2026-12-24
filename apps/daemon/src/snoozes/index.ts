@@ -7,6 +7,7 @@ import {
   decodeWith,
   growsFrom,
   list,
+  movedSettingLine,
   nullable,
   PERSON,
   struct,
@@ -23,6 +24,7 @@ import {
   type Showing,
   type Hand,
   type Json,
+  type MovedSetting,
   type RoleId,
   type Snoozing,
 } from "../../../../packages/protocol/src/index";
@@ -39,12 +41,19 @@ import {
   type Clock,
   type Ids,
 } from "../../../../packages/world/src/index";
+import { AT_THE_COMPUTER } from "../machines/from-here";
 import { decidedBy, type Source } from "../proposals/index";
 import { partKey } from "../runtime/stores";
 import type { Report } from "../scope/task";
 import type { PartKey, Writer } from "../state/index";
 import type { Tendies } from "../tendies/index";
-import type { Awoke, Snoozed, WakeTold, WakeWhy } from "../tendies/snoozes";
+import type {
+  Awoke,
+  Snoozed,
+  WakeTold,
+  WakeWhy,
+  WokenBy,
+} from "../tendies/snoozes";
 import { serially } from "../scope/serial";
 
 export type SnoozesOptions = {
@@ -58,11 +67,15 @@ export type SnoozesOptions = {
     | "woken"
     | "wokenTold"
     | "snoozes"
+    | "backyard"
     | "keptRefusal"
     | "backyardTakes"
   >;
   readonly joined: () => Roster;
   readonly named: (tendy: TendyId) => string;
+  readonly hasEnded: (tendy: TendyId) => boolean;
+  /** How Safety changes for a garden that woke in another one than it grew in, where that was not told before. */
+  readonly safetyMoves: (from: TendyId, to: TendyId) => MovedSetting | null;
   readonly asks: () => readonly Call[];
   readonly show: (tendy: TendyId, look: Showing) => Promise<Answer>;
   readonly grownAbove: (garden: TendyId) => readonly TendyId[];
@@ -81,7 +94,7 @@ export type SnoozesOptions = {
 export type Wake = { readonly name: string; readonly when: string };
 
 export type Snoozer = {
-  act(snoozing: Snoozing, by: Hand): Promise<Answer>;
+  act(snoozing: Snoozing, by: Hand, wakes: WokenBy): Promise<Answer>;
   proposals: Source;
   wakeDue(): Promise<void>;
   follow(signal: AbortSignal): Promise<void>;
@@ -158,16 +171,22 @@ export const lateWords = (woke: string, due: string, down: boolean): string =>
   `It woke at ${woke}; its time was ${due}${down ? " while Tend was not running" : ""}.`;
 
 const placedWords = (into: string, after: string | null): string =>
-  `back in ${into}, ${after === null ? "first" : `after ${after}`}.`;
+  `back in ${into}, ${after === null ? "first" : `after ${after}`}`;
 
 export const backInWords = (into: string, after: string | null): string =>
-  `It is ${placedWords(into, after)}`;
+  `It is ${placedWords(into, after)}.`;
 
 export const grewEndedWords = (
   grew: string,
   into: string,
   after: string | null,
-): string => `${grew} had ended, so it is ${placedWords(into, after)}`;
+): string => `${grew} had ended, so it is ${placedWords(into, after)}.`;
+
+export const unlistedWords = (into: string, after: string | null): string =>
+  `The garden it grew in is not listed now, so it is ${placedWords(into, after)}, and goes by the settings there.`;
+
+export const staysWords = (name: string, into: string): string =>
+  `${name} stays snoozed: the garden it grew in is not listed now, and it goes back there once that garden is listed again. To put it in ${into} instead, choose Wake now on its row ${AT_THE_COMPUTER}.`;
 
 export const snoozesOn = (options: SnoozesOptions): Snoozer => {
   const { clock, ids, writer, roster, joined, grownAbove, zone, report } =
@@ -175,6 +194,7 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
   const inTurn = serially();
   let poke: (() => void) | null = null;
   const retryAt = new Map<TendyId, number>();
+  const toldStays = new Set<string>();
 
   const now = (): At => nowAt(clock);
   const when = (moment: At): string => whenWords(moment, now(), zone());
@@ -291,18 +311,49 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
       ? lateWords(when(woke.woke), when(woke.until), woke.why === "start")
       : null;
 
-  const lookOf = (woke: Awoke): Showing => {
+  const placeOf = (woke: Awoke): string => {
     const into = placeName(woke.parent);
     const after = woke.after === null ? null : nameOf(woke.after);
-    const place =
-      woke.parent === woke.grewIn
-        ? backInWords(into, after)
-        : grewEndedWords(nameOf(woke.grewIn), into, after);
+    if (woke.parent === woke.grewIn) return backInWords(into, after);
+    return options.hasEnded(woke.grewIn)
+      ? grewEndedWords(nameOf(woke.grewIn), into, after)
+      : unlistedWords(into, after);
+  };
+
+  const lookOf = (woke: Awoke): Showing => {
+    const safety = options.safetyMoves(woke.grewIn, woke.parent);
     return plainShowing(
       wokeKey(woke.id),
       wokeQuestion(woke),
-      [place, lateOf(woke)].filter((line) => line !== null).join(" "),
+      [
+        [placeOf(woke), lateOf(woke)].filter((line) => line !== null).join(" "),
+        ...(safety === null ? [] : [movedSettingLine(safety)]),
+      ].join("\n"),
     );
+  };
+
+  const stays = async (
+    garden: TendyId,
+    until: At,
+    words: string,
+  ): Promise<void> => {
+    const backyard = roster.backyard();
+    const told = `stays-${garden}-${until}`;
+    if (backyard === null || toldStays.has(told)) return;
+    const shown = await options.show(
+      backyard,
+      plainShowing(
+        told,
+        `${nameOf(garden)} did not wake at ${when(until)}.`,
+        words,
+      ),
+    );
+    if (shown.kind !== "refused") toldStays.add(told);
+    else
+      report(
+        `telling the person that ${nameOf(garden)} stays snoozed`,
+        new Error(shown.refusal.why),
+      );
   };
 
   const noticed = async (woke: Awoke): Promise<void> => {
@@ -343,9 +394,24 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
     };
   };
 
-  const woken = async (garden: TendyId, why: WakeWhy): Promise<Answer> => {
+  const woken = async (
+    garden: TendyId,
+    why: WakeWhy,
+    by: WokenBy,
+  ): Promise<Answer> => {
     const name = nameOf(garden);
-    const out = await roster.wakeOut(garden, (one) => toldOf(garden, one, why));
+    const one = roster.snoozes().get(garden);
+    const out = await roster.wakeOut(
+      garden,
+      (asleep) => toldOf(garden, asleep, why),
+      by,
+    );
+    if (out.kind === "unheard") {
+      const words = staysWords(name, placeName(out.into));
+      if (why === "clock" && one !== undefined)
+        await stays(garden, one.until, words);
+      return refused("unreachable", words);
+    }
     if (out.kind === "refused") return out;
     if (out.kind === "awake") return refused("invalid", awakeWords(name));
     retryAt.delete(garden);
@@ -409,12 +475,12 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
     until: At | null,
     by: Hand,
     why: string,
-    reason: WakeWhy,
+    wakes: WokenBy,
   ): Promise<Answer> =>
     inTurn(async () => {
       const answer =
         until === null
-          ? await woken(garden, reason)
+          ? await woken(garden, "asked", wakes)
           : await snoozedNow(garden, until, by, why);
       if (answer.kind !== "refused") await overtaken(garden, until);
       arm();
@@ -427,7 +493,7 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
         .filter(([garden, one]) => dueAt(garden, one) <= clock.now())
         .sort(([, one], [, other]) => one.until.localeCompare(other.until));
       for (const [garden] of due) {
-        const answer = await woken(garden, why);
+        const answer = await woken(garden, why, "anyoneElse");
         if (answer.kind === "refused") {
           retryAt.set(garden, clock.now() + CHECK_MS);
           report(
@@ -527,7 +593,11 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
       : stampOf(Date.parse(snoozing.until.at));
   };
 
-  const act = async (snoozing: Snoozing, by: Hand): Promise<Answer> => {
+  const act = async (
+    snoozing: Snoozing,
+    by: Hand,
+    wakes: WokenBy,
+  ): Promise<Answer> => {
     const garden = snoozing.of;
     const entry = getTendy(joined(), garden);
     const refusing =
@@ -538,7 +608,7 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
       until === null ? wakeRefusal(entry!) : untilRefusal(garden, until);
     if (timing !== null) return timing;
     if (by.kind !== "tendy")
-      return performed(garden, until, by, snoozing.why, "asked");
+      return performed(garden, until, by, snoozing.why, wakes);
     const one: Asked = {
       id: `z-${ids.mint()}`,
       by: by.tendy,
@@ -574,7 +644,9 @@ export const snoozesOn = (options: SnoozesOptions): Snoozer => {
     });
     if (!yes) return done("kept", one.of);
     const timing = one.until === null ? null : untilRefusal(one.of, one.until);
-    return timing ?? performed(one.of, one.until, PERSON, one.why, "asked");
+    return (
+      timing ?? performed(one.of, one.until, PERSON, one.why, "anyoneElse")
+    );
   };
 
   const choiceOf = (one: Asked) => {
