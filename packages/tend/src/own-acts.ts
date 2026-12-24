@@ -12,7 +12,7 @@ import {
 import { doneAll, queued, refused } from "./answers";
 import { notOnRoster } from "./holding";
 import type { Gated, MadeBy, RosterEntry } from "./ports";
-import { TOOL_DEADLINE_MS, type Tend } from "./tend";
+import { TOOL_DEADLINE_MS, type RunAsked, type Tend } from "./tend";
 
 const SHELL = "/bin/sh";
 
@@ -88,6 +88,23 @@ const kept = (named: string, bytes: Uint8Array): Kept => {
   };
 };
 
+const HALF = OUTPUT_AT_MOST / 2;
+
+const isContinuation = (byte: number): boolean => (byte & 0xc0) === 0x80;
+
+const keptEnds = (named: string, bytes: Uint8Array): Kept => {
+  if (bytes.length <= OUTPUT_AT_MOST) return kept(named, bytes);
+  const head = new TextDecoder().decode(bytes.subarray(0, HALF), {
+    stream: true,
+  });
+  let from = bytes.length - HALF;
+  while (from < bytes.length && isContinuation(bytes[from]!)) from += 1;
+  return {
+    text: `${head}\n…\n${new TextDecoder().decode(bytes.subarray(from))}`,
+    cut: `${named} was ${bytes.length} bytes and its first ${HALF} and last ${HALF} are kept`,
+  };
+};
+
 const cutOf = (kepts: readonly Kept[]): string | null => {
   const cuts = kepts.flatMap((one) => (one.cut === null ? [] : [one.cut]));
   return cuts.length === 0 ? null : cuts.join("; ");
@@ -131,8 +148,8 @@ const reached = async (
 const ranAnswer = (line: string, output: Output): Answer => {
   if (output.exit.kind === "not-started")
     return refused("unreachable", notStartedWords(line, output.exit.why));
-  const stdout = kept("stdout", output.stdout);
-  const stderr = kept("stderr", output.stderr);
+  const stdout = keptEnds("stdout", output.stdout);
+  const stderr = keptEnds("stderr", output.stderr);
   return doneAll({
     exit: output.exit,
     stdout: stdout.text,
@@ -164,6 +181,7 @@ export const ownCommand = (
   tend: Tend,
   by: TendyId,
   line: string,
+  asked: RunAsked,
 ): Promise<Answer> =>
   reached(
     acts,
@@ -179,7 +197,9 @@ export const ownCommand = (
             program: SHELL,
             args: ["-c", line],
             cwd,
-            env: Object.entries(tend.world.env.vars()),
+            env: Object.entries(tend.world.env.vars()).filter(
+              ([name]) => !asked.unset.includes(name),
+            ),
             stdin: new Uint8Array(),
           },
           signal,

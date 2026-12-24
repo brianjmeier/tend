@@ -71,7 +71,10 @@ type Options<I extends ToolInputSchema> = {
   settingsFor: (tend: Tend) => Record<string, Json>;
   commands?: readonly LaunchedCommand[];
   ready: (one: View) => Json;
-  run: { readonly says: string } | null;
+  run?: {
+    readonly says: string;
+    readonly unsets: (tend: Tend, name: string) => boolean;
+  };
 };
 const TAIL_AT_MOST = 8 * 1024;
 type Tail = { readonly text: string; readonly cut: string | null };
@@ -81,15 +84,13 @@ const tailOf = (named: string, said: Json | undefined): Tail => {
     ? { text, cut: null }
     : {
         text: text.slice(-TAIL_AT_MOST),
-        cut: `${named} was ${text.length} characters and its last ${TAIL_AT_MOST} are kept`,
+        cut: `${named} is cut to its last ${TAIL_AT_MOST} characters`,
       };
 };
 const ranOf = (done: Done) => {
   const stdout = tailOf("stdout", done.stdout);
   const stderr = tailOf("stderr", done.stderr);
-  const cuts = [done.cut, stdout.cut, stderr.cut].filter(
-    (cut): cut is string => typeof cut === "string",
-  );
+  const cuts = [stdout.cut, stderr.cut].filter((cut) => cut !== null);
   return {
     exit: done.exit ?? null,
     stdout: stdout.text,
@@ -306,6 +307,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     owner: string,
     command: readonly string[],
     passed: "released" | "kept",
+    unsets: (tend: Tend, name: string) => boolean,
   ): Promise<Answer> => {
     const lease = await execute(tend, owner, { kind: "held" });
     if (lease.kind !== "done") return lease;
@@ -315,7 +317,11 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         "invalid",
         `You hold no ready ${singular}, so nothing ran: ask for one with ${id}.lease, and run once it is ready.`,
       );
-    const ran = await tend.run(shellLine(command));
+    const ran = await tend.run(shellLine(command), {
+      unset: Object.keys(tend.world.env.vars()).filter((name) =>
+        unsets(tend, name),
+      ),
+    });
     if (ran.kind === "queued") return ran;
     if (ran.kind === "refused")
       return {
@@ -504,12 +510,13 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       description: `What happens to your ${singular} when the command passes: released gives it back in this call, kept keeps it.`,
     },
   } as const;
+  const asked = options.run;
   const ranTool: { run?: ToolDeclaration<typeof runInput> } =
-    options.run === null
+    asked === undefined
       ? {}
       : {
           run: {
-            says: options.run.says,
+            says: asked.says,
             input: runInput,
             onlyReads: false,
             calledBy: "anyone",
@@ -525,7 +532,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
                   'command is the words of the command, such as ["bun", "test"], and none of them is empty.',
                 );
               return oneAtATime(who, () =>
-                ranOn(tend, who, input.command, input.passed),
+                ranOn(tend, who, input.command, input.passed, asked.unsets),
               );
             },
           },

@@ -7,6 +7,13 @@ import {
   seedLineOf,
 } from "./checkout";
 const CLI = "databases.cli";
+const LEASED = [
+  "DATABASE_URL",
+  "SUPABASE_URL",
+  "SUPABASE_ANON_KEY",
+  "SUPABASE_SERVICE_ROLE_KEY",
+];
+const POSTGRES = /^PG[A-Z]+$/;
 const CHECKOUT = "databases.checkout";
 const cliRefuses: Refuses = (value) =>
   typeof value === "string" && value.trim() !== ""
@@ -87,6 +94,12 @@ const pool = resourcePools.clientPool({
     };
   },
   run: {
+    unsets: (tend, name) =>
+      LEASED.includes(name) ||
+      POSTGRES.test(name) ||
+      resourcePools
+        .settingOf(tend, CHECKOUT, recipeDecoder)
+        .env.some((line) => line.name === name),
     says: "Runs a command in your worktree, where the lease's env file points it at the database you hold, once any other run on that database has finished, and answers with its exit and the end of its output. Say in passed what happens to the database when the command passes: released gives it back in this call, so a quick check needs no databases.release after it, and kept keeps it for the next run. A failed command always keeps the database, so you can look into it. A command still running after a minute is stopped: run a longer suite in your own shell.",
   },
   ready: (one) => {
