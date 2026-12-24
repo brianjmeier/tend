@@ -23,6 +23,7 @@ import { QUESTION_FOCUS, useAskKeys } from "./keys";
 import {
   AnswerPress,
   CallFoot,
+  ForAllPresses,
   OpenPress,
   WaitsForLink,
   ShowPress,
@@ -324,6 +325,7 @@ export function AskCard({
               onPress={send}
             />
           ) : null}
+          <ForAllPresses view={ask} answering={answering} />
           <SkipPress call={ask.key} />
           <ClearPress
             clear={ask.clear}

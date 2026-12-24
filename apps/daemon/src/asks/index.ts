@@ -229,13 +229,13 @@ const REMINDER_LASTS_MS = 24 * 60 * 60 * 1000;
 export const reminderStated = (
   key: string,
   context: string,
-  question: StatedQuestion,
+  questions: readonly StatedQuestion[],
   now: number,
 ): Stated => ({
   key,
   holdsUp: null,
   context,
-  questions: [question],
+  questions,
   wait: { kind: "nothing" },
   answerBy: stampOf(now + REMINDER_LASTS_MS),
 });
@@ -360,10 +360,11 @@ export type Asks = {
   ): Promise<void>;
   show(by: Hand, look: Showing): Promise<Answer>;
   showAs(tendy: TendyId, look: Showing, by: RaisedAs): Promise<Answer>;
+  /** `stated` is read at the moment the card is written, after any answer to it under way. */
   stateAs(
     tendy: TendyId,
     key: string,
-    raised: Stated | null,
+    stated: () => Stated | null,
     by: RaisedAs,
     identical: "keep" | "replace",
   ): Promise<void>;
@@ -1139,11 +1140,19 @@ const spokenReply = (reply: CallReply): Reply =>
     ? { kind: "words", words: `${reply.labels.join(", ")}: ${reply.words}` }
     : plainReply(reply);
 
+const statedAs =
+  (by: AskedBy) =>
+  (one: StatedQuestion): Question => ({
+    ...statedQuestion(one),
+    // Nobody is told how a reminder is answered, so no words are asked for under it.
+    ...(by === "reminder" ? { ownWords: "none" } : {}),
+  });
+
 export const statedSame = (ask: Call, raised: Stated): boolean =>
   ask.context === raised.context &&
   sameJson(
     questionsOf(ask) as unknown as Json,
-    raised.questions.map(statedQuestion) as unknown as Json,
+    raised.questions.map(statedAs(ask.askedBy)) as unknown as Json,
   );
 
 export const openAsks = async (options: AsksOptions): Promise<Asks> => {
@@ -2002,7 +2011,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   const statedNow = (
     tendy: TendyId,
     key: string,
-    raised: Stated | null,
+    stated: () => Stated | null,
     by: RaisedAs,
     identical: "keep" | "replace",
   ): Promise<Stating> =>
@@ -2013,8 +2022,11 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
           one.ask.askedBy === by &&
           one.ask.key === key,
       );
+      const done = part && answering.get(part.ask.id);
+      if (done !== undefined) return { kind: "answering", done };
+      const raised = stated();
       const questions =
-        raised === null ? [] : raised.questions.map(statedQuestion);
+        raised === null ? [] : raised.questions.map(statedAs(by));
       const unasked =
         raised === null ? null : questionsRefusal(raised.questions);
       if (unasked !== null) throw new Error(unasked);
@@ -2030,8 +2042,6 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
           );
         return STATED;
       }
-      const done = answering.get(part.ask.id);
-      if (done !== undefined) return { kind: "answering", done };
       if (raised === null) await settledBy(part, STATED_EMPTY);
       else if (identical !== "keep" || !statedSame(part.ask, raised))
         await changedTo(
@@ -2053,14 +2063,14 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   const stateAs = async (
     tendy: TendyId,
     key: string,
-    raised: Stated | null,
+    stated: () => Stated | null,
     by: RaisedAs,
     identical: "keep" | "replace",
   ): Promise<void> => {
-    let stating = await statedNow(tendy, key, raised, by, identical);
+    let stating = await statedNow(tendy, key, stated, by, identical);
     while (stating.kind === "answering") {
       await stating.done.catch(() => undefined);
-      stating = await statedNow(tendy, key, raised, by, identical);
+      stating = await statedNow(tendy, key, stated, by, identical);
     }
   };
 

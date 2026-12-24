@@ -383,7 +383,7 @@ describe("a Gardener's one-off, such as the order of its projects and a table of
 });
 
 describe("a Gardener inside another garden", () => {
-  test("is started there by a Builder, holds the garden toolkit, starts, ends and proposes deleting a Tendy of its own", async () => {
+  test("is started there by a Builder, holds the garden toolkit, starts and ends a Tendy of its own", async () => {
     const g = garden({
       toolkits: [gardenToolkit, messagesToolkit],
       roles: [gardener, builder],
@@ -417,17 +417,12 @@ describe("a Gardener inside another garden", () => {
       of: ownId,
       why: "the shelf is built",
     });
-    const proposed = await head.call("garden.proposeDeletion", {
-      of: ownId,
-      why: "nothing in it is needed again",
-    });
-    expect([
-      started.kind,
-      head.caller.role,
-      own.kind,
-      ended.kind,
-      proposed.kind,
-    ]).toEqual(["done", "gardener", "done", "done", "done"] as never);
+    expect([started.kind, head.caller.role, own.kind, ended.kind]).toEqual([
+      "done",
+      "gardener",
+      "done",
+      "done",
+    ] as never);
   });
 });
 

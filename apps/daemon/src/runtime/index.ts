@@ -319,11 +319,6 @@ export type RuntimeOptions = {
     garden: TendyId,
     repository: string,
   ) => Promise<Answer>;
-  readonly proposeDeletion: (
-    by: Hand,
-    tendy: TendyId,
-    why: string,
-  ) => Promise<Answer>;
   readonly archived: () => readonly ArchivedEntry[];
   readonly above: (tendy: TendyId, at: AboveAt | null) => Promise<Above>;
   readonly endedBy: (tendy: TendyId) => Hand | null;
@@ -726,7 +721,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     moveReading,
     readingOf,
     rename,
-    proposeDeletion,
     archived,
     above,
     endedBy,
@@ -1553,8 +1547,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         ? options.chooseRepository(garden, repository)
         : refused("denied", why);
     },
-    proposeDeletion: (tend, tendy, why) =>
-      proposeDeletion(tend.caller.who, tendy, why),
     archived: (tend) => {
       const own = actsFor(tend.caller);
       return archived().filter((one) => one.parent === own);

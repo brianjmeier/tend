@@ -42,6 +42,7 @@ import {
   type CallWants,
   type AskWho,
   type LookShows,
+  type PickForAll,
   type BoxAnswer,
   type ClearAll,
   type ClearOne,
@@ -102,6 +103,23 @@ const questionView = (
   asides: asidesOf(ask.askedBy, question),
   settings: question.settings,
 });
+
+const forAllOf = (ask: Call): readonly PickForAll[] => {
+  const [first, ...rest] = questionsOf(ask);
+  if (raisedInName(ask.askedBy) === null || first === undefined) return [];
+  return first.options.flatMap(({ label, whole }) =>
+    whole !== null &&
+    rest.length > 0 &&
+    rest.every((question) =>
+      question.options.some(
+        (option) =>
+          option.label === label && option.whole?.label === whole.label,
+      ),
+    )
+      ? [{ label, word: whole.label, says: whole.consequence }]
+      : [],
+  );
+};
 
 const sendsOnPick = (ask: Call): boolean => {
   const [only] = questionsOf(ask);
@@ -410,6 +428,7 @@ export const askViewOf = (
     questions: questionsOf(ask).map((question, index) =>
       questionView(ask, question, index),
     ),
+    forAll: forAllOf(ask),
     sendsOnPick: sendsOnPick(ask),
     raisedBy: raisedInName(ask.askedBy) === null ? "itself" : "tend",
     clear: clearOne(tendy, ask),

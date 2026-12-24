@@ -92,8 +92,7 @@ type Seen = {
   readonly started: Answer;
   readonly renamed: Answer;
   readonly ended: Answer;
-  readonly proposed: Answer;
-  readonly proposal: ArchivedLine | undefined;
+  readonly line: ArchivedLine | undefined;
   readonly byTendy: number;
   readonly forgotten: Sent;
   readonly archivedAfter: readonly string[];
@@ -199,11 +198,7 @@ const ran = async (root: string): Promise<Seen> => {
       of: "second shelf",
       why: "the second shelf is checked",
     });
-    const proposed = await called("garden.proposeDeletion", {
-      of: "second shelf",
-      why: "nothing in it is needed again",
-    });
-    const proposal = (await archived()).find((line) => line.id === child);
+    const line = (await archived()).find((one) => one.id === child);
     const byTendy = (await rpc("tendies.forget", token, { tendy: child }))
       .status;
     const forgotten = await rpc("tendies.forget", app, { tendy: child });
@@ -217,8 +212,7 @@ const ran = async (root: string): Promise<Seen> => {
       started,
       renamed,
       ended,
-      proposed,
-      proposal,
+      line,
       byTendy,
       forgotten,
       archivedAfter,
@@ -230,7 +224,7 @@ const ran = async (root: string): Promise<Seen> => {
   }
 };
 
-describe("the tracer: a Builder grows a Tendy in its own garden, renames, ends and proposes deleting it, and the person deletes it, on the real code folder", () => {
+describe("the tracer: a Builder grows a Tendy in its own garden, renames and ends it, and the person deletes it, on the real code folder", () => {
   let root = "";
   let seen: Seen;
 
@@ -243,13 +237,8 @@ describe("the tracer: a Builder grows a Tendy in its own garden, renames, ends a
     await rm(root, { recursive: true, force: true });
   });
 
-  test("the Builder starts a Tendy inside its garden, renames it, ends it and proposes deleting it, each through the garden toolkit it holds without picking it", () => {
-    expect([
-      seen.started.kind,
-      seen.renamed,
-      seen.ended,
-      seen.proposed,
-    ]).toEqual([
+  test("the Builder starts a Tendy inside its garden, renames it and ends it, each through the garden toolkit it holds without picking it", () => {
+    expect([seen.started.kind, seen.renamed, seen.ended]).toEqual([
       "done",
       { kind: "done", done: { name: "second shelf" } },
       {
@@ -259,20 +248,19 @@ describe("the tracer: a Builder grows a Tendy in its own garden, renames, ends a
           work: "second shelf's folder is gone, and it held nothing that was not on a pushed branch.",
         },
       },
-      { kind: "done", done: { proposed: seen.child } },
     ] as never);
   });
 
-  test("the archive carries the proposal, who made it and why, and that nothing of the ended Tendy stays", () => {
+  test("the archive carries that the ended Tendy waits to be deleted or kept, who ended it and why, and that nothing of the ended Tendy stays", () => {
     expect([
-      seen.proposal?.name,
-      seen.proposal?.deletion?.by,
-      seen.proposal?.deletion?.why,
-      seen.proposal?.leaves,
+      seen.line?.name,
+      seen.line?.deletion?.by,
+      seen.line?.deletion?.why,
+      seen.line?.leaves,
     ]).toEqual([
       "second shelf",
       seen.builder,
-      "nothing in it is needed again",
+      "the second shelf is checked",
       { kind: "nothing" },
     ] as never);
   });

@@ -1,7 +1,9 @@
 import { mkdir, readdir, realpath, rm, stat } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 
+import { isRecord } from "../../../../packages/protocol/src/index";
 import { thrownWords } from "../../../../packages/world/src/index";
+import { goneMethodNotes } from "../settings/old-calls";
 import type { Build, BuiltEntry } from "./index";
 import type { Point } from "./sdk";
 
@@ -94,6 +96,13 @@ const imported = (
       needs,
     }),
   );
+
+const calledIn = (module: unknown, file: string): string => {
+  const held = isRecord(module) ? module.default : null;
+  return isRecord(held) && typeof held.name === "string"
+    ? `${held.name} (${file})`
+    : file;
+};
 
 const RELATIVE = /^\.\.?\//;
 
@@ -293,6 +302,7 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
       return { kind: "refused", why: "the build was cancelled" };
     const needs = needsOf(imports, within, entries);
     const found = new Map<string, BuiltEntry>();
+    const gone: string[] = [];
     const aliases = new Map<string, string[]>();
     if (folder.kind === "shipped") {
       const physical = await Promise.all(
@@ -326,8 +336,17 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
         const paths = logical ?? [
           join(root, relative(into, one.path).replace(HASHED, ".ts")),
         ];
-        for (const entry of paths)
-          found.set(entry, await imported(one.path, needs(entry)));
+        for (const entry of paths) {
+          const read = await imported(one.path, needs(entry));
+          found.set(entry, read);
+          if (folder.kind === "yours" && read.kind === "built")
+            gone.push(
+              ...goneMethodNotes(
+                calledIn(read.module, relative(root, entry)),
+                await one.text(),
+              ),
+            );
+        }
       }
     }
     await sweep(
@@ -341,7 +360,7 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
     return {
       kind: "built",
       entries: found,
-      notes,
+      notes: [...notes, ...gone],
       dependencies: [...dependencies],
     };
   };

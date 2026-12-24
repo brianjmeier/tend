@@ -48,6 +48,17 @@ export const glyphOf = (
 const sameQuestion = (one: AskQuestionView, other: AskQuestionView): boolean =>
   one.words === other.words && one.ownWords === other.ownWords;
 
+const sameOptions = (one: AskQuestionView, other: AskQuestionView): boolean =>
+  one.several === other.several &&
+  JSON.stringify(one.settings) === JSON.stringify(other.settings) &&
+  one.options.length === other.options.length &&
+  one.options.every((option, at) => {
+    const beside = other.options[at]!;
+    return (
+      option.label === beside.label && option.consequence === beside.consequence
+    );
+  });
+
 const carriedFrom = (seen: AskView, ask: AskView, at: number): number => {
   const question = ask.questions[at]!;
   const before = seen.questions[at];
@@ -69,13 +80,20 @@ const carriedOver = (
 ): Chosen => {
   const from = carriedFrom(seen, ask, at);
   const kept = from === -1 ? undefined : was[from];
-  return kept === undefined
-    ? NOTHING_CHOSEN
-    : {
-        ...NOTHING_CHOSEN,
-        words: kept.words,
-        underOptions: kept.underOptions,
-      };
+  if (kept === undefined) return NOTHING_CHOSEN;
+  const before = seen.questions[from]!;
+  const question = ask.questions[at]!;
+  const unchanged =
+    ask.raisedBy === "tend" &&
+    seen.why === ask.why &&
+    sameQuestion(before, question) &&
+    sameOptions(before, question);
+  return {
+    ...NOTHING_CHOSEN,
+    ...(unchanged ? { picked: kept.picked, aside: kept.aside } : {}),
+    words: kept.words,
+    underOptions: kept.underOptions,
+  };
 };
 
 export type Taken = Exclude<Aside, "none">;
@@ -99,6 +117,7 @@ export type Answering = {
   readonly sent: readonly CallReply[] | null;
   readonly choose: (at: number, label: string) => void;
   readonly pick: (at: number, label: string) => void;
+  readonly pickForAll: (label: string) => void;
   readonly answerWith: (at: number, label: string, words: string) => void;
   readonly write: (at: number, words: string) => void;
   readonly writeUnder: (at: number, label: string, words: string) => void;
@@ -175,6 +194,8 @@ const useDraft = (ask: AskView): readonly [readonly Chosen[], Choosing] => {
   return [chosen, choose];
 };
 
+export const forAllKey = (label: string): string => `all ${label}`;
+
 export const useAnswering = (ask: AskView, act: Acts): Answering => {
   const latch = useRef<string | null>(null);
   const [pressed, setPressed] = useState<string | null>(null);
@@ -209,14 +230,6 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
         free,
       );
   };
-  const send = () => {
-    if (replies !== null)
-      acting(
-        "send",
-        { kind: "answer", ask: ask.ask, version: ask.version, replies },
-        () => setSent(replies),
-      );
-  };
   const choose = (at: number, label: string) => {
     const question = ask.questions[at];
     if (question !== undefined)
@@ -226,6 +239,25 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
         ),
       );
   };
+  const sendReplies = (key: string, picked: readonly CallReply[] | null) => {
+    if (picked !== null)
+      acting(
+        key,
+        { kind: "answer", ask: ask.ask, version: ask.version, replies: picked },
+        () => setSent(picked),
+      );
+  };
+  const send = () => sendReplies("send", replies);
+  const pickForAll = (label: string) =>
+    sendReplies(
+      forAllKey(label),
+      repliesOf(
+        ask,
+        ask.questions.map((question, at) =>
+          chose(question, chosen[at] ?? NOTHING_CHOSEN, label),
+        ),
+      ),
+    );
   const sendPicked = (
     at: number,
     question: AskQuestionView,
@@ -234,16 +266,13 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
   ) => {
     const key =
       question.options.find((option) => option.label === label)?.key ?? label;
-    const picked = repliesOf(
-      ask,
-      chosen.map((one, index) => (index === at ? picking(one) : one)),
+    sendReplies(
+      key,
+      repliesOf(
+        ask,
+        chosen.map((one, index) => (index === at ? picking(one) : one)),
+      ),
     );
-    if (picked !== null)
-      acting(
-        key,
-        { kind: "answer", ask: ask.ask, version: ask.version, replies: picked },
-        () => setSent(picked),
-      );
   };
   const pick = (at: number, label: string) => {
     const question = ask.questions[at];
@@ -287,6 +316,7 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
     sent,
     choose,
     pick,
+    pickForAll,
     answerWith,
     write,
     writeUnder,

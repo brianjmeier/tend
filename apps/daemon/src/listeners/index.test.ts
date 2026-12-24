@@ -412,8 +412,6 @@ const startOn = async (
       refused("unreachable", "no repository is listed on the listeners bench"),
     chooseRepository: async () =>
       refused("unreachable", "no repository is chosen on the listeners bench"),
-    proposeDeletion: async () =>
-      refused("unreachable", "no deletion is proposed on the listeners bench"),
     archived: () => [],
     above: async () => ({ kind: "none" }),
     endedBy: () => null,

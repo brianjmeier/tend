@@ -161,7 +161,6 @@ const control = (): Control => ({
       endedBy: { kind: "person" },
       why: null,
       result: null,
-      deletion: null,
     },
   ],
   root: HOME,
@@ -949,8 +948,6 @@ const benchOn = async (
       refused("unreachable", "no repository is listed on this bench"),
     chooseRepository: async () =>
       refused("unreachable", "no repository is chosen on this bench"),
-    proposeDeletion: async () =>
-      refused("unreachable", "no deletion is proposed on this bench"),
     archived: () => c.archived,
     above: async () => ({ kind: "none" }),
     endedBy: (tendy) => c.endedBy(tendy),

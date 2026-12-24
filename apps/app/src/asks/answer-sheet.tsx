@@ -43,7 +43,7 @@ import {
   TEND_ACTION,
 } from "../shell/keys";
 import { entersAt } from "./keys";
-import { WaitsForLink } from "./call-parts";
+import { ForAllPresses, WaitsForLink } from "./call-parts";
 import {
   glyphOf,
   draftKey,
@@ -267,7 +267,7 @@ function Question({
       className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0"
     >
       {view.questions.length > 1 || question.words !== view.title ? (
-        <p className="m-0 text-ui font-medium text-ink wrap-anywhere">
+        <p className="m-0 whitespace-pre-wrap text-ui font-medium text-ink wrap-anywhere">
           {question.words}
         </p>
       ) : null}
@@ -527,6 +527,7 @@ function Answer({ view, act, onHeld, onClose, onNext }: AnswerProps) {
           {`Answer ${view.who.name}`}
         </button>
         <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
+          <ForAllPresses view={view} answering={answering} />
           <SkipPress call={view.key} />
           <PressButton
             look="ghost"

@@ -176,7 +176,6 @@ import {
   BACKGROUND_WORK,
   RECORD_WAIT_MS,
   UNSTARTED_WRITE,
-  DELETION_PROPOSED_BY_A_TENDY,
   homeRunsThereWords,
   homeRunsWords,
   intoBackyardWords,
@@ -7431,7 +7430,21 @@ describe("a start given the folder it works in", () => {
         null,
       ),
     );
-    expect(kindOf(await b.roster.end(tendy, PERSON, "done"))).toBe("done");
+    expect(
+      kindOf(await b.roster.end(tendy, { kind: "tendy", tendy: lead }, "done")),
+    ).toBe("done");
+    expect(
+      b.roster.deletionsWaiting().map((one) => [one.leaves, one.unchecked]),
+    ).toEqual([
+      [
+        {
+          kind: "checkout",
+          at: NOTES,
+          why: "it was given this folder to work in, so it stays as it is",
+        },
+        true,
+      ],
+    ]);
     expect([
       kindOf(await b.roster.restore(tendy, PERSON)),
       recordOf(b, tendy).worktree,
@@ -11914,6 +11927,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
         proposedName,
         standing,
         deletion: null,
+        unchecked: false,
         generation,
       } as never,
       1,
@@ -11962,7 +11976,20 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     });
     const listed = [
       line(lead, b.roster.root()!, 2, PERSON, "Archived from its row's menu."),
-      line(child, lead, 1, { kind: "tendy", tendy: lead }, "the fix landed"),
+      {
+        ...line(
+          child,
+          lead,
+          1,
+          { kind: "tendy", tendy: lead },
+          "the fix landed",
+        ),
+        deletion: {
+          by: lead,
+          why: "the fix landed",
+          at: new Date(FAKE_START + MINUTE).toISOString(),
+        },
+      },
     ];
     expect([
       b.roster.archived(),
@@ -13326,31 +13353,6 @@ describe("an end answers what became of the ended Tendy's work, in words an agen
     await b.stop();
     expect(answer).toEqual(doneAll({ ended: tendy }));
   });
-});
-
-test("whose proposals changed is said when a deletion is proposed, dropped, and when a Tendy proposed for deletion is forgotten", async () => {
-  const b = await bench(fakeWorld(FAKE_START));
-  const root = b.roster.root()!;
-  const [dropped, forgotten] = [
-    await builderUnder(b, root),
-    await builderUnder(b, root),
-  ];
-  for (const tendy of [dropped, forgotten]) {
-    await b.roster.end(tendy, PERSON, "the shelf is built");
-    await b.roster.proposeDeletion(
-      tendy,
-      { kind: "tendy", tendy: root },
-      "nothing in it is needed again",
-    );
-  }
-  const proposing = [...b.proposed];
-  await b.roster.dropDeletion(dropped, PERSON);
-  await b.roster.forget(forgotten, PERSON);
-  await b.stop();
-  expect([proposing, b.proposed.slice(proposing.length)]).toEqual([
-    [root, root],
-    [root, root],
-  ]);
 });
 
 describe("a restore and a forget of a Tendy that grew under a Tendy on the other machine", () => {
@@ -17435,191 +17437,199 @@ describe("a Tendy proposes a name for its own garden, and the person keeps or dr
   });
 });
 
-describe("a deletion a Tendy proposes for one of its own, which the person confirms", () => {
+describe("the question a Tendy's end leaves for the person: delete it for good, or keep it", () => {
   const MINUTE = 60_000;
   const asTendy = (tendy: TendyId): Hand => ({ kind: "tendy", tendy });
   const deletionOf = (b: Bench, tendy: TendyId): Json =>
     b.roster.archived().find((one) => one.id === tendy)?.deletion ?? null;
+  const waitingIn = (b: Bench): readonly (readonly [TendyId, TendyId])[] =>
+    b.roster.deletionsWaiting().map((one) => [one.garden, one.tendy]);
 
-  test("the Tendy one level up proposes it with a why, which deletes nothing; the archive line carries who, why and when; a second proposal replaces the first; the same after a restart", async () => {
+  test("a Tendy ended by a Tendy waits on the person at once, in the garden it grew in, with the end's why, its last result and what a deletion leaves; the same after a restart", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake);
+    const lead = await builderUnder(b, b.roster.root()!);
+    const child = await builderUnder(b, lead, asTendy(lead));
+    const name = nameIn(b, child);
+    await b.roster.leaveResult(child, "done", "The shelf holds ten jars.");
+    expect(waitingIn(b)).toEqual([]);
+    fake.clock.advance(MINUTE);
+    await b.roster.end(child, asTendy(lead), " the shelf is built ");
+    const waiting = b.roster.deletionsWaiting();
+    expect(waiting).toEqual([
+      {
+        tendy: child,
+        name,
+        garden: lead,
+        why: "the shelf is built",
+        result: {
+          id: expect.any(String),
+          outcome: "done",
+          words: "The shelf holds ten jars.",
+          at: expect.any(String),
+        },
+        leaves: { kind: "nothing" },
+        machine: "local",
+        unchecked: false,
+      },
+    ] as never);
+    expect(deletionOf(b, child)).toEqual({
+      by: lead,
+      why: "the shelf is built",
+      at: new Date(FAKE_START + MINUTE).toISOString(),
+    });
+    await b.stop();
+    const again = await bench(fake);
+    expect(again.roster.deletionsWaiting()).toEqual(waiting);
+    await again.stop();
+  });
+
+  test("one the person archived is kept already, and a toolkit's helper is no one's to delete: neither waits", async () => {
+    const b = await bench(fakeWorld(FAKE_START), {
+      ...OPEN,
+      registry: helpedBySafety(REGISTRY),
+    });
+    const lead = await builderUnder(b, b.roster.root()!);
+    const child = await builderUnder(b, lead, asTendy(lead));
+    const helper = await helperOf(b, lead);
+    await b.roster.end(helper, { kind: "tend" }, "it looked");
+    await b.roster.end(child, PERSON, "Archived from its row's menu.");
+    expect([waitingIn(b), deletionOf(b, child)]).toEqual([[], null]);
+    await b.stop();
+  });
+
+  test("once the garden it grew in has ended too, both wait in the nearest garden above that still lives, the first ended first", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake);
+    const root = b.roster.root()!;
+    const lead = await builderUnder(b, root);
+    const child = await builderUnder(b, lead, asTendy(lead));
+    await b.roster.end(child, asTendy(lead), "the shelf is built");
+    expect(waitingIn(b)).toEqual([[lead, child]]);
+    fake.clock.advance(MINUTE);
+    await b.roster.end(lead, asTendy(root), "every shelf is built");
+    expect(waitingIn(b)).toEqual([
+      [root, child],
+      [root, lead],
+    ]);
+    await b.stop();
+  });
+
+  test("the person keeps it, and only the person: it stays archived and never waits again, not after a restart either; a second keep, a live Tendy and one never seen are refused", async () => {
     const fake = fakeWorld(FAKE_START);
     const b = await bench(fake);
     const lead = await builderUnder(b, b.roster.root()!);
     const child = await builderUnder(b, lead, asTendy(lead));
     await b.roster.end(child, asTendy(lead), "the shelf is built");
-    const first = await b.roster.proposeDeletion(
-      child,
-      asTendy(lead),
-      "  nothing in it is needed again ",
-    );
-    fake.clock.advance(MINUTE);
-    const second = await b.roster.proposeDeletion(
-      child,
-      asTendy(lead),
-      "the shelf moved to the pantry",
-    );
-    const at = new Date(FAKE_START + MINUTE).toISOString();
-    expect([
-      first,
-      second,
-      deletionOf(b, child),
-      b.roster.known(child),
-    ]).toEqual([
-      { kind: "done", done: { proposed: child } },
-      { kind: "done", done: { proposed: child } },
-      { by: lead, why: "the shelf moved to the pantry", at },
-      true,
-    ]);
-    expect(
-      b.roster.archivedEntries().find((one) => one.id === child)?.deletion,
-    ).toEqual({ by: lead, why: "the shelf moved to the pantry", at });
-    await b.stop();
-    const again = await bench(fake);
-    expect(deletionOf(again, child)).toEqual({
-      by: lead,
-      why: "the shelf moved to the pantry",
-      at,
-    });
-    await again.stop();
-  });
-
-  test("one two levels up, one beside, the person, Tend's own hand and the Tendy itself are refused in words; a live Tendy, an empty why, a helper and one never seen are refused; nothing is written", async () => {
-    const b = await bench(fakeWorld(FAKE_START), {
-      ...OPEN,
-      registry: helpedBySafety(REGISTRY),
-    });
-    const root = b.roster.root()!;
-    const lead = await builderUnder(b, root);
-    const beside = await builderUnder(b, root);
-    const child = await builderUnder(b, lead, asTendy(lead));
-    const live = await builderUnder(b, lead, asTendy(lead));
-    const helper = await helperOf(b, lead);
-    await b.roster.end(helper, { kind: "tend" }, "it looked");
-    await b.roster.end(child, asTendy(lead), "the shelf is built");
     const name = nameIn(b, child);
-    const revision = b.writer.doc().revision;
-    const answers = [
-      await b.roster.proposeDeletion(child, asTendy(root), "tidy"),
-      await b.roster.proposeDeletion(child, asTendy(beside), "tidy"),
-      await b.roster.proposeDeletion(child, asTendy(child), "tidy"),
-      await b.roster.proposeDeletion(child, PERSON, "tidy"),
-      await b.roster.proposeDeletion(child, { kind: "tend" }, "tidy"),
-      await b.roster.proposeDeletion(live, asTendy(lead), "tidy"),
-      await b.roster.proposeDeletion(child, asTendy(lead), " "),
-      await b.roster.proposeDeletion(helper, asTendy(lead), "tidy"),
-      await b.roster.proposeDeletion(
-        TendyId.spelled("t-nobody"),
-        asTendy(lead),
-        "tidy",
-      ),
-    ];
-    const up = `${name} may be proposed for deletion by ${nameIn(b, lead)}, the Tendy whose garden it grew in`;
-    expect(answers.map(refusalOf)).toEqual([
-      ["denied", up],
-      ["denied", up],
-      ["denied", up],
-      ["denied", DELETION_PROPOSED_BY_A_TENDY],
-      ["denied", DELETION_PROPOSED_BY_A_TENDY],
-      [
-        "invalid",
-        `${nameIn(b, live)} has not ended: end it first, then propose deleting it`,
-      ],
-      [
-        "invalid",
-        `say why ${name} should be deleted for good: a proposal keeps its why`,
-      ],
-      [
-        "denied",
-        `${nameIn(b, helper)} was a helper of safety-review, and safety-review started it: it is not proposed for deletion`,
-      ],
-      ["unknown", "no Tendy t-nobody is kept here"],
-    ]);
-    expect([b.writer.doc().revision, deletionOf(b, child)]).toEqual([
-      revision,
-      null,
-    ]);
-    await b.stop();
-  });
-
-  test("the person drops it, and only the person: the Tendy stays archived with no proposal; a second drop, a live Tendy and one never seen are refused", async () => {
-    const b = await bench(fakeWorld(FAKE_START));
-    const lead = await builderUnder(b, b.roster.root()!);
-    const child = await builderUnder(b, lead, asTendy(lead));
-    await b.roster.end(child, asTendy(lead), "the shelf is built");
-    await b.roster.proposeDeletion(
-      child,
-      asTendy(lead),
-      "nothing in it is needed again",
-    );
-    const name = nameIn(b, child);
-    const byLead = await b.roster.dropDeletion(child, asTendy(lead));
-    const dropped = await b.roster.dropDeletion(child, PERSON);
-    const again = await b.roster.dropDeletion(child, PERSON);
-    const live = await b.roster.dropDeletion(lead, PERSON);
-    const nobody = await b.roster.dropDeletion(
+    const byLead = await b.roster.keepEnded(child, asTendy(lead));
+    const stillWaits = waitingIn(b);
+    const kept = await b.roster.keepEnded(child, PERSON);
+    const again = await b.roster.keepEnded(child, PERSON);
+    const live = await b.roster.keepEnded(lead, PERSON);
+    const nobody = await b.roster.keepEnded(
       TendyId.spelled("t-nobody"),
       PERSON,
     );
     expect([
       refusalOf(byLead),
-      dropped,
+      stillWaits,
+      kept,
       refusalOf(again),
       refusalOf(live),
       kindOf(nobody),
     ]).toEqual([
-      [
-        "denied",
-        `${name}'s proposed deletion is kept or dropped by the person alone`,
-      ],
-      { kind: "done", done: { dropped: child } },
-      ["invalid", `no deletion is proposed for ${name}`],
-      ["invalid", `no deletion is proposed for ${nameIn(b, lead)}`],
+      ["denied", `${name} is deleted or kept by the person alone`],
+      [[lead, child]],
+      { kind: "done", done: { kept: child } },
+      ["invalid", `${name} does not wait to be deleted or kept`],
+      ["invalid", `${nameIn(b, lead)} does not wait to be deleted or kept`],
       "unknown",
     ] as never);
-    expect([
-      b.roster.archived().map((one) => [one.id, one.deletion]),
-      b.roster.known(child),
-    ]).toEqual([[[child, null]], true]);
     await b.stop();
+    const after = await bench(fake);
+    expect([waitingIn(after), after.roster.known(child)]).toEqual([[], true]);
+    await after.stop();
   });
 
-  test("restoring the Tendy drops its proposal, and ending it again starts with none", async () => {
-    const b = await bench(fakeWorld(FAKE_START));
-    const lead = await builderUnder(b, b.roster.root()!);
-    const child = await builderUnder(b, lead, asTendy(lead));
-    await b.roster.end(child, asTendy(lead), "the shelf is built");
-    await b.roster.proposeDeletion(
-      child,
-      asTendy(lead),
-      "nothing in it is needed again",
-    );
-    const restored = await b.roster.restore(child, PERSON);
-    await b.roster.end(child, asTendy(lead), "built again");
-    expect([restored, deletionOf(b, child)]).toEqual([
-      { kind: "done", done: { restored: child } },
+  test("one whose folder was already gone waits as not checked for unpushed work, the same after a restart; a record kept before that was noted reads as checked", async () => {
+    const setup = worktreeSetup();
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, setup);
+    const root = b.roster.root()!;
+    choose(setup, root, REMOTE);
+    const [gone, checked] = [
+      await builderUnder(b, root),
+      await builderUnder(b, root),
+    ];
+    await setup.repo.removeWorktree(
+      `${TREES}/${gone}`,
+      parseRefName("refs/tend/changes/gone") as RefName,
+      { bytes: 100_000_000, entries: 1_000_000 },
+      "refuse",
       null,
-    ]);
+      () => true,
+    );
+    await b.roster.end(gone, asTendy(root), "the shelf is built");
+    await b.roster.end(checked, asTendy(root), "the shelf is built");
+    const unchecked = (on: Bench) =>
+      on.roster.deletionsWaiting().map((one) => [one.tendy, one.unchecked]);
+    const before = unchecked(b);
+    const key = partKey(["roster", "tendies", checked!]);
+    const { unchecked: _noted, ...older } = b.writer.doc().part(key) as {
+      readonly [field: string]: Json;
+    };
+    await b.writer.commit(() => new Map([[key, older]]));
     await b.stop();
+    const again = await bench(fake, setup);
+    expect([before, unchecked(again)]).toEqual([
+      [
+        [gone, true],
+        [checked, false],
+      ],
+      [
+        [gone, true],
+        [checked, false],
+      ],
+    ]);
+    await again.stop();
   });
 
-  test("the person's forget deletes it: the archive line and its proposal leave together", async () => {
+  test("restoring the Tendy answers it, and ending it again asks again", async () => {
     const b = await bench(fakeWorld(FAKE_START));
     const lead = await builderUnder(b, b.roster.root()!);
     const child = await builderUnder(b, lead, asTendy(lead));
     await b.roster.end(child, asTendy(lead), "the shelf is built");
-    await b.roster.proposeDeletion(
-      child,
-      asTendy(lead),
-      "nothing in it is needed again",
-    );
+    const restored = await b.roster.restore(child, PERSON);
+    const afterRestore = waitingIn(b);
+    await b.roster.end(child, asTendy(lead), "built again");
+    expect([
+      restored,
+      afterRestore,
+      b.roster.deletionsWaiting().map((one) => one.why),
+    ]).toEqual([
+      { kind: "done", done: { restored: child } },
+      [],
+      ["built again"],
+    ] as never);
+    await b.stop();
+  });
+
+  test("the person's forget deletes it, and nothing of it waits any more", async () => {
+    const b = await bench(fakeWorld(FAKE_START));
+    const lead = await builderUnder(b, b.roster.root()!);
+    const child = await builderUnder(b, lead, asTendy(lead));
+    await b.roster.end(child, asTendy(lead), "the shelf is built");
     expect([
       await b.roster.forget(child, PERSON),
       b.roster.archived(),
       b.roster.known(child),
+      waitingIn(b),
     ]).toEqual([
       { kind: "done", done: { forgotten: child } },
       [],
       false,
+      [],
     ] as never);
     await b.stop();
   });
@@ -17661,7 +17671,7 @@ describe("a deletion a Tendy proposes for one of its own, which the person confi
       {
         kind: "checkout",
         at: `${TREES}/${keptOne}`,
-        why: `${REMOTE} cannot be reached`,
+        why: `Tend could not remove it (${REMOTE} cannot be reached) and tries once more`,
       },
     ]);
     await b.stop();
@@ -19111,7 +19121,7 @@ describe("a garden snoozed in this machine's Backyard", () => {
     await b.stop();
   });
 
-  test("while G sleeps, M, the Tendy whose garden it grew in, renames it, changes its role, ends it and proposes its deletion, and the Backyard's Tendy is refused each", async () => {
+  test("while G sleeps, M, the Tendy whose garden it grew in, renames it, changes its role, and ends it, so its deletion waits in M, and the Backyard's Tendy is refused each", async () => {
     const b = await bench(fakeWorld(FAKE_START));
     const m = await builderUnder(b, b.roster.root()!);
     const g = await builderUnder(b, m);
@@ -19135,22 +19145,14 @@ describe("a garden snoozed in this machine's Backyard", () => {
       await b.roster.takeRole({ tendy: g, role: FIXER }, byM, CALLER),
       await b.roster.end(g, byM, "not needed"),
     ].map(kindOf);
-    const proposals = [
-      kindOf(
-        await b.roster.proposeDeletion(
-          g,
-          yard,
-          "nothing in it is needed again",
-        ),
-      ),
-      kindOf(
-        await b.roster.proposeDeletion(g, byM, "nothing in it is needed again"),
-      ),
-    ];
-    expect([yardTries, mDoes, proposals]).toEqual([
+    expect([
+      yardTries,
+      mDoes,
+      b.roster.deletionsWaiting().map((one) => [one.garden, one.tendy]),
+    ]).toEqual([
       ["denied", "denied", "denied"],
       ["done", "done", "done"],
-      ["denied", "done"],
+      [[m, g]],
     ]);
     await b.stop();
   });
@@ -19245,7 +19247,7 @@ describe("a garden snoozed in this machine's Backyard", () => {
     await b.stop();
   });
 
-  test("when the garden G grew in has ended, the living garden G would wake into ends G, keeps it among its own ended and proposes its deletion", async () => {
+  test("when the garden G grew in has ended, the living garden G would wake into ends G, keeps it among its own ended, and its deletion waits there", async () => {
     const b = await bench(fakeWorld(FAKE_START));
     const home = b.roster.root()!;
     const m = await builderUnder(b, home);
@@ -19263,18 +19265,11 @@ describe("a garden snoozed in this machine's Backyard", () => {
     );
     const byHome: Hand = { kind: "tendy", tendy: home };
     const ended = kindOf(await b.roster.end(g, byHome, "not needed"));
-    const proposed = kindOf(
-      await b.roster.proposeDeletion(
-        g,
-        byHome,
-        "nothing in it is needed again",
-      ),
-    );
     expect([
       ended,
       b.roster.archived().find((one) => one.id === g)?.parent,
-      proposed,
-    ]).toEqual(["done", home, "done"]);
+      b.roster.deletionsWaiting().map((one) => [one.garden, one.tendy]),
+    ]).toEqual(["done", home, [[home, g]]]);
     await b.stop();
   });
 

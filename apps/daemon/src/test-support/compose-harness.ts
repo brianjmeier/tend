@@ -3352,6 +3352,13 @@ export const proposalsOf = async (
   (await firstData(daemon)).data.asks.find(
     (one) => one.from === tendy && one.askedBy === "proposal",
   ) ?? null;
+export const endedCardOf = async (
+  daemon: Daemon,
+  tendy: TendyId,
+): Promise<Call | null> =>
+  (await firstData(daemon)).data.asks.find(
+    (one) => one.from === tendy && one.key === "ended-tendies",
+  ) ?? null;
 export const settingsCard = async (
   daemon: Daemon,
   tendy: TendyId,
