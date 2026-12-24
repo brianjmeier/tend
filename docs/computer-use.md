@@ -58,11 +58,17 @@ same list, the same card and the same check.
 
 On macOS 27 and later, Settings has **Keep Home's Tendy out of screen recordings
 and screens you share**, on until you turn it off. While it is on, Home's Tendy
-over your other windows stays out of screen recordings and screens you share, and
-its window is kept out before it shows anything Home says or any card. Turn it
-off to film Home's Tendy, as for a demo; the window follows at once. On older
-macOS the setting is not there, and the overlay shows in recordings and shares.
-Tend's own window is never kept out.
+over your other windows stays out of screen recordings and screens you share.
+Nothing Home says and no card shows beside it until its window is kept out; when
+the window cannot be kept out, the chat says so and Tend tries again. Turn the
+setting off to film Home's Tendy, as for a demo; the window follows at once.
+When Tend's window has not read the setting as on by the time it makes Home's
+Tendy's window, as when it could not reach its daemon, that window starts out
+shown in recordings, and nothing Home says and no card shows until the setting
+is read, so for that time a recording can show Tendy alone. On older
+macOS, or on a Mac whose version Tend cannot read, the setting is not there and
+Home's Tendy shows in recordings and shares; Tend's log says when it could not
+read the version. Tend's own window is never kept out.
 
 The first time a Tendy needs an app, a card asks:
 
