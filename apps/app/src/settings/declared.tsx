@@ -521,7 +521,9 @@ export function ListRow({
                   isHere(item.from, at.here),
                 ).length
               }
-              onlyRefuses={at.garden.homeOnlyRefuses}
+              readHomeRules={
+                at.facts.machines.length > 1 ? at.garden.readHomeRules : null
+              }
               onImport={(value) => state.save(setting, value)}
             />
           ) : null

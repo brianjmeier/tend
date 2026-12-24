@@ -10,6 +10,7 @@ import { Icon } from "../kit/icons";
 import { Press, pressClass } from "../kit/primitives";
 import type { Notice } from "../kit/refusal";
 import { Note } from "./note";
+import type { HomeRules, ReadHomeRules } from "./row-at";
 
 type Row = {
   readonly kind: string;
@@ -24,7 +25,6 @@ type Picked =
       readonly name: string;
       readonly value: Json;
       readonly rows: readonly Row[];
-      readonly onlyRefuses: boolean;
     }
   | { readonly kind: "refused"; readonly words: string };
 
@@ -87,7 +87,7 @@ const kindsOf = (
     rows.filter((row) => row.kind === kind),
   ]);
 
-const readOf = (name: string, text: string, onlyRefuses: boolean): Picked => {
+const readOf = (name: string, text: string): Picked => {
   const parsed = (():
     | { readonly kind: "json"; readonly value: Json }
     | { readonly kind: "broken"; readonly why: string } => {
@@ -120,7 +120,7 @@ const readOf = (name: string, text: string, onlyRefuses: boolean): Picked => {
       kind: "refused",
       words: `${name} holds no rules; importing it would remove every rule Home has.`,
     };
-  return { kind: "read", name, value, rows, onlyRefuses };
+  return { kind: "read", name, value, rows };
 };
 
 const counted = (count: number, one: string, many: string): string =>
@@ -134,8 +134,13 @@ const writeWords = (own: number, rows: number): string =>
     ? `Import these ${counted(rows, "rule", "rules")}`
     : `Replace Home's ${counted(own, "rule", "rules")} with these ${rows}`;
 
-const ONLY_REFUSE =
-  "Home runs on a linked machine, so imported rules can refuse calls on your computer but allow none there.";
+const HOME_RULES_WORDS: Readonly<Record<HomeRules, string | null>> = {
+  count: null,
+  "only refuse":
+    "Home runs on a linked machine, so imported rules can refuse calls on your computer but allow none there.",
+  "not known":
+    "If Home runs on a linked machine, imported rules can refuse calls on your computer but allow none there.",
+};
 
 function WideAllows({ rows }: { readonly rows: readonly Row[] }) {
   const [open, setOpen] = useState(false);
@@ -186,21 +191,26 @@ function WideAllows({ rows }: { readonly rows: readonly Row[] }) {
 
 export function ImportRules({
   own,
-  onlyRefuses,
+  readHomeRules,
   onImport,
 }: {
   readonly own: number;
-  readonly onlyRefuses: () => Promise<boolean>;
+  /** Null where no machine is linked, so Home runs on the computer the person sits at. */
+  readonly readHomeRules: ReadHomeRules | null;
   readonly onImport: (value: Json) => Promise<Notice | null>;
 }) {
   const [picked, setPicked] = useState<Picked>(NONE);
+  const [homeRules, setHomeRules] = useState<HomeRules>("count");
   const [refusal, setRefusal] = useState<Notice | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const read = async (file: File | undefined): Promise<void> => {
     if (file === undefined) return;
     setRefusal(null);
-    const [text, refuses] = await Promise.all([file.text(), onlyRefuses()]);
-    setPicked(readOf(file.name, text, refuses));
+    const asked = readHomeRules?.() ?? null;
+    const text = await file.text();
+    setHomeRules(asked === null ? "count" : "not known");
+    setPicked(readOf(file.name, text));
+    if (asked !== null) setHomeRules(await asked);
   };
   const write = async (value: Json): Promise<void> => {
     setRefusal(null);
@@ -208,6 +218,7 @@ export function ImportRules({
     if (told === null) return setPicked(NONE);
     setRefusal(told);
   };
+  const words = HOME_RULES_WORDS[homeRules];
   return (
     <>
       <input
@@ -247,9 +258,9 @@ export function ImportRules({
             key={picked.name}
             rows={picked.rows.filter(allowsEvery)}
           />
-          {picked.onlyRefuses ? (
-            <p className="m-0 text-meta text-muted">{ONLY_REFUSE}</p>
-          ) : null}
+          {words === null ? null : (
+            <p className="m-0 text-meta text-muted">{words}</p>
+          )}
           <Note notice={refusal} />
           <div className="flex flex-wrap gap-2">
             <Press
