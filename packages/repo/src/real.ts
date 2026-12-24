@@ -24,6 +24,8 @@ import {
 import { githubRepositoryOf, type Origins } from "../../world/src/github";
 import {
   absentWords,
+  commitsApartWords,
+  commitsNowhereWords,
   checkoutWords,
   conflictedWords,
   defaultWords,
@@ -1738,6 +1740,70 @@ export const gitRepo = (
       return typeof dropped === "string" ? { kind: "laid-back" } : dropped;
     });
 
+  const keepCommit = (
+    at: string,
+    to: RefName,
+    commit: CommitId,
+  ): Promise<{ readonly kind: "kept" } | RepoFault> =>
+    serially(async () => {
+      const found = await find(at, "local");
+      if ("kind" in found) return found;
+      const kept = await done({ kind: "clone", clone: found.clone }, [
+        "update-ref",
+        "--",
+        to,
+        commit,
+      ]);
+      return typeof kept === "string" ? { kind: "kept" } : kept;
+    });
+
+  const layBackCommits = (
+    at: string,
+    commits: RefName,
+  ): Promise<{ readonly kind: "laid-back" } | RepoFault> =>
+    serially(async () => {
+      const found = await find(at, "local");
+      if ("kind" in found) return found;
+      const head = await headOf(found, "write");
+      if (typeof head !== "string") return head;
+      const [here = null, theirs = null] = await resolveAll(found.clone, [
+        commits,
+        tracking(commits) ?? commits,
+      ]);
+      const kept = here ?? theirs;
+      if (kept === null) return refusedBy(commitsNowhereWords(commits));
+      const missing = await counted(found.clone, [kept, "--not", head]);
+      if (typeof missing !== "number") return missing;
+      if (missing > 0) {
+        const dirty = await changed(found, head);
+        if (typeof dirty !== "boolean") return dirty;
+        if (dirty) return { kind: "dirty", path: at };
+        const apart = await counted(found.clone, [
+          head,
+          "--not",
+          kept,
+          ...HELD,
+        ]);
+        if (typeof apart !== "number") return apart;
+        if (apart > 0)
+          return refusedBy(commitsApartWords(found.kept.branch, commits));
+        const laid = await done(
+          { kind: "worktree", clone: found.clone, kept: found.kept },
+          ["reset", "--quiet", "--keep", kept],
+        );
+        if (typeof laid !== "string") return laid;
+      }
+      if (here === null) return { kind: "laid-back" };
+      const dropped = await done({ kind: "clone", clone: found.clone }, [
+        "update-ref",
+        "-d",
+        "--",
+        commits,
+        here,
+      ]);
+      return typeof dropped === "string" ? { kind: "laid-back" } : dropped;
+    });
+
   const unpushed = (
     at: string,
     signal: AbortSignal | null,
@@ -2586,6 +2652,8 @@ export const gitRepo = (
     },
     checkout,
     removeWorktree,
+    keepCommit,
+    layBackCommits,
     layBack,
     repositoriesIn,
     saved,

@@ -1,5 +1,9 @@
 import type { CheckBranch } from "../../../../packages/tend/src/branch";
-import { TendyId } from "../../../../packages/protocol/src/index";
+import {
+  refPlaceWords,
+  TendyId,
+  THIS_MACHINE,
+} from "../../../../packages/protocol/src/index";
 import {
   nestedWords,
   oversizedWords,
@@ -151,10 +155,6 @@ export type Worktrees = {
     spec: CheckoutSpec,
     signal: AbortSignal | null,
   ): Promise<CheckedOut>;
-  archive(
-    worktree: Worktree,
-    signal: AbortSignal | null,
-  ): Promise<{ readonly kind: "archived"; readonly ref: RefName } | RepoFault>;
   giveUp(
     worktree: Worktree,
     holding: Holding,
@@ -168,6 +168,10 @@ export type Worktrees = {
   layBack(
     worktree: Worktree,
     changes: RefName,
+  ): Promise<{ readonly kind: "laid-back" } | RepoFault>;
+  layBackCommits(
+    worktree: Worktree,
+    commits: RefName,
   ): Promise<{ readonly kind: "laid-back" } | RepoFault>;
   saved(): Promise<
     | { readonly kind: "saved"; readonly saved: readonly SavedChanges[] }
@@ -221,10 +225,10 @@ export const givenOf = (gave: GaveUp): GivenUp => {
 };
 
 export const changesWords = (changes: RefName): string =>
-  `its uncommitted changes are kept at ${changes} in this machine's clone`;
+  `its uncommitted changes are kept ${refPlaceWords(changes, THIS_MACHINE)}`;
 
 export const commitsWords = (ref: RefName): string =>
-  `its commits that were on no pushed branch are kept at ${ref} on the remote`;
+  `its commits that were on no pushed branch are kept ${refPlaceWords(ref, THIS_MACHINE)}`;
 
 export const keptWords = (
   given: Exclude<GivenUp, { readonly kind: "kept" }>,
@@ -359,8 +363,9 @@ export const worktrees = (
   };
 
   const refOf = (
-    kind: "archive" | "changes",
+    kind: "commits" | "changes",
     worktree: Worktree,
+    last: Branch | CommitId,
   ): RefName | RepoFault => {
     const owner = ownerOf(worktree.at);
     if (owner === null)
@@ -368,26 +373,20 @@ export const worktrees = (
         kind: "refused",
         why: `${worktree.at} is not a worktree under ${root}, so no Tendy owns it`,
       };
-    const ref = parseRefName(`refs/tend/${kind}/${owner}/${worktree.branch}`);
+    const ref = parseRefName(`refs/tend/${kind}/${owner}/${last}`);
     return typeof ref === "string"
       ? ref
       : { kind: "refused", why: `${ref.text} is not a ${ref.name}` };
   };
 
-  const archive = async (
+  const keep = async (
     worktree: Worktree,
-    signal: AbortSignal | null,
-  ): Promise<
-    { readonly kind: "archived"; readonly ref: RefName } | RepoFault
-  > => {
-    const ref = refOf("archive", worktree);
+    commit: CommitId,
+  ): Promise<{ readonly kind: "kept"; readonly ref: RefName } | RepoFault> => {
+    const ref = refOf("commits", worktree, commit);
     if (typeof ref !== "string") return ref;
-    const pushed = await repo.push(
-      worktree.at,
-      { to: ref, lease: null },
-      signal,
-    );
-    return pushed.kind === "pushed" ? { kind: "archived", ref } : pushed;
+    const kept = await repo.keepCommit(worktree.at, ref, commit);
+    return kept.kind === "kept" ? { kind: "kept", ref } : kept;
   };
 
   const repositories = (
@@ -407,14 +406,15 @@ export const worktrees = (
       at: worktree.at,
       why,
     });
-    const changes = refOf("changes", worktree);
+    const changes = refOf("changes", worktree, worktree.branch);
     if (typeof changes !== "string") return failed(faultWords(changes));
     const unpushed = await repo.unpushed(worktree.at, signal);
     if (unpushed.kind !== "unpushed" && unpushed.kind !== "missing")
       return failed(faultWords(unpushed));
-    const ahead = unpushed.kind === "unpushed" && unpushed.commits.length > 0;
+    const newest =
+      unpushed.kind === "unpushed" ? unpushed.commits[0] : undefined;
     const held =
-      ahead && holding === "refuse"
+      newest !== undefined && holding === "refuse"
         ? await repositories(worktree, signal)
         : null;
     if (held !== null && held.kind !== "repositories")
@@ -425,11 +425,9 @@ export const worktrees = (
         nested: held.nested,
         whole: held.whole,
       });
-    const archived = ahead ? await archive(worktree, signal) : null;
-    if (archived !== null && archived.kind !== "archived")
-      return failed(
-        `its commits could not be archived: ${faultWords(archived)}`,
-      );
+    const commits = newest === undefined ? null : await keep(worktree, newest);
+    if (commits !== null && commits.kind !== "kept")
+      return failed(`its commits could not be kept: ${faultWords(commits)}`);
     const removed = await repo.removeWorktree(
       worktree.at,
       changes,
@@ -449,8 +447,8 @@ export const worktrees = (
     if (removed.kind !== "removed" && removed.kind !== "missing")
       return failed(faultWords(removed));
     const kept = removed.kind === "removed" ? removed.changes : null;
-    if (archived !== null)
-      return { kind: "archived", ref: archived.ref, changes: kept };
+    if (commits !== null)
+      return { kind: "archived", ref: commits.ref, changes: kept };
     return removed.kind === "missing"
       ? { kind: "missing" }
       : { kind: "removed", changes: kept };
@@ -723,10 +721,11 @@ export const worktrees = (
 
   return {
     checkout,
-    archive,
     giveUp,
     repositories,
     layBack: (worktree, changes) => repo.layBack(worktree.at, changes),
+    layBackCommits: (worktree, commits) =>
+      repo.layBackCommits(worktree.at, commits),
     saved,
     dropSaved,
     held,

@@ -24,6 +24,7 @@ import {
   parseRefName,
   TIP,
   type Branch,
+  type CommitId,
   type Files,
   type RefName,
 } from "../../../../packages/world/src/index";
@@ -44,12 +45,21 @@ const ROOT = "/work/tendies";
 const REMOVED = { kind: "removed", changes: null } as const;
 const LARGEST = 1000;
 const LIMITS = { bytes: LARGEST, entries: 1_000_000 } as const;
+const SAVES = parseRefName("refs/tend/changes/t-ash/ash-work") as RefName;
 const EMPTY = { holds: [], whole: true } as const;
 const remote = parseRemote("ssh://git.example/hours.git") as Remote;
 const branch = (text: string): Branch => parseBranch(text) as Branch;
 const ash = TendyId.spelled("t-ash");
 const birch = TendyId.spelled("t-birch");
 const cedar = TendyId.spelled("t-cedar");
+const keptAt = (owner: TendyId, commit: CommitId): RefName =>
+  parseRefName(`refs/tend/commits/${owner}/${commit}`) as RefName;
+
+const committed = (repo: FakeRepo, at: string): CommitId => {
+  const made = repo.commit(at);
+  if (made.kind !== "committed") throw new Error(`no commit at ${at}`);
+  return made.commit;
+};
 
 const served = (): FakeRepo => {
   const repo = fakeRepo();
@@ -214,9 +224,16 @@ describe("worktrees", () => {
     });
   });
 
-  test("give up with unpushed commits pushes them to an archive ref before it removes the worktree", async () => {
+  test("give up with unpushed commits sends nothing to the remote: they are kept on a ref in the clone, and laid back once the worktree is gone", async () => {
     const fake = served();
-    const kept = over(fake);
+    const pushes: RefName[] = [];
+    const kept = over({
+      ...fake,
+      push: async (at, push, signal) => {
+        pushes.push(push.to);
+        return fake.push(at, push, signal);
+      },
+    });
     const held = tree(
       await kept.checkout(
         ash,
@@ -227,27 +244,32 @@ describe("worktrees", () => {
     const made = fake.commit(held.at);
     if (made.kind !== "committed") throw new Error("no commit");
 
-    const archive = parseRefName("refs/tend/archive/t-ash/ash-work") as RefName;
+    const ref = keptAt(ash, made.commit);
     expect(await kept.giveUp(held, "refuse", null, () => true)).toEqual({
       kind: "archived",
-      ref: archive,
+      ref,
       changes: null,
     });
-    expect(fake.tip(remote, archive)).toBe(made.commit);
-    expect(await heldBy(kept)).toEqual([]);
-  });
+    expect([pushes, fake.tip(remote, ref), await heldBy(kept)]).toEqual([
+      [],
+      null,
+      [],
+    ]);
 
-  test("archive refuses a worktree outside the root, since no owner names it", async () => {
-    const kept = over(served());
-
-    expect(
-      (
-        await kept.archive(
-          { at: "/elsewhere/t-ash", branch: branch("x") },
-          null,
-        )
-      ).kind,
-    ).toBe("refused");
+    const again = tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-again"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    expect([
+      await kept.layBackCommits(again, ref),
+      await fake.unpushed(again.at, null),
+    ]).toEqual([
+      { kind: "laid-back" },
+      { kind: "unpushed", commits: [made.commit] },
+    ]);
   });
 
   test("a new Worktrees over the same repository, as after a restart, lists every worktree with its owner", async () => {
@@ -370,7 +392,7 @@ describe("worktrees", () => {
     expect(answer).toEqual({ kind: "swept", swept: [], strangers: [] });
   });
 
-  test("sweep archives a gone owner's unpushed commits before it removes the worktree", async () => {
+  test("sweep keeps a gone owner's unpushed commits in the clone before it removes the worktree, and sends nothing to the remote", async () => {
     const fake = served();
     const kept = over(fake);
     const held = tree(
@@ -382,16 +404,16 @@ describe("worktrees", () => {
     );
     const made = fake.commit(held.at);
     if (made.kind !== "committed") throw new Error("no commit");
-    const archive = parseRefName("refs/tend/archive/t-ash/ash-work") as RefName;
+    const ref = keptAt(ash, made.commit);
 
     expect(await sweptBy(kept, [])).toEqual([
       {
         at: held.at,
         owner: ash,
-        given: { kind: "archived", ref: archive, changes: null },
+        given: { kind: "archived", ref, changes: null },
       },
     ]);
-    expect(fake.tip(remote, archive)).toBe(made.commit);
+    expect(fake.tip(remote, ref)).toBeNull();
   });
 
   test("the sweep removes an ended Tendy's worktree with changes not committed, keeping them on a ref in this machine's clone and logging where", async () => {
@@ -438,7 +460,7 @@ describe("worktrees", () => {
     ]);
   });
 
-  test("give up removes a worktree with nothing unpushed, archives then removes one with unpushed commits, and removes one with changes not committed, keeping them in the clone, and with both does both", async () => {
+  test("give up removes a worktree with nothing unpushed, and keeps in the clone the unpushed commits of one, the changes not committed of another, and both of a third", async () => {
     const fake = served();
     const kept = over(fake);
     const clean = tree(
@@ -469,9 +491,9 @@ describe("worktrees", () => {
         null,
       ),
     );
-    fake.commit(ahead.at);
+    const first = committed(fake, ahead.at);
     fake.touch(dirty.at);
-    fake.commit(both.at);
+    const second = committed(fake, both.at);
     fake.touch(both.at);
     const ref = (text: string): RefName => parseRefName(text) as RefName;
 
@@ -480,7 +502,7 @@ describe("worktrees", () => {
     );
     expect(await kept.giveUp(ahead, "refuse", null, () => true)).toEqual({
       kind: "archived",
-      ref: ref("refs/tend/archive/t-birch/birch-work"),
+      ref: keptAt(birch, first),
       changes: null,
     });
     expect(await kept.giveUp(dirty, "refuse", null, () => true)).toEqual({
@@ -489,7 +511,7 @@ describe("worktrees", () => {
     });
     expect(await kept.giveUp(both, "refuse", null, () => true)).toEqual({
       kind: "archived",
-      ref: ref("refs/tend/archive/t-dock/dock-work"),
+      ref: keptAt(TendyId.spelled("t-dock"), second),
       changes: ref("refs/tend/changes/t-dock/dock-work/1"),
     });
     expect(await heldBy(kept)).toEqual([]);
@@ -681,34 +703,6 @@ describe("worktrees", () => {
     expect(
       swept.kind === "swept" ? swept.swept.map((one) => one.given.kind) : swept,
     ).toEqual(["failed"]);
-    expect((await heldBy(kept)).map((one) => one.owner)).toEqual([ash]);
-  });
-
-  test("give up keeps a worktree whose unpushed commits cannot be archived, naming the fault, and removes nothing", async () => {
-    const fake = served();
-    const archive = parseRefName("refs/tend/archive/t-ash/ash-work") as RefName;
-    const kept = over({
-      ...fake,
-      push: async () => ({
-        kind: "rejected",
-        to: archive,
-        why: "the remote is read-only",
-      }),
-    });
-    const held = tree(
-      await kept.checkout(
-        ash,
-        { remote, branch: branch("ash-work"), from: "kept-or-default" },
-        null,
-      ),
-    );
-    fake.commit(held.at);
-
-    expect(await kept.giveUp(held, "refuse", null, () => true)).toEqual({
-      kind: "failed",
-      at: held.at,
-      why: `its commits could not be archived: the remote refused ${archive}: the remote is read-only`,
-    });
     expect((await heldBy(kept)).map((one) => one.owner)).toEqual([ash]);
   });
 
@@ -1130,17 +1124,18 @@ describe("a worktree given up is checked out again by its owner's next checkout"
     ]);
   });
 
-  test("archived to a ref: the branch it was archived from comes back with its commit, and nothing is left unpushed", async () => {
+  test("with its commits kept in the clone: the branch they were made on comes back with its commit, still unpushed", async () => {
     const repo = served();
     const kept = over(repo);
+    const made: CommitId[] = [];
     const seen = await given(repo, kept, (at) => {
-      repo.commit(at);
+      made.push(committed(repo, at));
     });
     const unpushed = await repo.unpushed(seen.again.at, null);
     expect([seen.up.kind, seen.read.ahead, unpushed, seen.held]).toEqual([
       "archived",
       1,
-      { kind: "unpushed", commits: [] },
+      { kind: "unpushed", commits: made },
       [ash],
     ]);
   });
@@ -1312,8 +1307,6 @@ describe("giving up a worktree answers what happened, one reason for each way it
       at: held.at,
     };
   };
-  const archive = parseRefName("refs/tend/archive/t-ash/ash-work") as RefName;
-
   test("a folder with nothing unpushed is removed", async () => {
     const fake = served();
     expect((await givenUp(fake, () => undefined, fake)).up).toEqual(REMOVED);
@@ -1324,25 +1317,27 @@ describe("giving up a worktree answers what happened, one reason for each way it
     const seen = await givenUp(
       fake,
       (repo, at) =>
-        repo.removeWorktree(at, archive, LIMITS, "refuse", null, () => true),
+        repo.removeWorktree(at, SAVES, LIMITS, "refuse", null, () => true),
       fake,
     );
     expect(seen.up).toEqual({ kind: "missing" });
   });
 
-  test("unpushed commits are archived, then the folder is removed", async () => {
+  test("unpushed commits are kept in the clone, then the folder is removed", async () => {
     const fake = served();
-    expect(
-      (
-        await givenUp(
-          fake,
-          (repo, at) => {
-            repo.commit(at);
-          },
-          fake,
-        )
-      ).up,
-    ).toEqual({ kind: "archived", ref: archive, changes: null });
+    const made: CommitId[] = [];
+    const seen = await givenUp(
+      fake,
+      (repo, at) => {
+        made.push(committed(repo, at));
+      },
+      fake,
+    );
+    expect(seen.up).toEqual({
+      kind: "archived",
+      ref: keptAt(ash, made[0]!),
+      changes: null,
+    });
   });
 
   test("changes that are not committed are kept on a ref in the clone, then the folder is removed", async () => {
@@ -1360,18 +1355,16 @@ describe("giving up a worktree answers what happened, one reason for each way it
     });
   });
 
-  test("an archive the remote refuses keeps the folder as failed", async () => {
+  test("commits the clone cannot keep leave the folder as failed", async () => {
     const fake = served();
-    const refusing: Repo = {
-      ...fake,
-      push: async () => ({
-        kind: "rejected",
-        to: archive,
-        why: "the remote is read-only",
-      }),
-    };
     const seen = await givenUp(
-      refusing,
+      {
+        ...fake,
+        keepCommit: async () => ({
+          kind: "refused",
+          why: "the clone is read-only",
+        }),
+      },
       (repo, at) => {
         repo.commit(at);
       },
@@ -1380,7 +1373,7 @@ describe("giving up a worktree answers what happened, one reason for each way it
     expect(seen.up).toEqual({
       kind: "failed",
       at: seen.at,
-      why: `its commits could not be archived: the remote refused ${archive}: the remote is read-only`,
+      why: "its commits could not be kept: the clone is read-only",
     });
   });
 
@@ -1452,7 +1445,7 @@ describe("a worktree no Tendy owns", () => {
     ]);
   });
 
-  test("is given up with what would be lost kept, commits on the remote and changes in the clone, and once given up is no longer shown", async () => {
+  test("is given up with what would be lost kept, commits and changes both in the clone, and once given up is no longer shown", async () => {
     const fake = served();
     const trees = over(fake);
     const kept = strays(trees, unknownBut([]), manualClock(FAKE_START));
@@ -1477,7 +1470,7 @@ describe("a worktree no Tendy owns", () => {
         null,
       ),
     );
-    fake.commit(ahead.at);
+    const last = committed(fake, ahead.at);
     fake.touch(dirty.at);
     kept.found(
       [ahead, dirty, clean].map((one, at) => ({
@@ -1501,7 +1494,7 @@ describe("a worktree no Tendy owns", () => {
         at: ahead.at,
         given: {
           kind: "archived",
-          ref: ref("refs/tend/archive/t-ash/ash-work"),
+          ref: keptAt(ash, last),
           changes: null,
         },
         deleted: [],

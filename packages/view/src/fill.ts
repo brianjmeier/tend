@@ -54,6 +54,9 @@ import {
   type Leaves,
   orderedAfter,
   questionsOf,
+  isOnTheRemote,
+  refPlaceWords,
+  THIS_MACHINE,
 } from "../../protocol/src/index";
 import {
   faceOf,
@@ -136,17 +139,27 @@ export {
   type SetUpReads,
 } from "./set-up";
 
-export const staysWords = (leaves: Leaves): string => {
-  if (leaves.kind === "commits")
-    return `Its commits stay at ${leaves.ref}, since Tend cannot remove them from the remote yet.`;
+const commitsStayWords = (ref: string, machine: string): string =>
+  isOnTheRemote(ref)
+    ? `Its commits stay ${refPlaceWords(ref, machine)}, since Tend cannot remove them from there yet.`
+    : `Its commits that were never pushed can no longer be restored: they stay only ${refPlaceWords(ref, machine)}.`;
+
+export const staysOnWords = (leaves: Leaves, machine: string): string => {
+  if (leaves.kind === "commits") return commitsStayWords(leaves.ref, machine);
   if (leaves.kind === "changes")
-    return leaves.commits === null
-      ? `Its changes that were not committed stay at ${leaves.ref} in this machine's clone.`
-      : `Its changes that were not committed stay at ${leaves.ref} in this machine's clone, and its commits at ${leaves.commits}, since Tend cannot remove them from the remote yet.`;
+    return [
+      ...(leaves.commits === null
+        ? []
+        : [commitsStayWords(leaves.commits, machine)]),
+      `Its changes that were not committed can no longer be restored: they stay only ${refPlaceWords(leaves.ref, machine)}.`,
+    ].join(" ");
   if (leaves.kind === "checkout")
     return `Its checkout stays at ${leaves.at}: ${leaves.why}.`;
   return "Nothing of it stays.";
 };
+
+export const staysWords = (leaves: Leaves): string =>
+  staysOnWords(leaves, THIS_MACHINE);
 
 type Place = {
   readonly at: (

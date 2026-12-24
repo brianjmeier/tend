@@ -1,5 +1,11 @@
-import type { ArchivedLine, Hand, TendyId } from "../../protocol/src/index";
+import {
+  THIS_MACHINE,
+  type ArchivedLine,
+  type Hand,
+  type TendyId,
+} from "../../protocol/src/index";
 import { ageOf } from "./age";
+import { staysOnWords } from "./fill";
 import { roleWordsIn, type Data } from "./index";
 import { compareMatches, exactIdentity, searchScorer } from "./search-match";
 
@@ -15,6 +21,7 @@ export type ArchivedRowView = {
   readonly why: string | null;
   readonly meta: string;
   readonly restore: Restore;
+  readonly stays: string;
 };
 
 export type Found =
@@ -118,6 +125,10 @@ export const archiveView = (
         restore: line.kept
           ? { kind: "offered" }
           : { kind: "notKept", words: NOT_KEPT },
+        stays: staysOnWords(
+          line.leaves,
+          line.machine === here ? THIS_MACHINE : line.machine,
+        ),
       },
     };
   });

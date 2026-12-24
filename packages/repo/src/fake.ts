@@ -11,6 +11,8 @@ import {
 } from "../../world/src/index";
 import {
   absentWords,
+  commitsApartWords,
+  commitsNowhereWords,
   defaultWords,
   attachmentOf,
   detachedWords,
@@ -113,6 +115,7 @@ type Local = {
   readonly pinned: Map<RefName, CommitId>;
   readonly kept: Map<RefName, Changes>;
   readonly used: Map<RefName, number>;
+  readonly commits: Map<RefName, CommitId>;
 };
 type Tree = {
   readonly dir: string;
@@ -311,6 +314,7 @@ export const fakeRepo = (): FakeRepo => {
             pinned: new Map(),
             kept: new Map(),
             used: new Map(),
+            commits: new Map(),
           }
         : found[1];
     local.fetched = new Map(reached.refs);
@@ -689,6 +693,30 @@ export const fakeRepo = (): FakeRepo => {
         return { kind: "refused", why: movedOnWords(found.branch, changes) };
       tree.changes = kept.files;
       found.local.kept.delete(changes);
+      return { kind: "laid-back" };
+    },
+    keepCommit: async (at, to, commit) => {
+      const tree = trees.get(at);
+      const local = tree === undefined ? undefined : clones.get(tree.dir);
+      if (local === undefined) return { kind: "missing", path: at };
+      local.commits.set(to, commit);
+      return { kind: "kept" };
+    },
+    layBackCommits: async (at, commits) => {
+      const found = head(at, "write");
+      if ("kind" in found) return found;
+      const { local, branch, tip } = found;
+      const kept = local.commits.get(commits) ?? local.fetched.get(commits);
+      if (kept === undefined)
+        return { kind: "refused", why: commitsNowhereWords(commits) };
+      if (!line(tip).includes(kept)) {
+        if ((trees.get(at)?.changes.length ?? 0) > 0)
+          return { kind: "dirty", path: at };
+        if (newer(tip, [kept, ...local.fetched.values()]).length > 0)
+          return { kind: "refused", why: commitsApartWords(branch, commits) };
+        local.branches.set(branch, kept);
+      }
+      local.commits.delete(commits);
       return { kind: "laid-back" };
     },
     unpushed: async (at, signal) => {

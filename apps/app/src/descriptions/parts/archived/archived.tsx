@@ -37,13 +37,11 @@ type Confirming =
   | { readonly kind: "delete"; readonly row: ArchivedRowView }
   | { readonly kind: "clear"; readonly count: number };
 
-export const FOREVER_ONE =
-  "This deletes the archived Tendy's record and its conversation for good. Commits it archived stay in the repository. This cannot be undone.";
+const foreverOne = (row: ArchivedRowView): string =>
+  `This deletes the archived Tendy's record and its conversation for good. ${row.stays} This cannot be undone.`;
 
-export const foreverAll = (count: number): string =>
-  count === 1
-    ? FOREVER_ONE
-    : `This deletes the ${count} archived Tendies' records and their conversations for good. Commits they archived stay in the repository. This cannot be undone.`;
+const foreverAll = (count: number): string =>
+  `This deletes ${count === 1 ? "the archived Tendy's record and its conversation" : `the ${count} archived Tendies' records and their conversations`} for good. Work that was never pushed can no longer be restored: it stays only in the clone Tend kept it in. This cannot be undone.`;
 
 const nearest = (element: HTMLElement | null): void =>
   element?.scrollIntoView?.({ block: "nearest" });
@@ -368,7 +366,9 @@ function ArchivePage({
           }}
           onCancel={() => setConfirm(null)}
         >
-          {confirm.kind === "delete" ? FOREVER_ONE : foreverAll(confirm.count)}
+          {confirm.kind === "delete"
+            ? foreverOne(confirm.row)
+            : foreverAll(confirm.count)}
         </Confirm>
       )}
     </div>

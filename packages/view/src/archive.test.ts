@@ -57,6 +57,31 @@ describe("the archive's rows", () => {
     ]);
   });
 
+  test("say what a deletion leaves, naming the machine whose clone keeps work that was never pushed when it is not this one", () => {
+    const leaves = {
+      kind: "commits",
+      ref: "refs/tend/commits/t-moss/4f1",
+    } as const;
+    const here = line("t-moss", "Moss", null);
+    const machine = fixture().machines.find((one) => one.kind === "here")!;
+    expect(
+      archiveView(
+        [
+          { ...here, machine: machine.machine, leaves },
+          { ...here, machine: "devbox", leaves },
+          here,
+        ],
+        fixture(),
+        FIXTURE_NOW,
+        "",
+      ).rows.map((row) => row.stays),
+    ).toEqual([
+      "Its commits that were never pushed can no longer be restored: they stay only at refs/tend/commits/t-moss/4f1 in this machine's clone.",
+      "Its commits that were never pushed can no longer be restored: they stay only at refs/tend/commits/t-moss/4f1 in devbox's clone.",
+      "Nothing of it stays.",
+    ]);
+  });
+
   test("a line whose earlier life was not kept offers no restore and says why", () => {
     const rows = archiveView(
       archivedFixture(),

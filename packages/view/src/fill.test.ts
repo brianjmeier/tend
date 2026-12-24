@@ -287,10 +287,11 @@ describe("the board filled for Home", () => {
     ]).toEqual([startingBoard("home"), true] as never);
   });
 
-  test("what stays of a deleted Tendy is said in words: nothing, its commits at the archive ref, its changes in the clone with or without commits, or its checkout and why", () => {
+  test("what stays of a deleted Tendy is said in words: nothing, its commits in the clone or on the remote where an earlier version pushed them, its changes in the clone with or without commits, or its checkout and why", () => {
     expect([
       staysWords({ kind: "nothing" }),
-      staysWords({ kind: "commits", ref: "refs/tend/archive/t-clover" }),
+      staysWords({ kind: "commits", ref: "refs/tend/commits/t-clover/4f1" }),
+      staysWords({ kind: "commits", ref: "refs/tend/archive/t-clover/work" }),
       staysWords({
         kind: "changes",
         ref: "refs/tend/changes/t-clover/t-clover",
@@ -299,7 +300,7 @@ describe("the board filled for Home", () => {
       staysWords({
         kind: "changes",
         ref: "refs/tend/changes/t-clover/t-clover",
-        commits: "refs/tend/archive/t-clover/t-clover",
+        commits: "refs/tend/commits/t-clover/4f1",
       }),
       staysWords({
         kind: "checkout",
@@ -308,9 +309,10 @@ describe("the board filled for Home", () => {
       }),
     ]).toEqual([
       "Nothing of it stays.",
-      "Its commits stay at refs/tend/archive/t-clover, since Tend cannot remove them from the remote yet.",
-      "Its changes that were not committed stay at refs/tend/changes/t-clover/t-clover in this machine's clone.",
-      "Its changes that were not committed stay at refs/tend/changes/t-clover/t-clover in this machine's clone, and its commits at refs/tend/archive/t-clover/t-clover, since Tend cannot remove them from the remote yet.",
+      "Its commits that were never pushed can no longer be restored: they stay only at refs/tend/commits/t-clover/4f1 in this machine's clone.",
+      "Its commits stay at refs/tend/archive/t-clover/work on the remote, since Tend cannot remove them from there yet.",
+      "Its changes that were not committed can no longer be restored: they stay only at refs/tend/changes/t-clover/t-clover in this machine's clone.",
+      "Its commits that were never pushed can no longer be restored: they stay only at refs/tend/commits/t-clover/4f1 in this machine's clone. Its changes that were not committed can no longer be restored: they stay only at refs/tend/changes/t-clover/t-clover in this machine's clone.",
       "Its checkout stays at /worktrees/t-clover: 2 commits are not pushed.",
     ]);
   });

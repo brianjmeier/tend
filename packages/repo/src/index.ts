@@ -170,6 +170,12 @@ export const keptNowhereWords = (changes: RefName): string =>
 export const movedOnWords = (branch: Branch, changes: RefName): string =>
   `${branch} moved on since its changes were kept at ${changes}, so they stay there`;
 
+export const commitsNowhereWords = (commits: RefName): string =>
+  `${commits} is not in this machine's clone, so there are no commits there to lay back`;
+
+export const commitsApartWords = (branch: Branch, commits: RefName): string =>
+  `${branch} has commits of its own that are on no remote branch and not at ${commits}, so those stay there`;
+
 export const absentWords = (branch: Branch, remote: Remote): string =>
   `${remote} has no branch ${branch}`;
 
@@ -338,6 +344,15 @@ export type Repo = {
   layBack(
     at: string,
     changes: RefName,
+  ): Promise<{ readonly kind: "laid-back" } | RepoFault>;
+  keepCommit(
+    at: string,
+    to: RefName,
+    commit: CommitId,
+  ): Promise<{ readonly kind: "kept" } | RepoFault>;
+  layBackCommits(
+    at: string,
+    commits: RefName,
   ): Promise<{ readonly kind: "laid-back" } | RepoFault>;
   saved(
     dir: RepoDir,

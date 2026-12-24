@@ -669,6 +669,128 @@ export const repoClauses: Readonly<
       );
     },
 
+  "a commit kept on a ref in the clone never reaches the remote and still reads as unpushed, and once its worktree is gone it is laid back on a branch that holds nothing else unpushed":
+    async (subject) => {
+      const { repo, bench } = subject;
+      const [work, at, other] = [
+        branch(`${WORK}-commits`),
+        `${bench.base}/commits`,
+        `${bench.base}/commits-again`,
+      ];
+      const dir = await worktree(subject, at, work);
+      const first = await bench.commit(at);
+      const last = await bench.commit(at);
+      const kept = ref(`refs/tend/commits/${WORK}/${last}`);
+      done("keepCommit", await repo.keepCommit(at, kept, last));
+      done("keepCommit again", await repo.keepCommit(at, kept, last));
+      same(
+        "remoteTip",
+        done("remoteTip", await repo.remoteTip(at, kept, null)).commit,
+        null,
+        "a commit kept in the clone reached the remote",
+      );
+      same(
+        "unpushed",
+        await unpushed(subject, at),
+        [last, first],
+        "commits kept in the clone no longer read as unpushed",
+      );
+      done(
+        "removeWorktree",
+        await repo.removeWorktree(at, KEEP, LIMITS, "refuse", null, always),
+      );
+      const fresh = branch(`${WORK}-commits-fresh`);
+      done(
+        "addWorktree",
+        await repo.addWorktree(dir, fresh, other, "kept-or-default"),
+      );
+      await bench.touch(other);
+      faulted(
+        await repo.layBackCommits(other, kept),
+        "dirty",
+        "commits were laid back under changes that are not committed",
+      );
+      await bench.commit(other);
+      faulted(
+        await repo.layBackCommits(other, kept),
+        "refused",
+        "commits were laid back over one the branch alone held",
+      );
+      done(
+        "removeWorktree",
+        await repo.removeWorktree(other, KEEP, LIMITS, "refuse", null, always),
+      );
+      const third = branch(`${WORK}-commits-third`);
+      done(
+        "addWorktree",
+        await repo.addWorktree(dir, third, other, "kept-or-default"),
+      );
+      done("layBackCommits", await repo.layBackCommits(other, kept));
+      same(
+        "unpushed",
+        await unpushed(subject, other),
+        [last, first],
+        "the branch does not hold the commits laid back",
+      );
+      same(
+        "checkout",
+        (await checkedOut(subject, other)).changed,
+        false,
+        "the worktree changed when commits were laid back",
+      );
+      faulted(
+        await repo.layBackCommits(other, kept),
+        "refused",
+        "commits laid back are still kept on their ref",
+      );
+      done(
+        "removeWorktree",
+        await repo.removeWorktree(other, KEEP, LIMITS, "refuse", null, always),
+      );
+    },
+
+  "commits an earlier version pushed to a ref of Tend's are laid back from it, and the remote keeps the ref":
+    async (subject) => {
+      const { repo, bench } = subject;
+      const [work, at, other] = [
+        branch(`${WORK}-earlier`),
+        `${bench.base}/earlier`,
+        `${bench.base}/earlier-again`,
+      ];
+      const dir = await worktree(subject, at, work);
+      const last = await bench.commit(at);
+      const { ahead } = await checkedOut(subject, at);
+      const pushed = ref(`refs/tend/archive/${WORK}/${work}`);
+      done("push", await repo.push(at, push(pushed, null), null));
+      done(
+        "addWorktree",
+        await repo.addWorktree(
+          dir,
+          branch(`${WORK}-earlier-fresh`),
+          other,
+          "kept-or-default",
+        ),
+      );
+      done("layBackCommits", await repo.layBackCommits(other, pushed));
+      same(
+        "checkout",
+        (await checkedOut(subject, other)).ahead,
+        ahead,
+        "the branch does not hold the commit the remote's ref holds",
+      );
+      same(
+        "remoteTip",
+        done("remoteTip", await repo.remoteTip(at, pushed, null)).commit,
+        last,
+        "laying the commits back took the ref from the remote",
+      );
+      for (const one of [at, other])
+        done(
+          "removeWorktree",
+          await repo.removeWorktree(one, KEEP, LIMITS, "refuse", null, always),
+        );
+    },
+
   "a push goes as a fast-forward or under a lease that still holds, and goes again once the ref holds what it sends, lease or none":
     async (subject) => {
       const { repo, bench } = subject;
