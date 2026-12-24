@@ -1008,10 +1008,14 @@ export function OverlayApp({
     else tray.putAway();
   };
 
+  /** A press in the bubble takes the keyboard from the app beneath, where the person goes on typing. */
+  const backToTheirApp = (): void => void tray.letGo(false, "told");
+
   const dismiss = (): void => {
     if (told !== null) bubble.dismiss(told);
     if (toldCard !== null) cards.dismiss();
     noted.dismiss();
+    backToTheirApp();
   };
 
   const laid =

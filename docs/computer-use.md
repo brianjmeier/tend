@@ -560,7 +560,8 @@ A daemon with no helper beside it refuses in words.
 - **A card over your other windows.** A card that Home or any Tendy in it raised after
   words you sent from the overlay shows in the bubble as well, such as "Perilla
   asks: Which footer?", and says when another waits. When Home also said something,
-  the newer of the two shows, and the other once that one is put away. A press opens
+  the newer of the two shows, and the other once that one is put away. Putting either
+  away gives your app the keyboard back at once, whatever shows next. A press opens
   the chat with that card above it. It is the same card as in Tend and on the phone.
   The line and the card take no press in their first half second, nor does a card
   that has just changed. Oldest first, one at a time. One that is answered anywhere

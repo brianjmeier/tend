@@ -2271,6 +2271,30 @@ describe("a card that a Tendy in Home raises after words over your other windows
     ]);
   });
 
+  test("putting a line or Home's reply away, by its press or with Escape, gives the keyboard back to the person's app, also when another takes its place at once", async () => {
+    const m = await withCards([FIRST]);
+    await m.popped();
+    await m.says(said(1, 45, "The footer is in."));
+    await m.stands();
+    const gaveBack = () =>
+      m.asked.filter((one) => one === "let go, in use: false, told").length;
+    expect(gaveBack()).toBe(0);
+    hides("Dismiss Home's reply");
+    expect([line(), gaveBack()]).toEqual([
+      `${PERILLA.name} asks: Use Chrome?`,
+      1,
+    ]);
+    fireEvent.keyDown(
+      body().getByRole("button", { name: /^Open the card\./ }),
+      {
+        key: "Escape",
+        code: "Escape",
+      },
+    );
+    await waitFor(() => expect(m.asked.at(-1)).toBe("tell false"));
+    expect(gaveBack()).toBe(2);
+  });
+
   test("a click in the first half second of Home's reply neither opens the chat nor puts it away, and a reply that grows can be pressed all along", async () => {
     const m = await withCards([]);
     await m.says(said(1, 40, "Perilla is on it."));
