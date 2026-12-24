@@ -172,9 +172,16 @@ test("the phone page sends Android to the latest public release", async () => {
   expect(phone).not.toMatch(/tend(?:-app|-deprecated)\b/);
 });
 
-test("the front page neither loads nor mentions Tendy's emojis", async () => {
+test("the front page asks for Tendy's emojis only when a visitor reaches for a download", async () => {
   const page = await readFile(new URL("index.html", import.meta.url), "utf8");
-  expect(page).not.toMatch(/tendy\/(?:morph|leaving)/);
+  expect(page.match(/tendy\/(?:morph|leaving)[^"]*/g)).toEqual([
+    "tendy/morph.js",
+  ]);
+  expect(page).toContain('(loading ??= import("./tendy/morph.js")');
+});
+
+test("a download turns Tendy into the rocket first, then the party, then the glowing one", () => {
+  expect(COSTUMES.slice(0, 3)).toEqual(["shipit", "party", "avatar"]);
 });
 
 test("every costume is drawn with the same parts, so each can change into any other", async () => {
