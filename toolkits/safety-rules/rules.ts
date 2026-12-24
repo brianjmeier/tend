@@ -8,14 +8,15 @@ import {
   type Fields,
   type On,
 } from "./decisions";
+import { isReadOnlyGit, namesGitFiles, PLANTED, plantsProgram } from "./git";
 import {
+  glob,
   innerOf,
-  isReadOnlyGit,
-  namesGitFiles,
-  PLANTED,
-  plantsProgram,
-} from "./git";
-import { glob, readings, unquoted, unvouchable } from "./shell";
+  landing,
+  readings,
+  unquoted,
+  unvouchable,
+} from "./shell";
 
 export type Tiers = {
   readonly allow: readonly string[];
@@ -535,26 +536,6 @@ const commandVerdict = (line: string, on: Omit<Link, "alone">): Classified =>
         ? verdict
         : strictest,
     );
-
-export const landing = (
-  path: string,
-  cwd: string,
-  home: string,
-): string | null => {
-  const named = ((): string | null => {
-    if (path === "~") return home;
-    if (path.startsWith("~/")) return `${home}/${path.slice(2)}`;
-    if (path.startsWith("~")) return null;
-    return path.startsWith("/") ? path : `${cwd}/${path}`;
-  })();
-  if (named === null) return null;
-  const parts = named.split("/").reduce<string[]>((kept, part) => {
-    if (part === "..") return kept.slice(0, -1);
-    if (part === "" || part === ".") return kept;
-    return [...kept, part];
-  }, []);
-  return `/${parts.join("/")}`;
-};
 
 const settled = (verdict: Classified | null): Classified =>
   verdict ?? unmatched;
