@@ -1,13 +1,13 @@
-import { decodeWith, list, text, type Json, type Tend } from "tend";
+import type { Json, Tend } from "tend";
 
 import { sameLogin, type PrFacts } from "../github/facts";
-import { among } from "./asked";
+import { among, heldKey, heldOf } from "./asked";
 import { botLookOf, MOST_ASKS } from "./nudge";
 import { owedFindings } from "./owes";
 import type { PrRef, Refused } from "./reads";
-import { keyOf, readRecord, type PrRecord } from "./record";
+import { readRecord, type PrRecord } from "./record";
 import { together } from "./reviewers";
-import type { Rulings } from "./rulings";
+import { rulingsOf, type Rulings } from "./rulings";
 import { short, wrote, type Wrote } from "./send";
 import { tenderOf } from "./tender";
 
@@ -17,14 +17,7 @@ export type AfterBot =
   | { readonly kind: "waits"; readonly why: string }
   | Refused;
 
-const CLEAR: AfterBot = { kind: "clear" };
-
-export const heldKey = (pull: PrRef): string => `after-bot:${keyOf(pull)}`;
-
-export const heldOf = (kept: Json | null): readonly string[] => {
-  const read = decodeWith(list(text), kept);
-  return read.kind === "decoded" ? read.value : [];
-};
+export const CLEAR: AfterBot = { kind: "clear" };
 
 const owedToBot = (
   facts: PrFacts,
@@ -44,9 +37,15 @@ export const afterBot = async (
   tend: Tend,
   ref: PrRef,
   facts: PrFacts,
-  rulings: Rulings,
 ): Promise<AfterBot> => {
-  if (!rulings.peopleAfterBot) return CLEAR;
+  const ruled = rulingsOf(tend);
+  if (ruled.kind === "refused")
+    return {
+      kind: "refused",
+      missingPull: false,
+      refusing: "invalid",
+      why: ruled.refusal.why,
+    };
   const kept = await readRecord(tend, ref);
   if (kept.kind === "refused") return kept;
   const look = await botLookOf(tend, ref, facts, kept.record);
@@ -54,7 +53,7 @@ export const afterBot = async (
   const owed = owedToBot(
     facts,
     kept.record,
-    rulings,
+    ruled.rulings,
     look.bot,
     tend.world.clock.now(),
   );

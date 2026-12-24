@@ -226,6 +226,10 @@ export const loginsIn = (said: string): readonly string[] =>
     .map((one) => one.replace(/^@/, ""))
     .filter((one) => one !== "");
 
+export const peopleAfterBotOf = (
+  tend: Pick<Tend, "setting">,
+): SettingRead<boolean> => tend.setting(idOf("peopleAfterBot"), flag);
+
 export type RulingsRead =
   | { readonly kind: "rulings"; readonly rulings: Rulings }
   | Extract<SettingRead<never>, { readonly kind: "refused" }>;
@@ -245,7 +249,7 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
   const dismissalListsFindings = read("dismissalListsFindings", flag);
   const holdMarker = read("holdMarker", text);
   const holdHours = read("holdHours", whole);
-  const peopleAfterBot = read("peopleAfterBot", flag);
+  const peopleAfterBot = peopleAfterBotOf(tend);
   if (followUpsOnceApproved.kind === "refused") return followUpsOnceApproved;
   if (landNeedsApproval.kind === "refused") return landNeedsApproval;
   if (stackedStayDrafts.kind === "refused") return stackedStayDrafts;
