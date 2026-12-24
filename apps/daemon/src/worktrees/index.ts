@@ -5,7 +5,6 @@ import {
   THIS_MACHINE,
 } from "../../../../packages/protocol/src/index";
 import {
-  GOING,
   nestedWords,
   oversizedWords,
   sameHeld,
@@ -20,6 +19,7 @@ import {
   type RepoDir,
   type RepoFault,
   type Saved,
+  type Stuck,
   type Worktree,
 } from "../../../../packages/repo/src/index";
 import {
@@ -135,6 +135,7 @@ export type Sweep = {
   readonly kind: "swept";
   readonly swept: readonly Swept[];
   readonly strangers: readonly Stranger[];
+  readonly stuck: readonly Stuck[];
 };
 
 export type Reading =
@@ -564,12 +565,6 @@ export const worktrees = (
       why: thrownWords(error),
     }));
 
-  const sweepGoing = async (): Promise<void> => {
-    if ((await files.kind(root)).kind !== "folder") return;
-    for (const at of await files.list(root))
-      if (at.endsWith(GOING)) await files.remove(at);
-  };
-
   const sweep = async (
     fate: (owner: TendyId) => Fate,
     signal: AbortSignal | null,
@@ -601,7 +596,6 @@ export const worktrees = (
         });
       }
     }
-    await sweepGoing();
     const reading = await readers();
     if (reading.kind !== "readers") return reading;
     for (const each of reading.readers) {
@@ -620,7 +614,16 @@ export const worktrees = (
           whole: true,
         });
     }
-    return { kind: "swept", swept, strangers };
+    const cleared = await repo.clearGoing(limits.entries, signal);
+    return {
+      kind: "swept",
+      swept,
+      strangers,
+      stuck:
+        cleared.kind === "cleared"
+          ? cleared.stuck
+          : [{ at: root, why: faultWords(cleared) }],
+    };
   };
 
   const folder = async (at: string, read: Reading): Promise<Reading> => {
@@ -801,6 +804,14 @@ export const sweepEvery = async (
             ...keptWords(given),
           ].join(": "),
         });
+    }
+    for (const { at, why } of answer.kind === "swept" ? answer.stuck : []) {
+      reported.set(at, why);
+      if (before.get(at) !== why)
+        report(
+          `deleting ${at}, what is left of a removed worktree`,
+          new Error(why),
+        );
     }
     if (answer.kind === "swept")
       found(answer.strangers, keptBack(answer.swept));

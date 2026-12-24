@@ -39,7 +39,7 @@ import {
   type Repo,
   type RepoDir,
   type Underway,
-  GOING,
+  strangeWords,
 } from "./index";
 import { ISOLATED } from "./isolation";
 import { gitRepo } from "./real";
@@ -1360,6 +1360,146 @@ describe("the git repo", () => {
     });
   });
 
+  const leaving = async () => {
+    const served = await serve();
+    let denied: string | null = null;
+    let prunes = true;
+    const repo = gitRepo(
+      {
+        processes: {
+          ...world.processes,
+          run: async (cmd, signal) =>
+            !prunes && cmd.args.includes("prune")
+              ? {
+                  exit: { kind: "code", code: 1 },
+                  stdout: new Uint8Array(),
+                  stderr: new TextEncoder().encode("prune is refused"),
+                }
+              : world.processes.run(cmd, signal),
+        },
+        files: {
+          ...world.files,
+          remove: async (path) => {
+            if (path === denied) throw new Error("permission denied");
+            return world.files.remove(path);
+          },
+        },
+      },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const dir = await ensured(repo, served.remote);
+    const base = served.bench.base;
+    const add = async (name: string): Promise<string> => {
+      const at = join(base, name);
+      answered(
+        await repo.addWorktree(dir, branch(name), at, "kept-or-default"),
+        "added",
+      );
+      return at;
+    };
+    const remove = async (at: string) =>
+      repo.removeWorktree(at, CHANGES, LIMITS, "refuse", null, () => true);
+    const clear = async () =>
+      answered(await repo.clearGoing(LIMITS.entries, null), "cleared").stuck;
+    const stands = async (path: string): Promise<boolean> =>
+      (await world.files.kind(path)).kind !== "missing";
+    return {
+      served,
+      repo,
+      dir,
+      base,
+      add,
+      remove,
+      clear,
+      stands,
+      deny: (path: string | null) => {
+        denied = path;
+      },
+      letPrune: (may: boolean) => {
+        prunes = may;
+      },
+    };
+  };
+
+  test("a folder Tend did not make is never deleted for its name: not by a sweep, and not by the removal of the worktree beside it", async () => {
+    const { base, add, remove, clear, stands } = await leaving();
+    const at = await add("env");
+    const made = [
+      join(base, "my notes.going"),
+      join(base, "backup.going"),
+      `${at}.going`,
+    ];
+    for (const folder of made) {
+      await world.files.createDirAll(join(folder, ".git"));
+      await world.files.writeAtomic(
+        join(folder, "work"),
+        new TextEncoder().encode("mine\n"),
+      );
+    }
+    const before = await clear();
+    const removed = await remove(at);
+    const after = await clear();
+    expect([before, removed.kind, after, await stands(at)]).toEqual([
+      [],
+      "removed",
+      [],
+      false,
+    ]);
+    expect(
+      await Promise.all(made.map((folder) => stands(join(folder, "work")))),
+    ).toEqual([true, true, true]);
+    expect(await stands(`${at}.going-2`)).toBe(false);
+  });
+
+  test("a removed worktree's folder that cannot be deleted is named with why while others go, and goes once it can", async () => {
+    const { add, remove, clear, stands, deny } = await leaving();
+    const [one, two] = [await add("one"), await add("two")];
+    deny(`${one}.going`);
+    const removed = [await remove(one), await remove(two)].map(
+      (answer) => answer.kind,
+    );
+    const stuck = await clear();
+    const left = [await stands(`${one}.going`), await stands(`${two}.going`)];
+    deny(null);
+    const later = await clear();
+    expect([removed, stuck, left, later]).toEqual([
+      ["removed", "removed"],
+      [{ at: `${one}.going`, why: "permission denied" }],
+      [true, false],
+      [],
+    ]);
+    expect(await stands(`${one}.going`)).toBe(false);
+  });
+
+  test("a leftover that gained a repository since stays, and says so", async () => {
+    const { add, remove, clear, stands, deny } = await leaving();
+    const at = await add("env");
+    deny(`${at}.going`);
+    await remove(at);
+    deny(null);
+    await world.files.createDirAll(join(`${at}.going`, "mine", ".git"));
+    expect(await clear()).toEqual([
+      { at: `${at}.going`, why: strangeWords(["mine"]) },
+    ]);
+    expect(await stands(join(`${at}.going`, "mine"))).toBe(true);
+  });
+
+  test("a worktree whose folder has gone is removed even when git cannot prune its record, and its place can be used again", async () => {
+    const { add, remove, stands, letPrune, repo, dir } = await leaving();
+    const at = await add("env");
+    letPrune(false);
+    const removed = await remove(at);
+    letPrune(true);
+    expect([removed, await stands(at)]).toEqual([
+      { kind: "removed", changes: null },
+      false,
+    ]);
+    answered(await repo.addWorktree(dir, branch("env"), at, "kept"), "added");
+  });
+
   test("the walk for repositories runs outside the git queue, so other git work goes on while it reads a worktree", async () => {
     const served = await serve();
     const entered = Promise.withResolvers<void>();
@@ -1997,7 +2137,7 @@ describe("the git repo", () => {
           !path.startsWith(`${served.under}/`) &&
           path !== served.under &&
           path !== at &&
-          path !== `${at}${GOING}`,
+          path !== `${at}.going`,
       ),
     ).toEqual([]);
   });

@@ -184,6 +184,7 @@ import {
   type OpenedTendies,
   type Tendies,
   ENDS_WITHIN_MS,
+  MARKED_AGAIN_MS,
   stillEndingWords,
 } from "./index";
 import type { Stamp } from "./home-rule";
@@ -12763,17 +12764,26 @@ describe("an accepted end is carried through by Tend", () => {
     const name = nameIn(b, tendy);
     const made = plain.repo.commit(`${TREES}/${tendy}`);
     if (made.kind !== "committed") throw new Error("no commit");
-    const asked = b.roster.endWithin(tendy, PERSON, "done with it");
+    const heard: string[] = [];
+    const hears = async (ended: Answer): Promise<Answer> => {
+      heard.push(kindOf(ended));
+      return ended;
+    };
+    const asked = b.roster.endWithin(tendy, PERSON, "done with it", hears);
     await reached;
     b.fake.clock.advance(ENDS_WITHIN_MS);
     const answer = await asked;
-    const during = standingOf(b, tendy);
-    const joined = b.roster.endWithin(tendy, PERSON, "asked twice");
+    const during = [standingOf(b, tendy), [...heard]];
+    const joined = b.roster.endWithin(tendy, PERSON, "asked twice", hears);
     free();
-    expect([answer, during, kindOf(await joined)]).toEqual([
+    expect([answer, during, kindOf(await joined), heard]).toEqual([
       doneAll({ ending: tendy, work: stillEndingWords(name) }),
-      { kind: "set", line: "Ending", at: new Date(FAKE_START).toISOString() },
+      [
+        { kind: "set", line: "Ending", at: new Date(FAKE_START).toISOString() },
+        [],
+      ],
       "done",
+      ["done", "done"],
     ]);
     expect([
       b.roster.archived().map((one) => [one.id, one.why]),
@@ -12813,7 +12823,12 @@ describe("an accepted end is carried through by Tend", () => {
     const by: Hand = { kind: "tendy", tendy: home };
     const made = plain.repo.commit(`${TREES}/${tendy}`);
     if (made.kind !== "committed") throw new Error("no commit");
-    const asked = b.roster.endWithin(tendy, by, "done with it");
+    const asked = b.roster.endWithin(
+      tendy,
+      by,
+      "done with it",
+      async (ended) => ended,
+    );
     await reached.promise;
     fake.clock.advance(ENDS_WITHIN_MS);
     await asked;
@@ -12861,6 +12876,39 @@ describe("an accepted end is carried through by Tend", () => {
       "unreachable",
       "live",
     ]);
+    await again.stop();
+  });
+
+  test("an end whose failure could not be kept either is marked failed once the record can be written, so the next start leaves the Tendy alone", async () => {
+    const plain = { ...worktreeSetup(), reported: [] };
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, plain);
+    choose(plain, b.roster.root()!, REMOTE);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    b.unkept(
+      (part) => part.kind === "ended" || typeof part.failed === "string",
+    );
+    const answer = await b.roster.end(tendy, PERSON, "done with it");
+    const said = standingOf(b, tendy);
+    b.unkept(() => false);
+    fake.clock.advance(MARKED_AGAIN_MS);
+    for (let turns = 0; turns < 50; turns += 1) await settle();
+    await b.stop();
+    const again = await bench(fake, plain);
+    for (let turns = 0; turns < 50; turns += 1) await settle();
+    expect([
+      kindOf(answer),
+      said,
+      recordOf(again, tendy).kind,
+      standingOf(again, tendy),
+    ]).toEqual([
+      "unreachable",
+      expect.objectContaining({
+        line: expect.stringContaining("was not ended"),
+      }),
+      "live",
+      said,
+    ] as never);
     await again.stop();
   });
 

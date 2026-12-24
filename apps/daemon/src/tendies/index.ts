@@ -594,8 +594,13 @@ export type Tendies = {
   forget(tendy: TendyId, by: Hand): Promise<Answer>;
   sweep(): Promise<void>;
   end(tendy: TendyId, by: Hand, why: string): Promise<Answer>;
-  /** As end, for a caller that cannot wait long: a slow end answers that it goes on. */
-  endWithin(tendy: TendyId, by: Hand, why: string): Promise<Answer>;
+  /** As end, for a caller that cannot wait long: a slow end answers that it goes on. once hears how it ended, whenever that is. */
+  endWithin(
+    tendy: TendyId,
+    by: Hand,
+    why: string,
+    once: (answer: Answer) => Promise<Answer>,
+  ): Promise<Answer>;
   rename(renaming: Renaming, by: Hand): Promise<Answer>;
   keepEnded(tendy: TendyId, by: Hand): Promise<Answer>;
   proposeName(tendy: TendyId, name: string): Promise<Answer>;
@@ -1030,6 +1035,8 @@ const keyOf = (tendy: TendyId): PartKey => partKey([ROSTER, "tendies", tendy]);
 const UNDER = `${ROSTER}/tendies/`;
 
 export const ENDS_WITHIN_MS = 20_000;
+
+export const MARKED_AGAIN_MS = 10_000;
 
 type Ending = {
   readonly by: Hand;
@@ -4264,7 +4271,7 @@ const roster = (
       by,
       why: why.trim(),
       at: at(),
-      gave: endingIn(writer.doc(), tendy)?.gave ?? null,
+      gave: endingOf(tendy)?.gave ?? null,
       failed: null,
     });
   };
@@ -4274,11 +4281,41 @@ const roster = (
     { readonly entry: Live; readonly answer: Promise<Answer> }
   >();
 
+  // Ends that failed while their record could not be written either.
+  const unmarked = new Map<TendyId, Ending>();
+
+  const endingOf = (tendy: TendyId): Ending | null =>
+    unmarked.get(tendy) ?? endingIn(writer.doc(), tendy);
+
+  const marksFailed = async (
+    { id, name }: Live,
+    failed: Ending,
+  ): Promise<void> => {
+    unmarked.set(id, failed);
+    const marked = (): Promise<boolean> =>
+      keepEnding(id, failed).then(
+        () => {
+          if (unmarked.get(id) === failed) unmarked.delete(id);
+          return true;
+        },
+        (error: unknown) => {
+          report(`keeping why ${name} was not ended`, error);
+          return false;
+        },
+      );
+    if (await marked()) return;
+    options.background(`keeping why ${name} was not ended`, async (life) => {
+      do await sleep(world.clock, MARKED_AGAIN_MS, life);
+      while (unmarked.get(id) === failed && !(await marked()));
+    });
+  };
+
   const keepEnding = (tendy: TendyId, asked: Ending): Promise<unknown> =>
     writer.commit(() => new Map([[endingKey(tendy), asked]]));
 
   const carriedThrough = (entry: Live, asked: Ending): Promise<Answer> => {
     ending.add(entry.id);
+    unmarked.delete(entry.id);
     const answer = keepEnding(entry.id, asked)
       .then(
         () => endingNow(entry, asked),
@@ -4310,11 +4347,12 @@ const roster = (
       kind: "invalid" | "unreachable",
       said: string,
     ): Promise<Answer> => {
-      if (runs.accepting())
-        await keepEnding(tendy, { ...mark, at: at(), failed: said }).catch(
-          (error: unknown) =>
-            report(`keeping why ${entry.name} was not ended`, error),
+      if (!runs.accepting())
+        return refused(
+          "unreachable",
+          `${entry.name} is still ending: Tend stopped before that was done, and takes it up again when it starts`,
         );
+      await marksFailed(entry, { ...mark, at: at(), failed: said });
       return refused(kind, said);
     };
     const helpers = alive().filter(
@@ -4415,8 +4453,9 @@ const roster = (
     tendy: TendyId,
     by: Hand,
     why: string,
+    once: (answer: Answer) => Promise<Answer>,
   ): Promise<Answer> => {
-    const answer = end(tendy, by, why);
+    const answer = end(tendy, by, why).then(once);
     return within(world.clock, ENDS_WITHIN_MS, answer, () => {
       const going = endings.get(tendy);
       if (going === undefined)
@@ -4438,7 +4477,7 @@ const roster = (
     });
 
   const standingOf = (entry: Live): Standing => {
-    const asked = endingIn(writer.doc(), entry.id);
+    const asked = endingOf(entry.id);
     if (asked === null) return entry.standing;
     if (asked.failed === null)
       return { kind: "set", line: "Ending", at: asked.at };

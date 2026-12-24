@@ -663,6 +663,7 @@ export const fakeRepo = (): FakeRepo => {
       trees.delete(at);
       return { kind: "removed", changes: dirty ? saved : null };
     },
+    clearGoing: async () => ({ kind: "cleared", stuck: [] }),
     saved: async (dir) => {
       const local = clones.get(dir.path);
       if (local === undefined) return { kind: "missing", path: dir.path };

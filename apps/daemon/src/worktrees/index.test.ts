@@ -298,13 +298,47 @@ describe("worktrees", () => {
     ]);
   });
 
-  test("the sweep removes the folder of a worktree that was on its way out when Tend stopped, and no other", async () => {
-    const files = memFiles();
-    const kept = overIn(served(), files);
-    await files.createDirAll(`${ROOT}/t-ash.going/src`);
-    await files.createDirAll(`${ROOT}/by-hand`);
-    await sweptBy(kept, []);
-    expect(await files.list(ROOT)).toEqual([`${ROOT}/by-hand`]);
+  test("a leftover folder that cannot be deleted is reported once, by its path and why, and the rest of the round goes on", async () => {
+    const fake = served();
+    const stuck = [
+      { at: `${ROOT}/t-ash.going`, why: "permission denied" },
+      { at: `${ROOT}/t-birch.going`, why: "the disk is read-only" },
+    ];
+    const kept = over({
+      ...fake,
+      clearGoing: async () => ({ kind: "cleared", stuck }),
+    });
+    const clock = manualClock(FAKE_START);
+    const reports: string[] = [];
+    let rounds = 0;
+    const stop = new AbortController();
+    const sweeping = sweepEvery(
+      kept,
+      endedBut([]),
+      clock,
+      (what, error) => reports.push(`${what}: ${String(error)}`),
+      () => {},
+      () => {},
+      async () => {
+        rounds += 1;
+      },
+      stop.signal,
+    );
+    const settle = async (): Promise<void> => {
+      for (let turns = 0; turns < 50; turns += 1) await Promise.resolve();
+    };
+    await settle();
+    clock.advance(SWEEP_EVERY_MS);
+    await settle();
+    stop.abort();
+    await sweeping;
+    expect([rounds, reports]).toEqual([
+      2,
+      stuck.map(
+        ({ at, why }) =>
+          `deleting ${at}, what is left of a removed worktree: Error: ${why}`,
+      ),
+    ]);
   });
 
   test("a new Worktrees over the same repository, as after a restart, lists every worktree with its owner", async () => {
@@ -424,7 +458,12 @@ describe("worktrees", () => {
     });
 
     const answer = await watched.sweep(() => (listed ? "live" : "ended"), null);
-    expect(answer).toEqual({ kind: "swept", swept: [], strangers: [] });
+    expect(answer).toEqual({
+      kind: "swept",
+      swept: [],
+      strangers: [],
+      stuck: [],
+    });
   });
 
   test("sweep keeps a gone owner's unpushed commits in the clone before it removes the worktree, and sends nothing to the remote", async () => {
@@ -897,6 +936,7 @@ describe("worktrees", () => {
 
     expect(await kept.sweep(fate, null)).toEqual({
       kind: "swept",
+      stuck: [],
       swept: [{ at: ended.at, owner: fern, given: REMOVED }],
       strangers: [
         { at: stray.at, owner: moss, ...EMPTY },
