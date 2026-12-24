@@ -581,6 +581,7 @@ export type Tendies = {
   archivedEntries(): readonly ArchivedEntry[];
   endedBy(tendy: TendyId): Hand | null;
   fate(owner: TendyId): Fate;
+  nameOf(tendy: TendyId): string | null;
   data(): Data;
   follow(signal: AbortSignal): Promise<void>;
   cut(): readonly Cut[];
@@ -6547,6 +6548,7 @@ const roster = (
     nameTaken,
     endedBy,
     fate,
+    nameOf: (tendy) => find(tendy)?.name ?? null,
     data: () => {
       const code = registry();
       const roles = code.roles();

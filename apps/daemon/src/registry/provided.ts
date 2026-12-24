@@ -2,6 +2,7 @@ import type { LookAsked } from "../../../../packages/protocol/src/overlay";
 import type {
   Answer,
   ModelsAskedAgain,
+  TendyId,
   TendyStart,
 } from "../../../../packages/protocol/src/index";
 import {
@@ -37,6 +38,7 @@ type Ports = {
   readonly changing: () => Changing;
   readonly strays: () => Strays;
   readonly saving: () => Pick<Worktrees, "saved" | "dropSaved">;
+  readonly naming: (tendy: TendyId) => string | null;
   readonly machine: string;
   readonly again: (input: ModelsAskedAgain) => Promise<Answer>;
   readonly views: () => Views;
@@ -54,7 +56,7 @@ export const providedToolkits = (ports: Ports): readonly Toolkit[] => [
   derivedToolkit("machines.held", "Garden", "anyRole", ports.machines),
   ...settingsToolkits(ports.changing),
   signInToolkit(ports.signIn),
-  ...worktreesToolkits(ports.strays, ports.saving, ports.machine),
+  ...worktreesToolkits(ports.strays, ports.saving, ports.naming, ports.machine),
   modelsToolkit(ports.again),
   viewsToolkit(ports.views),
   lookToolkit(ports.look),
@@ -77,6 +79,7 @@ export const forInspection = (): readonly Toolkit[] =>
     changing: cannotCall,
     strays: cannotCall,
     saving: cannotCall,
+    naming: cannotCall,
     machine: "inspection",
     again: cannotCall,
     views: cannotCall,

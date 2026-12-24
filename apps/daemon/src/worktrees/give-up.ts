@@ -1,5 +1,6 @@
 import type {
   Answer,
+  TendyId,
   ReportedGroup,
   WorktreeDrop,
   WorktreeGiveUp,
@@ -134,7 +135,7 @@ const elsewhere = (machine: string, what: string, does: string): Answer =>
   refused("invalid", `${what} on ${machine}; a Tendy there ${does}`);
 
 const giveUpPort =
-  (strays: () => Strays, here: string) =>
+  (strays: () => Strays, named: Naming, here: string) =>
   async (tend: Tend, input: WorktreeGiveUp): Promise<Answer> => {
     if (input.machine !== here)
       return elsewhere(input.machine, "the worktree is", "gives it up");
@@ -142,13 +143,13 @@ const giveUpPort =
       tend,
       {
         region: REGION,
-        ask: `Give up the worktree of ${input.owner} on ${input.machine}? No Tendy here owns it.`,
+        ask: `Give up the worktree of ${whose(named, input.owner)}, on ${input.machine}? No Tendy here owns it.`,
         label: "Give up",
         tool: "worktrees.giveUp",
         proposed: GIVE_UP_PROPOSED,
         onlyYours:
           "only the person gives up a worktree, with the press worktrees.giveUp drew",
-        pressed: "Give up on the worktree",
+        pressed: `Give up on the worktree of ${whose(named, input.owner)}`,
       },
       input,
       async () => {
@@ -159,11 +160,19 @@ const giveUpPort =
     );
   };
 
+type Naming = (tendy: TendyId) => string | null;
+
+const UNNAMED = "a Tendy no longer on this machine's roster";
+
+const whose = (named: Naming, tendy: TendyId): string =>
+  named(tendy) ?? UNNAMED;
+
 const counted = (count: number, one: string): string =>
   count === 1 ? `1 ${one}` : `${count} ${one}s`;
 
-const savedLine = (one: SavedChanges) => ({
+const savedLine = (named: Naming) => (one: SavedChanges) => ({
   tendy: one.tendy,
+  name: whose(named, one.tendy),
   branch: one.branch,
   repository: one.remote,
   files: one.files,
@@ -174,18 +183,19 @@ const savedLine = (one: SavedChanges) => ({
 type Saving = Pick<Worktrees, "saved" | "dropSaved">;
 
 const savedPort =
-  (trees: () => Saving, here: string) =>
+  (trees: () => Saving, named: Naming, here: string) =>
   async (_tend: Tend, input: WorktreesSavedAsked): Promise<Answer> => {
     if (input.machine !== here)
       return elsewhere(input.machine, "the saved changes are", "lists them");
     const listed = await trees().saved();
     return listed.kind === "saved"
-      ? doneAll({ saved: listed.saved.map(savedLine) })
+      ? doneAll({ saved: listed.saved.map(savedLine(named)) })
       : refused("unreachable", faultWords(listed));
   };
 
 const dropped = async (
   trees: () => Saving,
+  named: Naming,
   input: WorktreeDrop,
 ): Promise<Pressed> => {
   const gone = await trees().dropSaved(input.tendy, input.branch);
@@ -200,7 +210,7 @@ const dropped = async (
     gone.kind === "none"
       ? refused(
           "gone",
-          `no changes of ${input.tendy} on ${input.branch} are saved on this machine`,
+          `no changes ${whose(named, input.tendy)} left on ${input.branch} are saved on this machine`,
         )
       : refused("unreachable", faultWords(gone));
   return {
@@ -210,7 +220,7 @@ const dropped = async (
 };
 
 const dropPort =
-  (trees: () => Saving, here: string) =>
+  (trees: () => Saving, named: Naming, here: string) =>
   async (tend: Tend, input: WorktreeDrop): Promise<Answer> => {
     if (input.machine !== here)
       return elsewhere(input.machine, "the saved changes are", "drops them");
@@ -218,40 +228,41 @@ const dropPort =
       tend,
       {
         region: "saved",
-        ask: `Drop the changes of ${input.tendy} saved on ${input.branch} on ${input.machine}? They are gone for good.`,
+        ask: `Drop the changes ${whose(named, input.tendy)} left on ${input.branch}, saved on ${input.machine}? They are gone for good.`,
         label: "Drop",
         tool: "worktrees.drop",
         proposed: DROP_PROPOSED,
         onlyYours:
           "only the person drops saved changes, with the press worktrees.drop drew",
-        pressed: `Drop on the changes of ${input.tendy} saved on ${input.branch}`,
+        pressed: `Drop on the changes of ${whose(named, input.tendy)} saved on ${input.branch}`,
       },
       input,
-      () => dropped(trees, input),
+      () => dropped(trees, named, input),
     );
   };
 
 export const worktreesToolkits = (
   strays: () => Strays,
   trees: () => Saving,
+  named: Naming,
   here: string,
 ): readonly Toolkit[] => [
   derivedToolkit(
     "worktrees.giveUp",
     "Worktrees",
     "anyRole",
-    giveUpPort(strays, here),
+    giveUpPort(strays, named, here),
   ),
   derivedToolkit(
     "worktrees.saved",
     "Worktrees",
     "anyRole",
-    savedPort(trees, here),
+    savedPort(trees, named, here),
   ),
   derivedToolkit(
     "worktrees.drop",
     "Worktrees",
     "anyRole",
-    dropPort(trees, here),
+    dropPort(trees, named, here),
   ),
 ];
