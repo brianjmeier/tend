@@ -11,12 +11,15 @@ import {
   type Json,
   type Decoder,
   type Answer,
+  type Done,
   type TendyId,
 } from "../../../protocol/src/index";
 import { ToolkitId } from "../ids";
 import { defineToolkit, type ToolkitSkillDeclaration } from "../toolkit";
+import type { ToolDeclaration } from "../tool";
 import type { InferToolInput, ToolInputSchema } from "../tool-schema";
 import { refusesNothing, type SettingDeclaration } from "../declare";
+import { shellLine } from "../kept-command";
 import { isGuest, type GuestPool, type GuestAction } from "./guests";
 import {
   keptLeaseOf,
@@ -68,7 +71,34 @@ type Options<I extends ToolInputSchema> = {
   settingsFor: (tend: Tend) => Record<string, Json>;
   commands?: readonly LaunchedCommand[];
   ready: (one: View) => Json;
+  run: { readonly says: string } | null;
 };
+const TAIL_AT_MOST = 8 * 1024;
+type Tail = { readonly text: string; readonly cut: string | null };
+const tailOf = (named: string, said: Json | undefined): Tail => {
+  const text = typeof said === "string" ? said : "";
+  return text.length <= TAIL_AT_MOST
+    ? { text, cut: null }
+    : {
+        text: text.slice(-TAIL_AT_MOST),
+        cut: `${named} was ${text.length} characters and its last ${TAIL_AT_MOST} are kept`,
+      };
+};
+const ranOf = (done: Done) => {
+  const stdout = tailOf("stdout", done.stdout);
+  const stderr = tailOf("stderr", done.stderr);
+  const cuts = [done.cut, stdout.cut, stderr.cut].filter(
+    (cut): cut is string => typeof cut === "string",
+  );
+  return {
+    exit: done.exit ?? null,
+    stdout: stdout.text,
+    stderr: stderr.text,
+    cut: cuts.length === 0 ? null : cuts.join("; "),
+  };
+};
+const passes = (exit: Json): boolean =>
+  isRecord(exit) && exit.kind === "code" && exit.code === 0;
 const caller = (tend: Tend) =>
   tend.caller.kind === "tendy" ? tend.caller.who.tendy : null;
 const settled: Outcome = { kind: "settled" };
@@ -94,6 +124,19 @@ function view(value: unknown): View {
 }
 export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
   const { id, name, singular } = options;
+  const lanes = new Map<string, Promise<void>>();
+  const oneAtATime = <T>(owner: string, work: () => Promise<T>): Promise<T> => {
+    const result = (lanes.get(owner) ?? Promise.resolve()).then(work);
+    const free = result.then(
+      () => {},
+      () => {},
+    );
+    lanes.set(owner, free);
+    void free.then(() => {
+      if (lanes.get(owner) === free) lanes.delete(owner);
+    });
+    return result;
+  };
   const toolkitId = ToolkitId.spelled(id);
   const limit = (tend: Tend) => settingOf(tend, id + ".maxRunning", whole);
   const held = async (tend: Tend, owner: string): Promise<View | null> => {
@@ -246,10 +289,72 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       );
     }
   };
+  const laned = (
+    tend: Tend,
+    owner: string,
+    action: GuestAction,
+    guestWorkspace?: string,
+    label?: string,
+  ): Promise<Answer> =>
+    action.kind === "lease" || action.kind === "release"
+      ? oneAtATime(owner, () =>
+          execute(tend, owner, action, guestWorkspace, label),
+        )
+      : execute(tend, owner, action, guestWorkspace, label);
+  const ranOn = async (
+    tend: Tend,
+    owner: string,
+    command: readonly string[],
+    passed: "released" | "kept",
+  ): Promise<Answer> => {
+    const lease = await execute(tend, owner, { kind: "held" });
+    if (lease.kind !== "done") return lease;
+    const one = lease.done.lease;
+    if (!isRecord(one) || one.kind !== "ready")
+      return refused(
+        "invalid",
+        `You hold no ready ${singular}, so nothing ran: ask for one with ${id}.lease, and run once it is ready.`,
+      );
+    const ran = await tend.run(shellLine(command));
+    if (ran.kind === "queued") return ran;
+    if (ran.kind === "refused")
+      return {
+        kind: "refused",
+        refusal: {
+          ...ran.refusal,
+          why: `${ran.refusal.why}. Your ${singular} is kept.`,
+        },
+      };
+    const said = ranOf(ran.done);
+    if (!passes(said.exit))
+      return doneAll({
+        ...said,
+        lease: "kept",
+        why: `It failed, so your ${singular} is kept for you to look into: give it back with ${id}.release once you are done.`,
+      });
+    if (passed === "kept")
+      return doneAll({
+        ...said,
+        lease: "kept",
+        why: `It passed, and your ${singular} is kept, as you asked.`,
+      });
+    const given = await execute(tend, owner, { kind: "release", lease: null });
+    return given.kind === "done"
+      ? doneAll({
+          ...said,
+          lease: "released",
+          why: `It passed, so your ${singular} was given back.`,
+        })
+      : doneAll({
+          ...said,
+          lease: "kept",
+          why: `It passed, but your ${singular} was not given back${given.kind === "refused" ? `: ${given.refusal.why}` : ""}. Give it back with ${id}.release.`,
+        });
+  };
   const guests: GuestPool = {
     variants: options.variants,
     call: (tend, guest, action) =>
-      execute(tend, guest.owner, action, guest.workspace),
+      laned(tend, guest.owner, action, guest.workspace),
   };
   const manage = (tend: Tend, owner: string, action: GuestAction) =>
     asItsTendy(
@@ -272,7 +377,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
                   tendyAbove(target) === by.tendy));
         if (!allowed)
           return refused("denied", "You cannot change that holder's lease.");
-        return execute(tend, owner, action);
+        return laned(tend, owner, action);
       },
     );
   async function nextNotice(tend: Tend) {
@@ -387,6 +492,44 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     });
     return { from: name, groups: [{ name, waits: false }], items };
   };
+  const runInput = {
+    command: {
+      type: "array",
+      items: "string",
+      description: 'The words of the command, such as ["bun", "test"].',
+    },
+    passed: {
+      type: "string",
+      enum: ["released", "kept"],
+      description: `What happens to your ${singular} when the command passes: released gives it back in this call, kept keeps it.`,
+    },
+  } as const;
+  const ranTool: { run?: ToolDeclaration<typeof runInput> } =
+    options.run === null
+      ? {}
+      : {
+          run: {
+            says: options.run.says,
+            input: runInput,
+            onlyReads: false,
+            calledBy: "anyone",
+            call: async (tend, input) => {
+              const who = caller(tend);
+              if (!who) return refused("denied", "Only a Tendy holds a lease.");
+              if (
+                input.command.length === 0 ||
+                input.command.some((word) => word === "")
+              )
+                return refused(
+                  "invalid",
+                  'command is the words of the command, such as ["bun", "test"], and none of them is empty.',
+                );
+              return oneAtATime(who, () =>
+                ranOn(tend, who, input.command, input.passed),
+              );
+            },
+          },
+        };
   const toolkit = defineToolkit({
     id,
     name,
@@ -441,7 +584,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
             );
           if (settingOf(tend, "automations", words(["off", "on"])) === "off")
             return refused("invalid", "Automations are off in this garden.");
-          return execute(
+          return laned(
             tend,
             who,
             { kind: "lease", needs: options.variant(input) },
@@ -470,10 +613,11 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         call: async (tend) => {
           const who = caller(tend);
           return who
-            ? execute(tend, who, { kind: "release", lease: null })
+            ? laned(tend, who, { kind: "release", lease: null })
             : refused("denied", "Only a Tendy holds a lease.");
         },
       },
+      ...ranTool,
       keep: {
         says: "Keep your lease through idle periods.",
         input: { tendy: "string", kept: "boolean" },
@@ -528,8 +672,11 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     components: {},
     results: [],
     ended: async (tend, { tendy }) => {
-      if (tend.resources)
-        await tend.resources("release", { all: true }, { owner: tendy });
+      const { resources } = tend;
+      if (resources)
+        await oneAtATime(tendy, () =>
+          resources("release", { all: true }, { owner: tendy }),
+        );
       await tend.store.remove("notice." + tendy);
     },
   });
