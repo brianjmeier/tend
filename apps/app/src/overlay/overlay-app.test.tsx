@@ -42,7 +42,12 @@ import { PRESSED_AFTER_MS } from "./stood";
 import { pickingNothing } from "../../test-support/files";
 import { fakeScroll } from "../../test-support/scroll";
 import { fakeVisibility } from "../../test-support/visibility";
-import { feetOf, OverlayApp, SETTLE_AFTER_MS } from "./overlay-app";
+import {
+  feetOf,
+  NOT_GIVEN_BACK,
+  OverlayApp,
+  SETTLE_AFTER_MS,
+} from "./overlay-app";
 import { PRESSED_FOR_MS } from "./in-use";
 import { AT_REST, type TrayPort, type TrayShown } from "./tray";
 import { memoryNotes } from "../../test-support/starts";
@@ -88,6 +93,7 @@ const fakeTray = () => {
   const asked: string[] = [];
   const heard: ((shown: TrayShown) => void)[] = [];
   const keyboard: ((has: boolean) => void)[] = [];
+  let isStuck = false;
   const tray: TrayPort = {
     watch: (shown) => {
       heard.push(shown);
@@ -101,6 +107,7 @@ const fakeTray = () => {
     settled: () => void asked.push("settled"),
     letGo: async (inUse, sees) => {
       asked.push(`let go, in use: ${inUse}, ${sees}`);
+      if (isStuck) throw "Home's Tendy could not let the keyboard go";
       return inUse ? "kept" : "let-go";
     },
     keyboard: (has) => {
@@ -115,6 +122,10 @@ const fakeTray = () => {
     told: (shown: TrayShown) => act(() => heard.forEach((each) => each(shown))),
     /** The window gains or loses the keyboard, for a reason the page does not see. */
     has: (keys: boolean) => act(() => keyboard.forEach((each) => each(keys))),
+    /** From now the window cannot let the keyboard go, or can again. */
+    sticks: (now: boolean) => {
+      isStuck = now;
+    },
   };
 };
 
@@ -177,7 +188,7 @@ const renderOverlay = (
   clock: ReturnType<typeof manualClock>,
   stashes: Stashes,
 ) => {
-  const { tray, asked, told, has } = fakeTray();
+  const { tray, asked, told, has, sticks } = fakeTray();
   const visibility = fakeVisibility();
   const opened: string[] = [];
   const view = render(
@@ -202,7 +213,7 @@ const renderOverlay = (
       platform="other"
     />,
   );
-  return { view, asked, told, has, clock, visibility, opened };
+  return { view, asked, told, has, sticks, clock, visibility, opened };
 };
 
 /** Holds the call by which the daemon asks the page for the keyboard, and hears what the page says. */
@@ -2394,6 +2405,38 @@ describe("a card that a Tendy in Home raises after words over your other windows
     );
     await waitFor(() => expect(m.asked.at(-1)).toBe("tell false"));
     expect(gaveBack()).toBe(2);
+  });
+
+  test("when the window cannot let the keyboard go, a note beside Tendy says so until the keyboard is back, as when they click in their app, or they put the note away", async () => {
+    const m = await withCards([FIRST, SECOND]);
+    const note = () => body().queryByText(NOT_GIVEN_BACK) !== null;
+    const next = `${PERILLA.name} asks: Which footer?`;
+    await m.popped();
+    await m.stands();
+    m.sticks(true);
+    hides("Hide this: the card still waits");
+    await waitFor(() => expect(note()).toBe(true));
+    expect(line()).toContain(next);
+
+    m.sticks(false);
+    fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
+    await waitFor(() => expect(note()).toBe(false));
+
+    m.sticks(true);
+    fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
+    await waitFor(() => expect(note()).toBe(true));
+    m.has(false);
+    expect(note()).toBe(false);
+
+    await m.stands();
+    hides("Hide this: the card still waits");
+    await waitFor(() => expect(note()).toBe(true));
+    expect(line()).toBeUndefined();
+    hides("Dismiss this note");
+    await waitFor(() => expect(m.asked.at(-1)).toBe("tell false"));
+    m.told({ kind: "away", left: true, up: true });
+    await act(async () => {});
+    expect(m.tells().at(-1)).toBe("tell false");
   });
 
   test("a click in the first half second of Home's reply neither opens the chat nor puts it away, and a reply that grows can be pressed all along", async () => {

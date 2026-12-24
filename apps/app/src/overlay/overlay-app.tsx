@@ -324,11 +324,34 @@ const useNote = (said: Said | null, open: boolean) => {
   };
 };
 
+/** Gives the keyboard back to the app beneath, where the person goes on typing. A note stands beside Tendy while the window cannot let it go. */
+const useBackToTheirApp = (tray: TrayPort, open: boolean) => {
+  const [stuck, setStuck] = useState<Said | null>(null);
+  useEffect(
+    () =>
+      tray.keyboard((has) => {
+        if (!has) setStuck(null);
+      }),
+    [tray],
+  );
+  return {
+    ...useNote(stuck, open),
+    gives: (): void =>
+      void tray.letGo(false, "told").then(
+        () => setStuck(null),
+        () => setStuck((was) => was ?? { words: NOT_GIVEN_BACK, beside: true }),
+      ),
+  };
+};
+
 const DISMISS = "Dismiss Home's reply";
 
 const DISMISS_NOTE = "Dismiss this note";
 
 const DISMISS_CARD = "Hide this: the card still waits";
+
+export const NOT_GIVEN_BACK =
+  "Your app did not get the keyboard back. Click in it before you type.";
 
 const cardWords = ({ who, wants, title }: AskView): string =>
   `${askerWords(who.name, wants.kind)}: ${linksByName(title)}`;
@@ -888,7 +911,8 @@ export function OverlayApp({
     [companion, holdScreen],
   );
   const noted = useNote(senses.said, shown.kind === "open");
-  const { note } = noted;
+  const keysBack = useBackToTheirApp(tray, shown.kind === "open");
+  const note = keysBack.note ?? noted.note;
   const telling =
     bubble.told !== null ||
     cards.told !== null ||
@@ -1037,14 +1061,11 @@ export function OverlayApp({
     else tray.putAway();
   };
 
-  /** A press in the bubble takes the keyboard from the app beneath, where the person goes on typing. */
-  const backToTheirApp = (): void => void tray.letGo(false, "told");
-
   const dismiss = (): void => {
     if (told !== null) bubble.dismiss(told);
     if (toldCard !== null) cards.dismiss(toldCard);
-    noted.dismiss();
-    backToTheirApp();
+    (keysBack.note === null ? noted : keysBack).dismiss();
+    keysBack.gives();
   };
 
   const laid =
@@ -1178,7 +1199,7 @@ export function OverlayApp({
               tray.press();
             }}
             onDismiss={dismiss}
-            onStray={backToTheirApp}
+            onStray={keysBack.gives}
             onLeft={ended}
           />
         )}
