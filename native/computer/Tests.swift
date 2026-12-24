@@ -458,10 +458,13 @@ enum Tests {
             let maker = try asked(program, then: file)
             precondition(maker == sleep, "\(what) of the app leaves it that app, not \(maker)")
         }
+        func codesign(_ arguments: String...) throws {
+            let signs = try Process.run(URL(fileURLWithPath: "/usr/bin/codesign"), arguments: arguments)
+            signs.waitUntilExit()
+            precondition(signs.terminationStatus == 0)
+        }
         let bare = try written("bare", Data(contentsOf: own))
-        let strips = try Process.run(URL(fileURLWithPath: "/usr/bin/codesign"), arguments: ["--remove-signature", bare.path])
-        strips.waitUntilExit()
-        precondition(strips.terminationStatus == 0)
+        try codesign("--remove-signature", bare.path)
         let files: [(URL?, String)] = [(try half(URL(fileURLWithPath: "/bin/cat"), "arm64e"), "another app"), (own, "a program no developer signed"), (bare, "a program without a signature"),
                                        (try written("words", Data("words".utf8)), "no program"), (nil, "nothing")]
         for (file, what) in files {
@@ -470,12 +473,30 @@ enum Tests {
         }
         // The hashes of its pages come after its name, and the signature covers them.
         var forged = try Data(contentsOf: other)
-        forged[forged.range(of: Data("com.apple.sleep".utf8), options: .backwards)!.upperBound + 40] ^= 1
+        forged[forged.range(of: Data("com.apple.sleep".utf8))!.upperBound + 40] ^= 1
         let forgery = try written("forged", forged)
         for program in [one, both] {
             let maker = try asked(program, then: forgery)
-            precondition(maker.team.isEmpty, "a signature that does not hold names nobody, not \(maker)")
+            precondition(maker == .replaced, "a signature that does not hold names nobody, not \(maker)")
         }
+        // In the middle of an update the program can be the old one while its bundle says something else.
+        let contents = folder.appendingPathComponent("Program.bundle/Contents")
+        let (program, plist) = (contents.appendingPathComponent("MacOS/program"), contents.appendingPathComponent("Info.plist"))
+        func says(_ version: String) throws {
+            try PropertyListSerialization.data(fromPropertyList: ["CFBundleExecutable": "program", "CFBundleIdentifier": "tests.program", "CFBundleVersion": version], format: .xml, options: 0).write(to: plist)
+        }
+        try disk.createDirectory(at: program.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try disk.copyItem(at: own, to: program)
+        try says("1")
+        try codesign("--sign", "-", "--force", contents.deletingLastPathComponent().path)
+        let bundled = Process()
+        (bundled.executableURL, bundled.arguments, bundled.standardInput) = (program, [WAIT], Pipe())
+        try bundled.run()
+        defer { bundled.terminate() }
+        let before = Maker.of(running: bundled.processIdentifier)
+        try says("2")
+        let after = Maker.of(running: bundled.processIdentifier)
+        precondition(before == .nobody && after == .replaced, "an app is another one once its Info.plist is, not \(before) and then \(after)")
         precondition(Identity(.replaced, name: "Notes", tend: false, left: false, service: false).replaced && !Identity(.nobody, name: "Notes", tend: false, left: false, service: false).replaced)
         let bun = Maker.of(running: getppid())
         precondition(!bun.team.isEmpty, "This test needs to be started by Bun as its developer signed it, which `bun run test computer` does, and it was started by \((try? executable(getppid()).path) ?? "a program nobody can name"). Nothing was found wrong with Tend.")
