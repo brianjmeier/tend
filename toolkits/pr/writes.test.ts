@@ -1917,6 +1917,17 @@ const ghRan = (g: Garden) =>
 
 const stdinOf = (g: Garden) => new TextDecoder().decode(ghRan(g)[0]!.stdin);
 
+const ASSET =
+  "https://github.com/user-attachments/assets/3f2b7c1e-8a4d-4e6f-9b0a-1c2d3e4f5a6b";
+const OTHER_ASSET =
+  "https://github.com/user-attachments/assets/7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d";
+
+const rendered = (body: string, bodyHTML: string) =>
+  graphqlOk({
+    rateLimit: { cost: 1, remaining: 3998, resetAt: "2026-01-05T10:00:00Z" },
+    repository: { pullRequest: { body, bodyHTML } },
+  });
+
 describe("pr.attach", () => {
   test("attach with no body adds a demo mp4 to the end of the description through gh pr edit --attach, with no alt text on the video, and sends nothing else", async () => {
     const g = planted("t0ken");
@@ -1950,7 +1961,11 @@ describe("pr.attach", () => {
       files: ["videos/demo.mp4"],
       to: "body",
       url: PR_URL,
+      videos: [{ file: "videos/demo.mp4", shows: "not known" }],
     });
+    expect(done.how).toContain(
+      "Whether videos/demo.mp4 plays is not known, as the description could not be read back",
+    );
     expect(writesSent(g)).toEqual([]);
     expect(
       g.world.processes.ran().filter((cmd) => cmd.program !== "gh"),
@@ -1988,6 +2003,101 @@ describe("pr.attach", () => {
       body,
       PR_URL,
     ]);
+  });
+
+  test("attach reads the description back and says a video that GitHub shows as a player plays", async () => {
+    const g = planted("t0ken");
+    g.world.processes.script("gh", answers(PR_URL));
+    const fixer = await inCheckout(g, ["videos/demo.mp4"]);
+    answer(
+      g.world.http,
+      rendered(
+        `## Demo\n\n${ASSET}\n\nThe kettle sings when it boils.`,
+        `<h2>Demo</h2>\n<details open><summary>demo.mp4</summary><video src="${ASSET}" controls="controls"></video></details>\n<p>The kettle sings when it boils.</p>`,
+      ),
+    );
+    const done = doneOf(
+      await call(fixer, "pr.attach", {
+        ...ONE,
+        files: ["videos/demo.mp4"],
+        to: {
+          kind: "replace",
+          body: "## Demo\n\n![](videos/demo.mp4)\n\nThe kettle sings when it boils.",
+        },
+        caption: null,
+      }),
+    );
+    expect([done.videos, done.how]).toEqual([
+      [{ file: "videos/demo.mp4", shows: "player" }],
+      "Wrote o/r#1's description with videos/demo.mp4 attached inline. videos/demo.mp4 plays in place.",
+    ]);
+  });
+
+  test("attach says which video GitHub shows as a plain link, and why, and leaves the description as written", async () => {
+    const g = planted("t0ken");
+    g.world.processes.script("gh", answers(PR_URL));
+    const fixer = await inCheckout(g, ["shots/after.png", "videos/demo.mp4"]);
+    answer(
+      g.world.http,
+      rendered(
+        `![after.png](${OTHER_ASSET}) Watch it: ${ASSET}`,
+        `<p><img src="${OTHER_ASSET}" alt="after.png"></p>\n<p>Watch it: <a href="${ASSET}">${ASSET}</a></p>`,
+      ),
+    );
+    const done = doneOf(
+      await call(fixer, "pr.attach", {
+        ...ONE,
+        files: ["shots/after.png", "videos/demo.mp4"],
+        to: { kind: "append" },
+        caption: null,
+      }),
+    );
+    expect(done.videos).toEqual([{ file: "videos/demo.mp4", shows: "link" }]);
+    expect(done.how).toContain(
+      "videos/demo.mp4 shows as a plain link, not a player",
+    );
+    expect(done.how).toContain("other text on its line or paragraph");
+    expect(ghRan(g)).toHaveLength(1);
+    expect(writesSent(g)).toEqual([]);
+  });
+
+  test("attach says a video is not rendered yet when the description read back does not show the upload", async () => {
+    const g = planted("t0ken");
+    g.world.processes.script("gh", answers(PR_URL));
+    const fixer = await inCheckout(g, ["videos/demo.mp4"]);
+    answer(
+      g.world.http,
+      rendered(`Before the upload.\n\n${ASSET}`, "<p>Before the upload.</p>"),
+    );
+    const done = doneOf(
+      await call(fixer, "pr.attach", {
+        ...ONE,
+        files: ["videos/demo.mp4"],
+        to: { kind: "append" },
+        caption: null,
+      }),
+    );
+    expect(done.videos).toEqual([
+      { file: "videos/demo.mp4", shows: "not rendered yet" },
+    ]);
+  });
+
+  test("attach puts a video's reference alone on its own paragraph, so GitHub plays it", async () => {
+    const g = planted("t0ken");
+    g.world.processes.script("gh", answers(PR_URL));
+    const fixer = await inCheckout(g, ["videos/demo.mp4", "shots/after.png"]);
+    await call(fixer, "pr.attach", {
+      ...ONE,
+      files: ["videos/demo.mp4", "shots/after.png"],
+      to: {
+        kind: "replace",
+        body: "## Demo\nWatch it: ![](./videos/demo.mp4) then the fix.\n![](shots/after.png) after.",
+      },
+      caption: null,
+    });
+    expect(stdinOf(g)).toBe(
+      "## Demo\nWatch it:\n\n![](./videos/demo.mp4)\n\nthen the fix.\n![](shots/after.png) after.",
+    );
   });
 
   test("attach to a comment posts the body as Tendy through gh pr comment --attach, every file attached and no alt text across several", async () => {
