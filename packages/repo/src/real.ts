@@ -1252,6 +1252,36 @@ export const gitRepo = (
     };
   };
 
+  const remoteTip = (
+    at: string,
+    ref: RefName,
+    signal: AbortSignal | null,
+  ): Promise<
+    { readonly kind: "tip"; readonly commit: CommitId | null } | RepoFault
+  > =>
+    serially(async () => {
+      const found = await find(at, "remote");
+      if ("kind" in found) return found;
+      const ran = await git(
+        { kind: "clone", clone: found.clone },
+        ["ls-remote", "--", found.origin, ref],
+        signal,
+        [],
+        NOTHING,
+      );
+      if (!ran.ok) return unreached(found.origin, ran.stderr, signal);
+      const line = ran.stdout
+        .split("\n")
+        .find((one) => one.endsWith(`\t${ref}`));
+      if (line === undefined) return { kind: "tip", commit: null };
+      const commit = parseCommitId(line.slice(0, line.indexOf("\t")));
+      return typeof commit === "string"
+        ? { kind: "tip", commit }
+        : refusedBy(
+            `${found.origin} named ${commit.text} as the tip of ${ref}`,
+          );
+    });
+
   const push = (
     at: string,
     sent: Push,
@@ -1942,6 +1972,7 @@ export const gitRepo = (
     checkout,
     removeWorktree,
     unpushed,
+    remoteTip,
     push,
     landHead,
     squash,

@@ -153,6 +153,17 @@ export const worktreeActs = (
     );
   };
 
+  const leasedOf = async (
+    at: string,
+    push: Push,
+    signal: AbortSignal,
+  ): Promise<Push | RepoFault> => {
+    if (push.lease !== null) return push;
+    const tip = await repo.remoteTip(at, push.to, signal);
+    if (tip.kind !== "tip") return tip;
+    return tip.commit === null ? { ...push, lease: "absent" } : push;
+  };
+
   const nameOf = (tendy: TendyId): string => lookup.get(tendy)?.name ?? tendy;
 
   const holderOf = (at: string): string => {
@@ -244,14 +255,21 @@ export const worktreeActs = (
       return faulted(moved);
     },
     push: async (tendy, push, signal) => {
-      const from = await worktreeOf(tendy, {
-        use: push.lease === "absent" ? "creates" : "writes",
-        signal,
-      });
+      const from = await worktreeOf(tendy, null);
       if (from.kind === "refused") return from.answer;
       const own = branchRef(from.branch);
       if (push.to !== own) return refused("denied", notHeldWords(own, push.to));
-      const pushed = await repo.push(from.at, push, signal);
+      const sent = await leasedOf(from.at, push, signal);
+      if ("kind" in sent) return faulted(sent);
+      const conflict = await check?.(
+        tendy,
+        from.remote,
+        from.branch,
+        sent.lease === "absent" ? "creates" : "writes",
+        signal,
+      );
+      if (conflict) return refused("denied", conflict);
+      const pushed = await repo.push(from.at, sent, signal);
       return pushed.kind === "pushed"
         ? done("pushed", push.to)
         : faulted(pushed);

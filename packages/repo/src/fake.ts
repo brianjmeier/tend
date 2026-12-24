@@ -489,6 +489,14 @@ export const fakeRepo = (): FakeRepo => {
         commits: newer(found.tip, [...found.local.fetched.values()]),
       };
     },
+    remoteTip: async (at, ref, signal) => {
+      signal?.throwIfAborted();
+      const found = head(at, "observe");
+      if ("kind" in found) return found;
+      const reached = upstream(found.local.remote);
+      if (reached === null) return unreachable(found.local.remote);
+      return { kind: "tip", commit: reached.refs.get(ref) ?? null };
+    },
     push: async (at, push: Push, signal) => {
       signal?.throwIfAborted();
       const found = head(at, "write");
