@@ -71,7 +71,7 @@ export const afterBot = async (
   if (look.next.kind === "used" || look.next.kind === "resolves")
     return {
       kind: "spent",
-      why: `${look.bot} did not review ${at} after Tend asked it ${look.next.sent} times, so the request went out without its review`,
+      why: `${look.bot} did not review ${at} after Tend spent its ${look.next.asked} asks at this head, so the request went out without its review`,
     };
   return { kind: "waits", why: `${look.bot} has not reviewed ${at}` };
 };

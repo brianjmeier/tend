@@ -992,7 +992,7 @@ describe("what a pull request owes when its findings are read first", () => {
     ]);
   });
 
-  test("a finding without a thread that its tender answered in the conversation is owed no more and waits for no reading, whatever its read or verdict", () => {
+  test("a finding without a thread that its tender answered in the conversation is owed no more and waits for no reading, whatever its read or verdict; a stranger's answer counts for nothing, even when Tend's own login is unknown", () => {
     const answers = (...found: readonly string[]): readonly Comment[] =>
       found.map((finding, at) => ({
         id: `A${at}`,
@@ -1019,6 +1019,20 @@ describe("what a pull request owes when its findings are read first", () => {
         })),
       ],
     });
+    const unnamedForged = handFacts({
+      tend: null,
+      reviews: [
+        {
+          ...reviewed("R2", person("kim"), "COMMENTED", HEAD),
+          by: null,
+          body: "Why not reuse the timer?",
+        },
+      ],
+      comments: answers("comment-review:R2").map((one) => ({
+        ...one,
+        by: person("moss"),
+      })),
+    });
     expect([
       ids(owes(facts, DEFAULT_RULINGS, [], [])),
       unreadIds(facts, []),
@@ -1031,11 +1045,13 @@ describe("what a pull request owes when its findings are read first", () => {
         ),
       ),
       ids(owes(strangers, DEFAULT_RULINGS, [], [])),
+      ids(owes(unnamedForged, DEFAULT_RULINGS, [], [])),
     ]).toEqual([
       ["thread:T1"],
       ["thread:T1"],
       [],
       ["comment-review:R2", "comment:C1", "comment:A0", "thread:T1"],
+      ["comment-review:R2"],
     ]);
   });
 

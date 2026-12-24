@@ -474,7 +474,6 @@ const countAt = (asks: Asks | null, head: string, now: number) => {
   const floor = last === undefined ? 0 : last.at + RETRY_AFTER_MS;
   return {
     asked: posted.length - free,
-    sent: posted.length,
     checking: posted.length !== slots.length,
     limited: named !== null && named > floor,
     wait: Math.max(0, Math.max(named ?? 0, floor) - now),
@@ -636,12 +635,8 @@ export type BotNext =
       readonly ms: number;
       readonly limited: boolean;
     }
-  | {
-      readonly kind: "resolves";
-      readonly asked: number;
-      readonly sent: number;
-    }
-  | { readonly kind: "used"; readonly asked: number; readonly sent: number }
+  | { readonly kind: "resolves"; readonly asked: number }
+  | { readonly kind: "used"; readonly asked: number }
   | {
       readonly kind: "asks";
       readonly asked: number;
@@ -672,14 +667,14 @@ const botNext = (
 ): BotNext => {
   if (seen.heads.includes(facts.head)) return { kind: "reviewed" };
   const count = countAt(asks, facts.head, now);
-  const { asked, sent, wait, checking, limited } = count;
+  const { asked, wait, checking, limited } = count;
   const stop = askGates(facts, seen, bot, now, afterMs);
   if (checking && stop === null) return { kind: "checking", asked };
   if (wait > 0) return { kind: "young", asked, ms: wait, limited };
   if (asked >= MOST_ASKS)
     return resolving && resolveRipe(facts, seen, count, bot)
-      ? { kind: "resolves", asked, sent }
-      : { kind: "used", asked, sent };
+      ? { kind: "resolves", asked }
+      : { kind: "used", asked };
   return { kind: "asks", asked, stop };
 };
 
