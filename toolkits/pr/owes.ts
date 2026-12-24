@@ -91,11 +91,22 @@ const hasWords = (body: string): boolean =>
 export const answerMarker = (finding: string): string =>
   `<!-- tend answers ${finding} -->`;
 
+const FENCE = /^ {0,3}(?:```|~~~)/;
+
+const standsAlone = (body: string, line: string): boolean => {
+  let fenced = false;
+  for (const one of body.split(/\r?\n/)) {
+    if (FENCE.test(one)) fenced = !fenced;
+    else if (!fenced && one.trim() === line) return true;
+  }
+  return false;
+};
+
 const answeredInConversation = (facts: PrFacts, finding: string): boolean =>
   facts.comments.some(
     (comment) =>
       (byAuthor(facts, comment.by) || isTend(facts, comment.by)) &&
-      comment.body.includes(answerMarker(finding)),
+      standsAlone(comment.body, answerMarker(finding)),
   );
 
 const isCommentBy = (

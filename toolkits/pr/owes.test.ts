@@ -992,6 +992,42 @@ describe("what a pull request owes when its findings are read first", () => {
     ]);
   });
 
+  test("an answer counts only on a line of its own, never quoted or inside a fenced block", () => {
+    const marker = answerMarker("comment-review:R2");
+    const answeredBy = (body: string): readonly string[] =>
+      ids(
+        owes(
+          handFacts({
+            ...feedback,
+            comments: [
+              {
+                id: "A1",
+                by: person(TEND),
+                association: "MEMBER",
+                body,
+                at: SINCE_HEAD,
+                edited: null,
+              },
+            ],
+          }),
+          DEFAULT_RULINGS,
+          [],
+          [],
+        ),
+      );
+    expect([
+      answeredBy(`🌱 Tendy: it holds.\n\n  ${marker}  `),
+      answeredBy(`🌱 Tendy here. You said:\n\n> It holds.\n>\n> ${marker}`),
+      answeredBy(`🌱 Tendy here.\n\n\`\`\`\n${marker}\n\`\`\``),
+      answeredBy(`🌱 Tendy here. It holds, ${marker}`),
+    ]).toEqual([
+      ["thread:T1"],
+      ["comment-review:R2", "thread:T1"],
+      ["comment-review:R2", "thread:T1"],
+      ["comment-review:R2", "thread:T1"],
+    ]);
+  });
+
   test("a finding without a thread that its tender answered in the conversation is owed no more and waits for no reading, whatever its read or verdict; a stranger's answer counts for nothing, even when Tend's own login is unknown", () => {
     const answers = (...found: readonly string[]): readonly Comment[] =>
       found.map((finding, at) => ({
