@@ -12275,6 +12275,45 @@ describe("a restore brings its worktree back by what its end left", () => {
     await b.stop();
   });
 
+  test("kept for a repository of its own, then given up by the person, its changes saved: a restore checks it out again and lays the newest save of its branch back in it", async () => {
+    const setup = worktreeSetup();
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    choose(setup, b.roster.root()!, REMOTE);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const at = `${TREES}/${tendy}`;
+    setup.repo.touch(at);
+    setup.repo.nest(at, "vendor/lib", "worktree");
+    await ended(b, tendy);
+    const was = recordOf(b, tendy).worktree as { readonly kind: string };
+    const gave = await b.trees.giveUp(
+      { at, branch: parseBranch(tendy) as Branch },
+      "delete",
+      null,
+      () => true,
+    );
+    const answer = await b.roster.restore(tendy, PERSON);
+    const checkout = await setup.repo.checkout(at);
+    const save = parseRefName(
+      `refs/tend/changes/${tendy}/${tendy}/1`,
+    ) as RefName;
+    const clones = await setup.repo.clones();
+    const dir = clones.kind === "clones" ? clones.clones[0]!.dir : null;
+    expect([
+      was?.kind,
+      gave,
+      answer,
+      checkout.kind === "checkout" ? checkout.checkout.changed : checkout,
+      dir === null ? dir : setup.repo.kept(dir, save),
+    ]).toEqual([
+      "kept",
+      { kind: "removed", changes: save },
+      done("restored", tendy),
+      true,
+      null,
+    ]);
+    await b.stop();
+  });
+
   test("kept on disk: it is taken back as it is, with its changes that were not committed", async () => {
     const setup = worktreeSetup();
     const b = await bench(fakeWorld(FAKE_START), setup);

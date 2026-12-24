@@ -425,7 +425,14 @@ export type TendiesOptions = {
   ) => Promise<void>;
   readonly worktrees: Pick<
     Worktrees,
-    "checkout" | "giveUp" | "layBack" | "read" | "unread" | "standing" | "holds"
+    | "checkout"
+    | "giveUp"
+    | "layBack"
+    | "saved"
+    | "read"
+    | "unread"
+    | "standing"
+    | "holds"
   >;
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null;
   readonly repositoriesHeld: () => Promise<HeldRepositories>;
@@ -4625,6 +4632,15 @@ const roster = (
       return `${record.name} was not restored, as its worktree of ${remote} could not be checked out: ${why}`;
     };
 
+  const newestSave = async (tendy: TendyId): Promise<RefName | null> => {
+    const listed = await worktrees.saved().catch(() => null);
+    if (listed === null || listed.kind !== "saved") return null;
+    const own = listed.saved
+      .filter((one) => one.tendy === tendy && one.branch === tendy)
+      .sort((one, other) => other.save - one.save);
+    return own[0]?.ref ?? null;
+  };
+
   const restoreNow = async (tendy: TendyId, by: Hand): Promise<Answer> => {
     const found = restorable(tendy, by);
     if (found.kind === "refused") return found;
@@ -4647,6 +4663,9 @@ const roster = (
     const spawn = models.resolveSpawn(placed.parent, record.role, null);
     if (spawn.kind === "refused")
       return { kind: "refused", refusal: spawn.refusal };
+    const given = record.worktree;
+    const goneSince =
+      given?.kind === "kept" && !(await worktrees.standing(given.at));
     const checkout = await checkedOut(
       record,
       place,
@@ -4671,17 +4690,19 @@ const roster = (
         `${record.name} was not restored: its record could not be kept (${thrownWords(error)})`,
       );
     }
-    const given = record.worktree;
-    if (
-      place.kind !== "worktree" ||
-      checkout.at === null ||
-      given === null ||
-      given.kind === "kept" ||
-      given.changes === null
-    )
+    if (place.kind !== "worktree" || checkout.at === null)
       return done("restored", record.id);
+    const changes =
+      given === null
+        ? null
+        : given.kind !== "kept"
+          ? given.changes
+          : goneSince
+            ? await newestSave(record.id)
+            : null;
+    if (changes === null) return done("restored", record.id);
     const laid = await worktrees
-      .layBack(heldAt(checkout.at, record.id), given.changes)
+      .layBack(heldAt(checkout.at, record.id), changes)
       .catch(
         (error: unknown) =>
           ({ kind: "refused", why: thrownWords(error) }) as const,
@@ -4691,7 +4712,7 @@ const roster = (
       : doneAll({
           restored: record.id,
           work: `${record.name}'s changes that were not committed were not laid back in its worktree, and stay in this machine's clone.`,
-          changes: given.changes,
+          changes,
           why: faultWords(laid),
         });
   };
