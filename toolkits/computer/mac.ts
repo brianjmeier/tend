@@ -169,6 +169,8 @@ const KEYBOARD_ELSEWHERE =
 
 const WRITING =
   "The person is writing in Tend's chat, which has the keyboard, so nothing was sent. Give the computer back and go on in the background if you can. If not, wait until they have sent it.";
+const CHAT_KEEPS =
+  "Tend's chat did not let go of the keyboard, so nothing was sent. The person may be using it, or it did not answer in time. Try again in a few seconds. If it stays so, give the computer back and go on in the background if you can.";
 
 const COVERED =
   "Another window would catch the pointer there, so nothing was done. Look again, or choose another point.";
@@ -849,7 +851,7 @@ const macOn = (tend: Tend): Mac => {
     const chat = await onlyOurs(doing.tend).freeKeyboard();
     doing.signal.throwIfAborted();
     if (chat === "writing") throw held("unreachable", WRITING);
-    if (chat === "used") throw held("unreachable", NOT_IN_FRONT);
+    if (chat === "used") throw held("unreachable", CHAT_KEEPS);
     return chat === "let-go";
   };
 
@@ -861,7 +863,8 @@ const macOn = (tend: Tend): Mac => {
     read: (isAsked: boolean) => Promise<Now>,
   ): Promise<Now> => {
     const now = await read(false);
-    if (!["over", "unknown"].includes(now.keys) || !matters(now)) return now;
+    // While Tend's own window is in front, macOS names Tend as another app the person went to, also when they write in the chat over it.
+    if (now.keys === "here" || !matters(now)) return now;
     await chatLetsGo(doing);
     const after = await read(true);
     if (after.keys === "over" && matters(after))

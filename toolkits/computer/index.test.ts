@@ -130,13 +130,15 @@ describe.each([
     expect(mac.asked.map((one) => one.tool)).not.toContain("click");
   });
 
-  test("is refused with nothing sent while the person writes there, and says to go on from behind or wait; else as for any window that does not come to the front", async () => {
+  test("is refused with nothing sent while the person writes there, and says to go on from behind or wait; to try again when it is in use in another way or does not answer", async () => {
     const [writing, used] = [await clicks("writing"), await clicks("used")];
     expect([writing.reached, used.reached]).toEqual([[], []]);
     expect(why(writing.answer)).toBe(
       "The person is writing in Tend's chat, which has the keyboard, so nothing was sent. Give the computer back and go on in the background if you can. If not, wait until they have sent it.",
     );
-    expect(why(used.answer)).toContain("could not be brought to the front");
+    expect(why(used.answer)).toBe(
+      "Tend's chat did not let go of the keyboard, so nothing was sent. The person may be using it, or it did not answer in time. Try again in a few seconds. If it stays so, give the computer back and go on in the background if you can.",
+    );
   });
 });
 
