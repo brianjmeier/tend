@@ -771,6 +771,14 @@ const nextRound = async (
   await loop.look();
 };
 
+const shownTo = (
+  loop: ReturnType<typeof loopGarden>,
+  built: TendyId,
+  shown: Shown,
+  times: number,
+): void =>
+  Array.from({ length: times }).forEach(() => loop.shows(built, shown));
+
 const approvedThenPushed = async (
   loop: ReturnType<typeof loopGarden>,
   builder: TendyId,
@@ -2128,6 +2136,116 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     ] as never);
   });
 
+  // A push GitHub shows that nobody handed in.
+  const pushedOnly = (
+    loop: ReturnType<typeof loopGarden>,
+    built: TendyId,
+  ): string => {
+    const at = pullHead(8, 8);
+    loop.heads.set(built, at);
+    return at;
+  };
+
+  const postedAt = async (
+    loop: ReturnType<typeof loopGarden>,
+    reviewer: TendyId,
+    at: string,
+    verdict: "approve" | "changes",
+  ): Promise<void> => {
+    doneOf(
+      await loop.g.tendOf(reviewer).call("review.post", {
+        head: at,
+        verdict,
+        summary: "Ran the shelf tests.",
+        findings: verdict === "changes" ? [FINDING] : [],
+      }),
+    );
+  };
+
+  const findingsTo = (
+    loop: ReturnType<typeof loopGarden>,
+    tendy: TendyId,
+  ): readonly string[] =>
+    mailedTo(loop, tendy).filter((one) => one.includes(FINDING.body));
+
+  test("findings on the head a Builder handed in reach it once, though it pushed another since and did not hand that in", async () => {
+    const loop = loopGarden();
+    const built = await loop.start("shelf", "Build the shelf.");
+    const reviewer = await firstRound(loop, built);
+    const read = loop.heads.get(built)!;
+    pushedOnly(loop, built);
+    loop.shows(built);
+    await loop.look();
+    await postedAt(loop, reviewer, read, "changes");
+    for (const _ of [1, 2, 3]) {
+      loop.shows(built);
+      await loop.look();
+    }
+    const letters = findingsTo(loop, built);
+    expect([
+      letters.length,
+      letters[0]?.includes(read),
+      loop.standOf(await loop.flow(), "shelf")?.slice(0, 2),
+    ]).toEqual([
+      1,
+      true,
+      ["its Builder", "draft · changes asked, round 1"],
+    ] as never);
+  });
+
+  test("findings on the head of taken work reach whoever tends it once, though it pushed another before the look", async () => {
+    const loop = loopGarden();
+    const built = await loop.start("shelf", "Build the shelf.");
+    const reviewer = await firstRound(loop, built);
+    const read = await approvedThenPushed(loop, built, reviewer);
+    await postedAt(loop, reviewer, read, "changes");
+    const next = pullHead(9, 9);
+    loop.heads.set(built, next);
+    for (const _ of [1, 2, 3]) {
+      loop.shows(built);
+      await loop.look();
+    }
+    const letters = findingsTo(loop, built);
+    expect([letters.length, letters[0]?.includes(read.slice(0, 7))]).toEqual([
+      1,
+      true,
+    ]);
+  });
+
+  test("an approval of the head a Builder handed in counts for that head: the one it pushed since goes to the same Reviewer, and nothing lands on the old approval", async () => {
+    const loop = loopGarden();
+    const built = await loop.start("shelf", "Build the shelf.");
+    const reviewer = await firstRound(loop, built);
+    const read = loop.heads.get(built)!;
+    const pushed = pushedOnly(loop, built);
+    await postedAt(loop, reviewer, read, "approve");
+    for (const _ of [1, 2]) {
+      shownTo(loop, built, LANDABLE, 3);
+      await loop.look();
+    }
+    expect([
+      merges(loop),
+      mailedTo(loop, built).filter(
+        (one) => one.includes("pr.proved") && one.includes(pushed.slice(0, 7)),
+      ).length,
+      mailedTo(loop, built).filter((one) => one.includes("no agreed proof")),
+    ]).toEqual([[], 1, []] as never);
+  });
+
+  test("the graph says changes were asked only once whoever works on it was told", async () => {
+    const loop = loopGarden();
+    const built = await loop.start("shelf", "Build the shelf.");
+    const reviewer = await firstRound(loop, built);
+    await loop.post(reviewer, built, "changes");
+    const before = loop.stepOf(await loop.flow(), "shelf");
+    loop.shows(built);
+    await loop.look();
+    expect([before, loop.stepOf(await loop.flow(), "shelf")]).toEqual([
+      "our Reviewer",
+      "its Builder",
+    ] as never);
+  });
+
   test("an ask raised whose record could not be kept is not raised twice: the next look keeps it and tells the head once", async () => {
     const loop = loopGarden();
     const { g, start, look, shows, asked, toHead, entry } = loop;
@@ -3111,14 +3229,6 @@ describe("one way to land, whoever built it", () => {
       files: ["docs/**"],
     },
   ];
-
-  const shownTo = (
-    loop: ReturnType<typeof loopGarden>,
-    built: TendyId,
-    shown: Shown,
-    times: number,
-  ): void =>
-    Array.from({ length: times }).forEach(() => loop.shows(built, shown));
 
   const mergeable = (
     loop: ReturnType<typeof loopGarden>,
@@ -5822,6 +5932,7 @@ describe("the flow on the head's board", () => {
     await now();
     shows(built);
     await look();
+    await now();
     await loop.handIn(built, "Keep the lid on");
     await now();
     shows(built);
@@ -5853,6 +5964,7 @@ describe("the flow on the head's board", () => {
       ["its Builder", "starts", ""],
       ["its Builder", "works on it", ""],
       ["our Reviewer", "round 1", ""],
+      ["our Reviewer", "draft · round 1", LINK],
       ["our Reviewer", "draft · round 1", LINK],
       ["its Builder", "draft · changes asked, round 1", LINK],
       ["our Reviewer", "draft · round 2", LINK],

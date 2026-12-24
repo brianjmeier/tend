@@ -1846,26 +1846,32 @@ const lookedOpen = async (
 ): Promise<Answer> => {
   if (loop.asked) return LOOKED;
   const next = builds ? hand : pushedOn(loop, facts);
-  if (builds && (next?.head ?? loop.handedIn?.head) !== facts.head)
-    return LOOKED;
+  // The branch stands past what was handed in, or GitHub does not show the hand-in yet.
+  const elsewhere =
+    builds && (next?.head ?? loop.handedIn?.head) !== facts.head;
   if (next !== null)
-    return handedTo(tend, head, key, loop, pull, facts, next, builds);
+    return elsewhere
+      ? LOOKED
+      : handedTo(tend, head, key, loop, pull, facts, next, builds);
   if (loop.handedIn === null) return LOOKED;
   if (loop.reviewer === null || loop.owes?.head === loop.handedIn.head)
-    return reviewing(
-      tend,
-      key,
-      loop,
-      pull,
-      facts,
-      { ...loop.handedIn, round: loop.round },
-      builds,
-    );
+    return elsewhere
+      ? LOOKED
+      : reviewing(
+          tend,
+          key,
+          loop,
+          pull,
+          facts,
+          { ...loop.handedIn, round: loop.round },
+          builds,
+        );
   const verdict =
     loop.verdict === null
       ? await judged(tend, head, key, loop, pull, loop.handedIn, builds)
       : LOOKED;
-  if (verdict.kind !== "done") return verdict;
+  // A review is of the head it was asked for, so it is read wherever the branch stands; nothing else is done at a head nobody handed in.
+  if (verdict.kind !== "done" || elsewhere) return verdict;
   const now = await loopAt(tend, key);
   if (now === null || now.pull === null || now.verdict !== "approve")
     return LOOKED;
@@ -2925,7 +2931,8 @@ const standsOf = (
       step: "stalled",
       line: idleLine(clipped(tendy.name, LINE_WORDS - 4)),
     };
-  if (verdict === "changes")
+  // Told, not only reviewed: until its findings are sent, the change is still with the review.
+  if (loop.verdict === "changes")
     return owed(tendy, works, `changes asked, ${roundLine(loop.round)}`);
   return owed(
     loop.reviewer === null ? null : getTendy(roster, loop.reviewer as TendyId),
