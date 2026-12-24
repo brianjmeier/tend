@@ -30,13 +30,16 @@ const commentEnd = (sql: string, from: number): number => {
 };
 
 // What may stand outside quotes and comments. A dollar opens a block of code, and other signs mean one thing in one database and another in the next.
-const PLAIN = /[\w\s"'(),.;:=<>+*/%!|&?@~{}-]/;
+const PLAIN = /[\w \t\n"'(),.;:=<>+*/%!|&?@~{}-]/;
 
 // A list's type, as in int[] or int[3]. SQLite reads anything else in brackets as a name, quotes and all.
 const LIST = /^\[\d*\]/;
 
 // A name or text spelled in code points, which hides what it names.
 const SPELLED = /^u&["']/i;
+
+// Quoted text that is told apart, as it is a value a column of lists or JSON takes.
+const EMPTY_LISTS: ReadonlySet<string> = new Set(["'{}'", "'[]'"]);
 
 // Each statement with its comments gone and its quoted text emptied, or null where the text is not plain enough to be sure.
 const statementsOf = (sql: string): readonly string[] | null => {
@@ -59,9 +62,11 @@ const statementsOf = (sql: string): readonly string[] | null => {
       if (at === -1) return null;
       so += " ";
     } else if (one === "'") {
-      at = closes(sql, at, "'");
-      if (at === -1) return null;
-      so += "''";
+      const end = closes(sql, at, "'");
+      if (end === -1) return null;
+      const said = sql.slice(at, end);
+      so += EMPTY_LISTS.has(said) ? said : "''";
+      at = end;
     } else if (one === '"') {
       const end = closes(sql, at, '"');
       if (end === -1) return null;
@@ -134,11 +139,33 @@ const TYPE = `(?:${[
   "(?:time|timestamp)(?: with time zone| without time zone)?|timetz|timestamptz",
 ].join("|")})(?: ?\\[\\])?`;
 
-const VALUE = String.raw`(?:''|-?\d+(?:\.\d+)?|true|false|now\(\)|current_timestamp)(?: ?:: ?${TYPE})?`;
+// Each value with the types it is sure to fit, as one that does not fit fails only when it is deployed.
+const FITS: readonly (readonly [type: string, value: string])[] = [
+  ["text|varchar|character varying", "''(?: ?:: ?text)?"],
+  ["boolean|bool", "true|false"],
+  ["smallint|int2", String.raw`-?\d{1,4}`],
+  ["integer|int|int4", String.raw`-?\d{1,9}`],
+  ["bigint|int8", String.raw`-?\d{1,18}`],
+  [
+    "numeric|decimal|real|float4|float8|double precision",
+    String.raw`-?\d{1,15}(?:\.\d{1,15})?`,
+  ],
+  ["json|jsonb", String.raw`'(?:\{\}|\[\])'(?: ?:: ?jsonb?)?`],
+  [String.raw`text ?\[\]`, String.raw`'\{\}'(?: ?:: ?text ?\[\])?`],
+  [
+    "date|(?:time|timestamp)(?: with time zone| without time zone)?|timetz|timestamptz",
+    String.raw`now\(\)|current_timestamp`,
+  ],
+];
+
+const HOLDS = FITS.map(
+  ([type, value]) =>
+    `(?:${type})(?:(?: null)? default (?:${value})(?: not null)?| not null default (?:${value}))`,
+).join("|");
 
 // A column that is empty or holds one fixed value: neither reads nor rewrites the rows a table already has.
 const COLUMN = whole(
-  `add column (?:if not exists )?${WORD} ${TYPE}(?: null)?(?: default null| default ${VALUE}(?: not null)?| not null default ${VALUE})?`,
+  `add column (?:if not exists )?${WORD} (?:${TYPE}(?: null)?(?: default null)?|${HOLDS})`,
 );
 
 const CREATE_TABLE = whole(`create table (if not exists )?(${NAME}) ?(\\(.*)`);
@@ -189,7 +216,7 @@ const standsAlone = (
   );
   return (
     wrapped(columns) &&
-    !/\b(?:like|select)\b/i.test(columns) &&
+    !/\b(?:like|select)\b|^[( ]*(?:table|values|with)\b/i.test(columns) &&
     points.length === (columns.match(/references/gi) ?? []).length &&
     points.every((one) => one === tableOf(name) || made.has(one))
   );

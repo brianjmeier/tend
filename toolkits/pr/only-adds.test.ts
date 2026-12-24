@@ -28,7 +28,7 @@ describe("a migration that only adds", () => {
     ],
     [
       "columns with one fixed value",
-      "alter table shelf add column lid boolean not null default false, add column w numeric(4, 2) default 1.5, add column at timestamp with time zone default now();",
+      "alter table shelf add column lid boolean not null default false, add column w numeric default 1.5, add column at timestamp with time zone default now();",
     ],
     [
       "an index that locks nothing",
@@ -40,7 +40,7 @@ describe("a migration that only adds", () => {
     ],
     [
       "a new table that points at another it makes",
-      "create table a (id int primary key); create table b (a int references a (id), b int references b (a));",
+      "create table a (id int primary key); create table b (a int primary key references a (id), b int references b (a));",
     ],
     [
       "a list of several rights on a table it makes",
@@ -49,6 +49,14 @@ describe("a migration that only adds", () => {
     [
       "a table of lists, with and without a length",
       "create table a (id int, names text[], sizes int[3]);",
+    ],
+    [
+      "columns of lists and JSON that start empty",
+      "alter table shelf add column a jsonb not null default '{}'::jsonb, add column b json default '[]', add column c text[] not null default '{}'",
+    ],
+    [
+      "the longest number each column of numbers takes",
+      "alter table shelf add column a smallint default 9999, add column b int default -999999999, add column c bigint not null default 0",
     ],
     ["a new schema", "create schema if not exists shop;"],
     ["a new sequence", "create sequence shop.shelf_no;"],
@@ -158,6 +166,28 @@ describe("a migration that may do more", () => {
       "the same, the other way round",
       "alter table shelf add column n text default null not null",
     ],
+    [
+      "a number too long for its column",
+      "alter table shelf add column n smallint default 99999",
+    ],
+    [
+      "text for a column of numbers",
+      "alter table shelf add column n int default ''",
+    ],
+    [
+      "text that may be too long for its column",
+      "alter table shelf add column n varchar(1) default ''",
+    ],
+    [
+      "a table MySQL fills from another, by its name",
+      "create table a (table customers)",
+    ],
+    ["a table filled from a list of values", "create table a (values (1))"],
+    [
+      "a number past what its column can count to",
+      "alter table shelf add column n numeric(2, 1) default 100",
+    ],
+    ["text that is no JSON", "alter table shelf add column n jsonb default ''"],
     ["deleting rows", "delete from shelf"],
     [
       "a default for a column that was there",
@@ -273,6 +303,11 @@ describe("a migration that may do more", () => {
     [
       "a name spelled in code points",
       `create table a (id int references U&"z0073helf" UESCAPE 'z')`,
+    ],
+    ["a space that is not a plain one", "create table a\u00a0b (id int)"],
+    [
+      "a space that is not a plain one in a quoted name",
+      'create table "a\u00a0b" (id int)',
     ],
     ["a quote left open", "create table a (n text default 'x);"],
     ["a command of psql", "\\i other.sql"],
