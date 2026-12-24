@@ -310,7 +310,7 @@ const answerOf = (verdict: Answered): Answer => {
   });
 };
 
-// The person's own call keeps one fence: what their press runs, a setting's command included, never reads the window's credential.
+// The person's own call keeps two fences: what their press runs, a setting's command included, never reads the window's credential and never prints a whole environment.
 const unpressed = ({ caller, madeBy }: GatedCall): boolean =>
   caller.kind === "person" &&
   madeBy.kind !== "pressed" &&
@@ -319,12 +319,17 @@ const unpressed = ({ caller, madeBy }: GatedCall): boolean =>
 const unhomed = async (tend: Tend, call: GatedCall): Promise<true | null> =>
   unpressed(call) || homeOf(tend) !== null ? null : true;
 
+const FENCES_PRESSES: readonly RuleId[] = [
+  "window-credential",
+  "whole-environment",
+];
+
 const matched =
   (rule: RuleId) =>
   async (tend: Tend, call: GatedCall): Promise<true | null> => {
     if (
       call.caller.kind === "person" &&
-      (rule !== "window-credential" || unpressed(call))
+      (!FENCES_PRESSES.includes(rule) || unpressed(call))
     )
       return null;
     const home = homeOf(tend);

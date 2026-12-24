@@ -1,8 +1,6 @@
 import { daemonPlace, type Gated, type Json } from "tend";
 
-import { wordsOf } from "./git";
-import { landing } from "./rules";
-import { readings, unquoted } from "./shell";
+import { chainLands, homed, landing, readings, unquoted } from "./shell";
 
 export const WINDOW_CREDENTIAL =
   "credentials/app in Tend's data folder is the key the person's window proves itself with, and secrets/ beside it holds the sign-ins and client secrets Tend keeps for its MCP servers, so no Tendy reads, copies, links or packs them, and no rule, decision or words of the person change that: do the work without them, and leave what needs them to the person";
@@ -103,9 +101,6 @@ const leadingParts = (path: string): readonly string[] =>
     .map((_, index, parts) => parts.slice(0, index + 1).join("/"))
     .filter((part) => part !== "");
 
-const homed = (text: string, home: string): string =>
-  text.replace(/\$\{HOME\}|\$HOME(?![A-Za-z0-9_])/g, home);
-
 const landedReaches = (landed: string, home: string): boolean => {
   if (!GLOB.test(landed)) return LANDED.test(landed);
   const pattern = globbed(landed);
@@ -124,45 +119,6 @@ const reaches = (path: string, cwd: string, home: string): boolean => {
     const landed = landing(one, cwd, home);
     return landed !== null && landedReaches(landed, home);
   });
-};
-
-const REDIRECT = /^[0-9]*[<>]+&?/;
-
-const pathsIn = (word: string, home: string): readonly string[] => {
-  // Quoted repetition counts in search patterns are literal, not shell
-  // brace expansions. Keep checking every file argument independently.
-  const literal = word.includes("/")
-    ? word
-    : word.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, (quoted) =>
-        quoted.replace(/\{(\d+,\d*)\}/g, "($1)"),
-      );
-  const bare = unquoted(homed(literal, home)).replace(REDIRECT, "");
-  const valued = bare.indexOf("=");
-  return valued === -1 ? [bare] : [bare, bare.slice(valued + 1)];
-};
-
-export const chainLands = (
-  chain: readonly string[],
-  cwd: string,
-  home: string,
-  lands: (path: string, here: string) => boolean,
-): boolean => {
-  let here = cwd;
-  for (const link of chain) {
-    const words = wordsOf(link);
-    if (
-      words
-        .flatMap((word) => pathsIn(word, home))
-        .some((path) => path !== "" && lands(path, here))
-    )
-      return true;
-    const target =
-      unquoted(words[0] ?? "") === "cd" && words[1] !== undefined
-        ? landing(pathsIn(words[1], home)[0]!, here, home)
-        : null;
-    here = target ?? here;
-  }
-  return false;
 };
 
 const mentions = (text: string, home: string): boolean =>
