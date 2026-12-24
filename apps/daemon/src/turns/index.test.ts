@@ -253,6 +253,7 @@ const launched = async (program: FakeProgram): Promise<Counted> => {
       },
       answer: (asked, answer) => inner.answer(asked, answer),
       compact: (keep) => inner.compact(keep),
+      recheckBackground: () => inner.recheckBackground(),
     },
     stops: () => stops,
     end,
@@ -4349,6 +4350,7 @@ const fedRunning = (): {
       kind: "not-waiting",
       why: "fed program asks nothing",
     }),
+    recheckBackground: async () => {},
     compact: async () => ({ kind: "taken" }),
   };
   return {
@@ -5140,6 +5142,7 @@ describe("a conversation left idle compacts before its prompt cache expires (fro
     let compactions = 0;
     const running: Running = {
       ...fed.running,
+      recheckBackground: async () => {},
       compact: async () => {
         compactions += 1;
         return { kind: "taken" };
@@ -5338,6 +5341,7 @@ describe("a compaction the person asks for (from the old daemon's compact)", () 
       BUILDER,
       {
         ...fed.running,
+        recheckBackground: async () => {},
         compact: async () => {
           asked += 1;
           return { kind: "taken" };

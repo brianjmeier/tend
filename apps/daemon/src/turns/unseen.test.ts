@@ -75,6 +75,7 @@ const fed = () => {
     },
     stop: async () => ({ kind: "accepted" }),
     answer: async () => ({ kind: "not-waiting", why: "it asks nothing" }),
+    recheckBackground: async () => {},
     compact: async () => ({ kind: "taken" }),
   };
   return {
