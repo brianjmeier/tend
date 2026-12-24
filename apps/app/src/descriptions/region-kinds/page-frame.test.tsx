@@ -390,7 +390,7 @@ describe("a page drawn from a file", () => {
     const { frame } = await framed(
       {
         ...SIDEBAR,
-        html: `<!doctype html><html><body onload="document.body.dataset.loaded = 'yes'"><button onclick="this.dataset.pressed = event.type; return false">Switch to Larch</button><a href="javascript:document.body.dataset.went%20=%20'yes'">Help</a></body></html>`,
+        html: `<!doctype html><html><body onload="document.body.dataset.loaded = 'yes'"><button onclick="this.dataset.pressed = event.type; return false">Switch to Larch</button><a href="javascript:document.body.dataset.went%20=%20'yes'">Help</a><map><area href="javascript:document.body.dataset.area = 'yes'"></map><svg><a xlink:href="javascript:document.body.dataset.drawn = 'yes'"><text>Leaf</text></a></svg></body></html>`,
       },
       {},
     );
@@ -406,6 +406,13 @@ describe("a page drawn from a file", () => {
     const link = doc.querySelector("a")!;
     const followed = new window.MouseEvent("click", { cancelable: true });
     link.dispatchEvent(followed);
+    for (const linked of [
+      doc.querySelector("area")!,
+      doc.querySelector("svg a")!,
+    ])
+      linked.dispatchEvent(
+        new window.MouseEvent("click", { cancelable: true }),
+      );
     host.dispatchEvent(new window.Event("load"));
     expect([
       srcdoc.includes("onclick="),
@@ -418,6 +425,8 @@ describe("a page drawn from a file", () => {
       followed.defaultPrevented,
       doc.body.dataset.went,
       doc.body.dataset.loaded,
+      doc.body.dataset.area,
+      doc.body.dataset.drawn,
     ]).toEqual([
       false,
       false,
@@ -427,6 +436,8 @@ describe("a page drawn from a file", () => {
       "click",
       true,
       true,
+      "yes",
+      "yes",
       "yes",
       "yes",
     ]);

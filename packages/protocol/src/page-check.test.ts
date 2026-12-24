@@ -9,7 +9,7 @@ import {
   PAGE_TYPE,
   type PageBody,
 } from "./index";
-import { outsideAddressesIn, pageBodyRefusal } from "./page-check";
+import { addressScan, outsideAddressesIn, pageBodyRefusal } from "./page-check";
 
 const html = (written: string): PageBody => ({ kind: "html", html: written });
 const markdown = (written: string): PageBody => ({
@@ -438,5 +438,48 @@ describe("what a page drawn from a file asks for from outside it", () => {
         `<style>@font-face{src:url(data:font/woff2;base64,AAAA)}</style><img src="data:image/png;base64,AA"><a href="#top">Top</a><a href="https://juniper.example">site</a>`,
       ),
     ).toEqual([]);
+  });
+});
+
+describe("the scan for outside addresses on a file of 8 MiB", () => {
+  const MOST = 8 * 1024 * 1024;
+  const filled = (head: string, unit: string, tail: string): string =>
+    head +
+    unit.repeat(Math.floor((MOST - head.length - tail.length) / unit.length)) +
+    tail;
+  const WORST: Readonly<Record<string, string>> = {
+    "url( and spaces with no end": filled("<style>url(", " ", ""),
+    "url( over and over": filled("<style>", "url(", ""),
+    "url(' over and over": filled("<style>", "url('", ""),
+    "@import over and over": filled("<style>", "@import ", ""),
+    "a tag that never closes": filled("<a", "x", ""),
+    "an attribute quote that never closes": filled('<img src="', "x", ""),
+    "tags that never close, over and over": filled("", "<a", ""),
+    "quoted attributes, over and over": filled("<a ", 'b="c" ', ">"),
+    "a style attribute of url( and spaces": filled(
+      '<div style="url(',
+      " ",
+      '">',
+    ),
+    "comments that never close": filled("<!--", "<a", ""),
+  };
+
+  test("each worst case takes at most three steps per character, so the scan stays one pass however the file is written", () => {
+    const steps = Object.fromEntries(
+      Object.entries(WORST).map(([name, html]) => [
+        name,
+        addressScan(html).steps <= 3 * html.length,
+      ]),
+    );
+    expect(Object.values(steps).every(Boolean)).toBe(true);
+    expect(Object.keys(steps).length).toBe(10);
+  });
+
+  test("an address after a long stretch of spaces inside url( is still found", () => {
+    expect(
+      outsideAddressesIn(
+        `<style>url(${" ".repeat(20_000)}https://fonts.example/a.css${" ".repeat(20_000)})</style>`,
+      ),
+    ).toEqual(["https://fonts.example/a.css"]);
   });
 });

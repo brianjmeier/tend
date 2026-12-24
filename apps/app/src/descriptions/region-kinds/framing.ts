@@ -181,6 +181,8 @@ const SCRIPT_LINK = /^\s*javascript:/i;
 
 const WINDOW_HOSTS = new Set(["body", "frameset"]);
 
+const LINKS = new Set(["a", "area"]);
+
 const unescapedLink = (code: string): string => {
   try {
     return decodeURIComponent(code);
@@ -206,9 +208,12 @@ const handlersMoved = (doc: Document, nonce: string): void => {
     const handlers = [...element.attributes].filter((one) =>
       HANDLER.test(one.name),
     );
-    const href =
-      element.localName === "a" ? element.getAttribute("href") : null;
-    const linked = href !== null && SCRIPT_LINK.test(href) ? href : null;
+    const linking = LINKS.has(element.localName)
+      ? (["href", "xlink:href"].find((name) =>
+          SCRIPT_LINK.test(element.getAttribute(name) ?? ""),
+        ) ?? null)
+      : null;
+    const linked = linking === null ? null : element.getAttribute(linking);
     if (handlers.length === 0 && linked === null) return;
     const mark = String(lines.length);
     element.setAttribute(HANDLER_MARK, mark);
@@ -219,8 +224,8 @@ const handlersMoved = (doc: Document, nonce: string): void => {
         `tendOn(${mark}, ${JSON.stringify(name.slice(2))}, ${onWindow}, ${handled(value)});`,
       );
     });
-    if (linked !== null) {
-      element.setAttribute("href", "#");
+    if (linking !== null && linked !== null) {
+      element.setAttribute(linking, "#");
       lines.push(
         `tendOn(${mark}, "click", false, ${handled(`event.preventDefault();\n${unescapedLink(linked.replace(SCRIPT_LINK, ""))}`)});`,
       );

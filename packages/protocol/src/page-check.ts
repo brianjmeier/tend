@@ -361,39 +361,195 @@ const LOADED_BY: Readonly<Record<string, readonly string[]>> = {
   feimage: ["href", "xlink:href"],
 };
 
-const CSS_ADDRESS =
-  /url\(\s*(['"]?)([^'")]*)\1\s*\)|@import\s+(['"])([^'"]*)\3/gi;
-
 const inFile = (address: string): boolean =>
   address === "" || /^(?:data:|blob:|about:|#)/i.test(address);
 
-const cssAddresses = (css: string): readonly string[] =>
-  [...css.matchAll(CSS_ADDRESS)].map((match) =>
-    (match[2] ?? match[4] ?? "").trim(),
-  );
+const isSpace = (letter: string | undefined): boolean =>
+  letter === " " ||
+  letter === "\n" ||
+  letter === "\t" ||
+  letter === "\r" ||
+  letter === "\f";
 
-const tagAddresses = (tag: Tag): readonly string[] => [
-  ...(LOADED_BY[tag.name] ?? []).flatMap((name) => {
-    const value = tag.attributes.get(name);
+const RAW_ELEMENTS = new Set([
+  "style",
+  "script",
+  "template",
+  "textarea",
+  "title",
+]);
+
+type Scanning = { at: number; steps: number; readonly found: string[] };
+
+const moved = (scan: Scanning, to: number): void => {
+  scan.steps += Math.max(1, to - scan.at);
+  scan.at = to;
+};
+
+const spaceSkipped = (text: string, scan: Scanning): void => {
+  let to = scan.at;
+  while (to < text.length && isSpace(text[to])) to += 1;
+  moved(scan, to);
+};
+
+const quotedTo = (text: string, scan: Scanning): string | null => {
+  const quote = text[scan.at]!;
+  const end = text.indexOf(quote, scan.at + 1);
+  if (end === -1) return null;
+  const value = text.slice(scan.at + 1, end);
+  moved(scan, end + 1);
+  return value;
+};
+
+const ADDRESS_ENDS = new Set([")", "(", "'", '"']);
+
+const cssScanned = (css: string, into: Scanning): void => {
+  const lower = css.toLowerCase();
+  const scan: Scanning = { at: 0, steps: 0, found: into.found };
+  let url = lower.indexOf("url(");
+  let imported = lower.indexOf("@import");
+  while (url !== -1 || imported !== -1) {
+    const isUrl = url !== -1 && (imported === -1 || url < imported);
+    moved(scan, isUrl ? url + 4 : imported + 7);
+    spaceSkipped(css, scan);
+    const opens = css[scan.at];
+    if (opens === '"' || opens === "'") {
+      const value = quotedTo(css, scan);
+      if (value === null) break;
+      if (isUrl) spaceSkipped(css, scan);
+      if (!isUrl || css[scan.at] === ")") scan.found.push(value.trim());
+    } else if (isUrl) {
+      let to = scan.at;
+      while (
+        to < css.length &&
+        !ADDRESS_ENDS.has(css[to]!) &&
+        !isSpace(css[to])
+      )
+        to += 1;
+      const value = css.slice(scan.at, to);
+      moved(scan, to);
+      spaceSkipped(css, scan);
+      if (css[scan.at] === ")") scan.found.push(value);
+    }
+    if (url !== -1 && url < scan.at) url = lower.indexOf("url(", scan.at);
+    if (imported !== -1 && imported < scan.at)
+      imported = lower.indexOf("@import", scan.at);
+  }
+  into.steps += scan.steps;
+};
+
+const tagAddresses = (
+  name: string,
+  attributes: ReadonlyMap<string, string>,
+): readonly string[] =>
+  (LOADED_BY[name] ?? []).flatMap((attribute) => {
+    const value = attributes.get(attribute);
     if (value === undefined) return [];
-    return name === "srcset"
+    return attribute === "srcset"
       ? value.split(/,\s+/).map((one) => one.trim().split(/\s+/)[0] ?? "")
       : [value.trim()];
-  }),
-  ...cssAddresses(tag.attributes.get("style") ?? ""),
-];
+  });
 
-export const outsideAddressesIn = (html: string): readonly string[] => [
-  ...new Set(
-    piecesOf(html)
-      .flatMap((piece): readonly string[] => {
-        if (piece.kind === "tag")
-          return piece.tag.closing ? [] : tagAddresses(piece.tag);
-        return piece.raw === "style" ? cssAddresses(piece.text) : [];
-      })
-      .filter((address) => !inFile(address)),
-  ),
-];
+const NAME_LETTER = /[a-zA-Z0-9:-]/;
+
+const endsName = (letter: string): boolean =>
+  isSpace(letter) || letter === "=" || letter === ">" || letter === "/";
+
+const tagScanned = (
+  html: string,
+  lower: string,
+  scan: Scanning,
+): string | null => {
+  let to = scan.at + 1;
+  while (to < html.length && NAME_LETTER.test(html[to]!)) to += 1;
+  const name = lower.slice(scan.at + 1, to);
+  moved(scan, to);
+  const attributes = new Map<string, string>();
+  for (;;) {
+    spaceSkipped(html, scan);
+    const next = html[scan.at];
+    if (next === undefined) return null;
+    if (next === ">") {
+      moved(scan, scan.at + 1);
+      break;
+    }
+    if (next === "/") {
+      moved(scan, scan.at + 1);
+      continue;
+    }
+    let end = scan.at;
+    while (end < html.length && !endsName(html[end]!)) end += 1;
+    const attribute = lower.slice(scan.at, end);
+    moved(scan, end);
+    spaceSkipped(html, scan);
+    if (html[scan.at] !== "=") {
+      attributes.set(attribute, "");
+      continue;
+    }
+    moved(scan, scan.at + 1);
+    spaceSkipped(html, scan);
+    const opens = html[scan.at];
+    if (opens === '"' || opens === "'") {
+      const value = quotedTo(html, scan);
+      if (value === null) return null;
+      attributes.set(attribute, decoded(value));
+    } else {
+      let stop = scan.at;
+      while (stop < html.length && html[stop] !== ">" && !isSpace(html[stop]))
+        stop += 1;
+      attributes.set(attribute, decoded(html.slice(scan.at, stop)));
+      moved(scan, stop);
+    }
+  }
+  scan.found.push(...tagAddresses(name, attributes));
+  const style = attributes.get("style");
+  if (style !== undefined) cssScanned(style, scan);
+  return name;
+};
+
+export const addressScan = (
+  html: string,
+): { readonly addresses: readonly string[]; readonly steps: number } => {
+  const lower = html.toLowerCase();
+  const scan: Scanning = { at: 0, steps: 0, found: [] };
+  for (;;) {
+    const opens = html.indexOf("<", scan.at);
+    if (opens === -1) break;
+    moved(scan, opens);
+    if (html.startsWith("<!--", opens)) {
+      const end = html.indexOf("-->", opens + 4);
+      if (end === -1) break;
+      moved(scan, end + 3);
+      continue;
+    }
+    const after = html[opens + 1] ?? "";
+    if (after === "/") {
+      const end = html.indexOf(">", opens);
+      if (end === -1) break;
+      moved(scan, end + 1);
+      continue;
+    }
+    if (!/[a-zA-Z]/.test(after)) {
+      moved(scan, opens + 1);
+      continue;
+    }
+    const name = tagScanned(html, lower, scan);
+    if (name === null) break;
+    if (RAW_ELEMENTS.has(name)) {
+      const end = lower.indexOf(`</${name}`, scan.at);
+      const stop = end === -1 ? html.length : end;
+      if (name === "style") cssScanned(html.slice(scan.at, stop), scan);
+      moved(scan, stop);
+    }
+  }
+  return {
+    addresses: [...new Set(scan.found.filter((address) => !inFile(address)))],
+    steps: scan.steps,
+  };
+};
+
+export const outsideAddressesIn = (html: string): readonly string[] =>
+  addressScan(html).addresses;
 
 type Fold = { readonly closed: boolean; summary: boolean };
 
