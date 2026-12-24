@@ -9,6 +9,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { ToolkitId } from "../../../../packages/tend/src/ids";
 import {
+  LEASE_PROMISE,
   personsTimeWords,
   type RosterEntry,
 } from "../../../../packages/tend/src/ports";
@@ -200,6 +201,33 @@ describe("what a Tendy rests on is one record: its state names it and finishing 
       ["approval", "missed"],
       ["snoozed", "missed"],
       ["approval", "missed"],
+    ]);
+  });
+
+  test("a promise of a lease being made ready names its own kind, beside any other promise, and still reads and excuses as a promise", () => {
+    const lease: Finishing = {
+      ...promising("its jam", AT + 1),
+      promised: [
+        ...promising("its jam", AT + 1).promised,
+        {
+          toolkit: ToolkitId.spelled("databases"),
+          key: LEASE_PROMISE,
+          words: "its database",
+          until: new Date(AT + 1).toISOString(),
+        },
+      ],
+    };
+    const rests = restsIn({}, lease);
+    expect([
+      restOn(rests),
+      restState(rests, null),
+      excusesResult(rests),
+      excusesObligation(rests, LID_WORK),
+    ]).toEqual([
+      "lease",
+      { kind: "waits", forStep: "its jam and its database" },
+      true,
+      true,
     ]);
   });
 

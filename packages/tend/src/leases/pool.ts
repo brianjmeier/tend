@@ -17,6 +17,7 @@ import { ToolkitId } from "../ids";
 import type { Offered } from "../offer";
 import {
   getTendy,
+  LEASE_PROMISE,
   restsNow as entryRests,
   tendyAbove,
   treeBelow,
@@ -84,7 +85,7 @@ export const BUILD_LOOK_MS = 5_000;
 export const IDLE_LOOK_MS = MINUTE;
 
 const SETTLED: Outcome = { kind: "settled" };
-const PROMISE = "lease";
+const PROMISE = LEASE_PROMISE;
 const CLOSED = "the call ended before the lease was kept";
 
 const failedOutcome = (why: string): Outcome => ({

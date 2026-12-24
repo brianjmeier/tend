@@ -596,7 +596,7 @@ test("a caller says once what it acts as: a Tendy in its garden, a supervisor of
   });
 });
 
-test("a Tendy rests on the person's time only while its own garden is snoozed and the time is still ahead; for the lease pools it rests while it waits on the person's time, a promise or the person's answer, by the kind of its rest, and not while its own work or a Tendy it started goes on", () => {
+test("a Tendy rests on the person's time only while its own garden is snoozed and the time is still ahead; for the lease pools it rests while it waits on the person's time, a promise or the person's answer, by the kind of its rest, and not while its own work or a Tendy it started goes on, nor while a lease it waits for is made ready", () => {
   const now = Date.parse("2026-12-24T12:00:00.000Z");
   const later = "2026-12-28T09:00:00.000Z" as At;
   const fern = entry("t-aaaa1111bbbb", "quiet fern", "t-home", "builder", null);
@@ -644,5 +644,6 @@ test("a Tendy rests on the person's time only while its own garden is snoozed an
     restsNow({ ...own, state: working, restsOn: "own" }),
     restsNow({ ...own, state: background, restsOn: "own" }),
     restsNow({ ...fern, state: started, restsOn: "started" }),
-  ]).toEqual([true, true, true, true, false, false, false]);
+    restsNow({ ...fern, state: promised, restsOn: "lease" }),
+  ]).toEqual([true, true, true, true, false, false, false, false]);
 });

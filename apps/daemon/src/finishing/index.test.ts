@@ -439,6 +439,13 @@ const bench = (shape: Shape) => {
       parts.delete(tendy);
       owned.forget(tendy);
     },
+    endedUnder: async (tendy: Tendy, starter: Tendy): Promise<void> => {
+      entries.delete(tendy);
+      parts.delete(tendy);
+      owned.forget(tendy);
+      owned.childEnded(starter);
+      await settle();
+    },
     restored: (back: RosterEntry): void => {
       entries.set(back.id, back);
     },
@@ -747,6 +754,28 @@ describe("a Tendy started to tell its starter wakes it once when it finishes", (
     await b.turn(LEAD, IDLE);
     const excused = [...b.sent];
     await b.turn(CHILD, ended({ kind: "person" }, "nothing", "stopped"));
+    await b.stop();
+    expect([excused, b.sent.map((one) => one.key)]).toEqual([
+      [],
+      [`finishing/${LEAD}/1/reminder`],
+    ]);
+  });
+
+  test("a child whose end completes after its starter came to rest no longer excuses it: the starter is reminded once when the end completes", async () => {
+    const b = bench({
+      parts: new Map([
+        [LEAD, started(TOP)],
+        [CHILD, started(LEAD)],
+      ]),
+      entries: [
+        entry(TOP, null, null, { kind: "idle" }),
+        entry(LEAD, TOP, null, { kind: "idle" }),
+        entry(CHILD, LEAD, null, { kind: "idle" }),
+      ],
+    });
+    await b.turn(LEAD, IDLE);
+    const excused = [...b.sent];
+    await b.endedUnder(CHILD, LEAD);
     await b.stop();
     expect([excused, b.sent.map((one) => one.key)]).toEqual([
       [],

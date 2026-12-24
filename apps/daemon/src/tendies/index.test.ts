@@ -329,6 +329,7 @@ type Bench = {
   readonly mailed: readonly (readonly [TendyId, string, string])[];
   readonly proposed: readonly TendyId[];
   readonly repinned: readonly TendyId[];
+  readonly childEnded: readonly TendyId[];
   readonly trees: Worktrees;
   readonly asked: readonly (readonly [TendyId, SettingId])[];
   readonly waits: Map<
@@ -829,6 +830,7 @@ const opening = async (
   const mailed: (readonly [TendyId, string, string])[] = [];
   const proposed: TendyId[] = [];
   const repinned: TendyId[] = [];
+  const childEnded: TendyId[] = [];
   const asked: (readonly [TendyId, SettingId])[] = [];
   let changedOutside = 0;
   const changeOutside = (): void => {
@@ -862,6 +864,9 @@ const opening = async (
     },
     repinned: (tendy) => {
       repinned.push(tendy);
+    },
+    childEnded: (starter) => {
+      childEnded.push(starter);
     },
     elsewhere: () => setup.elsewhere,
     backyardsElsewhere: () => setup.backyardsElsewhere,
@@ -990,6 +995,7 @@ const opening = async (
       choices,
       talks: kept,
       forgotten,
+      childEnded,
       unkept: (which) => {
         unkept = which;
       },
@@ -2084,6 +2090,29 @@ describe("the roster", () => {
       { kind: "idle" },
       { kind: "idle" },
     ]);
+  });
+
+  test("a Tendy whose end completes has its starter judged again, once it has ended; one nobody started tells nobody", async () => {
+    const b = await bench(fakeWorld(FAKE_START));
+    const lead = await unbriefedUnder(b, b.roster.root()!);
+    const child = await unbriefedUnder(b, lead, { kind: "tendy", tendy: lead });
+    const lone = await unbriefedUnder(b, lead);
+    await b.roster.keepFinishing(child, {
+      starter: lead,
+      starterRound: null,
+      round: { n: 1, state: "open", cause: null, miss: null },
+      told: { kind: "none" },
+      sending: [],
+      obligations: [],
+      settledRounds: [],
+      promised: [],
+    });
+    await b.roster.end(child, PERSON, "the shelf is built");
+    const told = [...b.childEnded];
+    const gone = b.roster.finishing(child);
+    await b.roster.end(lone, PERSON, "the lid is fitted");
+    await b.stop();
+    expect([told, gone, b.childEnded]).toEqual([[lead], "none", [lead]]);
   });
 
   test("a roster entry names the rest its state shows, so a toolkit reads the person's time by its kind and not by its words", async () => {
@@ -12952,6 +12981,51 @@ describe("an accepted end is carried through by Tend", () => {
       },
     ]);
     await b.stop();
+  });
+
+  test("how a Tendy finished, kept while it was ending, is saved once that end fails", async () => {
+    const plain = worktreeSetup();
+    const gate = Promise.withResolvers<void>();
+    const reached = Promise.withResolvers<void>();
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, {
+      ...plain,
+      forgetting: () => {
+        reached.resolve();
+        return gate.promise;
+      },
+    });
+    const home = b.roster.root()!;
+    choose(plain, home, REMOTE);
+    const tendy = await builderUnder(b, home);
+    const round = (state: "open" | "closed"): Finishing => ({
+      starter: home,
+      starterRound: null,
+      round: { n: 1, state, cause: null, miss: null },
+      told: { kind: "none" },
+      sending: [],
+      obligations: [],
+      settledRounds: [],
+      promised: [],
+    });
+    await b.roster.keepFinishing(tendy, round("open"));
+    const ended = b.roster.end(tendy, PERSON, "done with it");
+    await reached.promise;
+    await b.roster.keepFinishing(tendy, round("closed"));
+    const whileEnding = b.roster.finishing(tendy);
+    gate.reject(new Error("the disk is full"));
+    const answer = await ended;
+    await until(() => {
+      const now = b.roster.finishing(tendy);
+      return now !== "none" && now.round.state === "closed";
+    });
+    const saved = b.roster.finishing(tendy);
+    await b.stop();
+    expect([
+      kindOf(answer),
+      whileEnding === "none" ? "none" : whileEnding.round.state,
+      saved === "none" ? "none" : saved.round.state,
+    ]).toEqual(["unreachable", "open", "closed"]);
   });
 
   test("an end that failed is not taken up again by the next start", async () => {

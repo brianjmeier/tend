@@ -448,6 +448,7 @@ export type TendiesOptions = {
     | "usage"
   >;
   readonly forget: (tendy: TendyId) => Promise<void>;
+  readonly childEnded: (starter: TendyId) => void;
   readonly elsewhere: () => readonly RosterEntry[];
   readonly backyardsElsewhere: () => readonly TendyId[];
   readonly endedElsewhere: (tendy: TendyId) => string | null;
@@ -3035,12 +3036,27 @@ const roster = (
     helping: ToolkitId | null,
   ): Promise<Answer> => startWith(start, by, helping, null, null, null);
 
+  const finishingWhileEnding = new Map<TendyId, Finishing>();
+
   const keepFinishing = async (
     tendy: TendyId,
     finishing: Finishing,
   ): Promise<void> => {
-    if (!isLive(live(tendy)) || ending.has(tendy)) return;
+    if (ending.has(tendy)) {
+      finishingWhileEnding.set(tendy, finishing);
+      return;
+    }
+    if (!isLive(live(tendy))) return;
     await writer.commit(() => new Map([finishingPart(tendy, finishing)]));
+  };
+
+  const keptAfterEnding = (tendy: TendyId): void => {
+    const held = finishingWhileEnding.get(tendy);
+    finishingWhileEnding.delete(tendy);
+    if (held !== undefined && isLive(live(tendy)))
+      options.background(`keeping how ${tendy} finished`, () =>
+        keepFinishing(tendy, held),
+      );
   };
 
   const keepPressed = async (
@@ -4317,6 +4333,7 @@ const roster = (
       .finally(() => {
         endings.delete(entry.id);
         ending.delete(entry.id);
+        keptAfterEnding(entry.id);
         touched();
         if (archiveAfterEnd.delete(entry.id))
           options.background(
@@ -4331,6 +4348,7 @@ const roster = (
   const endingNow = async (entry: Live, asked: Ending): Promise<Answer> => {
     const { id: tendy } = entry;
     const { by, why } = asked;
+    const owedFor = finishingIn(writer.doc(), tendy);
     let mark = asked;
     const notEnded = async (
       kind: "invalid" | "unreachable",
@@ -4411,6 +4429,8 @@ const roster = (
       );
     }
     clearEnded(tendy);
+    if (owedFor !== "none" && owedFor.starter !== null)
+      options.childEnded(owedFor.starter);
     return endedAnswer(tendy, entry.name, gave);
   };
 

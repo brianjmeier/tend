@@ -1749,6 +1749,7 @@ const composeIn = async (
       },
     },
     repinned: (tendy) => following.repinned(tendy),
+    childEnded: (starter) => finishedLater?.childEnded(starter),
     forget: async (tendy) => {
       following.forget(tendy);
       releaser.forget(tendy);
