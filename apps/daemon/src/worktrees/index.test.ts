@@ -298,6 +298,15 @@ describe("worktrees", () => {
     ]);
   });
 
+  test("the sweep removes the folder of a worktree that was on its way out when Tend stopped, and no other", async () => {
+    const files = memFiles();
+    const kept = overIn(served(), files);
+    await files.createDirAll(`${ROOT}/t-ash.going/src`);
+    await files.createDirAll(`${ROOT}/by-hand`);
+    await sweptBy(kept, []);
+    expect(await files.list(ROOT)).toEqual([`${ROOT}/by-hand`]);
+  });
+
   test("a new Worktrees over the same repository, as after a restart, lists every worktree with its owner", async () => {
     const fake = served();
     const before = over(fake);

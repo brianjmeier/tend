@@ -3519,7 +3519,7 @@ const composeIn = async (
     if (refusing !== null) return refusing;
     const name = tendyNamed(tendy);
     return toldSince(
-      await roster.end(tendy, handOf(as), why),
+      await roster.endWithin(tendy, handOf(as), why),
       { tendy, name },
       moved.map((one) => ({ ...one, called: tendyNamed(one.garden) })),
       (garden, look) => asks.showAs(garden, look, "reminder"),

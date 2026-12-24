@@ -39,6 +39,7 @@ import {
   type Repo,
   type RepoDir,
   type Underway,
+  GOING,
 } from "./index";
 import { ISOLATED } from "./isolation";
 import { gitRepo } from "./real";
@@ -1886,7 +1887,7 @@ describe("the git repo", () => {
     ]).toEqual(["no longer wanted", [], false]);
   });
 
-  test("hands git only its own environment, never the person's global or system config, and writes only under its folder", async () => {
+  test("hands git only its own environment, never the person's global or system config, and writes only under its folder, at the worktree and at the one name that worktree leaves under", async () => {
     const served = await serve();
     const commands: Command[] = [];
     const written: string[] = [];
@@ -1921,6 +1922,11 @@ describe("the git repo", () => {
       remove: (path) => {
         writes(path);
         return world.files.remove(path);
+      },
+      rename: (from, to) => {
+        writes(from);
+        writes(to);
+        return world.files.rename(from, to);
       },
     };
     const repo = gitRepo(
@@ -1990,7 +1996,8 @@ describe("the git repo", () => {
         (path) =>
           !path.startsWith(`${served.under}/`) &&
           path !== served.under &&
-          path !== at,
+          path !== at &&
+          path !== `${at}${GOING}`,
       ),
     ).toEqual([]);
   });

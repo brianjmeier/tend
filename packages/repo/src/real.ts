@@ -31,6 +31,7 @@ import {
   defaultWords,
   attachmentOf,
   detachedWords,
+  GOING,
   keptNowhereWords,
   movedOnWords,
   keptBy,
@@ -1563,52 +1564,63 @@ export const gitRepo = (
     limits: Limits,
     holding: Holding,
     signal: AbortSignal | null,
-    wanted: () => boolean,
+    wanted: (changes: RefName | null) => boolean | Promise<boolean>,
   ): Promise<
     { readonly kind: "removed"; readonly changes: RefName | null } | RepoFault
   > => {
     const walk = await walkedFirst(at, limits.entries, signal);
-    return serially(async () => {
-      const found = await find(at, "local");
-      if ("kind" in found) return found;
-      if (!(await present(found.kept))) {
-        await prune(found.clone, at);
-        // Git holds the branch as long as it has a record of this worktree.
-        const fate = await fateOf(found.kept);
-        if (fate !== "waited-for" && fate !== "deleted") await forget(found);
-        return { kind: "missing", path: at };
-      }
-      const head = await headOf(found, "remove");
-      if (typeof head !== "string") return head;
-      const held = await heldBy(
-        found,
-        walk ?? (await filesHeld(found, limits.entries, signal)),
-      );
-      if (held.kind !== "repositories") return held;
-      if (keptBy(holding, held))
-        return { kind: "nested", nested: held.nested, whole: held.whole };
-      const dirty = await changed(found, head);
-      if (typeof dirty !== "boolean") return dirty;
-      const saved = dirty
-        ? await keep(found, head, changes, limits.bytes, held.nested)
-        : null;
-      if (saved !== null && typeof saved !== "string") return saved;
-      if (!wanted()) {
-        if (saved !== null)
-          await done({ kind: "clone", clone: found.clone }, [
-            "update-ref",
-            "-d",
-            "--",
-            saved,
-          ]);
-        return refusedBy(unwantedWords);
-      }
-      await files.remove(at);
-      const unpruned = await prune(found.clone, at);
-      if (unpruned !== null) return unpruned;
-      await forget(found);
-      return { kind: "removed", changes: saved };
-    });
+    const going = `${at}${GOING}`;
+    const answer = await serially(
+      async (): Promise<
+        | { readonly kind: "removed"; readonly changes: RefName | null }
+        | RepoFault
+      > => {
+        const found = await find(at, "local");
+        if ("kind" in found) return found;
+        if (!(await present(found.kept))) {
+          await prune(found.clone, at);
+          // Git holds the branch as long as it has a record of this worktree.
+          const fate = await fateOf(found.kept);
+          if (fate !== "waited-for" && fate !== "deleted") await forget(found);
+          return { kind: "missing", path: at };
+        }
+        const head = await headOf(found, "remove");
+        if (typeof head !== "string") return head;
+        const held = await heldBy(
+          found,
+          walk ?? (await filesHeld(found, limits.entries, signal)),
+        );
+        if (held.kind !== "repositories") return held;
+        if (keptBy(holding, held))
+          return { kind: "nested", nested: held.nested, whole: held.whole };
+        const dirty = await changed(found, head);
+        if (typeof dirty !== "boolean") return dirty;
+        const saved = dirty
+          ? await keep(found, head, changes, limits.bytes, held.nested)
+          : null;
+        if (saved !== null && typeof saved !== "string") return saved;
+        if (!(await wanted(saved))) {
+          if (saved !== null)
+            await done({ kind: "clone", clone: found.clone }, [
+              "update-ref",
+              "-d",
+              "--",
+              saved,
+            ]);
+          return refusedBy(unwantedWords);
+        }
+        await files.remove(going);
+        await files.rename(at, going);
+        const unpruned = await prune(found.clone, at);
+        if (unpruned !== null) return unpruned;
+        await forget(found);
+        return { kind: "removed", changes: saved };
+      },
+    );
+    // Outside the queue, since it can take minutes. A sweep removes what stays.
+    if (answer.kind === "removed")
+      await files.remove(going).catch(() => undefined);
+    return answer;
   };
 
   const weighed = async (

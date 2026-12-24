@@ -5,6 +5,7 @@ import {
   THIS_MACHINE,
 } from "../../../../packages/protocol/src/index";
 import {
+  GOING,
   nestedWords,
   oversizedWords,
   sameHeld,
@@ -65,6 +66,9 @@ export type GivenUp =
   | Removed
   | Archived
   | { readonly kind: "kept"; readonly at: string; readonly why: string };
+
+/** Asked last, once what the worktree held is kept, with what giving it up will answer. */
+export type Wanted = (going: Removed | Archived) => boolean | Promise<boolean>;
 
 export type GaveUp =
   | Removed
@@ -159,7 +163,7 @@ export type Worktrees = {
     worktree: Worktree,
     holding: Holding,
     signal: AbortSignal | null,
-    wanted: () => boolean,
+    wanted: Wanted,
   ): Promise<GaveUp>;
   repositories(
     worktree: Worktree,
@@ -406,7 +410,7 @@ export const worktrees = (
     worktree: Worktree,
     holding: Holding,
     signal: AbortSignal | null,
-    wanted: () => boolean,
+    wanted: Wanted,
   ): Promise<GaveUp> => {
     const failed = (why: string): GaveUp => ({
       kind: "failed",
@@ -420,28 +424,20 @@ export const worktrees = (
       return failed(faultWords(unpushed));
     const newest =
       unpushed.kind === "unpushed" ? unpushed.commits[0] : undefined;
-    const held =
-      newest !== undefined && holding === "refuse"
-        ? await repositories(worktree, signal)
-        : null;
-    if (held !== null && held.kind !== "repositories")
-      return failed(faultWords(held));
-    if (held !== null && (held.nested.length > 0 || !held.whole))
-      return nestedOf(worktree, {
-        kind: "nested",
-        nested: held.nested,
-        whole: held.whole,
-      });
     const commits = newest === undefined ? null : await keep(worktree, newest);
     if (commits !== null && commits.kind !== "kept")
       return failed(`its commits could not be kept: ${faultWords(commits)}`);
+    const goneWith = (saved: RefName | null): Removed | Archived =>
+      commits === null
+        ? { kind: "removed", changes: saved }
+        : { kind: "archived", ref: commits.ref, changes: saved };
     const removed = await repo.removeWorktree(
       worktree.at,
       changes,
       limits,
       holding,
       signal,
-      wanted,
+      (saved) => wanted(goneWith(saved)),
     );
     if (
       commits !== null &&
@@ -459,12 +455,9 @@ export const worktrees = (
       };
     if (removed.kind !== "removed" && removed.kind !== "missing")
       return failed(faultWords(removed));
-    const kept = removed.kind === "removed" ? removed.changes : null;
-    if (commits !== null)
-      return { kind: "archived", ref: commits.ref, changes: kept };
-    return removed.kind === "missing"
-      ? { kind: "missing" }
-      : { kind: "removed", changes: kept };
+    if (removed.kind === "missing" && commits === null)
+      return { kind: "missing" };
+    return goneWith(removed.kind === "removed" ? removed.changes : null);
   };
 
   const savedOf = (remote: Remote, saved: Saved): SavedChanges | null => {
@@ -563,13 +556,19 @@ export const worktrees = (
     worktree: Worktree,
     holding: Holding,
     signal: AbortSignal | null,
-    wanted: () => boolean,
+    wanted: Wanted,
   ): Promise<GaveUp> =>
     givingUp(worktree, holding, signal, wanted).catch((error: unknown) => ({
       kind: "failed",
       at: worktree.at,
       why: thrownWords(error),
     }));
+
+  const sweepGoing = async (): Promise<void> => {
+    if ((await files.kind(root)).kind !== "folder") return;
+    for (const at of await files.list(root))
+      if (at.endsWith(GOING)) await files.remove(at);
+  };
 
   const sweep = async (
     fate: (owner: TendyId) => Fate,
@@ -602,6 +601,7 @@ export const worktrees = (
         });
       }
     }
+    await sweepGoing();
     const reading = await readers();
     if (reading.kind !== "readers") return reading;
     for (const each of reading.readers) {

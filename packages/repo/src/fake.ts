@@ -640,7 +640,6 @@ export const fakeRepo = (): FakeRepo => {
         .map(([file, bytes]) => ({ file, bytes, stamp: `${bytes}` }))
         .sort((one, other) => one.file.localeCompare(other.file));
       if (over.length > 0) return { kind: "oversized", files: over, most };
-      if (!wanted()) return { kind: "refused", why: unwantedWords };
       const dirty = tree.changes.length > 0;
       const number = nextSave(
         changes,
@@ -648,6 +647,8 @@ export const fakeRepo = (): FakeRepo => {
         checked.local.used.get(changes) ?? 0,
       );
       const saved = `${changes}/${number}` as RefName;
+      if (!(await wanted(dirty ? saved : null)))
+        return { kind: "refused", why: unwantedWords };
       if (dirty) checked.local.used.set(changes, number);
       if (dirty)
         checked.local.kept.set(saved, {

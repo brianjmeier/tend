@@ -183,6 +183,8 @@ import {
   roleChangedWords,
   type OpenedTendies,
   type Tendies,
+  ENDS_WITHIN_MS,
+  stillEndingWords,
 } from "./index";
 import type { Stamp } from "./home-rule";
 import { nameOf, PLANT_NAMES } from "./names";
@@ -11882,7 +11884,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
   const whyIn = (b: Bench, tendy: TendyId): Json =>
     (recordOf(b, tendy).life as { readonly why?: Json }).why ?? null;
 
-  test("an ended record holds what the live one held, with when it ended, who ended it and why, in the one commit that ends it", async () => {
+  test("an ended record holds what the live one held, with when it ended, who ended it and why, in one commit after the one that keeps the accepted end", async () => {
     const fake = fakeWorld(FAKE_START);
     const b = await bench(fake);
     const tendy = await builderUnder(b, b.roster.root()!);
@@ -11932,7 +11934,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
         unchecked: false,
         generation,
       } as never,
-      1,
+      2,
     ]);
     expect([
       life.brief,
@@ -12704,6 +12706,192 @@ describe("the person restores an ended Tendy", () => {
       b.roster.ended(tendy),
     ]).toEqual(["unreachable", [], true]);
     await b.stop();
+  });
+});
+
+describe("an accepted end is carried through by Tend", () => {
+  const standingOf = (b: Bench, tendy: TendyId): Json =>
+    b.roster.data().tendies.find((one) => one.id === tendy)?.standing ?? null;
+  const until = async (holds: () => boolean): Promise<void> => {
+    for (let tries = 0; tries < 500 && !holds(); tries += 1) await settle();
+  };
+  const heldRemoval = (plain: Setup & { readonly repo: FakeRepo }) => {
+    const gate = Promise.withResolvers<void>();
+    const reached = Promise.withResolvers<void>();
+    const setup: Setup = {
+      ...plain,
+      repo: {
+        ...plain.repo,
+        removeWorktree: async (...asked) => {
+          reached.resolve();
+          await gate.promise;
+          return plain.repo.removeWorktree(...asked);
+        },
+      },
+    };
+    return { setup, reached: reached.promise, free: () => gate.resolve() };
+  };
+
+  test("Tend stops while the worktree is being removed: it is ended after the next start, by who asked and for the why they gave", async () => {
+    const plain = worktreeSetup();
+    const { setup, reached } = heldRemoval(plain);
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, setup);
+    const home = b.roster.root()!;
+    choose(setup, home, REMOTE);
+    const tendy = await builderUnder(b, home);
+    const by: Hand = { kind: "tendy", tendy: home };
+    void b.roster.end(tendy, by, "its pull request merged");
+    await reached;
+    await b.stop();
+
+    const again = await bench(fake, plain);
+    await until(() => again.roster.archived().length > 0);
+    expect([
+      again.roster.archived().map((one) => [one.id, one.endedBy, one.why]),
+      await heldOwners(again),
+    ]).toEqual([[[tendy, by, "its pull request merged"]], []]);
+    await again.stop();
+  });
+
+  test("a call that cannot wait is told it is still ending, a second one waits for the same end, and the end completes with its commits kept", async () => {
+    const plain = worktreeSetup();
+    const { setup, reached, free } = heldRemoval(plain);
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    choose(setup, b.roster.root()!, REMOTE);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const name = nameIn(b, tendy);
+    const made = plain.repo.commit(`${TREES}/${tendy}`);
+    if (made.kind !== "committed") throw new Error("no commit");
+    const asked = b.roster.endWithin(tendy, PERSON, "done with it");
+    await reached;
+    b.fake.clock.advance(ENDS_WITHIN_MS);
+    const answer = await asked;
+    const during = standingOf(b, tendy);
+    const joined = b.roster.endWithin(tendy, PERSON, "asked twice");
+    free();
+    expect([answer, during, kindOf(await joined)]).toEqual([
+      doneAll({ ending: tendy, work: stillEndingWords(name) }),
+      { kind: "set", line: "Ending", at: new Date(FAKE_START).toISOString() },
+      "done",
+    ]);
+    expect([
+      b.roster.archived().map((one) => [one.id, one.why]),
+      recordOf(b, tendy).worktree,
+      b.mailed,
+    ]).toEqual([
+      [[tendy, "done with it"]],
+      {
+        kind: "archived",
+        ref: commitsAt(tendy, made.commit),
+        changes: null,
+      },
+      [],
+    ]);
+    await b.stop();
+  });
+
+  test("a step that fails after the caller was told it is still ending: the Tendy says why, who asked is told, and ending it again names what was kept", async () => {
+    const plain = worktreeSetup();
+    const gate = Promise.withResolvers<void>();
+    const reached = Promise.withResolvers<void>();
+    let forgetting = (): Promise<void> => {
+      reached.resolve();
+      return gate.promise;
+    };
+    const reported: string[] = [];
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, {
+      ...plain,
+      reported,
+      forgetting: () => forgetting(),
+    });
+    const home = b.roster.root()!;
+    choose(plain, home, REMOTE);
+    const tendy = await builderUnder(b, home);
+    const name = nameIn(b, tendy);
+    const by: Hand = { kind: "tendy", tendy: home };
+    const made = plain.repo.commit(`${TREES}/${tendy}`);
+    if (made.kind !== "committed") throw new Error("no commit");
+    const asked = b.roster.endWithin(tendy, by, "done with it");
+    await reached.promise;
+    fake.clock.advance(ENDS_WITHIN_MS);
+    await asked;
+    gate.reject(new Error("the disk is full"));
+    await until(() => b.mailed.length > 0);
+    const why = `${name} was not ended: its run is stopped, but its record could not be kept (the disk is full)`;
+    expect([b.mailed, reported, recordOf(b, tendy).kind]).toEqual([
+      [[home, `${why}. End it again.`, expect.any(String)]],
+      [`ending ${name}: ${why}`],
+      "live",
+    ] as never);
+    expect(standingOf(b, tendy)).toMatchObject({
+      line: `${why.slice(0, 79)}…`,
+    });
+
+    forgetting = async () => {};
+    expect([
+      kindOf(await b.roster.end(tendy, by, "again")),
+      recordOf(b, tendy).worktree,
+    ]).toEqual([
+      "done",
+      {
+        kind: "archived",
+        ref: commitsAt(tendy, made.commit),
+        changes: null,
+      },
+    ]);
+    await b.stop();
+  });
+
+  test("an end that failed is not taken up again by the next start", async () => {
+    const plain = worktreeSetup();
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, {
+      ...plain,
+      forgetting: () => Promise.reject(new Error("the disk is full")),
+    });
+    choose(plain, b.roster.root()!, REMOTE);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const answer = await b.roster.end(tendy, PERSON, "done with it");
+    await b.stop();
+    const again = await bench(fake, plain);
+    for (let turns = 0; turns < 50; turns += 1) await settle();
+    expect([kindOf(answer), recordOf(again, tendy).kind]).toEqual([
+      "unreachable",
+      "live",
+    ]);
+    await again.stop();
+  });
+
+  test("Tend stops once the worktree is gone and before the end is written: after the next start its record names the commits and the changes that were kept", async () => {
+    const plain = worktreeSetup();
+    const reached = Promise.withResolvers<void>();
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, {
+      ...plain,
+      forgetting: () => {
+        reached.resolve();
+        return new Promise<void>(() => {});
+      },
+    });
+    choose(plain, b.roster.root()!, REMOTE);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const made = plain.repo.commit(`${TREES}/${tendy}`);
+    if (made.kind !== "committed") throw new Error("no commit");
+    plain.repo.touch(`${TREES}/${tendy}`);
+    void b.roster.end(tendy, PERSON, "done with it");
+    await reached.promise;
+    await b.stop();
+
+    const again = await bench(fake, plain);
+    await until(() => again.roster.archived().length > 0);
+    expect(recordOf(again, tendy).worktree).toEqual({
+      kind: "archived",
+      ref: commitsAt(tendy, made.commit),
+      changes: parseRefName(`refs/tend/changes/${tendy}/${tendy}/1`),
+    });
+    await again.stop();
   });
 });
 
