@@ -12,6 +12,8 @@ import { dirname, join } from "node:path";
 
 const RUNNER_FILES = [
   "bun-version.ts",
+  "checks.ts",
+  "lint-shell.ts",
   "test-shell.ts",
   "tests.ts",
   "toolchain.ts",
@@ -142,4 +144,47 @@ test("every seal and kept test runs even after one fails, unless some windows ar
   expect(await Bun.file(join(dir, "cargo-calls")).text()).toBe(
     `${cargo} --no-fail-fast --test seal --test kept\n${cargo} --test seal -- mac\n`,
   );
+});
+
+test("a shell run lints the window with clippy once its page is built, then tests it, and tests nothing when clippy finds a warning", async () => {
+  const lints = await repo(
+    "lints",
+    { "build:page": "true" },
+    { "bin/cargo": CARGO },
+  );
+  const refuses = await repo(
+    "refuses",
+    { "build:page": "true" },
+    {
+      "bin/cargo": `#!/bin/sh\necho "$@" >>cargo-calls\n[ "$1" = clippy ] && exit 101\nexit 0\n`,
+    },
+  );
+
+  const ran = await pipedSlowly(lints, ["tooling/tests.ts", "shell"]);
+  const refused = await pipedSlowly(refuses, ["tooling/tests.ts", "shell"]);
+
+  const clippy =
+    "clippy --manifest-path native/shell/Cargo.toml --all-targets -- -D warnings";
+  const tests = "test --manifest-path native/shell/Cargo.toml";
+  expect([
+    ran.code,
+    await Bun.file(join(lints, "cargo-calls")).text(),
+    refused.code,
+    await Bun.file(join(refuses, "cargo-calls")).text(),
+  ]).toEqual([0, `${clippy}\n${tests}\n`, 101, `${clippy}\n`]);
+});
+
+test("the clippy check lints the window just as a shell run does, and tests nothing", async () => {
+  const dir = await repo(
+    "check",
+    { "build:page": "true" },
+    { "bin/cargo": CARGO },
+  );
+
+  const ran = await pipedSlowly(dir, ["tooling/checks.ts", "clippy"]);
+
+  expect([ran.code, await Bun.file(join(dir, "cargo-calls")).text()]).toEqual([
+    0,
+    "clippy --manifest-path native/shell/Cargo.toml --all-targets -- -D warnings\n",
+  ]);
 });
