@@ -1,4 +1,5 @@
 import {
+  atRest,
   canonical,
   isListed,
   type Answer,
@@ -86,6 +87,32 @@ export type Snooze =
     };
 
 export const AWAKE: Snooze = { kind: "awake" };
+
+const PERSONS_TIME = "the time the person gave, ";
+
+export const personsTimeWords = (when: string): string =>
+  `${PERSONS_TIME}${when}`;
+
+export const sleepsInOwnGarden = (
+  entry: Pick<RosterEntry, "id" | "snooze">,
+): boolean => entry.snooze.kind === "snoozed" && entry.snooze.with === entry.id;
+
+export const restsOnPersonsTime = (
+  entry: Pick<RosterEntry, "id" | "snooze">,
+  now: number,
+): boolean =>
+  sleepsInOwnGarden(entry) &&
+  entry.snooze.kind === "snoozed" &&
+  Date.parse(entry.snooze.until) > now;
+
+export const restsNow = (
+  entry: Pick<RosterEntry, "id" | "snooze" | "state">,
+  now: number,
+): boolean =>
+  atRest(entry.state) ||
+  (entry.state.kind === "waits" &&
+    entry.state.forStep.startsWith(PERSONS_TIME) &&
+    restsOnPersonsTime(entry, now));
 
 export type Owing = "nothing" | "open" | "reminded" | "missed";
 

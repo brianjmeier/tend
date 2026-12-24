@@ -54,7 +54,7 @@ const tenderOwesWords = (
   debts: readonly Debt[],
   expired: readonly Upstream[],
 ): string =>
-  `the ${together([...new Set(debts.map((debt) => NEEDS[debt.owes]))])} ${named(pull)} still needs: ${debts.map((debt) => debt.why).join("; ")}. ${expired.length === 0 ? "" : `It has waited for ${upstreamWords(expired)} longer than ${WAIT_LASTS_WORDS}, so this is owed again. `}Read what it owes at ${linkOf(pull)} with \`pr.owes\` and do it, or, if it must wait for a ticket or pull request to land first, say which with \`pr.waitFor\`.`;
+  `the ${together([...new Set(debts.map((debt) => NEEDS[debt.owes]))])} ${named(pull)} still needs: ${debts.map((debt) => debt.why).join("; ")}. ${expired.length === 0 ? "" : `It has waited for ${upstreamWords(expired)} longer than ${WAIT_LASTS_WORDS}, so this is owed again. `}Read what it owes at ${linkOf(pull)} with \`pr.owes\` and do it, or, if it must wait for a ticket or pull request to land first, say which with \`pr.waitFor\`; if the person said to take it up at a later time, propose \`garden.snooze\` of your garden until then.`;
 
 const debtsOf = (
   facts: PrFacts,
