@@ -1,5 +1,6 @@
 import {
   plainShowing,
+  REMINDER_BEGINS,
   type Answer,
   type At,
   type Hand,
@@ -123,7 +124,7 @@ export const stalledOwingWords = (
   `${name} stopped with this still owed: ${owed}. Why: ${failure}. Get it done, or ask the person.`;
 
 export const stillOwedWords = (words: string): string =>
-  `Your turn ended and this is still owed: ${words}`;
+  `${REMINDER_BEGINS} and this is still owed: ${words}`;
 
 export const unremindedFailure = (why: string): string =>
   `its reminder could not be delivered: ${why}`;
@@ -132,7 +133,7 @@ export const idleReminder = (
   calls: readonly CallName[],
   starter: string | null,
 ): string =>
-  `Your turn ended with no result, and nothing you run or started still works toward it. When your work is finished, leave your result with ${calls.length === 0 ? LEAVE_RESULT : resultCallsWords(calls)}${starter === null ? "." : `: ${starter}, who started you, is woken by it.`}`;
+  `${REMINDER_BEGINS} with no result, and nothing you run or started still works toward it. When your work is finished, leave your result with ${calls.length === 0 ? LEAVE_RESULT : resultCallsWords(calls)}${starter === null ? "." : `: ${starter}, who started you, is woken by it.`}`;
 
 type Ended = Extract<TurnEvent, { readonly kind: "ended" }>;
 

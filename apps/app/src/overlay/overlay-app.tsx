@@ -15,14 +15,19 @@ import { namingIn, NO_NAMING } from "../comments/naming";
 import type { Appearances } from "../settings/appearance";
 
 import type { Client } from "../../../../packages/client/src/index";
+import { askerWords, boxAnswerOf } from "../../../../packages/view/src/asks";
+import { linksByName } from "../../../../packages/protocol/src/index";
 import { waitingPoseOf } from "../../../../packages/view/src/fill";
 import {
   homeOf,
   type Acts,
+  type AskView,
   type DrawnPage,
 } from "../../../../packages/view/src/index";
 import type {
   Thread,
+  CallId,
+  SayId,
   TendyId,
   WaitingCall,
 } from "../../../../packages/protocol/src/index";
@@ -75,6 +80,9 @@ import type { EarState, HeardShown } from "./watch";
 import type { Pose } from "../../../../packages/view/src/index";
 import {
   dismissed,
+  askedHereSince,
+  isWhole,
+  latestNews,
   latestReply,
   readUpTo,
   toldOf,
@@ -83,6 +91,10 @@ import {
   type Reply,
   type ReadUpTo,
 } from "./bubble";
+import { moreWords, useCards, type WaitingCard as Waiting } from "./cards";
+import { WaitingCard } from "./waiting-card";
+import { useStoodAWhile, type StandTimers } from "./stood";
+import { ASKED_KEY, askedHere } from "./asked-here";
 import { earPortsOf, sightingOf } from "../composer/talk";
 import { holdLive } from "../conversation/use-live";
 import type { Live } from "../conversation/live";
@@ -238,15 +250,28 @@ const useDrawn = (
   return { hidden: drawn.drawn === "hidden", draws };
 };
 
-const READING_REPLIES: Replies = { kind: "reading" };
+type HomesTalk = {
+  readonly replies: Replies;
+  /** Whether the latest of them grows no more. */
+  readonly isWhole: boolean;
+  /** The first of the person's latest words, if they all went out here. */
+  readonly since: SayId | null;
+};
+
+const READING_TALK: HomesTalk = {
+  replies: { kind: "reading" },
+  isWhole: false,
+  since: null,
+};
 
 const nothingHeard = (): (() => void) => () => {};
 
-const useReplies = (
+const useHomesTalk = (
   client: Client,
   home: TendyId | null,
   timers: Timers,
-): Replies => {
+  isAskedHere: (id: SayId) => boolean,
+): HomesTalk => {
   const [live, setLive] = useState<Live | null>(null);
   useEffect(() => {
     if (home === null) return;
@@ -261,13 +286,16 @@ const useReplies = (
     live === null ? nothingHeard : live.heard,
     () => live?.view().transcript ?? null,
   );
-  return useMemo(
-    () =>
-      transcript === null || transcript.kind !== "read"
-        ? READING_REPLIES
-        : { kind: "read", latest: latestReply(transcript.rows) },
-    [transcript],
-  );
+  return useMemo(() => {
+    if (transcript === null || transcript.kind !== "read") return READING_TALK;
+    const { rows } = transcript;
+    const latest = latestNews(rows, isAskedHere) ?? latestReply(rows);
+    return {
+      replies: { kind: "read", latest },
+      isWhole: latest !== null && isWhole(rows, latest),
+      since: askedHereSince(rows, isAskedHere),
+    };
+  }, [transcript, isAskedHere]);
 };
 
 const useBubble = (replies: Replies, open: boolean) => {
@@ -293,9 +321,45 @@ const useNote = (said: Said | null, open: boolean) => {
   };
 };
 
+/** Gives the keyboard back to the app beneath, where the person goes on typing, also each time the overlay goes away. A note stands beside Tendy while the window cannot let it go. */
+const useBackToTheirApp = (tray: TrayPort, shown: TrayShown["kind"]) => {
+  const [stuck, setStuck] = useState<Said | null>(null);
+  const sees = useRef(shown);
+  const gives = useCallback(
+    (): void =>
+      void tray.letGo(false, sees.current).then(
+        () => setStuck(null),
+        () => setStuck((was) => was ?? { words: NOT_GIVEN_BACK, beside: true }),
+      ),
+    [tray],
+  );
+  useEffect(() => {
+    const was = sees.current;
+    sees.current = shown;
+    if (shown === "open") setStuck(null);
+    if (shown === "away" && was !== "away") gives();
+  }, [shown, gives]);
+  useEffect(
+    () =>
+      tray.keyboard((has) => {
+        if (!has) setStuck(null);
+      }),
+    [tray],
+  );
+  return { ...useNote(stuck, shown === "open"), gives };
+};
+
 const DISMISS = "Dismiss Home's reply";
 
 const DISMISS_NOTE = "Dismiss this note";
+
+const DISMISS_CARD = "Hide this: the card still waits";
+
+export const NOT_GIVEN_BACK =
+  "Your app did not get the keyboard back. Click in it before you type.";
+
+const cardWords = ({ who, wants, title }: AskView): string =>
+  `${askerWords(who.name, wants.kind)}: ${linksByName(title)}`;
 
 export type Spoken =
   | {
@@ -308,14 +372,102 @@ export type Spoken =
       readonly reply: Reply;
       readonly note: string | null;
     }
+  | {
+      readonly look: "card";
+      readonly waiting: Waiting;
+      readonly note: string | null;
+    }
   | { readonly look: "note"; readonly note: string };
 
-const wordsOf = (spoken: Spoken): string =>
-  spoken.look === "reply"
-    ? spoken.reply.words
-    : spoken.look === "heard"
-      ? `${spoken.heard.committed} ${spoken.heard.tentative}`
-      : "";
+const wordsOf = (spoken: Spoken): string => {
+  if (spoken.look === "reply") return spoken.reply.words;
+  if (spoken.look === "heard")
+    return `${spoken.heard.committed} ${spoken.heard.tentative}`;
+  return spoken.look === "card"
+    ? `${cardWords(spoken.waiting.card)} ${spoken.waiting.more}`
+    : "";
+};
+
+const replyKey = ({ n }: Reply): string => `reply ${n}`;
+
+/** The turn in which each of these came to this page. The machines that stamp cards and replies can have clocks that differ. */
+const useCame = (here: readonly string[] | null) => {
+  const turns = useRef<ReadonlyMap<string, number>>(new Map());
+  if (here !== null) {
+    let last = Math.max(0, ...turns.current.values());
+    turns.current = new Map(
+      here.map((one) => [one, turns.current.get(one) ?? (last += 1)]),
+    );
+  }
+  return (one: string): number => turns.current.get(one) ?? 0;
+};
+
+type Announced = { readonly key: string; readonly words: string };
+
+/** What a screen reader is told: a card's line, and Home's reply once it is whole. While the person speaks or a reply grows it keeps what it said, so a line that comes back is not read out twice. */
+const useAnnounced = (
+  spoken: Spoken | null,
+  isWhole: boolean,
+): Announced | null => {
+  const last = useRef<Announced | null>(null);
+  if (spoken === null || spoken.look === "note") last.current = null;
+  else if (spoken.look === "card") {
+    const { card } = spoken.waiting;
+    last.current = { key: card.key, words: cardWords(card) };
+  } else if (spoken.look === "reply" && isWhole) {
+    const { reply } = spoken;
+    last.current = { key: replyKey(reply), words: reply.words };
+  }
+  return last.current;
+};
+
+const turnOf = (spoken: Spoken): string => {
+  if (spoken.look === "reply") return String(spoken.reply.n);
+  return spoken.look === "card" ? wordsOf(spoken) : spoken.look;
+};
+
+/** What a press on the bubble opens. A reply stays the same one while it grows. */
+const pressedOf = (spoken: Spoken): string | null => {
+  if (spoken.look === "card") return spoken.waiting.card.key;
+  return spoken.look === "reply" ? spoken.look : null;
+};
+
+const DISMISSES: Readonly<Record<Spoken["look"], string>> = {
+  reply: DISMISS,
+  heard: DISMISS_NOTE,
+  card: DISMISS_CARD,
+  note: DISMISS_NOTE,
+};
+
+function CardLine({
+  waiting: { card, more },
+  onOpen,
+}: {
+  readonly waiting: Waiting;
+  readonly onOpen: () => void;
+}) {
+  const others = moreWords(more);
+  return (
+    <button
+      type="button"
+      aria-label={`Open the card. ${cardWords(card)}${others === null ? "" : ` ${others}`}`}
+      className={cx(
+        "block w-full cursor-pointer rounded-card border-0 bg-transparent px-3.5 text-left text-ui text-ink",
+        FOCUS_RING,
+      )}
+      onClick={onOpen}
+    >
+      <span key={card.key} className="fades-in block [overflow-wrap:anywhere]">
+        {cardWords(card)}
+      </span>
+      {others === null ? null : (
+        <span className="block text-meta leading-[1lh] text-muted">
+          {others}
+        </span>
+      )}
+    </button>
+  );
+}
 
 export const PRESENTING_MS = 1_300;
 
@@ -385,17 +537,22 @@ const useEasedWidth = (
 
 function Bubble({
   spoken,
+  clock,
   toward,
   leaving,
   onOpen,
   onDismiss,
+  onStray,
   onLeft,
 }: {
   readonly spoken: Spoken;
+  readonly clock: StandTimers;
   readonly toward: { readonly left: boolean; readonly up: boolean };
   readonly leaving: boolean;
   readonly onOpen: () => void;
   readonly onDismiss: () => void;
+  /** A click came that was meant for the app beneath. */
+  readonly onStray: () => void;
   readonly onLeft: (event: TransitionEvent<HTMLElement>) => void;
 }) {
   const body = useRef<HTMLDivElement>(null);
@@ -404,6 +561,13 @@ function Bubble({
   const [fading, setFading] = useState<HeardShown | null>(null);
   const [overflows, setOverflows] = useState(false);
   const words = `${wordsOf(spoken)} ${spoken.note ?? ""}`;
+  const pressed = pressedOf(spoken);
+  const stood = useStoodAWhile(pressed ?? "", clock);
+  /** The window takes a click that was meant for the app beneath, so what has just come takes none. */
+  const meant = (press: () => void) => () => {
+    if (pressed === null || stood) press();
+    else onStray();
+  };
   useLayoutEffect(() => {
     const before = was.current;
     was.current = spoken;
@@ -413,7 +577,7 @@ function Bubble({
   }, [spoken]);
   useEasedWidth(
     card,
-    `${spoken.look === "reply" ? spoken.reply.n : spoken.look} ${fading === null ? "alone" : "fading"} ${spoken.note ?? ""}`,
+    `${turnOf(spoken)} ${fading === null ? "alone" : "fading"} ${spoken.note ?? ""}`,
   );
   useLayoutEffect(() => {
     const at = body.current;
@@ -480,7 +644,7 @@ function Bubble({
                     "block w-full cursor-pointer rounded-card border-0 bg-transparent px-3.5 text-left text-ui text-ink",
                     FOCUS_RING,
                   )}
-                  onClick={onOpen}
+                  onClick={meant(onOpen)}
                 >
                   <span
                     key={`reply-${spoken.reply.n}`}
@@ -491,6 +655,8 @@ function Bubble({
                 </button>
               ) : spoken.look === "heard" ? (
                 <HeardWords heard={spoken.heard} live />
+              ) : spoken.look === "card" ? (
+                <CardLine waiting={spoken.waiting} onOpen={meant(onOpen)} />
               ) : null}
             </div>
           </div>
@@ -504,7 +670,9 @@ function Bubble({
           )}
         </div>
       </div>
-      {spoken.look === "reply" || spoken.note !== null ? (
+      {spoken.look === "reply" ||
+      spoken.look === "card" ||
+      spoken.note !== null ? (
         <span
           className={cx(
             "absolute -top-2 rounded-full bg-card opacity-0 shadow-pop transition-opacity duration-(--duration-fade) group-focus-within:opacity-100 group-hover:opacity-100",
@@ -513,12 +681,12 @@ function Bubble({
         >
           <GlyphPress
             glyph="x"
-            words={spoken.look === "reply" ? DISMISS : DISMISS_NOTE}
+            words={DISMISSES[spoken.look]}
             keys={null}
             look="row"
             current={false}
             disabled={false}
-            onPress={onDismiss}
+            onPress={meant(onDismiss)}
           />
         </span>
       ) : null}
@@ -655,8 +823,8 @@ function TrayNotice({
 }
 
 export function OverlayApp({
-  client,
-  outside: given,
+  client: given,
+  outside: opener,
   clock,
   ids,
   viewer,
@@ -671,9 +839,19 @@ export function OverlayApp({
   appearance,
   platform,
 }: OverlayProps) {
+  const cardsHere = useRef<readonly CallId[]>([]);
+  const { client, find: askedFrom } = useMemo(
+    () => askedHere(given, stashes(ASKED_KEY), () => cardsHere.current),
+    [given, stashes],
+  );
+  const isAskedHere = useCallback(
+    (id: SayId) => askedFrom(id) !== null,
+    [askedFrom],
+  );
   const face = useSyncExternalStore(appearance.watch, appearance.face);
   const { daemon } = useDaemon(client, clock);
   const data = dataOf(daemon);
+  if (data !== null) cardsHere.current = data.asks.map(({ id }) => id);
   const shown = useTray(tray);
   const carry = useCarry(tray);
   const every = useMemo(() => everyOf(clock), [clock]);
@@ -743,7 +921,19 @@ export function OverlayApp({
   const talking = stage === "open" ? talkable : null;
   const lineShown = stage === "open" && talkable === null;
   const open = shown.kind === "open" && talkable !== null;
-  const replies = useReplies(client, home?.id ?? null, clock);
+  const { replies, isWhole, since } = useHomesTalk(
+    client,
+    home?.id ?? null,
+    clock,
+    isAskedHere,
+  );
+  const cards = useCards(
+    data,
+    since === null ? null : (askedFrom(since)?.before ?? null),
+    now,
+    shown.kind === "open",
+    stashes,
+  );
   useRepliedTo(replies, companion);
   const bubble = useBubble(replies, shown.kind === "open");
   const holdScreen = home?.state.kind !== "idle" || bubble.told !== null;
@@ -752,30 +942,51 @@ export function OverlayApp({
     [companion, holdScreen],
   );
   const noted = useNote(senses.said, shown.kind === "open");
-  const { note } = noted;
+  const keysBack = useBackToTheirApp(tray, shown.kind);
+  const note = keysBack.note ?? noted.note;
   const telling =
-    bubble.told !== null || senses.heard !== null || note !== null;
+    bubble.told !== null ||
+    cards.told !== null ||
+    senses.heard !== null ||
+    note !== null;
+  const came = useCame(
+    talkable === null || replies.kind === "reading"
+      ? null
+      : [
+          ...(replies.latest === null ? [] : [replyKey(replies.latest)]),
+          ...cards.raised,
+        ],
+  );
+  /** The one that came last shows, and the other once that one is put away. */
+  const isCardNewer =
+    cards.told !== null &&
+    (bubble.told === null ||
+      came(cards.told.card.ask) > came(replyKey(bubble.told)));
   const spokenNow: Spoken | null =
     shown.kind !== "told"
       ? null
       : senses.heard !== null
         ? { look: "heard", heard: senses.heard, note }
-        : bubble.told !== null
-          ? { look: "reply", reply: bubble.told, note }
-          : note !== null
-            ? { look: "note", note }
-            : null;
+        : cards.told !== null && isCardNewer
+          ? { look: "card", waiting: cards.told, note }
+          : bubble.told !== null
+            ? { look: "reply", reply: bubble.told, note }
+            : note !== null
+              ? { look: "note", note }
+              : null;
   const keptSpoken = useRef<Spoken | null>(null);
   if (spokenNow !== null) keptSpoken.current = spokenNow;
   const spoken = spokenNow ?? (stage === "told" ? keptSpoken.current : null);
   const told = spokenNow?.look === "reply" ? spokenNow.reply : null;
+  const toldCard = spokenNow?.look === "card" ? spokenNow.waiting.card : null;
+  const announced = useAnnounced(spokenNow, isWhole);
   const presenting = usePresenting(told, clock);
   const pose = poseOf(
     data === null ? "quiet" : waitingPoseOf(data),
     senses.ear,
     presenting,
   );
-  const outside = useMemo(() => outsideHere(given), [given]);
+  const outside = useMemo(() => outsideHere(opener), [opener]);
   const draftsAt = useMemo(() => stashes(draftsKey("overlay")), [stashes]);
   const drafting = useDrafting(client.call, ids, data, draftsAt);
   const pages = usePageBook(
@@ -825,16 +1036,25 @@ export function OverlayApp({
     return () => setNotice((now) => (now === message ? null : now));
   }, [senses.said]);
 
+  const toMessageBox = (): void =>
+    surface.current
+      ?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
+      ?.focus();
   useEffect(() => {
-    if (open)
-      surface.current
-        ?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
-        ?.focus();
+    if (open) toMessageBox();
   }, [open]);
 
   useEffect(() => {
     if (lineShown) sprite.current?.focus();
   }, [lineShown]);
+
+  /** Home's cards that wait their turn above. A question the message box answers is never out of sight. */
+  const notInTheChat = ({ data, home }: NonNullable<typeof talking>) => {
+    const boxed = boxAnswerOf(data, home.id)?.ask;
+    return cards.raised.filter(
+      (ask) => ask !== boxed || ask === cards.held?.card.ask,
+    );
+  };
 
   const onAct: Acts = async (act) => {
     if (act.kind === "answer" || act.kind === "dismiss") {
@@ -848,8 +1068,14 @@ export function OverlayApp({
           : await client.call("asks.dismiss", { ask: act.ask });
       const outcome = outcomeOf(called);
       if (outcome.kind === "refused") throw new Error(outcome.why);
-      if (act.kind === "answer" && outcome.kind === "answer")
-        drafting.sendOn({ kind: "ask", ask: act.ask });
+      if (act.kind !== "answer" || outcome.kind !== "answer") return;
+      drafting.sendOn({ kind: "ask", ask: act.ask });
+      const from = data?.asks.find((one) => one.id === act.ask)?.from;
+      if (home !== null && from !== home.id)
+        void client.call("asks.answeredFrom", {
+          ask: act.ask,
+          garden: home.id,
+        });
       return;
     }
     setNotice({ words: FROM_TEND, tone: "info" });
@@ -864,13 +1090,20 @@ export function OverlayApp({
       return;
     event.preventDefault();
     event.stopPropagation();
-    if (told !== null || (shown.kind === "told" && note !== null)) dismiss();
+    if (
+      told !== null ||
+      toldCard !== null ||
+      (shown.kind === "told" && note !== null)
+    )
+      dismiss();
     else tray.putAway();
   };
 
   const dismiss = (): void => {
     if (told !== null) bubble.dismiss(told);
-    noted.dismiss();
+    if (toldCard !== null) cards.dismiss(toldCard);
+    (keysBack.note === null ? noted : keysBack).dismiss();
+    keysBack.gives();
   };
 
   const laid =
@@ -896,6 +1129,12 @@ export function OverlayApp({
         {...keyboard.follows}
         onKeyDown={putAway}
       >
+        {/* It stands here before anything comes, or a screen reader would miss the first of it. */}
+        <p role="status" data-overlay-said="" className="sr-only">
+          {announced === null ? null : (
+            <span key={announced.key}>{announced.words}</span>
+          )}
+        </p>
         <button
           ref={sprite}
           type="button"
@@ -945,9 +1184,19 @@ export function OverlayApp({
                 act: onAct,
               }}
             >
+              {cards.held === null ? null : (
+                <WaitingCard
+                  waiting={cards.held}
+                  platform={platform}
+                  clock={clock}
+                  onAct={onAct}
+                  onSkip={cards.skip}
+                  onGone={toMessageBox}
+                />
+              )}
               <PointingTalk
                 platform={platform}
-                asked="shown"
+                asked={{ shownBut: notInTheChat(talking) }}
                 transcript="shown"
                 client={client}
                 ids={ids}
@@ -980,10 +1229,15 @@ export function OverlayApp({
         {spoken === null ? null : (
           <Bubble
             spoken={spoken}
+            clock={clock}
             toward={shown}
             leaving={leaving === "told"}
-            onOpen={tray.press}
+            onOpen={() => {
+              if (toldCard !== null) cards.open(toldCard);
+              tray.press();
+            }}
             onDismiss={dismiss}
+            onStray={keysBack.gives}
             onLeft={ended}
           />
         )}

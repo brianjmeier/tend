@@ -270,6 +270,8 @@ That is so too while another field, a menu or a picker is open there, while
 you dictate, and for five seconds after you opened the chat, sent from it or pressed
 anything else in it. When the open chat has lost the keyboard, its box says "Press
 here to type". The shortcut that opens the chat gives it the keyboard back as well.
+When the chat closes, the keyboard goes back to your app. If macOS does not do that, a
+note beside Tendy says so.
 
 | Tool                | Does                                                                    |
 | ------------------- | ----------------------------------------------------------------------- |
@@ -544,13 +546,38 @@ A daemon with no helper beside it refuses in words.
 - **The bubble.** With the chat closed, Home's latest reply shows beside
   Tendy in the overlay's `line` size (400×232; the open chat is 520×660). It
   stays until read: opening the chat, Escape, or its dismiss glyph. A press
-  on it opens the chat at that reply. Replies from before the overlay first
-  read Home's talk never pop up. The bubble also says when something said
+  on it opens the chat at that reply, but not in its first half second. Replies from before the overlay first
+  read Home's talk never pop up. After words sent from the overlay, what
+  Home says later shows there too: the last words of each turn that mail or an
+  answered card woke, once the turn ends. Mail is what a Tendy writes, what
+  became of a Tendy, or a listener Home set, and never Tend's reminder of Home's
+  own work. A turn that only the watch loop woke shows nothing. Home's reply to
+  your latest words shows wherever you wrote them. Only later news and cards stop
+  once you write to Home from Tend's own window or the phone. The bubble also says when something said
   aloud was refused, or went to Home without the screen, and when watching
   ended because macOS would not allow it. It stands under the words or the
   reply, or alone, until it is dismissed the same way, the person says the
   next thing, or watching works again. Words refused or sent without the
   screen say so each time.
+- **A card over your other windows.** A card that Home or any Tendy in it raised after
+  words you sent from the overlay shows in the bubble as well, such as "Perilla
+  asks: Which footer?", and says when another waits. It shows while computer use draws
+  Home out at work, too, beside the place Home left. When Home also said something,
+  the one that came last shows, and the other once that one is put away. Putting either
+  away gives your app the keyboard back at once, whatever shows next. When that fails, a
+  note beside Tendy says so. A press opens
+  the chat with that card above it. It is the same card as in Tend and on the phone.
+  The line and the card take no press in their first half second, nor does a card
+  that has just changed. A click on the line that comes too soon gives your app the
+  keyboard back as well. Oldest first, one at a time, each with a line of its own. One
+  that is answered anywhere
+  is gone here at once. Putting the line away, or Skip, leaves the card waiting in
+  Tend, also after a reload. A question that your message to Home would answer also
+  stays in the chat. Once you write to Home from Tend's own window or the phone, only
+  Home's own cards stand in its chat. No Tendy can press it with computer use, as
+  with every window of Tend.
+- **Screen shares.** These lines and cards, and Home's replies, stand over your other
+  apps, so others see them too when you share or record your whole screen.
 - **Haiku for Home.** Under the listening switch, "Home's Tendy answers on
   Haiku" pins Home's own Tendy, and no other, to Haiku through Claude Code.
   It is off by default. Turned off, Home has back the pin it had, or none.

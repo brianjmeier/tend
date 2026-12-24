@@ -2,6 +2,7 @@ import {
   SayId,
   SettingId,
   type Json,
+  type TendyId,
   type ListedSetting,
   type Control,
   tendJobListed,
@@ -10,10 +11,13 @@ import { OVERLAY_ON_SETTING } from "../../../packages/protocol/src/overlay";
 import { macHelperOf } from "../../../packages/world/src/index";
 import { connectedApp } from "./connected-app";
 import {
+  callAs,
   homeTendy,
   PERSON,
+  start,
   tendyOf,
   transcript,
+  yoloAtHome,
 } from "../../../tests/acceptance/steps";
 
 export const overlaySetting = (
@@ -158,6 +162,24 @@ export const overlayHome = async (...settings: SettingId[]) => {
         },
         PERSON,
       );
+      if (answer.kind !== "done") throw new Error(JSON.stringify(answer));
+    },
+    builder: async () => {
+      await yoloAtHome(daemon);
+      return start(
+        daemon,
+        home,
+        "builder",
+        "Put the page up.",
+        "local",
+        PERSON,
+      );
+    },
+    mail: async (from: TendyId, words: string) => {
+      const answer = await callAs(daemon, from, "crew.mail", {
+        to: home,
+        body: words,
+      });
       if (answer.kind !== "done") throw new Error(JSON.stringify(answer));
     },
     state: async () => (await tendyOf(daemon, home))?.state.kind,
