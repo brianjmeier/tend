@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { KIT_DESCRIBER } from "./describer";
+import { KIT_DESCRIBER, staticNote } from "./describer";
 
 describe("KIT_DESCRIBER.prepareNote and tendiesIn", () => {
   test("namespaces multi-statement composed notes and extracts TendyNode IDs", () => {
@@ -62,6 +62,63 @@ describe("KIT_DESCRIBER.prepareNote and tendiesIn", () => {
     expect(chrome.kind).toBe("refused");
     if (chrome.kind === "refused")
       expect(chrome.reasons.join("\n")).toContain("is not a note part");
+  });
+
+  const note = (...lines: readonly string[]) =>
+    KIT_DESCRIBER.prepareNote("plan", "plan__", "Plan", lines.join("\n"));
+
+  const WAITING_TABLE =
+    'tickets = Table("Tickets", ["Ticket", "What happens"], [["GDN-1", ["waits on you", "waits"]]], false)';
+
+  const WAITS_UNASKED =
+    'the waits tone says the person must act, and this note holds nothing they can answer: draw an Ask beside it, or show an ask you raised with Fact(id, label, "garden.ask", "ask=<its id>", "state"); what waits on no one takes another tone';
+
+  test("refuses the waits tone on any part when the note holds nothing to answer, saying what to draw instead", () => {
+    const waiting = [
+      WAITING_TABLE.replace("tickets = ", ""),
+      'Graph("Work", [["cut", "Cut the branch", "", ["your call", "waits"], "", ""]], [])',
+      'Badge("Your call", "waits")',
+      'Board("Standup", [Column("Waits on you", [Card([Title("Pick a name")])], "waits")])',
+      'Diagram("Flow", "flow", [Node("q", "Queue", [], ["your call", "waits"], "same")])',
+      'Diagram("Flow", "flow", [Node("q", "Queue", [], "", "same"), Pin("q", "1", "Pick a size.", "waits")])',
+      'Code("Flush", "pseudocode", ["send(batch)"], [[1, "Pick a size.", "waits"]])',
+    ].map((statements) => note(statements));
+    expect(
+      waiting.map((one) => (one.kind === "refused" ? one.reasons : one.kind)),
+    ).toEqual(waiting.map(() => [WAITS_UNASKED]));
+  });
+
+  test("leaves the waits tone to a save proposal's own checks, which refuse an Ask", () => {
+    expect(
+      staticNote(
+        'Graph("Work", [["cut", "Cut the branch", "", ["your call", "waits"], "", ""]], [])',
+      ).kind,
+    ).toBe("drawn");
+  });
+
+  test("draws a waits state beside an Ask, the Decision it becomes, or a garden.ask Fact, and any other tone alone", () => {
+    expect(
+      [
+        note(
+          'root = Stack("stack", [tickets, first])',
+          WAITING_TABLE,
+          'first = Ask("gdn-1", "Ship GDN-1 now?", [["Ship it", "It lands today.", "lean"], ["Wait", "It waits a week.", ""]], "GDN-1", "", 60, [tickets])',
+        ),
+        note(
+          'root = Stack("stack", [tickets, first])',
+          WAITING_TABLE,
+          'first = Decision("ask-7", [tickets])',
+        ),
+        note(
+          'root = Stack("stack", [tickets, asked])',
+          WAITING_TABLE,
+          'asked = Fact("asked", "Your call", "garden.ask", "ask=ask-7", "state")',
+        ),
+        note(
+          'Table("Tickets", ["Ticket", "What happens"], [["GDN-1", ["blocked", "warn"]]], false)',
+        ),
+      ].map((one) => (one.kind === "refused" ? one.reasons : one.kind)),
+    ).toEqual(["prepared", "prepared", "prepared", "prepared"]);
   });
 });
 
