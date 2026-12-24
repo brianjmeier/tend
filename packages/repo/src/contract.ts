@@ -357,7 +357,14 @@ export const repoClauses: Readonly<
         "a fetch of a remote with no clone made one",
       );
       const at = `${bench.base}/kept`;
+      const held = await repo.holdsCopy(bench.remote);
       const dir = await ensured(subject);
+      same(
+        "holdsCopy before and after the first ensure",
+        [held, await repo.holdsCopy(bench.remote)],
+        [false, true],
+        "a remote's copy was not held from its first ensure on",
+      );
       same(
         "read",
         await repo.read(dir, at, TIP, null),

@@ -896,7 +896,7 @@ const composeIn = async (
   } = composition;
   const workIn = workFolder(world.files, under);
   const machine = machineOf(here);
-  const { repo, fetches } = fetchedRepo(heldRepo, world.clock);
+  const { repo, fetches } = fetchedRepo(heldRepo, world.clock, diagnostics.log);
   await steps.next("the folder");
   const refusal = await refusedUnder(world, under, home);
   if (refusal !== null) return { kind: "refused", why: refusal };
@@ -1736,6 +1736,8 @@ const composeIn = async (
     stayAsks: (tendy) => asking?.stays(tendy),
     background: (what, work) =>
       ownTask(runtime.scope("runs"), what, report, work),
+    mail: (to, words, key) =>
+      letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),
     holding: held,
     owes: (role, reach, under) =>
       resultsHeld(registry(), held.starting(role, reach, under)).length > 0,

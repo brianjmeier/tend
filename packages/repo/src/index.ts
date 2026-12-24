@@ -278,6 +278,7 @@ export type Read =
   | { readonly kind: "emptied"; readonly fault: RepoFault };
 
 export type Repo = {
+  holdsCopy(remote: Remote): Promise<boolean>;
   ensure(
     remote: Remote,
     signal: AbortSignal | null,

@@ -684,6 +684,71 @@ export const gitRepo = (
     return ran.ok ? null : unreached(remote, ran.stderr, signal);
   };
 
+  // Git leaves the pack of a fetch that was cut off, as large as what had come.
+  const clearCutOff = async (clone: string): Promise<void> => {
+    const packs = `${clone}/objects/pack`;
+    if ((await files.kind(packs)).kind !== "folder") return;
+    for (const at of await files.list(packs))
+      if (lastOf(at).startsWith("tmp_")) await files.remove(at);
+  };
+
+  // Reading a clone that lacks objects can make Git fetch them into it.
+  const lacksHistory = async (
+    folder: string,
+    signal: AbortSignal | null,
+  ): Promise<boolean> => {
+    const ceiling = ceilingAbove(folder);
+    const shallow = await git(
+      { kind: "none" },
+      ["-C", folder, "rev-parse", "--is-shallow-repository"],
+      signal,
+      ceiling,
+      NOTHING,
+    );
+    if (shallow.stdout !== "false") return true;
+    const partial = await git(
+      { kind: "none" },
+      [
+        "-C",
+        folder,
+        "config",
+        "--get-regexp",
+        "^(extensions\\.partialclone|remote\\..*\\.(promisor|partialclonefilter))$",
+      ],
+      signal,
+      ceiling,
+      NOTHING,
+    );
+    return partial.code !== 1;
+  };
+
+  // Whatever this cannot take, the fetch from the origin that follows brings.
+  const takeFrom = async (
+    folder: Remote,
+    clone: string,
+    signal: AbortSignal | null,
+  ): Promise<void> => {
+    const from = await files.canonicalize(folder);
+    if (await lacksHistory(from, signal)) return;
+    await git(
+      { kind: "clone", clone },
+      [
+        "fetch",
+        "--quiet",
+        "--no-tags",
+        "--no-write-fetch-head",
+        "--no-recurse-submodules",
+        "--",
+        from,
+        "+refs/remotes/origin/*:refs/remotes/origin/*",
+      ],
+      signal,
+      [],
+      NOTHING,
+    );
+    signal?.throwIfAborted();
+  };
+
   const find = async (
     at: string,
     reaching: "local" | "remote",
@@ -1048,6 +1113,9 @@ export const gitRepo = (
       const origin = resolved.kind === "kept" ? resolved.origin : again;
       await settle(clone, origin);
       if (commit === undefined || (await commitAt(clone, commit)) !== commit) {
+        if (record === null) await clearCutOff(clone);
+        if (record === null && origin !== again && again.startsWith("/"))
+          await takeFrom(again, clone, signal);
         const unfetched = await fetch(clone, origin, signal);
         if (unfetched !== null) return unfetched;
       }
@@ -1064,6 +1132,9 @@ export const gitRepo = (
         await save(clone, { ...record, origin: kept });
       return { kind: "ensured", dir: { path: clone } };
     });
+
+  const holdsCopy = async (remote: Remote): Promise<boolean> =>
+    (await files.kind(recordFile(cloneOf(remote)))).kind !== "missing";
 
   const answered = async (
     listed: readonly (readonly [string, Ledger])[],
@@ -2497,6 +2568,7 @@ export const gitRepo = (
 
   return {
     ensure,
+    holdsCopy,
     fetchHeld,
     clones,
     addWorktree,

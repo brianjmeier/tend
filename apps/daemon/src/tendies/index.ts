@@ -1,5 +1,7 @@
 import {
   shaped,
+  sameHand,
+  sameJson,
   TEND_HAND,
   factsOf,
   PERSON,
@@ -179,6 +181,7 @@ import {
   parseBranch,
   parseRefName,
   sleep,
+  within,
   thrownWords,
   TIP,
   type Branch,
@@ -302,6 +305,18 @@ import {
 } from "./kept";
 import { HOME_INSTALL } from "./home-install";
 import { givenFolderIn, folderPart } from "./folder";
+import {
+  couldNotBeginWords,
+  notReadyWords,
+  PREPARED_AGAIN_MS,
+  personsCouldNotBeginWords,
+  PREPARING_AFTER_MS,
+  preparingIn,
+  preparingKey,
+  preparingPart,
+  preparingWords,
+  repositoryReady,
+} from "./preparing";
 import {
   folderPlace,
   givenPlace,
@@ -475,6 +490,7 @@ export type TendiesOptions = {
     pointed: readonly Pointed[],
   ) => readonly string[];
   readonly pacedWords: () => string;
+  readonly mail: (to: TendyId, words: string, key: string) => Promise<Answer>;
   readonly report: Report;
   readonly log: (entry: Entry) => void;
 };
@@ -702,6 +718,12 @@ export type OpenedTendies =
   | { readonly kind: "refused"; readonly why: string };
 
 type Routes = { readonly home: Route; readonly on: Route };
+
+type Preparing = {
+  readonly remote: Remote;
+  readonly asked: TendyStart | null;
+  readonly stop: AbortController;
+};
 
 type Held = {
   readonly token: string;
@@ -1463,6 +1485,13 @@ const roster = (
   );
   const order: TendyId[] = first.map((record) => record.id);
   const launching = new RevisedMap<TendyId, Live>([], revised);
+  const preparing = new RevisedMap<TendyId, Preparing>([], revised);
+  const preparesFor = (id: TendyId): Remote | null =>
+    conversations.edge(id) === null
+      ? (preparing.get(id)?.remote ?? preparingIn(writer.doc(), id))
+      : null;
+  const stillStarting = (id: TendyId): boolean =>
+    launching.has(id) || preparesFor(id) !== null;
   const archiveAfterLaunch = new Set<TendyId>();
   const launchEnded = (id: TendyId): void => {
     launching.delete(id);
@@ -1746,6 +1775,9 @@ const roster = (
     if (of !== null)
       return { kind: "waits", forStep: turnToEnd(starterName(of)) };
     const open = conversations.of(tendy);
+    const remote = preparesFor(tendy);
+    if (remote !== null)
+      return { kind: "waits", forStep: repositoryReady(remote) };
     if (open === null && cutHere(find(tendy)))
       return { kind: "stoppedByDaemon", revival: revivalOf(tendy) };
     const now = open?.state() ?? { kind: "idle" };
@@ -2052,13 +2084,14 @@ const roster = (
     entry: Kept,
     remote: Remote | null,
     reads: ReadingAt,
+    signal: AbortSignal | null,
   ): Promise<CheckedOut> => {
     if (reads.kind === "commit" && remote === null)
       return refusedWith(
         "invalid",
         `${entry.name} was not started at ${reads.commit}, as its garden has no repository`,
       );
-    const read = await worktrees.read(entry.id, remote, reads, null);
+    const read = await worktrees.read(entry.id, remote, reads, signal);
     if (
       reads.kind === "commit" &&
       remote !== null &&
@@ -2084,13 +2117,15 @@ const roster = (
     failed: (remote: Remote, why: string) => string,
     from: BranchFrom,
     reads: ReadingAt,
+    signal: AbortSignal | null,
   ): Promise<CheckedOut> => {
     if (reads.kind === "commit" && place.kind !== "reading")
       return refusedWith(
         "invalid",
         `${entry.name} reads no checkout of its own, so there is none to put at a commit`,
       );
-    if (place.kind === "reading") return pinnedOut(entry, place.remote, reads);
+    if (place.kind === "reading")
+      return pinnedOut(entry, place.remote, reads, signal);
     if (place.kind === "given") return { kind: "checked-out", at: place.at };
     if (place.kind !== "worktree") return { kind: "checked-out", at: null };
     const branch = parseBranch(entry.id);
@@ -2100,7 +2135,7 @@ const roster = (
         failed(place.remote, `its id ${entry.id} cannot name a branch`),
       );
     const answer = await worktrees
-      .checkout(entry.id, { remote: place.remote, branch, from }, null)
+      .checkout(entry.id, { remote: place.remote, branch, from }, signal)
       .catch(
         (error: unknown) =>
           ({ kind: "refused", why: thrownWords(error) }) as const,
@@ -2190,6 +2225,30 @@ const roster = (
           NOT_STARTED,
         );
 
+  const answeredPreparing = (entry: Live, remote: Remote): Answer =>
+    doneAll({
+      started: entry.id,
+      preparing: preparingWords(entry.name, remote),
+    });
+
+  const askedAgain = (start: TendyStart, by: Hand): Answer | null => {
+    if (start.name === null) return null;
+    for (const [id, { asked, remote }] of preparing) {
+      const entry = records.get(id);
+      if (
+        entry?.kind === "live" &&
+        asked !== null &&
+        sameHand(entry.startedBy, by) &&
+        sameJson(asked as unknown as Json, start as unknown as Json)
+      )
+        return answeredPreparing(entry, remote);
+    }
+    return null;
+  };
+
+  const fetchedFor = (place: Place): Remote | null =>
+    place.kind === "worktree" || place.kind === "reading" ? place.remote : null;
+
   const started = async (
     start: TendyStart,
     by: Hand,
@@ -2207,6 +2266,8 @@ const roster = (
         ? null
         : chooserRefusal(rosterNow(), chooser.tendy, start.parent);
     if (choosing !== null) return refused("denied", choosing);
+    const same = askedAgain(start, by);
+    if (same !== null) return same;
     const given = start.name === null ? null : tidiedName(start.name);
     const misnamed =
       given === null ? null : refusedName(given, "the new Tendy", null);
@@ -2256,23 +2317,43 @@ const roster = (
     };
     launching.set(entry.id, entry);
     if (asked.fork !== null) calledFork(asked.fork.starter, entry.id);
-    const checkout = await checkedOut(
+    const remote = fetchedFor(place);
+    const stop = new AbortController();
+    if (remote !== null)
+      preparing.set(entry.id, { remote, asked: start, stop });
+    const checkingOut = checkedOut(
       entry,
       place,
       notStarted(entry),
       "kept-or-default",
       start.reads,
+      stop.signal,
     );
+    // A supervisor speaks to its helper as soon as the start answers, so a helper's start waits for its folder.
+    const checkout =
+      remote === null || asked.helping !== null
+        ? await checkingOut
+        : await within<CheckedOut | { readonly kind: "preparing" }>(
+            world.clock,
+            PREPARING_AFTER_MS,
+            checkingOut,
+            () => ({ kind: "preparing" }),
+          );
+    const waitsFor = checkout.kind === "preparing" ? remote : null;
+    if (waitsFor === null) preparing.delete(entry.id);
     if (checkout.kind === "refused") {
       launchEnded(entry.id);
       uncall(asked.fork === null ? null : asked.fork.starter, entry.id);
       return checkout;
     }
-    const placed = { ...launching.get(entry.id)!, worktree: checkout.at };
+    const placed = {
+      ...launching.get(entry.id)!,
+      worktree: checkout.kind === "preparing" ? null : checkout.at,
+    };
     launching.set(entry.id, placed);
     const held = startingHeld(placed);
     const launched =
-      asked.fork === null
+      asked.fork === null && waitsFor === null
         ? await runs.launch({
             tendy: entry.id,
             tools: callsOf(held),
@@ -2318,6 +2399,7 @@ const roster = (
             ...(asked.fork === null
               ? []
               : [[forkKey(entry.id), { of: asked.fork.starter }] as const]),
+            ...(waitsFor === null ? [] : [preparingPart(entry.id, waitsFor)]),
           ]),
       );
       const latest = launching.get(entry.id)!;
@@ -2328,6 +2410,16 @@ const roster = (
       return { written, latest };
     }).catch((error: unknown) => thrownWords(error));
     if (typeof listed === "string") {
+      preparing.delete(entry.id);
+      if (waitsFor !== null)
+        options.background(
+          `giving back the worktree of ${entry.name}, which was not started`,
+          async () => {
+            const late = await checkingOut;
+            if (late.kind !== "refused")
+              await releasing({ ...placed, worktree: late.at });
+          },
+        );
       await runs.end(entry.id, { kind: "tend" });
       if (place.kind !== "given") await releasing(placed);
       launchEnded(entry.id);
@@ -2344,10 +2436,157 @@ const roster = (
         report(`keeping the record of ${entry.name}`, error),
       );
     touched();
+    if (waitsFor !== null) {
+      beginsOnceReady(
+        latest,
+        { remote: waitsFor, asked: start, stop },
+        checkingOut,
+        asked.pressed,
+      );
+      return answeredPreparing(latest, waitsFor);
+    }
     if (asked.fork === null) await briefed(latest, asked.pressed);
     else if (!turnRuns(asked.fork.starter)) waitForForks(asked.fork.starter);
     return done("started", entry.id);
   };
+
+  const placedOnceReady = (
+    entry: Live,
+    remote: Remote,
+    signal: AbortSignal,
+  ): Promise<CheckedOut> =>
+    checkedOut(
+      entry,
+      { kind: reads(entry.role) ? "reading" : "worktree", remote },
+      notStarted(entry),
+      "kept-or-default",
+      readsIn(writer.doc(), entry.id),
+      signal,
+    );
+
+  const beginsOnceReady = (
+    entry: Live,
+    { remote, stop }: Preparing,
+    checkingOut: Promise<CheckedOut>,
+    pressed: Pressed | null,
+  ): void =>
+    options.background(`starting ${entry.name}`, async (signal) => {
+      const stopping = (): void => stop.abort(signal.reason);
+      signal.addEventListener("abort", stopping, { once: true });
+      if (signal.aborted) stopping();
+      const begins = async (
+        placing: Promise<CheckedOut>,
+      ): Promise<"over" | "again"> =>
+        begunWhenReady(entry, await placing, pressed);
+      try {
+        let placing = checkingOut;
+        while (
+          (await begins(placing).catch((error: unknown) => {
+            report(`starting ${entry.name} once ${remote} is ready`, error);
+            return "again";
+          })) === "again"
+        ) {
+          await sleep(world.clock, PREPARED_AGAIN_MS, stop.signal);
+          placing = placedOnceReady(entry, remote, stop.signal);
+        }
+      } catch (error) {
+        if (!stop.signal.aborted) throw error;
+      } finally {
+        signal.removeEventListener("abort", stopping);
+        preparing.delete(entry.id);
+        touched();
+      }
+    });
+
+  const begunWhenReady = async (
+    asked: Live,
+    checkout: CheckedOut,
+    pressed: Pressed | null,
+  ): Promise<"over" | "again"> => {
+    const { id } = asked;
+    const giveBack = async (): Promise<"over"> => {
+      if (checkout.kind !== "refused")
+        await releasing({ ...asked, worktree: checkout.at });
+      return "over";
+    };
+    // A daemon that is stopping leaves it to the next, which finds its part.
+    if (!runs.accepting()) return "over";
+    if (!isLive(live(id))) return giveBack();
+    if (preparingIn(writer.doc(), id) === null) return "over";
+    if (conversations.edge(id) !== null) return preparedNow(id);
+    if (checkout.kind === "refused")
+      return couldNotBegin(asked, checkout.refusal.why);
+    await keep(id, (was) => ({ ...was, worktree: checkout.at }));
+    const entry = live(id);
+    if (!isLive(entry)) return giveBack();
+    const starter = forkIn(writer.doc(), id);
+    if (starter !== null) {
+      await preparedNow(id);
+      preparing.delete(id);
+      if (!turnRuns(starter)) waitForForks(starter);
+      return "over";
+    }
+    if (runs.live(id) === null) {
+      const woken = await relaunch(entry, "new");
+      if (!runs.accepting()) return "over";
+      if (woken.kind === "asleep") return couldNotBegin(entry, woken.why);
+    }
+    // Cleared first, so its brief is sent once at most, and mail that came meanwhile never stands in for it.
+    await preparedNow(id);
+    await briefed(entry, pressed);
+    return "over";
+  };
+
+  const preparedNow = async (id: TendyId): Promise<"over"> => {
+    await writer.commit(() => new Map([[preparingKey(id), null]]));
+    return "over";
+  };
+
+  const couldNotBegin = async (
+    entry: Live,
+    why: string,
+  ): Promise<"over" | "again"> => {
+    const ended = await end(entry.id, TEND_HAND, why);
+    if (ended.kind === "refused") {
+      report(
+        `ending ${entry.name}, which could not begin, so Tend tries again`,
+        new Error(ended.refusal.why),
+      );
+      return "again";
+    }
+    const { startedBy: by } = entry;
+    const own = by.kind === "tendy";
+    const tells = own ? by.tendy : entry.parent;
+    if (tells === null) return "over";
+    const words = own
+      ? couldNotBeginWords(entry.role, why)
+      : personsCouldNotBeginWords(entry.role, why);
+    const told = await options
+      .mail(tells, words, `unbegun/${entry.id}`)
+      .catch((error: unknown) => refused("unreachable", thrownWords(error)));
+    if (told.kind === "refused")
+      report(
+        `telling ${tells} that ${entry.name} could not begin`,
+        new Error(told.refusal.why),
+      );
+    return "over";
+  };
+
+  const goesOnPreparing = (): void =>
+    alive().forEach((entry) => {
+      const remote = preparingIn(writer.doc(), entry.id);
+      if (remote === null || preparing.has(entry.id)) return;
+      const own = { remote, asked: null, stop: new AbortController() };
+      preparing.set(entry.id, own);
+      beginsOnceReady(
+        entry,
+        own,
+        conversations.edge(entry.id) === null
+          ? placedOnceReady(entry, remote, own.stop.signal)
+          : Promise.resolve({ kind: "checked-out", at: entry.worktree }),
+        null,
+      );
+    });
 
   const pinnedAtStart = async (
     entry: Live,
@@ -2613,6 +2852,7 @@ const roster = (
       (one) =>
         one.machine === machine &&
         !relaunching.has(one.id) &&
+        preparesFor(one.id) === null &&
         forkIn(writer.doc(), one.id) === of,
     );
     waiting.forEach((entry) => {
@@ -3186,6 +3426,7 @@ const roster = (
           ...archived.flatMap((record) => [
             [keyOf(record.id), record] as const,
             [forkKey(record.id), null] as const,
+            [preparingKey(record.id), null] as const,
             [readsKey(record.id), null] as const,
             [finishingKey(record.id), null] as const,
           ]),
@@ -3549,6 +3790,7 @@ const roster = (
           (_remote, why) => goneWords(entry, at, why),
           "kept",
           TIP,
+          null,
         )
       : null;
   };
@@ -3693,6 +3935,9 @@ const roster = (
         kind: "asleep",
         why: forkWaitingWords(entry.name, starterName(forkOf)),
       };
+    const remote = preparesFor(entry.id);
+    if (remote !== null)
+      return { kind: "asleep", why: notReadyWords(entry.name, remote) };
     const launching = runs.launching(entry.id);
     if (launching !== null) await launching;
     if (needsRefresh(entry)) await changed(entry.id, retire(entry.id));
@@ -3825,7 +4070,9 @@ const roster = (
     if (kept !== null) return kept.why;
     if (
       by.kind === "tend" &&
-      (entry.helping !== null || forkIn(writer.doc(), entry.id) !== null)
+      (entry.helping !== null ||
+        forkIn(writer.doc(), entry.id) !== null ||
+        preparesFor(entry.id) !== null)
     )
       return null;
     if (by.kind === "tendy" && entry.helping !== null)
@@ -3887,6 +4134,7 @@ const roster = (
         );
     }
     ending.add(tendy);
+    preparing.delete(tendy);
     let gave: GaveUp | null = null;
     try {
       await relaunched(tendy);
@@ -3916,6 +4164,8 @@ const roster = (
         );
         await (asleep === undefined ? kept(ended) : endedAsleep(ended, asleep));
       });
+      // Last, so that one whose end was not kept is still begun or ended again.
+      if (preparingIn(writer.doc(), tendy) !== null) await preparedNow(tendy);
     } catch (error) {
       return refused(
         "unreachable",
@@ -4302,6 +4552,7 @@ const roster = (
             ),
             ...archived.flatMap((one) => [
               [forkKey(one.id), null] as const,
+              [preparingKey(one.id), null] as const,
               [readsKey(one.id), null] as const,
               [finishingKey(one.id), null] as const,
             ]),
@@ -4405,7 +4656,7 @@ const roster = (
           "denied",
           `${entry.name} is a helper of ${entry.helping} and stands under the Tendy it helps: it is snoozed with that garden, never alone`,
         );
-      if (launching.has(entry.id))
+      if (stillStarting(entry.id))
         return refusedWith(
           "invalid",
           `${entry.name} is still starting: snooze it once it has started`,
@@ -4672,6 +4923,7 @@ const roster = (
       notRestored(record),
       "kept-or-default",
       TIP,
+      null,
     );
     if (checkout.kind === "refused") return checkout;
     const back = liveAgain(
@@ -5071,7 +5323,7 @@ const roster = (
         "denied",
         `${entry.name} is started over by the person alone`,
       );
-    if (launching.has(tendy))
+    if (stillStarting(tendy))
       return refused(
         "invalid",
         `${entry.name} is still starting: start it over once it has started`,
@@ -5160,7 +5412,7 @@ const roster = (
     if (by.kind !== "person") return refused("denied", BACK_PERSON);
     const entry = live(tendy);
     if (!isLive(entry)) return entry;
-    if (launching.has(tendy))
+    if (stillStarting(tendy))
       return refused(
         "invalid",
         `${entry.name} is still starting: go back once it has started`,
@@ -5380,7 +5632,7 @@ const roster = (
         "denied",
         `${entry.name} is a helper of ${entry.helping} and keeps the role ${entry.helping} started it in`,
       );
-    if (launching.has(entry.id))
+    if (stillStarting(entry.id))
       return refused(
         "invalid",
         `${entry.name} is still starting: change its role once it has started`,
@@ -5493,7 +5745,7 @@ const roster = (
   const movable = ({ tendy, parent }: Growing): Answer | null => {
     const entry = live(tendy);
     if (!isLive(entry)) return entry;
-    if (launching.has(entry.id))
+    if (stillStarting(entry.id))
       return refused(
         "invalid",
         `${entry.name} is still starting: give it a new parent once it has started`,
@@ -5857,6 +6109,7 @@ const roster = (
       return of === null ? [] : [[of, one.id] as const];
     });
     kept.forEach(([of, fork]) => calledFork(of, fork));
+    goesOnPreparing();
     inOrder(async () => new Set(kept.map(([of]) => of)).forEach(waitForForks));
     for await (const { tendy, event } of conversations.events.subscribe(
       signal,
@@ -5902,7 +6155,7 @@ const roster = (
     alive().filter((entry) => {
       if (entry.machine !== machine) return false;
       return (
-        launching.has(entry.id) ||
+        stillStarting(entry.id) ||
         relaunching.has(entry.id) ||
         AT_WORK.includes(state(entry.id).kind)
       );
@@ -6414,7 +6667,7 @@ const roster = (
       sleep(world.clock, FORK_WAIT_MS, bound.signal).catch(() => undefined),
     ]);
     bound.abort();
-    keepCalled(tendy, (fork) => launching.has(fork));
+    keepCalled(tendy, stillStarting);
   };
 
   const forksTaken = (tendy: TendyId): Promise<void> => {
@@ -6426,7 +6679,7 @@ const roster = (
       .map((one) => one.id);
     const taking = forks.flatMap((fork) => relaunching.get(fork) ?? []);
     if (taking.length === 0) {
-      keepCalled(tendy, (fork) => launching.has(fork));
+      keepCalled(tendy, stillStarting);
       return Promise.resolve();
     }
     called.set(tendy, [...new Set([...(called.get(tendy) ?? []), ...forks])]);

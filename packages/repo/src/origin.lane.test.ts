@@ -1,12 +1,15 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import {
+  appendFile,
   chmod,
   cp,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rm,
+  stat,
   symlink,
   writeFile,
 } from "node:fs/promises";
@@ -103,6 +106,11 @@ const BACKEND = join(EXEC, "git-http-backend");
 const authorized = (request: Request): boolean =>
   request.headers.get("authorization") === `Basic ${btoa(`fern:${SECRET}`)}`;
 
+const sent = new Map<string, number>();
+
+const sentFrom = (address: string): number =>
+  sent.get(new URL(address).pathname.split("/")[1]!) ?? 0;
+
 const cgi = async (request: Request): Promise<Response> => {
   const url = new URL(request.url);
   const body = new Uint8Array(await request.arrayBuffer());
@@ -131,6 +139,8 @@ const cgi = async (request: Request): Promise<Response> => {
   });
   const out = new Uint8Array(await new Response(ran.stdout).arrayBuffer());
   await ran.exited;
+  const shelf = url.pathname.split("/")[1]!;
+  sent.set(shelf, (sent.get(shelf) ?? 0) + out.length);
   const text = decoder.decode(out);
   const split =
     text.indexOf("\r\n\r\n") >= 0
@@ -837,5 +847,152 @@ describe("a clone fetched only when the remote, as asked, already has one", () =
         path.endsWith(".git"),
       ).length,
     ]).toEqual([{ answer: "uncloned", started: 1 }, 0, 1]);
+  });
+});
+
+describe("the first copy of a repository whose folder is a clone", () => {
+  const LOAD = 400_000;
+
+  const loaded = async (): Promise<Shed> => {
+    const made = await shed((address) => address);
+    const seed = join(made.base, "seed");
+    await benchGit(["clone", "--quiet", "--", made.bare, seed], "/");
+    await writeFile(
+      join(seed, "LOAD"),
+      crypto.getRandomValues(new Uint8Array(65_536)),
+    );
+    for (let at = 65_536; at < LOAD; at += 65_536)
+      await appendFile(
+        join(seed, "LOAD"),
+        crypto.getRandomValues(new Uint8Array(65_536)),
+      );
+    await commitIn(seed, "HEAVY");
+    await benchGit(["push", "--quiet", "origin", "HEAD:main"], seed);
+    await benchGit(
+      ["fetch", "--quiet", made.bare, "+refs/heads/*:refs/remotes/origin/*"],
+      made.folder,
+    );
+    return made;
+  };
+
+  const repoOf = (made: Shed): Repo =>
+    gitRepo(world, made.under, () => reachWith(SIGNED), ORIGINS, WHERE);
+
+  const inCopy = (dir: RepoDir, args: readonly string[]): Promise<string> =>
+    benchGit(["--git-dir", dir.path, ...args], "/");
+
+  const whole = (dir: RepoDir): Promise<string> =>
+    inCopy(dir, ["fsck", "--connectivity-only", "--no-dangling"]);
+
+  const filesIn = async (folder: string): Promise<readonly string[]> => {
+    const names = await readdir(join(folder, ".git"), { recursive: true });
+    return Promise.all(
+      names.sort().map(async (name) => {
+        const at = await stat(join(folder, ".git", name));
+        return `${name} ${at.size} ${at.mtimeMs}`;
+      }),
+    );
+  };
+
+  test("takes what the clone holds from the clone, and only what is missing from the remote", async () => {
+    const made = await loaded();
+    const seed = join(made.base, "seed");
+    const newer = await commitIn(seed, "NEWER");
+    await benchGit(["push", "--quiet", "origin", "HEAD:main"], seed);
+    await benchGit(["push", "--quiet", "origin", ":fix-gate"], seed);
+    const before = await filesIn(made.folder);
+
+    const dir = await ensured(repoOf(made), made.folder);
+
+    expect(sentFrom(made.address)).toBeGreaterThan(0);
+    expect(sentFrom(made.address)).toBeLessThan(LOAD / 10);
+    expect(
+      await inCopy(dir, ["for-each-ref", "--format=%(refname) %(objectname)"]),
+    ).toBe(
+      `refs/remotes/origin-head ${newer}\nrefs/remotes/origin/main ${newer}`,
+    );
+    expect(await filesIn(made.folder)).toEqual(before);
+  });
+
+  test("stays whole once the clone is deleted, and holds no commit the person never pushed", async () => {
+    const made = await loaded();
+    const mine = await benchGit(["rev-parse", "moss-wip"], made.folder);
+    const repo = repoOf(made);
+    const dir = await ensured(repo, made.folder);
+    await rm(made.folder, { recursive: true });
+
+    await whole(dir);
+    expect(
+      await inCopy(dir, ["cat-file", "-e", mine]).then(
+        () => "held",
+        () => "absent",
+      ),
+    ).toBe("absent");
+    const at = join(made.base, "fern");
+    answered(
+      await repo.addWorktree(dir, branch("fern"), at, "kept-or-default"),
+      "added",
+    );
+    expect(await benchGit(["rev-parse", "HEAD"], at)).toBe(
+      await tipOf(made.bare, "main"),
+    );
+  });
+
+  for (const [kind, how] of [
+    ["shallow", ["--depth=1"]],
+    ["partial", ["--filter=blob:none", "--no-checkout"]],
+  ] as const)
+    test(`a ${kind} clone leaves the copy whole, and nothing is written into it`, async () => {
+      const made = await loaded();
+      await benchGit(
+        ["--git-dir", made.bare, "config", "uploadpack.allowFilter", "true"],
+        "/",
+      );
+      const folder = join(made.base, kind);
+      await benchGit(
+        ["clone", "--quiet", ...how, "--", `file://${made.bare}`, folder],
+        "/",
+      );
+      await benchGit(["remote", "set-url", "origin", made.address], folder);
+      const before = await filesIn(folder);
+
+      const dir = await ensured(repoOf(made), parseRemote(folder) as Remote);
+
+      await whole(dir);
+      expect(await inCopy(dir, ["rev-list", "--count", "origin/main"])).toBe(
+        await benchGit(
+          ["--git-dir", made.bare, "rev-list", "--count", "main"],
+          "/",
+        ),
+      );
+      expect(await filesIn(folder)).toEqual(before);
+    });
+
+  test("a clone that lost an object is passed over for the remote", async () => {
+    const made = await loaded();
+    const folder = join(made.base, "torn");
+    await benchGit(["clone", "--quiet", "--", made.bare, folder], "/");
+    await benchGit(["remote", "set-url", "origin", made.address], folder);
+    const lost = await benchGit(["rev-parse", "origin/main:LOAD"], folder);
+    await rm(join(folder, ".git/objects", lost.slice(0, 2), lost.slice(2)));
+
+    const dir = await ensured(repoOf(made), parseRemote(folder) as Remote);
+
+    await whole(dir);
+    expect(sentFrom(made.address)).toBeGreaterThan(LOAD / 2);
+  });
+
+  test("what a first fetch that was cut off left behind is cleared by the next", async () => {
+    const made = await loaded();
+    await rm(made.bare, { recursive: true });
+    const repo = repoOf(made);
+    expect((await repo.ensure(made.folder, null)).kind).toBe("unreachable");
+    const [copy] = (await readdir(made.under)).filter((one) =>
+      one.endsWith(".git"),
+    );
+    const packs = join(made.under, copy!, "objects/pack");
+    await writeFile(join(packs, "tmp_pack_cut"), "half");
+    await repo.ensure(made.folder, null);
+    expect(await readdir(packs)).not.toContain("tmp_pack_cut");
   });
 });
