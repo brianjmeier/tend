@@ -567,7 +567,7 @@ const daemon = async (
   const working = fakeRepo();
   let placed: string | null = null;
   let offered = 0;
-  const fetching = fetchedRepo(cloning, world.clock);
+  const fetching = fetchedRepo(cloning, world.clock, () => undefined);
   const worksHere = (): Works => {
     const repository = chosen.get(REPOSITORY);
     return typeof repository === "string" && repository !== ""
@@ -776,6 +776,8 @@ const daemon = async (
       proposed: () => {},
       pointedLines: (to, pointed) => commenting.pointedLines(to, pointed),
       pacedWords: () => "a free turn",
+      mail: (to, words, key) =>
+        letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),
       log: () => undefined,
       report,
     });
