@@ -603,3 +603,111 @@ describe("a press gives a worktree up only as it was shown", () => {
     expect(cardPress(seen).shown).toEqual({ holds: [], whole: false });
   });
 });
+
+describe("a press refused because the worktree changed", () => {
+  const strayShed = async (
+    removing: (fake: FakeRepo) => void,
+  ): Promise<{
+    readonly repo: FakeRepo;
+    readonly trees: Worktrees;
+    readonly unowned: ReturnType<typeof strays>;
+    readonly press: (input: WorktreeGiveUp) => Promise<Answer>;
+    readonly row: () => ReturnType<typeof strayGroups>[number] | undefined;
+  }> => {
+    const repo = fakeRepo();
+    repo.serve(remote);
+    const trees = worktrees(
+      {
+        ...repo,
+        removeWorktree: (at, changes, limits, holding, signal, wanted) => {
+          removing(repo);
+          return repo.removeWorktree(
+            at,
+            changes,
+            limits,
+            holding,
+            signal,
+            wanted,
+          );
+        },
+      },
+      memFiles(),
+      ROOT,
+      { bytes: 100_000_000, entries: 1_000_000 },
+    );
+    if ("kind" in trees) throw new Error(trees.why);
+    await trees.checkout(
+      moss,
+      {
+        remote,
+        branch: parseBranch("moss-work") as Branch,
+        from: "kept-or-default",
+      },
+      null,
+    );
+    const fate = (): Fate => "unknown";
+    const clock = manualClock(FAKE_START);
+    const unowned = strays(trees, fate, clock);
+    const swept = await trees.sweep(fate, null);
+    if (swept.kind !== "swept") throw new Error(JSON.stringify(swept));
+    unowned.found(swept.strangers, []);
+    const tool = worktreesToolkits(
+      () => unowned,
+      () => trees,
+      () => null,
+      SHED,
+    )
+      .map((toolkit) => toolkit.tools["giveUp"])
+      .find((one) => one !== undefined)!;
+    const seen: Seen = { drawn: [], mailed: [] };
+    return {
+      repo,
+      trees,
+      unowned,
+      press: (input) => tool.call(pressedOn(seen, "worktrees"), input),
+      row: () => strayGroups(unowned.shown(), () => null)[0],
+    };
+  };
+  const held = [{ path: "vendor/lib", place: "worktree" }] as const;
+  const changed = `what it holds changed since it was shown: ${nestedWords(held, true)}; give it up again from what it shows now`;
+
+  test("a repository that appears after the press looked and before the worktree is removed is refused and named, and nothing is deleted", async () => {
+    const { trees, press } = await strayShed((fake) =>
+      fake.nest(`${ROOT}/${moss}`, "vendor/lib", "worktree"),
+    );
+
+    const answer = await press({ ...INPUT, shown: EMPTY });
+
+    expect([
+      answer.kind === "refused" ? answer.refusal.why : answer,
+      await owners(trees),
+    ]).toEqual([changed, [moss]]);
+  });
+
+  test("a refused press puts what the worktree holds now in its row, and a press from that row goes through", async () => {
+    const { repo, trees, press, row } = await strayShed(() => undefined);
+    const before = row()?.giveUp;
+    repo.nest(`${ROOT}/${moss}`, "vendor/lib", "worktree");
+
+    const refused = await press({ ...INPUT, shown: EMPTY });
+    const after = row()?.giveUp;
+    const again = await press({
+      ...INPUT,
+      shown: { holds: after!.holds, whole: after!.whole },
+    });
+
+    expect([
+      before,
+      refused.kind === "refused" ? refused.refusal.why : refused,
+      after,
+      again.kind,
+      await owners(trees),
+    ]).toEqual([
+      { owner: moss, ...EMPTY },
+      changed,
+      { owner: moss, holds: held, whole: true },
+      "done",
+      [],
+    ]);
+  });
+});

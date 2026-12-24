@@ -33,23 +33,27 @@ import { useHealth } from "./use-health";
 function GiveUp({
   machine,
   giveUp,
+  refusal,
+  setRefusal,
   again,
 }: {
   readonly machine: string;
   readonly giveUp: { readonly owner: TendyId } & ShownHolds;
+  readonly refusal: string | null;
+  readonly setRefusal: (refusal: string | null) => void;
   readonly again: () => void;
 }) {
   const ask = usePresses().ask;
-  const [refusal, setRefusal] = useState<string | null>(null);
   const press = () =>
     void ask({
       kind: "giveUpWorktree",
       machine,
       owner: giveUp.owner,
       shown: { holds: giveUp.holds, whole: giveUp.whole },
-    }).then((answer) =>
-      answer.kind === "done" ? again() : setRefusal(answer.why),
-    );
+    }).then((answer) => {
+      setRefusal(answer.kind === "done" ? null : answer.why);
+      again();
+    });
   return (
     <span className="flex flex-wrap items-center gap-2">
       <button type="button" className={pressClass("quiet")} onClick={press}>
@@ -74,6 +78,16 @@ function Body({
   readonly machine: string;
   readonly again: () => void;
 }) {
+  const [refusals, setRefusals] = useState<ReadonlyMap<string, string>>(
+    new Map(),
+  );
+  const refuse = (key: string) => (refusal: string | null) =>
+    setRefusals((now) => {
+      const next = new Map(now);
+      if (refusal === null) next.delete(key);
+      else next.set(key, refusal);
+      return next;
+    });
   if (body.kind === "reading")
     return <p className="m-0 text-ui text-muted">Reading its report…</p>;
   if (body.kind === "out")
@@ -116,6 +130,8 @@ function Body({
                   <GiveUp
                     machine={machine}
                     giveUp={line.giveUp}
+                    refusal={refusals.get(line.key) ?? null}
+                    setRefusal={refuse(line.key)}
                     again={again}
                   />
                 )}

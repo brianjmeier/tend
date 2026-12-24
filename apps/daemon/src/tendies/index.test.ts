@@ -12287,7 +12287,7 @@ describe("a restore brings its worktree back by what its end left", () => {
     const was = recordOf(b, tendy).worktree as { readonly kind: string };
     const gave = await b.trees.giveUp(
       { at, branch: parseBranch(tendy) as Branch },
-      "delete",
+      { delete: [{ path: "vendor/lib", place: "worktree" }], whole: true },
       null,
       () => true,
     );

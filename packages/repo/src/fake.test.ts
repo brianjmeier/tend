@@ -247,15 +247,19 @@ const bent = (bend: Bend): RepoSubject => {
           signal,
           wanted,
         );
-      if (bend === "deletes-repositories")
-        return fake.removeWorktree(
-          at,
-          changes,
-          limits,
-          "delete",
-          signal,
-          wanted,
-        );
+      if (bend === "deletes-repositories") {
+        const held = await fake.repositoriesIn(at, limits.entries, signal);
+        return held.kind === "repositories"
+          ? fake.removeWorktree(
+              at,
+              changes,
+              limits,
+              { delete: held.nested, whole: held.whole },
+              signal,
+              wanted,
+            )
+          : held;
+      }
       return fake.removeWorktree(at, changes, limits, holding, signal, wanted);
     },
     unpushed: async (at, signal) => {

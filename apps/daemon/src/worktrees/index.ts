@@ -3,6 +3,7 @@ import { TendyId } from "../../../../packages/protocol/src/index";
 import {
   nestedWords,
   oversizedWords,
+  sameHeld,
   signedOutWords,
   type BranchFrom,
   type Holding,
@@ -842,14 +843,7 @@ export type Strays = {
   ): Promise<StrayGiven>;
 };
 
-const shownKey = (shown: Shown): string =>
-  JSON.stringify([
-    [...shown.holds].map((one) => `${one.place} ${one.path}`).sort(),
-    shown.whole,
-  ]);
-
-const sameShown = (one: Shown, other: Shown): boolean =>
-  shownKey(one) === shownKey(other);
+const heldOf = (shown: Shown) => ({ nested: shown.holds, whole: shown.whole });
 
 export const strays = (
   kept: Pick<
@@ -908,6 +902,13 @@ export const strays = (
       : { kind: "failed", owner, why: faultWords(held) };
   };
 
+  const changedAt = (at: string, owner: TendyId, now: Shown): StrayGiven => {
+    const row = seen.get(at);
+    if (row !== undefined)
+      seen.set(at, { ...row, holds: now.holds, whole: now.whole });
+    return { kind: "changed", owner, holds: now.holds, whole: now.whole };
+  };
+
   const giving = async (
     owner: TendyId,
     shown: Shown,
@@ -915,22 +916,22 @@ export const strays = (
   ): Promise<StrayGiven> => {
     const look = await looking(owner, signal);
     if (look.kind !== "found") return look;
-    if (!sameShown(look, shown)) return { ...look, kind: "changed", owner };
     const place = await placed(owner);
+    if (place.kind !== "tree" && place.kind !== "reader") return place;
+    const at = place.kind === "tree" ? place.worktree.at : place.at;
+    if (!sameHeld(heldOf(look), heldOf(shown)))
+      return changedAt(at, owner, look);
     if (place.kind === "reader")
-      return removed(owner, place.at, await kept.unread(owner), []);
-    if (place.kind !== "tree") return place;
-    return removed(
-      owner,
-      place.worktree.at,
-      await kept.giveUp(
-        place.worktree,
-        "delete",
-        signal,
-        () => fate(owner) !== "live",
-      ),
-      look.holds,
+      return removed(owner, at, await kept.unread(owner), []);
+    const gave = await kept.giveUp(
+      place.worktree,
+      { delete: shown.holds, whole: shown.whole },
+      signal,
+      () => fate(owner) !== "live",
     );
+    return gave.kind === "nested"
+      ? changedAt(at, owner, { holds: gave.nested, whole: gave.whole })
+      : removed(owner, at, gave, shown.holds);
   };
 
   return {
