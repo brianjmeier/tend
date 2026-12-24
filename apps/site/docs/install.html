@@ -69,21 +69,33 @@
           <li>
             <b>Mac:</b> download
             <code>Tend-&lt;version&gt;-macos-arm64.app.tar.gz</code>, unpack it,
-            move <b>Tend</b> to Applications and start it. The app is signed and
-            notarized. It starts Tend's daemon in the background, now and
-            whenever you log in.
+            move <b>Tend</b> to Applications and start it. It needs macOS 14 or
+            later. The app is signed and notarized. It starts Tend's daemon in
+            the background, now and whenever you log in.
           </li>
           <li>
-            <b>Linux:</b> download the <code>linux-x64</code> or
-            <code>linux-arm64</code> archive, unpack it and run
-            <code>Tend/bin/tend-window</code>. It starts Tend's daemon in your
-            systemd user session, so keep the folder where you unpacked it. It
-            needs the OpenSSH client.
+            <b>NixOS:</b> use the flake, since the Linux archive does not run on
+            a standard NixOS system. Try it with
+            <code
+              >nix --extra-experimental-features "nix-command flakes" run
+              github:brianjmeier/tend</code
+            >, or
+            <a href="https://github.com/brianjmeier/tend#nixos"
+              >add it to your configuration</a
+            >
+            and open <code>tend</code>. The flake has no Mac package.
           </li>
           <li>
-            <b>Nix:</b> run <code>nix run github:brianjmeier/tend</code> on
-            Linux, or add the flake's default package to your configuration and
-            open <code>tend</code>.
+            <b>Other Linux:</b>
+            <a href="https://github.com/brianjmeier/tend#other-linux"
+              >install WebKitGTK 4.1 and the OpenSSH client</a
+            >. Then download the <code>linux-x64</code> or
+            <code>linux-arm64</code> archive, unpack it straight into your home
+            folder and run <code>Tend/bin/tend-window</code>. It starts Tend's
+            daemon in your systemd user session, so keep the folder where you
+            unpacked it. It cannot update itself in a folder that belongs to
+            another user or the system, or that its group or other users can
+            write to.
           </li>
         </ul>
         <p>
