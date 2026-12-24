@@ -563,6 +563,13 @@ export const finishing = ({
       return null;
     if (occasion.kind === "reconciled" && part.round.state !== "open")
       return null;
+    if (
+      occasion.kind === "unpromised" &&
+      part.sending.some(
+        (one) => one.key === resultReminderKey(entry.id, part.round.n),
+      )
+    )
+      return null;
     return waiting(entry, part, occasion, entries)
       ? null
       : idlePath(entry, part, starter);
