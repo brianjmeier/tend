@@ -3061,7 +3061,7 @@ export const keeperDaemonOver = async (
       ),
       world.files,
       root,
-      100_000_000,
+      { bytes: 100_000_000, entries: 1_000_000 },
     );
     if ("kind" in left) throw new Error(left.why);
     const out = await left.checkout(

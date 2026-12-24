@@ -52,6 +52,8 @@ import {
   type Remote,
   type Repo,
   type RepoDir,
+  type Holding,
+  type Limits,
   type Nested,
   type Oversized,
   type RepoFault,
@@ -159,18 +161,6 @@ const FETCHED = [
   "+HEAD:refs/remotes/origin-head",
 ];
 const HELD = ["--remotes=origin", "--remotes=origin-tend"];
-const PATH_AT: Readonly<Record<string, number>> = { "1": 8, "2": 9, u: 10 };
-
-const UNPUSHED = [
-  "rev-list",
-  "--max-count=1",
-  "--all",
-  "--not",
-  "--remotes",
-] as const;
-
-type Held = "submodule" | "pinned";
-
 const linksOf = (staged: string): readonly string[] =>
   staged
     .split("\0")
@@ -1247,158 +1237,106 @@ export const gitRepo = (
         };
   };
 
-  const heldIn = async (gitdir: string): Promise<Held | null> => {
-    const asked = (args: readonly string[]): Promise<string | RepoFault> =>
-      done({ kind: "none" }, ["--git-dir", gitdir, ...args]);
-    const unpushed = await asked(UNPUSHED);
-    if (typeof unpushed !== "string") return "pinned";
-    if (unpushed === "") return null;
-    const offBranch = await asked([...UNPUSHED, "--branches"]);
-    const remotes = await asked([
-      "for-each-ref",
-      "--count=1",
-      "--format=%(refname)",
-      "refs/remotes",
-    ]);
-    return offBranch === "" && typeof remotes === "string" && remotes !== ""
-      ? "submodule"
-      : "pinned";
-  };
-
-  const isGitDir = async (folder: string): Promise<boolean> =>
-    (await files.kind(`${folder}/HEAD`)).kind === "file" &&
-    (await files.kind(`${folder}/objects`)).kind === "folder";
-
-  const modulesIn = async (
-    folder: string,
-    chain: string,
-  ): Promise<readonly Nested[]> => {
-    if ((await files.kind(folder)).kind !== "folder") return [];
-    const found: Nested[] = [];
-    for (const entry of await files.list(folder)) {
-      if ((await files.kind(entry)).kind !== "folder") continue;
-      const name = `${chain}${lastOf(entry)}`;
-      if (!(await isGitDir(entry))) {
-        found.push(...(await modulesIn(entry, `${name}/`)));
+  const walked = async (
+    at: string,
+    entries: number,
+    signal: AbortSignal | null,
+  ): Promise<{
+    readonly paths: readonly string[];
+    readonly whole: boolean;
+  }> => {
+    const paths: string[] = [];
+    const folders = [at];
+    let read = 0;
+    while (folders.length > 0) {
+      signal?.throwIfAborted();
+      const folder = folders.pop()!;
+      const listed = await files.list(folder);
+      read += listed.length;
+      if (read > entries) return { paths, whole: false };
+      if (folder !== at && listed.some((entry) => lastOf(entry) === ".git")) {
+        paths.push(folder.slice(at.length + 1));
         continue;
       }
-      const kind = await heldIn(entry);
-      if (kind !== null) found.push({ path: name, kind, gitdir: entry });
-      found.push(...(await modulesIn(`${entry}/modules`, `${name}/`)));
+      for (const entry of listed)
+        if (
+          lastOf(entry) !== ".git" &&
+          (await files.kind(entry)).kind === "folder"
+        )
+          folders.push(entry);
     }
-    return found;
+    return { paths, whole: true };
   };
 
-  const clonesIn = async (
-    root: string,
-    chain: string,
-  ): Promise<readonly Nested[] | RepoFault> => {
-    const none: Where = { kind: "none" };
-    const others = await done(none, ["-C", root, "ls-files", "--others", "-z"]);
-    if (typeof others !== "string") return others;
-    const staged = await done(none, ["-C", root, "ls-files", "--stage", "-z"]);
-    if (typeof staged !== "string") return staged;
-    const found: Nested[] = others
-      .split("\0")
-      .filter((entry) => entry.endsWith("/"))
-      .map((entry) => ({
-        path: `${chain}${entry.slice(0, -1)}`,
-        kind: "clone",
-        gitdir: null,
-      }));
-    for (const path of linksOf(staged))
-      if ((await files.kind(`${root}/${path}/.git`)).kind !== "missing") {
-        const deeper = await clonesIn(`${root}/${path}`, `${chain}${path}/`);
-        if ("kind" in deeper) return deeper;
-        found.push(...deeper);
+  const heldBy = async (
+    found: Found,
+    entries: number,
+    signal: AbortSignal | null,
+  ): Promise<
+    | {
+        readonly kind: "repositories";
+        readonly nested: readonly Nested[];
+        readonly whole: boolean;
       }
-    return found;
-  };
-
-  const nestedIn = async (
-    where: Where,
-    at: string,
-    gitdir: string,
-  ): Promise<readonly Nested[] | RepoFault> => {
-    const others = await done(where, ["ls-files", "--others", "-z"]);
-    if (typeof others !== "string") return others;
-    const status = await done(where, [
-      "status",
-      "--porcelain=v2",
-      "-z",
-      "--ignore-submodules=none",
-    ]);
-    if (typeof status !== "string") return status;
-    const staged = await done(where, ["ls-files", "--stage", "-z"]);
-    if (typeof staged !== "string") return staged;
-    const found = new Map<string, Nested>();
-    const add = (one: Nested): void => void found.set(one.path, one);
-    for (const entry of others.split("\0"))
-      if (entry.endsWith("/"))
-        add({ path: entry.slice(0, -1), kind: "clone", gitdir: null });
-    for (const entry of status.split("\0")) {
-      const fields = entry.split(" ");
-      const pathAt = PATH_AT[fields[0] ?? ""];
-      if (pathAt !== undefined && (fields[2] ?? "").startsWith("S"))
-        add({
-          path: fields.slice(pathAt).join(" "),
-          kind: "submodule",
-          gitdir: null,
-        });
-    }
-    for (const path of linksOf(staged)) {
-      const inside = `${at}/${path}/.git`;
-      if ((await files.kind(inside)).kind === "folder") {
-        const kind = await heldIn(inside);
-        if (kind !== null) add({ path, kind, gitdir: inside });
-      }
-      if ((await files.kind(inside)).kind !== "missing") {
-        const deeper = await clonesIn(`${at}/${path}`, `${path}/`);
-        if ("kind" in deeper) return deeper;
-        deeper.forEach(add);
-      }
-    }
-    (await modulesIn(`${gitdir}/modules`, "")).forEach(add);
-    const folders = new Set<string>();
-    for (const entry of staged.split("\0").filter((one) => one !== "")) {
-      const path = entry.slice(entry.indexOf("\t") + 1);
-      for (
-        let cut = path.indexOf("/");
-        cut > 0;
-        cut = path.indexOf("/", cut + 1)
-      )
-        folders.add(path.slice(0, cut));
-    }
-    for (const folder of folders)
-      if (
-        !found.has(folder) &&
-        (await files.kind(`${at}/${folder}/.git`)).kind !== "missing"
-      )
-        add({ path: folder, kind: "clone", gitdir: null });
-    return [...found.values()].sort((one, other) =>
-      one.path.localeCompare(other.path),
+    | RepoFault
+  > => {
+    const at = found.kept.at;
+    const walk = await walked(at, entries, signal);
+    const nested = new Map<string, Nested>();
+    const add = (one: Nested): void =>
+      void nested.set(`${one.place} ${one.path}`, one);
+    walk.paths.forEach((path) => add({ path, place: "worktree" }));
+    const modules = `${found.kept.gitdir}/modules`;
+    if ((await files.kind(modules)).kind === "folder")
+      for (const entry of await files.list(modules))
+        add({ path: lastOf(entry), place: "modules" });
+    const staged = await done(
+      { kind: "worktree", clone: found.clone, kept: found.kept },
+      ["ls-files", "--stage", "-z"],
     );
+    if (typeof staged !== "string") return staged;
+    for (const path of linksOf(staged))
+      if (
+        (await files.kind(`${at}/${path}`)).kind === "folder" &&
+        (await files.list(`${at}/${path}`)).length > 0
+      )
+        add({ path, place: "worktree" });
+    return {
+      kind: "repositories",
+      nested: [...nested.values()].sort(
+        (one, other) =>
+          one.path.localeCompare(other.path) ||
+          one.place.localeCompare(other.place),
+      ),
+      whole: walk.whole,
+    };
   };
 
-  const linkedIn = async (
-    where: Where,
-    head: string,
-    tree: string,
-  ): Promise<readonly string[] | RepoFault> => {
-    const changed = await done(where, ["diff-tree", "-r", head, tree]);
-    if (typeof changed !== "string") return changed;
-    return changed.split("\n").flatMap((line) => {
-      const [modes = "", path = ""] = line.split("\t");
-      const [from = "", to = ""] = modes.split(" ");
-      return from === ":160000" || to === "160000" ? [path] : [];
+  const repositoriesIn = (
+    at: string,
+    entries: number,
+    signal: AbortSignal | null,
+  ): Promise<
+    | {
+        readonly kind: "repositories";
+        readonly nested: readonly Nested[];
+        readonly whole: boolean;
+      }
+    | RepoFault
+  > =>
+    serially(async () => {
+      const found = await find(at, "local");
+      if ("kind" in found) return found;
+      if (!(await present(found.kept))) return { kind: "missing", path: at };
+      return heldBy(found, entries, signal);
     });
-  };
 
   const keep = async (
     found: Found,
     head: string,
     changes: RefName,
     most: number,
+    nested: readonly Nested[],
   ): Promise<RefName | RepoFault> => {
     const where: Where = {
       kind: "worktree",
@@ -1441,24 +1379,21 @@ export const gitRepo = (
       if (typeof indexed !== "string") return indexed;
       for (const args of [
         ["read-tree", head],
-        ["add", "--all"],
+        [
+          "add",
+          "--all",
+          "--",
+          ":/",
+          ...nested
+            .filter((one) => one.place === "worktree")
+            .map((one) => `:(top,exclude)${one.path}`),
+        ],
       ]) {
         const ran = await git(where, args, null, apart, NOTHING);
         if (!ran.ok) return refusedBy(ran.stderr);
       }
       const tree = await git(where, ["write-tree"], null, apart, NOTHING);
       if (!tree.ok) return refusedBy(tree.stderr);
-      const linked = await linkedIn(where, head, tree.stdout);
-      if ("kind" in linked) return linked;
-      if (linked.length > 0)
-        return {
-          kind: "nested",
-          nested: linked.map((path) => ({
-            path,
-            kind: "submodule",
-            gitdir: null,
-          })),
-        };
       const commit = await committed(tree.stdout, [head, indexed]);
       if (typeof commit !== "string") return commit;
       const inClone: Where = { kind: "clone", clone: found.clone };
@@ -1492,7 +1427,9 @@ export const gitRepo = (
   const removeWorktree = (
     at: string,
     changes: RefName,
-    most: number,
+    limits: Limits,
+    holding: Holding,
+    signal: AbortSignal | null,
   ): Promise<
     { readonly kind: "removed"; readonly changes: RefName | null } | RepoFault
   > =>
@@ -1508,16 +1445,15 @@ export const gitRepo = (
       }
       const head = await headOf(found, "remove");
       if (typeof head !== "string") return head;
-      const nested = await nestedIn(
-        { kind: "worktree", clone: found.clone, kept: found.kept },
-        at,
-        found.kept.gitdir,
-      );
-      if ("kind" in nested) return nested;
-      if (nested.length > 0) return { kind: "nested", nested };
+      const held = await heldBy(found, limits.entries, signal);
+      if (held.kind !== "repositories") return held;
+      if (holding === "refuse" && (held.nested.length > 0 || !held.whole))
+        return { kind: "nested", nested: held.nested, whole: held.whole };
       const dirty = await changed(found, head);
       if (typeof dirty !== "boolean") return dirty;
-      const saved = dirty ? await keep(found, head, changes, most) : null;
+      const saved = dirty
+        ? await keep(found, head, changes, limits.bytes, held.nested)
+        : null;
       if (saved !== null && typeof saved !== "string") return saved;
       await files.remove(at);
       const unpruned = await prune(found.clone, at);
@@ -2503,6 +2439,7 @@ export const gitRepo = (
     checkout,
     removeWorktree,
     layBack,
+    repositoriesIn,
     saved,
     dropChanges,
     unpushed,

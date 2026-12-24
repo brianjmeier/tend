@@ -81,7 +81,10 @@ const shed = async (): Promise<{
 }> => {
   const repo = fakeRepo();
   repo.serve(remote);
-  const trees = worktrees(repo, memFiles(), ROOT, 100_000_000);
+  const trees = worktrees(repo, memFiles(), ROOT, {
+    bytes: 100_000_000,
+    entries: 1_000_000,
+  });
   if ("kind" in trees) throw new Error(trees.why);
   await trees.checkout(
     moss,
@@ -167,6 +170,32 @@ describe("giving up a worktree no Tendy owns, as a tool", () => {
     ]);
   });
 
+  test("a Tendy's call on a worktree holding a repository of its own puts up a card naming it; the person's press removes the worktree with it and says what went", async () => {
+    const seen: Seen = { drawn: [], mailed: [] };
+    const { repo, trees, call } = await shed();
+    repo.nest(`${ROOT}/${moss}`, "vendor/lib", "worktree");
+    const went = "the repository at vendor/lib is deleted with it";
+
+    await call(byFern(seen), INPUT);
+    const pressed = await call(pressedOn(seen, "worktrees"), INPUT);
+    const first = seen.drawn[0];
+
+    expect(
+      first?.kind === "card" && first.items[0]?.kind === "prose"
+        ? first.items[0].markdown
+        : null,
+    ).toBe(
+      `Give up the worktree of Moss, on ${SHED}? The repository at vendor/lib is deleted with it.`,
+    );
+    expect(pressed).toEqual(
+      doneAll({ removed: `${ROOT}/${moss}`, deleted: went }),
+    );
+    expect(seen.mailed).toEqual([
+      `The person pressed Give up on the worktree of Moss: Given up: ${went}.`,
+    ]);
+    expect(await owners(trees)).toEqual([]);
+  });
+
   test("a press another toolkit drew, and a worktree on another machine, are refused and remove nothing", async () => {
     const seen: Seen = { drawn: [], mailed: [] };
     const { trees, call } = await shed();
@@ -197,9 +226,18 @@ describe("the cards say whose work it is by name", () => {
       : "";
 
   test("the Give up card and the drop card name the Tendy, and one with no record says so in words, never by its id", async () => {
-    const { tool } = await shed();
+    const { tool, trees } = await shed();
     const seen: Seen = { drawn: [], mailed: [] };
     const nobody = TendyId.spelled("t-nobody");
+    await trees.checkout(
+      nobody,
+      {
+        remote,
+        branch: parseBranch("nobody-work") as Branch,
+        from: "kept-or-default",
+      },
+      null,
+    );
 
     await tool("drop", byFern(seen), {
       machine: SHED,
@@ -212,7 +250,7 @@ describe("the cards say whose work it is by name", () => {
 
     expect(seen.drawn.map(prose)).toEqual([
       `Drop save 1 of the changes Moss left on moss-work, on ${SHED}? They are gone for good.`,
-      `Give up the worktree of a Tendy no longer on this machine's roster, on ${SHED}? No Tendy here owns it.`,
+      `Give up the worktree of a Tendy no longer on this machine's roster, on ${SHED}?`,
     ]);
     expect(seen.drawn.map(prose).join(" ")).not.toContain(nobody);
   });
@@ -231,6 +269,7 @@ describe("changes saved on this machine, as tools", () => {
     shedded.repo.touch(`${ROOT}/${moss}`);
     await shedded.trees.giveUp(
       { at: `${ROOT}/${moss}`, branch: parseBranch("moss-work") as Branch },
+      "refuse",
       null,
     );
     return shedded;

@@ -2136,7 +2136,7 @@ const roster = (
 
   const givingUp = async (entry: Kept, at: string): Promise<GaveUp> => {
     if (reads(entry.role)) return unreading(entry);
-    const gave = await worktrees.giveUp(heldAt(at, entry.id), null);
+    const gave = await worktrees.giveUp(heldAt(at, entry.id), "refuse", null);
     if (
       gave.kind === "failed" ||
       gave.kind === "oversized" ||
@@ -4511,7 +4511,7 @@ const roster = (
       return Promise.resolve(null);
     return reads(entry.role)
       ? unreading(entry)
-      : worktrees.giveUp(heldAt(entry.worktree, entry.id), null);
+      : worktrees.giveUp(heldAt(entry.worktree, entry.id), "refuse", null);
   };
 
   const oneAtATime = serially<TendyId>().on;

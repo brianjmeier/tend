@@ -12,6 +12,7 @@ import { ToolkitId } from "../../../../packages/tend/src/ids";
 import type { MadeBy } from "../../../../packages/tend/src/ports";
 import type { Tend } from "../../../../packages/tend/src/tend";
 import type { Toolkit } from "../../../../packages/tend/src/toolkit";
+import { deletedWords } from "../../../../packages/repo/src/index";
 import { parseCommitId, stampOf } from "../../../../packages/world/src/index";
 import {
   changesWords,
@@ -21,6 +22,7 @@ import {
   type SavedChanges,
   type Stray,
   type StrayGiven,
+  type StrayLook,
   type Strays,
   type Worktrees,
 } from "./index";
@@ -49,10 +51,14 @@ export const strayGroups = (
     giveUp: { owner: one.owner },
   }));
 
-export const givenAnswer = (given: StrayGiven): Answer => {
+export const givenAnswer = (given: StrayGiven | StrayLook): Answer => {
+  if (given.kind === "found") return done("found", given.nested.length);
   if (given.kind === "removed")
     return doneAll({
       removed: given.at,
+      ...(given.deleted.length === 0
+        ? {}
+        : { deleted: deletedWords(given.deleted) }),
       ...(given.given.kind === "archived"
         ? { commits: commitsWords(given.given.ref) }
         : {}),
@@ -61,7 +67,7 @@ export const givenAnswer = (given: StrayGiven): Answer => {
         : { changes: changesWords(given.given.changes) }),
     });
   if (given.kind === "known")
-    return refused("invalid", "the roster knows its Tendy");
+    return refused("invalid", "its Tendy is still working in it");
   if (given.kind === "none") return refused("gone", "it is gone already");
   return refused("unreachable", given.why);
 };
@@ -127,9 +133,18 @@ const byPress = async (
 
 const outcome = (given: StrayGiven, answer: Answer): string => {
   if (answer.kind === "refused") return `Kept: ${answer.refusal.why}.`;
-  const kept = given.kind === "removed" ? keptWords(given.given) : [];
+  const kept =
+    given.kind === "removed"
+      ? [
+          ...(given.deleted.length === 0 ? [] : [deletedWords(given.deleted)]),
+          ...keptWords(given.given),
+        ]
+      : [];
   return kept.length === 0 ? "Given up." : `Given up: ${kept.join("; ")}.`;
 };
+
+const sentence = (words: string): string =>
+  `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 
 const elsewhere = (machine: string, what: string, does: string): Answer =>
   refused("invalid", `${what} on ${machine}; a Tendy there ${does}`);
@@ -139,11 +154,20 @@ const giveUpPort =
   async (tend: Tend, input: WorktreeGiveUp): Promise<Answer> => {
     if (input.machine !== here)
       return elsewhere(input.machine, "the worktree is", "gives it up");
+    const look =
+      tend.caller.kind === "tendy"
+        ? await strays().look(input.owner, tend.signal)
+        : null;
+    if (look !== null && look.kind !== "found") return givenAnswer(look);
+    const goes =
+      look === null || look.nested.length === 0
+        ? ""
+        : ` ${sentence(deletedWords(look.nested))}.`;
     return byPress(
       tend,
       {
         region: REGION,
-        ask: `Give up the worktree of ${whose(named, input.owner)}, on ${input.machine}? No Tendy here owns it.`,
+        ask: `Give up the worktree of ${whose(named, input.owner)}, on ${input.machine}?${goes}`,
         label: "Give up",
         tool: "worktrees.giveUp",
         proposed: GIVE_UP_PROPOSED,

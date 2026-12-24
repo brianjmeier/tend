@@ -640,7 +640,7 @@ const opening = async (
     foldered(setup.repo, fake.world.files),
     folders,
     TREES,
-    100_000_000,
+    { bytes: 100_000_000, entries: 1_000_000 },
   );
   if ("kind" in trees) throw new Error(trees.why);
   const program: Program = failsToReopen(
@@ -12416,7 +12416,9 @@ describe("an end answers what became of the ended Tendy's work, in words an agen
       setup.repo.removeWorktree(
         at,
         parseRefName("refs/tend/changes/gone") as RefName,
-        100_000_000,
+        { bytes: 100_000_000, entries: 1_000_000 },
+        "refuse",
+        null,
       ),
     );
     expect(answer).toEqual(

@@ -14,11 +14,11 @@ import {
 } from "../../world/src/index";
 import {
   detachedWords,
-  nestedWords,
   savedElsewhereWords,
   strandedOntoWords,
   underwayWords,
   type Checkout,
+  type Limits,
   type Nested,
   type Remote,
   type Repo,
@@ -42,10 +42,13 @@ export type Bench = {
   large(at: string, bytes: number): Promise<string>;
   nestedClone(at: string): Promise<string>;
   submodule(at: string): Promise<string>;
-  holds(at: string, path: string): Promise<boolean>;
   submoduleCommitted(at: string): Promise<string>;
   trackedClone(at: string): Promise<string>;
   nestedSubmoduleTagged(at: string): Promise<string>;
+  submoduleGitRm(at: string): Promise<string>;
+  ownGitSubmodule(at: string): Promise<string>;
+  filesInUninitialisedSubmodule(at: string): Promise<string>;
+  gitBelowTrackedInSubmodule(at: string): Promise<string>;
   submoduleRemoved(at: string): Promise<string>;
   submoduleElsewhere(at: string, elsewhere: string): Promise<string>;
   cloneInSubmodule(at: string): Promise<string>;
@@ -126,22 +129,11 @@ const push = (to: RefName, lease: Push["lease"]): Push => ({ to, lease });
 const WORK = "tend-contract";
 const KEEP = ref(`refs/tend/changes/${WORK}-kept`);
 const MOST = 1000;
+const LIMITS: Limits = { bytes: MOST, entries: 100_000 };
 
 const everything = (): boolean => true;
 const first = (base: RefName): RefName => ref(`${base}/1`);
 
-const placeless = <A extends { readonly kind: string }>(
-  answer: A | { readonly kind: "nested"; readonly nested: readonly Nested[] },
-): unknown =>
-  answer.kind === "nested" && "nested" in answer
-    ? {
-        kind: answer.kind,
-        nested: answer.nested.map((one) => ({
-          path: one.path,
-          kind: one.kind,
-        })),
-      }
-    : answer;
 const MAIN = "main";
 
 const ensured = async ({ repo, bench }: RepoSubject): Promise<RepoDir> =>
@@ -170,6 +162,91 @@ const checkedOut = async (
   { repo }: RepoSubject,
   at: string,
 ): Promise<Checkout> => done("checkout", await repo.checkout(at)).checkout;
+
+const inTree = (path: string): Nested => ({ path, place: "worktree" });
+const inModules = (path: string): Nested => ({ path, place: "modules" });
+const both = (path: string): readonly Nested[] => [
+  inTree(path),
+  inModules(path),
+];
+
+const ordered = (nested: readonly Nested[]): readonly Nested[] =>
+  [...nested].sort(
+    (one, other) =>
+      one.path.localeCompare(other.path) ||
+      one.place.localeCompare(other.place),
+  );
+
+const heldLayouts = async (
+  subject: RepoSubject,
+  group: string,
+  layouts: Readonly<
+    Record<string, (bench: Bench, at: string) => Promise<readonly Nested[]>>
+  >,
+): Promise<void> => {
+  const { repo, bench } = subject;
+  const at = (name: string): string => `${bench.base}/${group}-${name}`;
+  const base = ref(`refs/tend/changes/${WORK}-${group}`);
+  const names = Object.keys(layouts);
+  let dir: RepoDir | null = null;
+  for (const name of names)
+    dir = await worktree(subject, at(name), branch(`${WORK}-${group}-${name}`));
+  const wanted: Record<string, readonly Nested[]> = {};
+  for (const name of names)
+    wanted[name] = ordered(await layouts[name]!(bench, at(name)));
+  same(
+    "removeWorktree",
+    await Promise.all(
+      names.map((name) =>
+        repo.removeWorktree(at(name), base, LIMITS, "refuse", null),
+      ),
+    ),
+    names.map((name) => ({
+      kind: "nested",
+      nested: wanted[name],
+      whole: true,
+    })),
+    "a worktree holding a repository of its own was not kept naming it",
+  );
+  same(
+    "repositoriesIn",
+    await Promise.all(
+      names.map((name) => repo.repositoriesIn(at(name), 100_000, null)),
+    ),
+    names.map((name) => ({
+      kind: "repositories",
+      nested: wanted[name],
+      whole: true,
+    })),
+    "the repositories a worktree holds are not the ones its removal names",
+  );
+  same(
+    "worktrees",
+    done("worktrees", await repo.worktrees(dir!))
+      .worktrees.map((one) => one.at)
+      .sort(),
+    names.map(at).sort(),
+    "a worktree holding a repository of its own was removed by itself",
+  );
+  same(
+    "removeWorktree",
+    await Promise.all(
+      names.map(
+        async (name) =>
+          (await repo.removeWorktree(at(name), base, LIMITS, "delete", null))
+            .kind,
+      ),
+    ),
+    names.map(() => "removed"),
+    "a worktree given up holding repositories was not removed",
+  );
+  same(
+    "worktrees",
+    done("worktrees", await repo.worktrees(dir!)).worktrees,
+    [],
+    "a worktree given up holding repositories is still listed",
+  );
+};
 
 export const repoClauses: Readonly<
   Record<string, (subject: RepoSubject) => Promise<void>>
@@ -348,7 +425,10 @@ export const repoClauses: Readonly<
         "a fast-forward push from a branch the remote has",
         await repo.push(tracking, push(branchRef(theirs), null), null),
       );
-      done("removeWorktree", await repo.removeWorktree(tracking, KEEP, MOST));
+      done(
+        "removeWorktree",
+        await repo.removeWorktree(tracking, KEEP, LIMITS, "refuse", null),
+      );
     },
 
   "a hand switch onto another target is reported as taken": async (subject) => {
@@ -387,7 +467,10 @@ export const repoClauses: Readonly<
         [],
         "counted someone else's work",
       );
-      done("removeWorktree", await repo.removeWorktree(at, KEEP, MOST));
+      done(
+        "removeWorktree",
+        await repo.removeWorktree(at, KEEP, LIMITS, "refuse", null),
+      );
       const left = await unpushed(subject, bench.base + "/new");
       same(
         "unpushed",
@@ -417,7 +500,7 @@ export const repoClauses: Readonly<
       "private commit was published",
     );
     faulted(
-      await repo.removeWorktree(at, KEEP, MOST),
+      await repo.removeWorktree(at, KEEP, LIMITS, "refuse", null),
       "refused",
       "private commit was removed",
     );
@@ -461,7 +544,7 @@ export const repoClauses: Readonly<
         "a detached checkout squashed the new holder's branch",
       );
       faulted(
-        await repo.removeWorktree(old, KEEP, MOST),
+        await repo.removeWorktree(old, KEEP, LIMITS, "refuse", null),
         "refused",
         "the detached checkout lost its private commit",
       );
@@ -768,7 +851,7 @@ export const repoClauses: Readonly<
       const held = [await bench.touch(at), await bench.create(at)].sort();
       same(
         "removeWorktree",
-        await repo.removeWorktree(at, base, MOST),
+        await repo.removeWorktree(at, base, LIMITS, "refuse", null),
         { kind: "removed", changes },
         "a worktree with uncommitted changes was not removed with them kept",
       );
@@ -797,7 +880,7 @@ export const repoClauses: Readonly<
         "the saved changes listed are not the one ref with its two files",
       );
       faulted(
-        await repo.removeWorktree(at, base, MOST),
+        await repo.removeWorktree(at, base, LIMITS, "refuse", null),
         "missing",
         "a worktree was removed twice",
       );
@@ -838,7 +921,7 @@ export const repoClauses: Readonly<
       );
       same(
         "removeWorktree",
-        await repo.removeWorktree(other, againBase, MOST),
+        await repo.removeWorktree(other, againBase, LIMITS, "refuse", null),
         { kind: "removed", changes: again },
         "a worktree with changes laid back was not removed with them kept",
       );
@@ -872,7 +955,7 @@ export const repoClauses: Readonly<
       );
       same(
         "removeWorktree",
-        await repo.removeWorktree(at, noneBase, MOST),
+        await repo.removeWorktree(at, noneBase, LIMITS, "refuse", null),
         { kind: "removed", changes: null },
         "a clean worktree was not removed, or kept changes",
       );
@@ -896,7 +979,13 @@ export const repoClauses: Readonly<
       const dir = await worktree(subject, at, branch(`${WORK}-large`));
       await bench.touch(at);
       const large = await bench.large(at, MOST + 1);
-      const refused = await repo.removeWorktree(at, overBase, MOST);
+      const refused = await repo.removeWorktree(
+        at,
+        overBase,
+        LIMITS,
+        "refuse",
+        null,
+      );
       same(
         "removeWorktree",
         refused.kind === "oversized"
@@ -934,7 +1023,7 @@ export const repoClauses: Readonly<
       const most = await bench.large(other, MOST);
       same(
         "removeWorktree",
-        await repo.removeWorktree(other, mostBase, MOST),
+        await repo.removeWorktree(other, mostBase, LIMITS, "refuse", null),
         { kind: "removed", changes: atMost },
         "a worktree holding an untracked file at the most was not removed with it kept",
       );
@@ -960,7 +1049,7 @@ export const repoClauses: Readonly<
       const touched = await bench.touch(at);
       same(
         "removeWorktree",
-        await repo.removeWorktree(at, base, MOST),
+        await repo.removeWorktree(at, base, LIMITS, "refuse", null),
         { kind: "removed", changes: one },
         "a first save was not numbered 1",
       );
@@ -968,7 +1057,7 @@ export const repoClauses: Readonly<
       const created = await bench.create(at);
       same(
         "removeWorktree",
-        await repo.removeWorktree(at, base, MOST),
+        await repo.removeWorktree(at, base, LIMITS, "refuse", null),
         { kind: "removed", changes: two },
         "a second save on the same branch did not take the next number",
       );
@@ -999,153 +1088,150 @@ export const repoClauses: Readonly<
       await bench.touch(at);
       same(
         "removeWorktree",
-        await repo.removeWorktree(at, base, MOST),
+        await repo.removeWorktree(at, base, LIMITS, "refuse", null),
         { kind: "removed", changes: three },
         "a save after a drop took a number used before",
       );
     },
 
-  "a worktree holding a git repository of its own stays, refused naming it, and nothing is kept or removed: a clone with work in it, a git folder inside a folder with tracked files, a submodule with edits, and a submodule with commits no remote has in a worktree that reads clean":
+  "a worktree holding a clone of its own, a git folder in a folder with tracked files, or a submodule with a git folder of its own and its own submodules stays, named, until it is given up holding them, which deletes them with it":
+    (subject) =>
+      heldLayouts(subject, "clones", {
+        cloned: async (bench, at) => [inTree(await bench.nestedClone(at))],
+        tracked: async (bench, at) => [inTree(await bench.trackedClone(at))],
+        owned: async (bench, at) => [inTree(await bench.ownGitSubmodule(at))],
+      }),
+
+  "a worktree holding a submodule with edits, with commits no remote has, or with a git folder below a tracked folder inside it stays, named, until it is given up holding them, which deletes them with it":
+    (subject) =>
+      heldLayouts(subject, "edits", {
+        edited: async (bench, at) => both(await bench.submodule(at)),
+        committed: async (bench, at) =>
+          both(await bench.submoduleCommitted(at)),
+        deep: async (bench, at) =>
+          both(await bench.gitBelowTrackedInSubmodule(at)),
+      }),
+
+  "a worktree whose submodule holds work only a tag, another worktree or an ignored clone holds stays, named, until it is given up holding them, which deletes them with it":
+    (subject) =>
+      heldLayouts(subject, "hidden", {
+        tagged: async (bench, at) => {
+          const path = await bench.nestedSubmoduleTagged(at);
+          return both(path.slice(0, path.indexOf("/")));
+        },
+        elsewhere: async (bench, at) =>
+          both(await bench.submoduleElsewhere(at, `${at}-worktree`)),
+        ignored: async (bench, at) => {
+          const path = await bench.cloneInSubmodule(at);
+          return both(path.slice(0, path.indexOf("/")));
+        },
+      }),
+
+  "a worktree whose submodule was removed with deinit, or with git rm alone, keeps its git folder under modules: each stays, named, until it is given up holding it, which deletes it with it":
+    (subject) =>
+      heldLayouts(subject, "removed", {
+        deinited: async (bench, at) => [
+          inModules(await bench.submoduleRemoved(at)),
+        ],
+        removed: async (bench, at) => [
+          inModules(await bench.submoduleGitRm(at)),
+        ],
+      }),
+
+  "a worktree whose submodule folder was never initialised but holds files stays, named, until it is given up holding it, which deletes it with it":
+    (subject) =>
+      heldLayouts(subject, "blank", {
+        uninitialised: async (bench, at) => [
+          inTree(await bench.filesInUninitialisedSubmodule(at)),
+        ],
+      }),
+
+  "a worktree whose remote only gained a release tag holds no repository of its own, and is given up by itself":
     async (subject) => {
       const { repo, bench } = subject;
-      const at = (name: string): string => `${bench.base}/${name}`;
-      const base = ref(`refs/tend/changes/${WORK}-nested`);
-      const dir = await worktree(
-        subject,
-        at("cloned"),
-        branch(`${WORK}-cloned`),
-      );
-      for (const name of ["edited", "committed", "tracked"])
-        await worktree(subject, at(name), branch(`${WORK}-${name}`));
-      const made = {
-        cloned: await bench.nestedClone(at("cloned")),
-        edited: await bench.submodule(at("edited")),
-        committed: await bench.submoduleCommitted(at("committed")),
-        tracked: await bench.trackedClone(at("tracked")),
-      };
-      same(
-        "checkout",
-        (await checkedOut(subject, at("committed"))).changed,
-        false,
-        "a worktree whose submodule holds only commits does not read clean",
-      );
+      const plain = `${bench.base}/released`;
+      await worktree(subject, plain, branch(`${WORK}-released`));
+      await bench.offer(ref("refs/tags/v1.0.0"), branch(MAIN));
+      done("ensure", await repo.ensure(bench.remote, null));
       same(
         "removeWorktree",
-        [
-          await repo.removeWorktree(at("cloned"), base, MOST),
-          await repo.removeWorktree(at("edited"), base, MOST),
-          await repo.removeWorktree(at("committed"), base, MOST),
-          await repo.removeWorktree(at("tracked"), base, MOST),
-        ].map(placeless),
-        [
-          { kind: "nested", nested: [{ path: made.cloned, kind: "clone" }] },
-          {
-            kind: "nested",
-            nested: [{ path: made.edited, kind: "submodule" }],
-          },
-          {
-            kind: "nested",
-            nested: [{ path: made.committed, kind: "submodule" }],
-          },
-          { kind: "nested", nested: [{ path: made.tracked, kind: "clone" }] },
-        ],
-        "a worktree holding a repository of its own was not refused naming it",
-      );
-      same(
-        "worktrees",
-        done("worktrees", await repo.worktrees(dir))
-          .worktrees.map((one) => one.at)
-          .sort(),
-        ["cloned", "edited", "committed", "tracked"].map(at).sort(),
-        "a worktree holding a repository of its own was removed",
-      );
-      same(
-        "kept",
-        await bench.kept(dir, first(base)),
-        null,
-        "a worktree refused for a repository of its own kept a ref",
-      );
-      same(
-        "nested",
-        await Promise.all(
-          Object.entries(made).map(([name, path]) =>
-            bench.holds(at(name), path),
-          ),
+        await repo.removeWorktree(
+          plain,
+          ref(`refs/tend/changes/${WORK}-released`),
+          LIMITS,
+          "refuse",
+          null,
         ),
-        [true, true, true, true],
-        "a nested repository's work was deleted",
+        { kind: "removed", changes: null },
+        "a worktree whose remote only gained a release tag was not given up by itself",
       );
     },
 
-  "a submodule's git folder kept with the worktree holds work at any depth, and keeps the worktree, named, with a push named only where a push can release it: commits only a tag holds in a submodule inside a submodule, commits in a submodule removed from the worktree, commits only another worktree of the submodule holds, and a clone in a folder the submodule ignores":
+  "a worktree with more entries than the walk may read stays, said to be looked through only in part, until it is given up holding what it may hold":
     async (subject) => {
       const { repo, bench } = subject;
-      const at = (name: string): string => `${bench.base}/${name}`;
-      const base = ref(`refs/tend/changes/${WORK}-modules`);
-      const names = ["tagged", "removed", "elsewhere", "ignored"] as const;
-      const dir = await worktree(
-        subject,
-        at("tagged"),
-        branch(`${WORK}-tagged`),
-      );
-      for (const name of names.slice(1))
-        await worktree(subject, at(name), branch(`${WORK}-${name}`));
-      const made = {
-        tagged: await bench.nestedSubmoduleTagged(at("tagged")),
-        removed: await bench.submoduleRemoved(at("removed")),
-        elsewhere: await bench.submoduleElsewhere(
-          at("elsewhere"),
-          at("elsewhere-worktree"),
-        ),
-        ignored: await bench.cloneInSubmodule(at("ignored")),
-      };
-      same(
-        "checkout",
-        await Promise.all(
-          names.map(
-            async (name) => (await checkedOut(subject, at(name))).changed,
-          ),
-        ),
-        [false, false, false, false],
-        "a worktree whose submodule's work sits only in its git folder does not read clean",
-      );
-      const answers = await Promise.all(
-        names.map((name) => repo.removeWorktree(at(name), base, MOST)),
-      );
+      const at = `${bench.base}/crowded`;
+      const base = ref(`refs/tend/changes/${WORK}-crowded`);
+      const dir = await worktree(subject, at, branch(`${WORK}-crowded`));
+      for (let one = 0; one < 3; one += 1) await bench.create(at);
+      await bench.commit(at);
       same(
         "removeWorktree",
-        answers.map(placeless),
-        [
-          { kind: "nested", nested: [{ path: made.tagged, kind: "pinned" }] },
-          {
-            kind: "nested",
-            nested: [{ path: made.removed, kind: "submodule" }],
-          },
-          {
-            kind: "nested",
-            nested: [{ path: made.elsewhere, kind: "pinned" }],
-          },
-          { kind: "nested", nested: [{ path: made.ignored, kind: "clone" }] },
-        ],
-        "a worktree whose submodule's git folder holds work was not refused naming it",
+        await repo.removeWorktree(
+          at,
+          base,
+          { bytes: MOST, entries: 2 },
+          "refuse",
+          null,
+        ),
+        { kind: "nested", nested: [], whole: false },
+        "a worktree the walk could not finish was given up by itself",
       );
       same(
         "worktrees",
-        done("worktrees", await repo.worktrees(dir))
-          .worktrees.map((one) => one.at)
-          .sort(),
-        names.map(at).sort(),
-        "a worktree whose submodule's git folder holds work was removed",
+        done("worktrees", await repo.worktrees(dir)).worktrees.map(
+          (one) => one.at,
+        ),
+        [at],
+        "a worktree the walk could not finish was removed",
       );
       same(
-        "words",
-        answers.map((answer) =>
-          answer.kind === "nested"
-            ? nestedWords(answer.nested).includes("pushed")
-            : null,
+        "removeWorktree",
+        await repo.removeWorktree(
+          at,
+          base,
+          { bytes: MOST, entries: 2 },
+          "delete",
+          null,
         ),
-        [false, true, false, false],
-        "the words name a push where none can release the work, or none where one can",
+        { kind: "removed", changes: null },
+        "a worktree the walk could not finish was not removed when given up",
+      );
+    },
+
+  "a walk for repositories stops when its caller gives up, and removes nothing":
+    async (subject) => {
+      const { repo, bench } = subject;
+      const at = `${bench.base}/stopped`;
+      const dir = await worktree(subject, at, branch(`${WORK}-stopped`));
+      const stop = new AbortController();
+      stop.abort("no longer wanted");
+      same(
+        "removeWorktree",
+        await repo.removeWorktree(at, KEEP, LIMITS, "refuse", stop.signal).then(
+          () => "went on",
+          (error: unknown) => error,
+        ),
+        "no longer wanted",
+        "a removal handed a cancelled signal went on",
+      );
+      same(
+        "worktrees",
+        done("worktrees", await repo.worktrees(dir)).worktrees.map(
+          (one) => one.at,
+        ),
+        [at],
+        "a removal handed a cancelled signal removed the worktree",
       );
     },
 
@@ -1227,8 +1313,14 @@ export const repoClauses: Readonly<
         "a path that is no worktree did not answer missing",
       );
       await bench.commit(fresh);
-      done("removeWorktree", await repo.removeWorktree(fresh, KEEP, MOST));
-      done("removeWorktree", await repo.removeWorktree(at, KEEP, MOST));
+      done(
+        "removeWorktree",
+        await repo.removeWorktree(fresh, KEEP, LIMITS, "refuse", null),
+      );
+      done(
+        "removeWorktree",
+        await repo.removeWorktree(at, KEEP, LIMITS, "refuse", null),
+      );
     },
 
   "a rebase puts the branch's own commits on its base as the remote has it now, and is refused, changing nothing, with uncommitted changes or a base the remote lacks":
@@ -1301,7 +1393,10 @@ export const repoClauses: Readonly<
         "missing",
         "a rebase where no worktree is did not answer missing",
       );
-      done("removeWorktree", await repo.removeWorktree(at, KEEP, MOST));
+      done(
+        "removeWorktree",
+        await repo.removeWorktree(at, KEEP, LIMITS, "refuse", null),
+      );
     },
 
   "a squash is one commit on where the branch left its base, leaving uncommitted changes, and is refused, changing nothing, with no commits since or a base the clone lacks":
@@ -1376,7 +1471,10 @@ export const repoClauses: Readonly<
         "a squash where no worktree is did not answer missing",
       );
       await bench.commit(at);
-      done("removeWorktree", await repo.removeWorktree(at, KEEP, MOST));
+      done(
+        "removeWorktree",
+        await repo.removeWorktree(at, KEEP, LIMITS, "refuse", null),
+      );
     },
 
   "a worktree moved onto a branch the remote has stands at its tip and pushes it under a lease from then on, and moved back stands on its own branch again":
@@ -1881,7 +1979,10 @@ export const repoClauses: Readonly<
         "missing",
         "a reading checkout was unread twice",
       );
-      done("removeWorktree", await repo.removeWorktree(work, KEEP, MOST));
+      done(
+        "removeWorktree",
+        await repo.removeWorktree(work, KEEP, LIMITS, "refuse", null),
+      );
     },
 
   "a reading checkout pinned at a commit stands on no branch there, fetched by the refs the pin names with the base beside it, is put back there with what was written thrown away, is refused a commit it cannot reach, reads a commit the clone holds with the remote cut off, and goes back to the default branch when pinned at the tip":
@@ -1982,7 +2083,10 @@ export const repoClauses: Readonly<
         "a reading pinned at the tip does not stand at the default branch",
       );
       done("unread", await repo.unread(at, null));
-      done("removeWorktree", await repo.removeWorktree(work, KEEP, MOST));
+      done(
+        "removeWorktree",
+        await repo.removeWorktree(work, KEEP, LIMITS, "refuse", null),
+      );
     },
 
   "a reading pinned by refs on the remote at a commit the clone already holds is put back there with the remote cut off":

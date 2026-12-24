@@ -101,7 +101,7 @@ import {
   servedOf,
   servedTitle,
 } from "../../../packages/programs/src/index";
-import type { Repo } from "../../../packages/repo/src/index";
+import type { Limits, Repo } from "../../../packages/repo/src/index";
 import { checkBranch } from "../../../packages/tend/src/branch";
 import type { CallName } from "../../../packages/tend/src/ids";
 import { admission } from "../../../packages/tend/src/admission";
@@ -631,8 +631,9 @@ const DECISIONS_SETTING = SettingId.spelled(DECISIONS);
 
 const CREDENTIAL_BYTES = 32;
 
-// GitHub refuses a file over 100 MB, so no file a Tendy could push is larger.
-const LARGEST_KEPT_BYTES = 100_000_000;
+// GitHub refuses a file over 100 MB, so no file a Tendy could push is larger;
+// a large monorepo with its packages installed stays well under a million entries.
+const WORKTREE_LIMITS: Limits = { bytes: 100_000_000, entries: 1_000_000 };
 
 export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers");
 
@@ -908,7 +909,7 @@ const composeIn = async (
     repo,
     world.files,
     composition.worktrees,
-    LARGEST_KEPT_BYTES,
+    WORKTREE_LIMITS,
     check,
   );
   if ("kind" in trees) return { kind: "refused", why: trees.why };

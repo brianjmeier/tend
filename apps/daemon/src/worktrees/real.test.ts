@@ -113,7 +113,7 @@ const served = async (): Promise<{
     ),
     world.files,
     root,
-    100_000_000,
+    { bytes: 100_000_000, entries: 1_000_000 },
   );
   if ("kind" in made) throw new Error(made.why);
   return {
@@ -157,7 +157,7 @@ describe("worktrees over real git", () => {
       `refs/remotes/origin-head ${await git(["--git-dir", bare, "rev-parse", "refs/heads/main"], ROOT, "")}`,
     );
     expect(
-      await kept.giveUp({ at, branch: branch("cedar-work") }, null),
+      await kept.giveUp({ at, branch: branch("cedar-work") }, "refuse", null),
     ).toEqual({ kind: "removed", changes: null });
   });
 
@@ -202,7 +202,7 @@ describe("worktrees over real git", () => {
       held.kind === "held" ? held.held.map((each) => each.owner) : held,
     ).toEqual([ash, birch]);
 
-    expect(await kept.giveUp(mine, null)).toEqual({
+    expect(await kept.giveUp(mine, "refuse", null)).toEqual({
       kind: "archived",
       ref: parseRefName("refs/tend/archive/t-ash/ash-work") as RefName,
       changes: null,
@@ -224,7 +224,7 @@ describe("worktrees over real git", () => {
     const changes = parseRefName(
       "refs/tend/changes/t-birch/birch-work/1",
     ) as RefName;
-    expect(await kept.giveUp(theirs, null)).toEqual({
+    expect(await kept.giveUp(theirs, "refuse", null)).toEqual({
       kind: "removed",
       changes,
     });
