@@ -223,7 +223,7 @@ const checkLines = async (
   const read = await tend.call("pr.logs", {
     owner: pull.owner,
     repo: pull.repo,
-    number: pull.number,
+    of: { kind: "failing", number: pull.number },
   });
   const at = valueOf(read, "head", text);
   if (at.kind !== "value") return [unreadLine(at)];

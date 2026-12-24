@@ -8,7 +8,9 @@ import {
   struct,
   text,
   union,
+  whole,
   type Answer,
+  type Decoder,
   type Json,
   type Tend,
 } from "tend";
@@ -26,11 +28,15 @@ import {
   diff,
   find,
   fresh,
+  JOB_LINES,
+  jobLog,
+  LOG_LINES,
   logs,
   missing,
   notOpen,
   readRefusal,
   type DiffScope,
+  type LogLines,
   type Filters,
   type Found,
   type PrRef,
@@ -147,6 +153,42 @@ const SCOPE: Json = {
 
 const scope = union<DiffScope>({ all: {}, some: { paths: list(text) } });
 
+const count = { ...whole, schema: { type: "integer", minimum: 0 } };
+
+const job: Decoder<number | string> & {
+  readonly shape: Json;
+  readonly schema: Json;
+} = {
+  decode: (value, where, refuse) =>
+    typeof value === "string" ? value : whole.decode(value, where, refuse),
+  shape: { either: [whole.shape, text.shape] },
+  schema: { oneOf: [{ type: "integer", minimum: 1 }, { type: "string" }] },
+};
+
+const logsOf = union<
+  | { readonly kind: "failing"; readonly number: number }
+  | {
+      readonly kind: "job";
+      readonly job: number | string;
+      readonly lines: LogLines;
+    }
+>({
+  failing: { number: count },
+  job: {
+    job,
+    lines: union<LogLines>({
+      range: { from: count, to: count },
+      matching: {
+        words: {
+          ...list(text),
+          schema: { type: "array", items: { type: "string" } },
+        },
+        around: count,
+      },
+    }),
+  },
+});
+
 export const readTools = {
   find: defineTool({
     says: "The open pull requests of a GitHub repository, narrowed by author, head branch, base branch and label, at most 100; the answer says how many more match. Each of the four is a name, or null to narrow by nothing there.",
@@ -260,12 +302,33 @@ export const readTools = {
     },
   }),
   logs: defineTool({
-    says: "The logs of the checks failing at a pull request's head, read now: each check's last 200 lines up to its last error, saying which lines it left out and where the whole log is.",
-    input: PR,
+    says: `Logs of a repository's checks, read now, without terminal colour codes. of { kind: "failing", number } reads the checks failing at that pull request's head: each check's last ${LOG_LINES} lines up to its last error, saying which lines it left out and where the whole log is. of { kind: "job", job, lines } reads one GitHub Actions job's log on any commit, whatever its conclusion; job is its id or its link. lines { kind: "range", from, to } answers those lines, counted from 1; lines { kind: "matching", words, around } answers each line holding any of the words, in any case, with around lines before and after it, joined into parts. Both answer ofLines, how many lines the whole log has, and at most ${JOB_LINES} of its lines, with cut saying what was left out. A log GitHub could not give, or gave empty, is refused, never answered as no match.`,
+    input: {
+      owner: "string",
+      repo: "string",
+      of: {
+        type: "schema",
+        schema: logsOf.schema,
+        description:
+          "The failing checks at a pull request's head, or one job's lines.",
+      },
+    },
     onlyReads: true,
     calledBy: "anyone",
     call: async (tend, input) => {
-      const read = await logs(tend, input);
+      const of = decodeWith(logsOf, input.of);
+      if (of.kind === "refused")
+        return refused(
+          "invalid",
+          `of is { kind: "failing", number } or { kind: "job", job, lines }: ${of.why}`,
+        );
+      if (of.value.kind === "job") {
+        const read = await jobLog(tend, input, of.value.job, of.value.lines);
+        if (read.kind === "refused") return refusing(read);
+        const { kind: _, ...done } = read;
+        return doneAll(done);
+      }
+      const read = await logs(tend, { ...input, number: of.value.number });
       return read.kind === "found"
         ? doneAll({ head: read.head, checks: read.checks, cut: read.cut })
         : refusing(read);

@@ -65,6 +65,7 @@ export type Found =
 export const FIND_LIMIT = 100;
 export const PAGE_BYTES = 40_000;
 export const LOG_LINES = 200;
+export const JOB_LINES = 500;
 const MOST_FILE_PAGES = 30;
 const FILES_PER_PAGE = 100;
 
@@ -629,8 +630,12 @@ export type CheckLog = {
 const elsewhere = (run: Run): string =>
   run.url === null ? "" : `: read it at ${run.url}`;
 
-export const tailOf = (raw: string, run: Run): CheckLog => {
-  const all = raw.replace(TERMINAL_ESCAPE, "").replace(/\n+$/, "").split("\n");
+const linesOf = (raw: string): readonly string[] => {
+  const plain = raw.replace(TERMINAL_ESCAPE, "").replace(/\n+$/, "");
+  return plain.trim() === "" ? [] : plain.split("\n");
+};
+
+export const tailOf = (all: readonly string[], run: Run): CheckLog => {
   const lastError = all.reduce(
     (at, line, index) => (ERROR_MARK.test(line) ? index : at),
     -1,
@@ -754,27 +759,64 @@ type Logged = { readonly kind: "log"; readonly log: CheckLog } | Refused;
 
 const logged = (log: CheckLog): Logged => ({ kind: "log", log });
 
+type Repository = { readonly owner: string; readonly repo: string };
+
+type Fetched =
+  | { readonly kind: "lines"; readonly lines: readonly string[] }
+  | {
+      readonly kind: "unread";
+      readonly refusing: "gone" | "unreachable";
+      readonly why: string;
+    }
+  | Refused;
+
+const fetchedLog = async (
+  github: Client,
+  repository: Repository,
+  id: number,
+  name: string,
+  within: number,
+): Promise<Fetched> => {
+  const raw = await github.within(within, (bounded) =>
+    bounded.restText(`${repoPath(repository)}/actions/jobs/${id}/logs`),
+  );
+  if (raw.kind === "fault" && isSignInFault(raw.fault))
+    return faultRefusal(raw.fault);
+  if (raw.kind === "fault" && isMissing(raw.fault))
+    return {
+      kind: "unread",
+      refusing: "gone",
+      why: `GitHub keeps no log for ${name}: it is not a GitHub Actions job, or its log expired`,
+    };
+  if (raw.kind === "fault")
+    return {
+      kind: "unread",
+      refusing: "unreachable",
+      why: faultWords(raw.fault),
+    };
+  const lines = linesOf(raw.value);
+  return lines.length === 0
+    ? {
+        kind: "unread",
+        refusing: "gone",
+        why: `GitHub answered the log of ${name} empty`,
+      }
+    : { kind: "lines", lines };
+};
+
 const logOf = async (
   github: Client,
   ref: PrRef,
   run: Run,
   within: number,
 ): Promise<Logged> => {
-  const raw = await github.within(within, (bounded) =>
-    bounded.restText(`${repoPath(ref)}/actions/jobs/${run.id}/logs`),
+  const read = await fetchedLog(github, ref, run.id, run.name, within);
+  if (read.kind === "refused") return read;
+  return logged(
+    read.kind === "unread"
+      ? noLog(run, `${read.why}${elsewhere(run)}`)
+      : tailOf(read.lines, run),
   );
-  if (raw.kind === "fault" && isSignInFault(raw.fault))
-    return faultRefusal(raw.fault);
-  if (raw.kind === "fault" && isMissing(raw.fault))
-    return logged(
-      noLog(
-        run,
-        `GitHub keeps no log for ${run.name}: it is not a GitHub Actions job, or its log expired${elsewhere(run)}`,
-      ),
-    );
-  if (raw.kind === "fault")
-    return logged(noLog(run, `${faultWords(raw.fault)}${elsewhere(run)}`));
-  return logged(tailOf(raw.value, run));
 };
 
 export const logs = async (tend: Tend, ref: PrRef): Promise<LogsAnswer> => {
@@ -832,4 +874,184 @@ export const logs = async (tend: Tend, ref: PrRef): Promise<LogsAnswer> => {
         ? `${unread} more checks ran at the head than GitHub listed: the ones past the first 100 are not read`
         : null,
   };
+};
+
+export type LogLines =
+  | { readonly kind: "range"; readonly from: number; readonly to: number }
+  | {
+      readonly kind: "matching";
+      readonly words: readonly string[];
+      readonly around: number;
+    };
+
+type Part = {
+  readonly fromLine: number;
+  readonly toLine: number;
+  readonly log: string;
+};
+
+export type JobLog =
+  | (Part & {
+      readonly kind: "range";
+      readonly job: number;
+      readonly ofLines: number;
+      readonly cut: string | null;
+    })
+  | {
+      readonly kind: "matching";
+      readonly job: number;
+      readonly ofLines: number;
+      readonly matched: number;
+      readonly parts: readonly Part[];
+      readonly cut: string | null;
+    }
+  | Refused;
+
+const invalid = (why: string): Refused => ({
+  kind: "refused",
+  missingPull: false,
+  refusing: "invalid",
+  why,
+});
+
+const JOB_PATH =
+  /^\/([^/]+)\/([^/]+)\/(?:actions\/runs\/\d+\/job|runs)\/(\d+)\/?$/;
+
+const jobIdIn = (
+  repository: Repository,
+  job: number | string,
+): { readonly kind: "id"; readonly id: number } | Refused => {
+  const named = `${repository.owner}/${repository.repo}`;
+  if (typeof job === "number")
+    return job > 0 ? { kind: "id", id: job } : invalid(`${job} is no job's id`);
+  const link = URL.parse(job);
+  const found =
+    link !== null && link.origin === GITHUB.web
+      ? JOB_PATH.exec(link.pathname)
+      : null;
+  if (found === null)
+    return invalid(
+      `job is a job's id or its link, as ${GITHUB.web}/${named}/actions/runs/<run>/job/<job>; ${job} is neither`,
+    );
+  const [, owner, repo, id] = found;
+  return `${owner}/${repo}`.toLowerCase() === named.toLowerCase()
+    ? { kind: "id", id: Number(id) }
+    : invalid(`${job} is a job of ${owner}/${repo}, not ${named}`);
+};
+
+const askedRefusal = (lines: LogLines): string | null => {
+  if (lines.kind === "range")
+    return lines.from >= 1 && lines.to >= lines.from
+      ? null
+      : "a range runs from line 1 or later to a line no earlier than from";
+  return lines.words.length > 0 &&
+    lines.words.every((word) => word.trim() !== "")
+    ? null
+    : "words holds at least one word, none of them empty";
+};
+
+const partOf = (
+  lines: readonly string[],
+  start: number,
+  end: number,
+): Part => ({
+  fromLine: start + 1,
+  toLine: end + 1,
+  log: lines.slice(start, end + 1).join("\n"),
+});
+
+const rangeIn = (
+  lines: readonly string[],
+  job: number,
+  from: number,
+  to: number,
+): JobLog => {
+  if (from > lines.length)
+    return invalid(
+      `the log of job ${job} has ${lines.length} lines, so line ${from} is past its end`,
+    );
+  const asked = Math.min(to, lines.length);
+  const last = Math.min(asked, from + JOB_LINES - 1);
+  return {
+    kind: "range",
+    job,
+    ofLines: lines.length,
+    ...partOf(lines, from - 1, last - 1),
+    cut:
+      last < asked
+        ? `lines ${last + 1} to ${asked} are not shown: read them with a range from line ${last + 1}`
+        : null,
+  };
+};
+
+const matchingIn = (
+  lines: readonly string[],
+  job: number,
+  words: readonly string[],
+  around: number,
+): JobLog => {
+  const needles = words.map((word) => word.toLowerCase());
+  const hits = lines.flatMap((line, at) => {
+    const lower = line.toLowerCase();
+    return needles.some((needle) => lower.includes(needle)) ? [at] : [];
+  });
+  const windows = hits.reduce<[number, number][]>((merged, at) => {
+    const start = Math.max(0, at - around);
+    const end = Math.min(lines.length - 1, at + around);
+    const last = merged.at(-1);
+    if (last !== undefined && start <= last[1] + 1) last[1] = end;
+    else merged.push([start, end]);
+    return merged;
+  }, []);
+  const parts: Part[] = [];
+  let room = JOB_LINES;
+  for (const [start, end] of windows) {
+    if (room === 0) break;
+    const last = Math.min(end, start + room - 1);
+    parts.push(partOf(lines, start, last));
+    room -= last - start + 1;
+  }
+  const after = parts.at(-1)?.toLine ?? 0;
+  const unshown = hits.filter((at) => at >= after).length;
+  return {
+    kind: "matching",
+    job,
+    ofLines: lines.length,
+    matched: hits.length,
+    parts,
+    cut:
+      unshown > 0
+        ? `${unshown} of the ${hits.length} matching lines, from line ${after + 1} on, are not shown: narrow the words, or read a range from line ${after + 1}`
+        : null,
+  };
+};
+
+export const jobLog = async (
+  tend: Tend,
+  repository: Repository,
+  job: number | string,
+  lines: LogLines,
+): Promise<JobLog> => {
+  const asked = askedRefusal(lines);
+  if (asked !== null) return invalid(asked);
+  const found = jobIdIn(repository, job);
+  if (found.kind === "refused") return found;
+  const read = await fetchedLog(
+    client(tend),
+    repository,
+    found.id,
+    `job ${found.id}`,
+    READ_STALL_MS,
+  );
+  if (read.kind === "refused") return read;
+  if (read.kind === "unread")
+    return {
+      kind: "refused",
+      missingPull: false,
+      refusing: read.refusing,
+      why: read.why,
+    };
+  return lines.kind === "range"
+    ? rangeIn(read.lines, found.id, lines.from, lines.to)
+    : matchingIn(read.lines, found.id, lines.words, lines.around);
 };
