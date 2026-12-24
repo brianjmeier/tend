@@ -71,6 +71,7 @@ export const useKeyboard = (
   useLayoutEffect(() => {
     if (!isOpen) return;
     pressedAt.current = now();
+    tabs.current = false;
     setLost(false);
   }, [isOpen, now]);
   useLayoutEffect(() => {
@@ -106,6 +107,9 @@ export const useKeyboard = (
         pressed();
         tabs.current = key === "Tab";
         setLost(false);
+      },
+      onKeyUpCapture: () => {
+        tabs.current = false;
       },
       onFocusCapture: ({ target }: FocusEvent) => {
         if (tabs.current && isBox(target)) isWriting.current = true;
