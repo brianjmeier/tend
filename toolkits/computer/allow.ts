@@ -68,7 +68,7 @@ const unsignedWords = (name: string): string =>
   `${name} has no developer's signature that this computer can check, so it cannot be told from a copy, and the person cannot allow it. Nothing was seen or done. Tell them so, and do not look for another way.`;
 
 const replacedWords = (name: string): string =>
-  `${name} changed on disk while it was running, as an app does that updates itself, so Tend cannot tell whose the running program is. Nothing was seen or done. Ask the person to quit it and start it again, and try again when they have. Do not look for another way.`;
+  `${name} changed on disk while it was running, as an app does that updates itself, so Tend cannot tell whose the running program is. Nothing was seen or done. Ask the person to quit it and start it again, and try again when they have. If it says the same after it was started again, install the app again. Do not look for another way.`;
 
 const waitingWords = (name: string): string =>
   `The person has not allowed ${name} yet, so nothing of it was seen or done. A card asks them now, and you get a message when they answer. ${WHILE_IT_WAITS} Do what else you can without it, tell them what waits, and do not try ${name} again before they answer.`;
