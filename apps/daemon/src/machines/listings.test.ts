@@ -841,6 +841,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const line = farLine(shown, entry);
     const asked = { reads: "stalls", quiet: "working" };

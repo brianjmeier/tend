@@ -7,7 +7,6 @@ import {
   DIALING_MACHINE,
   movedSinceRead,
   GATE_SAFETY,
-  isApproval,
   pageFileGone,
   raisedInName,
   SAFETY_REVIEWER,
@@ -155,6 +154,7 @@ import {
 } from "../../../packages/world/src/index";
 import {
   HIDDEN_ANSWER,
+  approvingOf,
   openAsks,
   unwrittenAnswer,
   SAID_INSTEAD,
@@ -531,7 +531,6 @@ import {
 } from "./state/index";
 import { openTendies, type Tendies } from "./tendies/index";
 import { snoozesShown } from "./tendies/snoozes";
-import { promiseHolder } from "./tendies/finishing";
 import { movesKept, movesOn } from "./tendies/moves";
 import { recoverHomeInstall } from "./tendies/home-install";
 import { homeCopy } from "./tendies/home-copy";
@@ -1774,6 +1773,7 @@ const composeIn = async (
     touches: changes.sequence,
     waiting: (tendy) => (asking === null ? null : asking.waiting(tendy)),
     held: (tendy) => (routed === null ? null : routed.held(tendy)),
+    approving: (tendy) => approvingOf(asking, tendy),
     turnOwed: (tendy) => routed !== null && routed.owes(tendy),
     dismissAsks: async (tendy) => {
       await asking?.dismissAll(tendy, SAID_INSTEAD);
@@ -2439,23 +2439,16 @@ const composeIn = async (
     names: routeNames,
   });
   routed = following;
-  const promiseHeld = promiseHolder(
-    (toolkit) => registry().toolkit(toolkit) !== null,
-    (entry) => held.holds(entry).toolkits,
-  );
   const finished = finishing({
     turns: talks.events,
     roster: () => ({ entries: [...roster.roster().entries, ...farEntries()] }),
-    runs: (tendy) => roster.executing(tendy),
-    awaitingApproval: (tendy) =>
-      asks.open().some((ask) => ask.from === tendy && isApproval(ask)),
+    rests: roster.rests,
     kept: (tendy) => roster.finishing(tendy),
     keep: (tendy, kept) => roster.keepFinishing(tendy, kept),
     send: (to, words, key) =>
       letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),
     show: (tendy, look) => asks.showAs(tendy, look, "reminder"),
     owes: (entry) => resultsHeld(registry(), held.holds(entry)),
-    holder: promiseHeld,
     own: (what, work) => ownTask(runtime.scope("runs"), what, report, work),
     clock: world.clock,
     report,
@@ -2648,7 +2641,7 @@ const composeIn = async (
       const entry = getTendy(roster.roster(), to);
       if (entry === null)
         return refused("invalid", `no Tendy ${to} is on the roster`);
-      if (promiseHeld(entry, promise.toolkit) !== "held")
+      if (roster.promiseHeld(entry, promise.toolkit) !== "held")
         return refused(
           "denied",
           `${entry.name} does not hold ${promise.toolkit}, so ${promise.toolkit} promises it nothing`,

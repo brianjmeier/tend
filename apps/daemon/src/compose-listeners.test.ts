@@ -96,6 +96,10 @@ import {
   stillOwedWords,
 } from "./finishing/index";
 import { landedLetter } from "../../../toolkits/build-and-land/words";
+import {
+  STANDS_BY_APPROVED,
+  STANDS_BY_CHANGES,
+} from "../../../toolkits/review/index";
 import { skillDescription } from "../../../packages/tend/src/role";
 import type { CallName } from "../../../packages/tend/src/ids";
 import {
@@ -4557,7 +4561,9 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     );
     await until(
       () => reviewersOn(daemon),
-      (lines) => lines[0]?.state.kind === "idle",
+      (lines) =>
+        lines[0]?.state.kind === "waits" &&
+        lines[0].state.forStep === STANDS_BY_CHANGES,
     );
     const second = pushedAt(daemon, builder);
     const again = await act(
@@ -4755,14 +4761,20 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
         (seen) => seen.length > 0,
         LOOP_LOOK_MS / STEP_MS,
       );
-      const state = (await linesOf(daemon)).find((one) => one.id === reviewer)
-        ?.state.kind;
+      const state = (await linesOf(daemon)).find(
+        (one) => one.id === reviewer,
+      )?.state;
       expect([
         delivered(daemon, body).length,
         delivered(daemon, reminder).length - before,
         (await reviewAsks()).length,
         state,
-      ]).toEqual([1, 0, 0, "idle"]);
+      ]).toEqual([
+        1,
+        0,
+        0,
+        { kind: "waits", forStep: STANDS_BY_APPROVED },
+      ] as never);
     } finally {
       await daemon.stop();
     }

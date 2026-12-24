@@ -37,6 +37,7 @@ import { together } from "./reviewers";
 import { BOT_ASK, rulingsOf, type Rulings } from "./rulings";
 import { named } from "./send";
 import { markStand, standOf } from "./stand";
+import { promiseUpstream } from "./upstream";
 import { waitsNow } from "./waits";
 import { finishWord } from "./word-status";
 
@@ -172,6 +173,7 @@ const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
       expiredOf(now.record, tend.world.clock.now()),
     );
     outcomes.push(owed);
+    await promiseUpstream(tend, tended, now.record, facts.state === "open");
     if (
       facts.state !== "open" &&
       outcomes.every((one) => one.kind === "settled")

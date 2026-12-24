@@ -133,6 +133,7 @@ import {
   wroteRefusal,
   type Wrote,
 } from "./send";
+import { promiseUpstream } from "./upstream";
 import { actorRefusal, actRefusal, forTender, lookerOf } from "./tender";
 import { askHold, closeHold } from "./holds";
 import { closedOf, howOf, type Closed } from "./tickets";
@@ -1049,6 +1050,8 @@ const keepOnce = async (
     return answer(await notOpenKeep(tend, ref, record, facts, seen.from));
   const names = namesOf(tend);
   const lifted = await liftEnded(tend, ref, record, record.blocked, facts);
+  if (lifted.lifted.length > 0)
+    await promiseUpstream(tend, ref, lifted.record, true);
   const book = lifted.record.blocked;
   const afters =
     book === null
@@ -1542,7 +1545,18 @@ export const waitFor = async (
         return invalid(ownTicketWords(ref, read.block.ticket));
     }
   }
-  return blockedWith(tend, ref, read.block);
+  return upstreamAfter(tend, ref, await blockedWith(tend, ref, read.block));
+};
+
+const upstreamAfter = async (
+  tend: Tend,
+  ref: PrRef,
+  wrote: Wrote,
+): Promise<Wrote> => {
+  if (wrote.kind === "refused") return wrote;
+  const kept = await readRecord(tend, ref);
+  if (kept.kind === "kept") await promiseUpstream(tend, ref, kept.record, true);
+  return wrote;
 };
 
 const notBlockedWords = (
@@ -1599,7 +1613,7 @@ export const unblock = async (
     )
       await closeHold(tend, ref, target);
   }
-  return moved.answer;
+  return upstreamAfter(tend, ref, moved.answer);
 };
 
 const plainLink = (link: string): boolean => !/[\s()<>]/.test(link);

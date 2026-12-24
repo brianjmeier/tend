@@ -343,6 +343,7 @@ const check = async (given: Given): Promise<number> => {
     owing: "nothing",
     generation: 0,
     stall: null,
+    restsOn: "nothing",
   };
   const acts = worktreeActs(
     { get: (id) => (id === owner ? entry : null) },

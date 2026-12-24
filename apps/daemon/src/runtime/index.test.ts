@@ -76,6 +76,7 @@ const entry = (
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 });
 
 const asOpened = (writer: Writer): Writer => writer;

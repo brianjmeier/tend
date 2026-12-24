@@ -27,6 +27,7 @@ import { WATCH } from "../../../../toolkits/pr/acting";
 import { keyOf } from "../../../../toolkits/pr/record";
 import { WATCH_LOOK_MS } from "../../../../toolkits/pr/watch";
 import {
+  CallId,
   GARDENER,
   ProgramName,
   type Hand,
@@ -60,6 +61,7 @@ import {
   obligationsOnly,
   type Finishing,
 } from "../tendies/finishing";
+import { restsOn } from "../tendies/rests";
 import {
   finishedWords,
   finishing,
@@ -108,6 +110,8 @@ const ASSIGNER: Hand = { kind: "tendy", tendy: TOP };
 
 const CHORES = ToolkitId.spelled("chores");
 
+const DATABASES = ToolkitId.spelled("databases");
+
 const AT = Date.parse("2026-12-07T12:00:00.000Z");
 
 const HOUR = 3_600_000;
@@ -132,6 +136,12 @@ const ended = (
 });
 
 const BY_TEND: Begun = { kind: "tend" };
+
+const WORKING: RosterEntry["state"] = {
+  kind: "working",
+  verb: "working",
+  silentFor: null,
+};
 
 const IDLE = ended(BY_TEND, "nothing");
 
@@ -164,6 +174,7 @@ const entry = (
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 });
 
 const resultOf = (id: string, outcome: string, words: string): TendyResult => ({
@@ -222,8 +233,32 @@ const bench = (shape: Shape) => {
         snapshots += 1;
         return { entries: [...entries.values()] };
       },
-      runs: (tendy) => busy.has(tendy),
-      awaitingApproval: (tendy) => approvals.has(tendy),
+      rests: restsOn({
+        entry: (tendy) => entries.get(tendy) ?? null,
+        own: (tendy) => {
+          const state = entries.get(tendy)?.state;
+          return busy.has(tendy)
+            ? WORKING
+            : state?.kind === "stoppedByDaemon"
+              ? state
+              : null;
+        },
+        approving: (tendy) =>
+          approvals.has(tendy)
+            ? {
+                ask: CallId.spelled("c-proposal"),
+                since: "2026-12-07T12:00:00.000Z",
+              }
+            : null,
+        started: (tendy) =>
+          [...entries.keys()].filter((one) => {
+            const part = parts.get(one);
+            return part !== undefined && part.starter === tendy;
+          }),
+        holder: (_entry, toolkit) => unheld.get(toolkit) ?? "held",
+        when: (until) => `until ${until}`,
+        now: () => clock.now(),
+      }),
       kept: (tendy) => parts.get(tendy) ?? "none",
       keep: async (tendy, kept) => {
         const broken =
@@ -249,7 +284,6 @@ const bench = (shape: Shape) => {
         return done("shown", tendy);
       },
       owes: (one) => owed.get(one.id) ?? [],
-      holder: (_entry, toolkit) => unheld.get(toolkit) ?? "held",
       own: (_what, work) => {
         void work(new AbortController().signal).catch((error: unknown) =>
           reported.push(String(error)),
@@ -319,9 +353,10 @@ const bench = (shape: Shape) => {
       key: string,
       words: string,
       within: number,
+      toolkit = CHORES,
     ): Promise<void> => {
       owned.promised(tendy, {
-        toolkit: CHORES,
+        toolkit,
         key,
         words,
         until: new Date(clock.now() + within).toISOString(),
@@ -332,8 +367,9 @@ const bench = (shape: Shape) => {
       tendy: Tendy,
       key: string,
       how: "mailed" | "dropped",
+      toolkit = CHORES,
     ): Promise<void> => {
-      owned.unpromised(tendy, { toolkit: CHORES, key }, how);
+      owned.unpromised(tendy, { toolkit, key }, how);
       await settle();
     },
     snoozed: (tendy: Tendy, until: number, holder: Tendy): void => {
@@ -2043,20 +2079,36 @@ describe("work a toolkit assigns under its own key is owed on its own, beside th
     ]);
   });
 
-  test("while a promise holds, the toolkit seeing its work still owed reminds nothing; once the promise ends, it reminds as usual", async () => {
+  test("while another toolkit's promise holds, the toolkit seeing its work still owed reminds nothing; once the promise ends, it reminds as usual", async () => {
     const b = lone();
     await b.oblige(LONE, "lid", "h1", LID);
-    await b.promise(LONE, "lease", "its database", HOUR);
+    await b.promise(LONE, "lease", "its database", HOUR, DATABASES);
     await b.turn(LONE, IDLE);
     const held = await b.oblige(LONE, "lid", "h1", LID);
     const quiet = [...b.sent];
-    await b.unpromise(LONE, "lease", "mailed");
+    await b.unpromise(LONE, "lease", "mailed", DATABASES);
     await b.oblige(LONE, "lid", "h1", LID);
     await b.stop();
     expect([held, quiet, b.sent.map((one) => one.key)]).toEqual([
       "held",
       [],
       [keyed(LONE, "lid", 1)],
+    ]);
+  });
+
+  test("a toolkit's promise holds only its own work under the same key: work it owes under another key is reminded as usual", async () => {
+    const b = lone();
+    await b.oblige(LONE, "o/r#1", "h1", LID);
+    await b.oblige(LONE, "o/r#2", "h1", LABEL);
+    await b.promise(LONE, "o/r#1", "#7 to land before o/r#1", HOUR);
+    await b.turn(LONE, IDLE);
+    const waits = await b.oblige(LONE, "o/r#1", "h1", LID);
+    const owed = await b.oblige(LONE, "o/r#2", "h1", LABEL);
+    await b.stop();
+    expect([waits, owed, b.sent.map((one) => one.key)]).toEqual([
+      "held",
+      "held",
+      [keyed(LONE, "o/r#2", 1)],
     ]);
   });
 

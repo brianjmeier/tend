@@ -42,6 +42,7 @@ import {
 } from "./fixtures";
 import pr from "./index";
 import { DONE, holdKey, LIFTED_ELSEWHERE } from "./holds";
+import { WAIT_LASTS_MS } from "./owes";
 import {
   headMovedWords,
   notAskedWords,
@@ -364,6 +365,11 @@ const nameOf = (tend: Tend): string =>
       (entry) =>
         tend.caller.who.kind === "tendy" && entry.id === tend.caller.who.tendy,
     )?.name ?? "";
+
+const idOf = (tend: Tend): TendyId => {
+  if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy");
+  return tend.caller.who.tendy;
+};
 
 const keepAs = (tend: Tend): Promise<Answer> =>
   call(tend, "pr.keepBlocks", { ...ONE, from: { kind: "github" } });
@@ -754,6 +760,50 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     expect(g.record().mails.map((mail) => mail.body)).toEqual([
       "#1 no longer waits for GAR-12: GAR-12 closed (done).",
     ]);
+  });
+
+  test("a wait its tender names is promised to the tender, ending when pr's wait would, and the promise ends once the wait is lifted or taken back", async () => {
+    const { g, linear } = planted();
+    const fixer = g.wear("fixer");
+    const tender = idOf(fixer);
+    await call(fixer, "pr.take", ONE);
+    shows(g, AUTO);
+    shows(g, AUTO);
+    mutates(g, 2);
+    comments(g, 2);
+    const before = g.promised(tender);
+    await waitAs(fixer, "GAR-12");
+    const waiting = g
+      .promised(tender)
+      .map((one) => [one.words, Date.parse(one.until) - g.world.clock.now()]);
+    linear.answer = closedAs("GAR-12", "done");
+    shows(g, DRAFT);
+    mutates(g, 2);
+    await keepAs(fixer);
+    const lifted = g.promised(tender);
+    expect([before, waiting, lifted]).toEqual([
+      [],
+      [["GAR-12 to land before o/r#1", WAIT_LASTS_MS]],
+      [],
+    ] as never);
+  });
+
+  test("a tender that leaves the pull request it waits on is promised nothing more about it", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    const tender = idOf(fixer);
+    await call(fixer, "pr.take", ONE);
+    shows(g, AUTO);
+    shows(g, AUTO);
+    mutates(g, 2);
+    comments(g, 2);
+    await waitAs(fixer, "GAR-12");
+    const waiting = g.promised(tender).length;
+    await fixer.call("pr.leave", {
+      ...ONE,
+      why: "the person said to leave it",
+    });
+    expect([waiting, g.promised(tender)]).toEqual([1, []] as never);
   });
 });
 

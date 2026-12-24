@@ -55,6 +55,7 @@ const gardenOf = (id: string, name: string): RosterEntry => ({
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 });
 
 const FERN = gardenOf("t-fern", "quiet fern");

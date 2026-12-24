@@ -9,6 +9,7 @@ import {
 } from "./kept";
 import { describe, expect, test } from "bun:test";
 import type { Finishing } from "./finishing";
+import type { Approving } from "./rests";
 import { ADAPTERS } from "../../../../packages/programs/src/adapters";
 import { attached } from "../attached/index";
 import { resolve } from "node:path";
@@ -159,6 +160,7 @@ import {
 import {
   personsTimeWords,
   nameKey,
+  restsNow,
   tendiesNamed,
   type MadeBy,
   type Roster,
@@ -331,6 +333,7 @@ type Bench = {
     { readonly ask: CallId; readonly since: string; readonly program: boolean }
   >;
   readonly holds: Map<TendyId, Until>;
+  readonly approving: Map<TendyId, Approving>;
   readonly dismissed: TendyId[];
   readonly left: readonly (readonly [TendyId, string])[];
   readonly asides: readonly (readonly [TendyId, Stamp, "running" | "ended"])[];
@@ -833,6 +836,7 @@ const opening = async (
     { readonly ask: CallId; readonly since: string; readonly program: boolean }
   >([], changeOutside);
   const holds = new RevisedMap<TendyId, Until>([], changeOutside);
+  const approving = new Map<TendyId, Approving>();
   const dismissed: TendyId[] = [];
   const left: (readonly [TendyId, string])[] = [];
   const asides: (readonly [TendyId, Stamp, "running" | "ended"])[] = [];
@@ -878,6 +882,7 @@ const opening = async (
     touches: () => touches + changedOutside,
     waiting: (tendy) => waits.get(tendy) ?? null,
     held: (tendy) => holds.get(tendy) ?? null,
+    approving: (tendy) => approving.get(tendy) ?? null,
     turnOwed: () => false,
     dismissAsks: async (tendy) => {
       dismissed.push(tendy);
@@ -1001,6 +1006,7 @@ const opening = async (
       asked,
       waits,
       holds,
+      approving,
       dismissed,
       left,
       asides,
@@ -1470,6 +1476,7 @@ describe("the roster", () => {
         owing: "nothing",
         generation: 0,
         stall: null,
+        restsOn: "nothing",
       },
     ];
     const far = await rootless(fakeWorld(FAKE_START), {
@@ -1611,6 +1618,7 @@ describe("the roster", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     told.push({
       ...root,
@@ -1656,6 +1664,7 @@ describe("the roster", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     told.push(lead);
     const tendy = startedTendy(
@@ -1700,6 +1709,7 @@ describe("the roster", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     told.push(root);
     const heard = await b.roster.restore(tendy, PERSON);
@@ -2073,6 +2083,58 @@ describe("the roster", () => {
     ]);
   });
 
+  test("a roster entry names the rest its state shows, so a toolkit reads the person's time by its kind and not by its words", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake);
+    const garden = await unbriefedUnder(b, b.roster.root()!);
+    const lead = await unbriefedUnder(b, b.roster.root()!);
+    const until = new Date(FAKE_START + 60 * 60_000).toISOString() as At;
+    await b.roster.snoozeInto({
+      garden,
+      until,
+      by: PERSON,
+      why: "",
+      above: [],
+      role: GARDENER,
+    });
+    await b.roster.keepFinishing(lead, {
+      starter: null,
+      starterRound: null,
+      round: { n: 0, state: "closed", cause: null, miss: null },
+      told: { kind: "none" },
+      sending: [],
+      obligations: [],
+      settledRounds: [],
+      promised: [
+        {
+          toolkit: ToolkitId.spelled("shelf"),
+          key: "jam",
+          words: personsTimeWords("tomorrow"),
+          until,
+        },
+      ],
+    });
+    const restsOf = () =>
+      [garden, lead].map((id) => {
+        const one = b.roster.roster().entries.find((entry) => entry.id === id)!;
+        return [one.id, one.restsOn, restsNow(one)];
+      });
+    const snoozed = restsOf();
+    fake.clock.advance(60 * 60_000);
+    const passed = restsOf();
+    await b.stop();
+    expect([snoozed, passed]).toEqual([
+      [
+        [garden, "snoozed", true],
+        [lead, "promised", true],
+      ],
+      [
+        [garden, "nothing", true],
+        [lead, "nothing", true],
+      ],
+    ]);
+  });
+
   test("a resting Tendy reads waiting on what a toolkit it holds promised it, on its line too; a promise run out or from a toolkit not loaded is not waited on; a stall shows over a promise; idle once nothing is promised", async () => {
     const b = await bench(fakeWorld(FAKE_START));
     const lead = await unbriefedUnder(b, b.roster.root()!);
@@ -2129,6 +2191,30 @@ describe("the roster", () => {
       waits,
       "missed",
       { kind: "idle" },
+    ]);
+  });
+
+  test("a resting Tendy whose proposal waits for the person reads as needing them, on its line too, without counting as at work for an update, and idle once it is answered", async () => {
+    const b = await bench(fakeWorld(FAKE_START));
+    const lead = await unbriefedUnder(b, b.roster.root()!);
+    const asked: Approving = {
+      ask: CallId.spelled("c-proposal"),
+      since: "2026-12-24T11:00:00.000Z",
+    };
+    const before = b.roster.atWork();
+    b.approving.set(lead, asked);
+    const waiting = b.roster.state(lead);
+    const atWork = b.roster.atWork();
+    const line = b.roster.lines().find((one) => one.id === lead)!.state;
+    b.approving.delete(lead);
+    const answered = b.roster.state(lead);
+    await b.stop();
+    const needs = { kind: "waitingOnYou" as const, ...asked };
+    expect([waiting, line, answered, atWork - before]).toEqual([
+      needs,
+      needs,
+      { kind: "idle" },
+      0,
     ]);
   });
 
@@ -3120,6 +3206,7 @@ describe("the roster", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     });
     const far = listed("t-far", "Sorrel", null);
     const farHelper = listed("t-far-helper", "Alder", SAFETY);
@@ -4335,6 +4422,7 @@ describe("what a Tendy holds is kept with it", () => {
         owing: "nothing",
         generation: 0,
         stall: null,
+        restsOn: "nothing",
       };
       const carried = [{ role: BUILDER, toolkit: lamp.id, at: id }];
       const b = await bench(fakeWorld(FAKE_START), {
@@ -5367,6 +5455,7 @@ describe("ending a Tendy", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const b = await bench(fake, { ...OPEN, elsewhere: [far] });
     expect(await b.roster.end(lead, PERSON, "done with it")).toEqual({
@@ -8639,6 +8728,7 @@ describe("a role whose Tendies work in a worktree", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const setup = {
       ...worktreeSetup(),
@@ -8719,6 +8809,7 @@ describe("a role whose Tendies work in a worktree", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const b = await bench(fakeWorld(FAKE_START), {
       ...worktreeSetup(),
@@ -11427,6 +11518,7 @@ describe("the person gives a Tendy a new parent", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const b = await bench(fakeWorld(FAKE_START), {
       ...OPEN,
@@ -11589,6 +11681,7 @@ describe("any Tendy places a Tendy among those beside it", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const b = await bench(fake, { ...OPEN, elsewhere: [far] });
     const revision = b.writer.doc().revision;
@@ -11747,6 +11840,7 @@ describe("a new Tendy's name", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const far = await rootless(fakeWorld(FAKE_START), {
       ...OPEN,
@@ -11810,6 +11904,7 @@ describe("a new Tendy's name", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     });
     const started = startedTendy(
       await far.roster.start(
@@ -13378,6 +13473,7 @@ describe("a restore and a forget of a Tendy that grew under a Tendy on the other
     owing: "nothing",
     generation: 0,
     stall: null,
+    restsOn: "nothing",
   };
 
   const underHome = async (b: Bench): Promise<TendyId> =>
@@ -13796,6 +13892,7 @@ describe("a sweep at start", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const fake = fakeWorld(FAKE_START);
     let minted = 0;
@@ -13997,6 +14094,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const setup = {
       ...worktreeSetup(),
@@ -14231,6 +14329,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const b = await bench(fakeWorld(FAKE_START), {
       ...OPEN,
@@ -16145,6 +16244,7 @@ describe("a Tendy under one on another machine", () => {
     owing: "nothing",
     generation: 0,
     stall: null,
+    restsOn: "nothing",
   };
   const FAR_BRIEF = "stock the devbox shelf";
   const ON_HOME: RosterEntry = {
@@ -16165,6 +16265,7 @@ describe("a Tendy under one on another machine", () => {
     owing: "nothing",
     generation: 0,
     stall: null,
+    restsOn: "nothing",
   };
   const onDevbox = (setup: Setup): Setup => ({
     ...setup,
@@ -16590,6 +16691,7 @@ describe("a garden that runs through the other machine", () => {
     owing: "nothing",
     generation: 0,
     stall: null,
+    restsOn: "nothing",
   });
   const startUnder = async (b: Bench, parent: TendyId): Promise<TendyId> =>
     startedTendy(
@@ -19327,6 +19429,7 @@ describe("a garden snoozed in this machine's Backyard", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
 
     const snoozedIn = async () => {
@@ -19846,6 +19949,7 @@ describe("what the role of the gardens Tend keeps for Settings refuses", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, elsewhere: [far] });
     const started = await startUnder(b, far.id, BUILDER, PERSON, null);
@@ -19878,6 +19982,7 @@ describe("what the role of the gardens Tend keeps for Settings refuses", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, elsewhere: [far] });
     const here = b.roster.keptHere(far.id);

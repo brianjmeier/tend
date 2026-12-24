@@ -2425,9 +2425,99 @@ const looked = async (
     )),
   );
   const waited = await waitedAll(tend, head, waits);
+  const stood = await standOn(tend, head);
   return outcomeOf(
-    [...answers, ...waited].find((one) => one.kind !== "done") ?? LOOKED,
+    [...answers, ...waited, stood].find((one) => one.kind !== "done") ?? LOOKED,
   );
+};
+
+const LANDS = "lands";
+
+const LANDS_WITHIN = 24 * 24 * 60 * 60_000;
+
+const LANDS_RENEWED_AFTER = LANDS_WITHIN / 2;
+
+const landsKeyOf = (head: TendyId): string => `lands/${head}`;
+
+const UNWAITED: ReadonlySet<Step> = new Set<Step>([
+  "landed",
+  "stopped",
+  "stalled",
+]);
+
+const landingWords = ({ title, stands }: Change): string =>
+  `${title} to land (${stands.step}${stands.line === "" ? "" : `, ${stands.line.charAt(0).toLowerCase()}${stands.line.slice(1)}`})`;
+
+const landsCodec = struct<{ readonly words: string; readonly at: number }>({
+  words: text,
+  at: whole,
+});
+
+const promiseLands = async (
+  tend: Tend,
+  head: TendyId,
+  words: string,
+): Promise<Answer> => {
+  const made = await tend.promise(head, LANDS, words, LANDS_WITHIN);
+  if (made.kind === "refused") return made;
+  const at = tend.world.clock.now();
+  return (
+    await tend.store.put(landsKeyOf(head), { words, at } as unknown as Json)
+  ).kind === "written"
+    ? LOOKED
+    : KEPT_NOTHING;
+};
+
+const endLands = async (tend: Tend, head: TendyId): Promise<Answer> => {
+  const ended = await tend.unpromise(head, LANDS, null);
+  if (ended.kind === "refused") return ended;
+  await tend.store.remove(landsKeyOf(head));
+  return LOOKED;
+};
+
+const landsAt = async (
+  tend: Tend,
+  head: TendyId,
+): Promise<{ readonly words: string; readonly at: number } | null> => {
+  const read = decodeWith(landsCodec, await tend.store.get(landsKeyOf(head)));
+  return read.kind === "decoded" ? read.value : null;
+};
+
+const standOn = async (tend: Tend, head: TendyId): Promise<Answer> => {
+  const changes = await changesIn(
+    tend,
+    head,
+    await tend.store.keys(),
+    true,
+    true,
+  );
+  const words = changes
+    .filter((one) => !UNWAITED.has(one.stands.step) && !one.withHead)
+    .map(landingWords)
+    .join("; ");
+  const was = await landsAt(tend, head);
+  if (words === "") return was === null ? LOOKED : endLands(tend, head);
+  return was?.words === words &&
+    tend.world.clock.now() - was.at < LANDS_RENEWED_AFTER
+    ? LOOKED
+    : promiseLands(tend, head, words);
+};
+
+const landsFrom = async (
+  tend: Tend,
+  title: string,
+  answer: Answer,
+): Promise<Answer> => {
+  const head = actsFor(tend.caller);
+  if (answer.kind !== "refused" && (await landsAt(tend, head)) === null)
+    await promiseLands(tend, head, `${title} to land`);
+  return answer;
+};
+
+const landsAfterDrop = async (tend: Tend, answer: Answer): Promise<Answer> => {
+  if (answer.kind !== "refused" && (await recordsOf(tend)) === null)
+    await endLands(tend, actsFor(tend.caller));
+  return answer;
 };
 
 const waitRefusal = (
@@ -2888,7 +2978,11 @@ type Change = {
   readonly movedAt: number;
   readonly beside: readonly Beside[];
   readonly waitsOn: readonly string[];
+  readonly withHead: boolean;
 };
+
+const steppedBack = (loop: Loop): boolean =>
+  loop.verdict === "changes" && loop.round > STEP_BACK_AFTER;
 
 // A Tendy's step reads stalled when its row does: it stalled, and it rests or a restart stopped it, not while it works, waits or holds.
 const stalls = (owing: RosterEntry | null): boolean =>
@@ -2970,7 +3064,7 @@ const standsOf = (
           ? roundLine(loop.round, loop.ciWait.failing ? CI_FAILING : CI_WAITING)
           : round,
     };
-  if (loop.verdict === "changes" && loop.round > STEP_BACK_AFTER)
+  if (steppedBack(loop))
     return {
       step: "changes asked",
       line: `round ${loop.round} · with garden lead`,
@@ -3063,6 +3157,7 @@ const changeOf = async (
     movedAt: loop.movedAt,
     beside: own ? besideOf(roster, loop) : [],
     waitsOn: [],
+    withHead: current.step === "changes asked" && steppedBack(loop),
   };
 };
 
@@ -3089,6 +3184,7 @@ const waitingChange = (
   movedAt: 0,
   beside: [],
   waitsOn: waiting.waitsOn,
+  withHead: false,
 });
 
 const changesIn = async (
@@ -3261,6 +3357,7 @@ const unloopedIn = async (
           movedAt: 0,
           beside,
           waitsOn: [],
+          withHead: false,
         },
       ];
     }),
@@ -3338,6 +3435,7 @@ const tendedOutside = async (
         { tendy: one.tendy as TendyId, words: "tends", reached: "tended by" },
       ],
       waitsOn: [],
+      withHead: false,
     }));
 };
 
@@ -3458,7 +3556,10 @@ const flowOf = async (tend: Tend, reading: TendyId): Promise<Json> => {
 
 const gardenOfKey = (key: string): string => {
   const [first, second] = key.split("/");
-  return first === "wait" || first === "flow" || first === "delayed"
+  return first === "wait" ||
+    first === "flow" ||
+    first === "delayed" ||
+    first === "lands"
     ? (second ?? "")
     : (first ?? "");
 };
@@ -3504,15 +3605,20 @@ export default defineToolkit({
       },
       onlyReads: false,
       calledBy: "anyone",
-      call: (tend, input) =>
-        start(tend, String(input.key), input.brief, input.waitsOn),
+      call: async (tend, input) =>
+        landsFrom(
+          tend,
+          String(input.key),
+          await start(tend, String(input.key), input.brief, input.waitsOn),
+        ),
     },
     drop: {
       says: DROP_SAYS,
       input: { key: "string" },
       onlyReads: false,
       calledBy: "anyone",
-      call: (tend, input) => drop(tend, input.key),
+      call: async (tend, input) =>
+        landsAfterDrop(tend, await drop(tend, input.key)),
     },
     take: {
       says: TAKE_SAYS,
@@ -3524,7 +3630,12 @@ export default defineToolkit({
       },
       onlyReads: false,
       calledBy: "anyone",
-      call: take,
+      call: async (tend, input) =>
+        landsFrom(
+          tend,
+          `${input.owner}/${input.repo}#${input.number}`,
+          await take(tend, input),
+        ),
     },
     reviewAgain: {
       says: REVIEW_AGAIN_SAYS,

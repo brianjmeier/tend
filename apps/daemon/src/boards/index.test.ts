@@ -1385,6 +1385,7 @@ describe("what each Tendy holds, as a garden's board reads it", () => {
     owing: "nothing",
     generation: 0,
     stall: null,
+    restsOn: "nothing",
   };
   const ran: readonly ListenerRan[] = [
     {

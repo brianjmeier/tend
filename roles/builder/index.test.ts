@@ -229,6 +229,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const skillOf = (held: Held, name: string): string | null =>
       held.skills.find((skill) => skill.name === name)?.body ?? null;

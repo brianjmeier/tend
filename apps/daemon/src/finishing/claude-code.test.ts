@@ -20,6 +20,8 @@ import {
   reminderRound,
   type Finishing,
 } from "../tendies/finishing";
+import { BACKGROUND_WORK } from "../tendies/index";
+import { restsOn } from "../tendies/rests";
 import {
   BACKGROUND_RECHECK_MS,
   conversations,
@@ -86,6 +88,7 @@ const entry = (
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 });
 
 const letter = (
@@ -279,8 +282,30 @@ const fixerOnClaudeCode = async () => {
     roster: () => ({
       entries: [entry(LEAD, "fern", null), entry(FIXER, "moss", LEAD)],
     }),
-    runs: () => talk.state().kind !== "idle" || talk.background() === "running",
-    awaitingApproval: () => false,
+    rests: restsOn({
+      entry: (tendy) =>
+        tendy === LEAD
+          ? entry(LEAD, "fern", null)
+          : tendy === FIXER
+            ? entry(FIXER, "moss", LEAD)
+            : null,
+      own: (tendy) => {
+        if (tendy !== FIXER) return null;
+        const now = talk.state();
+        if (now.kind !== "idle") return now;
+        return talk.background() === "running"
+          ? { kind: "waits", forStep: BACKGROUND_WORK }
+          : null;
+      },
+      approving: () => null,
+      started: (tendy) =>
+        [...parts.entries()]
+          .filter(([, part]) => part.starter === tendy)
+          .map(([id]) => id),
+      holder: () => "held",
+      when: (until) => until,
+      now: () => w.world.clock.now(),
+    }),
     kept: (tendy) => parts.get(tendy) ?? "none",
     keep: async (tendy, kept) => {
       parts.set(tendy, kept);
@@ -293,7 +318,6 @@ const fixerOnClaudeCode = async () => {
     },
     show: async (tendy) => done("shown", tendy),
     owes: () => [],
-    holder: () => "held",
     own: (what, work) => {
       void work(life.signal).catch((error: unknown) => report(what, error));
     },
