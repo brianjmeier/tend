@@ -555,6 +555,18 @@ enum TextCursor: Equatable, Encodable {
     }
 }
 
+/// Asks what lies at a place until the answer holds. Chrome works that out only once it is asked, later for a page that nobody sees, and can answer from before meanwhile.
+/// So a part of its page counts once it is named twice in a row. The bare page may be all there is, so that is asked for only so long.
+func asksUntilSure<Part>(_ ask: () -> Part?, isWeb: (Part) -> Bool, isPage: (Part) -> Bool, same: (Part, Part) -> Bool, isOver: () -> Bool, waits: () -> Void) {
+    var last: Part?
+    while true {
+        guard let now = ask(), isWeb(now), !isOver() else { return }
+        if let last, !isPage(now), same(last, now) { return }
+        last = now
+        waits()
+    }
+}
+
 /// Whether any of a window shows. Only windows of apps cover one: what the bar, the driver and macOS draw over everything lets it show.
 func shows(_ window: UInt32, in panes: [Pane]) -> Bool {
     guard let at = panes.firstIndex(where: { $0.number == window }), let frame = panes[at].bounds else { return false }
