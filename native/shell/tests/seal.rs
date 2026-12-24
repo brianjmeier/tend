@@ -75,10 +75,11 @@ const LINES: [&str; 11] = [
     "the app's own frame is drawn at its page's size: a words page read from outside, a scripted page from Tend's script, filling its card's room and as wide as a page wider than that, to its last line up to a ceiling of 40,000 px, one past the ceiling or that grows with its frame held with a press for the rest, and a words frame takes no pointer, even in a selected card, where a web link pressed over it opens through the app's opener and shows a hand and no other link opens or shows one, and a press that places a comment's spot or opens its pin over a link opens nothing",
 ];
 #[cfg(target_os = "macos")]
-const WINDOWS: [&str; 5] = ["mac", "ios", "open", "overlay", "layout"];
+const WINDOWS: [&str; 6] = ["mac", "ios", "open", "overlay", "overlay-out", "layout"];
 #[cfg(not(target_os = "macos"))]
 const WINDOWS: [&str; 4] = ["mac", "ios", "open", "layout"];
 const OVERLAID: &str = "overlay";
+const OVERLAID_OUT: &str = "overlay-out";
 const LAID_OUT: &str = "layout";
 const LAYOUT_SIZES: usize = 3;
 const DESKTOP_LAYOUT_PARTS: [&str; 3] = ["walk", "handles", "extras"];
@@ -558,14 +559,16 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     let opening = Arc::clone(&shell);
     let started = Instant::now();
     let policy_seen = Arc::clone(&seen);
-    let overlaid = base_window == OVERLAID;
+    let overlaid = base_window == OVERLAID || base_window == OVERLAID_OUT;
+    #[cfg(target_os = "macos")]
+    let kept_out = base_window == OVERLAID_OUT;
     let laid_out = base_window == LAID_OUT;
     let edges: Arc<OnceLock<(u32, u32)>> = Arc::default();
     let reaching = Arc::clone(&edges);
     let mut app = window::app(shell)
         .setup(move |app| {
             #[cfg(target_os = "macos")]
-            let opened = if overlaid { overlay::window_for(app.handle(), &opening, &app.state::<Overlay>(), "seal/top.html", false)? } else { window::titled(app.handle(), &opening, MAIN, "seal/top.html")? };
+            let opened = if overlaid { overlay::window_for(app.handle(), &opening, &app.state::<Overlay>(), "seal/top.html", kept_out)? } else { window::titled(app.handle(), &opening, MAIN, "seal/top.html")? };
             #[cfg(not(target_os = "macos"))]
             let opened = window::titled(app.handle(), &opening, MAIN, "seal/top.html")?;
             let policing = Arc::clone(&policy_seen);
@@ -791,7 +794,7 @@ fn run_slices(tasks: &[String]) -> Vec<WindowOutcome> {
         name if name.starts_with("layout:") && name.ends_with(":handles") => 1_u8,
         name if name.starts_with("layout:") => 2_u8,
         "mac:frames" | "mac" => 3_u8,
-        "overlay" | "ios" => 4_u8,
+        "overlay" | "overlay-out" | "ios" => 4_u8,
         "open" => 5_u8,
         _ => 6_u8,
     });
