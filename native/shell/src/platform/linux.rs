@@ -91,7 +91,7 @@ pub fn configure_builder(builder: Builder<Wry>, _data: &Path) -> Builder<Wry> {
 }
 
 #[tauri::command]
-fn overlay_set(on: bool, _keys: String) -> Result<(), String> {
+fn overlay_set(on: bool, _keys: String, _out_of_captures: bool) -> Result<(), String> {
     if on {
         Err("The floating panel is only available on macOS.".to_owned())
     } else {

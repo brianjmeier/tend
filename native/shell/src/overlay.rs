@@ -357,7 +357,7 @@ fn told(overlay: &Overlay, shown: Shown) -> Result<(), String> {
     overlay.with(|held| held.watchers.retain(|watcher| watcher.send(shown).is_ok()))
 }
 
-pub fn window_for<'app>(app: &'app AppHandle, shell: &Shell, overlay: &Overlay, page: &str) -> Result<WebviewWindowBuilder<'app, Wry, AppHandle>, String> {
+pub fn window_for<'app>(app: &'app AppHandle, shell: &Shell, overlay: &Overlay, page: &str, out_of_captures: bool) -> Result<WebviewWindowBuilder<'app, Wry, AppHandle>, String> {
     let (primary, screens) = screens_of(app)?;
     let seat = seat_of(read_seat(&overlay.seat_file), primary, &screens);
     overlay.with(|held| {
@@ -376,6 +376,7 @@ pub fn window_for<'app>(app: &'app AppHandle, shell: &Shell, overlay: &Overlay, 
         .shadow(false)
         .resizable(false)
         .skip_taskbar(true)
+        .content_protected(out_of_captures)
         .accept_first_mouse(true))
 }
 
@@ -393,11 +394,11 @@ pub fn floated(window: &WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
-fn make(app: &AppHandle, shell: &Shell, overlay: &Overlay) -> Result<(), String> {
+fn make(app: &AppHandle, shell: &Shell, overlay: &Overlay, out_of_captures: bool) -> Result<(), String> {
     if app.get_webview_window(OVERLAY).is_some() {
         return Ok(());
     }
-    let window = window_for(app, shell, overlay, OVERLAY_PAGE)?.build().map_err(|error| format!("Home's Tendy could not be given its window: {error}"))?;
+    let window = window_for(app, shell, overlay, OVERLAY_PAGE, out_of_captures)?.build().map_err(|error| format!("Home's Tendy could not be given its window: {error}"))?;
     floated(&window).map_err(|why| match gone(app) {
         Ok(()) => why,
         Err(left) => format!("{why}; {left}"),
@@ -446,9 +447,9 @@ fn hold_keys(app: &AppHandle, overlay: &Overlay, keys: Shortcut) -> Result<(), S
     }
 }
 
-fn on(app: &AppHandle, shell: &Shell, overlay: &Overlay, keys: &str) -> Result<(), String> {
+fn on(app: &AppHandle, shell: &Shell, overlay: &Overlay, keys: &str, out_of_captures: bool) -> Result<(), String> {
     let keys = keys_of(keys)?;
-    make(app, shell, overlay)?;
+    make(app, shell, overlay, out_of_captures)?;
     app.get_webview_panel(OVERLAY).map(|panel| panel.show()).map_err(|_| "Home's Tendy's window is not there to show".to_owned())?;
     hold_keys(app, overlay, keys)
 }
@@ -600,8 +601,8 @@ pub fn moved(window: &Window) {
 }
 
 #[tauri::command]
-pub fn overlay_set(app: AppHandle, shell: State<'_, std::sync::Arc<Shell>>, overlay: State<'_, Overlay>, on: bool, keys: String) -> Result<(), String> {
-    if on { self::on(&app, &shell, &overlay, &keys) } else { gone(&app) }
+pub fn overlay_set(app: AppHandle, shell: State<'_, std::sync::Arc<Shell>>, overlay: State<'_, Overlay>, on: bool, keys: String, out_of_captures: bool) -> Result<(), String> {
+    if on { self::on(&app, &shell, &overlay, &keys, out_of_captures) } else { gone(&app) }
 }
 
 #[tauri::command]

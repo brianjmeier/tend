@@ -1,13 +1,8 @@
 import type { Call } from "../../../../packages/client/src/index";
-import { SettingId } from "../../../../packages/protocol/src/index";
-import {
-  HERE_AGAIN_MS,
-  OVERLAY_OUT_OF_CAPTURES_SETTING,
-} from "../../../../packages/protocol/src/overlay";
+import { HERE_AGAIN_MS } from "../../../../packages/protocol/src/overlay";
 import type { Timers } from "../kit/timers";
 import { outcomeOf } from "../outcome";
-
-const OUT_OF_CAPTURES = SettingId.spelled(OVERLAY_OUT_OF_CAPTURES_SETTING);
+import { OVERLAY_OUT_OF_CAPTURES } from "./switch";
 
 export const CAPTURES_REFUSED =
   "Tend could not keep Home's Tendy out of screen recordings, so what Home says and its cards wait until it can. It tries again.";
@@ -69,8 +64,8 @@ export const capturesFollowed = (
     if (run !== reads) return;
     if (listed.kind !== "answer") return failed(CAPTURES_UNREAD);
     const out =
-      listed.answer.find((one) => one.setting.id === OUT_OF_CAPTURES)?.setting
-        .value === true;
+      listed.answer.find((one) => one.setting.id === OVERLAY_OUT_OF_CAPTURES)
+        ?.setting.value === true;
     settled = settled.then(() => settle(out, run));
     await settled;
   };

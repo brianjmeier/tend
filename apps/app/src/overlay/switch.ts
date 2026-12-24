@@ -6,6 +6,7 @@ import {
   OVERLAY_KEYS_DEFAULT,
   OVERLAY_KEYS_SETTING,
   OVERLAY_ON_SETTING,
+  OVERLAY_OUT_OF_CAPTURES_SETTING,
   spelledKeys,
   type Keys,
   type Modifier,
@@ -16,8 +17,11 @@ import type { Shell } from "../shell-bridge";
 
 export type OverlayChoice = { readonly on: boolean; readonly keys: Keys };
 
+/** The choice as this machine's settings hold it, and whether the window is kept out of screen recordings, as the setting is listed and on. */
+export type OverlayRead = OverlayChoice & { readonly outOfCaptures: boolean };
+
 export type OverlayKept = {
-  readonly read: () => Promise<OverlayChoice | null>;
+  readonly read: () => Promise<OverlayRead | null>;
   readonly write: (
     choice: OverlayChoice,
     was: OverlayChoice,
@@ -25,7 +29,11 @@ export type OverlayKept = {
 };
 
 export type OverlayShell = {
-  readonly set: (choice: OverlayChoice) => Promise<string | null>;
+  /** Whether the window is kept out of screen recordings counts only when the shell makes it. */
+  readonly set: (
+    choice: OverlayChoice,
+    outOfCaptures: boolean,
+  ) => Promise<string | null>;
 };
 
 export type OverlayEdge = OverlayKept &
@@ -40,6 +48,9 @@ export type OverlaySwitch = {
 
 export const OVERLAY_ON = SettingId.spelled(OVERLAY_ON_SETTING);
 export const OVERLAY_KEYS = SettingId.spelled(OVERLAY_KEYS_SETTING);
+export const OVERLAY_OUT_OF_CAPTURES = SettingId.spelled(
+  OVERLAY_OUT_OF_CAPTURES_SETTING,
+);
 
 const NOTHING_KEPT: OverlayChoice = { on: false, keys: OVERLAY_KEYS_DEFAULT };
 
@@ -83,6 +94,8 @@ export const keysSaid = (keys: Keys): string =>
 const sameChoice = (one: OverlayChoice, other: OverlayChoice): boolean =>
   one.on === other.on && spelledKeys(one.keys) === spelledKeys(other.keys);
 
+const choiceOf = ({ on, keys }: OverlayChoice): OverlayChoice => ({ on, keys });
+
 export const overlayKept = (call: Call): OverlayKept => ({
   read: async () => {
     const listed = outcomeOf(await call("settings.listHere", {}));
@@ -95,6 +108,7 @@ export const overlayKept = (call: Call): OverlayKept => ({
       keys:
         (typeof keys === "string" ? keysOf(keys) : null) ??
         OVERLAY_KEYS_DEFAULT,
+      outOfCaptures: valueOf(OVERLAY_OUT_OF_CAPTURES) === true,
     };
   },
   write: async (choice, was) => {
@@ -123,9 +137,13 @@ export const overlayKept = (call: Call): OverlayKept => ({
 });
 
 export const overlayShellOf = (shell: Shell): OverlayShell => ({
-  set: (choice) =>
+  set: (choice, outOfCaptures) =>
     shell
-      .invoke("overlay_set", { on: choice.on, keys: spelledKeys(choice.keys) })
+      .invoke("overlay_set", {
+        on: choice.on,
+        keys: spelledKeys(choice.keys),
+        outOfCaptures,
+      })
       .then(
         () => null,
         (error: unknown) => thrownWords(error),
@@ -136,7 +154,8 @@ export const keptOverlay = async (
   edge: OverlayEdge,
 ): Promise<OverlaySwitch> => {
   const read = await edge.read();
-  let chosen = read ?? NOTHING_KEPT;
+  let chosen = read === null ? NOTHING_KEPT : choiceOf(read);
+  let outOfCaptures = read?.outOfCaptures === true;
   let refused: string | null = null;
   const watchers = new Set<() => void>();
   const told = (): void => watchers.forEach((changed) => changed());
@@ -146,25 +165,27 @@ export const keptOverlay = async (
     return words;
   };
   const handed = async (choice: OverlayChoice): Promise<string | null> => {
-    const shellRefused = await edge.set(choice);
+    const shellRefused = await edge.set(choice, outOfCaptures);
     if (shellRefused !== null) {
-      await edge.set(chosen);
+      await edge.set(chosen, outOfCaptures);
       return shellRefused;
     }
     const daemonRefused = await edge.write(choice, chosen);
     if (daemonRefused !== null) {
-      await edge.set(chosen);
+      await edge.set(chosen, outOfCaptures);
       return daemonRefused;
     }
     chosen = choice;
     return null;
   };
-  if (read !== null) refused = await edge.set(read);
+  if (read !== null) refused = await edge.set(chosen, outOfCaptures);
   edge.onShown(() => {
     void edge.read().then(async (again) => {
-      if (again === null || sameChoice(again, chosen)) return;
-      chosen = again;
-      said(await edge.set(again));
+      if (again === null) return;
+      outOfCaptures = again.outOfCaptures;
+      if (sameChoice(again, chosen)) return;
+      chosen = choiceOf(again);
+      said(await edge.set(chosen, outOfCaptures));
     });
   });
   return {
