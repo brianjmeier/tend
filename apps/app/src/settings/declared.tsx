@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useContext, useRef, useState, type ReactNode } from "react";
 
 import {
   replacedWords,
@@ -46,7 +46,12 @@ import type { DeclaredState, Listing } from "./use-declared";
 import { ROW_LINE, SETTING, WIDE_FIELD } from "./row";
 import { OVERLAY_ALLOWED_SETTING } from "../../../../packages/protocol/src/overlay";
 import { readsAsAllowed } from "../../../../packages/tend/src/allowed-apps";
-import { addsToWords, SAFETY_RULES } from "./safety-row";
+import {
+  addsToWords,
+  awayFields,
+  HomeAwayShown,
+  SAFETY_RULES,
+} from "./safety-row";
 import { ImportRules } from "./import-rules";
 import { isSafetys } from "./safetys";
 import {
@@ -484,6 +489,9 @@ export function ListRow({
   const adds = addsToLine(listed, at, replaced);
   const own = isHere(listed.from, at.here);
   const isAllowedApps = setting.id === OVERLAY_ALLOWED_SETTING;
+  const homeAway = useContext(HomeAwayShown);
+  const isHomesAway =
+    homeAway && at.marks === "home" && setting.id === SAFETY_RULES;
   if (unreadable(listed))
     return (
       <div data-setting={setting.id} className={SETTING}>
@@ -536,7 +544,7 @@ export function ListRow({
         titledBy={control.titledBy}
         shows={control.shows}
         starts={control.starts}
-        fields={control.fields}
+        fields={isHomesAway ? awayFields(control.fields) : control.fields}
         offers={offersOf(at)}
         items={shownItems(listed, state.edits.get(setting.id), at.here)}
         isOwn={(from) => isHere(from, at.here)}
