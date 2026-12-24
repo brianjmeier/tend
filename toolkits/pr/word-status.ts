@@ -9,6 +9,7 @@ import {
   type Tend,
 } from "tend";
 
+import { heldKey } from "./asked";
 import type { PrRef } from "./reads";
 import { keyOf, type Tending } from "./record";
 import { markStand } from "./stand";
@@ -73,6 +74,7 @@ export const finishWord = async (
   state: "merged" | "closed",
 ): Promise<void> => {
   await markStand(tend, ref, null);
+  await tend.store.remove(heldKey(ref));
   await rememberWord(tend, ref, tending, terminal(state));
 };
 

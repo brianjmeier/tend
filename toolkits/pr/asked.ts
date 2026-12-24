@@ -22,6 +22,13 @@ export const NONE: Asked = { asked: [], refused: [] };
 
 export const askedKey = (pull: PrRef): string => `asking:${keyOf(pull)}`;
 
+export const heldKey = (pull: PrRef): string => `after-bot:${keyOf(pull)}`;
+
+export const heldOf = (kept: Json | null): readonly string[] => {
+  const read = decodeWith(list(text), kept);
+  return read.kind === "decoded" ? read.value : [];
+};
+
 export const askedOf = (kept: Json | null): Asked => {
   const read = decodeWith(
     asked,
