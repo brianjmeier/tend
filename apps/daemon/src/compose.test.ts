@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { UNPLANTED_WORDS } from "./tendies/kept";
+import { NONE_READ } from "../../../packages/protocol/src/overlay";
 import {
   chmod,
   cp,
@@ -3756,6 +3757,7 @@ describe("Home's Tendy over other windows is a setting of the machine whose daem
       ["overlay.excluded", excluded, from],
       ["overlay.allowed", [], "default"],
       ["overlay.watchFor", 1_800_000, "default"],
+      ["overlay.outOfCaptures", true, "default"],
     ];
     expect([before, written.map((one) => kindOfBody(one.body)), after]).toEqual(
       [
@@ -3783,6 +3785,61 @@ describe("Home's Tendy over other windows is a setting of the machine whose daem
         ],
       ],
     );
+  });
+});
+
+describe("keeping Home's Tendy out of screen recordings and shares", () => {
+  test("is on until the person turns it off on that machine, takes only on or off, is never a garden's, and wakes the overlay's page at once", async () => {
+    const daemon = await posted(POST_TOOL);
+    const home = await homeOf(daemon);
+    const valueOf = async () =>
+      (
+        (await rpc(daemon, "settings.listHere", daemon.app, {})).body as {
+          readonly setting: { readonly id: string; readonly value: Json };
+        }[]
+      ).find((one) => one.setting.id === "overlay.outOfCaptures")?.setting
+        .value;
+    const before = await valueOf();
+    const { changes } = await rpcAnswer(daemon, "overlay.here", daemon.app, {
+      changes: NONE_READ,
+      shown: true,
+    });
+    const waits = rpcAnswer(daemon, "overlay.here", daemon.app, {
+      changes,
+      shown: true,
+    });
+    const written = await Promise.all([
+      rpc(daemon, "settings.writeHere", daemon.app, {
+        id: "overlay.outOfCaptures",
+        path: [],
+        value: "no",
+      }),
+      rpc(daemon, "settings.write", daemon.app, {
+        tendy: home,
+        id: "overlay.outOfCaptures",
+        path: [],
+        value: false,
+      }),
+      rpc(daemon, "settings.writeHere", daemon.app, {
+        id: "overlay.outOfCaptures",
+        path: [],
+        value: false,
+      }),
+    ]);
+    const heard = (await waits).changes;
+    const after = await valueOf();
+    await daemon.stop();
+    expect([
+      before,
+      written.map((one) => kindOfBody(one.body)),
+      heard > changes,
+      after,
+    ]).toEqual([
+      true,
+      ["refused invalid", "refused invalid", "done"],
+      true,
+      false,
+    ]);
   });
 });
 

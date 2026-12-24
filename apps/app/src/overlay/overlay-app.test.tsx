@@ -28,6 +28,7 @@ import {
   type Row,
 } from "../../../../packages/protocol/src/index";
 import {
+  OVERLAY_OUT_OF_CAPTURES_SETTING,
   type DrawsTendy,
   type Glance,
   type LetGo,
@@ -106,6 +107,7 @@ const fakeTray = () => {
     holds: (kind) => void asked.push(`holds ${kind}`),
     tell: (telling) => void asked.push(`tell ${telling}`),
     settled: () => void asked.push("settled"),
+    outOfCaptures: (out) => void asked.push(`out of captures: ${out}`),
     letGo: async (inUse, sees) => {
       asked.push(`let go, in use: ${inUse}, ${sees}`);
       if (isStuck) throw "Home's Tendy could not let the keyboard go";
@@ -1846,6 +1848,25 @@ describe("Home's Tendy while the Mac draws it out at work", () => {
     await out.tells({ n: 1, drawn: "hidden" });
     await out.loses();
     await waitFor(() => expect(out.seen().drawing).toBe(true));
+  });
+});
+
+describe("Home's Tendy in screen recordings and shares", () => {
+  test("is kept out of them from the start, and shown in them the moment the person turns that off, with no restart", async () => {
+    const home = await connected();
+    const { asked } = renderOverlay(home.client, home.clock, () => NOWHERE);
+    const captures = () =>
+      asked.filter((one) => one.startsWith("out of captures"));
+    await waitFor(() => expect(captures()).toEqual(["out of captures: true"]));
+    await act(() =>
+      home.write(SettingId.spelled(OVERLAY_OUT_OF_CAPTURES_SETTING), false),
+    );
+    await waitFor(() =>
+      expect(captures()).toEqual([
+        "out of captures: true",
+        "out of captures: false",
+      ]),
+    );
   });
 });
 

@@ -74,6 +74,7 @@ import {
   type Said,
 } from "./companion";
 import { SenseMarks } from "./ear-level";
+import { capturesFollowed } from "./captures";
 import { stayHere } from "./here";
 import { inUseOn, useKeyboard } from "./in-use";
 import type { EarState, HeardShown } from "./watch";
@@ -195,8 +196,10 @@ const useCompanion = (
   visibility: Visibility,
   letsGo: () => Promise<ChatKeyboard>,
   draws: (drawn: Drawn) => Promise<OnScreen | null>,
+  captures: () => Promise<void>,
 ) => {
   useEffect(() => companion.stop, [companion]);
+  useEffect(() => void captures(), [captures]);
   useEffect(
     () => visibility.watch((seen) => companion.hidden(seen === "hidden")),
     [visibility, companion],
@@ -208,11 +211,14 @@ const useCompanion = (
         client.call,
         clock,
         visibility,
-        () => void companion.reread(),
+        () => {
+          void companion.reread();
+          void captures();
+        },
         letsGo,
         draws,
       ),
-    [client, clock, visibility, companion, letsGo, draws],
+    [client, clock, visibility, companion, letsGo, draws, captures],
   );
   return useSyncExternalStore(companion.watch, companion.shown);
 };
@@ -913,6 +919,10 @@ export function OverlayApp({
     return went === "kept" ? (inUse ?? "used") : went;
   }, [tray]);
   const drawn = useDrawn(tray, sprite);
+  const captures = useMemo(
+    () => capturesFollowed(client.call, tray.outOfCaptures),
+    [client, tray],
+  );
   const senses = useCompanion(
     companion,
     shown.kind,
@@ -921,6 +931,7 @@ export function OverlayApp({
     visibility,
     letsGo,
     drawn.draws,
+    captures,
   );
   const sensing = sensesOf(senses.watching, senses.ear);
   const { leaving, ended } = useLeaving(shown.kind, tray, clock);

@@ -376,7 +376,8 @@ pub fn window_for<'app>(app: &'app AppHandle, shell: &Shell, overlay: &Overlay, 
         .shadow(false)
         .resizable(false)
         .skip_taskbar(true)
-        .accept_first_mouse(true))
+        .accept_first_mouse(true)
+        .content_protected(true))
 }
 
 pub fn floated(window: &WebviewWindow) -> Result<(), String> {
@@ -644,6 +645,11 @@ pub fn overlay_let_go(app: AppHandle, overlay: State<'_, Overlay>, in_use: bool,
 #[tauri::command]
 pub fn overlay_drag(window: WebviewWindow) -> Result<(), String> {
     window.start_dragging().map_err(|error| format!("Home's Tendy could not be moved: {error}"))
+}
+
+#[tauri::command]
+pub fn overlay_out_of_captures(window: WebviewWindow, out: bool) -> Result<(), String> {
+    window.set_content_protected(out).map_err(|error| format!("Tend could not change whether screen recordings show Home's Tendy: {error}"))
 }
 
 #[tauri::command]
