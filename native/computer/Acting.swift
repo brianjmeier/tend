@@ -32,9 +32,16 @@ struct Stance: Equatable {
         feet = CGPoint(x: min(max(x, screen.minX + size.width / 2), screen.maxX - size.width / 2),
                        y: min(max(y, screen.minY), screen.maxY - size.height))
     }
+
+    /// Standing on that point, as the overlay draws it.
+    init(standing feet: CGPoint) {
+        self.feet = feet
+        mirrored = false
+    }
 }
 
 private let GLIDE = 0.12
+private let GOES_BACK = 0.35
 private let TYPES_FOR = 0.9
 
 /// A point of all screens, as a panel that covers one of them has it. Outside that panel nothing of it shows.
@@ -77,6 +84,12 @@ final class Actor {
     }
 
     func appear(at spot: CGPoint) { stand(by: spot, over: 0) }
+
+    /// Stands where the overlay draws it, in its place.
+    func appear(standing feet: CGPoint) { take(Stance(standing: feet), over: 0) }
+
+    /// Goes back to where the overlay draws it, and says how long that takes.
+    func back(to feet: CGPoint) -> Double { take(Stance(standing: feet), over: GOES_BACK) }
 
     func follow(_ spot: CGPoint) { stand(by: spot, over: 0) }
 
@@ -136,7 +149,11 @@ final class Actor {
     @discardableResult
     private func stand(by spot: CGPoint, over seconds: Double) -> Double {
         let screen = NSScreen.screens.first { $0.frame.contains(spot) }?.frame ?? NSScreen.screens.first?.frame ?? stage.frame
-        let stance = Stance(by: spot, in: screen)
+        return take(Stance(by: spot, in: screen), over: seconds)
+    }
+
+    @discardableResult
+    private func take(_ stance: Stance, over seconds: Double) -> Double {
         let to = inside(stage.frame, CGPoint(x: stance.feet.x, y: stance.feet.y + Stance.size.height * 0.09))
         let from = place.presentation()?.position ?? place.position
         isMirrored = stance.mirrored

@@ -647,6 +647,11 @@ pub fn overlay_drag(window: WebviewWindow) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn overlay_seat(overlay: State<'_, Overlay>) -> Result<Point, String> {
+    overlay.with(|held| held.seat)
+}
+
+#[tauri::command]
 pub fn overlay_watch(overlay: State<'_, Overlay>, shown: Channel<Shown>) -> Result<(), String> {
     let now = overlay.with(|held| held.shown)?;
     shown.send(now).map_err(|error| format!("the overlay's page could not be told: {error}"))?;

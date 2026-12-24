@@ -414,6 +414,10 @@ import {
 } from "../describe";
 import type { ChatKeyboard } from "../../../protocol/src/overlay";
 import { pageBodyRefusal } from "../../../protocol/src/page-check";
+import type {
+  Drawn as OverlayDrawn,
+  OnScreen,
+} from "../../../protocol/src/overlay";
 import { drawnStaysWords, eraser, nothingDrawnWords } from "../erase";
 import { placer } from "../place";
 import {
@@ -642,6 +646,17 @@ export type Garden = RoleBook &
     keys(toolkit: string): Promise<readonly string[]>;
     trouble(group: ReportedGroup): void;
     proxying(real: Proxied): void;
+    /** The overlay shows that Tendy, standing there, or shows none. */
+    overlayShows(
+      shows: { readonly tendy: TendyId; readonly stands: OnScreen } | null,
+    ): void;
+    /** Keeps what the overlay answers back until the returned call gives it. */
+    overlayWaits(): () => void;
+    /** How the overlay was told to draw its Tendy, in order. */
+    overlayTold(): readonly {
+      readonly tendy: TendyId;
+      readonly drawn: OverlayDrawn;
+    }[];
   };
 
 export type Proxied = (
@@ -979,6 +994,13 @@ export const gardenDescribedBy = (
     return left === 0;
   };
   const chosen = new Map<SettingId, Json>();
+  let overlay: { readonly tendy: TendyId; readonly stands: OnScreen } | null =
+    null;
+  let overlayHeld: (() => void)[] | null = null;
+  const overlayTold: {
+    readonly tendy: TendyId;
+    readonly drawn: OverlayDrawn;
+  }[] = [];
   const automated = new Map<TendyId, Automations>();
   const automationsIn = (garden: TendyId): Json | null =>
     automated.get(garden) ?? chosen.get(AUTOMATIONS) ?? AUTOMATIONS_DEFAULT;
@@ -3414,6 +3436,14 @@ export const gardenDescribedBy = (
         return done("written", ALLOWED_APPS);
       },
       freeKeyboard: async () => chatAsked(),
+      overlayTendy: async (tendy, drawn) => {
+        overlayTold.push({ tendy, drawn });
+        const stands = overlay?.tendy === tendy ? overlay.stands : null;
+        const held = overlayHeld;
+        return held === null
+          ? stands
+          : new Promise((answer) => held.push(() => answer(stands)));
+      },
     },
     setting: (tend, setting) => {
       const declared = settings.get(setting);
@@ -4461,6 +4491,17 @@ export const gardenDescribedBy = (
     proxying: (real) => {
       proxied = real;
     },
+    overlayShows: (shows) => {
+      overlay = shows;
+    },
+    overlayWaits: () => {
+      overlayHeld = [];
+      return () => {
+        for (const answer of overlayHeld?.splice(0) ?? []) answer();
+        overlayHeld = null;
+      };
+    },
+    overlayTold: () => [...overlayTold],
     carry: carryNow,
     startFrom: startFromNow,
   };

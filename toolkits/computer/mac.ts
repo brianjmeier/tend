@@ -27,7 +27,7 @@ import {
   openBar,
   pastRowOf,
   rowOf,
-  type Act,
+  type Acting,
   type Bar,
   type Mode,
   type Said,
@@ -300,7 +300,7 @@ export type Mac = {
     now: Pick<Seen, "reading" | "secrets">,
   ): void;
   /** Shows the Tendy that has the computer acting, without waiting for it. */
-  showActing(tendy: TendyId, act: Act): void;
+  showActing(tendy: TendyId, act: Acting): void;
   /** Runs one call of a Tendy, told to end when the person stops it or it gives the computer back. */
   during(
     tendy: TendyId,
@@ -308,7 +308,8 @@ export type Mac = {
   ): Promise<Answer>;
 };
 
-const macOn = ({ world, folder }: Tend): Mac => {
+const macOn = (tend: Tend): Mac => {
+  const { world, folder } = tend;
   const helper = macHelperOf(world.program);
   const onBar = new Map<TendyId, OnBar>();
   const looks = new Map<TendyId, Map<number, Seen>>();
@@ -323,10 +324,41 @@ const macOn = ({ world, folder }: Tend): Mac => {
   let bar: Bar | null = null;
   let opening: Promise<unknown> = Promise.resolve();
   let idle: unknown = null;
+  /** The Tendy that came out of the overlay to take over, while it is out. */
+  let lent: TendyId | null = null;
+  let moving: Promise<void> = Promise.resolve();
+
+  /** Moves the overlay's Tendy out or back once it is done moving, so the overlay is told in the order it moves. */
+  const move = (work: () => Promise<void>): Promise<void> => {
+    const moved = moving.then(work);
+    moving = moved.catch(() => {});
+    return moved;
+  };
+
+  const overlayTendy = (
+    tendy: TendyId,
+    drawn: "shown" | "hidden",
+  ): Promise<Spot | null> =>
+    onlyOurs(tend)
+      .overlayTendy(tendy, drawn)
+      .catch(() => null);
 
   const hereNow = (tendy: TendyId): OnBar | null => {
     const one = onBar.get(tendy);
     return one?.isHere === true ? one : null;
+  };
+
+  /** The bar's Tendy goes back to where the overlay shows it, the overlay shows its own again, then the bar's leaves. */
+  const sendBack = (): void => {
+    const tendy = lent;
+    if (tendy === null) return;
+    lent = null;
+    const up = bar;
+    void move(async () => {
+      await up?.ask({ action: "arrived" });
+      await overlayTendy(tendy, "shown");
+      await up?.act({ does: "leave", at: null }).catch(() => up.close());
+    });
   };
 
   const redraw = async (): Promise<void> => {
@@ -334,6 +366,7 @@ const macOn = ({ world, folder }: Tend): Mac => {
       one.isHere ? rowOf(tendy, one) : pastRowOf(tendy, one),
     );
     await bar?.show(rows).catch(() => bar?.close());
+    if (lent !== null && hereNow(lent)?.mode.kind !== "front") sendBack();
   };
 
   const stopOf = (tendy: TendyId): AbortController => {
@@ -404,7 +437,11 @@ const macOn = ({ world, folder }: Tend): Mac => {
   const opened = async (): Promise<string | null> => {
     if (helper === null) return NEEDS_MAC;
     const [up, missing] = await Promise.all([
-      bar === null || bar.ended() ? openBar(world, helper, stop) : bar,
+      bar === null || bar.ended()
+        ? openBar(world, helper, stop, () => {
+            if (bar === null || bar.ended()) sendBack();
+          })
+        : bar,
       driver === null || driver.ended() ? missingGrants(world, helper) : null,
     ]);
     if (typeof up === "string") return up;
@@ -495,7 +532,7 @@ const macOn = ({ world, folder }: Tend): Mac => {
     return was?.kind === "front" && next.kind !== "front" ? was : next;
   };
 
-  const uses = (who: Who, mode: Mode | null): void => {
+  const uses = (who: Who, mode: Mode | null, place: Spot | null): void => {
     const kept = onBar.get(who.tendy);
     const was = hereNow(who.tendy);
     world.clock.clearTimeout(kept?.timer);
@@ -505,6 +542,7 @@ const macOn = ({ world, folder }: Tend): Mac => {
       face: who.face,
       isHere: true,
       mode: modeAfter(was?.mode, mode),
+      stands: place ?? was?.stands ?? null,
       worked: mode?.kind === "behind" ? mode.in : (was?.worked ?? null),
       windows: new Set([
         ...(was?.windows ?? []),
@@ -522,17 +560,42 @@ const macOn = ({ world, folder }: Tend): Mac => {
 
   const enter = (who: Who, mode: Mode | null): Promise<void> =>
     inTurn(async () => {
+      const stopping = stopOf(who.tendy).signal;
       const taken = takenFrom(who.tendy, mode);
       if (taken !== null) throw held("unreachable", taken);
       await notStopped(who);
       const closed = await opened();
       if (closed !== null) throw held("unreachable", closed);
+      const comesOut =
+        mode?.kind === "front" && hereNow(who.tendy)?.mode.kind !== "front";
+      if (comesOut) await moving;
+      const place = comesOut ? await overlayTendy(who.tendy, "shown") : null;
+      /** Ends the call in the Stop's words once the person pressed it, and sends back what came out meanwhile. */
+      const stillHolds = (): void => {
+        if (!stopping.aborted) return;
+        if (lent === who.tendy) sendBack();
+        throw held("denied", thrownWords(stopping.reason));
+      };
+      // The person may have pressed Stop while the bar opened, the overlay was asked or the Stops were read.
       await notStopped(who);
-      uses(who, mode);
+      stillHolds();
+      uses(who, mode, place);
+      // Out from here on, so a Stop while the bar draws it sends it back.
+      if (place !== null) lent = who.tendy;
       world.clock.clearTimeout(idle);
       idle = world.clock.setTimeout(() => void inTurn(closeAll), IDLE_MS);
       await redraw();
-      if (bar === null || bar.ended()) throw held("unreachable", BAR_GONE);
+      const up = bar;
+      if (up === null || up.ended()) throw held("unreachable", BAR_GONE);
+      stillHolds();
+      if (place === null) return;
+      // The bar draws it where the overlay shows it, and only then does the overlay hide its own.
+      await move(async () => {
+        const drawn = await up.ask({ action: "arrived" });
+        if (drawn !== null && lent === who.tendy)
+          await overlayTendy(who.tendy, "hidden");
+      });
+      stillHolds();
     });
 
   const call = async (

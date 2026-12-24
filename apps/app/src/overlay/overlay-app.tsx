@@ -26,7 +26,11 @@ import type {
   TendyId,
   WaitingCall,
 } from "../../../../packages/protocol/src/index";
-import type { ChatKeyboard } from "../../../../packages/protocol/src/overlay";
+import type {
+  ChatKeyboard,
+  Drawn,
+  OnScreen,
+} from "../../../../packages/protocol/src/overlay";
 import type { Clock, Ids } from "../../../../packages/world/src/index";
 import type { FilePorts } from "../composer/attachments";
 import {
@@ -57,7 +61,7 @@ import type { Visibility } from "../transcript/visibility";
 import { dataOf, useDaemon } from "../use-daemon";
 import { NOW_EVERY_MS, useNow } from "../use-now";
 import { allowingOf } from "./senses";
-import { AT_REST, type TrayPort, type TrayShown } from "./tray";
+import { AT_REST, DRAWN_AS, type TrayPort, type TrayShown } from "./tray";
 import {
   companionOf,
   companionPortsOf,
@@ -172,6 +176,7 @@ const useCompanion = (
   clock: Timers,
   visibility: Visibility,
   letsGo: () => Promise<ChatKeyboard>,
+  draws: (drawn: Drawn) => Promise<OnScreen | null>,
 ) => {
   useEffect(() => companion.stop, [companion]);
   useEffect(
@@ -187,10 +192,49 @@ const useCompanion = (
         visibility,
         () => void companion.reread(),
         letsGo,
+        draws,
       ),
-    [client, clock, visibility, companion, letsGo],
+    [client, clock, visibility, companion, letsGo, draws],
   );
   return useSyncExternalStore(companion.watch, companion.shown);
+};
+
+/** Where the Tendy's feet stand on the screen, from where it rests and where it is drawn inside its button. */
+export const feetOf = (seat: OnScreen, button: HTMLElement): OnScreen => {
+  const rests = button.getBoundingClientRect();
+  const drawn =
+    button.querySelector("[data-sprite]")?.getBoundingClientRect() ?? rests;
+  return {
+    x: seat.x + drawn.left - rests.left + drawn.width / 2,
+    y: seat.y + drawn.bottom - rests.top,
+  };
+};
+
+/** Hides Home's Tendy while the Mac draws it out at work, and shows it again, then says where it stands. */
+const useDrawn = (
+  tray: TrayPort,
+  sprite: { readonly current: HTMLElement | null },
+) => {
+  const [drawn, setDrawn] = useState<{
+    readonly n: number;
+    readonly drawn: Drawn;
+  }>({ n: 0, drawn: "shown" });
+  const painted = useRef<(() => void)[]>([]);
+  useEffect(() => {
+    for (const done of painted.current.splice(0)) done();
+  }, [drawn]);
+  const draws = useCallback(
+    async (now: Drawn): Promise<OnScreen | null> => {
+      await new Promise<void>((done) => {
+        painted.current.push(done);
+        setDrawn((was) => ({ n: was.n + 1, drawn: now }));
+      });
+      const seat = await tray.seat();
+      return sprite.current === null ? null : feetOf(seat, sprite.current);
+    },
+    [tray, sprite],
+  );
+  return { hidden: drawn.drawn === "hidden", draws };
 };
 
 const READING_REPLIES: Replies = { kind: "reading" };
@@ -679,6 +723,7 @@ export function OverlayApp({
     if (went === "let-go") lost();
     return went === "kept" ? (inUse ?? "used") : went;
   }, [tray]);
+  const drawn = useDrawn(tray, sprite);
   const senses = useCompanion(
     companion,
     shown.kind,
@@ -686,6 +731,7 @@ export function OverlayApp({
     clock,
     visibility,
     letsGo,
+    drawn.draws,
   );
   const sensing = sensesOf(senses.watching, senses.ear);
   const { leaving, ended } = useLeaving(shown.kind, tray, clock);
@@ -857,12 +903,17 @@ export function OverlayApp({
           data-watching={senses.watching ? "" : undefined}
           data-ear={senses.ear}
           style={{ width: AT_REST.width, height: AT_REST.height }}
-          className="relative z-10 flex flex-none cursor-pointer touch-none items-start justify-center border-0 bg-transparent p-0 pt-1 focus-visible:outline-none [&:focus-visible_[data-sprite]]:[filter:drop-shadow(0_0_1px_var(--color-accent))_drop-shadow(0_0_1px_var(--color-accent))]"
+          className={cx(
+            drawn.hidden && "pointer-events-none",
+            "relative z-10 flex flex-none cursor-pointer touch-none items-start justify-center border-0 bg-transparent p-0 pt-1 focus-visible:outline-none [&:focus-visible_[data-sprite]]:[filter:drop-shadow(0_0_1px_var(--color-accent))_drop-shadow(0_0_1px_var(--color-accent))]",
+          )}
           onPointerDown={carry.down}
           onPointerMove={carry.move}
           onClick={carry.pressed}
         >
-          <Sprite palette="home" size="big" pose={pose} ahead={0} />
+          <span className={cx("contents", drawn.hidden && "invisible")}>
+            <Sprite palette="home" size={DRAWN_AS} pose={pose} ahead={0} />
+          </span>
           <SenseMarks
             watching={senses.watching}
             ear={senses.ear}

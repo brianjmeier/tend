@@ -478,6 +478,7 @@ export const playMac = (
       : null;
   };
   const readsMac = (told: { readonly [key: string]: unknown }): Json => {
+    if (told.action === "arrived") return {};
     if (told.action === "menus") return menus;
     if (told.action === "app") {
       const name = String(told.app).replace(/^.*\/|\.app$/g, "");

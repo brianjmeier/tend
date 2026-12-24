@@ -7,7 +7,8 @@ import {
   type Fetched,
   type HelperBuilt,
 } from "./mac-driver-fixture";
-import { SHEETS } from "../../app/src/face/sprite";
+import { drawnSize, SHEETS } from "../../app/src/face/sprite";
+import { DRAWN_AS } from "../../app/src/overlay/tray";
 import { FACES } from "./app";
 import { describe, expect, test } from "bun:test";
 
@@ -722,6 +723,18 @@ describe("what stops the build command from making the app", () => {
       expect(SHEETS[palette as keyof typeof FACES].sheet).toEndWith(
         `/tendy-${colour}-dense.webp`,
       );
+  });
+
+  test("a Tendy over the desktop is as big as the overlay draws Home's Tendy, so the one that comes out of the overlay is the same", async () => {
+    const acting = await Bun.file(
+      `${import.meta.dir}/../../../native/computer/Acting.swift`,
+    ).text();
+    const [, width, height] =
+      /static let size = CGSize\(width: (\d+), height: (\d+)\)/.exec(acting) ??
+      [];
+    expect({ width: Number(width), height: Number(height) }).toEqual(
+      drawnSize(DRAWN_AS),
+    );
   });
 
   test("a cua-driver that cannot be fetched, is not the pinned file or does not unpack stops the build before signing", async () => {

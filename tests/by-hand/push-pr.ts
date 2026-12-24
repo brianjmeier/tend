@@ -184,6 +184,7 @@ const hostFor = (
     computer: {
       allowApp: absent("allowApp"),
       freeKeyboard: absent("freeKeyboard"),
+      overlayTendy: absent("overlayTendy"),
     },
     lastWrote: absent("lastWrote"),
     pressable: absent("pressable"),

@@ -1,3 +1,6 @@
+import type { OnScreen } from "../../../../packages/protocol/src/overlay";
+import type { SpriteSize } from "../face/sprite";
+
 export type TrayShown = {
   readonly kind: "away" | "open" | "told";
   readonly left: boolean;
@@ -8,8 +11,12 @@ export const AT_REST = { width: 112, height: 120 } as const;
 
 /** What the shell did with the keyboard. It keeps it where the page says that the person uses it. */
 export type KeyboardLet = "elsewhere" | "let-go" | "kept";
+/** How big the overlay draws Home's Tendy. */
+export const DRAWN_AS: SpriteSize = "big";
 
 export type TrayPort = {
+  /** The top left of where Home's Tendy rests, from the top left of the main screen. */
+  readonly seat: () => Promise<OnScreen>;
   readonly watch: (shown: (now: TrayShown) => void) => () => void;
   readonly press: () => void;
   readonly putAway: () => void;
