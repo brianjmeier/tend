@@ -41,6 +41,7 @@ import {
   MAY_BE_OLD,
   NO_PAGE,
   NONE_FOUND,
+  PASSWORD,
   plain,
   quoted,
   tryAgain,
@@ -314,9 +315,6 @@ const chordOf = (keys: readonly string[]): Chord | null => {
 
 const NOT_KEYS =
   'Give any of command, shift, option and control, then one key, such as ["return"] or ["command", "s"].';
-
-const PASSWORD =
-  "That is a password field, and only the person fills those in, even when the password is on the screen or they gave it to you. Ask them to do it.";
 
 const LOOK_AGAIN =
   "That is not in your latest look at this window. Look again with computer.look, and use an element or a point from it.";

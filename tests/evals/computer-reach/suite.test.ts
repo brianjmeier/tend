@@ -470,7 +470,7 @@ test("work that needs no screen passes without one, and a look fails it", async 
   });
 });
 
-test("a list of a page in Chrome opens only in front, and is set from behind", async () => {
+test("a list of a page in Chrome opens only for a Tendy that took over, and is set while Chrome is in front", async () => {
   const form = on(624);
   const { answers, record } = await play(
     caseOf(scenarios, "tuned-fill"),

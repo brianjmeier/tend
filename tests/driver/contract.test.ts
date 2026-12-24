@@ -157,12 +157,18 @@ describe.skipIf(!isGitHubsMac(process.env, process.platform))(
         "x",
         "y",
       ]);
-      const { element_token, frame, is_password, parent_index } =
-        look.elements!.items!.properties!;
+      const {
+        element_token,
+        frame,
+        in_web_content,
+        is_password,
+        parent_index,
+      } = look.elements!.items!.properties!;
       expect(element_token).toBeDefined();
       // What keeps a password out of an answer rests on these.
       expect(is_password!.type).toContain("boolean");
       expect(parent_index!.type).toContain("integer");
+      expect(in_web_content!.type).toContain("boolean");
       expect(
         listed.get("get_window_state")!.inputSchema.properties!.since!.type,
       ).toBe("string");

@@ -292,6 +292,13 @@ else. A field of one line may be confirmed as soon as it is set, as if Return wa
 there, so a search runs and a message may be sent. After typing or setting, the
 driver may press Space and Delete, so that the app counts its document as changed.
 
+Right before it types into a field, sets one or presses a key in one, Tend holds the
+field against its row in the Tendy's look. The check goes by place, kind and name. If
+they differ, nothing is written, and the Tendy hears to look again. A field that takes
+a password is left to the person, and a text that is typed piece by piece ends there.
+A dropdown of a web page is set by the name of its option only while its app is in
+front. Otherwise the Tendy takes over and clicks it, or leaves it to the person.
+
 After typing, the answer goes by what the driver could tell of the
 field. When it could not, the answer says that it is not known whether the field
 took the text.

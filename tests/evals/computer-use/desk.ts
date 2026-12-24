@@ -226,7 +226,7 @@ export const playDesk = (
     return `    - ${at === null ? "" : `[${at}] `}${role}${name === "" ? "" : ` "${name}"`}${held === undefined ? "" : ` = "${held}"`}${more.length === 0 ? "" : ` [${more.join(" ")}]`}`;
   };
 
-  const elementsOf = (id: string, rows: readonly Row[]) =>
+  const elementsOf = (app: App, id: string, rows: readonly Row[]) =>
     rows.flatMap(({ part, at }) =>
       at === null
         ? []
@@ -234,6 +234,10 @@ export const playDesk = (
             {
               element_token: `${id}:${at}`,
               role: part.role,
+              title: part.name,
+              ...(isChromium(app) && part.id !== TOOLBAR
+                ? { in_web_content: true }
+                : {}),
               ...(part.secure === true ? { subrole: "AXSecureTextField" } : {}),
               is_password: part.secure === true,
               frame: {
@@ -304,7 +308,7 @@ export const playDesk = (
               truncated: true,
               truncation_hint: `Tree truncated at max_elements=${ROWS_READ} (${missing} more node(s) not shown). Pass a larger max_elements, or query/max_depth to reach the rest.`,
             }),
-        elements: elementsOf(id, read),
+        elements: elementsOf(app, id, read),
         tree_markdown: [
           `- AXApplication "${app.app}"`,
           `  - AXWindow "${app.title()}"`,
@@ -361,7 +365,7 @@ export const playDesk = (
         ...added.map((one) => `${isMoved ? "+" : "~"} ${one}`),
         ...(isMoved ? gone.map((one) => `- ${one}`) : []),
       ].join("\n"),
-      elements: elementsOf(id, rows),
+      elements: elementsOf(app, id, rows),
     });
   };
 
@@ -738,6 +742,8 @@ export const playDesk = (
     const app = shown().find((one) => one.window === asked.window);
     if (app === undefined) return {};
     if (asked.raise === true) raise(app);
+    const field = asked.field as
+      { readonly role: string; readonly name: string } | undefined;
     const points = asked.points as
       readonly { readonly x: number; readonly y: number }[] | undefined;
     return {
@@ -747,6 +753,18 @@ export const playDesk = (
       panel: desk.apps.some((one) => one.pid === app.pid && one.panel?.())
         ? "up"
         : "none",
+      ...(field === undefined
+        ? {}
+        : {
+            field: partsOf(app).some(
+              (one) =>
+                one.role === field.role &&
+                one.name === field.name &&
+                one.secure !== true,
+            )
+              ? "same"
+              : "changed",
+          }),
       ...(points === undefined
         ? {}
         : {
