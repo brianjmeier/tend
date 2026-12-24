@@ -13,7 +13,7 @@ import {
 } from "tend";
 import { allow, askApp, CARD_NEEDED, cardGone, notNow } from "./allow";
 import type { Act } from "./bar";
-import { changedInTime, UNCHANGED } from "./changed";
+import { changedInTime } from "./changed";
 import type { Told } from "./driver";
 import {
   macOf,
@@ -22,6 +22,7 @@ import {
   type Doing,
   type Front,
   type Listed,
+  type Place,
   type Who,
 } from "./mac";
 import {
@@ -121,7 +122,14 @@ const ofWriting = (told: Told): Told =>
   withoutFront(told, TO_THE_FRONT, [NOT_FROM_BEHIND], [MAY_NOT_ARRIVE]);
 
 const ONLY_REAL_POINTER =
-  "Some apps take only the real pointer. If a look shows that nothing changed either, tell the person.";
+  "Some apps take only the real pointer. If a look shows that nothing changed, click the same place again: that click goes with it.";
+// A Tendy that reads a point off a new picture is a little off the last one.
+const SAME_PLACE = 5;
+const isSamePlace = (one: Place | null, other: Place | null): boolean =>
+  one !== null &&
+  other !== null &&
+  one.window === other.window &&
+  Math.hypot(one.x - other.x, one.y - other.y) <= SAME_PLACE;
 /** How the driver says that it sent nothing and clicks there only with the real pointer. The second is for a dropdown of a web page. */
 const ONLY_BY_POINTER: readonly unknown[] = [
   "background_unavailable",
@@ -418,12 +426,19 @@ const acted = async (
   if (key !== null) return refused("invalid", key);
   const at = typeof aim === "string" ? { element_token: aim } : aim;
   const isUnread = typeof aim !== "string" && seen.isMissingRows;
-  let isByPointer = false;
+  const points = aims.flatMap(seen.pointsAt);
+  const place =
+    name === "click" && mac.isFront(tendy) && points[0] !== undefined
+      ? { ...points[0], window: target.window }
+      : null;
+  const isSecond = isSamePlace(mac.inVain(tendy), place);
+  if (!isSecond) mac.clickedInVain(tendy, null);
+  let isByPointer = isSecond;
   const inFront: Front | null = mac.isFront(tendy)
     ? {
-        points: aims.flatMap(seen.pointsAt),
+        points,
         needsPointer:
-          name === "click"
+          name === "click" && !isSecond
             ? (told) => {
                 isByPointer = needsPointer(told, isUnread);
                 return isByPointer;
@@ -453,14 +468,16 @@ const acted = async (
           ? ofWriting(told)
           : withoutFront(told, ANY_FRONT, [], []);
     if (said.kind === "refused") return answerOf(said);
-    const changed = await changedInTime(doing, target);
-    const isInVain = changed === UNCHANGED && front !== null && !isByPointer;
+    const { words, isSeen } = await changedInTime(doing, target);
+    mac.clickedInVain(tendy, isSeen ? null : place);
     return done(
       "said",
       [
         inOurWords(textOf(said)),
-        ...(changed === null ? [] : [changed]),
-        ...(isInVain ? [ONLY_REAL_POINTER] : []),
+        ...(words === null ? [] : [words]),
+        ...(place !== null && !isSeen && !isByPointer
+          ? [ONLY_REAL_POINTER]
+          : []),
       ].join("\n\n"),
     );
   };
@@ -536,8 +553,10 @@ const ofWindow = async (
       : null,
   );
   if (name === "windows") return windowsAnswer(await mac.windows(doing));
-  if (name === "open")
+  if (name === "open") {
+    mac.clickedInVain(who.tendy, null);
     return windowsAnswer(await mac.opens(doing, input.app as string));
+  }
   if (mac.listed(window) === null) await mac.windows(doing);
   const target = mac.listed(window);
   if (target === null) return refused("gone", NO_WINDOW);
@@ -774,7 +793,7 @@ export default defineToolkit({
       call: onMac("drag"),
     },
     takeOver: {
-      says: "Take the person's own pointer, and bring a window in front, for clicks, scrolls and drags. Text, keys, values and menus still go to the window alone. Only when the background cannot do it, such as a drag, or a click you looked for and did not see. The person sees it on every screen and can take it back at any time. It ends by itself after a minute without an action.",
+      says: "Take the person's own pointer, and bring a window in front, for clicks, scrolls and drags. Text, keys, values and menus still go to the window alone. Only when the background cannot do it, such as a drag, or a click you looked for and did not see. Such a click goes to the app alone first. If a look shows that nothing changed, click the same place again: that click goes with the pointer. The person sees it on every screen and can take it back at any time. It ends by itself after a minute without an action.",
       input: {
         why: {
           type: "string",

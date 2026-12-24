@@ -184,9 +184,12 @@ every app and space. It names the Tendy and says which of two things it does:
   in Notes in the background", with **Stop**. The person's pointer, keyboard
   and front window stay theirs.
 - **Taking over.** "Perilla is using your computer: moving the slides into
-  order", with **Take it back**. It uses your pointer for scrolls and drags, and
-  for a click only in an app that takes no other. Clicks, text, keys, values and
-  menu choices go to the one app, never to whatever is in front. A green edge surrounds every screen. The
+  order", with **Take it back**. It uses your pointer for scrolls and drags. A
+  click uses it only in an app that takes no other, on a page without rows, for
+  a dropdown of a web page, and at a place where the last click changed nothing
+  that Tend saw. All other clicks, and text, keys, values and menu choices, go
+  to the one app, never to whatever is in front. A green edge surrounds every
+  screen. The
   person can also press Escape, except while a password field has the keyboard:
   macOS hides every key from Tend then, and the button still works. One Tendy at a time can take over. That Tendy
   stands on the desktop in its role's colours, whether or not Home's overlay is
@@ -335,7 +338,9 @@ macOS draws stops the window under it, and another app's only when it covers the
 whole window. While taking over, a click goes to the app itself, so a window over
 the point does not catch it. When the driver says that it sent nothing, because
 the app takes only the real pointer, the page has no rows or the click would open
-a dropdown of a web page, the click is sent once more with that pointer. A click with it, a
+a dropdown of a web page, the click is sent once more with that pointer. A second
+click at the same place goes with it as well, unless Tend saw the first one change
+something. A click with it, a
 scroll or either end of a drag that another window would catch is not sent. Only
 for a click with the real pointer, dropdowns of web pages among them, a small gap
 stays open: a window that comes up

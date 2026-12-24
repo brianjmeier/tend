@@ -23,22 +23,30 @@ const TOO_SLOW =
 const NOT_READ =
   "What changed in this window was not read. Look again, and judge by that, before you go on.";
 
-export const UNCHANGED =
+const UNCHANGED =
   "No row of your latest look has changed after this yet. Look again before you repeat it.";
 
-/** What an action changed in its window, so that a look is often not needed. Null when that cannot be told. */
+/** What an action changed in its window, so that a look is often not needed. */
+export type Changed = {
+  /** Null when there is nothing to tell. */
+  readonly words: string | null;
+  /** Whether a change was seen. That none was is no proof, least of all in a window without rows. */
+  readonly isSeen: boolean;
+};
+const unseen = (words: string | null): Changed => ({ words, isSeen: false });
+
 const changedBy = async (
   doing: Doing,
   target: Window,
   /** Told whether the window is being read now, and does not wait behind another call. */
   reads: (now: boolean) => void,
-): Promise<string | null> => {
+): Promise<Changed> => {
   const { tend, who } = doing;
   const { window, app } = target;
   const mac = macOf(tend);
   const seen = mac.seen(who.tendy, window);
-  if (seen === null || seen.reading === null) return null;
-  if (mac.isSlow(window)) return TOO_SLOW;
+  if (seen === null || seen.reading === null) return unseen(null);
+  if (mac.isSlow(window)) return unseen(TOO_SLOW);
   const read = (since: string): Promise<Told> =>
     mac
       .after(
@@ -66,7 +74,9 @@ const changedBy = async (
     );
   }
   if (now.kind === "refused")
-    return "This window could not be read afterwards, and may have closed. List the windows again.";
+    return unseen(
+      "This window could not be read afterwards, and may have closed. List the windows again.",
+    );
   const { snapshot_id: reading } = now.facts;
   const status = now.facts.since_status;
   const why = whyNoRows(now.facts);
@@ -110,18 +120,21 @@ const changedBy = async (
         ]
       : []),
   ];
-  return words.length === 0 ? null : words.join("\n");
+  return {
+    words: words.length === 0 ? null : words.join("\n"),
+    isSeen: rows.length > 0 || opened.length > 0,
+  };
 };
 
 /** The same, or that nothing was read when it takes too long. The action was sent, so nothing that ends the reading makes it undone. */
 export const changedInTime = async (
   doing: Doing,
   target: Window,
-): Promise<string | null> => {
+): Promise<Changed> => {
   const { clock } = doing.tend.world;
   const late = new AbortController();
   let isReading = false;
-  const read = (): Promise<string | null> =>
+  const read = (): Promise<Changed> =>
     changedBy(
       {
         ...doing,
@@ -134,11 +147,11 @@ export const changedInTime = async (
     );
   return new Promise((resolve) => {
     const timer = clock.setTimeout(() => {
-      resolve(isReading ? TOO_SLOW : NOT_READ);
+      resolve(unseen(isReading ? TOO_SLOW : NOT_READ));
       late.abort();
     }, READ_MS);
     void read()
-      .catch(panelOver)
+      .catch((error: unknown) => unseen(panelOver(error)))
       .then((changed) => {
         clock.clearTimeout(timer);
         resolve(changed);
