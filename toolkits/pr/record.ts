@@ -159,6 +159,7 @@ export type Tending = {
   readonly left: Left | null;
   readonly fixers: Fixers | null;
   readonly branch: string | null;
+  readonly fork: boolean | null;
 };
 
 export type PrRecord = {
@@ -408,6 +409,7 @@ const record: Decoder<PrRecord> = struct<PrRecord>({
       left: nullable(struct<Left>({ why: text, owes: nullable(text) })),
       fixers: nullable(struct<Fixers>({ owing: text, count: whole })),
       branch: nullable(text),
+      fork: nullable(flag),
     }),
   ),
 });
@@ -425,13 +427,16 @@ const unreadable = (key: string, why: string): Refused => ({
 const ADDED_SINCE_FIRST: Pick<PrRecord, "nudgeRefused" | "verdicts" | "waits"> =
   { nudgeRefused: null, verdicts: [], waits: [] };
 
-const TENDING_ADDED: Pick<Tending, "left" | "fixers" | "branch" | "watching"> =
-  {
-    watching: true,
-    left: null,
-    fixers: null,
-    branch: null,
-  };
+const TENDING_ADDED: Pick<
+  Tending,
+  "left" | "fixers" | "branch" | "watching" | "fork"
+> = {
+  watching: true,
+  left: null,
+  fixers: null,
+  branch: null,
+  fork: null,
+};
 
 type Fields = { readonly [key: string]: Json };
 

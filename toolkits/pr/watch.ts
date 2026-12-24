@@ -140,6 +140,16 @@ const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
   const now = await readRecord(tend, tended);
   const me = callerOf(tend);
   if (now.kind === "kept" && me !== null && forTender(tend, now.record)) {
+    if (now.record.tending?.fork !== facts.fork) {
+      const known = await changeAt(tend, keyOf(tended), (record) => ({
+        record:
+          record.tending === null
+            ? record
+            : { ...record, tending: { ...record.tending, fork: facts.fork } },
+        value: null,
+      }));
+      if (known.kind === "refused") return failedOf(known);
+    }
     if (facts.state === "open")
       await markStand(
         tend,

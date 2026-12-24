@@ -80,7 +80,7 @@ describe("the record pr keeps per pull request", () => {
     ).toEqual({ kind: "kept", record: { ...EMPTY, nudged: "abc1234" } });
   });
 
-  test("a tending is kept with the pull request, the garden, who tends it, who tended it last, whether it is left alone and the Fixers started for it in a row and the branch its worktree went onto", () => {
+  test("a tending is kept with the pull request, the garden, who tends it, who tended it last, whether it is left alone and the Fixers started for it in a row, the branch its worktree went onto and whether it comes from a fork", () => {
     const tending = {
       pull: { owner: "Acme", repo: "Kettle", number: 7 },
       garden: "t-home",
@@ -90,6 +90,7 @@ describe("the record pr keeps per pull request", () => {
       fixers: { owing: "ci:abc", count: 2 },
       branch: "robin/kettle",
       watching: false,
+      fork: false,
     };
     expect(decodeRecord(KEY, { ...EMPTY, tending })).toEqual({
       kind: "kept",
@@ -97,7 +98,7 @@ describe("the record pr keeps per pull request", () => {
     });
   });
 
-  test("a holding kept before tenders, and before pull requests could be left alone, reads as its tending, not left, with no Fixers counted and no branch", () => {
+  test("a holding kept before tenders, and before pull requests could be left alone, reads as its tending, not left, with no Fixers counted, no branch and not yet known to be a fork or not", () => {
     const holding = {
       pull: { owner: "Acme", repo: "Kettle", number: 7 },
       garden: "t-home",
@@ -114,6 +115,7 @@ describe("the record pr keeps per pull request", () => {
           left: null,
           fixers: null,
           branch: null,
+          fork: null,
         },
       },
     });
