@@ -17,22 +17,28 @@ import {
   type PrFacts,
   type ReviewState,
 } from "../github/facts";
-import { actingOf } from "./acting";
+import { actingOf, byWatch } from "./acting";
 import { keyOf } from "./record";
 import type { PrRef } from "./reads";
 
 // A review ID identifies one immutable GitHub review, even after later pushes.
 // A new objection from the same reviewer has its own ID.
 const PREFIX = "human-dismissal:";
+
+export type Decider = "person" | "watch";
+
 export const decisionKey = (
   ref: PrRef,
   review: string,
   was: ReviewState,
   login: string,
-) => `${PREFIX}${JSON.stringify([keyOf(ref), review, was, loginKey(login)])}`;
+  by: Decider,
+) =>
+  `${PREFIX}${JSON.stringify([keyOf(ref), review, was, loginKey(login), ...(by === "watch" ? [by] : [])])}`;
 
-// True is an explicit human decision. False identifies a watch attempt,
-// including on machines whose GitHub login differs from this one.
+// Under a person's key, true is an explicit human decision and false a watch
+// attempt, including on machines whose GitHub login differs from this one.
+// Under a watch key, true is a dismissal GitHub confirmed to pr's watch.
 type Receipt = { readonly key: string; readonly person: boolean };
 
 const decisionsHere = async (tend: Tend, keys: readonly string[]) => {
@@ -120,26 +126,35 @@ export const withDismissals = async (
   if (!facts.dismissals.length) return facts;
   const events = facts.dismissals.map(({ review, by, was, viaTend }) => ({
     event: { review, by, was, ...(viaTend ? { viaTend } : {}) },
-    key:
+    keys:
       by && !by.bot && facts.tend !== null
-        ? decisionKey(ref, review, was, by.login)
+        ? {
+            person: decisionKey(ref, review, was, by.login, "person"),
+            watch: decisionKey(ref, review, was, by.login, "watch"),
+          }
         : null,
   }));
   const { decisions, unread } = await decisionsFor(
     tend,
-    events.flatMap(({ key }) => (key ? [key] : [])),
+    events.flatMap(({ keys }) => (keys ? [keys.person, keys.watch] : [])),
   );
-  const dismissals = events.map(({ event, key }): Dismissal => {
-    const decision = key === null ? undefined : decisions.get(key);
+  const dismissals = events.map(({ event, keys }): Dismissal => {
+    if (keys === null) return event;
+    const decision = decisions.get(keys.person);
+    const made = decisions.get(keys.watch) === true;
     return {
       ...event,
       ...(decision === undefined ? {} : { confirmedByPerson: decision }),
-      ...(decision === true || key === null || unread.length === 0
-        ? {}
-        : { unread }),
+      ...(made ? { madeByTend: true } : {}),
+      ...(decision === true || made || unread.length === 0 ? {} : { unread }),
     };
   });
   return { ...facts, dismissals };
+};
+
+const decides: { readonly [D in Decider]: (tend: Tend) => boolean } = {
+  person: (tend) => actingOf(tend).kind === "person",
+  watch: byWatch,
 };
 
 export const rememberDismissal = async (
@@ -148,10 +163,11 @@ export const rememberDismissal = async (
   review: string,
   was: ReviewState,
   login: string,
+  by: Decider,
 ): Promise<boolean> =>
-  actingOf(tend).kind === "person" &&
-  (await tend.store.put(decisionKey(ref, review, was, login), true)).kind ===
-    "written";
+  decides[by](tend) &&
+  (await tend.store.put(decisionKey(ref, review, was, login, by), true))
+    .kind === "written";
 
 // A PR card and a request from its tender must offer the very same operation.
 export const dismissalAction = (
