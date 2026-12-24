@@ -192,11 +192,14 @@ describe("databases.run", () => {
     ]);
   });
 
-  test("the command does not inherit a database address from Tend's own environment, so only the lease's env file can point it at one", async () => {
+  test("the command does not inherit a database address from Tend's own environment, so only the lease's env files can point it at one", async () => {
     const { g, w, shells } = fixture();
     g.choose("databases.checkout", {
       envFile: ".env",
       env: { SUPABASE_DB_URL: "{dbUrl}" },
+      otherEnvFiles: {
+        "apps/web/.env.local": { APP_DATABASE_URL: "{dbUrl:app_user}" },
+      },
       seed: [],
       seedNeeds: "db",
       seedRequires: "",
@@ -206,6 +209,7 @@ describe("databases.run", () => {
       ["PGHOST", "shared"],
       ["PGPASSWORD", "secret"],
       ["SUPABASE_DB_URL", "postgres://shared/db"],
+      ["APP_DATABASE_URL", "postgres://shared/db"],
       ["SUPABASE_SERVICE_ROLE_KEY", "shared"],
       ["HOME", "/home/me"],
     ] as const)
