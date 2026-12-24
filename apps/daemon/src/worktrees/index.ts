@@ -1,9 +1,11 @@
 import type { CheckBranch } from "../../../../packages/tend/src/branch";
 import { TendyId } from "../../../../packages/protocol/src/index";
 import {
+  nestedWords,
   oversizedWords,
   signedOutWords,
   type BranchFrom,
+  type Nested,
   type Oversized,
   type Remote,
   type Repo,
@@ -68,6 +70,12 @@ export type GaveUp =
       readonly at: string;
       readonly why: string;
       readonly files: readonly Oversized[];
+    }
+  | {
+      readonly kind: "nested";
+      readonly at: string;
+      readonly why: string;
+      readonly nested: readonly Nested[];
     };
 
 export type SavedChanges = {
@@ -76,6 +84,7 @@ export type SavedChanges = {
   readonly save: number;
   readonly remote: Remote;
   readonly ref: RefName;
+  readonly commit: CommitId;
   readonly files: number;
   readonly bytes: number;
   readonly when: number;
@@ -137,7 +146,12 @@ export type Worktrees = {
     | { readonly kind: "saved"; readonly saved: readonly SavedChanges[] }
     | RepoFault
   >;
-  dropSaved(tendy: TendyId, branch: string, save: number): Promise<Dropped>;
+  dropSaved(
+    tendy: TendyId,
+    branch: string,
+    save: number,
+    commit: CommitId,
+  ): Promise<Dropped>;
   held(): Promise<
     { readonly kind: "held"; readonly held: readonly Held[] } | RepoFault
   >;
@@ -203,6 +217,7 @@ export const faultWords = (fault: RepoFault): string => {
   if (fault.kind === "no-branch")
     return `the branch ${fault.branch} is no longer in this machine's clone, so nothing was checked out`;
   if (fault.kind === "signed-out") return signedOutWords(fault);
+  if (fault.kind === "nested") return nestedWords(fault.nested);
   if (fault.kind === "oversized")
     return oversizedWords(
       fault.files.map((one) => one.file),
@@ -371,6 +386,13 @@ export const worktrees = (
         `its commits could not be archived: ${faultWords(archived)}`,
       );
     const removed = await repo.removeWorktree(worktree.at, changes, largest);
+    if (removed.kind === "nested")
+      return {
+        kind: "nested",
+        at: worktree.at,
+        why: faultWords(removed),
+        nested: removed.nested,
+      };
     if (removed.kind === "oversized")
       return {
         kind: "oversized",
@@ -409,6 +431,7 @@ export const worktrees = (
       save,
       remote,
       ref: saved.ref,
+      commit: saved.commit,
       files: saved.files,
       bytes: saved.bytes,
       when: saved.when,
@@ -453,6 +476,7 @@ export const worktrees = (
     tendy: TendyId,
     branch: string,
     save: number,
+    commit: CommitId,
   ): Promise<Dropped> => {
     const listed = await savedIn();
     if (listed.kind !== "saved") return listed;
@@ -461,7 +485,7 @@ export const worktrees = (
         one.tendy === tendy && one.branch === branch && one.save === save,
     );
     if (found === undefined) return { kind: "none" };
-    const dropped = await repo.dropChanges(found.dir, found.ref);
+    const dropped = await repo.dropChanges(found.dir, found.ref, commit);
     if (dropped.kind !== "dropped") return dropped;
     const { dir: _dir, ...one } = found;
     return { kind: "dropped", saved: one };
@@ -664,7 +688,11 @@ export const sweepEvery = async (
     for (const one of swept) {
       const given = givenOf(one.given);
       const seen =
-        one.given.kind === "oversized" ? JSON.stringify(one.given.files) : null;
+        one.given.kind === "oversized"
+          ? JSON.stringify(one.given.files)
+          : one.given.kind === "nested"
+            ? JSON.stringify(one.given.nested)
+            : null;
       if (seen !== null) reported.set(one.at, seen);
       if (
         given.kind === "kept" &&

@@ -271,6 +271,39 @@ const serve = async (): Promise<Served> => {
       await writeFile(join(at, name, "README"), "edited in the submodule\n");
       return name;
     },
+    submoduleCommitted: async (at) => {
+      const name = `sub-${next()}`;
+      await benchGit(
+        [
+          "-c",
+          "protocol.file.allow=always",
+          "submodule",
+          "add",
+          "--quiet",
+          `file://${bare}`,
+          name,
+        ],
+        at,
+      );
+      await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
+      await writeFile(join(at, name, "README"), "committed in the submodule\n");
+      await benchGit(["commit", "--quiet", "-am", "inner"], join(at, name));
+      await benchGit(["add", "--", name], at);
+      await benchGit(["commit", "--quiet", "-m", `point ${name}`], at);
+      return name;
+    },
+    trackedClone: async (at) => {
+      const name = `src-${next()}`;
+      await mkdir(join(at, name));
+      await writeFile(join(at, name, "kept"), "tracked\n");
+      await benchGit(["add", "--", name], at);
+      await benchGit(["commit", "--quiet", "-m", `track ${name}`], at);
+      await benchGit(
+        ["init", "--quiet", "--initial-branch=main"],
+        join(at, name),
+      );
+      return name;
+    },
     holds: async (at, path) => {
       const found = await stat(join(at, path, ".git")).catch(() => null);
       return found !== null;

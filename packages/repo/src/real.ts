@@ -31,9 +31,9 @@ import {
   detachedWords,
   keptNowhereWords,
   movedOnWords,
-  nestedWords,
+  nextSave,
   noDefaultWords,
-  savedAt,
+  savedElsewhereWords,
   parseRemote,
   strandedOntoWords,
   strandedWords,
@@ -52,6 +52,7 @@ import {
   type Remote,
   type Repo,
   type RepoDir,
+  type Nested,
   type Oversized,
   type RepoFault,
   type Saved,
@@ -79,6 +80,7 @@ type Ledger = {
   readonly origin: Remote | null;
   readonly worktrees: readonly Kept[];
   readonly readings: readonly Reading[];
+  readonly saves: Readonly<Record<string, number>>;
 };
 
 type Pinned = Ledger & { readonly origin: Remote };
@@ -223,14 +225,29 @@ const parsedReadings = (raw: unknown): readonly Reading[] | null => {
   }));
 };
 
+const parsedSaves = (raw: unknown): Readonly<Record<string, number>> | null => {
+  if (raw === undefined) return {};
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw))
+    return null;
+  const entries = Object.entries(raw);
+  return entries.every(
+    ([, used]) => Number.isSafeInteger(used) && (used as number) > 0,
+  )
+    ? (Object.fromEntries(entries) as Record<string, number>)
+    : null;
+};
+
 const parsedRecord = (text: string): Ledger | null => {
   const raw = JSON.parse(text) as {
     remote?: unknown;
     origin?: unknown;
     worktrees?: unknown;
     readings?: unknown;
+    saves?: unknown;
   };
   const readings = parsedReadings(raw.readings);
+  const saves = parsedSaves(raw.saves);
+  if (saves === null) return null;
   if (
     typeof raw.remote !== "string" ||
     !Array.isArray(raw.worktrees) ||
@@ -260,7 +277,7 @@ const parsedRecord = (text: string): Ledger | null => {
       return null;
     worktrees.push({ at: each.at, branch, gitdir: each.gitdir });
   }
-  return { remote, origin, worktrees, readings };
+  return { remote, origin, worktrees, readings, saves };
 };
 
 const ceilingAbove = (folder: string): Pairs => [
@@ -1028,6 +1045,7 @@ export const gitRepo = (
           origin: kept,
           worktrees: [],
           readings: [],
+          saves: {},
         });
       if (record !== null && record.origin === null && kept !== null)
         await save(clone, { ...record, origin: kept });
@@ -1213,9 +1231,31 @@ export const gitRepo = (
         };
   };
 
+  const unpushedIn = async (path: string): Promise<boolean> => {
+    const none: Where = { kind: "none" };
+    const commits = await done(none, [
+      "-C",
+      path,
+      "rev-list",
+      "--max-count=1",
+      "HEAD",
+      "--branches",
+      "--not",
+      "--remotes",
+    ]);
+    const stashes = await done(none, ["-C", path, "stash", "list"]);
+    return (
+      typeof commits !== "string" ||
+      commits !== "" ||
+      typeof stashes !== "string" ||
+      stashes !== ""
+    );
+  };
+
   const nestedIn = async (
     where: Where,
-  ): Promise<{ readonly paths: readonly string[] } | RepoFault> => {
+    at: string,
+  ): Promise<readonly Nested[] | RepoFault> => {
     const others = await done(where, ["ls-files", "--others", "-z"]);
     if (typeof others !== "string") return others;
     const status = await done(where, [
@@ -1225,18 +1265,43 @@ export const gitRepo = (
       "--ignore-submodules=none",
     ]);
     if (typeof status !== "string") return status;
-    const clones = others
-      .split("\0")
-      .filter((entry) => entry.endsWith("/"))
-      .map((entry) => entry.slice(0, -1));
-    const modules = status.split("\0").flatMap((entry) => {
+    const staged = await done(where, ["ls-files", "--stage", "-z"]);
+    if (typeof staged !== "string") return staged;
+    const found = new Map<string, Nested["kind"]>();
+    for (const entry of others.split("\0"))
+      if (entry.endsWith("/")) found.set(entry.slice(0, -1), "clone");
+    for (const entry of status.split("\0")) {
       const fields = entry.split(" ");
       const pathAt = PATH_AT[fields[0] ?? ""];
-      return pathAt !== undefined && (fields[2] ?? "").startsWith("S")
-        ? [fields.slice(pathAt).join(" ")]
-        : [];
-    });
-    return { paths: [...new Set([...clones, ...modules])].sort() };
+      if (pathAt !== undefined && (fields[2] ?? "").startsWith("S"))
+        found.set(fields.slice(pathAt).join(" "), "submodule");
+    }
+    const folders = new Set<string>();
+    for (const entry of staged.split("\0").filter((one) => one !== "")) {
+      const mode = entry.slice(0, entry.indexOf(" "));
+      const path = entry.slice(entry.indexOf("\t") + 1);
+      if (
+        mode === "160000" &&
+        (await files.kind(`${at}/${path}/.git`)).kind !== "missing" &&
+        (await unpushedIn(`${at}/${path}`))
+      )
+        found.set(path, "submodule");
+      for (
+        let cut = path.indexOf("/");
+        cut > 0;
+        cut = path.indexOf("/", cut + 1)
+      )
+        folders.add(path.slice(0, cut));
+    }
+    for (const folder of folders)
+      if (
+        !found.has(folder) &&
+        (await files.kind(`${at}/${folder}/.git`)).kind !== "missing"
+      )
+        found.set(folder, "clone");
+    return [...found]
+      .map(([path, kind]) => ({ path, kind }))
+      .sort((one, other) => one.path.localeCompare(other.path));
   };
 
   const linkedIn = async (
@@ -1309,7 +1374,11 @@ export const gitRepo = (
       if (!tree.ok) return refusedBy(tree.stderr);
       const linked = await linkedIn(where, head, tree.stdout);
       if ("kind" in linked) return linked;
-      if (linked.length > 0) return refusedBy(nestedWords(linked));
+      if (linked.length > 0)
+        return {
+          kind: "nested",
+          nested: linked.map((path) => ({ path, kind: "submodule" })),
+        };
       const commit = await committed(tree.stdout, [head, indexed]);
       if (typeof commit !== "string") return commit;
       const inClone: Where = { kind: "clone", clone: found.clone };
@@ -1319,7 +1388,19 @@ export const gitRepo = (
         changes,
       ]);
       if (typeof taken !== "string") return taken;
-      const saved = savedAt(changes, taken.split("\n"));
+      const record = await readRecord(found.clone);
+      if (record === null) return { kind: "missing", path: found.clone };
+      if ("kind" in record) return record;
+      const number = nextSave(
+        changes,
+        taken.split("\n"),
+        record.saves[changes] ?? 0,
+      );
+      await save(found.clone, {
+        ...record,
+        saves: { ...record.saves, [changes]: number },
+      });
+      const saved = `${changes}/${number}` as RefName;
       const kept = await done(inClone, ["update-ref", "--", saved, commit, ""]);
       return typeof kept === "string" ? saved : kept;
     } finally {
@@ -1347,13 +1428,12 @@ export const gitRepo = (
       }
       const head = await headOf(found, "remove");
       if (typeof head !== "string") return head;
-      const nested = await nestedIn({
-        kind: "worktree",
-        clone: found.clone,
-        kept: found.kept,
-      });
+      const nested = await nestedIn(
+        { kind: "worktree", clone: found.clone, kept: found.kept },
+        at,
+      );
       if ("kind" in nested) return nested;
-      if (nested.paths.length > 0) return refusedBy(nestedWords(nested.paths));
+      if (nested.length > 0) return { kind: "nested", nested };
       const dirty = await changed(found, head);
       if (typeof dirty !== "boolean") return dirty;
       const saved = dirty ? await keep(found, head, changes, most) : null;
@@ -1405,19 +1485,22 @@ export const gitRepo = (
       if ("kind" in record) return record;
       const listed = await done({ kind: "clone", clone: dir.path }, [
         "for-each-ref",
-        "--format=%(refname) %(committerdate:unix)",
+        "--format=%(refname) %(objectname) %(committerdate:unix)",
         "refs/tend/changes",
       ]);
       if (typeof listed !== "string") return listed;
       const found: Saved[] = [];
       for (const line of listed.split("\n").filter((one) => one !== "")) {
-        const [name = "", seconds = ""] = line.split(" ");
+        const [name = "", object = "", seconds = ""] = line.split(" ");
+        const commit = parseCommitId(object);
+        if (typeof commit !== "string")
+          return refusedBy(`git listed ${object}, which is not a commit id`);
         const ref = parseRefName(name);
         if (typeof ref !== "string")
           return refusedBy(`git listed ${name}, which is not a ref name`);
         const weight = await weighed(dir.path, ref);
         if ("kind" in weight) return weight;
-        found.push({ ref, ...weight, when: Number(seconds) * 1000 });
+        found.push({ ref, commit, ...weight, when: Number(seconds) * 1000 });
       }
       return { kind: "saved", saved: found };
     });
@@ -1425,6 +1508,7 @@ export const gitRepo = (
   const dropChanges = (
     dir: RepoDir,
     changes: RefName,
+    commit: CommitId,
   ): Promise<{ readonly kind: "dropped" } | RepoFault> =>
     serially(async () => {
       const record = await readRecord(dir.path);
@@ -1432,12 +1516,13 @@ export const gitRepo = (
       if ("kind" in record) return record;
       const held = await resolve(dir.path, changes);
       if (held === null) return { kind: "missing", path: changes };
+      if (held !== commit) return refusedBy(savedElsewhereWords(changes));
       const dropped = await done({ kind: "clone", clone: dir.path }, [
         "update-ref",
         "-d",
         "--",
         changes,
-        held,
+        commit,
       ]);
       return typeof dropped === "string" ? { kind: "dropped" } : dropped;
     });

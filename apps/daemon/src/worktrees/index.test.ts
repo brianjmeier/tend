@@ -575,14 +575,61 @@ describe("worktrees", () => {
       ),
     );
     fake.touch(held.at);
-    fake.nest(held.at, "vendor/lib");
+    fake.nest(held.at, "vendor/lib", "clone");
+    const nested = [{ path: "vendor/lib", kind: "clone" }] as const;
 
     expect(await kept.giveUp(held, null)).toEqual({
-      kind: "failed",
+      kind: "nested",
       at: held.at,
-      why: nestedWords(["vendor/lib"]),
+      why: nestedWords(nested),
+      nested,
     });
     expect((await heldBy(kept)).map((one) => one.owner)).toEqual([ash]);
+  });
+
+  test("the sweep reports a worktree kept for a repository of its own once per path, and again only when another appears", async () => {
+    const fake = served();
+    const kept = over(fake);
+    const clock = manualClock(FAKE_START);
+    const reports: string[] = [];
+    const stop = new AbortController();
+    const settle = async (): Promise<void> => {
+      for (let turns = 0; turns < 50; turns += 1) await Promise.resolve();
+    };
+    const held = tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    fake.nest(held.at, "vendor/lib", "clone");
+    const sweeping = sweepEvery(
+      kept,
+      endedBut([]),
+      clock,
+      (what) => reports.push(what),
+      () => undefined,
+      () => undefined,
+      async () => {},
+      stop.signal,
+    );
+    const counts: number[] = [];
+    const hour = async (change: () => void): Promise<void> => {
+      change();
+      clock.advance(SWEEP_EVERY_MS);
+      await settle();
+      counts.push(reports.length);
+    };
+    await settle();
+    counts.push(reports.length);
+    await hour(() => undefined);
+    await hour(() => fake.nest(held.at, "sub", "submodule"));
+    await hour(() => undefined);
+    stop.abort();
+    await sweeping;
+
+    expect(counts).toEqual([1, 1, 2, 2]);
   });
 
   test("give up keeps a worktree whose unpushed commits cannot be archived, naming the fault, and removes nothing", async () => {
