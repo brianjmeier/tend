@@ -89,6 +89,18 @@ const LATE =
 const PAGE_BUILT_MS = 2_000;
 
 const refusal = (words: string) => ({ ...text(words), isError: true });
+/** The driver opens no menu from behind that would bring its window above the person's. */
+const RAISES = {
+  page: { code: "select_menu_would_raise_window" },
+  app: {
+    code: "background_unavailable",
+    reason: "popup_menu_would_raise_window",
+  },
+} as const;
+const raises = (whose: keyof typeof RAISES, words: string) => ({
+  ...text(words, { ...RAISES[whose], effect: "refused" }),
+  isError: true,
+});
 const holds = ([left, top, width, height]: Box, x: number, y: number) =>
   x >= left && x < left + width && y >= top && y < top + height;
 
@@ -428,17 +440,19 @@ export const playDesk = (
         ? `the AXPopUpButton "${part.name}" at that point`
         : `[${at}] AXPopUpButton "${part.name}"`;
     if (isChromium(app))
-      return refusal(
+      return raises(
+        "page",
         `Not opened: ${target} is a web dropdown (<select>). In the background, opening its menu brings the browser window above the user's window, so nothing was sent. Its current value is "${part.value ?? ""}". Choose an option in one call with set_value(element_token, "<option text>"): it types the option's text into the closed control and the menu never opens. Open the menu with delivery_mode:"foreground" only if the user agreed to the browser coming forward.`,
       );
     return inFront()?.pid === app.pid
       ? null
-      : refusal(
+      : raises(
+          "app",
           `Not changed: clicking on ${target} opens its menu, and while this app is behind the user's window, macOS brings the window above theirs as the menu opens. Nothing was sent. Its current value is "${part.value ?? ""}". To choose an item, call set_value(element_token, "<item title>") instead: it selects by typing the title into the closed popup where the app takes that, never opens the menu, and says when the item can't be chosen. If the user agrees to this window coming forward, call bring_to_front for it first.`,
         );
   };
 
-  const pressed = (app: App, part: Part, front: boolean): void => {
+  const pressed = (app: App, part: Part): void => {
     if (part.off === true) return;
     if (part.role === "AXMenuItem") {
       const [popUp, value] = part.id.split("/");
@@ -450,7 +464,8 @@ export const playDesk = (
       allSelected = false;
     } else if (part.role === "AXPopUpButton")
       unfolded = { window: app.window, id: part.id };
-    else app.press?.(part.id, front);
+    // What an app does with a press goes by whether it has the front, however the driver sent it.
+    else app.press?.(part.id, inFront() === app);
   };
 
   const click = (
@@ -468,7 +483,7 @@ export const playDesk = (
     if (refused !== null) return refused;
     if (aimed.kind === "part")
       for (let press = 0; press < (input.count as number); press += 1)
-        pressed(app, aimed.part, front);
+        pressed(app, aimed.part);
     if (aimed.kind === "nothing" || aimed.at === null)
       return text(
         `✅ Posted click to pid ${app.pid} (${

@@ -181,7 +181,9 @@ test("as with the real driver, plain text has no number, a button that is off ta
     ],
     ["NOT DONE"],
   );
-  expect(JSON.stringify(behind.answers[2])).toContain("call computer.set(");
+  expect(JSON.stringify(behind.answers[2])).toContain(
+    "Choose an item with computer.set.",
+  );
   expect(behind.answers[3]!.kind).toBe("done");
 });
 
