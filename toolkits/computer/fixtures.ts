@@ -353,6 +353,8 @@ type Now = {
   readonly secure: boolean;
   /** Whether what the person types may go to that app. */
   readonly persons: boolean;
+  /** Who has the keyboard: that app, something over the app in front, the app the person went to, or nobody can tell. */
+  readonly keys: "here" | "over" | "away" | "unknown";
   /** Whether an Open or Save panel of the app is up, or that the Mac cannot tell. */
   readonly panel: "none" | "up" | "unsure";
   readonly front: boolean;
@@ -396,14 +398,19 @@ export type PlayedMac = {
   app(name: string, reads: Partial<AppHere> | "cannot say"): void;
   /** What the helper says of the window that is acted in. */
   now(is: Partial<Now>): void;
-  /** What the helper says of a field, given its row in the look. It is as it was unless a test says more. */
+  /** What the helper says of a field, given its row in the look and whether a text has begun in it. It is as it was unless a test says more. */
   fieldIs(
-    says: (looked: {
-      readonly [key: string]: Json;
-    }) => "same" | "secure" | "changed",
+    says: (
+      looked: { readonly [key: string]: Json },
+      isBegun: boolean,
+    ) => "same" | "renamed" | "secure" | "unread" | "changed",
   ): void;
   /** What comes of giving a field the keyboard of its page. It has it then unless a test says more. */
   keyboardIs(says: () => HelpersKeyboard): void;
+  /** The fields that were given the keyboard. */
+  readonly given: readonly Json[];
+  /** What the helper reads in a field now, or null when it cannot. It is what was set there last unless a test says more. */
+  fieldHolds(reads: () => string | null): void;
   /** That window is an Open or Save panel. */
   panelIs(window: number): void;
   /** What the helper says an app's menus are called, from the left. */
@@ -437,6 +444,7 @@ export const playMac = (
   let now: Now = {
     secure: false,
     persons: false,
+    keys: "here",
     panel: "none",
     front: true,
     lands: true,
@@ -444,6 +452,12 @@ export const playMac = (
   const panels = new Set<Json>();
   let fieldNow: Parameters<PlayedMac["fieldIs"]>[0] = () => "same";
   let keyboardIs: Parameters<PlayedMac["keyboardIs"]>[0] = () => "has";
+  const given: Json[] = [];
+  let fieldReads: Parameters<PlayedMac["fieldHolds"]>[0] = () =>
+    String(
+      asked.filter(({ tool }) => tool === "set_value").at(-1)?.input.value ??
+        "",
+    );
   let helps: ((asked: { readonly [key: string]: Json }) => object) | null =
     null;
   let menus: Json = { titles: ["Apple", "Notes", "File", "Edit", "Probe"] };
@@ -489,6 +503,7 @@ export const playMac = (
             path: `/Applications/${name}.app`,
             app,
             persons: now.persons,
+            keys: now.keys,
           };
     }
     if (told.action === "owners") {
@@ -499,25 +514,42 @@ export const playMac = (
         ? "cannot say"
         : { owners: owners.filter((one) => one !== null) };
     }
-    if (told.action === "focus") {
-      const keyboard = keyboardIs();
-      const field = fieldNow(told.field as { readonly [key: string]: Json });
-      return { field, keyboard: field === "same" ? keyboard : "none" };
-    }
     const owner = ownerOf(told.window as Json, told.exclude);
+    const looked = told.field as { readonly [key: string]: Json };
+    // It looks for the person right before it gives a field the keyboard, and at the field once more after that.
+    const isAsked = told.gives === "asked" || told.gives === "raised";
+    const mayGive =
+      told.gives !== undefined &&
+      (now.panel === "none" ||
+        (now.panel === "unsure" && told.sure === true)) &&
+      (!now.secure || told.gives === "raised") &&
+      (!now.persons ||
+        (now.keys === "here" && told.gives !== "behind") ||
+        (now.keys === "unknown" && isAsked)) &&
+      fieldNow(looked, false) === "same";
+    const keyboard = mayGive ? keyboardIs() : "none";
+    if (mayGive && keyboard !== "front") given.push(told.field as Json);
     return owner === null || owner.app === null
       ? "cannot say"
       : {
           ...owner,
-          secure: now.secure,
+          ...(told.gives === undefined ? {} : { keyboard }),
+          // Where the page's own password field had it, the other field takes the keyboard from that.
+          secure:
+            now.secure && !(told.gives === "raised" && keyboard === "has"),
           persons: now.persons,
+          keys: now.keys,
           panel: now.panel,
           ...(told.points === undefined
             ? {}
             : { pointer: { front: now.front, lands: now.lands } }),
+          ...(told.reads === true ? { holds: fieldReads() } : {}),
           ...(isRecord(told.field)
             ? {
-                field: fieldNow(told.field as { readonly [key: string]: Json }),
+                field: fieldNow(
+                  told.field as { readonly [key: string]: Json },
+                  told.begun === true,
+                ),
               }
             : {}),
         };
@@ -718,8 +750,12 @@ export const playMac = (
     fieldIs: (says) => {
       fieldNow = says;
     },
+    given,
     keyboardIs: (says) => {
       keyboardIs = says;
+    },
+    fieldHolds: (reads) => {
+      fieldReads = reads;
     },
     panelIs: (window) => {
       panels.add(window);

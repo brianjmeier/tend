@@ -262,13 +262,16 @@ why: the screen is locked, the app is starting or not responding, or the window
 is a popup whose rows are in another one.
 
 The overlay's chat has the keyboard while it is open. When a Tendy that has taken
-over clicks, or writes, presses a key or chooses from a menu in the app beneath, the
-chat lets go of it and stays open. Once you have pressed in its box
+over clicks, or writes, presses a key or chooses from a menu in the app beneath, or
+opens that app again, the chat lets go of it and stays open. Once you have pressed in its box
 or put anything there, it keeps the keyboard until you send or close it, however
 long you think. What the Tendy wanted is then refused, and it hears that you are writing.
 That is so too while another field, a menu or a picker is open there, while
 you dictate, and for five seconds after you opened the chat, sent from it or pressed
-anything else in it. When the open chat has lost the keyboard, its box says "Press
+anything else in it. While something else has the keyboard over the app in front, such as
+a search of macOS, nothing is sent and no window comes forward, and the Tendy hears to
+wait. When you clicked the desktop or went to another app while the Tendy's window still
+lies on top, it hears to click that window first. When the open chat has lost the keyboard, its box says "Press
 here to type". The shortcut that opens the chat gives it the keyboard back as well.
 When the chat closes, the keyboard goes back to your app. If macOS does not do that, a
 note beside Tendy says so.
@@ -304,8 +307,11 @@ driver may press Space and Delete, so that the app counts its document as change
 
 Right before it types into a field, sets one or presses a key in one, Tend holds the
 field against its row in the Tendy's look. The check goes by place, kind and name. If
-they differ, nothing is written, and the Tendy hears to look again. A field that takes
-a password is left to the person, and a text that is typed piece by piece ends there.
+they differ or cannot be read, nothing is written, and the Tendy hears to look again,
+after it has scrolled a field into view that is out of it. A long text goes in piece by
+piece. Before each further piece the check goes by the field the text began in, wherever
+its page has moved it, and by its kind. A field that takes a password is left to the
+person at any time.
 A dropdown of a web page is set by the name of its option only while its app is in
 front. Otherwise the Tendy takes over and clicks it, or leaves it to the person.
 
@@ -313,9 +319,15 @@ While an app is in front, you may be typing in it. In an app you are using, in a
 windows, a Tendy takes over before it writes, presses a key, clicks, chooses from a menu or
 opens the app again, and hears so. Until then it can look and scroll there. This holds for
 every click, since the driver decides only during a click whether it uses a pointer. While
-you write in Home's chat, the app beneath the chat counts as the one you are using. When
-Tend cannot tell which app is in front, all of this holds too. While macOS reports secure
-keyboard entry, nothing goes into any field.
+you write in Home's chat, the app beneath the chat counts as the one you are using. An
+app stays in front after the Tendy gives the Mac back, so for its next click there it takes
+over again. When Tend cannot tell which app is in front, all of this holds too.
+
+While an app keeps macOS's secure keyboard entry on, as it does while you type a
+password, nothing goes into any field on the Mac. The Tendy hears to let you finish, or to
+ask you to quit an app that keeps it on without a password. One that has taken over hears
+to click the field it wants first, since a login page can have its cursor in the password
+field.
 
 Before Tend sets the value of a field in a web page, it gives that field the keyboard of
 its page, and then holds the field against the look once more. In Chrome, and in apps
@@ -324,11 +336,21 @@ come to the front for it, so there the Tendy has to take over first, and setting
 then brings the window to the front. When a field does not take the keyboard, nothing is
 written, and the Tendy hears to click it first.
 
+After a value was set, Tend reads the field once more, for less than a second. The
+Tendy hears that it holds the value, or what it holds instead and to set it again. When
+it cannot be read, the answer says that it is not known.
+
 After typing, the answer goes by what the driver could tell of the
 field. When it could not, the answer says that it is not known whether the field
 took the text. One such case: with macOS's "Add full stop with
 double-space" on, a page that stalls while text is typed can turn two of its
 spaces into ". ".
+
+When the driver stops in the middle of a text, Tend reads the field back. While the
+field holds all that was sent, the text goes on. Otherwise the Tendy
+hears how much of the text the field took and what is still missing, so it types only
+that. When the field cannot be read, or letters may still be on their way, the Tendy
+hears that part of the text may be missing or stand in another field, and to take over or ask you before it types the rest.
 
 After a click, typing, a key, a set value or a menu, the answer also names the
 rows of the window that are new, changed or gone since the last look, and any
@@ -360,8 +382,9 @@ whole window. While taking over, a click goes to the app itself, so a window ove
 the point does not catch it. When the driver says that it sent nothing, because
 the app takes only the real pointer, the page has no rows or the click would open
 a dropdown of a web page, the click is sent once more with that pointer. A second
-click at the same place goes with it as well, unless Tend saw the first one change
-something. A click with it, a
+click at the same place, with the same button and as often, goes with it as well, unless
+Tend saw the first one change something. What changes by itself, as a clock does, does
+not count. A click with it, a
 scroll or either end of a drag that another window would catch is not sent. Only
 for a click with the real pointer, dropdowns of web pages among them, a small gap
 stays open: a window that comes up

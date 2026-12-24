@@ -72,6 +72,8 @@ const WHY_REFUSED: { readonly [reason: string]: string } = {
 };
 export const PASSWORD =
   "That is a password field, and only the person fills those in, even when the password is on the screen or they gave it to you. Ask them to do it.";
+export const FIELD_UNREAD =
+  "Tend could not read what stands at that place, so nothing was done. If the field is out of view, bring it into view with computer.scroll first. Then look again and try once more. If it stays so, leave it to the person.";
 export const WEB_DROPDOWN =
   "That is a web dropdown, and nothing was done. Take over with computer.takeOver and click it, or leave it to the person. Once you have taken over and its app is in front, computer.set chooses an option by its name.";
 export const ONLY_OVER =
@@ -82,11 +84,18 @@ export const NO_KEYBOARD =
   "That field did not take the keyboard of its page, so nothing was done. Click it with computer.click, then look again and set it.";
 export const TARGET_CHANGED =
   "What you aimed at moved, changed or went away since your look, so nothing was done. Look again, and aim by what it shows now.";
-/** Why the driver sent nothing after comparing the window with the look, or null when that is not why. */
+/** The driver counts what it reads back from the field, which can be late or not all that was typed. */
+export const PART_MISSING =
+  "Part of the text may be missing or stand in another field. Do not type it again yet: while another window covers this one, a look can be late too. Take over with computer.takeOver and look, or ask the person, before you type the rest.";
+export const isPartTyped = (facts: {
+  readonly [key: string]: unknown;
+}): boolean => facts.code === "type_text_incomplete";
+/** Why the driver did not do it, or not all of it, in Tend's words, or null when its own say enough. */
 export const whyRefused = (facts: {
   readonly [key: string]: unknown;
 }): string | null => {
   if (facts.code === "select_menu_would_raise_window") return WEB_DROPDOWN;
+  if (isPartTyped(facts)) return PART_MISSING;
   if (typeof facts.reason !== "string") return null;
   return (
     WHY_REFUSED[facts.reason] ??
