@@ -157,11 +157,12 @@ export const worktreeActs = (
     at: string,
     push: Push,
     signal: AbortSignal,
-  ): Promise<Push | RepoFault> => {
+  ): Promise<Push> => {
     if (push.lease !== null) return push;
     const tip = await repo.remoteTip(at, push.to, signal);
-    if (tip.kind !== "tip") return tip;
-    return tip.commit === null ? { ...push, lease: "absent" } : push;
+    return tip.kind === "tip" && tip.commit === null
+      ? { ...push, lease: "absent" }
+      : push;
   };
 
   const nameOf = (tendy: TendyId): string => lookup.get(tendy)?.name ?? tendy;
@@ -260,7 +261,6 @@ export const worktreeActs = (
       const own = branchRef(from.branch);
       if (push.to !== own) return refused("denied", notHeldWords(own, push.to));
       const sent = await leasedOf(from.at, push, signal);
-      if ("kind" in sent) return faulted(sent);
       const conflict = await check?.(
         tendy,
         from.remote,
