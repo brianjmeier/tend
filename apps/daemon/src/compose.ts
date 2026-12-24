@@ -429,6 +429,9 @@ import {
   CODE_OWN,
   CODE_OWN_SETTING,
   FIRST_RUN_SETTING,
+  REBUILDABLE_FOLDERS,
+  REBUILDABLE_FREE_UNDER,
+  REBUILDABLE_SETTINGS,
   bannedIn,
   bansIn,
   gardenRefusal,
@@ -563,6 +566,11 @@ import { pacedWords, pacing, type Pacer } from "./snoozes/pace";
 import { worktreeActs } from "./worktrees/acts";
 import { fetchedRepo } from "./worktrees/fetched";
 import { faultWords, strays, sweepEvery, worktrees } from "./worktrees/index";
+import {
+  clearWhenLow,
+  rebuildableOf,
+  type Owned,
+} from "./worktrees/rebuildable";
 import { givenAnswer, strayGroups } from "./worktrees/give-up";
 import { askedAgainAnswer } from "./catalogs/again";
 import { terminals } from "./terminals/index";
@@ -643,6 +651,7 @@ export const TEND_SETTINGS: readonly SettingDecl[] = [
   GATE_SAFETY_SETTING,
   AUTOMATIONS_SETTING,
   REPOSITORY_SETTING,
+  ...REBUILDABLE_SETTINGS,
   {
     shownOn: "page",
     job: tendJobId("models"),
@@ -1770,17 +1779,6 @@ const composeIn = async (
     (signal) => sweepFilesEvery(handed, world.clock, report, signal),
   );
   const unowned = strays(trees, roster.fate, world.clock);
-  ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) =>
-    sweepEvery(
-      trees,
-      roster.fate,
-      world.clock,
-      report,
-      diagnostics.log,
-      unowned.found,
-      signal,
-    ),
-  );
   const showing = shown({
     machine,
     tendies: roster,
@@ -2068,6 +2066,42 @@ const composeIn = async (
     farListings.ended(tendy)?.name ??
     roster.archived().find((one) => one.id === tendy)?.name ??
     "a Tendy no longer listed";
+  const ownedTree = (owner: TendyId): Owned | null => {
+    if (roster.fate(owner) !== "live") return null;
+    const garden = standing(owner);
+    return {
+      name: tendyNamed(owner),
+      head: garden,
+      working: roster.executing(owner),
+      rebuildable: rebuildableOf(
+        valueOf(settings.read(garden, REBUILDABLE_FOLDERS)),
+        valueOf(settings.read(garden, REBUILDABLE_FREE_UNDER)),
+      ),
+    };
+  };
+  ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) =>
+    sweepEvery(
+      trees,
+      roster.fate,
+      world.clock,
+      report,
+      diagnostics.log,
+      unowned.found,
+      (clearing) =>
+        clearWhenLow(
+          {
+            kept: trees,
+            repo,
+            files: world.files,
+            owned: ownedTree,
+            tell: (head, words) => tell(head, words, null),
+            report,
+          },
+          clearing,
+        ),
+      signal,
+    ),
+  );
   const gardensHere = (): readonly Garden[] =>
     heldIds().flatMap((id) => {
       const placed = placeOf(id);

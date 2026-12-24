@@ -29,6 +29,7 @@ export type Bench = {
   readonly base: string;
   touch(at: string): Promise<void>;
   create(at: string): Promise<void>;
+  ignore(at: string, folder: string): Promise<void>;
   commit(at: string): Promise<CommitId>;
   advance(branch: Branch): Promise<CommitId>;
   offer(ref: RefName, on: Branch): Promise<CommitId>;
@@ -1624,6 +1625,27 @@ export const repoClauses: Readonly<
       );
       await bench.mend();
       done("unread", await repo.unread(at, null));
+    },
+
+  "a worktree's ignored paths are the folders git ignores in it, each named whole, never a file only untracked, and a missing worktree is missing":
+    async (subject) => {
+      const { repo, bench } = subject;
+      const at = `${bench.base}/ignoring`;
+      await worktree(subject, at, branch(`${WORK}-ignoring`));
+      await bench.ignore(at, ".next");
+      await bench.ignore(at, "apps/web/.next");
+      await bench.create(at);
+      same(
+        "ignored",
+        done("ignored", await repo.ignored(at, null)).paths,
+        [".next", "apps/web/.next"],
+        "the ignored paths are not the two folders git ignores",
+      );
+      faulted(
+        await repo.ignored(`${bench.base}/nowhere`, null),
+        "missing",
+        "the ignored paths of a worktree that is not there were not missing",
+      );
     },
 
   "a read or an unread handed a cancelled signal throws its reason and leaves the folder as it was":
