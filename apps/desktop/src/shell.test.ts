@@ -87,12 +87,19 @@ describe("Tauri refuses a page's call that its window is not allowed, and the pa
       "daemon_stream",
       "daemon_stream_stop",
     ];
+    const opensLinksInTheBrowser = ["open_outside"];
     expect(
       sorted(
         CAPABILITIES.filter(({ windows }) =>
           windows.some((names) => new Bun.Glob(names).match("tend-overlay")),
         ).flatMap(({ permissions }) => permissions),
       ),
-    ).toEqual(sorted([...asked, ...reachesTheDaemon].map(permissionOf)));
+    ).toEqual(
+      sorted(
+        [...asked, ...reachesTheDaemon, ...opensLinksInTheBrowser].map(
+          permissionOf,
+        ),
+      ),
+    );
   });
 });
