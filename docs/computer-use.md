@@ -344,7 +344,8 @@ took the text. One such case: with macOS's "Add full stop with
 double-space" on, a page that stalls while text is typed can turn two of its
 spaces into ". ".
 
-When the driver stops in the middle of a text, Tend reads the field back. The Tendy
+When the driver stops in the middle of a text, Tend reads the field back. While the
+field holds all that was sent, the text goes on. Otherwise the Tendy
 hears how much of the text the field took and what is still missing, so it types only
 that. When the field cannot be read, the Tendy hears that part of the text may be
 missing or stand in another field, and to take over or ask you before it types the rest.

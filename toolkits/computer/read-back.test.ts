@@ -41,7 +41,7 @@ const as =
 /** Writes into a field that reads so afterwards, reading by reading, or as null when it cannot be read. */
 const writes = async (
   act: readonly [call: string, input: { readonly [name: string]: string }],
-  readings: readonly (string | null)[],
+  readings: readonly (string | null)[] | (() => string),
   answers: Answers = as("AXTextField"),
   meanwhile: (all: {
     readonly mac: ReturnType<typeof playMac>;
@@ -61,7 +61,9 @@ const writes = async (
   let read = 0;
   mac.fieldHolds(() => {
     read += 1;
-    return readings[Math.min(read, readings.length) - 1]!;
+    return typeof readings === "function"
+      ? readings()
+      : readings[Math.min(read, readings.length) - 1]!;
   });
   const tend = g.wear("driver");
   allows(g, tend, ["Notes"]);
@@ -157,6 +159,12 @@ describe("after a value was set", () => {
     expect(kind).toBe("done");
     expect(words).toContain("not known whether the field holds it");
     expect(words).not.toContain("did not go in");
+  });
+
+  test("the Tendy hears to type a number that a field takes no other way", async () => {
+    const { words } = await sets([""], "12", as("AXIncrementor"));
+    expect(words).toContain("Type it there with computer.type instead");
+    expect(words).not.toContain("Set it again");
   });
 
   test("a number and the name of an option are the same however they are written", async () => {
@@ -258,6 +266,29 @@ describe("after the driver stopped in the middle of a text", () => {
     const { words } = await types(LONG, 2, 3, "", "Harbour");
     expect(words).toContain('holds 7 characters now: "Harbour"');
     expect(words).not.toContain("were sent");
+  });
+
+  test("a long one goes on while the field holds all that was sent, whatever the driver counts", async () => {
+    const sent: string[] = [];
+    const { kind, words } = await writes(
+      ["computer.type", { text: LONG }],
+      () => `Porto ${sent.join("")}`,
+      (asked) => {
+        if (asked.tool !== "type_text") return as("AXTextField")(asked);
+        sent.push(String(asked.input.text));
+        return {
+          ...text("type_text incomplete: delivered some of it.", {
+            code: "type_text_incomplete",
+            delivered_chars: 2,
+            effect: "partial",
+          }),
+          isError: true,
+        };
+      },
+    );
+    expect(kind).toBe("done");
+    expect(sent.join("")).toBe(LONG);
+    expect(words).toContain("All 35 characters were typed.");
   });
 
   test("a field that cannot be read leaves the driver's own number", async () => {

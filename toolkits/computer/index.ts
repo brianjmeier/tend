@@ -470,18 +470,15 @@ const acted = async (
       does: SEEN_DOING[name],
       at: aim === null ? null : seen.at(aim),
     });
-    const before =
-      name === "type" && typeof aim === "string"
-        ? await mac.holds(doing, target, aim)
-        : null;
     const told = ofPointing(
       name,
       await mac.act(doing, target, tool, fields, front),
     );
     // What a scroll or a drag did is in the picture, not in the rows.
     if (["scroll", "drag"].includes(name)) return answerOf(told);
+    const { before } = told.facts;
     const typed =
-      before !== null && isCut(told.facts)
+      typeof before === "string" && isCut(told.facts)
         ? await typedSoFar(
             doing,
             target,

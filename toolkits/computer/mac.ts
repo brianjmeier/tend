@@ -5,6 +5,7 @@ import {
   macHelperOf,
   nowAt,
   refused,
+  sleep,
   text,
   thrownWords,
   type Answer,
@@ -56,8 +57,11 @@ import {
   WEB_DROPDOWN,
 } from "./words";
 import { LOST, openDriver, refusedFor, type Driver, type Told } from "./driver";
-import { piecesOf, typesLong, type Sent } from "./typing";
+import { isCut, piecesOf, typesLong, type Sent } from "./typing";
 
+// An app can take a moment to show what was written.
+const READS_FOR_MS = 700;
+const EVERY_MS = 100;
 const LAPSE_MS = 60_000;
 const IDLE_MS = 5 * 60_000;
 // A person needs this long to read a row and press Stop on it.
@@ -297,8 +301,13 @@ export type Mac = {
     input: Fields,
     front: Front | null,
   ): Promise<Told>;
-  /** What the field a look showed holds now, or null when that cannot be read. */
-  holds(doing: Doing, target: Window, element: string): Promise<string | null>;
+  /** What the field a look showed holds once that is as wanted, or a moment later, or null when it cannot be read. */
+  holds(
+    doing: Doing,
+    target: Window,
+    element: string,
+    isWanted: (held: string) => boolean,
+  ): Promise<string | null>;
   /** Reads a window after an action, in a session of its own. */
   after(
     doing: Doing,
@@ -922,6 +931,7 @@ const macOn = (tend: Tend): Mac => {
         {
           field: seen.fieldOf(element),
           ...(isBegun ? { begun: true } : {}),
+          ...(tool === "type_text" && !isBegun ? { reads: true } : {}),
           ...(isDropdown ? { points: [] } : {}),
           ...more,
         },
@@ -949,23 +959,54 @@ const macOn = (tend: Tend): Mac => {
     return now;
   };
 
+  /** What a field holds once that is as wanted, or a moment later, or null when it cannot be read. What was written was sent, so nothing that ends the reading makes it undone. */
+  const holds: Mac["holds"] = async (doing, target, element, isWanted) => {
+    const { clock } = world;
+    const ending = AbortSignal.any([doing.tend.signal, doing.signal]);
+    const field =
+      looks.get(doing.who.tendy)?.get(target.window)?.fieldOf(element) ?? null;
+    for (const began = clock.now(); ;) {
+      const now = await stands({ ...doing, mayRaise: false }, target, {
+        field,
+        // Its page may have scrolled to it since.
+        begun: true,
+        reads: true,
+      }).catch(() => null);
+      const held =
+        now?.field === "same" || now?.field === "renamed" ? now.holds : null;
+      if (
+        (held !== null && isWanted(held)) ||
+        ending.aborted ||
+        clock.now() - began >= READS_FOR_MS
+      )
+        return held;
+      await sleep(clock, EVERY_MS, ending).catch(() => {});
+    }
+  };
+
   /** Types a text piece by piece, each judged anew, so that it ends when the person stops it or closes the app. */
   const types = async (
     doing: Doing,
     target: Window,
     input: Fields,
   ): Promise<Told> => {
+    const element = String(input.element_token);
     let isBegun = false;
+    /** What the field held before the text, and with all of it that was sent since. Null when it could not be read. */
+    let before: string | null = null;
+    let sofar = "";
     const once = (piece: string, doing: Doing) =>
       inDriversTurn(doing, async () => {
         stillSeen(doing, target);
-        const { app } = await standsAsLooked(
+        const { app, holds } = await standsAsLooked(
           doing,
           target,
           "type_text",
-          String(input.element_token),
+          element,
           isBegun,
         );
+        if (!isBegun) before = holds;
+        sofar += piece;
         return watched(doing, app, doing.who.tendy, "type_text", {
           pid: target.pid,
           window_id: target.window,
@@ -973,8 +1014,21 @@ const macOn = (tend: Tend): Mac => {
           text: piece,
         });
       });
+    /** Whether the field holds all that was sent, when the driver counted less. Its count can be late. */
+    const isAllThere = async (): Promise<boolean> => {
+      if (before === null) return false;
+      const all = before + sofar;
+      return (
+        (await holds(doing, target, element, (now) => now === all)) === all
+      );
+    };
+    const withBefore = (told: Told): Told => ({
+      ...told,
+      facts: { ...told.facts, before },
+    });
     const pieces = piecesOf(String(input.text));
-    if (pieces.length === 1) return unlessClosed(await once(pieces[0]!, doing));
+    if (pieces.length === 1)
+      return withBefore(unlessClosed(await once(pieces[0]!, doing)));
     const send = async (piece: string): Promise<Sent> => {
       try {
         const { told, closed } = await once(piece, {
@@ -989,9 +1043,18 @@ const macOn = (tend: Tend): Mac => {
             why: `${CHANGED}, so you hear nothing more of it.`,
             piece: told.kind === "told" ? "sent" : "not known",
           };
-        return told.kind === "refused" && told.why === LOST
-          ? { kind: "ended", why: LOST, piece: "not known" }
-          : { kind: "sent", told };
+        if (told.kind === "refused" && told.why === LOST)
+          return { kind: "ended", why: LOST, piece: "not known" };
+        if (
+          told.kind === "refused" &&
+          isCut(told.facts) &&
+          (await isAllThere())
+        )
+          return {
+            kind: "sent",
+            told: { kind: "told", facts: { verified: true }, pieces: [] },
+          };
+        return { kind: "sent", told };
       } catch (error) {
         const refusal =
           error instanceof Held && error.answer.kind === "refused"
@@ -1013,7 +1076,7 @@ const macOn = (tend: Tend): Mac => {
     };
     const typed = await typesLong(pieces, () => world.clock.now(), send);
     if (typed.kind === "ended") throw held("denied", typed.why);
-    return typed.told;
+    return withBefore(typed.told);
   };
 
   /** Whose each window is, with those nobody but the person uses left out. */
@@ -1133,20 +1196,7 @@ const macOn = (tend: Tend): Mac => {
                 ));
             return sent(doing, now.app, tool, { ...at, ...input });
           }),
-    holds: async (doing, target, element) => {
-      const field =
-        looks.get(doing.who.tendy)?.get(target.window)?.fieldOf(element) ??
-        null;
-      const now = await stands({ ...doing, mayRaise: false }, target, {
-        field,
-        // Its page may have scrolled to it since.
-        begun: true,
-        reads: true,
-      }).catch(() => null);
-      return now?.field === "same" || now?.field === "renamed"
-        ? now.holds
-        : null;
-    },
+    holds,
     after: (doing, target, input, begins) =>
       after(
         doing,
