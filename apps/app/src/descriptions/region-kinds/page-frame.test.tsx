@@ -26,7 +26,12 @@ import {
 import { drawnWith } from "../../../test-support/boards";
 import { memoryNotes, type MemoryNotes } from "../../../test-support/starts";
 import type { Keep } from "../../../../../packages/client/src/pairing";
-import { NONCE_NAME, type PageAnswer, type PageAsks } from "./framing";
+import {
+  HANDLER_MARK,
+  NONCE_NAME,
+  type PageAnswer,
+  type PageAsks,
+} from "./framing";
 import { pageLook } from "./page-look";
 import {
   ASKS_AREA,
@@ -357,6 +362,74 @@ describe("a page drawn from a file", () => {
     ]);
     expect(PAGE_CONTRACT.file.policy).toContain("font-src data:");
     expect(PAGE_CONTRACT.file.sandbox).toBe(PAGE_CONTRACT.scripted.sandbox);
+  });
+
+  test("keeps no base of its own, so a base aimed elsewhere or at another window cannot stop a link to one of its ids", async () => {
+    windowGives(NONCE);
+    const { frame } = await framed(
+      {
+        ...SIDEBAR,
+        html: `<!doctype html><html><head><base href="https://juniper.example/" target="_top"></head><body><base target="_blank"><a href="#orders">Orders</a></body></html>`,
+      },
+      {},
+    );
+    const doc = new window.DOMParser().parseFromString(
+      frame.getAttribute("srcdoc")!,
+      "text/html",
+    );
+    expect(
+      [...doc.querySelectorAll("base")].map((base) => [
+        base.getAttribute("href"),
+        base.getAttribute("target"),
+      ]),
+    ).toEqual([["about:srcdoc", null]]);
+  });
+
+  test("runs its inline handlers and javascript: links as written, with this, event and return false, from one script under the window's nonce, leaving no handler attribute behind", async () => {
+    windowGives(NONCE);
+    const { frame } = await framed(
+      {
+        ...SIDEBAR,
+        html: `<!doctype html><html><body onload="document.body.dataset.loaded = 'yes'"><button onclick="this.dataset.pressed = event.type; return false">Switch to Larch</button><a href="javascript:document.body.dataset.went%20=%20'yes'">Help</a></body></html>`,
+      },
+      {},
+    );
+    const srcdoc = frame.getAttribute("srcdoc")!;
+    const doc = new window.DOMParser().parseFromString(srcdoc, "text/html");
+    const scripts = scriptsOf(srcdoc);
+    const moved = scripts.at(-1)!;
+    const host = new window.EventTarget();
+    new Function("document", "window", moved.textContent ?? "")(doc, host);
+    const button = doc.querySelector("button")!;
+    const pressed = new window.MouseEvent("click", { cancelable: true });
+    button.dispatchEvent(pressed);
+    const link = doc.querySelector("a")!;
+    const followed = new window.MouseEvent("click", { cancelable: true });
+    link.dispatchEvent(followed);
+    host.dispatchEvent(new window.Event("load"));
+    expect([
+      srcdoc.includes("onclick="),
+      srcdoc.includes("onload="),
+      srcdoc.includes("javascript:"),
+      moved.getAttribute("nonce"),
+      button.hasAttribute(HANDLER_MARK),
+      button.dataset.pressed,
+      pressed.defaultPrevented,
+      followed.defaultPrevented,
+      doc.body.dataset.went,
+      doc.body.dataset.loaded,
+    ]).toEqual([
+      false,
+      false,
+      false,
+      NONCE,
+      true,
+      "click",
+      true,
+      true,
+      "yes",
+      "yes",
+    ]);
   });
 
   test("is laid out in the window it was drawn for, under a band Tend draws outside the frame that says whose design it is and its file, and asks for no press", async () => {

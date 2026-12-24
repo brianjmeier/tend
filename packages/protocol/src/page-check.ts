@@ -343,6 +343,58 @@ export const pageIdsOf = (html: string): readonly string[] =>
     )
     .filter((id) => id !== "");
 
+const LOADED_BY: Readonly<Record<string, readonly string[]>> = {
+  script: ["src"],
+  link: ["href"],
+  img: ["src", "srcset"],
+  source: ["src", "srcset"],
+  video: ["src", "poster"],
+  audio: ["src"],
+  track: ["src"],
+  iframe: ["src"],
+  frame: ["src"],
+  object: ["data"],
+  embed: ["src"],
+  input: ["src"],
+  use: ["href", "xlink:href"],
+  image: ["href", "xlink:href"],
+  feimage: ["href", "xlink:href"],
+};
+
+const CSS_ADDRESS =
+  /url\(\s*(['"]?)([^'")]*)\1\s*\)|@import\s+(['"])([^'"]*)\3/gi;
+
+const inFile = (address: string): boolean =>
+  address === "" || /^(?:data:|blob:|about:|#)/i.test(address);
+
+const cssAddresses = (css: string): readonly string[] =>
+  [...css.matchAll(CSS_ADDRESS)].map((match) =>
+    (match[2] ?? match[4] ?? "").trim(),
+  );
+
+const tagAddresses = (tag: Tag): readonly string[] => [
+  ...(LOADED_BY[tag.name] ?? []).flatMap((name) => {
+    const value = tag.attributes.get(name);
+    if (value === undefined) return [];
+    return name === "srcset"
+      ? value.split(/,\s+/).map((one) => one.trim().split(/\s+/)[0] ?? "")
+      : [value.trim()];
+  }),
+  ...cssAddresses(tag.attributes.get("style") ?? ""),
+];
+
+export const outsideAddressesIn = (html: string): readonly string[] => [
+  ...new Set(
+    piecesOf(html)
+      .flatMap((piece): readonly string[] => {
+        if (piece.kind === "tag")
+          return piece.tag.closing ? [] : tagAddresses(piece.tag);
+        return piece.raw === "style" ? cssAddresses(piece.text) : [];
+      })
+      .filter((address) => !inFile(address)),
+  ),
+];
+
 type Fold = { readonly closed: boolean; summary: boolean };
 
 type Run = {

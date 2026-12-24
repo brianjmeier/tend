@@ -173,6 +173,66 @@ export const scriptedFraming = (
 
 const OWN_DOCUMENT = "about:srcdoc";
 
+export const HANDLER_MARK = "data-tend-on";
+
+const HANDLER = /^on[a-z]+$/;
+
+const SCRIPT_LINK = /^\s*javascript:/i;
+
+const WINDOW_HOSTS = new Set(["body", "frameset"]);
+
+const unescapedLink = (code: string): string => {
+  try {
+    return decodeURIComponent(code);
+  } catch {
+    return code;
+  }
+};
+
+const ATTACH = `const tendOn = (mark, type, onWindow, handler) => {
+  const element = document.querySelector('[${HANDLER_MARK}="' + mark + '"]');
+  if (element === null) return;
+  (onWindow ? window : element).addEventListener(type, function (event) {
+    if (handler.call(element, event) === false) event.preventDefault();
+  });
+};`;
+
+const handled = (code: string): string =>
+  `function (event) {\n${code.replace(/<\/(script)/gi, "<\\/$1")}\n}`;
+
+const handlersMoved = (doc: Document, nonce: string): void => {
+  const lines: string[] = [];
+  doc.querySelectorAll("*").forEach((element) => {
+    const handlers = [...element.attributes].filter((one) =>
+      HANDLER.test(one.name),
+    );
+    const href =
+      element.localName === "a" ? element.getAttribute("href") : null;
+    const linked = href !== null && SCRIPT_LINK.test(href) ? href : null;
+    if (handlers.length === 0 && linked === null) return;
+    const mark = String(lines.length);
+    element.setAttribute(HANDLER_MARK, mark);
+    const onWindow = WINDOW_HOSTS.has(element.localName);
+    handlers.forEach(({ name, value }) => {
+      element.removeAttribute(name);
+      lines.push(
+        `tendOn(${mark}, ${JSON.stringify(name.slice(2))}, ${onWindow}, ${handled(value)});`,
+      );
+    });
+    if (linked !== null) {
+      element.setAttribute("href", "#");
+      lines.push(
+        `tendOn(${mark}, "click", false, ${handled(`event.preventDefault();\n${unescapedLink(linked.replace(SCRIPT_LINK, ""))}`)});`,
+      );
+    }
+  });
+  if (lines.length === 0) return;
+  const script = doc.createElement("script");
+  script.setAttribute("nonce", nonce);
+  script.textContent = [ATTACH, ...lines].join("\n");
+  doc.body.append(script);
+};
+
 const fileDoc = (
   html: string,
   nonce: string | null,
@@ -184,6 +244,8 @@ const fileDoc = (
     .forEach((script) =>
       nonce === null ? script.remove() : script.setAttribute("nonce", nonce),
     );
+  doc.querySelectorAll("base").forEach((base) => base.remove());
+  if (nonce !== null) handlersMoved(doc, nonce);
   const policy = doc.createElement("meta");
   policy.setAttribute("http-equiv", "Content-Security-Policy");
   policy.setAttribute("content", PAGE_CONTRACT.file.policy);

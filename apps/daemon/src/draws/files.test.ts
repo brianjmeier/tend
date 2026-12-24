@@ -292,8 +292,8 @@ describe("drawing pages from files at the same time", () => {
     const answers = await Promise.all([first, second]);
 
     expect(answers).toEqual([
-      { kind: "drawn", answer: "drawn" },
-      { kind: "drawn", answer: "drawn" },
+      { kind: "drawn", answer: "drawn", outside: [] },
+      { kind: "drawn", answer: "drawn", outside: [] },
     ]);
     expect((await world.files.list(KEPT)).length).toBe(2);
   });
@@ -382,8 +382,29 @@ describe("a sweep that fails", () => {
       () => new Set(),
     );
     expect([drawn, reported]).toEqual([
-      { kind: "drawn", answer: "drawn" },
+      { kind: "drawn", answer: "drawn", outside: [] },
       ["sweeping page files no page names"],
     ]);
+  });
+});
+
+test("a file that asks for addresses outside it is still drawn, and the draw names them, since none of them ever loads", async () => {
+  const { world, files } = await opened();
+  await world.files.writeAtomic(
+    `${FOLDER}/fonts.html`,
+    encoder.encode(
+      `<link rel="stylesheet" href="https://fonts.example/juniper.css"><img src="logo.png"><img src="data:image/png;base64,AA">`,
+    ),
+  );
+  const drawn = await files.drawFrom(
+    FOLDER,
+    { kind: "file", file: "fonts.html", width: 800, height: 600 },
+    async () => "drawn",
+    () => new Set(),
+  );
+  expect(drawn).toEqual({
+    kind: "drawn",
+    answer: "drawn",
+    outside: ["https://fonts.example/juniper.css", "logo.png"],
   });
 });

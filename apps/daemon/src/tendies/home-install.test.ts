@@ -16,6 +16,7 @@ test("recovery ignores staging manifests and refuses invalid journal IDs before 
     writer,
     conversations,
     pages: "/bench/pages",
+    holdingPages: <T>(work: () => Promise<T>): Promise<T> => work(),
     report: () => {},
   };
   try {
@@ -58,17 +59,28 @@ test("recovery ignores staging manifests and refuses invalid journal IDs before 
   }
 });
 
-test("installing a Home that was sent writes the page files its pages name into the pages folder, and nothing under a name Tend does not keep", async () => {
+test("installing a Home that was sent writes the page files its pages name into the pages folder while the sweep is held, and nothing under a name Tend does not keep or whose bytes are not its hash", async () => {
   const { world } = fakeWorld(FAKE_START);
   const opened = await openWriter(world, "/bench/state", "Home install test");
   if (opened.kind !== "opened") throw new Error(opened.kind);
   const { writer } = opened;
-  const hash = "c".repeat(64);
+  const page = "<p>Juniper</p>";
+  const hash = new Bun.CryptoHasher("sha256").update(page).digest("hex");
+  const held: string[] = [];
+  let holding = false;
   const io = {
     ...world,
     writer,
     conversations: "/bench/conversations",
     pages: "/bench/pages",
+    holdingPages: async <T>(work: () => Promise<T>): Promise<T> => {
+      holding = true;
+      try {
+        return await work();
+      } finally {
+        holding = false;
+      }
+    },
     report: () => {},
   };
   const home = TendyId.spelled("t-fern");
@@ -84,12 +96,21 @@ test("installing a Home that was sent writes the page files its pages name into 
         parts: [],
         files: [],
         pages: [
-          { path: `${hash}.html`, bytes: btoa("<p>Juniper</p>") },
+          { path: `${hash}.html`, bytes: btoa(page) },
+          { path: `${"e".repeat(64)}.html`, bytes: btoa("<p>forged</p>") },
           { path: "../escape.html", bytes: btoa("no") },
         ],
         secrets: [],
       },
-      async () => {},
+      async () => {
+        held.push(
+          holding &&
+            (await world.files.kind(`/bench/pages/${hash}.html`)).kind ===
+              "file"
+            ? "committed while held, after the page was written"
+            : "committed unheld",
+        );
+      },
     );
     expect([
       new TextDecoder().decode(
@@ -97,7 +118,13 @@ test("installing a Home that was sent writes the page files its pages name into 
       ),
       await world.files.list("/bench/pages"),
       (await world.files.kind("/bench/escape.html")).kind,
-    ]).toEqual(["<p>Juniper</p>", [`/bench/pages/${hash}.html`], "missing"]);
+      held,
+    ]).toEqual([
+      page,
+      [`/bench/pages/${hash}.html`],
+      "missing",
+      ["committed while held, after the page was written"],
+    ]);
   } finally {
     await writer.close();
   }

@@ -1,6 +1,7 @@
 import {
   decodeWith,
   done as doneOf,
+  outsideWords,
   type Answer,
   type Condition,
   type Decoder,
@@ -49,6 +50,20 @@ export const drawnAnswer = (region: string): Answer =>
 
 export const pagedAnswer = (page: string, region: string): Answer =>
   doneAll({ drawn: page, region, shown: SHOWN });
+
+export const pagedFromFile = (
+  page: string,
+  region: string,
+  outside: readonly string[],
+): Answer =>
+  outside.length === 0
+    ? pagedAnswer(page, region)
+    : doneAll({
+        drawn: page,
+        region,
+        shown: SHOWN,
+        outside: outsideWords(outside),
+      });
 
 export const refusal = (kind: Refusing, why: string): Refusal => ({
   kind: typeof kind === "string" ? { kind } : kind,
