@@ -15,7 +15,10 @@
     <string name="tend_talk_listening">Listening on this phone</string>
     <string name="tend_talk_listening_through">Listening through your phone\'s voice input, which may send the sound off the phone</string>
     <string name="tend_talk_beside">With the text of %1$s</string>
+    <string name="tend_talk_include">Include %1$s\'s text</string>
     <string name="tend_talk_leave_out">Leave out</string>
+    <string name="tend_talk_send">Send</string>
+    <string name="tend_talk_heard">Only your words go, unless you include the text.</string>
     <string name="tend_talk_cancel">Cancel</string>
     <string name="tend_talk_done">Done</string>
     <string name="tend_talk_again">Try again</string>

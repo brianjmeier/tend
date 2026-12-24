@@ -46,12 +46,11 @@
             android:textSize="14sp"
             android:visibility="gone" />
         <Button
-            android:id="@+id/tend_talk_leave_out"
+            android:id="@+id/tend_talk_include"
             style="@android:style/Widget.Material.Button.Borderless"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:minHeight="48dp"
-            android:text="@string/tend_talk_leave_out"
             android:textAllCaps="false"
             android:textColor="#FFFFFFFF"
             android:visibility="gone" />

@@ -90,8 +90,8 @@ const BUBBLE_LABEL: Readonly<Record<PlatformKind, string>> = {
 };
 
 const ASSISTANT_WORDS: Readonly<Record<"on" | "off", string>> = {
-  on: "Your phone's assistant gesture talks to Home, with the text of the screen you were on. You can leave the screen out each time.",
-  off: "Choose Tend as the phone's assistant to talk to Home from any app, with the text of the screen you are on.",
+  on: "Your phone's assistant gesture talks to Home. The text of the screen you were on goes only when you press Include, each time.",
+  off: "Choose Tend as the phone's assistant to talk to Home from any app. The text of the screen you are on goes only when you press Include.",
 };
 
 function TendyPick({

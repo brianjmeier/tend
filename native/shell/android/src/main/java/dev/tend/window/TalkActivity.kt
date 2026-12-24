@@ -25,12 +25,14 @@ class TalkActivity : Activity(), RecognitionListener {
   private var asking = false
   private var over = false
   private var onDevice = true
-  private var seen: Sight? = null
+  // The text of the app the person called the assistant over. It goes only if they press Include, each time.
+  private var offered: Sight? = null
+  private var included = false
   private lateinit var heading: TextView
   private lateinit var words: TextView
   private lateinit var level: ProgressBar
   private lateinit var beside: TextView
-  private lateinit var leaveOut: Button
+  private lateinit var include: Button
   private lateinit var press: Button
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,10 +45,13 @@ class TalkActivity : Activity(), RecognitionListener {
     words = findViewById(R.id.tend_talk_words)
     level = findViewById(R.id.tend_talk_level)
     beside = findViewById(R.id.tend_talk_beside)
-    leaveOut = findViewById(R.id.tend_talk_leave_out)
+    include = findViewById(R.id.tend_talk_include)
     press = findViewById(R.id.tend_talk_press)
     findViewById<Button>(R.id.tend_talk_cancel).setOnClickListener { close() }
-    leaveOut.setOnClickListener { showBeside(null) }
+    include.setOnClickListener {
+      included = !included
+      showBeside()
+    }
     begin(intent)
   }
 
@@ -58,7 +63,9 @@ class TalkActivity : Activity(), RecognitionListener {
 
   private fun begin(intent: Intent) {
     val app = intent.getStringExtra(APP)
-    showBeside(if (app == null) null else Sight(app, intent.getStringExtra(TEXT).orEmpty()))
+    offered = if (app == null) null else Sight(app, intent.getStringExtra(TEXT).orEmpty())
+    included = false
+    showBeside()
     onDevice = Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
     if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return listen()
     asking = true
@@ -83,10 +90,15 @@ class TalkActivity : Activity(), RecognitionListener {
     super.onDestroy()
   }
 
-  private fun showBeside(sight: Sight?) {
-    seen = sight
-    beside.text = sight?.let { getString(R.string.tend_talk_beside, it.app) }
-    for (view in listOf(beside, leaveOut)) view.visibility = if (sight == null) View.GONE else View.VISIBLE
+  private fun sent(): Sight? = if (included) offered else null
+
+  private fun showBeside() {
+    val sight = offered
+    include.visibility = if (sight == null) View.GONE else View.VISIBLE
+    beside.visibility = if (sent() == null) View.GONE else View.VISIBLE
+    if (sight == null) return
+    beside.text = getString(R.string.tend_talk_beside, sight.app)
+    include.text = if (included) getString(R.string.tend_talk_leave_out) else getString(R.string.tend_talk_include, sight.app)
   }
 
   private fun listen() {
@@ -162,7 +174,16 @@ class TalkActivity : Activity(), RecognitionListener {
     val heard = heardIn(results)
     if (heard.isEmpty()) return stopped(R.string.tend_talk_nothing)
     words.text = heard
-    if (!Talks.add(this, heard, intent.getStringExtra(TO) ?: Talks.HOME, seen)) return stopped(R.string.tend_talk_full)
+    if (offered == null) return keep(heard)
+    drop()
+    level.visibility = View.INVISIBLE
+    heading.setText(R.string.tend_talk_heard)
+    press.setText(R.string.tend_talk_send)
+    press.setOnClickListener { keep(heard) }
+  }
+
+  private fun keep(heard: String) {
+    if (!Talks.add(this, heard, intent.getStringExtra(TO) ?: Talks.HOME, sent())) return stopped(R.string.tend_talk_full)
     openTend()
   }
 

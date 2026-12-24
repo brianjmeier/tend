@@ -18,8 +18,8 @@ know what they are looking at and act on the phone around it.
   person's own.
 - **Assistant.** From Android 13 Tend can be the phone's digital assistant.
   Its gesture opens the same card over any app. The text of that screen goes
-  to Home as a separate row marked as the screen's, named as the phone's. The
-  person can leave it out each time.
+  to Home, marked as the screen's and named as the phone's, only when the
+  person presses Include on the card, each time. It is left out otherwise.
 - **Errands.** Home's `phone.do` asks the phone to open a link or an app,
   start a message, or set an alarm or a timer. The phone shows all of it and
   does it only when the person presses.
