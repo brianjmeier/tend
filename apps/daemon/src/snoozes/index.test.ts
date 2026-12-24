@@ -86,6 +86,7 @@ describe("a garden whose wake is refused", () => {
       mail: async () => done("mailed", null),
       own: () => {},
       proposed: () => {},
+      woke: () => {},
       report: (what, error) =>
         void reported.push(
           `${what}: ${error instanceof Error ? error.message : String(error)}`,
@@ -223,6 +224,7 @@ const proposing = async (
       );
     },
     proposed: () => {},
+    woke: (tendy) => void told.push(`woke ${tendy}`),
     report: () => {},
   });
   const life = new AbortController();
@@ -332,6 +334,35 @@ describe("a Tendy's snooze proposal whose time passes", () => {
   });
 });
 
+describe("a garden that wakes tells finishing each Tendy in it", () => {
+  test("a Tendy's own proposal snoozes nothing, so nothing wakes; the person's snooze wakes the garden's Tendies at its time", async () => {
+    const { snoozer, told, passHour, stop } = await proposing();
+    await passHour();
+    const proposedOnly = told.filter((one) => one.startsWith("woke"));
+    const snoozed = await snoozer.act(
+      {
+        of: G,
+        until: {
+          kind: "at",
+          at: new Date(FAKE_START + 120 * MINUTE_MS).toISOString() as At,
+        },
+        why: "",
+      },
+      PERSON,
+      "personHere",
+    );
+    const beforeTime = told.filter((one) => one.startsWith("woke"));
+    await passHour();
+    await stop();
+    expect([
+      proposedOnly,
+      snoozed.kind,
+      beforeTime,
+      told.filter((one) => one.startsWith("woke")),
+    ]).toEqual([[], "done", [], [`woke ${G}`]]);
+  });
+});
+
 describe("a garden whose time comes while the garden it grew in is not listed", () => {
   test("stays snoozed, and the Backyard tells the person once why and how to wake it", async () => {
     const fake = fakeWorld(FAKE_START);
@@ -379,6 +410,7 @@ describe("a garden whose time comes while the garden it grew in is not listed", 
       mail: async () => done("mailed", null),
       own: () => {},
       proposed: () => {},
+      woke: () => {},
       report: () => {},
     });
     const life = new AbortController();
@@ -464,6 +496,7 @@ describe("a garden the person wakes past its time", () => {
       mail: async () => done("mailed", null),
       own: () => {},
       proposed: () => {},
+      woke: () => {},
       report: () => {},
     });
     fake.clock.advance(30 * MINUTE_MS);

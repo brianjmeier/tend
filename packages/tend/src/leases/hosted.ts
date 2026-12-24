@@ -1,10 +1,9 @@
 // The built-in toolkits translate Tend identities, settings and presentation
 // to the same lease tools available to other MCP clients. No local driver.
-import { getTendy, standsIn, tendyAbove, treeBelow } from "../ports";
+import { getTendy, restsNow, standsIn, tendyAbove, treeBelow } from "../ports";
 import { asItsTendy, type Tend } from "../tend";
 import { done, doneAll, refused, type Outcome } from "../answers";
 import {
-  atRest,
   isRecord,
   whole,
   words,
@@ -437,7 +436,11 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         ? null
         : { kind: "told" as const, owner, body, key, version };
     };
-    if (one.state === "ready" && holder && !atRest(holder.state)) {
+    if (
+      one.state === "ready" &&
+      holder &&
+      !restsNow(holder, tend.world.clock.now())
+    ) {
       // It marks only a lease that is ready, so no stopped one starts again here.
       const may = await clearedToUse(tend, owner, "held");
       if (may.kind === "held")
