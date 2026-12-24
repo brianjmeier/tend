@@ -7,6 +7,7 @@ export type PageContract = {
   readonly target: string;
   readonly words: PageFraming;
   readonly scripted: PageFraming;
+  readonly file: PageFraming;
   readonly object: string;
   readonly told: readonly string[];
 };

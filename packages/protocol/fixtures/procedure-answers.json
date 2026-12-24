@@ -307,6 +307,10 @@
       "markdown": "hi"
     }
   },
+  "boards.pageFile": {
+    "data": "PHA+SnVuaXBlcjwvcD4=",
+    "total": 15
+  },
   "boards.phonePage": {
     "kind": "crossed",
     "revision": 3,

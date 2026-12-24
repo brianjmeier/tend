@@ -38,14 +38,11 @@ const frames = {};
 const heard = [];
 const NONCE = tendFraming.windowNonce(document);
 
-const framed = ({ name, html }) => {
-  const framing = tendFraming.scriptedFraming(
-    html,
-    NONCE,
-    new DOMParser(),
-    "light",
-    "",
-  );
+const framed = ({ name, html, framing: kind }) => {
+  const framing =
+    kind === "file"
+      ? tendFraming.fileFraming(html, NONCE, new DOMParser())
+      : tendFraming.scriptedFraming(html, NONCE, new DOMParser(), "light", "");
   const frame = document.createElement("iframe");
   frame.sandbox = framing.sandbox;
   frame.srcdoc = framing.srcdoc;

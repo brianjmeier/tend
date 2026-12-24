@@ -9,7 +9,7 @@ import type { Files, Ids } from "../../../../packages/world/src/index";
 import { partKey } from "../runtime/stores";
 import type { Writer } from "../state/index";
 import type { Report } from "../scope/task";
-import { unpacked, type Sent, type SentFile } from "./home-copy";
+import { KEPT_PAGE, unpacked, type Sent, type SentFile } from "./home-copy";
 
 export const HOME_INSTALL = partKey(["roster", "installing-home"]);
 
@@ -26,6 +26,7 @@ type Installation = {
   >;
   readonly writer: Writer;
   readonly conversations: string;
+  readonly pages: string;
   readonly ids: Ids;
   readonly report: Report;
 };
@@ -110,8 +111,24 @@ export const recoverHomeInstall = async ({
   await writer.commit(() => new Map([[HOME_INSTALL, null]]));
 };
 
+const keptPagesWritten = async (
+  files: Installation["files"],
+  pages: string,
+  sent: readonly SentFile[],
+): Promise<void> => {
+  const kept = sent.filter((page) => KEPT_PAGE.test(page.path));
+  if (kept.length === 0) return;
+  await files.createDirAll(pages);
+  for (const page of kept)
+    if ((await files.kind(`${pages}/${page.path}`)).kind === "missing")
+      await files.writePrivate(
+        `${pages}/${page.path}`,
+        new Uint8Array(Buffer.from(page.bytes, "base64")),
+      );
+};
+
 export const installHome = async (
-  { files, writer, conversations, ids, report }: Installation,
+  { files, writer, conversations, pages, ids, report }: Installation,
   home: TendyId,
   sent: Sent,
   commit: () => Promise<void>,
@@ -165,6 +182,7 @@ export const installHome = async (
         await files.rename(folder, incoming);
       });
     }
+    await keptPagesWritten(files, pages, sent.pages);
     await commit();
   } catch (error) {
     if (prepared && writer.doc().part(HOME_INSTALL) === null) {

@@ -31,6 +31,9 @@ export const startKey = (on: PressedOn): string =>
 export const markOf = (body: Scripted): string =>
   JSON.stringify([body.html, body.presses, body.tells]);
 
+export const fileMarkOf = (hash: string): string =>
+  JSON.stringify(["file", hash]);
+
 export type PageStart = {
   readonly stoppedLastTime: () => boolean;
   readonly starting: () => Promise<Written>;
@@ -42,7 +45,7 @@ export type StartNotes = {
   readonly start: (
     timers: Pick<Timers, "setTimeout" | "clearTimeout">,
     on: PressedOn,
-    body: Scripted,
+    mark: string,
   ) => PageStart;
 };
 
@@ -56,10 +59,9 @@ export const startNotes = (keeps: Keeps): StartNotes => {
     return now;
   };
   return {
-    start: (timers, on, body) => {
+    start: (timers, on, mark) => {
       const key = startKey(on);
       const keep = keeps(key);
-      const mark = markOf(body);
       let inside = false;
       const left = (): void => {
         if (!inside) return;

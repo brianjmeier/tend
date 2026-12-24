@@ -26,7 +26,7 @@ import {
   type Json,
   type Letter,
   type ListItem,
-  type PageBody,
+  type PageGiven,
   type Refusal,
   type Region,
   type Shape,
@@ -448,8 +448,8 @@ export type Tend = {
   draw(region: string, view: View, words: DrawnWords): Promise<Answer>;
   fyi(to: TendyId, body: string): Promise<Answer>;
   unfyi(to: TendyId, fyi: string): Promise<Answer>;
-  page(region: string, page: string, body: PageBody): Promise<Answer>;
-  pageAsCaller(region: string, page: string, body: PageBody): Promise<Answer>;
+  page(region: string, page: string, body: PageGiven): Promise<Answer>;
+  pageAsCaller(region: string, page: string, body: PageGiven): Promise<Answer>;
   propose(edit: BoardEdit): Promise<Answer>;
   describe(statements: string): Promise<Answer>;
   note(name: string, title: string, statements: string): Promise<Answer>;
@@ -644,7 +644,7 @@ export type Host = {
     toolkit: ToolkitId | null,
     region: RegionId,
     page: PageId,
-    body: PageBody,
+    body: PageGiven,
   ): Promise<Answer>;
   propose(tend: Tend, by: TendyId, edit: BoardEdit): Promise<Answer>;
   describe(

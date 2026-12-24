@@ -17,6 +17,7 @@ import {
   type Script,
 } from "../../../../packages/client/src/fake";
 import {
+  formatOf,
   PageId,
   TendyId,
   ThreadId,
@@ -109,7 +110,7 @@ const mounted = async (
       kind: "page",
       tendy: OTTER,
       page: HANDOFF,
-      format: held.body.kind,
+      format: formatOf(held.body),
       revision: held.revision,
       on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never },
     },

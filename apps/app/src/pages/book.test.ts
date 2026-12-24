@@ -12,7 +12,7 @@ import {
   type PhonePage,
 } from "../../../../packages/protocol/src/index";
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line";
-import { pageBook, wordsPages, type PageShown } from "./book";
+import { pageBook, WHOLE_PAGES, wordsPages, type PageShown } from "./book";
 
 const OTTER = TendyId.spelled("t-dusk-otter");
 const SOWING = PageId.spelled("sowing");
@@ -87,5 +87,150 @@ describe("a page the phone held as drawn on the computer only, drawn again as wo
       kind: "refused",
       why: "It waits for the link to Fern.",
     });
+  });
+});
+
+describe("a page drawn from a file", () => {
+  const MOCK = `<!doctype html><title>Juniper</title><body>${"<p>Juniper row ünïcode</p>".repeat(12_000)}</body>`;
+  const BYTES = new TextEncoder().encode(MOCK);
+  const HASH = "c".repeat(64);
+  const FILE_PAGE = {
+    kind: "file",
+    name: "sidebar.html",
+    hash: HASH,
+    bytes: BYTES.length,
+    width: 1280,
+    height: 800,
+  } as const;
+  const PIECE = 128 * 1024;
+
+  const fileBook = (reader: "whole" | "phone") => {
+    const asked: number[] = [];
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "boards.page": () => answered({ revision: 1, body: FILE_PAGE }),
+        "boards.phonePage": () =>
+          answered({ kind: "crossed", revision: 1, body: FILE_PAGE }),
+        "boards.pageFile": (input) => {
+          const { at, hash } = input as { at: number; hash: string };
+          asked.push(at);
+          return answered({
+            data: Buffer.from(BYTES.subarray(at, at + PIECE)).toString(
+              "base64",
+            ),
+            total: hash === HASH ? BYTES.length : 0,
+          });
+        },
+      },
+    });
+    return {
+      asked,
+      book: pageBook(
+        client.call,
+        reader === "whole" ? WHOLE_PAGES : wordsPages(phoneWordsFor("phone")),
+      ),
+    };
+  };
+
+  test("is read in pieces and shown whole, with its name and window: its scripts run on the computer, and on the phone are held with the phone's words", async () => {
+    const shown: PageShown[] = [];
+    for (const reader of ["whole", "phone"] as const) {
+      const { book, asked } = fileBook(reader);
+      const settled = settledOf(book);
+      book.want(OTTER, SOWING, 1);
+      shown.push(await settled);
+      expect(asked.length).toBe(Math.ceil(BYTES.length / PIECE));
+    }
+
+    const body = {
+      kind: "file" as const,
+      name: "sidebar.html",
+      hash: HASH,
+      html: MOCK,
+      width: 1280,
+      height: 800,
+    };
+    expect(shown).toEqual([
+      {
+        kind: "shown",
+        body: { ...body, scripts: { kind: "run" } },
+        refused: null,
+      },
+      {
+        kind: "shown",
+        body: {
+          ...body,
+          scripts: { kind: "held", said: phoneWordsFor("phone").scriptsHeld },
+        },
+        refused: null,
+      },
+    ]);
+  });
+
+  test("drawn over with another file is let go, so drawn back it is fetched again", async () => {
+    const OTHER = "f".repeat(64);
+    const bodies = [HASH, OTHER, HASH];
+    const asked: string[] = [];
+    let revision = 0;
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "boards.page": () => {
+          revision += 1;
+          return answered({
+            revision,
+            body: { ...FILE_PAGE, hash: bodies[revision - 1]! },
+          });
+        },
+        "boards.pageFile": (input) => {
+          const { hash } = input as { hash: string };
+          asked.push(hash);
+          return answered({
+            data: Buffer.from(BYTES).toString("base64"),
+            total: BYTES.length,
+          });
+        },
+      },
+    });
+    const book = pageBook(client.call, WHOLE_PAGES);
+    const showing = (hash: string): Promise<void> =>
+      new Promise((resolve) => {
+        const stop = book.subscribe(() => {
+          const shown = book.shown(OTTER, SOWING);
+          if (
+            shown.kind !== "shown" ||
+            shown.body.kind !== "file" ||
+            shown.body.hash !== hash
+          )
+            return;
+          stop();
+          resolve();
+        });
+      });
+    for (const [at, hash] of bodies.entries()) {
+      const shown = showing(hash);
+      book.want(OTTER, SOWING, at + 1);
+      await shown;
+    }
+
+    expect(asked).toEqual([HASH, OTHER, HASH]);
+  });
+
+  test("is fetched once for its hash, however often its page is drawn again", async () => {
+    const { book, asked } = fileBook("whole");
+    const first = settledOf(book);
+    book.want(OTTER, SOWING, 1);
+    await first;
+    const pieces = asked.length;
+
+    book.retry(OTTER, SOWING);
+    await settledOf(book);
+
+    expect(asked.length).toBe(pieces);
   });
 });

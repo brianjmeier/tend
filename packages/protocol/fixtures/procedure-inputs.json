@@ -147,6 +147,12 @@
     "tendy": "t-quiet-heron",
     "page": "notes"
   },
+  "boards.pageFile": {
+    "tendy": "t-quiet-heron",
+    "page": "notes",
+    "hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "at": 0
+  },
   "boards.phonePage": {
     "tendy": "t-quiet-heron",
     "page": "notes"

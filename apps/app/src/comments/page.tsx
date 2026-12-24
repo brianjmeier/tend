@@ -16,12 +16,12 @@ import {
   WHOLE,
   type At,
   type On,
-  type PageBody,
   type PageId,
   type TendyId,
   type Thread,
   type ThreadId,
 } from "../../../../packages/protocol/src/index";
+import type { ShownBody } from "../pages/book";
 import type { PageBar } from "../pages/shown";
 import { cx, Icon } from "../kit/icons";
 import { FOCUS_RING, pressClass } from "../kit/primitives";
@@ -340,7 +340,7 @@ export function CommentablePage({
 }: {
   readonly tendy: TendyId;
   readonly page: PageId;
-  readonly body: PageBody;
+  readonly body: ShownBody;
   readonly name: string;
   readonly bar: PageBar;
   readonly above: ReactNode;

@@ -7752,6 +7752,59 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     ).toBe(words);
   });
 
+  test("a Builder draws a page from an html file in its folder: boards.page answers its name, hash and window, boards.pageFile answers the file, and a file outside the folder is refused", async () => {
+    const under = await scratch();
+    const daemon = await openedAt(await drawingCode(), under);
+    const tendy = await startBuilder(daemon);
+    const token = tendyToken(daemon, 0);
+    const mock =
+      "<!doctype html><title>Juniper</title><style>nav{background:#1d3b2a;font-family:Juniper Sans}</style><nav>Juniper</nav>";
+    await writeFile(join(under, "work", tendy, "sidebar.html"), mock);
+    await writeFile(join(under, "outside.html"), "<p>not yours</p>");
+    const filed = (file: string) =>
+      rpcAnswer(daemon, "tools.call", token, {
+        call: "board.page",
+        input: {
+          region: "canvas",
+          page: "mock",
+          body: { kind: "file", file, width: 1280, height: 800 },
+        },
+      });
+    const answer = await filed("sidebar.html");
+    const read = (await pageOf(daemon, tendy, "mock")).body as {
+      readonly body: Readonly<Record<string, unknown>> & {
+        readonly hash: string;
+      };
+    };
+    const piece = await rpc(daemon, "boards.pageFile", daemon.app, {
+      tendy,
+      page: "mock",
+      hash: read.body.hash,
+      at: 0,
+    });
+    const stale = await rpc(daemon, "boards.pageFile", daemon.app, {
+      tendy,
+      page: "mock",
+      hash: "0".repeat(64),
+      at: 0,
+    });
+    const outside = await filed("../../outside.html");
+    await daemon.stop();
+    expect(answer).toEqual(pagedAnswer("mock", "canvas"));
+    expect(read.body).toEqual({
+      kind: "file",
+      name: "sidebar.html",
+      hash: expect.stringMatching(/^[0-9a-f]{64}$/),
+      bytes: mock.length,
+      width: 1280,
+      height: 800,
+    });
+    const data = (piece.body as { readonly data: string }).data;
+    expect(Buffer.from(data, "base64").toString()).toBe(mock);
+    expect(stale.status).toBe(400);
+    expect(whyOf(outside)).toContain("is not a file inside your folder");
+  });
+
   test("boards.page refuses in words a Tendy the daemon does not list, a page its Tendy does not show now, and one it drew over", async () => {
     const daemon = await openedAt(await drawingCode(), await scratch());
     const tendy = await startBuilder(daemon);
