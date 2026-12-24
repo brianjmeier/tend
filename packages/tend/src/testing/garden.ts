@@ -3356,7 +3356,7 @@ export const gardenDescribedBy = (
         bytes,
       });
     },
-    run: (tend, by, line) => ownCommand(ownActs, tend, by, line),
+    run: (tend, by, line, asked) => ownCommand(ownActs, tend, by, line, asked),
     keptCommand: (tend, toolkit, kept) =>
       keptCommand(keptActs, tend, toolkit, kept),
     fetch: (tend, by, url) => ownFetch(ownActs, tend, by, url),

@@ -57,7 +57,6 @@ const pool = resourcePools.clientPool({
   settingsFor: (tend) => ({
     executable: resourcePools.settingOf(tend, BROWSER_CLI, text),
   }),
-  run: null,
   ready: (one) => ({
     kind: "ready",
     spec: { needs: one.variant },
