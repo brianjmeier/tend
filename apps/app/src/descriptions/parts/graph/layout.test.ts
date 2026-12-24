@@ -215,6 +215,246 @@ const wordsOver = (given: ToLay, laid: Laid): readonly string[] =>
       .map(() => `the words of edge ${index} stand over a box or a name`);
   });
 
+const CARD = { width: 184, height: 92 };
+
+const LIVE = { width: 96, height: 32 };
+
+const GOAL: ToLay = {
+  direction: "across",
+  nodes: ["a", "b", "c", "d", "s", "t", "x", "f", "g", "p", "e", "m", "z"].map(
+    (id, at) => ({
+      id,
+      width: 128 + ((at * 37) % 65),
+      height: 70 + ((at * 23) % 41),
+      lane: null,
+    }),
+  ),
+  edges: [
+    ["a", "b"],
+    ["a", "c"],
+    ["b", "d"],
+    ["c", "d"],
+    ["s", "p"],
+    ["s", "f"],
+    ["s", "x"],
+    ["s", "e"],
+    ["t", "x"],
+    ["x", "f", LIVE],
+    ["x", "e", LIVE],
+    ["f", "g"],
+    ["d", "z"],
+    ["p", "z"],
+    ["g", "z"],
+    ["e", "z"],
+    ["m", "z"],
+  ].map(([from, to, label]) => ({
+    from: from as string,
+    to: to as string,
+    label: (label as typeof LIVE | undefined) ?? NO_LABEL,
+  })),
+  lanes: [],
+};
+
+const GOAL_IN_LANES: ToLay = {
+  ...GOAL,
+  nodes: GOAL.nodes.map((node) => ({
+    ...node,
+    lane: "abcd".includes(node.id)
+      ? "Cards"
+      : "st".includes(node.id)
+        ? "Asks"
+        : node.id === "z"
+          ? "Goal"
+          : "Work",
+  })),
+  lanes: ["Cards", "Asks", "Work", "Goal"].map((name) => ({
+    name,
+    width: 60,
+    height: 18,
+  })),
+};
+
+const FANS: ToLay = {
+  direction: "across",
+  nodes: ["hub", "n1", "n2", "n3", "n4", "n5", "late", "sink"].map((id) => ({
+    id,
+    ...CARD,
+    lane: null,
+  })),
+  edges: [
+    ["hub", "n1"],
+    ["hub", "n2"],
+    ["hub", "n3"],
+    ["hub", "n4"],
+    ["hub", "n5"],
+    ["n1", "sink"],
+    ["n2", "sink"],
+    ["n3", "sink"],
+    ["n4", "sink"],
+    ["n5", "sink"],
+    ["hub", "sink"],
+    ["hub", "late"],
+    ["late", "sink"],
+  ].map(([from, to]) => ({ from: from!, to: to!, label: NO_LABEL })),
+  lanes: [],
+};
+
+type Segment = readonly [Point, Point];
+
+const segmentsOf = (points: readonly Point[]): readonly Segment[] =>
+  points.slice(1).map((point, step) => [points[step]!, point] as const);
+
+const level = (one: number, other: number): boolean =>
+  Math.abs(one - other) < 0.5;
+
+const flat = ([a, b]: Segment): boolean => level(a.y, b.y);
+
+const within = (at: number, one: number, other: number): boolean =>
+  at > Math.min(one, other) + 0.5 && at < Math.max(one, other) - 0.5;
+
+const pairsOf = (laid: Laid): readonly (readonly [Segment, Segment])[] =>
+  laid.edges.flatMap((edge, index) =>
+    laid.edges
+      .slice(index + 1)
+      .flatMap((other) =>
+        segmentsOf(edge.points).flatMap((one) =>
+          segmentsOf(other.points).map((two) => [one, two] as const),
+        ),
+      ),
+  );
+
+const crossings = (laid: Laid): number =>
+  pairsOf(laid).filter(([one, two]) => {
+    if (flat(one) === flat(two)) return false;
+    const [across, upright] = flat(one) ? [one, two] : [two, one];
+    return (
+      within(upright[0].x, across[0].x, across[1].x) &&
+      within(across[0].y, upright[0].y, upright[1].y)
+    );
+  }).length;
+
+const overlapOf = (
+  one: number,
+  two: number,
+  three: number,
+  four: number,
+): number =>
+  Math.min(Math.max(one, two), Math.max(three, four)) -
+  Math.max(Math.min(one, two), Math.min(three, four));
+
+const sharedStretches = (laid: Laid): number =>
+  pairsOf(laid).filter(([one, two]) =>
+    flat(one) && flat(two)
+      ? level(one[0].y, two[0].y) &&
+        overlapOf(one[0].x, one[1].x, two[0].x, two[1].x) > 1
+      : !flat(one) &&
+        !flat(two) &&
+        level(one[0].x, two[0].x) &&
+        overlapOf(one[0].y, one[1].y, two[0].y, two[1].y) > 1,
+  ).length;
+
+const labelBoxes = (given: ToLay, laid: Laid): readonly (Box | null)[] =>
+  laid.edges.map((edge, index) =>
+    edge.label === null
+      ? null
+      : {
+          x: edge.label.x - given.edges[index]!.label.width / 2,
+          y: edge.label.y - given.edges[index]!.label.height / 2,
+          width: given.edges[index]!.label.width,
+          height: given.edges[index]!.label.height,
+        },
+  );
+
+const runsUnder = (points: readonly Point[], box: Box): boolean =>
+  segmentsOf(points).some(([from, to]) =>
+    along(from, to).some((on) => inside(on, box, 0)),
+  );
+
+type Face = "left" | "right" | "top" | "bottom";
+
+const faceOf = (point: Point, box: Box): Face | null =>
+  Math.abs(point.x - box.x) < 0.5
+    ? "left"
+    : Math.abs(point.x - box.x - box.width) < 0.5
+      ? "right"
+      : Math.abs(point.y - box.y) < 0.5
+        ? "top"
+        : Math.abs(point.y - box.y - box.height) < 0.5
+          ? "bottom"
+          : null;
+
+const crowded = (given: ToLay, laid: Laid): readonly string[] => {
+  const ends = given.edges.flatMap((edge, index) => [
+    { id: edge.from, point: laid.edges[index]!.points[0]! },
+    { id: edge.to, point: laid.edges[index]!.points.at(-1)! },
+  ]);
+  const sides = new Map<string, Point[]>();
+  ends.forEach(({ id, point }) => {
+    const key = `${id} ${faceOf(point, at(laid, id)) ?? "off its border"}`;
+    sides.set(key, [...(sides.get(key) ?? []), point]);
+  });
+  return [...sides].flatMap(([side, points]) =>
+    points.flatMap((point, index) =>
+      points
+        .slice(index + 1)
+        .filter(
+          (other) =>
+            Math.abs(point.x - other.x) + Math.abs(point.y - other.y) < 8,
+        )
+        .map(() => `two ends on ${side} sit within 8 pixels of each other`),
+    ),
+  );
+};
+
+const wordsAstray = (given: ToLay, laid: Laid): readonly string[] => {
+  const labels = labelBoxes(given, laid);
+  return labels.flatMap((label, index) =>
+    label === null
+      ? []
+      : [
+          ...laid.nodes
+            .filter((node) => overlap(label, node))
+            .map((node) => `the words of edge ${index} stand over ${node.id}`),
+          ...labels
+            .slice(index + 1)
+            .filter((other) => other !== null && overlap(label, other))
+            .map(() => `the words of edge ${index} stand over other words`),
+          ...(label.x < 0 ||
+          label.y < 0 ||
+          label.x + label.width > laid.width ||
+          label.y + label.height > laid.height
+            ? [`the words of edge ${index} stand outside the drawing`]
+            : []),
+        ],
+  );
+};
+
+const flaws = (given: ToLay, laid: Laid): readonly string[] => {
+  const labels = labelBoxes(given, laid);
+  return [
+    ...through(laid),
+    ...laid.edges.flatMap((edge, index) =>
+      segmentsOf(edge.points)
+        .filter(
+          ([a, b]) => Math.abs(a.x - b.x) > 0.5 && Math.abs(a.y - b.y) > 0.5,
+        )
+        .map(() => `edge ${index} runs on a slant`),
+    ),
+    ...(sharedStretches(laid) > 0 ? ["two edges share a stretch"] : []),
+    ...crowded(given, laid),
+    ...wordsAstray(given, laid),
+    ...labels.flatMap((label, index) =>
+      label === null
+        ? []
+        : laid.edges
+            .filter(
+              (other, at) => at !== index && runsUnder(other.points, label),
+            )
+            .map(() => `another edge runs under the words of edge ${index}`),
+    ),
+  ];
+};
+
 describe("the Graph's layout", () => {
   test("across, what comes before stands to the left; down, it stands above; every box keeps the size it was measured at", () => {
     const across = laidOut(
@@ -612,6 +852,134 @@ describe("the Graph's layout", () => {
         { ...WORK, direction: "down" as const },
       ].map((one) => astray(laidOut(one))),
     ).toEqual([[], [], [], []]);
+  });
+
+  test("without lanes, every edge runs square around the cards, each from its own point on its card's side to its own point on the other's, its words clear of every card, word and other line, across and down, a goal many edges reach and fans out and in included", () => {
+    expect(
+      [GOAL, FANS].flatMap((given) =>
+        (["across", "down"] as const).map((direction) =>
+          flaws({ ...given, direction }, laidOut({ ...given, direction })),
+        ),
+      ),
+    ).toEqual([[], [], [], []]);
+  });
+
+  test("without lanes, edges cross each other only where the shape forces it: the goal's shape crosses once, since a card fed by two cards while one of them also runs past it on both sides cannot be drawn left to right without one crossing, and fans out and in cross nowhere", () => {
+    expect(
+      [GOAL, FANS].flatMap((given) =>
+        (["across", "down"] as const).map((direction) =>
+          crossings(laidOut({ ...given, direction })),
+        ),
+      ),
+    ).toEqual([1, 1, 0, 0]);
+  });
+
+  test("a graph with no lanes is drawn at least as cleanly as the same graph given lanes, so a Tendy never needs lanes to get clean arrows", () => {
+    const bare = laidOut(GOAL);
+    const laned = laidOut(GOAL_IN_LANES);
+    expect(flaws(GOAL, bare)).toEqual([]);
+    expect(crossings(bare)).toBeLessThanOrEqual(crossings(laned));
+  });
+
+  test("two cards each joined to the same two cards, all of one height, cross once and never run along one stretch of line, across, down and in a lane", () => {
+    const square = plain(
+      ["a", "b", "c", "d"],
+      [
+        ["a", "c"],
+        ["a", "d"],
+        ["b", "c"],
+        ["b", "d"],
+      ],
+      "across",
+    );
+    const laned: ToLay = {
+      ...square,
+      nodes: square.nodes.map((node) => ({ ...node, lane: "Alder" })),
+      lanes: [{ name: "Alder", width: 60, height: 18 }],
+    };
+    expect(
+      [
+        square,
+        { ...square, direction: "down" as const },
+        laned,
+        { ...laned, direction: "down" as const },
+      ].map((given) => {
+        const laid = laidOut(given);
+        return [sharedStretches(laid), crossings(laid), through(laid)];
+      }),
+    ).toEqual([
+      [0, 1, []],
+      [0, 1, []],
+      [0, 1, []],
+      [0, 1, []],
+    ]);
+  });
+
+  test("where many edges turn in one gap, an edge's words stand clear of every card and other words, even when every place beside its line has other lines under it, across, down and in lanes", () => {
+    const given: ToLay = {
+      direction: "across",
+      nodes: ["s0", "s1", "s2", "t0", "t1", "t2"].map((id) => ({
+        id,
+        width: 150,
+        height: 92,
+        lane: null,
+      })),
+      edges: [
+        ["s0", "t1"],
+        ["s1", "t2"],
+        ["s2", "t0"],
+        ["s0", "t2"],
+        ["s1", "t0"],
+        ["s2", "t1"],
+      ].map(([from, to], index) => ({
+        from: from!,
+        to: to!,
+        label: index === 0 ? { width: 112, height: 32 } : NO_LABEL,
+      })),
+      lanes: [],
+    };
+    const laned: ToLay = {
+      ...given,
+      nodes: given.nodes.map((node) => ({ ...node, lane: "Alder" })),
+      lanes: [{ name: "Alder", width: 60, height: 18 }],
+    };
+    expect(
+      [
+        given,
+        { ...given, direction: "down" as const },
+        laned,
+        { ...laned, direction: "down" as const },
+      ].map((one) => wordsAstray(one, laidOut(one))),
+    ).toEqual([[], [], [], []]);
+  });
+
+  test("going down, an edge's words wider than the cards stay inside the drawing, so none is cut off at its edge", () => {
+    const given: ToLay = {
+      ...plain(["a", "b"], [["a", "b"]], "down"),
+      edges: [{ from: "a", to: "b", label: { width: 260, height: 32 } }],
+    };
+    expect([
+      wordsAstray(given, laidOut(given)),
+      wordsAstray(
+        { ...given, direction: "across" },
+        laidOut({ ...given, direction: "across" }),
+      ),
+    ]).toEqual([[], []]);
+  });
+
+  test("a card many edges reach keeps a gap of a readable width before it, so the graph still fits across, and its edges still run through no card and share no stretch", () => {
+    const feeders = Array.from({ length: 39 }, (_, index) => `f${index}`);
+    const laid = laidOut(
+      plain(
+        [...feeders, "hub"],
+        feeders.map((id) => [id, "hub"] as const),
+        "across",
+      ),
+    );
+    expect(
+      at(laid, "hub").x - (at(laid, "f0").x + BOX.width),
+    ).toBeLessThanOrEqual(200);
+    expect([through(laid), sharedStretches(laid)]).toEqual([[], 0]);
   });
 
   test("forty boxes and eighty edges lay out with no edge through a box and no box over another", () => {
