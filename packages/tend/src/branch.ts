@@ -3,10 +3,13 @@ import { GITHUB, githubRepositoryOf } from "../../world/src/github";
 import type { Branch } from "../../world/src/index";
 import { CallName, toolkitOf, type ToolkitId } from "./ids";
 
+export type BranchUse = "stands" | "moves";
+
 export type CheckBranch = (
   by: TendyId,
   remote: string,
   branch: Branch,
+  use: BranchUse,
   signal: AbortSignal | null,
 ) => Promise<string | null>;
 
@@ -22,8 +25,10 @@ export const checkBranch =
       signal: AbortSignal | null,
     ) => Promise<Answer>,
   ): CheckBranch =>
-  async (by, remote, branch, signal) => {
-    const name = CallName.spelled("pr.checkBranch");
+  async (by, remote, branch, use, signal) => {
+    const name = CallName.spelled(
+      use === "stands" ? "pr.checkWrite" : "pr.checkBranch",
+    );
     if (!available(name)) return null;
     const project = githubRepositoryOf(GITHUB, remote);
     if (!project) return null;
@@ -31,7 +36,9 @@ export const checkBranch =
     const answer = await run(
       toolkitOf(name),
       name,
-      { by, repository, branch, linked: true },
+      use === "stands"
+        ? { by, repository, branch }
+        : { by, repository, branch, linked: true },
       signal,
     );
     if (answer.kind === "done") return null;
