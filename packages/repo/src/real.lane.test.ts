@@ -533,6 +533,55 @@ repoContract("real git older than 2.41", async () => {
 });
 
 describe("the git repo", () => {
+  test("of the folders git ignores, walks for a repository of its own only in those named, and stops walking when its signal ends", async () => {
+    const served = await serve();
+    const listed: string[] = [];
+    const stop = new AbortController();
+    const repo = gitRepo(
+      {
+        processes: world.processes,
+        files: {
+          ...world.files,
+          list: (path) => {
+            listed.push(path);
+            if (path.endsWith("/stop")) stop.abort("no longer wanted");
+            return world.files.list(path);
+          },
+        },
+      },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const at = join(served.bench.base, "walked");
+    const dir = await ensured(repo, served.remote);
+    answered(
+      await repo.addWorktree(dir, branch("walked"), at, "kept-or-default"),
+      "added",
+    );
+    await served.bench.ignore(at, ".next");
+    await served.bench.ignore(at, "node_modules");
+    await served.bench.ignore(at, "stop");
+    await served.bench.ignore(at, "stop/deeper");
+    const nextOnly = answered(
+      await repo.ignored(at, (path) => path === ".next", null),
+      "ignored",
+    );
+    const walked = listed.filter((path) => path.startsWith(at));
+    const stopped = await repo
+      .ignored(at, (path) => path === "stop", stop.signal)
+      .then(
+        () => "answered",
+        (error: unknown) => error,
+      );
+    expect([nextOnly.folders, walked, stopped]).toEqual([
+      [".next"],
+      [join(at, ".next")],
+      "no longer wanted",
+    ]);
+  });
+
   test("retiring a worktree preserves untracked files hidden by local status settings", async () => {
     const { repo, bench, remote } = await ready();
     const at = join(bench.base, "untracked");

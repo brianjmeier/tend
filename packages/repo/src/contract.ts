@@ -114,6 +114,8 @@ const push = (to: RefName, lease: Push["lease"]): Push => ({ to, lease });
 const WORK = "tend-contract";
 const KEEP = ref(`refs/tend/changes/${WORK}-kept`);
 const MOST = 1000;
+
+const everything = (): boolean => true;
 const MAIN = "main";
 
 const ensured = async ({ repo, bench }: RepoSubject): Promise<RepoDir> =>
@@ -1797,7 +1799,7 @@ export const repoClauses: Readonly<
       await bench.track(at, "dist");
       await bench.create(at);
       const wanted = [".next", "apps/web/.next", "out"];
-      const first = done("ignored", await repo.ignored(at, null));
+      const first = done("ignored", await repo.ignored(at, everything, null));
       same(
         "ignored",
         first.folders,
@@ -1807,12 +1809,21 @@ export const repoClauses: Readonly<
       await bench.fill(`${first.aside}/half`);
       same(
         "ignored",
-        done("ignored", await repo.ignored(at, null)).folders,
+        done("ignored", await repo.ignored(at, everything, null)).folders,
         wanted,
         "what was put aside is listed as ignored",
       );
+      same(
+        "ignored",
+        done(
+          "ignored",
+          await repo.ignored(at, (path) => path.endsWith(".next"), null),
+        ).folders,
+        [".next", "apps/web/.next"],
+        "the ignored folders were not only those asked for",
+      );
       faulted(
-        await repo.ignored(`${bench.base}/nowhere`, null),
+        await repo.ignored(`${bench.base}/nowhere`, everything, null),
         "missing",
         "the ignored folders of a worktree that is not there were not missing",
       );

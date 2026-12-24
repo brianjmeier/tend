@@ -158,7 +158,11 @@ const clearing = async (
     if (first === null || first.working || rebuildable === null) continue;
     const free = await files.free(worktree.at);
     if (free >= rebuildable.freeUnder) continue;
-    const listed = await repo.ignored(worktree.at, signal);
+    const listed = await repo.ignored(
+      worktree.at,
+      (path) => named(rebuildable.folders, path),
+      signal,
+    );
     if (listed.kind !== "ignored") {
       report(
         `clearing rebuildable folders from ${worktree.at}`,
@@ -173,7 +177,6 @@ const clearing = async (
     for (const path of listed.folders) {
       const full = `${worktree.at}/${path}`;
       if (
-        !named(rebuildable.folders, path) ||
         (await files.kind(full)).kind !== "folder" ||
         (await files.canonicalize(full)) !== `${root}/${path}` ||
         !resting(owner)
