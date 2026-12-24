@@ -29,6 +29,8 @@ import {
   type TendyId,
 } from "tend";
 
+import { FIX_THE_KIND } from "../review/index";
+
 type Finding = {
   readonly path: string;
   readonly line: number;
@@ -752,7 +754,7 @@ export default defineToolkit({
       call: assign,
     },
     handIn: {
-      says: "Hands in the commit you checked. Push the branch first for a pull request. A local hand-in uses this clone. The branch is the branch your worktree holds, head its full commit id, why what was wrong or missing before and for whom, summary what the change does, its first line a title. A pull request opened from it describes the why first, then the summary. This is your result: nothing else leaves it. Its answer says what received it, such as the pull request opened from your branch.",
+      says: `Hands in the commit you checked. Push the branch first for a pull request. A local hand-in uses this clone. The branch is the branch your worktree holds, head its full commit id, why what was wrong or missing before and for whom, summary what the change does, its first line a title. A pull request opened from it describes the why first, then the summary. This is your result: nothing else leaves it. Its answer says what received it, such as the pull request opened from your branch. ${FIX_THE_KIND}`,
       input: {
         branch: "string",
         head: "string",

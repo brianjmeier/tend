@@ -19,6 +19,7 @@ import { garden, type Garden } from "tend/testing";
 import github from "../github/index";
 import { answer, kindOf, ok, signedIn, why } from "../github/fixtures";
 import pr from "../pr/index";
+import { FIX_THE_KIND } from "../review/index";
 import build, {
   DRAFT,
   EMPTY_HANDED_IN_WHY,
@@ -1837,6 +1838,12 @@ describe("a Builder that answers more work after its hand-in hands in again as t
       received.map((one) => (one.input as { readonly round: number }).round),
       getTendy(lead.roster(), idOf(builder))?.owing,
     ]).toEqual(["open", "done", [1, 2], "nothing"]);
+  });
+});
+
+describe("build.handIn's words", () => {
+  test("they say a finding answered in the summary is one example of a kind of mistake, in the review toolkit's own sentence", () => {
+    expect(build.tools.handIn.says).toContain(FIX_THE_KIND);
   });
 });
 

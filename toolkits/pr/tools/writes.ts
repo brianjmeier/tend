@@ -13,6 +13,7 @@ import { open } from "../open";
 import type { ProgressState } from "../../garden/voice";
 import { progress } from "../progress";
 import { VERDICTS } from "../review";
+import { FIX_THE_KIND } from "../../review/index";
 import { reviewOnGitHub } from "../reviewing";
 import { close } from "../landing";
 import {
@@ -138,7 +139,7 @@ export const writeTools = {
     },
   }),
   reply: defineTool({
-    says: "Post replies on a pull request as Tendy, each with its outcome: fixed (commit names the commit that fixed it), left as it is (body says why) or asked (the person decides; body says what you asked) answers a review thread named by its id from pr.view, and resolve says whether to resolve it; comment is a comment of your own on no thread, with only its body. Tend writes the opening that names Tendy and says the outcome, so body is only what follows it, in plain words. A reply shaped wrong for its outcome refuses the whole call, before anything is sent. One result per reply, and a thread not on this pull request is refused alone. Replies GitHub is slow to take stop being sent after a while, each answered not sent: send only those again.",
+    says: `Post replies on a pull request as Tendy, each with its outcome: fixed (commit names the commit that fixed it), left as it is (body says why) or asked (the person decides; body says what you asked) answers a review thread named by its id from pr.view, and resolve says whether to resolve it; comment is a comment of your own on no thread, with only its body. Tend writes the opening that names Tendy and says the outcome, so body is only what follows it, in plain words. A reply shaped wrong for its outcome refuses the whole call, before anything is sent. One result per reply, and a thread not on this pull request is refused alone. Replies GitHub is slow to take stop being sent after a while, each answered not sent: send only those again. ${FIX_THE_KIND}`,
     input: {
       ...PR,
       replies: {
