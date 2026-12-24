@@ -793,7 +793,7 @@ export default defineToolkit({
       call: onMac("drag"),
     },
     takeOver: {
-      says: "Take the person's own pointer, and bring a window in front, for clicks, scrolls and drags. Text, keys, values and menus still go to the window alone. Only when the background cannot do it, such as a drag, or a click you looked for and did not see. Such a click goes to the app alone first. If a look shows that nothing changed, click the same place again: that click goes with the pointer. The person sees it on every screen and can take it back at any time. It ends by itself after a minute without an action.",
+      says: "Take the person's own pointer, and bring a window in front, for clicks, scrolls and drags. Text, keys, values and menus still go to the window alone. Only when the background cannot do it, such as a drag, an app the person is using, or a click you looked for and did not see. Such a click goes to the app alone first. If a look shows that nothing changed, click the same place again: that click goes with the pointer. The person sees it on every screen and can take it back at any time. It ends by itself after a minute without an action.",
       input: {
         why: {
           type: "string",

@@ -375,13 +375,18 @@ func partsAt<Part>(_ place: CGPoint, from windows: [Part], most: Int, children: 
     return found
 }
 
-/// How a field stands to its row in the look, by what lies at its place now.
-func fieldNow<Part>(_ looked: FieldName, at place: CGPoint, shown: [Part], from windows: [Part], most: Int, children: (Part) -> [Part], frame: (Part) -> CGRect?, read: (Part) -> [FieldName?]) -> FieldNow {
+/// How a field stands to its row in the look, by what lies at its place now, with that field when it is the same.
+func fieldNow<Part>(_ looked: FieldName, at place: CGPoint, shown: [Part], from windows: [Part], most: Int, children: (Part) -> [Part], frame: (Part) -> CGRect?, read: (Part) -> [FieldName?]) -> (is: FieldNow, part: Part?) {
+    func standing(_ parts: [Part]) -> (is: FieldNow, part: Part?) {
+        let there = parts.flatMap { part in read(part).map { (name: $0, part: part) } }
+        let field = FieldNow(looked: looked, there: there.map(\.name))
+        return (field, field == .same ? there.first { $0.name == looked }?.part : nil)
+    }
     let there = shown + partsAt(place, from: windows, most: most, children: children, frame: frame)
-    let field = FieldNow(looked: looked, there: there.flatMap(read))
+    let field = standing(there)
     // What is scrolled out of sight lies outside of what holds it, so every part of the window is searched for it.
-    guard field == .changed, let all = everyPart(of: windows, most: most, children: children) else { return field }
-    return FieldNow(looked: looked, there: (there + all.filter { frame($0).map { isAt(place, $0) } ?? false }).flatMap(read))
+    guard field.is == .changed, let all = everyPart(of: windows, most: most, children: children) else { return field }
+    return standing(there + all.filter { frame($0).map { isAt(place, $0) } ?? false })
 }
 
 /// Every part of the given windows, from the top down. Nil when there are too many to search.
@@ -397,6 +402,52 @@ func everyPart<Part>(of windows: [Part], most: Int, children: (Part) -> [Part]) 
 
 func isAt(_ place: CGPoint, _ frame: CGRect) -> Bool { frame.insetBy(dx: -1, dy: -1).contains(place) }
 
+/// A field of a page right before its value is set.
+struct Focused: Encodable {
+    /// Whether it has the keyboard of its page, or `front` where its window has to come to the front first.
+    enum Keyboard: String, Encodable { case has, none, front }
+
+    let field: FieldNow
+    let keyboard: Keyboard
+
+    /// Chrome's pages give a field the keyboard wherever their window is. Others bring their app to the front for it, so there it is only given in front.
+    init(_ field: FieldNow, isChrome: Bool, isFront: () -> Bool, has: () -> Bool, gives: () -> Void, waits: () -> Void, again: () -> FieldNow) {
+        guard field == .same else { (self.field, keyboard) = (field, .none); return }
+        guard isChrome || isFront() else { (self.field, keyboard) = (field, .front); return }
+        guard takesKeyboard(has: has, gives: gives, waits: waits) else { (self.field, keyboard) = (field, .none); return }
+        // A page can change a field once it has the keyboard, or take the keyboard on to another.
+        self.field = again()
+        keyboard = has() ? .has : .none
+    }
+}
+
+/// Whether what has the keyboard is that part of a page, or lies inside it.
+func isInside<Part>(_ part: Part, _ focused: Part?, same: (Part, Part) -> Bool, around: (Part) -> Part?) -> Bool {
+    var one = focused
+    for _ in 0..<8 {
+        guard let now = one else { return false }
+        if same(now, part) { return true }
+        one = around(now)
+    }
+    return false
+}
+
+/// Whether what the person types now may go to an app. macOS names one for the keyboard, or 0 for none, as it often does with Chrome. While the person writes in a panel, such as Home's chat, the app in front beneath it gets the keyboard back. In doubt it may. It goes by app, since the driver moves the keyboard between the windows of one.
+func mayBeTypedIn(_ pid: pid_t, named: pid_t, front: pid_t, top: pid_t?) -> Bool {
+    [named, front, top].contains(pid) || (named == 0 && front == -1)
+}
+
+/// Gives a field the keyboard of its page, unless it has it, and says whether it has it then.
+func takesKeyboard(has: () -> Bool, gives: () -> Void, waits: () -> Void) -> Bool {
+    if has() { return true }
+    gives()
+    for _ in 0..<30 {
+        if has() { return true }
+        waits()
+    }
+    return has()
+}
+
 /// A window right before it is acted in.
 struct Standing: Encodable {
     let pid: pid_t
@@ -409,6 +460,8 @@ struct Standing: Encodable {
     let pointer: Pointer?
     /// Read only when a field was asked about.
     let field: FieldNow?
+    /// Whether what the person types now may go to that app.
+    let persons: Bool
 }
 
 /// What a pointer sent to a window would meet.
@@ -423,6 +476,8 @@ struct Pointer: Encodable {
 struct Found: Encodable {
     let path: String
     let app: Identity
+    /// Whether what the person types now may go to that app.
+    let persons: Bool
 }
 
 struct Hidden: Encodable {
@@ -898,7 +953,7 @@ struct Sent: Decodable {
 
 /// What the daemon asks the bar about the Mac. The number it asked with comes back with the answer.
 struct Question: Decodable {
-    enum Action: String, Decodable { case menus, owners, window, app, release }
+    enum Action: String, Decodable { case menus, owners, window, focus, app, release }
     let ask: Int
     let action: Action
     private let fields: KeyedDecodingContainer<Field>
