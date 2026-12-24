@@ -1286,7 +1286,7 @@ const capturesSetting = async (daemon: Daemon) =>
   ).find((one) => one.setting.id === "overlay.outOfCaptures")?.setting.value ??
   null;
 
-test("on macOS 27 the setting that keeps Home's Tendy out of recordings and shares is listed and on, takes only on or off, is never a garden's, and wakes the overlay's page at once", async () => {
+test("on macOS 27 the setting that keeps Home's Tendy out of recordings and shares is listed and on, takes only on or off, is never a garden's, and wakes the overlay's page at once, counted apart from a change of another setting of the overlay", async () => {
   const daemon = await startedOn(
     onMacOS("27.2.1"),
     ACCEPTANCE,
@@ -1297,13 +1297,15 @@ test("on macOS 27 the setting that keeps Home's Tendy out of recordings and shar
   try {
     const home = await homeOf(daemon);
     const before = await capturesSetting(daemon);
-    const { changes } = await rpcAnswer(daemon, "overlay.here", daemon.app, {
+    const first = await rpcAnswer(daemon, "overlay.here", daemon.app, {
       changes: 0,
       shown: true,
+      captures: 0,
     });
     const waits = rpcAnswer(daemon, "overlay.here", daemon.app, {
-      changes,
+      changes: first.changes,
       shown: true,
+      captures: first.captures ?? null,
     });
     const written = [
       await rpc(daemon, "settings.writeHere", daemon.app, {
@@ -1323,13 +1325,31 @@ test("on macOS 27 the setting that keeps Home's Tendy out of recordings and shar
         value: false,
       }),
     ];
-    const heard = (await waits).changes;
+    const heard = await waits;
+    const another = rpcAnswer(daemon, "overlay.here", daemon.app, {
+      changes: heard.changes,
+      shown: true,
+      captures: heard.captures ?? null,
+    });
+    await rpc(daemon, "settings.writeHere", daemon.app, {
+      id: "overlay.excluded",
+      path: [],
+      value: "Notes",
+    });
+    const other = await another;
     expect([
       before,
       written.map((one) => (one.body as { kind: string }).kind),
-      heard > changes,
+      [heard.changes > first.changes, heard.captures! > first.captures!],
+      [other.changes > heard.changes, other.captures === heard.captures],
       await capturesSetting(daemon),
-    ]).toEqual([true, ["refused", "refused", "done"], true, false]);
+    ]).toEqual([
+      true,
+      ["refused", "refused", "done"],
+      [true, true],
+      [true, true],
+      false,
+    ]);
   } finally {
     await daemon.stop();
   }

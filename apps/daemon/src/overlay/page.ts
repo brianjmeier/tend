@@ -23,7 +23,8 @@ export type OverlayPage = {
     signal: AbortSignal,
   ) => Promise<OverlayChanges>;
   readonly shown: () => boolean;
-  readonly changed: () => void;
+  /** A setting of the overlay changed: the screen recording setting among them, or only others. */
+  readonly changed: (of: "captures" | "others") => void;
   /** Has the page let the keyboard go for a Tendy that takes over, unless the person uses it there. */
   readonly letGo: () => Promise<ChatKeyboard>;
   /** Has the page draw Home's Tendy so, and answers where it then stands, or null when no page shows it or it did not do it in time. */
@@ -36,6 +37,7 @@ export const overlayPageOn = (
 ): OverlayPage => {
   const waiting = new Set<() => void>();
   let changes = NONE_READ + 1;
+  let captures = NONE_READ + 1;
   let seen = false;
   let going: unknown = null;
   let asks = 0;
@@ -56,7 +58,13 @@ export const overlayPageOn = (
   const shown = (): boolean => seen && there();
   return {
     here: (
-      { changes: read, shown: isShown, letGo = null, tendy = null },
+      {
+        changes: read,
+        shown: isShown,
+        letGo = null,
+        tendy = null,
+        captures: counted = null,
+      },
       signal,
     ) => {
       seen = isShown;
@@ -82,13 +90,15 @@ export const overlayPageOn = (
             changes,
             ...(letGo === null ? {} : { letGo: asking?.n ?? null }),
             ...(tendy === null ? {} : { tendy: drawing }),
+            ...(counted === null ? {} : { captures }),
           };
         },
       });
     },
     shown,
-    changed: () => {
+    changed: (of) => {
       changes += 1;
+      if (of === "captures") captures += 1;
       wakeAll();
     },
     letGo: async () => {
