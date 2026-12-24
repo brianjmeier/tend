@@ -105,6 +105,12 @@ const decisionOf = (value: Json): Decision | string => {
   return { says: value.says, grants, role: value.role as RoleId | null, until };
 };
 
+/** Each decision but one that clearly allows. */
+export const decidesAgainst = (value: Json): boolean => {
+  const decision = decisionOf(value);
+  return typeof decision === "string" || decision.grants.kind === "refuse";
+};
+
 const named = (value: Json, at: number): string =>
   isFields(value) && isText(value.says)
     ? `"${value.says}" (item ${at + 1})`
