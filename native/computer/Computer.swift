@@ -224,7 +224,8 @@ struct Maker: Equatable {
         var code: SecCode?
         var file: SecStaticCode?
         var said = SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &code)
-        if let code, SecCodeCopyStaticCode(code, [], &file) == errSecSuccess, let file {
+        if let code { said = SecCodeCopyStaticCode(code, [], &file) }
+        if let code, let file {
             let maker = read(file) { SecCodeCheckValidity(code, [], $0) }
             if maker != .nobody { return maker }
             said = SecCodeCheckValidity(code, [], nil)
@@ -237,8 +238,8 @@ struct Maker: Equatable {
 
     /// Whether macOS says by this that a running program's file is no longer the one it was started from.
     private static func isAnotherFile(_ said: OSStatus, under pid: pid_t) -> Bool {
-        // A program that never was signed lies there without a signature too.
-        if said == errSecCSUnsigned { return task(pid).flatMap { SecTaskCopySigningIdentifier($0, nil) } != nil }
+        // A program that never was signed lies there without a signature that holds, too.
+        if [errSecCSUnsigned, errSecCSSignatureFailed, errSecCSInfoPlistFailed, errSecCSBadBundleFormat].contains(said) { return task(pid).flatMap { SecTaskCopySigningIdentifier($0, nil) } != nil }
         return [errSecCSStaticCodeChanged, errSecCSBadObjectFormat, OSStatus(errSecErrnoBase) + ENOENT].contains(said)
     }
 
