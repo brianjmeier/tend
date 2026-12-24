@@ -47,6 +47,12 @@ export type NearView = { readonly element: Element; readonly shown: boolean };
 
 export type RevealWay = "jump" | "glide" | "nearest";
 
+export type Sizes = {
+  readonly watch: (element: HTMLElement) => void;
+  readonly unwatch: (element: HTMLElement) => void;
+  readonly stop: () => void;
+};
+
 export type Scroll = {
   readonly viewport: (log: HTMLElement) => {
     readonly anchor: ScrollAnchor | null;
@@ -61,9 +67,11 @@ export type Scroll = {
   readonly reveal: (element: HTMLElement, way: RevealWay) => void;
   readonly revealAcross: (element: HTMLElement, row: HTMLElement) => void;
   readonly resized: (log: HTMLElement, changed: () => void) => () => void;
+  readonly sizes: (changed: () => void) => Sizes;
   readonly size: (element: HTMLElement) => Size;
   readonly place: (element: HTMLElement) => Size;
   readonly box: (element: HTMLElement, within: HTMLElement) => Box;
+  readonly inFlow: (element: HTMLElement, within: HTMLElement) => Box;
   readonly roomAbove: (element: HTMLElement) => number | null;
   readonly under: (
     element: HTMLElement,

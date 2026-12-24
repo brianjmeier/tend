@@ -52,6 +52,10 @@ export const fakeScroll = (): FakeScroll => {
     readonly on: HTMLElement | null;
   }>();
   const views = new Set<() => void>();
+  const groups = new Set<{
+    readonly changed: () => void;
+    readonly on: Set<HTMLElement>;
+  }>();
   const fake: FakeScroll = {
     held: [],
     heldOn: [],
@@ -81,6 +85,7 @@ export const fakeScroll = (): FakeScroll => {
     isNearView: (element) => !element.hasAttribute("data-earlier"),
     pointed: (document, at) => fake.pointedAt(document, at),
     box: (element) => fake.boxOf(element),
+    inFlow: (element) => fake.boxOf(element),
     viewport: () => ({ anchor: fake.at, seen: fake.shown }),
     hold: (log, anchor) => {
       const entry = entryHolding(log, anchor.row);
@@ -105,6 +110,15 @@ export const fakeScroll = (): FakeScroll => {
       watchers.add(watcher);
       return () => watchers.delete(watcher);
     },
+    sizes: (changed) => {
+      const group = { changed, on: new Set<HTMLElement>() };
+      groups.add(group);
+      return {
+        watch: (element) => void group.on.add(element),
+        unwatch: (element) => void group.on.delete(element),
+        stop: () => void groups.delete(group),
+      };
+    },
     under: (_element, changed) => {
       const watcher = { changed: () => changed(fake.room), on: null };
       watcher.changed();
@@ -124,12 +138,19 @@ export const fakeScroll = (): FakeScroll => {
       return () => void views.delete(tell);
     },
     moveView: () => views.forEach((tell) => tell()),
-    resize: () => watchers.forEach((watcher) => watcher.changed()),
-    resizeWhere: (changed) =>
+    resize: () => {
+      watchers.forEach((watcher) => watcher.changed());
+      groups.forEach((group) => group.changed());
+    },
+    resizeWhere: (changed) => {
       [...watchers]
         .filter((watcher) => watcher.on !== null && changed(watcher.on))
-        .forEach((watcher) => watcher.changed()),
-    watched: () => watchers.size,
+        .forEach((watcher) => watcher.changed());
+      [...groups]
+        .filter((group) => [...group.on].some(changed))
+        .forEach((group) => group.changed());
+    },
+    watched: () => watchers.size + groups.size,
     watchedOn: () =>
       [...watchers].flatMap((watcher) =>
         watcher.on === null ? [] : [watcher.on],

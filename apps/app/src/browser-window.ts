@@ -1,4 +1,9 @@
-import { entryHolding, firstEntry, type Scroll } from "./transcript/scroll";
+import {
+  entryHolding,
+  firstEntry,
+  type Box,
+  type Scroll,
+} from "./transcript/scroll";
 import type { Visibility } from "./transcript/visibility";
 
 const isPlaced = (element: Element | null): element is HTMLElement =>
@@ -15,6 +20,16 @@ const offsetIn = (
     x: above.x + element.offsetLeft * above.scale,
     y: above.y + element.offsetTop * above.scale,
     scale: local === undefined ? above.scale : above.scale * Number(local),
+  };
+};
+
+const boxIn = (element: HTMLElement, within: HTMLElement): Box => {
+  const { x, y, scale } = offsetIn(element, within);
+  return {
+    x,
+    y,
+    width: element.offsetWidth * scale,
+    height: element.offsetHeight * scale,
   };
 };
 
@@ -227,6 +242,14 @@ export const browserScroll: Scroll = {
     observer.observe(log);
     return () => observer.disconnect();
   },
+  sizes: (changed) => {
+    const observer = new ResizeObserver(() => changed());
+    return {
+      watch: (element) => observer.observe(element),
+      unwatch: (element) => observer.unobserve(element),
+      stop: () => observer.disconnect(),
+    };
+  },
   size: (element) => {
     const box = element.getBoundingClientRect();
     return { width: box.width, height: box.height };
@@ -236,14 +259,10 @@ export const browserScroll: Scroll = {
     height: element.offsetHeight,
   }),
   pointed: (document, at) => document.elementFromPoint(at.x, at.y),
-  box: (element, within) => {
-    const { x, y, scale } = offsetIn(element, within);
-    return {
-      x,
-      y,
-      width: element.offsetWidth * scale,
-      height: element.offsetHeight * scale,
-    };
+  box: boxIn,
+  inFlow: (element, within) => {
+    const box = boxIn(element, within);
+    return { ...box, y: box.y - (parseFloat(element.style.marginTop) || 0) };
   },
   roomAbove: (element) => {
     const scroller = scrollerOf(element);

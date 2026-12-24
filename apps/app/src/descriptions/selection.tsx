@@ -19,7 +19,7 @@ import {
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import type { Size } from "../kit/measure";
-import type { Box } from "../transcript/scroll";
+import type { Box, Point } from "../transcript/scroll";
 import { isEditable, ownerOf, type Platform } from "../shell/keys";
 
 export const SELECTED_RING =
@@ -257,6 +257,29 @@ export type CanvasSeat = {
   readonly land: () => void;
   readonly stay: () => void;
 };
+
+export type Stands = {
+  readonly placed: ReadonlyMap<
+    HTMLElement,
+    { readonly wanted: Point; readonly at: Point }
+  >;
+  readonly lowered: ReadonlyMap<HTMLElement, number>;
+};
+
+export const STANDING_AS_WANTED: Stands = {
+  placed: new Map(),
+  lowered: new Map(),
+};
+
+export type Standing = {
+  readonly stands: Stands;
+  readonly moved: () => void;
+};
+
+export const StandingContext = createContext<Standing>({
+  stands: STANDING_AS_WANTED,
+  moved: () => {},
+});
 
 export const CanvasSeatContext = createContext<CanvasSeat | null>(null);
 
