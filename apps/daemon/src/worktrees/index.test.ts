@@ -412,6 +412,7 @@ describe("worktrees", () => {
       (what, error) => reports.push(`${what}: ${String(error)}`),
       (entry) => logged.push(entry.words),
       () => undefined,
+      async () => {},
       stop.signal,
     );
     for (let turns = 0; turns < 50; turns += 1) await Promise.resolve();
@@ -536,6 +537,7 @@ describe("worktrees", () => {
       (what) => reports.push(what),
       () => undefined,
       () => undefined,
+      async () => {},
       stop.signal,
     );
     const counts: number[] = [];
