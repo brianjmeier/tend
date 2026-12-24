@@ -1425,6 +1425,29 @@
       "removed": "/work/tendies/t-moss"
     }
   },
+  "worktrees.saved": {
+    "kind": "done",
+    "done": {
+      "saved": [
+        {
+          "tendy": "t-moss",
+          "branch": "t-moss",
+          "repository": "https://github.com/o/shed.git",
+          "files": 2,
+          "bytes": 1024,
+          "when": "2026-12-23T10:00:00.000Z"
+        }
+      ]
+    }
+  },
+  "worktrees.drop": {
+    "kind": "done",
+    "done": {
+      "dropped": "refs/tend/changes/t-moss/t-moss",
+      "files": 2,
+      "bytes": 1024
+    }
+  },
   "mail.deliver": {
     "kind": "done",
     "done": {

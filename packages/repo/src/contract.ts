@@ -14,7 +14,6 @@ import {
 } from "../../world/src/index";
 import {
   detachedWords,
-  oversizedWords,
   strandedOntoWords,
   underwayWords,
   type Checkout,
@@ -752,6 +751,18 @@ export const repoClauses: Readonly<
         held,
         "the kept ref does not hold the tracked change and the new file alone",
       );
+      const listed = done("saved", await repo.saved(dir)).saved;
+      same(
+        "saved",
+        listed.map((one) => ({
+          ref: one.ref,
+          files: one.files,
+          weighed: one.bytes > 0,
+          dated: Number.isFinite(one.when),
+        })),
+        [{ ref: changes, files: 2, weighed: true, dated: true }],
+        "the saved changes listed are not the one ref with its two files",
+      );
       faulted(
         await repo.removeWorktree(at, changes, MOST),
         "missing",
@@ -775,6 +786,12 @@ export const repoClauses: Readonly<
       );
       done("layBack", await repo.layBack(other, changes));
       same(
+        "saved",
+        done("saved", await repo.saved(dir)).saved,
+        [],
+        "changes laid back are still listed as saved",
+      );
+      same(
         "checkout",
         (await checkedOut(subject, other)).changed,
         true,
@@ -797,6 +814,19 @@ export const repoClauses: Readonly<
         await bench.kept(dir, again),
         held,
         "the changes laid back are not the ones kept",
+      );
+      done("dropChanges", await repo.dropChanges(dir, again));
+      same(
+        "kept",
+        await bench.kept(dir, again),
+        null,
+        "dropped changes are still kept on their ref",
+      );
+      same(
+        "dropChanges",
+        await repo.dropChanges(dir, again),
+        { kind: "missing", path: again },
+        "changes dropped twice did not answer missing",
       );
       done("addWorktree", await repo.addWorktree(dir, work, at, "kept"));
       faulted(
@@ -829,10 +859,24 @@ export const repoClauses: Readonly<
       const dir = await worktree(subject, at, branch(`${WORK}-large`));
       await bench.touch(at);
       const large = await bench.large(at, MOST + 1);
+      const refused = await repo.removeWorktree(at, over, MOST);
       same(
         "removeWorktree",
-        await repo.removeWorktree(at, over, MOST),
-        { kind: "refused", why: oversizedWords([large], MOST) },
+        refused.kind === "oversized"
+          ? {
+              ...refused,
+              files: refused.files.map((one) => ({
+                file: one.file,
+                bytes: one.bytes,
+                stamped: one.stamp !== null,
+              })),
+            }
+          : refused,
+        {
+          kind: "oversized",
+          files: [{ file: large, bytes: MOST + 1, stamped: true }],
+          most: MOST,
+        },
         "a worktree holding an untracked file over the most was not refused naming it",
       );
       same(

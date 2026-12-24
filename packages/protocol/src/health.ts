@@ -158,4 +158,20 @@ export const worktreeGiveUp = message({
 });
 
 export const GIVE_UP_SAYS =
-  "Gives up a worktree no Tendy owns, named by the machine it is on and the owner its trouble's giveUp names: removes it. Refused when it holds commits no remote branch has, changes not committed, or a Tendy the roster knows. Called by a Tendy, it removes nothing: it goes up as a card on your board, and only the person's press removes it.";
+  "Gives up a worktree no Tendy owns, named by the machine it is on and the owner its trouble's giveUp names: its commits no remote branch has are archived on the remote, its changes not committed are saved in this machine's clone, as worktrees.saved lists them, and the worktree is removed. Refused when a file no commit holds is too large to save, or when the roster knows its Tendy. Called by a Tendy, it removes nothing: it goes up as a card on your board, and only the person's press removes it.";
+
+export type WorktreesSavedAsked = MessageOf<typeof worktreesSavedAsked>;
+export const worktreesSavedAsked = message({ machine: text });
+
+export const SAVED_SAYS =
+  "Lists the changes not committed that Tend saved on a machine when it gave up a worktree: whose they were, the branch and repository, how many files and bytes, and when. They stay in that machine's clone of the repository, never pushed, until their Tendy is restored or the person drops them with worktrees.drop.";
+
+export type WorktreeDrop = MessageOf<typeof worktreeDrop>;
+export const worktreeDrop = message({
+  machine: text,
+  tendy: TendyId,
+  branch: text,
+});
+
+export const DROP_SAYS =
+  "Drops changes Tend saved on a machine, named by the machine, the Tendy whose they were and the branch, as worktrees.saved lists them: they are gone for good. Called by a Tendy, it drops nothing: it goes up as a card on your board, and only the person's press drops them.";

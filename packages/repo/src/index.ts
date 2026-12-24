@@ -136,6 +136,19 @@ export type Checkout = {
 
 export type SignedOut = "missing" | "unconfirmed";
 
+export type Oversized = {
+  readonly file: string;
+  readonly bytes: number;
+  readonly stamp: string | null;
+};
+
+export type Saved = {
+  readonly ref: RefName;
+  readonly files: number;
+  readonly bytes: number;
+  readonly when: number;
+};
+
 export type RepoFault =
   | { readonly kind: "unreachable"; readonly why: string }
   | { readonly kind: "missing"; readonly path: string }
@@ -150,7 +163,12 @@ export type RepoFault =
       readonly state: SignedOut;
       readonly where: string;
     }
-  | { readonly kind: "no-branch"; readonly branch: Branch };
+  | { readonly kind: "no-branch"; readonly branch: Branch }
+  | {
+      readonly kind: "oversized";
+      readonly files: readonly Oversized[];
+      readonly most: number;
+    };
 
 export type BranchFrom = "kept" | "kept-or-default";
 
@@ -218,6 +236,15 @@ export type Repo = {
     at: string,
     changes: RefName,
   ): Promise<{ readonly kind: "laid-back" } | RepoFault>;
+  saved(
+    dir: RepoDir,
+  ): Promise<
+    { readonly kind: "saved"; readonly saved: readonly Saved[] } | RepoFault
+  >;
+  dropChanges(
+    dir: RepoDir,
+    changes: RefName,
+  ): Promise<{ readonly kind: "dropped" } | RepoFault>;
   unpushed(
     at: string,
     signal: AbortSignal | null,

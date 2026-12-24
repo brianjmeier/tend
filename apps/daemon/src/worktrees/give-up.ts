@@ -1,8 +1,9 @@
 import type {
   Answer,
   ReportedGroup,
-  View,
+  WorktreeDrop,
   WorktreeGiveUp,
+  WorktreesSavedAsked,
 } from "../../../../packages/protocol/src/index";
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers";
 import { derivedToolkit } from "../../../../packages/tend/src/derived";
@@ -14,21 +15,24 @@ import { stampOf } from "../../../../packages/world/src/index";
 import {
   changesWords,
   commitsWords,
+  faultWords,
   keptWords,
+  type SavedChanges,
   type Stray,
   type StrayGiven,
   type Strays,
+  type Worktrees,
 } from "./index";
 
 const WORKTREES = ToolkitId.spelled("worktrees");
 
 const REGION = "worktrees";
 
-export const ONLY_YOUR_PRESS =
-  "only the person gives up a worktree, with the press worktrees.giveUp drew";
-
-const PROPOSED =
+const GIVE_UP_PROPOSED =
   "Nothing is removed yet: the person sees the worktree on your board with a press, and you are told what their press did.";
+
+const DROP_PROPOSED =
+  "Nothing is dropped yet: the person sees the saved changes on your board with a press, and you are told what their press did.";
 
 export const strayGroups = (
   shown: readonly Stray[],
@@ -66,23 +70,59 @@ const drawnByWorktrees = (madeBy: MadeBy): boolean =>
   madeBy.pressed.drawnBy.kind === "toolkit" &&
   madeBy.pressed.drawnBy.toolkit === WORKTREES;
 
-const proposal = (input: WorktreeGiveUp): View => ({
-  kind: "card",
-  items: [
-    {
-      kind: "prose",
-      markdown: `Give up the worktree of ${input.owner} on ${input.machine}? No Tendy here owns it.`,
-    },
-    {
-      kind: "press",
-      label: "Give up",
-      tool: "worktrees.giveUp",
-      input,
-      open: [],
-      glyph: "trash",
-    },
-  ],
-});
+type Press = {
+  readonly region: string;
+  readonly ask: string;
+  readonly label: string;
+  readonly tool: string;
+  readonly proposed: string;
+  readonly onlyYours: string;
+  readonly pressed: string;
+};
+
+type Pressed = { readonly answer: Answer; readonly words: string };
+
+const byPress = async (
+  tend: Tend,
+  press: Press,
+  input: WorktreeGiveUp | WorktreeDrop,
+  act: () => Promise<Pressed>,
+): Promise<Answer> => {
+  if (tend.caller.kind === "tendy") {
+    const drawn = await tend.draw(
+      press.region,
+      {
+        kind: "card",
+        items: [
+          { kind: "prose", markdown: press.ask },
+          {
+            kind: "press",
+            label: press.label,
+            tool: press.tool,
+            input,
+            open: [],
+            glyph: "trash",
+          },
+        ],
+      },
+      "own",
+    );
+    return drawn.kind === "done" ? done("proposed", press.proposed) : drawn;
+  }
+  if (tend.caller.kind !== "person" || !drawnByWorktrees(tend.madeBy))
+    return refused("denied", press.onlyYours);
+  const { answer, words } = await act();
+  await tend.draw(
+    press.region,
+    { kind: "card", items: [{ kind: "prose", markdown: words }] },
+    "own",
+  );
+  await tend.mail(
+    tend.caller.garden,
+    `The person pressed ${press.pressed}: ${words}`,
+  );
+  return answer;
+};
 
 const outcome = (given: StrayGiven, answer: Answer): string => {
   if (answer.kind === "refused") return `Kept: ${answer.refusal.why}.`;
@@ -90,44 +130,128 @@ const outcome = (given: StrayGiven, answer: Answer): string => {
   return kept.length === 0 ? "Given up." : `Given up: ${kept.join("; ")}.`;
 };
 
-const pressed = async (tend: Tend, given: StrayGiven): Promise<Answer> => {
-  const answer = givenAnswer(given);
-  await tend.draw(
-    REGION,
-    {
-      kind: "card",
-      items: [{ kind: "prose", markdown: outcome(given, answer) }],
-    },
-    "own",
-  );
-  await tend.mail(
-    tend.caller.garden,
-    `The person pressed Give up on the worktree: ${outcome(given, answer)}`,
-  );
-  return answer;
-};
+const elsewhere = (machine: string, what: string, does: string): Answer =>
+  refused("invalid", `${what} on ${machine}; a Tendy there ${does}`);
 
 const giveUpPort =
   (strays: () => Strays, here: string) =>
   async (tend: Tend, input: WorktreeGiveUp): Promise<Answer> => {
     if (input.machine !== here)
-      return refused(
-        "invalid",
-        `the worktree is on ${input.machine}; a Tendy there gives it up`,
-      );
-    if (tend.caller.kind === "tendy") {
-      const drawn = await tend.draw(REGION, proposal(input), "own");
-      return drawn.kind === "done" ? done("proposed", PROPOSED) : drawn;
-    }
-    if (tend.caller.kind !== "person" || !drawnByWorktrees(tend.madeBy))
-      return refused("denied", ONLY_YOUR_PRESS);
-    return pressed(tend, await strays().release(input.owner, tend.signal));
+      return elsewhere(input.machine, "the worktree is", "gives it up");
+    return byPress(
+      tend,
+      {
+        region: REGION,
+        ask: `Give up the worktree of ${input.owner} on ${input.machine}? No Tendy here owns it.`,
+        label: "Give up",
+        tool: "worktrees.giveUp",
+        proposed: GIVE_UP_PROPOSED,
+        onlyYours:
+          "only the person gives up a worktree, with the press worktrees.giveUp drew",
+        pressed: "Give up on the worktree",
+      },
+      input,
+      async () => {
+        const given = await strays().release(input.owner, tend.signal);
+        const answer = givenAnswer(given);
+        return { answer, words: outcome(given, answer) };
+      },
+    );
   };
 
-export const worktreesToolkit = (strays: () => Strays, here: string): Toolkit =>
+const counted = (count: number, one: string): string =>
+  count === 1 ? `1 ${one}` : `${count} ${one}s`;
+
+const savedLine = (one: SavedChanges) => ({
+  tendy: one.tendy,
+  branch: one.branch,
+  repository: one.remote,
+  files: one.files,
+  bytes: one.bytes,
+  when: stampOf(one.when),
+});
+
+type Saving = Pick<Worktrees, "saved" | "dropSaved">;
+
+const savedPort =
+  (trees: () => Saving, here: string) =>
+  async (_tend: Tend, input: WorktreesSavedAsked): Promise<Answer> => {
+    if (input.machine !== here)
+      return elsewhere(input.machine, "the saved changes are", "lists them");
+    const listed = await trees().saved();
+    return listed.kind === "saved"
+      ? doneAll({ saved: listed.saved.map(savedLine) })
+      : refused("unreachable", faultWords(listed));
+  };
+
+const dropped = async (
+  trees: () => Saving,
+  input: WorktreeDrop,
+): Promise<Pressed> => {
+  const gone = await trees().dropSaved(input.tendy, input.branch);
+  if (gone.kind === "dropped") {
+    const { ref, files, bytes } = gone.saved;
+    return {
+      answer: doneAll({ dropped: ref, files, bytes }),
+      words: `dropped ${ref}, ${counted(files, "file")} of ${counted(bytes, "byte")}.`,
+    };
+  }
+  const answer =
+    gone.kind === "none"
+      ? refused(
+          "gone",
+          `no changes of ${input.tendy} on ${input.branch} are saved on this machine`,
+        )
+      : refused("unreachable", faultWords(gone));
+  return {
+    answer,
+    words: `Kept: ${answer.kind === "refused" ? answer.refusal.why : ""}.`,
+  };
+};
+
+const dropPort =
+  (trees: () => Saving, here: string) =>
+  async (tend: Tend, input: WorktreeDrop): Promise<Answer> => {
+    if (input.machine !== here)
+      return elsewhere(input.machine, "the saved changes are", "drops them");
+    return byPress(
+      tend,
+      {
+        region: "saved",
+        ask: `Drop the changes of ${input.tendy} saved on ${input.branch} on ${input.machine}? They are gone for good.`,
+        label: "Drop",
+        tool: "worktrees.drop",
+        proposed: DROP_PROPOSED,
+        onlyYours:
+          "only the person drops saved changes, with the press worktrees.drop drew",
+        pressed: `Drop on the changes of ${input.tendy} saved on ${input.branch}`,
+      },
+      input,
+      () => dropped(trees, input),
+    );
+  };
+
+export const worktreesToolkits = (
+  strays: () => Strays,
+  trees: () => Saving,
+  here: string,
+): readonly Toolkit[] => [
   derivedToolkit(
     "worktrees.giveUp",
     "Worktrees",
     "anyRole",
     giveUpPort(strays, here),
-  );
+  ),
+  derivedToolkit(
+    "worktrees.saved",
+    "Worktrees",
+    "anyRole",
+    savedPort(trees, here),
+  ),
+  derivedToolkit(
+    "worktrees.drop",
+    "Worktrees",
+    "anyRole",
+    dropPort(trees, here),
+  ),
+];

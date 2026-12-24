@@ -2121,7 +2121,7 @@ const roster = (
   const givingUp = async (entry: Kept, at: string): Promise<GaveUp> => {
     if (reads(entry.role)) return unreading(entry);
     const gave = await worktrees.giveUp(heldAt(at, entry.id), null);
-    if (gave.kind === "failed")
+    if (gave.kind === "failed" || gave.kind === "oversized")
       report(
         `giving up the worktree ${at} of ${entry.name}`,
         new Error(gave.why),

@@ -82,9 +82,13 @@ import {
 } from "./settings-change";
 import {
   daemonReport,
+  DROP_SAYS,
   GIVE_UP_SAYS,
   reportAsked,
+  SAVED_SAYS,
+  worktreeDrop,
   worktreeGiveUp,
+  worktreesSavedAsked,
 } from "./health";
 import { boardViewing, REVEAL_SAYS, type BoardViewing } from "./board-view";
 import { landing } from "./landing";
@@ -2006,6 +2010,30 @@ export const PROCEDURES = {
     {
       calls: ["worktrees.giveUp"],
       says: GIVE_UP_SAYS,
+      onlyReads: false,
+    },
+  ),
+  "worktrees.saved": withTool(
+    "anyMachine",
+    worktreesSavedAsked,
+    answer,
+    itsMachine,
+    unkept,
+    {
+      calls: ["worktrees.saved"],
+      says: SAVED_SAYS,
+      onlyReads: true,
+    },
+  ),
+  "worktrees.drop": withTool(
+    "theirMachine",
+    worktreeDrop,
+    answer,
+    itsMachine,
+    unkept,
+    {
+      calls: ["worktrees.drop"],
+      says: DROP_SAYS,
       onlyReads: false,
     },
   ),
