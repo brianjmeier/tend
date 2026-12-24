@@ -2561,7 +2561,10 @@ describe("a card that a Tendy in Home raises after words over your other windows
     await m.says(said(2, 40, "The footer is in."));
     expect([line(), reply()]).toEqual([undefined, "The footer is in."]);
     await m.show([FIRST, SECOND]);
-    expect(reply()).toBe("The footer is in.");
+    expect([line(), reply()]).toEqual([
+      `${PERILLA.name} asks: Use Chrome?Another card waits.`,
+      undefined,
+    ]);
   });
 
   test("a second card that comes while the chat holds the first is named once the chat is closed, and the first is not named again", async () => {

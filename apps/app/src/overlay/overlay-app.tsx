@@ -959,9 +959,8 @@ export function OverlayApp({
   );
   /** The one that came last shows, and the other once that one is put away. */
   const isCardNewer =
-    cards.told !== null &&
-    (bubble.told === null ||
-      came(cards.told.card.ask) > came(replyKey(bubble.told)));
+    cards.newest !== null &&
+    (bubble.told === null || came(cards.newest) > came(replyKey(bubble.told)));
   const spokenNow: Spoken | null =
     shown.kind !== "told"
       ? null

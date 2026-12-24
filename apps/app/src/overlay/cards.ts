@@ -88,6 +88,7 @@ export const useCards = (
   return {
     raised: raised.map(({ card }) => card.ask),
     told: open ? null : cardOf(waiting, unread[0]),
+    newest: unread.at(-1)?.card.ask ?? null,
     held,
     open: (card: AskView) => setOpened(card.ask),
     /** Puts one card's line away. One that came just before has its own line next. */
