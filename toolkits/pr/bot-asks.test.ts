@@ -929,7 +929,10 @@ describe("the review bot is asked up to three times a head by Tend's own record,
       null,
       `#1: the last ask at ${head(1, 1).slice(0, 7)} is less than 15 minutes old; nothing was posted`,
       1,
-      { head: head(1, 1), slots: [{ at: START, sent: true, uncertain: null }] },
+      {
+        head: head(1, 1),
+        slots: [{ at: START, sent: true, uncertain: null, limited: null }],
+      },
     ]);
   });
 
@@ -1412,7 +1415,14 @@ describe("the review bot is asked up to three times a head by Tend's own record,
       ],
       {
         head: head(1, 1),
-        slots: [{ at: START + 15 * MINUTE, sent: true, uncertain: null }],
+        slots: [
+          {
+            at: START + 15 * MINUTE,
+            sent: true,
+            uncertain: null,
+            limited: null,
+          },
+        ],
       },
     ]);
   });
@@ -1541,7 +1551,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
 
   test("pr.askBot says the rule it keeps, and pr.resolveBot keeps its words from main", () => {
     expect(pr.tools.askBot?.says).toBe(
-      "Ask the review bot for a review: posts exactly the comment the person's pr.botAsk setting names, which names the bot with @. Up to three confirmed asks per head, at least 15 minutes apart. Tend posts only while the pull request is open, not a draft, has no conflicts, every check but the bot's own is green, the bot's own check is not running, the head is as old as pr.botNudgeAfter and the bot has left no review on that commit. Called by hand or by Tend's clock, the rule decides: where no ask is due it posts nothing and says why. A lost response spends no ask and starts no wait until GitHub shows the comment. Tend checks before retrying. After three confirmed asks with no review on the commit, Tend's clock asks the bot to resolve its threads.",
+      "Ask the review bot for a review: posts exactly the comment the person's pr.botAsk setting names, which names the bot with @. Up to three confirmed asks per head, at least 15 minutes apart. An ask the bot answers with its review limit reached spends none of the three, and the next waits until the time the bot names. Tend posts only while the pull request is open, not a draft, has no conflicts, every check but the bot's own is green, the bot's own check is not running, the head is as old as pr.botNudgeAfter and the bot has left no review on that commit. Called by hand or by Tend's clock, the rule decides: where no ask is due it posts nothing and says why. A lost response spends no ask and starts no wait until GitHub shows the comment. Tend checks before retrying. After three confirmed asks with no review on the commit, Tend's clock asks the bot to resolve its threads.",
     );
     expect(pr.tools.resolveBot?.says).toBe(
       "Ask the review bot to resolve its threads: posts exactly the comment the person's pr.botNudge setting names, once per head; asked again at the same head it posts nothing and says so.",
@@ -1730,6 +1740,46 @@ describe("the review bot named in pr.botAsk is nudged by the clock alone when it
     posting(g, 5);
     await looks(g, 6, quiet);
     expect(postsSeen(g)).toEqual([CR_ASK, CR_ASK, CR_ASK, CR_RESOLVE]);
+  });
+
+  test("an ask the bot answers with its review limit reached spends none of the three, and the next waits until the time the bot names", async () => {
+    const SECOND = 1000;
+    const limited = (second: number, minutes: number): Shown => ({
+      ...RIPE_CR,
+      comments: [
+        {
+          id: "SUM",
+          author: RABBIT,
+          body: `Review limit reached. Next included review available in ${minutes} minutes.`,
+          createdAt: at(-60),
+          lastEditedAt: new Date(START + second * SECOND).toISOString(),
+        },
+      ],
+    });
+    const { g, call } = unheld(CR_ASK, CR_RESOLVE);
+    posting(g, 4);
+    const askAt = async (second: number, shown: Shown) => {
+      await g.advance(START + second * SECOND - g.world.clock.now());
+      return doneOf(await byHand(g, call, shown));
+    };
+    const first = await askAt(0, RIPE_CR);
+    const second = await askAt(1797, limited(11, 7));
+    const early = await askAt(3597, limited(1808, 41));
+    const named = await askAt(4268, limited(1808, 41));
+    expect([
+      first.posted === null,
+      second.posted === null,
+      early.posted,
+      String(early.done),
+      named.posted === null,
+    ]).toEqual([
+      false,
+      false,
+      null,
+      `#1: the review bot said its review limit was reached after the last ask at ${head(1, 1).slice(0, 7)}, so it is asked again in 12 more minutes; nothing was posted`,
+      false,
+    ]);
+    expect(postsSeen(g)).toEqual([CR_ASK, CR_ASK, CR_ASK]);
   });
 
   test("a rate-limited or review-limit reply that says reviewing, or another bot saying it is reviewing, never holds the resolve back", async () => {
