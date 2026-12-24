@@ -743,7 +743,7 @@ export const gitRepo = (
         "+refs/remotes/origin/*:refs/remotes/origin/*",
       ],
       signal,
-      [["GIT_NO_LAZY_FETCH", "1"]],
+      [],
       NOTHING,
     );
     signal?.throwIfAborted();
