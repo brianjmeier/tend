@@ -703,13 +703,17 @@ test("a secret is typed into a masked field beside its name, and where to sign i
     wants: {
       ...answersOf(ask.wants)!,
       kind: "secret",
-      signIn: "https://accounts.example.test/keys/new?scope=rate-limiter",
+      signIn: {
+        url: "https://accounts.example.test/keys/new?scope=rate-limiter",
+        opens: "fromTheCard",
+      },
       questions: [{ ...capQuestion(ask), options: [], ownWords: "masked" }],
     },
   });
   const { view, seen } = drawnLive(DECIDES, asking(secret));
   const field = view.getByLabelText("Cap per endpoint, or per plan?");
   expect(field.getAttribute("type")).toBe("password");
+  expect(field.closest("[data-sign-in-part]")).not.toBeNull();
   expect(
     view.getByText("https://accounts.example.test/keys/new?scope=rate-limiter"),
   ).toBeTruthy();

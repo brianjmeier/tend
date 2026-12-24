@@ -2449,7 +2449,19 @@
                 },
                 "secret": {
                   "signIn": {
-                    "nullable": "text"
+                    "nullable": {
+                      "either": [
+                        "text",
+                        {
+                          "struct": {
+                            "url": "text",
+                            "opens": {
+                              "words": ["atOnce", "fromTheCard"]
+                            }
+                          }
+                        }
+                      ]
+                    }
                   },
                   "questions": {
                     "list": {
@@ -6317,8 +6329,14 @@
     "secrets.signIn": {
       "input": {
         "struct": {
-          "program": "text",
-          "why": "text"
+          "kind": {
+            "words": ["mcpServer", "program"]
+          },
+          "name": "text",
+          "why": "text",
+          "opens": {
+            "words": ["atOnce", "fromTheCard"]
+          }
         }
       },
       "answer": {

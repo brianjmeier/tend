@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  MCP_SIGN_IN_QUESTION,
   questionsOf,
   type Answer,
   type Call,
@@ -22,15 +23,21 @@ import {
   signedInWords,
 } from "./secrets/sign-in";
 import { SIGN_IN_EXCHANGE_GRACE_MS } from "./compose";
+import { fakeOAuthMcpServer } from "./mcp-proxy/fake-server";
 import { fakeSecretStore } from "./settings/fake";
 import {
   buildersInWorld,
   callerIn,
   filesUnder,
   firstData,
+  LIST_BOARDS,
+  NOTES_ORIGIN,
+  NOTES_SERVER,
+  REGISTERED,
   rowsOf,
   rpc,
   scratch,
+  servedBy,
   staticRealRolesCode,
   tendyToken,
   until,
@@ -96,7 +103,12 @@ const firstSent = async (program: PipedProgram): Promise<string> => {
 const asked = async (
   b: Bench,
 ): Promise<{ readonly answer: Answer; readonly program: PipedProgram }> => {
-  const answering = b.call("secrets.signIn", { program: "gcloud", why: WHY });
+  const answering = b.call("secrets.signIn", {
+    kind: "program",
+    name: "gcloud",
+    why: WHY,
+    opens: "fromTheCard",
+  });
   const program = await b.fake.piped();
   await printed(
     program,
@@ -172,7 +184,7 @@ describe("a Tendy asks the person to sign in to a program on its machine, and ne
           ],
     ).toEqual([
       `Sign in to Google Cloud: ${WHY}`,
-      PAGE,
+      { url: PAGE, opens: "fromTheCard" },
       [[CODE_QUESTION, "masked"]],
     ]);
   });
@@ -309,5 +321,292 @@ describe("a Tendy asks the person to sign in to a program on its machine, and ne
     expect([answered.status, live]).toEqual([200, false]);
     expect(told).toContain(expiredWords("gcloud"));
     expect(told.includes("Start over")).toBe(false);
+  });
+});
+
+const NOTES_WHY = "the weekly summary reads the team's notes";
+
+type NotesBench = Bench & {
+  readonly remote: ReturnType<typeof fakeOAuthMcpServer>;
+};
+
+const notesBench = async (): Promise<NotesBench> => {
+  const remote = fakeOAuthMcpServer({
+    origin: NOTES_ORIGIN,
+    tools: [LIST_BOARDS],
+    paging: { kind: "one page" },
+    clients: REGISTERED,
+  });
+  const fake = fakeProcesses();
+  const daemon = await buildersInWorld(
+    await scratch(),
+    NONE,
+    await staticRealRolesCode(),
+    fakeSecretStore(),
+    (world) => ({ ...world, http: servedBy(remote, world.http) }),
+  );
+  await rpc(daemon, "settings.writeHere", daemon.app, {
+    id: "mcpProxy.servers",
+    path: [],
+    value: [NOTES_SERVER([])],
+  });
+  const call = await callerIn(daemon, daemon.home);
+  const token = tendyToken(daemon, daemon.program.launches().length - 1);
+  return { daemon, fake, call, token, remote };
+};
+
+const notesAsked = (b: Bench, opens: string): Promise<Answer> =>
+  b.call("secrets.signIn", {
+    kind: "mcpServer",
+    name: "notes",
+    why: NOTES_WHY,
+    opens,
+  });
+
+const pasted = (b: Bench, card: Call, landing: string) =>
+  rpc(b.daemon, "asks.answer", b.daemon.app, {
+    ask: card.id,
+    version: card.version,
+    replies: [{ kind: "words", words: landing }],
+  });
+
+const notesSignedIn = async (b: Bench): Promise<boolean> => {
+  const rows = (
+    await rpc(b.daemon, "mcpProxy.list", b.daemon.app, { machine: "local" })
+  ).body as readonly { readonly signedIn: boolean }[];
+  return rows[0]?.signedIn === true;
+};
+
+const pageOf = (card: Call | null): string =>
+  card !== null && card.wants.kind === "secret"
+    ? (card.wants.signIn?.url ?? "")
+    : "";
+
+describe("a Tendy asks the person to sign in to an MCP server on its machine, the same way, and never sees what they paste", () => {
+  test("the call draws one card with only the server's sign-in link, opened at once when the person asked, and one hidden field", async () => {
+    const b = await notesBench();
+    const answer = await notesAsked(b, "atOnce");
+    const cards = (await firstData(b.daemon)).data.asks.filter(
+      (one) => one.from === b.daemon.home,
+    );
+    await b.daemon.stop();
+    expect(answer.kind).toBe("queued");
+    expect(
+      cards.map((card) =>
+        card.wants.kind === "secret"
+          ? [
+              card.context,
+              card.wants.signIn?.opens,
+              card.wants.signIn?.url.startsWith(NOTES_ORIGIN),
+              questionsOf(card).map((one) => [one.question, one.ownWords]),
+            ]
+          : card.wants.kind,
+      ),
+    ).toEqual([
+      [
+        `Sign in to the MCP server notes: ${NOTES_WHY}`,
+        "atOnce",
+        true,
+        [[MCP_SIGN_IN_QUESTION, "masked"]],
+      ],
+    ]);
+  });
+
+  test("the address the person pastes signs the server in, the Tendy hears it by one letter, and the address is in no answer, letter or stream", async () => {
+    const b = await notesBench();
+    await notesAsked(b, "fromTheCard");
+    const card = (await cardOf(b))!;
+    const landing = b.remote.approve(pageOf(card));
+    const answered = await pasted(b, card, landing);
+    const told = await letterWith(b, b.daemon.home, signedInWords("notes"));
+    const signed = await notesSignedIn(b);
+    const streamed = await firstData(b.daemon);
+    const gone = await cardOf(b);
+    await b.daemon.stop();
+    const code = new URL(landing).searchParams.get("code")!;
+    expect([answered.status, signed, gone]).toEqual([200, true, null]);
+    expect(told).toContain(signedInWords("notes"));
+    expect(JSON.stringify([answered.body, told, streamed]).includes(code)).toBe(
+      false,
+    );
+  });
+
+  test("an address with no code in it is refused to the person, and the card stays open for another paste", async () => {
+    const b = await notesBench();
+    await notesAsked(b, "fromTheCard");
+    const card = (await cardOf(b))!;
+    const answered = await pasted(b, card, `${NOTES_ORIGIN}/landed`);
+    const still = await cardOf(b);
+    const later = b.remote.approve(pageOf(card));
+    const again = await pasted(b, still!, later);
+    await letterWith(b, b.daemon.home, signedInWords("notes"));
+    await b.daemon.stop();
+    expect([answered.status, still?.id, again.status]).toEqual([
+      400,
+      card.id,
+      200,
+    ]);
+  });
+
+  test("a sign-in the server refuses closes the card, and the Tendy hears it refused in the server's words", async () => {
+    const b = await notesBench();
+    await notesAsked(b, "fromTheCard");
+    const card = (await cardOf(b))!;
+    const landing = new URL(b.remote.approve(pageOf(card)));
+    landing.searchParams.set("code", "made-up-code-the-server-never-gave");
+    await pasted(b, card, landing.href);
+    const told = await letterWith(b, b.daemon.home, "refused the sign-in");
+    const signed = await notesSignedIn(b);
+    const gone = await until(
+      () => cardOf(b),
+      (seen) => seen === null,
+    );
+    await b.daemon.stop();
+    expect(told).toContain('The MCP server "notes" refused the sign-in (');
+    expect(told).toContain("invalid_grant");
+    expect([signed, gone]).toEqual([false, null]);
+  });
+
+  test("with no answer in time the card closes, the Tendy hears the sign-in expired, and a late paste signs nothing in", async () => {
+    const b = await notesBench();
+    await notesAsked(b, "fromTheCard");
+    const card = (await cardOf(b))!;
+    b.daemon.clock.advance(SIGN_IN_ANSWER_WITHIN_MS);
+    const told = await letterWith(b, b.daemon.home, expiredWords("notes"));
+    const gone = await until(
+      () => cardOf(b),
+      (seen) => seen === null,
+    );
+    const late = await pasted(b, card, b.remote.approve(pageOf(card)));
+    const signed = await notesSignedIn(b);
+    await b.daemon.stop();
+    expect(told).toContain(expiredWords("notes"));
+    expect([gone, late.status === 200, signed]).toEqual([null, false, false]);
+  });
+
+  test("a server this machine does not have is refused with the closest name, and no card is drawn", async () => {
+    const b = await notesBench();
+    const answer = await b.call("secrets.signIn", {
+      kind: "mcpServer",
+      name: "note",
+      why: NOTES_WHY,
+      opens: "fromTheCard",
+    });
+    const card = await cardOf(b);
+    await b.daemon.stop();
+    expect(answer).toEqual({
+      kind: "refused",
+      refusal: {
+        kind: { kind: "unknown", closest: ["notes"] },
+        why: 'Tend signs in no MCP server called "note" on this machine: it signs in notes',
+      },
+    });
+    expect(card).toBeNull();
+  });
+});
+
+const settingsBegun = async (
+  b: Bench,
+): Promise<{ readonly key: string; readonly url: string }> =>
+  (
+    await rpc(b.daemon, "mcpProxy.signIn.begin", b.daemon.app, {
+      machine: "local",
+      server: "notes",
+    })
+  ).body as { readonly key: string; readonly url: string };
+
+const lettersWith = async (b: Bench, words: string): Promise<number> =>
+  (await rowsOf(b.daemon, b.daemon.home)).filter(
+    (row) => row.kind === "mail" && row.words.includes(words),
+  ).length;
+
+describe("a sign-in begun in Settings while a Tendy's card for the same server is open joins it", () => {
+  test("Settings and the card hold one sign-in: finished in Settings, the card closes and the Tendy hears one signed-in letter", async () => {
+    const b = await notesBench();
+    await notesAsked(b, "fromTheCard");
+    const card = (await cardOf(b))!;
+    const joined = await settingsBegun(b);
+    const finished = await rpc(
+      b.daemon,
+      "mcpProxy.signIn.complete",
+      b.daemon.app,
+      {
+        machine: "local",
+        key: joined.key,
+        landing: b.remote.approve(joined.url),
+      },
+    );
+    await letterWith(b, b.daemon.home, signedInWords("notes"));
+    const gone = await until(
+      () => cardOf(b),
+      (seen) => seen === null,
+    );
+    const signed = await notesSignedIn(b);
+    const told = await lettersWith(b, signedInWords("notes"));
+    const refusals = await lettersWith(b, "refused");
+    await b.daemon.stop();
+    expect([joined.url, finished.body, gone, signed, told, refusals]).toEqual([
+      pageOf(card),
+      { kind: "done", done: { signedIn: "notes" } },
+      null,
+      true,
+      1,
+      0,
+    ]);
+  });
+
+  test("Settings and the card hold one sign-in: finished on the card, the Tendy hears one signed-in letter and Settings has nothing left to finish", async () => {
+    const b = await notesBench();
+    await notesAsked(b, "fromTheCard");
+    const card = (await cardOf(b))!;
+    const joined = await settingsBegun(b);
+    const answered = await pasted(b, card, b.remote.approve(joined.url));
+    await letterWith(b, b.daemon.home, signedInWords("notes"));
+    const signed = await notesSignedIn(b);
+    const told = await lettersWith(b, signedInWords("notes"));
+    const refusals = await lettersWith(b, "refused");
+    await b.daemon.stop();
+    expect([joined.url, answered.status, signed, told, refusals]).toEqual([
+      pageOf(card),
+      200,
+      true,
+      1,
+      0,
+    ]);
+  });
+});
+
+describe("a server sign-in the proxy lets go of closes its cards at once", () => {
+  test("signing the server out while its card is open closes the card, and the Tendy hears the sign-in stopped, not that the server refused", async () => {
+    const b = await notesBench();
+    await notesAsked(b, "fromTheCard");
+    await rpc(b.daemon, "mcpProxy.signOut", b.daemon.app, {
+      machine: "local",
+      server: "notes",
+    });
+    const told = await letterWith(b, b.daemon.home, "signed out");
+    const gone = await until(
+      () => cardOf(b),
+      (seen) => seen === null,
+    );
+    await b.daemon.stop();
+    expect(told).toContain(
+      'The MCP server "notes" was signed out, so its sign-in stopped.',
+    );
+    expect(told.includes("refused the sign-in (")).toBe(false);
+    expect(gone).toBeNull();
+  });
+});
+
+describe("one card per Tendy and sign-in", () => {
+  test("a Tendy asking again for a server whose sign-in its card already holds gets that card back, and no second card is drawn", async () => {
+    const b = await notesBench();
+    const first = await notesAsked(b, "atOnce");
+    const again = await notesAsked(b, "atOnce");
+    const cards = (await firstData(b.daemon)).data.asks.filter(
+      (one) => one.from === b.daemon.home,
+    );
+    await b.daemon.stop();
+    expect([cards.length, again]).toEqual([1, first]);
   });
 });
