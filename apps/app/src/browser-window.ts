@@ -242,6 +242,14 @@ export const browserScroll: Scroll = {
     observer.observe(log);
     return () => observer.disconnect();
   },
+  sizes: (changed) => {
+    const observer = new ResizeObserver(() => changed());
+    return {
+      watch: (element) => observer.observe(element),
+      unwatch: (element) => observer.unobserve(element),
+      stop: () => observer.disconnect(),
+    };
+  },
   size: (element) => {
     const box = element.getBoundingClientRect();
     return { width: box.width, height: box.height };
@@ -254,7 +262,7 @@ export const browserScroll: Scroll = {
   box: boxIn,
   inFlow: (element, within) => {
     const box = boxIn(element, within);
-    return { ...box, y: box.y - (parseFloat(element.style.top) || 0) };
+    return { ...box, y: box.y - (parseFloat(element.style.marginTop) || 0) };
   },
   roomAbove: (element) => {
     const scroller = scrollerOf(element);

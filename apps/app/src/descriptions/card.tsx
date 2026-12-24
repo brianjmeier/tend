@@ -227,13 +227,13 @@ const standingStyle = (
     return carried === null
       ? { left: placed.x, top: placed.y }
       : { left: carried.at.x, top: carried.at.y };
-  const top = lowered === 0 ? undefined : lowered;
+  const marginTop = lowered === 0 ? undefined : lowered;
   return carried === null
-    ? top === undefined
+    ? marginTop === undefined
       ? undefined
-      : { top }
+      : { marginTop }
     : {
-        top,
+        marginTop,
         transform: `translate(${carried.at.x - carried.from.x}px, ${carried.at.y - carried.from.y}px)`,
       };
 };
@@ -771,7 +771,8 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   useEffect(() => setSent(null), [keptAt?.x, keptAt?.y]);
   const standsAt = sent?.at ?? keptAt;
   const { stands, moved } = useContext(StandingContext);
-  const yielded = stands.placed.get(key);
+  const drawnAs = element.current;
+  const yielded = drawnAs === null ? undefined : stands.placed.get(drawnAs);
   const standsHere =
     standsAt !== null &&
     yielded !== undefined &&
@@ -947,7 +948,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
         style={standingStyle(
           placedOn === null ? null : standsHere,
           carried,
-          stands.lowered.get(key) ?? 0,
+          drawnAs === null ? 0 : (stands.lowered.get(drawnAs) ?? 0),
         )}
         {...shape.marks}
         onFocus={(event) => {

@@ -165,33 +165,46 @@ const NOTHING_MEASURED: Size = { width: 0, height: 0 };
 
 const NOT_MOVED: Point = { x: 0, y: 0 };
 
+const BOARD_CARD = "[data-card-key]";
+
+const HOLDS_CARDS = `${BOARD_CARD}, [data-drawing-room]`;
+
+const boardCardsIn = (board: HTMLElement): readonly HTMLElement[] =>
+  [...board.querySelectorAll<HTMLElement>(BOARD_CARD)].filter((card) => {
+    const holder = card.parentElement?.closest(HOLDS_CARDS);
+    return holder === null || holder === undefined || !board.contains(holder);
+  });
+
+const movesCards = (records: readonly MutationRecord[]): boolean =>
+  records.some((record) =>
+    [...record.addedNodes, ...record.removedNodes].some(
+      (node) =>
+        node instanceof Element &&
+        (node.matches(BOARD_CARD) || node.querySelector(BOARD_CARD) !== null),
+    ),
+  );
+
 const measuredOf = (
   scroll: Scroll,
   card: HTMLElement,
   within: HTMLElement,
 ): Sized => {
-  const key = card.dataset.cardKey!;
   const { placeX, placeY } = card.dataset;
   if (placeX === undefined || placeY === undefined)
-    return { key, kind: "flowing", box: scroll.inFlow(card, within) };
+    return {
+      card,
+      kind: "flowing",
+      box: scroll.inFlow(card, within),
+      lowered: parseFloat(card.style.marginTop) || 0,
+    };
   const { width, height } = scroll.box(card, within);
   return {
-    key,
+    card,
     kind: "placed",
     wanted: { x: Number(placeX), y: Number(placeY) },
     size: { width, height },
   };
 };
-
-const loweredBoxes = (
-  cards: readonly Sized[],
-  stands: Stands,
-): readonly Box[] =>
-  cards.flatMap((card) => {
-    if (card.kind !== "flowing") return [];
-    const by = stands.lowered.get(card.key);
-    return by === undefined ? [] : [{ ...card.box, y: card.box.y + by }];
-  });
 
 const sameSize = (one: Size, other: Size): boolean =>
   one.width === other.width && one.height === other.height;
@@ -1035,31 +1048,36 @@ function Canvas({
     const stood = {
       at: scroll.box(element, element.ownerDocument.documentElement),
     };
-    const sized = new Map<HTMLElement, () => void>();
+    const around = element.parentElement;
+    const kept = [element, content, ...(around === null ? [] : [around])];
+    const watched = new Set<HTMLElement>(kept);
     const read = (): void => {
-      const cards = [
-        ...content.querySelectorAll<HTMLElement>("[data-card-key]"),
-      ];
-      sized.forEach((stop, card) => {
-        if (cards.includes(card)) return;
-        stop();
-        sized.delete(card);
-      });
+      const cards = boardCardsIn(content);
+      [...watched]
+        .filter((one) => !kept.includes(one) && !cards.includes(one))
+        .forEach((gone) => {
+          sizes.unwatch(gone);
+          watched.delete(gone);
+        });
       cards
-        .filter((card) => !sized.has(card))
-        .forEach((card) => sized.set(card, scroll.resized(card, read)));
-      const sizes = cards.map((card) => measuredOf(scroll, card, content));
-      const next = standsOf(sizes);
+        .filter((card) => !watched.has(card))
+        .forEach((card) => {
+          sizes.watch(card);
+          watched.add(card);
+        });
+      const next = standsOf(
+        cards.map((card) => measuredOf(scroll, card, content)),
+      );
       setStands((was) => (sameStands(was, next) ? was : next));
       const size = scroll.size(element);
-      const measured = reachOf(scroll.place(content), [
-        ...[
+      const measured = reachOf(
+        scroll.place(content),
+        [
           ...content.querySelectorAll<HTMLElement>(
             "[data-wide], [data-placed]",
           ),
         ].map((wide) => scroll.box(wide, content)),
-        ...loweredBoxes(sizes, next),
-      ]);
+      );
       const at = scroll.box(element, element.ownerDocument.documentElement);
       const shift = mobile
         ? NOT_MOVED
@@ -1067,10 +1085,15 @@ function Canvas({
       stood.at = at;
       setViewed((was) => resized(was, size, measured, shift, now.current.talk));
     };
+    const sizes = scroll.sizes(read);
+    kept.forEach((one) => sizes.watch(one));
     read();
     restand.current = read;
-    const around = element.parentElement;
     const moves = new MutationObserver(read);
+    const reordered = new MutationObserver((records) => {
+      if (movesCards(records)) read();
+    });
+    reordered.observe(content, { childList: true, subtree: true });
     const placedOn = content.querySelector("[data-placed-layer]");
     if (placedOn !== null)
       moves.observe(placedOn, {
@@ -1079,12 +1102,10 @@ function Canvas({
         attributeFilter: ["style"],
       });
     const stops = [
-      scroll.resized(element, read),
-      scroll.resized(content, read),
-      around === null ? () => {} : scroll.resized(around, read),
       scroll.under(element, setRoom),
       () => moves.disconnect(),
-      () => sized.forEach((stop) => stop()),
+      () => reordered.disconnect(),
+      () => sizes.stop(),
       () => {
         restand.current = () => {};
       },

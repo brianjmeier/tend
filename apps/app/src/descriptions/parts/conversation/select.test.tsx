@@ -1230,6 +1230,8 @@ test("a placed note stands at its place, as wide as a card in the column, and it
   ]);
 });
 
+const loweredBy = (card: HTMLElement) => card.style.marginTop;
+
 test("a card placed where it stood in the column leaves the card that slid up under it fully visible, below it", () => {
   const { view } = drawnIn(
     MOSS_GARDEN,
@@ -1242,10 +1244,8 @@ test("a card placed where it stood in the column leaves the card that slid up un
   expect([
     standing(cardNamed(view, "plan")),
     standing(cardNamed(view, "Working here")),
-  ]).toEqual([
-    [true, "0px", "0px"],
-    [false, "", "212px"],
-  ]);
+    loweredBy(cardNamed(view, "Working here")),
+  ]).toEqual([[true, "0px", "0px"], [false, "", ""], "212px"]);
 });
 
 test("a placed card that grows taller pushes the card below it further down", () => {
@@ -1260,11 +1260,7 @@ test("a placed card that grows taller pushes the card below it further down", ()
   );
   boxes.plan = { x: 0, y: 0, width: 600, height: 500 };
   act(() => scroll.resize());
-  expect(standing(cardNamed(view, "Working here"))).toEqual([
-    false,
-    "",
-    "512px",
-  ]);
+  expect(loweredBy(cardNamed(view, "Working here"))).toBe("512px");
 });
 
 test("a card placed over another placed card does not cover it: the lower of the two stands below the higher", () => {
@@ -1306,6 +1302,69 @@ test("a card placed over another placed card does not cover it: the lower of the
   ]).toEqual([
     [true, "0px", "300px"],
     [true, "40px", "512px"],
+  ]);
+});
+
+test("a card lowered below a placed card makes room in the column, so the parts after it that are not cards move down with it and none is lowered on its own", () => {
+  const { view } = drawnWithBodies(
+    MOSS_GARDEN,
+    placedOn(fixture(), MOSS_GARDEN, 0, 0),
+    {
+      plan: { x: 0, y: 0, width: 600, height: 200 },
+      "Seed beds": { x: 0, y: 40, width: 600, height: 100 },
+    },
+    fixtureBodies(),
+    'root = Stack("stack", [Conversation("Talk", [Markdown("Before the beds"), beds, Markdown("After the beds"), Regions()])])\nbeds = Card([Title("Seed beds"), Markdown("Peas")])',
+    NOWHERE,
+  );
+  const parts = [
+    ...view.container.querySelectorAll<HTMLElement>("[data-board-column] *"),
+  ].filter((part) => part.style.marginTop !== "" || part.style.top !== "");
+  expect(
+    parts.map((part) => [
+      part.getAttribute("data-card"),
+      part.style.marginTop,
+      part.style.top,
+    ]),
+  ).toEqual([
+    ["Seed beds", "172px", ""],
+    ["plan", "", "0px"],
+  ]);
+});
+
+test("a card placed over a graph leaves the graph's nodes where the graph draws them, since only the board's own cards stand clear", () => {
+  const chain = ["cut", "tests", "review"];
+  const { view } = drawnWithBodies(
+    MOSS_GARDEN,
+    placedOn(fixture(), MOSS_GARDEN, 0, 0),
+    {
+      plan: { x: 0, y: 0, width: 600, height: 200 },
+      ...Object.fromEntries(
+        chain.map((id, at) => [
+          `${id} (${id}) in Chain`,
+          { x: at * 160, y: 20, width: 150, height: 48 },
+        ]),
+      ),
+    },
+    fixtureBodies(),
+    [
+      'root = Stack("stack", [Conversation("Talk", [work, Regions()])])',
+      `work = Graph("Chain", [${chain.join(", ")}], [["cut", "tests", ""], ["tests", "review", ""]])`,
+      ...chain.map((id) => `${id} = ["${id}", "${id}", "", "", "", ""]`),
+    ].join("\n"),
+    NOWHERE,
+  );
+  const nodes = chain.map((id) => cardNamed(view, `${id} (${id}) in Chain`));
+  expect([
+    nodes.length,
+    nodes.map((node) => [node.style.marginTop, node.style.top]),
+  ]).toEqual([
+    3,
+    [
+      ["", ""],
+      ["", ""],
+      ["", ""],
+    ],
   ]);
 });
 

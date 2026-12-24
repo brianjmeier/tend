@@ -260,10 +260,10 @@ export type CanvasSeat = {
 
 export type Stands = {
   readonly placed: ReadonlyMap<
-    string,
+    HTMLElement,
     { readonly wanted: Point; readonly at: Point }
   >;
-  readonly lowered: ReadonlyMap<string, number>;
+  readonly lowered: ReadonlyMap<HTMLElement, number>;
 };
 
 export const STANDING_AS_WANTED: Stands = {
