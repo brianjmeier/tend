@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Monitor, State, WebviewWindow, WebviewWindowBuilder, Window, Wry, ipc::Channel};
 use tauri_nspanel::{
     CollectionBehavior, ManagerExt, PanelLevel, StyleMask, WebviewWindowExt,
-    objc2_app_kit::{NSApplication, NSApplicationActivationOptions, NSRunningApplication, NSScreen, NSWindowCollectionBehavior, NSWorkspace},
+    objc2_app_kit::{NSApplication, NSRunningApplication, NSScreen, NSWindowAnimationBehavior, NSWindowCollectionBehavior},
     tauri_panel,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
@@ -82,13 +82,14 @@ pub struct Shown {
     pub toward: Toward,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Keyboard {
-    Stays,
-    To(String),
-    ToTendsMainWindow,
-    ToTheAppBeneath,
-    ToTheAppInFront(i32),
+/// Who has the keyboard of this Mac. The chat takes it while the app beneath stays the one in front.
+pub trait Keyboard {
+    fn is_with_the_chat(&self) -> bool;
+    fn tend_is_in_front(&self) -> bool;
+    /// Gives it to the window of Tend's own that the person used last. False when none can be seen.
+    fn to_tends_window(&self) -> bool;
+    /// Has the chat's window let go of it. macOS then gives it to the app in front, in the window the person used last.
+    fn let_go(&self);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -177,14 +178,12 @@ pub fn retold(shown: Shown, seat: Point, screens: &[Area]) -> Option<Shown> {
     (shown.kind == Tray::Away && toward != shown.toward).then_some(Shown { kind: Tray::Away, toward })
 }
 
-pub fn keyboard_back(tray_has_it: bool, tend_in_front: bool, before: Option<String>, in_front: Option<i32>) -> Keyboard {
-    match (tray_has_it, tend_in_front, before, in_front) {
-        (false, _, _, _) => Keyboard::Stays,
-        (true, true, Some(label), _) => Keyboard::To(label),
-        (true, true, None, _) => Keyboard::ToTendsMainWindow,
-        (true, false, _, Some(app)) => Keyboard::ToTheAppInFront(app),
-        (true, _, _, _) => Keyboard::ToTheAppBeneath,
+pub fn give_back(keyboard: &impl Keyboard) -> Result<(), String> {
+    if !keyboard.is_with_the_chat() || (keyboard.tend_is_in_front() && keyboard.to_tends_window()) {
+        return Ok(());
     }
+    keyboard.let_go();
+    if keyboard.is_with_the_chat() { Err("Home's Tendy could not let the keyboard go".to_owned()) } else { Ok(()) }
 }
 
 pub fn pressed(tray: Tray) -> Tray {
@@ -238,7 +237,6 @@ struct Held {
     shown: Shown,
     seat: Point,
     carried: bool,
-    before: Option<String>,
     holds: Holds,
     leaving: Option<Shown>,
     watchers: Vec<Channel<Shown>>,
@@ -251,7 +249,7 @@ pub struct Overlay {
 
 impl Overlay {
     pub fn kept_in(data: &Path) -> Overlay {
-        Overlay { seat_file: data.join(SEAT_FILE), held: Mutex::new(Held { keys: None, shown: AT_FIRST, seat: Point { x: 0.0, y: 0.0 }, carried: false, before: None, holds: Holds::Line, leaving: None, watchers: Vec::new() }) }
+        Overlay { seat_file: data.join(SEAT_FILE), held: Mutex::new(Held { keys: None, shown: AT_FIRST, seat: Point { x: 0.0, y: 0.0 }, carried: false, holds: Holds::Line, leaving: None, watchers: Vec::new() }) }
     }
 
     fn with<T>(&self, change: impl FnOnce(&mut Held) -> T) -> Result<T, String> {
@@ -282,39 +280,39 @@ fn placed(panel: &NSPanel, frame: Area) -> Result<(), String> {
     Ok(())
 }
 
-fn focused_beside(app: &AppHandle) -> Option<String> {
-    app.webview_windows().into_iter().find(|(label, window)| label != OVERLAY && window.is_focused().unwrap_or(false)).map(|(label, _)| label)
+struct OnThisMac<'panel> {
+    panel: &'panel NSPanel,
+    tend: Retained<NSApplication>,
 }
 
-fn given_back(app: &AppHandle, keyboard: Keyboard) -> Result<(), String> {
-    match keyboard {
-        Keyboard::Stays => Ok(()),
-        Keyboard::To(label) => match app.get_webview_window(&label) {
-            Some(window) => window.set_focus().map_err(|error| format!("the keyboard could not be handed back to Tend's window: {error}")),
-            None => given_back(app, Keyboard::ToTendsMainWindow),
-        },
-        Keyboard::ToTendsMainWindow => match NSApplication::sharedApplication(main_thread()?).mainWindow().filter(|window| window.isVisible()) {
-            Some(window) => {
-                window.makeKeyWindow();
-                Ok(())
-            }
-            None => given_back(app, Keyboard::ToTheAppBeneath),
-        },
-        Keyboard::ToTheAppBeneath => {
-            NSApplication::sharedApplication(main_thread()?).deactivate();
-            Ok(())
+impl Keyboard for OnThisMac<'_> {
+    fn is_with_the_chat(&self) -> bool {
+        self.panel.isKeyWindow()
+    }
+
+    fn tend_is_in_front(&self) -> bool {
+        NSRunningApplication::currentApplication().isActive()
+    }
+
+    fn to_tends_window(&self) -> bool {
+        self.tend.mainWindow().filter(|window| window.isVisible()).is_some_and(|window| {
+            window.makeKeyWindow();
+            true
+        })
+    }
+
+    // A window lets the keyboard go when it leaves the screen, and this one is back at once. To activate the app in front would do nothing, since it is active already.
+    fn let_go(&self) {
+        self.panel.orderOut(None);
+        self.panel.orderFrontRegardless();
+        if self.tend_is_in_front() {
+            self.tend.deactivate();
         }
-        Keyboard::ToTheAppInFront(pid) => match NSRunningApplication::runningApplicationWithProcessIdentifier(pid) {
-            Some(beneath) if beneath.activateWithOptions(NSApplicationActivationOptions::empty()) => Ok(()),
-            Some(_) => Err("the keyboard could not be handed back to the app in front".to_owned()),
-            None => given_back(app, Keyboard::ToTheAppBeneath),
-        },
     }
 }
 
-fn app_in_front() -> Option<i32> {
-    let ours = NSRunningApplication::currentApplication().processIdentifier();
-    NSWorkspace::sharedWorkspace().frontmostApplication().map(|front| front.processIdentifier()).filter(|front| *front != ours)
+fn given_back(panel: &NSPanel) -> Result<(), String> {
+    give_back(&OnThisMac { panel, tend: NSApplication::sharedApplication(main_thread()?) })
 }
 
 fn told(overlay: &Overlay, shown: Shown) -> Result<(), String> {
@@ -327,7 +325,6 @@ pub fn window_for<'app>(app: &'app AppHandle, shell: &Shell, overlay: &Overlay, 
     overlay.with(|held| {
         held.seat = seat;
         held.carried = false;
-        held.before = None;
         held.shown = away_on(seat, &screens);
     })?;
     Ok(window::window_of(app, shell, OVERLAY, page)
@@ -353,6 +350,7 @@ pub fn floated(window: &WebviewWindow) -> Result<(), String> {
     panel.set_becomes_key_only_if_needed(true);
     panel.set_has_shadow(false);
     panel.set_transparent(true);
+    panel.as_panel().setAnimationBehavior(NSWindowAnimationBehavior::None);
     panel.as_panel().setExcludedFromWindowsMenu(true);
     Ok(())
 }
@@ -381,7 +379,6 @@ pub fn gone(app: &AppHandle) -> Result<(), String> {
     let overlay = app.state::<Overlay>();
     let keys = overlay.with(|held| {
         held.shown.kind = Tray::Away;
-        held.before = None;
         held.watchers.clear();
         held.keys
     })?;
@@ -430,11 +427,7 @@ fn turned(app: &AppHandle, tray: Tray) -> Result<(), String> {
             keep_seat(&overlay)?;
             let opened = shown_of(seat, &screens, size_of(holds));
             let now = Shown { kind: Tray::Open, toward: opened.toward };
-            let before = if shown.kind == Tray::Open { None } else { focused_beside(app) };
             overlay.with(|held| {
-                if shown.kind != Tray::Open {
-                    held.before = before;
-                }
                 held.shown = now;
                 held.leaving = None;
             })?;
@@ -467,7 +460,8 @@ fn turned(app: &AppHandle, tray: Tray) -> Result<(), String> {
             if first {
                 let told_now = told(&overlay, now);
                 settle_later(app, now);
-                return told_now;
+                // Before the page has left, since what the person types next is for their app, and a reply that comes up now keeps the window from settling.
+                return given_back(panel.as_panel()).and(told_now);
             }
             told(&overlay, now).and(settle(app, now))
         }
@@ -482,14 +476,14 @@ fn settle(app: &AppHandle, shown: Shown) -> Result<(), String> {
     let settling = overlay.with(|held| {
         (settles(held.leaving, shown) && held.shown == shown).then(|| {
             held.leaving = None;
-            (held.seat, held.before.take())
+            held.seat
         })
     })?;
-    let Some((seat, before)) = settling else {
+    let Some(seat) = settling else {
         return Ok(());
     };
-    placed(panel.as_panel(), rest_of(seat))?;
-    given_back(app, keyboard_back(panel.as_panel().isKeyWindow(), NSRunningApplication::currentApplication().isActive(), before, app_in_front()))
+    // A press on the page as it left may have taken the keyboard again.
+    placed(panel.as_panel(), rest_of(seat)).and(given_back(panel.as_panel()))
 }
 
 fn settle_later(app: &AppHandle, shown: Shown) {
