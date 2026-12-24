@@ -93,6 +93,7 @@ const shown = (items: readonly Json[]) => {
       shows={[]}
       starts={STARTS}
       fields={FIELDS}
+      fieldsOf={() => FIELDS}
       offers={offers([])}
       items={listed}
       isOwn={() => true}
@@ -130,6 +131,7 @@ const drawnWith = (
     shows={[]}
     starts={STARTS}
     fields={FIELDS}
+    fieldsOf={() => FIELDS}
     offers={offers([])}
     items={items.map((value) => ({
       value,
@@ -220,6 +222,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
         shows={[["ends", "kind"]]}
         starts={STARTS}
         fields={ends}
+        fieldsOf={() => ends}
         offers={offers([])}
         items={listed}
         isOwn={() => true}
@@ -267,6 +270,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
         shows={[["status"]]}
         starts={{ status: "", says: "" }}
         fields={signs}
+        fieldsOf={() => signs}
         offers={offers([])}
         items={listed}
         isOwn={() => true}
@@ -330,6 +334,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
         ]}
         starts={STARTS}
         fields={ends}
+        fieldsOf={() => ends}
         offers={offers([])}
         items={listed}
         isOwn={() => true}
@@ -503,6 +508,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
         shows={[]}
         starts={{ machine: "", kind: "" }}
         fields={fields}
+        fieldsOf={() => fields}
         offers={slow}
         items={[]}
         isOwn={() => true}
@@ -710,6 +716,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
           on: false,
         }}
         fields={fields}
+        fieldsOf={() => fields}
         offers={offers([])}
         items={[]}
         isOwn={() => true}
@@ -852,6 +859,7 @@ describe("a list's item is drawn from the fields the list declares", () => {
         shows={[]}
         starts={{ name: "", says: "" }}
         fields={fields}
+        fieldsOf={() => fields}
         offers={offers([])}
         items={[]}
         isOwn={() => true}
