@@ -1460,6 +1460,11 @@ describe("Always allow on a Safety ask keeps the person's decision at Home, and 
         ).body,
       );
     const jam = { call: "shelf.put", input: { item: "jam" } };
+    const toldThere = (
+      await rpcAnswer(pair.far(), "settings.listOn", pair.far().app, {
+        machine: "local",
+      })
+    ).find((one) => one.setting.id === "safety-rules.rules");
     const peeked = await peek(pair.home);
     const there = kindOfBody(
       (await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 0), jam))
@@ -1483,6 +1488,7 @@ describe("Always allow on a Safety ask keeps the person's decision at Home, and 
       0,
       1,
     ]);
+    expect(toldThere?.passes).toBe(root);
     expect(uncounted).toEqual([
       { kind: "tool", tier: "allow", pattern: "shelf.put*" },
     ]);

@@ -13,6 +13,11 @@ import type { ReadStarts } from "./starting";
 import type { ReadHosts } from "./use-hosts";
 import type { Stashes } from "../composer/stash";
 
+/** What Home's rules do on the computer the person sits at, by what that computer says. */
+export type HomeRules = "count" | "only refuse" | "not known";
+
+export type ReadHomeRules = () => Promise<HomeRules>;
+
 export type RowFacts = {
   readonly machines: readonly Choice<string>[];
   readonly roles: readonly Choice<RoleId>[];
@@ -37,8 +42,7 @@ export type GardenCalls = {
   readonly readPicks: ReadMachinePicks;
   readonly readCarried: ReadCarried;
   readonly readStarts: ReadStarts;
-  /** Whether Home's rules can only refuse on the computer this window is on. */
-  readonly homeOnlyRefuses: () => Promise<boolean>;
+  readonly readHomeRules: ReadHomeRules;
   readonly reviewer: ReviewerPlace;
 };
 

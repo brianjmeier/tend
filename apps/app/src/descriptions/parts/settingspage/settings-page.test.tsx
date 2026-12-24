@@ -5008,11 +5008,12 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
     ]);
   });
 
-  test.each([
-    ["where Home's rules only refuse on this computer, says so", HOME, 1],
-    ["where they count as Home has them, says nothing of it", null, 0],
-  ] as const)("a picked file, %s", async (_where, passes, said) => {
-    const listed = (id: TendyId | null): ListedSetting => ({
+  describe("a picked file, by what the computer the person sits at says of Home's rules", () => {
+    const ONLY_REFUSE =
+      "Home runs on a linked machine, so imported rules can refuse calls on your computer but allow none there.";
+    const NOT_KNOWN =
+      "If Home runs on a linked machine, imported rules can refuse calls on your computer but allow none there.";
+    const rulesListed = (passes: TendyId | null): ListedSetting => ({
       setting: {
         id: SettingId.spelled(RULES.id),
         path: [],
@@ -5026,29 +5027,70 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
       from: { kind: "default" },
       above: { kind: "default" },
       critical: null,
-      passes: id,
+      passes,
       aboveValue: null,
       default: [],
       items: [],
     });
-    const client = fakeClient({
-      live: [],
-      reachable: true,
-      stream: [],
-      script: {
-        "settings.list": () => answered([listed(null)]),
-        "settings.listHere": () =>
-          answered(passes === null ? [] : [listed(passes)]),
+    const BOTH = [
+      { value: "local", label: "the machine you sit at" },
+      { value: "devbox", label: "devbox" },
+    ];
+    const saidIn = async (
+      window: string,
+      machines: readonly Machine[],
+      seat: readonly ListedSetting[] | "unread",
+    ) => {
+      const answers = () =>
+        seat === "unread"
+          ? failed(503, "unreachable", "it cannot be read")
+          : answered(seat);
+      const client = fakeClient({
+        live: [],
+        reachable: true,
+        stream: [],
+        script: {
+          "settings.list": () => answered([rulesListed(null)]),
+          "settings.listHere": () =>
+            window === "local" ? answers() : answered([]),
+          "settings.listOn": ({ machine }) =>
+            machine === "local" ? answers() : answered([]),
+        },
+      });
+      cleanup();
+      await drawnIn(
+        dataOn(window, machines),
+        client,
+        atJob("safety"),
+        null,
+        () => {},
+      );
+      await waitFor(() => expect(row(RULES.id)).not.toBeNull());
+      await picked("old-rules.json", JSON.stringify(OLD));
+      await waitFor(() => expect(writePress()).not.toBeNull());
+      await act(async () => {});
+      return [ONLY_REFUSE, NOT_KNOWN].filter(
+        (words) => within(row(RULES.id)).queryByText(words) !== null,
+      );
+    };
+
+    test.each([
+      ["only refuse there", [rulesListed(HOME)], [ONLY_REFUSE]],
+      ["count there as Home has them", [], []],
+      ["are not known, as it cannot be read", "unread", [NOT_KNOWN]],
+    ] as const)(
+      "says so in its own window and in a linked machine's where they %s",
+      async (_what, seat, said) => {
+        expect([
+          await saidIn("local", BOTH, seat),
+          await saidIn("devbox", BOTH, seat),
+        ]).toEqual([[...said], [...said]]);
       },
+    );
+
+    test("says nothing of it where no machine is linked", async () => {
+      expect(await saidIn("local", LOCAL, "unread")).toEqual([]);
     });
-    await openHome(client);
-    await picked("old-rules.json", JSON.stringify(OLD));
-    await waitFor(() => expect(writePress()).not.toBeNull());
-    expect(
-      within(row(RULES.id)).queryAllByText(
-        "Home runs on a linked machine, so imported rules can refuse calls on your computer but allow none there.",
-      ),
-    ).toHaveLength(said);
   });
 
   test("a file that is not JSON, or not in the old shape, is refused in words that say what was read, and nothing is written", async () => {
