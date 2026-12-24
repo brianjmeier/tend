@@ -527,6 +527,7 @@ export const sweepEvery = async (
   report: Report,
   log: Diagnostics["log"],
   found: Strays["found"],
+  clear: (signal: AbortSignal) => Promise<void>,
   signal: AbortSignal,
 ): Promise<void> => {
   while (!signal.aborted) {
@@ -562,6 +563,7 @@ export const sweepEvery = async (
         });
     }
     if (answer.kind === "swept") found(answer.strangers);
+    await clear(signal);
     await sleep(clock, SWEEP_EVERY_MS, signal).catch(() => undefined);
   }
 };

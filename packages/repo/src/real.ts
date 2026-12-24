@@ -1920,6 +1920,55 @@ export const gitRepo = (
       return { kind: "landed", branch: main, commit };
     });
 
+  const ignored = async (
+    at: string,
+    signal: AbortSignal | null,
+  ): Promise<
+    { readonly kind: "ignored"; readonly paths: readonly string[] } | RepoFault
+  > => {
+    signal?.throwIfAborted();
+    const found = await find(at, "local");
+    if ("kind" in found) return found;
+    if (!(await present(found.kept))) return { kind: "missing", path: at };
+    const where: Where = {
+      kind: "worktree",
+      clone: found.clone,
+      kept: found.kept,
+    };
+    const ran = await git(
+      where,
+      [
+        "ls-files",
+        "-z",
+        "--others",
+        "--ignored",
+        "--exclude-standard",
+        "--directory",
+      ],
+      signal,
+      [],
+      NOTHING,
+    );
+    if (!ran.ok) return refusedBy(ran.stderr);
+    const listed = ran.stdout.split("\0").filter((path) => path !== "");
+    if (listed.length === 0) return { kind: "ignored", paths: [] };
+    const checked = await git(
+      where,
+      ["check-ignore", "-z", "--stdin"],
+      signal,
+      [],
+      encoder.encode(listed.join("\0")),
+    );
+    if (!checked.ok && checked.code !== 1) return refusedBy(checked.stderr);
+    return {
+      kind: "ignored",
+      paths: checked.stdout
+        .split("\0")
+        .filter((path) => path !== "")
+        .map((path) => (path.endsWith("/") ? path.slice(0, -1) : path)),
+    };
+  };
+
   return {
     ensure,
     fetchHeld,
@@ -1948,6 +1997,7 @@ export const gitRepo = (
     read,
     readings,
     unread,
+    ignored,
     olderGit: (signal) =>
       new Promise((resolve) => {
         if (signal.aborted) resolve(null);

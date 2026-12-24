@@ -487,6 +487,8 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
       "gate.safety",
       "automations",
       "repository",
+      "rebuildable.folders",
+      "rebuildable.freeUnder",
       "programs",
       "models.ladders",
       "models.banned",

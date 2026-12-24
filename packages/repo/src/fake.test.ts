@@ -39,6 +39,9 @@ const benchOf = (repo: FakeRepo): Bench => ({
   create: async (at) => {
     answered(repo.create(at), "created");
   },
+  ignore: async (at, folder) => {
+    answered(repo.ignore(at, folder), "ignoring");
+  },
   commit: async (at) => {
     const made = repo.commit(at);
     if (made.kind !== "committed")
