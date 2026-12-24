@@ -575,3 +575,38 @@ describe("a sign-in begun in Settings while a Tendy's card for the same server i
     ]);
   });
 });
+
+describe("a server sign-in the proxy lets go of closes its cards at once", () => {
+  test("signing the server out while its card is open closes the card, and the Tendy hears the sign-in stopped, not that the server refused", async () => {
+    const b = await notesBench();
+    await notesAsked(b, "fromTheCard");
+    await rpc(b.daemon, "mcpProxy.signOut", b.daemon.app, {
+      machine: "local",
+      server: "notes",
+    });
+    const told = await letterWith(b, b.daemon.home, "signed out");
+    const gone = await until(
+      () => cardOf(b),
+      (seen) => seen === null,
+    );
+    await b.daemon.stop();
+    expect(told).toContain(
+      'The MCP server "notes" was signed out, so its sign-in stopped.',
+    );
+    expect(told.includes("refused the sign-in (")).toBe(false);
+    expect(gone).toBeNull();
+  });
+});
+
+describe("one card per Tendy and sign-in", () => {
+  test("a Tendy asking again for a server whose sign-in its card already holds gets that card back, and no second card is drawn", async () => {
+    const b = await notesBench();
+    const first = await notesAsked(b, "atOnce");
+    const again = await notesAsked(b, "atOnce");
+    const cards = (await firstData(b.daemon)).data.asks.filter(
+      (one) => one.from === b.daemon.home,
+    );
+    await b.daemon.stop();
+    expect([cards.length, again]).toEqual([1, first]);
+  });
+});

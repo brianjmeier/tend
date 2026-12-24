@@ -21,7 +21,10 @@ export function SignInPages({
 }) {
   const known = useRef<Set<string> | null>(null);
   useEffect(() => {
-    if (!connected) return;
+    if (!connected) {
+      known.current = null;
+      return;
+    }
     const before = known.current;
     known.current = new Set([...(before ?? []), ...asks.map((one) => one.id)]);
     if (before === null || !focus.focused()) return;

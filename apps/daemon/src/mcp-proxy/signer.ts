@@ -17,7 +17,12 @@ const failed = (why: string): SignInStatus => ({
 export const mcpServerSigner = (
   proxy: Pick<
     McpProxy,
-    "names" | "beginSignIn" | "completeSignIn" | "signInWaits" | "endSignIn"
+    | "names"
+    | "beginSignIn"
+    | "completeSignIn"
+    | "signInWaits"
+    | "whenLetGo"
+    | "endSignIn"
   >,
 ): Signer => {
   const settling = new Map<
@@ -45,6 +50,7 @@ export const mcpServerSigner = (
       }
       const settled = Promise.withResolvers<SignInStatus>();
       settling.set(key, { server: name, settle: settled.resolve });
+      proxy.whenLetGo(key, (why) => settle(key, failed(why)));
       return {
         kind: "begun",
         key,

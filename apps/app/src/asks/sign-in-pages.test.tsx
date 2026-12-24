@@ -98,3 +98,21 @@ test("a sign-in card opened from its link, a card already there when the window 
   );
   expect(away.opened).toEqual([]);
 });
+
+test("a card raised while the window was cut off from the daemon is not new when it reconnects, and opens nothing", () => {
+  const opened: string[] = [];
+  const open = (href: string): void => void opened.push(href);
+  const drawn = (asks: readonly Call[], connected: boolean) => (
+    <SignInPages
+      asks={asks}
+      connected={connected}
+      focus={focusOf(true)}
+      open={open}
+    />
+  );
+  const shown = render(drawn([], true));
+  shown.rerender(drawn([], false));
+  shown.rerender(drawn([signIn("a1", "atOnce")], true));
+  shown.rerender(drawn([signIn("a1", "atOnce"), signIn("a2", "atOnce")], true));
+  expect(opened).toEqual([`${PAGE}&card=a2`]);
+});

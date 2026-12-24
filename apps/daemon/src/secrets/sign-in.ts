@@ -286,7 +286,7 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
     const subject = `${kind} ${named}`;
     const key = bySubject.get(subject);
     const one = key === undefined ? undefined : waiting.get(key);
-    if (key !== undefined && one !== undefined && one.stage === "waiting")
+    if (key !== undefined && one !== undefined && one.stage !== "ended")
       return Promise.resolve({ kind: "open", key, one, fresh: false });
     const pending = starting.get(subject);
     if (pending !== undefined)

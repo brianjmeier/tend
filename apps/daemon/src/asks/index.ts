@@ -1927,8 +1927,13 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     );
 
   const raiseSignIn = (tendy: TendyId, asking: SignInAsking): Promise<Answer> =>
-    serial(() =>
-      opening(
+    serial(async () => {
+      const waits = waitsOn(waitsForOwn(tendy, "it", "none", asking.waitsFor));
+      const held = openParts.find(
+        (one) => one.signIn === asking.key && one.ask.from === tendy,
+      );
+      if (held !== undefined) return waits(held.ask.id);
+      return opening(
         tendy,
         {
           askedBy: "tendy",
@@ -1956,9 +1961,9 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         "code",
         { secrets: null, signIn: asking.key },
         null,
-        waitsOn(waitsForOwn(tendy, "it", "none", asking.waitsFor)),
-      ),
-    );
+        waits,
+      );
+    });
 
   const endSignIn = (
     key: string,
