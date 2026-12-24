@@ -535,8 +535,8 @@ enum TextCursor: Equatable, Encodable {
 
     init(isIn: Bool, now: FieldName?, isSeen: Bool) {
         if isIn { self = .there; return }
-        // A page that nobody sees says late where its cursor is.
-        guard isSeen, let now else { self = .unknown; return }
+        // A page that nobody sees can say late where its cursor is, and a password field is not risked for that.
+        guard let now, isSeen || now.isSecure else { self = .unknown; return }
         self = .moved(now)
     }
 
@@ -552,6 +552,24 @@ enum TextCursor: Equatable, Encodable {
             try said.encode(now.name, forKey: .name)
             try said.encode(now.isSecure, forKey: .isPassword)
         }
+    }
+}
+
+/// What a field holds, and where its page has the cursor, read in that order. A letter that shows can have its page take the cursor on, so a cursor from before that letter says nothing.
+struct Typed {
+    let holds: String?
+    let cursor: TextCursor?
+
+    init(holds: () -> String?, cursor: () -> TextCursor?) {
+        self.holds = holds()
+        self.cursor = cursor()
+    }
+}
+
+/// Whether a row of a look shows at its middle: it is what the app shows there, or holds that. Something else can lie over it, such as a header that stays while the rows scroll.
+func showsRow<Part>(_ row: FieldName, at place: CGPoint, _ shown: [Part], read: (Part) -> [FieldName?], frame: (Part) -> CGRect?) -> Bool {
+    shown.contains { part in
+        frame(part).map { abs($0.midX - place.x) < 2 && abs($0.midY - place.y) < 2 } == true && read(part).contains(row)
     }
 }
 
@@ -606,6 +624,8 @@ struct Standing: Encodable {
     let panel: Over
     /// Read only when points were asked about.
     let pointer: Pointer?
+    /// Whether a row still shows where it was in the look. Read only when one was asked about.
+    let row: Bool?
     /// Read only when a field was asked about.
     let field: FieldNow?
     /// Whether what the person types now may go to that app.
@@ -1119,7 +1139,7 @@ struct Question: Decodable {
     let action: Action
     private let fields: KeyedDecodingContainer<Field>
 
-    private enum Field: CodingKey { case ask, action, exclude, pid, app, raise, window, windows, points, field, begun, gives, sure, reads }
+    private enum Field: CodingKey { case ask, action, exclude, pid, app, raise, window, windows, points, asks, row, field, begun, gives, sure, reads }
 
     init(from decoder: Decoder) throws {
         fields = try decoder.container(keyedBy: Field.self)
@@ -1132,6 +1152,10 @@ struct Question: Decodable {
     /// The window that is acted in.
     func window() throws -> UInt32 { try fields.decode(UInt32.self, forKey: .window) }
     func points() throws -> [CGPoint]? { try fields.decodeIfPresent([Act.Spot].self, forKey: .points)?.map { CGPoint(x: $0.x, y: $0.y) } }
+    /// Whether the app is to say first what lies at those points, since the driver goes by that.
+    func asks() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .asks) ?? false }
+    /// A row that has to show at its middle.
+    func row() throws -> Looked? { try fields.decodeIfPresent(Looked.self, forKey: .row) }
     /// A field by its row in a look, with its middle from the corner of the window.
     struct Looked: Decodable, Equatable, Sendable {
         let role: String

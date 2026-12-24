@@ -366,6 +366,8 @@ type Now = {
   readonly panel: "none" | "up" | "unsure";
   readonly front: boolean;
   readonly lands: boolean;
+  /** Whether a row shows at its middle, and nothing over it. */
+  readonly row: boolean;
 };
 
 /** An app as its signature has it, where a test says nothing else. */
@@ -456,6 +458,7 @@ export const playMac = (
     panel: "none",
     front: true,
     lands: true,
+    row: true,
   };
   const panels = new Set<Json>();
   let fieldNow: Parameters<PlayedMac["fieldIs"]>[0] = () => "same";
@@ -555,6 +558,7 @@ export const playMac = (
           ...(told.points === undefined
             ? {}
             : { pointer: { front: now.front, lands: now.lands } }),
+          ...(told.row === undefined ? {} : { row: now.row }),
           ...(told.begun === true ? { cursor: now.cursor } : {}),
           ...(told.reads === true ? { holds: fieldReads() } : {}),
           ...(isRecord(told.field)

@@ -777,6 +777,7 @@ export const playDesk = (
         one.secure !== true,
     );
     const stands = there === undefined ? "changed" : "same";
+    const row = asked.row as typeof field;
     const points = asked.points as
       readonly { readonly x: number; readonly y: number }[] | undefined;
     return {
@@ -795,6 +796,13 @@ export const playDesk = (
               ? {}
               : { keyboard: stands === "same" ? "has" : "none" }),
             ...(asked.reads === true ? { holds: there?.value ?? "" } : {}),
+          }),
+      ...(row === undefined
+        ? {}
+        : {
+            row: partsOf(app).some(
+              (one) => one.role === row.role && one.name === row.name,
+            ),
           }),
       ...(points === undefined
         ? {}

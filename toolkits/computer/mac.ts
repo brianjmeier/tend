@@ -37,6 +37,7 @@ import {
 import { stopsIn, type Heard } from "./stops";
 import {
   windowsIn,
+  type Looked,
   type Seen,
   type Spot,
   type Window,
@@ -179,6 +180,9 @@ const WRITING =
 const CHAT_KEEPS =
   "Tend's chat did not let go of the keyboard, so nothing was sent. The person may be using it, or it did not answer in time. Try again in a few seconds. If it stays so, give the computer back and go on in the background if you can.";
 
+const ROW_COVERED =
+  "Something else lies over the middle of that row, such as a header or another window of the app, or the row has moved, so nothing was done. Bring the row clear of a header with computer.scroll, or this window before another one with computer.takeOver. Then look again and use the row's new element.";
+
 const COVERED =
   "Another window would catch the pointer there, so nothing was done. Look again, or choose another point.";
 
@@ -212,6 +216,8 @@ type Standing = {
   readonly panel: "none" | "up" | "unsure";
   /** Whether its app is in front and a pointer would reach it. Null when no points were asked about. */
   readonly pointer: { readonly front: boolean; readonly lands: boolean } | null;
+  /** Whether the row that was asked about still shows at its middle, with nothing over it. */
+  readonly row: boolean;
   /** What became of the field that was asked about since the look. Null when none was. */
   readonly field: FieldNow | null;
   /** Whether what the person types may go to that app. It may unless the Mac says that it does not. */
@@ -265,6 +271,7 @@ const standingIn = (said: Said | null): Standing | null => {
       typeof front === "boolean" && typeof lands === "boolean"
         ? { front, lands }
         : null,
+    row: said?.row === true,
     field,
     persons: said?.persons !== false,
     keys: keysIn(said?.keys),
@@ -306,6 +313,13 @@ export type Click = {
   readonly rows: ReadonlySet<string> | null;
 };
 
+/** Where in a window something goes. */
+export type Aimed = {
+  readonly points: readonly Spot[];
+  /** The row whose middle that is, where the driver is given the place and not the row. It has to show there. */
+  readonly row: Looked | null;
+};
+
 /** How something is sent while the Tendy has taken over. */
 export type Front = {
   /** Whether the app's answer, to what was sent to it alone, says that it takes only that pointer. Null for what always uses it. */
@@ -337,8 +351,7 @@ export type Mac = {
     target: Window,
     tool: string,
     input: Fields,
-    /** Where in the window it goes. */
-    points: readonly Spot[],
+    aimed: Aimed,
     front: Front | null,
   ): Promise<Told>;
   /** What the field a look showed holds once that is as wanted, or a moment later, or null when it cannot be read. */
@@ -899,27 +912,27 @@ const macOn = (tend: Tend): Mac => {
   };
 
   /** Brings a window to the front, and says whether a pointer reaches these points in it now. */
-  const raised = async (doing: Doing, target: Window, points: Json) => {
+  const raised = async (doing: Doing, target: Window, aims: Fields) => {
     await withKeyboard(
       doing,
       () => true,
       () => stands(doing, target, {}),
     );
-    let now = await stands(doing, target, { raise: true, points });
+    let now = await stands(doing, target, { raise: true, ...aims });
     // The person may have gone to the chat since.
     if (now.pointer?.front === false && (await chatLetsGo(doing)))
-      now = await stands(doing, target, { raise: true, points });
+      now = await stands(doing, target, { raise: true, ...aims });
     if (now.pointer?.front === false) {
       // The driver knows more ways to raise a window, and takes a second over each.
       await call(doing, doing.who.tendy, "bring_to_front", {
         pid: target.pid,
         window_id: target.window,
       });
-      now = await stands(doing, target, { points });
+      now = await stands(doing, target, aims);
     }
     if (now.pointer === null) throw held("unreachable", UNREAD_APPS);
     if (!now.pointer.front) throw held("unreachable", NOT_IN_FRONT);
-    return { app: now.app, pointer: now.pointer };
+    return { app: now.app, row: now.row, pointer: now.pointer };
   };
 
   /** What was seen is forgotten when the driver starts anew, since it gives the same numbers again. */
@@ -1021,7 +1034,7 @@ const macOn = (tend: Tend): Mac => {
       );
       if (now.keyboard === "front") {
         if (!isFront) throw held("denied", ONLY_OVER);
-        await raised(doing, target, []);
+        await raised(doing, target, { points: [] });
         now = await read(() => "raised");
         if (now.keyboard === "front") throw held("unreachable", NOT_IN_FRONT);
       }
@@ -1294,22 +1307,40 @@ const macOn = (tend: Tend): Mac => {
         { window_id: target.window, ...input },
         () => {},
       ),
-    act: (doing, target, tool, input, aimed, front) =>
+    act: (doing, target, tool, input, { points, row }, front) =>
       tool === "type_text"
         ? types(doing, target, input)
         : inDriversTurn(doing, async () => {
             const at = { pid: target.pid, window_id: target.window };
             stillSeen(doing, target);
-            const points = aimed.map(({ x, y }) => ({ x, y }));
+            const { element_token: element } = input;
+            const isAtPlace = typeof element !== "string";
+            const aims = (isByPointer: boolean): Fields => ({
+              points: points.map(({ x, y }) => ({ x, y })),
+              // The driver goes by what the app shows there then.
+              ...(tool === "click" && (isAtPlace || isByPointer)
+                ? { asks: true }
+                : {}),
+              ...(row === null ? {} : { row }),
+            });
+            const showsRow = (now: Pick<Standing, "row">): void => {
+              if (row !== null && !now.row) throw held("invalid", ROW_COVERED);
+            };
             if (front !== null) {
-              let now = await raised(doing, target, points);
+              let now = await raised(
+                doing,
+                target,
+                aims(front.needsPointer === null),
+              );
+              showsRow(now);
               if (front.needsPointer !== null) {
                 const told = await sent(doing, now.app, tool, {
                   ...at,
                   ...input,
                 });
                 if (!front.needsPointer(told)) return told;
-                now = await raised(doing, target, points);
+                now = await raised(doing, target, aims(true));
+                showsRow(now);
               }
               if (!now.pointer.lands) throw held("denied", COVERED);
               return sent(doing, now.app, tool, {
@@ -1318,16 +1349,17 @@ const macOn = (tend: Tend): Mac => {
                 delivery_mode: "foreground",
               });
             }
-            const { element_token: element } = input;
             const now = await (WRITES.includes(tool) &&
             typeof element === "string"
               ? standsAsLooked(doing, target, tool, element, false, false)
               : standsClear(
                   doing,
                   target,
-                  // The driver goes by what the app shows at a place, and not where it is given a row.
-                  (): Fields => (typeof element === "string" ? {} : { points }),
-                  (now) => staysOutOfTheWay(tool, now, doing.who.tendy),
+                  () => (tool === "click" && isAtPlace ? aims(false) : {}),
+                  (now) => {
+                    staysOutOfTheWay(tool, now, doing.who.tendy);
+                    showsRow(now);
+                  },
                 ));
             return sent(doing, now.app, tool, { ...at, ...input });
           }),
