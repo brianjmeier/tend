@@ -157,6 +157,17 @@ describe("with people asked after the review bot", () => {
     expect(requests(g)).toEqual([FERN]);
   });
 
+  test("a held request is forgotten once the pull request closes", async () => {
+    const g = await planted(true);
+    await ask(g, UNREVIEWED);
+    const key = "after-bot:pr:o/r#1";
+    const kept = async (): Promise<Json> =>
+      doneOf(await g.wear("fixer").call("pr.peek", { key }))["value"] ?? null;
+    expect(await kept()).toEqual(["fern-dev"]);
+    await look(g, { ...UNREVIEWED, state: "CLOSED" });
+    expect([await kept(), requests(g)]).toEqual([null, []]);
+  });
+
   test("a held request goes out once Tend's asks to the bot at the head are spent without a review, and says so", async () => {
     const g = await planted(true);
     await ask(g, UNREVIEWED);
@@ -174,6 +185,27 @@ describe("with people asked after the review bot", () => {
 describe("without people asked after the review bot", () => {
   test("a request before the bot reviewed the head goes out at once, as before", async () => {
     const g = await planted(false);
+    expect(await ask(g, UNREVIEWED)).toEqual({ requested: ["fern-dev"] });
+    expect(requests(g)).toEqual([FERN]);
+  });
+
+  test("a pr setting that cannot be read, other than this one, does not hold the request back", async () => {
+    const g = await planted(false);
+    const loose = {
+      ...keeping,
+      settings: keeping.settings.map((one) =>
+        one.id === "pr.holdHours"
+          ? {
+              ...one,
+              default: "",
+              control: { kind: "text" as const, trims: true },
+            }
+          : one,
+      ),
+    };
+    g.swap({ kind: "toolkit", toolkit: loose as typeof keeping });
+    g.choose("pr.holdHours", "many");
+    g.swap({ kind: "toolkit", toolkit: keeping });
     expect(await ask(g, UNREVIEWED)).toEqual({ requested: ["fern-dev"] });
     expect(requests(g)).toEqual([FERN]);
   });
