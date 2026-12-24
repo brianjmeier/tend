@@ -47,6 +47,7 @@ const SPACE = {
   gutter: 12,
   pad: 12,
   track: 8,
+  crowd: 160,
 } as const;
 
 type Axes = {
@@ -191,17 +192,18 @@ const gapOf = (given: ToLay, axes: Axes): number =>
       2 * SPACE.gutter,
   );
 
-const columnsOf = (
-  given: ToLay,
-  axes: Axes,
-  graph: Placed,
-): ((id: string) => number) => {
+type Ranks = {
+  readonly columnOf: (id: string) => number;
+  readonly alongs: readonly number[];
+};
+
+const columnsOf = (given: ToLay, axes: Axes, graph: Placed): Ranks => {
   const keyOf = (id: string): number =>
     Math.round(axes.along(graph.centre(id)));
-  const keys = [...new Set(given.nodes.map((node) => keyOf(node.id)))].sort(
+  const alongs = [...new Set(given.nodes.map((node) => keyOf(node.id)))].sort(
     (one, other) => one - other,
   );
-  return (id) => keys.indexOf(keyOf(id));
+  return { columnOf: (id) => alongs.indexOf(keyOf(id)), alongs };
 };
 
 type Leg = {
@@ -249,8 +251,56 @@ const between = (at: number, jog: Jog): boolean =>
   at > Math.min(jog.low, jog.high) + 0.5 &&
   at < Math.max(jog.low, jog.high) - 0.5;
 
+const level = (one: number, other: number): boolean =>
+  Math.abs(one - other) < 0.5;
+
 const crossed = (first: Jog, then: Jog): number =>
-  Number(between(then.low, first)) + Number(between(first.high, then));
+  Number(between(then.low, first)) +
+  Number(between(first.high, then)) +
+  2 * Number(level(first.high, then.low));
+
+const swapped = (one: Jog, other: Jog): boolean =>
+  one.gap === other.gap &&
+  level(one.high, other.low) &&
+  level(other.high, one.low);
+
+const jogsOf = (legs: readonly Leg[]): readonly Jog[] =>
+  legs.flatMap((leg) =>
+    leg.gaps.flatMap((gap, step) => {
+      const [before, after] = [leg.holds[step]!, leg.holds[step + 1]!];
+      return level(before, after)
+        ? []
+        : [
+            {
+              leg,
+              step,
+              gap,
+              low: leg.forward ? before : after,
+              high: leg.forward ? after : before,
+            },
+          ];
+    }),
+  );
+
+const apart = (legs: readonly Leg[]): readonly Leg[] => {
+  const jogs = jogsOf(legs);
+  const moved = jogs.filter((jog) =>
+    jogs.some(
+      (other) => other.leg.index < jog.leg.index && swapped(jog, other),
+    ),
+  );
+  return legs.map((leg) => ({
+    ...leg,
+    holds: leg.holds.map((hold, at) =>
+      moved.some(
+        (jog) =>
+          jog.leg === leg && (leg.forward ? jog.step : jog.step + 1) === at,
+      )
+        ? hold + SPACE.track / 2
+        : hold,
+    ),
+  }));
+};
 
 const untangled = (jogs: readonly Jog[]): readonly Jog[] =>
   jogs.reduce<readonly Jog[]>((order, jog) => {
@@ -308,38 +358,28 @@ const squared = (given: ToLay, axes: Axes, columns: Columns): Squared => {
     const from = columns.acrossOf(end.id);
     return spread(from, from + breadthOf(end.id), many, at);
   };
-  const legs: readonly Leg[] = given.edges.map((edge, index) => {
-    const [from, to] = [columns.columnOf(edge.from), columns.columnOf(edge.to)];
-    const forward = to > from;
-    return {
-      index,
-      forward,
-      gaps: Array.from({ length: Math.abs(to - from) }, (_, step) =>
-        forward ? from + step : from - 1 - step,
-      ),
-      holds: [
-        acrossAt(ends[2 * index]!),
-        ...runs[index]!,
-        acrossAt(ends[2 * index + 1]!),
-      ],
-    };
-  });
-  const jogs: readonly Jog[] = legs.flatMap((leg) =>
-    leg.gaps.flatMap((gap, step) => {
-      const [before, after] = [leg.holds[step]!, leg.holds[step + 1]!];
-      return Math.abs(before - after) < 0.5
-        ? []
-        : [
-            {
-              leg,
-              step,
-              gap,
-              low: leg.forward ? before : after,
-              high: leg.forward ? after : before,
-            },
-          ];
+  const legs = apart(
+    given.edges.map((edge, index) => {
+      const [from, to] = [
+        columns.columnOf(edge.from),
+        columns.columnOf(edge.to),
+      ];
+      const forward = to > from;
+      return {
+        index,
+        forward,
+        gaps: Array.from({ length: Math.abs(to - from) }, (_, step) =>
+          forward ? from + step : from - 1 - step,
+        ),
+        holds: [
+          acrossAt(ends[2 * index]!),
+          ...runs[index]!,
+          acrossAt(ends[2 * index + 1]!),
+        ],
+      };
     }),
   );
+  const jogs = jogsOf(legs);
   const tracks = Array.from({ length: Math.max(0, count - 1) }, (_, gap) =>
     untangled(jogs.filter((jog) => jog.gap === gap)),
   );
@@ -352,7 +392,10 @@ const squared = (given: ToLay, axes: Axes, columns: Columns): Squared => {
     ),
   );
   const room = tracks.map((track) =>
-    Math.max(columns.gap, SPACE.edges * (track.length + 1)),
+    Math.max(
+      columns.gap,
+      Math.min(SPACE.crowd, SPACE.edges * (track.length + 1)),
+    ),
   );
   const starts = reach.reduce<readonly number[]>(
     (at, _, column) => [
@@ -384,23 +427,23 @@ const squared = (given: ToLay, axes: Axes, columns: Columns): Squared => {
       tracks[jog.gap]!.length,
       tracks[jog.gap]!.indexOf(jog),
     );
-  const port = (end: End): Point => {
+  const port = (end: End, across: number): Point => {
     const box = boxes.get(end.id)!;
     return axes.at(
       end.side === 1 ? axes.along(box) + axes.length(box) : axes.along(box),
-      acrossAt(end),
+      across,
     );
   };
   const lines = legs.map((leg) =>
     distinct([
-      port(ends[2 * leg.index]!),
+      port(ends[2 * leg.index]!, leg.holds[0]!),
       ...jogs
         .filter((jog) => jog.leg === leg)
         .flatMap((jog) => [
           axes.at(trackOf(jog), leg.holds[jog.step]!),
           axes.at(trackOf(jog), leg.holds[jog.step + 1]!),
         ]),
-      port(ends[2 * leg.index + 1]!),
+      port(ends[2 * leg.index + 1]!, leg.holds.at(-1)!),
     ]),
   );
   const placedLabels: Box[] = [];
@@ -424,11 +467,76 @@ const squared = (given: ToLay, axes: Axes, columns: Columns): Squared => {
   };
 };
 
+type Lane = {
+  readonly name: string;
+  readonly from: number;
+  readonly thickness: number;
+  readonly label: Point;
+};
+
+const framed = (
+  given: ToLay,
+  axes: Axes,
+  square: Squared,
+  breadth: number,
+  lanes: readonly Lane[],
+): Laid => {
+  const words = square.edges.flatMap((edge, index) => {
+    const size = given.edges[index]!.label;
+    return edge.label === null
+      ? []
+      : [
+          {
+            x: edge.label.x - size.width / 2,
+            y: edge.label.y - size.height / 2,
+            ...size,
+          },
+        ];
+  });
+  const whole = axes.box(0, 0, square.length, breadth);
+  const dx = SPACE.band - Math.min(SPACE.band, ...words.map((box) => box.x));
+  const dy = SPACE.band - Math.min(SPACE.band, ...words.map((box) => box.y));
+  const width = Math.max(
+    whole.width + dx,
+    ...words.map((box) => box.x + box.width + dx + SPACE.band),
+  );
+  const height = Math.max(
+    whole.height + dy,
+    ...words.map((box) => box.y + box.height + dy + SPACE.band),
+  );
+  const shifted = (point: Point): Point => ({
+    x: point.x + dx,
+    y: point.y + dy,
+  });
+  return {
+    width,
+    height,
+    nodes: given.nodes.map((node) => ({
+      id: node.id,
+      ...moved(square.boxes.get(node.id)!, dx, dy),
+    })),
+    edges: square.edges.map((edge) => ({
+      points: edge.points.map(shifted),
+      label: edge.label === null ? null : shifted(edge.label),
+    })),
+    bands: lanes.map((lane) => ({
+      name: lane.name,
+      ...axes.box(
+        0,
+        lane.from + axes.across({ x: dx, y: dy }),
+        axes.length({ width, height }),
+        lane.thickness,
+      ),
+      label: shifted(lane.label),
+    })),
+  };
+};
+
 const plain = (given: ToLay): Laid => {
   const axes = AXES[given.direction];
   const gap = gapOf(given, axes);
   const graph = placed(given, gap);
-  const columnOf = columnsOf(given, axes, graph);
+  const { columnOf, alongs } = columnsOf(given, axes, graph);
   const square = squared(given, axes, {
     start: SPACE.band,
     gap,
@@ -441,12 +549,7 @@ const plain = (given: ToLay): Laid => {
       return Array.from(
         { length: Math.max(0, Math.abs(to - from) - 1) },
         (_, step) => {
-          const column = to > from ? from + 1 + step : from - 1 - step;
-          const along = axes.along(
-            graph.centre(
-              given.nodes.find((node) => columnOf(node.id) === column)!.id,
-            ),
-          );
+          const along = alongs[to > from ? from + 1 + step : from - 1 - step]!;
           return axes.across(
             bends.reduce((best, point) =>
               Math.abs(axes.along(point) - along) <
@@ -460,25 +563,16 @@ const plain = (given: ToLay): Laid => {
     },
     names: [],
   });
-  const whole = axes.box(
-    0,
-    0,
-    square.length,
+  return framed(
+    given,
+    axes,
+    square,
     axes.breadth({
       width: graph.whole.width ?? 0,
       height: graph.whole.height ?? 0,
     }),
+    [],
   );
-  return {
-    width: whole.width,
-    height: whole.height,
-    nodes: given.nodes.map((node) => ({
-      id: node.id,
-      ...square.boxes.get(node.id)!,
-    })),
-    edges: square.edges,
-    bands: [],
-  };
 };
 
 const banded = (given: ToLay): Laid => {
@@ -487,7 +581,7 @@ const banded = (given: ToLay): Laid => {
   const graph = placed(given, gap);
   const head =
     SPACE.band + Math.max(...given.lanes.map(axes.length)) + SPACE.gutter;
-  const columnOf = columnsOf(given, axes, graph);
+  const { columnOf } = columnsOf(given, axes, graph);
   const workAcross = (id: string): number => axes.across(graph.centre(id));
   const laneOf = (id: string): number =>
     given.lanes.findIndex(
@@ -601,21 +695,18 @@ const banded = (given: ToLay): Laid => {
       height: given.lanes[at]!.height,
     })),
   });
-  const whole = axes.box(0, 0, square.length, breadth);
-  return {
-    width: whole.width,
-    height: whole.height,
-    nodes: given.nodes.map((node) => ({
-      id: node.id,
-      ...square.boxes.get(node.id)!,
-    })),
-    edges: square.edges,
-    bands: given.lanes.map((lane, at) => ({
+  return framed(
+    given,
+    axes,
+    square,
+    breadth,
+    given.lanes.map((lane, at) => ({
       name: lane.name,
-      ...axes.box(0, bandStart[at]!, square.length, thickness[at]!),
+      from: bandStart[at]!,
+      thickness: thickness[at]!,
       label: labels[at]!,
     })),
-  };
+  );
 };
 
 export const laidOut = (given: ToLay): Laid => {
@@ -868,12 +959,7 @@ const onSegment = (p: Point, a: Point, b: Point): boolean =>
   p.y >= Math.min(a.y, b.y) - 0.5 &&
   p.y <= Math.max(a.y, b.y) + 0.5;
 
-export const segmentsCross = (
-  a: Point,
-  b: Point,
-  c: Point,
-  d: Point,
-): boolean => {
+const segmentsCross = (a: Point, b: Point, c: Point, d: Point): boolean => {
   if (samePoint(a, c) || samePoint(a, d) || samePoint(b, c) || samePoint(b, d))
     return false;
   const d1 = crossProduct(c, d, a);
@@ -935,10 +1021,7 @@ const lineHitsBox = (
     (point, at) => at > 0 && segmentHitsBox(points[at - 1]!, point, box, inset),
   );
 
-export const hitsOf = (
-  points: readonly Point[],
-  boxes: readonly Box[],
-): number => {
+const hitsOf = (points: readonly Point[], boxes: readonly Box[]): number => {
   let hits = 0;
   for (let i = 1; i < points.length; i += 1) {
     for (const box of boxes) {
@@ -1450,6 +1533,19 @@ const placeLabelClear = (
   lines: readonly (readonly Point[])[],
 ): Box => {
   const fractions = [0.5, 0.36, 0.64, 0.25, 0.75];
+  const spans = lines.map((line) => ({
+    line,
+    bounds: {
+      x: Math.min(...line.map((point) => point.x)),
+      y: Math.min(...line.map((point) => point.y)),
+      width:
+        Math.max(...line.map((point) => point.x)) -
+        Math.min(...line.map((point) => point.x)),
+      height:
+        Math.max(...line.map((point) => point.y)) -
+        Math.min(...line.map((point) => point.y)),
+    },
+  }));
   const offsets = [0, -16, 16, -30, 30];
   let fallback: Box | undefined;
   let leastPenalty = Number.POSITIVE_INFINITY;
@@ -1471,12 +1567,14 @@ const placeLabelClear = (
       const labelHits = placedLabels.filter((obs) =>
         boxesOverlap(box, obs, GAP.labelPad),
       ).length;
-      const lineHits = lines.filter(
-        (line) => hitsOf(line, [padded(box, GAP.labelPad)]) > 0,
+      const near = padded(box, GAP.labelPad);
+      const lineHits = spans.filter(
+        (span) =>
+          boxesOverlap(span.bounds, near, 1) && hitsOf(span.line, [near]) > 0,
       ).length;
       if (nodeHits + labelHits + lineHits === 0) return box;
       const penalty =
-        (nodeHits + labelHits) * 10 + lineHits * 3 + (shift === 0 ? 0 : 1);
+        (nodeHits + labelHits) * 1000 + lineHits * 2 + (shift === 0 ? 0 : 1);
       if (penalty < leastPenalty) {
         leastPenalty = penalty;
         fallback = box;
