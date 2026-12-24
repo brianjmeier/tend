@@ -158,8 +158,11 @@ export const playDesk = (
   let stacked = desk.apps.flatMap((one) =>
     open.has(one.app) ? [one.window] : [],
   );
-  const raise = ({ window }: App): void => {
+  /** The person types in Tend, so into one of these apps only once it was brought to the front. */
+  let typedIn: number | null = null;
+  const raise = ({ window, pid }: App): void => {
     stacked = [...stacked.filter((one) => one !== window), window];
+    typedIn = pid;
   };
 
   const listed = (apps: readonly App[]) =>
@@ -722,10 +725,14 @@ export const playDesk = (
     });
     if (asked.action === "app") {
       const wanted = plain(String(asked.app).replace(/^.*\//, ""));
-      const app = desk.apps.find((one) => plain(one.app) === wanted)?.app;
-      return app === undefined
+      const found = desk.apps.find((one) => plain(one.app) === wanted);
+      return found === undefined
         ? {}
-        : { path: `/Applications/${app}.app`, app: identity(app) };
+        : {
+            path: `/Applications/${found.app}.app`,
+            app: identity(found.app),
+            persons: typedIn === found.pid,
+          };
     }
     if (asked.action === "owners")
       return {
@@ -752,34 +759,34 @@ export const playDesk = (
         ],
       };
     }
-    if (asked.action !== "window")
+    if (asked.action !== "window" && asked.action !== "focus")
       throw new Error("not played: " + asked.action);
     const app = shown().find((one) => one.window === asked.window);
     if (app === undefined) return {};
     if (asked.raise === true) raise(app);
     const field = asked.field as
       { readonly role: string; readonly name: string } | undefined;
+    const stands = partsOf(app).some(
+      (one) =>
+        one.role === field?.role &&
+        one.name === field.name &&
+        one.secure !== true,
+    )
+      ? "same"
+      : "changed";
+    if (asked.action === "focus")
+      return { field: stands, keyboard: stands === "same" ? "has" : "none" };
     const points = asked.points as
       readonly { readonly x: number; readonly y: number }[] | undefined;
     return {
       pid: app.pid,
       app: identity(app.app),
       secure: false,
+      persons: typedIn === app.pid,
       panel: desk.apps.some((one) => one.pid === app.pid && one.panel?.())
         ? "up"
         : "none",
-      ...(field === undefined
-        ? {}
-        : {
-            field: partsOf(app).some(
-              (one) =>
-                one.role === field.role &&
-                one.name === field.name &&
-                one.secure !== true,
-            )
-              ? "same"
-              : "changed",
-          }),
+      ...(field === undefined ? {} : { field: stands }),
       ...(points === undefined
         ? {}
         : {

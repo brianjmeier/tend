@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { Answer, Json } from "tend";
-import { garden } from "tend/testing";
+import { isRecord, type Answer, type Json } from "tend";
+import { garden, type Garden } from "tend/testing";
 import {
   allows,
   calmMac,
@@ -9,6 +9,7 @@ import {
   role,
   text,
   type Answers,
+  type HelpersKeyboard,
 } from "./fixtures";
 import computer from "./index";
 
@@ -58,6 +59,7 @@ const page = async (
   front = false,
   /** Its names in a look, where it has more than one. */
   names: { readonly [name: string]: string } = {},
+  isInPage = true,
 ) => {
   /** The one a look read last, which the driver keeps. */
   let read = first;
@@ -93,7 +95,7 @@ const page = async (
             role: there.role,
             title: there.name,
             ...names,
-            in_web_content: true,
+            in_web_content: isInPage,
             ...(there.isSecure ? { subrole: "AXSecureTextField" } : {}),
             frame: { x: 200, y: 100, w: 40, h: 20 },
           },
@@ -136,6 +138,9 @@ const page = async (
   allows(g, tend, ["Notes"]);
   await tend.call("computer.look", { window: 7 });
   const field = { window: 7, element: "s00000001:1" };
+  /** What the helper was asked that brings the window to the front. */
+  const raises = () =>
+    mac.questions.filter((one) => isRecord(one) && one.raise === true);
   return {
     /** What the page does with the same field. */
     becomes: (now: Partial<Field>) => void Object.assign(there, now),
@@ -158,17 +163,45 @@ const page = async (
     look: () => tend.call("computer.look", { window: 7 }),
     act: (act: Act) =>
       tend.call(ACTS[act].call, { ...field, ...ACTS[act].input } as Json),
-    /** Presses a key that is meant for no row. */
-    press: () => tend.call("computer.key", { window: 7, keys: ["a"] }),
+    uses: (call: string, input: { readonly [name: string]: Json }) =>
+      tend.call(call, input),
     /** What stands in any field of the window. */
     held: () => ({ [there.name]: there.value, [NEXT]: next.value }),
     writes: () => mac.asked.filter(({ tool }) => WRITERS.includes(tool)),
+    /** How often the driver was given one of its tools. */
+    sent: (tool: string) => mac.asked.filter((one) => one.tool === tool).length,
+    /** What comes of giving the field the keyboard of its page, and what the page does meanwhile. */
+    keyboard: (is: HelpersKeyboard, meanwhile = (): void => {}) =>
+      mac.keyboardIs(() => {
+        meanwhile();
+        return is;
+      }),
+    /** Its app gives a field the keyboard only once its window was brought to the front. */
+    needsFront: () =>
+      mac.keyboardIs(() => (raises().length > 0 ? "has" : "front")),
+    /** The person types there, or a password is typed somewhere. */
+    now: mac.now,
+    chat: g.chat,
+    takesOver: () =>
+      tend.call("computer.takeOver", { why: "filling in a form" }),
+    raises,
+    /** The fields that were given the keyboard of their page. */
+    givenKeyboard: () =>
+      mac.questions.flatMap((asked) =>
+        isRecord(asked) && asked.action === "focus" ? [asked.field] : [],
+      ),
     /** What the helper was asked about the field. */
     asked,
   };
 };
 const why = (answer: Answer): string =>
   answer.kind === "refused" ? answer.refusal.why : "";
+const needsTakingOver = (answer: Answer): void => {
+  expect(why(answer)).toContain("only once you have taken over");
+  expect(why(answer)).toContain("nothing was done");
+  expect(why(answer)).toContain("computer.takeOver");
+  expect(why(answer)).toContain("leave it to the person");
+};
 
 describe.each(Object.keys(ACTS) as Act[])("before %s", (act) => {
   const { held } = ACTS[act];
@@ -231,6 +264,27 @@ describe.each(Object.keys(ACTS) as Act[])("before %s", (act) => {
     }
   });
 
+  test("the app is the person's to type in while it is in front, until the Tendy has taken over", async () => {
+    const window = await page(town(), true);
+    window.now({ persons: true });
+    needsTakingOver(await window.act(act));
+    expect(window.writes()).toEqual([]);
+
+    await window.takesOver();
+    expect((await window.act(act)).kind).toBe("done");
+    expect(window.held()).toMatchObject({ Town: held });
+  });
+
+  test("nothing goes in while a password is typed somewhere, also after taking over", async () => {
+    const window = await page(town(), true);
+    window.now({ secure: true });
+    for (const isOver of [false, true]) {
+      if (isOver) await window.takesOver();
+      expect(why(await window.act(act))).toContain("secure keyboard entry on");
+      expect(window.writes()).toEqual([]);
+    }
+  });
+
   test("it is read again after the window was read for a panel", async () => {
     const window = await page(town());
     let readings = 0;
@@ -258,6 +312,15 @@ describe("a text that goes in piece by piece", () => {
     const answer = await window.act("computer.type");
     expect(window.held()).toMatchObject({ Town: WORDS.slice(0, 16) });
     expect(why(answer)).toContain("That is a password field");
+    expect(why(answer)).toContain("The first 16 of 30 characters were sent.");
+  });
+
+  test("ends where the person goes into its app, and the Tendy hears how far it came", async () => {
+    const window = await page(town());
+    window.onceWritten(() => window.now({ persons: true }));
+    const answer = await window.act("computer.type");
+    expect(window.held()).toMatchObject({ Town: WORDS.slice(0, 16) });
+    expect(why(answer)).toContain("computer.takeOver");
     expect(why(answer)).toContain("The first 16 of 30 characters were sent.");
   });
 
@@ -303,9 +366,253 @@ describe("a dropdown of a web page", () => {
   });
 });
 
-test("a key without a row goes to the window as before", async () => {
+describe("a field of a web page", () => {
+  test("is given the keyboard of its page before its value is set, whatever kind it is", async () => {
+    for (const role of [
+      "AXTextField",
+      "AXTextArea",
+      "AXComboBox",
+      "AXIncrementor",
+      "AXDateField",
+      "AXGroup",
+    ]) {
+      const window = await page({ ...town(), role });
+      let writesBefore = -1;
+      window.keyboard("has", () => {
+        writesBefore = window.writes().length;
+      });
+      expect((await window.act("computer.set")).kind).toBe("done");
+      expect(writesBefore).toBe(0);
+      expect(window.givenKeyboard()).toEqual([
+        { role, name: "Town", x: 120, y: 60 },
+      ]);
+      expect(window.held()).toMatchObject({ Town: WORDS });
+    }
+  });
+
+  test("is not written into when it does not take the keyboard, and the Tendy hears what to do", async () => {
+    const window = await page(town());
+    window.keyboard("none");
+    const answer = await window.act("computer.set");
+    expect(why(answer)).toContain("did not take the keyboard");
+    expect(why(answer)).toContain("nothing was done");
+    expect(why(answer)).toContain("computer.click");
+    expect(window.writes()).toEqual([]);
+  });
+
+  test("is set only after taking over where its app has to be in front for it", async () => {
+    const window = await page(town(), true);
+    window.needsFront();
+    needsTakingOver(await window.act("computer.set"));
+    expect(window.writes()).toEqual([]);
+    expect(window.raises()).toEqual([]);
+
+    await window.takesOver();
+    expect((await window.act("computer.set")).kind).toBe("done");
+    expect(window.held()).toMatchObject({ Town: WORDS });
+    expect(window.raises()).toHaveLength(1);
+  });
+
+  test("a Tendy that has taken over is not told to do so when the window does not stay in front", async () => {
+    const window = await page(town(), true);
+    window.keyboard("front");
+    await window.takesOver();
+    const answer = await window.act("computer.set");
+    expect(answer.kind).toBe("refused");
+    expect(why(answer)).not.toContain("computer.takeOver");
+    expect(window.writes()).toEqual([]);
+  });
+
+  test("is held against the look once more while it is given the keyboard", async () => {
+    for (const [now, words] of [
+      [{ name: "County" }, "changed or went away since your look"],
+      [{ isSecure: true }, "That is a password field"],
+    ] as const) {
+      const window = await page(town());
+      window.keyboard("has", () => window.becomes(now));
+      expect(why(await window.act("computer.set"))).toContain(words);
+      expect(window.writes()).toEqual([]);
+    }
+  });
+
+  test("is not asked for the keyboard for a text, a key or a shortcut, which the driver gives it itself", async () => {
+    for (const act of [
+      "computer.type",
+      "computer.key",
+      "computer.key with a shortcut",
+    ] as const) {
+      const window = await page(town());
+      expect((await window.act(act)).kind).toBe("done");
+      expect(window.givenKeyboard()).toEqual([]);
+    }
+  });
+});
+
+test("a field outside of a page and a slider or a box to tick are set without the keyboard", async () => {
+  for (const [field, isInPage] of [
+    [town(), false],
+    [{ ...town(), role: "AXSlider" }, true],
+    [{ ...town(), role: "AXCheckBox" }, true],
+  ] as const) {
+    const window = await page(field, false, {}, isInPage);
+    expect((await window.act("computer.set")).kind).toBe("done");
+    expect(window.givenKeyboard()).toEqual([]);
+  }
+});
+
+const AT = { window: 7 };
+const POINT = { ...AT, x: 40, y: 40 };
+/** What a Tendy does in a window beside writing into a field of it. */
+const USES = [
+  ["a key without a row", "computer.key", { ...AT, keys: ["a"] }, "press_key"],
+  [
+    "a click on a row",
+    "computer.click",
+    { ...AT, element: "s00000001:1" },
+    "click",
+  ],
+  ["a click at a point", "computer.click", POINT, "click"],
+  ["a double click", "computer.click", { ...POINT, count: 2 }, "click"],
+  ["a right click", "computer.click", { ...POINT, button: "right" }, "click"],
+  [
+    "a menu",
+    "computer.menu",
+    { ...AT, path: ["File", "Export…"] },
+    "invoke_menu",
+  ],
+] as const;
+
+describe.each(USES)("%s", (_what, call, input, tool) => {
+  test("stays out of the app the person uses, until the Tendy has taken over", async () => {
+    const window = await page(town(), true);
+    window.now({ persons: true });
+    needsTakingOver(await window.uses(call, input));
+    expect(window.sent(tool)).toBe(0);
+
+    await window.takesOver();
+    expect((await window.uses(call, input)).kind).toBe("done");
+    expect(window.sent(tool)).toBe(1);
+  });
+
+  test("goes to a window of another app as before", async () => {
+    const window = await page(town());
+    expect((await window.uses(call, input)).kind).toBe("done");
+    expect(window.sent(tool)).toBe(1);
+    expect(window.asked).toEqual([]);
+  });
+});
+
+/** What goes to an app from behind, also once the Tendy has taken over. */
+const FROM_BEHIND = [
+  ...USES.filter(([, call]) => call !== "computer.click"),
+  ...Object.entries(ACTS).map(
+    ([what, { call, input }]) =>
+      [
+        what,
+        call,
+        { ...AT, element: "s00000001:1", ...input },
+        {
+          "computer.set": "set_value",
+          "computer.type": "type_text",
+          "computer.key":
+            "keys" in input && input.keys.length > 1 ? "hotkey" : "press_key",
+        }[call],
+      ] as const,
+  ),
+];
+describe.each(FROM_BEHIND)(
+  "%s, once the Tendy has taken over and Home's chat lies over the app",
+  (_what, call, input, tool) => {
+    const over = async (
+      keyboard: Awaited<ReturnType<Parameters<Garden["chat"]>[0]>>,
+    ) => {
+      const window = await page(town(), true);
+      await window.takesOver();
+      window.now({ persons: true, front: false });
+      let asks = 0;
+      window.chat(() => {
+        asks += 1;
+        window.now({ front: keyboard === "let-go" });
+        return keyboard;
+      });
+      const answer = await window.uses(
+        call,
+        input as { readonly [name: string]: Json },
+      );
+      return { window, answer, asks: () => asks };
+    };
+
+    test("waits while the person writes there", async () => {
+      const { window, answer } = await over("writing");
+      expect(why(answer)).toContain("writing in Tend's chat");
+      expect(window.sent(tool)).toBe(0);
+    });
+
+    test("goes on once the chat let the keyboard go, by how the window stands then", async () => {
+      const { window, answer, asks } = await over("let-go");
+      expect(answer.kind).toBe("done");
+      expect(asks()).toBe(1);
+      expect(window.sent(tool)).toBeGreaterThan(0);
+    });
+
+    test("goes on when the chat does not have the keyboard", async () => {
+      const { answer } = await over("elsewhere");
+      expect(answer.kind).toBe("done");
+    });
+  },
+);
+
+test("a key does not follow the keyboard from the chat into a password field", async () => {
+  const window = await page(town(), true);
+  await window.takesOver();
+  window.now({ persons: true, front: false });
+  window.chat(() => {
+    window.now({ front: true, secure: true });
+    return "let-go";
+  });
+  const key = await window.uses("computer.key", { ...AT, keys: ["a"] });
+  expect(why(key)).toContain("secure keyboard entry on");
+  expect(window.writes()).toEqual([]);
+});
+
+test("the chat is not asked while the app has the keyboard itself", async () => {
+  const window = await page(town(), true);
+  await window.takesOver();
+  window.now({ persons: true, front: true });
+  let asks = 0;
+  window.chat(() => {
+    asks += 1;
+    return "elsewhere";
+  });
+  expect((await window.act("computer.set")).kind).toBe("done");
+  expect(asks).toBe(0);
+});
+
+test("the app the person uses is opened again only once the Tendy has taken over, which hears how to see it instead", async () => {
+  const window = await page(town(), true);
+  const opens = () => window.uses("computer.open", { app: "Notes" });
+  window.now({ persons: true });
+  const answer = why(await opens());
+  expect(answer).toContain("computer.windows");
+  expect(answer).toContain("computer.takeOver");
+  expect(window.sent("launch_app")).toBe(0);
+
+  await window.takesOver();
+  expect((await opens()).kind).toBe("done");
+  expect(window.sent("launch_app")).toBe(1);
+});
+
+test("a window in the app the person uses can be scrolled and looked at", async () => {
   const window = await page(town());
-  expect((await window.press()).kind).toBe("done");
-  expect(window.writes()).toHaveLength(1);
-  expect(window.asked).toEqual([]);
+  window.now({ persons: true });
+  const down = { ...POINT, direction: "down", notches: 2 };
+  expect((await window.uses("computer.scroll", down)).kind).toBe("done");
+  expect((await window.look()).kind).toBe("done");
+});
+
+test("a click goes on while a password is typed somewhere", async () => {
+  const window = await page(town());
+  window.now({ secure: true });
+  const click = await window.uses("computer.click", POINT);
+  expect(click.kind).toBe("done");
 });
