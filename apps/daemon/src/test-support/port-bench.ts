@@ -95,7 +95,12 @@ const remindersHeld = (clock: ManualClock): Reminders => {
   return {
     asks: {
       open: () => [...calls.values()],
-      stateAs: async (tendy: TendyId, key: string, one: Stated | null) => {
+      stateAs: async (
+        tendy: TendyId,
+        key: string,
+        now: () => Stated | null,
+      ) => {
+        const one = now();
         if (one === null) return void calls.delete(key);
         if (!calls.has(key)) raised += 1;
         calls.set(key, callOf(key, tendy, one));

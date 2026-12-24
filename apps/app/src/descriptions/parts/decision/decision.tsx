@@ -53,6 +53,7 @@ import {
   AnswerPress,
   CallFoot,
   callMarks,
+  ForAllPresses,
   WaitsForLink,
   ShowPress,
 } from "../../../asks/call-parts";
@@ -772,6 +773,7 @@ function Deciding({
               onPress={send}
             />
           ) : null}
+          <ForAllPresses view={view} answering={answering} />
           <SkipPress call={view.key} />
           <PressButton
             look="ghost"

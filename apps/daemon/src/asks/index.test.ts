@@ -1921,7 +1921,7 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
     await b.asks.stateAs(
       FERN.id,
       PROPOSALS,
-      stated([DELETE]),
+      () => stated([DELETE]),
       "proposal",
       "keep",
     );
@@ -1937,7 +1937,7 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
     await b.asks.stateAs(
       FERN.id,
       PROPOSALS,
-      stated([DELETE]),
+      () => stated([DELETE]),
       "proposal",
       "keep",
     );
@@ -1945,7 +1945,7 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
     await b.asks.stateAs(
       FERN.id,
       PROPOSALS,
-      stated([DELETE, KEEP]),
+      () => stated([DELETE, KEEP]),
       "proposal",
       "keep",
     );
@@ -1953,7 +1953,7 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
       .open()
       .map((ask) => [ask.version, questionsOf(ask).map((one) => one.question)]);
     const id = b.asks.open()[0]!.id;
-    await b.asks.stateAs(FERN.id, PROPOSALS, null, "proposal", "keep");
+    await b.asks.stateAs(FERN.id, PROPOSALS, () => null, "proposal", "keep");
     await settle();
     expect([first, same, changed]).toEqual([
       [[FERN.id, "proposal", PROPOSALS, 1, [DELETE.question]]],
@@ -1972,13 +1972,13 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
     await b.asks.stateAs(
       FERN.id,
       PROPOSALS,
-      {
+      () => ({
         ...stated([DELETE]),
         wait: {
           kind: "assumption",
           assumption: "nothing is done until answered",
         },
-      },
+      }),
       "proposal",
       "keep",
     );
@@ -2022,11 +2022,23 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
       questions: [nudge],
     };
     const first = await opened(fake, roster, recording().send);
-    await first.asks.stateAs(FERN.id, PROPOSALS, asStated, "proposal", "keep");
+    await first.asks.stateAs(
+      FERN.id,
+      PROPOSALS,
+      () => asStated,
+      "proposal",
+      "keep",
+    );
     await first.asks.stop();
     await first.writer.close();
     const second = await opened(fake, roster, recording().send);
-    await second.asks.stateAs(FERN.id, PROPOSALS, asStated, "proposal", "keep");
+    await second.asks.stateAs(
+      FERN.id,
+      PROPOSALS,
+      () => asStated,
+      "proposal",
+      "keep",
+    );
     expect(
       second.asks.open().map((ask) => [ask.version, ask.changes.length]),
     ).toEqual([[1, 0]]);

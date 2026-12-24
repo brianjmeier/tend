@@ -516,7 +516,8 @@ import { secretHandles } from "./settings/handles";
 import { openProposals } from "./proposals/index";
 import { toolkitOffers } from "./proposals/toolkits";
 import { regionsProposed, type Garden } from "./proposals/boards";
-import { deletionsProposed, namesProposed } from "./proposals/tendies";
+import { namesProposed } from "./proposals/tendies";
+import { deletionCards } from "./tendies/deletions";
 import { picksRead, roleRuns } from "./settings/roles";
 import { holderLine, holderWords, type Holder } from "./state/holder";
 import {
@@ -2239,7 +2240,6 @@ const composeIn = async (
   }, life.signal);
   const proposals = openProposals({
     sources: [
-      deletionsProposed(roster),
       namesProposed(roster),
       snoozing.proposals,
       (tendy) => changing.choices(tendy),
@@ -2249,6 +2249,12 @@ const composeIn = async (
     asks: () => asking,
     tendies: () => roster.roster().entries.map((entry) => entry.id),
     tell: (tendy, words) => tell(tendy, words, null),
+    clock: world.clock,
+    report,
+  });
+  const deletions = deletionCards({
+    roster,
+    asks: () => asking,
     clock: world.clock,
     report,
   });
@@ -2353,7 +2359,7 @@ const composeIn = async (
       proposal: proposals,
       safety: refusedHeld,
       reminder: nativeMcps.reminders(
-        personal.reminders(porter.reminders(refusedHeld)),
+        personal.reminders(porter.reminders(deletions.reminders(refusedHeld))),
       ),
     },
     overdue: (ask) => {
@@ -2580,7 +2586,6 @@ const composeIn = async (
       withHeld((held) => doneAll(repositoriesAnswer(held, worksOf(garden)))),
     chooseRepository: (garden, repository) =>
       chooseRepositoryFor(garden, repository),
-    proposeDeletion: (by, tendy, why) => roster.proposeDeletion(tendy, by, why),
     archived: () => roster.archivedEntries(),
     above: (tendy, at) => roster.above(tendy, at),
     endedBy: (tendy) => roster.endedBy(tendy),
@@ -5225,6 +5230,7 @@ const composeIn = async (
   );
   await asks.resume();
   await proposals.resume();
+  lookup.watch(deletions.changed, life.signal);
   ownTask(
     runtime.scope("serve"),
     "checking for duplicate MCP connections",

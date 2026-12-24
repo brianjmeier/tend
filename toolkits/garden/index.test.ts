@@ -57,7 +57,6 @@ const ALL = [
   "garden.order",
   "garden.changeRole",
   "garden.archived",
-  "garden.proposeDeletion",
   "garden.repositories",
   "garden.chooseRepository",
   "garden.machines",
@@ -1428,7 +1427,7 @@ describe("garden.end", () => {
     ]);
   });
 
-  test("its words say it ends one level down, keeps why, and that an ended Tendy is archived for the person", () => {
+  test("its words say it ends one level down, keeps why, and that an ended Tendy is archived and Tend asks the person to delete or keep it", () => {
     const says = gardenToolkit.tools.end.says;
     expect(
       [
@@ -1436,7 +1435,7 @@ describe("garden.end", () => {
         "why",
         "deeper down",
         "archived",
-        "restore it or delete it",
+        "Tend itself asks the person whether to delete or keep it",
       ].filter((words) => !says.includes(words)),
     ).toEqual([]);
   });
@@ -1581,7 +1580,7 @@ describe("garden.changeRole", () => {
   });
 });
 
-describe("garden.archived and garden.proposeDeletion", () => {
+describe("garden.archived", () => {
   const ended = async (): Promise<Grown & { readonly name: string }> => {
     const tree = await grown();
     const name = nameOf(tree.g, tree.grandchild);
@@ -1592,7 +1591,7 @@ describe("garden.archived and garden.proposeDeletion", () => {
     return { ...tree, name };
   };
 
-  test("archived lists the caller's own ended Tendies one level down with when and why each ended, its result and no deletion; another's are not listed", async () => {
+  test("archived lists the caller's own ended Tendies one level down with when and why each ended and its result; another's are not listed", async () => {
     const { lead, child, grandchild, name } = await ended();
     const listed = await child.call("garden.archived", {});
     const rows =
@@ -1607,103 +1606,12 @@ describe("garden.archived and garden.proposeDeletion", () => {
         typeof row.endedAt,
         row.why,
         row.result,
-        row.deletion,
       ]),
       await lead.call("garden.archived", {}),
     ]).toEqual([
-      [
-        [
-          grandchild,
-          name,
-          "helper",
-          "string",
-          "the jars are counted",
-          null,
-          null,
-        ],
-      ],
+      [[grandchild, name, "helper", "string", "the jars are counted", null]],
       done("archived", []),
     ]);
-  });
-
-  test("a proposal for an ended Tendy one level down deletes nothing and shows in archived; a second replaces the first", async () => {
-    const { child, grandchild } = await ended();
-    const first = await child.call("garden.proposeDeletion", {
-      of: grandchild,
-      why: "nothing in it is needed again",
-    });
-    const second = await child.call("garden.proposeDeletion", {
-      of: grandchild,
-      why: "the count is in the shelf's notes",
-    });
-    const listed = await child.call("garden.archived", {});
-    const deletion =
-      listed.kind === "done"
-        ? (listed.done.archived as readonly { readonly deletion: Json }[])[0]
-            ?.deletion
-        : null;
-    expect([first, second, deletion]).toEqual([
-      done("proposed", grandchild),
-      done("proposed", grandchild),
-      {
-        by: tendyOf(child),
-        why: "the count is in the shelf's notes",
-        at: expect.any(String),
-      },
-    ] as never);
-  });
-
-  test("naming its own live Tendy by name or id says to end it first, and nothing is proposed", async () => {
-    const { g, lead, child } = await ended();
-    const [id, name] = [tendyOf(child), nameOf(g, tendyOf(child))];
-    const answers = [
-      await lead.call("garden.proposeDeletion", { of: name, why: "tidy" }),
-      await lead.call("garden.proposeDeletion", { of: id, why: "tidy" }),
-    ];
-    const words = `${name} (${id}) is yours but still live: end it first, then propose its deletion.`;
-    expect([
-      answers.map((answer) => [kindOf(answer), whyOf(answer)]),
-      await lead.call("garden.archived", {}),
-    ]).toEqual([
-      [
-        ["invalid", words],
-        ["invalid", words],
-      ],
-      done("archived", []),
-    ]);
-  });
-
-  test("an empty why is refused, and one ended under another Tendy is none of the caller's", async () => {
-    const { lead, child, grandchild } = await ended();
-    const empty = await child.call("garden.proposeDeletion", {
-      of: grandchild,
-      why: " ",
-    });
-    const twoUp = await lead.call("garden.proposeDeletion", {
-      of: grandchild,
-      why: "tidy",
-    });
-    expect([kindOf(empty), [kindOf(twoUp), whyOf(twoUp)]]).toEqual([
-      "invalid",
-      [
-        "unknown",
-        `${grandchild} names none of the ended Tendies one level down in your garden, and you have none`,
-      ],
-    ]);
-  });
-
-  test("its words say it deletes nothing, the person chooses and the caller is not told", () => {
-    const says = gardenToolkit.tools.proposeDeletion.says;
-    expect(
-      [
-        "deleted for good",
-        "deletes nothing",
-        "the person picks Delete or Keep",
-        "their answer reaches you as a letter",
-        "garden.archived",
-        "replaces",
-      ].filter((words) => !says.includes(words)),
-    ).toEqual([]);
   });
 });
 
@@ -2121,12 +2029,6 @@ describe("a garden sleeping in the Backyard", () => {
           repository: ORCHARD,
         }),
       ),
-      whyOf(
-        await yard.call("garden.proposeDeletion", {
-          of: name,
-          why: "nothing in it is needed again",
-        }),
-      ),
     ];
     const stands = `it stands one level down from ${mName} (${tendyOf(m)}), who may`;
     expect(whys).toEqual([
@@ -2134,11 +2036,10 @@ describe("a garden sleeping in the Backyard", () => {
       `${name} (${sleeping}) is not yours to rename: ${stands} rename it. You have no Tendies one level down in your garden.`,
       `${name} (${sleeping}) is not yours to change the role of: ${stands} change its role. You have no Tendies one level down in your garden.`,
       `${name} (${sleeping}) is not yours to choose a repository for: ${stands} choose one for it. You have no Tendies one level down in your garden.`,
-      `${name} (${sleeping}) is not yours to propose the deletion of: ${stands} end it and then propose its deletion. You have no ended Tendies one level down in your garden.`,
     ]);
   });
 
-  test("once the Tendy whose garden it grew in ends it, that Tendy lists it among its ended and proposes its deletion, and the Backyard's Tendy does neither", async () => {
+  test("once the Tendy whose garden it grew in ends it, that Tendy lists it among its ended, and the Backyard's Tendy does not", async () => {
     const { m, yard, sleeping } = await asleep();
     expect(
       kindOf(
@@ -2156,19 +2057,10 @@ describe("a garden sleeping in the Backyard", () => {
           )
         : [];
     };
-    const proposes = async (tend: Tend) =>
-      kindOf(
-        await tend.call("garden.proposeDeletion", {
-          of: sleeping,
-          why: "nothing in it is needed again",
-        }),
-      );
-    expect([
-      await archivedIds(m),
-      await archivedIds(yard),
-      await proposes(yard),
-      await proposes(m),
-    ]).toEqual([[sleeping], [], "unknown", "done"]);
+    expect([await archivedIds(m), await archivedIds(yard)]).toEqual([
+      [sleeping],
+      [],
+    ]);
   });
 
   test("nobody moves it while it sleeps, so the Backyard's Tendy never moves it without the Tendy whose garden it grew in", async () => {

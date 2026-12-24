@@ -161,6 +161,7 @@ describe("a program's question, seen as an ask", () => {
           settings: null,
         },
       ],
+      forAll: [],
       sendsOnPick: false,
       raisedBy: "itself",
       clear: {
@@ -211,6 +212,50 @@ describe("a program's question, seen as an ask", () => {
     expect(
       viewsOf({ ...holding([GROUP]), waiting: [call] }, WREN)[0]?.waitsFor,
     ).toBe("devbox");
+  });
+});
+
+describe("answering every question on a card at once", () => {
+  const OWN = data.asks.find((ask) => ask.id === "ask-cap")!;
+  const question = (whole: boolean) => ({
+    question: "Delete it for good?",
+    options: ["Delete", "Keep"].map((label) => ({
+      label,
+      consequence: "",
+      lean: false,
+      whole: whole ? { label: `${label} all 2`, consequence: "All 2." } : null,
+    })),
+    several: false,
+    ownWords: "each option" as const,
+    settings: null,
+  });
+  const card = (askedBy: Call["askedBy"], wholes: readonly boolean[]) =>
+    viewsOf(
+      holding([
+        {
+          ...OWN,
+          askedBy,
+          wants: withQuestions(OWN.wants, wholes.map(question)),
+        },
+      ]),
+      WREN,
+    )[0]?.forAll;
+
+  test("a card Tend raised offers each answer that every question has a form of for all; one question alone, one without that form and a Tendy's own card offer none", () => {
+    expect([
+      card("reminder", [true, true]),
+      card("reminder", [true]),
+      card("reminder", [true, false]),
+      card("tendy", [true, true]),
+    ]).toEqual([
+      [
+        { label: "Delete", word: "Delete all 2", says: "All 2." },
+        { label: "Keep", word: "Keep all 2", says: "All 2." },
+      ],
+      [],
+      [],
+      [],
+    ]);
   });
 });
 

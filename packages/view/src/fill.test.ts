@@ -244,6 +244,7 @@ describe("the board filled for Home", () => {
               settings: null,
             },
           ],
+          forAll: [],
           sendsOnPick: true,
           raisedBy: "itself",
           clear: {
@@ -287,7 +288,7 @@ describe("the board filled for Home", () => {
     ]).toEqual([startingBoard("home"), true] as never);
   });
 
-  test("what stays of a deleted Tendy is said in words: nothing, its commits in the named machine's clone or on the remote where an earlier version pushed them, its changes in the clone with or without commits, or its checkout and why", () => {
+  test("what stays of a deleted Tendy is said in words: nothing, its commits in the named machine's clone or on the remote where an earlier version pushed them, its changes in the clone with or without commits, or its folder and what becomes of it", () => {
     expect([
       staysWords({ kind: "nothing" }, "devbox"),
       staysWords(
@@ -318,7 +319,7 @@ describe("the board filled for Home", () => {
         {
           kind: "checkout",
           at: "/worktrees/t-clover",
-          why: "2 commits are not pushed",
+          why: "it stays as it is",
         },
         "devbox",
       ),
@@ -328,7 +329,7 @@ describe("the board filled for Home", () => {
       "Its commits stay at refs/tend/archive/t-clover/work on the remote, since Tend cannot remove them from there yet.",
       "Its changes that were not committed can no longer be restored: they stay only at refs/tend/changes/t-clover/t-clover in the clone on devbox.",
       "Its commits that were never pushed can no longer be restored: they stay only at refs/tend/commits/t-clover/4f1 in the clone on devbox. Its changes that were not committed can no longer be restored: they stay only at refs/tend/changes/t-clover/t-clover in the clone on devbox.",
-      "Its checkout stays at /worktrees/t-clover: 2 commits are not pushed.",
+      "Its folder is at /worktrees/t-clover: it stays as it is.",
     ]);
   });
 

@@ -217,8 +217,6 @@ const composed = async (
       refused("unreachable", "no repository is listed on this bench"),
     chooseRepository: async () =>
       refused("unreachable", "no repository is chosen on this bench"),
-    proposeDeletion: async () =>
-      refused("unreachable", "no deletion is proposed on this bench"),
     archived: () => [],
     above: async () => ({ kind: "none" }),
     endedBy: () => null,
