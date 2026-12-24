@@ -55,6 +55,7 @@ import {
   onCardWords,
   SELECTED_RING,
   selectsWords,
+  StandingContext,
   useCanvasCamera,
   useCanvasSeat,
   useSelection,
@@ -220,14 +221,19 @@ const STILL_BAR: Point = { x: 0, y: 0 };
 const standingStyle = (
   placed: Point | null,
   carried: { readonly from: Point; readonly at: Point } | null,
+  lowered: number,
 ): CSSProperties | undefined => {
   if (placed !== null)
     return carried === null
       ? { left: placed.x, top: placed.y }
       : { left: carried.at.x, top: carried.at.y };
+  const marginTop = lowered === 0 ? undefined : lowered;
   return carried === null
-    ? undefined
+    ? marginTop === undefined
+      ? undefined
+      : { marginTop }
     : {
+        marginTop,
         transform: `translate(${carried.at.x - carried.from.x}px, ${carried.at.y - carried.from.y}px)`,
       };
 };
@@ -764,12 +770,22 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   } | null>(null);
   useEffect(() => setSent(null), [keptAt?.x, keptAt?.y]);
   const standsAt = sent?.at ?? keptAt;
+  const { stands, moved } = useContext(StandingContext);
+  const drawnAs = element.current;
+  const yielded = drawnAs === null ? undefined : stands.placed.get(drawnAs);
+  const standsHere =
+    standsAt !== null &&
+    yielded !== undefined &&
+    yielded.wanted.x === standsAt.x &&
+    yielded.wanted.y === standsAt.y
+      ? yielded.at
+      : standsAt;
   const placing: Placing | null =
     places === null
       ? null
       : {
           places,
-          standing: standsAt,
+          standing: standsHere,
           keyed: sent?.keyed ?? false,
           carry: setCarried,
           send: (at, keyed) => setSent(at === null ? null : { at, keyed }),
@@ -904,6 +920,8 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     !commenting &&
     instead === null;
   const placedOn = standsAt === null || seat === null ? null : seat.placed;
+  const wanted = placedOn === null ? null : standsAt;
+  useLayoutEffect(moved, [moved, wanted?.x, wanted?.y]);
   const Tag = shape.as;
   const drawnCard = (
     <CardContext.Provider value={given}>
@@ -915,6 +933,8 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
         data-card-key={key}
         data-selected={ringed ? "" : undefined}
         data-placed={placedOn === null ? undefined : ""}
+        data-place-x={wanted?.x}
+        data-place-y={wanted?.y}
         tabIndex={0}
         className={cx(
           shape.look,
@@ -925,7 +945,11 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
           ringed && !quoting && SELECTED_RING,
           quoting && "[&_[data-comment-wash]]:bg-transparent",
         )}
-        style={standingStyle(placedOn === null ? null : standsAt, carried)}
+        style={standingStyle(
+          placedOn === null ? null : standsHere,
+          carried,
+          drawnAs === null ? 0 : (stands.lowered.get(drawnAs) ?? 0),
+        )}
         {...shape.marks}
         onFocus={(event) => {
           if (

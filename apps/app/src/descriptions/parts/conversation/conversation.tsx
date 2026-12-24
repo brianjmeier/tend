@@ -71,9 +71,14 @@ import {
   CanvasSeatContext,
   cardKeyOf,
   RING_OUT_PX,
+  STANDING_AS_WANTED,
+  StandingContext,
   useSelection,
   type CanvasSeat,
+  type Stands,
+  type Standing,
 } from "../../selection";
+import { sameStands, standsOf, type Sized } from "./stand";
 import { GroundComments } from "../../../comments/ground";
 import { CommentsHere } from "../comments/comments";
 import { DOCK_WIDTH, type Layout } from "../../../comments/panel";
@@ -159,6 +164,47 @@ const PHONE_DOCK_PX = 88;
 const NOTHING_MEASURED: Size = { width: 0, height: 0 };
 
 const NOT_MOVED: Point = { x: 0, y: 0 };
+
+const BOARD_CARD = "[data-card-key]";
+
+const HOLDS_CARDS = `${BOARD_CARD}, [data-drawing-room]`;
+
+const boardCardsIn = (board: HTMLElement): readonly HTMLElement[] =>
+  [...board.querySelectorAll<HTMLElement>(BOARD_CARD)].filter((card) => {
+    const holder = card.parentElement?.closest(HOLDS_CARDS);
+    return holder === null || holder === undefined || !board.contains(holder);
+  });
+
+const movesCards = (records: readonly MutationRecord[]): boolean =>
+  records.some((record) =>
+    [...record.addedNodes, ...record.removedNodes].some(
+      (node) =>
+        node instanceof Element &&
+        (node.matches(BOARD_CARD) || node.querySelector(BOARD_CARD) !== null),
+    ),
+  );
+
+const measuredOf = (
+  scroll: Scroll,
+  card: HTMLElement,
+  within: HTMLElement,
+): Sized => {
+  const { placeX, placeY } = card.dataset;
+  if (placeX === undefined || placeY === undefined)
+    return {
+      card,
+      kind: "flowing",
+      box: scroll.inFlow(card, within),
+      lowered: parseFloat(card.style.marginTop) || 0,
+    };
+  const { width, height } = scroll.box(card, within);
+  return {
+    card,
+    kind: "placed",
+    wanted: { x: Number(placeX), y: Number(placeY) },
+    size: { width, height },
+  };
+};
 
 const sameSize = (one: Size, other: Size): boolean =>
   one.width === other.width && one.height === other.height;
@@ -958,6 +1004,13 @@ function Canvas({
   useKeeping(place, kept);
   const [room, setRoom] = useState<number | null>(null);
   const [holds, setHolds] = useState<Holds>("no card");
+  const [stands, setStands] = useState<Stands>(STANDING_AS_WANTED);
+  const restand = useRef<() => void>(() => {});
+  const moved = useCallback(() => restand.current(), []);
+  const standing = useMemo<Standing>(
+    () => ({ stands, moved }),
+    [stands, moved],
+  );
   const heard = useContext(HeardHolds);
   const docked = mobile && !bubble.keptIn(pane).open;
   const visible = docked
@@ -995,7 +1048,27 @@ function Canvas({
     const stood = {
       at: scroll.box(element, element.ownerDocument.documentElement),
     };
+    const around = element.parentElement;
+    const kept = [element, content, ...(around === null ? [] : [around])];
+    const watched = new Set<HTMLElement>(kept);
     const read = (): void => {
+      const cards = boardCardsIn(content);
+      [...watched]
+        .filter((one) => !kept.includes(one) && !cards.includes(one))
+        .forEach((gone) => {
+          sizes.unwatch(gone);
+          watched.delete(gone);
+        });
+      cards
+        .filter((card) => !watched.has(card))
+        .forEach((card) => {
+          sizes.watch(card);
+          watched.add(card);
+        });
+      const next = standsOf(
+        cards.map((card) => measuredOf(scroll, card, content)),
+      );
+      setStands((was) => (sameStands(was, next) ? was : next));
       const size = scroll.size(element);
       const measured = reachOf(
         scroll.place(content),
@@ -1012,9 +1085,15 @@ function Canvas({
       stood.at = at;
       setViewed((was) => resized(was, size, measured, shift, now.current.talk));
     };
+    const sizes = scroll.sizes(read);
+    kept.forEach((one) => sizes.watch(one));
     read();
-    const around = element.parentElement;
+    restand.current = read;
     const moves = new MutationObserver(read);
+    const reordered = new MutationObserver((records) => {
+      if (movesCards(records)) read();
+    });
+    reordered.observe(content, { childList: true, subtree: true });
     const placedOn = content.querySelector("[data-placed-layer]");
     if (placedOn !== null)
       moves.observe(placedOn, {
@@ -1023,11 +1102,13 @@ function Canvas({
         attributeFilter: ["style"],
       });
     const stops = [
-      scroll.resized(element, read),
-      scroll.resized(content, read),
-      around === null ? () => {} : scroll.resized(around, read),
       scroll.under(element, setRoom),
       () => moves.disconnect(),
+      () => reordered.disconnect(),
+      () => sizes.stop(),
+      () => {
+        restand.current = () => {};
+      },
     ];
     return () => stops.forEach((stop) => stop());
   }, [scroll, mobile]);
@@ -1920,7 +2001,9 @@ function Canvas({
                     <BoardCommentsContext.Provider value={commentsShown}>
                       <ResolvedShownContext.Provider value={showResolved}>
                         <NumbersContext.Provider value={numbers}>
-                          <Bare held={held} placedRef={placedRef} />
+                          <StandingContext.Provider value={standing}>
+                            <Bare held={held} placedRef={placedRef} />
+                          </StandingContext.Provider>
                           {mayComment && boardKept.pins ? (
                             <GroundComments
                               tendy={tendy}
