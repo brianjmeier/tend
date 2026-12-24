@@ -59,9 +59,11 @@ import {
 import { LOST, openDriver, refusedFor, type Driver, type Told } from "./driver";
 import { isCut, piecesOf, typesLong, type Sent } from "./typing";
 
-// An app can take a moment to show what was written.
-const READS_FOR_MS = 700;
 const EVERY_MS = 100;
+// How long a field stands still after it took something new until no more of it is expected.
+const SETTLES_AFTER_MS = 500;
+// How long a page may stand still in the middle of a text.
+const STANDS_STILL_MS = 2_000;
 const LAPSE_MS = 60_000;
 const IDLE_MS = 5 * 60_000;
 // A person needs this long to read a row and press Stop on it.
@@ -294,7 +296,7 @@ export type Front = {
 const TYPES = ["press_key", "hotkey"];
 const WRITES = ["type_text", "set_value", ...TYPES];
 
-/** What a field holds, and whether that was as wanted or the same twice in a row, so that no more is on its way. */
+/** What a field holds, and whether that was as wanted or stood still for long enough, so that no more is on its way. */
 export type Reading = { readonly text: string; readonly isSettled: boolean };
 
 /** What the field of a text held before it, and holds since the driver stopped in the middle. */
@@ -323,6 +325,8 @@ export type Mac = {
     target: Window,
     element: string,
     isWanted: (text: string) => boolean,
+    /** How long it is read at most, and has settled when nothing changed in all that time. */
+    forMs: number,
   ): Promise<Reading | null>;
   /** Reads a window after an action, in a session of its own. */
   after(
@@ -1000,12 +1004,19 @@ const macOn = (tend: Tend): Mac => {
   };
 
   /** What a field holds once that is as wanted, or a moment later, or null when it cannot be read. The driver is not asked for it, since others may have their turn. What was written was sent, so nothing that ends the reading makes it undone. */
-  const holds: Mac["holds"] = async (doing, target, element, isWanted) => {
+  const holds: Mac["holds"] = async (
+    doing,
+    target,
+    element,
+    isWanted,
+    forMs,
+  ) => {
     const { clock } = world;
     const ending = AbortSignal.any([doing.tend.signal, doing.signal]);
     const field =
       looks.get(doing.who.tendy)?.get(target.window)?.fieldOf(element) ?? null;
-    let last: string | null = null;
+    let last: string | null | undefined;
+    let changedAt: number | null = null;
     for (const began = clock.now(); ;) {
       const now = await asked({ ...doing, mayRaise: false }, target, {
         field,
@@ -1017,12 +1028,15 @@ const macOn = (tend: Tend): Mac => {
         now?.panel === "none" &&
         (now.field === "same" || now.field === "renamed");
       const text = isRead ? now.holds : null;
-      const isAsWanted = text !== null && isWanted(text);
-      if (isAsWanted || ending.aborted || clock.now() - began >= READS_FOR_MS)
-        return text === null
-          ? null
-          : { text, isSettled: isAsWanted || text === last };
+      const at = clock.now();
+      if (last !== undefined && text !== last) changedAt = at;
       last = text;
+      const isOver = at - began >= forMs;
+      const isSettled =
+        (text !== null && isWanted(text)) ||
+        (changedAt === null ? isOver : at - changedAt >= SETTLES_AFTER_MS);
+      if (isSettled || isOver || ending.aborted)
+        return text === null ? null : { text, isSettled };
       await sleep(clock, EVERY_MS, ending).catch(() => {});
     }
   };
@@ -1062,7 +1076,13 @@ const macOn = (tend: Tend): Mac => {
     const isAllThere = async (): Promise<boolean> => {
       if (before === null) return false;
       const all = before + sofar;
-      const now = await holds(doing, target, element, (text) => text === all);
+      const now = await holds(
+        doing,
+        target,
+        element,
+        (text) => text === all,
+        STANDS_STILL_MS,
+      );
       stopped = now === null ? null : { before, now };
       return now?.text === all;
     };

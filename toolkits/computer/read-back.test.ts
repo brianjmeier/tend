@@ -317,36 +317,70 @@ describe("after the driver stopped in the middle of a text", () => {
     expect(words).toContain("All 35 characters were typed.");
   });
 
-  test("while letters still come in, the Tendy is not told what is missing, and hears not to type it again yet", async () => {
-    let arrived = 0;
+  /** Types it, and the driver counts too little in the second piece. The field shows so much of what was sent, so long after its first reading then. */
+  const shows = async (held: (sent: string, ms: number) => string) => {
+    let now = () => 0;
+    let sent = "";
+    let since: number | null = null;
     let pieces = 0;
-    const { kind, words } = await writes(
+    return writes(
       ["computer.type", { text: LONG }],
-      // One more letter at each reading, as on a page that stalls.
-      () => LONG.slice(0, arrived++),
+      () => {
+        if (pieces < 2) return sent;
+        since ??= now();
+        return held(sent, now() - since);
+      },
       (asked) => {
         if (asked.tool !== "type_text") return as("AXTextField")(asked);
         pieces += 1;
-        return {
-          ...text("type_text incomplete: delivered some of it.", {
-            code: "type_text_incomplete",
-            delivered_chars: 2,
-            effect: "partial",
-          }),
-          isError: true,
-        };
+        sent += String(asked.input.text);
+        return pieces === 2
+          ? {
+              ...text("type_text incomplete: delivered some of it.", {
+                code: "type_text_incomplete",
+                delivered_chars: 2,
+                effect: "partial",
+              }),
+              isError: true,
+            }
+          : text("Typed.", { verified: true, route: "accessibility" });
+      },
+      ({ g }) => {
+        now = () => g.clock.now();
       },
     );
-    expect(pieces).toBe(1);
+  };
+
+  test("a page that stands still for a while and then shows the rest is waited for", async () => {
+    const { kind, words } = await shows((sent, ms) =>
+      ms < 1_500 ? sent.slice(0, 16) : sent,
+    );
+    expect(kind).toBe("done");
+    expect(words).toContain("All 35 characters were typed.");
+  });
+
+  test("while a page shows letter after letter with pauses, nothing is called missing", async () => {
+    const { kind, words } = await shows((sent, ms) =>
+      sent.slice(0, 16 + Math.floor(ms / 300)),
+    );
     expect(kind).toBe("done");
     expect(words).toContain("Do not type it again yet");
     expect(words).not.toContain("Still missing");
   });
 
+  test("the missing part is named once the field took something new and then stood still", async () => {
+    const { words, took } = await shows((sent, ms) =>
+      sent.slice(0, ms < 300 ? 16 : 20),
+    );
+    expect(words).toContain("the field took the first 20 of 35 characters");
+    expect(took).toBeLessThan(1_500);
+  });
+
   test("the field is read once for what became of a stopped text, not once more for the words", async () => {
-    const { readings } = await types(LONG, 2, 3, "", "a house");
-    // The first is from before the text, the others within one wait.
-    expect(readings()).toBe(9);
+    const { readings, took } = await types(LONG, 2, 3, "", "a house");
+    // The first is from before the text, the others within one wait of 2 seconds.
+    expect(readings()).toBe(22);
+    expect(took).toBeLessThan(2_500);
   });
 
   test("a field that cannot be read leaves the driver's own number", async () => {
