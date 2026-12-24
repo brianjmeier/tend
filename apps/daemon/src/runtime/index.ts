@@ -139,6 +139,7 @@ import {
   type CallsRead,
   type CodeHere,
   type Assignment,
+  type ComputerUse,
   type Host,
   type PublishedSource,
   type Opening,
@@ -242,7 +243,6 @@ import { partKey, storeOver } from "./stores";
 import type { Fate } from "../worktrees/index";
 import { serially } from "../scope/serial";
 import { openRecentCalls } from "./calls";
-import type { AllowedApp } from "../../../../packages/tend/src/allowed-apps";
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version";
 import {
   LISTENERS_AT_MOST,
@@ -458,7 +458,7 @@ export type RuntimeOptions = {
     choices: readonly Offered[],
   ) => Promise<Answer>;
   readonly offered: (toolkit: ToolkitId, by: TendyId) => readonly Offered[];
-  readonly allowApp: (app: AllowedApp) => Promise<Answer>;
+  readonly computer: ComputerUse;
   readonly lastWrote: (tendy: TendyId) => string;
   readonly troubles: () => readonly ReportedGroup[];
 };
@@ -1679,7 +1679,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     fetch: (tend, by, url) => ownFetch(acts, tend, by, url),
     step: (_tend, _name, work) => work(),
     setting: (tend, id) => setting(tend.caller.garden, id),
-    allowApp: (app) => options.allowApp(app),
+    computer: options.computer,
     lastWrote: (tendy) => options.lastWrote(tendy),
     items: (tend, id) => items(tend.caller.garden, id),
     roster: (tend) => seenBy(lookup.now(), tend.caller.who),

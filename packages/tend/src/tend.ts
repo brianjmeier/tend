@@ -373,6 +373,10 @@ export type RunAsked = { readonly unset: readonly string[] };
 
 export const RUN_AS_IS: RunAsked = { unset: [] };
 
+export type ComputerUse = {
+  allowApp(app: AllowedApp): Promise<Answer>;
+};
+
 export type Tend = {
   readonly caller: Caller;
   readonly madeBy: MadeBy;
@@ -454,7 +458,8 @@ export type Tend = {
   sources(): readonly PublishedSource[];
   code(): Promise<CodeHere>;
   setting<T>(id: string, as: Decoder<T>): SettingRead<T>;
-  allowApp(app: AllowedApp): Promise<Answer>;
+  // What only Tend's own computer use may ask of Tend. Null for every other toolkit.
+  readonly computer: ComputerUse | null;
   // When the person last wrote to a Tendy from this machine, or "". What another machine says they wrote does not count.
   lastWrote(tendy: TendyId): string;
   items(id: string): readonly ListItem[];
@@ -676,7 +681,7 @@ export type Host = {
   fetch(tend: Tend, by: TendyId, url: string): Promise<Answer>;
   step<T>(tend: Tend, name: string, work: () => Promise<T>): Promise<T>;
   setting(tend: Tend, id: SettingId): SettingValue | null;
-  allowApp(app: AllowedApp): Promise<Answer>;
+  readonly computer: ComputerUse;
   lastWrote(tendy: TendyId): string;
   items(tend: Tend, id: SettingId): readonly ListItem[];
   roster(tend: Tend): Roster;
@@ -1381,10 +1386,15 @@ export const openTend = (opening: Opening): Opened => {
       if (value === null) throw new Error(`nothing declares the setting ${id}`);
       return settingRead(setting, value, as);
     },
-    allowApp: (app) =>
-      toolkit === COMPUTER && answeredByThePerson(tend, COMPUTER)
-        ? act(() => host.allowApp(app))
-        : Promise.resolve(refused("denied", APP_ALLOWED_BY_THE_PERSON)),
+    computer:
+      toolkit === COMPUTER
+        ? {
+            allowApp: (app) =>
+              answeredByThePerson(tend, COMPUTER)
+                ? act(() => host.computer.allowApp(app))
+                : Promise.resolve(refused("denied", APP_ALLOWED_BY_THE_PERSON)),
+          }
+        : null,
     lastWrote: (tendy) => host.lastWrote(tendy),
     items: (id) => host.items(tend, SettingId.spelled(id)),
     listen: (listener) =>

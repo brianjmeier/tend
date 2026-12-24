@@ -484,8 +484,10 @@ const startOn = async (
       refused("unreachable", "no choice is offered in this test"),
     offered: () => [],
     lastWrote: () => "",
-    allowApp: async () => {
-      throw new Error("no app is allowed here");
+    computer: {
+      allowApp: async () => {
+        throw new Error("no app is allowed here");
+      },
     },
     troubles: () => [],
     openAsks: () => [],
