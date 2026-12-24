@@ -565,7 +565,7 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     let mut app = window::app(shell)
         .setup(move |app| {
             #[cfg(target_os = "macos")]
-            let opened = if overlaid { overlay::window_for(app.handle(), &opening, &app.state::<Overlay>(), "seal/top.html")? } else { window::titled(app.handle(), &opening, MAIN, "seal/top.html")? };
+            let opened = if overlaid { overlay::window_for(app.handle(), &opening, &app.state::<Overlay>(), "seal/top.html", false)? } else { window::titled(app.handle(), &opening, MAIN, "seal/top.html")? };
             #[cfg(not(target_os = "macos"))]
             let opened = window::titled(app.handle(), &opening, MAIN, "seal/top.html")?;
             let policing = Arc::clone(&policy_seen);

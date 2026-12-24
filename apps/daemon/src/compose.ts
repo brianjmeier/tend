@@ -284,6 +284,7 @@ import { sightsOn } from "./overlay/sights";
 import { homeOnHaiku, type HomeOnHaiku } from "./models/home-haiku";
 import { LOOKING, lookingOn, NOT_SEEN_NOW } from "./overlay/look";
 import { overlayPageOn } from "./overlay/page";
+import { capturesHideOverlay } from "./overlay/captures";
 import { errandsOn, PHONING } from "./phone/errands";
 import {
   listedWords,
@@ -435,6 +436,7 @@ import {
   OVERLAY_EXCLUDED,
   OVERLAY_HERE,
   OVERLAY_ON,
+  OVERLAY_OUT_OF_CAPTURES_DECL,
   OVERLAY_SETTINGS,
   OVERLAY_WAKE_WORDS,
   automationsOf,
@@ -1259,12 +1261,15 @@ const composeIn = async (
     ),
     (job) => jobsHeld(registry().toolkits()).skills.get(job) ?? null,
   );
-  const declared = declarationsOf(registry(), TEND_SETTINGS);
+  const tendSettings = (await capturesHideOverlay(world.processes, diagnostics))
+    ? [...TEND_SETTINGS, OVERLAY_OUT_OF_CAPTURES_DECL]
+    : TEND_SETTINGS;
+  const declared = declarationsOf(registry(), tendSettings);
   if (declared.kind === "refused")
     return { kind: "refused", why: declared.why };
   let declarations: Declarations = declared.declarations;
   loaded.code.watch((next) => {
-    const read = declarationsOf(next, TEND_SETTINGS);
+    const read = declarationsOf(next, tendSettings);
     if (read.kind === "refused") {
       report(
         "the reloaded code's settings were refused, so the settings before it are kept",
