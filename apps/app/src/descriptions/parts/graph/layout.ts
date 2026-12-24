@@ -47,6 +47,7 @@ const SPACE = {
   gutter: 12,
   pad: 12,
   track: 8,
+  crowd: 160,
 } as const;
 
 type Axes = {
@@ -86,13 +87,13 @@ const edgeKey = (index: number): string => `edge ${index}`;
 
 type Placed = {
   readonly whole: GraphLabel;
-  readonly node: (id: string) => NodeLabel;
-  readonly edge: (index: number) => EdgeLabel;
+  readonly centre: (id: string) => Point;
+  readonly bends: (index: number) => readonly Point[];
 };
 
 const nameOf = (index: number): string => `node ${index}`;
 
-const placed = (given: ToLay, ranks: number, worded: boolean): Placed => {
+const placed = (given: ToLay, ranks: number): Placed => {
   const names = new Map(
     given.nodes.map((node, index) => [node.id, nameOf(index)]),
   );
@@ -115,40 +116,29 @@ const placed = (given: ToLay, ranks: number, worded: boolean): Placed => {
     graph.setEdge(
       named(edge.from),
       named(edge.to),
-      worded
-        ? { width: edge.label.width, height: edge.label.height, labelpos: "c" }
-        : { width: 0, height: 0 },
+      { width: 0, height: 0 },
       edgeKey(index),
     ),
   );
   dagre.layout(graph);
   return {
     whole: graph.graph(),
-    node: (id) => graph.node(named(id)),
-    edge: (index) =>
+    centre: (id) => ({
+      x: graph.node(named(id)).x ?? 0,
+      y: graph.node(named(id)).y ?? 0,
+    }),
+    bends: (index) =>
       graph.edge({
         v: named(given.edges[index]!.from),
         w: named(given.edges[index]!.to),
         name: edgeKey(index),
-      }),
+      }).points ?? [],
   };
 };
 
 const centreOf = (box: Box): Point => ({
   x: box.x + box.width / 2,
   y: box.y + box.height / 2,
-});
-
-const centred = (label: {
-  readonly x?: number;
-  readonly y?: number;
-  readonly width: number;
-  readonly height: number;
-}): Box => ({
-  x: (label.x ?? 0) - label.width / 2,
-  y: (label.y ?? 0) - label.height / 2,
-  width: label.width,
-  height: label.height,
 });
 
 const distinctWithin =
@@ -174,97 +164,6 @@ const distinctWithin =
 
 const distinct = distinctWithin(0.01);
 
-const routed = (
-  axes: Axes,
-  boxes: readonly Box[],
-  from: Box,
-  to: Box,
-  inner: readonly Point[],
-): readonly Point[] => {
-  const half = (box: Box): number => axes.length(box) / 2;
-  const rank = (along: number): number =>
-    Math.max(
-      0,
-      ...boxes
-        .filter((box) => Math.abs(axes.along(centreOf(box)) - along) < 0.5)
-        .map(half),
-    );
-  const start = centreOf(from);
-  const end = centreOf(to);
-  const chain = [start, ...inner, end];
-  const sign = (from: number, to: number): number => Math.sign(to - from);
-  const out = sign(axes.along(start), axes.along(chain[1]!));
-  const into = sign(axes.along(chain.at(-2)!), axes.along(end));
-  const crossing = inner.flatMap((point, index) => {
-    const way = sign(axes.along(chain[index]!), axes.along(chain[index + 2]!));
-    const reach = rank(axes.along(point));
-    return reach === 0 || way === 0
-      ? [point]
-      : [
-          axes.at(axes.along(point) - way * reach, axes.across(point)),
-          axes.at(axes.along(point) + way * reach, axes.across(point)),
-        ];
-  });
-  return distinct([
-    axes.at(axes.along(start) + out * half(from), axes.across(start)),
-    axes.at(
-      axes.along(start) + out * rank(axes.along(start)),
-      axes.across(start),
-    ),
-    ...crossing,
-    axes.at(axes.along(end) - into * rank(axes.along(end)), axes.across(end)),
-    axes.at(axes.along(end) - into * half(to), axes.across(end)),
-  ]);
-};
-
-const plain = (given: ToLay): Laid => {
-  const graph = placed(given, SPACE.ranks, true);
-  const whole = graph.whole;
-  const nodes = given.nodes.map((node) => ({
-    id: node.id,
-    ...centred(graph.node(node.id)),
-  }));
-  const placedLabels: Box[] = [];
-  const edges = given.edges.map((edge, index) => {
-    const label = graph.edge(index);
-    const points = routed(
-      AXES[given.direction],
-      nodes,
-      nodes.find((node) => node.id === edge.from)!,
-      nodes.find((node) => node.id === edge.to)!,
-      (label.points ?? []).slice(1, -1),
-    );
-    if (edge.label.width === 0) return { points, label: null };
-    const box = placeLabelClear(points, edge.label, nodes, placedLabels);
-    placedLabels.push(box);
-    return { points, label: centreOf(box) };
-  });
-  return {
-    width: whole.width ?? 0,
-    height: whole.height ?? 0,
-    nodes,
-    edges,
-    bands: [],
-  };
-};
-
-type Leg = {
-  readonly index: number;
-  readonly from: string;
-  readonly to: string;
-  readonly forward: boolean;
-  readonly near: boolean;
-  readonly gaps: readonly number[];
-  readonly corridor: number;
-};
-
-type End = {
-  readonly leg: Leg;
-  readonly id: string;
-  readonly side: number;
-  readonly toward: number;
-};
-
 const spread = (from: number, to: number, count: number, at: number): number =>
   from + ((to - from) * (at + 1)) / (count + 1);
 
@@ -286,52 +185,419 @@ const ranked = <T>(
 const sum = (values: readonly number[]): number =>
   values.reduce((total, one) => total + one, 0);
 
-const banded = (given: ToLay): Laid => {
-  const axes = AXES[given.direction];
-  const widest = Math.max(
-    0,
-    ...given.edges.map((edge) => axes.length(edge.label)),
+const gapOf = (given: ToLay, axes: Axes): number =>
+  Math.max(
+    SPACE.ranks,
+    Math.max(0, ...given.edges.map((edge) => axes.length(edge.label))) +
+      2 * SPACE.gutter,
   );
-  const graph = placed(
-    given,
-    Math.max(SPACE.ranks, widest + 2 * SPACE.gutter),
-    false,
-  );
-  const head =
-    SPACE.band + Math.max(...given.lanes.map(axes.length)) + SPACE.gutter;
-  const dagreAt = new Map(
-    given.nodes.map((node) => [
-      node.id,
-      { x: graph.node(node.id).x ?? 0, y: graph.node(node.id).y ?? 0 },
-    ]),
-  );
+
+type Ranks = {
+  readonly columnOf: (id: string) => number;
+  readonly alongs: readonly number[];
+};
+
+const columnsOf = (given: ToLay, axes: Axes, graph: Placed): Ranks => {
   const keyOf = (id: string): number =>
-    Math.round(axes.along(dagreAt.get(id)!));
-  const keys = [...new Set(given.nodes.map((node) => keyOf(node.id)))].sort(
+    Math.round(axes.along(graph.centre(id)));
+  const alongs = [...new Set(given.nodes.map((node) => keyOf(node.id)))].sort(
     (one, other) => one - other,
   );
-  const columns = keys.map((key) => {
-    const reach = Math.max(
-      ...given.nodes
-        .filter((node) => keyOf(node.id) === key)
-        .map((node) => axes.length(node) / 2),
+  return { columnOf: (id) => alongs.indexOf(keyOf(id)), alongs };
+};
+
+type Leg = {
+  readonly index: number;
+  readonly forward: boolean;
+  readonly gaps: readonly number[];
+  readonly holds: readonly number[];
+};
+
+type End = {
+  readonly id: string;
+  readonly side: 1 | -1;
+  readonly toward: number;
+  readonly index: number;
+};
+
+type Jog = {
+  readonly leg: Leg;
+  readonly step: number;
+  readonly gap: number;
+  readonly low: number;
+  readonly high: number;
+};
+
+type Columns = {
+  readonly start: number;
+  readonly gap: number;
+  readonly columnOf: (id: string) => number;
+  readonly acrossOf: (id: string) => number;
+  readonly runsOf: (
+    index: number,
+    from: number,
+    to: number,
+  ) => readonly number[];
+  readonly names: readonly Box[];
+};
+
+type Squared = {
+  readonly length: number;
+  readonly boxes: ReadonlyMap<string, Box>;
+  readonly edges: Laid["edges"];
+};
+
+const between = (at: number, jog: Jog): boolean =>
+  at > Math.min(jog.low, jog.high) + 0.5 &&
+  at < Math.max(jog.low, jog.high) - 0.5;
+
+const level = (one: number, other: number): boolean =>
+  Math.abs(one - other) < 0.5;
+
+const crossed = (first: Jog, then: Jog): number =>
+  Number(between(then.low, first)) +
+  Number(between(first.high, then)) +
+  2 * Number(level(first.high, then.low));
+
+const swapped = (one: Jog, other: Jog): boolean =>
+  one.gap === other.gap &&
+  level(one.high, other.low) &&
+  level(other.high, one.low);
+
+const jogsOf = (legs: readonly Leg[]): readonly Jog[] =>
+  legs.flatMap((leg) =>
+    leg.gaps.flatMap((gap, step) => {
+      const [before, after] = [leg.holds[step]!, leg.holds[step + 1]!];
+      return level(before, after)
+        ? []
+        : [
+            {
+              leg,
+              step,
+              gap,
+              low: leg.forward ? before : after,
+              high: leg.forward ? after : before,
+            },
+          ];
+    }),
+  );
+
+const apart = (legs: readonly Leg[]): readonly Leg[] => {
+  const jogs = jogsOf(legs);
+  const moved = jogs.filter((jog) =>
+    jogs.some(
+      (other) => other.leg.index < jog.leg.index && swapped(jog, other),
+    ),
+  );
+  return legs.map((leg) => ({
+    ...leg,
+    holds: leg.holds.map((hold, at) =>
+      moved.some(
+        (jog) =>
+          jog.leg === leg && (leg.forward ? jog.step : jog.step + 1) === at,
+      )
+        ? hold + SPACE.track / 2
+        : hold,
+    ),
+  }));
+};
+
+const untangled = (jogs: readonly Jog[]): readonly Jog[] =>
+  jogs.reduce<readonly Jog[]>((order, jog) => {
+    const costs = Array.from(
+      { length: order.length + 1 },
+      (_, at) =>
+        sum(order.slice(0, at).map((one) => crossed(one, jog))) +
+        sum(order.slice(at).map((one) => crossed(jog, one))),
     );
-    return { from: key + head - reach, to: key + head + reach };
+    const at = costs.indexOf(Math.min(...costs));
+    return [...order.slice(0, at), jog, ...order.slice(at)];
+  }, []);
+
+const squared = (given: ToLay, axes: Axes, columns: Columns): Squared => {
+  const sizes = new Map(given.nodes.map((node) => [node.id, node]));
+  const breadthOf = (id: string): number => axes.breadth(sizes.get(id)!);
+  const middle = (id: string): number =>
+    columns.acrossOf(id) + breadthOf(id) / 2;
+  const count = Math.max(
+    0,
+    ...given.nodes.map((node) => columns.columnOf(node.id) + 1),
+  );
+  const runs = given.edges.map((edge, index) =>
+    columns.runsOf(
+      index,
+      columns.columnOf(edge.from),
+      columns.columnOf(edge.to),
+    ),
+  );
+  const ends: readonly End[] = given.edges.flatMap((edge, index) => {
+    const forward = columns.columnOf(edge.to) > columns.columnOf(edge.from);
+    return [
+      {
+        id: edge.from,
+        side: forward ? 1 : -1,
+        toward: runs[index]![0] ?? middle(edge.to),
+        index,
+      },
+      {
+        id: edge.to,
+        side: forward ? -1 : 1,
+        toward: runs[index]!.at(-1) ?? middle(edge.from),
+        index,
+      },
+    ];
   });
-  const columnOf = (id: string): number => keys.indexOf(keyOf(id));
+  const sides = ranked(
+    [...ends].sort(
+      (one, other) => one.toward - other.toward || one.index - other.index,
+    ),
+    (end) => `${end.side} ${end.id}`,
+  );
+  const acrossAt = (end: End): number => {
+    const [at, many] = sides.get(end)!;
+    const from = columns.acrossOf(end.id);
+    return spread(from, from + breadthOf(end.id), many, at);
+  };
+  const legs = apart(
+    given.edges.map((edge, index) => {
+      const [from, to] = [
+        columns.columnOf(edge.from),
+        columns.columnOf(edge.to),
+      ];
+      const forward = to > from;
+      return {
+        index,
+        forward,
+        gaps: Array.from({ length: Math.abs(to - from) }, (_, step) =>
+          forward ? from + step : from - 1 - step,
+        ),
+        holds: [
+          acrossAt(ends[2 * index]!),
+          ...runs[index]!,
+          acrossAt(ends[2 * index + 1]!),
+        ],
+      };
+    }),
+  );
+  const jogs = jogsOf(legs);
+  const tracks = Array.from({ length: Math.max(0, count - 1) }, (_, gap) =>
+    untangled(jogs.filter((jog) => jog.gap === gap)),
+  );
+  const reach = Array.from({ length: count }, (_, column) =>
+    Math.max(
+      0,
+      ...given.nodes
+        .filter((node) => columns.columnOf(node.id) === column)
+        .map(axes.length),
+    ),
+  );
+  const room = tracks.map((track) =>
+    Math.max(
+      columns.gap,
+      Math.min(SPACE.crowd, SPACE.edges * (track.length + 1)),
+    ),
+  );
+  const starts = reach.reduce<readonly number[]>(
+    (at, _, column) => [
+      ...at,
+      column === 0
+        ? columns.start
+        : at[column - 1]! + reach[column - 1]! + room[column - 1]!,
+    ],
+    [],
+  );
+  const boxes = new Map(
+    given.nodes.map((node) => {
+      const column = columns.columnOf(node.id);
+      return [
+        node.id,
+        axes.box(
+          starts[column]! + (reach[column]! - axes.length(node)) / 2,
+          columns.acrossOf(node.id),
+          axes.length(node),
+          axes.breadth(node),
+        ),
+      ] as const;
+    }),
+  );
+  const trackOf = (jog: Jog): number =>
+    spread(
+      starts[jog.gap]! + reach[jog.gap]!,
+      starts[jog.gap + 1]!,
+      tracks[jog.gap]!.length,
+      tracks[jog.gap]!.indexOf(jog),
+    );
+  const port = (end: End, across: number): Point => {
+    const box = boxes.get(end.id)!;
+    return axes.at(
+      end.side === 1 ? axes.along(box) + axes.length(box) : axes.along(box),
+      across,
+    );
+  };
+  const lines = legs.map((leg) =>
+    distinct([
+      port(ends[2 * leg.index]!, leg.holds[0]!),
+      ...jogs
+        .filter((jog) => jog.leg === leg)
+        .flatMap((jog) => [
+          axes.at(trackOf(jog), leg.holds[jog.step]!),
+          axes.at(trackOf(jog), leg.holds[jog.step + 1]!),
+        ]),
+      port(ends[2 * leg.index + 1]!, leg.holds.at(-1)!),
+    ]),
+  );
+  const placedLabels: Box[] = [];
+  const edges = lines.map((points, index) => {
+    const size = given.edges[index]!.label;
+    if (size.width === 0) return { points, label: null };
+    const box = placeLabelClear(
+      points,
+      size,
+      [...boxes.values(), ...columns.names],
+      placedLabels,
+      lines.filter((_, other) => other !== index),
+    );
+    placedLabels.push(box);
+    return { points, label: centreOf(box) };
+  });
+  return {
+    length: (starts.at(-1) ?? columns.start) + (reach.at(-1) ?? 0) + SPACE.band,
+    boxes,
+    edges,
+  };
+};
+
+type Lane = {
+  readonly name: string;
+  readonly from: number;
+  readonly thickness: number;
+  readonly label: Point;
+};
+
+const framed = (
+  given: ToLay,
+  axes: Axes,
+  square: Squared,
+  breadth: number,
+  lanes: readonly Lane[],
+): Laid => {
+  const words = square.edges.flatMap((edge, index) => {
+    const size = given.edges[index]!.label;
+    return edge.label === null
+      ? []
+      : [
+          {
+            x: edge.label.x - size.width / 2,
+            y: edge.label.y - size.height / 2,
+            ...size,
+          },
+        ];
+  });
+  const whole = axes.box(0, 0, square.length, breadth);
+  const dx = SPACE.band - Math.min(SPACE.band, ...words.map((box) => box.x));
+  const dy = SPACE.band - Math.min(SPACE.band, ...words.map((box) => box.y));
+  const width = Math.max(
+    whole.width + dx,
+    ...words.map((box) => box.x + box.width + dx + SPACE.band),
+  );
+  const height = Math.max(
+    whole.height + dy,
+    ...words.map((box) => box.y + box.height + dy + SPACE.band),
+  );
+  const shifted = (point: Point): Point => ({
+    x: point.x + dx,
+    y: point.y + dy,
+  });
+  return {
+    width,
+    height,
+    nodes: given.nodes.map((node) => ({
+      id: node.id,
+      ...moved(square.boxes.get(node.id)!, dx, dy),
+    })),
+    edges: square.edges.map((edge) => ({
+      points: edge.points.map(shifted),
+      label: edge.label === null ? null : shifted(edge.label),
+    })),
+    bands: lanes.map((lane) => ({
+      name: lane.name,
+      ...axes.box(
+        0,
+        lane.from + axes.across({ x: dx, y: dy }),
+        axes.length({ width, height }),
+        lane.thickness,
+      ),
+      label: shifted(lane.label),
+    })),
+  };
+};
+
+const plain = (given: ToLay): Laid => {
+  const axes = AXES[given.direction];
+  const gap = gapOf(given, axes);
+  const graph = placed(given, gap);
+  const { columnOf, alongs } = columnsOf(given, axes, graph);
+  const square = squared(given, axes, {
+    start: SPACE.band,
+    gap,
+    columnOf,
+    acrossOf: (id) =>
+      axes.across(graph.centre(id)) -
+      axes.breadth(given.nodes.find((node) => node.id === id)!) / 2,
+    runsOf: (index, from, to) => {
+      const bends = graph.bends(index);
+      return Array.from(
+        { length: Math.max(0, Math.abs(to - from) - 1) },
+        (_, step) => {
+          const along = alongs[to > from ? from + 1 + step : from - 1 - step]!;
+          return axes.across(
+            bends.reduce((best, point) =>
+              Math.abs(axes.along(point) - along) <
+              Math.abs(axes.along(best) - along)
+                ? point
+                : best,
+            ),
+          );
+        },
+      );
+    },
+    names: [],
+  });
+  return framed(
+    given,
+    axes,
+    square,
+    axes.breadth({
+      width: graph.whole.width ?? 0,
+      height: graph.whole.height ?? 0,
+    }),
+    [],
+  );
+};
+
+const banded = (given: ToLay): Laid => {
+  const axes = AXES[given.direction];
+  const gap = gapOf(given, axes);
+  const graph = placed(given, gap);
+  const head =
+    SPACE.band + Math.max(...given.lanes.map(axes.length)) + SPACE.gutter;
+  const { columnOf } = columnsOf(given, axes, graph);
+  const workAcross = (id: string): number => axes.across(graph.centre(id));
   const laneOf = (id: string): number =>
     given.lanes.findIndex(
       (lane) => lane.name === given.nodes.find((node) => node.id === id)!.lane,
     );
+  const count = Math.max(
+    0,
+    ...given.nodes.map((node) => columnOf(node.id) + 1),
+  );
   const stacks = given.lanes.map((lane) =>
-    keys.map((key) =>
+    Array.from({ length: count }, (_, column) =>
       given.nodes
-        .filter((node) => node.lane === lane.name && keyOf(node.id) === key)
-        .sort(
-          (one, other) =>
-            axes.across(dagreAt.get(one.id)!) -
-            axes.across(dagreAt.get(other.id)!),
-        ),
+        .filter(
+          (node) => node.lane === lane.name && columnOf(node.id) === column,
+        )
+        .sort((one, other) => workAcross(one.id) - workAcross(other.id)),
     ),
   );
   const thickness = stacks.map((lane, at) =>
@@ -348,28 +614,26 @@ const banded = (given: ToLay): Laid => {
         ),
     ),
   );
-  const legs: readonly Leg[] = given.edges.map((edge, index) => {
-    const [from, to] = [columnOf(edge.from), columnOf(edge.to)];
-    const forward = to > from;
-    const near = Math.abs(to - from) === 1;
-    const gaps = forward ? [from, to - 1] : [from - 1, to];
+  const corridorOf = (index: number): number => {
+    const edge = given.edges[index]!;
     const [own, other] = [laneOf(edge.from), laneOf(edge.to)];
-    const corridor = other > own || (other === own && forward) ? own + 1 : own;
-    return {
-      index,
-      from: edge.from,
-      to: edge.to,
-      forward,
-      near,
-      gaps: near ? [gaps[0]!] : gaps,
-      corridor,
-    };
-  });
-  const far = legs.filter((leg) => !leg.near);
+    const forward = columnOf(edge.to) > columnOf(edge.from);
+    return other > own || (other === own && forward) ? own + 1 : own;
+  };
+  const far = given.edges
+    .map((_, index) => index)
+    .filter(
+      (index) =>
+        Math.abs(
+          columnOf(given.edges[index]!.to) - columnOf(given.edges[index]!.from),
+        ) > 1,
+    );
   const corridorThickness = Array.from(
     { length: given.lanes.length + 1 },
     (_, corridor) => {
-      const using = far.filter((leg) => leg.corridor === corridor).length;
+      const using = far.filter(
+        (index) => corridorOf(index) === corridor,
+      ).length;
       const least =
         corridor === 0 || corridor === given.lanes.length ? 0 : SPACE.gutter;
       return Math.max(least, using === 0 ? 0 : SPACE.track * (using + 1));
@@ -386,12 +650,7 @@ const banded = (given: ToLay): Laid => {
   );
   const breadth =
     corridorStart.at(-1)! + corridorThickness.at(-1)! + SPACE.band;
-  const length =
-    axes.length({
-      width: graph.whole.width ?? 0,
-      height: graph.whole.height ?? 0,
-    }) + head;
-  const boxes = new Map(
+  const across = new Map(
     stacks.flatMap((lane, at) =>
       lane.flatMap((stack) =>
         stack.map((node, place) => {
@@ -402,129 +661,52 @@ const banded = (given: ToLay): Laid => {
             thickness[at]! -
             sum(stack.map(axes.breadth)) -
             SPACE.nodes * (stack.length - 1);
-          return [
-            node.id,
-            axes.box(
-              keyOf(node.id) + head - axes.length(node) / 2,
-              bandStart[at]! + room / 2 + before,
-              axes.length(node),
-              axes.breadth(node),
-            ),
-          ] as const;
+          return [node.id, bandStart[at]! + room / 2 + before] as const;
         }),
       ),
     ),
   );
-  const middle = (id: string): number => axes.across(centreOf(boxes.get(id)!));
-  const corridorPlace = ranked(far, (leg) => leg.corridor);
-  const runOf = (leg: Leg): number => {
-    const [at, count] = corridorPlace.get(leg) ?? [0, 1];
+  const corridorPlace = ranked(far, corridorOf);
+  const runOf = (index: number): number => {
+    const [at, many] = corridorPlace.get(index)!;
+    const corridor = corridorOf(index);
     return spread(
-      corridorStart[leg.corridor]!,
-      corridorStart[leg.corridor]! + corridorThickness[leg.corridor]!,
-      count,
+      corridorStart[corridor]!,
+      corridorStart[corridor]! + corridorThickness[corridor]!,
+      many,
       at,
     );
   };
-  const ends: readonly End[] = legs.flatMap((leg) => [
-    {
-      leg,
-      id: leg.from,
-      side: leg.forward ? 1 : -1,
-      toward: leg.near ? middle(leg.to) : runOf(leg),
-    },
-    {
-      leg,
-      id: leg.to,
-      side: leg.forward ? -1 : 1,
-      toward: leg.near ? middle(leg.from) : runOf(leg),
-    },
-  ]);
-  const sides = ranked(
-    [...ends].sort(
-      (one, other) =>
-        one.toward - other.toward || one.leg.index - other.leg.index,
-    ),
-    (end) =>
-      given.nodes.findIndex((node) => node.id === end.id) * 2 +
-      (end.side + 1) / 2,
+  const labels = given.lanes.map((_, at) =>
+    axes.at(SPACE.band, bandStart[at]! + SPACE.band),
   );
-  const port = (end: End): Point => {
-    const box = boxes.get(end.id)!;
-    const [at, count] = sides.get(end)!;
-    const along =
-      end.side === 1 ? axes.along(box) + axes.length(box) : axes.along(box);
-    return axes.at(
-      along,
-      spread(axes.across(box), axes.across(box) + axes.breadth(box), count, at),
-    );
-  };
-  const uses = legs.flatMap((leg) => leg.gaps.map((gap) => ({ leg, gap })));
-  const gapPlace = ranked(uses, (use) => use.gap);
-  const gapSpan = (gap: number): readonly [number, number] => [
-    columns[gap]!.to,
-    columns[gap + 1]!.from,
-  ];
-  const track = (leg: Leg, gap: number): number => {
-    const [at, count] = gapPlace.get(
-      uses.find((use) => use.leg === leg && use.gap === gap)!,
-    )!;
-    const [from, to] = gapSpan(gap);
-    return spread(from, to, count, at);
-  };
-  const bands = given.lanes.map((lane, at) => ({
-    name: lane.name,
-    ...axes.box(0, bandStart[at]!, length, thickness[at]!),
-    label: axes.at(SPACE.band, bandStart[at]! + SPACE.band),
-  }));
-  const bandLabels: Box[] = bands.map((band, at) => ({
-    ...band.label,
-    width: given.lanes[at]!.width,
-    height: given.lanes[at]!.height,
-  }));
-  const placedLabels: Box[] = [];
-  const edges = legs.map((leg) => {
-    const [out, into] = ends.filter((end) => end.leg === leg);
-    const start = port(out!);
-    const end = port(into!);
-    const first = track(leg, leg.gaps[0]!);
-    const last = track(leg, leg.gaps.at(-1)!);
-    const bend = leg.near ? axes.across(end) : runOf(leg);
-    const raw = leg.near
-      ? [
-          start,
-          axes.at(first, axes.across(start)),
-          axes.at(first, axes.across(end)),
-          end,
-        ]
-      : [
-          start,
-          axes.at(first, axes.across(start)),
-          axes.at(first, bend),
-          axes.at(last, bend),
-          axes.at(last, axes.across(end)),
-          end,
-        ];
-    const points = distinct(raw);
-    const edgeLabel = given.edges[leg.index]!.label;
-    if (edgeLabel.width === 0) return { points, label: null };
-    const box = placeLabelClear(
-      points,
-      edgeLabel,
-      [...boxes.values(), ...bandLabels],
-      placedLabels,
-    );
-    placedLabels.push(box);
-    return { points, label: centreOf(box) };
+  const square = squared(given, axes, {
+    start: head,
+    gap,
+    columnOf,
+    acrossOf: (id) => across.get(id)!,
+    runsOf: (index, from, to) =>
+      Array.from({ length: Math.max(0, Math.abs(to - from) - 1) }, () =>
+        runOf(index),
+      ),
+    names: labels.map((label, at) => ({
+      ...label,
+      width: given.lanes[at]!.width,
+      height: given.lanes[at]!.height,
+    })),
   });
-  const whole = axes.box(0, 0, length, breadth);
-  return {
-    width: whole.width,
-    height: whole.height,
-    nodes: given.nodes.map((node) => ({ id: node.id, ...boxes.get(node.id)! })),
-    edges,
-    bands,
-  };
+  return framed(
+    given,
+    axes,
+    square,
+    breadth,
+    given.lanes.map((lane, at) => ({
+      name: lane.name,
+      from: bandStart[at]!,
+      thickness: thickness[at]!,
+      label: labels[at]!,
+    })),
+  );
 };
 
 export const laidOut = (given: ToLay): Laid => {
@@ -595,8 +777,8 @@ export const columned = (given: ToLay): Laid => {
       bottomOf(given.nodes, tops, 0) + SPACE.band,
     );
   }
-  const graph = placed({ ...given, direction: "down" }, SPACE.ranks, false);
-  const workAt = (id: string): number => graph.node(id).y ?? 0;
+  const graph = placed({ ...given, direction: "down" }, SPACE.ranks);
+  const workAt = (id: string): number => graph.centre(id).y;
   const stack = given.lanes.reduce<Stack>(
     (was, lane) => {
       const nodes = given.nodes
@@ -1348,8 +1530,22 @@ const placeLabelClear = (
   size: Size,
   obstacles: readonly Box[],
   placedLabels: readonly Box[],
+  lines: readonly (readonly Point[])[],
 ): Box => {
   const fractions = [0.5, 0.36, 0.64, 0.25, 0.75];
+  const spans = lines.map((line) => ({
+    line,
+    bounds: {
+      x: Math.min(...line.map((point) => point.x)),
+      y: Math.min(...line.map((point) => point.y)),
+      width:
+        Math.max(...line.map((point) => point.x)) -
+        Math.min(...line.map((point) => point.x)),
+      height:
+        Math.max(...line.map((point) => point.y)) -
+        Math.min(...line.map((point) => point.y)),
+    },
+  }));
   const offsets = [0, -16, 16, -30, 30];
   let fallback: Box | undefined;
   let leastPenalty = Number.POSITIVE_INFINITY;
@@ -1371,8 +1567,14 @@ const placeLabelClear = (
       const labelHits = placedLabels.filter((obs) =>
         boxesOverlap(box, obs, GAP.labelPad),
       ).length;
-      if (nodeHits === 0 && labelHits === 0) return box;
-      const penalty = (nodeHits + labelHits) * 10 + (shift === 0 ? 0 : 1);
+      const near = padded(box, GAP.labelPad);
+      const lineHits = spans.filter(
+        (span) =>
+          boxesOverlap(span.bounds, near, 1) && hitsOf(span.line, [near]) > 0,
+      ).length;
+      if (nodeHits + labelHits + lineHits === 0) return box;
+      const penalty =
+        (nodeHits + labelHits) * 1000 + lineHits * 2 + (shift === 0 ? 0 : 1);
       if (penalty < leastPenalty) {
         leastPenalty = penalty;
         fallback = box;
@@ -1471,18 +1673,22 @@ const routeAllEdges = (
     );
   };
 
-  return input.edges.map((edge, index) => {
+  const lines = input.edges.map((edge, index) => {
     const from = boxOf(edge.from);
-    if (from === undefined || boxOf(edge.to) === undefined)
-      return { from: edge.from, to: edge.to, points: [], label: null };
-    const points = pointsOf(edge, index, from);
-    if (edge.label.width <= 0)
+    return from === undefined || boxOf(edge.to) === undefined
+      ? []
+      : pointsOf(edge, index, from);
+  });
+  return input.edges.map((edge, index) => {
+    const points = lines[index]!;
+    if (points.length === 0 || edge.label.width <= 0)
       return { from: edge.from, to: edge.to, points, label: null };
     const label = placeLabelClear(
       points,
       edge.label,
       labelObstacles,
       placedLabels,
+      lines.filter((_, other) => other !== index),
     );
     placedLabels.push(label);
     return { from: edge.from, to: edge.to, points, label };
