@@ -14,6 +14,10 @@ pub const TICK: Duration = Duration::from_secs(5);
 pub const SLEEP_GAP: Duration = Duration::from_secs(30);
 
 pub type Sleep = Arc<dyn Fn(Duration) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
+
+pub fn real_sleep() -> Sleep {
+    Arc::new(|duration| Box::pin(tokio::time::sleep(duration)))
+}
 pub type Clock = Arc<dyn Fn() -> (Instant, SystemTime) + Send + Sync>;
 pub type Planned = Arc<Mutex<Option<SystemTime>>>;
 
@@ -207,7 +211,7 @@ async fn bind_pokes_once_there(path: &Path, sleep: Sleep) -> std::io::Result<tok
 
 pub fn start_checks<B: Backend>(owner: Arc<Updater<B>>, poke_socket: PathBuf, planned: Planned) {
     let (reasons, received) = mpsc::channel(1);
-    let sleep: Sleep = Arc::new(|duration| Box::pin(tokio::time::sleep(duration)));
+    let sleep = real_sleep();
     let clock: Clock = Arc::new(|| (Instant::now(), SystemTime::now()));
     tauri::async_runtime::spawn(every(CHECK_EVERY, sleep.clone(), clock.clone(), planned, reasons.clone()));
     tauri::async_runtime::spawn(on_wake(sleep.clone(), clock, reasons.clone()));

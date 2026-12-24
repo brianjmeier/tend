@@ -97,10 +97,11 @@ needs no change.
 The wire format now carries the job with each listed setting. Upgrade the
 phone and linked machines alongside Home before testing remote settings.
 
-## Upgrading from 0.0.19 to Leasehold
+## Upgrading from 0.0.19 or older to Leasehold
 
-Include these steps in the release notes before distributing the first
-[Leasehold](leases.md) update. Check the desktop and each linked machine.
+An update from 0.0.19 or older goes straight to [Leasehold](leases.md), so
+these steps hold for every such machine. Check the desktop and each linked
+machine.
 
 1. Back up any data to keep, including stopped Supabase databases. Release
    browser, database and development server leases in the previous version

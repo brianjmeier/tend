@@ -751,7 +751,7 @@ describe("a kept board", () => {
         ]),
     );
     await proposalOf(on, HOME_BOARD, running, PERSON);
-    await forgetSavedTemplates(on.writer, () => undefined);
+    await forgetSavedTemplates(on.writer);
     const again = await reopened(on);
     expect(
       again.writer
@@ -761,29 +761,6 @@ describe("a kept board", () => {
           (key) => key.startsWith("templates/") || key.startsWith("boards/"),
         ),
     ).toEqual([boardKey(HOME)]);
-  });
-
-  test("templates main saved that cannot be removed are reported, and the start goes on", async () => {
-    const on = await bench();
-    await on.writer.commit(
-      () =>
-        new Map<ReturnType<typeof boardKey>, Json | null>([
-          [
-            partKey(["templates", "billing"]),
-            { template: { id: "billing", regions: [] }, from: null, first: 0 },
-          ],
-        ]),
-    );
-    await on.writer.close();
-    const reported: string[] = [];
-    await forgetSavedTemplates(on.writer, (what, error) =>
-      reported.push(
-        `${what}: ${error instanceof Error ? error.message : String(error)}`,
-      ),
-    );
-    expect(reported).toEqual([
-      `the templates main saved could not be removed, so they are left unread: the writer of ${DIR} let go of it`,
-    ]);
   });
 
   test("a board the state document cannot take is refused in words", async () => {
