@@ -129,7 +129,8 @@ async fn listed(url: &str) -> Result<Vec<Listed>, String> {
 /// A candidate's title counts its commits on main. The date only decides between titles without a count.
 fn newest_candidates(list: Vec<Listed>, running: &str) -> Vec<String> {
     let named = |tag: &str| tag.strip_prefix("candidate-").is_some_and(|id| id.len() == 8 && id.bytes().all(|byte| byte.is_ascii_hexdigit()));
-    let ahead = |one: &Listed| match (one.commits(), commits_in(running)) {
+    let here = commits_in(running);
+    let ahead = |one: &Listed| match (one.commits(), here) {
         (Some(listed), Some(here)) => listed > here,
         _ => true,
     };

@@ -25,12 +25,9 @@ export type Step = (database: Database) => void;
 
 const FIRST = 1;
 
-// Each step takes the database one state version on: the first from 1 to 2, the next from 2 to 3. A step is never edited or removed once shipped, because a database at any older version climbs every step after it.
 export const STEPS: readonly Step[] = [];
 
 const latestOf = (steps: readonly Step[]): number => FIRST + steps.length;
-
-const VERSION = latestOf(STEPS);
 
 export const WAL_KEPT_BYTES = 1 << 20;
 
@@ -171,21 +168,9 @@ export const buildThatWrote = (database: Database): string | null => {
   return document?.build ?? null;
 };
 
-export const inspected = (database: Database): Readied => {
-  const version = versionOf(database);
-  if (version > VERSION) return { kind: "newer", version };
-  if (version < VERSION)
-    throw new DatabaseError(
-      "unreadable",
-      "the state database",
-      `it is at version ${version}, not ${VERSION}`,
-    );
-  return { kind: "stored", stored: storedIn(database) };
-};
-
 export type Standing =
   | { readonly kind: "newer"; readonly version: number }
-  | { readonly kind: "older" }
+  | { readonly kind: "older"; readonly version: number }
   | { readonly kind: "current" };
 
 export const standingThrough =
@@ -193,24 +178,34 @@ export const standingThrough =
   (database: Database): Standing => {
     const version = versionOf(database);
     if (version > latestOf(steps)) return { kind: "newer", version };
-    return version < latestOf(steps) ? { kind: "older" } : { kind: "current" };
+    return version < latestOf(steps)
+      ? { kind: "older", version }
+      : { kind: "current" };
   };
 
+export const inspected = (database: Database): Readied => {
+  const standing = standingThrough(STEPS)(database);
+  if (standing.kind === "newer") return standing;
+  if (standing.kind === "older")
+    throw new DatabaseError(
+      "unreadable",
+      "the state database",
+      `it is at version ${standing.version}, not ${latestOf(STEPS)}`,
+    );
+  return { kind: "stored", stored: storedIn(database) };
+};
+
 export const readiedThrough =
-  (steps: readonly Step[], beforeClimbing: (database: Database) => void) =>
+  (steps: readonly Step[]) =>
   (database: Database): Readied => {
     database.run(WAL_QUERY);
     database.run(SYNC_QUERY);
     database.run(JOURNAL_LIMIT_QUERY);
     database.run(OVERWRITE_QUERY);
-    const isNew = versionOf(database) === 0;
-    if (isNew) made(database);
+    if (versionOf(database) === 0) made(database);
     const standing = standingThrough(steps)(database);
     if (standing.kind === "newer") return standing;
-    if (standing.kind === "older") {
-      if (!isNew) beforeClimbing(database);
-      climbed(database, steps);
-    }
+    if (standing.kind === "older") climbed(database, steps);
     return { kind: "stored", stored: storedIn(database) };
   };
 

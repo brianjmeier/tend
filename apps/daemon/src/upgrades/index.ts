@@ -4,6 +4,7 @@ import { turnLeaseLists } from "../boards/lease-lists";
 import { keepAutomations } from "../settings/kept-automations";
 import { restoreDroppedToolkits } from "../settings/kept-toolkits";
 import { renameToolkits } from "../settings/renamed-toolkits";
+import type { Report } from "../scope/task";
 import type { Writer } from "../state/index";
 
 export type Upgrade = {
@@ -17,7 +18,6 @@ export type Upgrade = {
   readonly step: (writer: Writer) => Promise<void>;
 };
 
-// Each step looks at the state before it changes anything, so it does its work once, from whatever build the data comes from.
 export const UPGRADES: readonly Upgrade[] = [
   {
     runs: "as the state opens",
@@ -53,42 +53,51 @@ export const UPGRADES: readonly Upgrade[] = [
   },
 ];
 
-export type Upgraded =
+type Upgraded =
   | { readonly kind: "upgraded" }
   | { readonly kind: "refused"; readonly why: string };
 
-const unfinishedWords = (upgrade: Upgrade, error: unknown): string =>
-  `${upgrade.unfinished}: ${thrownWords(error)}`;
-
-export const upgradedAtStart = async (
+const taken = async (
   writer: Writer,
   upgrades: readonly Upgrade[],
-  runs: Upgrade["runs"],
-  report: (what: string, error: unknown) => void,
+  refuses: (upgrade: Upgrade) => boolean,
+  report: Report,
 ): Promise<Upgraded> => {
-  for (const upgrade of upgrades.filter((one) => one.runs === runs)) {
+  for (const upgrade of upgrades) {
     try {
       await upgrade.step(writer);
     } catch (error) {
-      if (upgrade.failing === "refuses the start")
-        return { kind: "refused", why: unfinishedWords(upgrade, error) };
+      if (refuses(upgrade))
+        return {
+          kind: "refused",
+          why: `${upgrade.unfinished}: ${thrownWords(error)}`,
+        };
       report(`${upgrade.unfinished}; Tend will retry on restart`, error);
     }
   }
   return { kind: "upgraded" };
 };
 
-// A copy cannot tell where Home will be when the build starts, so it takes every step.
-export const upgradedCopy = async (
+export const upgradedAtStart = (
   writer: Writer,
   upgrades: readonly Upgrade[],
-): Promise<Upgraded> => {
-  for (const upgrade of upgrades) {
-    try {
-      await upgrade.step(writer);
-    } catch (error) {
-      return { kind: "refused", why: unfinishedWords(upgrade, error) };
-    }
-  }
-  return { kind: "upgraded" };
-};
+  runs: Upgrade["runs"],
+  report: Report,
+): Promise<Upgraded> =>
+  taken(
+    writer,
+    upgrades.filter((one) => one.runs === runs),
+    (one) => one.failing === "refuses the start",
+    report,
+  );
+
+export const upgradedCopy = (
+  writer: Writer,
+  upgrades: readonly Upgrade[],
+): Promise<Upgraded> =>
+  taken(
+    writer,
+    upgrades,
+    () => true,
+    () => {},
+  );

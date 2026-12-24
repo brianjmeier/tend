@@ -19,7 +19,7 @@ import {
   importedWords,
   namedLandings,
   openBuildWriter,
-  openersThrough,
+  openBuildWriterThrough,
   openLinkedWriter,
   openWriter,
   parsePartKey,
@@ -909,7 +909,7 @@ describe("the state version's steps", () => {
   test("a newer build climbs an older build's database through every step once, and keeps the copy from before the climb for the older build", async () => {
     const { place } = bench();
     await writtenBy(place, A, [1]);
-    const { openBuildWriter: climbing } = openersThrough([
+    const climbing = openBuildWriterThrough([
       stepped("1 to 2"),
       stepped("2 to 3"),
     ]);
@@ -930,10 +930,10 @@ describe("the state version's steps", () => {
     ]).toEqual([3, ["1 to 2", "2 to 3"], 1]);
   });
 
-  test("a step that fails refuses the start in its words, and leaves the database where it was, unclimbed and not set aside", async () => {
+  test("a step that fails refuses the start in its words, leaves the database unclimbed and not set aside, and the older build's copy is already kept", async () => {
     const { place, fake } = bench();
     await writtenBy(place, A, [1]);
-    const { openBuildWriter: failing } = openersThrough([
+    const failing = openBuildWriterThrough([
       () => {
         throw new Error("the disk is full");
       },
@@ -952,29 +952,12 @@ describe("the state version's steps", () => {
             name.startsWith("keeping-") ||
             name.startsWith("aside-"),
         ),
-      partsOf(await reopened(place)),
-    ]).toEqual([1, [], { "notes/a": 1, "notes/by-1": 1 }]);
-  });
-
-  test("a start cut off after the climb but before the older build's copy was kept still keeps that copy, as the older build left it", async () => {
-    const { place } = bench();
-    await writtenBy(place, A, [1]);
-    const raw = place.databases.open(DB);
-    raw.copyTo(`${DIR}/keeping-before-${A}/state.db`);
-    stepped("1 to 2")(raw);
-    raw.run({ sql: "pragma user_version = 2", parameters: [] });
-    raw.close();
-    const { openBuildWriter: climbing } = openersThrough([stepped("1 to 2")]);
-
-    const answer = openedOf(await climbing(place, DIR, `build ${B}`, B));
-    await answer.writer.close();
-    expect([
       versionAt(place, `${beforeSlotOf(DIR, A)}/state.db`),
-      wordsIn(place, DB),
-    ]).toEqual([1, ["1 to 2"]]);
+      partsOf(await reopened(place)),
+    ]).toEqual([1, [`before-${A}`], 1, { "notes/a": 1, "notes/by-1": 1 }]);
   });
 
-  test("a copy kept for a climb that never committed is thrown away, and the next start keeps a fresh one", async () => {
+  test("a copy left half-made by a start that was cut off is replaced, and the next start keeps a fresh one", async () => {
     const { place } = bench();
     await writtenBy(place, A, [1]);
     const raw = place.databases.open(DB);
@@ -982,9 +965,9 @@ describe("the state version's steps", () => {
     raw.close();
     await writtenBy(place, A, [2]);
     const earlier = place.databases.open("/home/someone/earlier/state.db");
-    earlier.copyTo(`${DIR}/keeping-before-${A}/state.db`);
+    earlier.copyTo(`${DIR}/keeping-before/state.db`);
     earlier.close();
-    const { openBuildWriter: climbing } = openersThrough([stepped("1 to 2")]);
+    const climbing = openBuildWriterThrough([stepped("1 to 2")]);
 
     const answer = openedOf(await climbing(place, DIR, `build ${B}`, B));
     await answer.writer.close();
@@ -1006,7 +989,7 @@ describe("the state version's steps", () => {
       DB,
       bytesOf("these bytes were never a database, and no page of them reads"),
     );
-    const { openBuildWriter: climbing } = openersThrough([stepped("1 to 2")]);
+    const climbing = openBuildWriterThrough([stepped("1 to 2")]);
 
     const answer = openedOf(await climbing(place, DIR, `build ${B}`, B));
     expect([answer.fellBack?.started, partsOf(answer.writer.doc())]).toEqual([

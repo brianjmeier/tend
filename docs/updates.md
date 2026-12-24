@@ -17,8 +17,9 @@ every upgrade step ever shipped and takes, in order, each one the data has
 not had yet.
 
 - The [state database](../apps/daemon/src/state/store.ts) has numbered
-  steps: 1 to 2, 2 to 3, and so on. A start takes every missing step in one
-  transaction. If a step fails, the database stays as it was and the start
+  steps: 1 to 2, 2 to 3, and so on. A shipped step never changes, because
+  a database at any older version takes it. A start takes every missing
+  step in one transaction. If a step fails, the database stays as it was and the start
   is refused in that step's words. A database newer than the build is
   refused, as before.
 - Before the database climbs, Tend keeps a copy of it as the older build

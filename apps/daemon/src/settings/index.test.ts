@@ -66,7 +66,14 @@ import {
   type SettingsOptions,
 } from "./index";
 import { DERIVED_PROVIDED } from "./test-support/provided";
-import { keepDroppedToolkits } from "./kept-toolkits";
+import { restoreDroppedToolkits, tellKeptToolkits } from "./kept-toolkits";
+
+const keepDropped = async (
+  telling: Parameters<typeof tellKeptToolkits>[0],
+): Promise<void> => {
+  await restoreDroppedToolkits(telling.writer);
+  await tellKeptToolkits(telling);
+};
 
 const DIR = "/bench/state";
 const HOME = TendyId.spelled("t-home");
@@ -471,10 +478,10 @@ describe("toolkits in use", () => {
 
   test("a setup that chose a databases or tunnels setting keeps those toolkits in Home's roles once, with a note to Home, and removing them later sticks", async () => {
     const { kept, settings, carried, told } = await legacyHome();
-    await keepDroppedToolkits(kept);
+    await keepDropped(kept);
     const first = carried();
     await settings.write(HOME_SCOPE, ROLES_CARRY, [], []);
-    await keepDroppedToolkits(kept);
+    await keepDropped(kept);
     expect([first, carried(), told]).toEqual([
       [
         "builder databases",
@@ -491,7 +498,7 @@ describe("toolkits in use", () => {
     const { kept, settings, carried, told, declarations } = await legacyHome();
     const { writer } = kept;
     await expect(
-      keepDroppedToolkits({
+      keepDropped({
         ...kept,
         tell: async () => {
           throw new Error("mail unavailable");
@@ -512,7 +519,7 @@ describe("toolkits in use", () => {
         () => declarations,
         ALL_HERE,
       );
-      await keepDroppedToolkits(kept);
+      await keepDropped(kept);
       expect(carriedIn(reopened.read(HOME, ROLES_CARRY))).toEqual([]);
     }
     expect(told).toHaveLength(1);
@@ -521,7 +528,7 @@ describe("toolkits in use", () => {
   test("a setup that chose nothing of databases or tunnels gets no pairs and no note", async () => {
     const writer = await writerOn(fakeWorld(FAKE_START));
     const told: string[] = [];
-    await keepDroppedToolkits({
+    await keepDropped({
       writer,
       root: () => HOME,
       tell: async (_home, words) => void told.push(words),

@@ -410,7 +410,7 @@ import {
   type SecretStore,
 } from "./settings/index";
 import { dropHeldLeases } from "./stored/held-leases";
-import { UPGRADES, upgradedAtStart } from "./upgrades/index";
+import { UPGRADES, upgradedAtStart, type Upgrade } from "./upgrades/index";
 import { openResources } from "./resources/index";
 import { tellKeptToolkits } from "./settings/kept-toolkits";
 import {
@@ -971,12 +971,9 @@ const composeIn = async (
     was: Json | null,
   ) => string | null = () => null;
   const writer = homeGated(own, (key, value, was) => homeGate(key, value, was));
-  const onOpening = await upgradedAtStart(
-    writer,
-    UPGRADES,
-    "as the state opens",
-    report,
-  );
+  const upgradedAt = (runs: Upgrade["runs"]) =>
+    upgradedAtStart(writer, UPGRADES, runs, report);
+  const onOpening = await upgradedAt("as the state opens");
   if (onOpening.kind === "refused") return onOpening;
   if (opened.kept !== null)
     diagnostics.log({
@@ -1815,12 +1812,7 @@ const composeIn = async (
     roster: () => diagnostics.held("the roster", opening.tendies.roster),
   };
   if (roster.homeOn() === machine && roster.root() !== null) {
-    const upgraded = await upgradedAtStart(
-      writer,
-      UPGRADES,
-      "once the roster opens, where Home is",
-      report,
-    );
+    const upgraded = await upgradedAt("once the roster opens, where Home is");
     if (upgraded.kind === "refused") return upgraded;
   }
   await steps.next("the modules");
@@ -4826,23 +4818,15 @@ const composeIn = async (
   ): Promise<Answered<AnswerOf<N>>> =>
     askedIn(name, input, by, unrouting.signal);
 
-  const gated = await upgradedAtStart(
-    writer,
-    UPGRADES,
-    "once Home's writes are gated",
-    report,
-  );
+  const gated = await upgradedAt("once Home's writes are gated");
   if (gated.kind === "refused") return gated;
 
   if (roster.homeOn() === machine) {
     // Before Home runs again. A linked machine cannot know which apps were taken back while it was cut off, so nothing of the screen waits over its start.
     await (here.kind === "linked" ? homeSaw.went(null) : homeSaw.followed());
     if (roster.root() !== null) {
-      const home = await upgradedAtStart(
-        writer,
-        UPGRADES,
+      const home = await upgradedAt(
         "once Home's writes are gated, where Home is",
-        report,
       );
       if (home.kind === "refused") return home;
     }
@@ -4851,7 +4835,7 @@ const composeIn = async (
       await tellRenamedToolkits({ writer, root: roster.root, tell: inform });
     } catch (error) {
       report(
-        "Home's toolkit upgrade or its notice could not finish; Tend will retry on restart",
+        "Home's notices of its toolkit upgrades could not be given; Tend will retry on restart",
         error,
       );
     }

@@ -494,33 +494,14 @@ type Fallen =
     }
   | { readonly kind: "newer"; readonly version: number };
 
-const standingOf = (
+const readOpened = <T>(
   databases: Databases,
   path: string,
-  climbing: Climbing,
-): Standing | null => {
+  read: (database: Database) => T,
+): T | null => {
   const database = databases.open(path);
   try {
-    return climbing.standing(database);
-  } catch (error) {
-    if (isUnreadable(error)) return null;
-    throw error;
-  } finally {
-    database.close();
-  }
-};
-
-const copiedIn = (
-  databases: Databases,
-  slot: string,
-  dir: string,
-  climbing: Climbing,
-): Standing | null => {
-  const database = databases.open(databasePath(slot));
-  try {
-    const standing = climbing.standing(database);
-    if (standing.kind !== "newer") database.copyTo(databasePath(dir));
-    return standing;
+    return read(database);
   } catch (error) {
     if (isUnreadable(error)) return null;
     throw error;
@@ -540,18 +521,25 @@ const fallenBack = async (
   climbing: Climbing,
 ): Promise<Fallen> => {
   for (const { slot, build } of kept) {
-    const standing = copiedIn(place.databases, slot, dir, climbing);
+    const standing = readOpened(
+      place.databases,
+      databasePath(slot),
+      (database) => {
+        const found = climbing.standing(database);
+        if (found.kind !== "newer") database.copyTo(databasePath(dir));
+        return found;
+      },
+    );
     if (standing?.kind === "newer") return standing;
-    const copied =
-      standing === null
-        ? null
-        : loaded(place.databases, databasePath(dir), climbing.read);
-    if (copied?.kind === "loaded")
-      return {
-        kind: "fallen",
-        started: { kind: "before", build, slot },
-        live: copied.live,
-      };
+    if (standing !== null) {
+      const copied = loaded(place.databases, databasePath(dir), climbing.read);
+      if (copied.kind === "loaded")
+        return {
+          kind: "fallen",
+          started: { kind: "before", build, slot },
+          live: copied.live,
+        };
+    }
     await removedDatabase(place.files, dir);
   }
   return { kind: "fallen", started: { kind: "empty" }, live: null };
@@ -594,81 +582,55 @@ const setAside = async (
   return { folder, documents };
 };
 
-const KEEPING = "keeping-";
-
-const landingOf = (dir: string, build: BuildId): string =>
-  `${dir}/${KEEPING}${BEFORE_SLOT}${build}`;
-
-// A copy is made before its database climbs, so once the climb has committed the copy is whole.
-const settledLandings = async (
-  place: Place,
-  dir: string,
-  climbing: Climbing,
-): Promise<void> => {
-  if ((await place.files.kind(dir)).kind !== "folder") return;
-  const landings = (await place.files.list(dir)).filter((one) =>
-    one.slice(dir.length + 1).startsWith(KEEPING),
-  );
-  if (landings.length === 0) return;
-  const recorded = await recordedBuild(place, dir);
-  const climbedFrom =
-    recorded.kind === "read" &&
-    standingOf(place.databases, databasePath(dir), climbing)?.kind === "current"
-      ? recorded.build
-      : null;
-  for (const landing of landings) {
-    const build = BuildId.parse(
-      landing.slice(dir.length + 1 + KEEPING.length + BEFORE_SLOT.length),
-    );
-    const slot =
-      build.kind === "id" && build.id === climbedFrom
-        ? beforeSlotOf(dir, build.id)
-        : null;
-    if (slot !== null && !(await isFile(place.files, databasePath(slot))))
-      await place.files.rename(landing, slot);
-    else await place.files.remove(landing);
-  }
-  await place.files.flushFolder(dir);
-};
-
-// The copy an older build can return to is taken before its database climbs to this build's state version.
-const keptFirst =
-  (dir: string, writing: Writing) =>
-  (database: Database): void => {
-    if (writing.kind !== "build") return;
-    const wrote = BuildId.parse(buildThatWrote(database) ?? "");
-    if (wrote.kind === "id" && newerBuild(writing.build, wrote.id))
-      database.copyTo(databasePath(landingOf(dir, wrote.id)));
-  };
+const LANDING = "keeping-before";
 
 const keptBefore = async (
+  place: Place,
+  dir: string,
+  writing: Writing,
+): Promise<Kept | null> => {
+  if (
+    writing.kind !== "build" ||
+    !(await isFile(place.files, databasePath(dir)))
+  )
+    return null;
+  const landing = `${dir}/${LANDING}`;
+  await place.files.remove(landing);
+  const before = readOpened(place.databases, databasePath(dir), (database) => {
+    const wrote = BuildId.parse(buildThatWrote(database) ?? "");
+    if (wrote.kind !== "id" || !newerBuild(writing.build, wrote.id))
+      return null;
+    database.copyTo(databasePath(landing));
+    return wrote.id;
+  });
+  if (before === null) return null;
+  const slot = beforeSlotOf(dir, before);
+  if (await isFile(place.files, databasePath(slot))) {
+    await place.files.remove(landing);
+    return null;
+  }
+  await place.files.rename(landing, slot);
+  await place.files.flushFolder(dir);
+  return { build: before, slot };
+};
+
+const prunedBefore = async (
   files: Files,
   dir: string,
   writing: Writing,
   live: Live,
-): Promise<Kept | null> => {
+): Promise<void> => {
   const before = live.state.build;
   if (
     writing.kind !== "build" ||
     before === null ||
     !newerBuild(writing.build, before)
   )
-    return null;
+    return;
   const slot = beforeSlotOf(dir, before);
-  const isKeptAlready = await isFile(files, databasePath(slot));
-  if (!isKeptAlready) {
-    const landing = landingOf(dir, before);
-    if (!(await isFile(files, databasePath(landing))))
-      live.database.copyTo(databasePath(landing));
-    await files.remove(slot);
-    await files.rename(landing, slot);
-    await files.flushFolder(dir);
-  }
-  for (const other of await files.list(dir)) {
+  for (const other of await files.list(dir))
     if (other !== slot && other.slice(dir.length + 1).startsWith(BEFORE_SLOT))
       await files.remove(other);
-  }
-  return isKeptAlready ? null : { build: before, slot };
 };
 
 type Begun =
@@ -839,41 +801,31 @@ const opening = async (
   // Recovery sets aside what this build cannot read, so a newer build's data is refused before it.
   const ahead = await newerBuildIn(place, dir, writing);
   if (ahead !== null) return { kind: "newer-build", build: ahead };
+  const keeping = await keptBefore(place, dir, writing);
   const climbing: Climbing = {
-    read: readiedThrough(steps, keptFirst(dir, writing)),
+    read: readiedThrough(steps),
     standing: standingThrough(steps),
   };
-  await settledLandings(place, dir, climbing);
-  try {
-    const start = await begun(place, dir, writing, climbing);
-    if (start.kind === "newer") return start;
-    let live = start.live;
-    if (live === null) {
-      const found = loaded(place.databases, databasePath(dir), climbing.read);
-      if (found.kind !== "loaded")
-        throw new Error(
-          `${databasePath(dir)} was made new and still does not read`,
-        );
-      live = found.live;
-    }
-    await place.files.flushFolder(dir);
-    const kept = await keptBefore(place.files, dir, writing, live);
-    return {
-      kind: "opened",
-      writer: writerOn(
-        live.database,
-        dir,
-        lock,
-        live.state,
-        writtenAs(writing),
-      ),
-      fellBack: start.fellBack,
-      kept,
-      imported: start.imported,
-    };
-  } finally {
-    await settledLandings(place, dir, climbing);
+  const start = await begun(place, dir, writing, climbing);
+  if (start.kind === "newer") return start;
+  let live = start.live;
+  if (live === null) {
+    const found = loaded(place.databases, databasePath(dir), climbing.read);
+    if (found.kind !== "loaded")
+      throw new Error(
+        `${databasePath(dir)} was made new and still does not read`,
+      );
+    live = found.live;
   }
+  await place.files.flushFolder(dir);
+  await prunedBefore(place.files, dir, writing, live);
+  return {
+    kind: "opened",
+    writer: writerOn(live.database, dir, lock, live.state, writtenAs(writing)),
+    fellBack: start.fellBack,
+    kept: keeping?.build === live.state.build ? keeping : null,
+    imported: start.imported,
+  };
 };
 
 export const writtenByNewer = (state: string, version: number): string =>
@@ -901,28 +853,32 @@ const openAs = async (
   }
 };
 
-export const openersThrough = (steps: readonly Step[]) => ({
-  openWriter: (place: Place, dir: string, holder: string): Promise<Opened> =>
-    openAs(place, dir, holder, { kind: "unnamed" }, steps),
-  openBuildWriter: (
-    place: Place,
-    dir: string,
-    holder: string,
-    build: BuildId,
-  ): Promise<Opened> =>
-    openAs(place, dir, holder, { kind: "build", build, over: "older" }, steps),
-  // The machine you sit at chooses a linked daemon's build, so there an older one may follow a newer one.
-  openLinkedWriter: (
-    place: Place,
-    dir: string,
-    holder: string,
-    build: BuildId,
-  ): Promise<Opened> =>
-    openAs(place, dir, holder, { kind: "build", build, over: "any" }, steps),
-});
+export const openWriter = (
+  place: Place,
+  dir: string,
+  holder: string,
+): Promise<Opened> => openAs(place, dir, holder, { kind: "unnamed" }, STEPS);
 
-export const { openWriter, openBuildWriter, openLinkedWriter } =
-  openersThrough(STEPS);
+export const openBuildWriterThrough =
+  (steps: readonly Step[]) =>
+  (
+    place: Place,
+    dir: string,
+    holder: string,
+    build: BuildId,
+  ): Promise<Opened> =>
+    openAs(place, dir, holder, { kind: "build", build, over: "older" }, steps);
+
+export const openBuildWriter = openBuildWriterThrough(STEPS);
+
+// The machine you sit at chooses a linked daemon's build, so there an older one may follow a newer one.
+export const openLinkedWriter = (
+  place: Place,
+  dir: string,
+  holder: string,
+  build: BuildId,
+): Promise<Opened> =>
+  openAs(place, dir, holder, { kind: "build", build, over: "any" }, STEPS);
 
 export const readState = async (
   place: Pick<World, "files" | "databases">,

@@ -42,7 +42,7 @@ const STEPS: readonly Step[] = [
 
 const atVersion = (version: number): Database => {
   const database = fakeWorld(FAKE_START).world.databases.open(PATH);
-  readiedThrough(STEPS.slice(0, version - 1), () => {})(database);
+  readiedThrough(STEPS.slice(0, version - 1))(database);
   database.run(PART);
   return database;
 };
@@ -51,8 +51,8 @@ describe("the state database's numbered steps", () => {
   test("a database at each older version reaches the newest, every missing step applied once and in order", () => {
     const reached = [1, 2, 3, 4].map((version) => {
       const database = atVersion(version);
-      const readied = readiedThrough(STEPS, () => {})(database);
-      const once = readiedThrough(STEPS, () => {})(database);
+      const readied = readiedThrough(STEPS)(database);
+      const once = readiedThrough(STEPS)(database);
       return {
         version: versionOf(database),
         steps: database.rows(STEPPED).map((row) => row["word"]),
@@ -61,37 +61,15 @@ describe("the state database's numbered steps", () => {
       };
     });
     const parts = [{ key: "notes/a", value: "1" }];
-    expect(reached).toEqual([
-      {
-        version: 4,
-        steps: ["1 to 2", "2 to 3", "3 to 4"],
-        parts,
-        again: "stored",
-      },
-      {
-        version: 4,
-        steps: ["1 to 2", "2 to 3", "3 to 4"],
-        parts,
-        again: "stored",
-      },
-      {
-        version: 4,
-        steps: ["1 to 2", "2 to 3", "3 to 4"],
-        parts,
-        again: "stored",
-      },
-      {
-        version: 4,
-        steps: ["1 to 2", "2 to 3", "3 to 4"],
-        parts,
-        again: "stored",
-      },
-    ]);
+    const steps = ["1 to 2", "2 to 3", "3 to 4"];
+    expect(reached).toEqual(
+      Array(4).fill({ version: 4, steps, parts, again: "stored" }),
+    );
   });
 
   test("a new database starts at the first version and climbs every step", () => {
     const database = fakeWorld(FAKE_START).world.databases.open(PATH);
-    readiedThrough(STEPS, () => {})(database);
+    readiedThrough(STEPS)(database);
     expect([
       versionOf(database),
       database.rows(STEPPED).map((row) => row["word"]),
@@ -106,7 +84,7 @@ describe("the state database's numbered steps", () => {
         throw new Error("the disk is full");
       },
     ];
-    expect(() => readiedThrough(failing, () => {})(database)).toThrow(
+    expect(() => readiedThrough(failing)(database)).toThrow(
       new Error(
         "the state database could not be brought from state version 2 to 4: its step from 3 to 4 failed: the disk is full",
       ),
@@ -119,7 +97,7 @@ describe("the state database's numbered steps", () => {
 
   test("a database newer than every step is refused as newer, and no step runs", () => {
     const database = atVersion(4);
-    expect(readiedThrough(STEPS.slice(0, 1), () => {})(database)).toEqual({
+    expect(readiedThrough(STEPS.slice(0, 1))(database)).toEqual({
       kind: "newer",
       version: 4,
     });

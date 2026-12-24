@@ -92,9 +92,3 @@ export const restoreDroppedToolkits = async (writer: Writer): Promise<void> => {
 
 export const tellKeptToolkits = (telling: Telling): Promise<void> =>
   toldOnce({ ...telling, key: KEPT_TOOLKITS });
-
-export const keepDroppedToolkits = async (telling: Telling): Promise<void> => {
-  if (telling.root() === null) return;
-  await restoreDroppedToolkits(telling.writer);
-  await tellKeptToolkits(telling);
-};
