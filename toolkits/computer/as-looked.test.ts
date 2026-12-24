@@ -721,6 +721,10 @@ test.each(FROM_BEHIND.filter(([, call]) => call !== "computer.open"))(
     window.now({ persons: true, keys: "away" });
     const does = () =>
       window.uses(call, input as { readonly [name: string]: Json });
+    // Tend's own window can be in front as well, with the chat over it.
+    window.chat(() => "writing");
+    expect(why(await does())).toContain("writing in Tend's chat");
+    window.chat(() => "elsewhere");
     const words = why(await does());
     expect(words).toContain("Click its window with computer.click");
     expect(words).toContain("nothing was sent");
@@ -750,6 +754,22 @@ test("a click after taking over waits as well while something else has the keybo
     expect(window.raises()).toEqual([]);
     expect(window.sent("click")).toBe(0);
   }
+});
+
+test("a click asks the chat too while the person is in another app, and brings its window forward only when they do not write there", async () => {
+  const window = await page(town(), true);
+  await window.takesOver();
+  window.now({ keys: "away" });
+  window.chat(() => "writing");
+  expect(why(await window.uses("computer.click", POINT))).toContain(
+    "writing in Tend's chat",
+  );
+  expect(window.raises()).toEqual([]);
+  expect(window.sent("click")).toBe(0);
+
+  window.chat(() => "elsewhere");
+  expect((await window.uses("computer.click", POINT)).kind).toBe("done");
+  expect(window.raises()).not.toEqual([]);
 });
 
 test("the chat is not asked while the app has the keyboard itself", async () => {
