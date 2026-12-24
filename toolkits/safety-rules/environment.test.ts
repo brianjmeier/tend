@@ -56,6 +56,36 @@ describe("a whole environment is never a Tendy's to print", () => {
     expect(ruleOf("cat environ", "/proc/1")).toBe("whole-environment");
   });
 
+  test("written to a file, run by exec or eval, grouped, negated or substituted, it is refused all the same", () => {
+    const lines = [
+      "env > /tmp/e.txt",
+      "env>x",
+      "env >> x",
+      "printenv > x",
+      "printenv 2> err > x",
+      "set > x",
+      "exec env",
+      "sh -c 'exec env'",
+      "eval env",
+      "eval 'printenv | sort'",
+      "(env)",
+      "(cd /tmp && env)",
+      "{ env; }",
+      "if true; then env; fi",
+      "for x in a; do env; done",
+      "while true; do printenv; done",
+      "! env",
+      "echo $(env)",
+      "x=$(env | grep KEY)",
+      "echo `printenv`",
+      'echo "$(set)"',
+      "diff <(env) /tmp/before",
+    ];
+    expect(lines.map((line) => [line, ruleOf(line)])).toEqual(
+      lines.map((line) => [line, "whole-environment"]),
+    );
+  });
+
   test("a program's read of a process's environment file is refused by the same rule", () => {
     expect(
       ruleFor(programCall("read", "/proc/1/environ", "Read"), NOBODY, HOME),
@@ -82,6 +112,13 @@ describe("a whole environment is never a Tendy's to print", () => {
       "lsof -i :3000",
       "cat ~/notes/environ",
       "bash -c 'echo hi'",
+      "printenv HOME > /tmp/home.txt",
+      "env FOO=1 make > build.log 2>&1",
+      "exec node server.js",
+      "(cd /tmp && make)",
+      'echo "$(printenv HOME)"',
+      "x=$(git rev-parse HEAD)",
+      "echo '$(env)'",
     ];
     expect(lines.map((line) => [line, ruleOf(line)])).toEqual(
       lines.map((line) => [line, "shared-rules"]),

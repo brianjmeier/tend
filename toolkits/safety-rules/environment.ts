@@ -1,9 +1,16 @@
 import type { Gated } from "tend";
 
-import { chainLands } from "./credential";
-import { commandAt, innerOf, wordsOf } from "./git";
-import { landing } from "./rules";
-import { links, readings, unquoted } from "./shell";
+import {
+  chainLands,
+  commandAt,
+  commandWords,
+  innerOf,
+  landing,
+  links,
+  readings,
+  substitutions,
+  unquoted,
+} from "./shell";
 
 export const WHOLE_ENVIRONMENT =
   "A whole environment holds the keys and tokens of the session it came from, and every server started from it inherits them, so no Tendy prints one, and no rule or decision changes that: ask for one variable by its name, as printenv HOME, and learn what a local server is from its port, with lsof -i :<port> and ps -o pid,lstart,command -p <pid>, or from servers.held for one you leased";
@@ -96,7 +103,8 @@ const scriptOf = (rest: readonly string[]): string | null => {
 };
 
 const printsAll = (link: string): boolean => {
-  const words = wordsOf(link).map(unquoted);
+  const bare = commandWords(link);
+  const words = bare.map(unquoted);
   const at = commandAt(words.map(named));
   if (at === null || at >= words.length) return false;
   const program = named(words[at]!);
@@ -104,24 +112,32 @@ const printsAll = (link: string): boolean => {
   if (Object.hasOwn(PRINTS, program) && PRINTS[program]!(rest)) return true;
   const script = SHELLS.includes(program) ? scriptOf(rest) : null;
   if (script !== null && links(script).some(printsAll)) return true;
-  const inner = innerOf(link);
+  const inner = innerOf(bare.join(" "));
   return inner.kind === "inner" && inner.links.some(printsAll);
 };
 
 const environFile = (path: string, cwd: string, home: string): boolean =>
   ENVIRON_FILE.test(landing(path, cwd, home) ?? "");
 
+const linesIn = (line: string): readonly string[] => [
+  line,
+  ...substitutions(line).flatMap(linesIn),
+];
+
+const linePrints = (line: string, cwd: string, home: string): boolean =>
+  ENVIRON_NAMED.test(unquoted(line)) ||
+  readings(line).some(
+    (chain) =>
+      chain.some(printsAll) ||
+      chainLands(chain, cwd, home, (path, here) =>
+        environFile(path, here, home),
+      ),
+  );
+
 export const printsEnvironment = (gated: Gated, home: string): boolean => {
   if (gated.kind === "command")
-    return (
-      ENVIRON_NAMED.test(unquoted(gated.line)) ||
-      readings(gated.line).some(
-        (chain) =>
-          chain.some(printsAll) ||
-          chainLands(chain, gated.cwd, home, (path, here) =>
-            environFile(path, here, home),
-          ),
-      )
+    return linesIn(gated.line).some((line) =>
+      linePrints(line, gated.cwd, home),
     );
   return (
     gated.kind === "program" &&
