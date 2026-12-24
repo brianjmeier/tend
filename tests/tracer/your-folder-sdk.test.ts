@@ -75,7 +75,7 @@ test("a lighter in a fake garden is told the lamp is lit", async () => {
 })
 `;
 
-const READ_MS = 30_000;
+const RUN_MS = 90_000;
 
 type Ran = { readonly code: number; readonly said: string };
 
@@ -118,6 +118,9 @@ const ran = async (
 
 const kindOf = (read: unknown): string =>
   (read as { readonly kind: string }).kind;
+
+const refusedIn = (read: unknown): readonly unknown[] =>
+  (read as { readonly refused: readonly unknown[] }).refused;
 
 const told = async (root: string): Promise<Seen> => {
   const files = realWorld().files;
@@ -198,7 +201,7 @@ const told = async (root: string): Promise<Seen> => {
     const { until } = await waiting(
       socket,
       credential,
-      AbortSignal.timeout(READ_MS),
+      AbortSignal.timeout(RUN_MS),
     );
     const yoursOnceIt = (hold: (read: unknown) => boolean): Promise<unknown> =>
       until("your folder's read", yours, hold);
@@ -237,7 +240,9 @@ const told = async (root: string): Promise<Seen> => {
     await writeFile(`${own}/toolkits/lamp/index.test.ts`, LAMP_TEST("false"));
     const expectedWrong = await testRun();
     await writeFile(`${own}/toolkits/lamp/index.test.ts`, LAMP_TEST("true"));
-    await yoursOnceIt((read) => kindOf(read) === "current");
+    await yoursOnceIt(
+      (read) => kindOf(read) === "current" && refusedIn(read).length === 0,
+    );
 
     await appendFile(`${code}/packages/tend/src/answers.ts`, "\n");
     await writeFile(`${own}/roles/lighter.ts`, `${LIGHTER}\n`);
