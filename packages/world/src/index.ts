@@ -441,8 +441,22 @@ export type HttpAnswer =
   | { readonly kind: "unreachable"; readonly why: string }
   | { readonly kind: "broken"; readonly why: string };
 
+export type HttpStreamed =
+  | {
+      readonly kind: "response";
+      readonly status: number;
+      readonly headers: readonly (readonly [string, string])[];
+      readonly body: ReadableStream<Uint8Array<ArrayBuffer>>;
+    }
+  | { readonly kind: "unreachable"; readonly why: string }
+  | { readonly kind: "broken"; readonly why: string };
+
 export type Http = {
   send(request: HttpRequest, signal: AbortSignal | null): Promise<HttpAnswer>;
+  stream(
+    request: HttpRequest,
+    signal: AbortSignal | null,
+  ): Promise<HttpStreamed>;
 };
 
 export type Arrived = {

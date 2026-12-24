@@ -1786,7 +1786,7 @@ export const tunnelStandIn = (world: World, under: string): World => {
       run: async (cmd, signal) =>
         (await ssh.run(cmd)) ?? world.processes.run(cmd, signal),
     },
-    http: { send },
+    http: { ...world.http, send },
   };
 };
 export const shaping: {
@@ -4048,6 +4048,7 @@ export const githubStandIn = (world: World, github: GitHubStandIn): World => ({
         : world.processes.run(cmd, signal),
   },
   http: {
+    ...world.http,
     send: async (request, signal) => {
       if (
         request.url.startsWith(GITHUB_CHECK_RUNS) &&
@@ -4791,6 +4792,7 @@ export const servedBy = (
   remote: FakeOAuthMcpServer,
   real: World["http"],
 ): World["http"] => ({
+  ...real,
   send: async (request, signal) => {
     if (!request.url.startsWith(NOTES_ORIGIN))
       return real.send(request, signal);

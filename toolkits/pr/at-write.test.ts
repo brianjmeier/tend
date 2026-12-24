@@ -150,6 +150,7 @@ const gatedTool = (
       await gate.resume.promise;
     };
     const http: typeof tend.world.http = {
+      ...tend.world.http,
       send: async (request, signal) => {
         const hit = when(request.url, bodyOf(request.body));
         if (hit && pause === "beforeSending") await held();
