@@ -270,10 +270,14 @@ export const dropOwnBuilds = async (
           .nothrow();
 };
 
-/** A throwaway clone of this repository at a commit. */
-export const cloneAt = async (commit: string, to: string): Promise<void> => {
-  await $`git clone --quiet --local --no-checkout ${REPO_ROOT} ${to}`.quiet();
-  await $`git fetch --quiet ${REPO_ROOT} ${commit} && git checkout --quiet --detach ${commit}`
+/** A throwaway clone of a repository at a commit. */
+export const cloneAt = async (
+  from: string,
+  commit: string,
+  to: string,
+): Promise<void> => {
+  await $`git clone --quiet --local --no-checkout ${from} ${to}`.quiet();
+  await $`git fetch --quiet ${from} ${commit} && git checkout --quiet --detach ${commit}`
     .cwd(to)
     .quiet();
 };
