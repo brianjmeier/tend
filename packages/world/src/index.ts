@@ -675,7 +675,7 @@ export const FROM_UNKNOWN: BuiltFrom = { kind: "unknown" };
 
 export type Push = {
   readonly to: RefName;
-  readonly lease: CommitId | null;
+  readonly lease: CommitId | "absent" | null;
 };
 
 export type ReadingFrom =

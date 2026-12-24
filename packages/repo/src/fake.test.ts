@@ -195,7 +195,7 @@ const bent = (bend: Bend): RepoSubject => {
       if (
         bend === "refuses-a-repeated-lease" &&
         sent.lease !== null &&
-        held !== sent.lease
+        held !== (sent.lease === "absent" ? null : sent.lease)
       ) {
         return {
           kind: "rejected",
