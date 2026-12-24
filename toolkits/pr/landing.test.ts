@@ -13,7 +13,11 @@ import {
   type TendyId,
   type Toolkit,
 } from "tend";
-import { answersOf, RegionId } from "../../packages/protocol/src/index";
+import {
+  answersOf,
+  GARDENER,
+  RegionId,
+} from "../../packages/protocol/src/index";
 import { garden, type Garden } from "tend/testing";
 
 import {
@@ -210,6 +214,7 @@ const tickets = (linear: Linear) =>
 
 const plantedWith = (
   supervising: readonly Toolkit[],
+  heads: readonly ReturnType<typeof role>[],
 ): { readonly g: Garden; readonly heard: Heard; readonly linear: Linear } => {
   const heard: Heard = {
     answers: [],
@@ -218,7 +223,7 @@ const plantedWith = (
   const linear: Linear = { answer: NONE_CLOSED };
   const g = garden({
     toolkits: [github, keeping, lander(heard), tickets(linear), ...supervising],
-    roles: [role("fixer"), role("reviewer")],
+    roles: [role("fixer"), role("reviewer"), ...heads],
   });
   signedIn(g.world.processes, "t0ken");
   return { g, heard, linear };
@@ -228,7 +233,7 @@ const planted = (): {
   readonly g: Garden;
   readonly heard: Heard;
   readonly linear: Linear;
-} => plantedWith([]);
+} => plantedWith([], []);
 
 const call = (tend: Tend, name: string, input: Json): Promise<Answer> =>
   tend.call(name, input);
@@ -614,7 +619,7 @@ describe("who removes a block (eeb329f39)", () => {
   });
 
   test("a check is removed by the person only, even when a supervisor allows a Tendy's removal", async () => {
-    const { g } = plantedWith([onWords]);
+    const { g } = plantedWith([onWords], []);
     const fixer = g.wear("fixer");
     await blockedAs(g, fixer, "check: deploy");
     const own = await unblockAs(fixer, "check: deploy");
@@ -786,6 +791,37 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
       [["GAR-12 to land before o/r#1", WAIT_LASTS_MS]],
       [],
     ] as never);
+  });
+
+  test("a head that leaves the pull request its tender waits on ends the tender's promise too", async () => {
+    const { g } = plantedWith([], [role(GARDENER)]);
+    const lead = g.tendOf(g.home);
+    const started = await lead.start({
+      role: "fixer",
+      parent: actsFor(lead.caller),
+      name: null,
+      brief: "Tend it.",
+      machine: null,
+      route: null,
+      works: { kind: "garden" },
+      once: null,
+      reads: { kind: "tip" },
+      tells: "nobody",
+      reach: "all",
+    });
+    const tender = (
+      started.kind === "done" ? started.done.started : ""
+    ) as TendyId;
+    const fixer = g.tendOf(tender);
+    await call(fixer, "pr.take", ONE);
+    shows(g, AUTO);
+    shows(g, AUTO);
+    mutates(g, 2);
+    comments(g, 2);
+    await waitAs(fixer, "GAR-12");
+    const waiting = g.promised(tender).map((one) => one.key);
+    await lead.call("pr.leave", { ...ONE, why: "the person said to leave it" });
+    expect([waiting, g.promised(tender)]).toEqual([["pr:o/r#1"], []] as never);
   });
 
   test("a tender that leaves the pull request it waits on is promised nothing more about it", async () => {
@@ -1827,7 +1863,7 @@ describe("who merges a pull request (AFTER-126)", () => {
   });
 
   test("with Safety on, a supervisor allowing a Tendy's merge does not make it the tender: it is refused naming pr.take, and GitHub is not called", async () => {
-    const { g } = plantedWith([onWords]);
+    const { g } = plantedWith([onWords], []);
     const merged = await call(g.wear("fixer"), "pr.merge", {
       ...ONE,
       how: "squash",
@@ -2023,7 +2059,7 @@ describe("who closes a pull request (AFTER-126)", () => {
     const { g } = planted();
     closed(g);
     const pressed = await closeAs(g.press(g.home));
-    const words = plantedWith([onWords]).g;
+    const words = plantedWith([onWords], []).g;
     const worded = await closeAs(words.wear("fixer"));
     expect([
       pressed.kind,

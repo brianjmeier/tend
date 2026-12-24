@@ -6,6 +6,7 @@ import {
   type WorkState,
 } from "../../../../packages/protocol/src/index";
 import {
+  LEASE_PROMISE,
   personsTimeWords,
   restsOnPersonsTime,
   sleepsInOwnGarden,
@@ -131,7 +132,14 @@ export const restState = (
   return stall ?? (first === undefined ? null : stateOf(first));
 };
 
-export const restOn = (rests: Rests): RestOn => rests.on[0]?.kind ?? "nothing";
+export const restOn = (rests: Rests): RestOn => {
+  const first = rests.on[0];
+  if (first === undefined) return "nothing";
+  return first.kind === "promised" &&
+    first.held.some((one) => one.key === LEASE_PROMISE)
+    ? "lease"
+    : first.kind;
+};
 
 export const excusesResult = (rests: Rests): boolean => rests.on.length > 0;
 

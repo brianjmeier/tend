@@ -82,6 +82,7 @@ export type Finished = {
   unpromised(tendy: TendyId, of: Obligated, how: "mailed" | "dropped"): void;
   unstall(tendy: TendyId, how: Unstall): Answer;
   unrevived(tendy: TendyId): void;
+  childEnded(starter: TendyId): void;
   woke(tendy: TendyId): void;
   forget(tendy: TendyId): void;
   resume(): void;
@@ -987,6 +988,7 @@ export const finishing = ({
       );
       if (how === "dropped" && !open.has(tendy)) judge(tendy, LIFTED);
     },
+    childEnded: (starter) => judge(starter, RECONCILED),
     woke: awoke,
     forget: (tendy) => {
       for (const key of [...armed.keys()])

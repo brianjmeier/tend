@@ -2491,10 +2491,12 @@ const standOn = async (tend: Tend, head: TendyId): Promise<Answer> => {
     true,
     true,
   );
-  const words = changes
-    .filter((one) => !UNWAITED.has(one.stands.step) && !one.withHead)
-    .map(landingWords)
-    .join("; ");
+  const words = changes.some((one) => one.withHead)
+    ? ""
+    : changes
+        .filter((one) => !UNWAITED.has(one.stands.step))
+        .map(landingWords)
+        .join("; ");
   const was = await landsAt(tend, head);
   if (words === "") return was === null ? LOOKED : endLands(tend, head);
   return was?.words === words &&

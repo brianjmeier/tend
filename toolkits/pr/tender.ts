@@ -283,7 +283,6 @@ export const tendIfNobody = async (
   const byWords =
     [...(await tendersOf(tend, ref))].find((one) => one !== tendy) ?? null;
   if (byWords !== null) return { kind: "taken", by: byWords };
-  let before: TendyId | null = null;
   const changed = await changeAt<Adopted>(tend, keyOf(ref), (record) => {
     const tending = record.tending;
     const tender = tenderOf(tend, tending);
@@ -307,7 +306,6 @@ export const tendIfNobody = async (
           why: leftByYouWords(ref, tending.left.why),
         },
       };
-    before = (tending?.tendy ?? null) as TendyId | null;
     return {
       record: {
         ...record,
@@ -316,10 +314,7 @@ export const tendIfNobody = async (
       value: TENDED,
     };
   });
-  if (changed.kind === "refused") return changed;
-  if (before !== null && before !== tendy)
-    await dropUpstream(tend, before, ref);
-  return changed.value;
+  return changed.kind === "refused" ? changed : changed.value;
 };
 
 export const letGoIfNobody = async (
@@ -976,11 +971,14 @@ const leaveAs = async (
   });
   if (changed.kind === "refused") return changed;
   if (changed.value.kind === "refused") return changed.value;
-  await tend.settled(me, keyOf(ref));
-  await dropUpstream(tend, me, ref);
-  return changed.value.told === null
+  const { told } = changed.value;
+  for (const left of told === null ? [me] : [me, told]) {
+    await tend.settled(left, keyOf(ref));
+    await dropUpstream(tend, left, ref);
+  }
+  return told === null
     ? wrote({ left: linkOf(ref) })
-    : tellTender(tend, me, changed.value.told, ref, said);
+    : tellTender(tend, me, told, ref, said);
 };
 
 export const OFF_HERE = "pr.offHere";

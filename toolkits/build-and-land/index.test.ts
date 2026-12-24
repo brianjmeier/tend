@@ -1177,6 +1177,17 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     expect(toHead()).toHaveLength(1);
   });
 
+  test("while one change is with the garden lead, another open change promises the head nothing either, so the head is reminded of the one it must act on", async () => {
+    const { loop, built, reviewer } = await handedInAgain();
+    const { g, shows, look, head } = loop;
+    await changesAsked(loop, built, reviewer);
+    shows(built);
+    await look();
+    await loop.start("lid", "Build the lid.");
+    await look();
+    expect(g.promised(head)).toEqual([]);
+  });
+
   test("a change with the garden lead is the head's own to act on, so the head is not promised it until it goes back to review", async () => {
     const { loop, built, reviewer } = await handedInAgain();
     const { g, shows, look, head } = loop;
