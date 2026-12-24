@@ -25,6 +25,7 @@ import {
   TEND,
   why,
 } from "../github/fixtures";
+import { FIX_THE_KIND } from "../review/index";
 import pr from "./index";
 import {
   allSent,
@@ -341,6 +342,13 @@ const sentBodies = (g: Garden): readonly string[] =>
   );
 
 describe("pr.reply", () => {
+  test("its words say a finding is one example of a kind of mistake, in the review toolkit's own sentence", () => {
+    expect([
+      FIX_THE_KIND.startsWith("A finding is one example of a kind of mistake"),
+      pr.tools.reply.says.includes(FIX_THE_KIND),
+    ]).toEqual([true, true]);
+  });
+
   test("a reply reaches a thread outside the latest hundred on the same pull request", async () => {
     const g = planted("t0ken");
     const http = g.world.http;

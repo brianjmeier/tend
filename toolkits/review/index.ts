@@ -212,6 +212,9 @@ export const EMPTY_SUMMARY =
 export const CHANGES_NEED_FINDINGS =
   'a "changes" review needs at least one finding that says what to change';
 
+export const FIX_THE_KIND =
+  "A finding is one example of a kind of mistake: fix the kind, not only the line named, wherever else the change holds it, and say where you looked when you answer it.";
+
 export const FINDING_WORDS =
   "each finding names a file's path, a line from 1 on the new side of the change, and a body that says what goes wrong and when";
 
