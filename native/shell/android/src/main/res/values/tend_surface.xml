@@ -13,7 +13,7 @@
     <string name="tend_talk">Talk to your Tendy</string>
     <string name="tend_talk_widget">Talk to your Tendy</string>
     <string name="tend_talk_listening">Listening on this phone</string>
-    <string name="tend_talk_listening_through">Listening through your phone\'s voice input</string>
+    <string name="tend_talk_listening_through">Listening through your phone\'s voice input, which may send the sound off the phone</string>
     <string name="tend_talk_beside">With the text of %1$s</string>
     <string name="tend_talk_leave_out">Leave out</string>
     <string name="tend_talk_cancel">Cancel</string>

@@ -5581,7 +5581,8 @@
         "struct": {
           "seen": {
             "list": "text"
-          }
+          },
+          "shown": "flag"
         }
       },
       "answer": {

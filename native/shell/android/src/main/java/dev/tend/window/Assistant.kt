@@ -16,6 +16,7 @@ import android.service.voice.VoiceInteractionSession
 import android.service.voice.VoiceInteractionSessionService
 import android.speech.RecognitionService
 import android.speech.SpeechRecognizer
+import androidx.annotation.RequiresApi
 
 object Assistant {
   // From Android 13 an app can say its recognition service is not one for other apps to use. Before that, choosing Tend could take dictation away from them.
@@ -46,7 +47,8 @@ class TendAssistantSessions : VoiceInteractionSessionService() {
   override fun onNewSession(args: Bundle?): VoiceInteractionSession = TendAssistantSession(this)
 }
 
-// Takes the text of the screen the person was on, then hands over to the card that listens.
+// Takes the text of the screen the person was on, then hands over to the card that listens. Android offers Tend as the assistant only from 13.
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 class TendAssistantSession(context: Context) : VoiceInteractionSession(context) {
   private val main = Handler(Looper.getMainLooper())
   private val withoutSight = Runnable { talk(null) }
@@ -78,7 +80,7 @@ class TendAssistantSession(context: Context) : VoiceInteractionSession(context) 
     if (!waiting) return
     waiting = false
     main.removeCallbacks(withoutSight)
-    context.startActivity(TalkActivity.asking(context, Talks.HOME, seen))
+    startAssistantActivity(TalkActivity.asking(context, Talks.HOME, seen))
     hide()
   }
 

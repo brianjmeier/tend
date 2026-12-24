@@ -65,6 +65,7 @@ import {
   type NativePhone,
 } from "../kit/offered";
 import { heldArrivals, type HeldArrivals } from "./arrivals";
+import type { Visibility } from "../transcript/visibility";
 import { Errands } from "./errand";
 import { Sharing } from "./share";
 import { Talking } from "./talk";
@@ -111,6 +112,7 @@ export type PhoneAppProps = {
   readonly links: Links;
   readonly clock: Clock;
   readonly every: Every;
+  readonly visibility: Visibility;
   readonly garden: (client: Client, reach: GardenReach) => ReactNode;
 };
 
@@ -227,6 +229,7 @@ type PairedProps = {
   readonly crypto: Cryptography;
   readonly clock: Clock;
   readonly every: Every;
+  readonly visibility: Visibility;
   readonly garden: PhoneAppProps["garden"];
   readonly native: NativePhone;
   readonly onShown: Links["shown"];
@@ -245,6 +248,7 @@ function Paired(props: PairedProps) {
     pairing,
     crypto,
     clock,
+    visibility,
     garden,
     native,
     arrivals,
@@ -255,6 +259,11 @@ function Paired(props: PairedProps) {
     onLeave,
   } = props;
   const state = useSyncExternalStore(client.watch, client.state);
+  const [inFront, setInFront] = useState(true);
+  useEffect(
+    () => visibility.watch((seen) => setInFront(seen === "shown")),
+    [visibility],
+  );
   const [seen, setSeen] = useState(false);
   if (state.kind === "up" && !seen) setSeen(true);
   const met =
@@ -355,6 +364,7 @@ function Paired(props: PairedProps) {
       />
       <Errands
         on={state.kind === "up" && read !== null && read.platform === "android"}
+        shown={inFront}
         call={client.call}
         clock={clock}
         ask={onAsk}
@@ -518,6 +528,7 @@ export function PhoneApp({
   links,
   clock,
   every,
+  visibility,
   garden,
 }: PhoneAppProps) {
   const { name, device } = named;
@@ -995,6 +1006,7 @@ export function PhoneApp({
         crypto={reach.crypto}
         clock={clock}
         every={every}
+        visibility={visibility}
         garden={garden}
         native={nativePhone}
         arrivals={arrivals}

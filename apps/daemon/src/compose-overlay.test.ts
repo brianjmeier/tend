@@ -866,7 +866,7 @@ test("words said to the phone reach Home as the person's, alone or with the app 
 
 test("Home on another machine asks the phone paired with this one for one thing and hears what the person pressed; no garden inside it holds the call, and with no phone open or an errand no phone takes it is told so in words", async () => {
   const pair = await linkedPairOn(
-    await homeHolds("phone.do"),
+    ACCEPTANCE,
     (under) => realBuild(`${under}/builds`, SDK),
     FAKE_REPO,
     "yolo",
@@ -919,6 +919,7 @@ test("Home on another machine asks the phone paired with this one for one thing 
 
     const polled = rpc(pair.home, "phone.errands", pair.home.app, {
       seen: [],
+      shown: true,
     });
     const asked = until(
       () => ask(timer),

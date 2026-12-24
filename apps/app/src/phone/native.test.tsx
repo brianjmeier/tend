@@ -262,6 +262,7 @@ const drawn = (
 ) =>
   render(
     <PhoneApp
+      visibility={fakeVisibility()}
       keep={keep}
       reach={{
         lines: fake.lines,

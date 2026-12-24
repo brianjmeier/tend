@@ -45,8 +45,12 @@ const bench = () => {
     });
   };
   const polled: PhoneErrands[] = [];
-  const poll = (seen: readonly string[], signal = NEVER): void => {
-    void errands.next({ seen }, signal).then((read) => {
+  const poll = (
+    seen: readonly string[],
+    signal = NEVER,
+    shown = true,
+  ): void => {
+    void errands.next({ seen, shown }, signal).then((read) => {
       polled.push(read);
     });
   };
@@ -162,6 +166,25 @@ describe("what Home asks of the person's phone", () => {
     ).toEqual(others.map(() => refused("denied", HOME_ALONE_ASKS)));
     for (let at = 0; at <= ERRANDS_MOST; at++) ask(TEA);
     await turn();
-    expect(settled).toEqual([refused("invalid", ERRANDS_FULL)]);
+    expect(settled).toEqual([refused("unreachable", ERRANDS_FULL)]);
+  });
+
+  test("a phone with Tend behind another app is not open, and one that closed its read is gone at once", async () => {
+    const { ask, settled, poll, turn } = bench();
+    const behind = new AbortController();
+    poll([], behind.signal, false);
+    ask(TEA);
+    await turn();
+    behind.abort();
+    const closing = new AbortController();
+    poll([], closing.signal);
+    closing.abort();
+    await turn();
+    ask(MAPS);
+    await turn();
+    expect(settled).toEqual([
+      refused("unreachable", PHONE_AWAY),
+      refused("unreachable", PHONE_AWAY),
+    ]);
   });
 });

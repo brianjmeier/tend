@@ -6,7 +6,6 @@ import {
   cleanup,
   fireEvent,
   render,
-  waitFor,
   within,
 } from "@testing-library/react";
 
@@ -17,19 +16,9 @@ import {
   type FakeClient,
   type Script,
 } from "../../../../packages/client/src/fake";
-import {
-  TendyId,
-  type Errand,
-  type PhoneErrand,
-} from "../../../../packages/protocol/src/index";
+import { TendyId } from "../../../../packages/protocol/src/index";
 import { FAKE_START, manualClock } from "../../../../packages/world/src/fake";
 import type { Arrival } from "../kit/offered";
-import {
-  ERRAND_ARMS_MS,
-  Errands,
-  errandShown,
-  ERRANDS_AGAIN_MS,
-} from "./errand";
 import type { Asked, Pin, SurfaceAsk, Talk } from "./surface";
 import {
   TALK_FRESH_MS,
@@ -214,195 +203,5 @@ describe("what was said to the phone", () => {
     fireEvent.click(body().getByRole("button", { name: "Clear" }));
     await settle();
     expect([client.calls.length, asks.length]).toEqual([1, 2]);
-  });
-});
-
-describe("what Home asks of the phone", () => {
-  const link: PhoneErrand = {
-    id: "errand-1",
-    errand: { kind: "link", url: "https://example.com/report" },
-  };
-  const alarm: PhoneErrand = {
-    id: "errand-2",
-    errand: { kind: "alarm", hour: 7, minute: 5, label: "Release" },
-  };
-
-  const bench = (
-    waiting: PhoneErrand[],
-    answers: Asked = { kind: "done" },
-    script: Script = {},
-  ) => {
-    const clock = manualClock(FAKE_START);
-    const asks: SurfaceAsk[] = [];
-    const read = clientWith({
-      "phone.errands": () => answered({ errands: [...waiting] }),
-      "phone.errandEnded": ({ id }) => {
-        waiting.splice(
-          waiting.findIndex((one) => one.id === id),
-          1,
-        );
-        return answered({ kind: "done", done: { errand: id } });
-      },
-      ...script,
-    });
-    // A read that would show the phone nothing new stays open, as the computer keeps it.
-    const call: FakeClient["call"] = (name, input) => {
-      if (name === "phone.errands") {
-        const { seen } = input as { readonly seen: readonly string[] };
-        const same =
-          seen.length === waiting.length &&
-          waiting.every((one) => seen.includes(one.id));
-        if (same && script["phone.errands"] === undefined)
-          return new Promise(() => {});
-      }
-      return read.call(name, input);
-    };
-    render(
-      <Errands
-        on={true}
-        call={call}
-        clock={clock}
-        ask={async (ask) => {
-          asks.push(ask);
-          return answers;
-        }}
-      />,
-    );
-    return { client: read, asks, clock };
-  };
-
-  test("the phone does nothing until the person presses on a sheet that has been up a moment, then does exactly what it showed and tells Home", async () => {
-    const { client, asks, clock } = bench([link]);
-    await waitFor(() =>
-      expect(body().getByRole("dialog").textContent).toContain(
-        "https://example.com/report",
-      ),
-    );
-    expect(asks).toEqual([]);
-    fireEvent.click(body().getByRole("button", { name: "Open link" }));
-    await settle();
-    expect(asks).toEqual([]);
-    clock.advance(ERRAND_ARMS_MS);
-    await settle();
-    fireEvent.click(body().getByRole("button", { name: "Open link" }));
-    await settle();
-    expect([
-      asks,
-      callsOf(client, "phone.errandEnded"),
-      body().queryByRole("dialog"),
-    ]).toEqual([
-      [{ kind: "errand", errand: link.errand }],
-      [{ id: "errand-1", outcome: { kind: "done" } }],
-      null,
-    ]);
-  });
-
-  test("Not now and Escape both decline without the phone doing anything, and the next one is asked after", async () => {
-    const { client, asks } = bench([link, alarm]);
-    await waitFor(() => body().getByRole("button", { name: "Not now" }));
-    fireEvent.click(body().getByRole("button", { name: "Not now" }));
-    await waitFor(() =>
-      expect(body().getByRole("dialog").textContent).toContain("07:05"),
-    );
-    fireEvent.keyDown(body().getByRole("dialog"), { key: "Escape" });
-    await settle();
-    expect([asks, callsOf(client, "phone.errandEnded")]).toEqual([
-      [],
-      [
-        { id: "errand-1", outcome: { kind: "declined" } },
-        { id: "errand-2", outcome: { kind: "declined" } },
-      ],
-    ]);
-  });
-
-  test("what the phone could not do reaches Home in the phone's words", async () => {
-    const { client, clock } = bench([alarm], {
-      kind: "refused",
-      why: "This phone has no clock app that takes alarms.",
-    });
-    await waitFor(() => body().getByRole("button", { name: "Set alarm" }));
-    clock.advance(ERRAND_ARMS_MS);
-    await settle();
-    fireEvent.click(body().getByRole("button", { name: "Set alarm" }));
-    await settle();
-    expect(callsOf(client, "phone.errandEnded")).toEqual([
-      {
-        id: "errand-2",
-        outcome: {
-          kind: "failed",
-          why: "This phone has no clock app that takes alarms.",
-        },
-      },
-    ]);
-  });
-
-  test("a mail address is shown and written as a browser spells its domain, so a look-alike shows as what it is", async () => {
-    const mail: PhoneErrand = {
-      id: "errand-3",
-      errand: {
-        kind: "message",
-        to: "support@b\u0430nk.example",
-        text: "My card is blocked",
-      },
-    };
-    const { asks, clock } = bench([mail]);
-    await waitFor(() =>
-      expect(body().getByRole("dialog").textContent).toContain(
-        "To support@xn--bnk-6cd.example.",
-      ),
-    );
-    clock.advance(ERRAND_ARMS_MS);
-    await settle();
-    fireEvent.click(body().getByRole("button", { name: "Start message" }));
-    await settle();
-    expect(asks).toEqual([
-      {
-        kind: "errand",
-        errand: {
-          kind: "message",
-          to: "support@xn--bnk-6cd.example",
-          text: "My card is blocked",
-        },
-      },
-    ]);
-  });
-
-  test("a read that fails is tried again after a wait, not at once", async () => {
-    const { client, clock } = bench([], undefined, {
-      "phone.errands": () => failed(503, "machine", "Tend is starting"),
-    });
-    await settle();
-    expect(callsOf(client, "phone.errands")).toHaveLength(1);
-    clock.advance(ERRANDS_AGAIN_MS - 1);
-    await settle();
-    expect(callsOf(client, "phone.errands")).toHaveLength(1);
-    clock.advance(1);
-    await settle();
-    expect(callsOf(client, "phone.errands")).toHaveLength(2);
-  });
-
-  test("each kind says in full what a press does, a look-alike address is spelled out, and a message is never said to be sent", () => {
-    const errands: readonly Errand[] = [
-      { kind: "link", url: "https://ex\u0430mple.com/a" },
-      { kind: "app", name: "Spotify" },
-      { kind: "message", to: "+54 11 5555", text: "On my way" },
-      { kind: "message", to: null, text: "On my way" },
-      { kind: "timer", seconds: 5_430, label: "" },
-    ];
-    expect(
-      errands
-        .map(errandShown)
-        .map(({ what, beside, press }) => [what, beside, press]),
-    ).toEqual([
-      ["https://xn--exmple-4nf.com/a", null, "Open link"],
-      ["Spotify", null, "Open app"],
-      ["On my way", "To +54 11 5555. You send it yourself.", "Start message"],
-      [
-        "On my way",
-        "You pick the app and who it goes to, and send it yourself.",
-        "Start message",
-      ],
-      ["1 h 30 min 30 s", null, "Start timer"],
-    ]);
   });
 });

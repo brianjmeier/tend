@@ -777,7 +777,7 @@
   "phone.do": {
     "errand": { "kind": "alarm", "hour": 7, "minute": 30, "label": "Release" }
   },
-  "phone.errands": { "seen": ["errand-1"] },
+  "phone.errands": { "seen": ["errand-1"], "shown": true },
   "phone.errandEnded": {
     "id": "errand-1",
     "outcome": { "kind": "failed", "why": "No app called Spotify is here." }

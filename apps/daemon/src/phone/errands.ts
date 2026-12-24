@@ -30,7 +30,7 @@ export const PHONE_AWAY =
   "Tend is not open on an Android phone, so nothing was asked. The person opens Tend on their phone, or does it themselves.";
 
 export const PHONE_SILENT =
-  "Tend heard no press from the phone in time, and the question is gone from it. Most likely nothing was done: check with the person before you ask again.";
+  "Tend heard no answer from the phone in time, and the question is gone from it. If the person pressed, the phone could not say so: check with them before you ask again.";
 
 export const PHONE_DECLINED =
   "The person said no on their phone, so nothing was done. Do not ask for the same thing again unless they bring it up.";
@@ -87,7 +87,8 @@ export const errandsOn = ({
   const held = new Map<string, Waiting>();
   const phones = new Set<() => void>();
   let going: unknown = null;
-  const open = (): boolean => phones.size > 0 || going !== null;
+  let shownNow = false;
+  const open = (): boolean => shownNow && (phones.size > 0 || going !== null);
   const changed = (): void => {
     for (const wake of [...phones]) wake();
   };
@@ -100,7 +101,7 @@ export const errandsOn = ({
         return Promise.resolve(refused("denied", HOME_ALONE_ASKS));
       if (!open()) return Promise.resolve(refused("unreachable", PHONE_AWAY));
       if (held.size >= ERRANDS_MOST)
-        return Promise.resolve(refused("invalid", ERRANDS_FULL));
+        return Promise.resolve(refused("unreachable", ERRANDS_FULL));
       if (signal.aborted)
         return Promise.resolve(refused("gone", PHONE_STOPPED));
       return new Promise((resolve) => {
@@ -122,16 +123,17 @@ export const errandsOn = ({
         changed();
       });
     },
-    next: ({ seen }, signal) => {
+    next: ({ seen, shown }, signal) => {
       clock.clearTimeout(going);
       going = null;
+      shownNow = shown;
       return waitedFor({
         clock,
         waiting: phones,
         due: () => !sameAs(seen),
         signal,
         answer: () => {
-          if (phones.size === 0) {
+          if (phones.size === 0 && !signal.aborted) {
             clock.clearTimeout(going);
             going = clock.setTimeout(() => {
               going = null;

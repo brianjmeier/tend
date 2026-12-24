@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { Call } from "../../../../packages/client/src/index";
-import type {
-  Errand,
-  ErrandOutcome,
-  PhoneErrand,
+import {
+  ERRAND_WAIT_MS,
+  type Errand,
+  type ErrandEnded,
+  type ErrandOutcome,
+  type PhoneErrand,
 } from "../../../../packages/protocol/src/index";
 import type { Clock } from "../../../../packages/world/src/index";
 import { outcomeOf } from "../outcome";
@@ -114,6 +116,7 @@ export const errandShown = (asked: Errand): ErrandShown => {
 
 const useErrands = (
   on: boolean,
+  shown: boolean,
   call: Call,
   clock: Pick<Clock, "setTimeout" | "clearTimeout">,
 ): readonly PhoneErrand[] => {
@@ -123,7 +126,7 @@ const useErrands = (
     let current = true;
     let timer: unknown = null;
     const follow = async (seen: readonly string[]): Promise<void> => {
-      const read = outcomeOf(await call("phone.errands", { seen }));
+      const read = outcomeOf(await call("phone.errands", { seen, shown }));
       if (!current) return;
       if (read.kind !== "answer") {
         timer = clock.setTimeout(() => void follow([]), ERRANDS_AGAIN_MS);
@@ -137,8 +140,25 @@ const useErrands = (
       current = false;
       clock.clearTimeout(timer);
     };
-  }, [on, call, clock]);
+  }, [on, shown, call, clock]);
   return errands;
+};
+
+// What the person pressed reaches Home even across a line that drops, until Home's own wait for it is over.
+const REPORT_TRIES = Math.ceil(ERRAND_WAIT_MS / ERRANDS_AGAIN_MS);
+
+const reported = async (
+  call: Call,
+  clock: Pick<Clock, "setTimeout">,
+  ended: ErrandEnded,
+): Promise<void> => {
+  for (let tried = 1; tried <= REPORT_TRIES; tried++) {
+    if (outcomeOf(await call("phone.errandEnded", ended)).kind === "answer")
+      return;
+    await new Promise<void>((resolve) =>
+      clock.setTimeout(resolve, ERRANDS_AGAIN_MS),
+    );
+  }
 };
 
 const outcomeFrom = (asked: Asked): ErrandOutcome =>
@@ -148,16 +168,18 @@ const outcomeFrom = (asked: Asked): ErrandOutcome =>
 
 export function Errands({
   on,
+  shown: inFront,
   call,
   clock,
   ask,
 }: {
   readonly on: boolean;
+  readonly shown: boolean;
   readonly call: Call;
   readonly clock: Pick<Clock, "setTimeout" | "clearTimeout">;
   readonly ask: (ask: SurfaceAsk) => Promise<Asked>;
 }) {
-  const errands = useErrands(on, call, clock);
+  const errands = useErrands(on, inFront, call, clock);
   const [ended, setEnded] = useState<ReadonlySet<string>>(new Set<string>());
   const [armed, setArmed] = useState<string | null>(null);
   const pressing = useRef(false);
@@ -169,7 +191,7 @@ export function Errands({
     const timer = clock.setTimeout(() => setArmed(nextId), ERRAND_ARMS_MS);
     return () => clock.clearTimeout(timer);
   }, [nextId, clock]);
-  if (next === undefined) return null;
+  if (next === undefined || !inFront) return null;
   const { id, errand } = next;
   const end = async (decide: () => Promise<ErrandOutcome>): Promise<void> => {
     if (pressing.current) return;
@@ -177,13 +199,15 @@ export function Errands({
     try {
       const outcome = await decide();
       setEnded((was) => new Set([...was, id]));
-      await call("phone.errandEnded", { id, outcome });
+      await reported(call, clock, { id, outcome });
     } finally {
       pressing.current = false;
     }
   };
-  const decline = (): void =>
+  const decline = (): void => {
+    if (armed !== id) return;
     void end(async () => ({ kind: "declined" }) as const);
+  };
   const shown = errandShown(errand);
   const allowed = plainErrand(errand);
   return (
