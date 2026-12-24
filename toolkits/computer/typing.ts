@@ -1,4 +1,5 @@
 import type { Told } from "./driver";
+import { isPartTyped, PART_MISSING } from "./words";
 
 // In a browser the driver takes about 19 ms for a letter, and nothing ends a call to it. So this is as far as Stop can come late.
 const PIECE = 16;
@@ -60,8 +61,8 @@ const arrivedOf = (
 };
 
 /** Whether the driver stopped in the middle of a text. Its own count of what arrived can be late. */
-export const isCut = ({ code, isCut: cut }: Told["facts"]): boolean =>
-  cut === true || code === "type_text_incomplete";
+export const isCut = (facts: Told["facts"]): boolean =>
+  facts.isCut === true || isPartTyped(facts);
 
 /** What became of one piece. When it ended the typing, why, and whether the piece itself may have been sent. */
 export type Sent =
@@ -111,17 +112,14 @@ export const typesLong = async (
       };
     }
     if (one.told.kind === "refused") {
-      const arrived = arrivedOf(one.told.facts, piece);
+      const { facts } = one.told;
+      const arrived = arrivedOf(facts, piece);
       done += arrived ?? 0;
       if (done === 0) return { kind: "typed", told: one.told };
-      return {
-        kind: "typed",
-        told: told(
-          `The rest was not taken. ${soFar(arrived === null ? piece : "")}. The field may have lost the keyboard. Look, then type the rest with another call.`,
-          true,
-          true,
-        ),
-      };
+      const words = isPartTyped(facts)
+        ? `${soFar([...piece].slice(arrived ?? 0).join(""))}. ${PART_MISSING}`
+        : `The rest was not taken. ${soFar(arrived === null ? piece : "")}. The field may have lost the keyboard. Look, then type the rest with another call.`;
+      return { kind: "typed", told: told(words, true, true) };
     }
     done += lengthOf(piece);
     isSeen &&= one.told.facts.verified === true;

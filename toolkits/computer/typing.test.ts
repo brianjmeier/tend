@@ -189,14 +189,20 @@ describe("a long text", () => {
 
 describe("a piece that a field took in part which cannot be read", () => {
   const WORDS = "a line of words ".repeat(10);
+  const ADVICE =
+    "Part of the text may be missing or stand in another field. Do not type it again yet: while another window covers this one, a look can be late too. Take over with computer.takeOver and look, or ask the person, before you type the rest.";
   /** The driver takes the pieces before this one whole, and says this many letters of it arrived. */
-  const typed = async (nth: number, delivered_chars: Json) => {
+  const typed = async (
+    nth: number,
+    delivered_chars: Json,
+    words: string = WORDS,
+  ) => {
     let parts = 0;
     const { g, mac, tend } = await ready((asked) =>
       asked.tool === "type_text" && (parts += 1) === nth
         ? {
             ...text(
-              "type_text incomplete: delivered some of 16 character(s); retry only the remaining suffix",
+              "type_text incomplete: delivered some of 16 character(s); retry only the remaining suffix\nNext: Only the first few characters landed. Read the field to confirm, then type only the missing rest; do not resend it all.",
               {
                 code: "type_text_incomplete",
                 ...(delivered_chars === null ? {} : { delivered_chars }),
@@ -207,22 +213,33 @@ describe("a piece that a field took in part which cannot be read", () => {
         : calmMac(asked),
     );
     mac.fieldHolds(() => null);
-    const calling = tend.call("computer.type", { ...field, text: WORDS });
+    const calling = tend.call("computer.type", { ...field, text: words });
     return (await timed(g, calling, 5_000)).answer!;
   };
 
-  test("counts with the letters sent, so that the rest repeats none", async () => {
-    for (const [nth, arrived, sent] of [
-      [3, 5, 37],
-      [3, 0, 32],
-      [3, 16, 48],
-      [1, 5, 5],
+  test("is looked at before the rest is typed, whether the text was short or long", async () => {
+    for (const [nth, arrived, words] of [
+      [1, 6, "Lisbon"],
+      [1, 0, "Lisbon"],
+      [1, 5, WORDS],
+      [3, 5, WORDS],
+      [3, null, WORDS],
     ] as const) {
-      const said = wordsOf(await typed(nth, arrived));
-      expect(said).toContain(
-        `The rest was not taken. The first ${sent} of 160 characters were sent. `,
-      );
+      const said = wordsOf(await typed(nth, arrived, words));
+      expect(said).toContain(ADVICE);
+      expect(said).not.toMatch(/retry|suffix|landed|missing rest/i);
     }
+  });
+
+  test("counts for at least the letters the driver saw, and says how many more there may be", async () => {
+    for (const [nth, arrived, sent, more] of [
+      [3, 5, 37, 11],
+      [3, 0, 32, 16],
+      [1, 5, 5, 11],
+    ] as const)
+      expect(wordsOf(await typed(nth, arrived))).toContain(
+        `The first ${sent} of 160 characters were sent, and up to ${more} more may have been. `,
+      );
   });
 
   test("may have arrived whole, when the driver gives no number that makes sense", async () => {
@@ -232,10 +249,8 @@ describe("a piece that a field took in part which cannot be read", () => {
       );
   });
 
-  test("keeps the driver's reason when nothing at all was typed", async () => {
-    const answer = await typed(1, 0);
-    expect(answer.kind).toBe("refused");
-    expect(wordsOf(answer)).toContain("incomplete");
+  test("is refused when the driver saw nothing of the text arrive", async () => {
+    expect((await typed(1, 0)).kind).toBe("refused");
   });
 });
 

@@ -84,11 +84,18 @@ export const NO_KEYBOARD =
   "That field did not take the keyboard of its page, so nothing was done. Click it with computer.click, then look again and set it.";
 export const TARGET_CHANGED =
   "What you aimed at moved, changed or went away since your look, so nothing was done. Look again, and aim by what it shows now.";
-/** Why the driver sent nothing after comparing the window with the look, or null when that is not why. */
+/** The driver counts what it reads back from the field, which can be late or not all that was typed. */
+export const PART_MISSING =
+  "Part of the text may be missing or stand in another field. Do not type it again yet: while another window covers this one, a look can be late too. Take over with computer.takeOver and look, or ask the person, before you type the rest.";
+export const isPartTyped = (facts: {
+  readonly [key: string]: unknown;
+}): boolean => facts.code === "type_text_incomplete";
+/** Why the driver did not do it, or not all of it, in Tend's words, or null when its own say enough. */
 export const whyRefused = (facts: {
   readonly [key: string]: unknown;
 }): string | null => {
   if (facts.code === "select_menu_would_raise_window") return WEB_DROPDOWN;
+  if (isPartTyped(facts)) return PART_MISSING;
   if (typeof facts.reason !== "string") return null;
   return (
     WHY_REFUSED[facts.reason] ??
