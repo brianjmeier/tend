@@ -12,13 +12,12 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
 import {
+  codeFilesIn,
   daemonCompile,
   headOf,
   hostTarget,
   RUNTIME,
   sdkDigest,
-  sdkFilesIn,
-  shippedFilesIn,
 } from "../../apps/pack/src/index";
 import { lines } from "../../packages/programs/src/lines";
 import {
@@ -254,13 +253,11 @@ const told = async (root: string): Promise<Seen> => {
     ["PATH", process.env.PATH ?? ""],
     ["HOME", root],
   ];
-  const [carried, shipped, head] = await Promise.all([
-    sdkFilesIn(files, REPO),
-    shippedFilesIn(files, REPO),
+  const [carried, head] = await Promise.all([
+    codeFilesIn(files, REPO),
     headOf(realWorld().processes, env, REPO),
   ]);
-  if (carried.kind === "refused")
-    throw new Error("the tree's SDK is not whole");
+  if (carried.kind === "refused") throw new Error(carried.why);
   if (head.kind === "refused") throw new Error(head.why);
   const digested = await sdkDigest(files, REPO);
   if (digested.kind === "refused")
@@ -282,7 +279,7 @@ const told = async (root: string): Promise<Seen> => {
   const [native, portable] = await Promise.all([
     compile("native", "tend-daemon"),
     compile(target, RUNTIME),
-    writeFiles(code, [...shipped, ...carried.paths]).then(() =>
+    writeFiles(code, carried.paths).then(() =>
       writeFile(`${code}/roles/saver.ts`, SAVER),
     ),
     mkdir(own, { recursive: true }),
