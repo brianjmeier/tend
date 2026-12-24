@@ -1146,20 +1146,42 @@ describe("the person's Mac", () => {
     });
   });
 
-  test("nothing is typed while a password field has the keyboard", async () => {
+  test.each([
+    ["on", false, /click nothing until then/],
+    ["on", true, /click the field you want/],
+    ["left", false, /Click the field you want/],
+    ["left", true, /Click the field you want/],
+  ] as const)(
+    "nothing is typed while secure keyboard entry is %s and the Tendy has taken over: %s, and it hears whether a click helps",
+    async (secure, isOver, says) => {
+      const { tend, mac } = ready();
+      await look(tend);
+      if (isOver) await tend.call("computer.takeOver", { why: "sorting" });
+      mac.now({ secure });
+      for (const [call, input] of [
+        ["computer.type", { ...click, text: "hello" }],
+        ["computer.key", { ...click, keys: ["return"] }],
+        ["computer.key", { ...click, keys: ["command", "v"] }],
+      ] as const) {
+        const said = why(await tend.call(call, input));
+        expect(said).toContain("secure keyboard entry on");
+        expect(said).toMatch(says);
+        expect(said).toContain("so nothing was done");
+      }
+      for (const tool of ["type_text", "press_key", "hotkey"])
+        expect(mac.asked.map((one) => one.tool)).not.toContain(tool);
+      expect((await tend.call("computer.click", click)).kind).toBe("done");
+    },
+  );
+
+  test("where the person may be typing in an app that was left so, the Tendy hears to take over first", async () => {
     const { tend, mac } = ready();
     await look(tend);
-    mac.now({ secure: true });
-    for (const [call, input] of [
-      ["computer.type", { ...click, text: "hello" }],
-      ["computer.key", { ...click, keys: ["return"] }],
-      ["computer.key", { ...click, keys: ["command", "v"] }],
-    ] as const)
-      expect(why(await tend.call(call, input))).toContain(
-        "secure keyboard entry on",
-      );
-    for (const tool of ["type_text", "press_key", "hotkey"])
-      expect(mac.asked.map((one) => one.tool)).not.toContain(tool);
+    mac.now({ secure: "left", persons: true });
+    const said = why(
+      await tend.call("computer.type", { ...click, text: "hello" }),
+    );
+    expect(said).toContain("only once you have taken over");
   });
 
   // What the driver is sent is the contract with it: no action here can show its effect.
@@ -1182,9 +1204,9 @@ describe("the person's Mac", () => {
       ],
       [
         "type",
-        { element: element_token, text: "</a>" },
+        { element: element_token, text: "<" },
         "type_text",
-        { element_token, text: "</a>", literal: true },
+        { element_token, text: "<", literal: true },
       ],
       ["key", { keys: ["return"] }, "press_key", { key: "return" }],
       ["key", { keys: ["Enter"] }, "press_key", { key: "return" }],
