@@ -21,7 +21,14 @@ import { handedToChildren } from "../github/sign-in";
 import { dismissalOf, mention, shape, type PrFacts } from "../github/facts";
 import { commented, ownWords, replied, type Reply } from "../garden/voice";
 import { drawSeed } from "./progress";
-import { discussion, fresh, type PrRef, type Refused, invalid } from "./reads";
+import {
+  checkoutOf,
+  discussion,
+  fresh,
+  invalid,
+  type PrRef,
+  type Refused,
+} from "./reads";
 import {
   REFUSED_BY_GITHUB,
   reviewerOf,
@@ -712,14 +719,6 @@ const kindOf = (file: string): "image" | "video" | null => {
   if (IMAGES.includes(extension)) return "image";
   if (VIDEOS.includes(extension)) return "video";
   return null;
-};
-
-const checkoutOf = (tend: Tend): string | null => {
-  if (tend.caller.kind !== "tendy") return null;
-  const tendy = tend.caller.who.tendy;
-  return (
-    tend.roster().entries.find((entry) => entry.id === tendy)?.worktree ?? null
-  );
 };
 
 const canonical = async (tend: Tend, path: string): Promise<string | null> => {

@@ -6,6 +6,7 @@ import {
   type Control,
   type Critical,
   type Decoder,
+  type Refuses,
   type SettingDeclaration,
   type SettingRead,
   type Tend,
@@ -22,6 +23,7 @@ export type Rulings = {
   readonly dismissalListsFindings: boolean;
   readonly holdMarker: string;
   readonly holdHours: number;
+  readonly mostFiles: number | null;
   readonly reviewBot: string | null;
 };
 
@@ -36,6 +38,7 @@ export const DEFAULT_RULINGS: Rulings = {
   dismissalListsFindings: false,
   holdMarker: "",
   holdHours: 24,
+  mostFiles: null,
   reviewBot: null,
 };
 
@@ -52,6 +55,7 @@ const DECLARED: readonly Declared[] = [
   "dismissalListsFindings",
   "holdMarker",
   "holdHours",
+  "mostFiles",
 ];
 
 const LABELS: { readonly [K in Declared]: string } = {
@@ -74,6 +78,8 @@ const LABELS: { readonly [K in Declared]: string } = {
     "The marker a reviewer writes in a pull request comment, as <!-- marker head=commit -->, to make Tend wait for their review before it lands that commit. Empty turns holds off",
   holdHours:
     "The most hours Tend waits on a reviewer's hold, counted from when its comment was last written",
+  mostFiles:
+    "The most files a pull request may change: a branch that changes more is not opened until it is split. Empty turns the limit off",
 };
 
 const BY_AGENTS: readonly Declared[] = [
@@ -104,14 +110,18 @@ const CRITICAL: { readonly [K in Declared]: Critical } = {
   dismissalListsFindings: { why: DISMISSING, runs: "never" },
   holdMarker: { why: LANDING, runs: "never" },
   holdHours: { why: LANDING, runs: "never" },
+  mostFiles: {
+    why: "it decides which pull requests may be opened without splitting",
+    runs: "never",
+  },
 };
 
 const idOf = (field: Declared): string => `pr.${field}`;
 
 const written = (
-  value: boolean | string | number | readonly string[],
+  value: boolean | string | number | readonly string[] | null,
 ): boolean | string | number =>
-  typeof value === "object" ? value.join(", ") : value;
+  value === null ? "" : typeof value === "object" ? value.join(", ") : value;
 
 const HOLD_HOURS_MOST = 168;
 
@@ -134,6 +144,34 @@ const refusesLogins = (value: unknown): string | null => {
     : `"${wrong}" cannot be a GitHub login: one is letters, digits and hyphens, at most 39`;
 };
 
+const COUNT = /^[1-9]\d*$/;
+
+const mostFilesIn = (said: string): number | null | "wrong" => {
+  const trimmed = said.trim();
+  if (trimmed === "") return null;
+  return COUNT.test(trimmed) ? Number(trimmed) : "wrong";
+};
+
+const refusesMostFiles = (value: unknown): string | null =>
+  typeof value === "string" && mostFilesIn(value) === "wrong"
+    ? `"${value.trim()}" is not a number of files: write a whole number from 1, or leave it empty`
+    : null;
+
+const mostFiles: Decoder<number | null> = {
+  decode: (value, where, refuse) => {
+    const said = text.decode(value, where, refuse);
+    const most = mostFilesIn(said);
+    return most === "wrong"
+      ? refuse(`${where} must be a whole number from 1, or empty`)
+      : most;
+  },
+};
+
+const refusesOf = (field: Declared): Refuses => {
+  if (field === "protectedReviewers") return refusesLogins;
+  return field === "mostFiles" ? refusesMostFiles : refusesNothing;
+};
+
 export const SETTINGS: readonly SettingDeclaration[] = DECLARED.map(
   (field) => ({
     shownOn: BY_AGENTS.includes(field) ? "agent" : "page",
@@ -142,7 +180,7 @@ export const SETTINGS: readonly SettingDeclaration[] = DECLARED.map(
     label: LABELS[field],
     default: written(DEFAULT_RULINGS[field]),
     control: controlOf(written(DEFAULT_RULINGS[field])),
-    refuses: field === "protectedReviewers" ? refusesLogins : refusesNothing,
+    refuses: refusesOf(field),
     critical: CRITICAL[field],
   }),
 );
@@ -190,6 +228,7 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
   const dismissalListsFindings = read("dismissalListsFindings", flag);
   const holdMarker = read("holdMarker", text);
   const holdHours = read("holdHours", whole);
+  const mostFilesRead = read("mostFiles", mostFiles);
   if (followUpsOnceApproved.kind === "refused") return followUpsOnceApproved;
   if (landNeedsApproval.kind === "refused") return landNeedsApproval;
   if (stackedStayDrafts.kind === "refused") return stackedStayDrafts;
@@ -200,6 +239,7 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
   if (dismissalListsFindings.kind === "refused") return dismissalListsFindings;
   if (holdMarker.kind === "refused") return holdMarker;
   if (holdHours.kind === "refused") return holdHours;
+  if (mostFilesRead.kind === "refused") return mostFilesRead;
   return {
     kind: "rulings",
     rulings: {
@@ -213,6 +253,7 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
       dismissalListsFindings: dismissalListsFindings.value,
       holdMarker: holdMarker.value.trim(),
       holdHours: holdHours.value,
+      mostFiles: mostFilesRead.value,
       reviewBot: reviewBotOf(tend),
     },
   };
