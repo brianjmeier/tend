@@ -7,6 +7,7 @@ import {
   type FakeRepo,
 } from "../../../../packages/repo/src/fake";
 import {
+  nestedWords,
   oversizedWords,
   parseRemote,
   type Remote,
@@ -401,7 +402,9 @@ describe("worktrees", () => {
     );
     fake.touch(held.at);
     fake.create(held.at);
-    const changes = parseRefName("refs/tend/changes/t-ash/ash-work") as RefName;
+    const changes = parseRefName(
+      "refs/tend/changes/t-ash/ash-work/1",
+    ) as RefName;
     const logged: string[] = [];
     const reports: string[] = [];
     const stop = new AbortController();
@@ -476,12 +479,12 @@ describe("worktrees", () => {
     });
     expect(await kept.giveUp(dirty, null)).toEqual({
       kind: "removed",
-      changes: ref("refs/tend/changes/t-cedar/cedar-work"),
+      changes: ref("refs/tend/changes/t-cedar/cedar-work/1"),
     });
     expect(await kept.giveUp(both, null)).toEqual({
       kind: "archived",
       ref: ref("refs/tend/archive/t-dock/dock-work"),
-      changes: ref("refs/tend/changes/t-dock/dock-work"),
+      changes: ref("refs/tend/changes/t-dock/dock-work/1"),
     });
     expect(await heldBy(kept)).toEqual([]);
   });
@@ -558,6 +561,27 @@ describe("worktrees", () => {
     await sweeping;
 
     expect(counts).toEqual([1, 1, 2, 2, 3, 3]);
+    expect((await heldBy(kept)).map((one) => one.owner)).toEqual([ash]);
+  });
+
+  test("give up keeps a worktree holding a git repository of its own, naming it, and removes nothing", async () => {
+    const fake = served();
+    const kept = over(fake);
+    const held = tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    fake.touch(held.at);
+    fake.nest(held.at, "vendor/lib");
+
+    expect(await kept.giveUp(held, null)).toEqual({
+      kind: "failed",
+      at: held.at,
+      why: nestedWords(["vendor/lib"]),
+    });
     expect((await heldBy(kept)).map((one) => one.owner)).toEqual([ash]);
   });
 
@@ -1028,7 +1052,7 @@ describe("a worktree given up is checked out again by its owner's next checkout"
     const seen = await given(repo, kept, (at) => {
       repo.touch(at);
     });
-    const changes = parseRefName("refs/tend/changes/t-ash/ash") as RefName;
+    const changes = parseRefName("refs/tend/changes/t-ash/ash/1") as RefName;
     const laid = await kept.layBack(seen.again, changes);
     const read = await repo.checkout(seen.again.at);
     expect([seen.up, seen.read.changed, laid, read, seen.held]).toEqual([
@@ -1229,7 +1253,7 @@ describe("giving up a worktree answers what happened, one reason for each way it
     );
     expect(seen.up).toEqual({
       kind: "removed",
-      changes: parseRefName("refs/tend/changes/t-ash/ash-work") as RefName,
+      changes: parseRefName("refs/tend/changes/t-ash/ash-work/1") as RefName,
     });
   });
 
@@ -1381,7 +1405,7 @@ describe("a worktree no Tendy owns", () => {
         at: dirty.at,
         given: {
           kind: "removed",
-          changes: ref("refs/tend/changes/t-birch/birch-work"),
+          changes: ref("refs/tend/changes/t-birch/birch-work/1"),
         },
       },
       { kind: "removed", at: clean.at, given: REMOVED },

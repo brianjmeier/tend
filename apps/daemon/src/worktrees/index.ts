@@ -73,6 +73,7 @@ export type GaveUp =
 export type SavedChanges = {
   readonly tendy: TendyId;
   readonly branch: string;
+  readonly save: number;
   readonly remote: Remote;
   readonly ref: RefName;
   readonly files: number;
@@ -136,7 +137,7 @@ export type Worktrees = {
     | { readonly kind: "saved"; readonly saved: readonly SavedChanges[] }
     | RepoFault
   >;
-  dropSaved(tendy: TendyId, branch: string): Promise<Dropped>;
+  dropSaved(tendy: TendyId, branch: string, save: number): Promise<Dropped>;
   held(): Promise<
     { readonly kind: "held"; readonly held: readonly Held[] } | RepoFault
   >;
@@ -390,12 +391,22 @@ export const worktrees = (
   const savedOf = (remote: Remote, saved: Saved): SavedChanges | null => {
     const rest = saved.ref.slice(CHANGES.length);
     const cut = rest.indexOf("/");
+    const last = rest.lastIndexOf("/");
     const tendy = TendyId.parse(rest.slice(0, cut));
-    if (!saved.ref.startsWith(CHANGES) || cut < 1 || tendy.kind !== "id")
+    const save = Number(rest.slice(last + 1));
+    if (
+      !saved.ref.startsWith(CHANGES) ||
+      cut < 1 ||
+      last <= cut + 1 ||
+      tendy.kind !== "id" ||
+      !Number.isSafeInteger(save) ||
+      save < 1
+    )
       return null;
     return {
       tendy: tendy.id,
-      branch: rest.slice(cut + 1),
+      branch: rest.slice(cut + 1, last),
+      save,
       remote,
       ref: saved.ref,
       files: saved.files,
@@ -441,11 +452,13 @@ export const worktrees = (
   const dropSaved = async (
     tendy: TendyId,
     branch: string,
+    save: number,
   ): Promise<Dropped> => {
     const listed = await savedIn();
     if (listed.kind !== "saved") return listed;
     const found = listed.saved.find(
-      (one) => one.tendy === tendy && one.branch === branch,
+      (one) =>
+        one.tendy === tendy && one.branch === branch && one.save === save,
     );
     if (found === undefined) return { kind: "none" };
     const dropped = await repo.dropChanges(found.dir, found.ref);

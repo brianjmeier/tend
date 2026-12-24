@@ -16,7 +16,9 @@ import {
   detachedWords,
   keptNowhereWords,
   movedOnWords,
+  nestedWords,
   noDefaultWords,
+  savedAt,
   strandedOntoWords,
   strandedWords,
   switchedWords,
@@ -50,6 +52,11 @@ export type FakeRepo = Repo & {
     at: string,
     bytes: number,
   ): { readonly kind: "created"; readonly file: string } | RepoFault;
+  nest(
+    at: string,
+    path: string,
+  ): { readonly kind: "nested"; readonly path: string } | RepoFault;
+  nesting(at: string): readonly string[];
   grow(
     at: string,
     file: string,
@@ -103,6 +110,7 @@ type Tree = {
   on: Branch;
   changes: readonly string[];
   untracked: ReadonlyMap<string, number>;
+  nested: readonly string[];
   detached: CommitId | null;
   underway: Underway | null;
   readonly ignored: Map<string, Ignored>;
@@ -332,6 +340,13 @@ export const fakeRepo = (): FakeRepo => {
         tree.untracked = new Map([...tree.untracked, [file, bytes]]);
       return dirtied(at, "created", file);
     },
+    nest: (at, path) => {
+      const tree = trees.get(at);
+      if (tree === undefined) return { kind: "missing", path: at };
+      tree.nested = [...tree.nested, path];
+      return { kind: "nested", path };
+    },
+    nesting: (at) => trees.get(at)?.nested ?? [],
     grow: (at, file, bytes) => {
       const tree = trees.get(at);
       if (tree === undefined || !tree.untracked.has(file))
@@ -512,6 +527,7 @@ export const fakeRepo = (): FakeRepo => {
         on: branch,
         changes: [],
         untracked: new Map(),
+        nested: [],
         detached: null,
         underway: null,
         ignored: new Map(),
@@ -555,14 +571,20 @@ export const fakeRepo = (): FakeRepo => {
       if (tree === undefined) return { kind: "missing", path: at };
       const checked = head(at, "remove");
       if ("kind" in checked) return checked;
+      if (tree.nested.length > 0)
+        return {
+          kind: "refused",
+          why: nestedWords([...tree.nested].sort()),
+        };
       const over = [...tree.untracked]
         .filter(([, bytes]) => bytes > most)
         .map(([file, bytes]) => ({ file, bytes, stamp: `${bytes}` }))
         .sort((one, other) => one.file.localeCompare(other.file));
       if (over.length > 0) return { kind: "oversized", files: over, most };
       const dirty = tree.changes.length > 0;
+      const saved = savedAt(changes, [...checked.local.kept.keys()]);
       if (dirty)
-        checked.local.kept.set(changes, {
+        checked.local.kept.set(saved, {
           on: checked.tip,
           files: tree.changes,
           bytes: tree.changes.reduce(
@@ -571,7 +593,7 @@ export const fakeRepo = (): FakeRepo => {
           ),
         });
       trees.delete(at);
-      return { kind: "removed", changes: dirty ? changes : null };
+      return { kind: "removed", changes: dirty ? saved : null };
     },
     saved: async (dir) => {
       const local = clones.get(dir.path);

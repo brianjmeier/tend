@@ -1433,6 +1433,7 @@
           "tendy": "t-moss",
           "name": "Moss",
           "branch": "t-moss",
+          "save": 1,
           "repository": "https://github.com/o/shed.git",
           "files": 2,
           "bytes": 1024,
@@ -1444,7 +1445,7 @@
   "worktrees.drop": {
     "kind": "done",
     "done": {
-      "dropped": "refs/tend/changes/t-moss/t-moss",
+      "dropped": "refs/tend/changes/t-moss/t-moss/1",
       "files": 2,
       "bytes": 1024
     }

@@ -222,7 +222,7 @@ describe("worktrees over real git", () => {
       encoder.encode("birch's notes\n"),
     );
     const changes = parseRefName(
-      "refs/tend/changes/t-birch/birch-work",
+      "refs/tend/changes/t-birch/birch-work/1",
     ) as RefName;
     expect(await kept.giveUp(theirs, null)).toEqual({
       kind: "removed",

@@ -53,6 +53,10 @@ const benchOf = (repo: FakeRepo): Bench => ({
   fill: async () => {},
   ignoreNew: async (at) => answered(repo.ignoreNew(at), "ignored").file,
   large: async (at, bytes) => answered(repo.large(at, bytes), "created").file,
+  nestedClone: async (at) =>
+    answered(repo.nest(at, "vendor/lib"), "nested").path,
+  submodule: async (at) => answered(repo.nest(at, "sub"), "nested").path,
+  holds: async (at, path) => repo.nesting(at).includes(path),
   kept: async (dir, changes) => repo.kept(dir, changes),
   commit: async (at) => {
     const made = repo.commit(at);

@@ -12183,7 +12183,7 @@ describe("a restore brings its worktree back by what its end left", () => {
     const answer = await b.roster.restore(tendy, PERSON);
     const checkout = await setup.repo.checkout(at);
     const changes = parseRefName(
-      `refs/tend/changes/${tendy}/${tendy}`,
+      `refs/tend/changes/${tendy}/${tendy}/1`,
     ) as RefName;
     const clones = await setup.repo.clones();
     const dir = clones.kind === "clones" ? clones.clones[0]!.dir : null;
@@ -12224,10 +12224,53 @@ describe("a restore brings its worktree back by what its end left", () => {
       doneAll({
         restored: tendy,
         work: `${nameIn(b, tendy)}'s changes that were not committed were not laid back in its worktree, and stay in this machine's clone.`,
-        changes: `refs/tend/changes/${tendy}/${tendy}`,
+        changes: `refs/tend/changes/${tendy}/${tendy}/1`,
         why: "the branch moved on",
       }),
       [tendy],
+    ]);
+    await b.stop();
+  });
+
+  test("a second end after a refused lay-back saves anew beside the first, and the next restore lays back the newest, the one its record names", async () => {
+    const plain = worktreeSetup();
+    let refusing = true;
+    const setup: Setup = {
+      ...plain,
+      repo: {
+        ...plain.repo,
+        layBack: async (at, changes) =>
+          refusing
+            ? { kind: "refused", why: "the branch moved on" }
+            : plain.repo.layBack(at, changes),
+      },
+    };
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    choose(setup, b.roster.root()!, REMOTE);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const at = `${TREES}/${tendy}`;
+    const saveOf = (n: number): RefName =>
+      parseRefName(`refs/tend/changes/${tendy}/${tendy}/${n}`) as RefName;
+    plain.repo.touch(at);
+    await ended(b, tendy);
+    await b.roster.restore(tendy, PERSON);
+    refusing = false;
+    plain.repo.create(at);
+    await ended(b, tendy);
+    const was = recordOf(b, tendy).worktree;
+    const answer = await b.roster.restore(tendy, PERSON);
+    const clones = await plain.repo.clones();
+    const dir = clones.kind === "clones" ? clones.clones[0]!.dir : null;
+    expect([
+      was,
+      answer,
+      dir === null ? dir : plain.repo.kept(dir, saveOf(1)),
+      dir === null ? dir : plain.repo.kept(dir, saveOf(2)),
+    ]).toEqual([
+      { kind: "removed", changes: saveOf(2) },
+      done("restored", tendy),
+      ["README"],
+      null,
     ]);
     await b.stop();
   });
@@ -12348,7 +12391,7 @@ describe("an end answers what became of the ended Tendy's work, in words an agen
       doneAll({
         ended: tendy,
         work: `${name}'s folder is gone, and its changes that were not committed are kept in this machine's clone: they come back when the person restores ${name}.`,
-        changes: `refs/tend/changes/${tendy}/${tendy}`,
+        changes: `refs/tend/changes/${tendy}/${tendy}/1`,
       }),
     );
   });
@@ -12363,7 +12406,7 @@ describe("an end answers what became of the ended Tendy's work, in words an agen
         ended: tendy,
         work: `${name}'s folder is gone, its commits that were on no pushed branch are kept with it in the archive, and its changes that were not committed in this machine's clone: they come back when the person restores ${name}.`,
         ref: `refs/tend/archive/${tendy}/${tendy}`,
-        changes: `refs/tend/changes/${tendy}/${tendy}`,
+        changes: `refs/tend/changes/${tendy}/${tendy}/1`,
       }),
     );
   });
@@ -12925,7 +12968,7 @@ describe("the person forgets an ended Tendy", () => {
         ? null
         : setup.repo.kept(
             dir,
-            parseRefName(`refs/tend/changes/${dirty}/${dirty}`) as RefName,
+            parseRefName(`refs/tend/changes/${dirty}/${dirty}/1`) as RefName,
           ),
     ).toEqual(["README"]);
     expect(reported).toEqual([
@@ -16837,7 +16880,7 @@ describe("a deletion a Tendy proposes for one of its own, which the person confi
       },
       {
         kind: "changes",
-        ref: `refs/tend/changes/${changedOne}/${changedOne}`,
+        ref: `refs/tend/changes/${changedOne}/${changedOne}/1`,
         commits: null,
       },
       {

@@ -621,7 +621,8 @@
   "worktrees.drop": {
     "machine": "mac",
     "tendy": "t-moss",
-    "branch": "t-moss"
+    "branch": "t-moss",
+    "save": 1
   },
   "mail.deliver": {
     "to": "t-quiet-heron",
