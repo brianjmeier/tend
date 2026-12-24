@@ -231,6 +231,8 @@ export const leaves = variants({
   checkout: { at: text, why: text },
 });
 
+export const THIS_MACHINE = "this machine";
+
 /** Versions before this one pushed the commits an ended Tendy left to refs of this name. */
 const ON_THE_REMOTE = "refs/tend/archive/";
 
@@ -240,9 +242,7 @@ export const isOnTheRemote = (ref: string): boolean =>
 export const refPlaceWords = (ref: string, machine: string): string =>
   isOnTheRemote(ref)
     ? `at ${ref} on the remote`
-    : `at ${ref} in ${machine}'s clone`;
-
-export const THIS_MACHINE = "this machine";
+    : `at ${ref} in ${machine === THIS_MACHINE ? "this machine's clone" : `the clone on ${machine}`}`;
 
 export type ArchivedLine = MessageOf<typeof archivedLine>;
 export const archivedLine = message({

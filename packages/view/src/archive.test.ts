@@ -77,7 +77,7 @@ describe("the archive's rows", () => {
       ).rows.map((row) => row.stays),
     ).toEqual([
       "Its commits that were never pushed can no longer be restored: they stay only at refs/tend/commits/t-moss/4f1 in this machine's clone.",
-      "Its commits that were never pushed can no longer be restored: they stay only at refs/tend/commits/t-moss/4f1 in devbox's clone.",
+      "Its commits that were never pushed can no longer be restored: they stay only at refs/tend/commits/t-moss/4f1 in the clone on devbox.",
       "Nothing of it stays.",
     ]);
   });

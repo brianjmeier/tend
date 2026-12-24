@@ -82,6 +82,7 @@ import {
   type FakeRepo,
 } from "../../../../packages/repo/src/fake";
 import {
+  commitsGoneWords,
   detachedWords,
   parseRemote,
   type Remote,
@@ -12739,7 +12740,7 @@ describe("a restore brings its worktree back by what its end left", () => {
     await b.stop();
   });
 
-  const endedEarlier = async (reported: string[]) => {
+  const endedEarlier = async (reported: string[], dirty = false) => {
     const setup = { ...worktreeSetup(), reported };
     const fake = fakeWorld(FAKE_START);
     const b = await bench(fake, setup);
@@ -12750,7 +12751,11 @@ describe("a restore brings its worktree back by what its end left", () => {
     if (made.kind !== "committed") throw new Error("no commit");
     const ref = parseRefName(`refs/tend/archive/${tendy}/${tendy}`) as RefName;
     await setup.repo.push(`${TREES}/${other}`, { to: ref, lease: null }, null);
+    if (dirty) setup.repo.touch(`${TREES}/${tendy}`);
     await ended(b, tendy);
+    const changes = dirty
+      ? (parseRefName(`refs/tend/changes/${tendy}/${tendy}/1`) as RefName)
+      : null;
     await b.writer.commit(
       () =>
         new Map([
@@ -12758,7 +12763,7 @@ describe("a restore brings its worktree back by what its end left", () => {
             partKey(["roster", "tendies", tendy]),
             {
               ...(recordOf(b, tendy) as unknown as Record<string, Json>),
-              worktree: { kind: "archived", ref, changes: null },
+              worktree: { kind: "archived", ref, changes },
             },
           ],
         ]),
@@ -12782,6 +12787,32 @@ describe("a restore brings its worktree back by what its end left", () => {
       checkout.kind === "checkout" ? checkout.checkout.ahead : checkout,
       repo.tip(REMOTE, ref),
     ]).toEqual([done("restored", tendy), 1, commit]);
+    await b.stop();
+  });
+
+  test("ended by an earlier version whose ref was since deleted from the remote: its changes are still laid back on its branch", async () => {
+    const { b, repo, tendy, ref } = await endedEarlier([], true);
+    repo.unref(REMOTE, ref);
+    const answer = await b.roster.restore(tendy, PERSON);
+    const checkout = await repo.checkout(`${TREES}/${tendy}`);
+    expect([
+      answer,
+      checkout.kind === "checkout" ? checkout.checkout.changed : checkout,
+    ]).toEqual([done("restored", tendy), true]);
+    await b.stop();
+  });
+
+  test("ended by an earlier version whose ref was since deleted from the remote, with no changes: it is restored, and the answer says its commits could not be checked", async () => {
+    const { b, repo, tendy, ref } = await endedEarlier([]);
+    repo.unref(REMOTE, ref);
+    expect(await b.roster.restore(tendy, PERSON)).toEqual(
+      doneAll({
+        restored: tendy,
+        work: `${nameIn(b, tendy)}'s branch is as Tend found it: what was kept for it was not laid back.`,
+        ref,
+        why: commitsGoneWords(branchOf(tendy), ref),
+      }),
+    );
     await b.stop();
   });
 
@@ -12810,6 +12841,7 @@ describe("a restore brings its worktree back by what its end left", () => {
           kind: "refused",
           why: "the branch moved on",
         }),
+        layBack: async () => ({ kind: "refused", why: "so did its changes" }),
       },
     };
     const b = await bench(fakeWorld(FAKE_START), setup);
@@ -12822,7 +12854,7 @@ describe("a restore brings its worktree back by what its end left", () => {
     expect(await b.roster.restore(tendy, PERSON)).toEqual(
       doneAll({
         restored: tendy,
-        work: `${nameIn(b, tendy)}'s commits that were on no pushed branch were not laid back in its worktree.`,
+        work: `${nameIn(b, tendy)}'s branch is as Tend found it: what was kept for it was not laid back.`,
         ref: commitsAt(tendy, made.commit),
         changes: `refs/tend/changes/${tendy}/${tendy}/1`,
         why: "the branch moved on",
@@ -13082,7 +13114,7 @@ describe("an end answers what became of the ended Tendy's work, in words an agen
     expect(answer).toEqual(
       doneAll({
         ended: tendy,
-        work: `${name}'s folder is gone, and its commits that were on no pushed branch are kept in this machine's clone: they come back when the person restores ${name}.`,
+        work: `${name}'s folder is gone, and its commits that were on no pushed branch are kept in this machine's clone: restoring ${name} brings them back, unless its own branch there has other commits that were never pushed.`,
         ref: commitsAt(tendy, made[0]!),
       }),
     );
@@ -13110,7 +13142,7 @@ describe("an end answers what became of the ended Tendy's work, in words an agen
     expect(answer).toEqual(
       doneAll({
         ended: tendy,
-        work: `${name}'s folder is gone, its commits that were on no pushed branch and its changes that were not committed are kept in this machine's clone: they come back when the person restores ${name}.`,
+        work: `${name}'s folder is gone, its commits that were on no pushed branch and its changes that were not committed are kept in this machine's clone: restoring ${name} brings them back, unless its own branch there has other commits that were never pushed.`,
         ref: commitsAt(tendy, made[0]!),
         changes: `refs/tend/changes/${tendy}/${tendy}/1`,
       }),

@@ -41,7 +41,7 @@ const foreverOne = (row: ArchivedRowView): string =>
   `This deletes the archived Tendy's record and its conversation for good. ${row.stays} This cannot be undone.`;
 
 const foreverAll = (count: number): string =>
-  `This deletes ${count === 1 ? "the archived Tendy's record and its conversation" : `the ${count} archived Tendies' records and their conversations`} for good. Work that was never pushed can no longer be restored: it stays only in the clone Tend kept it in. This cannot be undone.`;
+  `This deletes ${count === 1 ? "the archived Tendy's record and its conversation" : `the ${count} archived Tendies' records and their conversations`} for good. Work that was never pushed can no longer be restored: it stays only in the clone Tend kept it in. Commits an earlier version of Tend pushed stay on the remote. This cannot be undone.`;
 
 const nearest = (element: HTMLElement | null): void =>
   element?.scrollIntoView?.({ block: "nearest" });

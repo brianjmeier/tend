@@ -683,6 +683,13 @@ export const repoClauses: Readonly<
       const kept = ref(`refs/tend/commits/${WORK}/${last}`);
       done("keepCommit", await repo.keepCommit(at, kept, last));
       done("keepCommit again", await repo.keepCommit(at, kept, last));
+      done("dropCommit", await repo.dropCommit(at, kept, last));
+      faulted(
+        await repo.layBackCommits(at, kept),
+        "refused",
+        "a commit dropped from its ref is still kept on it",
+      );
+      done("keepCommit", await repo.keepCommit(at, kept, last));
       same(
         "remoteTip",
         done("remoteTip", await repo.remoteTip(at, kept, null)).commit,

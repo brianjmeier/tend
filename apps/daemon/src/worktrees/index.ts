@@ -382,11 +382,18 @@ export const worktrees = (
   const keep = async (
     worktree: Worktree,
     commit: CommitId,
-  ): Promise<{ readonly kind: "kept"; readonly ref: RefName } | RepoFault> => {
+  ): Promise<
+    | {
+        readonly kind: "kept";
+        readonly ref: RefName;
+        readonly commit: CommitId;
+      }
+    | RepoFault
+  > => {
     const ref = refOf("commits", worktree, commit);
     if (typeof ref !== "string") return ref;
     const kept = await repo.keepCommit(worktree.at, ref, commit);
-    return kept.kind === "kept" ? { kind: "kept", ref } : kept;
+    return kept.kind === "kept" ? { kind: "kept", ref, commit } : kept;
   };
 
   const repositories = (
@@ -436,6 +443,12 @@ export const worktrees = (
       signal,
       wanted,
     );
+    if (
+      commits !== null &&
+      removed.kind !== "removed" &&
+      removed.kind !== "missing"
+    )
+      await repo.dropCommit(worktree.at, commits.ref, commits.commit);
     if (removed.kind === "nested") return nestedOf(worktree, removed);
     if (removed.kind === "oversized")
       return {

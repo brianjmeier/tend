@@ -272,6 +272,32 @@ describe("worktrees", () => {
     ]);
   });
 
+  test("give up that cannot remove the worktree leaves no ref behind, however often it is tried", async () => {
+    const fake = served();
+    const kept = over(fake);
+    const held = tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    fake.detach(held.at);
+    const clones = await fake.clones();
+    const dir = clones.kind === "clones" ? clones.clones[0]!.dir : null;
+    const seen: unknown[] = [];
+    for (let tries = 0; tries < 3; tries += 1) {
+      fake.commit(held.at);
+      const gave = await kept.giveUp(held, "refuse", null, () => true);
+      seen.push([gave.kind, fake.commitsKept(dir!)]);
+    }
+    expect(seen).toEqual([
+      ["failed", []],
+      ["failed", []],
+      ["failed", []],
+    ]);
+  });
+
   test("a new Worktrees over the same repository, as after a restart, lists every worktree with its owner", async () => {
     const fake = served();
     const before = over(fake);

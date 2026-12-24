@@ -25,7 +25,7 @@ import { githubRepositoryOf, type Origins } from "../../world/src/github";
 import {
   absentWords,
   commitsApartWords,
-  commitsNowhereWords,
+  commitsGoneWords,
   checkoutWords,
   conflictedWords,
   defaultWords,
@@ -1757,6 +1757,32 @@ export const gitRepo = (
       return typeof kept === "string" ? { kind: "kept" } : kept;
     });
 
+  const unkept = async (
+    clone: string,
+    ref: RefName,
+    commit: string,
+  ): Promise<RepoFault | null> => {
+    const dropped = await done({ kind: "clone", clone }, [
+      "update-ref",
+      "-d",
+      "--",
+      ref,
+      commit,
+    ]);
+    return typeof dropped === "string" ? null : dropped;
+  };
+
+  const dropCommit = (
+    at: string,
+    from: RefName,
+    commit: CommitId,
+  ): Promise<{ readonly kind: "dropped" } | RepoFault> =>
+    serially(async () => {
+      const found = await find(at, "local");
+      if ("kind" in found) return found;
+      return (await unkept(found.clone, from, commit)) ?? { kind: "dropped" };
+    });
+
   const layBackCommits = (
     at: string,
     commits: RefName,
@@ -1771,7 +1797,8 @@ export const gitRepo = (
         tracking(commits) ?? commits,
       ]);
       const kept = here ?? theirs;
-      if (kept === null) return refusedBy(commitsNowhereWords(commits));
+      if (kept === null)
+        return refusedBy(commitsGoneWords(found.kept.branch, commits));
       const missing = await counted(found.clone, [kept, "--not", head]);
       if (typeof missing !== "number") return missing;
       if (missing > 0) {
@@ -1793,15 +1820,9 @@ export const gitRepo = (
         );
         if (typeof laid !== "string") return laid;
       }
-      if (here === null) return { kind: "laid-back" };
-      const dropped = await done({ kind: "clone", clone: found.clone }, [
-        "update-ref",
-        "-d",
-        "--",
-        commits,
-        here,
-      ]);
-      return typeof dropped === "string" ? { kind: "laid-back" } : dropped;
+      const stuck =
+        here === null ? null : await unkept(found.clone, commits, here);
+      return stuck ?? { kind: "laid-back" };
     });
 
   const unpushed = (
@@ -2653,6 +2674,7 @@ export const gitRepo = (
     checkout,
     removeWorktree,
     keepCommit,
+    dropCommit,
     layBackCommits,
     layBack,
     repositoriesIn,

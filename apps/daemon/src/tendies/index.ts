@@ -174,6 +174,7 @@ import type {
   BranchFrom,
   Remote,
   Worktree,
+  RepoFault,
 } from "../../../../packages/repo/src/index";
 import type { Data, Tendy } from "../../../../packages/view/src/index";
 import type { Cut, Revived } from "../boot/revive";
@@ -1174,12 +1175,12 @@ const workOf = (
     return { work: `${name}'s reading copy of the repository is gone.` };
   if (gave.kind === "archived" && gave.changes === null)
     return {
-      work: `${name}'s folder is gone, and its commits that were on no pushed branch are kept in this machine's clone: they come back when the person restores ${name}.`,
+      work: `${name}'s folder is gone, and its commits that were on no pushed branch are kept in this machine's clone: restoring ${name} brings them back, unless its own branch there has other commits that were never pushed.`,
       ref: gave.ref,
     };
   if (gave.kind === "archived")
     return {
-      work: `${name}'s folder is gone, its commits that were on no pushed branch and its changes that were not committed are kept in this machine's clone: they come back when the person restores ${name}.`,
+      work: `${name}'s folder is gone, its commits that were on no pushed branch and its changes that were not committed are kept in this machine's clone: restoring ${name} brings them back, unless its own branch there has other commits that were never pushed.`,
       ref: gave.ref,
       changes: gave.changes,
     };
@@ -4976,22 +4977,15 @@ const roster = (
     }
     if (place.kind !== "worktree" || checkout.at === null)
       return done("restored", record.id);
-    if (given?.kind === "archived") {
-      const laid = await worktrees
-        .layBackCommits(heldAt(checkout.at, record.id), given.ref)
-        .catch(
-          (error: unknown) =>
-            ({ kind: "refused", why: thrownWords(error) }) as const,
-        );
-      if (laid.kind !== "laid-back")
-        return doneAll({
-          restored: record.id,
-          work: `${record.name}'s commits that were on no pushed branch were not laid back in its worktree.`,
-          ref: given.ref,
-          ...(given.changes === null ? {} : { changes: given.changes }),
-          why: faultWords(laid),
-        });
-    }
+    const at = heldAt(checkout.at, record.id);
+    const refusedBy = (error: unknown): RepoFault => ({
+      kind: "refused",
+      why: thrownWords(error),
+    });
+    const commits =
+      given?.kind === "archived"
+        ? await worktrees.layBackCommits(at, given.ref).catch(refusedBy)
+        : null;
     const changes =
       given === null
         ? null
@@ -5000,21 +4994,32 @@ const roster = (
           : goneSince
             ? await newestSave(record.id)
             : null;
-    if (changes === null) return done("restored", record.id);
-    const laid = await worktrees
-      .layBack(heldAt(checkout.at, record.id), changes)
-      .catch(
-        (error: unknown) =>
-          ({ kind: "refused", why: thrownWords(error) }) as const,
-      );
-    return laid.kind === "laid-back"
-      ? done("restored", record.id)
-      : doneAll({
-          restored: record.id,
-          work: `${record.name}'s changes that were not committed were not laid back in its worktree, and stay in this machine's clone.`,
-          changes,
-          why: faultWords(laid),
-        });
+    // Changes go back only on the commit they were made on, so once they are
+    // back the commits under them are too.
+    const laid =
+      changes === null
+        ? commits
+        : await worktrees.layBack(at, changes).catch(refusedBy);
+    if (laid === null || laid.kind === "laid-back")
+      return done("restored", record.id);
+    if (
+      given?.kind === "archived" &&
+      commits !== null &&
+      commits.kind !== "laid-back"
+    )
+      return doneAll({
+        restored: record.id,
+        work: `${record.name}'s branch is as Tend found it: what was kept for it was not laid back.`,
+        ref: given.ref,
+        ...(changes === null ? {} : { changes }),
+        why: faultWords(commits),
+      });
+    return doneAll({
+      restored: record.id,
+      work: `${record.name}'s changes that were not committed were not laid back in its worktree, and stay in this machine's clone.`,
+      changes,
+      why: faultWords(laid),
+    });
   };
 
   const restore = (tendy: TendyId, by: Hand): Promise<Answer> =>

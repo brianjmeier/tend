@@ -1,11 +1,12 @@
 import {
+  placeWordsOf,
   THIS_MACHINE,
   type ArchivedLine,
   type Hand,
   type TendyId,
 } from "../../protocol/src/index";
 import { ageOf } from "./age";
-import { staysOnWords } from "./fill";
+import { staysWords } from "./fill";
 import { roleWordsIn, type Data } from "./index";
 import { compareMatches, exactIdentity, searchScorer } from "./search-match";
 
@@ -125,9 +126,9 @@ export const archiveView = (
         restore: line.kept
           ? { kind: "offered" }
           : { kind: "notKept", words: NOT_KEPT },
-        stays: staysOnWords(
+        stays: staysWords(
           line.leaves,
-          line.machine === here ? THIS_MACHINE : line.machine,
+          line.machine === here ? THIS_MACHINE : placeWordsOf(line.machine),
         ),
       },
     };

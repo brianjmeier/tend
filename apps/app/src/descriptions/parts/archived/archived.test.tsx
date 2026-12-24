@@ -578,7 +578,7 @@ describe("clearing the whole archive", () => {
       name: "Delete everything in the archive",
     });
     expect(confirm.textContent).toContain(
-      "This deletes the 4 archived Tendies' records and their conversations for good. Work that was never pushed can no longer be restored: it stays only in the clone Tend kept it in. This cannot be undone.",
+      "This deletes the 4 archived Tendies' records and their conversations for good. Work that was never pushed can no longer be restored: it stays only in the clone Tend kept it in. Commits an earlier version of Tend pushed stay on the remote. This cannot be undone.",
     );
     fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
     expect(calls("tendies.forget")).toEqual([]);

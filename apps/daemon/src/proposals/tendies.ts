@@ -1,4 +1,4 @@
-import { PERSON } from "../../../../packages/protocol/src/index";
+import { PERSON, placeWordsOf } from "../../../../packages/protocol/src/index";
 import { staysWords } from "../../../../packages/view/src/fill";
 import type { Tendies } from "../tendies/index";
 import { decidedBy, type Source } from "./index";
@@ -12,7 +12,13 @@ export const deletionsProposed =
         : [
             {
               question: `Delete ${line.name} for good?\n${line.deletion.why}`,
-              yes: { label: "Delete", consequence: staysWords(line.leaves) },
+              yes: {
+                label: "Delete",
+                consequence: staysWords(
+                  line.leaves,
+                  placeWordsOf(line.machine),
+                ),
+              },
               no: {
                 label: "Keep",
                 consequence: `${line.name} stays in the archive.`,

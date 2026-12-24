@@ -56,7 +56,6 @@ import {
   questionsOf,
   isOnTheRemote,
   refPlaceWords,
-  THIS_MACHINE,
 } from "../../protocol/src/index";
 import {
   faceOf,
@@ -144,7 +143,7 @@ const commitsStayWords = (ref: string, machine: string): string =>
     ? `Its commits stay ${refPlaceWords(ref, machine)}, since Tend cannot remove them from there yet.`
     : `Its commits that were never pushed can no longer be restored: they stay only ${refPlaceWords(ref, machine)}.`;
 
-export const staysOnWords = (leaves: Leaves, machine: string): string => {
+export const staysWords = (leaves: Leaves, machine: string): string => {
   if (leaves.kind === "commits") return commitsStayWords(leaves.ref, machine);
   if (leaves.kind === "changes")
     return [
@@ -157,9 +156,6 @@ export const staysOnWords = (leaves: Leaves, machine: string): string => {
     return `Its checkout stays at ${leaves.at}: ${leaves.why}.`;
   return "Nothing of it stays.";
 };
-
-export const staysWords = (leaves: Leaves): string =>
-  staysOnWords(leaves, THIS_MACHINE);
 
 type Place = {
   readonly at: (
