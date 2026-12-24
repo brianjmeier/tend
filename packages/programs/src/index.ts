@@ -432,6 +432,8 @@ export type Running = {
   stop(): Promise<Interrupt>;
   answer(id: AskedId, answer: AskAnswer): Promise<AskTaken>;
   compact(keep: string | null): Promise<Delivered>;
+  // Looks for the background work it last said runs, and says "none" when it finds no sign of it.
+  recheckBackground(): Promise<void>;
 };
 
 export type CallKind = "edit" | "read" | "mcp" | "web" | "other";

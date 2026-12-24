@@ -519,6 +519,7 @@ const startRunning = (
       poke();
       return { kind: "accepted" };
     },
+    recheckBackground: async () => {},
     compact: async (keep): Promise<Delivered> => {
       if (ended) return { kind: "gone" };
       if (!shared.can.compact)

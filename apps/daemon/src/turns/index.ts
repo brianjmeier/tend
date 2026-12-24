@@ -394,6 +394,8 @@ export type Ender = (tendy: TendyId, waiting: readonly Delivery[]) => void;
 
 export const STALL_SILENCE_MS = 15 * 60_000;
 
+export const BACKGROUND_RECHECK_MS = 2 * 60 * 60_000;
+
 export const SAYS_KEPT = 256;
 
 export const NO_LONGER_QUEUED =
@@ -919,6 +921,7 @@ const owned = ({
   let inTurn = new Map<SayId, LetterFrom>();
   let afterTurn = new Map<SayId, LetterFrom>();
   let background: BackgroundWork = "none";
+  let recheck: unknown = null;
   let opening = false;
   let pacedAt: number | null = null;
   let cacheUntil: number | null = null;
@@ -929,9 +932,26 @@ const owned = ({
     return background === "running" ? "background" : "nothing";
   };
 
+  const unage = (): void => {
+    if (recheck !== null) clock.clearTimeout(recheck);
+    recheck = null;
+  };
+
+  const age = (): void => {
+    unage();
+    recheck = clock.setTimeout(() => {
+      recheck = null;
+      if (rested || gone) return;
+      age();
+      void running.recheckBackground().catch(programError);
+    }, BACKGROUND_RECHECK_MS);
+  };
+
   const backgroundIs = (work: BackgroundWork): void => {
     if (background === work) return;
     background = work;
+    if (work === "running" && !life.aborted) age();
+    else unage();
     tell(tendy, { kind: "background", work });
   };
 
@@ -2295,6 +2315,7 @@ const owned = ({
     () => {
       quiet();
       unidle();
+      unage();
       if (switching !== null) {
         switching.answer({
           kind: { kind: "gone" },

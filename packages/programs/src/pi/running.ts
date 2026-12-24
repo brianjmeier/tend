@@ -352,6 +352,7 @@ export const runningOver = (
         why: `Pi would not abort its turn: ${answer.error}`,
       };
     },
+    recheckBackground: async () => {},
     compact: async (keep): Promise<Delivered> => {
       if (gone) return { kind: "gone" };
       if (busy) return { kind: "busy" };
