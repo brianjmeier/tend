@@ -569,7 +569,7 @@ export const finishing = ({
     if (occasion.kind === "reconciled" && part.round.state !== "open")
       return null;
     if (
-      occasion.kind === "unpromised" &&
+      occasion.kind === "lifted" &&
       part.sending.some(
         (one) => one.key === resultReminderKey(entry.id, part.round.n),
       )
@@ -795,7 +795,13 @@ export const finishing = ({
     const was = partOf(tendy);
     const listed = roster();
     const entry = getTendy(listed, tendy);
-    if (was === "none" || entry === null || open.has(tendy)) return;
+    if (
+      was === "none" ||
+      entry === null ||
+      open.has(tendy) ||
+      was.sending.some((one) => one.to === tendy && one.kind === "reminder")
+    )
+      return;
     const fresh = eachObligation({ ...was, round: afresh(was.round) }, (one) =>
       one.idle ? { ...one, round: afresh(one.round) } : one,
     );

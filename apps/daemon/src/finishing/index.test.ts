@@ -348,6 +348,10 @@ const bench = (shape: Shape) => {
         },
       });
     },
+    wokeAtOnce: (tendy: Tendy): void => {
+      entries.set(tendy, { ...entries.get(tendy)!, snooze: { kind: "awake" } });
+      owned.woke(tendy);
+    },
     woke: async (tendy: Tendy): Promise<void> => {
       entries.set(tendy, { ...entries.get(tendy)!, snooze: { kind: "awake" } });
       owned.woke(tendy);
@@ -1812,6 +1816,26 @@ describe("a time the person gave, a snooze of the Tendy's garden, holds its ende
       2,
       "reminded",
       2,
+    ]);
+  });
+
+  test("a snooze and a promise that end together while the daemon is down remind the Tendy once, and tell its starter nothing until the turn that reminder starts ends", async () => {
+    const b = family(null);
+    await b.promise(CHILD, "lease", "its database", 60_000);
+    b.snoozed(CHILD, AT + 60_000, CHILD);
+    await b.turn(CHILD, IDLE);
+    await b.stop();
+    b.advance(120_000);
+    await b.restart();
+    b.advance(0);
+    b.wokeAtOnce(CHILD);
+    await settle();
+    const woken = [b.sent.map((one) => one.key), roundOf(b.parts.get(CHILD))];
+    await b.turn(CHILD, startedBy(BY_TEND), IDLE);
+    await b.stop();
+    expect([woken, b.sent.map((one) => one.key)]).toEqual([
+      [[REMINDER], { n: 1, state: "reminded" }],
+      [REMINDER, TOLD_IDLE],
     ]);
   });
 
