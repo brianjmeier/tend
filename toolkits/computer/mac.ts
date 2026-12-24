@@ -292,6 +292,12 @@ export type Front = {
 const TYPES = ["press_key", "hotkey"];
 const WRITES = ["type_text", "set_value", ...TYPES];
 
+/** What a field holds, and whether that was as wanted or the same twice in a row, so that no more is on its way. */
+export type Reading = { readonly text: string; readonly isSettled: boolean };
+
+/** What the field of a text held before it, and holds since the driver stopped in the middle. */
+export type Stopped = { readonly before: string; readonly now: Reading };
+
 export type Mac = {
   /** The window of that number, when a Tendy was shown it. */
   listed(window: number): Window | null;
@@ -314,8 +320,8 @@ export type Mac = {
     doing: Doing,
     target: Window,
     element: string,
-    isWanted: (held: string) => boolean,
-  ): Promise<string | null>;
+    isWanted: (text: string) => boolean,
+  ): Promise<Reading | null>;
   /** Reads a window after an action, in a session of its own. */
   after(
     doing: Doing,
@@ -709,41 +715,45 @@ const macOn = (tend: Tend): Mac => {
   /** Whose each window was when it was last asked about. */
   const apps = new Map<number, AppHere>();
 
+  /** A window as the Mac reads it now, in an app the Tendy may use. */
+  const asked = async (
+    doing: Doing,
+    target: Window,
+    more: Fields,
+  ): Promise<Standing> => {
+    const last = apps.get(target.window);
+    // This asks for more than a reading, and the person may have closed the app to the Tendy since.
+    if (more.gives !== undefined && last !== undefined)
+      await judged(doing, last);
+    const said = await bar?.ask({
+      action: "window",
+      window: target.window,
+      exclude: leftOutOn(doing.tend),
+      ...more,
+    });
+    const now = standingIn(said ?? null);
+    if (now === null) throw held("unreachable", UNREAD_APPS);
+    if (now.pid !== target.pid) throw held("gone", NO_WINDOW);
+    await judged(doing, now.app);
+    // Its files are no part of the app, whoever's program draws it.
+    if (now.panel === "up") throw held("denied", PANEL);
+    apps.set(target.window, now.app);
+    // It may have been stopped, or have given the Mac back, while the Mac answered.
+    doing.signal.throwIfAborted();
+    return now;
+  };
+
+  /** The same with no panel up, which the driver is asked about when the Mac cannot tell. */
   const stands = async (
     doing: Doing,
     target: Window,
     more: Fields,
   ): Promise<Standing> => {
-    const read = async (sure: Fields): Promise<Standing> => {
-      const last = apps.get(target.window);
-      // This asks for more than a reading, and the person may have closed the app to the Tendy since.
-      if (more.gives !== undefined && last !== undefined)
-        await judged(doing, last);
-      const said = await bar?.ask({
-        action: "window",
-        window: target.window,
-        exclude: leftOutOn(doing.tend),
-        ...more,
-        ...sure,
-      });
-      const now = standingIn(said ?? null);
-      if (now === null) throw held("unreachable", UNREAD_APPS);
-      if (now.pid !== target.pid) throw held("gone", NO_WINDOW);
-      await judged(doing, now.app);
-      // Its files are no part of the app, whoever's program draws it.
-      if (now.panel === "up") throw held("denied", PANEL);
-      apps.set(target.window, now.app);
-      return now;
-    };
-    let now = await read({});
-    if (now.panel === "unsure") {
-      await hasNoPanel(doing, target);
-      // That takes the driver a while.
-      now = await read({ sure: true });
-    }
-    // It may have been stopped, or have given the Mac back, while the Mac answered.
-    doing.signal.throwIfAborted();
-    return now;
+    const now = await asked(doing, target, more);
+    if (now.panel !== "unsure") return now;
+    await hasNoPanel(doing, target);
+    // That takes the driver a while.
+    return asked(doing, target, { ...more, sure: true });
   };
 
   /** Makes one call to the driver about an app, and says whether the person may have closed that app to the Tendy meanwhile. */
@@ -977,27 +987,30 @@ const macOn = (tend: Tend): Mac => {
     return now;
   };
 
-  /** What a field holds once that is as wanted, or a moment later, or null when it cannot be read. What was written was sent, so nothing that ends the reading makes it undone. */
+  /** What a field holds once that is as wanted, or a moment later, or null when it cannot be read. The driver is not asked for it, since others may have their turn. What was written was sent, so nothing that ends the reading makes it undone. */
   const holds: Mac["holds"] = async (doing, target, element, isWanted) => {
     const { clock } = world;
     const ending = AbortSignal.any([doing.tend.signal, doing.signal]);
     const field =
       looks.get(doing.who.tendy)?.get(target.window)?.fieldOf(element) ?? null;
+    let last: string | null = null;
     for (const began = clock.now(); ;) {
-      const now = await stands({ ...doing, mayRaise: false }, target, {
+      const now = await asked({ ...doing, mayRaise: false }, target, {
         field,
         // Its page may have scrolled to it since.
         begun: true,
         reads: true,
       }).catch(() => null);
-      const held =
-        now?.field === "same" || now?.field === "renamed" ? now.holds : null;
-      if (
-        (held !== null && isWanted(held)) ||
-        ending.aborted ||
-        clock.now() - began >= READS_FOR_MS
-      )
-        return held;
+      const isRead =
+        now?.panel === "none" &&
+        (now.field === "same" || now.field === "renamed");
+      const text = isRead ? now.holds : null;
+      const isAsWanted = text !== null && isWanted(text);
+      if (isAsWanted || ending.aborted || clock.now() - began >= READS_FOR_MS)
+        return text === null
+          ? null
+          : { text, isSettled: isAsWanted || text === last };
+      last = text;
       await sleep(clock, EVERY_MS, ending).catch(() => {});
     }
   };
@@ -1032,27 +1045,32 @@ const macOn = (tend: Tend): Mac => {
           text: piece,
         });
       });
+    let stopped: Stopped | null = null;
     /** Whether the field holds all that was sent, when the driver counted less. Its count can be late. */
     const isAllThere = async (): Promise<boolean> => {
       if (before === null) return false;
       const all = before + sofar;
-      return (
-        (await holds(doing, target, element, (now) => now === all)) === all
-      );
+      const now = await holds(doing, target, element, (text) => text === all);
+      stopped = now === null ? null : { before, now };
+      return now?.text === all;
     };
-    const withBefore = (told: Told): Told => ({
+    const withStop = (told: Told): Told => ({
       ...told,
-      facts: { ...told.facts, before },
+      facts: { ...told.facts, stopped },
     });
     const pieces = piecesOf(String(input.text));
-    if (pieces.length === 1)
-      return withBefore(unlessClosed(await once(pieces[0]!, doing)));
+    if (pieces.length === 1) {
+      const one = await once(pieces[0]!, doing);
+      if (!one.closed && isCut(one.told.facts)) await isAllThere();
+      return withStop(unlessClosed(one));
+    }
     const send = async (piece: string): Promise<Sent> => {
+      const isFirst = !isBegun;
       try {
         const { told, closed } = await once(piece, {
           ...doing,
           // No card asks for an app the person closed in the middle of a text.
-          mayRaise: doing.mayRaise && !isBegun,
+          mayRaise: doing.mayRaise && isFirst,
         });
         isBegun = true;
         if (closed)
@@ -1063,15 +1081,15 @@ const macOn = (tend: Tend): Mac => {
           };
         if (told.kind === "refused" && told.why === LOST)
           return { kind: "ended", why: LOST, piece: "not known" };
-        if (
-          told.kind === "refused" &&
-          isCut(told.facts) &&
-          (await isAllThere())
-        )
-          return {
-            kind: "sent",
-            told: { kind: "told", facts: { verified: true }, pieces: [] },
-          };
+        // Nothing went in when it refused the first piece whole.
+        if (told.kind === "refused" && (isCut(told.facts) || !isFirst)) {
+          const isThere = await isAllThere();
+          if (isThere && isCut(told.facts))
+            return {
+              kind: "sent",
+              told: { kind: "told", facts: { verified: true }, pieces: [] },
+            };
+        }
         return { kind: "sent", told };
       } catch (error) {
         const refusal =
@@ -1094,7 +1112,7 @@ const macOn = (tend: Tend): Mac => {
     };
     const typed = await typesLong(pieces, () => world.clock.now(), send);
     if (typed.kind === "ended") throw held("denied", typed.why);
-    return withBefore(typed.told);
+    return withStop(typed.told);
   };
 
   /** Whose each window is, with those nobody but the person uses left out. */

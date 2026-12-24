@@ -25,6 +25,7 @@ import {
   type Listed,
   type Click,
   type Who,
+  type Stopped,
 } from "./mac";
 import {
   isPageLate,
@@ -476,16 +477,10 @@ const acted = async (
     );
     // What a scroll or a drag did is in the picture, not in the rows.
     if (["scroll", "drag"].includes(name)) return answerOf(told);
-    const { before } = told.facts;
+    const stopped = told.facts.stopped as Stopped | null | undefined;
     const typed =
-      typeof before === "string" && isCut(told.facts)
-        ? await typedSoFar(
-            doing,
-            target,
-            aim as string,
-            input.text as string,
-            before,
-          )
+      stopped != null && isCut(told.facts)
+        ? typedSoFar(input.text as string, stopped)
         : null;
     const said: Told =
       typed !== null && (typed.isAny || told.kind === "told")

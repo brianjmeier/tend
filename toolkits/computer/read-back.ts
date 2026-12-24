@@ -1,6 +1,6 @@
-import { macOf, type Doing } from "./mac";
+import { macOf, type Doing, type Stopped } from "./mac";
 import type { Window } from "./seen";
-import { quoted } from "./words";
+import { PART_MISSING, quoted } from "./words";
 
 const LONGEST_VALUE = 200;
 /** What holds a text letter by letter. Anything else can write a number or the name of an option in its own way. */
@@ -54,28 +54,26 @@ export const readBack = async (
   const role = seen?.fieldOf(element)?.role;
   const isText = role !== undefined && TEXTS.includes(role);
   const isIn = (held: string): boolean => isHeld(held, value, isText);
-  const held = await mac.holds(doing, target, element, isIn);
-  if (held === null) return NOT_READ_BACK;
-  return isIn(held) ? HOLDS_IT : differs(held, value, role);
+  const now = await mac.holds(doing, target, element, isIn);
+  if (now === null) return NOT_READ_BACK;
+  return isIn(now.text) ? HOLDS_IT : differs(now.text, value, role);
 };
 
-/** How far a text came that the driver stopped in the middle of, by what its field held before and holds now. Null when that cannot be read. */
-export const typedSoFar = async (
-  doing: Doing,
-  target: Window,
-  element: string,
+/** How far a text came that the driver stopped in the middle of. */
+export const typedSoFar = (
   text: string,
-  before: string,
-): Promise<{ readonly isAny: boolean; readonly words: string } | null> => {
-  const isWhole = (held: string): boolean => held === before + text;
-  const held = await macOf(doing.tend).holds(doing, target, element, isWhole);
-  if (held === null) return null;
-  if (isWhole(held))
+  { before, now }: Stopped,
+): { readonly isAny: boolean; readonly words: string } => {
+  const held = now.text;
+  if (held === before + text)
     return {
       isAny: true,
       words:
         "Read back, the field holds the whole text. Type none of it again.",
     };
+  // Letters may still be on their way.
+  if (!now.isSettled)
+    return { isAny: true, words: `The text stopped early. ${PART_MISSING}` };
   const arrived = held.startsWith(before) ? held.slice(before.length) : null;
   const holding =
     held === ""

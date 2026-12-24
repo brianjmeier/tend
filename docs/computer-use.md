@@ -349,8 +349,8 @@ spaces into ". ".
 When the driver stops in the middle of a text, Tend reads the field back. While the
 field holds all that was sent, the text goes on. Otherwise the Tendy
 hears how much of the text the field took and what is still missing, so it types only
-that. When the field cannot be read, the Tendy hears that part of the text may be
-missing or stand in another field, and to take over or ask you before it types the rest.
+that. When the field cannot be read, or letters may still be on their way, the Tendy
+hears that part of the text may be missing or stand in another field, and to take over or ask you before it types the rest.
 
 After a click, typing, a key, a set value or a menu, the answer also names the
 rows of the window that are new, changed or gone since the last look, and any

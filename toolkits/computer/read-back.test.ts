@@ -154,6 +154,32 @@ describe("after a value was set", () => {
     expect(words).toContain("the field holds it as you set it");
   });
 
+  test("the driver is not asked for a panel while the field is read back, which leaves it open too", async () => {
+    let looksForPanel = 0;
+    let isSet = false;
+    let mac: ReturnType<typeof playMac> | null = null;
+    const { kind, words } = await sets(
+      [VALUE],
+      VALUE,
+      (asked) => {
+        if (asked.tool === "set_value") {
+          isSet = true;
+          mac!.now({ panel: "unsure" });
+        }
+        if (isSet && String(asked.input.session).endsWith("-panel"))
+          looksForPanel += 1;
+        return as("AXTextField")(asked);
+      },
+      (all) => {
+        mac = all.mac;
+      },
+    );
+    expect(kind).toBe("done");
+    expect(words).toContain("not known whether the field holds it");
+    // Its rows and the app's windows are read after it, with a look for a panel before and after each.
+    expect(looksForPanel).toBe(4);
+  });
+
   test("a field that cannot be read leaves it open, and says so", async () => {
     const { kind, words } = await sets([null]);
     expect(kind).toBe("done");
@@ -289,6 +315,38 @@ describe("after the driver stopped in the middle of a text", () => {
     expect(kind).toBe("done");
     expect(sent.join("")).toBe(LONG);
     expect(words).toContain("All 35 characters were typed.");
+  });
+
+  test("while letters still come in, the Tendy is not told what is missing, and hears not to type it again yet", async () => {
+    let arrived = 0;
+    let pieces = 0;
+    const { kind, words } = await writes(
+      ["computer.type", { text: LONG }],
+      // One more letter at each reading, as on a page that stalls.
+      () => LONG.slice(0, arrived++),
+      (asked) => {
+        if (asked.tool !== "type_text") return as("AXTextField")(asked);
+        pieces += 1;
+        return {
+          ...text("type_text incomplete: delivered some of it.", {
+            code: "type_text_incomplete",
+            delivered_chars: 2,
+            effect: "partial",
+          }),
+          isError: true,
+        };
+      },
+    );
+    expect(pieces).toBe(1);
+    expect(kind).toBe("done");
+    expect(words).toContain("Do not type it again yet");
+    expect(words).not.toContain("Still missing");
+  });
+
+  test("the field is read once for what became of a stopped text, not once more for the words", async () => {
+    const { readings } = await types(LONG, 2, 3, "", "a house");
+    // The first is from before the text, the others within one wait.
+    expect(readings()).toBe(9);
   });
 
   test("a field that cannot be read leaves the driver's own number", async () => {
