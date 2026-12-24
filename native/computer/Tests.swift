@@ -574,6 +574,16 @@ enum Tests {
         precondition(!shows(7, in: [pane(1, 0, 400), target]) && !shows(7, in: [pane(1, 0, 200), pane(2, 200, 200), target]), "one window or two together cover all of it")
         precondition(!shows(7, in: [pane(1, 0, 400)]), "it is on another space, or minimised")
         precondition(shows(7, in: [pane(1, 0, 400, layer: 25), pane(2, 0, 400, "/opt/tend/cua-driver"), target]), "what lies over everything lets it show")
+        // How often an app is asked what lies at a place: it answers one after the other, and stays with the last. Each answer takes it a while, and after eight the time is over.
+        func asked(_ answers: [String?]) -> Int {
+            var count = 0
+            asksUntilSure({ count += 1; return answers[min(count, answers.count) - 1] }, isWeb: { $0 != "row" }, isPage: { $0 == "page" }, same: ==, isOver: { count == 8 }, waits: {})
+            return count
+        }
+        precondition(asked(["button"]) == 2 && asked(["page", "button"]) == 3, "a part of a page counts once it is named twice in a row")
+        precondition(asked(["button", "page", "page", "button"]) == 5 && asked(["link", "button"]) == 3, "Chrome takes an early answer back")
+        precondition(asked(["page"]) == 8, "the bare page may be all there is")
+        precondition(asked(["row"]) == 1 && asked([nil]) == 1, "only a web page answers from before")
         let copy = URL(fileURLWithPath: "/Users/me/Applications/Notes.app")
         let app = URL(fileURLWithPath: "/Applications/Notes.app")
         precondition(isRunning(app, nil, as: app, "") && isRunning(copy, "com.apple.Notes", as: app, "com.apple.Notes"), "a second copy of an app is that app")
