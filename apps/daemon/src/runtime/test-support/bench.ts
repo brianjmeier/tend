@@ -721,6 +721,7 @@ const daemon = async (
       runs: ran,
       conversations: talks,
       repinned: () => {},
+      childEnded: () => {},
       forget: async (tendy) => choices.forget(tendy),
       elsewhere: () => [],
       backyardsElsewhere: () => [],

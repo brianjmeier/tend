@@ -78,7 +78,9 @@ export type RosterEntry = {
 };
 
 export type RestOn =
-  "nothing" | "own" | "started" | "promised" | "approval" | "snoozed";
+  "nothing" | "own" | "started" | "promised" | "lease" | "approval" | "snoozed";
+
+export const LEASE_PROMISE = "lease";
 
 export type Snooze =
   | { readonly kind: "awake" }

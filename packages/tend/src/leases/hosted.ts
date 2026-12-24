@@ -1,6 +1,13 @@
 // The built-in toolkits translate Tend identities, settings and presentation
 // to the same lease tools available to other MCP clients. No local driver.
-import { getTendy, restsNow, standsIn, tendyAbove, treeBelow } from "../ports";
+import {
+  getTendy,
+  LEASE_PROMISE,
+  restsNow,
+  standsIn,
+  tendyAbove,
+  treeBelow,
+} from "../ports";
 import { asItsTendy, type Tend } from "../tend";
 import { done, doneAll, refused, type Outcome } from "../answers";
 import {
@@ -103,7 +110,7 @@ const passes = (exit: Json): boolean =>
 const caller = (tend: Tend) =>
   tend.caller.kind === "tendy" ? tend.caller.who.tendy : null;
 const settled: Outcome = { kind: "settled" };
-const LEASE = "lease";
+const LEASE = LEASE_PROMISE;
 const PROMISED = "promised.";
 const unpromised = async (
   tend: Tend,
