@@ -61,8 +61,13 @@ Write your computer's hostname instead of `my-computer`. Rebuild with
 `sudo nixos-rebuild switch --flake /etc/nixos`, then open **Tend** from your
 app menu or run `tend`.
 
-To update, run `nix flake update tend`, rebuild and open Tend again. That
-restarts its daemon, so let running work finish first.
+To update, run this, then rebuild and open Tend again:
+
+```sh
+sudo nix --extra-experimental-features "nix-command flakes" flake update tend --flake /etc/nixos
+```
+
+Opening the newer copy restarts its daemon, so let running work finish first.
 
 The flake has no Mac package. On a Mac with Nix, use the Mac download above.
 
@@ -80,12 +85,13 @@ For x64 and arm64, with systemd.
 
 2. Download `Tend-<version>-linux-x64.tar.gz` or `linux-arm64` from the
    [latest release](https://github.com/brianjmeier/tend/releases/latest).
-3. Unpack it into a folder you own, such as one in your home folder, then run
-   `Tend/bin/tend-window`.
+3. Unpack it straight into your home folder, then run `Tend/bin/tend-window`.
 
 Tend runs from that folder and updates itself there. It cannot update itself
-in a folder that belongs to another user or the system, such as `/opt`, or
-that other users can write to.
+when the `Tend` folder or the folder holding it belongs to another user or the
+system, such as `/opt`, or when its group or other users can write to either.
+A folder you make yourself is often group-writable, so run `chmod go-w` on it
+before you unpack Tend there.
 
 Next, see [First run](https://tend.brianmeier.dev/docs/install.html#first-run).
 To run Tend from source, see [Contributing](#contributing).
