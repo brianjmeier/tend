@@ -209,7 +209,7 @@ export const writeTools = {
     },
   }),
   requestReview: defineTool({
-    says: "Ask people, or org/team for a team of the pull request's own organisation, to review a pull request. Safety decides who may be asked. The pull request's author is never asked. A review asked for holds no merge: when the pull request must wait for it, say so with pr.waitFor.",
+    says: "Ask people, or org/team for a team of the pull request's own organisation, to review a pull request. Safety decides who may be asked. The pull request's author is never asked. Where people are asked after the review bot, a request may be held: the answer says what it waits for, and Tend sends it by itself. A review asked for holds no merge: when the pull request must wait for it, say so with pr.waitFor.",
     input: { ...PR, reviewers: { type: "array", items: "string" } },
     onlyReads: false,
     calledBy: "anyone",

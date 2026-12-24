@@ -120,6 +120,7 @@ describe("the rulings, as a set", () => {
       ["pr.dismissalListsFindings", false, "toggle"],
       ["pr.holdMarker", "", "text"],
       ["pr.holdHours", 24, "count"],
+      ["pr.peopleAfterBot", false, "toggle"],
     ]);
     expect(SETTINGS.every((one) => one.label.length > 0)).toBe(true);
     expect(SETTINGS.find((one) => one.id === "pr.adrLabel")?.label).toBe(
@@ -160,6 +161,7 @@ describe("the rulings, as a set", () => {
       ],
       ["pr.holdMarker", "it decides which pull requests may land without you"],
       ["pr.holdHours", "it decides which pull requests may land without you"],
+      ["pr.peopleAfterBot", null],
     ]);
   });
 });

@@ -34,6 +34,7 @@ import { decisionKey, dismissalAction, rememberDismissal } from "./dismissals";
 import { actingOf } from "./acting";
 import { atWrite, type Local } from "./at-write";
 import { watchAsks } from "./asking";
+import { afterBot, hold, release } from "./after-bot";
 import { unedited } from "./depends";
 import { headMovedWords } from "./landing";
 import {
@@ -682,6 +683,15 @@ export const requestReview = async (
           notAsked: `${author} wrote ${named(ref)}, so ${author} is not asked to review it`,
         };
   if (asking.length === 0) return wrote({ requested: [], ...notAsked });
+  const ruled = rulingsOf(tend);
+  if (ruled.kind === "refused")
+    return invalid(`${ruled.refusal.why}; nobody was asked`);
+  const order = await afterBot(tend, ref, found.facts, ruled.rulings);
+  if (order.kind === "refused") return order;
+  if (order.kind === "waits" && byWatch(tend))
+    return unmoved("changed", `${order.why}; nobody was asked`);
+  if (order.kind === "waits")
+    return hold(tend, ref, asking, order.why, notAsked);
   const chosen = byWatch(tend)
     ? await atWrite(tend, ref, (local) =>
         unedited(watchChosen(tend, local, ref, found.facts, asking)),
@@ -701,7 +711,12 @@ export const requestReview = async (
     }),
   );
   if (sent.kind === "fault") return reviewRefusal(sent.fault, ref, now);
-  return wrote({ requested: now, ...notAsked });
+  await release(tend, ref, now);
+  return wrote({
+    requested: now,
+    ...notAsked,
+    ...(order.kind === "spent" ? { afterBot: order.why } : {}),
+  });
 };
 
 const OUTSIDE = /^\/|^[A-Za-z]:|(^|[\\/])\.\.([\\/]|$)/;
