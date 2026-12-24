@@ -103,10 +103,10 @@ test("one private MCP worker for all three toolkits, with lazy startup and recov
       await server("release", { all: true }, ctx);
     }
     expect(await server("saved", {}, ctx)).toEqual([]);
-    writeFileSync(join(under, "leasehold", "state.json"), "{}");
-    await expect(server("saved", {}, ctx)).rejects.toThrow("cannot be read");
     await runtime.dispose();
     expect(worker.pid()).toBeNull();
+    writeFileSync(join(under, "leasehold", "state.json"), "{}");
+    await expect(server("saved", {}, ctx)).rejects.toThrow("cannot be read");
     await expect(chrome("held", {}, ctx)).rejects.toThrow("stopping");
   } finally {
     await runtime.dispose();
