@@ -897,10 +897,14 @@ export const settingsOn = async (
         "unreachable",
         `${id} is chosen for ${part.at} on the machine that hosts it, and this daemon does not`,
       );
+    // A list grows by what the gardens above hold, so what is written to it is its own alone.
+    const alone = listOf(declared.control) !== null;
     return {
       key: part.key,
       now: (doc) =>
-        seen((key) => doc.part(key), part.at, id, declared, "shown").value,
+        alone
+          ? (choicesIn(doc.part(part.key))[id] ?? [])
+          : seen((key) => doc.part(key), part.at, id, declared, "shown").value,
     };
   };
 

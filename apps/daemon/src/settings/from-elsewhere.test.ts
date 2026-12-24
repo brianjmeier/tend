@@ -547,6 +547,48 @@ describe("the computer the person sits at, with Home on another machine", () => 
       ]);
   });
 
+  test("an item added in a garden on it is all that garden keeps, and what Home allows does not count there", async () => {
+    const settings = await homeThere(true);
+    await settings.add({ kind: "garden", garden: SHELF }, DECISIONS, own);
+    expect([
+      settings.own(SHELF, DECISIONS),
+      settings.items(SHELF, DECISIONS).map((one) => one.value),
+    ]).toEqual([[own], [own, jam]]);
+  });
+
+  test("a place in the rules Home keeps in an older form is not written in a garden on it", async () => {
+    const at = { kind: "chosen", at: HOME } as const;
+    const settings = await settingsWith({
+      above: [HOME],
+      far: new Map([
+        [
+          HOME,
+          [
+            {
+              id: RULES,
+              value: { bash: { allow: ["ls"], deny: ["rm *"] } },
+              from: at,
+              items: null,
+            },
+          ],
+        ],
+      ]),
+      satAt: () => false,
+      sitsHere: true,
+    });
+    const written = await settings.write(
+      { kind: "garden", garden: SHELF },
+      RULES,
+      ["bash", "deny"],
+      ["shred *"],
+    );
+    expect([
+      written.kind,
+      settings.own(SHELF, RULES),
+      settings.taken(SHELF, RULES)!.value,
+    ]).toEqual(["refused", null, [rm]]);
+  });
+
   test("lists what is kept on it beside what of Home's does not count on it, and what is taken out there counts no more", async () => {
     const settings = await homeThere(true);
     await settings.add(MACHINE, DECISIONS, own);

@@ -1980,7 +1980,7 @@ describe("a declaration says what it accepts", () => {
 
     expect(await add(two)).toBe("done");
     expect(await add({ says: 7 })).toBe("refused invalid");
-    expect(held()).toEqual([bad, one, "from the code", two]);
+    expect(held()).toEqual([bad, one, two]);
     for (const value of [[bad, two], [two]]) {
       const chosen = { id: NOTES, value, was: held() };
       expect(
