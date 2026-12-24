@@ -23,7 +23,7 @@ const TOO_SLOW =
 const NOT_READ =
   "What changed in this window was not read. Look again, and judge by that, before you go on.";
 
-const UNCHANGED =
+export const UNCHANGED =
   "No row of your latest look has changed after this yet. Look again before you repeat it.";
 
 /** What an action changed in its window, so that a look is often not needed. Null when that cannot be told. */

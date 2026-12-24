@@ -184,9 +184,9 @@ every app and space. It names the Tendy and says which of two things it does:
   in Notes in the background", with **Stop**. The person's pointer, keyboard
   and front window stay theirs.
 - **Taking over.** "Perilla is using your computer: moving the slides into
-  order", with **Take it back**. It uses your pointer for clicks, scrolls and
-  drags. Text, keys, values and menu choices still go to the one app, never to
-  whatever is in front. A green edge surrounds every screen. The
+  order", with **Take it back**. It uses your pointer for scrolls and drags, and
+  for a click only in an app that takes no other. Clicks, text, keys, values and
+  menu choices go to the one app, never to whatever is in front. A green edge surrounds every screen. The
   person can also press Escape, except while a password field has the keyboard:
   macOS hides every key from Tend then, and the button still works. One Tendy at a time can take over. That Tendy
   stands on the desktop in its role's colours, whether or not Home's overlay is
@@ -247,7 +247,8 @@ window once more before it answers. With several windows open, Chrome gives some
 of them no rows of their page at all. The look then says that they are missing.
 A Tendy can click there by a point of the picture, but the driver refuses that
 when it finds something else at the point than the look had, such as another
-window of the app. Taking over brings the window to the front first. Nothing is
+window of the app. Taking over brings the window to the front first, and on a
+page without rows the click then goes with the person's pointer. Nothing is
 typed at a point anywhere: the driver cannot tell then whether the field has the
 keyboard, and the letters went elsewhere. That is left to you. A look also says
 when the window is on another space, where an app can stop drawing and the picture may be old. When a window has no rows at all it says
@@ -263,18 +264,18 @@ you dictate, and for five seconds after you opened the chat, sent from it or pre
 anything else in it. When the open chat has lost the keyboard, its box says "Press
 here to type". The shortcut that opens the chat gives it the keyboard back as well.
 
-| Tool                | Does                                                                      |
-| ------------------- | ------------------------------------------------------------------------- |
-| `computer.open`     | Opens an app in the background.                                           |
-| `computer.click`    | Clicks an element or a point, left or right, once or twice.               |
-| `computer.type`     | Types one line into a field, by its row. The clipboard stays untouched.   |
-| `computer.key`      | Presses one key or a shortcut, such as `["command", "s"]`.                |
-| `computer.set`      | Sets a field, a slider or a pop-up menu.                                  |
-| `computer.menu`     | Chooses from the app's menu bar.                                          |
-| `computer.scroll`   | Scrolls under an element or a point.                                      |
-| `computer.drag`     | Drags between two points. Only while taking over.                         |
-| `computer.takeOver` | Puts later clicks, scrolls and drags in front, with the person's pointer. |
-| `computer.giveBack` | Ends taking over.                                                         |
+| Tool                | Does                                                                    |
+| ------------------- | ----------------------------------------------------------------------- |
+| `computer.open`     | Opens an app in the background.                                         |
+| `computer.click`    | Clicks an element or a point, left or right, once or twice.             |
+| `computer.type`     | Types one line into a field, by its row. The clipboard stays untouched. |
+| `computer.key`      | Presses one key or a shortcut, such as `["command", "s"]`.              |
+| `computer.set`      | Sets a field, a slider or a pop-up menu.                                |
+| `computer.menu`     | Chooses from the app's menu bar.                                        |
+| `computer.scroll`   | Scrolls under an element or a point.                                    |
+| `computer.drag`     | Drags between two points. Only while taking over.                       |
+| `computer.takeOver` | Brings the window to the front for later clicks, scrolls and drags.     |
+| `computer.giveBack` | Ends taking over.                                                       |
 
 An action that was sent is not proof that it worked, and the driver says when
 it could not tell. Some apps ignore input while they are in the background.
@@ -329,8 +330,13 @@ another space is not noticed there. What it lists is still not read, but the app
 other windows there can be used meanwhile. An alert and any other dialog of the app stay usable. A file picker that an
 app draws itself has no such name, so Tend does not know it. Another panel that
 macOS draws stops the window under it, and another app's only when it covers the
-whole window. While taking over, a click, a
-scroll or either end of a drag that another window would catch is not sent. Tend
+whole window. While taking over, a click goes to the app itself, so a window over
+the point does not catch it. When the driver says that it sent nothing, because
+the app takes only the real pointer or the page has no rows, the click is sent
+once more with that pointer. A click with it, a
+scroll or either end of a drag that another window would catch is not sent. Only
+for a click with the real pointer a small gap stays open: a window that comes up
+in the moment between this check and the press can still catch it. Tend
 places the point in the window where it is now, and macOS says which window of
 any layer would take the pointer there. Only the bar's own windows and the
 driver's drawings are passed over. Nothing is chosen from the Apple menu, which

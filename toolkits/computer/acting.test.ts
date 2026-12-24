@@ -136,18 +136,20 @@ describe("a second after Stop nothing more reaches an app, and the next look doe
     },
   );
 
+  const CLICK = ["click", { window: 7, x: 10, y: 20 }] as const;
+  const DRAG = ["drag", { ...CLICK[1], toX: 30, toY: 40 }] as const;
   test.each([
-    ["Stop ends the driver in front", true, "Stop", 1],
-    ["the driver ends by itself in front", true, "itself", 1],
-    ["Stop ends the driver behind the person's windows", false, "Stop", 0],
-    ["the driver ends by itself between two calls", true, "idle", 0],
+    ["Stop ends the driver in a drag", true, DRAG, "Stop", 1],
+    ["the driver ends by itself in a drag", true, DRAG, "itself", 1],
+    ["Stop ends the driver in a click in front", true, CLICK, "Stop", 0],
+    ["Stop ends it behind the person's windows", false, CLICK, "Stop", 0],
+    ["the driver ends by itself between two calls", true, null, "itself", 0],
   ] as const)(
-    "the bar is asked to let go of a button only when a call in front was cut off: %s",
-    async (_when, isFront, how, asked) => {
+    "the bar is asked to let go of a button only when the driver may hold the person's own: %s",
+    async (_when, isFront, action, how, asked) => {
       const { g, mac, tend } = await playsSlowly(isFront);
       if (tend.caller.kind !== "tendy") throw new Error("no Tendy");
-      if (how !== "idle")
-        void tend.call("computer.click", { window: 7, x: 10, y: 20 });
+      if (action !== null) void tend.call(`computer.${action[0]}`, action[1]);
       await pass(g, 100);
       const releases = () =>
         mac.questions.filter(

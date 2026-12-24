@@ -13,13 +13,14 @@ import {
 } from "tend";
 import { allow, askApp, CARD_NEEDED, cardGone, notNow } from "./allow";
 import type { Act } from "./bar";
-import { changedInTime } from "./changed";
+import { changedInTime, UNCHANGED } from "./changed";
 import type { Told } from "./driver";
 import {
   macOf,
   NO_WINDOW,
   SENT,
   type Doing,
+  type Front,
   type Listed,
   type Who,
 } from "./mac";
@@ -30,7 +31,6 @@ import {
   seenIn,
   withoutSecrets,
   type Aim,
-  type Spot,
   type Window,
 } from "./seen";
 import { SCREEN } from "./skill";
@@ -97,18 +97,33 @@ const NOT_FROM_BEHIND =
 const MAY_NOT_ARRIVE =
   "Keys may not have arrived. Look before you send them again, and never repeat them unseen. For a field that has a row, try computer.set with its element.";
 
-const ofWriting = (told: Told): Told => {
+/** What the driver says without its advice to go to the front, and what Tend says in its place. */
+const withoutFront = (
+  told: Told,
+  refusal: readonly string[],
+  sent: readonly string[],
+): Told => {
   const words = told.kind === "refused" ? told.why : textOf(told);
   const sentences = words.split(/(?<=[.!?])\s+/);
   const kept = sentences.filter((one) => !TO_THE_FRONT.test(one));
   if (kept.length === sentences.length) return told;
   return told.kind === "refused"
-    ? { ...told, why: [...kept, NOT_FROM_BEHIND].join(" ") }
+    ? { ...told, why: [...kept, ...refusal].join(" ") }
     : {
         ...told,
-        pieces: [{ type: "text", text: [...kept, MAY_NOT_ARRIVE].join(" ") }],
+        pieces: [{ type: "text", text: [...kept, ...sent].join(" ") }],
       };
 };
+const ofWriting = (told: Told): Told =>
+  withoutFront(told, [NOT_FROM_BEHIND], [MAY_NOT_ARRIVE]);
+
+const ONLY_REAL_POINTER =
+  "Some apps take only the real pointer. If a look shows that nothing changed either, tell the person.";
+/** Whether the driver sent nothing because the app, or a page without rows, takes a click from the real pointer alone. */
+const needsPointer = (told: Told, isUnread: boolean): boolean =>
+  told.kind === "refused" &&
+  (told.facts.code === "background_unavailable" ||
+    (isUnread && told.facts.reason === "hit_mismatch"));
 
 const BY_TAKING_OVER =
   "Take over with computer.takeOver and do it again, or leave it to the person.";
@@ -392,13 +407,24 @@ const acted = async (
       : null;
   if (key !== null) return refused("invalid", key);
   const at = typeof aim === "string" ? { element_token: aim } : aim;
-  const inFront = mac.isFront(tendy)
-    ? { points: aims.flatMap(seen.pointsAt) }
+  const isUnread = typeof aim !== "string" && seen.isMissingRows;
+  let isByPointer = false;
+  const inFront: Front | null = mac.isFront(tendy)
+    ? {
+        points: aims.flatMap(seen.pointsAt),
+        needsPointer:
+          name === "click"
+            ? (told) => {
+                isByPointer = needsPointer(told, isUnread);
+                return isByPointer;
+              }
+            : null,
+      }
     : null;
   const send = async (
     tool: string,
     fields: Fields,
-    front: { readonly points: readonly Spot[] } | null,
+    front: Front | null,
   ): Promise<Answer> => {
     mac.showActing(tendy, {
       does: SEEN_DOING[name],
@@ -415,14 +441,17 @@ const acted = async (
         ? ofTyping(ofWriting(told))
         : front === null
           ? ofWriting(told)
-          : told;
+          : withoutFront(told, [], []);
     if (said.kind === "refused") return answerOf(said);
     const changed = await changedInTime(doing, target);
+    const isInVain = changed === UNCHANGED && front !== null && !isByPointer;
     return done(
       "said",
-      [inOurWords(textOf(said)), ...(changed === null ? [] : [changed])].join(
-        "\n\n",
-      ),
+      [
+        inOurWords(textOf(said)),
+        ...(changed === null ? [] : [changed]),
+        ...(isInVain ? [ONLY_REAL_POINTER] : []),
+      ].join("\n\n"),
     );
   };
   // The driver would watch for new windows after each of these, longer than most of them take.

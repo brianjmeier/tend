@@ -266,6 +266,11 @@ describe("a page whose rows come late", () => {
     }
     await tend.call("computer.takeOver", { why: "moving a card" });
     expect((await tend.call("computer.click", at)).kind).toBe("done");
+    expect(
+      mac.asked
+        .filter(({ tool }) => tool === "click")
+        .map(({ input }) => input.delivery_mode ?? "background"),
+    ).toEqual(["background", "background", "foreground"]);
     const drag = { ...at, toX: 30, toY: 40 };
     expect((await tend.call("computer.drag", drag)).kind).toBe("done");
     expect(mac.asked.at(-1)).toMatchObject({
@@ -1093,7 +1098,7 @@ describe("the person's Mac", () => {
     const clicking = tend.call("computer.click", click);
     g.clock.advance(1);
     expect((await clicking).kind).toBe("done");
-    expect(mac.asked.at(-1)!.input.delivery_mode).toBe("foreground");
+    expect(mac.asked.at(-1)!.tool).toBe("click");
   });
 
   test("without a grant the driver never starts, the Tendy hears what the Mac says helps, and once it is on the next try works", async () => {
@@ -2124,15 +2129,140 @@ describe("the person's Mac", () => {
     ).toMatchObject([{ raise: true, points: [] }]);
   });
 
-  test("in front, a click or a scroll whose point another window covers is not sent", async () => {
+  describe("a click while taking over", () => {
+    /** What the driver says when it sent nothing, and why. */
+    const notSent = (code: string, reason: string): object => ({
+      ...text("Nothing was sent.", { code, reason, effect: "refused" }),
+      isError: true,
+    });
+    const POINTER_READER = notSent(
+      "background_unavailable",
+      "pointer_reading_toolkit",
+    );
+    const clicks = (mac: PlayedMac) =>
+      mac.asked
+        .filter(({ tool }) => tool === "click")
+        .map(({ input }) => input.delivery_mode ?? "background");
+    /** Notes, whose driver answers a click so unless it is sent to the front. */
+    const takingOver = async (
+      fromBehind: object | null,
+      readsAfter: Answers,
+    ) => {
+      const { g, tend, mac } = ready((asked) =>
+        fromBehind !== null &&
+        asked.tool === "click" &&
+        asked.input.delivery_mode !== "foreground"
+          ? (fromBehind as ReturnType<typeof text>)
+          : asked.input.since === undefined
+            ? calmMac(asked)
+            : readsAfter(asked),
+      );
+      await look(tend);
+      await tend.call("computer.takeOver", { why: "sorting" });
+      return { g, tend, mac };
+    };
+    const place = { window: 7, x: 10, y: 20 };
+
+    test("goes to the app itself, so a window over the point neither catches nor stops it", async () => {
+      const { tend, mac } = await takingOver(null, calmMac);
+      mac.now({ lands: false });
+      for (const at of [click, place])
+        for (const count of [1, 2])
+          expect(
+            (await tend.call("computer.click", { ...at, count })).kind,
+          ).toBe("done");
+      expect(clicks(mac)).toEqual(Array(4).fill("background"));
+    });
+
+    test("brings its window to the front first", async () => {
+      const { tend, mac } = await takingOver(null, calmMac);
+      mac.now({ front: false });
+      expect(why(await tend.call("computer.click", click))).toContain(
+        "could not be brought to the front",
+      );
+      expect(clicks(mac)).toEqual([]);
+    });
+
+    test("is sent once more with the real pointer when the app takes nothing else", async () => {
+      const { tend, mac } = await takingOver(POINTER_READER, calmMac);
+      expect((await tend.call("computer.click", place)).kind).toBe("done");
+      expect(clicks(mac)).toEqual(["background", "foreground"]);
+    });
+
+    test("with the real pointer it is not sent where another window would catch it", async () => {
+      const { tend, mac } = await takingOver(POINTER_READER, calmMac);
+      mac.now({ lands: false });
+      expect(why(await tend.call("computer.click", place))).toContain(
+        "catch the pointer",
+      );
+      expect(clicks(mac)).toEqual(["background"]);
+    });
+
+    test("nothing more is sent when the person takes the computer back in between", async () => {
+      const { tend, mac } = await takingOver(POINTER_READER, calmMac);
+      // Who acts there is asked first, then before each of the two clicks.
+      mac.atQuestion(3, () => void mac.press(own(tend) as string));
+      expect(why(await tend.call("computer.click", place))).toContain(
+        "pressed Stop",
+      );
+      expect(clicks(mac)).toEqual(["background"]);
+    });
+
+    test.each([
+      [
+        "what was there is something else now",
+        "target_changed",
+        "hit_mismatch",
+      ],
+      ["the window changed", "window_changed", "window_changed"],
+      ["it moved", "target_changed", "moved"],
+    ])(
+      "stays refused when %s, and is not tried another way",
+      async (_what, code, reason) => {
+        const { tend, mac } = await takingOver(notSent(code, reason), calmMac);
+        expect(why(await tend.call("computer.click", place))).toContain(
+          "nothing was done",
+        );
+        expect(clicks(mac)).toEqual(["background"]);
+      },
+    );
+
+    test("one that changed nothing says that some apps take only the real pointer, unless it was used", async () => {
+      const sent =
+        'Posted. The pointer was not moved; confirm via screenshot and retry with delivery_mode:"foreground" if nothing changed.';
+      const only = "Some apps take only the real pointer";
+      const clicked = async (fromBehind: object): Promise<string> => {
+        const { g, tend } = await takingOver(fromBehind, () =>
+          text("read", {
+            snapshot_id: "s00000002",
+            since_status: "no_change",
+          }),
+        );
+        const answer = tend.call("computer.click", place);
+        // It reads twice before it says that nothing changed.
+        await until(() => g.clock.pending().includes(40));
+        g.clock.advance(40);
+        return JSON.stringify(await answer);
+      };
+      const answer = await clicked(text(sent));
+      expect(answer).toContain("No row of your latest look has changed");
+      expect(answer).toContain(only);
+      expect(answer).toContain("tell the person");
+      expect(answer).not.toMatch(/takeOver|Keys may not/);
+
+      const other = await clicked(POINTER_READER);
+      expect(other).toContain("No row of your latest look has changed");
+      expect(other).not.toContain(only);
+    });
+  });
+
+  test("in front, a scroll whose point another window covers is not sent", async () => {
     const { tend, mac } = ready();
     await look(tend);
     await tend.call("computer.takeOver", { why: "sorting" });
     mac.now({ lands: false });
     const before = mac.asked.length;
     for (const [call, input] of [
-      ["computer.click", click],
-      ["computer.click", { window: 7, x: 10, y: 20 }],
       ["computer.scroll", { ...click, direction: "down", notches: 1 }],
       [
         "computer.scroll",

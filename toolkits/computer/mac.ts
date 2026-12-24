@@ -227,6 +227,14 @@ export type Listed = Window & {
 
 type Fields = { readonly [key: string]: Json };
 
+/** How something is sent while the Tendy has taken over. */
+export type Front = {
+  /** Where in the window the person's own pointer goes, when it is used. */
+  readonly points: readonly Spot[];
+  /** Whether the app's answer, to what was sent to it alone, says that it takes only that pointer. Null for what always uses it. */
+  readonly needsPointer: ((told: Told) => boolean) | null;
+};
+
 /** The driver's tools that press keys, beside typing. They always go to one process, never to the front. */
 const TYPES = ["press_key", "hotkey"];
 
@@ -245,8 +253,7 @@ export type Mac = {
     target: Window,
     tool: string,
     input: Fields,
-    /** Set where the person's own pointer is used, with the points inside the window it must reach. */
-    front: { readonly points: readonly Spot[] } | null,
+    front: Front | null,
   ): Promise<Told>;
   /** Reads a window after an action, in a session of its own. */
   after(
@@ -691,6 +698,31 @@ const macOn = ({ world, folder }: Tend): Mac => {
   ): Promise<Told> =>
     unlessClosed(await watched(doing, app, doing.who.tendy, tool, input));
 
+  /** Brings a window to the front, and says whether a pointer reaches these points in it now. */
+  const raised = async (doing: Doing, target: Window, points: Json) => {
+    let now = await stands(doing, target, { raise: true, points });
+    if (now.pointer?.front === false) {
+      // The chat holds the keyboard while the app beneath stays in front, so no way to raise a window takes it back.
+      const keyboard = await onlyOurs(doing.tend).freeKeyboard();
+      doing.signal.throwIfAborted();
+      if (keyboard === "writing") throw held("unreachable", WRITING);
+      if (keyboard === "used") throw held("unreachable", NOT_IN_FRONT);
+      if (keyboard === "let-go")
+        now = await stands(doing, target, { raise: true, points });
+    }
+    if (now.pointer?.front === false) {
+      // The driver knows more ways to raise a window, and takes a second over each.
+      await call(doing, doing.who.tendy, "bring_to_front", {
+        pid: target.pid,
+        window_id: target.window,
+      });
+      now = await stands(doing, target, { points });
+    }
+    if (now.pointer === null) throw held("unreachable", UNREAD_APPS);
+    if (!now.pointer.front) throw held("unreachable", NOT_IN_FRONT);
+    return { app: now.app, pointer: now.pointer };
+  };
+
   /** What was seen is forgotten when the driver starts anew, since it gives the same numbers again. */
   const stillSeen = ({ who }: Doing, { window }: Window): void => {
     if (!looks.get(who.tendy)?.has(window))
@@ -881,24 +913,15 @@ const macOn = ({ world, folder }: Tend): Mac => {
             stillSeen(doing, target);
             if (front !== null) {
               const points = front.points.map(({ x, y }) => ({ x, y }));
-              let now = await stands(doing, target, { raise: true, points });
-              if (now.pointer?.front === false) {
-                // The chat holds the keyboard while the app beneath stays in front, so no way to raise a window takes it back.
-                const keyboard = await onlyOurs(doing.tend).freeKeyboard();
-                doing.signal.throwIfAborted();
-                if (keyboard === "writing") throw held("unreachable", WRITING);
-                if (keyboard === "used")
-                  throw held("unreachable", NOT_IN_FRONT);
-                if (keyboard === "let-go")
-                  now = await stands(doing, target, { raise: true, points });
+              let now = await raised(doing, target, points);
+              if (front.needsPointer !== null) {
+                const told = await sent(doing, now.app, tool, {
+                  ...at,
+                  ...input,
+                });
+                if (!front.needsPointer(told)) return told;
+                now = await raised(doing, target, points);
               }
-              if (now.pointer?.front === false) {
-                // The driver knows more ways to raise a window, and takes a second over each.
-                await call(doing, doing.who.tendy, "bring_to_front", at);
-                now = await stands(doing, target, { points });
-              }
-              if (now.pointer === null) throw held("unreachable", UNREAD_APPS);
-              if (!now.pointer.front) throw held("unreachable", NOT_IN_FRONT);
               if (!now.pointer.lands) throw held("denied", COVERED);
               return sent(doing, now.app, tool, {
                 ...at,
