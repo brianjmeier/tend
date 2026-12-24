@@ -71,6 +71,7 @@ const pool = resourcePools.clientPool({
     command: resourcePools.settingOf(tend, SERVER_COMMAND, text),
     readyPath: resourcePools.settingOf(tend, SERVER_READY_PATH, text),
   }),
+  run: null,
   ready: (one) => ({
     kind: "ready",
     spec: { name: one.label ?? "dev" },

@@ -265,7 +265,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
       [
         "Where your worktree holds a supabase/config.toml, this is the only way you get a database: never start, stop or reconfigure a database stack any other way, and never connect to one you did not lease, the repository's shared one included, since other Tendies and the person work on them.",
         "Where your worktree holds no supabase/config.toml, Tend builds no database and you never add one: follow the repository's own test instructions, and ask the person with messages.ask before you start, stop or change anything another Tendy on this machine would share, such as a fixed port or a named stack.",
-        "You hold one database: run suites against it one at a time, and for a clean one between them give it back with databases.release and ask again, which builds it fresh and seeds it again.",
+        "You hold one database: run suites against it with databases.run, which runs them one at a time, and for a clean one between them give it back with databases.release and ask again, which builds it fresh and seeds it again.",
         "If it fails because the machine lacks something, ask the person with messages.ask, and never install or start that thing yourself.",
       ].filter((sentence) => !says.includes(sentence)),
     ).toEqual([]);
