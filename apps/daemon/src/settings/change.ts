@@ -1135,7 +1135,13 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         : { runs: [], machines: [] };
     const here =
       headsHere(changer, garden) && changer.kind === "tendy"
-        ? settings.listedHere().filter(unsecret)
+        ? settings
+            .listedHere()
+            .filter(
+              (one) =>
+                unsecret(one) &&
+                settings.declared(one.setting.id)?.here === true,
+            )
         : [];
     const runParts = (runs.runs as unknown as readonly RunRead[])
       .filter((run) => runHeld(reach, run.role))

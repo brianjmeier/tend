@@ -828,6 +828,7 @@ const daemon = async (
       inUse: () => new Set(registry.toolkits().map((toolkit) => toolkit.id)),
       hosts: () => true,
       satAt: () => false,
+      sitsHere: true,
       far: () => null,
       safety: (garden) => safety(garden),
       touched: changes.touch,
@@ -1236,6 +1237,7 @@ const daemon = async (
       decided: decidedOf((garden, call, input) =>
         calls.press(garden, call, input, null),
       ),
+      keptOn: () => "home",
       keep: (decision) =>
         settings.add({ kind: "home" }, DECISIONS_SETTING, decision),
       chose: choseIn(settings),

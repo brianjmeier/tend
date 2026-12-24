@@ -1845,6 +1845,7 @@ const composeIn = async (
       new Set(toolkitsInUse(registry(), held, roster.roster().entries)),
     hosts: (garden) => roster.known(garden),
     satAt,
+    sitsHere: here.kind === "dialing",
     far: (garden) => farListings.settings(garden),
     safety: (garden) => gatingIn.safety(garden),
     touched: () => {
@@ -3006,6 +3007,11 @@ const composeIn = async (
       !waits.holds(on)
     );
   };
+  /** Whether what Always allow keeps of a call here is kept on this computer, since Home runs on another machine. */
+  const allowsHere = (): boolean => {
+    const home = roster.root();
+    return here.kind === "dialing" && home !== null && !hostedHere(home);
+  };
   const decidedAtHome = async (
     home: TendyId,
     decision: Json,
@@ -3037,7 +3043,11 @@ const composeIn = async (
     decided: decidedOf((garden, call, input) =>
       running.press(garden, call, input, null),
     ),
-    keep: (decision) => atHome((home) => decidedAtHome(home, decision)),
+    keptOn: () => (allowsHere() ? "thisComputer" : "home"),
+    keep: (decision) =>
+      allowsHere()
+        ? settings.add({ kind: "machine" }, DECISIONS_SETTING, decision)
+        : atHome((home) => decidedAtHome(home, decision)),
     chose: choseIn(settings),
     report,
   });

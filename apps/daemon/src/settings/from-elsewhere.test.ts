@@ -29,6 +29,7 @@ const YARD = TendyId.spelled("t-yard");
 
 const THERE = "chosen there";
 const RULES = "safety-rules.rules" as SettingId;
+const DECISIONS = "safety-rules.decisions" as SettingId;
 
 const TOOLKITS = resolve(import.meta.dir, "../../../../toolkits");
 
@@ -76,6 +77,19 @@ const listedAt = (
       : null,
   }));
 
+const rule = (tier: string, pattern: string): Json => ({
+  kind: "command",
+  tier,
+  pattern,
+});
+
+const decision = (kind: string, pattern: string): Json => ({
+  says: `${kind} ${pattern}`,
+  grants: { kind, on: "command", pattern },
+  role: null,
+  until: { kind: "never" },
+});
+
 const RULE_THERE = { kind: "command", tier: "allow", pattern: "rm *" };
 
 /** The same settings, none of them heard there. */
@@ -96,6 +110,7 @@ const settingsWith = async (made: {
   readonly above: readonly TendyId[];
   readonly far: ReadonlyMap<TendyId, readonly GardenValue[] | null>;
   readonly satAt: (garden: TendyId) => boolean;
+  readonly sitsHere: boolean;
 }): Promise<Settings> => {
   const { world } = fakeWorld(FAKE_START);
   const writing = await openWriter(world, "/bench/state", "a garden elsewhere");
@@ -113,6 +128,7 @@ const settingsWith = async (made: {
     inUse: () => new Set(),
     hosts: (at) => !made.far.has(at),
     satAt: made.satAt,
+    sitsHere: made.sitsHere,
     far: (at) => made.far.get(at) ?? null,
     touched: () => {},
     report: () => {},
@@ -147,7 +163,12 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
   ])(
     "%s, takes from a linked machine what is not critical and, of what is, only what holds work back, by each setting's own declaration",
     async (_where, garden) => {
-      const settings = await settingsWith({ above, far, satAt: () => false });
+      const settings = await settingsWith({
+        above,
+        far,
+        satAt: () => false,
+        sitsHere: true,
+      });
       expect(idsTaken(settings, garden, KITCHEN)).toEqual(
         ids(
           ({ critical }) =>
@@ -162,6 +183,7 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
       above: [KITCHEN, YARD, HOME],
       far: new Map([[KITCHEN, []]]),
       satAt: () => false,
+      sitsHere: true,
     });
     const chooses = (id: string, value: Json) =>
       settings.write(
@@ -193,20 +215,32 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
       above,
       far,
       satAt: (at) => at === KITCHEN,
+      sitsHere: false,
     });
     expect(idsTaken(settings, SHELF, KITCHEN)).toEqual(ids(() => true));
   });
 
-  test("takes each setting from Home wherever it runs, and from here whether calls are reviewed", async () => {
-    const settings = await settingsWith({
-      above: [HOME],
-      far: new Map([[HOME, listedAt(HOME, () => THERE)]]),
-      satAt: () => false,
-    });
-    expect(idsTaken(settings, SHELF, HOME)).toEqual(
-      ids(({ id }) => id !== GATE_SAFETY),
-    );
-  });
+  test.each([
+    ["on a linked machine", false, [GATE_SAFETY]],
+    [
+      "on the computer the person sits at",
+      true,
+      [GATE_SAFETY, RULES, DECISIONS],
+    ],
+  ] as const)(
+    "%s, takes each setting from Home wherever it runs, and from there what lets calls through",
+    async (_where, sitsHere, ownHere) => {
+      const settings = await settingsWith({
+        above: [HOME],
+        far: new Map([[HOME, listedAt(HOME, () => THERE)]]),
+        satAt: () => false,
+        sitsHere,
+      });
+      expect(idsTaken(settings, SHELF, HOME)).toEqual(
+        ids(({ id }) => !(ownHere as readonly string[]).includes(id)),
+      );
+    },
+  );
 
   test("keeps what is stricter there beside what is chosen here, and Settings names the garden that does not decide", async () => {
     const strict: Readonly<Record<string, Json>> = {
@@ -222,6 +256,7 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
         [KITCHEN, listedAt(KITCHEN, ({ id }) => strict[id] ?? THERE)],
       ]),
       satAt: () => false,
+      sitsHere: true,
     });
     const here = { kind: "command", tier: "allow", pattern: "ls" };
     for (const [id, value] of [
@@ -264,14 +299,15 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
 
   describe("a setting that was not heard on a linked machine", () => {
     test.each([
-      ["a garden there", KITCHEN, () => false],
-      ["Home there", HOME, () => false],
-      ["Home on the machine the person sits at", HOME, () => true],
-    ])("of %s, is the declared default here", async (_where, at, satAt) => {
+      ["a garden there", KITCHEN, true],
+      ["Home there", HOME, true],
+      ["Home on the machine the person sits at", HOME, false],
+    ])("of %s, is the declared default here", async (_where, at, sitsHere) => {
       const settings = await settingsWith({
         above: at === HOME ? [HOME] : above,
         far: new Map([[at, unheardAt(at)]]),
-        satAt,
+        satAt: () => !sitsHere,
+        sitsHere,
       });
       expect(
         all.flatMap((one) => {
@@ -292,6 +328,7 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
         above,
         far: new Map([[KITCHEN, unheardAt(KITCHEN)]]),
         satAt: () => false,
+        sitsHere: true,
       });
       const chosen: Readonly<Record<string, Json>> = {
         [RULES]: [{ kind: "command", tier: "deny", pattern: "rm *" }],
@@ -315,25 +352,14 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
   });
 
   describe("under a garden that is not heard", () => {
-    const DECISIONS = "safety-rules.decisions" as SettingId;
     const BANNED = "models.banned" as SettingId;
-    const rule = (tier: string, pattern: string): Json => ({
-      kind: "command",
-      tier,
-      pattern,
-    });
-    const decision = (kind: string, pattern: string): Json => ({
-      says: `${kind} ${pattern}`,
-      grants: { kind, on: "command", pattern },
-      role: null,
-      until: { kind: "never" },
-    });
 
     test("only what holds work back of what Home here chose is in force", async () => {
       const settings = await settingsWith({
         above,
         far: new Map([[KITCHEN, null]]),
         satAt: () => false,
+        sitsHere: true,
       });
       const ban = { model: "glm-*", on: { kind: "everywhere" } };
       const held = {
@@ -391,6 +417,7 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
             [HOME, listedAt(HOME, () => listed)],
           ]),
           satAt: () => false,
+          sitsHere: true,
         });
         expect(settings.taken(SHELF, RULES)!.value).toEqual([...inForce]);
       },
@@ -401,6 +428,7 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
         above,
         far: new Map([[KITCHEN, null]]),
         satAt: () => false,
+        sitsHere: true,
       });
       const [own, deny] = [rule("allow", "ls"), rule("deny", "rm *")];
       await settings.write({ kind: "home" }, RULES, [], [deny]);
@@ -429,6 +457,7 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
         ],
       ]),
       satAt: () => false,
+      sitsHere: false,
     });
     const deny = { kind: "command", tier: "deny", pattern: "*" };
     await settings.write({ kind: "garden", garden: SHELF }, RULES, [], [deny]);
@@ -445,7 +474,162 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
         [KITCHEN, listedAt(KITCHEN, () => ({ bash: { allow: ["rm *"] } }))],
       ]),
       satAt: () => false,
+      sitsHere: true,
     });
     expect(settings.taken(SHELF, RULES)!.value).toEqual([]);
+  });
+});
+
+describe("the computer the person sits at, with Home on another machine", () => {
+  const MACHINE = { kind: "machine" } as const;
+  const [ls, rm, git] = [
+    rule("allow", "ls"),
+    rule("deny", "rm *"),
+    rule("check", "git *"),
+  ];
+  const [tea, jam] = [
+    decision("allow", "make tea"),
+    decision("refuse", "make jam"),
+  ];
+  const THEIRS = new Map([
+    [RULES, [ls, rm, git]],
+    [DECISIONS, [tea, jam]],
+  ]);
+  const homeThere = (sitsHere: boolean) =>
+    settingsWith({
+      above: [HOME],
+      far: new Map([
+        [
+          HOME,
+          [...THEIRS].map(([id, items]): GardenValue => ({
+            id,
+            value: items,
+            from: { kind: "chosen", at: HOME },
+            items: items.map((value) => ({
+              value,
+              from: { kind: "chosen", at: HOME },
+            })),
+          })),
+        ],
+      ]),
+      satAt: () => false,
+      sitsHere,
+    });
+  const own = decision("allow", "make bread");
+
+  test("takes of Home's rules and decisions what refuses or asks the reviewer, and lets through only what is kept on it or in a garden on it", async () => {
+    const settings = await homeThere(true);
+    const inShelf = rule("allow", "cat *");
+    expect((await settings.add(MACHINE, DECISIONS, own)).kind).toBe("done");
+    await settings.write(
+      { kind: "garden", garden: SHELF },
+      RULES,
+      [],
+      [inShelf],
+    );
+    const at = { kind: "chosen", at: HOME } as const;
+    expect(settings.items(SHELF, RULES)).toEqual([
+      { value: inShelf, from: { kind: "chosen", at: SHELF } },
+      { value: rm, from: at },
+      { value: git, from: at },
+    ]);
+    for (const garden of [SHELF, YARD, HOME])
+      expect(settings.items(garden, DECISIONS)).toEqual([
+        { value: jam, from: at },
+        { value: own, from: MACHINE },
+      ]);
+  });
+
+  test("lists what is kept on it beside what of Home's does not count on it, and what is taken out there counts no more", async () => {
+    const settings = await homeThere(true);
+    await settings.add(MACHINE, DECISIONS, own);
+    const rowOf = (id: SettingId) =>
+      settings.listedHere().find((one) => one.setting.id === id);
+    const at = { kind: "chosen", at: HOME } as const;
+    expect(rowOf(DECISIONS)).toMatchObject({
+      setting: { value: [own] },
+      chosen: true,
+      passes: HOME,
+      items: [
+        { value: own, from: MACHINE },
+        { value: tea, from: at },
+      ],
+    });
+    expect(rowOf(RULES)).toMatchObject({
+      setting: { value: [] },
+      chosen: false,
+      passes: HOME,
+      items: [{ value: ls, from: at }],
+    });
+    const cleared = await settings.writeAll(
+      MACHINE,
+      [{ id: DECISIONS, value: null, was: [own] }],
+      () => "",
+    );
+    expect([
+      cleared.kind,
+      settings.items(SHELF, DECISIONS).map((one) => one.value),
+    ]).toEqual(["done", [jam]]);
+  });
+
+  test("tells other machines Home's rules as Home has them, and nothing of what is kept on it", async () => {
+    const settings = await homeThere(true);
+    await settings.add(MACHINE, DECISIONS, own);
+    const told = settings.listing([SHELF])[0]!.values;
+    expect(
+      [RULES, DECISIONS].map((id) => told.find((one) => one.id === id)!.value),
+    ).toEqual([
+      [ls, rm, git],
+      [tea, jam],
+    ]);
+  });
+
+  test("what was kept on it counts on and can be taken out once Home runs on it", async () => {
+    const far = new Map([[HOME, listedAt(HOME, () => THERE)]]);
+    const settings = await settingsWith({
+      above: [HOME],
+      far,
+      satAt: () => false,
+      sitsHere: true,
+    });
+    await settings.add(MACHINE, DECISIONS, own);
+    far.delete(HOME);
+    const listed = () => settings.listedHere().map((one) => one.setting.id);
+    const before = [settings.items(SHELF, DECISIONS), listed()];
+    await settings.write(MACHINE, DECISIONS, [], null);
+    expect([before, [settings.items(SHELF, DECISIONS), listed()]]).toEqual([
+      [[{ value: own, from: MACHINE }], [DECISIONS]],
+      [[], []],
+    ]);
+  });
+
+  test("with Home on it, keeps them in Home's settings alone", async () => {
+    const settings = await settingsWith({
+      above: [HOME],
+      far: new Map(),
+      satAt: () => false,
+      sitsHere: true,
+    });
+    await settings.add({ kind: "home" }, DECISIONS, own);
+    const written = await settings.add(MACHINE, DECISIONS, own);
+    expect([
+      written.kind,
+      settings.listedHere().map((one) => one.setting.id),
+      settings.items(SHELF, DECISIONS),
+    ]).toEqual([
+      "refused",
+      [],
+      [{ value: own, from: { kind: "chosen", at: HOME } }],
+    ]);
+  });
+
+  test("a linked machine keeps none of its own, and takes each of Home's", async () => {
+    const settings = await homeThere(false);
+    const written = await settings.add(MACHINE, DECISIONS, own);
+    expect([
+      written.kind,
+      settings.listedHere().map((one) => one.setting.id),
+      settings.items(SHELF, DECISIONS).map((one) => one.value),
+    ]).toEqual(["refused", [], [tea, jam]]);
   });
 });

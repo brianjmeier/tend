@@ -87,6 +87,15 @@ export const toolWordsIn = (
       };
 };
 
+/** Where Always allow keeps its decision: in Home's settings, or on the computer the person sits at while Home runs on another machine. */
+export type KeptOn = "home" | "thisComputer";
+
+const KEPT_WORDS: Readonly<Record<KeptOn, string>> = {
+  home: "Safety allows this exact call from now on, as your decision in Settings › Safety rules, where you can remove it; it may run once now.",
+  thisComputer:
+    "Safety allows this exact call from now on in the gardens on this computer, as your decision in Settings › Safety › On this computer, where you can remove it; it may run once now.",
+};
+
 export type RefusalAsksOptions = {
   readonly world: Pick<World, "clock">;
   readonly told: (call: CallName) => ToolWords;
@@ -100,6 +109,7 @@ export type RefusalAsksOptions = {
   /** The decision Always allow keeps of a call, or why it keeps none. */
   readonly decided: (call: GatedCall) => Promise<Answer>;
   readonly keep: (decision: Json) => Promise<Answer>;
+  readonly keptOn: () => KeptOn;
   readonly chose: (garden: TendyId, setting: SettingId) => Json | undefined;
   readonly report: Report;
 };
@@ -379,6 +389,7 @@ export const refusedTrouble = (
   now: number,
   remember = true,
   keeps: string | null = null,
+  keptOn: KeptOn = "home",
 ): CodeRaising => ({
   key: keyOf(call.gated),
   holdsUp: `${name}'s work that needs this call`,
@@ -397,8 +408,7 @@ export const refusedTrouble = (
           ? [
               {
                 label: ALWAYS_ALLOW,
-                consequence:
-                  "Safety allows this exact call from now on, as your decision in Settings › Safety rules, where you can remove it; it may run once now.",
+                consequence: KEPT_WORDS[keptOn],
                 lean: false,
                 whole: null,
               },
@@ -452,6 +462,7 @@ export const refusalAsks = ({
   clear,
   decided,
   keep,
+  keptOn,
   chose,
   report,
 }: RefusalAsksOptions): RefusalAsks => {
@@ -512,6 +523,7 @@ export const refusalAsks = ({
           decision?.kind === "done"
             ? callKeptBy(decision.done.decision ?? null)
             : null,
+          keptOn(),
         ),
       );
       const ask = raisedAsk(answer);

@@ -270,6 +270,7 @@ type Across = Pick<
   SettingsOptions,
   | "hosts"
   | "satAt"
+  | "sitsHere"
   | "far"
   | "touched"
   | "chosenElsewhere"
@@ -285,6 +286,7 @@ const ALL_HERE: Across = {
   inUse: () => new Set(),
   hosts: () => true,
   satAt: () => false,
+  sitsHere: true,
   far: () => null,
   touched: () => {},
   chosenElsewhere: NOTHING_ELSEWHERE,
@@ -1590,6 +1592,7 @@ describe("a garden hosted on another machine", () => {
       safety: () => "reviewing",
       hosts: (at) => HOSTED.includes(at),
       satAt: () => false,
+      sitsHere: true,
       far: (at) => listed.get(at) ?? null,
       chosenElsewhere: NOTHING_ELSEWHERE,
       touched: () => {
@@ -1756,6 +1759,7 @@ describe("on a daemon that hosts no root", () => {
       safety: () => "reviewing",
       hosts: (at) => at === MINE,
       satAt: () => false,
+      sitsHere: true,
       far: (at) => listed.get(at) ?? null,
       touched: () => {},
       chosenElsewhere: NOTHING_ELSEWHERE,
@@ -2440,6 +2444,7 @@ describe("a list grows down the gardens", () => {
       safety: () => "reviewing",
       hosts: (one) => one === HOME || one === LOCAL,
       satAt: () => false,
+      sitsHere: true,
       far: (one) => listed.get(one) ?? null,
       chosenElsewhere: NOTHING_ELSEWHERE,
       touched: () => {},
@@ -3595,6 +3600,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
       safety: () => "reviewing",
       hosts: (one) => one === MINE,
       satAt: () => false,
+      sitsHere: false,
       far: (one) => listed.get(one) ?? null,
       touched: () => {},
       chosenElsewhere: NOTHING_ELSEWHERE,
@@ -3648,6 +3654,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
         safety: () => "reviewing",
         hosts: () => true,
         satAt: () => false,
+        sitsHere: true,
         far: () => null,
         touched: () => {},
         chosenElsewhere: NOTHING_ELSEWHERE,
@@ -3703,6 +3710,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
       safety: () => "reviewing",
       hosts: () => true,
       satAt: () => false,
+      sitsHere: true,
       far: () => null,
       touched: () => {},
       chosenElsewhere: NOTHING_ELSEWHERE,
@@ -3750,6 +3758,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
       safety: () => "reviewing",
       hosts: () => true,
       satAt: () => false,
+      sitsHere: true,
       far: () => null,
       touched: () => {},
       chosenElsewhere: NOTHING_ELSEWHERE,
