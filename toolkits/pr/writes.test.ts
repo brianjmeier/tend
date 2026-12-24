@@ -10,15 +10,18 @@ import { RegionId } from "../../packages/protocol/src/index";
 import type { Garden } from "tend/testing";
 
 import { WRITE_STALL_MS } from "../github/client";
+import type { PrFacts } from "../github/facts";
 import {
   answer,
   detail,
   detailOf,
   drive,
+  handFacts,
   head,
   kindOf,
   older,
   ok,
+  person,
   pull,
   startOf,
   status,
@@ -48,7 +51,8 @@ import {
   REPLIES_WITHIN_MS,
 } from "./writes";
 import { ONLY_THE_OPENING } from "./landing";
-import { answerMarker } from "./owes";
+import { answerMarker, owes } from "./owes";
+import { DEFAULT_RULINGS } from "./rulings";
 import { CATCHES, commented } from "../garden/voice";
 
 const GRAPHQL_URL = "https://api.github.com/graphql";
@@ -499,8 +503,62 @@ describe("pr.reply", () => {
       },
     ]);
     expect(sentBodies(g)).toEqual([
-      `🌱 Tendy: leaving this one as it is. The walkthrough asks for nothing.\n\n${answerMarker("comment:C1")}`,
+      `${answerMarker("comment:C1")}\n\n🌱 Tendy: leaving this one as it is. The walkthrough asks for nothing.`,
     ]);
+  });
+
+  test("a reply to a finding whose words open a fence and never close it still answers it, as its marker comes first", async () => {
+    const g = planted("t0ken");
+    answer(g.world.http, detail(1, 1));
+    g.world.http.respond(
+      "POST",
+      COMMENTS,
+      ok({ id: 5, html_url: "https://github.com/o/r/pull/1#c5" }),
+    );
+    await asFixer(g, "pr.reply", {
+      ...ONE,
+      replies: [
+        {
+          outcome: "left as it is",
+          finding: "comment:C1",
+          body: "It holds:\n\n```ts\nconst lid = closed();",
+        },
+      ],
+    });
+    const asked = handFacts({
+      author: person(TEND),
+      reviews: [],
+      threads: [],
+      comments: [
+        {
+          id: "C1",
+          by: person("kim"),
+          association: "MEMBER",
+          body: "and the docs?",
+          at: "2026-01-04T09:00:00Z",
+          edited: null,
+        },
+      ],
+    });
+    const answered = {
+      ...asked,
+      comments: [
+        ...asked.comments,
+        {
+          id: "C5",
+          by: person(TEND),
+          association: "MEMBER" as const,
+          body: sentBodies(g)[0]!,
+          at: null,
+          edited: null,
+        },
+      ],
+    };
+    const owed = (facts: PrFacts): readonly string[] => {
+      const found = owes(facts, DEFAULT_RULINGS, [], []);
+      return found.kind === "owed" ? found.debts.map((debt) => debt.id) : [];
+    };
+    expect([owed(asked), owed(answered)]).toEqual([["comment:C1"], []]);
   });
 
   test("a missing pull midway through a batch preserves the posted URL and identifies the unsent rest", async () => {
