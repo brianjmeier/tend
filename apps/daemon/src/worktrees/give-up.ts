@@ -12,7 +12,7 @@ import { ToolkitId } from "../../../../packages/tend/src/ids";
 import type { MadeBy } from "../../../../packages/tend/src/ports";
 import type { Tend } from "../../../../packages/tend/src/tend";
 import type { Toolkit } from "../../../../packages/tend/src/toolkit";
-import { deletedWords } from "../../../../packages/repo/src/index";
+import { deletedWords, nestedWords } from "../../../../packages/repo/src/index";
 import { parseCommitId, stampOf } from "../../../../packages/world/src/index";
 import {
   changesWords,
@@ -39,12 +39,16 @@ const DROP_PROPOSED =
 
 export const strayGroups = (
   shown: readonly Stray[],
+  named: Naming,
 ): readonly ReportedGroup[] =>
   shown.map((one) => ({
     kind: "worktree",
-    reason: "unknown",
+    reason: one.holding.kind === "kept" ? "kept" : "unknown",
     subject: one.at,
-    words: "No Tendy here owns this worktree.",
+    words:
+      one.holding.kind === "kept"
+        ? `${sentence(whose(named, one.owner))}'s worktree is kept: ${nestedWords(one.holding.nested, true)}.`
+        : "No Tendy here owns this worktree.",
     count: 1,
     firstSeen: stampOf(one.since),
     lastSeen: stampOf(one.since),

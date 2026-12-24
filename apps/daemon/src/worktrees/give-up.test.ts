@@ -26,8 +26,14 @@ import {
   type Branch,
   type RefName,
 } from "../../../../packages/world/src/index";
-import { worktreesToolkits } from "./give-up";
-import { strays, worktrees, type Worktrees } from "./index";
+import { strayGroups, worktreesToolkits } from "./give-up";
+import {
+  strays,
+  sweepEvery,
+  worktrees,
+  type Fate,
+  type Worktrees,
+} from "./index";
 
 const ROOT = "/work/tendies";
 const SHED = "the shed";
@@ -360,5 +366,98 @@ describe("changes saved on this machine, as tools", () => {
     expect(seen.mailed[0]).toBe(
       `The person pressed Drop on save 1 of the changes Moss left on moss-work: dropped ${MOSS_WORK}, 1 file of 1 byte.`,
     );
+  });
+});
+
+describe("a worktree an ended Tendy left, kept for a repository of its own, among the rows strays use", () => {
+  test("it shows with its Tendy's name, the repository it holds and a Give up press; the press removes it and the row goes, and a restored Tendy's row goes at once", async () => {
+    const repo = fakeRepo();
+    repo.serve(remote);
+    const trees = worktrees(repo, memFiles(), ROOT, {
+      bytes: 100_000_000,
+      entries: 1_000_000,
+    });
+    if ("kind" in trees) throw new Error(trees.why);
+    const fates = new Map<TendyId, Fate>([
+      [moss, "ended"],
+      [fern, "ended"],
+    ]);
+    const fate = (owner: TendyId): Fate => fates.get(owner) ?? "unknown";
+    for (const owner of [moss, fern]) {
+      await trees.checkout(
+        owner,
+        {
+          remote,
+          branch: parseBranch(`${owner}-work`) as Branch,
+          from: "kept-or-default",
+        },
+        null,
+      );
+      repo.nest(`${ROOT}/${owner}`, "vendor/lib", "worktree");
+    }
+    const clock = manualClock(FAKE_START);
+    const unowned = strays(trees, fate, clock);
+    const named = (tendy: TendyId): string | null =>
+      tendy === moss ? "Moss" : tendy === fern ? "Fern" : null;
+    const stop = new AbortController();
+    const sweeping = sweepEvery(
+      trees,
+      fate,
+      clock,
+      () => undefined,
+      () => undefined,
+      unowned.found,
+      async () => {},
+      stop.signal,
+    );
+    for (let turns = 0; turns < 50; turns += 1) await Promise.resolve();
+    stop.abort();
+    await sweeping;
+    const rows = strayGroups(unowned.shown(), named);
+    const tool = worktreesToolkits(
+      () => unowned,
+      () => trees,
+      named,
+      SHED,
+    )
+      .map((toolkit) => toolkit.tools["giveUp"])
+      .find((one) => one !== undefined)!;
+    const seen: Seen = { drawn: [], mailed: [] };
+
+    expect(
+      rows.map((row) => ({
+        subject: row.subject,
+        reason: row.reason,
+        named: row.words.startsWith(
+          row.subject.endsWith(moss)
+            ? "Moss's worktree is kept"
+            : "Fern's worktree is kept",
+        ),
+        repository: row.words.includes("vendor/lib"),
+        giveUp: row.giveUp,
+      })),
+    ).toEqual(
+      [moss, fern].map((owner) => ({
+        subject: `${ROOT}/${owner}`,
+        reason: "kept",
+        named: true,
+        repository: true,
+        giveUp: { owner },
+      })),
+    );
+    const pressed = await tool.call(pressedOn(seen, "worktrees"), {
+      machine: SHED,
+      owner: moss,
+    });
+    fates.set(fern, "live");
+
+    expect(pressed).toEqual(
+      doneAll({
+        removed: `${ROOT}/${moss}`,
+        deleted: "the repository at vendor/lib is deleted with it",
+      }),
+    );
+    expect(await owners(trees)).toEqual([fern]);
+    expect(strayGroups(unowned.shown(), named)).toEqual([]);
   });
 });
