@@ -72,6 +72,7 @@ import buildAndLand, {
   roundsKey,
   startingWords,
   STILL_DRAFT,
+  FORKED_OUTSIDE_LINE,
   TENDED_OUTSIDE_LINE,
   unknownWaitWords,
   waitClosedTrouble,
@@ -6265,7 +6266,10 @@ describe("build-and-land.take puts work already in progress in", () => {
     ] as never);
   });
 
-  const unwatched = (number: number) =>
+  const tendingChanged = (
+    number: number,
+    change: { readonly [field: string]: Json },
+  ) =>
     defineToolkit({
       id: "pr",
       name: "Pull requests",
@@ -6274,8 +6278,8 @@ describe("build-and-land.take puts work already in progress in", () => {
       settings: [],
       secrets: [],
       tools: {
-        unwatch: {
-          says: "Stops watching one pull request, as pr does once it merged.",
+        change: {
+          says: "Changes one pull request's tending, as pr does once it reads it.",
           input: {},
           onlyReads: false,
           calledBy: "anyone",
@@ -6290,11 +6294,11 @@ describe("build-and-land.take puts work already in progress in", () => {
                 return record?.tending?.pull.number === number
                   ? ({
                       ...record,
-                      tending: { ...record.tending, watching: false },
+                      tending: { ...record.tending, ...change },
                     } as unknown as Json)
                   : now;
               });
-            return done("unwatched", number);
+            return done("changed", number);
           },
         },
       },
@@ -6319,13 +6323,35 @@ describe("build-and-land.take puts work already in progress in", () => {
           .tendOf(fixer)
           .call("seam.take", { owner: "o", repo: "r", number }),
       );
-    g.swap({ kind: "toolkit", toolkit: unwatched(1) });
-    doneOf(await lead.call("seam.ask", { call: "pr.unwatch", input: {} }));
+    g.swap({
+      kind: "toolkit",
+      toolkit: tendingChanged(1, { watching: false }),
+    });
+    doneOf(await lead.call("seam.ask", { call: "pr.change", input: {} }));
     g.swap({ kind: "toolkit", toolkit: pr });
     const read = await flow();
     expect([stepOf(read, "o/r#1"), stepOf(read, "o/r#2")]).toEqual([
       null,
       "stalled",
+    ] as never);
+  });
+
+  test("a pull request a Tendy tends from a fork reads that the person reviews it by hand, not that build-and-land.take puts it in, which refuses it", async () => {
+    const loop = loopGarden();
+    const { g, lead, flow, standOf } = loop;
+    const fixer = await plantedFixer(loop, "Kettle");
+    doneOf(
+      await g
+        .tendOf(fixer)
+        .call("seam.take", { owner: "o", repo: "r", number: 1 }),
+    );
+    const unread = standOf(await flow(), "o/r#1")?.[1];
+    g.swap({ kind: "toolkit", toolkit: tendingChanged(1, { fork: true }) });
+    doneOf(await lead.call("seam.ask", { call: "pr.change", input: {} }));
+    g.swap({ kind: "toolkit", toolkit: pr });
+    expect([unread, standOf(await flow(), "o/r#1")?.[1]]).toEqual([
+      TENDED_OUTSIDE_LINE,
+      FORKED_OUTSIDE_LINE,
     ] as never);
   });
 
@@ -7391,6 +7417,58 @@ describe("the flow on the head's board", () => {
     expect([one, await drawn()]).toEqual([
       [40, ["k1", "k2"], leftOutName(1, 0)],
       [40, ["k1"], leftOutName(2, 0)],
+    ] as never);
+  });
+
+  const fixerIn = async (starter: Tend, name: string): Promise<TendyId> =>
+    String(
+      doneOf(
+        await starter.start({
+          role: "fixer",
+          parent: actsFor(starter.caller),
+          name,
+          brief: "Fix the kettle.",
+          machine: null,
+          route: null,
+          works: { kind: "garden" },
+          once: null,
+          reads: { kind: "tip" },
+          tells: "nobody",
+          reach: "all",
+        }),
+      ).started,
+    ) as TendyId;
+
+  test("a pull request tended outside Build and land in a garden below is drawn where that garden carries Build and land, so its head can put it in, and not where it does not", async () => {
+    const loop = loopGarden();
+    const { g, lead, head, standOf } = loop;
+    const alder = await gardenUnder(loop, "Alder");
+    const birch = await fixerIn(lead, "Birch");
+    for (const [garden, number] of [
+      [alder, 1],
+      [birch, 2],
+    ] as const)
+      doneOf(
+        await g
+          .tendOf(await fixerIn(g.tendOf(garden), `Kettle ${number}`))
+          .call("seam.take", { owner: "o", repo: "r", number }),
+      );
+    const read = await flowAt(lead);
+    const node = (
+      read as { readonly nodes: readonly (readonly Json[])[] }
+    ).nodes.find((one) => one[1] === "o/r#1");
+    expect([
+      standOf(read, "o/r#1"),
+      node?.[4],
+      standOf(read, "o/r#2"),
+      standOf(await flowAt(g.tendOf(alder)), "o/r#1"),
+      head !== alder,
+    ]).toEqual([
+      ["stalled", TENDED_OUTSIDE_LINE, LINK],
+      "Alder's garden",
+      null,
+      ["stalled", TENDED_OUTSIDE_LINE, LINK],
+      true,
     ] as never);
   });
 

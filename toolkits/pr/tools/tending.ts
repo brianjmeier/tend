@@ -42,7 +42,7 @@ export const TENDER_SAYS =
   "Who tends one pull request now: tender is the id of the Tendy that tends it, or null when none does, and link is its address.";
 
 export const TENDINGS_SAYS =
-  "Every pull request a live Tendy tends and still watches, open and not left, each with its tender: [{ tendy, owner, repo, number, link }].";
+  "Every pull request a live Tendy tends and still watches, open and not left, each with its tender: [{ tendy, owner, repo, number, link, fork }]; fork is true when it comes from a fork, false when not, and null until pr has read it.";
 
 const heldAcross = async (
   tend: Tend,
@@ -157,13 +157,16 @@ export const tendingTools = {
     calledBy: "any-toolkit",
     call: async (tend) =>
       doneAll({
-        tendings: (await watchedTendings(tend)).map(({ tendy, tended }) => ({
-          tendy,
-          owner: tended.owner,
-          repo: tended.repo,
-          number: tended.number,
-          link: tended.link,
-        })),
+        tendings: (await watchedTendings(tend)).map(
+          ({ tendy, tended, fork }) => ({
+            tendy,
+            owner: tended.owner,
+            repo: tended.repo,
+            number: tended.number,
+            link: tended.link,
+            fork,
+          }),
+        ),
       }),
   }),
   tender: defineTool({

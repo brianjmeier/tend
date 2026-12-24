@@ -111,6 +111,7 @@ import {
   landedLetter,
   noReviewerLetter,
   noReviewerLine,
+  FORKED_OUTSIDE_LINE,
   TENDED_OUTSIDE_LINE,
   UNLOOPED_LINE,
   landsByYouTrouble,
@@ -188,6 +189,7 @@ export {
   roundsKey,
   startingWords,
   STILL_DRAFT,
+  FORKED_OUTSIDE_LINE,
   TENDED_OUTSIDE_LINE,
   unknownWaitWords,
   waitClosedTrouble,
@@ -3094,6 +3096,7 @@ const changesIn = async (
   garden: TendyId,
   keys: readonly string[],
   own: boolean,
+  takes: boolean,
 ): Promise<readonly Change[]> => {
   const records = (
     await Promise.all(
@@ -3161,15 +3164,15 @@ const changesIn = async (
   ];
   for (const change of direct.values())
     if (change !== null) changes.push(change);
-  changes.push(
-    ...(await tendedOutside(
-      tend,
-      garden,
-      own,
-      records.map(({ loop }) => loop),
-      new Set(direct.keys()),
-    )),
-  );
+  if (takes)
+    changes.push(
+      ...(await tendedOutside(
+        tend,
+        garden,
+        records.map(({ loop }) => loop),
+        new Set(direct.keys()),
+      )),
+    );
   return changes.map((one) => ({
     ...one,
     ticket: one.ticket ?? tickets.get(one.address) ?? null,
@@ -3271,6 +3274,7 @@ type Tending = {
   readonly repo: string;
   readonly number: number;
   readonly link: string;
+  readonly fork: boolean | null;
 };
 
 const tendingsCodec = list(
@@ -3280,6 +3284,7 @@ const tendingsCodec = list(
     repo: text,
     number: whole,
     link: text,
+    fork: nullable(flag),
   }),
 );
 
@@ -3297,7 +3302,6 @@ const ownPullOf = async (tend: Tend, loop: Loop): Promise<string | null> => {
 const tendedOutside = async (
   tend: Tend,
   garden: TendyId,
-  own: boolean,
   loops: readonly Loop[],
   direct: ReadonlySet<string>,
 ): Promise<readonly Change[]> => {
@@ -3323,26 +3327,19 @@ const tendedOutside = async (
       garden,
       ticket: null,
       title: `${one.owner}/${one.repo}#${one.number}`,
-      stands: { step: "stalled", line: TENDED_OUTSIDE_LINE },
+      stands: {
+        step: "stalled",
+        line: one.fork === true ? FORKED_OUTSIDE_LINE : TENDED_OUTSIDE_LINE,
+      },
       address: one.link,
       leaves: OPEN_LEAVES,
       movedAt: 0,
-      beside: own
-        ? [
-            {
-              tendy: one.tendy as TendyId,
-              words: "tends",
-              reached: "tended by",
-            },
-          ]
-        : [],
+      beside: [
+        { tendy: one.tendy as TendyId, words: "tends", reached: "tended by" },
+      ],
       waitsOn: [],
     }));
 };
-
-const sizeOf = (changes: readonly Change[]): number =>
-  changes.length +
-  new Set(changes.flatMap((one) => one.beside.map((by) => by.tendy))).size;
 
 const isOpen = (change: Change): boolean => change.leaves === OPEN_LEAVES;
 
@@ -3352,13 +3349,36 @@ const leftOutOf = (changes: readonly Change[]): readonly Change[] => {
       one.leaves - other.leaves ||
       (isOpen(one) ? other.movedAt - one.movedAt : one.movedAt - other.movedAt),
   );
-  return order.reduce<readonly Change[]>(
-    (out, one) =>
-      sizeOf(changes.filter((kept) => !out.includes(kept))) > MOST_NODES
-        ? [...out, one]
-        : out,
-    [],
-  );
+  const besides = new Map<TendyId, number>();
+  for (const one of changes)
+    for (const by of one.beside)
+      besides.set(by.tendy, (besides.get(by.tendy) ?? 0) + 1);
+  let size = changes.length + besides.size;
+  const out: Change[] = [];
+  for (const one of order) {
+    if (size <= MOST_NODES) break;
+    out.push(one);
+    size -= 1;
+    for (const by of one.beside) {
+      const left = besides.get(by.tendy)! - 1;
+      besides.set(by.tendy, left);
+      if (left === 0) size -= 1;
+    }
+  }
+  return out;
+};
+
+const TAKE = "build-and-land.take";
+
+const takesIn = (tend: Tend, garden: TendyId): boolean => {
+  const role = getTendy(tend.roster(), garden)?.role ?? null;
+  return tend
+    .startable()
+    .some(
+      (one) =>
+        String(one.role) === String(role) &&
+        one.holds.some((call) => String(call) === TAKE),
+    );
 };
 
 const flowOf = async (tend: Tend, reading: TendyId): Promise<Json> => {
@@ -3371,7 +3391,13 @@ const flowOf = async (tend: Tend, reading: TendyId): Promise<Json> => {
   const all = (
     await Promise.all(
       gardens.map((garden) =>
-        changesIn(tend, garden, keys, garden === reading),
+        changesIn(
+          tend,
+          garden,
+          keys,
+          garden === reading,
+          garden === reading || takesIn(tend, garden),
+        ),
       ),
     )
   ).flat();
