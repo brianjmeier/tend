@@ -1,11 +1,11 @@
 use crate::builds::{Builds, builds_of};
 use crate::door::Door;
-use crate::update_checks::{Planned, UPDATE_CHECK_SOCKET, next_planned, start_checks};
+use crate::update_checks::{Planned, Sleep, UPDATE_CHECK_SOCKET, next_planned, real_sleep, start_checks};
 use crate::update_port::{Ported, needs_port, port};
 use crate::update_hold::{HOLD_KEEPALIVE, UpdatePermit, hold_when_idle};
 use crate::update_stager::{Behind, HEALTH_BOUND, MIB, StageIo, Stager, build_document, is_build_identity, layout_of, running_build_id, system_stage_io};
 use crate::update_choice::{Choice, Offers, Standing};
-use crate::updater::{ARTIFACT_CAP, Asked, Backend, Build, Checked, Download, Hold, Holding, InstallFailure, Installing, NextCheck, Phase, Preparing, Progress, Snapshot, StageFailure, Updater, Waited, Work, is_newer_build};
+use crate::updater::{ARTIFACT_CAP, Asked, Backend, Build, Checked, Download, Hold, Holding, InstallFailure, Installing, NextCheck, Phase, Preparing, Progress, Snapshot, StageFailure, Updater, Waited, Work, commits_in, is_newer_build};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -15,6 +15,7 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 pub const UPDATE_STATE_EVENT: &str = "tend://update-state";
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+const CANDIDATE_SEARCH: Duration = Duration::from_secs(60);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const DOWNLOAD_IDLE: Duration = Duration::from_secs(30);
 const PROGRESS_EVERY: Duration = Duration::from_millis(200);
@@ -37,6 +38,7 @@ pub struct PluginBackend<R: Runtime = tauri::Wry> {
     choice: Choice,
     releases: Option<Releases>,
     door: Door,
+    sleep: Sleep,
 }
 
 pub fn build_of(notes: &str) -> Option<Build> {
@@ -81,6 +83,7 @@ struct Releases {
     list: String,
     downloads: String,
     pages: String,
+    search: Duration,
 }
 
 fn github_releases(config: &tauri::Config) -> Option<Releases> {
@@ -93,6 +96,7 @@ fn github_releases(config: &tauri::Config) -> Option<Releases> {
         list: format!("https://api.github.com/repos/{repo}/releases?per_page=30"),
         downloads: format!("https://github.com/{repo}/releases/download"),
         pages: format!("https://github.com/{repo}/releases/tag"),
+        search: CANDIDATE_SEARCH,
     })
 }
 
@@ -126,14 +130,17 @@ async fn listed(url: &str) -> Result<Vec<Listed>, String> {
     response.json().await.map_err(unread)
 }
 
-const CANDIDATES_TRIED: usize = 3;
-
 /// A candidate's title counts its commits on main. The date only decides between titles without a count.
-fn newest_candidates(list: Vec<Listed>) -> Vec<String> {
+fn newest_candidates(list: Vec<Listed>, running: &str) -> Vec<String> {
     let named = |tag: &str| tag.strip_prefix("candidate-").is_some_and(|id| id.len() == 8 && id.bytes().all(|byte| byte.is_ascii_hexdigit()));
-    let mut candidates: Vec<Listed> = list.into_iter().filter(|one| !one.draft && named(&one.tag_name)).collect();
+    let here = commits_in(running);
+    let ahead = |one: &Listed| match (one.commits(), here) {
+        (Some(listed), Some(here)) => listed > here,
+        _ => true,
+    };
+    let mut candidates: Vec<Listed> = list.into_iter().filter(|one| !one.draft && named(&one.tag_name) && ahead(one)).collect();
     candidates.sort_by(|one, other| other.commits().cmp(&one.commits()).then_with(|| other.created_at.cmp(&one.created_at)));
-    candidates.into_iter().take(CANDIDATES_TRIED).map(|one| one.tag_name).collect()
+    candidates.into_iter().map(|one| one.tag_name).collect()
 }
 
 fn newer_of<A>(released: Result<Option<Checked<A>>, String>, candidate: Result<Option<Checked<A>>, String>) -> Result<Option<Checked<A>>, String> {
@@ -180,19 +187,27 @@ struct Feed<R: Runtime> {
     data: Option<String>,
     executable: PathBuf,
     choice: Choice,
+    sleep: Sleep,
 }
 
 impl<R: Runtime> Feed<R> {
     async fn candidate(&self, releases: &Releases) -> Result<Option<Checked<Update>>, String> {
-        let mut first = None;
-        for tag in newest_candidates(listed(&releases.list).await?) {
-            let found = self.read(Some(format!("{}/{tag}/latest.json", releases.downloads)), Standing::Candidate).await;
-            if let Ok(Some(checked)) = found {
-                return Ok(Some(Checked { page: Some(format!("{}/{tag}", releases.pages)), ..checked }));
+        let search = async {
+            let mut first = None;
+            for tag in newest_candidates(listed(&releases.list).await?, &self.running) {
+                let found = self.read(Some(format!("{}/{tag}/latest.json", releases.downloads)), Standing::Candidate).await;
+                if let Ok(Some(checked)) = found {
+                    return Ok(Some(Checked { page: Some(format!("{}/{tag}", releases.pages)), ..checked }));
+                }
+                first.get_or_insert(found);
             }
-            first.get_or_insert(found);
+            first.unwrap_or(Ok(None))
+        };
+        tokio::select! {
+            biased;
+            found = search => found,
+            () = (self.sleep)(releases.search) => Err("The candidates could not all be read in time. Try checking again later.".into()),
         }
-        first.unwrap_or(Ok(None))
     }
 
     async fn read(&self, address: Option<String>, standing: Standing) -> Result<Option<Checked<Update>>, String> {
@@ -243,6 +258,7 @@ impl<R: Runtime> Backend for PluginBackend<R> {
         let running = self.running_build_id.clone();
         let choice = self.choice.clone();
         let releases = self.releases.clone();
+        let sleep = self.sleep.clone();
         Box::pin(async move {
             let (executable, data) = blocking("The update prerequisites could not be checked", move || {
                 let stager = stager?;
@@ -250,7 +266,7 @@ impl<R: Runtime> Backend for PluginBackend<R> {
                 stager.check_restart_with(data.is_some())?;
                 Ok((stager.layout.executable.clone(), data))
             }).await?;
-            let feed = Feed { app, running, data, executable, choice: choice.clone() };
+            let feed = Feed { app, running, data, executable, choice: choice.clone(), sleep };
             let released = feed.read(None, Standing::Released).await;
             let (Offers::Candidates, Some(releases)) = (choice.offers(), releases) else { return released };
             newer_of(released, feed.candidate(&releases).await)
@@ -417,7 +433,7 @@ fn install_updates_on<R: Runtime>(app: &AppHandle<R>, stager: Result<Stager, Str
     let owner = Updater::new(
         current,
         kept,
-        Arc::new(PluginBackend { app: app.clone(), running_build_id, stager, choice, releases: github_releases(app.config()), door }),
+        Arc::new(PluginBackend { app: app.clone(), running_build_id, stager, choice, releases: github_releases(app.config()), door, sleep: real_sleep() }),
         unavailable,
         Arc::new(move |snapshot: Snapshot| {
             if let Err(error) = announcer.emit(UPDATE_STATE_EVENT, snapshot) {
@@ -634,6 +650,7 @@ mod tests {
                 choice: Choice::in_folder(&world.layout.data),
                 releases: None,
                 door: Door { socket: world.layout.data.join("daemon.sock"), credential: world.layout.data.join("app") },
+                sleep: never(),
             }),
             None,
             Arc::new(|_| {}),
@@ -714,7 +731,7 @@ mod tests {
     fn only_a_single_github_release_feed_has_a_public_release_list() {
         let list = |endpoints| github_releases(&config(serde_json::json!({ "endpoints": endpoints })));
         let feed = "https://github.com/example/tend/releases/latest/download/latest.json";
-        assert_eq!(list(vec![feed]), Some(Releases { list: "https://api.github.com/repos/example/tend/releases?per_page=30".into(), downloads: "https://github.com/example/tend/releases/download".into(), pages: "https://github.com/example/tend/releases/tag".into() }));
+        assert_eq!(list(vec![feed]), Some(Releases { list: "https://api.github.com/repos/example/tend/releases?per_page=30".into(), downloads: "https://github.com/example/tend/releases/download".into(), pages: "https://github.com/example/tend/releases/tag".into(), search: CANDIDATE_SEARCH }));
         assert_eq!(list(vec![feed, feed]), None);
         assert_eq!(list(vec!["http://127.0.0.1:5197/latest.json"]), None);
         assert_eq!(list(vec!["https://example.com/owner/repo/releases/latest/download/latest.json"]), None);
@@ -731,6 +748,7 @@ mod tests {
         let requests = Arc::new(AtomicUsize::new(0));
         let counted = requests.clone();
         std::thread::spawn(move || {
+            let mut held = Vec::new();
             for stream in listener.incoming() {
                 let Ok(mut stream) = stream else { break };
                 let mut head = [0u8; 2048];
@@ -739,12 +757,23 @@ mod tests {
                 counted.fetch_add(1, Ordering::SeqCst);
                 let path = request.split(' ').nth(1).unwrap_or_default().to_owned();
                 match pages.iter().find(|(one, _)| *one == path) {
+                    Some((_, body)) if body == STALLS => held.push(stream),
                     Some((_, body)) => answer(&mut stream, "application/json", body.len(), body.as_bytes()),
                     None => stream.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap(),
                 }
             }
         });
         Channel { base, requests, closed_early: Arc::new(AtomicUsize::new(0)) }
+    }
+
+    const STALLS: &str = "this page never answers";
+
+    fn never() -> Sleep {
+        Arc::new(|_| Box::pin(std::future::pending()))
+    }
+
+    fn at_once() -> Sleep {
+        Arc::new(|_| Box::pin(std::future::ready(())))
     }
 
     fn feed_of(build: &str) -> String {
@@ -769,6 +798,10 @@ mod tests {
 
     impl Reader {
         fn on(channel: &Channel, running: &str) -> Self {
+            Self::sleeping(channel, running, never())
+        }
+
+        fn sleeping(channel: &Channel, running: &str, sleep: Sleep) -> Self {
             let world = World::new();
             let app = app(channel, "RWT", running.split('+').next().unwrap());
             let backend = PluginBackend {
@@ -776,8 +809,9 @@ mod tests {
                 running_build_id: running.into(),
                 stager: Ok(Arc::new(world.stager())),
                 choice: Choice::in_folder(&world.layout.data),
-                releases: Some(Releases { list: format!("{}/list", channel.base), downloads: format!("{}/download", channel.base), pages: "https://github.com/example/tend/releases/tag".into() }),
+                releases: Some(Releases { list: format!("{}/list", channel.base), downloads: format!("{}/download", channel.base), pages: "https://github.com/example/tend/releases/tag".into(), search: CANDIDATE_SEARCH }),
                 door: Door { socket: world.layout.data.join("daemon.sock"), credential: world.layout.data.join("app") },
+                sleep,
             };
             let owner = Updater::new(running.split('+').next().unwrap().into(), None, Arc::new(backend), None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|| None));
             Self { world, owner, _app: app }
@@ -867,6 +901,33 @@ mod tests {
         pages.push(("/download/candidate-ab12cd34/latest.json", feed_of("0.0.26+860.dddddddd.0123456789ab")));
         let offer = Reader::on(&github(pages), HERE).chose(Offers::Candidates).await;
         assert_eq!(offer.notes.as_deref(), Some(LATER));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn broken_newest_candidates_do_not_strand_an_older_good_one() {
+        let titled = |count: u64| serde_json::json!({ "tag_name": format!("candidate-{count:08}"), "name": format!("Candidate {count:08}, commit {count} on main"), "draft": false, "created_at": "2026-12-24T00:00:00Z" });
+        let list = serde_json::Value::from((860..=890).rev().step_by(5).map(titled).collect::<Vec<_>>()).to_string();
+        let channel = github(vec![("/latest.json", feed_of("0.0.25+31efaa674eee")), ("/list", list), ("/download/candidate-00000875/latest.json", feed_of("0.0.26+875.cccccccc.0123456789ab"))]);
+        let offer = Reader::on(&channel, "0.0.26+870.ab12cd34.0123456789ab").chose(Offers::Candidates).await;
+        assert_eq!((offer.phase, offer.notes.as_deref()), (Phase::Available, Some("0.0.26+875.cccccccc.0123456789ab")));
+        assert_eq!(channel.requests.load(Ordering::SeqCst), 2 + 4, "the released feed, the list, and the four candidates from 890 down to 875");
+
+        let newest = github(vec![("/latest.json", feed_of("0.0.25+31efaa674eee")), ("/list", serde_json::Value::from((860..=890).rev().step_by(5).map(titled).collect::<Vec<_>>()).to_string())]);
+        let offer = Reader::on(&newest, "0.0.26+890.ab12cd34.0123456789ab").chose(Offers::Candidates).await;
+        assert_eq!((offer.phase, offer.version), (Phase::Idle, None));
+        assert_eq!(newest.requests.load(Ordering::SeqCst), 2, "no candidate at or behind the running build is asked for");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn one_limit_holds_the_whole_candidate_search_and_a_released_offer_still_stands() {
+        let titled = |count: u64| serde_json::json!({ "tag_name": format!("candidate-{count:08}"), "name": format!("Candidate {count:08}, commit {count} on main"), "draft": false, "created_at": "2026-12-24T00:00:00Z" });
+        let list = serde_json::Value::from([890, 885].map(titled).to_vec()).to_string();
+        let pages = |released: &str| vec![("/latest.json", feed_of(released)), ("/list", list.clone()), ("/download/candidate-00000890/latest.json", STALLS.to_owned()), ("/download/candidate-00000885/latest.json", STALLS.to_owned())];
+        let stalled = Reader::sleeping(&github(pages("0.0.25+31efaa674eee")), HERE, at_once()).chose(Offers::Candidates).await;
+        assert_eq!(stalled.phase, Phase::Failed);
+        assert!(stalled.message.as_deref().is_some_and(|said| said.contains("could not all be read in time")), "{:?}", stalled.message);
+        let offered = Reader::sleeping(&github(pages("0.0.27+901.cccccccc.0123456789ab")), HERE, at_once()).chose(Offers::Candidates).await;
+        assert_eq!((offered.phase, offered.offered), (Phase::Available, Some(Standing::Released)));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -11,7 +11,10 @@ import type { RosterEntry } from "../../../../packages/tend/src/ports";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import type { Files, MachineId } from "../../../../packages/world/src/index";
 import { HOME_PART } from "../settings/index";
-import { keepDroppedToolkits } from "../settings/kept-toolkits";
+import {
+  restoreDroppedToolkits,
+  tellKeptToolkits,
+} from "../settings/kept-toolkits";
 import { openWriter } from "../state/index";
 import { drawsKey } from "../draws/index";
 import { transcript, WHOLES_BYTES } from "../turns/transcript";
@@ -19,6 +22,13 @@ import { NOTHING_HELD, readHeld, writeHeld } from "../turns/held";
 import type { Delivery } from "../turns/index";
 import { homeCopy, type Copy, type HomeCopy } from "./home-copy";
 import type { HomeHeld } from "./index";
+
+const keepDropped = async (
+  telling: Parameters<typeof tellKeptToolkits>[0],
+): Promise<void> => {
+  await restoreDroppedToolkits(telling.writer);
+  await tellKeptToolkits(telling);
+};
 
 const STATE = "/loft/tend/state";
 
@@ -73,7 +83,7 @@ test("a pending upgrade notice follows Home without restoring roles removed befo
   const settings = { "tunnels.script": "tunnel", "roles.carry": [] };
   await source.writer.commit(() => new Map([[HOME_PART, settings]]));
   await expect(
-    keepDroppedToolkits({
+    keepDropped({
       writer: source.writer,
       root,
       tell: async () => {
@@ -91,7 +101,7 @@ test("a pending upgrade notice follows Home without restoring roles removed befo
       ),
   );
   const notices: string[] = [];
-  await keepDroppedToolkits({
+  await keepDropped({
     writer: target.writer,
     root,
     tell: async (_, words) => void notices.push(words),

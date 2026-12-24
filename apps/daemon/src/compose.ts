@@ -181,7 +181,6 @@ import {
   boards,
   boardsShown,
   catalogueOf,
-  forgetSavedTemplates,
   heldShown,
   type Place,
 } from "./boards/index";
@@ -357,10 +356,7 @@ import type { DaemonRuntime } from "./scope/daemon-runtime";
 import { leaseDoor } from "./leasehold";
 import { warnLegacyLeases } from "./leasehold/legacy";
 import { tellOlderGit } from "./older-git/index";
-import {
-  renameToolkits,
-  tellRenamedToolkits,
-} from "./settings/renamed-toolkits";
+import { tellRenamedToolkits } from "./settings/renamed-toolkits";
 import { ownTask, type Report } from "./scope/task";
 import { finishing } from "./finishing/index";
 import {
@@ -413,11 +409,10 @@ import {
   type Moved,
   type SecretStore,
 } from "./settings/index";
-import { keepAutomations } from "./settings/kept-automations";
 import { dropHeldLeases } from "./stored/held-leases";
-import { turnLeaseLists } from "./boards/lease-lists";
+import { UPGRADES, upgradedAtStart, type Upgrade } from "./upgrades/index";
 import { openResources } from "./resources/index";
-import { keepDroppedToolkits } from "./settings/kept-toolkits";
+import { tellKeptToolkits } from "./settings/kept-toolkits";
 import {
   chosenAt,
   choseIn,
@@ -976,13 +971,10 @@ const composeIn = async (
     was: Json | null,
   ) => string | null = () => null;
   const writer = homeGated(own, (key, value, was) => homeGate(key, value, was));
-  await forgetSavedTemplates(writer, report);
-  await renameToolkits(writer).catch((error: unknown) =>
-    report(
-      "a renamed toolkit's kept state could not be moved to its new name; Tend will retry on restart",
-      error,
-    ),
-  );
+  const upgradedAt = (runs: Upgrade["runs"]) =>
+    upgradedAtStart(writer, UPGRADES, runs, report);
+  const onOpening = await upgradedAt("as the state opens");
+  if (onOpening.kind === "refused") return onOpening;
   if (opened.kept !== null)
     diagnostics.log({
       kind: "start",
@@ -1820,14 +1812,8 @@ const composeIn = async (
     roster: () => diagnostics.held("the roster", opening.tendies.roster),
   };
   if (roster.homeOn() === machine && roster.root() !== null) {
-    try {
-      await keepAutomations(writer);
-    } catch (error) {
-      return {
-        kind: "refused",
-        why: `Could not preserve Home's Automations setting. ${thrownWords(error)}`,
-      };
-    }
+    const upgraded = await upgradedAt("once the roster opens, where Home is");
+    if (upgraded.kind === "refused") return upgraded;
   }
   await steps.next("the modules");
   ownTask(
@@ -4832,24 +4818,24 @@ const composeIn = async (
   ): Promise<Answered<AnswerOf<N>>> =>
     askedIn(name, input, by, unrouting.signal);
 
-  try {
-    await turnLeaseLists(writer);
-  } catch (error) {
-    report(
-      "turning a board's lists of leases into Resources could not finish; Tend will retry on restart",
-      error,
-    );
-  }
+  const gated = await upgradedAt("once Home's writes are gated");
+  if (gated.kind === "refused") return gated;
 
   if (roster.homeOn() === machine) {
     // Before Home runs again. A linked machine cannot know which apps were taken back while it was cut off, so nothing of the screen waits over its start.
     await (here.kind === "linked" ? homeSaw.went(null) : homeSaw.followed());
+    if (roster.root() !== null) {
+      const home = await upgradedAt(
+        "once Home's writes are gated, where Home is",
+      );
+      if (home.kind === "refused") return home;
+    }
     try {
-      await keepDroppedToolkits({ writer, root: roster.root, tell: inform });
+      await tellKeptToolkits({ writer, root: roster.root, tell: inform });
       await tellRenamedToolkits({ writer, root: roster.root, tell: inform });
     } catch (error) {
       report(
-        "Home's toolkit upgrade or its notice could not finish; Tend will retry on restart",
+        "Home's notices of its toolkit upgrades could not be given; Tend will retry on restart",
         error,
       );
     }
