@@ -33,6 +33,8 @@ import { decoded } from "../../packages/protocol/test-support/decoded";
 import { missingPull, missingRepository } from "./fixtures";
 import pr from "./index";
 import {
+  ELSEWHERE_COMMITS,
+  ELSEWHERE_PULLS,
   JOB_LINES,
   LOG_LINES,
   LOGS_WITHIN_MS,
@@ -1018,6 +1020,190 @@ describe("pr.logs", () => {
     expect([e2e?.log, e2e?.cut]).toEqual([
       null,
       "GitHub answered the log of e2e empty: read it at https://github.com/o/r/runs/15",
+    ]);
+  });
+
+  const ranAt = (name: string, conclusion: string, at: string): Json => ({
+    __typename: "CheckRun",
+    name,
+    status: "COMPLETED",
+    conclusion,
+    startedAt: at,
+    completedAt: at,
+    checkSuite: null,
+  });
+
+  const rollupOf = (checks: readonly Json[]): Json => ({
+    state: "FAILURE",
+    contexts: {
+      totalCount: checks.length,
+      pageInfo: { hasNextPage: false, endCursor: null },
+      nodes: checks,
+    },
+  });
+
+  const lately = (
+    commits: readonly (readonly [string, readonly Json[]])[],
+    pulls: readonly (readonly [number, readonly Json[]])[],
+  ): Answered =>
+    ok({
+      data: {
+        rateLimit: {
+          cost: 1,
+          remaining: 4000,
+          resetAt: "2026-01-05T10:00:00Z",
+        },
+        repository: {
+          defaultBranchRef: {
+            name: "main",
+            target: {
+              history: {
+                nodes: commits.map(([oid, checks]) => ({
+                  oid,
+                  committedDate: "2026-01-01T00:00:00Z",
+                  statusCheckRollup: rollupOf(checks),
+                })),
+              },
+            },
+          },
+          pullRequests: {
+            nodes: pulls.map(([number, checks]) => ({
+              number,
+              headRefName: `robin/pr-${number}`,
+              commits: {
+                nodes: [
+                  {
+                    commit: {
+                      oid: head(number, 1),
+                      committedDate: "2026-01-01T00:00:00Z",
+                      statusCheckRollup: rollupOf(checks),
+                    },
+                  },
+                ],
+              },
+            })),
+          },
+        },
+      },
+    });
+
+  const failingAtHead = (g: Garden): void => {
+    answer(g.world.http, detail(1, 1));
+    g.world.http.respond(
+      "GET",
+      RUNS,
+      ok({
+        total_count: 2,
+        check_runs: [
+          checkRun(31, "e2e", "failure"),
+          checkRun(32, "lint", "failure"),
+        ],
+      }),
+    );
+    g.world.http.respond(
+      "GET",
+      `${REST}/actions/jobs/31/logs`,
+      status(200, [], "##[error]e2e broke\n"),
+    );
+    g.world.http.respond(
+      "GET",
+      `${REST}/actions/jobs/32/logs`,
+      status(200, [], "##[error]lint broke\n"),
+    );
+  };
+
+  const elsewhereOf = (done: { readonly [field: string]: Json }): Json =>
+    (
+      done.checks as readonly {
+        readonly check: string;
+        readonly failedElsewhere: Json;
+      }[]
+    ).map((one) => [one.check, one.failedElsewhere]);
+
+  test("each failing check says where the same check failed lately: on the default branch's recent commits and at other open pull requests' heads, with when", async () => {
+    const g = planted("t0ken");
+    failingAtHead(g);
+    answer(
+      g.world.http,
+      lately(
+        [
+          [head(0, 3), [ranAt("e2e", "FAILURE", "2026-01-03T10:00:00Z")]],
+          [head(0, 2), [ranAt("e2e", "SUCCESS", "2026-01-02T10:00:00Z")]],
+        ],
+        [
+          [1, [ranAt("e2e", "FAILURE", "2026-01-04T08:00:00Z")]],
+          [2, [ranAt("e2e", "FAILURE", "2026-01-04T09:00:00Z")]],
+          [3, [ranAt("lint", "SUCCESS", "2026-01-04T07:00:00Z")]],
+        ],
+      ),
+    );
+
+    const done = doneOf(await call(g, "pr.logs", FAILING));
+
+    const looked =
+      "the last 2 commits of main and the heads of the 2 other open pull requests updated last";
+    expect(elsewhereOf(done)).toEqual([
+      [
+        "e2e",
+        {
+          kind: "failed",
+          looked,
+          on: [
+            {
+              branch: "main",
+              pull: null,
+              commit: head(0, 3),
+              at: "2026-01-03T10:00:00Z",
+            },
+            {
+              branch: "robin/pr-2",
+              pull: 2,
+              commit: head(2, 1),
+              at: "2026-01-04T09:00:00Z",
+            },
+          ],
+        },
+      ],
+      ["lint", { kind: "none", looked }],
+    ]);
+    const [, asked] = g.world.http
+      .sent()
+      .filter((request) => request.method === "POST")
+      .map(
+        (request) =>
+          (
+            JSON.parse(new TextDecoder().decode(request.body)) as {
+              readonly variables: Json;
+            }
+          ).variables,
+      );
+    expect(asked).toEqual({
+      owner: "o",
+      name: "r",
+      commits: ELSEWHERE_COMMITS,
+      pulls: ELSEWHERE_PULLS,
+    });
+  });
+
+  test("a GitHub fault while looking where else a check failed says it could not look, and the logs still answer", async () => {
+    const g = planted("t0ken");
+    failingAtHead(g);
+    answer(g.world.http, broken);
+
+    const done = doneOf(await call(g, "pr.logs", FAILING));
+
+    const unread = { kind: "unread", why: "GitHub answered HTTP 502" };
+    expect([
+      (done.checks as readonly { readonly log: string }[]).map(
+        (one) => one.log,
+      ),
+      elsewhereOf(done),
+    ]).toEqual([
+      ["##[error]e2e broke", "##[error]lint broke"],
+      [
+        ["e2e", unread],
+        ["lint", unread],
+      ],
     ]);
   });
 });
