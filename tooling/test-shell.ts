@@ -1,12 +1,11 @@
+import { builtAndLinted, SHELL_MANIFEST } from "./lint-shell";
 import { run } from "./toolchain";
 import { withCargoCache } from "./worktree-cache";
 
-/** The window's Rust tests, and the seal and kept tests that run its page in real windows. */
+/** The window's lints and Rust tests, and the seal and kept tests that run its page in real windows. */
 
 const BUN = process.execPath;
-const CARGO_TEST = [
-  ...["cargo", "test", "--manifest-path", "native/shell/Cargo.toml"],
-];
+const CARGO_TEST = ["cargo", "test", ...SHELL_MANIFEST];
 
 /** Run commands together and give the first failure, in the order they are written. */
 const together = async (
@@ -17,8 +16,7 @@ const together = async (
 export const testShell = (args: readonly string[]): Promise<number> =>
   withCargoCache(
     async () =>
-      (await run([BUN, "run", "build:page"])) ||
-      (await run([...CARGO_TEST, ...args])),
+      (await builtAndLinted()) || (await run([...CARGO_TEST, ...args])),
   );
 
 /** With names, only those windows are tested, and the kept tests are left out. */
