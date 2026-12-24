@@ -450,7 +450,11 @@ const startWindow = (shell: Shell | null, reach: GardenReach): void => {
 
 const startOverlay = (shell: Shell): void => {
   const said = (why: unknown): void => console.error(why);
-  const client = bindingsOf(shell, browserBindings(pageClient()), said).client;
+  const { client, outside } = bindingsOf(
+    shell,
+    browserBindings(pageClient()),
+    said,
+  );
   const tray = trayIn(window, said);
   if (tray === null) return;
   document.documentElement.dataset.overlay = "";
@@ -473,6 +477,7 @@ const startOverlay = (shell: Shell): void => {
         <Activity client={client} kind="window" />
         <OverlayApp
           client={hearing(client, appearance)}
+          outside={outside}
           clock={clock}
           ids={ids}
           viewer={viewer}
