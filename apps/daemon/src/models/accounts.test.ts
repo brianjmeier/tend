@@ -436,7 +436,11 @@ describe("an account's sign-in", () => {
             kind: "home" as const,
             home: {
               ...claude.takes.home,
-              signIn: { login: ["login", "--device-auth"], device: true },
+              signIn: {
+                login: ["login", "--device-auth"],
+                device: true,
+                logsOff: [],
+              },
             },
           }
         : claude.takes;

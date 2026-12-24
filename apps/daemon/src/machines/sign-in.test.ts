@@ -29,7 +29,7 @@ const PAGE = "https://sign-in.example.test/authorize?client=sky";
 const SKY: SignInCure = {
   shown: "Sky",
   executable: "sky",
-  signIn: { login: ["login", "--no-browser"], device: false },
+  signIn: { login: ["login", "--no-browser"], device: false, logsOff: [] },
   pages: ["sign-in.example.test"],
 };
 

@@ -419,7 +419,7 @@ export const signIns = (options: SignInsOptions): SignIns => {
       program: "/bin/sh",
       args: ["-c", MERGED, plan.executable, ...plan.signIn.login],
       cwd: "/",
-      env: plan.env,
+      env: [...new Map([...plan.env, ...plan.signIn.logsOff])],
       stdin: new Uint8Array(),
     });
     if (opened.kind !== "started")
