@@ -859,6 +859,54 @@ describe("a pull request waits for one person's review", () => {
     ]);
   });
 
+  test("while it waits for a person's review, pr.draft refuses a wait on another pull request too, since beside that review it keeps no draft and the next keep would ready it again (PULL-5)", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    shows(g, asked("kim"), DRAFT);
+    shows(g, asked("kim"), DRAFT);
+    comments(g, 1);
+    doneOf(await waitAs(fixer, "review: kim"));
+    shows(g, asked("kim"), DRAFT);
+    mutates(g, 1);
+    doneOf(await call(fixer, "pr.ready", ONE));
+    const drafted = await call(g.press(g.home), "pr.draft", {
+      ...ONE,
+      blockedBy: "#4",
+    });
+    expect([
+      kindOf(drafted),
+      why(drafted).startsWith("reviewers pass over a draft"),
+      did(g).filter((one) => one !== "comment"),
+    ]).toEqual(["invalid", true, ["ready"]]);
+  });
+
+  test("an answer lists only what still blocks it, so a wait met already never says it keeps a draft beside the review it waits for", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    shows(g, DRAFT);
+    comments(g, 1);
+    await blockAs(fixer, "preview");
+    shows(g, DRAFT);
+    shows(g, DRAFT);
+    doneOf(
+      await call(fixer, "pr.proved", { ...ONE, block: "preview", link: LINK }),
+    );
+    shows(g, asked("kim"), DRAFT);
+    shows(g, asked("kim"), DRAFT);
+    comments(g, 1);
+    const waited = doneOf(await waitAs(fixer, "review: kim"));
+    expect(
+      (
+        waited.blocks as readonly {
+          readonly by: string;
+          readonly keepsDraft: boolean;
+        }[]
+      ).map((one) => [one.by, one.keepsDraft]),
+    ).toEqual([["review: kim", false]]);
+  });
+
   test("while it waits for a person's review, a draft whose auto-merge is still on is not marked ready, since GitHub could merge it before that review", async () => {
     const { g } = planted();
     const fixer = g.wear("fixer");
