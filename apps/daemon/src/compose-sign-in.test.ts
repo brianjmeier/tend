@@ -21,6 +21,7 @@ import {
   SIGN_IN_ANSWER_WITHIN_MS,
   signedInWords,
 } from "./secrets/sign-in";
+import { SIGN_IN_EXCHANGE_GRACE_MS } from "./compose";
 import { fakeSecretStore } from "./settings/fake";
 import {
   buildersInWorld,
@@ -108,6 +109,31 @@ const cardOf = async (b: Bench): Promise<Call | null> =>
   (await firstData(b.daemon)).data.asks.find(
     (one) => one.from === b.daemon.home && one.wants.kind === "secret",
   ) ?? null;
+
+const turned = async (): Promise<void> => {
+  for (let tick = 0; tick < 20; tick += 1)
+    await new Promise((resolve) => setImmediate(resolve));
+};
+
+const typedLate = async (
+  b: Bench,
+): Promise<{
+  readonly program: PipedProgram;
+  readonly answer: ReturnType<typeof rpc>;
+}> => {
+  const { program } = await asked(b);
+  const card = (await cardOf(b))!;
+  b.daemon.clock.advance(SIGN_IN_ANSWER_WITHIN_MS - 1_000);
+  const answer = rpc(b.daemon, "asks.answer", b.daemon.app, {
+    ask: card.id,
+    version: card.version,
+    replies: [{ kind: "words", words: CODE }],
+  });
+  expect(await firstSent(program)).toBe(`${CODE}\n`);
+  b.daemon.clock.advance(1_000);
+  await turned();
+  return { program, answer };
+};
 
 const liveOf = (b: Bench, program: PipedProgram): boolean =>
   b.fake.live().map(groupIdText).includes(groupIdText(program.group));
@@ -256,18 +282,23 @@ describe("a Tendy asks the person to sign in to a program on its machine, and ne
     expect([withdrawn.kind, live]).toEqual(["done", false]);
   });
 
-  test("a code typed just before the card's time, to a program that then hangs, ends at the card's time: the program is stopped and the Tendy hears the sign-in expired, never the runner's own words", async () => {
+  test("a code typed just before the card's time, to a program that finishes within the grace after it, is signed in", async () => {
     const b = await bench();
-    const { program } = await asked(b);
-    const card = (await cardOf(b))!;
-    b.daemon.clock.advance(SIGN_IN_ANSWER_WITHIN_MS - 1_000);
-    const answer = rpc(b.daemon, "asks.answer", b.daemon.app, {
-      ask: card.id,
-      version: card.version,
-      replies: [{ kind: "words", words: CODE }],
-    });
-    const sent = await firstSent(program);
-    b.daemon.clock.advance(1_000);
+    const { program, answer } = await typedLate(b);
+    b.daemon.clock.advance(SIGN_IN_EXCHANGE_GRACE_MS - 10_000);
+    await turned();
+    b.fake.end(program.group, { kind: "code", code: 0 });
+    const answered = await answer;
+    const told = await letterWith(b, b.daemon.home, signedInWords("gcloud"));
+    await b.daemon.stop();
+    expect(answered.status).toBe(200);
+    expect(told).toContain(signedInWords("gcloud"));
+  });
+
+  test("a code typed just before the card's time, to a program that hangs past the grace, is stopped, and the Tendy hears the sign-in expired, never the runner's own words", async () => {
+    const b = await bench();
+    const { program, answer } = await typedLate(b);
+    b.daemon.clock.advance(SIGN_IN_EXCHANGE_GRACE_MS + 1_000);
     const answered = await answer;
     const told = await letterWith(b, b.daemon.home, expiredWords("gcloud"));
     const live = await until(
@@ -275,7 +306,7 @@ describe("a Tendy asks the person to sign in to a program on its machine, and ne
       (seen) => !seen,
     );
     await b.daemon.stop();
-    expect([sent, answered.status, live]).toEqual([`${CODE}\n`, 200, false]);
+    expect([answered.status, live]).toEqual([200, false]);
     expect(told).toContain(expiredWords("gcloud"));
     expect(told.includes("Start over")).toBe(false);
   });
