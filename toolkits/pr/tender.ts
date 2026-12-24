@@ -168,6 +168,14 @@ export const allTended = async (tend: Tend): Promise<readonly Tends[]> => {
   );
 };
 
+export const watchedTendings = async (tend: Tend): Promise<readonly Tends[]> =>
+  (await known(tend)).flatMap(({ tending }) => {
+    const tendy = tenderOf(tend, tending);
+    return tendy !== null && tending.watching && tending.left === null
+      ? [{ tendy, tended: tendedOf(tending.pull) }]
+      : [];
+  });
+
 export const tendersOf = async (
   tend: Tend,
   ref: PrRef,
