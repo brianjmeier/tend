@@ -43,6 +43,7 @@ import {
   PANEL_MARKS,
 } from "./seen";
 import {
+  FIELD_UNREAD,
   inOurWords,
   NO_KEYBOARD,
   ONLY_OVER,
@@ -184,10 +185,15 @@ type Standing = {
   /** Whether its app is in front and a pointer would reach it. Null when no points were asked about. */
   readonly pointer: { readonly front: boolean; readonly lands: boolean } | null;
   /** What became of the field that was asked about since the look. Null when none was. */
-  readonly field: "same" | "secure" | "changed" | null;
+  readonly field: FieldNow | null;
   /** Whether what the person types may go to that app. It may unless the Mac says that it does not. */
   readonly persons: boolean;
 };
+/** How a field stands to its row in the look. Renamed is one of the same kind under another name. */
+const FIELD_NOW = ["same", "renamed", "secure", "unread", "changed"] as const;
+type FieldNow = (typeof FIELD_NOW)[number];
+const isFieldNow = (said: unknown): said is FieldNow =>
+  FIELD_NOW.includes(said as FieldNow);
 
 const standingIn = (said: Said | null): Standing | null => {
   const app = appIn(said?.app);
@@ -197,10 +203,7 @@ const standingIn = (said: Said | null): Standing | null => {
     typeof pid !== "number" ||
     typeof secure !== "boolean" ||
     (panel !== "none" && panel !== "up" && panel !== "unsure") ||
-    (field !== null &&
-      field !== "same" &&
-      field !== "secure" &&
-      field !== "changed")
+    (field !== null && !isFieldNow(field))
   )
     return null;
   const { front, lands }: Said = isRecord(pointer) ? pointer : {};
@@ -812,7 +815,9 @@ const macOn = (tend: Tend): Mac => {
   /** Lets nothing through but the field of the look. */
   const isAsLooked = (field: unknown, isBegun: boolean): void => {
     if (field === "secure") throw held("denied", PASSWORD);
-    if (field !== "same" && !isBegun) throw held("invalid", TARGET_CHANGED);
+    if (field === "unread") throw held("unreachable", FIELD_UNREAD);
+    if (field !== "same" && !(isBegun && field === "renamed"))
+      throw held("invalid", TARGET_CHANGED);
   };
 
   const isOver = (tendy: TendyId): boolean =>
@@ -896,6 +901,7 @@ const macOn = (tend: Tend): Mac => {
       target,
       {
         field: seen.fieldOf(element),
+        ...(isBegun ? { begun: true } : {}),
         ...(isDropdown ? { points: [] } : {}),
       },
       (now) => {

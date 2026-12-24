@@ -396,11 +396,12 @@ export type PlayedMac = {
   app(name: string, reads: Partial<AppHere> | "cannot say"): void;
   /** What the helper says of the window that is acted in. */
   now(is: Partial<Now>): void;
-  /** What the helper says of a field, given its row in the look. It is as it was unless a test says more. */
+  /** What the helper says of a field, given its row in the look and whether a text has begun in it. It is as it was unless a test says more. */
   fieldIs(
-    says: (looked: {
-      readonly [key: string]: Json;
-    }) => "same" | "secure" | "changed",
+    says: (
+      looked: { readonly [key: string]: Json },
+      isBegun: boolean,
+    ) => "same" | "renamed" | "secure" | "unread" | "changed",
   ): void;
   /** What comes of giving a field the keyboard of its page. It has it then unless a test says more. */
   keyboardIs(says: () => HelpersKeyboard): void;
@@ -501,7 +502,10 @@ export const playMac = (
     }
     if (told.action === "focus") {
       const keyboard = keyboardIs();
-      const field = fieldNow(told.field as { readonly [key: string]: Json });
+      const field = fieldNow(
+        told.field as { readonly [key: string]: Json },
+        false,
+      );
       return { field, keyboard: field === "same" ? keyboard : "none" };
     }
     const owner = ownerOf(told.window as Json, told.exclude);
@@ -517,7 +521,10 @@ export const playMac = (
             : { pointer: { front: now.front, lands: now.lands } }),
           ...(isRecord(told.field)
             ? {
-                field: fieldNow(told.field as { readonly [key: string]: Json }),
+                field: fieldNow(
+                  told.field as { readonly [key: string]: Json },
+                  told.begun === true,
+                ),
               }
             : {}),
         };

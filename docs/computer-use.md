@@ -304,8 +304,11 @@ driver may press Space and Delete, so that the app counts its document as change
 
 Right before it types into a field, sets one or presses a key in one, Tend holds the
 field against its row in the Tendy's look. The check goes by place, kind and name. If
-they differ, nothing is written, and the Tendy hears to look again. A field that takes
-a password is left to the person, and a text that is typed piece by piece ends there.
+they differ or cannot be read, nothing is written, and the Tendy hears to look again,
+after it has scrolled a field into view that is out of it. A long text goes in piece by
+piece. Before each further piece the check goes by the field the text began in, wherever
+its page has moved it, and by its kind. A field that takes a password is left to the
+person at any time.
 A dropdown of a web page is set by the name of its option only while its app is in
 front. Otherwise the Tendy takes over and clicks it, or leaves it to the person.
 

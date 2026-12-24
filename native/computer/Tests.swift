@@ -373,10 +373,11 @@ enum Tests {
         func field(_ name: String, _ role: String = "AXTextField", secure: Bool = false) -> FieldName { FieldName(role: role, name: name, isSecure: secure) }
         func now(_ there: FieldName?...) -> FieldNow { FieldNow(looked: field("Town"), there: there) }
         precondition(now(field("Town")) == .same && now(field("Row"), field("Town")) == .same)
-        precondition(now(field("Street")) == .changed && now(field("Town", "AXComboBox")) == .changed && now(field("")) == .changed && now() == .changed)
+        precondition(now(field("Street")) == .renamed && now(field("")) == .renamed)
+        precondition(now(field("Town", "AXComboBox")) == .changed && now() == .changed)
         precondition(now(field("Town", secure: true)) == .secure && now(field("Street"), field("Password", secure: true)) == .secure)
         precondition(now(field("Town"), field("Password", secure: true)) == .secure, "a password field at the place is looked for first")
-        precondition(now(field("Town"), nil) == .changed && now(nil) == .changed && now(nil, field("Password", secure: true)) == .secure, "what cannot be read is not the field of the look")
+        precondition(now(field("Town"), nil) == .unread && now(field("Street"), nil) == .unread && now(nil) == .unread && now(nil, field("Password", secure: true)) == .secure)
         precondition(FieldNow(looked: field(""), there: [field("")]) == .same)
         func read(_ says: [FieldName.Words: String], failing: FieldName.Words? = nil) -> [FieldName?] {
             FieldName.of(field("Town")) { which in
@@ -407,6 +408,15 @@ enum Tests {
         for error in [AXError.cannotComplete, .invalidUIElement] {
             precondition(answered("AXTextField", [.title: error], like: field("")) == [nil])
         }
+        for which in [FieldName.Words.title, .label, .placeholder] {
+            precondition(answered("AXTextField", [which: .failure], like: field("")) == [nil], "only the description is known to answer so")
+        }
+        for role in ["AXGroup", "AXWindow", "AXButton"] {
+            precondition(answered(role, [.subrole: .failure], like: field("")) == [], "\(role) takes no text")
+        }
+        for role in ["AXTextArea", "AXComboBox", "AXUnknown", ""] {
+            precondition(answered(role, [.subrole: .failure], like: field("")) == [nil], "\(role) may take text")
+        }
 
         final class Part {
             let name: String, frame: CGRect?, inside: [Part]
@@ -418,34 +428,68 @@ enum Tests {
             Part("popover", box(380, 290, 200, 100), [Part("Note", box(420, 320, 100, 20))]),
             Part("bare", nil, [Part("flat", .zero, [Part("Town", box(20, 40, 100, 20)), Part("Street", box(20, 80, 100, 20))])]),
         ])
-        func names(_ place: CGPoint, most: Int = 100) -> [String] {
-            partsAt(place, from: [window], most: most, children: { $0.inside }, frame: { $0.frame }).map(\.name)
+        func search(_ place: CGPoint, most: Int = 100, failing: String? = nil) -> (names: [String], isWhole: Bool) {
+            func read(_ part: Part) throws -> Part {
+                if part.name == failing { throw Failure("not read") }
+                return part
+            }
+            let (parts, isWhole) = partsAt(place, everywhere: false, from: [window], most: most, children: { $0.inside }, frame: { try read($0).frame })
+            return (parts.map(\.name), isWhole)
         }
+        func names(_ place: CGPoint) -> [String] { search(place).names }
         precondition(names(CGPoint(x: 70, y: 50)) == ["window", "Town"], "\(names(CGPoint(x: 70, y: 50)))")
         precondition(names(CGPoint(x: 70, y: 90)) == ["window", "Street"] && names(CGPoint(x: 900, y: 90)) == [])
         precondition(names(CGPoint(x: 450, y: 330)) == ["popover", "Note"], "it hangs over the edge of its window")
-        precondition(names(CGPoint(x: 70, y: 50), most: 1) == ["window"])
+        let middle = CGPoint(x: 70, y: 50)
+        precondition(search(middle).isWhole && search(middle, most: 100).names == ["window", "Town"])
+        precondition(!search(middle, most: 1).isWhole, "a search that ends early is told apart from one that found nothing")
+        precondition(!search(middle, failing: "Street").isWhole && !search(middle, failing: "window").isWhole)
 
         // A list of 100 points in which rows lie further down, over a field of the window itself.
         let list = Part("window", box(0, 0, 400, 300), [
             Part("list", box(0, 0, 400, 100), [Part("rows", box(0, 0, 400, 900), [
-                Part("Town", box(20, 40, 100, 20)), Part("Harbour", box(20, 240, 100, 20)), Part("Street", box(20, 640, 100, 20)), Part("Key", box(20, 740, 100, 20)),
+                Part("Town", box(20, 40, 100, 20)), Part("Harbour", box(20, 240, 100, 20)), Part("Street", box(20, 640, 100, 20)),
+                Part("Village", box(20, 740, 100, 20)), Part("Key", box(20, 740, 100, 20)),
             ])]),
             Part("Country", box(20, 240, 100, 20)),
         ])
-        func stands(_ name: String, _ y: CGFloat, most: Int = 100) -> FieldNow {
-            standing(name, y, most: most).is
+        /// The fields of that window, where one part cannot be read or tells no children.
+        func fields(most: Int = 100, unread: String? = nil, childless: String? = nil) -> Fields<Part> {
+            Fields(windows: [list], most: most, shown: { _ in [] }, children: { part in
+                if part.name == childless { throw Failure("not read") }
+                return part.inside
+            }, frame: { part in
+                if part.name == unread { throw Failure("not read") }
+                return part.frame
+            }, read: { $0.inside.isEmpty ? [field($0.name, secure: $0.name == "Key")] : [] })
         }
-        func standing(_ name: String, _ y: CGFloat, most: Int = 100) -> (is: FieldNow, part: Part?) {
-            fieldNow(field(name), at: CGPoint(x: 70, y: y), shown: [], from: [list], most: most, children: { $0.inside }, frame: { $0.frame }) { [field($0.name, secure: $0.name == "Key")] }
+        func standing(_ name: String, _ y: CGFloat, everywhere: Bool = true, in all: Fields<Part>? = nil) -> (is: FieldNow, part: Part?) {
+            (all ?? fields()).now(field(name), at: CGPoint(x: 70, y: y), everywhere: everywhere)
         }
+        func stands(_ name: String, _ y: CGFloat, everywhere: Bool = true, in all: Fields<Part>? = nil) -> FieldNow { standing(name, y, everywhere: everywhere, in: all).is }
         precondition(stands("Town", 50) == .same && stands("Country", 250) == .same)
         precondition(stands("Street", 650) == .same, "it is scrolled out of sight, past the edge of its window")
         precondition(stands("Harbour", 250) == .same, "it is scrolled out of sight, and another field shows at its place")
-        precondition(stands("Harbour", 650) == .changed && stands("Street", 660 + 40) == .changed, "place and name count there too")
-        precondition(stands("Street", 750) == .secure, "a password field counts there too")
+        precondition(stands("Harbour", 650) == .renamed && stands("Street", 700) == .changed, "place and name count there too")
         precondition(standing("Town", 50).part?.name == "Town" && standing("Street", 650).part?.name == "Street" && standing("Harbour", 650).part == nil, "the field itself comes with it, and nothing else does")
-        precondition(stands("Street", 650, most: 7) == .changed && stands("Street", 650, most: 8) == .same, "a window that cannot be searched whole tells nothing")
+        precondition(stands("Village", 750) == .secure, "a password field at the place of the one looked for counts there too")
+        precondition(stands("Street", 650, in: fields(most: 7)) == .unread && stands("Street", 650, in: fields(most: 8)) == .same, "a window that cannot be searched whole is told apart")
+        precondition(stands("Street", 650, in: fields(unread: "Harbour")) == .unread, "any part that cannot be read may be the one that counts")
+        precondition(stands("Street", 650, in: fields(childless: "rows")) == .unread && stands("Street", 650, in: fields(childless: "list")) == .unread)
+        precondition(stands("Village", 750, in: fields(unread: "Harbour")) == .secure, "a password field that was read counts first")
+        precondition(stands("Town", 50, in: fields(unread: "Country")) == .unread && stands("Country", 250, in: fields(childless: "list")) == .same, "what lies elsewhere need not be read for one that shows")
+        precondition(stands("Street", 650, everywhere: false) == .changed && stands("Harbour", 250, everywhere: false) == .renamed && stands("Town", 50, everywhere: false) == .same)
+
+        // The field a text has begun in, wherever it is now.
+        func since(_ looked: String, _ part: Part?, in all: Fields<Part>? = nil) -> FieldNow? { (all ?? fields()).since(field(looked), part!) }
+        let rows = list.inside[0].inside[0].inside
+        func row(_ name: String) -> Part? { rows.first { $0.name == name } }
+        precondition(since("Street", row("Street")) == .same && since("Town", row("Street")) == .renamed, "it may lie anywhere, and its name may count letters")
+        precondition(since("Key", row("Key")) == .secure && since("Town", row("Town"), in: fields(unread: "Town")) == nil)
+        precondition(since("Town", list.inside[0]) == .changed, "one of another kind")
+        precondition(since("Town", Part("Town", nil)) == nil, "one that is there no more")
+        let shows = Fields(windows: [list], most: 100, shown: { _ in [row("Key")!] }, children: { $0.inside }, frame: { $0.frame }, read: { $0.inside.isEmpty ? [field($0.name, secure: $0.name == "Key")] : [] })
+        precondition(since("Town", row("Town"), in: shows) == .secure, "a password field that shows where it is now")
     }
 
     static func keyboard() throws {

@@ -64,6 +64,8 @@ const page = async (
   /** The one a look read last, which the driver keeps. */
   let read = first;
   let there = first;
+  let isMoved = false;
+  let isUnread = false;
   const next: Field = { ...town(), name: NEXT };
   /** After how many keys the window's cursor is in the next field. */
   let goesOnAfter = Number.POSITIVE_INFINITY;
@@ -128,11 +130,14 @@ const page = async (
   );
   mac.now({ front });
   const asked: Json[] = [];
-  mac.fieldIs((looked) => {
+  mac.fieldIs((looked, isBegun) => {
     asked.push(looked);
-    if (looked.role === there.role && looked.name === there.name)
-      return there.isSecure ? "secure" : "same";
-    return there.isSecure ? "secure" : "changed";
+    // Once a text has begun, the field itself counts and not its place.
+    if (isMoved && !isBegun) return "changed";
+    if (there.isSecure) return "secure";
+    if (isUnread) return "unread";
+    if (looked.role !== there.role) return "changed";
+    return looked.name === there.name ? "same" : "renamed";
   });
   const tend = g.wear("driver");
   allows(g, tend, ["Notes"]);
@@ -144,6 +149,14 @@ const page = async (
   return {
     /** What the page does with the same field. */
     becomes: (now: Partial<Field>) => void Object.assign(there, now),
+    /** The field stands at another place now. */
+    moves: () => {
+      isMoved = true;
+    },
+    /** The helper cannot read what stands there. */
+    cannotBeRead: () => {
+      isUnread = true;
+    },
     /** Another field stands where that one was. */
     replaced: (by: Field) => {
       there = by;
@@ -285,6 +298,16 @@ describe.each(Object.keys(ACTS) as Act[])("before %s", (act) => {
     }
   });
 
+  test("what cannot be read is not written into, and the Tendy hears so", async () => {
+    const window = await page(town());
+    window.cannotBeRead();
+    const words = why(await window.act(act));
+    expect(words).toContain("could not read what stands at that place");
+    expect(words).toContain("into view with computer.scroll");
+    expect(words).toContain("leave it to the person");
+    expect(window.writes()).toEqual([]);
+  });
+
   test("it is read again after the window was read for a panel", async () => {
     const window = await page(town());
     let readings = 0;
@@ -321,6 +344,48 @@ describe("a text that goes in piece by piece", () => {
     const answer = await window.act("computer.type");
     expect(window.held()).toMatchObject({ Town: WORDS.slice(0, 16) });
     expect(why(answer)).toContain("computer.takeOver");
+    expect(why(answer)).toContain("The first 16 of 30 characters were sent.");
+  });
+
+  test("goes on in its field where the page moves it, such as by scrolling to it", async () => {
+    const window = await page(town());
+    window.onceWritten(() => window.moves());
+    expect((await window.act("computer.type")).kind).toBe("done");
+    expect(window.held()).toMatchObject({ Town: WORDS });
+  });
+
+  test("ends where the field takes a password at its new place", async () => {
+    const window = await page(town());
+    window.onceWritten(() => {
+      window.moves();
+      window.becomes({ isSecure: true });
+    });
+    const answer = await window.act("computer.type");
+    expect(window.held()).toMatchObject({ Town: WORDS.slice(0, 16) });
+    expect(why(answer)).toContain("That is a password field");
+    expect(why(answer)).toContain("The first 16 of 30 characters were sent.");
+  });
+
+  test("does not begin in a field that moved since the look", async () => {
+    const window = await page(town());
+    window.moves();
+    expect(why(await window.act("computer.type"))).toContain(
+      "went away since your look",
+    );
+    expect(window.writes()).toEqual([]);
+  });
+
+  test.each<readonly [string, Partial<Field> | null, string]>([
+    ["is of another kind", { role: "AXGroup" }, "went away since your look"],
+    ["cannot be read", null, "could not read what stands at that place"],
+  ])("ends where its field %s", async (_what, now, says) => {
+    const window = await page(town());
+    window.onceWritten(() =>
+      now === null ? window.cannotBeRead() : window.becomes(now),
+    );
+    const answer = await window.act("computer.type");
+    expect(window.writes()).toHaveLength(1);
+    expect(why(answer)).toContain(says);
     expect(why(answer)).toContain("The first 16 of 30 characters were sent.");
   });
 

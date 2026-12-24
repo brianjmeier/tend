@@ -443,7 +443,7 @@ enum Mac {
                                             marks: marks(app), isShown: shown.contains { $0.number == window })
         return Standing(pid: pid, app: identity(of: try owner(window), leaving: try question.excluded()), secure: IsSecureEventInputEnabled(), panel: panel,
                      pointer: try question.points().map { Pointer(front: frontApp() == pid, lands: lands($0, in: window, at: frame, ours: drawings(shown), taking: takesPointer)) },
-                     field: try question.field().map { now($0, at: frame, of: app).is },
+                     field: try question.field().map { field($0, isBegun: try question.begun(), in: window, at: frame, of: app) },
                      persons: isPersons(pid))
     }
 
@@ -481,17 +481,52 @@ enum Mac {
         })
     }
 
+    /// The field that was last found again, for the further pieces of a text that begins in it.
+    private nonisolated static let lastFound = OSAllocatedUnfairLock<(window: UInt32, looked: Question.Looked, part: AXUIElement)?>(uncheckedState: nil)
+
+    /// How a field stands to its row in the look. Once a text has begun in it, the field itself counts, and not its place.
+    nonisolated static func field(_ looked: Question.Looked, isBegun: Bool, in window: UInt32, at frame: CGRect?, of app: AXUIElement) -> FieldNow {
+        if isBegun, let frame, let last = lastFound.withLockUnchecked({ $0 }), last.window == window, last.looked == looked,
+           let since = settled({ fields(like: looked, at: frame, of: app).since(FieldName(looked), last.part) }, isUnread: { $0 == .unread }) { return since }
+        let (field, part) = now(looked, at: frame, of: app, everywhere: !isBegun)
+        if !isBegun { lastFound.withLockUnchecked { $0 = part.map { (window, looked, $0) } } }
+        return field
+    }
+
     /// How a field of the window with that frame stands to its row in the look, by what its app says is there now, with that field when it is the same.
-    nonisolated static func now(_ looked: Question.Looked, at frame: CGRect?, of app: AXUIElement) -> (is: FieldNow, part: AXUIElement?) {
+    nonisolated static func now(_ looked: Question.Looked, at frame: CGRect?, of app: AXUIElement, everywhere: Bool = true) -> (is: FieldNow, part: AXUIElement?) {
         guard let frame else { return (.changed, nil) }
         let place = CGPoint(x: frame.minX + looked.x, y: frame.minY + looked.y)
-        let wanted = FieldName(role: looked.role, name: looked.name, isSecure: false)
+        return settled({ fields(like: looked, at: frame, of: app).now(FieldName(looked), at: place, everywhere: everywhere) }, isUnread: { $0.is == .unread })
+    }
+
+    /// What is drawn anew while it is read cannot be read, and is there a moment later.
+    private nonisolated static func settled<Read>(_ read: () -> Read, isUnread: (Read) -> Bool) -> Read {
+        let until = ProcessInfo.processInfo.systemUptime + 0.3
+        var last = read()
+        for _ in 0..<2 where isUnread(last) && ProcessInfo.processInfo.systemUptime < until { last = read() }
+        return last
+    }
+
+    /// Reads the fields of the window with that frame that are like this one.
+    private nonisolated static func fields(like looked: Question.Looked, at frame: CGRect, of app: AXUIElement) -> Fields<AXUIElement> {
         func isHere(_ window: AXUIElement) -> Bool { placeOf(window).map { near($0, frame) } ?? false }
-        // All that lies at the place counts, whatever shows on top.
-        let shown = shownAt(place, of: app, isHere)
-        return fieldNow(wanted, at: place, shown: shown, from: windows(of: app).filter(isHere), most: MOST_PARTS, children: inside, frame: placeOf) { part in
-            FieldName.of(wanted) { try words($0, of: part) }
-        }
+        return Fields(windows: windows(of: app).filter(isHere), most: MOST_PARTS, shown: { shownAt($0, of: app, isHere) }, children: { part in
+            try answered(part, kAXChildrenAttribute) as? [AXUIElement] ?? []
+        }, frame: { part in
+            var (origin, size) = (CGPoint.zero, CGSize.zero)
+            guard let at = try answered(part, kAXPositionAttribute), let extent = try answered(part, kAXSizeAttribute),
+                  CFGetTypeID(at) == AXValueGetTypeID(), CFGetTypeID(extent) == AXValueGetTypeID(),
+                  AXValueGetValue(at as! AXValue, .cgPoint, &origin), AXValueGetValue(extent as! AXValue, .cgSize, &size) else { return nil }
+            return CGRect(origin: origin, size: size)
+        }, read: { part in FieldName.of(FieldName(looked)) { try words($0, of: part) } })
+    }
+
+    /// An attribute, or nil when an app has no such thing. Throws when that cannot be known.
+    nonisolated static func answered(_ one: AXUIElement, _ name: String, for which: FieldName.Words? = nil) throws -> CFTypeRef? {
+        var value: CFTypeRef?
+        let error = AXUIElementCopyAttributeValue(one, name as CFString, &value)
+        return try said(error, value, for: which)
     }
 
     nonisolated static func inside(_ one: AXUIElement) -> [AXUIElement] { attribute(one, kAXChildrenAttribute) as? [AXUIElement] ?? [] }
@@ -519,11 +554,7 @@ enum Mac {
 
     /// What an app says of a part of its window, or nil when it says nothing. Throws when it cannot be read.
     nonisolated static func words(_ which: FieldName.Words, of one: AXUIElement) throws -> String? {
-        func read(_ name: String, of one: AXUIElement) throws -> CFTypeRef? {
-            var value: CFTypeRef?
-            let error = AXUIElementCopyAttributeValue(one, name as CFString, &value)
-            return try said(error, value, for: which)
-        }
+        func read(_ name: String, of one: AXUIElement) throws -> CFTypeRef? { try answered(one, name, for: which) }
         switch which {
         case .role: return try read(kAXRoleAttribute, of: one) as? String
         case .subrole: return try read(kAXSubroleAttribute, of: one) as? String
