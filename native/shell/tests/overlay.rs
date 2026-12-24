@@ -1,7 +1,9 @@
 #![cfg(target_os = "macos")]
 #![allow(clippy::expect_used, reason = "a test stops at the line whose setup failed")]
 
-use tend_window::overlay::{AT_REST, Area, Holds, Keyboard, LINE, OVERLAY, Point, SEAT_FILE, Shown, TRAY, Toward, Tray, away_on, bottom_up, carried_to, ends_app, keyboard_back, keys_of, leaves_first, pressed, settles, told_to, read_seat, rest_of, retold, seat_in, seat_of, shown_of, size_of, toward_of, write_seat};
+use std::cell::Cell;
+
+use tend_window::overlay::{AT_REST, Area, Holds, Keyboard, LINE, OVERLAY, Point, SEAT_FILE, Shown, TRAY, Toward, Tray, away_on, bottom_up, carried_to, ends_app, give_back, keys_of, leaves_first, pressed, settles, told_to, read_seat, rest_of, retold, seat_in, seat_of, shown_of, size_of, toward_of, write_seat};
 
 const BUILT_IN: Area = Area { x: 0.0, y: 25.0, width: 1512.0, height: 920.0 };
 const BESIDE: Area = Area { x: 1512.0, y: -300.0, width: 1920.0, height: 1080.0 };
@@ -114,32 +116,110 @@ fn carried_while_away_the_page_is_told_again_only_when_tendy_crosses_the_middle_
     assert_eq!(retold(open, Point { x: 40.0, y: 60.0 }, &[BUILT_IN]), None);
 }
 
-#[test]
-fn put_away_the_keyboard_goes_back_to_the_tend_window_that_had_it() {
-    assert_eq!(keyboard_back(true, true, Some("main".to_owned()), Some(4242)), Keyboard::To("main".to_owned()));
-    assert_eq!(keyboard_back(false, true, Some("main".to_owned()), Some(4242)), Keyboard::Stays);
-    assert_eq!(keyboard_back(false, false, None, Some(4242)), Keyboard::Stays);
+const CHAT: &str = "the chat";
+const TEND: &str = "Tend";
+
+/// Moves the keyboard as macOS does: the chat takes it from the window in front, which stays in front and gets it back once the chat lets go.
+struct Mac {
+    front: Cell<(&'static str, &'static str)>,
+    tends_last: Cell<Option<&'static str>>,
+    chat_has_it: Cell<bool>,
+    chat_lets_go: bool,
+    asked: Cell<u32>,
+}
+
+impl Mac {
+    fn with_in_front(app: &'static str, window: &'static str) -> Mac {
+        let mac = Mac { front: Cell::new((app, window)), tends_last: Cell::new(None), chat_has_it: Cell::new(false), chat_lets_go: true, asked: Cell::new(0) };
+        mac.person_goes_to(app, window);
+        mac
+    }
+
+    fn person_goes_to(&self, app: &'static str, window: &'static str) {
+        self.front.set((app, window));
+        self.chat_has_it.set(false);
+        if app == TEND {
+            self.tends_last.set(Some(window));
+        }
+    }
+
+    fn chat_takes_it(&self) {
+        self.chat_has_it.set(true);
+    }
+
+    fn typing_reaches(&self) -> &'static str {
+        if self.chat_has_it.get() { CHAT } else { self.front.get().1 }
+    }
+}
+
+impl Keyboard for Mac {
+    fn is_with_the_chat(&self) -> bool {
+        self.chat_has_it.get()
+    }
+
+    fn tend_is_in_front(&self) -> bool {
+        self.front.get().0 == TEND
+    }
+
+    fn to_tends_window(&self) -> bool {
+        self.asked.set(self.asked.get() + 1);
+        let window = self.tends_last.get();
+        if let Some(window) = window {
+            self.person_goes_to(TEND, window);
+        }
+        window.is_some()
+    }
+
+    fn let_go(&self) {
+        self.asked.set(self.asked.get() + 1);
+        self.chat_has_it.set(!self.chat_lets_go);
+    }
 }
 
 #[test]
-fn opened_over_another_app_then_moving_into_tend_putting_it_away_leaves_the_keyboard_in_tends_own_window() {
-    assert_eq!(keyboard_back(true, true, None, Some(4242)), Keyboard::ToTendsMainWindow);
-    assert_eq!(keyboard_back(true, true, None, None), Keyboard::ToTendsMainWindow);
+fn a_chat_opened_over_another_app_gives_the_keyboard_back_to_the_window_that_had_it() {
+    let mac = Mac::with_in_front("Chrome", "a page");
+    mac.chat_takes_it();
+    assert_eq!(mac.typing_reaches(), CHAT);
+    assert_eq!((give_back(&mac), mac.typing_reaches()), (Ok(()), "a page"));
 }
 
 #[test]
-fn opened_over_another_app_putting_it_away_hands_the_keyboard_back_to_that_app() {
-    assert_eq!(keyboard_back(true, false, None, Some(4242)), Keyboard::ToTheAppInFront(4242));
+fn an_app_or_a_window_the_person_went_to_since_keeps_the_keyboard_also_when_the_press_on_tendy_took_it_first() {
+    let mac = Mac::with_in_front("Chrome", "a page");
+    mac.chat_takes_it();
+    for (app, window) in [("Notes", "a note"), (TEND, "a garden"), ("Chrome", "another page")] {
+        mac.person_goes_to(app, window);
+        mac.chat_takes_it();
+        assert_eq!((give_back(&mac), mac.typing_reaches()), (Ok(()), window));
+    }
 }
 
 #[test]
-fn after_going_to_another_app_and_clicking_back_into_the_tray_putting_it_away_hands_the_keyboard_to_that_app() {
-    assert_eq!(keyboard_back(true, false, Some("main".to_owned()), Some(4242)), Keyboard::ToTheAppInFront(4242));
+fn a_chat_opened_over_one_of_tends_windows_gives_the_keyboard_to_the_one_used_last() {
+    let mac = Mac::with_in_front(TEND, "the main window");
+    mac.chat_takes_it();
+    assert_eq!((give_back(&mac), mac.typing_reaches()), (Ok(()), "the main window"));
+    mac.chat_takes_it();
+    mac.person_goes_to(TEND, "a board");
+    mac.chat_takes_it();
+    assert_eq!((give_back(&mac), mac.typing_reaches()), (Ok(()), "a board"));
 }
 
 #[test]
-fn with_no_app_in_front_to_hand_it_to_tend_lets_the_keyboard_go() {
-    assert_eq!(keyboard_back(true, false, None, None), Keyboard::ToTheAppBeneath);
+fn a_chat_without_the_keyboard_is_put_away_without_moving_it() {
+    let mac = Mac::with_in_front("Chrome", "a page");
+    assert_eq!((give_back(&mac), mac.asked.get(), mac.typing_reaches()), (Ok(()), 0, "a page"));
+}
+
+#[test]
+fn with_none_of_tends_windows_to_see_the_chat_lets_the_keyboard_go_and_says_so_when_it_could_not() {
+    let mac = Mac { tends_last: Cell::new(None), ..Mac::with_in_front(TEND, "nothing") };
+    mac.chat_takes_it();
+    assert_eq!((give_back(&mac), mac.is_with_the_chat()), (Ok(()), false));
+    let stuck = Mac { chat_lets_go: false, ..Mac::with_in_front("Chrome", "a page") };
+    stuck.chat_takes_it();
+    assert_eq!(give_back(&stuck), Err("Home's Tendy could not let the keyboard go".to_owned()));
 }
 
 #[test]
