@@ -118,6 +118,7 @@ const watched = (world: World, sent: Sent[]): World => ({
     },
   },
   http: {
+    ...world.http,
     send: async (request, signal) => {
       const answer = await world.http.send(request, signal);
       const status =

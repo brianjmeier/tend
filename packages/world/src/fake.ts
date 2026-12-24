@@ -20,6 +20,7 @@ import {
   type TerminalSize,
   type GroupId,
   type Http,
+  type HttpStreamed,
   type HttpAnswer,
   type HttpRequest,
   type Input,
@@ -422,6 +423,10 @@ export const resting = (
         send: (request, signal) =>
           count(`http.send ${request.method} ${request.url}`, () =>
             world.http.send(request, signal),
+          ),
+        stream: (request, signal) =>
+          count(`http.stream ${request.method} ${request.url}`, () =>
+            world.http.stream(request, signal),
           ),
       },
       sockets: socketsOf(world.sockets),
@@ -1234,12 +1239,28 @@ export const memFiles = (): MemFiles => {
 
 type Answer =
   | { readonly kind: "answer"; readonly answer: HttpAnswer }
+  | { readonly kind: "streamed"; readonly answer: HttpStreamed }
   | { readonly kind: "never" };
 
 export type FakeHttp = Http & {
   respond(method: Method, url: string, answer: HttpAnswer): void;
+  respondStreamed(method: Method, url: string, answer: HttpStreamed): void;
   respondNever(method: Method, url: string): void;
   sent(): HttpRequest[];
+};
+
+const streamedOf = (answer: HttpAnswer): HttpStreamed =>
+  answer.kind === "response"
+    ? { ...answer, body: new Blob([answer.body.slice()]).stream() }
+    : answer;
+
+const wholeOf = async (answer: HttpStreamed): Promise<HttpAnswer> => {
+  if (answer.kind !== "response") return answer;
+  try {
+    return { ...answer, body: await new Response(answer.body).bytes() };
+  } catch (error) {
+    return { kind: "broken", why: String(error) };
+  }
 };
 
 export const fakeHttp = (): FakeHttp => {
@@ -1249,46 +1270,58 @@ export const fakeHttp = (): FakeHttp => {
     const key = `${method} ${url}`;
     answers.set(key, [...(answers.get(key) ?? []), answer]);
   };
-  const send = (
+  const answered = (
     request: HttpRequest,
     signal: AbortSignal | null,
-  ): Promise<HttpAnswer> => {
+  ): Promise<Exclude<Answer, { readonly kind: "never" }>> => {
     if (signal !== null && signal.aborted) return Promise.reject(signal.reason);
     sent.push(request);
     const next = answers.get(`${request.method} ${request.url}`)?.shift();
     if (next === undefined)
       return Promise.resolve({
-        kind: "unreachable",
-        why: `nothing answers ${request.method} ${request.url}`,
+        kind: "answer",
+        answer: {
+          kind: "unreachable",
+          why: `nothing answers ${request.method} ${request.url}`,
+        },
       });
-    if (next.kind === "answer") {
-      const answer = next.answer;
-      const location =
-        answer.kind === "response" && REDIRECTS.has(answer.status)
-          ? answer.headers.find(([name]) => name.toLowerCase() === "location")
-          : undefined;
-      if (request.redirects === "follow" && location !== undefined)
-        return send(
-          { ...request, url: new URL(location[1], request.url).href },
-          signal,
-        );
-      return Promise.resolve(answer);
-    }
-    return new Promise<HttpAnswer>((_, reject) => {
-      signal?.addEventListener("abort", () => reject(signal.reason), {
-        once: true,
+    if (next.kind === "never")
+      return new Promise((_, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), {
+          once: true,
+        });
       });
-    });
+    const answer = next.answer;
+    const location =
+      answer.kind === "response" && REDIRECTS.has(answer.status)
+        ? answer.headers.find(([name]) => name.toLowerCase() === "location")
+        : undefined;
+    if (request.redirects === "follow" && location !== undefined)
+      return answered(
+        { ...request, url: new URL(location[1], request.url).href },
+        signal,
+      );
+    return Promise.resolve(next);
   };
   return {
     respond: (method, url, answer) => {
       queue(method, url, { kind: "answer", answer });
     },
+    respondStreamed: (method, url, answer) => {
+      queue(method, url, { kind: "streamed", answer });
+    },
     respondNever: (method, url) => {
       queue(method, url, { kind: "never" });
     },
     sent: () => [...sent],
-    send,
+    send: async (request, signal) => {
+      const next = await answered(request, signal);
+      return next.kind === "answer" ? next.answer : wholeOf(next.answer);
+    },
+    stream: async (request, signal) => {
+      const next = await answered(request, signal);
+      return next.kind === "streamed" ? next.answer : streamedOf(next.answer);
+    },
   };
 };
 
@@ -1600,6 +1633,10 @@ export const fakeWorld = (startsAt: number): FakeWorld => {
       request.socket === null
         ? scripted.send(request, signal)
         : sockets.send(request, signal),
+    stream: async (request, signal) =>
+      request.socket === null
+        ? scripted.stream(request, signal)
+        : streamedOf(await sockets.send(request, signal)),
   };
   return {
     world: {

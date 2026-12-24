@@ -61,6 +61,7 @@ const gatedTool = (
   };
   const call = async (tend: Tend, input: Json): Promise<Answer> => {
     const http: typeof tend.world.http = {
+      ...tend.world.http,
       send: async (request, signal) => {
         const response = await tend.world.http.send(request, signal);
         if (when(request.url, bodyOf(request.body))) {

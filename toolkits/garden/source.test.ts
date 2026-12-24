@@ -3,8 +3,8 @@ import { parseCommitId, type CommitId } from "tend";
 import { garden } from "tend/testing";
 
 import { BuildId } from "../../packages/protocol/src/index";
-import gardenToolkit from "./index";
-import { source } from "./source";
+import { gardenWith } from "./index";
+import { sourceWithin } from "./source";
 
 const commit = (letter: string): CommitId => {
   const result = parseCommitId(letter.repeat(40));
@@ -12,6 +12,8 @@ const commit = (letter: string): CommitId => {
   return result;
 };
 
+const LIMITS = { file: 32 * 1024, text: 64 * 1024 };
+const source = sourceWithin(LIMITS);
 const SHA = commit("a");
 const url = (id: CommitId) =>
   `https://codeload.github.com/brianjmeier/tend/tar.gz/${id}`;
@@ -40,7 +42,13 @@ const archived = (id: CommitId) =>
     { compress: "gzip" },
   ).bytes();
 
-const planted = () => garden({ toolkits: [gardenToolkit], roles: [] });
+const planted = () => garden({ toolkits: [gardenWith(LIMITS)], roles: [] });
+const streamed = async (body: Uint8Array) => ({
+  kind: "response" as const,
+  status: 200,
+  headers: [],
+  body: new Blob([body.slice()]).stream(),
+});
 const search = { path: "", find: "ready", from: 1 };
 
 describe("garden.source", () => {
@@ -250,17 +258,13 @@ describe("garden.source", () => {
     const world = {
       ...tend.world,
       http: {
-        send: async (_: unknown, signal: AbortSignal | null) => {
+        ...tend.world.http,
+        stream: async (_: unknown, signal: AbortSignal | null) => {
           if (!signal) throw new Error("source requests must be cancellable");
           signals.push(signal);
           await sent.promise;
           signal.throwIfAborted();
-          return {
-            kind: "response" as const,
-            status: 200,
-            headers: [],
-            body: await archived(SHA),
-          };
+          return streamed(await archived(SHA));
         },
       },
     };
@@ -282,7 +286,8 @@ describe("garden.source", () => {
     const world = {
       ...tend.world,
       http: {
-        send: async (_: unknown, signal: AbortSignal | null) => {
+        ...tend.world.http,
+        stream: async (_: unknown, signal: AbortSignal | null) => {
           if (!signal) throw new Error("source requests must be cancellable");
           signals.push(signal);
           if (signals.length === 1)
@@ -290,12 +295,7 @@ describe("garden.source", () => {
               signal.addEventListener("abort", () => resolve(), { once: true }),
             );
           signal.throwIfAborted();
-          return {
-            kind: "response" as const,
-            status: 200,
-            headers: [],
-            body: await archived(SHA),
-          };
+          return streamed(await archived(SHA));
         },
       },
     };
@@ -344,7 +344,7 @@ describe("garden.source", () => {
       headers: [],
       body: await new Archive(
         {
-          [`tend-${SHA}/site/watch.mp4`]: new Uint8Array(65 * 1024 * 1024),
+          [`tend-${SHA}/site/watch.mp4`]: new Uint8Array(4 * LIMITS.text),
           [`tend-${SHA}/${deep}`]: "export const ready = 1",
           [`tend-${SHA}/${wide}`]: "export const ready = 2",
         },
@@ -380,11 +380,62 @@ describe("garden.source", () => {
         why: `Commit ${SHA} is not in the public repository brianjmeier/tend. Asking again will not help. Do not substitute another revision.`,
       },
     });
+    const whole = await archived(SHA);
+    const tar = Bun.gunzipSync(whole);
+    for (const [body, why] of [
+      [
+        await new Archive(
+          Object.fromEntries(
+            Array.from({ length: 3 }, (_, i) => [
+              `tend-${SHA}/big/${i}.ts`,
+              "x".repeat(LIMITS.file),
+            ]),
+          ),
+          { compress: "gzip" },
+        ).bytes(),
+        `The public source of commit ${SHA} holds more text than Tend reads.`,
+      ],
+      [
+        new TextEncoder().encode("corrupt"),
+        `GitHub's archive of commit ${SHA} is broken.`,
+      ],
+      [
+        Bun.gzipSync(tar.subarray(0, tar.length / 2)),
+        `GitHub's archive of commit ${SHA} is broken.`,
+      ],
+      [new Uint8Array(), `GitHub's archive of commit ${SHA} is broken.`],
+    ] as const) {
+      g.world.http.respond("GET", url(SHA), {
+        kind: "response",
+        status: 200,
+        headers: [],
+        body,
+      });
+      expect(await ask()).toMatchObject({
+        kind: "refused",
+        refusal: {
+          kind: { kind: "gone" },
+          why: `${why} Asking again will not help. Do not substitute another revision.`,
+        },
+      });
+    }
+    const cut = new ReadableStream<Uint8Array<ArrayBuffer>>({
+      start: (controller) => {
+        controller.enqueue(whole.slice(0, 64));
+        controller.error(new Error("the connection closed"));
+      },
+    });
     for (const answer of [
       { kind: "unreachable", why: "github.com did not answer." },
-      { kind: "response", status: 503, headers: [], body: new Uint8Array() },
+      {
+        kind: "response",
+        status: 503,
+        headers: [],
+        body: new Blob().stream(),
+      },
+      { kind: "response", status: 200, headers: [], body: cut },
     ] as const) {
-      g.world.http.respond("GET", url(SHA), answer);
+      g.world.http.respondStreamed("GET", url(SHA), answer);
       expect(await ask()).toMatchObject({
         kind: "refused",
         refusal: {
@@ -397,26 +448,5 @@ describe("garden.source", () => {
         },
       });
     }
-    g.world.http.respond("GET", url(SHA), {
-      kind: "response",
-      status: 200,
-      headers: [],
-      body: await new Archive(
-        Object.fromEntries(
-          Array.from({ length: 65 }, (_, i) => [
-            `tend-${SHA}/big/${i}.ts`,
-            "x".repeat(1024 * 1024),
-          ]),
-        ),
-        { compress: "gzip" },
-      ).bytes(),
-    });
-    expect(await ask()).toMatchObject({
-      kind: "refused",
-      refusal: {
-        kind: { kind: "gone" },
-        why: `The public source of commit ${SHA} holds more text than Tend reads. Asking again will not help. Do not substitute another revision.`,
-      },
-    });
   });
 });

@@ -33,7 +33,7 @@ import {
 export type InstallWorld = {
   readonly files: Files;
   readonly processes: Processes;
-  readonly http: Http;
+  readonly http: Pick<Http, "send">;
   readonly clock: Clock;
 };
 
@@ -255,7 +255,10 @@ type Answered =
   | { readonly kind: "answered"; readonly build: string }
   | { readonly kind: "silent" };
 
-const health = async (http: Http, socket: string): Promise<Answered> => {
+const health = async (
+  http: Pick<Http, "send">,
+  socket: string,
+): Promise<Answered> => {
   const answer = await http.send(
     {
       method: "GET",

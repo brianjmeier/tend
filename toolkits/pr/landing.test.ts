@@ -3235,6 +3235,7 @@ describe("authority when a merge read is in flight", () => {
                   input: Parameters<typeof pr.tools.merge.call>[1],
                 ) => {
                   const http: typeof tend.world.http = {
+                    ...tend.world.http,
                     send: async (request, signal) => {
                       const response = await tend.world.http.send(
                         request,
@@ -3323,6 +3324,7 @@ test("a hold committed during the ready read stops the ready: the pull request s
           input: Parameters<typeof pr.tools.ready.call>[1],
         ) => {
           const http: typeof tend.world.http = {
+            ...tend.world.http,
             send: async (request, signal) => {
               const response = await tend.world.http.send(request, signal);
               if (request.url === GRAPHQL) {

@@ -1016,9 +1016,23 @@ export const httpContract = (
       ]);
     });
 
+    test("a streamed answer carries its status and its body as it arrives", async () => {
+      const { http, base } = make();
+      const pong = await http.stream(get(`${base}/ping`), null);
+      if (pong.kind !== "response")
+        throw new Error(`ping was not answered: ${pong.kind}`);
+      expect([pong.status, await new Response(pong.body).text()]).toEqual([
+        200,
+        "pong",
+      ]);
+    });
+
     test("a host nothing listens on is unreachable", async () => {
       const { http, unreachable } = make();
       expect((await http.send(get(`${unreachable}/ping`), null)).kind).toBe(
+        "unreachable",
+      );
+      expect((await http.stream(get(`${unreachable}/ping`), null)).kind).toBe(
         "unreachable",
       );
     });
