@@ -1,3 +1,4 @@
+import { ASK_FACT } from "../../protocol/src/index";
 import type { Describer, PreparedNote } from "../../tend/src/describe";
 import { problemsIn, refusedAtWrite } from "./check";
 import { askedIn, boundIn, drawnAsksIn } from "./drawn-asks";
@@ -7,10 +8,13 @@ import {
   placedDeepIn,
   placedIn,
   statementsIn,
+  type Placed,
 } from "./language";
+import { isToned } from "./given";
 import { DESCRIPTION_CHARS, merged } from "./merge";
 import { factsIn, noteHolding } from "./facts";
-import { tendiesOf } from "./parts/graph/graph";
+import { nodesOf, tendiesOf } from "./parts/graph/graph";
+import { rowsIn, rowsOf } from "./parts/table/table";
 import { partsIn, pressesIn } from "./presses";
 import { problemWords } from "./said";
 import { KIT_VERSION } from "./version";
@@ -75,10 +79,55 @@ const disallowedIn = (root: unknown): readonly string[] => {
   );
 };
 
+const WAITS_UNASKED =
+  'the waits tone says the person must act, and this note holds nothing they can answer: draw an Ask beside it, or show an ask you raised with Fact(id, label, "garden.ask", "ask=<its id>", "state"); what waits on no one takes another tone';
+
+const toneOf = (value: unknown): unknown => (isToned(value) ? value[1] : null);
+
+const tonesIn = (one: Placed): readonly unknown[] => {
+  if (one.part === "Table") {
+    const rows = rowsOf(one.props.rows);
+    return rows.kind === "read"
+      ? rowsIn(rows.value).flatMap((row) => row.cells.map((cell) => cell.tone))
+      : [];
+  }
+  if (one.part === "Graph") {
+    const nodes = nodesOf(one.props.nodes);
+    return nodes.kind === "read"
+      ? nodes.value.map((node) =>
+          node.kind === "work" ? (node.state?.tone ?? null) : null,
+        )
+      : [];
+  }
+  if (one.part === "Code" && Array.isArray(one.props.annotations))
+    return one.props.annotations.map((row: unknown) =>
+      Array.isArray(row) ? row[2] : null,
+    );
+  return [one.props.tone, toneOf(one.props.state)];
+};
+
+const answerable = (one: Placed): boolean =>
+  one.part === "Ask" ||
+  one.part === "Decision" ||
+  (one.part === "Fact" && one.props.source === ASK_FACT);
+
+const unaskedWaitsIn = (root: unknown): readonly string[] => {
+  const placed = placedDeepIn(root);
+  return placed.some((one) => tonesIn(one).includes("waits")) &&
+    !placed.some(answerable)
+    ? [WAITS_UNASKED]
+    : [];
+};
+
 const refusalsIn = (checked: string, root: unknown): readonly string[] => [
   ...disallowedIn(root),
   ...asciiProblemsIn(root),
   ...problemsIn(checked).map(refusedAtWrite).map(problemWords),
+];
+
+const noteRefusalsIn = (checked: string, root: unknown): readonly string[] => [
+  ...refusalsIn(checked, root),
+  ...unaskedWaitsIn(root),
 ];
 
 const cardBody = (title: string, entry: string): string =>
@@ -124,7 +173,7 @@ const prepareNote = (
     )
       return { kind: "refused", reasons: [NOTE_SYNTAX] };
     return prepared(
-      refusalsIn(
+      noteRefusalsIn(
         `root = Stack("stack", [${cardBody(title, trimmed)}])`,
         parsed.root,
       ),
@@ -147,7 +196,7 @@ const prepareNote = (
     namespaced.statements,
   ].join("\n");
   return prepared(
-    refusalsIn(preview, placedIn(KIT_LANGUAGE.parse(preview).root)),
+    noteRefusalsIn(preview, placedIn(KIT_LANGUAGE.parse(preview).root)),
     card,
     namespaced.statements,
   );

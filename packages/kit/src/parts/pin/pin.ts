@@ -38,6 +38,6 @@ export const Pin = part({
   sample: wideOnly(
     "stack",
     "flow",
-    'flow = Diagram("Retry point", "flow", [Node("queue", "Sync queue", ["50 ms batch"], ["bottleneck", "warn"], "changed"), Node("recv", "Receiver", [], "", "same"), Edge("queue", "recv", "sealed batch", "dashed", "", "added"), Pin("queue", "1", "Unbounded memory growth under burst today.", "warn"), Pin("queue->recv", "2", "Retry boundary with backoff.", "waits")])',
+    'flow = Diagram("Retry point", "flow", [Node("queue", "Sync queue", ["50 ms batch"], ["bottleneck", "warn"], "changed"), Node("recv", "Receiver", [], "", "same"), Edge("queue", "recv", "sealed batch", "dashed", "", "added"), Pin("queue", "1", "Unbounded memory growth under burst today.", "warn"), Pin("queue->recv", "2", "Retry boundary with backoff.", "plain")])',
   ),
 });

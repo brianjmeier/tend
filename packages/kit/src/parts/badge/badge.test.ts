@@ -23,9 +23,9 @@ test("a Badge takes a waits tone for what waits on the person, beside warn for a
   ).toEqual([]);
 });
 
-test("the Badge sample says Waiting on you with the waits tone", () => {
+test("the Badge sample shows no waits tone alone, since a note's waits tone stands beside an Ask", () => {
   expect([
-    Badge.sample.text.includes('Badge("Waiting on you", "waits")'),
+    Badge.sample.text.includes('"waits")'),
     Badge.sample.text.includes('Badge("Waiting on you", "warn")'),
-  ]).toEqual([true, false]);
+  ]).toEqual([false, false]);
 });

@@ -96,7 +96,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
       reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Mannequin { login } ... on Team { slug organization { login } } } } }
       reviews(last: 100) { ${REVIEW_NODES} }
-      timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { dismissalMessage actor { __typename login } previousReviewState review { id } } } }
+      timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { dismissalMessage actor { __typename login } previousReviewState pullRequestCommit { id } review { id } } } }
       ${
         discussion
           ? `comments(last: ${COMMENT_WINDOW}) { ${COMMENT_NODES} }
@@ -137,7 +137,7 @@ query($owner: String!, $name: String!, $number: Int!, $before: String!) {
   rateLimit { cost remaining resetAt }
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100, before: $before) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { dismissalMessage actor { __typename login } previousReviewState review { id } } } }
+      timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100, before: $before) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { dismissalMessage actor { __typename login } previousReviewState pullRequestCommit { id } review { id } } } }
     }
   }
 }`;
@@ -198,6 +198,7 @@ export type Dismissal = {
   readonly review: string;
   readonly by: Author | null;
   readonly was: ReviewState;
+  readonly byPush: boolean;
 };
 
 export type Comment = {
@@ -331,7 +332,8 @@ export const dismissedByTend = (facts: PrFacts, review: string): boolean => {
 
 export const dismissedByPerson = (facts: PrFacts, review: string): boolean => {
   const event = dismissalOf(facts, review);
-  if (!event?.by || event.by.bot || facts.tend === null) return false;
+  if (!event?.by || event.by.bot || event.byPush || facts.tend === null)
+    return false;
   return (
     event.confirmedByPerson ?? (!event.viaTend && !isTend(facts, event.by))
   );
@@ -528,11 +530,16 @@ export const dismissal: Decoder<Dismissal | null> = {
       readonly actor: Author | null;
       readonly dismissalMessage: string | null;
       readonly previousReviewState: ReviewState;
+      readonly pullRequestCommit: { readonly id: string } | null;
       readonly review: { readonly id: string } | null;
     }>({
       actor: knownAuthor,
       dismissalMessage: absentOr(text, null),
       previousReviewState: reviewState,
+      pullRequestCommit: absentOr(
+        shape<{ readonly id: string }>({ id: text }),
+        null,
+      ),
       review: absentOr(shape<{ readonly id: string }>({ id: text }), null),
     }).decode(value, where, refuse);
     return raw.review === null
@@ -541,6 +548,7 @@ export const dismissal: Decoder<Dismissal | null> = {
           review: raw.review.id,
           by: raw.actor,
           was: raw.previousReviewState,
+          byPush: raw.pullRequestCommit !== null,
           // This marker can require confirmation, never confer it.
           ...(raw.dismissalMessage?.startsWith(HERE) ? { viaTend: true } : {}),
         };
@@ -1551,11 +1559,13 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
         madeByTend: false,
         unread: [],
         viaTend: false,
+        byPush: false,
       },
       struct<Dismissal>({
         review: text,
         by: nullable(keptAuthor),
         was: reviewState,
+        byPush: flag,
         confirmedByPerson: nullable(flag),
         madeByTend: flag,
         unread: list(text),
@@ -1610,12 +1620,15 @@ export const keptFacts: Decoder<PrFacts> = {
     const facts = viewFacts.decode(value, where, refuse);
     return {
       ...facts,
-      dismissals: facts.dismissals.map(({ review, was, by, viaTend }) => ({
-        review,
-        was,
-        by,
-        ...(viaTend ? { viaTend } : {}),
-      })),
+      dismissals: facts.dismissals.map(
+        ({ review, was, by, byPush, viaTend }) => ({
+          review,
+          was,
+          by,
+          byPush,
+          ...(viaTend ? { viaTend } : {}),
+        }),
+      ),
     };
   },
 };

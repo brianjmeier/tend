@@ -90,7 +90,9 @@ const reviewFacts = (review: Row["review"]): Partial<PrFacts> => {
         submittedAt: "2026-01-05T09:10:00Z",
       },
     ],
-    dismissals: dismissed ? [{ review: "R1", by: person("lee"), was }] : [],
+    dismissals: dismissed
+      ? [{ review: "R1", by: person("lee"), was, byPush: false }]
+      : [],
   };
 };
 

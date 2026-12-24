@@ -442,6 +442,6 @@ export const Diagram = part({
     'e1 = Edge("watch", "queue", "paths", "solid", "", "same")',
     'e2 = Edge("queue", "recv", "sealed batch", "dashed", "", "added")',
     'p1 = Pin("queue", "1", "Unbounded memory growth under burst today.", "warn")',
-    'p2 = Pin("queue->recv", "2", "New retry boundary with backoff.", "waits")',
+    'p2 = Pin("queue->recv", "2", "New retry boundary with backoff.", "plain")',
   ),
 });
