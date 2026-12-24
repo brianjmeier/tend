@@ -438,6 +438,14 @@ enum Mac {
         guard let rows = onScreen() else { throw Failure("The Mac could not list its windows.") }
         let shown = panes(rows)
         let frame = row(window).flatMap(bounds)
+        let points = try question.points()
+        if let frame {
+            for point in points ?? [] {
+                let end = DispatchTime.now() + .milliseconds(500)
+                asksUntilSure({ part(of: app, at: CGPoint(x: frame.minX + point.x, y: frame.minY + point.y)) },
+                              isWeb: isChrome, isPage: { attribute($0, kAXRoleAttribute) as? String == "AXWebArea" }, same: { CFEqual($0, $1) }, isOver: { DispatchTime.now() >= end }, waits: { usleep(20_000) })
+            }
+        }
         let isUnder = frame.map { panelStops(shown, over: $0, of: pid) } ?? true
         let panel = isUnder ? .up : overApp(panels: filePanels(shown.filter { $0.pid == pid }, drawnBy: panes(everyWindow())),
                                             marks: marks(app), isShown: shown.contains { $0.number == window })
@@ -446,7 +454,7 @@ enum Mac {
         let mayGive = try panel == .none || (panel == .unsure && question.sure())
         let focused = try question.field().flatMap { looked in field.flatMap { field in step.flatMap { mayGive ? focus(field, looked, in: window, at: frame, of: app, pid, $0) : nil } } }
         return Standing(pid: pid, app: identity(of: try owner(window), leaving: try question.excluded()), secure: secure(app, of: pid), panel: panel,
-                     pointer: try question.points().map { Pointer(front: frontApp() == pid, lands: lands($0, in: window, at: frame, ours: drawings(shown), taking: takesPointer)) },
+                     pointer: points.map { Pointer(front: frontApp() == pid, lands: lands($0, in: window, at: frame, ours: drawings(shown), taking: takesPointer)) },
                      field: focused?.field ?? field?.is,
                      persons: isPersons(pid),
                      keys: keys(of: pid),
@@ -454,6 +462,14 @@ enum Mac {
                      cursor: try question.begun() ? cursor(in: field?.part, of: app, isSeen: shows(window, in: shown)) : nil,
                      holds: try question.reads() ? field?.part.flatMap { heldText(attribute($0, kAXValueAttribute)) } : nil)
     }
+
+    nonisolated static func part(of app: AXUIElement, at place: CGPoint) -> AXUIElement? {
+        var hit: AXUIElement?
+        return AXUIElementCopyElementAtPosition(app, Float(place.x), Float(place.y), &hit) == .success ? hit : nil
+    }
+
+    /// Only the engine of Chrome, and of the apps built on it, has this attribute.
+    nonisolated static func isChrome(_ part: AXUIElement) -> Bool { attribute(part, "ChromeAXNodeId") != nil }
 
     /// Whether what the person types now may go to that app.
     nonisolated static func isPersons(_ pid: pid_t) -> Bool {
@@ -477,14 +493,11 @@ enum Mac {
         guard let frame else { return nil }
         // Without the same field nothing is given, so the app stands in for it.
         let part = found.part ?? app
-        // Only the engine of Chrome, and of the apps built on it, has this attribute.
-        let isChrome = attribute(part, "ChromeAXNodeId") != nil
         // A page can have a password field ready once its window comes to the front, and another field ends that.
-        return Focused(found.is, isChrome: isChrome, isFront: { keyWindow(of: pid, app) == window }, isSecure: { step != .raised && IsSecureEventInputEnabled() },
+        return Focused(found.is, isChrome: isChrome(part), isFront: { keyWindow(of: pid, app) == window }, isSecure: { step != .raised && IsSecureEventInputEnabled() },
                        isPersons: { isInTheWay(persons: isPersons(pid), keys(of: pid), step) }, has: {
             // A page that nobody sees tells what changed in it once it is asked what lies somewhere in it.
-            var middle: AXUIElement?
-            AXUIElementCopyElementAtPosition(app, Float(frame.midX), Float(frame.midY), &middle)
+            _ = Self.part(of: app, at: CGPoint(x: frame.midX, y: frame.midY))
             return attribute(part, kAXFocusedAttribute) as? Bool == true || isInside(part, element(attribute(app, kAXFocusedUIElementAttribute)), same: CFEqual) { element(attribute($0, kAXParentAttribute)) }
         }, gives: {
             AXUIElementSetAttributeValue(part, kAXFocusedAttribute as CFString, kCFBooleanTrue)
@@ -560,8 +573,7 @@ enum Mac {
 
     /// What the app shows at a place, with what holds it.
     nonisolated static func shownAt(_ place: CGPoint, of app: AXUIElement, _ isHere: (AXUIElement) -> Bool) -> [AXUIElement] {
-        var hit: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(app, Float(place.x), Float(place.y), &hit) == .success, let hit,
+        guard let hit = part(of: app, at: place),
               // A sheet's own parts name the window under it, and the sheet as what they stand on.
               [kAXWindowAttribute, kAXTopLevelUIElementAttribute].contains(where: { element(attribute(hit, $0)).map(isHere) == true }) else { return [] }
         var parts = [hit]

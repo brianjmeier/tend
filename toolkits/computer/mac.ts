@@ -308,8 +308,6 @@ export type Click = {
 
 /** How something is sent while the Tendy has taken over. */
 export type Front = {
-  /** Where in the window the person's own pointer goes, when it is used. */
-  readonly points: readonly Spot[];
   /** Whether the app's answer, to what was sent to it alone, says that it takes only that pointer. Null for what always uses it. */
   readonly needsPointer: ((told: Told) => boolean) | null;
 };
@@ -339,6 +337,8 @@ export type Mac = {
     target: Window,
     tool: string,
     input: Fields,
+    /** Where in the window it goes. */
+    points: readonly Spot[],
     front: Front | null,
   ): Promise<Told>;
   /** What the field a look showed holds once that is as wanted, or a moment later, or null when it cannot be read. */
@@ -1294,14 +1294,14 @@ const macOn = (tend: Tend): Mac => {
         { window_id: target.window, ...input },
         () => {},
       ),
-    act: (doing, target, tool, input, front) =>
+    act: (doing, target, tool, input, aimed, front) =>
       tool === "type_text"
         ? types(doing, target, input)
         : inDriversTurn(doing, async () => {
             const at = { pid: target.pid, window_id: target.window };
             stillSeen(doing, target);
+            const points = aimed.map(({ x, y }) => ({ x, y }));
             if (front !== null) {
-              const points = front.points.map(({ x, y }) => ({ x, y }));
               let now = await raised(doing, target, points);
               if (front.needsPointer !== null) {
                 const told = await sent(doing, now.app, tool, {
@@ -1325,7 +1325,8 @@ const macOn = (tend: Tend): Mac => {
               : standsClear(
                   doing,
                   target,
-                  () => ({}),
+                  // The driver goes by what the app shows at a place, and not where it is given a row.
+                  (): Fields => (typeof element === "string" ? {} : { points }),
                   (now) => staysOutOfTheWay(tool, now, doing.who.tendy),
                 ));
             return sent(doing, now.app, tool, { ...at, ...input });
