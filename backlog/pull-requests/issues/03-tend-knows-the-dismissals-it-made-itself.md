@@ -1,6 +1,6 @@
 ID: PULL-3
-Status: in-review
-Landed:
+Status: landed
+Landed: 62a6b4a32
 Type: bug
 Created: 2026-12-24
 Project: pull-requests
