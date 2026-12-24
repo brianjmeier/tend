@@ -299,7 +299,7 @@ const checkedOutWords = (checked: CheckedOut): string => {
 };
 
 const gaveUpWords = (gave: GaveUp): string => {
-  if (gave.kind === "archived") return `archived to ${gave.ref}`;
+  if (gave.kind === "archived") return `its commits kept at ${gave.ref}`;
   if (gave.kind === "failed") return gave.why;
   return gave.kind;
 };
@@ -859,7 +859,7 @@ const check = async (given: Given): Promise<number> => {
     if (worktree !== null) {
       await cleanUp(
         `give up the worktree at ${worktree.at}`,
-        "removed, its unpushed commits archived first",
+        "removed, its unpushed commits kept in the clone first",
         async () => {
           const gave = await kept.giveUp(worktree, "refuse", null, () => true);
           return {

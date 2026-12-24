@@ -3569,7 +3569,7 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
     ]);
   });
 
-  test("chosen, a Tendy is launched in a worktree on a branch named for it, pushes its own branch to the remote, and ended with a commit unpushed it is archived and its folder is gone", async () => {
+  test("chosen, a Tendy is launched in a worktree on a branch named for it, pushes its own branch to the remote, and ended with a commit unpushed its folder is gone and the remote holds no more than it pushed", async () => {
     const daemon = await keeperDaemon(null);
     const home = await homeOf(daemon);
     const chosen = await rpc(daemon, "settings.write", daemon.app, {
@@ -3594,7 +3594,6 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
       ["commit", "--quiet", "--allow-empty", "-m", "not pushed yet"],
       cwd,
     );
-    const unpushed = await git(["rev-parse", "HEAD"], cwd);
     const ended = await rpc(daemon, "tendies.end", daemon.app, {
       tendy,
       why: "done",
@@ -3623,16 +3622,11 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
     expect([
       kindOfBody(ended.body),
       await git(
-        [
-          "--git-dir",
-          daemon.bare,
-          "rev-parse",
-          `refs/tend/archive/${tendy}/${tendy}`,
-        ],
+        ["--git-dir", daemon.bare, "for-each-ref", "refs/tend"],
         daemon.under,
       ),
       gone,
-    ]).toEqual(["done", unpushed, true]);
+    ]).toEqual(["done", "", true]);
   });
 
   test("a worktrees root the module refuses stops the daemon at start in the module's own words", async () => {
