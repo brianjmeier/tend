@@ -25,6 +25,10 @@ export type Step = (database: Database) => void;
 
 const FIRST = 1;
 
+// Before the first step that changes the part or document table ships: the copy kept for the older build
+// (`keptBefore`, state/index.ts) is read whole with this build's queries before any step runs, and the
+// staged check does not take that path. Read the copy in its own format, or have the staged check run it,
+// or every update from an older format fails to start.
 export const STEPS: readonly Step[] = [];
 
 const latestOf = (steps: readonly Step[]): number => FIRST + steps.length;
