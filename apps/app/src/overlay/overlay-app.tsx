@@ -979,11 +979,11 @@ export function OverlayApp({
   );
   const cards = useCards(
     [...raised].sort((one, other) => came(one.ask) - came(other.ask)),
-    shown.kind === "open",
+    open,
     stashes,
   );
   useRepliedTo(replies, companion);
-  const bubble = useBubble(replies, shown.kind === "open");
+  const bubble = useBubble(replies, open);
   const holdScreen = home?.state.kind !== "idle" || bubble.told !== null;
   useLayoutEffect(
     () => companion.holdScreen(holdScreen),

@@ -2772,6 +2772,25 @@ describe("a card that a Tendy in Home raises after words over your other windows
     expect(during).toBeUndefined();
   });
 
+  test("a card or Home's news not shown while the chat was held back still has its line beside Tendy once the window is kept out again", async () => {
+    for (const comes of ["card", "news"] as const) {
+      const m = await guarded(comes === "card" ? [FIRST] : [], true);
+      if (comes === "news") await m.says(said(1, 45, "The footer is in."));
+      await m.popped();
+      await m.lists(false);
+      m.opens();
+      await body().findByText(CAPTURES_UNREAD);
+      m.told({ kind: "away", left: true, up: true });
+      await m.lists(true);
+      await m.popped();
+      expect([comes, comes === "card" ? line() : reply()]).toEqual([
+        comes,
+        comes === "card" ? CARD_LINE : "The footer is in.",
+      ]);
+      cleanup();
+    }
+  });
+
   test("Home's reply that comes while an older card's line is up shows in its place, and once it is put away the line has its turn", async () => {
     const m = await withCards([FIRST]);
     await m.popped();
