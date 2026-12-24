@@ -3693,7 +3693,7 @@ const SIGN_IN_CODE = "4/made-up-sign-in-code-0123456789";
 
 const SIGNING_IN = {
   context: "Sign in to Google Cloud: the deploy check reads a bucket",
-  url: SIGN_IN_PAGE,
+  link: { url: SIGN_IN_PAGE, opens: "fromTheCard" } as const,
   question: "The code the sign-in page gives you",
   key: "sign-in-1",
   answerBy: stampOf(FAKE_START + 300_000),
@@ -3734,7 +3734,7 @@ describe("a card for a program's sign-in, opened by raiseSignIn", () => {
     expect(shown).toEqual([
       [
         SIGNING_IN.context,
-        SIGN_IN_PAGE,
+        SIGNING_IN.link,
         [["The code the sign-in page gives you", "masked"]],
       ],
     ]);
@@ -3778,8 +3778,12 @@ describe("a card for a program's sign-in, opened by raiseSignIn", () => {
     const mail = recording();
     const b = await bench(mail.send);
     const id = idOf(await b.asks.raiseSignIn(FERN.id, SIGNING_IN));
-    await b.asks.endSignIn("sign-in-1", "The sign-in expired.");
-    await b.asks.endSignIn("sign-in-1", "gcloud is signed in on this machine.");
+    await b.asks.endSignIn("sign-in-1", "The sign-in expired.", null);
+    await b.asks.endSignIn(
+      "sign-in-1",
+      "gcloud is signed in on this machine.",
+      null,
+    );
     await settle();
     const refused = await b.asks.answer(codeTyped(id), "here");
     expect([

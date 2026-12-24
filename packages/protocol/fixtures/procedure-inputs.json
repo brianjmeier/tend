@@ -23,8 +23,10 @@
   "settings.withdraw": {},
   "secrets.ask": { "garden": "home", "ids": ["tickets.linear.token"] },
   "secrets.signIn": {
-    "program": "gcloud",
-    "why": "the deploy check reads the staging bucket"
+    "kind": "mcpServer",
+    "name": "notes",
+    "why": "the weekly summary reads the team's notes",
+    "opens": "atOnce"
   },
   "settings.listHere": {},
   "settings.writeHere": {

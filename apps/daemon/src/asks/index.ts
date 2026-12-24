@@ -80,6 +80,7 @@ import {
   waitOf,
   type Wait,
   type Wants,
+  type SignInLink,
 } from "../../../../packages/protocol/src/index";
 import { answerRefusal } from "../../../../packages/programs/src/asking";
 import {
@@ -258,7 +259,11 @@ export type AsksOptions = {
     words: string,
   ) => string;
   /** Hands the code the person typed on a sign-in card to the sign-in waiting under its key. */
-  readonly signIn: (key: string, code: string) => Promise<SignInTold>;
+  readonly signIn: (
+    key: string,
+    code: string,
+    ask: CallId,
+  ) => Promise<SignInTold>;
   /** Stops the sign-in under this key, once its card has ended however it ended. */
   readonly signInEnded: (key: string) => Promise<void>;
   readonly picked: (
@@ -320,7 +325,7 @@ export type SignInTold =
 
 export type SignInAsking = {
   readonly context: string;
-  readonly url: string;
+  readonly link: SignInLink;
   readonly question: string;
   readonly key: string;
   readonly answerBy: At;
@@ -347,8 +352,12 @@ export type Asks = {
   ): Promise<Answer>;
   raiseSecrets(tendy: TendyId, asking: SecretsAsking): Promise<Answer>;
   raiseSignIn(tendy: TendyId, asking: SignInAsking): Promise<Answer>;
-  /** Closes the open card of the sign-in under this key, and tells its Tendy these words. */
-  endSignIn(key: string, words: string): Promise<void>;
+  /** Closes every open card of the sign-in under this key but the one being answered, and tells each Tendy these words. */
+  endSignIn(
+    key: string,
+    words: string,
+    answering: CallId | null,
+  ): Promise<void>;
   show(by: Hand, look: Showing): Promise<Answer>;
   showAs(tendy: TendyId, look: Showing, by: RaisedAs): Promise<Answer>;
   stateAs(
@@ -1918,8 +1927,13 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     );
 
   const raiseSignIn = (tendy: TendyId, asking: SignInAsking): Promise<Answer> =>
-    serial(() =>
-      opening(
+    serial(async () => {
+      const waits = waitsOn(waitsForOwn(tendy, "it", "none", asking.waitsFor));
+      const held = openParts.find(
+        (one) => one.signIn === asking.key && one.ask.from === tendy,
+      );
+      if (held !== undefined) return waits(held.ask.id);
+      return opening(
         tendy,
         {
           askedBy: "tendy",
@@ -1927,7 +1941,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
           context: asking.context,
           wants: {
             kind: "secret",
-            signIn: asking.url,
+            signIn: asking.link,
             questions: [
               {
                 question: asking.question,
@@ -1947,14 +1961,20 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         "code",
         { secrets: null, signIn: asking.key },
         null,
-        waitsOn(waitsForOwn(tendy, "it", "none", asking.waitsFor)),
-      ),
-    );
+        waits,
+      );
+    });
 
-  const endSignIn = (key: string, words: string): Promise<void> =>
+  const endSignIn = (
+    key: string,
+    words: string,
+    answering: CallId | null,
+  ): Promise<void> =>
     serial(async () => {
-      const part = openParts.find((one) => one.signIn === key);
-      if (part !== undefined) send(await closedByTend(part, words));
+      const ended = openParts.filter(
+        (one) => one.signIn === key && one.ask.id !== answering,
+      );
+      for (const part of ended) send(await closedByTend(part, words));
     });
 
   const changedTo = async (part: Part, ask: Call): Promise<void> => {
@@ -2438,7 +2458,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   const answerSignIn = async (
     begun: Extract<Begun, { readonly kind: "signingIn" }>,
   ): Promise<AnswerRead> => {
-    const told = await options.signIn(begun.key, begun.code);
+    const told = await options.signIn(begun.key, begun.code, begun.part.ask.id);
     if (told.kind === "refused")
       return { kind: "refused", refusal: refusal("invalid", told.why) };
     return serial(async () => {

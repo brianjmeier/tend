@@ -247,7 +247,7 @@ export const SHAPES: readonly (readonly [
   ["Answered", 55, "9894c2b4bfb4486f"],
   ["Applies", 23, "f4f30973efa9c8ae"],
   ["ArchivedEntry", 23, "b80bc44a2ab1e21c"],
-  ["Ask", 86, "77a7c27aca6e8065"],
+  ["Ask", 89, "e4a45c00edb97363"],
   ["AskId", 23, "8fb789f2ef5b5da2"],
   ["AskedFar", 23, "bd9ea885df3c4662"],
   ["Assignment", 59, "40fc3deed241bbe0"],

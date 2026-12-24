@@ -20,6 +20,7 @@ import {
   type Call,
   type CallReply,
   type Question,
+  type SignInLink,
 } from "../../../../../../packages/protocol/src/index";
 import { fixture, FIXTURE_NOW } from "../../../../../../packages/view/src/fake";
 import type { Act, Data } from "../../../../../../packages/view/src/index";
@@ -57,7 +58,7 @@ const CHOICES = [
 
 type Wanted =
   | { readonly kind: "answer" }
-  | { readonly kind: "secret"; readonly signIn: string | null }
+  | { readonly kind: "secret"; readonly signIn: SignInLink | null }
   | { readonly kind: "signIn"; readonly url: string };
 
 const asked = (
@@ -118,7 +119,10 @@ const EVERY_KIND: readonly Call[] = [
     "ask-secret",
     "The rate limiter's key?",
     { options: [], ownWords: "masked" },
-    { kind: "secret", signIn: "https://keys.example.test/new" },
+    {
+      kind: "secret",
+      signIn: { url: "https://keys.example.test/new", opens: "fromTheCard" },
+    },
     "tendy",
   ),
   asked("ask-program", "Let the tool run?", {}, CHOICE, "program"),

@@ -23,7 +23,7 @@ import { lookToolkit } from "../overlay/look";
 import { phoneToolkit } from "../phone/errands";
 import type { Plugins } from "../plugins/index";
 import { pluginsToolkit } from "../plugins/toolkit";
-import { signInToolkit, type ProgramSignIns } from "../secrets/sign-in";
+import { signInToolkit, type AskedSignIns } from "../secrets/sign-in";
 import { settingsToolkits, type Changing } from "../settings/change";
 import { worktreesToolkits } from "../worktrees/give-up";
 import type { Strays, Worktrees } from "../worktrees/index";
@@ -44,7 +44,7 @@ type Ports = {
   readonly machine: string;
   readonly again: (input: ModelsAskedAgain) => Promise<Answer>;
   readonly views: () => Views;
-  readonly signIn: () => ProgramSignIns;
+  readonly signIn: () => AskedSignIns;
   readonly look: (tend: Tend, asked: LookAsked) => Promise<Answer>;
   readonly phone: (tend: Tend, errand: Errand) => Promise<Answer>;
 };
