@@ -2,7 +2,8 @@ import { callerOf, stampOf as stamp, type Tend } from "tend";
 
 import type { PrRef } from "./reads";
 import { changeAt, keyOf, RECORD_PREFIX, type Claim } from "./record";
-import { invalid, named, wrote, type Wrote } from "./send";
+import { invalid } from "./reads";
+import { named, wrote, type Wrote } from "./send";
 
 export const MOST_MINUTES = 24 * 60;
 

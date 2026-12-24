@@ -25,7 +25,13 @@ import {
   toldTenderWords,
   untendedLeftWords,
 } from "./left";
-import { fresh, repositoryIn, type PrRef, type Refused } from "./reads";
+import {
+  fresh,
+  repositoryIn,
+  type PrRef,
+  type Refused,
+  invalid,
+} from "./reads";
 import {
   changeAt,
   decodeRecord,
@@ -36,7 +42,7 @@ import {
   type Tending,
   type PrRecord,
 } from "./record";
-import { blank, denied, invalid, named, wrote, type Wrote } from "./send";
+import { blank, denied, named, wrote, type Wrote } from "./send";
 
 export type Tended = PrRef & { readonly link: string };
 
