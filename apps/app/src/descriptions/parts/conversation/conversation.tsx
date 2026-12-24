@@ -71,9 +71,14 @@ import {
   CanvasSeatContext,
   cardKeyOf,
   RING_OUT_PX,
+  STANDING_AS_WANTED,
+  StandingContext,
   useSelection,
   type CanvasSeat,
+  type Stands,
+  type Standing,
 } from "../../selection";
+import { sameStands, standsOf, type Sized } from "./stand";
 import { GroundComments } from "../../../comments/ground";
 import { CommentsHere } from "../comments/comments";
 import { DOCK_WIDTH, type Layout } from "../../../comments/panel";
@@ -159,6 +164,34 @@ const PHONE_DOCK_PX = 88;
 const NOTHING_MEASURED: Size = { width: 0, height: 0 };
 
 const NOT_MOVED: Point = { x: 0, y: 0 };
+
+const measuredOf = (
+  scroll: Scroll,
+  card: HTMLElement,
+  within: HTMLElement,
+): Sized => {
+  const key = card.dataset.cardKey!;
+  const { placeX, placeY } = card.dataset;
+  if (placeX === undefined || placeY === undefined)
+    return { key, kind: "flowing", box: scroll.inFlow(card, within) };
+  const { width, height } = scroll.box(card, within);
+  return {
+    key,
+    kind: "placed",
+    wanted: { x: Number(placeX), y: Number(placeY) },
+    size: { width, height },
+  };
+};
+
+const loweredBoxes = (
+  cards: readonly Sized[],
+  stands: Stands,
+): readonly Box[] =>
+  cards.flatMap((card) => {
+    if (card.kind !== "flowing") return [];
+    const by = stands.lowered.get(card.key);
+    return by === undefined ? [] : [{ ...card.box, y: card.box.y + by }];
+  });
 
 const sameSize = (one: Size, other: Size): boolean =>
   one.width === other.width && one.height === other.height;
@@ -958,6 +991,13 @@ function Canvas({
   useKeeping(place, kept);
   const [room, setRoom] = useState<number | null>(null);
   const [holds, setHolds] = useState<Holds>("no card");
+  const [stands, setStands] = useState<Stands>(STANDING_AS_WANTED);
+  const restand = useRef<() => void>(() => {});
+  const moved = useCallback(() => restand.current(), []);
+  const standing = useMemo<Standing>(
+    () => ({ stands, moved }),
+    [stands, moved],
+  );
   const heard = useContext(HeardHolds);
   const docked = mobile && !bubble.keptIn(pane).open;
   const visible = docked
@@ -995,16 +1035,31 @@ function Canvas({
     const stood = {
       at: scroll.box(element, element.ownerDocument.documentElement),
     };
+    const sized = new Map<HTMLElement, () => void>();
     const read = (): void => {
+      const cards = [
+        ...content.querySelectorAll<HTMLElement>("[data-card-key]"),
+      ];
+      sized.forEach((stop, card) => {
+        if (cards.includes(card)) return;
+        stop();
+        sized.delete(card);
+      });
+      cards
+        .filter((card) => !sized.has(card))
+        .forEach((card) => sized.set(card, scroll.resized(card, read)));
+      const sizes = cards.map((card) => measuredOf(scroll, card, content));
+      const next = standsOf(sizes);
+      setStands((was) => (sameStands(was, next) ? was : next));
       const size = scroll.size(element);
-      const measured = reachOf(
-        scroll.place(content),
-        [
+      const measured = reachOf(scroll.place(content), [
+        ...[
           ...content.querySelectorAll<HTMLElement>(
             "[data-wide], [data-placed]",
           ),
         ].map((wide) => scroll.box(wide, content)),
-      );
+        ...loweredBoxes(sizes, next),
+      ]);
       const at = scroll.box(element, element.ownerDocument.documentElement);
       const shift = mobile
         ? NOT_MOVED
@@ -1013,6 +1068,7 @@ function Canvas({
       setViewed((was) => resized(was, size, measured, shift, now.current.talk));
     };
     read();
+    restand.current = read;
     const around = element.parentElement;
     const moves = new MutationObserver(read);
     const placedOn = content.querySelector("[data-placed-layer]");
@@ -1028,6 +1084,10 @@ function Canvas({
       around === null ? () => {} : scroll.resized(around, read),
       scroll.under(element, setRoom),
       () => moves.disconnect(),
+      () => sized.forEach((stop) => stop()),
+      () => {
+        restand.current = () => {};
+      },
     ];
     return () => stops.forEach((stop) => stop());
   }, [scroll, mobile]);
@@ -1920,7 +1980,9 @@ function Canvas({
                     <BoardCommentsContext.Provider value={commentsShown}>
                       <ResolvedShownContext.Provider value={showResolved}>
                         <NumbersContext.Provider value={numbers}>
-                          <Bare held={held} placedRef={placedRef} />
+                          <StandingContext.Provider value={standing}>
+                            <Bare held={held} placedRef={placedRef} />
+                          </StandingContext.Provider>
                           {mayComment && boardKept.pins ? (
                             <GroundComments
                               tendy={tendy}

@@ -64,6 +64,7 @@ export type Scroll = {
   readonly size: (element: HTMLElement) => Size;
   readonly place: (element: HTMLElement) => Size;
   readonly box: (element: HTMLElement, within: HTMLElement) => Box;
+  readonly inFlow: (element: HTMLElement, within: HTMLElement) => Box;
   readonly roomAbove: (element: HTMLElement) => number | null;
   readonly under: (
     element: HTMLElement,

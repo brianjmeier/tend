@@ -81,6 +81,7 @@ export const fakeScroll = (): FakeScroll => {
     isNearView: (element) => !element.hasAttribute("data-earlier"),
     pointed: (document, at) => fake.pointedAt(document, at),
     box: (element) => fake.boxOf(element),
+    inFlow: (element) => fake.boxOf(element),
     viewport: () => ({ anchor: fake.at, seen: fake.shown }),
     hold: (log, anchor) => {
       const entry = entryHolding(log, anchor.row);

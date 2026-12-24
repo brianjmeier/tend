@@ -1230,6 +1230,85 @@ test("a placed note stands at its place, as wide as a card in the column, and it
   ]);
 });
 
+test("a card placed where it stood in the column leaves the card that slid up under it fully visible, below it", () => {
+  const { view } = drawnIn(
+    MOSS_GARDEN,
+    placedOn(fixture(), MOSS_GARDEN, 0, 0),
+    {
+      plan: { x: 0, y: 0, width: 600, height: 200 },
+      "Working here": { x: 0, y: 0, width: 600, height: 100 },
+    },
+  );
+  expect([
+    standing(cardNamed(view, "plan")),
+    standing(cardNamed(view, "Working here")),
+  ]).toEqual([
+    [true, "0px", "0px"],
+    [false, "", "212px"],
+  ]);
+});
+
+test("a placed card that grows taller pushes the card below it further down", () => {
+  const boxes: Record<string, Box> = {
+    plan: { x: 0, y: 0, width: 600, height: 200 },
+    "Working here": { x: 0, y: 0, width: 600, height: 100 },
+  };
+  const { view, scroll } = drawnIn(
+    MOSS_GARDEN,
+    placedOn(fixture(), MOSS_GARDEN, 0, 0),
+    boxes,
+  );
+  boxes.plan = { x: 0, y: 0, width: 600, height: 500 };
+  act(() => scroll.resize());
+  expect(standing(cardNamed(view, "Working here"))).toEqual([
+    false,
+    "",
+    "512px",
+  ]);
+});
+
+test("a card placed over another placed card does not cover it: the lower of the two stands below the higher", () => {
+  const data = {
+    ...fixture(),
+    tendies: fixture().tendies.map((one) =>
+      one.id === MOSS_GARDEN
+        ? {
+            ...one,
+            board: {
+              ...one.board,
+              places: [
+                { card: PLAN, x: 0, y: 300 },
+                {
+                  card: { kind: "note" as const, name: "beds" },
+                  x: 40,
+                  y: 350,
+                },
+              ],
+            },
+          }
+        : one,
+    ),
+  };
+  const { view } = drawnWithBodies(
+    MOSS_GARDEN,
+    data,
+    {
+      plan: { x: 0, y: 300, width: 600, height: 200 },
+      "Seed beds": { x: 40, y: 350, width: 600, height: 120 },
+    },
+    fixtureBodies(),
+    'root = Stack("stack", [Conversation("Talk", [Regions(), beds])])\nbeds = Card([Title("Seed beds"), Markdown("Peas")])',
+    NOWHERE,
+  );
+  expect([
+    standing(cardNamed(view, "plan")),
+    standing(view.container.querySelector<HTMLElement>('[data-note="beds"]')!),
+  ]).toEqual([
+    [true, "0px", "300px"],
+    [true, "40px", "512px"],
+  ]);
+});
+
 const placeAt = (element: HTMLElement, box: Box): void => {
   element.getBoundingClientRect = () => ({
     x: box.x,
