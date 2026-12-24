@@ -1017,7 +1017,7 @@ export function OverlayApp({
 
   const dismiss = (): void => {
     if (told !== null) bubble.dismiss(told);
-    if (toldCard !== null) cards.dismiss();
+    if (toldCard !== null) cards.dismiss(toldCard);
     noted.dismiss();
     backToTheirApp();
   };

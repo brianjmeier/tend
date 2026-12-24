@@ -2529,14 +2529,36 @@ describe("a card that a Tendy in Home raises after words over your other windows
     watching.disconnect();
   });
 
-  test("a card put away or skipped stays so after a reload, and a newer one still has its line", async () => {
-    const places = new Map<string, string>([
-      [ASKED_KEY, JSON.stringify(["here"])],
-    ]);
-    const kept: Stashes = (key) => ({
+  /** What the page keeps, so that the next page mounted with it is this one after a reload. */
+  const overReloads = (): Stashes => {
+    const places = new Map([[ASKED_KEY, JSON.stringify(["here"])]]);
+    return (key) => ({
       read: () => places.get(key) ?? null,
       write: (text) => void places.set(key, text),
     });
+  };
+
+  test("putting a line away puts away only the card it named: one that came just before has its own line next, also after a reload", async () => {
+    const kept = overReloads();
+    const m = await withCards([FIRST], undefined, kept);
+    await m.popped();
+    await m.stands();
+    await m.show([FIRST, SECOND]);
+    hides("Hide this: the card still waits");
+    const next = `${PERILLA.name} asks: Which footer?Another card waits.`;
+    expect(line()).toBe(next);
+    cleanup();
+
+    const reloaded = await withCards([FIRST, SECOND], undefined, kept);
+    await reloaded.popped();
+    expect(line()).toBe(next);
+    await reloaded.stands();
+    hides("Hide this: the card still waits");
+    await waitFor(() => expect(reloaded.asked.at(-1)).toBe("tell false"));
+  });
+
+  test("a card put away or skipped stays so after a reload, and a newer one still has its line", async () => {
+    const kept = overReloads();
     const hidden = await withCards([FIRST], undefined, kept);
     await hidden.popped();
     await hidden.stands();

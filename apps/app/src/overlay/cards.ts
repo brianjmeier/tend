@@ -91,7 +91,9 @@ export const useCards = (
     told: open ? null : cardOf(waiting, unread[0]),
     held,
     open: (card: AskView) => setOpened(card.ask),
-    dismiss: () => reads(unread),
+    /** Puts one card's line away. One that came just before has its own line next. */
+    dismiss: (card: AskView) =>
+      reads(unread.filter((one) => one.card.ask === card.ask)),
     skip: (card: AskView) => addSkipped([card.ask]),
   };
 };
