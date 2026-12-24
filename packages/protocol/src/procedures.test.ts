@@ -1460,6 +1460,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tendies.keepDraft": tendy("t-builder-1"),
   "tendies.sent": tendy("t-builder-1"),
   "tendies.transcript": tendy("t-builder-1"),
+  "tendies.find": tendy("t-builder-1"),
   "tendies.whole": tendy("t-builder-1"),
   "tendies.above": tendy("t-builder-1"),
   "tendies.takeRole": tendy("t-builder-1"),

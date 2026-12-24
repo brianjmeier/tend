@@ -18825,6 +18825,31 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
     await b.stop();
   });
 
+  test("words are found in a fork's own messages and in what it was forked from up to the fork, oldest conversation first, and in nothing its starter said after", async () => {
+    const b = await bench(fakeWorld(FAKE_START), FORKS);
+    const fern = await unbriefedUnder(b, b.roster.root()!);
+    await named(b, fern);
+    const moss = await forkingTurn(b, fern, "count the plum shelves");
+    await told(b, 2);
+    await turn(b, fern, "and the plum jars", "the plum jars are counted");
+    await turn(b, moss, "build the plum shelf", "it stands");
+    const found = await b.roster.saying(moss, "plum");
+    const saidAt = async (tendy: TendyId, words: string) =>
+      (await b.talks.pages(tendy).page(null)).rows
+        .filter(
+          (one) =>
+            (one.row.kind === "person" || one.row.kind === "agent") &&
+            one.row.words.includes(words),
+        )
+        .map((one) => one.n);
+    expect(found).toEqual([
+      { tendy: fern, rows: await saidAt(fern, "plum shelves") },
+      { tendy: moss, rows: await saidAt(moss, "plum shelf") },
+    ]);
+    expect(found.every((one) => one.rows.length > 0)).toBe(true);
+    await b.stop();
+  });
+
   test("a restart of the daemon between the fork call and the fork's first words keeps whom it was forked from and where", async () => {
     const fake = fakeWorld(FAKE_START);
     const b = await bench(fake, FORKS);

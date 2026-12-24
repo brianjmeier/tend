@@ -7041,6 +7041,32 @@
         "#": "answer"
       }
     },
+    "tendies.find": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "words": "text"
+        }
+      },
+      "answer": {
+        "struct": {
+          "found": {
+            "list": {
+              "struct": {
+                "tendy": {
+                  "id": "TendyId"
+                },
+                "rows": {
+                  "list": "whole"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "tendies.forget": {
       "input": {
         "struct": {

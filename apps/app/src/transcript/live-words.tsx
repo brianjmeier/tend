@@ -19,7 +19,8 @@ import type {
 import { cx, Icon } from "../kit/icons";
 import { FOCUS_RING } from "../kit/primitives";
 import { useTimers, type Timers } from "../kit/timers";
-import { escaped, withTendyChips, type TendyRefs } from "./tendy-refs";
+import { escapeRegex } from "../../../../packages/protocol/src/model-match";
+import { withTendyChips, type TendyRefs } from "./tendy-refs";
 import { openedWord } from "./opened-words";
 import { WordPanel, type WordAccess } from "./word-card";
 
@@ -126,7 +127,10 @@ export const piecesOf = (text: string, heard: Heard): readonly Piece[] => {
   const pieces: Piece[] = [];
   let last = 0;
   for (const match of text.matchAll(
-    new RegExp(`${BEFORE}(?:${saids.map(escaped).join("|")})${AFTER}`, "gu"),
+    new RegExp(
+      `${BEFORE}(?:${saids.map(escapeRegex).join("|")})${AFTER}`,
+      "gu",
+    ),
   )) {
     if (match.index > last)
       pieces.push({ kind: "text", text: text.slice(last, match.index) });

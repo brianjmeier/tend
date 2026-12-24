@@ -635,7 +635,7 @@ describe("earlier messages read from the daemon", () => {
       [...range(50, 150), ...range(160, 210)],
       [149],
     ]);
-    void b.live.gap(149);
+    void b.live.read({ kind: "after", row: 149 });
     await settle();
     expect([b.asked().at(-1), b.numbers(), b.live.view().history.gaps]).toEqual(
       [{ kind: "after", row: 149 }, range(50, 210), []],

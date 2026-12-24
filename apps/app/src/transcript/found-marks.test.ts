@@ -1,0 +1,21 @@
+import "../../test-support/dom";
+
+import { expect, test } from "bun:test";
+
+import { rangesIn } from "./found-marks";
+
+const found = (html: string, words: string): readonly string[] => {
+  const entry = document.createElement("div");
+  entry.innerHTML = html;
+  return rangesIn(entry, words).map((range) => range.toString());
+};
+
+test("words are marked where the page shows them: across a bold word, in any case, each time, and never in the time above a message", () => {
+  expect([
+    found("<p>Put the <b>plum</b> jam away</p>", "the plum jam"),
+    found("<p>Jam on jam</p>", "JAM"),
+    found("<time data-turn-time>10:30 AM</time><p>at 10:30</p>", "10:30"),
+    found("<p>src/**/*.ts (all)</p>", "*.ts (a"),
+    found("<p>jam</p>", "  "),
+  ]).toEqual([["the plum jam"], ["Jam", "jam"], ["10:30"], ["*.ts (a"], []]);
+});

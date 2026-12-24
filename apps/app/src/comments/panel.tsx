@@ -42,7 +42,7 @@ import type { BoardComments, Commented } from "./context";
 import { useNamedCard, type CardFacts } from "./naming";
 import { NumberChip, rowsOf, type Row, type State } from "./numbered";
 import { CommentInput, SendComments, ThreadAction } from "./input";
-import { unmarked } from "./blocks";
+import { unmarked } from "../../../../packages/protocol/src/markdown-blocks";
 import { ThreadShown, timeOf, whoSaid } from "./thread";
 import { glyphPressClass } from "../kit/glyph-press";
 

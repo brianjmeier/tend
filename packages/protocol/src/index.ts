@@ -35,6 +35,7 @@ export * from "./model-match";
 export * from "./fallback-maps";
 export * from "./fallback-pools";
 export * from "./transcript";
+export * from "./find-words";
 export * from "./live";
 export * from "./garden-template";
 export * from "./garden-board";

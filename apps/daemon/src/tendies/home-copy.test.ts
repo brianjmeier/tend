@@ -413,6 +413,7 @@ test("while Home is cut off, its conversation, draft and pages are read from the
     await read("boards.page", { tendy: FERN, page: "notes" }),
     (await read("boards.page", { tendy: FERN, page: "gone" }))?.kind,
     await read("tendies.above", { tendy: FERN, at: null }),
+    await read("tendies.find", { tendy: FERN, words: "beans" }),
   ];
   const others = [
     await read("tendies.transcript", {
@@ -440,6 +441,7 @@ test("while Home is cut off, its conversation, draft and pages are read from the
     },
     "refused",
     { kind: "read", answer: { kind: "none" } },
+    { kind: "read", answer: { found: [{ tendy: FERN, rows: [0] }] } },
   ]);
   expect([
     others,

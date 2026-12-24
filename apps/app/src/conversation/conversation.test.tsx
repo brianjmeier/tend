@@ -75,6 +75,7 @@ import {
 import { LOST_AFTER_MS } from "./live";
 import { stopsOf } from "./stop";
 import { ScrollContext } from "../transcript/scroll";
+import { ABOVE_FOUND_PX } from "../transcript/transcript";
 import { fakeScroll, reachEarlier } from "../../test-support/scroll";
 import { pickingNothing } from "../../test-support/files";
 import { UNSAID } from "../../test-support/picker";
@@ -284,6 +285,15 @@ const drawTalk = (
   const shown: { current: (data: Data) => void } = { current: () => {} };
   const mounts: { current: () => void } = { current: () => {} };
   const stops = stopsOf();
+  const order: { current: Parameters<Boxes["hold"]>[1] } = {
+    current: () => false,
+  };
+  const boxes: Boxes = {
+    hold: (_tendy, run) => {
+      order.current = run;
+      return () => {};
+    },
+  };
   const Held = () => {
     const [data, setData] = useState(first);
     const [held, setHeld] = useState<Held>(NOTHING_HELD);
@@ -325,7 +335,7 @@ const drawTalk = (
                 stashAt={NOWHERE}
                 sendsAt={sendsAt}
                 readingAt={NOWHERE}
-                boxes={NO_BOXES}
+                boxes={boxes}
                 onAct={async (each) => {
                   acts.push(each);
                   if (refusing.current !== null)
@@ -349,6 +359,7 @@ const drawTalk = (
     settings,
     acts,
     refusing,
+    find: () => act(() => void order.current({ kind: "find" })),
     show: (data: Data) => act(() => shown.current(data)),
     remount: () => act(() => mounts.current()),
   };
@@ -5498,5 +5509,185 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
       ["Fern's conversation", "Moss's conversation"],
       ["Moss forked from Fern at 11:00 AM", "Forked from Moss at 11:00 AM"],
     ]);
+  });
+});
+
+describe("finding words in the conversation", () => {
+  const field = () =>
+    body().getByRole<HTMLInputElement>("searchbox", {
+      name: "Find in messages",
+    });
+  const status = () =>
+    within(body().getByRole("search")).getByRole("status").textContent;
+  const looksUp = async (
+    page: { readonly clock: ReturnType<typeof manualClock> },
+    words: string,
+  ): Promise<void> => {
+    fireEvent.change(field(), { target: { value: words } });
+    await act(async () => page.clock.advance(150));
+  };
+  const here = () =>
+    document.querySelector("[data-found-here]")?.textContent ?? null;
+
+  test("counts the messages that say them in the whole conversation, loaded or not, brings the newest to the page, then an older one the page had not loaded", async () => {
+    const app = await connected();
+    app.program.play([
+      { kind: "say", text: "The *first* jam is quince." },
+      ...Array.from({ length: 120 }, (_, n) => ({
+        kind: "say" as const,
+        text: `shelf ${n}`,
+      })),
+      { kind: "say", text: "The last jam is plum." },
+    ]);
+    await app.say("fill the shelves");
+    await eventually(app.daemons, app.rows, (rows) =>
+      rows.some((row) => row.kind === "agent" && row.words.includes("plum")),
+    );
+    const page = await app.open();
+    await body().findByText("The last jam is plum.");
+    const loadedAtFirst = body().queryByText(/jam is quince/) !== null;
+    page.find();
+    const focused = document.activeElement === field();
+    await looksUp(page, "JAM is");
+    await waitFor(() => expect(status()).toBe("1 of 2"));
+    const newest = here();
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await waitFor(() => expect(here()).toContain("quince"));
+    const older = status();
+    fireEvent.keyDown(field(), { key: "Enter", shiftKey: true });
+    await waitFor(() => expect(here()).toContain("plum"));
+    expect([
+      loadedAtFirst,
+      focused,
+      newest?.includes("plum"),
+      older,
+      status(),
+    ]).toEqual([false, true, true, "2 of 2", "1 of 2"]);
+    await looksUp(page, "marmalade");
+    await waitFor(() => expect(status()).toBe("No matches"));
+    expect(here()).toBeNull();
+  });
+
+  test("Escape closes it, gives the message box its focus back and stops no run", async () => {
+    const app = await connected();
+    await app.pause();
+    const page = await app.open();
+    const message = await box();
+    message.focus();
+    page.find();
+    const closes = !fireEvent.keyDown(field(), { key: "Escape" });
+    expect([
+      closes,
+      body().queryByRole("search"),
+      document.activeElement === message,
+      (await app.daemon.data()).tendies.find((one) => one.id === app.tendy)
+        ?.state.kind,
+    ]).toEqual([true, null, true, "working"]);
+  });
+
+  test("a match in what a fork was forked from is loaded page by page and brought to the page", async () => {
+    const said = (n: number, words: string) => ({
+      n,
+      at: "2026-11-11T10:30:00.000Z",
+      row: { kind: "agent", words, ended: { kind: "whole" } },
+    });
+    const above = (n: number, words: string, older: number | null) =>
+      answered({
+        kind: "read",
+        starter: FERN,
+        name: "Fern",
+        at: "2026-11-11T11:00:00.000Z",
+        rows: [said(n, words)],
+        older: older === null ? null : { fork: MOSS, row: older },
+      });
+    const page = talking(
+      {
+        "tendies.find": () =>
+          answered({
+            found: [
+              { tendy: FERN, rows: [3] },
+              { tendy: MOSS, rows: [] },
+            ],
+          }),
+        "tendies.above": ({ at }) =>
+          at === null
+            ? above(9, "Three shelves.", 9)
+            : at.row === 9
+              ? above(6, "Oak or pine?", 6)
+              : above(3, "Plan the pantry.", null),
+      },
+      MOSS,
+      fixture(),
+      [{ kind: "agent", words: "I build.", ended: { kind: "whole" } }],
+    );
+    await body().findByText("Three shelves.");
+    page.scroll.boxOf = (element) => ({
+      x: 0,
+      y: element.hasAttribute("data-above-entry") ? 500 : 900,
+      width: 0,
+      height: 0,
+    });
+    page.find();
+    await looksUp(page, "pantry");
+    await waitFor(() => expect(here()).toContain("Plan the pantry."));
+    const deepInTheMessage = 900 - 500 - ABOVE_FOUND_PX;
+    expect([status(), page.scroll.moved]).toEqual([
+      "1 of 1",
+      [deepInTheMessage],
+    ]);
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect([status(), page.scroll.moved]).toEqual([
+      "1 of 1",
+      [deepInTheMessage, deepInTheMessage],
+    ]);
+  });
+
+  test("going to a message near the end does not follow the reply that streams under it", async () => {
+    const page = talking(
+      {
+        "tendies.find": () => answered({ found: [{ tendy: MOSS, rows: [4] }] }),
+      },
+      MOSS,
+      fixture(),
+      ROWS,
+    );
+    await body().findByText("Jam is on the shelf.");
+    page.find();
+    await looksUp(page, "on the shelf");
+    await waitFor(() => expect(status()).toBe("1 of 1"));
+    fireEvent.scroll(body().getByRole("log", { name: "Transcript with Moss" }));
+    const bottoms = page.scroll.bottoms.count;
+    act(() =>
+      page.client.tell({
+        kind: "change",
+        n: ROWS.length + 1,
+        change: {
+          kind: "row",
+          row: {
+            n: ROWS.length,
+            at: "2026-11-11T11:31:00.000Z",
+            row: { kind: "agent", words: "More.", ended: { kind: "whole" } },
+          },
+        },
+      }),
+    );
+    await body().findByText("More.");
+    expect(page.scroll.bottoms.count).toBe(bottoms);
+  });
+
+  test("when it cannot be looked up, the bar says why", async () => {
+    const page = talking(
+      {
+        "tendies.find": () =>
+          failed(503, "unreachable", "The shed is not answering."),
+      },
+      MOSS,
+      fixture(),
+      ROWS,
+    );
+    await body().findByText("Jam is on the shelf.");
+    page.find();
+    await looksUp(page, "jam");
+    await waitFor(() => expect(status()).toBe("The shed is not answering."));
   });
 });

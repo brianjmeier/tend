@@ -858,13 +858,23 @@ const useBoxes = (
 ): {
   readonly boxes: Boxes;
   readonly run: (tendy: TendyId, order: BoxOrder) => boolean;
+  readonly runOnceDrawn: (tendy: TendyId, order: BoxOrder) => void;
 } => {
+  const waiting = useRef<{
+    readonly key: string;
+    readonly order: BoxOrder;
+  } | null>(null);
   const held = useRef(new Map<string, (order: BoxOrder) => boolean>());
   const boxes = useMemo<Boxes>(
     () => ({
       hold: (tendy, run, pane) => {
         const key = chatKey(pane, tendy);
         held.current.set(key, run);
+        const waited = waiting.current;
+        if (waited?.key === key) {
+          waiting.current = null;
+          run(waited.order);
+        }
         return () => {
           if (held.current.get(key) === run) held.current.delete(key);
         };
@@ -874,8 +884,13 @@ const useBoxes = (
   );
   return {
     boxes,
-    run: (tendy, command) =>
-      held.current.get(chatKey(current, tendy))?.(command) ?? false,
+    run: (tendy, command) => {
+      waiting.current = null;
+      return held.current.get(chatKey(current, tendy))?.(command) ?? false;
+    },
+    runOnceDrawn: (tendy, order) => {
+      waiting.current = { key: chatKey(current, tendy), order };
+    },
   };
 };
 
@@ -955,7 +970,7 @@ function Shell(props: ShellProps) {
   const frameActs = useFrameActs();
   const currentPane =
     layout === "panes" ? focusedLeaf(tabs.tabs.workspace).id : null;
-  const { boxes, run: runInBox } = useBoxes(currentPane);
+  const { boxes, run: runInBox, runOnceDrawn } = useBoxes(currentPane);
   const terminalHosts = useTerminalHosts();
   const now = useNow(clock, every, NOW_EVERY_MS);
   const [toast, setToast] = useState<Toasted | null>(null);
@@ -1761,6 +1776,14 @@ function Shell(props: ShellProps) {
       if (splitting.kind === "narrow") return setRefusal(NARROW_WORDS);
       return tabs.change(() => splitting.workspace);
     }
+    if (order.kind === "find") {
+      const [chat] = shownTendy(leaf.active, home.id);
+      if (chat === undefined) return;
+      const talking = chatInView(chat);
+      if (!runInBox(chat, order) && talking !== undefined)
+        runOnceDrawn(chat, order);
+      return talking?.read();
+    }
     if (order.kind === "talk") return foot === null ? undefined : talkTo(foot);
     if (order.kind === "start") return startFrom(order.noGarden);
     if (order.kind === "kit")
@@ -2432,12 +2455,13 @@ function Shell(props: ShellProps) {
                 restoreFromRef.current(line.id, line.name, () => {})
               }
               onAct={onAct}
+              boxes={boxes}
             />
           </div>
         )}
       />
     ),
-    [client, now, viewer, onAct],
+    [client, now, viewer, onAct, boxes],
   );
 
   const draftPage = (): ReactNode => {

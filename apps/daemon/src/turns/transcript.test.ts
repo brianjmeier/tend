@@ -323,6 +323,27 @@ describe("a transcript", () => {
   });
 });
 
+test("words are found in what a message says as the page shows it, never in a tool's work", async () => {
+  const kept = transcript(
+    memFiles(),
+    manualClock(FAKE_START),
+    PATH,
+    WHOLES_BYTES,
+  );
+  await kept.append([
+    { kind: "agent", words: "Put the **plum**\njam away.", ended: WHOLE },
+    { kind: "agent", words: "See [the shelf](/a/b_(c)) now.", ended: WHOLE },
+    { kind: "note", words: "Stopped (by you).", detail: null },
+    { kind: "thinking", words: "the plum jam", cut: WHOLE },
+  ]);
+  expect([
+    await kept.saying("the plum jam", null),
+    await kept.saying("**plum**", null),
+    await kept.saying("the shelf now", null),
+    await kept.saying("(by you).", null),
+  ]).toEqual([[0], [0], [1], [2]]);
+});
+
 describe("the whole of a text a row cut", () => {
   const cutTool = (whole: string): Kept => {
     const made = kept(whole);
@@ -577,6 +598,17 @@ describe("which rows stand after going back to an earlier message", () => {
       ["one", null],
       ["again", "first"],
     ]);
+  });
+
+  test("a message that says the words is found by its row while it stands, and as it stood at the point a fork was taken", async () => {
+    const { kept } = await wentBackOnce();
+    expect([
+      await kept.saying("AGAIN", null),
+      await kept.saying("second", null),
+      await kept.saying("second", 5),
+      await kept.saying("third", 5),
+      await kept.saying(" ", null),
+    ]).toEqual([[7], [], [3], [], []]);
   });
 
   test("nothing is deleted: the file still holds every row it held, in its place", async () => {

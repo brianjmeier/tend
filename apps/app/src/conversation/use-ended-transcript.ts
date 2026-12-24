@@ -87,7 +87,7 @@ export const useEndedTranscript = (client: Client, tendy: TendyId) => {
       const cursor = held.navigation().earlier;
       if (cursor !== null) await ask(cursor);
     },
-    gap: (after: number) => ask({ kind: "after", row: after }),
+    read: ask,
     pin: (seen: readonly number[]) => held.pin(seen),
   };
 };

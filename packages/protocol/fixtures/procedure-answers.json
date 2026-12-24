@@ -653,6 +653,12 @@
       "row": 74
     }
   },
+  "tendies.find": {
+    "found": [
+      { "tendy": "t-planner-1", "rows": [12, 39] },
+      { "tendy": "t-builder-1", "rows": [72] }
+    ]
+  },
   "tendies.whole": {
     "text": "the rest of the output",
     "next": null
