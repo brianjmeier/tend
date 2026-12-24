@@ -14,6 +14,6 @@ export const Badge = part({
   signed: SIGNED,
   sample: wideOnly(
     "row",
-    'Badge("Plain", "plain"), Badge("Going", "good"), Badge("Waiting on you", "waits")',
+    'Badge("Plain", "plain"), Badge("Going", "good"), Badge("Held", "warn")',
   ),
 });

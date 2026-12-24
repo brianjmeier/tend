@@ -25,6 +25,7 @@ const dismissed = (review: string, by: Author | null): Dismissal => ({
   review,
   by,
   was: "CHANGES_REQUESTED",
+  byPush: false,
 });
 
 const asked = reviewed("R0", wren, "CHANGES_REQUESTED", OLD_HEAD);

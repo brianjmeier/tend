@@ -125,6 +125,6 @@ export const Code = part({
   sample: bothWidths(
     "stack",
     "snippet",
-    'snippet = Code("Bounded batch flush", "diff", ["on file_events(batch):", "  deduped = unique(batch)", "- queue.push(deduped)", "+ if queue.len > LIMIT: coalesce(queue)", "+ send_sealed(deduped, retries=3)"], [[4, "Caps memory growth under burst.", "good"], [5, "Retries transient link drops.", "waits"]])',
+    'snippet = Code("Bounded batch flush", "diff", ["on file_events(batch):", "  deduped = unique(batch)", "- queue.push(deduped)", "+ if queue.len > LIMIT: coalesce(queue)", "+ send_sealed(deduped, retries=3)"], [[4, "Caps memory growth under burst.", "good"], [5, "Retries transient link drops.", "plain"]])',
   ),
 });
