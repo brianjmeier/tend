@@ -227,6 +227,7 @@ export type Leaves = MessageOf<typeof leaves>;
 export const leaves = variants({
   nothing: {},
   commits: { ref: text },
+  changes: { ref: text, commits: nullable(text) },
   checkout: { at: text, why: text },
 });
 

@@ -47,6 +47,7 @@ import {
   tidiedName,
   list,
   ModelId,
+  kindFilledSince,
   nullable,
   ProgramName,
   ResultId,
@@ -248,6 +249,7 @@ import {
   type Offers,
 } from "../turns/index";
 import {
+  changesWords,
   faultWords,
   givenOf,
   type Fate,
@@ -421,7 +423,7 @@ export type TendiesOptions = {
   ) => Promise<void>;
   readonly worktrees: Pick<
     Worktrees,
-    "checkout" | "release" | "giveUp" | "read" | "unread" | "standing" | "holds"
+    "checkout" | "giveUp" | "layBack" | "read" | "unread" | "standing" | "holds"
   >;
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null;
   readonly repositoriesHeld: () => Promise<HeldRepositories>;
@@ -863,11 +865,19 @@ const refName: Decoder<RefName> = shaped("refName", (value, where, refuse) => {
     : refuse(`${where} must be a ref name`);
 });
 
-const givenUp = union<GivenUp>({
-  removed: {},
-  archived: { ref: refName },
-  kept: { at: text, why: text },
-});
+const givenUp = kindFilledSince(
+  "removed",
+  { changes: null },
+  kindFilledSince(
+    "archived",
+    { changes: null },
+    union<GivenUp>({
+      removed: { changes: nullable(refName) },
+      archived: { ref: refName, changes: nullable(refName) },
+      kept: { at: text, why: text },
+    }),
+  ),
+);
 
 const kept: Decoder<Kept> = droppedSince(
   ["turn", "interrupted"],
@@ -1094,20 +1104,18 @@ const found = (writer: Writer): Found => {
   return { kind: "found", records };
 };
 
-const KEPT_SINCE = {
-  dirty: "it holds changes that are not committed",
-  unpushed: "it holds commits that are not pushed",
-  unarchived: "its commits that are not pushed could not be archived",
-  failed: "Tend could not remove it",
-} as const;
-
 const workOf = (
   name: string,
   gave: GaveUp,
 ): { readonly [field: string]: Json } => {
-  if (gave.kind === "removed")
+  if (gave.kind === "removed" && gave.changes === null)
     return {
       work: `${name}'s folder is gone, and it held nothing that was not on a pushed branch.`,
+    };
+  if (gave.kind === "removed")
+    return {
+      work: `${name}'s folder is gone, and its changes that were not committed are kept in this machine's clone: they come back when the person restores ${name}.`,
+      changes: gave.changes,
     };
   if (gave.kind === "missing")
     return {
@@ -1115,13 +1123,19 @@ const workOf = (
     };
   if (gave.kind === "unread")
     return { work: `${name}'s reading copy of the repository is gone.` };
-  if (gave.kind === "archived")
+  if (gave.kind === "archived" && gave.changes === null)
     return {
       work: `${name}'s folder is gone, and its commits that were on no pushed branch are kept with it in the archive: they come back when the person restores ${name}.`,
       ref: gave.ref,
     };
+  if (gave.kind === "archived")
+    return {
+      work: `${name}'s folder is gone, its commits that were on no pushed branch are kept with it in the archive, and its changes that were not committed in this machine's clone: they come back when the person restores ${name}.`,
+      ref: gave.ref,
+      changes: gave.changes,
+    };
   return {
-    work: `${name}'s folder is kept, since ${KEPT_SINCE[gave.kind]}.`,
+    work: `${name}'s folder is kept, since Tend could not remove it.`,
     folder: gave.at,
     why: gave.why,
   };
@@ -1137,6 +1151,12 @@ const endedAnswer = (
     : doneAll({ ended: tendy, ...workOf(name, gave) });
 
 const leavesOf = (given: GivenUp | null): Leaves => {
+  if (given !== null && given.kind !== "kept" && given.changes !== null)
+    return {
+      kind: "changes",
+      ref: given.changes,
+      commits: given.kind === "archived" ? given.ref : null,
+    };
   if (given?.kind === "archived") return { kind: "commits", ref: given.ref };
   if (given?.kind === "kept")
     return { kind: "checkout", at: given.at, why: given.why };
@@ -2098,27 +2118,28 @@ const roster = (
   const ownFolder = (entry: Kept): boolean =>
     givenFolderIn(writer.doc(), entry.id) !== null;
 
+  const givingUp = async (entry: Kept, at: string): Promise<GaveUp> => {
+    if (reads(entry.role)) return unreading(entry);
+    const gave = await worktrees.giveUp(heldAt(at, entry.id), null);
+    if (gave.kind === "failed")
+      report(
+        `giving up the worktree ${at} of ${entry.name}`,
+        new Error(gave.why),
+      );
+    const given = givenOf(gave);
+    if (given.kind !== "kept" && given.changes !== null)
+      options.log({
+        kind: "worktree",
+        reason: "kept",
+        subject: at,
+        words: `${at} of ${entry.name} removed: ${changesWords(given.changes)}`,
+      });
+    return gave;
+  };
+
   const releasing = async (entry: Live): Promise<void> => {
     if (entry.worktree === null || ownFolder(entry)) return;
-    if (reads(entry.role)) {
-      await unreading(entry);
-      return;
-    }
-    const released = await worktrees
-      .release(heldAt(entry.worktree, entry.id), null)
-      .catch(
-        (error: unknown) =>
-          ({ kind: "refused", why: thrownWords(error) }) as const,
-      );
-    if (released.kind !== "removed" && released.kind !== "missing")
-      report(
-        `giving back the worktree ${entry.worktree} of ${entry.name}`,
-        new Error(
-          released.kind === "unpushed"
-            ? "it has commits"
-            : faultWords(released),
-        ),
-      );
+    await givingUp(entry, entry.worktree);
   };
 
   const NOT_STARTED = "The new Tendy was not started";
@@ -4615,7 +4636,29 @@ const roster = (
         `${record.name} was not restored: its record could not be kept (${thrownWords(error)})`,
       );
     }
-    return done("restored", record.id);
+    const given = record.worktree;
+    if (
+      place.kind !== "worktree" ||
+      checkout.at === null ||
+      given === null ||
+      given.kind === "kept" ||
+      given.changes === null
+    )
+      return done("restored", record.id);
+    const laid = await worktrees
+      .layBack(heldAt(checkout.at, record.id), given.changes)
+      .catch(
+        (error: unknown) =>
+          ({ kind: "refused", why: thrownWords(error) }) as const,
+      );
+    return laid.kind === "laid-back"
+      ? done("restored", record.id)
+      : doneAll({
+          restored: record.id,
+          work: `${record.name}'s changes that were not committed were not laid back in its worktree, and stay in this machine's clone.`,
+          changes: given.changes,
+          why: faultWords(laid),
+        });
   };
 
   const restore = (tendy: TendyId, by: Hand): Promise<Answer> =>
@@ -4628,26 +4671,7 @@ const roster = (
         `forgetting ${record.name}: its archived commits stay at ${given.ref}`,
         new Error("Tend has no way to remove a ref from a remote yet"),
       );
-    if (given?.kind !== "kept") return;
-    if (reads(record.role)) {
-      await unreading(record);
-      return;
-    }
-    const released = await worktrees
-      .release(heldAt(given.at, record.id), null)
-      .catch(
-        (error: unknown) =>
-          ({ kind: "refused", why: thrownWords(error) }) as const,
-      );
-    if (released.kind !== "removed" && released.kind !== "missing")
-      report(
-        `forgetting ${record.name}: its worktree stays at ${given.at}`,
-        new Error(
-          released.kind === "unpushed"
-            ? `${released.commits.length} commits are not pushed`
-            : faultWords(released),
-        ),
-      );
+    if (given?.kind === "kept") await givingUp(record, given.at);
   };
 
   const placesWithout = (gone: TendyId): Snoozes =>

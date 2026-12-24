@@ -16,9 +16,11 @@ import { join } from "node:path";
 import {
   branchRef,
   parseBranch,
+  parseRefName,
   type Branch,
   type Command,
   type Processes,
+  type RefName,
 } from "../../world/src/index";
 import { realWorld } from "../../world/src/real";
 import { type Origins } from "../../world/src/github";
@@ -648,7 +650,10 @@ describe("a folder that is a checkout of a GitHub repository", () => {
     );
     const unrecorded = "origin" in (await ledgerOf(dir));
     const looked = await repo.checkout(at);
-    const removed = await repo.removeWorktree(at);
+    const removed = await repo.removeWorktree(
+      at,
+      parseRefName("refs/tend/changes/t-gate/fix-gate") as RefName,
+    );
 
     expect(moved).toEqual({
       kind: "unreachable",

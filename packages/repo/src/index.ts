@@ -72,6 +72,12 @@ export const checkoutWords = (remote: Remote): string =>
 export const noDefaultWords = (remote: Remote, so: string): string =>
   `${remote} names no default branch, ${so}`;
 
+export const keptNowhereWords = (changes: RefName): string =>
+  `${changes} is not in this machine's clone, so there are no changes there to lay back`;
+
+export const movedOnWords = (branch: Branch, changes: RefName): string =>
+  `${branch} moved on since its changes were kept at ${changes}, so they stay there`;
+
 export const absentWords = (branch: Branch, remote: Remote): string =>
   `${remote} has no branch ${branch}`;
 
@@ -190,7 +196,16 @@ export type Repo = {
   ): Promise<
     { readonly kind: "checkout"; readonly checkout: Checkout } | RepoFault
   >;
-  removeWorktree(at: string): Promise<{ readonly kind: "removed" } | RepoFault>;
+  removeWorktree(
+    at: string,
+    changes: RefName,
+  ): Promise<
+    { readonly kind: "removed"; readonly changes: RefName | null } | RepoFault
+  >;
+  layBack(
+    at: string,
+    changes: RefName,
+  ): Promise<{ readonly kind: "laid-back" } | RepoFault>;
   unpushed(
     at: string,
     signal: AbortSignal | null,

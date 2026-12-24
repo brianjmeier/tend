@@ -22,7 +22,7 @@ import {
   faultWords,
   worktrees,
   type CheckedOut,
-  type Released,
+  type GaveUp,
 } from "../../apps/daemon/src/worktrees/index";
 import { BuildId, RoleId, TendyId } from "../../packages/protocol/src/index";
 import {
@@ -295,11 +295,10 @@ const checkedOutWords = (checked: CheckedOut): string => {
   return faultWords(checked);
 };
 
-const releasedWords = (released: Released): string => {
-  if (released.kind === "removed") return "removed";
-  if (released.kind === "unpushed")
-    return `unpushed: ${released.commits.join(", ")}`;
-  return faultWords(released);
+const gaveUpWords = (gave: GaveUp): string => {
+  if (gave.kind === "archived") return `archived to ${gave.ref}`;
+  if (gave.kind === "failed") return gave.why;
+  return gave.kind;
 };
 
 const check = async (given: Given): Promise<number> => {
@@ -853,12 +852,12 @@ const check = async (given: Given): Promise<number> => {
     if (worktree !== null) {
       await cleanUp(
         `give up the worktree at ${worktree.at}`,
-        "removed, or kept unpushed for the folder's removal",
+        "removed, its unpushed commits archived first",
         async () => {
-          const released = await kept.release(worktree, null);
+          const gave = await kept.giveUp(worktree, null);
           return {
-            got: releasedWords(released),
-            worked: released.kind === "removed" || released.kind === "unpushed",
+            got: gaveUpWords(gave),
+            worked: gave.kind !== "failed",
           };
         },
       );
