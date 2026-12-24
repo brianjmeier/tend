@@ -393,8 +393,17 @@ export type Copied =
 
 export type Placed = { readonly kind: "placed" } | { readonly kind: "taken" };
 
+export type RegularRead =
+  | { readonly kind: "read"; readonly bytes: Uint8Array }
+  | { readonly kind: "missing" }
+  | { readonly kind: "link" }
+  | { readonly kind: "special" }
+  | { readonly kind: "named twice" }
+  | { readonly kind: "over"; readonly size: number };
+
 export type Files = {
   read(path: string): Promise<Uint8Array>;
+  readRegular(path: string, most: number): Promise<RegularRead>;
   readRange(path: string, offset: number, length: number): Promise<Uint8Array>;
   copyPrivate(from: string, to: string, most: number): Promise<Copied>;
   placeNew(from: string, to: string): Promise<Placed>;

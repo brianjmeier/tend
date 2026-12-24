@@ -922,6 +922,30 @@ export const filesContract = (
       ).not.toBe("answered");
     });
 
+    test("a regular file is read whole through one handle, up to the most asked for", async () => {
+      const { files, root } = await make();
+      await files.writeAtomic(`${root}/page.html`, bytes("<p>Juniper</p>"));
+      const read = await files.readRegular(`${root}/page.html`, 1024);
+      expect(read.kind).toBe("read");
+      if (read.kind === "read")
+        expect(new TextDecoder().decode(read.bytes)).toBe("<p>Juniper</p>");
+      expect(await files.readRegular(`${root}/page.html`, 5)).toEqual({
+        kind: "over",
+        size: 14,
+      });
+    });
+
+    test("a link, a folder or nothing at the path is refused by name, never followed", async () => {
+      const { files, root } = await make();
+      await files.writeAtomic(`${root}/kept/page.html`, bytes("<p>kept</p>"));
+      await files.symlink("kept/page.html", `${root}/linked.html`);
+      expect([
+        await files.readRegular(`${root}/linked.html`, 1024),
+        await files.readRegular(`${root}/kept`, 1024),
+        await files.readRegular(`${root}/gone.html`, 1024),
+      ]).toEqual([{ kind: "link" }, { kind: "special" }, { kind: "missing" }]);
+    });
+
     test("a path resolves as the system's does: each symlink followed, a `..` taken from where it points", async () => {
       const { files, root } = await make();
       const resolved = await files.canonicalize(root);

@@ -48,6 +48,7 @@ import {
   type FileErrorKind,
   type FileKind,
   type Files,
+  type RegularRead,
   type Placed,
   type Gauges,
   type Group,
@@ -599,6 +600,50 @@ const MODES: Record<Access, number> = {
 
 const COPY_PIECE = 1024 * 1024;
 
+const ONE_HANDLE =
+  fileConstants.O_RDONLY | fileConstants.O_NOFOLLOW | fileConstants.O_NONBLOCK;
+
+const openedOnce = async (
+  path: string,
+): Promise<FileHandle | "missing" | "link"> => {
+  try {
+    return await open(path, ONE_HANDLE);
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === "ENOENT") return "missing";
+    if (code === "ELOOP" || code === "EMLINK") return "link";
+    throw error;
+  }
+};
+
+const readRegular = async (
+  path: string,
+  most: number,
+): Promise<RegularRead> => {
+  const file = await openedOnce(path);
+  if (file === "missing" || file === "link") return { kind: file };
+  try {
+    const facts = await file.stat();
+    if (!facts.isFile()) return { kind: "special" };
+    if (facts.nlink !== 1) return { kind: "named twice" };
+    if (facts.size > most) return { kind: "over", size: facts.size };
+    const named = await lstat(path);
+    if (named.ino !== facts.ino || named.dev !== facts.dev)
+      return { kind: "link" };
+    const buffer = new Uint8Array(most + 1);
+    let at = 0;
+    for (;;) {
+      const { bytesRead } = await file.read(buffer, at, buffer.length - at, at);
+      if (bytesRead === 0) break;
+      at += bytesRead;
+      if (at > most) return { kind: "over", size: at };
+    }
+    return { kind: "read", bytes: buffer.slice(0, at) };
+  } finally {
+    await file.close();
+  }
+};
+
 const LOCK_EX = 2;
 const LOCK_NB = 4;
 
@@ -780,6 +825,7 @@ const realFiles = (): Files => {
 
   return {
     read: (path) => io(path, async () => new Uint8Array(await readFile(path))),
+    readRegular: (path, most) => io(path, () => readRegular(path, most)),
     readRange: (path, offset, length) =>
       io(path, async () => {
         const file = await open(path, "r");

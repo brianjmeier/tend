@@ -10,7 +10,7 @@ import {
   PAGE_TYPES,
   typeVariable,
 } from "./page-look";
-import type { PageBody } from "./view";
+import type { PageBody, PageGiven } from "./view";
 import {
   parseMarkdownBlocks,
   type ListItem,
@@ -522,7 +522,7 @@ const blockHtml = (block: MarkdownBlock): string => {
   }
 };
 
-const htmlOf = (body: PageBody): string =>
+const htmlOf = (body: Exclude<PageBody, { readonly kind: "file" }>): string =>
   body.kind === "markdown"
     ? parseMarkdownBlocks(body.markdown).map(blockHtml).join("")
     : body.html;
@@ -560,8 +560,9 @@ export const PAGE_CHARS = 131_072;
 
 export const pageBodyRefusal = (
   page: string,
-  body: PageBody,
+  body: PageBody | PageGiven,
 ): string | null => {
+  if (body.kind === "file") return null;
   const chars =
     body.kind === "markdown" ? body.markdown.length : body.html.length;
   if (chars > PAGE_CHARS)

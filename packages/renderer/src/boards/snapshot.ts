@@ -4,6 +4,7 @@ import {
   type ListedRow,
   type ResourceKind,
   type PageBody,
+  type PageFile,
   type RegionId,
   type TendyId,
   type View,
@@ -89,7 +90,10 @@ const rowBlock = (row: Row): Block =>
       .join(" · "),
   );
 
-export type PageIn = (tendy: TendyId, region: RegionId) => PageBody | null;
+export type PageIn = (
+  tendy: TendyId,
+  region: RegionId,
+) => Exclude<PageBody, PageFile> | null;
 
 const showsResources = ({ view }: BoardRegion): boolean =>
   view?.shape === "resources" ||

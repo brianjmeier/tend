@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { PageBody } from "../../../../packages/protocol/src/index";
+import type { ShownBody } from "./book";
 import type { Drawing } from "../../../../packages/view/src/index";
 import { Loader } from "../kit/loader";
 import { Press } from "../kit/primitives";
@@ -39,7 +39,7 @@ export function PageFetched({
 }: {
   readonly drawing: PageDrawing;
   readonly bar: PageBar;
-  readonly children: (body: PageBody, above: ReactNode) => ReactNode;
+  readonly children: (body: ShownBody, above: ReactNode) => ReactNode;
 }) {
   const { shown, retry } = usePageWords(
     drawing.tendy,

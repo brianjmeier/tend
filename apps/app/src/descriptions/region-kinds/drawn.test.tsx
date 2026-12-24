@@ -5,6 +5,7 @@ import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 import {
+  formatOf,
   CallId,
   PageId,
   RegionId,
@@ -87,7 +88,7 @@ const paged = (body: PageBody): Paged => ({
     kind: "page",
     tendy: OTTER,
     page: HANDOFF,
-    format: body.kind,
+    format: formatOf(body),
     revision: 1,
     on: {
       board: { kind: "tendy", tendy: OTTER },

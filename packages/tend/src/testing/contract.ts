@@ -60,7 +60,7 @@ import {
   type GateAnswer,
   type Letter,
   type Maker,
-  type PageBody,
+  type PageGiven,
   type Params,
   type GardenPress,
   type Press,
@@ -4743,7 +4743,7 @@ export const asks = (make: MakeBench): void => {
         });
         return answer.kind === "refused" ? answer.refusal.why : answer.kind;
       };
-      const bodies: readonly PageBody[] = [
+      const bodies: readonly PageGiven[] = [
         { kind: "html", html: "<p>The pond is shallow at the east end.</p>" },
         { kind: "markdown", markdown: "# Pond\n\nShallow at the east end." },
         {
@@ -8240,7 +8240,7 @@ export const pressing = (make: MakePressingBench): void => {
       expect(await b.drawnOn(own)).toEqual([]);
     });
 
-    const scripted = (presses: readonly Press[]): PageBody => ({
+    const scripted = (presses: readonly Press[]): PageGiven => ({
       kind: "scripted",
       html: "<button>Open</button><script>document.querySelector('button').addEventListener('click', () => tend.press('Open the vault'))</script>",
       presses,
@@ -8297,7 +8297,7 @@ export const pressing = (make: MakePressingBench): void => {
       ]);
     });
 
-    const telling: PageBody = {
+    const telling: PageGiven = {
       kind: "scripted",
       html: "<script>tend.tell('picked')</script>",
       presses: [],

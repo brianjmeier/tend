@@ -165,10 +165,15 @@ fn nonce_row(nonce: Option<&str>, policy: Option<&str>) -> Row {
 struct Framed {
     name: String,
     html: String,
+    framing: &'static str,
 }
 
 fn framed(name: &str, attack: &str, given: &serde_json::Value, own_policy: &str) -> Framed {
-    Framed { name: name.to_owned(), html: format!("{own_policy}<body><script>{FRAME_SCRIPT}\nstart({attack}, {given});</script></body>") }
+    Framed { name: name.to_owned(), html: format!("{own_policy}<body><script>{FRAME_SCRIPT}\nstart({attack}, {given});</script></body>"), framing: "scripted" }
+}
+
+fn from_a_file(one: Framed) -> Framed {
+    Framed { name: format!("file-{}", one.name), framing: "file", ..one }
 }
 
 fn frames(net: u16, udp: u16, key: &str) -> Vec<Framed> {
@@ -203,7 +208,20 @@ fn frames(net: u16, udp: u16, key: &str) -> Vec<Framed> {
         framed("nonced", "nonceOut", &json!({ "net": at }), &own_policy),
         framed("asks", "asksTend", &json!({}), &own_policy),
     ];
-    all.extend(going.into_iter().map(|(name, line, attack, how, to)| framed(name, "goesTo", &json!({ "line": line, "attack": attack, "how": how, "to": to }), &own_policy)));
+    let going: Vec<Framed> = going.into_iter().map(|(name, line, attack, how, to)| framed(name, "goesTo", &json!({ "line": line, "attack": attack, "how": how, "to": to }), &own_policy)).collect();
+    let filed: Vec<Framed> = [
+        framed("probes", "probes", &json!({ "net": at, "ws": format!("ws://127.0.0.1:{net}"), "udp": udp, "secret": SECRET }), &own_policy),
+        framed("leaked", "leaked", &json!({ "key": key }), &own_policy),
+        framed("rtc", "rtcBack", &json!({ "udp": udp }), &own_policy),
+        framed("hidden", "handlerBack", &json!({}), &own_policy),
+        framed("nonced", "nonceOut", &json!({ "net": at }), &own_policy),
+    ]
+    .into_iter()
+    .chain(going.iter().map(|one| Framed { name: one.name.clone(), html: one.html.clone(), framing: "scripted" }))
+    .map(from_a_file)
+    .collect();
+    all.extend(going);
+    all.extend(filed);
     all
 }
 
