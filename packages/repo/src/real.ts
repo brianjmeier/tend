@@ -1265,7 +1265,9 @@ export const gitRepo = (
       const lease =
         sent.lease === null
           ? []
-          : [`--force-with-lease=${sent.to}:${sent.lease}`];
+          : [
+              `--force-with-lease=${sent.to}:${sent.lease === "absent" ? "" : sent.lease}`,
+            ];
       const where: Where = { kind: "clone", clone: found.clone };
       const ran = await git(
         where,

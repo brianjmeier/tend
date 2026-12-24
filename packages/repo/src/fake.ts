@@ -497,7 +497,9 @@ export const fakeRepo = (): FakeRepo => {
       if (reached === null) return unreachable(found.local.remote);
       const current = reached.refs.get(push.to) ?? null;
       const landed = current === found.tip;
-      const offLease = push.lease !== null && current !== push.lease;
+      const offLease =
+        push.lease !== null &&
+        current !== (push.lease === "absent" ? null : push.lease);
       const behind =
         push.lease === null &&
         current !== null &&

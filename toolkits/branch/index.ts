@@ -41,9 +41,17 @@ const notABranch = (branch: Branch): Answer | null => {
 
 type Lease =
   | { readonly kind: "fastForward" }
-  | { readonly kind: "lease"; readonly commit: string };
+  | { readonly kind: "lease"; readonly commit: string }
+  | { readonly kind: "absent" };
 
-const leaseCodec = union<Lease>({ fastForward: {}, lease: { commit: text } });
+const leaseCodec = union<Lease>({
+  fastForward: {},
+  lease: { commit: text },
+  absent: {},
+});
+
+const LEASES =
+  '{ kind: "fastForward" }, { kind: "lease", commit } or { kind: "absent" }';
 
 const branchAtOf = (branch: string, head: string): BranchAt | NameRefusal => {
   const named = parseBranch(branch);
@@ -76,13 +84,13 @@ export default defineToolkit({
   secrets: [],
   tools: {
     push: {
-      says: 'Pushes your worktree\'s head to a branch. lease { kind: "fastForward" } only fast-forwards it; { kind: "lease", commit } replaces it only while the remote still holds that commit.',
+      says: 'Pushes your worktree\'s head to a branch. lease { kind: "fastForward" } only fast-forwards it; { kind: "lease", commit } replaces it only while the remote still holds that commit; { kind: "absent" } makes it only while the remote has no such branch, so a first push asks no other machine who holds it.',
       input: {
         branch: "string",
         lease: {
           type: "schema",
           schema: leaseCodec.schema,
-          description: '{ kind: "fastForward" } or { kind: "lease", commit }',
+          description: LEASES,
         },
       },
       onlyReads: false,
@@ -92,14 +100,13 @@ export default defineToolkit({
         if (isRefusal(branch)) return named(branch);
         const decoded = decodeWith(leaseCodec, input.lease);
         if (decoded.kind === "refused")
-          return refused(
-            "invalid",
-            `lease is { kind: "fastForward" } or { kind: "lease", commit }: ${decoded.why}`,
-          );
+          return refused("invalid", `lease is ${LEASES}: ${decoded.why}`);
         const lease =
           decoded.value.kind === "lease"
             ? parseCommitId(decoded.value.commit)
-            : null;
+            : decoded.value.kind === "absent"
+              ? "absent"
+              : null;
         if (lease !== null && isRefusal(lease)) return named(lease);
         return tend.push({ to: branchRef(branch), lease });
       },
