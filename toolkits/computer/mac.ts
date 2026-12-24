@@ -57,13 +57,17 @@ import {
   WEB_DROPDOWN,
 } from "./words";
 import { LOST, openDriver, refusedFor, type Driver, type Told } from "./driver";
-import { isCut, piecesOf, typesLong, type Sent } from "./typing";
+import { isCut, movedTo, typesAll, type Moved, type Sent } from "./typing";
 
 const EVERY_MS = 100;
 // How long a field stands still after it took something new until no more of it is expected.
 const SETTLES_AFTER_MS = 500;
 // How long a page may stand still in the middle of a text.
 const STANDS_STILL_MS = 2_000;
+/** An app can take a moment to show what was written. */
+export const SHOWS_WITHIN_MS = 700;
+// How soon a letter that went as a key is looked for once more.
+const SHOWS_EVERY_MS = 20;
 const LAPSE_MS = 60_000;
 const IDLE_MS = 5 * 60_000;
 // A person needs this long to read a row and press Stop on it.
@@ -156,9 +160,10 @@ export const panelOver = (error: unknown): string | null =>
 
 const SECURE =
   "An app has secure keyboard entry on, as while a password is typed, and nothing goes into any field until it is off, so nothing was done.";
-const SECURE_FOR_OTHERS = `${SECURE} Let the person finish typing. If they type no password, ask them to quit the app that keeps it on.`;
+const SECURE_FOR_OTHERS = `${SECURE} Let the person finish typing, and click nothing until then. If they type no password, ask them to quit the app that keeps it on.`;
 /** For a Tendy that has taken over, whose click takes nobody out of a password. */
 const SECURE_WHEN_OVER = `${SECURE} If the page you work in has its cursor in a password field, click the field you want with computer.click first, then try again. Otherwise leave it to the person.`;
+const SECURE_LEFT = `${SECURE} This app was left with it on, and its page has the cursor in no field. Click the field you want with computer.click before you go on.`;
 
 const NOT_IN_FRONT =
   "That window could not be brought to the front, so nothing was sent. Work in it in the background, or try again.";
@@ -201,7 +206,8 @@ const keysIn = (said: unknown): Keys =>
 type Standing = {
   readonly pid: number;
   readonly app: AppHere;
-  readonly secure: boolean;
+  /** Whether macOS keeps the keys secret, or was only left so by this app, whose page has the cursor in no field any more. */
+  readonly secure: "off" | "left" | "on";
   /** Whether an Open or Save panel of the app is up, or that the Mac cannot tell. */
   readonly panel: "none" | "up" | "unsure";
   /** Whether its app is in front and a pointer would reach it. Null when no points were asked about. */
@@ -214,8 +220,23 @@ type Standing = {
   readonly keys: Keys;
   /** Whether that field has the keyboard of its page, where it was to be given that, or `front` when its window has to come to the front first. */
   readonly keyboard: "has" | "none" | "front";
+  /** Whether the field a text goes into still has the cursor. Unknown when that was not asked or nobody can tell. */
+  readonly cursor: Cursor;
   /** What that field holds. Null when it was not asked or cannot be read. */
   readonly holds: string | null;
+};
+type Cursor =
+  { readonly is: "there" | "unknown" } | ({ readonly is: "moved" } & Moved);
+const cursorIn = (said: unknown): Cursor => {
+  if (!isRecord(said)) return { is: "unknown" };
+  const { is, role, name, isPassword } = said;
+  if (is === "there") return { is };
+  return is === "moved" &&
+    typeof role === "string" &&
+    typeof name === "string" &&
+    typeof isPassword === "boolean"
+    ? { is, role, name, isPassword }
+    : { is: "unknown" };
 };
 /** How a field stands to its row in the look. Renamed is one of the same kind under another name. */
 const FIELD_NOW = ["same", "renamed", "secure", "unread", "changed"] as const;
@@ -229,7 +250,7 @@ const standingIn = (said: Said | null): Standing | null => {
   if (
     app === null ||
     typeof pid !== "number" ||
-    typeof secure !== "boolean" ||
+    (secure !== "off" && secure !== "left" && secure !== "on") ||
     (panel !== "none" && panel !== "up" && panel !== "unsure") ||
     (field !== null && !isFieldNow(field))
   )
@@ -251,6 +272,7 @@ const standingIn = (said: Said | null): Standing | null => {
       said?.keyboard === "has" || said?.keyboard === "front"
         ? said.keyboard
         : "none",
+    cursor: cursorIn(said?.cursor),
     holds: typeof said?.holds === "string" ? said.holds : null,
   };
 };
@@ -923,13 +945,16 @@ const macOn = (tend: Tend): Mac => {
     { secure, persons }: Pick<Standing, "secure" | "persons">,
     tendy: TendyId,
   ): void => {
-    if (secure && WRITES.includes(tool))
+    if (secure === "on" && WRITES.includes(tool))
       throw held(
         "denied",
         isOver(tendy) ? SECURE_WHEN_OVER : SECURE_FOR_OTHERS,
       );
     if (persons && tool !== "scroll" && !isOver(tendy))
       throw held("denied", tool === "launch_app" ? OPEN_ALREADY : ONLY_OVER);
+    // Its click is let through now, and that ends it.
+    if (secure === "left" && WRITES.includes(tool))
+      throw held("denied", SECURE_LEFT);
   };
 
   /** A window right before something goes to it from behind. */
@@ -960,6 +985,8 @@ const macOn = (tend: Tend): Mac => {
     element: string,
     /** Whether a part of the text is in already. */
     isBegun: boolean,
+    /** Whether the driver presses keys for it, which go wherever the cursor is. */
+    isByKeys: boolean,
   ): Promise<Standing> => {
     const seen = looks.get(doing.who.tendy)!.get(target.window)!;
     const isDropdown = !TYPES.includes(tool) && seen.isWebDropdown(element);
@@ -972,12 +999,16 @@ const macOn = (tend: Tend): Mac => {
           return {
             field: seen.fieldOf(element),
             ...(isBegun ? { begun: true } : {}),
-            ...(tool === "type_text" && !isBegun ? { reads: true } : {}),
+            ...(tool === "type_text" && (!isBegun || isByKeys)
+              ? { reads: true }
+              : {}),
             ...(isDropdown ? { points: [] } : {}),
             ...(step === null ? {} : { gives: step }),
           };
         },
         (now) => {
+          if (isByKeys && now.cursor.is === "moved")
+            throw held("invalid", movedTo(now.cursor));
           if (now.field === "secure") throw held("denied", PASSWORD);
           staysOutOfTheWay(tool, now, doing.who.tendy);
           isAsLooked(now.field, isBegun);
@@ -1052,17 +1083,38 @@ const macOn = (tend: Tend): Mac => {
     /** What the field held before the text, and with all of it that was sent since. Null when it could not be read. */
     let before: string | null = null;
     let sofar = "";
-    const once = (piece: string, doing: Doing) =>
-      inDriversTurn(doing, async () => {
-        stillSeen(doing, target);
-        const { app, holds } = await standsAsLooked(
+    /** What the field held right before the last letter that went as a key. */
+    let last: string | null = null;
+    /** The field once that letter shows, or a moment later where it never does. The page moves its cursor only then, and the driver takes a letter that comes in late for its own next one. */
+    const onceShown = async (
+      doing: Doing,
+      isByKeys: boolean,
+    ): Promise<Standing> => {
+      const { clock } = world;
+      for (const began = clock.now(); ;) {
+        const now = await standsAsLooked(
           doing,
           target,
           "type_text",
           element,
           isBegun,
+          isByKeys,
         );
+        if (
+          last === null ||
+          now.holds !== last ||
+          clock.now() - began >= SHOWS_WITHIN_MS
+        )
+          return now;
+        await sleep(clock, SHOWS_EVERY_MS, doing.signal);
+      }
+    };
+    const once = (piece: string, doing: Doing, isByKeys: boolean) =>
+      inDriversTurn(doing, async () => {
+        stillSeen(doing, target);
+        const { app, holds } = await onceShown(doing, isByKeys);
         if (!isBegun) before = holds;
+        last = isByKeys ? holds : null;
         sofar += piece;
         return watched(doing, app, doing.who.tendy, "type_text", {
           pid: target.pid,
@@ -1090,20 +1142,18 @@ const macOn = (tend: Tend): Mac => {
       ...told,
       facts: { ...told.facts, stopped },
     });
-    const pieces = piecesOf(String(input.text));
-    if (pieces.length === 1) {
-      const one = await once(pieces[0]!, doing);
-      if (!one.closed && isCut(one.told.facts)) await isAllThere();
-      return withStop(unlessClosed(one));
-    }
-    const send = async (piece: string): Promise<Sent> => {
+    const send = async (piece: string, isByKeys: boolean): Promise<Sent> => {
       const isFirst = !isBegun;
       try {
-        const { told, closed } = await once(piece, {
-          ...doing,
-          // No card asks for an app the person closed in the middle of a text.
-          mayRaise: doing.mayRaise && isFirst,
-        });
+        const { told, closed } = await once(
+          piece,
+          {
+            ...doing,
+            // No card asks for an app the person closed in the middle of a text.
+            mayRaise: doing.mayRaise && isFirst,
+          },
+          isByKeys,
+        );
         isBegun = true;
         if (closed)
           return {
@@ -1113,16 +1163,25 @@ const macOn = (tend: Tend): Mac => {
           };
         if (told.kind === "refused" && told.why === LOST)
           return { kind: "ended", why: LOST, piece: "not known" };
+        // It wrote into the field itself after a letter that went as a key, so it may have taken that one for this.
+        const isUnsure =
+          !isFirst && isByKeys && told.facts.route === "accessibility";
+        const isShort = isUnsure || isCut(told.facts);
         // Nothing went in when it refused the first piece whole.
-        if (told.kind === "refused" && (isCut(told.facts) || !isFirst)) {
-          const isThere = await isAllThere();
-          if (isThere && isCut(told.facts))
-            return {
-              kind: "sent",
-              told: { kind: "told", facts: { verified: true }, pieces: [] },
-            };
-        }
-        return { kind: "sent", told };
+        const isThere =
+          (isShort || (told.kind === "refused" && !isFirst)) &&
+          (await isAllThere());
+        if (isThere && isShort)
+          return {
+            kind: "sent",
+            told: { kind: "told", facts: { verified: true }, pieces: [] },
+          };
+        return {
+          kind: "sent",
+          told: isUnsure
+            ? { ...refusedFor(MAYBE_SENT), facts: { isCut: true } }
+            : told,
+        };
       } catch (error) {
         const refusal =
           error instanceof Held && error.answer.kind === "refused"
@@ -1142,7 +1201,11 @@ const macOn = (tend: Tend): Mac => {
         };
       }
     };
-    const typed = await typesLong(pieces, () => world.clock.now(), send);
+    const typed = await typesAll(
+      String(input.text),
+      () => world.clock.now(),
+      send,
+    );
     if (typed.kind === "ended") throw held("denied", typed.why);
     return withStop(typed.told);
   };
@@ -1258,7 +1321,7 @@ const macOn = (tend: Tend): Mac => {
             const { element_token: element } = input;
             const now = await (WRITES.includes(tool) &&
             typeof element === "string"
-              ? standsAsLooked(doing, target, tool, element, false)
+              ? standsAsLooked(doing, target, tool, element, false, false)
               : standsClear(
                   doing,
                   target,
@@ -1312,7 +1375,7 @@ const macOn = (tend: Tend): Mac => {
           async () => {
             const said = await read();
             const now = {
-              secure: false,
+              secure: "off" as const,
               persons: said?.persons !== false,
               keys: keysIn(said?.keys),
             };

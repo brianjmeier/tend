@@ -1,10 +1,8 @@
-import { macOf, type Doing, type Stopped } from "./mac";
+import { macOf, SHOWS_WITHIN_MS, type Doing, type Stopped } from "./mac";
 import type { Window } from "./seen";
 import { PART_MISSING, quoted } from "./words";
 
 const LONGEST_VALUE = 200;
-// An app can take a moment to show what was set.
-const SHOWS_WITHIN_MS = 700;
 /** What holds a text letter by letter. Anything else can write a number or the name of an option in its own way. */
 const TEXTS = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"];
 

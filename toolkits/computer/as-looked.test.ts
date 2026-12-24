@@ -298,7 +298,7 @@ describe.each(Object.keys(ACTS) as Act[])("before %s", (act) => {
 
   test("nothing goes in while a password is typed somewhere, also after taking over", async () => {
     const window = await page(town(), true);
-    window.now({ secure: true });
+    window.now({ secure: "on" });
     for (const isOver of [false, true]) {
       if (isOver) await window.takesOver();
       const words = why(await window.act(act));
@@ -345,18 +345,18 @@ describe("a text that goes in piece by piece", () => {
     const window = await page(town());
     window.onceWritten(() => window.becomes({ isSecure: true }));
     const answer = await window.act("computer.type");
-    expect(window.held()).toMatchObject({ Town: WORDS.slice(0, 16) });
+    expect(window.held()).toMatchObject({ Town: WORDS.slice(0, 1) });
     expect(why(answer)).toContain("That is a password field");
-    expect(why(answer)).toContain("The first 16 of 30 characters were sent.");
+    expect(why(answer)).toContain("The first 1 of 30 characters were sent.");
   });
 
   test("ends where the person goes into its app, and the Tendy hears how far it came", async () => {
     const window = await page(town());
     window.onceWritten(() => window.now({ persons: true }));
     const answer = await window.act("computer.type");
-    expect(window.held()).toMatchObject({ Town: WORDS.slice(0, 16) });
+    expect(window.held()).toMatchObject({ Town: WORDS.slice(0, 1) });
     expect(why(answer)).toContain("computer.takeOver");
-    expect(why(answer)).toContain("The first 16 of 30 characters were sent.");
+    expect(why(answer)).toContain("The first 1 of 30 characters were sent.");
   });
 
   test("goes on in its field where the page moves it, such as by scrolling to it", async () => {
@@ -373,9 +373,9 @@ describe("a text that goes in piece by piece", () => {
       window.becomes({ isSecure: true });
     });
     const answer = await window.act("computer.type");
-    expect(window.held()).toMatchObject({ Town: WORDS.slice(0, 16) });
+    expect(window.held()).toMatchObject({ Town: WORDS.slice(0, 1) });
     expect(why(answer)).toContain("That is a password field");
-    expect(why(answer)).toContain("The first 16 of 30 characters were sent.");
+    expect(why(answer)).toContain("The first 1 of 30 characters were sent.");
   });
 
   test("does not begin in a field that moved since the look", async () => {
@@ -398,7 +398,7 @@ describe("a text that goes in piece by piece", () => {
     const answer = await window.act("computer.type");
     expect(window.writes()).toHaveLength(1);
     expect(why(answer)).toContain(says);
-    expect(why(answer)).toContain("The first 16 of 30 characters were sent.");
+    expect(why(answer)).toContain("The first 1 of 30 characters were sent.");
   });
 
   test("arrives whole in a field that counts its letters in its name", async () => {
@@ -508,7 +508,7 @@ describe("a field of a web page", () => {
   test("is not given the keyboard once the person goes into its window, or types a password, meanwhile", async () => {
     for (const [now, words] of [
       [{ persons: true }, "only once you have taken over"],
-      [{ secure: true }, "secure keyboard entry on"],
+      [{ secure: "on" }, "secure keyboard entry on"],
     ] as const) {
       const window = await page(town());
       window.keyboard("has", () => window.now(now));
@@ -519,7 +519,7 @@ describe("a field of a web page", () => {
 
   test("is set also when its own page has a password field ready once it comes to the front", async () => {
     const window = await page(town(), true);
-    window.needsFront(() => window.now({ secure: true }));
+    window.needsFront(() => window.now({ secure: "on" }));
     await window.takesOver();
     expect((await window.act("computer.set")).kind).toBe("done");
     expect(window.held()).toMatchObject({ Town: WORDS });
@@ -682,7 +682,7 @@ test("a key does not follow the keyboard from the chat into a password field", a
   await window.takesOver();
   window.now({ persons: true, keys: "over" });
   window.chat(() => {
-    window.now({ keys: "here", secure: true });
+    window.now({ keys: "here", secure: "on" });
     return "let-go";
   });
   const key = await window.uses("computer.key", { ...AT, keys: ["a"] });
@@ -809,7 +809,7 @@ test("a window in the app the person uses can be scrolled and looked at", async 
 
 test("a click goes on while a password is typed somewhere", async () => {
   const window = await page(town());
-  window.now({ secure: true });
+  window.now({ secure: "on" });
   const click = await window.uses("computer.click", POINT);
   expect(click.kind).toBe("done");
 });

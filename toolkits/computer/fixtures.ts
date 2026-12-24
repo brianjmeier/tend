@@ -219,7 +219,11 @@ export const calmMac: Answers = ({ tool, input }) => {
           tree_diff: "",
         });
   if (tool === "type_text")
-    return text("✅ Inserted.", { verified: true, effect: "confirmed" });
+    return text("✅ Inserted.", {
+      verified: true,
+      effect: "confirmed",
+      route: "accessibility",
+    });
   return text("Sent. If nothing changed use invoke_menu.");
 };
 
@@ -350,11 +354,14 @@ type Allowed =
 
 /** What the helper says of a window, right before something is done there. */
 type Now = {
-  readonly secure: boolean;
+  /** Whether secure keyboard entry is on, or was only left on by the app of that window. */
+  readonly secure: "off" | "left" | "on";
   /** Whether what the person types may go to that app. */
   readonly persons: boolean;
   /** Who has the keyboard: that app, something over the app in front, the app the person went to, or nobody can tell. */
   readonly keys: "here" | "over" | "away" | "unknown";
+  /** Whether the field a text goes into still has the cursor. */
+  readonly cursor: Json;
   /** Whether an Open or Save panel of the app is up, or that the Mac cannot tell. */
   readonly panel: "none" | "up" | "unsure";
   readonly front: boolean;
@@ -409,7 +416,7 @@ export type PlayedMac = {
   keyboardIs(says: () => HelpersKeyboard): void;
   /** The fields that were given the keyboard. */
   readonly given: readonly Json[];
-  /** What the helper reads in a field now, or null when it cannot. It is what was set there last unless a test says more. */
+  /** What the helper reads in a field now, or null when it cannot. It is what was set there last, with what was typed since, unless a test says more. */
   fieldHolds(reads: () => string | null): void;
   /** That window is an Open or Save panel. */
   panelIs(window: number): void;
@@ -442,9 +449,10 @@ export const playMac = (
   const helper = `${folder}/tend-computer`;
   const apps = new Map<string, Partial<AppHere> | "cannot say">();
   let now: Now = {
-    secure: false,
+    secure: "off",
     persons: false,
     keys: "here",
+    cursor: { is: "there" },
     panel: "none",
     front: true,
     lands: true,
@@ -453,11 +461,15 @@ export const playMac = (
   let fieldNow: Parameters<PlayedMac["fieldIs"]>[0] = () => "same";
   let keyboardIs: Parameters<PlayedMac["keyboardIs"]>[0] = () => "has";
   const given: Json[] = [];
-  let fieldReads: Parameters<PlayedMac["fieldHolds"]>[0] = () =>
-    String(
-      asked.filter(({ tool }) => tool === "set_value").at(-1)?.input.value ??
-        "",
-    );
+  let fieldReads: Parameters<PlayedMac["fieldHolds"]>[0] = () => {
+    const at = asked.map(({ tool }) => tool).lastIndexOf("set_value");
+    const typed = asked
+      .slice(at + 1)
+      .filter(({ tool }) => tool === "type_text");
+    return [asked[at]?.input.value, ...typed.map(({ input }) => input.text)]
+      .map((one) => String(one ?? ""))
+      .join("");
+  };
   let helps: ((asked: { readonly [key: string]: Json }) => object) | null =
     null;
   let menus: Json = { titles: ["Apple", "Notes", "File", "Edit", "Probe"] };
@@ -522,7 +534,7 @@ export const playMac = (
       told.gives !== undefined &&
       (now.panel === "none" ||
         (now.panel === "unsure" && told.sure === true)) &&
-      (!now.secure || told.gives === "raised") &&
+      (now.secure === "off" || told.gives === "raised") &&
       (!now.persons ||
         (now.keys === "here" && told.gives !== "behind") ||
         (now.keys === "unknown" && isAsked)) &&
@@ -536,13 +548,14 @@ export const playMac = (
           ...(told.gives === undefined ? {} : { keyboard }),
           // Where the page's own password field had it, the other field takes the keyboard from that.
           secure:
-            now.secure && !(told.gives === "raised" && keyboard === "has"),
+            told.gives === "raised" && keyboard === "has" ? "off" : now.secure,
           persons: now.persons,
           keys: now.keys,
           panel: now.panel,
           ...(told.points === undefined
             ? {}
             : { pointer: { front: now.front, lands: now.lands } }),
+          ...(told.begun === true ? { cursor: now.cursor } : {}),
           ...(told.reads === true ? { holds: fieldReads() } : {}),
           ...(isRecord(told.field)
             ? {

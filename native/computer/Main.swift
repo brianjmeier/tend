@@ -445,12 +445,13 @@ enum Mac {
         let step = try question.gives()
         let mayGive = try panel == .none || (panel == .unsure && question.sure())
         let focused = try question.field().flatMap { looked in field.flatMap { field in step.flatMap { mayGive ? focus(field, looked, in: window, at: frame, of: app, pid, $0) : nil } } }
-        return Standing(pid: pid, app: identity(of: try owner(window), leaving: try question.excluded()), secure: IsSecureEventInputEnabled(), panel: panel,
+        return Standing(pid: pid, app: identity(of: try owner(window), leaving: try question.excluded()), secure: secure(app, of: pid), panel: panel,
                      pointer: try question.points().map { Pointer(front: frontApp() == pid, lands: lands($0, in: window, at: frame, ours: drawings(shown), taking: takesPointer)) },
                      field: focused?.field ?? field?.is,
                      persons: isPersons(pid),
                      keys: keys(of: pid),
                      keyboard: step == nil ? nil : focused?.keyboard ?? Focused.Keyboard.none,
+                     cursor: try question.begun() ? cursor(in: field?.part, of: app, isSeen: shows(window, in: shown)) : nil,
                      holds: try question.reads() ? field?.part.flatMap { heldText(attribute($0, kAXValueAttribute)) } : nil)
     }
 
@@ -461,6 +462,13 @@ enum Mac {
     }
 
     nonisolated static func keys(of pid: pid_t) -> Keys { Keys(of: pid, named: frontApp(), front: inFront()) }
+
+    nonisolated static func cursor(in part: AXUIElement?, of app: AXUIElement, isSeen: Bool) -> TextCursor {
+        guard let part, let now = element(attribute(app, kAXFocusedUIElementAttribute)) else { return .unknown }
+        let role = attribute(now, kAXRoleAttribute) as? String ?? ""
+        let named = FieldName.of(FieldName(role: role, name: "", isSecure: false)) { try words($0, of: now) }.first ?? nil
+        return TextCursor(isIn: isInside(part, now, same: CFEqual) { element(attribute($0, kAXParentAttribute)) }, now: named, isSeen: isSeen)
+    }
 
     nonisolated static let MOST_PARTS = 4_000
 
@@ -575,6 +583,15 @@ enum Mac {
             let value = try read(kAXValueAttribute, of: label) as? String ?? ""
             return value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? try read(kAXTitleAttribute, of: label) as? String : value
         }
+    }
+
+    nonisolated static func secure(_ app: AXUIElement, of pid: pid_t) -> Secure {
+        guard IsSecureEventInputEnabled() else { return .off }
+        let holder = (CGSessionCopyCurrentDictionary() as? [String: Any])?["kCGSSessionSecureInputPID"] as? pid_t
+        let cursor = element(attribute(app, kAXFocusedUIElementAttribute)).map {
+            Cursor(role: attribute($0, kAXRoleAttribute) as? String ?? "", isEmpty: (attribute($0, kAXChildrenAttribute) as? [AXUIElement] ?? []).isEmpty)
+        }
+        return Secure(isOn: true, holder: holder, app: pid, cursor: cursor)
     }
 
     nonisolated static func takesPointer(_ point: CGPoint, below window: UInt32) -> UInt32 {
