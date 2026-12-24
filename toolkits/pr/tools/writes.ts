@@ -71,7 +71,7 @@ const repliesOf = (
 
 export const writeTools = {
   open: defineTool({
-    says: "Open a draft pull request from a branch of the same repository, already pushed, into base; asked again for a branch that has an open pull request, it opens nothing and names that one. For a stacked one, base is its parent's branch.",
+    says: "Open a draft pull request from a branch of the same repository, already pushed, into base; asked again for a branch that has an open pull request, it opens nothing and names that one. For a stacked one, base is its parent's branch. body opens with why the change is made: what was wrong or missing before, and for whom; then what it does.",
     input: {
       owner: "string",
       repo: "string",
@@ -95,8 +95,13 @@ export const writeTools = {
       ),
   }),
   handedIn: defineTool({
-    says: "Receives a Builder's hand-in, inside its call to build.handIn: checks head is the branch's tip on GitHub, and answers the open pull request from the branch, or opens a draft into the default branch, titled by the summary's first line, which the Builder holds. A worktree whose remote is not on GitHub opens none, and its number and url are null.",
-    input: { branch: "string", head: "string", summary: "string" },
+    says: "Receives a Builder's hand-in, inside its call to build.handIn: checks head is the branch's tip on GitHub, and answers the open pull request from the branch, or opens a draft into the default branch, titled by the summary's first line, its description the why and then the summary, which the Builder holds. A worktree whose remote is not on GitHub opens none, and its number and url are null.",
+    input: {
+      branch: "string",
+      head: "string",
+      why: "string",
+      summary: "string",
+    },
     onlyReads: false,
     calledBy: "toolkit:build",
     call: async (tend, input) =>
@@ -104,12 +109,13 @@ export const writeTools = {
         await handedIn(tend, {
           branch: input.branch,
           head: input.head,
+          why: input.why,
           summary: input.summary,
         }),
       ),
   }),
   edit: defineTool({
-    says: 'Replace a pull request\'s title, its whole description, or both, as change says: { kind: "title", title }, { kind: "body", body } or { kind: "both", title, body }. The description is written whole, so pass all of it: pr.view answers the one it replaces as facts.body.',
+    says: 'Replace a pull request\'s title, its whole description, or both, as change says: { kind: "title", title }, { kind: "body", body } or { kind: "both", title, body }. The description is written whole, so pass all of it: pr.view answers the one it replaces as facts.body. Keep the why it opens with: what was wrong or missing before, and for whom.',
     input: {
       ...PR,
       change: {

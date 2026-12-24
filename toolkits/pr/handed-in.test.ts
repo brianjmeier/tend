@@ -110,6 +110,7 @@ describe("pr.handedIn receives a Builder's hand-in", () => {
     const handed = await builder.call("build.handIn", {
       branch,
       head,
+      why: "Silent.",
       summary: "Sing.",
     });
     expect([
@@ -141,6 +142,7 @@ describe("pr.handedIn receives a Builder's hand-in", () => {
     const handed = await builder.call("build.handIn", {
       branch,
       head,
+      why: "Silent.",
       summary: "Sing.",
     });
     expect([doneOf(handed), posts(g)]).toEqual([
@@ -158,6 +160,7 @@ describe("pr.handedIn receives a Builder's hand-in", () => {
     const first = await builder.call("build.handIn", {
       branch,
       head,
+      why: "Silent.",
       summary: "Sing.",
     });
     const kept = getTendy(builder.roster(), idOf(builder))?.result;
@@ -175,6 +178,7 @@ describe("pr.handedIn receives a Builder's hand-in", () => {
     const second = await builder.call("build.handIn", {
       branch,
       head,
+      why: "Silent.",
       summary: "Sing.",
     });
     expect([first.kind, kept, doneOf(second)]).toEqual([
@@ -191,6 +195,7 @@ describe("pr.handedIn receives a Builder's hand-in", () => {
     const handed = await builder.call("build.handIn", {
       branch: idOf(builder),
       head: g.commitIn(idOf(builder)),
+      why: "Silent.",
       summary: "Sing.",
     });
     expect([
@@ -206,11 +211,12 @@ describe("pr.handedIn receives a Builder's hand-in", () => {
     const own = await builder.call("pr.handedIn", {
       branch,
       head,
+      why: "Silent.",
       summary: "Sing.",
     });
     const pressed = await g
       .press(g.home)
-      .call("pr.handedIn", { branch, head, summary: "Sing." });
+      .call("pr.handedIn", { branch, head, why: "Silent.", summary: "Sing." });
     const denied =
       "pr.handedIn is called only from toolkits' own code, never directly";
     expect([kindOf(own), why(own), kindOf(pressed), why(pressed)]).toEqual([
