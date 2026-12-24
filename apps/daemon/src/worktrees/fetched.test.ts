@@ -121,12 +121,10 @@ describe("a garden's repository fetched over real git", () => {
       ),
       clock,
     );
-    const kept = worktrees(
-      repo,
-      world.files,
-      join(ROOT, "tendies"),
-      100_000_000,
-    );
+    const kept = worktrees(repo, world.files, join(ROOT, "tendies"), {
+      bytes: 100_000_000,
+      entries: 1_000_000,
+    });
     if ("kind" in kept) throw new Error(kept.why);
     const reading = await kept.read(fern, remote, TIP, null);
     expect(reading).toEqual({

@@ -6488,7 +6488,10 @@ describe("the daemon's start, measured, through its socket", () => {
       return { said: [...watched.lines, ...reported], strays };
     };
     const owners = async (): Promise<readonly TendyId[]> => {
-      const trees = worktrees(repo, world.files, root, 100_000_000);
+      const trees = worktrees(repo, world.files, root, {
+        bytes: 100_000_000,
+        entries: 1_000_000,
+      });
       if ("kind" in trees) throw new Error(trees.why);
       const held = await trees.held();
       if (held.kind !== "held") throw new Error(JSON.stringify(held));
@@ -6500,7 +6503,10 @@ describe("the daemon's start, measured, through its socket", () => {
       "these bytes were never a database, and no page of them reads",
     );
     const fern = TendyId.spelled("t-fern");
-    const trees = worktrees(repo, world.files, root, 100_000_000);
+    const trees = worktrees(repo, world.files, root, {
+      bytes: 100_000_000,
+      entries: 1_000_000,
+    });
     if ("kind" in trees) throw new Error(trees.why);
     const out = await trees.checkout(
       fern,

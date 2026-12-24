@@ -98,7 +98,7 @@ const faulted = (fault: RepoFault): Answer => {
       `the branch ${fault.branch} is no longer in this machine's clone`,
     );
   if (fault.kind === "nested")
-    return refused("invalid", nestedWords(fault.nested));
+    return refused("invalid", nestedWords(fault.nested, fault.whole));
   if (fault.kind === "oversized")
     return refused(
       "invalid",

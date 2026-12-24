@@ -45,7 +45,10 @@ const bench = (): Bench => {
   const fake = fakeRepo();
   fake.serve(remote);
   const files = memFiles();
-  const made = worktrees(foldered(fake, files), files, ROOT, 1_000_000);
+  const made = worktrees(foldered(fake, files), files, ROOT, {
+    bytes: 1_000_000,
+    entries: 1_000_000,
+  });
   if ("kind" in made) throw new Error(made.why);
   return { fake, files, kept: made, told: [], reports: [] };
 };

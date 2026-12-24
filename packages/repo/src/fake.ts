@@ -56,9 +56,8 @@ export type FakeRepo = Repo & {
   nest(
     at: string,
     path: string,
-    kind: Nested["kind"],
+    place: Nested["place"],
   ): { readonly kind: "put"; readonly path: string } | RepoFault;
-  nesting(at: string): readonly string[];
   grow(
     at: string,
     file: string,
@@ -115,6 +114,7 @@ type Tree = {
   changes: readonly string[];
   untracked: ReadonlyMap<string, number>;
   nested: readonly Nested[];
+  seen: ReadonlySet<string>;
   detached: CommitId | null;
   underway: Underway | null;
   readonly ignored: Map<string, Ignored>;
@@ -140,8 +140,14 @@ export const foldered = <Kept extends Repo>(
     if (added.kind === "added") await files.createDirAll(at);
     return added;
   },
-  removeWorktree: async (at, changes, most) => {
-    const removed = await repo.removeWorktree(at, changes, most);
+  removeWorktree: async (at, changes, limits, holding, signal) => {
+    const removed = await repo.removeWorktree(
+      at,
+      changes,
+      limits,
+      holding,
+      signal,
+    );
     if (removed.kind === "removed") await files.remove(at);
     return removed;
   },
@@ -201,9 +207,10 @@ export const fakeRepo = (): FakeRepo => {
   ): { readonly kind: K; readonly file: string } | RepoFault => {
     const tree = trees.get(at);
     const reading = readings.get(at);
-    if (tree !== undefined)
+    if (tree !== undefined) {
       tree.changes = [...new Set([...tree.changes, file])];
-    else if (reading !== undefined) reading.dirty = true;
+      tree.seen = new Set([...tree.seen, file]);
+    } else if (reading !== undefined) reading.dirty = true;
     else return { kind: "missing", path: at };
     return { kind, file };
   };
@@ -218,6 +225,18 @@ export const fakeRepo = (): FakeRepo => {
     if (found === undefined || !found.reachable) return null;
     return found;
   };
+
+  const heldIn = (
+    tree: Tree,
+    entries: number,
+  ): { readonly nested: readonly Nested[]; readonly whole: boolean } => ({
+    nested: [...tree.nested].sort(
+      (one, other) =>
+        one.path.localeCompare(other.path) ||
+        one.place.localeCompare(other.place),
+    ),
+    whole: tree.seen.size + 1 <= entries,
+  });
 
   const holder = (dir: string, branch: Branch, at: string) =>
     [...trees.entries()].find(
@@ -345,13 +364,12 @@ export const fakeRepo = (): FakeRepo => {
         tree.untracked = new Map([...tree.untracked, [file, bytes]]);
       return dirtied(at, "created", file);
     },
-    nest: (at, path, kind) => {
+    nest: (at, path, place) => {
       const tree = trees.get(at);
       if (tree === undefined) return { kind: "missing", path: at };
-      tree.nested = [...tree.nested, { path, kind, gitdir: null }];
+      tree.nested = [...tree.nested, { path, place }];
       return { kind: "put", path };
     },
-    nesting: (at) => (trees.get(at)?.nested ?? []).map((one) => one.path),
     grow: (at, file, bytes) => {
       const tree = trees.get(at);
       if (tree === undefined || !tree.untracked.has(file))
@@ -533,6 +551,7 @@ export const fakeRepo = (): FakeRepo => {
         changes: [],
         untracked: new Map(),
         nested: [],
+        seen: new Set(),
         detached: null,
         underway: null,
         ignored: new Map(),
@@ -571,18 +590,23 @@ export const fakeRepo = (): FakeRepo => {
         },
       };
     },
-    removeWorktree: async (at, changes, most) => {
+    repositoriesIn: async (at, entries, signal) => {
+      signal?.throwIfAborted();
+      const tree = trees.get(at);
+      return tree === undefined
+        ? { kind: "missing", path: at }
+        : { kind: "repositories", ...heldIn(tree, entries) };
+    },
+    removeWorktree: async (at, changes, limits, holding, signal) => {
+      signal?.throwIfAborted();
+      const most = limits.bytes;
       const tree = trees.get(at);
       if (tree === undefined) return { kind: "missing", path: at };
       const checked = head(at, "remove");
       if ("kind" in checked) return checked;
-      if (tree.nested.length > 0)
-        return {
-          kind: "nested",
-          nested: [...tree.nested].sort((one, other) =>
-            one.path.localeCompare(other.path),
-          ),
-        };
+      const held = heldIn(tree, limits.entries);
+      if (holding === "refuse" && (held.nested.length > 0 || !held.whole))
+        return { kind: "nested", ...held };
       const over = [...tree.untracked]
         .filter(([, bytes]) => bytes > most)
         .map(([file, bytes]) => ({ file, bytes, stamp: `${bytes}` }))

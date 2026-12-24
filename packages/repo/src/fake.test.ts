@@ -15,7 +15,13 @@ import {
   type RepoSubject,
 } from "./contract";
 import { fakeRepo, type FakeRepo } from "./fake";
-import { parseRemote, type Remote, type Repo, type RepoFault } from "./index";
+import {
+  parseRemote,
+  type Nested,
+  type Remote,
+  type Repo,
+  type RepoFault,
+} from "./index";
 
 const remote = parseRemote("ssh://git.example/hours.git") as Remote;
 const branch = (text: string): Branch => parseBranch(text) as Branch;
@@ -28,6 +34,18 @@ const answered = <A extends { readonly kind: string }, K extends A["kind"]>(
   if (answer.kind !== kind)
     throw new Error(`answered ${JSON.stringify(answer)}, not ${kind}`);
   return answer as Extract<A, { readonly kind: K }>;
+};
+
+const BOTH = ["worktree", "modules"] as const;
+
+const placed = (
+  repo: FakeRepo,
+  at: string,
+  path: string,
+  places: readonly Nested["place"][],
+): string => {
+  for (const place of places) answered(repo.nest(at, path, place), "put");
+  return path;
 };
 
 const benchOf = (repo: FakeRepo): Bench => ({
@@ -53,23 +71,20 @@ const benchOf = (repo: FakeRepo): Bench => ({
   fill: async () => {},
   ignoreNew: async (at) => answered(repo.ignoreNew(at), "ignored").file,
   large: async (at, bytes) => answered(repo.large(at, bytes), "created").file,
-  nestedClone: async (at) =>
-    answered(repo.nest(at, "vendor/lib", "clone"), "put").path,
-  submodule: async (at) =>
-    answered(repo.nest(at, "sub", "submodule"), "put").path,
-  submoduleCommitted: async (at) =>
-    answered(repo.nest(at, "sub", "submodule"), "put").path,
+  nestedClone: async (at) => placed(repo, at, "vendor/lib", ["worktree"]),
+  trackedClone: async (at) => placed(repo, at, "src", ["worktree"]),
+  submodule: async (at) => placed(repo, at, "sub", BOTH),
+  submoduleCommitted: async (at) => placed(repo, at, "sub", BOTH),
   nestedSubmoduleTagged: async (at) =>
-    answered(repo.nest(at, "outer/inner", "pinned"), "put").path,
-  submoduleRemoved: async (at) =>
-    answered(repo.nest(at, "sub", "submodule"), "put").path,
-  submoduleElsewhere: async (at) =>
-    answered(repo.nest(at, "sub", "pinned"), "put").path,
-  cloneInSubmodule: async (at) =>
-    answered(repo.nest(at, "sub/vendor/lib", "clone"), "put").path,
-  trackedClone: async (at) =>
-    answered(repo.nest(at, "src", "clone"), "put").path,
-  holds: async (at, path) => repo.nesting(at).includes(path),
+    `${placed(repo, at, "outer", BOTH)}/inner`,
+  submoduleRemoved: async (at) => placed(repo, at, "sub", ["modules"]),
+  submoduleGitRm: async (at) => placed(repo, at, "sub", ["modules"]),
+  submoduleElsewhere: async (at) => placed(repo, at, "sub", BOTH),
+  cloneInSubmodule: async (at) => `${placed(repo, at, "sub", BOTH)}/vendor/lib`,
+  ownGitSubmodule: async (at) => placed(repo, at, "own", ["worktree"]),
+  filesInUninitialisedSubmodule: async (at) =>
+    placed(repo, at, "blank", ["worktree"]),
+  gitBelowTrackedInSubmodule: async (at) => placed(repo, at, "deep", BOTH),
   kept: async (dir, changes) => repo.kept(dir, changes),
   commit: async (at) => {
     const made = repo.commit(at);
@@ -146,7 +161,8 @@ type Bend =
   | "checks-out-online"
   | "counts-unpushed-from-the-default"
   | "misses-new-files"
-  | "keeps-any-size";
+  | "keeps-any-size"
+  | "deletes-repositories";
 
 const bent = (bend: Bend): RepoSubject => {
   const fake = served();
@@ -210,11 +226,19 @@ const bent = (bend: Bend): RepoSubject => {
         };
       return answer;
     },
-    removeWorktree: async (at, changes, most) => {
+    removeWorktree: async (at, changes, limits, holding, signal) => {
       if (bend === "forces-removals") fake.commit(at);
       if (bend === "keeps-any-size")
-        return fake.removeWorktree(at, changes, Number.MAX_SAFE_INTEGER);
-      return fake.removeWorktree(at, changes, most);
+        return fake.removeWorktree(
+          at,
+          changes,
+          { ...limits, bytes: Number.MAX_SAFE_INTEGER },
+          holding,
+          signal,
+        );
+      if (bend === "deletes-repositories")
+        return fake.removeWorktree(at, changes, limits, "delete", signal);
+      return fake.removeWorktree(at, changes, limits, holding, signal);
     },
     unpushed: async (at, signal) => {
       const answer = await fake.unpushed(at, signal);
@@ -352,6 +376,11 @@ describe("the repo contract fails a repo that", () => {
       "counts-unpushed-from-the-default",
       "a checkout reads",
       "commits an archive ref holds still read as unpushed",
+    ],
+    [
+      "deletes-repositories",
+      "a worktree holding a clone of its own",
+      "a worktree holding a repository of its own was not kept naming it",
     ],
     [
       "keeps-any-size",

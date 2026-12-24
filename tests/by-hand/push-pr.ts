@@ -313,7 +313,10 @@ const check = async (given: Given): Promise<number> => {
     GITHUB,
     "the bench machine",
   );
-  const kept = worktrees(repo, world.files, `${tmp}/worktrees`, 100_000_000);
+  const kept = worktrees(repo, world.files, `${tmp}/worktrees`, {
+    bytes: 100_000_000,
+    entries: 1_000_000,
+  });
   if ("kind" in kept) {
     console.log(`the worktrees cannot live under ${tmp}: ${kept.why}`);
     return 1;
@@ -855,7 +858,7 @@ const check = async (given: Given): Promise<number> => {
         `give up the worktree at ${worktree.at}`,
         "removed, its unpushed commits archived first",
         async () => {
-          const gave = await kept.giveUp(worktree, null);
+          const gave = await kept.giveUp(worktree, "refuse", null);
           return {
             got: gaveUpWords(gave),
             worked: gave.kind !== "failed",

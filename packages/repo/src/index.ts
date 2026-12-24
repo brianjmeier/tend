@@ -97,26 +97,45 @@ export const nextSave = (
 
 export type Nested = {
   readonly path: string;
-  readonly kind: "clone" | "submodule" | "pinned";
-  readonly gitdir: string | null;
+  readonly place: "worktree" | "modules";
 };
 
-const nestedOne = (nested: Nested): string => {
-  if (nested.kind === "clone")
-    return `${nested.path} is a git repository of its own, which Tend cannot save: the worktree stays until that repository is moved out of it or deleted`;
-  const folder =
-    nested.gitdir === null
-      ? "the submodule"
-      : `its git folder ${nested.gitdir}`;
-  if (nested.kind === "submodule")
-    return nested.gitdir === null
-      ? `${nested.path} is a submodule with work no remote holds, which Tend cannot save: the worktree stays until that work is pushed, or the submodule is moved out or deleted`
-      : `${nested.path} is a submodule with commits on a branch no remote has, which Tend cannot save: the worktree stays until they are pushed, or ${folder} is moved out or deleted`;
-  return `${nested.path} is a submodule holding commits that no branch holds, such as a tag's, a stash's or another worktree's, so no push releases them and Tend cannot save them: the worktree stays until ${folder} is moved out, or deleted once you no longer need them`;
+export type Limits = { readonly bytes: number; readonly entries: number };
+
+export type Holding = "refuse" | "delete";
+
+const listed = (names: readonly string[]): string =>
+  names.length < 2
+    ? (names[0] ?? "")
+    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+const namesOf = (nested: readonly Nested[]): string =>
+  listed(
+    nested.map((one) =>
+      one.place === "worktree"
+        ? one.path
+        : `modules/${one.path} in its git folder`,
+    ),
+  );
+
+const PART =
+  "Tend could not finish looking through it for repositories of its own";
+
+export const nestedWords = (
+  nested: readonly Nested[],
+  whole: boolean,
+): string => {
+  const held =
+    nested.length === 0
+      ? PART
+      : `it holds ${nested.length === 1 ? "a repository" : "repositories"} of its own at ${namesOf(nested)}${whole ? "" : `, and ${PART}`}`;
+  return `${held}, and Tend gives up by itself only a worktree that provably holds none, so it stays until the person gives it up, which deletes ${nested.length === 0 ? "whatever it holds" : nested.length === 1 ? "that repository" : "those repositories"} with it`;
 };
 
-export const nestedWords = (nested: readonly Nested[]): string =>
-  nested.map(nestedOne).join("; ");
+export const deletedWords = (nested: readonly Nested[]): string =>
+  nested.length === 0
+    ? ""
+    : `the ${nested.length === 1 ? "repository" : "repositories"} at ${namesOf(nested)} ${nested.length === 1 ? "is" : "are"} deleted with it`;
 
 export const savedElsewhereWords = (changes: RefName): string =>
   `${changes} no longer holds the save this drop named, so nothing was dropped`;
@@ -208,7 +227,11 @@ export type RepoFault =
       readonly files: readonly Oversized[];
       readonly most: number;
     }
-  | { readonly kind: "nested"; readonly nested: readonly Nested[] };
+  | {
+      readonly kind: "nested";
+      readonly nested: readonly Nested[];
+      readonly whole: boolean;
+    };
 
 export type BranchFrom = "kept" | "kept-or-default";
 
@@ -265,10 +288,24 @@ export type Repo = {
   ): Promise<
     { readonly kind: "checkout"; readonly checkout: Checkout } | RepoFault
   >;
+  repositoriesIn(
+    at: string,
+    entries: number,
+    signal: AbortSignal | null,
+  ): Promise<
+    | {
+        readonly kind: "repositories";
+        readonly nested: readonly Nested[];
+        readonly whole: boolean;
+      }
+    | RepoFault
+  >;
   removeWorktree(
     at: string,
     changes: RefName,
-    most: number,
+    limits: Limits,
+    holding: Holding,
+    signal: AbortSignal | null,
   ): Promise<
     { readonly kind: "removed"; readonly changes: RefName | null } | RepoFault
   >;
