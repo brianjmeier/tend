@@ -989,7 +989,7 @@ export function OverlayApp({
     () => companion.holdScreen(holdScreen),
     [companion, holdScreen],
   );
-  const noted = useNote(senses.said, shown.kind === "open");
+  const noted = useNote(senses.said, open);
   const keysBack = useBackToTheirApp(tray, shown.kind);
   const note = keysBack.note ?? noted.note;
   const telling =
