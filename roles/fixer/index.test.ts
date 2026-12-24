@@ -442,7 +442,7 @@ const UNREAD_LOGS =
 const CI_LETTER = `Your pull request ${LINK} at ${AT} owes:\n- fix, owed to CI: CI fails at the head\n${UNREAD_LOGS}`;
 
 const LANDS_LETTER = (at: string): string =>
-  `Your pull request ${LINK} at ${at} owes nothing, and every gate to land it passes. Tend merges nothing by itself.`;
+  `Your pull request ${LINK} at ${at} owes nothing, and every gate to land it passes. Nothing on it is left for you to do.`;
 
 const THREAD_LINE = "- answer, owed to @ana: @ana's thread is unresolved";
 const APPROVED_LETTER = `@ana approved ${LINK} at ${AT}.`;
