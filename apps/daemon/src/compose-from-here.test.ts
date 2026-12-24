@@ -17,6 +17,7 @@ import { sealedClient } from "./phone/test-support/phone";
 import {
   ACCEPTANCE,
   accountsOn,
+  asMaps,
   cleanupScratch,
   FAKE_REPO,
   farBuilder,
@@ -717,6 +718,61 @@ describe("Safety for a Tendy here", () => {
         "The reviewer needs a program and an account under Fallbacks in Settings.",
       );
       expect(kindOfBody(open)).toBe("done");
+    },
+  );
+
+  const REVIEWS_HERE_ONLY = {
+    "an Accounts map": asMaps({
+      name: "review",
+      rungs: [
+        {
+          program: "stand-in",
+          credential: { kind: "own" },
+          model: null,
+          effort: null,
+        },
+      ],
+      onWarning: "stay",
+      returnOnReset: true,
+      onRefusal: null,
+      serves: ["safety-reviewer"],
+    }),
+    "a fallback pool": [
+      {
+        kind: "fallbacks",
+        name: "review",
+        applies: { kind: "roles", roles: ["safety-reviewer"] },
+        accounts: [{ program: "stand-in", credential: { kind: "own" } }],
+        models: [],
+      },
+    ],
+  } satisfies Record<string, readonly Json[]>;
+
+  test.each(Object.entries(REVIEWS_HERE_ONLY))(
+    "on the linked machine, where %s gives the reviewer an account on this computer only, a call that needs a review is refused, and the refusal says to add an account for that machine",
+    async (_how, reviews) => {
+      const { pair, root } = await paired(await rulesCode(), "reviewing");
+      await startOn(pair.home, root, "devbox", "reviewing");
+      await rpcAnswer(pair.home, "settings.write", pair.home.app, {
+        tendy: root,
+        id: SettingId.spelled("models.ladders"),
+        path: [],
+        value: [...reviews],
+      });
+      await until(
+        () => settingAt(pair.far(), root, "models.ladders"),
+        (seen) => JSON.stringify(seen).includes("review"),
+      );
+      const put = await rpc(
+        pair.far(),
+        "tools.call",
+        tendyToken(pair.far(), 0),
+        { call: "shelf.put", input: { item: "jam" } },
+      );
+      await pair.stop();
+      expect(whyOfBody(put.body)).toContain(
+        "review has no account that runs on devbox, where this Tendy runs: add one for devbox to it under Fallbacks.",
+      );
     },
   );
 
