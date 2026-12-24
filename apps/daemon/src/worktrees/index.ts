@@ -614,7 +614,7 @@ export const worktrees = (
           whole: true,
         });
     }
-    const cleared = await repo.clearGoing(limits.entries, signal);
+    const cleared = await repo.clearGoing(root, limits.entries, signal);
     return {
       kind: "swept",
       swept,

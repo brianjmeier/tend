@@ -4292,6 +4292,7 @@ const roster = (
     failed: Ending,
   ): Promise<void> => {
     unmarked.set(id, failed);
+    let said = false;
     const marked = (): Promise<boolean> =>
       keepEnding(id, failed).then(
         () => {
@@ -4299,7 +4300,8 @@ const roster = (
           return true;
         },
         (error: unknown) => {
-          report(`keeping why ${name} was not ended`, error);
+          if (!said) report(`keeping why ${name} was not ended`, error);
+          said = true;
           return false;
         },
       );

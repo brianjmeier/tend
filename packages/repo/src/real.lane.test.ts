@@ -40,6 +40,7 @@ import {
   type RepoDir,
   type Underway,
   strangeWords,
+  NOT_LEFT,
 } from "./index";
 import { ISOLATED } from "./isolation";
 import { gitRepo } from "./real";
@@ -1364,6 +1365,8 @@ describe("the git repo", () => {
     const served = await serve();
     let denied: string | null = null;
     let prunes = true;
+    let renames = true;
+    let meets: { readonly at: string; run(): Promise<void> } | null = null;
     const repo = gitRepo(
       {
         processes: {
@@ -1380,8 +1383,22 @@ describe("the git repo", () => {
         files: {
           ...world.files,
           remove: async (path) => {
-            if (path === denied) throw new Error("permission denied");
+            if (denied !== null && `${path}/`.startsWith(`${denied}/`))
+              throw new Error("permission denied");
             return world.files.remove(path);
+          },
+          rename: async (from, to) => {
+            if (!renames) throw new Error("the disk is full");
+            return world.files.rename(from, to);
+          },
+          list: async (path) => {
+            const listed = await world.files.list(path);
+            if (meets?.at === path) {
+              const { run } = meets;
+              meets = null;
+              await run();
+            }
+            return listed;
           },
         },
       },
@@ -1403,7 +1420,28 @@ describe("the git repo", () => {
     const remove = async (at: string) =>
       repo.removeWorktree(at, CHANGES, LIMITS, "refuse", null, () => true);
     const clear = async () =>
-      answered(await repo.clearGoing(LIMITS.entries, null), "cleared").stuck;
+      answered(await repo.clearGoing(base, LIMITS.entries, null), "cleared")
+        .stuck;
+    const recordAt = async (): Promise<string> =>
+      (await world.files.list(served.under)).find((path) =>
+        path.endsWith(".json"),
+      )!;
+    const edit = async (
+      change: (record: { going: unknown[] }) => unknown,
+    ): Promise<void> => {
+      const file = await recordAt();
+      const record = JSON.parse(
+        new TextDecoder().decode(await world.files.read(file)),
+      );
+      await world.files.writeAtomic(
+        file,
+        new TextEncoder().encode(JSON.stringify(change(record))),
+      );
+    };
+    const write = async (path: string): Promise<void> => {
+      await world.files.createDirAll(path.slice(0, path.lastIndexOf("/")));
+      await world.files.writeAtomic(path, new TextEncoder().encode("mine\n"));
+    };
     const stands = async (path: string): Promise<boolean> =>
       (await world.files.kind(path)).kind !== "missing";
     return {
@@ -1417,6 +1455,14 @@ describe("the git repo", () => {
       stands,
       deny: (path: string | null) => {
         denied = path;
+      },
+      edit,
+      write,
+      meet: (at: string, run: () => Promise<void>) => {
+        meets = { at, run };
+      },
+      letRename: (may: boolean) => {
+        renames = may;
       },
       letPrune: (may: boolean) => {
         prunes = may;
@@ -1485,6 +1531,135 @@ describe("the git repo", () => {
       { at: `${at}.going`, why: strangeWords(["mine"]) },
     ]);
     expect(await stands(join(`${at}.going`, "mine"))).toBe(true);
+  });
+
+  test("a removal whose rename fails leaves nothing to delete later: what is made at that name since stays", async () => {
+    const { add, remove, clear, stands, letRename, write } = await leaving();
+    const at = await add("env");
+    letRename(false);
+    await expect(remove(at)).rejects.toThrow("the disk is full");
+    letRename(true);
+    await write(`${at}.going/notes.txt`);
+    expect([await clear(), await stands(`${at}.going/notes.txt`)]).toEqual([
+      [],
+      true,
+    ]);
+  });
+
+  test("a folder made at a leftover's name after it went is not the one Tend left: it stays, is said once and is forgotten", async () => {
+    const { add, remove, clear, stands, deny, write } = await leaving();
+    const at = await add("env");
+    deny(`${at}.going`);
+    await remove(at);
+    deny(null);
+    await world.files.remove(`${at}.going`);
+    await write(`${at}.going/notes.txt`);
+    expect([
+      await clear(),
+      await clear(),
+      await stands(`${at}.going/notes.txt`),
+    ]).toEqual([[{ at: `${at}.going`, why: NOT_LEFT }], [], true]);
+  });
+
+  test("a leftover the record stops naming while a sweep looks through it is not deleted", async () => {
+    const { add, remove, clear, stands, deny, edit, meet } = await leaving();
+    const at = await add("env");
+    deny(`${at}.going`);
+    await remove(at);
+    deny(null);
+    meet(`${at}.going`, () => edit((record) => ({ ...record, going: [] })));
+    expect([await clear(), await stands(`${at}.going/README`)]).toEqual([
+      [],
+      true,
+    ]);
+  });
+
+  test("a leftover whose top became another worktree's stays, though its .git is a file as its own was", async () => {
+    const { add, remove, clear, stands, deny } = await leaving();
+    const at = await add("env");
+    deny(`${at}.going`);
+    await remove(at);
+    deny(null);
+    await world.files.writeAtomic(
+      `${at}.going/.git`,
+      new TextEncoder().encode("gitdir: /elsewhere/.git/worktrees/mine\n"),
+    );
+    expect([await clear(), await stands(`${at}.going/README`)]).toEqual([
+      [{ at: `${at}.going`, why: NOT_LEFT }],
+      true,
+    ]);
+  });
+
+  test("a repository that comes into the folder as it leaves is found before the delete that follows at once", async () => {
+    const { add, remove, clear, stands, meet, write } = await leaving();
+    const at = await add("env");
+    await write(`${at}/deep/file`);
+    await world.files.writeAtomic(
+      `${at}/.gitignore`,
+      new TextEncoder().encode("deep\n"),
+    );
+    meet(`${at}/deep`, () => write(`${at}/deep/mine/.git`));
+    const removed = await remove(at);
+    expect([
+      removed.kind,
+      await stands(`${at}.going/deep/mine/.git`),
+      await clear(),
+    ]).toEqual([
+      "removed",
+      true,
+      [{ at: `${at}.going`, why: strangeWords(["deep/mine"]) }],
+    ]);
+  });
+
+  test("a record naming anything but a leftover right under the root deletes nothing, says so and forgets it", async () => {
+    const { add, clear, stands, edit, base, write } = await leaving();
+    await add("env");
+    const wrong = [
+      join(base, "work"),
+      join(base, "deep", "env.going"),
+      `${base}/../env.going`,
+      join(base, "env.going-x"),
+    ];
+    for (const path of wrong) await write(join(path, "notes.txt"));
+    await edit((record) => ({
+      ...record,
+      going: [
+        ...wrong.map((at) => ({
+          at,
+          under: base,
+          marker: null,
+          holds: [],
+          whole: true,
+        })),
+        7,
+      ],
+    }));
+    const said = await clear();
+    expect([
+      said.map((one) => one.at),
+      new Set(said.map((one) => one.why)),
+      await clear(),
+      await Promise.all(wrong.map((path) => stands(join(path, "notes.txt")))),
+    ]).toEqual([
+      [...wrong, "7"],
+      new Set([NOT_LEFT]),
+      [],
+      wrong.map(() => true),
+    ]);
+  });
+
+  test("a leftover under a root that became a link to elsewhere is left alone", async () => {
+    const { add, remove, clear, stands, deny, base } = await leaving();
+    const at = await add("env");
+    deny(`${at}.going`);
+    await remove(at);
+    deny(null);
+    await world.files.rename(base, `${base}-moved`);
+    await world.files.symlink(`${base}-moved`, base);
+    expect([await clear(), await stands(`${at}.going/README`)]).toEqual([
+      [{ at: `${at}.going`, why: NOT_LEFT }],
+      true,
+    ]);
   });
 
   test("a worktree whose folder has gone is removed even when git cannot prune its record, and its place can be used again", async () => {
@@ -2137,7 +2312,7 @@ describe("the git repo", () => {
           !path.startsWith(`${served.under}/`) &&
           path !== served.under &&
           path !== at &&
-          path !== `${at}.going`,
+          !`${path}/`.startsWith(`${at}.going/`),
       ),
     ).toEqual([]);
   });

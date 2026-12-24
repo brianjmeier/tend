@@ -32,6 +32,7 @@ import {
   defaultWords,
   attachmentOf,
   detachedWords,
+  NOT_LEFT,
   strangeWords,
   keptNowhereWords,
   movedOnWords,
@@ -93,8 +94,19 @@ type Ledger = {
   readonly going: readonly Going[];
 };
 
-/** A removed worktree's folder, renamed in one step and then deleted, with the repositories it held. */
-type Going = { readonly at: string; readonly holds: readonly string[] };
+/**
+ * A removed worktree's folder, renamed in one step and then deleted. The marker is what its own .git
+ * file said: it goes last, so whatever stands at that path without it is not this folder.
+ */
+type Going = {
+  readonly at: string;
+  readonly under: string;
+  readonly marker: string | null;
+  readonly holds: readonly string[];
+  readonly whole: boolean;
+};
+
+const LEFT_NAME = /^.+\.going(-[1-9]\d*)?$/;
 
 type Pinned = Ledger & { readonly origin: Remote };
 
@@ -247,22 +259,32 @@ const parsedReadings = (raw: unknown): readonly Reading[] | null => {
   }));
 };
 
-const parsedGoing = (raw: unknown): readonly Going[] | null => {
-  if (raw === undefined) return [];
-  if (!Array.isArray(raw)) return null;
-  const going = raw as { at?: unknown; holds?: unknown }[];
-  return going.every(
-    (each) =>
-      typeof each.at === "string" &&
-      Array.isArray(each.holds) &&
-      each.holds.every((path) => typeof path === "string"),
-  )
-    ? going.map((each) => ({
-        at: each.at as string,
-        holds: each.holds as readonly string[],
-      }))
-    : null;
+const isGoing = (each: unknown): each is Going => {
+  if (typeof each !== "object" || each === null) return false;
+  const { at, under, marker, holds, whole } = each as Record<string, unknown>;
+  return (
+    typeof at === "string" &&
+    typeof under === "string" &&
+    (marker === null || typeof marker === "string") &&
+    Array.isArray(holds) &&
+    holds.every((path) => typeof path === "string") &&
+    typeof whole === "boolean"
+  );
 };
+
+// What does not read is kept by its text, so that a sweep says it and forgets it.
+const parsedGoing = (raw: unknown): readonly Going[] =>
+  (Array.isArray(raw) ? raw : raw === undefined ? [] : [raw]).map((each) =>
+    isGoing(each)
+      ? each
+      : {
+          at: JSON.stringify(each),
+          under: "",
+          marker: null,
+          holds: [],
+          whole: true,
+        },
+  );
 
 const parsedSaves = (raw: unknown): Readonly<Record<string, number>> | null => {
   if (raw === undefined) return {};
@@ -288,7 +310,7 @@ const parsedRecord = (text: string): Ledger | null => {
   const readings = parsedReadings(raw.readings);
   const saves = parsedSaves(raw.saves);
   const going = parsedGoing(raw.going);
-  if (saves === null || going === null) return null;
+  if (saves === null) return null;
   if (
     typeof raw.remote !== "string" ||
     !Array.isArray(raw.worktrees) ||
@@ -1635,9 +1657,14 @@ export const gitRepo = (
             ]);
           return refusedBy(unwantedWords);
         }
-        const going = await leavingAs(found, held.nested);
+        const going = await leavingAs(found, held);
         if ("kind" in going) return going;
-        await files.rename(at, going.at);
+        try {
+          await files.rename(at, going.at);
+        } catch (error) {
+          await forgetGoing(found.clone, going);
+          throw error;
+        }
         leaving.push({ clone: found.clone, going });
         // It is gone from its path, so what git still records is only behind:
         // the next look at a missing worktree brings that up to date.
@@ -1648,13 +1675,21 @@ export const gitRepo = (
       },
     );
     // Outside the queue, since it can take minutes. A sweep reports what stays.
-    for (const { clone, going } of leaving) await gone(clone, going, null);
+    for (const { clone, going } of leaving)
+      await gone(clone, going, parentOf(at), limits.entries, null);
     return answer;
+  };
+
+  const markerAt = async (folder: string): Promise<string | null> => {
+    const file = `${folder}/.git`;
+    return (await files.kind(file)).kind === "file"
+      ? decoder.decode(await files.read(file))
+      : null;
   };
 
   const leavingAs = async (
     found: Found,
-    nested: readonly Nested[],
+    held: { readonly nested: readonly Nested[]; readonly whole: boolean },
   ): Promise<Going | RepoFault> => {
     const record = await readRecord(found.clone);
     if (record === null) return { kind: "missing", path: found.clone };
@@ -1664,9 +1699,12 @@ export const gitRepo = (
       at = `${found.kept.at}.going-${n}`;
     const going: Going = {
       at,
-      holds: nested
+      under: await files.canonicalize(parentOf(at)),
+      marker: await markerAt(found.kept.at),
+      holds: held.nested
         .filter((one) => one.place === "worktree")
         .map((one) => one.path),
+      whole: held.whole,
     };
     await save(found.clone, {
       ...record,
@@ -1675,63 +1713,90 @@ export const gitRepo = (
     return going;
   };
 
-  const deleting = new Set<string>();
+  const isNamed = async (clone: string, { at }: Going): Promise<boolean> => {
+    const record = await readRecord(clone);
+    return (
+      record !== null &&
+      !("kind" in record) &&
+      record.going.some((one) => one.at === at)
+    );
+  };
+
+  const forgetGoing = async (clone: string, { at }: Going): Promise<void> => {
+    const record = await readRecord(clone);
+    if (record === null || "kind" in record) return;
+    await save(clone, {
+      ...record,
+      going: record.going.filter((one) => one.at !== at),
+    });
+  };
+
+  const isLeft = async (
+    { at, under, marker }: Going,
+    root: string,
+  ): Promise<boolean> =>
+    marker !== null &&
+    parentOf(at) === root &&
+    LEFT_NAME.test(lastOf(at)) &&
+    (await files.kind(at)).kind === "folder" &&
+    (await files.canonicalize(root)) === under &&
+    (await markerAt(at)) === marker;
 
   const strange = async (
-    { at, holds }: Going,
+    { at, holds, whole }: Going,
     entries: number,
     signal: AbortSignal | null,
   ): Promise<string | null> => {
-    if ((await files.kind(at)).kind !== "folder")
-      return "it is no longer the folder Tend left there";
-    const own = (await files.kind(`${at}/.git`)).kind === "folder";
     const walk = await walked(at, entries, signal);
-    const nested = [
-      ...(own ? ["its top"] : []),
-      ...walk.paths.filter((path) => !holds.includes(path)),
-    ];
+    const nested = walk.paths.filter((path) => !holds.includes(path));
     if (nested.length > 0) return strangeWords(nested);
-    return walk.whole
+    return walk.whole || !whole
       ? null
       : "Tend could not finish looking through it for repositories of its own";
   };
 
+  const deleting = new Set<string>();
+
   const gone = async (
     clone: string,
     going: Going,
-    look: {
-      readonly entries: number;
-      readonly signal: AbortSignal | null;
-    } | null,
+    root: string,
+    entries: number,
+    signal: AbortSignal | null,
   ): Promise<string | null> => {
-    if (deleting.has(going.at)) return null;
-    deleting.add(going.at);
+    const { at } = going;
+    if (deleting.has(at)) return null;
+    deleting.add(at);
     try {
-      if ((await files.kind(going.at)).kind !== "missing") {
-        const why =
-          look === null
-            ? null
-            : await strange(going, look.entries, look.signal);
-        if (why !== null) return why;
-        await files.remove(going.at);
+      if (!(await isNamed(clone, going))) return null;
+      const inPlace = parentOf(at) === root && LEFT_NAME.test(lastOf(at));
+      if (inPlace && (await files.kind(at)).kind === "missing") {
+        await serially(() => forgetGoing(clone, going));
+        return null;
       }
-      await serially(async () => {
-        const record = await readRecord(clone);
-        if (record === null || "kind" in record) return;
-        await save(clone, {
-          ...record,
-          going: record.going.filter((one) => one.at !== going.at),
-        });
-      });
+      if (!(await isLeft(going, root))) {
+        await serially(() => forgetGoing(clone, going));
+        return NOT_LEFT;
+      }
+      const why = await strange(going, entries, signal);
+      if (why !== null) return why;
+      // The look through it can take minutes, so both are asked again.
+      if (!(await isNamed(clone, going)) || !(await isLeft(going, root)))
+        return null;
+      for (const path of await files.list(at))
+        if (lastOf(path) !== ".git") await files.remove(path);
+      await files.remove(at);
+      await serially(() => forgetGoing(clone, going));
       return null;
     } catch (error) {
       return thrownWords(error);
     } finally {
-      deleting.delete(going.at);
+      deleting.delete(at);
     }
   };
 
   const clearGoing = async (
+    root: string,
     entries: number,
     signal: AbortSignal | null,
   ): Promise<
@@ -1742,7 +1807,7 @@ export const gitRepo = (
     const stuck: Stuck[] = [];
     for (const [clone, record] of listed)
       for (const going of record.going) {
-        const why = await gone(clone, going, { entries, signal });
+        const why = await gone(clone, going, root, entries, signal);
         if (why !== null) stuck.push({ at: going.at, why });
       }
     return { kind: "cleared", stuck };

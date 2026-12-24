@@ -12879,8 +12879,8 @@ describe("an accepted end is carried through by Tend", () => {
     await again.stop();
   });
 
-  test("an end whose failure could not be kept either is marked failed once the record can be written, so the next start leaves the Tendy alone", async () => {
-    const plain = { ...worktreeSetup(), reported: [] };
+  test("an end whose failure could not be kept either is marked failed once the record can be written, so the next start leaves the Tendy alone; the log says once that it could not", async () => {
+    const plain = { ...worktreeSetup(), reported: [] as string[] };
     const fake = fakeWorld(FAKE_START);
     const b = await bench(fake, plain);
     choose(plain, b.roster.root()!, REMOTE);
@@ -12890,6 +12890,11 @@ describe("an accepted end is carried through by Tend", () => {
     );
     const answer = await b.roster.end(tendy, PERSON, "done with it");
     const said = standingOf(b, tendy);
+    for (let tries = 0; tries < 3; tries += 1) {
+      fake.clock.advance(MARKED_AGAIN_MS);
+      for (let turns = 0; turns < 50; turns += 1) await settle();
+    }
+    const logged = plain.reported.length;
     b.unkept(() => false);
     fake.clock.advance(MARKED_AGAIN_MS);
     for (let turns = 0; turns < 50; turns += 1) await settle();
@@ -12899,6 +12904,7 @@ describe("an accepted end is carried through by Tend", () => {
     expect([
       kindOf(answer),
       said,
+      logged,
       recordOf(again, tendy).kind,
       standingOf(again, tendy),
     ]).toEqual([
@@ -12906,6 +12912,7 @@ describe("an accepted end is carried through by Tend", () => {
       expect.objectContaining({
         line: expect.stringContaining("was not ended"),
       }),
+      1,
       "live",
       said,
     ] as never);
