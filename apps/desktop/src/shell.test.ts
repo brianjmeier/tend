@@ -103,3 +103,31 @@ describe("Tauri refuses a page's call that its window is not allowed, and the pa
     );
   });
 });
+
+describe("the overlay's page hears what its shell could not do", () => {
+  test("a shell that cannot keep the overlay out of screen recordings says so to the page, which waits for it", async () => {
+    const REFUSED =
+      "Tend could not change whether screen recordings show Home's Tendy: no window";
+    const page = globalThis as { window?: object };
+    const before = page.window;
+    page.window = {
+      __TAURI_INTERNALS__: {
+        invoke: async () => {
+          throw REFUSED;
+        },
+        transformCallback: () => 1,
+      },
+    };
+    try {
+      const tray = trayIn(page.window, () => {})!;
+      expect(
+        await tray.outOfCaptures(true).then(
+          () => "kept out",
+          (why: unknown) => why,
+        ),
+      ).toBe(REFUSED);
+    } finally {
+      page.window = before;
+    }
+  });
+});

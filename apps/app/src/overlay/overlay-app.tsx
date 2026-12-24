@@ -74,7 +74,11 @@ import {
   type Said,
 } from "./companion";
 import { SenseMarks } from "./ear-level";
-import { capturesFollowed } from "./captures";
+import {
+  capturesFollowed,
+  type Captures,
+  type CapturesFollower,
+} from "./captures";
 import { stayHere } from "./here";
 import { inUseOn, useKeyboard } from "./in-use";
 import type { EarState, HeardShown } from "./watch";
@@ -196,10 +200,13 @@ const useCompanion = (
   visibility: Visibility,
   letsGo: () => Promise<ChatKeyboard>,
   draws: (drawn: Drawn) => Promise<OnScreen | null>,
-  captures: () => Promise<void>,
+  captures: CapturesFollower,
 ) => {
   useEffect(() => companion.stop, [companion]);
-  useEffect(() => void captures(), [captures]);
+  useEffect(() => {
+    void captures.read();
+    return captures.stop;
+  }, [captures]);
   useEffect(
     () => visibility.watch((seen) => companion.hidden(seen === "hidden")),
     [visibility, companion],
@@ -213,7 +220,7 @@ const useCompanion = (
         visibility,
         () => {
           void companion.reread();
-          void captures();
+          void captures.read();
         },
         letsGo,
         draws,
@@ -919,14 +926,12 @@ export function OverlayApp({
     return went === "kept" ? (inUse ?? "used") : went;
   }, [tray]);
   const drawn = useDrawn(tray, sprite);
-  const [capturesRead, setCapturesRead] = useState(false);
+  const [captured, setCaptured] = useState<Captures>({ kind: "reading" });
   const captures = useMemo(
-    () =>
-      capturesFollowed(client.call, tray.outOfCaptures, () =>
-        setCapturesRead(true),
-      ),
-    [client, tray],
+    () => capturesFollowed(client.call, tray.outOfCaptures, clock, setCaptured),
+    [client, tray, clock],
   );
+  const capturesKept = captured.kind === "kept";
   const senses = useCompanion(
     companion,
     shown.kind,
@@ -941,10 +946,20 @@ export function OverlayApp({
   const { leaving, ended } = useLeaving(shown.kind, tray, clock);
   const stage = leaving ?? shown.kind;
   const talkable = data !== null && home !== null ? { data, home } : null;
-  const holds = talkable === null ? "line" : "talk";
-  // What Home says waits until the window is kept out of captures, where it is to be.
-  const talking = stage === "open" && capturesRead ? talkable : null;
-  const lineShown = stage === "open" && talkable === null;
+  const holds =
+    talkable === null || captured.kind === "failed" ? "line" : "talk";
+  const talking = stage === "open" && capturesKept ? talkable : null;
+  const line =
+    stage !== "open"
+      ? null
+      : talkable === null
+        ? data === null
+          ? NO_DAEMON
+          : NO_HOME
+        : captured.kind === "failed"
+          ? captured.words
+          : null;
+  const lineShown = line !== null;
   const open = shown.kind === "open" && talkable !== null;
   const { replies, isWhole, since } = useHomesTalk(
     client,
@@ -978,7 +993,7 @@ export function OverlayApp({
   const keysBack = useBackToTheirApp(tray, shown.kind);
   const note = keysBack.note ?? noted.note;
   const telling =
-    capturesRead &&
+    capturesKept &&
     (bubble.told !== null ||
       cards.told !== null ||
       senses.heard !== null ||
@@ -988,7 +1003,7 @@ export function OverlayApp({
     cards.newest !== null &&
     (bubble.told === null || came(cards.newest) > came(replyKey(bubble.told)));
   const spokenNow: Spoken | null =
-    shown.kind !== "told" || !capturesRead
+    shown.kind !== "told" || !capturesKept
       ? null
       : senses.heard !== null
         ? { look: "heard", heard: senses.heard, note }
@@ -1277,7 +1292,7 @@ export function OverlayApp({
               shown.up ? "mt-5" : "mb-5",
             )}
           >
-            {data === null ? NO_DAEMON : NO_HOME}
+            {line}
           </p>
         ) : null}
       </div>
