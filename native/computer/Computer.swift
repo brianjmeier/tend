@@ -472,6 +472,24 @@ func mayBeTypedIn(_ pid: pid_t, named: pid_t, front: pid_t, top: pid_t?) -> Bool
 /// Whether the person is in the way of giving a field in their app the keyboard: until the Tendy has taken over, and then while something over that app has it, such as Home's chat, which is asked to let go first.
 func isInTheWay(persons: Bool, isOver: Bool, elsewhere: Bool) -> Bool { persons && (!isOver || elsewhere) }
 
+/// The field that each window's text has begun in, for the further pieces of that text and to read what it holds.
+struct Begun<Part> {
+    private var fields: [UInt32: (looked: Question.Looked, part: Part)] = [:]
+
+    mutating func begins(_ window: UInt32, _ looked: Question.Looked, in part: Part?) {
+        // A window that is gone leaves its field here.
+        if fields.count >= 50 { fields = [:] }
+        fields[window] = part.map { (looked, $0) }
+    }
+
+    /// How that field stands for a further piece. Once the field itself is gone, only one of the same name takes its place.
+    func stands(_ window: UInt32, _ looked: Question.Looked, since: (Part) -> FieldNow?, now: () -> (is: FieldNow, part: Part?)) -> (is: FieldNow, part: Part?) {
+        if let field = fields[window], field.looked == looked, let since = since(field.part) { return (since, field.part) }
+        let found = now()
+        return found.is == .renamed ? (.changed, nil) : found
+    }
+}
+
 /// Gives a field the keyboard of its page, unless it has it, and says whether it has it then.
 func takesKeyboard(has: () -> Bool, gives: () -> Void, waits: () -> Void) -> Bool {
     if has() { return true }

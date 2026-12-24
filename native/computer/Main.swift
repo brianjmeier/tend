@@ -487,16 +487,19 @@ enum Mac {
         })
     }
 
-    /// The field that was last found again, for the further pieces of a text that begins in it, and to read what it holds.
-    private nonisolated static let lastFound = OSAllocatedUnfairLock<(window: UInt32, looked: Question.Looked, part: AXUIElement)?>(uncheckedState: nil)
+    private nonisolated static let begun = OSAllocatedUnfairLock<Begun<AXUIElement>>(uncheckedState: Begun())
 
     /// How a field stands to its row in the look, with the field itself while it is there. Once something was written into it, the field itself counts, and not its place.
     nonisolated static func field(_ looked: Question.Looked, isBegun: Bool, in window: UInt32, at frame: CGRect?, of app: AXUIElement) -> (is: FieldNow, part: AXUIElement?) {
-        if isBegun, let frame, let last = lastFound.withLockUnchecked({ $0 }), last.window == window, last.looked == looked,
-           let since = settled({ fields(like: looked, at: frame, of: app).since(FieldName(looked), last.part) }, isUnread: { $0 == .unread }) { return (since, last.part) }
-        let found = now(looked, at: frame, of: app, everywhere: !isBegun)
-        if !isBegun { lastFound.withLockUnchecked { $0 = found.part.map { (window, looked, $0) } } }
-        return found
+        func found() -> (is: FieldNow, part: AXUIElement?) { now(looked, at: frame, of: app, everywhere: !isBegun) }
+        guard isBegun else {
+            let field = found()
+            begun.withLockUnchecked { $0.begins(window, looked, in: field.part) }
+            return field
+        }
+        return begun.withLockUnchecked { $0 }.stands(window, looked, since: { part in
+            frame.flatMap { frame in settled({ fields(like: looked, at: frame, of: app).since(FieldName(looked), part) }, isUnread: { $0 == .unread }) }
+        }, now: found)
     }
 
     /// How a field of the window with that frame stands to its row in the look, by what its app says is there now, with that field when it is the same.

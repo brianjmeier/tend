@@ -492,6 +492,19 @@ enum Tests {
         precondition(since("Key", row("Key")) == .secure && since("Town", row("Town"), in: fields(unread: "Town")) == nil)
         precondition(since("Town", list.inside[0]) == .changed, "one of another kind")
         precondition(since("Town", Part("Town", nil)) == nil, "one that is there no more")
+        // Two texts at once, each in a window of its own, by the numbers of their fields.
+        var begun = Begun<Int>()
+        let (town, village) = (Question.Looked(role: "AXTextField", name: "Town", x: 1, y: 1), Question.Looked(role: "AXTextField", name: "Village", x: 1, y: 1))
+        begun.begins(7, town, in: 1)
+        begun.begins(9, village, in: 2)
+        func further(_ window: UInt32, _ looked: Question.Looked, since: FieldNow?, now: (is: FieldNow, part: Int?) = (.changed, nil)) -> (is: FieldNow, part: Int?) {
+            begun.stands(window, looked, since: { $0 == (window == 7 ? 1 : 2) ? since : .changed }, now: { now })
+        }
+        precondition(further(7, town, since: .renamed) == (.renamed, 1) && further(9, village, since: .same) == (.same, 2) && further(7, town, since: .same) == (.same, 1), "neither loses its field to the other")
+        precondition(further(7, town, since: nil, now: (.same, 5)) == (.same, 5), "drawn anew under the same name")
+        precondition(further(7, town, since: nil, now: (.renamed, nil)) == (.changed, nil) && further(7, village, since: .same, now: (.renamed, nil)) == (.changed, nil), "another one in its place")
+        begun.begins(7, town, in: nil)
+        precondition(further(7, town, since: .same) == (.changed, nil), "none was found when the text began")
         let shows = Fields(windows: [list], most: 100, shown: { _ in [row("Key")!] }, children: { $0.inside }, frame: { $0.frame }, read: { $0.inside.isEmpty ? [field($0.name, secure: $0.name == "Key")] : [] })
         precondition(since("Town", row("Town"), in: shows) == .secure, "a password field that shows where it is now")
     }
