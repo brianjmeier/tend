@@ -56,6 +56,8 @@ export const trayIn = (
           void invoke("overlay_holds", { holds: kind }).catch(said),
         tell: (telling) => void invoke("overlay_tell", { telling }).catch(said),
         settled: () => void invoke("overlay_settled").catch(said),
+        outOfCaptures: (out) =>
+          invoke<void>("overlay_out_of_captures", { out }),
         letGo: (inUse, sees) =>
           invoke<KeyboardLet>("overlay_let_go", { inUse, sees }),
         keyboard: (told) => {
