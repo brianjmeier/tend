@@ -1320,7 +1320,13 @@ export const fakeHttp = (): FakeHttp => {
     },
     stream: async (request, signal) => {
       const next = await answered(request, signal);
-      return next.kind === "streamed" ? next.answer : streamedOf(next.answer);
+      const answer =
+        next.kind === "streamed" ? next.answer : streamedOf(next.answer);
+      if (answer.kind !== "response" || signal === null) return answer;
+      return {
+        ...answer,
+        body: answer.body.pipeThrough(new TransformStream(), { signal }),
+      };
     },
   };
 };

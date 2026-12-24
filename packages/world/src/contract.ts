@@ -1045,6 +1045,19 @@ export const httpContract = (
       deadline.abort("past its deadline");
       await expect(stalled).rejects.toBe("past its deadline");
     });
+
+    test("a streamed body stopped partway by its caller's signal ends with that reason", async () => {
+      const { http, base } = make();
+      const deadline = new AbortController();
+      const answer = await http.stream(get(`${base}/trickle`), deadline.signal);
+      if (answer.kind !== "response")
+        throw new Error(`trickle was not answered: ${answer.kind}`);
+      const reader = answer.body.getReader();
+      const first = await reader.read();
+      expect(text(first.value ?? new Uint8Array())).toBe("part");
+      deadline.abort("past its deadline");
+      await expect(reader.read()).rejects.toBe("past its deadline");
+    });
   });
 };
 

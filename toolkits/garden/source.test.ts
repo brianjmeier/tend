@@ -433,6 +433,12 @@ describe("garden.source", () => {
         headers: [],
         body: new Blob().stream(),
       },
+      {
+        kind: "response",
+        status: 429,
+        headers: [],
+        body: new Blob().stream(),
+      },
       { kind: "response", status: 200, headers: [], body: cut },
     ] as const) {
       g.world.http.respondStreamed("GET", url(SHA), answer);
@@ -447,6 +453,71 @@ describe("garden.source", () => {
           ),
         },
       });
+    }
+  });
+
+  test("a path header longer than a file Tend reads is passed over, not kept", async () => {
+    const g = planted();
+    g.built({ kind: "commit", commit: SHA });
+    const long = `${"p/".repeat(LIMITS.file)}long.ts`;
+    g.world.http.respond("GET", url(SHA), {
+      kind: "response",
+      status: 200,
+      headers: [],
+      body: await new Archive(
+        {
+          [`tend-${SHA}/${long}`]: "export const ready = 1",
+          [`tend-${SHA}/after.ts`]: "export const ready = 2",
+        },
+        { compress: "gzip" },
+      ).bytes(),
+    });
+    const answer = await g.tendOf(g.home).call("garden.source", search);
+    if (answer.kind !== "done" || !Array.isArray(answer.done.matches))
+      throw new Error("expected matches");
+    const paths = answer.done.matches.map((hit) => hit.path);
+    expect(paths).toContain("after.ts");
+    expect(paths).not.toContain(long);
+  });
+
+  test("the download is let go wherever reading stops", async () => {
+    const g = planted();
+    const tooMuch = (id: CommitId) =>
+      new Archive(
+        Object.fromEntries(
+          Array.from({ length: 3 }, (_, i) => [
+            `tend-${id}/big/${i}.ts`,
+            "x".repeat(LIMITS.file),
+          ]),
+        ),
+        { compress: "gzip" },
+      ).bytes();
+    const words = (text: string) => async () => new TextEncoder().encode(text);
+    for (const [letter, status, bytes, kind] of [
+      ["b", 200, archived, "done"],
+      ["c", 200, tooMuch, "refused"],
+      ["d", 403, words("forbidden"), "refused"],
+      ["e", 200, words("corrupt"), "refused"],
+    ] as const) {
+      const id = commit(letter);
+      const body = await bytes(id);
+      let cancelled = false;
+      g.world.http.respondStreamed("GET", url(id), {
+        kind: "response",
+        status,
+        headers: [],
+        body: new ReadableStream<Uint8Array<ArrayBuffer>>({
+          start: (controller) => controller.enqueue(body.slice()),
+          cancel: () => {
+            cancelled = true;
+          },
+        }),
+      });
+      g.built({ kind: "commit", commit: id });
+      expect((await g.tendOf(g.home).call("garden.source", search)).kind).toBe(
+        kind,
+      );
+      expect(cancelled).toBe(true);
     }
   });
 });
