@@ -116,18 +116,54 @@ jobs:
           include-hidden-files: true
           retention-days: 14
 
+  open:
+    name: What does not hold yet
+    needs: helper
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - id: install
+        run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: helper-amd64
+          path: .cache/computer-linux/built-amd64
+      - run: bash native/computer-linux/desktop/run.sh image debian
+      - if: ${{ !cancelled() }}
+        run: NTH=1 PREPARED=1 bash native/computer-linux/desktop/run.sh fields debian openbox
+      - if: ${{ !cancelled() }}
+        run: NTH=2 PREPARED=1 bash native/computer-linux/desktop/run.sh more debian openbox
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: open
+          path: .cache/computer-linux/debian-*
+          include-hidden-files: true
+          retention-days: 7
+
   machine:
-    name: A whole computer · ${{ matrix.machine }}
+    name: A whole computer · ${{ matrix.machine }}${{ matrix.only && format(' · {0}', matrix.only) }}
     needs: helper
     strategy:
       fail-fast: false
       matrix:
         machine: [debian-xfce, ubuntu-openbox, arch-hyprland]
+        only: [""]
+        include:
+          - machine: debian-xfce
+            only: letters 10
     # GitHub's arm64 machines run no virtual ones.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       MACHINE: ${{ matrix.machine }}
+      ONLY: ${{ matrix.only }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -147,12 +183,16 @@ jobs:
           sudo apt-get install -qy --no-install-recommends qemu-system-x86 qemu-utils genisoimage socat imagemagick
           sudo chmod a+rw /dev/kvm
       - name: Sign in to it and hold every promise there
-        run: bun native/computer-linux/desktop/machine.ts "$MACHINE" "$TIMES"
+        # Shorter than the job, so that what was found is still kept.
+        timeout-minutes: 35
+        run: |
+          # shellcheck disable=SC2086
+          bun native/computer-linux/desktop/machine.ts "$MACHINE" "$TIMES" $ONLY
       - name: Keep what was found, with pictures of the screen
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: machine-${{ matrix.machine }}
+          name: machine-${{ matrix.machine }}${{ matrix.only && '-alone' }}
           path: .cache/computer-linux/machine-*
           include-hidden-files: true
           retention-days: 14
