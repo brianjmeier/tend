@@ -192,6 +192,7 @@ describe("the pr toolkit", () => {
       "take",
       "leave",
       "tended",
+      "tendings",
       "tender",
       "leaveFor",
       "offHere",
