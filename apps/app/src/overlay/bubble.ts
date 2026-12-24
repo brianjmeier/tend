@@ -51,6 +51,12 @@ export const latestReply = (rows: readonly Row[]): Reply | null => {
   return null;
 };
 
+/** Whether the turn that a reply came in is over, so that it grows no more. */
+export const isWhole = (rows: readonly Row[], reply: Reply): boolean =>
+  rows.some(
+    ({ n, row }) => n > reply.n && row.kind === "turn" && row.edge !== "opened",
+  );
+
 const isWords = ({ row }: Row): boolean =>
   row.kind === "person" && row.how.kind === "typed" && row.words.trim() !== "";
 

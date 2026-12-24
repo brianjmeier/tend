@@ -867,6 +867,12 @@ describe("Home's Tendy over your other windows", () => {
       told({ kind: "away", left: true, up: true });
     };
     const pops = () => asked.filter((one) => one === "tell true").length;
+    const announces = (words: string) =>
+      waitFor(() =>
+        expect(document.querySelector("[data-overlay-said]")?.textContent).toBe(
+          words,
+        ),
+      );
     const heardOut = (words: string) =>
       act(() =>
         waitFor(async () => {
@@ -883,12 +889,14 @@ describe("Home's Tendy over your other windows", () => {
     await act(() => mic.speak("Hey Tendy, tell me when it is live"));
     await opened();
     await waitFor(() => expect(bubble()).toContain("Perilla is on it."));
+    await announces("Perilla is on it.");
     await dismiss();
 
     home.program.play([{ kind: "say", text: "It is live." }]);
     await act(() => home.mail(perilla, "The page is live."));
     await opened();
     await waitFor(() => expect(bubble()).toContain("It is live."));
+    await announces("It is live.");
     await dismiss();
 
     home.program.play([]);
@@ -2527,6 +2535,100 @@ describe("a card that a Tendy in Home raises after words over your other windows
     await m.show([]);
     await waitFor(() => expect(heard.textContent).toBe(""));
     watching.disconnect();
+  });
+
+  const spoken = () =>
+    document.querySelector("[data-overlay-said]")!.textContent;
+  const turn = (n: number, edge: "opened" | "ended" | "stopped"): Row => ({
+    n,
+    at: "2026-11-11T10:50:00Z",
+    row: { kind: "turn", edge },
+  });
+
+  test("a screen reader hears Home's reply once it is whole, not as it grows, each one also when its words are the same, and then what takes its place", async () => {
+    const m = await withCards([FIRST]);
+    await m.popped();
+    const asks = `${PERILLA.name} asks: Use Chrome?`;
+    const heard = [spoken()];
+    await m.says(said(1, 45, "Done."));
+    heard.push(spoken());
+    await m.says(said(2, 45, "The footer is in."));
+    heard.push(spoken());
+    await m.says(turn(3, "ended"));
+    heard.push(spoken());
+    expect([reply(), heard]).toEqual([
+      "The footer is in.",
+      [asks, asks, asks, "The footer is in."],
+    ]);
+
+    await m.says(words(4, "here"));
+    await m.says(said(5, 46, "The footer is in."));
+    const before = document.querySelector("[data-overlay-said]")!.firstChild;
+    await m.says(turn(6, "stopped"));
+    const after = document.querySelector("[data-overlay-said]")!.firstChild;
+    expect([spoken(), before === after]).toEqual(["The footer is in.", false]);
+
+    await m.stands();
+    hides("Dismiss Home's reply");
+    expect(spoken()).toBe(asks);
+    await m.stands();
+    hides("Hide this: the card still waits");
+    m.told({ kind: "away", left: true, up: true });
+    expect(spoken()).toBe("");
+  });
+
+  test("a card's line that the person's words interrupt is not read out again when it comes back", async () => {
+    const speaks = Promise.withResolvers<void>();
+    const ear = { started: true, ready: true, level: 0 };
+    let isHeard = false;
+    const m = await withCards(
+      [FIRST],
+      undefined,
+      undefined,
+      {
+        "settings.listHere": () =>
+          answered([
+            TURNED_ON,
+            overlaySetting("overlay.listen", true, { kind: "toggle" }, false),
+          ]),
+        "overlay.listen": () =>
+          answered({ kind: "done", done: { listening: true } }),
+        "overlay.heard": () => {
+          if (isHeard)
+            return failed(503, "unreachable", "Tend's daemon is not answering");
+          isHeard = true;
+          const at = new Date(FIXTURE_NOW + 1_000).toISOString();
+          const lines = [
+            { kind: "hearing", n: 1, said: "Hey Tendy, why is it red", at },
+          ];
+          return answered({ kind: "heard", lines, ...ear });
+        },
+      },
+      (client) => ({
+        ...client,
+        call: (async (name: string, input: unknown) => {
+          if (name === "overlay.heard" && !isHeard) await speaks.promise;
+          return client.call(name as never, input as never);
+        }) as Client["call"],
+      }),
+    );
+    await m.popped();
+    const status = document.querySelector("[data-overlay-said]")!;
+    const came = status.firstChild;
+    expect(status.textContent).toBe(`${PERILLA.name} asks: Use Chrome?`);
+    await act(async () => speaks.resolve());
+    await waitFor(() =>
+      expect(document.querySelector("[data-overlay-heard]")).not.toBeNull(),
+    );
+    expect(line()).toBeUndefined();
+    act(() => m.clock.advance(30_000));
+    await waitFor(() =>
+      expect(line()).toBe(`${PERILLA.name} asks: Use Chrome?`),
+    );
+    expect([status.firstChild === came, status.textContent]).toEqual([
+      true,
+      `${PERILLA.name} asks: Use Chrome?`,
+    ]);
   });
 
   /** What the page keeps, so that the next page mounted with it is this one after a reload. */

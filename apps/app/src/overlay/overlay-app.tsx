@@ -81,6 +81,7 @@ import type { Pose } from "../../../../packages/view/src/index";
 import {
   dismissed,
   askedHereSince,
+  isWhole,
   latestNews,
   latestReply,
   readUpTo,
@@ -253,12 +254,15 @@ type HomesTalk = {
   readonly replies: Replies;
   /** When Home said the latest of them. */
   readonly saidAt: At | null;
+  /** Whether the latest of them grows no more. */
+  readonly isWhole: boolean;
   readonly since: At | null;
 };
 
 const READING_TALK: HomesTalk = {
   replies: { kind: "reading" },
   saidAt: null,
+  isWhole: false,
   since: null,
 };
 
@@ -291,6 +295,7 @@ const useHomesTalk = (
     return {
       replies: { kind: "read", latest },
       saidAt: rows.find((one) => one.n === latest?.n)?.at ?? null,
+      isWhole: latest !== null && isWhole(rows, latest),
       since: askedHereSince(rows, isAskedHere),
     };
   }, [transcript, isAskedHere]);
@@ -353,6 +358,25 @@ const wordsOf = (spoken: Spoken): string => {
   return spoken.look === "card"
     ? `${cardWords(spoken.waiting.card)} ${spoken.waiting.more}`
     : "";
+};
+
+type Announced = { readonly key: string; readonly words: string };
+
+/** What a screen reader is told: a card's line, and Home's reply once it is whole. While the person speaks or a reply grows it keeps what it said, so a line that comes back is not read out twice. */
+const useAnnounced = (
+  spoken: Spoken | null,
+  isWhole: boolean,
+): Announced | null => {
+  const last = useRef<Announced | null>(null);
+  if (spoken === null || spoken.look === "note") last.current = null;
+  else if (spoken.look === "card") {
+    const { card } = spoken.waiting;
+    last.current = { key: card.key, words: cardWords(card) };
+  } else if (spoken.look === "reply" && isWhole) {
+    const { n, words } = spoken.reply;
+    last.current = { key: `reply ${n}`, words };
+  }
+  return last.current;
 };
 
 const turnOf = (spoken: Spoken): string => {
@@ -849,7 +873,7 @@ export function OverlayApp({
   const talking = stage === "open" ? talkable : null;
   const lineShown = stage === "open" && talkable === null;
   const open = shown.kind === "open" && talkable !== null;
-  const { replies, saidAt, since } = useHomesTalk(
+  const { replies, saidAt, isWhole, since } = useHomesTalk(
     client,
     home?.id ?? null,
     clock,
@@ -893,6 +917,7 @@ export function OverlayApp({
   const spoken = spokenNow ?? (stage === "told" ? keptSpoken.current : null);
   const told = spokenNow?.look === "reply" ? spokenNow.reply : null;
   const toldCard = spokenNow?.look === "card" ? spokenNow.waiting.card : null;
+  const announced = useAnnounced(spokenNow, isWhole);
   const presenting = usePresenting(told, clock);
   const pose = poseOf(
     data === null ? "quiet" : waitingPoseOf(data),
@@ -1045,9 +1070,11 @@ export function OverlayApp({
         {...keyboard.follows}
         onKeyDown={putAway}
       >
-        {/* It stands here before a card comes, or a screen reader would miss the first one. */}
+        {/* It stands here before anything comes, or a screen reader would miss the first of it. */}
         <p role="status" data-overlay-said="" className="sr-only">
-          {toldCard === null ? "" : cardWords(toldCard)}
+          {announced === null ? null : (
+            <span key={announced.key}>{announced.words}</span>
+          )}
         </p>
         <button
           ref={sprite}
