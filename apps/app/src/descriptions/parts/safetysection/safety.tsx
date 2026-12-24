@@ -15,12 +15,12 @@ import {
   SafetyOffShown,
   useReviewerChosen,
 } from "../../../settings/safety-row";
+import { isSafetys } from "../../../settings/safetys";
 import { only } from "../../../settings/use-declared";
 import { useLive } from "../../live";
 import { usePresses } from "../../presses";
 import { useWindowPorts } from "../../window";
 import {
-  isSafetys,
   plainIn,
   SAID_HERE,
   SettingRows,

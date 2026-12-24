@@ -6,7 +6,6 @@ import {
 } from "../../../../../../packages/kit/src/parts/gardensettings/gardensettings";
 import {
   plainOf,
-  tendJobId,
   type JobId,
   type ListedSetting,
   type SettingId,
@@ -18,6 +17,7 @@ import { cx } from "../../../kit/icons";
 import { EmptyState } from "../../../kit/primitives";
 import { asWords, tendFirst, TENDS_OWN } from "../../../settings/declared";
 import { groupsOf, isHere } from "../../../settings/edits";
+import { isSafetys } from "../../../settings/safetys";
 import {
   CardDivider,
   Eyebrow,
@@ -332,11 +332,6 @@ const unheardWords = (
     ? null
     : `${at.nameOf(far.at)} is on a machine not heard from, so these are the defaults until it answers.`;
 };
-
-const SAFETY = tendJobId("safety");
-
-export const isSafetys = (listed: ListedSetting): boolean =>
-  listed.job.id === SAFETY;
 
 const passedWords = (
   listed: readonly ListedSetting[],

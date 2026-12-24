@@ -1,13 +1,11 @@
 import { useRef, useState } from "react";
 
 import { isRecord, type Json } from "../../../../packages/protocol/src/index";
-import { homeIsLinked } from "../../../../packages/view/src/machines";
 import { thrownWords } from "../../../../packages/world/src/index";
 import {
   decodeRules,
   olderRows,
 } from "../../../../toolkits/safety-rules/rules";
-import { useLive } from "../descriptions/live";
 import { Icon } from "../kit/icons";
 import { Press, pressClass } from "../kit/primitives";
 import type { Notice } from "../kit/refusal";
@@ -26,6 +24,7 @@ type Picked =
       readonly name: string;
       readonly value: Json;
       readonly rows: readonly Row[];
+      readonly onlyRefuses: boolean;
     }
   | { readonly kind: "refused"; readonly words: string };
 
@@ -88,7 +87,7 @@ const kindsOf = (
     rows.filter((row) => row.kind === kind),
   ]);
 
-const readOf = (name: string, text: string): Picked => {
+const readOf = (name: string, text: string, onlyRefuses: boolean): Picked => {
   const parsed = (():
     | { readonly kind: "json"; readonly value: Json }
     | { readonly kind: "broken"; readonly why: string } => {
@@ -121,7 +120,7 @@ const readOf = (name: string, text: string): Picked => {
       kind: "refused",
       words: `${name} holds no rules; importing it would remove every rule Home has.`,
     };
-  return { kind: "read", name, value, rows };
+  return { kind: "read", name, value, rows, onlyRefuses };
 };
 
 const counted = (count: number, one: string, many: string): string =>
@@ -135,8 +134,8 @@ const writeWords = (own: number, rows: number): string =>
     ? `Import these ${counted(rows, "rule", "rules")}`
     : `Replace Home's ${counted(own, "rule", "rules")} with these ${rows}`;
 
-const ALLOW_NONE_HERE =
-  "Home runs on a linked machine, so imported rules can refuse calls on your computer but allow none there. Add what may run there to On this computer, under Safety on your computer.";
+const ONLY_REFUSE =
+  "Home runs on a linked machine, so imported rules can refuse calls on your computer but allow none there.";
 
 function WideAllows({ rows }: { readonly rows: readonly Row[] }) {
   const [open, setOpen] = useState(false);
@@ -187,19 +186,21 @@ function WideAllows({ rows }: { readonly rows: readonly Row[] }) {
 
 export function ImportRules({
   own,
+  onlyRefuses,
   onImport,
 }: {
   readonly own: number;
+  readonly onlyRefuses: () => Promise<boolean>;
   readonly onImport: (value: Json) => Promise<Notice | null>;
 }) {
   const [picked, setPicked] = useState<Picked>(NONE);
   const [refusal, setRefusal] = useState<Notice | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const { data } = useLive();
   const read = async (file: File | undefined): Promise<void> => {
     if (file === undefined) return;
     setRefusal(null);
-    setPicked(readOf(file.name, await file.text()));
+    const [text, refuses] = await Promise.all([file.text(), onlyRefuses()]);
+    setPicked(readOf(file.name, text, refuses));
   };
   const write = async (value: Json): Promise<void> => {
     setRefusal(null);
@@ -246,8 +247,8 @@ export function ImportRules({
             key={picked.name}
             rows={picked.rows.filter(allowsEvery)}
           />
-          {homeIsLinked(data) ? (
-            <p className="m-0 text-meta text-muted">{ALLOW_NONE_HERE}</p>
+          {picked.onlyRefuses ? (
+            <p className="m-0 text-meta text-muted">{ONLY_REFUSE}</p>
           ) : null}
           <Note notice={refusal} />
           <div className="flex flex-wrap gap-2">

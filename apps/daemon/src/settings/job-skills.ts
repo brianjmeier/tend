@@ -20,7 +20,7 @@ Draw this job's section on a board with JobSection("models").`,
 
 With no reviewer chosen, Safety is off however the gate is set, and every call runs unchecked: choosing what Safety's reviewer runs on is what turns it on, so say so before proposing the gate alone. A garden that stands under one on a linked machine is reviewed all the same: a call there that needs a review is refused until a reviewer can start.
 
-With Home on another machine, Home's rules and decisions count on the computer the person sits at only where they refuse or ask the reviewer. Propose what should be allowed there in a garden on that computer.
+With Home on another machine, Home's rules and decisions count on the computer the person sits at only where they refuse or ask the reviewer. Propose what should be allowed there in a garden on that computer. What Home refuses stays refused there.
 
 Draw this job's section on a board with SafetySection().`,
   },

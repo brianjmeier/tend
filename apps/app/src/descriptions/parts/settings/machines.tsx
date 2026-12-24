@@ -3,6 +3,7 @@ import { useCallback, useMemo, type ReactNode } from "react";
 import type {
   BuildId,
   ListedSetting,
+  TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import type { Choice } from "../../../../../../packages/view/src/index";
 import {
@@ -38,6 +39,7 @@ import {
 import { useMoveHome, type HomeMoves } from "../../../settings/move-home";
 import { FindingContext, useFindingScope } from "../../../settings/finding";
 import { drawnOnThePage } from "../../../settings/on-the-page";
+import { isSafetys } from "../../../settings/safetys";
 import { shownApart } from "../../../settings/shown-apart";
 import type { MachineRowAt } from "../../../settings/row-at";
 import { ROW } from "../../../settings/row";
@@ -57,7 +59,6 @@ import type { ViewerClock } from "../../../transcript/turn-time";
 import { useMachineLinks, type MachineLinks } from "../../../use-machine-links";
 import { useSettingsReaders, type SectionCalls } from "../../settings-port";
 import {
-  isSafetys,
   plainIn,
   SAID_HERE,
   SettingRows,
@@ -370,6 +371,8 @@ export function MachinesSection({
   machines,
   daemons,
   secrets,
+  satAt,
+  gardenNamed,
   now,
   viewer,
   onHealth,
@@ -379,6 +382,8 @@ export function MachinesSection({
   readonly machines: readonly Choice<string>[];
   readonly daemons: ReadonlyMap<string, DaemonFacts>;
   readonly secrets: string;
+  readonly satAt: string;
+  readonly gardenNamed: (at: TendyId) => string;
   readonly now: number;
   readonly viewer: ViewerClock;
   readonly onHealth: (() => void) | null;
@@ -422,13 +427,14 @@ export function MachinesSection({
       here: { kind: "machine" },
       name,
       marks: "machine",
-      nameOf: (at) => at,
+      nameOf: gardenNamed,
       facts: {
         machines,
         roles: [],
         mapRoles: [],
         gardens: [],
         secrets: words,
+        satAt,
         now,
         viewer,
       },
