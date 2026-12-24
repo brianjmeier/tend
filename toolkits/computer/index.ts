@@ -13,7 +13,8 @@ import {
 } from "tend";
 import { allow, askApp, CARD_NEEDED, cardGone, notNow } from "./allow";
 import type { Acting } from "./bar";
-import { changedInTime } from "./changed";
+import { changedInTime, changeByThemselves } from "./changed";
+import { readBack, typedSoFar } from "./read-back";
 import type { Told } from "./driver";
 import {
   macOf,
@@ -22,8 +23,9 @@ import {
   type Doing,
   type Front,
   type Listed,
-  type Place,
+  type Click,
   type Who,
+  type Stopped,
 } from "./mac";
 import {
   isPageLate,
@@ -36,7 +38,7 @@ import {
 } from "./seen";
 import { SCREEN } from "./skill";
 import { heardOf } from "./stops";
-import { keyInside } from "./typing";
+import { isCut, keyInside } from "./typing";
 import {
   inOurWords,
   MAY_BE_OLD,
@@ -125,11 +127,14 @@ const ONLY_REAL_POINTER =
   "Some apps take only the real pointer. If a look shows that nothing changed, click the same place again: that click goes with it.";
 // A Tendy that reads a point off a new picture is a little off the last one.
 const SAME_PLACE = 5;
-const isSamePlace = (one: Place | null, other: Place | null): boolean =>
+const isSameClick = (one: Click | null, other: Click | null): boolean =>
   one !== null &&
   other !== null &&
-  one.window === other.window &&
-  Math.hypot(one.x - other.x, one.y - other.y) <= SAME_PLACE;
+  one.button === other.button &&
+  one.count === other.count &&
+  one.place.window === other.place.window &&
+  Math.hypot(one.place.x - other.place.x, one.place.y - other.place.y) <=
+    SAME_PLACE;
 /** How the driver says that it sent nothing and clicks there only with the real pointer. The second is for a dropdown of a web page. */
 const ONLY_BY_POINTER: readonly unknown[] = [
   "background_unavailable",
@@ -427,12 +432,23 @@ const acted = async (
   const at = typeof aim === "string" ? { element_token: aim } : aim;
   const isUnread = typeof aim !== "string" && seen.isMissingRows;
   const points = aims.flatMap(seen.pointsAt);
-  const place =
+  const click: Click | null =
     name === "click" && mac.isFront(tendy) && points[0] !== undefined
-      ? { ...points[0], window: target.window }
+      ? {
+          place: { ...points[0], window: target.window },
+          button: input.button ?? "left",
+          count: input.count ?? 1,
+          rows: null,
+        }
       : null;
-  const isSecond = isSamePlace(mac.inVain(tendy), place);
-  if (!isSecond) mac.clickedInVain(tendy, null);
+  const last = mac.lastClick(tendy);
+  /** Whether the same click was made just before and did nothing that Tend saw. What changes by itself does not count. */
+  const isSecond =
+    isSameClick(last, click) &&
+    last?.rows != null &&
+    (last.rows.size === 0 ||
+      (await changeByThemselves(doing, target, last.rows)));
+  if (!isSecond) mac.clicked(tendy, null);
   let isByPointer = isSecond;
   const inFront: Front | null = mac.isFront(tendy)
     ? {
@@ -461,21 +477,40 @@ const acted = async (
     );
     // What a scroll or a drag did is in the picture, not in the rows.
     if (["scroll", "drag"].includes(name)) return answerOf(told);
-    const said =
-      name === "type"
-        ? ofTyping(ofWriting(told))
-        : front === null
-          ? ofWriting(told)
-          : withoutFront(told, ANY_FRONT, [], []);
+    const stopped = told.facts.stopped as Stopped | null | undefined;
+    const typed =
+      stopped != null && isCut(told.facts)
+        ? typedSoFar(input.text as string, stopped)
+        : null;
+    const said: Told =
+      typed !== null && (typed.isAny || told.kind === "told")
+        ? {
+            kind: "told",
+            facts: {},
+            pieces: [{ type: "text", text: typed.words }],
+          }
+        : name === "type"
+          ? ofTyping(ofWriting(told))
+          : front === null
+            ? ofWriting(told)
+            : withoutFront(told, ANY_FRONT, [], []);
     if (said.kind === "refused") return answerOf(said);
-    const { words, isSeen } = await changedInTime(doing, target);
-    mac.clickedInVain(tendy, isSeen ? null : place);
+    const { words, isSeen, rows } = await changedInTime(doing, target);
+    mac.clicked(
+      tendy,
+      click === null
+        ? null
+        : { ...click, rows: isSeen && rows.size === 0 ? null : rows },
+    );
     return done(
       "said",
       [
         inOurWords(textOf(said)),
+        ...(name === "set" && typeof aim === "string"
+          ? [await readBack(doing, target, aim, input.value as string)]
+          : []),
         ...(words === null ? [] : [words]),
-        ...(place !== null && !isSeen && !isByPointer
+        ...(click !== null && !isSeen && !isByPointer
           ? [ONLY_REAL_POINTER]
           : []),
       ].join("\n\n"),
@@ -554,7 +589,7 @@ const ofWindow = async (
   );
   if (name === "windows") return windowsAnswer(await mac.windows(doing));
   if (name === "open") {
-    mac.clickedInVain(who.tendy, null);
+    mac.clicked(who.tendy, null);
     return windowsAnswer(await mac.opens(doing, input.app as string));
   }
   if (mac.listed(window) === null) await mac.windows(doing);

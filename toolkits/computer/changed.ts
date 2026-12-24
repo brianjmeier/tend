@@ -1,6 +1,12 @@
 import type { Told } from "./driver";
 import { macOf, panelOver, type Doing } from "./mac";
-import { changedRows, mayBeOld, secretsIn, type Window } from "./seen";
+import {
+  changedRows,
+  mayBeOld,
+  rowsTouched,
+  secretsIn,
+  type Window,
+} from "./seen";
 import { NO_ROWS_BEFORE, OLD_AFTER, plain, quoted, whyNoRows } from "./words";
 
 // For the reading after an action and its list of windows together.
@@ -32,8 +38,14 @@ export type Changed = {
   readonly words: string | null;
   /** Whether a change was seen. That none was is no proof, least of all in a window without rows. */
   readonly isSeen: boolean;
+  /** The rows that changed, when nothing but rows did. */
+  readonly rows: ReadonlySet<string>;
 };
-const unseen = (words: string | null): Changed => ({ words, isSeen: false });
+const unseen = (words: string | null): Changed => ({
+  words,
+  isSeen: false,
+  rows: new Set(),
+});
 
 const changedBy = async (
   doing: Doing,
@@ -123,7 +135,38 @@ const changedBy = async (
   return {
     words: words.length === 0 ? null : words.join("\n"),
     isSeen: rows.length > 0 || opened.length > 0,
+    rows:
+      rows.length > 0 && opened.length === 0
+        ? rowsTouched(now.facts)
+        : new Set(),
   };
+};
+
+/** Whether each of these rows changed once more with nothing done since, as those of a clock do. */
+export const changeByThemselves = async (
+  doing: Doing,
+  target: Window,
+  rows: ReadonlySet<string>,
+): Promise<boolean> => {
+  const mac = macOf(doing.tend);
+  const since = mac.seen(doing.who.tendy, target.window)?.reading ?? null;
+  if (rows.size === 0 || since === null || mac.isSlow(target.window))
+    return false;
+  const { clock } = doing.tend.world;
+  const late = new AbortController();
+  const timer = clock.setTimeout(() => late.abort(), READ_MS);
+  const now = await mac
+    .after(
+      { ...doing, signal: AbortSignal.any([doing.signal, late.signal]) },
+      target,
+      { include_screenshot: false, tree_format: "both", since },
+      () => {},
+    )
+    .catch(() => null)
+    .finally(() => clock.clearTimeout(timer));
+  if (now?.kind !== "told") return false;
+  const again = rowsTouched(now.facts);
+  return [...rows].every((one) => again.has(one));
 };
 
 /** The same, or that nothing was read when it takes too long. The action was sent, so nothing that ends the reading makes it undone. */

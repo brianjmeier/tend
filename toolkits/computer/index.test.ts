@@ -83,16 +83,19 @@ const until = async (is: () => boolean) => {
   expect(is()).toBe(true);
 };
 
-describe("a click in front while the overlay's chat has the keyboard", () => {
+describe.each([
+  ["has the keyboard", "over"],
+  ["gets it right before the window is brought to the front", "here"],
+] as const)("a click in front while the overlay's chat %s", (_when, keys) => {
   const clicks = async (keyboard: "let-go" | "writing" | "used") => {
     const { g, tend, mac } = ready();
     await look(tend);
     await tend.call("computer.takeOver", { why: "sorting" });
-    mac.now({ front: false });
+    mac.now({ front: false, keys });
     let asks = 0;
     g.chat(() => {
       asks += 1;
-      mac.now({ front: keyboard === "let-go" });
+      mac.now(keyboard === "let-go" ? { front: true, keys: "here" } : {});
       return keyboard;
     });
     const answer = await tend.call("computer.click", click);
@@ -113,7 +116,7 @@ describe("a click in front while the overlay's chat has the keyboard", () => {
     const { g, tend, mac } = ready();
     await look(tend);
     await tend.call("computer.takeOver", { why: "sorting" });
-    mac.now({ front: false });
+    mac.now({ front: false, keys });
     let asked = 0;
     g.chat(async () => {
       await mac.press(String(own(tend)));
@@ -1150,7 +1153,9 @@ describe("the person's Mac", () => {
       ["computer.key", { ...click, keys: ["return"] }],
       ["computer.key", { ...click, keys: ["command", "v"] }],
     ] as const)
-      expect(why(await tend.call(call, input))).toContain("password field");
+      expect(why(await tend.call(call, input))).toContain(
+        "secure keyboard entry on",
+      );
     for (const tool of ["type_text", "press_key", "hotkey"])
       expect(mac.asked.map((one) => one.tool)).not.toContain(tool);
   });
@@ -2220,7 +2225,7 @@ describe("the person's Mac", () => {
     test("nothing more is sent when the person takes the computer back in between", async () => {
       const { tend, mac } = await takingOver(POINTER_READER, calmMac);
       // Who acts there is asked first, then before each of the two clicks.
-      mac.atQuestion(3, () => void mac.press(own(tend) as string));
+      mac.atQuestion(4, () => void mac.press(own(tend) as string));
       expect(why(await tend.call("computer.click", place))).toContain(
         "pressed Stop",
       );
@@ -2265,7 +2270,7 @@ describe("the person's Mac", () => {
 
     test("nothing more is sent when the person closes the app in between", async () => {
       const { g, tend, mac } = await takingOver(POINTER_READER, calmMac);
-      mac.atQuestion(3, () => g.choose("overlay.allowed", []));
+      mac.atQuestion(4, () => g.choose("overlay.allowed", []));
       expect((await tend.call("computer.click", place)).kind).toBe("refused");
       expect(clicks(mac)).toEqual(["background"]);
     });
@@ -2281,13 +2286,13 @@ describe("the person's Mac", () => {
           if (asked.tool !== "click") return calmMac(asked);
           if (asked.input.delivery_mode === "foreground") return calmMac(asked);
           // It takes the keyboard after the first click.
-          mac.now({ front: false });
+          mac.now({ front: false, keys: "over" });
           return POINTER_READER as ReturnType<typeof text>;
         });
         await look(tend);
         await tend.call("computer.takeOver", { why: "sorting" });
         g.chat(() => {
-          mac.now({ front: keyboard === "let-go" });
+          mac.now(keyboard === "let-go" ? { front: true, keys: "here" } : {});
           return keyboard;
         });
         const answer = await tend.call("computer.click", place);
@@ -2300,7 +2305,7 @@ describe("the person's Mac", () => {
     test("a Stop while the chat is asked ends it before the real pointer is used", async () => {
       const { g, tend, mac } = ready((asked) => {
         if (asked.tool !== "click") return calmMac(asked);
-        mac.now({ front: false });
+        mac.now({ front: false, keys: "over" });
         return POINTER_READER as ReturnType<typeof text>;
       });
       await look(tend);
@@ -2329,6 +2334,25 @@ describe("the person's Mac", () => {
     });
   });
 
+  test("a refusal that only names the front still says something to a Tendy that has taken over", async () => {
+    const { tend } = ready((asked) =>
+      asked.tool === "click"
+        ? {
+            ...text("Use delivery_mode foreground for this.", {
+              effect: "refused",
+              code: "other",
+            }),
+            isError: true,
+          }
+        : calmMac(asked),
+    );
+    await look(tend);
+    await tend.call("computer.takeOver", { why: "sorting" });
+    const said = why(await tend.call("computer.click", click));
+    expect(said).toContain("Look, and judge by that what came of it");
+    expect(said).not.toMatch(/foreground|delivery_mode/);
+  });
+
   describe("a second click at the same place while taking over", () => {
     const ROWS = {
       nothing: () =>
@@ -2345,9 +2369,15 @@ describe("the person's Mac", () => {
     type Window = "with rows" | "without rows";
     /** Notes, where a click changes that in its rows, or whose window has none. */
     const open = async (changes: keyof typeof ROWS, window: Window) => {
+      let isClicked = false;
       const all = ready((asked) => {
+        if (asked.tool === "click") isClicked = true;
         if (asked.tool !== "get_window_state") return calmMac(asked);
-        if (asked.input.since !== undefined) return ROWS[changes]();
+        if (asked.input.since !== undefined) {
+          const isSince = isClicked;
+          isClicked = false;
+          return ROWS[isSince ? changes : "nothing"]();
+        }
         const seen = calmMac(asked) as {
           readonly structuredContent: { readonly [key: string]: Json };
         };
@@ -2406,6 +2436,69 @@ describe("the person's Mac", () => {
       expect(await act(all, "click", place)).not.toContain(AGAIN);
       await act(all, "click", place);
       expect(clicks(all.mac)).toEqual(["background", "background"]);
+    });
+
+    /** A window whose clock ticks before each reading, and that shows a new row after so many of its readings. */
+    const ticking = async (added: (reading: number) => boolean) => {
+      let readings = 0;
+      const all = ready((asked) => {
+        if (
+          asked.tool !== "get_window_state" ||
+          asked.input.since === undefined
+        )
+          return calmMac(asked);
+        readings += 1;
+        return text("read", {
+          snapshot_id: `s0000001${readings}`,
+          since_status: "diff",
+          tree_diff: [
+            `~ [3] AXStaticText "12:00:0${readings}"`,
+            ...(added(readings)
+              ? ['~ [2] AXStaticText "2 in the basket"']
+              : []),
+          ].join("\n"),
+        });
+      });
+      await look(all.tend);
+      await all.tend.call("computer.takeOver", { why: "sorting" });
+      return all;
+    };
+
+    test("goes with the real pointer when all that changed after the first changes by itself, as a clock does", async () => {
+      const all = await ticking(() => false);
+      await act(all, "click", place);
+      await act(all, "click", place);
+      expect(clicks(all.mac)).toEqual(["background", "foreground"]);
+    });
+
+    test("goes to the app again when the first changed something beside such a clock", async () => {
+      // The first reading is the one after the first click.
+      const all = await ticking((reading) => reading === 1);
+      await act(all, "click", place);
+      await act(all, "click", place);
+      expect(clicks(all.mac)).toEqual(["background", "background"]);
+    });
+
+    test("goes to the app when it is with the other button, or is a double click after a single one", async () => {
+      for (const [first, second] of [
+        [{}, { button: "right" }],
+        [{ button: "right" }, {}],
+        [{}, { count: 2 }],
+        [{ count: 2 }, { count: 1 }],
+      ] as const) {
+        const all = await open("nothing", "with rows");
+        await act(all, "click", { ...place, ...first });
+        await act(all, "click", { ...place, ...second });
+        expect(clicks(all.mac)).toEqual(["background", "background"]);
+        // What is not named is a single click with the left button.
+        await act(all, "click", {
+          ...place,
+          button: "left",
+          count: 1,
+          ...second,
+        });
+        expect(clicks(all.mac).at(-1)).toBe("foreground");
+      }
     });
 
     test("counts by its place, however it is named, and goes to the app anywhere else", async () => {
@@ -2909,48 +3002,51 @@ describe("the overlay's own Tendy", () => {
     }
   });
 
-  test("out of the overlay, a write into the app beneath Home's chat asks the chat first, goes on once it let the keyboard go, and waits while the person writes there", async () => {
-    const writes = async (keyboard: "let-go" | "writing") => {
-      const { g, tend, mac } = ready();
-      shows(g, tend);
-      await look(tend);
-      await tend.call("computer.takeOver", { why: "sorting" });
-      mac.now({ persons: true, front: false });
-      let asks = 0;
-      g.chat(() => {
-        asks += 1;
-        mac.now({ front: keyboard === "let-go" });
-        return keyboard;
-      });
-      const answer = await tend.call("computer.type", {
-        ...click,
-        text: "milk",
-      });
-      return {
-        answer,
-        asks,
-        typed: mac.asked.some(({ tool }) => tool === "type_text"),
-        told: told(g),
+  test.each([
+    ["a write into", "computer.type", { ...click, text: "milk" }, "type_text"],
+    ["opening again", "computer.open", { app: "Notes" }, "launch_app"],
+  ] as const)(
+    "out of the overlay, %s the app beneath Home's chat asks the chat first, goes on once it let the keyboard go, and waits while the person writes there",
+    async (_what, call, input, tool) => {
+      const does = async (keyboard: "let-go" | "writing") => {
+        const { g, tend, mac } = ready();
+        shows(g, tend);
+        await look(tend);
+        await tend.call("computer.takeOver", { why: "sorting" });
+        mac.now({ persons: true, keys: "over" });
+        let asks = 0;
+        g.chat(() => {
+          asks += 1;
+          mac.now({ keys: keyboard === "let-go" ? "here" : "over" });
+          return keyboard;
+        });
+        const answer = await tend.call(call, input);
+        return {
+          answer,
+          asks,
+          sent: mac.asked.some((one) => one.tool === tool),
+          told: told(g),
+        };
       };
-    };
-    const went = await writes("let-go");
-    const waited = await writes("writing");
-    expect([
-      went.answer.kind,
-      went.asks,
-      went.typed,
-      went.told,
-      why(waited.answer),
-      waited.typed,
-    ]).toEqual([
-      "done",
-      1,
-      true,
-      ["shown", "hidden"],
-      expect.stringContaining("writing in Tend's chat"),
-      false,
-    ]);
-  });
+      const went = await does("let-go");
+      const waited = await does("writing");
+      expect([
+        went.answer.kind,
+        went.asks,
+        went.sent,
+        went.told,
+        why(waited.answer),
+        waited.sent,
+      ]).toEqual([
+        "done",
+        1,
+        true,
+        ["shown", "hidden"],
+        expect.stringContaining("writing in Tend's chat"),
+        false,
+      ]);
+    },
+  );
 
   test("taking over again while it is out stays out, and does not ask the overlay where it stands", async () => {
     const { g, tend, mac } = ready();
