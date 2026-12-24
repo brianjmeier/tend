@@ -61,11 +61,15 @@ export type OurReview = {
 
 export type Yes = { readonly covers: string; readonly at: number };
 
+/** The person looked and did not say yes: they are asked again at a new head. */
+export type NotYet = { readonly head: string; readonly at: number };
+
 export type Agreement = {
   readonly terms: Terms | null;
   readonly shown: readonly Shown[];
   readonly review: OurReview | null;
   readonly yes: readonly Yes[];
+  readonly notYet: NotYet | null;
 };
 
 export const NO_AGREEMENT: Agreement = {
@@ -73,6 +77,7 @@ export const NO_AGREEMENT: Agreement = {
   shown: [],
   review: null,
   yes: [],
+  notYet: null,
 };
 
 export const AGREED_PREFIX = "agreed:";
@@ -127,6 +132,7 @@ const agreement = struct<Agreement>({
     }),
   ),
   yes: list(struct<Yes>({ covers: text, at: whole })),
+  notYet: nullable(struct<NotYet>({ head: text, at: whole })),
 });
 
 export type KeptAgreement =
@@ -199,13 +205,46 @@ export type Hold = {
   readonly holds: "draft" | "merge";
 };
 
+/** One thing the person says yes to. covers names what the yes is about, so the same thing is never asked twice and a new one is. */
+export type Asking = {
+  readonly covers: string;
+  readonly what: string;
+  readonly look: string;
+};
+
+export const namedNeeds = (kept: Agreement): readonly Asking[] =>
+  (kept.terms?.needsYou ?? []).map(({ why, what, look }) => ({
+    covers: `${why}:${what}`,
+    what,
+    look,
+  }));
+
+export const openNeeds = (
+  kept: Agreement,
+  needs: readonly Asking[],
+): readonly Asking[] =>
+  needs.filter((need) => !kept.yes.some((yes) => yes.covers === need.covers));
+
+export const saidYes = (
+  kept: Agreement,
+  covers: readonly string[],
+  at: number,
+): Agreement => ({
+  ...kept,
+  yes: [
+    ...kept.yes.filter((yes) => !covers.includes(yes.covers)),
+    ...covers.map((one) => ({ covers: one, at })),
+  ],
+  notYet: null,
+});
+
 export type Judging = {
   readonly agreement: Agreement;
   readonly facts: PrFacts;
   readonly rulings: Rulings;
   readonly now: number;
   readonly turn: readonly string[];
-  readonly needs: readonly { readonly what: string }[];
+  readonly needs: readonly Asking[];
   /** Proofs a version before agreements kept as blocks. They hold until the change's own terms name what proves it. */
   readonly carried: readonly string[];
 };
@@ -260,16 +299,30 @@ const reviewHolds = (kept: Agreement, facts: PrFacts): readonly Hold[] => {
   ];
 };
 
-const ciHolds = (kept: Agreement, facts: PrFacts): readonly Hold[] => {
-  if (facts.ci === "red") return [drafts("tender", "CI failing")];
-  if (facts.ci !== "green")
-    return [drafts("ci", facts.ci === "running" ? "CI running" : "no CI yet")];
-  return (kept.terms?.proof ?? []).flatMap((one) =>
+const checkHolds = (kept: Agreement, facts: PrFacts): readonly Hold[] =>
+  (kept.terms?.proof ?? []).flatMap((one) =>
     one.kind === "check" && !facts.passedChecks.includes(one.check)
       ? [drafts("ci", `${one.check} to pass`)]
       : [],
   );
+
+const ciHolds = (kept: Agreement, facts: PrFacts): readonly Hold[] => {
+  if (facts.ci === "red") return [drafts("tender", "CI failing")];
+  return facts.ci === "green"
+    ? checkHolds(kept, facts)
+    : [drafts("ci", facts.ci === "running" ? "CI running" : "no CI yet")];
 };
+
+const yesHolds = ({
+  agreement: kept,
+  facts,
+  needs,
+}: Judging): readonly Hold[] =>
+  openNeeds(kept, needs).map((one) =>
+    kept.notYet?.head === facts.head
+      ? stays("tender", `you said not yet: ${one.what}`)
+      : stays("person", `your yes: ${one.what}`),
+  );
 
 const people = (facts: PrFacts): string => {
   const asked = facts.requestedReviewers.filter(
@@ -312,15 +365,23 @@ const ORDINALS = ["1st", "2nd", "3rd"];
 const queued = (position: number): Hold =>
   stays("queue", `${ORDINALS[position - 1] ?? `${position}th`} in queue`);
 
+/** What the agreement itself holds, beside what GitHub shows of any pull request. */
+export const agreementHolds = (judging: Judging): readonly Hold[] => [
+  ...proofHolds(judging),
+  ...reviewHolds(judging.agreement, judging.facts),
+  ...checkHolds(judging.agreement, judging.facts),
+  ...yesHolds(judging),
+];
+
 /** Everything a change waits for now, first the one that has it. */
 export const holdsOf = (judging: Judging): readonly Hold[] => {
-  const { agreement: kept, facts, turn, needs } = judging;
+  const { agreement: kept, facts, turn } = judging;
   const all: readonly Hold[] = [
     ...proofHolds(judging),
     ...reviewHolds(kept, facts),
     ...ciHolds(kept, facts),
     ...(turn.length === 0 ? [] : [drafts("turn", `after ${together(turn)}`)]),
-    ...needs.map((one) => stays("person", `your yes: ${one.what}`)),
+    ...yesHolds(judging),
     ...gateHolds(judging),
   ];
   const held = [

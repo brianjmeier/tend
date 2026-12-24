@@ -62,6 +62,7 @@ const evidence = (facts: PrFacts, more: Partial<Evidence>): Evidence => ({
   tender: true,
   asked: NONE,
   now: NOW,
+  own: [],
   ...more,
 });
 

@@ -90,6 +90,7 @@ const OPEN: Stops = {
   stacked: false,
   adr: false,
   changes: false,
+  yes: [],
   draftBlocks: [],
 };
 

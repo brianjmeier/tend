@@ -208,6 +208,8 @@ describe("the pr toolkit", () => {
       "resolveBot",
       "agree",
       "proved",
+      "sayYes",
+      "sayNotYet",
       "ourReview",
       "train",
       "trainAdd",

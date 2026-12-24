@@ -9,7 +9,14 @@ import {
   safeCodec,
 } from "../agreeing";
 import { REVIEW_KINDS } from "../agreement";
-import { answered } from "./answers";
+import { sayNotYet, sayYes } from "../yes";
+import { answered, PR } from "./answers";
+
+const SAID = {
+  ...PR,
+  head: "string",
+  covers: { type: "array", items: "string" },
+} as const;
 
 const misread = (field: string, why: string): Answer =>
   refused("invalid", `${field} does not read: ${why}`);
@@ -60,6 +67,20 @@ export const agreementTools = {
     onlyReads: false,
     calledBy: "anyone",
     call: async (tend, input) => answered(await prove(tend, input)),
+  }),
+  sayYes: defineTool({
+    says: "The person's yes to a change that needs them: it lands once everything else allows. covers is what the yes is about, as their card names it. Refused to anyone but the person.",
+    input: SAID,
+    onlyReads: false,
+    calledBy: "anyone",
+    call: async (tend, input) => answered(await sayYes(tend, input)),
+  }),
+  sayNotYet: defineTool({
+    says: "The person looked at a change that needs them and does not say yes at this head: it stays open, whoever works on it is told, and they are asked again at its next head. Refused to anyone but the person.",
+    input: SAID,
+    onlyReads: false,
+    calledBy: "anyone",
+    call: async (tend, input) => answered(await sayNotYet(tend, input)),
   }),
   ourReview: defineTool({
     says: "Keeps where a garden's own Reviewer stands on a change: asked, accepted or changes, for a round at a head. What it accepted is the agreement as it stood when it was asked.",

@@ -48,6 +48,8 @@ import {
   type PrRecord,
   type SetBlock,
 } from "./record";
+import { agreementHolds } from "./agreement";
+import { judgingNow } from "./yes";
 import { rulingsOf } from "./rulings";
 import { together } from "./reviewers";
 import { named } from "./send";
@@ -304,12 +306,25 @@ const owes = async (
         `${named(one.pull)}: the pr rulings could not be read: ${ruled.refusal.why}`,
       ],
     };
+  const judging = await judgingNow(
+    tend,
+    one.pull,
+    one.record,
+    found.facts,
+    ruled.rulings,
+  );
+  if ("kind" in judging)
+    return {
+      kind: "stops",
+      troubles: [`${named(one.pull)}: ${judging.why}`],
+    };
   const plan = planned(
     one.record,
     found.facts,
     merged,
     ruled.rulings,
     namesOf(tend),
+    agreementHolds(judging),
   );
   const owesSome =
     plan.owed.writes.length > 0 ||

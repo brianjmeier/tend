@@ -15,6 +15,8 @@ import { dismissalAction } from "./dismissals";
 import { blocksView, openAt } from "./blocks";
 import { namesOf } from "./landing";
 import { pickUpAction } from "./left";
+import { openNeeds, type Asking } from "./agreement";
+import { judgingNow } from "./yes";
 import { dismissalChoices, draftBlocks, landBlocks } from "./gates";
 import { short } from "./send";
 import { fresh, repositoryIn, type PrRef } from "./reads";
@@ -263,12 +265,29 @@ const offered = (
   now: number,
   left: boolean,
   worker: Worker | null,
+  asks: readonly Asking[],
 ): Actions => {
   if (facts.state !== "open") return [];
   const actions: Actions[number][] = [];
   const commit = facts.head;
   const at = `${nameOf(ref)} at ${short(commit)}`;
   const blocked = blocks.length > 0;
+  if (asks.length > 0)
+    actions.push({
+      label: "Let it land",
+      confirm: `Say yes to ${at}: ${asks.map((one) => one.what).join("; ")}?`,
+      prompt: null,
+      then: [],
+      by: null,
+      call: {
+        tool: "pr.sayYes",
+        input: {
+          ...ref,
+          head: commit,
+          covers: asks.map((one) => one.covers),
+        },
+      },
+    });
   for (const block of blocks) {
     if (!block.byThePerson) continue;
     actions.push({
@@ -470,6 +489,15 @@ export const pullDetail = async (
     openAt(kept.record.blocked, facts.head),
     namesOf(tend),
   );
+  const judging = await judgingNow(
+    tend,
+    ref,
+    kept.record,
+    facts,
+    ruled.rulings,
+  );
+  if ("kind" in judging) throw new Error(judging.why);
+  const asks = openNeeds(judging.agreement, judging.needs);
   const waits = await waitsNow(tend, ref, facts, kept.record, ruled.rulings);
   const stand = standOf(
     tender ?? tend.caller.garden,
@@ -517,6 +545,7 @@ export const pullDetail = async (
       facts.tend,
       dismissalChoices(facts).map((one) => [one.id, one.state]),
       blocks,
+      asks,
     ]),
     actions: offered(
       ref,
@@ -526,6 +555,7 @@ export const pullDetail = async (
       tend.world.clock.now(),
       left !== null,
       worker,
+      asks,
     ),
   };
 };

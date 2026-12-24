@@ -166,6 +166,7 @@ const run = (row: Row) => {
       [],
       DEFAULT_RULINGS,
       (hand) => hand,
+      [],
     );
     const accepted: Write[] = [];
     const answeredNo: AnsweredNo[] = [];

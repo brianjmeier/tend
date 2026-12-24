@@ -14,8 +14,10 @@ import {
   holdsOf,
   leavesDraft,
   merges,
+  namedNeeds,
   NO_AGREEMENT,
   ourReview,
+  saidYes,
   shownAt,
   termsId,
   type Agreement,
@@ -35,6 +37,12 @@ const TERMS: Terms = {
   safe: [],
   by: "tendy:t-1",
   at: NOW,
+};
+
+const MIGRATION = {
+  covers: "hazard:adds a migration",
+  what: "adds a migration",
+  look: "the lock it takes",
 };
 
 const GREEN: Partial<PrFacts> = {
@@ -174,7 +182,7 @@ describe("who has a change, and what it waits for", () => {
     [
       "approved, with the person's yes open",
       judging(PROVED, APPROVED, {
-        needs: [{ what: "adds a migration" }],
+        needs: [MIGRATION],
       }),
       ["person", "your yes: adds a migration"],
     ],
@@ -195,7 +203,7 @@ describe("who has a change, and what it waits for", () => {
 describe("what holds the draft and what holds the merge", () => {
   test("the person's yes holds the merge and never the draft", () => {
     const one = judging(PROVED, APPROVED, {
-      needs: [{ what: "adds a migration" }],
+      needs: [MIGRATION],
     });
     expect([leavesDraft(one), merges(one)]).toEqual([true, false]);
   });
@@ -219,6 +227,54 @@ describe("what holds the draft and what holds the merge", () => {
   test("a change our Reviewer never took lands on GitHub's word alone", () => {
     const one = judging(NO_AGREEMENT, APPROVED);
     expect([leavesDraft(one), merges(one)]).toEqual([true, true]);
+  });
+});
+
+describe("the person's yes", () => {
+  const SECOND = {
+    covers: "hazard:drops a table",
+    what: "drops a table",
+    look: "what still reads it",
+  };
+
+  test("a yes to what was asked lets it merge, and holds again for something new", () => {
+    const said = saidYes(PROVED, [MIGRATION.covers], NOW);
+    expect([
+      merges(judging(said, APPROVED, { needs: [MIGRATION] })),
+      first(judging(said, APPROVED, { needs: [MIGRATION, SECOND] })),
+    ]).toEqual([true, ["person", "your yes: drops a table"]]);
+  });
+
+  test("not yet gives the change back to its tender at that head, and asks again at the next", () => {
+    const said = { ...PROVED, notYet: { head: HEAD, at: NOW } };
+    const next = accepted(shown(said, OLD_HEAD), OLD_HEAD);
+    expect([
+      first(judging(said, APPROVED, { needs: [MIGRATION] })),
+      first(
+        judging(
+          next,
+          {
+            ...APPROVED,
+            head: OLD_HEAD,
+            reviews: [reviewed("R1", person("kim"), "APPROVED", OLD_HEAD)],
+          },
+          { needs: [MIGRATION] },
+        ),
+      ),
+    ]).toEqual([
+      ["tender", "you said not yet: adds a migration"],
+      ["person", "your yes: adds a migration"],
+    ]);
+  });
+
+  test("what the terms name is asked by what it is, so other terms ask again", () => {
+    const named = agreed(NO_AGREEMENT, {
+      ...TERMS,
+      needsYou: [{ why: "choice", what: "a new look", look: "the demo" }],
+    });
+    expect(namedNeeds(named)).toEqual([
+      { covers: "choice:a new look", what: "a new look", look: "the demo" },
+    ]);
   });
 });
 

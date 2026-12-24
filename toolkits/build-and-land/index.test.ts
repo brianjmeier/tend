@@ -201,7 +201,7 @@ const ROLES = [
     "board.garden",
     [],
   ),
-  role("fixer", ["seam.take"], "folder", "board.garden", []),
+  role("fixer", ["seam.take", "seam.ask"], "folder", "board.garden", []),
 ];
 
 const idOf = (tend: Tend): TendyId => {
@@ -259,15 +259,18 @@ const loopGarden = () => {
   };
   const numbers = new Map<TendyId, number>();
   const heads = new Map<TendyId, string>();
+  // Through the seam: a role that picked pr's own tools would carry pr's listeners, too.
+  const provesAt = (builder: TendyId, at: string): Promise<void> => {
+    const working = g.tendOf(builder);
+    return proves(
+      { call: (call, input) => working.call("seam.ask", { call, input }) },
+      at,
+    );
+  };
   const handIn = async (builder: TendyId, summary: string): Promise<Answer> => {
     const at = g.commitIn(builder);
     heads.set(builder, at);
-    // Through the seam: a role that picked pr's own tools would carry pr's listeners, too.
-    const building = g.tendOf(builder);
-    await proves(
-      { call: (call, input) => building.call("seam.ask", { call, input }) },
-      at,
-    );
+    await provesAt(builder, at);
     const known = numbers.get(builder);
     const number = known ?? numbers.size + 1;
     numbers.set(builder, number);
@@ -491,6 +494,7 @@ const loopGarden = () => {
     stepOf,
     reviewedRound,
     reviewing,
+    provesAt,
     heads,
     numbers,
   };
@@ -656,6 +660,7 @@ const approvedThenPushed = async (
   await loop.look();
   const pushed = loop.g.commitIn(builder);
   loop.heads.set(builder, pushed);
+  await loop.provesAt(builder, pushed);
   loop.shows(builder, { ci: "SUCCESS" });
   loop.shows(builder, { ci: "SUCCESS" });
   await loop.look();

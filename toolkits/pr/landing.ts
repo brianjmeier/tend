@@ -131,8 +131,17 @@ import {
   wroteRefusal,
   type Wrote,
 } from "./send";
+import {
+  agreementHolds,
+  branchKey,
+  decodeAgreement,
+  namedNeeds,
+  openNeeds,
+  type Hold as Held,
+} from "./agreement";
 import { promiseUpstream } from "./upstream";
 import { actorRefusal, actRefusal, forTender, lookerOf } from "./tender";
+import { judgingNow, judgingOf, yesByPress } from "./yes";
 import { askHold, closeHold } from "./holds";
 import { closedOf, howOf, type Closed } from "./tickets";
 
@@ -842,6 +851,7 @@ export const planned = (
   merged: readonly number[],
   rulings: Rulings,
   names: Names,
+  own: readonly Held[],
 ): Planned => {
   const book = record.blocked === null ? null : { ...record.blocked, merged };
   const judged = book === null ? [] : judge(book, facts, new Set(merged));
@@ -854,7 +864,11 @@ export const planned = (
       stacked: blocks.some((one) => one.gate === "unstacked"),
       adr: isAdr(facts, rulings),
       changes: changesStand(facts, rulings),
-      draftBlocks: blocks.map((one) => one.why),
+      yes: own.filter((one) => one.holds === "merge").map((one) => one.line),
+      draftBlocks: [
+        ...blocks.map((one) => one.why),
+        ...own.filter((one) => one.holds === "draft").map((one) => one.line),
+      ],
     },
     names,
   );
@@ -871,6 +885,26 @@ type Sent = {
 
 type ReadNow = { readonly facts: PrFacts; readonly merged: readonly number[] };
 
+// What the agreement holds as it is kept at the write; one that does not read holds everything.
+const ownAt = (
+  tend: Tend,
+  local: Local,
+  facts: PrFacts,
+  rulings: Rulings,
+): readonly Held[] => {
+  const judging = judgingOf(
+    local.kept,
+    local.pull,
+    local.record,
+    facts,
+    rulings,
+    tend.world.clock.now(),
+  );
+  return "kind" in judging
+    ? [{ who: "tend", line: judging.why, holds: "draft" }]
+    : agreementHolds(judging);
+};
+
 const stillOwed = (
   tend: Tend,
   local: Local,
@@ -885,6 +919,7 @@ const stillOwed = (
     seen.merged,
     read.rulings,
     namesOf(tend),
+    ownAt(tend, local, seen.facts, read.rulings),
   );
   return (
     now.owed.writes.includes(write) &&
@@ -1024,6 +1059,17 @@ const saysOf = (ref: PrRef, facts: PrFacts, no: AnsweredNo): string =>
 
 type Pass = { readonly answer: KeepAnswer; readonly again: boolean };
 
+const asksYes = async (tend: Tend, ref: PrRef, record: PrRecord) => {
+  const branch = record.tending?.branch ?? null;
+  if (branch === null) return false;
+  const key = branchKey(ref.owner, ref.repo, branch);
+  const read = decodeAgreement(key, await tend.store.get(key));
+  return (
+    read.kind === "kept" &&
+    openNeeds(read.agreement, namedNeeds(read.agreement)).length > 0
+  );
+};
+
 const keepOnce = async (
   tend: Tend,
   ref: PrRef,
@@ -1033,7 +1079,7 @@ const keepOnce = async (
   const ready = await judging(tend, ref);
   if (ready.kind === "refused") return answer(ready);
   const record = ready.record;
-  if (record.blocked === null)
+  if (record.blocked === null && !(await asksYes(tend, ref, record)))
     return answer({
       kind: "settled",
       ...NOTHING_SAID,
@@ -1046,7 +1092,15 @@ const keepOnce = async (
   if (facts.state !== "open")
     return answer(await notOpenKeep(tend, ref, record, facts, seen.from));
   const names = namesOf(tend);
-  const lifted = await liftEnded(tend, ref, record, record.blocked, facts);
+  const judged = await judgingNow(tend, ref, record, facts, ready.rulings);
+  if ("kind" in judged) return answer(judged);
+  const lifted = await liftEnded(
+    tend,
+    ref,
+    record,
+    record.blocked ?? NOT_BLOCKED,
+    facts,
+  );
   if (lifted.lifted.length > 0)
     await promiseUpstream(tend, ref, lifted.record, true);
   const book = lifted.record.blocked;
@@ -1060,6 +1114,7 @@ const keepOnce = async (
     afters.merged,
     ready.rulings,
     names,
+    agreementHolds(judged),
   );
   const sent = await written(tend, github, ref, plan, {
     facts,
@@ -1815,8 +1870,15 @@ export const merge = async (
       facts.head,
       namesOf(tend),
     );
+    const own = person ? [] : ownAt(tend, local, facts, now.rulings);
+    const waits = blocksRefusal(
+      ref,
+      "land yet",
+      own.map((one) => one.line),
+    );
     return (
       actorRefusal(tend, ref, local.record.tending, "merges", consent) ??
+      (waits === null ? null : denied(waits)) ??
       (gated === null ? null : denied(gated)) ??
       (held === null ? null : denied(held)) ??
       (person || local.riding === "free"
@@ -1928,11 +1990,11 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   const cleared = await atWrite(tend, ref, (local) => {
     const now = rulingsOf(tend);
     if (now.kind === "refused") return invalid(now.refusal.why);
-    const gated = blocksRefusal(
-      ref,
-      "leave draft, so it stays one",
-      draftBlocks(facts, now.rulings).map((one) => one.why),
-    );
+    const own = thePerson(tend) ? [] : ownAt(tend, local, facts, now.rulings);
+    const gated = blocksRefusal(ref, "leave draft, so it stays one", [
+      ...draftBlocks(facts, now.rulings).map((one) => one.why),
+      ...own.filter((one) => one.holds === "draft").map((one) => one.line),
+    ]);
     const book = local.record.blocked;
     const open = openAt(book, facts.head);
     const itself = mergesByItself(shownOf(facts));
@@ -1945,6 +2007,7 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
             open.length > 0,
             !thePerson(tend) && isAdr(facts, now.rulings),
             !thePerson(tend) && changesStand(facts, now.rulings),
+            own.some((one) => one.holds === "merge"),
           )
         : null;
     const refusal = gated ?? held;
@@ -1966,12 +2029,15 @@ const mergesTooSoon = (
   awaitsReview: boolean,
   awaitsPerson: boolean,
   awaitsAnswer: boolean,
+  awaitsYes: boolean,
 ): string | null => {
   const stays = `#${number} stays a draft: ${itself}, so GitHub could merge it`;
   if (awaitsReview)
     return `${stays} before the review it waits for: it is marked ready once that is over or the review is in`;
   if (awaitsPerson)
     return `${stays} without the person, whose word an ADR needs: they end that on GitHub or mark it ready`;
+  if (awaitsYes)
+    return `${stays} before the person says yes to it: they say it on their card, or end that on GitHub`;
   return awaitsAnswer
     ? `${stays} over the change request that stands: answer that first, or the person marks it ready`
     : null;
@@ -2130,6 +2196,7 @@ export const autoMerge = async (
       }))
     : null;
   if (changed !== null && changed.kind === "refused") return changed;
+  if (on) await yesByPress(tend, ref, facts);
   return wrote({ autoMerge: on, sent: sent !== null });
 };
 

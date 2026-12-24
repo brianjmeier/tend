@@ -114,7 +114,7 @@ const seen = (
       read,
       record,
       DEFAULT_RULINGS,
-      { bot: null, asked: NONE },
+      { bot: null, asked: NONE, own: [] },
       0,
       null,
       NAMES,

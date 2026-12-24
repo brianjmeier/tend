@@ -38,6 +38,8 @@ export type Stops = {
   readonly stacked: boolean;
   readonly adr: boolean;
   readonly changes: boolean;
+  /** The change waits for the person's yes, which holds its merge and never its draft. */
+  readonly yes: readonly string[];
   readonly draftBlocks: readonly string[];
 };
 
@@ -112,7 +114,7 @@ const answeredSince = (
 ];
 
 const standsInWay = (unmet: readonly Block[], stops: Stops): boolean =>
-  unmet.length > 0 || stops.changes || stops.adr;
+  unmet.length > 0 || stops.yes.length > 0 || stops.changes || stops.adr;
 
 const readyMayGo = (
   book: Blocked,
@@ -196,6 +198,7 @@ const waitOwed = (
     writes,
     waits: [
       ...unmet.map((block) => blockedWords(block, names)),
+      ...stops.yes,
       ...standingNo(book, shown.head).map(answeredWords),
     ],
     next,
@@ -277,7 +280,7 @@ export const owedOf = (
 ): Owed => {
   const unmet = unmetOf(judged);
   const kept = book ?? NOT_BLOCKED;
-  return unmet.length > 0
+  return unmet.length > 0 || stops.yes.length > 0
     ? waitOwed(kept, unmet, shown, stops, names)
     : releaseOwed(kept, shown, stops);
 };
