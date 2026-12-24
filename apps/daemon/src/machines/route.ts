@@ -75,7 +75,7 @@ export type RouteOptions = {
   readonly clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">;
   readonly ids: Ids;
   readonly waits: Pick<Waits, "holds" | "keep">;
-  readonly neverWritten: (name: KeptName, input: unknown) => string | null;
+  readonly neverWritten: (name: KeptName, input: unknown) => Unwritten | null;
   readonly readAfter: (
     machine: MachineId,
     signal: AbortSignal,
@@ -377,9 +377,11 @@ const keptIn = async (
 
 /** What is sent later holds nothing of the person's screen: they may take an app back meanwhile. Asked both when it is written down and when it goes, since an older version wrote the screen down too. */
 const withoutScreen = (name: KeptName, input: unknown): unknown => {
-  if (name !== "overlay.say") return input;
-  const { seen, ...spoken } = input as SpokenSaying;
-  return { ...spoken, seen: { app: seen.app, title: "", text: "" } };
+  if (name === "overlay.say") {
+    const { seen, ...spoken } = input as SpokenSaying;
+    return { ...spoken, seen: { app: seen.app, title: "", text: "" } };
+  }
+  return input;
 };
 
 const askedOf = (
@@ -398,8 +400,14 @@ const askedOf = (
   machine,
 });
 
-export const notWritten = (machine: MachineId, what: string): string =>
-  `the link to ${machine} gave no answer, and ${what} is never written down to be sent later: send it again once ${machine} is linked`;
+export type Unwritten =
+  | { readonly kind: "hidden"; readonly what: string }
+  | { readonly kind: "unlisted" };
+
+export const notWritten = (machine: MachineId, unwritten: Unwritten): string =>
+  unwritten.kind === "hidden"
+    ? `the link to ${machine} gave no answer, and ${unwritten.what} is never written down to be sent later: send it again once ${machine} is linked`
+    : `the link to ${machine} gave no answer, and the card this answers is no longer listed from ${machine}, so the answer is not written down to be sent later`;
 
 const kept = async (
   name: KeptName,
@@ -408,9 +416,9 @@ const kept = async (
   as: Caller,
   machine: MachineId,
   about: Address,
+  secret: Unwritten | null,
   options: RouteOptions,
 ): Promise<Read<unknown>> => {
-  const secret = options.neverWritten(name, input);
   if (secret !== null)
     return refusedAs(name, refusal("unreachable", notWritten(machine, secret)));
   const keeping = await keptIn(
@@ -473,8 +481,18 @@ const keptOrTried = async (
   const name = handler.name as KeptName;
   const target = targetOf(name, input, options);
   const id = options.ids.mint();
+  const secret = options.neverWritten(name, input);
   if (target.kind === "away" && waitsAlready(target.machine, options))
-    return kept(name, id, input, as, target.machine, target.about, options);
+    return kept(
+      name,
+      id,
+      input,
+      as,
+      target.machine,
+      target.about,
+      secret,
+      options,
+    );
   const stop = new AbortController();
   const asked = tried(
     handler,
@@ -485,7 +503,7 @@ const keptOrTried = async (
     AbortSignal.any([signal, stop.signal]),
     options,
   );
-  if (target.kind === "away" && options.neverWritten(name, input) === null) {
+  if (target.kind === "away" && secret === null) {
     const watching = new AbortController();
     const late = await within<Tried | "late">(
       options.clock,
@@ -508,7 +526,7 @@ const keptOrTried = async (
   if (answer.kind === "answered") return answer.read;
   const next = answer.kind === "notTaken" ? options.ids.mint() : id;
   return target.kind === "away"
-    ? kept(name, next, input, as, target.machine, target.about, options)
+    ? kept(name, next, input, as, target.machine, target.about, secret, options)
     : refusedAs(name, answer.refusal);
 };
 
