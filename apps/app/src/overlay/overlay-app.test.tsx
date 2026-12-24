@@ -2456,6 +2456,32 @@ describe("a card that a Tendy in Home raises after words over your other windows
     expect(m.tells().at(-1)).toBe("tell false");
   });
 
+  test("when the chat closes and the window cannot let the keyboard go, the same note says so, each time, also when the shortcut closed it, which the page never sees", async () => {
+    const m = await withCards([]);
+    const closes = () => m.told({ kind: "away", left: true, up: true });
+    const note = () => body().queryByText(NOT_GIVEN_BACK) !== null;
+    m.opens();
+    closes();
+    await act(async () => {});
+    expect([m.asked.at(-1), m.tells()]).toEqual([
+      "let go, in use: false, away",
+      [],
+    ]);
+
+    m.sticks(true);
+    m.opens();
+    closes();
+    await m.popped();
+    expect(note()).toBe(true);
+    m.opens();
+    expect(note()).toBe(false);
+    closes();
+    await m.popped();
+    expect(note()).toBe(true);
+    m.has(false);
+    await waitFor(() => expect(m.asked.at(-1)).toBe("tell false"));
+  });
+
   test("a click in the first half second of Home's reply neither opens the chat nor puts it away, and a reply that grows can be pressed all along", async () => {
     const m = await withCards([]);
     await m.says(said(1, 40, "Perilla is on it."));

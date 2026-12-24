@@ -270,6 +270,8 @@ That is so too while another field, a menu or a picker is open there, while
 you dictate, and for five seconds after you opened the chat, sent from it or pressed
 anything else in it. When the open chat has lost the keyboard, its box says "Press
 here to type". The shortcut that opens the chat gives it the keyboard back as well.
+When the chat closes, the keyboard goes back to your app. If macOS does not do that, a
+note beside Tendy says so.
 
 | Tool                | Does                                                                    |
 | ------------------- | ----------------------------------------------------------------------- |

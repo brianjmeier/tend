@@ -320,9 +320,24 @@ const useNote = (said: Said | null, open: boolean) => {
   };
 };
 
-/** Gives the keyboard back to the app beneath, where the person goes on typing. A note stands beside Tendy while the window cannot let it go. */
-const useBackToTheirApp = (tray: TrayPort, open: boolean) => {
+/** Gives the keyboard back to the app beneath, where the person goes on typing, also each time the overlay goes away. A note stands beside Tendy while the window cannot let it go. */
+const useBackToTheirApp = (tray: TrayPort, shown: TrayShown["kind"]) => {
   const [stuck, setStuck] = useState<Said | null>(null);
+  const sees = useRef(shown);
+  const gives = useCallback(
+    (): void =>
+      void tray.letGo(false, sees.current).then(
+        () => setStuck(null),
+        () => setStuck((was) => was ?? { words: NOT_GIVEN_BACK, beside: true }),
+      ),
+    [tray],
+  );
+  useEffect(() => {
+    const was = sees.current;
+    sees.current = shown;
+    if (shown === "open") setStuck(null);
+    if (shown === "away" && was !== "away") gives();
+  }, [shown, gives]);
   useEffect(
     () =>
       tray.keyboard((has) => {
@@ -330,14 +345,7 @@ const useBackToTheirApp = (tray: TrayPort, open: boolean) => {
       }),
     [tray],
   );
-  return {
-    ...useNote(stuck, open),
-    gives: (): void =>
-      void tray.letGo(false, "told").then(
-        () => setStuck(null),
-        () => setStuck((was) => was ?? { words: NOT_GIVEN_BACK, beside: true }),
-      ),
-  };
+  return { ...useNote(stuck, shown === "open"), gives };
 };
 
 const DISMISS = "Dismiss Home's reply";
@@ -921,7 +929,7 @@ export function OverlayApp({
     [companion, holdScreen],
   );
   const noted = useNote(senses.said, shown.kind === "open");
-  const keysBack = useBackToTheirApp(tray, shown.kind === "open");
+  const keysBack = useBackToTheirApp(tray, shown.kind);
   const note = keysBack.note ?? noted.note;
   const telling =
     bubble.told !== null ||
