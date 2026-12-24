@@ -442,7 +442,66 @@ enum Mac {
         let panel = isUnder ? .up : overApp(panels: filePanels(shown.filter { $0.pid == pid }, drawnBy: panes(everyWindow())),
                                             marks: marks(app), isShown: shown.contains { $0.number == window })
         return Standing(pid: pid, app: identity(of: try owner(window), leaving: try question.excluded()), secure: IsSecureEventInputEnabled(), panel: panel,
-                     pointer: try question.points().map { Pointer(front: frontApp() == pid, lands: lands($0, in: window, at: frame, ours: drawings(shown), taking: takesPointer)) })
+                     pointer: try question.points().map { Pointer(front: frontApp() == pid, lands: lands($0, in: window, at: frame, ours: drawings(shown), taking: takesPointer)) },
+                     field: try question.field().map { now($0, at: frame, of: app) })
+    }
+
+    nonisolated static let MOST_PARTS = 4_000
+
+    /// How a field of the window with that frame stands to its row in the look, by what its app says is there now.
+    nonisolated static func now(_ looked: Question.Looked, at frame: CGRect?, of app: AXUIElement) -> FieldNow {
+        guard let frame else { return .changed }
+        let place = CGPoint(x: frame.minX + looked.x, y: frame.minY + looked.y)
+        let wanted = FieldName(role: looked.role, name: looked.name, isSecure: false)
+        func isHere(_ window: AXUIElement) -> Bool { placeOf(window).map { near($0, frame) } ?? false }
+        // All that lies at the place counts, whatever shows on top.
+        let shown = shownAt(place, of: app, isHere)
+        return fieldNow(wanted, at: place, shown: shown, from: windows(of: app).filter(isHere), most: MOST_PARTS, children: inside, frame: placeOf) { part in
+            FieldName.of(wanted) { try words($0, of: part) }
+        }
+    }
+
+    nonisolated static func inside(_ one: AXUIElement) -> [AXUIElement] { attribute(one, kAXChildrenAttribute) as? [AXUIElement] ?? [] }
+
+    /// Every window the app tells of, since it can leave some out of its list, and the sheets on them.
+    nonisolated static func windows(of app: AXUIElement) -> [AXUIElement] {
+        let main = [kAXFocusedWindowAttribute, kAXMainWindowAttribute].compactMap { element(attribute(app, $0)) }
+        let all = (attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []) + inside(app) + main
+        let own = all.reduce(into: [AXUIElement]()) { all, one in
+            if !all.contains(where: { CFEqual($0, one) }) { all.append(one) }
+        }
+        return own + own.flatMap { inside($0).filter { attribute($0, kAXRoleAttribute) as? String == kAXSheetRole as String } }
+    }
+
+    /// What the app shows at a place, with what holds it.
+    nonisolated static func shownAt(_ place: CGPoint, of app: AXUIElement, _ isHere: (AXUIElement) -> Bool) -> [AXUIElement] {
+        var hit: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(app, Float(place.x), Float(place.y), &hit) == .success, let hit,
+              // A sheet's own parts name the window under it, and the sheet as what they stand on.
+              [kAXWindowAttribute, kAXTopLevelUIElementAttribute].contains(where: { element(attribute(hit, $0)).map(isHere) == true }) else { return [] }
+        var parts = [hit]
+        while parts.count < 5, let around = element(attribute(parts.last!, kAXParentAttribute)) { parts.append(around) }
+        return parts
+    }
+
+    /// What an app says of a part of its window, or nil when it says nothing. Throws when it cannot be read.
+    nonisolated static func words(_ which: FieldName.Words, of one: AXUIElement) throws -> String? {
+        func read(_ name: String, of one: AXUIElement) throws -> CFTypeRef? {
+            var value: CFTypeRef?
+            let error = AXUIElementCopyAttributeValue(one, name as CFString, &value)
+            return try said(error, value, for: which)
+        }
+        switch which {
+        case .role: return try read(kAXRoleAttribute, of: one) as? String
+        case .subrole: return try read(kAXSubroleAttribute, of: one) as? String
+        case .title: return try read(kAXTitleAttribute, of: one) as? String
+        case .description: return try read(kAXDescriptionAttribute, of: one) as? String
+        case .placeholder: return try read(kAXPlaceholderValueAttribute, of: one) as? String
+        case .label:
+            guard let label = element(try read(kAXTitleUIElementAttribute, of: one)) else { return nil }
+            let value = try read(kAXValueAttribute, of: label) as? String ?? ""
+            return value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? try read(kAXTitleAttribute, of: label) as? String : value
+        }
     }
 
     nonisolated static func takesPointer(_ point: CGPoint, below window: UInt32) -> UInt32 {

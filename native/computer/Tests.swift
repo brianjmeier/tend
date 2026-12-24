@@ -352,16 +352,96 @@ enum Tests {
         precondition(near(one, one.offsetBy(dx: 1, dy: -1)) && !near(one, two))
         let folder = URL(fileURLWithPath: "/Applications/Tend Beta.app/Contents/MacOS")
         precondition(isTends(program: folder.appendingPathComponent("tend-window"), beside: folder) && !isTends(program: nil, beside: folder) && !isTends(program: URL(fileURLWithPath: "/Applications/Notes.app/Contents/MacOS/Notes"), beside: folder))
-        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: true, panel: .unsure, pointer: Pointer(front: true, lands: false)))
+        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: true, panel: .unsure, pointer: Pointer(front: true, lands: false), field: .secure))
         let read = try JSONSerialization.jsonObject(with: line) as? [String: Any]
         let said = read?["said"] as? [String: Any]
-        precondition(read?["ask"] as? Int == 9 && said?["pid"] as? Int == 4 && said?["secure"] as? Bool == true && said?["panel"] as? String == "unsure" && (said?["app"] as? [String: Any])?["left"] as? Bool == true && (said?["pointer"] as? [String: Bool]) == ["front": true, "lands": false] && line.last == 0x0A)
+        precondition(read?["ask"] as? Int == 9 && said?["pid"] as? Int == 4 && said?["secure"] as? Bool == true && said?["panel"] as? String == "unsure" && (said?["app"] as? [String: Any])?["left"] as? Bool == true && (said?["pointer"] as? [String: Bool]) == ["front": true, "lands": false] && said?["field"] as? String == "secure" && line.last == 0x0A)
+        let looked = try question(#"{"ask":3,"action":"window","window":7,"exclude":[],"field":{"role":"AXTextField","name":"Town","x":10,"y":20.5}}"#).field()
+        precondition(looked == Question.Looked(role: "AXTextField", name: "Town", x: 10, y: 20.5))
+        let unasked = try question(#"{"ask":3,"action":"window","window":7,"exclude":[]}"#).field()
+        precondition(unasked == nil)
         let none = try JSONSerialization.jsonObject(with: noAnswerLine(9)) as? [String: Any]
         precondition(none?["ask"] as? Int == 9 && none?["said"] == nil)
         let nameless = try question(#"{"ask":1,"action":"window","exclude":[]}"#)
         precondition((try? nameless.window()) == nil && (try? nameless.pid()) == nil && (try? nameless.app()) == nil)
         let named = try question(#"{"ask":1,"action":"menus","pid":70}"#).pid()
         precondition(named == 70)
+    }
+
+    /// Whether what stands at a field's place is still the field a look showed.
+    static func asLooked() {
+        func field(_ name: String, _ role: String = "AXTextField", secure: Bool = false) -> FieldName { FieldName(role: role, name: name, isSecure: secure) }
+        func now(_ there: FieldName?...) -> FieldNow { FieldNow(looked: field("Town"), there: there) }
+        precondition(now(field("Town")) == .same && now(field("Row"), field("Town")) == .same)
+        precondition(now(field("Street")) == .changed && now(field("Town", "AXComboBox")) == .changed && now(field("")) == .changed && now() == .changed)
+        precondition(now(field("Town", secure: true)) == .secure && now(field("Street"), field("Password", secure: true)) == .secure)
+        precondition(now(field("Town"), field("Password", secure: true)) == .secure, "a password field at the place is looked for first")
+        precondition(now(field("Town"), nil) == .changed && now(nil) == .changed && now(nil, field("Password", secure: true)) == .secure, "what cannot be read is not the field of the look")
+        precondition(FieldNow(looked: field(""), there: [field("")]) == .same)
+        func read(_ says: [FieldName.Words: String], failing: FieldName.Words? = nil) -> [FieldName?] {
+            FieldName.of(field("Town")) { which in
+                if which == failing { throw Failure("not read") }
+                return says[which]
+            }
+        }
+        precondition(read([.role: "AXTextField", .title: "  ", .description: " Town\n", .placeholder: "Street"]) == [field("Town")])
+        precondition(read([.role: "AXTextField", .label: "Town"]) == [field("Town")] && read([.role: "AXTextField"]) == [field("")])
+        precondition(read([.role: "AXButton", .title: "Town"]) == [] && read([.role: "AXGroup", .subrole: "AXSecureTextField"]) == [field("", "AXGroup", secure: true)])
+        for one in [FieldName.Words.role, .subrole, .title] {
+            precondition(read([.role: "AXTextField", .subrole: "", .title: "Town"], failing: one) == [nil], "a failed reading is not an empty one")
+        }
+        /// A part by macOS's answers for it, where every other attribute is unsupported.
+        func answered(_ role: String, _ answers: [FieldName.Words: AXError], like wanted: FieldName) -> [FieldName?] {
+            FieldName.of(wanted) { which in
+                if which == .role { return role }
+                return try said(answers[which] ?? .attributeUnsupported, nil as String?, for: which)
+            }
+        }
+        // As TextEdit's text answered on a Mac.
+        precondition(answered("AXTextArea", [.description: .failure], like: field("", "AXTextArea")) == [field("", "AXTextArea")])
+        // As Chrome's fields did.
+        precondition(answered("AXTextField", [.subrole: .noValue, .label: .noValue, .placeholder: .noValue], like: field("")) == [field("")])
+        for error in [AXError.failure, .cannotComplete, .invalidUIElement, .apiDisabled] {
+            precondition(answered("AXTextField", [.subrole: error], like: field("")) == [nil], "what kind it is has to be known")
+        }
+        for error in [AXError.cannotComplete, .invalidUIElement] {
+            precondition(answered("AXTextField", [.title: error], like: field("")) == [nil])
+        }
+
+        final class Part {
+            let name: String, frame: CGRect?, inside: [Part]
+            init(_ name: String, _ frame: CGRect?, _ inside: [Part] = []) { (self.name, self.frame, self.inside) = (name, frame, inside) }
+        }
+        func box(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect { CGRect(x: x, y: y, width: w, height: h) }
+        let window = Part("window", box(0, 0, 400, 300), [
+            Part("list", box(0, 200, 400, 100), [Part("row", box(0, 0, 400, 300))]),
+            Part("popover", box(380, 290, 200, 100), [Part("Note", box(420, 320, 100, 20))]),
+            Part("bare", nil, [Part("flat", .zero, [Part("Town", box(20, 40, 100, 20)), Part("Street", box(20, 80, 100, 20))])]),
+        ])
+        func names(_ place: CGPoint, most: Int = 100) -> [String] {
+            partsAt(place, from: [window], most: most, children: { $0.inside }, frame: { $0.frame }).map(\.name)
+        }
+        precondition(names(CGPoint(x: 70, y: 50)) == ["window", "Town"], "\(names(CGPoint(x: 70, y: 50)))")
+        precondition(names(CGPoint(x: 70, y: 90)) == ["window", "Street"] && names(CGPoint(x: 900, y: 90)) == [])
+        precondition(names(CGPoint(x: 450, y: 330)) == ["popover", "Note"], "it hangs over the edge of its window")
+        precondition(names(CGPoint(x: 70, y: 50), most: 1) == ["window"])
+
+        // A list of 100 points in which rows lie further down, over a field of the window itself.
+        let list = Part("window", box(0, 0, 400, 300), [
+            Part("list", box(0, 0, 400, 100), [Part("rows", box(0, 0, 400, 900), [
+                Part("Town", box(20, 40, 100, 20)), Part("Harbour", box(20, 240, 100, 20)), Part("Street", box(20, 640, 100, 20)), Part("Key", box(20, 740, 100, 20)),
+            ])]),
+            Part("Country", box(20, 240, 100, 20)),
+        ])
+        func stands(_ name: String, _ y: CGFloat, most: Int = 100) -> FieldNow {
+            fieldNow(field(name), at: CGPoint(x: 70, y: y), shown: [], from: [list], most: most, children: { $0.inside }, frame: { $0.frame }) { [field($0.name, secure: $0.name == "Key")] }
+        }
+        precondition(stands("Town", 50) == .same && stands("Country", 250) == .same)
+        precondition(stands("Street", 650) == .same, "it is scrolled out of sight, past the edge of its window")
+        precondition(stands("Harbour", 250) == .same, "it is scrolled out of sight, and another field shows at its place")
+        precondition(stands("Harbour", 650) == .changed && stands("Street", 660 + 40) == .changed, "place and name count there too")
+        precondition(stands("Street", 750) == .secure, "a password field counts there too")
+        precondition(stands("Street", 650, most: 7) == .changed && stands("Street", 650, most: 8) == .same, "a window that cannot be searched whole tells nothing")
     }
 
     static func question(_ line: String) throws -> Question {
@@ -607,6 +687,7 @@ enum Tests {
         try makers()
         try replacedWhileRunning()
         try windows()
+        asLooked()
         let context = CGContext(data: nil, width: view.width, height: view.height, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
         let shot = try jpeg(context.makeImage()!)

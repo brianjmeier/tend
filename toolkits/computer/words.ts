@@ -70,12 +70,17 @@ const WHY_REFUSED: { readonly [reason: string]: string } = {
   not_visible:
     "That window is minimized or on another space, so nothing was done. Ask the person to bring it back.",
 };
-const TARGET_CHANGED =
+export const PASSWORD =
+  "That is a password field, and only the person fills those in, even when the password is on the screen or they gave it to you. Ask them to do it.";
+export const WEB_DROPDOWN =
+  "That is a web dropdown, and nothing was done. While its app is in front, choose an option by its name with computer.set. Otherwise take over with computer.takeOver and click it, or leave it to the person.";
+export const TARGET_CHANGED =
   "What you aimed at moved, changed or went away since your look, so nothing was done. Look again, and aim by what it shows now.";
 /** Why the driver sent nothing after comparing the window with the look, or null when that is not why. */
 export const whyRefused = (facts: {
   readonly [key: string]: unknown;
 }): string | null => {
+  if (facts.code === "select_menu_would_raise_window") return WEB_DROPDOWN;
   if (typeof facts.reason !== "string") return null;
   return (
     WHY_REFUSED[facts.reason] ??

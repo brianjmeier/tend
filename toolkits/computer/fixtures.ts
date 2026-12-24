@@ -391,6 +391,12 @@ export type PlayedMac = {
   app(name: string, reads: Partial<AppHere> | "cannot say"): void;
   /** What the helper says of the window that is acted in. */
   now(is: Partial<Now>): void;
+  /** What the helper says of a field, given its row in the look. It is as it was unless a test says more. */
+  fieldIs(
+    says: (looked: {
+      readonly [key: string]: Json;
+    }) => "same" | "secure" | "changed",
+  ): void;
   /** That window is an Open or Save panel. */
   panelIs(window: number): void;
   /** What the helper says an app's menus are called, from the left. */
@@ -423,6 +429,7 @@ export const playMac = (
   const apps = new Map<string, Partial<AppHere> | "cannot say">();
   let now: Now = { secure: false, panel: "none", front: true, lands: true };
   const panels = new Set<Json>();
+  let fieldNow: Parameters<PlayedMac["fieldIs"]>[0] = () => "same";
   let helps: ((asked: { readonly [key: string]: Json }) => object) | null =
     null;
   let menus: Json = { titles: ["Apple", "Notes", "File", "Edit", "Probe"] };
@@ -483,6 +490,11 @@ export const playMac = (
           ...(told.points === undefined
             ? {}
             : { pointer: { front: now.front, lands: now.lands } }),
+          ...(isRecord(told.field)
+            ? {
+                field: fieldNow(told.field as { readonly [key: string]: Json }),
+              }
+            : {}),
         };
   };
   let grants = allowed;
@@ -677,6 +689,9 @@ export const playMac = (
     },
     now: (is) => {
       now = { ...now, ...is };
+    },
+    fieldIs: (says) => {
+      fieldNow = says;
     },
     panelIs: (window) => {
       panels.add(window);

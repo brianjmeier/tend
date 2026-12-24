@@ -42,7 +42,15 @@ import {
   hasPanel,
   PANEL_MARKS,
 } from "./seen";
-import { inOurWords, onlyWhy, plain, tryAgain } from "./words";
+import {
+  inOurWords,
+  onlyWhy,
+  PASSWORD,
+  plain,
+  TARGET_CHANGED,
+  tryAgain,
+  WEB_DROPDOWN,
+} from "./words";
 import { LOST, openDriver, refusedFor, type Driver, type Told } from "./driver";
 import { piecesOf, typesLong, type Sent } from "./typing";
 
@@ -170,16 +178,22 @@ type Standing = {
   readonly panel: "none" | "up" | "unsure";
   /** Whether its app is in front and a pointer would reach it. Null when no points were asked about. */
   readonly pointer: { readonly front: boolean; readonly lands: boolean } | null;
+  /** What became of the field that was asked about since the look. Null when none was. */
+  readonly field: "same" | "secure" | "changed" | null;
 };
 
 const standingIn = (said: Said | null): Standing | null => {
   const app = appIn(said?.app);
-  const { pid, secure, panel, pointer } = said ?? {};
+  const { pid, secure, panel, pointer, field = null } = said ?? {};
   if (
     app === null ||
     typeof pid !== "number" ||
     typeof secure !== "boolean" ||
-    (panel !== "none" && panel !== "up" && panel !== "unsure")
+    (panel !== "none" && panel !== "up" && panel !== "unsure") ||
+    (field !== null &&
+      field !== "same" &&
+      field !== "secure" &&
+      field !== "changed")
   )
     return null;
   const { front, lands }: Said = isRecord(pointer) ? pointer : {};
@@ -192,6 +206,7 @@ const standingIn = (said: Said | null): Standing | null => {
       typeof front === "boolean" && typeof lands === "boolean"
         ? { front, lands }
         : null,
+    field,
   };
 };
 
@@ -562,19 +577,27 @@ const macOn = ({ world, folder }: Tend): Mac => {
     target: Window,
     more: Fields,
   ): Promise<Standing> => {
-    const said = await bar?.ask({
-      action: "window",
-      window: target.window,
-      exclude: leftOutOn(doing.tend),
-      ...more,
-    });
-    const now = standingIn(said ?? null);
-    if (now === null) throw held("unreachable", UNREAD_APPS);
-    if (now.pid !== target.pid) throw held("gone", NO_WINDOW);
-    await judged(doing, now.app);
-    // Its files are no part of the app, whoever's program draws it.
-    if (now.panel === "up") throw held("denied", PANEL);
-    if (now.panel === "unsure") await hasNoPanel(doing, target);
+    const read = async (): Promise<Standing> => {
+      const said = await bar?.ask({
+        action: "window",
+        window: target.window,
+        exclude: leftOutOn(doing.tend),
+        ...more,
+      });
+      const now = standingIn(said ?? null);
+      if (now === null) throw held("unreachable", UNREAD_APPS);
+      if (now.pid !== target.pid) throw held("gone", NO_WINDOW);
+      await judged(doing, now.app);
+      // Its files are no part of the app, whoever's program draws it.
+      if (now.panel === "up") throw held("denied", PANEL);
+      return now;
+    };
+    let now = await read();
+    if (now.panel === "unsure") {
+      await hasNoPanel(doing, target);
+      // That takes the driver a while.
+      now = await read();
+    }
     // It may have been stopped, or have given the Mac back, while the Mac answered.
     doing.signal.throwIfAborted();
     return now;
@@ -674,16 +697,45 @@ const macOn = ({ world, folder }: Tend): Mac => {
       throw held("unreachable", DRIVER_ANEW);
   };
 
+  /** The window as it stands right before the driver writes into a field or presses a key there, with that field held against the look. */
+  const standsAsLooked = async (
+    doing: Doing,
+    target: Window,
+    tool: string,
+    element: string,
+    /** Whether a part of the text is in already. */
+    isBegun: boolean,
+  ): Promise<Standing> => {
+    const seen = looks.get(doing.who.tendy)!.get(target.window)!;
+    const isDropdown = !TYPES.includes(tool) && seen.isWebDropdown(element);
+    const now = await stands(doing, target, {
+      field: seen.fieldOf(element),
+      ...(isDropdown ? { points: [] } : {}),
+    });
+    if (now.field === "secure") throw held("denied", PASSWORD);
+    if (now.field !== "same" && !isBegun) throw held("invalid", TARGET_CHANGED);
+    if (isDropdown && now.pointer?.front !== true)
+      throw held("denied", WEB_DROPDOWN);
+    return now;
+  };
+
   /** Types a text piece by piece, each judged anew, so that it ends when the person stops it or closes the app. */
   const types = async (
     doing: Doing,
     target: Window,
     input: Fields,
   ): Promise<Told> => {
+    let isBegun = false;
     const once = (piece: string, doing: Doing) =>
       inDriversTurn(doing, async () => {
         stillSeen(doing, target);
-        const { secure, app } = await stands(doing, target, {});
+        const { secure, app } = await standsAsLooked(
+          doing,
+          target,
+          "type_text",
+          String(input.element_token),
+          isBegun,
+        );
         if (secure) throw held("denied", SECURE);
         return watched(doing, app, doing.who.tendy, "type_text", {
           pid: target.pid,
@@ -694,7 +746,6 @@ const macOn = ({ world, folder }: Tend): Mac => {
       });
     const pieces = piecesOf(String(input.text));
     if (pieces.length === 1) return unlessClosed(await once(pieces[0]!, doing));
-    let isBegun = false;
     const send = async (piece: string): Promise<Sent> => {
       try {
         const { told, closed } = await once(piece, {
@@ -855,7 +906,11 @@ const macOn = ({ world, folder }: Tend): Mac => {
                 delivery_mode: "foreground",
               });
             }
-            const now = await stands(doing, target, {});
+            const { element_token: element } = input;
+            const now = await (["set_value", ...TYPES].includes(tool) &&
+            typeof element === "string"
+              ? standsAsLooked(doing, target, tool, element, false)
+              : stands(doing, target, {}));
             if (now.secure && TYPES.includes(tool))
               throw held("denied", SECURE);
             return sent(doing, now.app, tool, { ...at, ...input });

@@ -317,6 +317,86 @@ struct Owned: Encodable {
     let panel: Bool
 }
 
+/// A field as its app names it.
+struct FieldName: Equatable {
+    let role: String
+    let name: String
+    let isSecure: Bool
+
+    enum Words { case role, subrole, title, description, label, placeholder }
+
+    /// One part of a window as a field, when it is of the same kind as the one looked for or takes a password. Nil stands for a part that cannot be read.
+    static func of(_ wanted: FieldName, _ read: (Words) throws -> String?) -> [FieldName?] {
+        do {
+            let role = try read(.role) ?? ""
+            let isSecure = [role, try read(.subrole)].contains(kAXSecureTextFieldSubrole as String)
+            guard role == wanted.role || isSecure else { return [] }
+            // In the order the rows of a look take them.
+            for one in [Words.title, .description, .label, .placeholder] {
+                let name = try read(one)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if !name.isEmpty { return [FieldName(role: role, name: name, isSecure: isSecure)] }
+            }
+            return [FieldName(role: role, name: "", isSecure: isSecure)]
+        } catch { return [nil] }
+    }
+}
+
+/// What an app answered for a part, or nil when it has no such thing. Throws when that cannot be known.
+func said<Value>(_ error: AXError, _ value: Value?, for which: FieldName.Words) throws -> Value? {
+    switch error {
+    case .success: return value
+    case .noValue, .attributeUnsupported: return nil
+    // macOS's own text area answers so for its description, each time and to the look as well.
+    case .failure where which != .role && which != .subrole: return nil
+    default: throw Failure("An app could not tell of a field.")
+    }
+}
+
+/// How a field stands to its row in the look.
+enum FieldNow: String, Encodable {
+    case same, secure, changed
+
+    /// `there` is what stands at its place now, with nil for what cannot be read.
+    init(looked: FieldName, there: [FieldName?]) {
+        let read = there.compactMap { $0 }
+        self = read.contains { $0.isSecure } ? .secure : read.count == there.count && read.contains(looked) ? .same : .changed
+    }
+}
+
+/// What lies at a place, from the given windows down. What hangs over their edge counts too, and a part without a size of its own is looked into.
+func partsAt<Part>(_ place: CGPoint, from windows: [Part], most: Int, children: (Part) -> [Part], frame: (Part) -> CGRect?) -> [Part] {
+    var (found, next, read) = (windows.filter { frame($0).map { isAt(place, $0) } ?? false }, windows.flatMap(children), 0)
+    while !next.isEmpty, read < most {
+        read += next.count
+        let framed = next.map { (part: $0, frame: frame($0) ?? .zero) }
+        found += framed.filter { isAt(place, $0.frame) }.map(\.part)
+        next = framed.filter { isAt(place, $0.frame) || $0.frame.isEmpty }.flatMap { children($0.part) }
+    }
+    return found
+}
+
+/// How a field stands to its row in the look, by what lies at its place now.
+func fieldNow<Part>(_ looked: FieldName, at place: CGPoint, shown: [Part], from windows: [Part], most: Int, children: (Part) -> [Part], frame: (Part) -> CGRect?, read: (Part) -> [FieldName?]) -> FieldNow {
+    let there = shown + partsAt(place, from: windows, most: most, children: children, frame: frame)
+    let field = FieldNow(looked: looked, there: there.flatMap(read))
+    // What is scrolled out of sight lies outside of what holds it, so every part of the window is searched for it.
+    guard field == .changed, let all = everyPart(of: windows, most: most, children: children) else { return field }
+    return FieldNow(looked: looked, there: (there + all.filter { frame($0).map { isAt(place, $0) } ?? false }).flatMap(read))
+}
+
+/// Every part of the given windows, from the top down. Nil when there are too many to search.
+func everyPart<Part>(of windows: [Part], most: Int, children: (Part) -> [Part]) -> [Part]? {
+    var (all, next) = (windows, windows.flatMap(children))
+    while !next.isEmpty {
+        all += next
+        if all.count > most { return nil }
+        next = next.flatMap(children)
+    }
+    return all
+}
+
+func isAt(_ place: CGPoint, _ frame: CGRect) -> Bool { frame.insetBy(dx: -1, dy: -1).contains(place) }
+
 /// A window right before it is acted in.
 struct Standing: Encodable {
     let pid: pid_t
@@ -327,6 +407,8 @@ struct Standing: Encodable {
     let panel: Over
     /// Read only when points were asked about.
     let pointer: Pointer?
+    /// Read only when a field was asked about.
+    let field: FieldNow?
 }
 
 /// What a pointer sent to a window would meet.
@@ -821,7 +903,7 @@ struct Question: Decodable {
     let action: Action
     private let fields: KeyedDecodingContainer<Field>
 
-    private enum Field: CodingKey { case ask, action, exclude, pid, app, raise, window, windows, points }
+    private enum Field: CodingKey { case ask, action, exclude, pid, app, raise, window, windows, points, field }
 
     init(from decoder: Decoder) throws {
         fields = try decoder.container(keyedBy: Field.self)
@@ -834,6 +916,14 @@ struct Question: Decodable {
     /// The window that is acted in.
     func window() throws -> UInt32 { try fields.decode(UInt32.self, forKey: .window) }
     func points() throws -> [CGPoint]? { try fields.decodeIfPresent([Act.Spot].self, forKey: .points)?.map { CGPoint(x: $0.x, y: $0.y) } }
+    /// A field by its row in a look, with its middle from the corner of the window.
+    struct Looked: Decodable, Equatable {
+        let role: String
+        let name: String
+        let x: CGFloat
+        let y: CGFloat
+    }
+    func field() throws -> Looked? { try fields.decodeIfPresent(Looked.self, forKey: .field) }
     func windows() throws -> [UInt32] { try fields.decode([UInt32].self, forKey: .windows) }
     /// Whether to bring it to the front first.
     func raise() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .raise) ?? false }

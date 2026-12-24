@@ -7,6 +7,9 @@ export type Spot = { readonly x: number; readonly y: number };
 /** What an action is meant for: an element of the latest look, or a point of its picture. */
 export type Aim = string | Spot;
 
+/** A field as a look showed it, with its middle from the corner of the window. */
+export type Looked = Spot & { readonly role: string; readonly name: string };
+
 type Frame = {
   readonly x: number;
   readonly y: number;
@@ -76,6 +79,10 @@ export type Seen = {
   inMenuBar(aim: Aim): boolean;
   /** Where that was on the person's screens. */
   at(aim: Aim): Spot | null;
+  /** That element as its app named it, to hold it against what is there later. */
+  fieldOf(aim: Aim): Looked | null;
+  /** Whether that is a dropdown of a web page. */
+  isWebDropdown(aim: Aim): boolean;
   /** Where in the window a pointer sent to that element or point goes, since the window may have moved. Empty for a row outside the window, such as one of a menu that hangs over its edge. */
   pointsAt(aim: Aim): readonly Spot[];
 };
@@ -108,6 +115,12 @@ const rowsWithin = (
   return within;
 };
 
+/** What an app calls something. The helper takes the same ones in the same order. */
+const nameOf = (one: { readonly [key: string]: unknown }): string =>
+  [one.title, one.description, one.placeholder].find(
+    (name): name is string => typeof name === "string" && name.trim() !== "",
+  ) ?? "";
+
 const numberOf = (element: unknown): number =>
   Number(/:(\d+)$/.exec(String(element))?.[1] ?? -1);
 
@@ -133,6 +146,8 @@ export const seenIn = (
   const secrets = secretsIn(facts.elements);
   const secure = new Map<string, Frame>();
   const areas = new Set<Aim>();
+  const fields = new Map<Aim, Looked>();
+  const dropdowns = new Set<Aim>();
   const outOfSight = new Set<Aim>();
   if (Array.isArray(facts.elements))
     for (const one of facts.elements) {
@@ -142,10 +157,16 @@ export const seenIn = (
         outOfSight.add(one.element_token);
         continue;
       }
-      elements.set(one.element_token, {
-        x: frame.x + frame.w / 2,
-        y: frame.y + frame.h / 2,
+      const [x, y] = [frame.x + frame.w / 2, frame.y + frame.h / 2];
+      elements.set(one.element_token, { x, y });
+      fields.set(one.element_token, {
+        role: String(one.role),
+        name: nameOf(one).trim(),
+        x: x - bounds.x,
+        y: y - bounds.y,
       });
+      if (one.role === "AXPopUpButton" && one.in_web_content === true)
+        dropdowns.add(one.element_token);
       if (secrets.has(numberOf(one.element_token)))
         secure.set(one.element_token, frame);
       if (one.role === "AXTextArea") areas.add(one.element_token);
@@ -168,6 +189,8 @@ export const seenIn = (
     secrets,
     elements,
     at,
+    fieldOf: (aim) => fields.get(aim) ?? null,
+    isWebDropdown: (aim) => dropdowns.has(aim),
     isTextArea: (aim) => areas.has(aim),
     isOutOfSight: (aim) => outOfSight.has(aim),
     inMenuBar: (aim) => typeof aim === "string" && bar.has(numberOf(aim)),
