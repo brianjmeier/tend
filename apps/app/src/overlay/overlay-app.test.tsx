@@ -20,10 +20,12 @@ import {
   CallId,
   GATE_SAFETY,
   GATE_WORDS,
+  SayId,
   SettingId,
   TendyId,
   type Call,
   type ProposedSettings,
+  type Row,
 } from "../../../../packages/protocol/src/index";
 import {
   type DrawsTendy,
@@ -35,10 +37,17 @@ import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake";
 import { manualClock, seqIds } from "../../../../packages/world/src/fake";
 import { sendsKey, type Stashes } from "../composer/stash";
 import { NOWHERE, type Place } from "../shell/tabs";
+import { ASKED_KEY } from "./asked-here";
+import { PRESSED_AFTER_MS } from "./stood";
 import { pickingNothing } from "../../test-support/files";
 import { fakeScroll } from "../../test-support/scroll";
 import { fakeVisibility } from "../../test-support/visibility";
-import { feetOf, OverlayApp, SETTLE_AFTER_MS } from "./overlay-app";
+import {
+  feetOf,
+  NOT_GIVEN_BACK,
+  OverlayApp,
+  SETTLE_AFTER_MS,
+} from "./overlay-app";
 import { PRESSED_FOR_MS } from "./in-use";
 import { AT_REST, type TrayPort, type TrayShown } from "./tray";
 import { memoryNotes } from "../../test-support/starts";
@@ -84,6 +93,7 @@ const fakeTray = () => {
   const asked: string[] = [];
   const heard: ((shown: TrayShown) => void)[] = [];
   const keyboard: ((has: boolean) => void)[] = [];
+  let isStuck = false;
   const tray: TrayPort = {
     watch: (shown) => {
       heard.push(shown);
@@ -97,6 +107,7 @@ const fakeTray = () => {
     settled: () => void asked.push("settled"),
     letGo: async (inUse, sees) => {
       asked.push(`let go, in use: ${inUse}, ${sees}`);
+      if (isStuck) throw "Home's Tendy could not let the keyboard go";
       return inUse ? "kept" : "let-go";
     },
     keyboard: (has) => {
@@ -111,6 +122,10 @@ const fakeTray = () => {
     told: (shown: TrayShown) => act(() => heard.forEach((each) => each(shown))),
     /** The window gains or loses the keyboard, for a reason the page does not see. */
     has: (keys: boolean) => act(() => keyboard.forEach((each) => each(keys))),
+    /** From now the window cannot let the keyboard go, or can again. */
+    sticks: (now: boolean) => {
+      isStuck = now;
+    },
   };
 };
 
@@ -127,14 +142,18 @@ const calm = (data: Data): Data => ({
 
 const mounted = (data: Data | null) => mountedWith(data, () => NOWHERE);
 
-const clientOf = (data: Data | null, more: Script = {}) =>
+const clientOf = (
+  data: Data | null,
+  more: Script = {},
+  rows: readonly Row[] = [],
+) =>
   fakeClient({
     live: [
       {
         kind: "stand",
         epoch: "e-1",
         n: 0,
-        page: { rows: [], older: null, newer: null },
+        page: { rows, older: null, newer: null },
         open: [],
         queued: [],
       },
@@ -154,10 +173,12 @@ const mountedWith = (
   data: Data | null,
   stashes: Stashes,
   more: Script = {},
+  rows: readonly Row[] = [],
+  paced: (client: Client) => Client = (client) => client,
 ) => {
-  const client = clientOf(data, more);
+  const client = clientOf(data, more, rows);
   return {
-    ...renderOverlay(client, manualClock(FIXTURE_NOW), stashes),
+    ...renderOverlay(paced(client), manualClock(FIXTURE_NOW), stashes),
     client,
   };
 };
@@ -167,7 +188,7 @@ const renderOverlay = (
   clock: ReturnType<typeof manualClock>,
   stashes: Stashes,
 ) => {
-  const { tray, asked, told, has } = fakeTray();
+  const { tray, asked, told, has, sticks } = fakeTray();
   const visibility = fakeVisibility();
   const opened: string[] = [];
   const view = render(
@@ -192,7 +213,7 @@ const renderOverlay = (
       platform="other"
     />,
   );
-  return { view, asked, told, has, clock, visibility, opened };
+  return { view, asked, told, has, sticks, clock, visibility, opened };
 };
 
 /** Holds the call by which the daemon asks the page for the keyboard, and hears what the page says. */
@@ -235,6 +256,10 @@ const GLANCED: Glance = {
   text: "error: expected 2, received 3",
   fingerprint: btoa("x".repeat(256)),
 };
+
+/** What came up has been there long enough to be pressed. */
+const stood = (clock: Pick<ReturnType<typeof manualClock>, "advance">) =>
+  act(async () => clock.advance(PRESSED_AFTER_MS));
 
 const besideScreen = (words: string) => ({
   words,
@@ -623,6 +648,7 @@ describe("Home's Tendy over your other windows", () => {
         .querySelector("[data-overlay]")
         ?.classList.contains("flex-row-reverse"),
     ).toBe(true);
+    await stood(home.clock);
     fireEvent.click(open);
     expect(asked.at(-1)).toBe("press");
     fireEvent.keyDown(open, { key: "Escape", code: "Escape" });
@@ -635,6 +661,7 @@ describe("Home's Tendy over your other windows", () => {
     await act(async () => home.program.carryOn());
     await waitFor(() => expect(asked.at(-1)).toBe("tell true"));
     told({ kind: "told", left: true, up: true });
+    await stood(home.clock);
     fireEvent.click(
       await body().findByRole("button", { name: "Dismiss Home's reply" }),
     );
@@ -761,6 +788,7 @@ describe("Home's Tendy over your other windows", () => {
     await body().findByRole("button", {
       name: "Open Home's reply: Looking.",
     });
+    await stood(home.clock);
     fireEvent.click(
       body().getByRole("button", { name: "Dismiss Home's reply" }),
     );
@@ -824,6 +852,77 @@ describe("Home's Tendy over your other windows", () => {
       body().getByRole("button", { name: "Talk to Home, hearing you" }),
     ).toBeDefined();
     expect((await sprite()).dataset.pose).toBe("attentive");
+  });
+
+  test("news about what was asked over the other windows pops up beside Tendy when a Tendy's mail wakes Home, once, and not after words from Tend's own window", async () => {
+    const home = await connected(OVERLAY_LISTEN);
+    home.show("Shop");
+    home.listen();
+    const { asked, told } = renderOverlay(
+      home.client,
+      home.clock,
+      () => NOWHERE,
+    );
+    const bubble = () =>
+      document.querySelector("[data-overlay-bubble]")?.textContent ?? "";
+    const opened = async () => {
+      await waitFor(() => expect(asked.at(-1)).toBe("tell true"));
+      told({ kind: "told", left: true, up: true });
+    };
+    const dismiss = async () => {
+      await stood(home.clock);
+      fireEvent.click(
+        await body().findByRole("button", { name: "Dismiss Home's reply" }),
+      );
+      await waitFor(() => expect(asked.at(-1)).toBe("tell false"));
+      told({ kind: "away", left: true, up: true });
+    };
+    const pops = () => asked.filter((one) => one === "tell true").length;
+    const announces = (words: string) =>
+      waitFor(() =>
+        expect(document.querySelector("[data-overlay-said]")?.textContent).toBe(
+          words,
+        ),
+      );
+    const heardOut = (words: string) =>
+      act(() =>
+        waitFor(async () => {
+          expect(await home.rows()).toContainEqual(
+            expect.objectContaining({ kind: "mail", words }),
+          );
+          expect(await home.state()).toBe("idle");
+        }),
+      );
+    await waitFor(() => expect(asked).toContain("holds talk"));
+    const perilla = await act(() => home.builder());
+    const mic = await home.microphone();
+    home.program.play([{ kind: "say", text: "Perilla is on it." }]);
+    await act(() => mic.speak("Hey Tendy, tell me when it is live"));
+    await opened();
+    await waitFor(() => expect(bubble()).toContain("Perilla is on it."));
+    await announces("Perilla is on it.");
+    await dismiss();
+
+    home.program.play([{ kind: "say", text: "It is live." }]);
+    await act(() => home.mail(perilla, "The page is live."));
+    await opened();
+    await waitFor(() => expect(bubble()).toContain("It is live."));
+    await announces("It is live.");
+    await dismiss();
+
+    home.program.play([]);
+    await act(() => home.mail(perilla, "The logs are clean."));
+    await heardOut("The logs are clean.");
+    expect(pops()).toBe(2);
+
+    home.program.play([{ kind: "say", text: "Right." }]);
+    await act(() => home.ask("Now the footer."));
+    await opened();
+    await dismiss();
+    home.program.play([{ kind: "say", text: "The footer is in." }]);
+    await act(() => home.mail(perilla, "The footer is in."));
+    await heardOut("The footer is in.");
+    expect(pops()).toBe(3);
   });
 
   test("when Home's reply comes, the person's words fade out beneath it in the same bubble, so the bubble is never empty between them", async () => {
@@ -1356,6 +1455,7 @@ describe("Home's Tendy over your other windows", () => {
       name: "Open Home's reply: The lockfile is stale.",
     });
     expect(body().getByText(unseen)).toBeDefined();
+    await stood(home.clock);
     fireEvent.click(
       body().getByRole("button", { name: "Dismiss Home's reply" }),
     );
@@ -1604,7 +1704,7 @@ const MOSS = TendyId.spelled("t-moss");
 
 const proposedByHome = (
   question: string,
-  settings: ProposedSettings,
+  settings: ProposedSettings | null,
 ): Call => ({
   id: CallId.spelled("ask-proposed"),
   from: JUNIPER,
@@ -1881,25 +1981,25 @@ describe("a set of settings Home's Tendy proposes, answered over your other wind
   });
 });
 
+const SIGN_IN = "https://accounts.example.test/device?code=WXYZ-1234";
+
+const signInByHome: Call = {
+  id: CallId.spelled("ask-sign-in"),
+  from: JUNIPER,
+  askedBy: "tendy",
+  key: null,
+  version: 1,
+  changes: [],
+  context: "The sign-in code lasts five minutes.",
+  raisedAt: "2026-11-11T10:50:00Z",
+  wants: {
+    kind: "look",
+    what: "The sign-in page for gcloud",
+    at: { kind: "link", url: SIGN_IN },
+  },
+};
+
 describe("a link in a card over your other windows", () => {
-  const SIGN_IN = "https://accounts.example.test/device?code=WXYZ-1234";
-
-  const signInByHome: Call = {
-    id: CallId.spelled("ask-sign-in"),
-    from: JUNIPER,
-    askedBy: "tendy",
-    key: null,
-    version: 1,
-    changes: [],
-    context: "The sign-in code lasts five minutes.",
-    raisedAt: "2026-11-11T10:50:00Z",
-    wants: {
-      kind: "look",
-      what: "The sign-in page for gcloud",
-      at: { kind: "link", url: SIGN_IN },
-    },
-  };
-
   test("Open link hands the address to the shell's opener from right there, and the overlay neither follows it nor sends you to Tend's own window", async () => {
     const { told, opened } = mountedWith(
       { ...calm(fixture()), asks: [signInByHome] },
@@ -1914,5 +2014,863 @@ describe("a link in a card over your other windows", () => {
       followed,
       document.body.textContent?.includes("opens from Tend's own window"),
     ]).toEqual([[SIGN_IN], false, false]);
+  });
+});
+
+describe("a card that a Tendy in Home raises after words over your other windows", () => {
+  const base = calm(fixture());
+  const HOME = base.tendies.find((one) => one.parent === null)!;
+  const PERILLA = base.tendies.find((one) => one.parent === HOME.id)!;
+  const cardAs = (id: string, minute: number, question: string): Call => ({
+    ...proposedByHome(question, null),
+    id: CallId.spelled(id),
+    from: PERILLA.id,
+    askedBy: "tendy",
+    key: null,
+    raisedAt: `2026-11-11T10:${minute}:00Z`,
+  });
+  const FIRST = cardAs("ask-chrome", 41, "Use Chrome?");
+  const SECOND = cardAs("ask-footer", 42, "Which footer?");
+  const words = (n: number, id: string) => ({
+    n,
+    at: `2026-11-11T10:4${n}:00Z`,
+    row: {
+      kind: "person" as const,
+      words: "Put the page up.",
+      id: SayId.spelled(id),
+      files: [],
+      pointed: [],
+      how: { kind: "typed" as const, from: "here" as const },
+    },
+  });
+  /** What the page keeps, so that the next page mounted with it is this one after a reload. Its words went out once these cards were here. */
+  const askedAfter = (...before: readonly Call[]): Stashes => {
+    const asked = [{ id: "here", before: before.map(({ id }) => id) }];
+    const places = new Map([[ASKED_KEY, JSON.stringify(asked)]]);
+    return (key) => ({
+      read: () => places.get(key) ?? null,
+      write: (text) => void places.set(key, text),
+    });
+  };
+  const withCards = async (
+    asks: readonly Call[],
+    rows = [words(0, "here")],
+    stashes: Stashes = askedAfter(),
+    more: Script = {},
+    paced?: (client: Client) => Client,
+  ) => {
+    const mount = mountedWith(
+      { ...base, asks },
+      stashes,
+      {
+        "asks.answer": () =>
+          answered({
+            ask: "ask-chrome",
+            by: "person",
+            at: "2026-11-11T10:51:00Z",
+            undoUntil: "2026-11-11T10:51:10Z",
+            replies: [{ kind: "picked", labels: ["Save"], words: "" }],
+          }),
+        "asks.answeredFrom": () => answered({ kind: "done", done: {} }),
+        ...more,
+      },
+      rows,
+      paced,
+    );
+    await waitFor(() => expect(mount.asked).toContain("holds talk"));
+    const { client, asked, told } = mount;
+    let changes = 0;
+    return {
+      ...mount,
+      /** A row that comes into Home's chat. */
+      says: (row: Row) =>
+        act(async () => {
+          changes += 1;
+          client.tell({
+            kind: "change",
+            n: changes,
+            change: { kind: "row", row },
+          });
+        }),
+      tells: () => asked.filter((one) => one.startsWith("tell")),
+      show: (next: readonly Call[]) =>
+        act(async () => client.show({ ...base, asks: next })),
+      popped: async () => {
+        await waitFor(() => expect(asked.at(-1)).toBe("tell true"));
+        told({ kind: "told", left: true, up: true });
+      },
+      opens: () => told({ kind: "open", left: true, up: true }),
+      stands: () => act(async () => mount.clock.advance(PRESSED_AFTER_MS)),
+      held: () =>
+        document.querySelector("[data-overlay-card]")?.hasAttribute("inert"),
+      answeredFrom: () =>
+        client.calls
+          .filter(({ name }) => name === "asks.answeredFrom")
+          .map(({ input }) => input),
+      answers: () =>
+        client.calls
+          .filter(({ name }) => name === "asks.answer")
+          .map(({ input }) => input),
+      cards: () =>
+        [...document.querySelectorAll<HTMLElement>("[data-overlay-card]")].map(
+          (one) => one.dataset.overlayCard,
+        ),
+    };
+  };
+  const GAVE_BACK = "let go, in use: false, told";
+  const line = () =>
+    document.querySelector('[data-overlay-bubble="card"]')?.textContent;
+
+  test("the bubble names who asks and what, and that another waits; a press opens the chat with that card, and its own press answers it", async () => {
+    const m = await withCards([SECOND, FIRST]);
+    await m.popped();
+    expect(line()).toBe(`${PERILLA.name} asks: Use Chrome?Another card waits.`);
+    await m.stands();
+    fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
+    expect([m.asked.at(-1), m.answers()]).toEqual(["press", []]);
+    m.opens();
+    expect([m.cards(), m.held()]).toEqual([["ask-chrome"], true]);
+    await m.stands();
+    expect(m.held()).toBe(false);
+    const card = body().getByRole("article", {
+      name: `${PERILLA.name} asks: Use Chrome?`,
+    });
+    expect(document.activeElement).toBe(
+      body().getByRole("textbox", { name: "Message" }),
+    );
+    await act(
+      async () =>
+        void fireEvent.click(within(card).getByRole("radio", { name: "Save" })),
+    );
+    expect(m.answers()).toEqual([
+      expect.objectContaining({ ask: FIRST.id, version: FIRST.version }),
+    ]);
+    await waitFor(() =>
+      expect(m.answeredFrom()).toEqual([{ ask: FIRST.id, garden: HOME.id }]),
+    );
+    await m.show([SECOND]);
+    expect([m.cards(), m.held()]).toEqual([["ask-footer"], true]);
+    await m.show([]);
+    expect(m.cards()).toEqual([]);
+  });
+
+  /** The Mac draws Home out at work, and the daemon says no more until the test loses it. */
+  const outAtWork = async () => {
+    const lost = Promise.withResolvers<void>();
+    let isTold = false;
+    const m = await withCards(
+      [],
+      undefined,
+      undefined,
+      {
+        "overlay.here": () =>
+          isTold
+            ? failed(503, "unreachable", "Tend's daemon is not answering")
+            : answered({ changes: 1, tendy: { n: 1, drawn: "hidden" } }),
+      },
+      (client) => ({
+        ...client,
+        call: (async (name: string, input: unknown) => {
+          if (name === "overlay.here" && isTold) await lost.promise;
+          const told = await client.call(name as never, input as never);
+          isTold ||= name === "overlay.here";
+          return told;
+        }) as Client["call"],
+      }),
+    );
+    const isSeen = (what: string): boolean => {
+      const one = document.querySelector(what);
+      return one !== null && one.closest(".invisible") === null;
+    };
+    const isDrawn = () => isSeen("[data-sprite=home]");
+    await waitFor(() => expect(isDrawn()).toBe(false));
+    return {
+      ...m,
+      isSeen,
+      isDrawn,
+      loses: () => act(async () => lost.resolve()),
+    };
+  };
+
+  test("while the Mac draws Home out at work, a card's line shows beside the place Home left, a press opens the chat with the card, and it is answered there", async () => {
+    const m = await outAtWork();
+    await m.show([FIRST]);
+    await m.popped();
+    const place = (await sprite()).closest("button")!;
+    const bubble = document.querySelector("[data-overlay-bubble]")!;
+    expect([line(), m.isSeen("[data-overlay-bubble]"), m.isDrawn()]).toEqual([
+      `${PERILLA.name} asks: Use Chrome?`,
+      true,
+      false,
+    ]);
+    expect([place.style.width, place.parentElement]).toEqual([
+      `${AT_REST.width}px`,
+      bubble.parentElement,
+    ]);
+    await m.stands();
+    fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
+    expect(m.asked.at(-1)).toBe("press");
+    m.opens();
+    await m.stands();
+    expect([m.cards(), m.isSeen("[data-overlay-card]"), m.isDrawn()]).toEqual([
+      ["ask-chrome"],
+      true,
+      false,
+    ]);
+    await act(
+      async () =>
+        void fireEvent.click(body().getByRole("radio", { name: "Save" })),
+    );
+    expect(m.answers()).toEqual([expect.objectContaining({ ask: FIRST.id })]);
+  });
+
+  test("a line that is up stays as it is when the overlay draws Home again, as when it loses the daemon", async () => {
+    const m = await outAtWork();
+    await m.show([FIRST]);
+    await m.popped();
+    const bubble = document.querySelector("[data-overlay-bubble]");
+    await m.stands();
+    const before = m.asked.length;
+    await m.loses();
+    await waitFor(() => expect(m.isDrawn()).toBe(true));
+    expect([
+      line(),
+      document.querySelector("[data-overlay-bubble]") === bubble,
+      m.asked.slice(before),
+    ]).toEqual([`${PERILLA.name} asks: Use Chrome?`, true, []]);
+    fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
+    expect(m.asked.at(-1)).toBe("press");
+  });
+
+  test("a card that asks to sign in has its line, and its link opens in the browser from the card above the chat", async () => {
+    const m = await withCards([signInByHome]);
+    await m.popped();
+    expect(line()).toContain("The sign-in page for gcloud");
+    await m.stands();
+    fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
+    m.opens();
+    await m.stands();
+    const card = document.querySelector<HTMLElement>("[data-overlay-card]")!;
+    fireEvent.click(within(card).getByRole("link", { name: "Open link" }));
+    expect([m.cards(), m.opened, m.answers()]).toEqual([
+      ["ask-sign-in"],
+      [SIGN_IN],
+      [],
+    ]);
+  });
+
+  test("Home's own card has its line too, in Home's name, and stands once: above the chat in its turn, and not in the chat as well", async () => {
+    const own = { ...cardAs("ask-own", 43, "Which page?"), from: HOME.id };
+    const m = await withCards([own, FIRST]);
+    await m.popped();
+    expect(line()).toBe(`${PERILLA.name} asks: Use Chrome?Another card waits.`);
+    m.opens();
+    const drawn = () =>
+      body()
+        .getAllByRole("article")
+        .map((one) => one.getAttribute("aria-label"));
+    expect(drawn()).toEqual([`${PERILLA.name} asks: Use Chrome?`]);
+    m.told({ kind: "away", left: true, up: true });
+    await m.show([own]);
+    m.opens();
+    expect([m.cards(), drawn()]).toEqual([
+      ["ask-own"],
+      [`${HOME.name} asks: Which page?`],
+    ]);
+    await m.stands();
+    fireEvent.click(body().getByRole("button", { name: "Skip for now" }));
+    expect(body().queryAllByRole("article")).toEqual([]);
+    cleanup();
+
+    const alone = await withCards([own]);
+    await alone.popped();
+    expect(line()).toBe(`${HOME.name} asks: Which page?`);
+    cleanup();
+
+    const before = await withCards([own], undefined, askedAfter(own));
+    before.opens();
+    expect([before.tells(), before.cards(), drawn()]).toEqual([
+      [],
+      [],
+      [`${HOME.name} asks: Which page?`],
+    ]);
+  });
+
+  test("a question of Home's that the message box answers stays in sight: in the chat while another card is up or once it was skipped, and never twice", async () => {
+    const plain = cardAs("ask-own", 43, "Which page?");
+    if (plain.wants.kind !== "answer") throw new Error("no question");
+    const own: Call = {
+      ...plain,
+      from: HOME.id,
+      askedBy: "program",
+      wants: {
+        ...plain.wants,
+        questions: plain.wants.questions.map((one) => ({
+          ...one,
+          ownWords: "shown" as const,
+        })),
+      },
+    };
+    const drawn = () =>
+      body()
+        .getAllByRole("article")
+        .map((one) => one.getAttribute("aria-label"));
+    const m = await withCards([FIRST, own]);
+    await m.popped();
+    m.opens();
+    expect([m.cards(), drawn()]).toEqual([
+      ["ask-chrome"],
+      [`${PERILLA.name} asks: Use Chrome?`, `${HOME.name} asks: Which page?`],
+    ]);
+    await m.show([own]);
+    expect([m.cards(), drawn()]).toEqual([
+      ["ask-own"],
+      [`${HOME.name} asks: Which page?`],
+    ]);
+    await m.stands();
+    fireEvent.click(body().getByRole("button", { name: "Skip for now" }));
+    expect([m.cards(), drawn()]).toEqual([
+      [],
+      [`${HOME.name} asks: Which page?`],
+    ]);
+  });
+
+  test("a card changed under the pointer takes no press for half a second, keeps the words being typed in it, and then answers as it stands", async () => {
+    const m = await withCards([FIRST]);
+    m.opens();
+    await m.stands();
+    const save = () => body().getByRole("radio", { name: "Save" });
+    const answered = () => act(async () => void fireEvent.click(save()));
+    act(() => save().focus());
+    await m.show([{ ...FIRST, version: FIRST.version + 1 }]);
+    expect([m.held(), document.activeElement === save()]).toEqual([
+      false,
+      true,
+    ]);
+    await answered();
+    expect(m.answers()).toEqual([]);
+    await m.stands();
+    await answered();
+    expect(m.answers()).toEqual([
+      expect.objectContaining({ ask: FIRST.id, version: FIRST.version + 1 }),
+    ]);
+  });
+
+  test("a click in the line's first half second, meant for the app beneath it, neither opens the chat nor puts the line away, and gives that app the keyboard back, also when the line names the next card", async () => {
+    const m = await withCards([FIRST]);
+    await m.popped();
+    const clicked = () => {
+      const before = m.asked.length;
+      fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
+      fireEvent.click(
+        body().getByRole("button", { name: "Hide this: the card still waits" }),
+      );
+      return m.asked.slice(before);
+    };
+    expect([clicked(), line()]).toEqual([
+      [GAVE_BACK, GAVE_BACK],
+      `${PERILLA.name} asks: Use Chrome?`,
+    ]);
+    await m.stands();
+    await m.show([SECOND]);
+    expect([clicked(), line()]).toEqual([
+      [GAVE_BACK, GAVE_BACK],
+      `${PERILLA.name} asks: Which footer?`,
+    ]);
+    await m.stands();
+    fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
+    expect(m.asked.at(-1)).toBe("press");
+  });
+
+  const said = (n: number, minute: number, words: string): Row => ({
+    n,
+    at: `2026-11-11T10:${minute}:00Z`,
+    row: { kind: "agent", words, ended: { kind: "whole" } },
+  });
+  const reply = () =>
+    document.querySelector('[data-overlay-bubble="reply"]')?.textContent;
+  const hides = (words: string) =>
+    fireEvent.click(body().getByRole("button", { name: words }));
+
+  test("Home's reply that comes while an older card's line is up shows in its place, and once it is put away the line has its turn", async () => {
+    const m = await withCards([FIRST]);
+    await m.popped();
+    expect(line()).toBe(`${PERILLA.name} asks: Use Chrome?`);
+    await m.says(said(1, 45, "The footer is in."));
+    expect([line(), reply()]).toEqual([undefined, "The footer is in."]);
+    await m.stands();
+    hides("Dismiss Home's reply");
+    expect([line(), reply()]).toEqual([
+      `${PERILLA.name} asks: Use Chrome?`,
+      undefined,
+    ]);
+  });
+
+  test("putting a line or Home's reply away, by its press or with Escape, gives the keyboard back to the person's app, also when another takes its place at once", async () => {
+    const m = await withCards([FIRST]);
+    await m.popped();
+    await m.says(said(1, 45, "The footer is in."));
+    await m.stands();
+    const gaveBack = () => m.asked.filter((one) => one === GAVE_BACK).length;
+    expect(gaveBack()).toBe(0);
+    hides("Dismiss Home's reply");
+    expect([line(), gaveBack()]).toEqual([
+      `${PERILLA.name} asks: Use Chrome?`,
+      1,
+    ]);
+    fireEvent.keyDown(
+      body().getByRole("button", { name: /^Open the card\./ }),
+      {
+        key: "Escape",
+        code: "Escape",
+      },
+    );
+    await waitFor(() => expect(m.asked.at(-1)).toBe("tell false"));
+    expect(gaveBack()).toBe(2);
+  });
+
+  test("when the window cannot let the keyboard go, a note beside Tendy says so until the keyboard is back, as when they click in their app, or they put the note away", async () => {
+    const m = await withCards([FIRST, SECOND]);
+    const note = () => body().queryByText(NOT_GIVEN_BACK) !== null;
+    const next = `${PERILLA.name} asks: Which footer?`;
+    await m.popped();
+    await m.stands();
+    m.sticks(true);
+    hides("Hide this: the card still waits");
+    await waitFor(() => expect(note()).toBe(true));
+    expect(line()).toContain(next);
+
+    m.sticks(false);
+    fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
+    await waitFor(() => expect(note()).toBe(false));
+
+    m.sticks(true);
+    fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
+    await waitFor(() => expect(note()).toBe(true));
+    m.has(false);
+    expect(note()).toBe(false);
+
+    await m.stands();
+    hides("Hide this: the card still waits");
+    await waitFor(() => expect(note()).toBe(true));
+    expect(line()).toBeUndefined();
+    hides("Dismiss this note");
+    await waitFor(() => expect(m.asked.at(-1)).toBe("tell false"));
+    m.told({ kind: "away", left: true, up: true });
+    await act(async () => {});
+    expect(m.tells().at(-1)).toBe("tell false");
+  });
+
+  test("when the chat closes and the window cannot let the keyboard go, the same note says so, each time, also when the shortcut closed it, which the page never sees", async () => {
+    const m = await withCards([]);
+    const closes = () => m.told({ kind: "away", left: true, up: true });
+    const note = () => body().queryByText(NOT_GIVEN_BACK) !== null;
+    m.opens();
+    closes();
+    await act(async () => {});
+    expect([m.asked.at(-1), m.tells()]).toEqual([
+      "let go, in use: false, away",
+      [],
+    ]);
+
+    m.sticks(true);
+    m.opens();
+    closes();
+    await m.popped();
+    expect(note()).toBe(true);
+    m.opens();
+    expect(note()).toBe(false);
+    closes();
+    await m.popped();
+    expect(note()).toBe(true);
+    m.has(false);
+    await waitFor(() => expect(m.asked.at(-1)).toBe("tell false"));
+  });
+
+  test("a click in the first half second of Home's reply neither opens the chat nor puts it away, and a reply that grows can be pressed all along", async () => {
+    const m = await withCards([]);
+    await m.says(said(1, 40, "Perilla is on it."));
+    await m.popped();
+    const clicked = () => {
+      const before = m.asked.length;
+      fireEvent.click(
+        body().getByRole("button", { name: /^Open Home's reply/ }),
+      );
+      return m.asked.slice(before);
+    };
+    expect(clicked()).toEqual([GAVE_BACK]);
+    hides("Dismiss Home's reply");
+    expect(reply()).toBe("Perilla is on it.");
+    await m.stands();
+    await m.says(said(2, 40, "The page is up."));
+    expect([reply(), clicked()]).toEqual(["The page is up.", ["press"]]);
+  });
+
+  test("a card that comes while an older reply is up shows in its place, and once its line is put away the reply has its turn", async () => {
+    const m = await withCards([]);
+    await m.says(said(1, 40, "Perilla is on it."));
+    await m.popped();
+    expect(reply()).toBe("Perilla is on it.");
+    await m.show([FIRST]);
+    expect([line(), reply()]).toEqual([
+      `${PERILLA.name} asks: Use Chrome?`,
+      undefined,
+    ]);
+    await m.stands();
+    hides("Hide this: the card still waits");
+    expect([line(), reply()]).toEqual([undefined, "Perilla is on it."]);
+  });
+
+  test("which of a card and Home's reply came last goes by when each came here, not by the clocks of the machines they come from", async () => {
+    const m = await withCards([]);
+    await m.says(said(1, 59, "Perilla is on it."));
+    await m.popped();
+    await m.show([FIRST]);
+    expect([line(), reply()]).toEqual([
+      `${PERILLA.name} asks: Use Chrome?`,
+      undefined,
+    ]);
+    await m.says(said(2, 40, "The footer is in."));
+    expect([line(), reply()]).toEqual([undefined, "The footer is in."]);
+    await m.show([FIRST, SECOND]);
+    expect(reply()).toBe("The footer is in.");
+  });
+
+  test("a second card that comes while the chat holds the first is named once the chat is closed, and the first is not named again", async () => {
+    const m = await withCards([FIRST]);
+    await m.popped();
+    m.opens();
+    expect(m.cards()).toEqual(["ask-chrome"]);
+    await m.show([FIRST, SECOND]);
+    expect(m.cards()).toEqual(["ask-chrome"]);
+    m.told({ kind: "away", left: true, up: true });
+    await m.popped();
+    expect(line()).toBe(
+      `${PERILLA.name} asks: Which footer?Another card waits.`,
+    );
+    await m.stands();
+    hides("Hide this: the card still waits");
+    await waitFor(() => expect(m.asked.at(-1)).toBe("tell false"));
+  });
+
+  test("when the card that has the keyboard goes, by its answer or by Skip, the message box has it, and Escape puts the chat away", async () => {
+    const box = () => body().getByRole("textbox", { name: "Message" });
+    const save = () => body().getByRole("radio", { name: "Save" });
+    const m = await withCards([FIRST, SECOND]);
+    m.opens();
+    await m.stands();
+    act(() => save().focus());
+    await act(async () => void fireEvent.click(save()));
+    await m.show([SECOND]);
+    expect([m.cards(), document.activeElement]).toEqual([
+      ["ask-footer"],
+      box(),
+    ]);
+    await m.stands();
+    const skip = body().getByRole("button", { name: "Skip for now" });
+    act(() => skip.focus());
+    fireEvent.click(skip);
+    expect([m.cards(), document.activeElement]).toEqual([[], box()]);
+    fireEvent.keyDown(document.activeElement!, {
+      key: "Escape",
+      code: "Escape",
+    });
+    expect(m.asked.at(-1)).toBe("put away");
+  });
+
+  test("a card that goes takes the keyboard from nothing else", async () => {
+    const m = await withCards([FIRST]);
+    m.opens();
+    await m.stands();
+    const tendy = body().getByRole("button", { name: /^Talk to Home/ });
+    act(() => body().getByRole("radio", { name: "Save" }).focus());
+    act(() => tendy.focus());
+    await m.show([]);
+    expect([m.cards(), document.activeElement]).toEqual([[], tendy]);
+    cleanup();
+
+    const nowhere = await withCards([FIRST]);
+    nowhere.opens();
+    await nowhere.stands();
+    act(() => body().getByRole("radio", { name: "Save" }).focus());
+    act(() => body().getByRole("radio", { name: "Save" }).blur());
+    await nowhere.show([]);
+    expect(document.activeElement).toBe(document.body);
+    cleanup();
+
+    const sending = await withCards([FIRST]);
+    sending.opens();
+    await sending.stands();
+    const press = body().getByRole<HTMLButtonElement>("radio", {
+      name: "Save",
+    });
+    act(() => press.focus());
+    press.disabled = true;
+    act(() => press.blur());
+    await sending.show([]);
+    expect(document.activeElement).toBe(
+      body().getByRole("textbox", { name: "Message" }),
+    );
+  });
+
+  test("a screen reader hears that a card came, once, and not again when what is around its line changes", async () => {
+    const m = await withCards([]);
+    const heard = document.querySelector("[data-overlay-said]")!;
+    expect([heard.getAttribute("role"), heard.textContent]).toEqual([
+      "status",
+      "",
+    ]);
+    const changes: string[] = [];
+    const watching = new MutationObserver(
+      () => void changes.push(heard.textContent ?? ""),
+    );
+    watching.observe(heard, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    await m.show([FIRST]);
+    await m.popped();
+    await m.show([FIRST, SECOND]);
+    await m.show([{ ...FIRST, version: FIRST.version + 1 }, SECOND]);
+    await act(async () => {});
+    expect([line(), changes]).toEqual([
+      `${PERILLA.name} asks: Use Chrome?Another card waits.`,
+      [`${PERILLA.name} asks: Use Chrome?`],
+    ]);
+    await m.show([]);
+    await waitFor(() => expect(heard.textContent).toBe(""));
+    watching.disconnect();
+  });
+
+  const spoken = () =>
+    document.querySelector("[data-overlay-said]")!.textContent;
+  const turn = (n: number, edge: "opened" | "ended" | "stopped"): Row => ({
+    n,
+    at: "2026-11-11T10:50:00Z",
+    row: { kind: "turn", edge },
+  });
+
+  test("a screen reader hears Home's reply once it is whole, not as it grows, each one also when its words are the same, and then what takes its place", async () => {
+    const m = await withCards([FIRST]);
+    await m.popped();
+    const asks = `${PERILLA.name} asks: Use Chrome?`;
+    const heard = [spoken()];
+    await m.says(said(1, 45, "Done."));
+    heard.push(spoken());
+    await m.says(said(2, 45, "The footer is in."));
+    heard.push(spoken());
+    await m.says(turn(3, "ended"));
+    heard.push(spoken());
+    expect([reply(), heard]).toEqual([
+      "The footer is in.",
+      [asks, asks, asks, "The footer is in."],
+    ]);
+
+    await m.says(words(4, "here"));
+    await m.says(said(5, 46, "The footer is in."));
+    const before = document.querySelector("[data-overlay-said]")!.firstChild;
+    await m.says(turn(6, "stopped"));
+    const after = document.querySelector("[data-overlay-said]")!.firstChild;
+    expect([spoken(), before === after]).toEqual(["The footer is in.", false]);
+
+    await m.stands();
+    hides("Dismiss Home's reply");
+    expect(spoken()).toBe(asks);
+    await m.stands();
+    hides("Hide this: the card still waits");
+    m.told({ kind: "away", left: true, up: true });
+    expect(spoken()).toBe("");
+  });
+
+  test("a card's line that the person's words interrupt is not read out again when it comes back", async () => {
+    const speaks = Promise.withResolvers<void>();
+    const ear = { started: true, ready: true, level: 0 };
+    let isHeard = false;
+    const m = await withCards(
+      [FIRST],
+      undefined,
+      undefined,
+      {
+        "settings.listHere": () =>
+          answered([
+            TURNED_ON,
+            overlaySetting("overlay.listen", true, { kind: "toggle" }, false),
+          ]),
+        "overlay.listen": () =>
+          answered({ kind: "done", done: { listening: true } }),
+        "overlay.heard": () => {
+          if (isHeard)
+            return failed(503, "unreachable", "Tend's daemon is not answering");
+          isHeard = true;
+          const at = new Date(FIXTURE_NOW + 1_000).toISOString();
+          const lines = [
+            { kind: "hearing", n: 1, said: "Hey Tendy, why is it red", at },
+          ];
+          return answered({ kind: "heard", lines, ...ear });
+        },
+      },
+      (client) => ({
+        ...client,
+        call: (async (name: string, input: unknown) => {
+          if (name === "overlay.heard" && !isHeard) await speaks.promise;
+          return client.call(name as never, input as never);
+        }) as Client["call"],
+      }),
+    );
+    await m.popped();
+    const status = document.querySelector("[data-overlay-said]")!;
+    const came = status.firstChild;
+    expect(status.textContent).toBe(`${PERILLA.name} asks: Use Chrome?`);
+    await act(async () => speaks.resolve());
+    await waitFor(() =>
+      expect(document.querySelector("[data-overlay-heard]")).not.toBeNull(),
+    );
+    expect(line()).toBeUndefined();
+    act(() => m.clock.advance(30_000));
+    await waitFor(() =>
+      expect(line()).toBe(`${PERILLA.name} asks: Use Chrome?`),
+    );
+    expect([status.firstChild === came, status.textContent]).toEqual([
+      true,
+      `${PERILLA.name} asks: Use Chrome?`,
+    ]);
+  });
+
+  test("a card counts as after the person's words when it came here after they went out here, whatever the clock of its machine says, also after a reload", async () => {
+    const kept = askedAfter();
+    const m = await withCards([FIRST], [], kept);
+    m.opens();
+    const box = body().getByRole("textbox", { name: "Message" });
+    fireEvent.change(box, { target: { value: "Put the page up." } });
+    fireEvent.keyDown(box, { key: "Enter", code: "Enter" });
+    const sent = await waitFor(() => {
+      const say = m.client.calls.find(({ name }) => name === "tendies.say");
+      return (
+        (say?.input as { readonly id: string } | undefined)?.id ??
+        Promise.reject(new Error("nothing sent"))
+      );
+    });
+    const row = { ...words(5, sent), n: 1 };
+    await m.says(row);
+    m.told({ kind: "away", left: true, up: true });
+
+    const behind = { ...SECOND, raisedAt: "2026-11-11T09:00:00Z" };
+    await m.show([FIRST, behind]);
+    await m.popped();
+    const next = `${PERILLA.name} asks: Which footer?`;
+    expect(line()).toBe(next);
+    cleanup();
+
+    const ahead = { ...FIRST, raisedAt: "2026-11-11T12:00:00Z" };
+    const reloaded = await withCards([ahead, behind], [row], kept);
+    await reloaded.popped();
+    expect(line()).toBe(next);
+  });
+
+  test("putting a line away puts away only the card it named: one that came just before has its own line next, also after a reload", async () => {
+    const kept = askedAfter();
+    const m = await withCards([FIRST], undefined, kept);
+    await m.popped();
+    await m.stands();
+    await m.show([FIRST, SECOND]);
+    hides("Hide this: the card still waits");
+    const next = `${PERILLA.name} asks: Which footer?Another card waits.`;
+    expect(line()).toBe(next);
+    cleanup();
+
+    const reloaded = await withCards([FIRST, SECOND], undefined, kept);
+    await reloaded.popped();
+    expect(line()).toBe(next);
+    await reloaded.stands();
+    hides("Hide this: the card still waits");
+    await waitFor(() => expect(reloaded.asked.at(-1)).toBe("tell false"));
+  });
+
+  test("a card put away or skipped stays so after a reload, and a newer one still has its line", async () => {
+    const kept = askedAfter();
+    const hidden = await withCards([FIRST], undefined, kept);
+    await hidden.popped();
+    await hidden.stands();
+    hides("Hide this: the card still waits");
+    cleanup();
+
+    const again = await withCards([FIRST], undefined, kept);
+    expect(again.tells()).toEqual([]);
+    again.opens();
+    expect(again.cards()).toEqual(["ask-chrome"]);
+    await again.stands();
+    hides("Skip for now");
+    cleanup();
+
+    const skipped = await withCards([FIRST], undefined, kept);
+    skipped.opens();
+    expect(skipped.cards()).toEqual([]);
+    skipped.told({ kind: "away", left: true, up: true });
+    await skipped.show([FIRST, SECOND]);
+    await skipped.popped();
+    expect(line()).toBe(`${PERILLA.name} asks: Which footer?`);
+  });
+
+  test("a card answered elsewhere takes its line away at once", async () => {
+    const m = await withCards([FIRST]);
+    await m.popped();
+    await m.show([]);
+    await waitFor(() => expect(m.asked.at(-1)).toBe("tell false"));
+    expect(m.answers()).toEqual([]);
+  });
+
+  test("a line put away answers nothing and does not come back, and a newer card still shows", async () => {
+    const m = await withCards([FIRST]);
+    await m.popped();
+    await m.stands();
+    fireEvent.click(
+      body().getByRole("button", { name: "Hide this: the card still waits" }),
+    );
+    await waitFor(() => expect(m.asked.at(-1)).toBe("tell false"));
+    m.told({ kind: "away", left: true, up: true });
+    expect(
+      m.client.calls.filter(({ name }) => name.startsWith("asks.")),
+    ).toEqual([]);
+    await m.show([FIRST, SECOND]);
+    await m.popped();
+    expect(line()).toBe(
+      `${PERILLA.name} asks: Which footer?Another card waits.`,
+    );
+    await m.stands();
+    fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
+    m.opens();
+    expect(m.cards()).toEqual(["ask-footer"]);
+  });
+
+  test("Skip leaves a card waiting and goes to the next, by its press or its key, and answers nothing", async () => {
+    const m = await withCards([FIRST, SECOND]);
+    await m.popped();
+    m.opens();
+    await m.stands();
+    fireEvent.click(body().getByRole("button", { name: "Skip for now" }));
+    expect(m.cards()).toEqual(["ask-footer"]);
+    await m.stands();
+    fireEvent.keyDown(body().getByRole("article", { name: /Which footer/ }), {
+      key: "s",
+      code: "KeyS",
+    });
+    expect([
+      m.cards(),
+      m.client.calls.filter(({ name }) => name.startsWith("asks.")),
+    ]).toEqual([[], []]);
+  });
+
+  test("nothing shows for a card from before those words, or once the person wrote to Home from elsewhere", async () => {
+    const before = await withCards([FIRST], undefined, askedAfter(FIRST));
+    before.opens();
+    expect([before.tells(), before.cards()]).toEqual([[], []]);
+    cleanup();
+    const gone = await withCards(
+      [FIRST],
+      [words(0, "here"), words(1, "window")],
+    );
+    gone.opens();
+    expect([gone.tells(), gone.cards()]).toEqual([[], []]);
   });
 });
