@@ -32,6 +32,8 @@ import {
   rpcAnswer,
   jamRefused,
   kindOfBody,
+  LEAP_BUDGET,
+  LEAP_MS,
   MESSAGES,
   raiseAsk,
   RULES_CHECK,
@@ -891,15 +893,16 @@ describe("Safety for a Tendy here", () => {
     "on the linked machine, where %s gives the reviewer an account on this computer only, a call that needs a review is refused, and the refusal says to add an account for that machine",
     async (_how, reviews) => {
       const { pair, root } = await paired(await rulesCode(), "reviewing");
-      await startOn(pair.home, root, "devbox", "reviewing");
+      const far = await startOn(pair.home, root, "devbox", "reviewing");
       await rpcAnswer(pair.home, "settings.write", pair.home.app, {
         tendy: root,
         id: SettingId.spelled("models.ladders"),
         path: [],
         value: [...reviews],
       });
-      await until(
-        () => settingAt(pair.far(), root, "models.ladders"),
+      await pair.clock.until(
+        LEAP_BUDGET * LEAP_MS,
+        () => settingAt(pair.far(), far, "models.ladders"),
         (seen) => JSON.stringify(seen).includes("review"),
       );
       const put = await rpc(
