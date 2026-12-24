@@ -8,7 +8,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { fakeClient } from "../../../../packages/client/src/fake";
 import type { Place } from "../shell/tabs";
-import { askedHere, lastIds } from "./asked-here";
+import { askedHere, lastOf } from "./asked-here";
 
 const kept = (): Place => {
   let text: string | null = null;
@@ -30,7 +30,7 @@ const say = (client: Client, id: SayId) =>
     pointed: [],
   });
 
-test("words that went out over the other windows are known as such, after a reload too, and nothing else is", async () => {
+test("words that went out over the other windows are known as such, with the cards that were here when they first went out, after a reload too, and nothing else is", async () => {
   const place = kept();
   const given = fakeClient({
     reachable: true,
@@ -39,8 +39,10 @@ test("words that went out over the other windows are known as such, after a relo
     script: {},
   });
   const HERE = SayId.spelled("say-here");
-  const here = askedHere(given, place);
+  const cards = [CallId.spelled("ask-old")];
+  const here = askedHere(given, place, () => [...cards]);
   await say(here.client, HERE);
+  cards.push(CallId.spelled("ask-new"));
   await here.client.call("overlay.speak", {
     id: SayId.spelled("say-spoken"),
     words: "And the footer?",
@@ -51,23 +53,24 @@ test("words that went out over the other windows are known as such, after a relo
     id: SayId.spelled("say-screen"),
     sight: 3,
   });
-  const reloaded = askedHere(given, place);
+  await say(here.client, HERE);
+  const reloaded = askedHere(given, place, () => []);
   expect(
     ["say-here", "say-spoken", "say-screen", "say-window"].map((id) =>
-      reloaded.has(SayId.spelled(id)),
+      reloaded.find(SayId.spelled(id))?.before.map(String),
     ),
-  ).toEqual([true, true, false, false]);
+  ).toEqual([["ask-old"], ["ask-old", "ask-new"], undefined, undefined]);
 });
 
-test("only the last sixteen ids are kept, and what does not read is none", () => {
+test("only the last sixteen are kept, and what does not read is none", () => {
   const place = kept();
   const ids = Array.from({ length: 20 }, (_, at) =>
     CallId.spelled(`ask-${at}`),
   );
-  const last = lastIds(place, CallId);
+  const last = lastOf(place, CallId);
   expect(last.read()).toEqual([]);
   last.write(ids);
-  expect(lastIds(place, CallId).read()).toEqual(ids.slice(4));
+  expect(lastOf(place, CallId).read()).toEqual(ids.slice(4));
   place.write("{");
   expect(last.read()).toEqual([]);
 });

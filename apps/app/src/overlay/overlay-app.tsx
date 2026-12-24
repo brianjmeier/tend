@@ -26,7 +26,7 @@ import {
 } from "../../../../packages/view/src/index";
 import type {
   Thread,
-  At,
+  CallId,
   SayId,
   TendyId,
   WaitingCall,
@@ -254,7 +254,8 @@ type HomesTalk = {
   readonly replies: Replies;
   /** Whether the latest of them grows no more. */
   readonly isWhole: boolean;
-  readonly since: At | null;
+  /** The first of the person's latest words, if they all went out here. */
+  readonly since: SayId | null;
 };
 
 const READING_TALK: HomesTalk = {
@@ -838,13 +839,19 @@ export function OverlayApp({
   appearance,
   platform,
 }: OverlayProps) {
-  const { client, has: isAskedHere } = useMemo(
-    () => askedHere(given, stashes(ASKED_KEY)),
+  const cardsHere = useRef<readonly CallId[]>([]);
+  const { client, find: askedFrom } = useMemo(
+    () => askedHere(given, stashes(ASKED_KEY), () => cardsHere.current),
     [given, stashes],
+  );
+  const isAskedHere = useCallback(
+    (id: SayId) => askedFrom(id) !== null,
+    [askedFrom],
   );
   const face = useSyncExternalStore(appearance.watch, appearance.face);
   const { daemon } = useDaemon(client, clock);
   const data = dataOf(daemon);
+  if (data !== null) cardsHere.current = data.asks.map(({ id }) => id);
   const shown = useTray(tray);
   const carry = useCarry(tray);
   const every = useMemo(() => everyOf(clock), [clock]);
@@ -920,7 +927,13 @@ export function OverlayApp({
     clock,
     isAskedHere,
   );
-  const cards = useCards(data, since, now, shown.kind === "open", stashes);
+  const cards = useCards(
+    data,
+    since === null ? null : (askedFrom(since)?.before ?? null),
+    now,
+    shown.kind === "open",
+    stashes,
+  );
   useRepliedTo(replies, companion);
   const bubble = useBubble(replies, shown.kind === "open");
   const holdScreen = home?.state.kind !== "idle" || bubble.told !== null;

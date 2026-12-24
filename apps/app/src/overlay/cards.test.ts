@@ -11,7 +11,7 @@ import {
 import { fixture } from "../../../../packages/view/src/fake";
 import { homeOf, type Data } from "../../../../packages/view/src/index";
 import { askedHereSince } from "./bubble";
-import { cardsSince, moreWords } from "./cards";
+import { cardsAfter, moreWords } from "./cards";
 
 const HERE = SayId.spelled("say-here");
 const ELSEWHERE = SayId.spelled("say-window");
@@ -53,22 +53,27 @@ const withAsks = (...asks: Call[]): Data => ({
   waiting: [],
   asks,
 });
-const shown = (data: Data, since: At | null = SINCE) =>
-  cardsSince(data, since, NOW).map(({ card }) => String(card.ask));
+const shown = (
+  data: Data,
+  before: readonly CallId[] | null = [CallId.spelled("before")],
+) => cardsAfter(data, before, NOW).map(({ card }) => String(card.ask));
 
 describe("since when the person has asked over the other windows", () => {
   test("it is the first of their latest words that all went out here, so asking about a card does not take it away", () => {
+    const [EARLIER, FIRST, LATER] = ["earlier", "first", "later"].map((id) =>
+      SayId.spelled(id),
+    ) as [SayId, SayId, SayId];
     expect(
       askedHereSince(
         [
-          asked(0, "2026-12-23T09:00:00Z", HERE),
+          asked(0, "2026-12-23T09:00:00Z", EARLIER),
           asked(1, "2026-12-23T09:30:00Z", ELSEWHERE),
-          asked(2, "2026-12-23T10:00:00Z", HERE),
-          asked(3, "2026-12-23T10:20:00Z", HERE),
+          asked(2, "2026-12-23T10:00:00Z", FIRST),
+          asked(3, "2026-12-23T10:20:00Z", LATER),
         ],
-        isHere,
+        (id) => id !== ELSEWHERE,
       ),
-    ).toBe("2026-12-23T10:00:00Z");
+    ).toBe(FIRST);
   });
 
   test("it is over once they write to Home from anywhere else, or the conversation starts over", () => {
@@ -85,15 +90,16 @@ describe("since when the person has asked over the other windows", () => {
 });
 
 describe("the cards that show over the other windows", () => {
-  test("those raised since by Home or any Tendy that grows in it, oldest first, and no older ones", () => {
+  test("those that came after by Home or any Tendy that grows in it, oldest first, and none that was here before, whatever the clocks of their machines say", () => {
     const data = withAsks(
       card("later", PERILLA.id, "2026-12-23T10:20:00Z"),
       card("sooner", INNER.id, "2026-12-23T10:10:00Z"),
-      card("before", PERILLA.id, "2026-12-23T09:59:00Z"),
+      card("before", PERILLA.id, "2026-12-23T10:29:00Z"),
+      card("behind", PERILLA.id, "2026-12-23T09:00:00Z"),
       card("own", HOME.id, "2026-12-23T10:15:00Z"),
     );
     expect([shown(data), shown(data, null)]).toEqual([
-      ["sooner", "own", "later"],
+      ["behind", "sooner", "own", "later"],
       [],
     ]);
   });

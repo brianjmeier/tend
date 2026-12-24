@@ -1,6 +1,5 @@
 import {
   REMINDER_BEGINS,
-  type At,
   type Row,
   type SayId,
 } from "../../../../packages/protocol/src/index";
@@ -67,21 +66,21 @@ const latestWords = (rows: readonly Row[]): number => {
 };
 
 /**
- * When the first of the person's latest words to Home went out here, if all since did.
+ * The first of the person's latest words to Home that went out here, if all since did.
  * Null once they wrote to Home from anywhere else.
  */
 export const askedHereSince = (
   rows: readonly Row[],
   isAskedHere: (id: SayId) => boolean,
-): At | null => {
-  let since: At | null = null;
+): SayId | null => {
+  let since: SayId | null = null;
   for (let at = rows.length - 1; at >= 0; at -= 1) {
     const one = rows[at]!;
     const { row } = one;
     if (row.kind === "startedOver" || row.kind === "wentBack") break;
     if (row.kind !== "person" || !isWords(one)) continue;
     if (row.id === null || !isAskedHere(row.id)) break;
-    since = one.at;
+    since = row.id;
   }
   return since;
 };

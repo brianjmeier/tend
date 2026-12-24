@@ -1,28 +1,27 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { CallId, type At } from "../../../../packages/protocol/src/index";
+import { CallId } from "../../../../packages/protocol/src/index";
 import { askViewOf } from "../../../../packages/view/src/asks";
 import { asksCalling } from "../../../../packages/view/src/calls";
 import type { AskView, Data } from "../../../../packages/view/src/index";
 import type { Stashes } from "../composer/stash";
-import { lastIds } from "./asked-here";
+import { lastOf } from "./asked-here";
 
 export type Raised = { readonly raised: number; readonly card: AskView };
 
-/** The cards that Home and the Tendies in it raised for the person since then, oldest first. */
-export const cardsSince = (
+/** The cards that Home and the Tendies in it raised for the person, but for those that were here before their words went out, oldest first. No clock is asked, since the machines that raise them can have clocks that differ. */
+export const cardsAfter = (
   data: Data,
-  since: At | null,
+  before: readonly CallId[] | null,
   now: number,
 ): readonly Raised[] => {
-  if (since === null) return [];
-  const from = Date.parse(since);
+  if (before === null) return [];
   return asksCalling(data)
     .flatMap((ask) => {
       const asker = data.tendies.find((one) => one.id === ask.from);
       return ask.wants.kind === "trouble" ||
         asker === undefined ||
-        Date.parse(ask.raisedAt) < from
+        before.includes(ask.id)
         ? []
         : [
             {
@@ -45,7 +44,7 @@ export type WaitingCard = Raised & { readonly more: number };
 
 /** The cards the person read here or put off, a reload included. */
 const useIds = (stashes: Stashes, key: string) => {
-  const kept = useMemo(() => lastIds(stashes(key), CallId), [stashes, key]);
+  const kept = useMemo(() => lastOf(stashes(key), CallId), [stashes, key]);
   const [ids, setIds] = useState(kept.read);
   const add = (more: readonly CallId[]): void => {
     const all = [...ids, ...more];
@@ -64,7 +63,7 @@ const cardOf = (
 /** One card at a time: the bubble names a new one until it is read, and the open chat holds it until it is answered or skipped. */
 export const useCards = (
   data: Data | null,
-  since: At | null,
+  before: readonly CallId[] | null,
   now: number,
   open: boolean,
   stashes: Stashes,
@@ -72,7 +71,7 @@ export const useCards = (
   const [read, addRead] = useIds(stashes, "tend.overlay.cards.read");
   const [skipped, addSkipped] = useIds(stashes, "tend.overlay.cards.skipped");
   const [opened, setOpened] = useState<CallId | null>(null);
-  const raised = data === null ? [] : cardsSince(data, since, now);
+  const raised = data === null ? [] : cardsAfter(data, before, now);
   const waiting = raised.filter(({ card }) => !skipped.includes(card.ask));
   const unread = waiting.filter(({ card }) => !read.includes(card.ask));
   const held = cardOf(

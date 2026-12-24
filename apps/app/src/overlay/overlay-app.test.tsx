@@ -2043,13 +2043,19 @@ describe("a card that a Tendy in Home raises after words over your other windows
       how: { kind: "typed" as const, from: "here" as const },
     },
   });
+  /** What the page keeps, so that the next page mounted with it is this one after a reload. Its words went out once these cards were here. */
+  const askedAfter = (...before: readonly Call[]): Stashes => {
+    const asked = [{ id: "here", before: before.map(({ id }) => id) }];
+    const places = new Map([[ASKED_KEY, JSON.stringify(asked)]]);
+    return (key) => ({
+      read: () => places.get(key) ?? null,
+      write: (text) => void places.set(key, text),
+    });
+  };
   const withCards = async (
     asks: readonly Call[],
     rows = [words(0, "here")],
-    stashes: Stashes = (key) =>
-      key === ASKED_KEY
-        ? { read: () => JSON.stringify(["here"]), write: () => {} }
-        : NOWHERE,
+    stashes: Stashes = askedAfter(),
     more: Script = {},
     paced?: (client: Client) => Client,
   ) => {
@@ -2281,8 +2287,7 @@ describe("a card that a Tendy in Home raises after words over your other windows
     expect(line()).toBe(`${HOME.name} asks: Which page?`);
     cleanup();
 
-    const early = { ...own, raisedAt: "2026-11-11T10:39:00Z" };
-    const before = await withCards([early]);
+    const before = await withCards([own], undefined, askedAfter(own));
     before.opens();
     expect([before.tells(), before.cards(), drawn()]).toEqual([
       [],
@@ -2732,17 +2737,39 @@ describe("a card that a Tendy in Home raises after words over your other windows
     ]);
   });
 
-  /** What the page keeps, so that the next page mounted with it is this one after a reload. */
-  const overReloads = (): Stashes => {
-    const places = new Map([[ASKED_KEY, JSON.stringify(["here"])]]);
-    return (key) => ({
-      read: () => places.get(key) ?? null,
-      write: (text) => void places.set(key, text),
+  test("a card counts as after the person's words when it came here after they went out here, whatever the clock of its machine says, also after a reload", async () => {
+    const kept = askedAfter();
+    const m = await withCards([FIRST], [], kept);
+    m.opens();
+    const box = body().getByRole("textbox", { name: "Message" });
+    fireEvent.change(box, { target: { value: "Put the page up." } });
+    fireEvent.keyDown(box, { key: "Enter", code: "Enter" });
+    const sent = await waitFor(() => {
+      const say = m.client.calls.find(({ name }) => name === "tendies.say");
+      return (
+        (say?.input as { readonly id: string } | undefined)?.id ??
+        Promise.reject(new Error("nothing sent"))
+      );
     });
-  };
+    const row = { ...words(5, sent), n: 1 };
+    await m.says(row);
+    m.told({ kind: "away", left: true, up: true });
+
+    const behind = { ...SECOND, raisedAt: "2026-11-11T09:00:00Z" };
+    await m.show([FIRST, behind]);
+    await m.popped();
+    const next = `${PERILLA.name} asks: Which footer?`;
+    expect(line()).toBe(next);
+    cleanup();
+
+    const ahead = { ...FIRST, raisedAt: "2026-11-11T12:00:00Z" };
+    const reloaded = await withCards([ahead, behind], [row], kept);
+    await reloaded.popped();
+    expect(line()).toBe(next);
+  });
 
   test("putting a line away puts away only the card it named: one that came just before has its own line next, also after a reload", async () => {
-    const kept = overReloads();
+    const kept = askedAfter();
     const m = await withCards([FIRST], undefined, kept);
     await m.popped();
     await m.stands();
@@ -2761,7 +2788,7 @@ describe("a card that a Tendy in Home raises after words over your other windows
   });
 
   test("a card put away or skipped stays so after a reload, and a newer one still has its line", async () => {
-    const kept = overReloads();
+    const kept = askedAfter();
     const hidden = await withCards([FIRST], undefined, kept);
     await hidden.popped();
     await hidden.stands();
@@ -2835,8 +2862,7 @@ describe("a card that a Tendy in Home raises after words over your other windows
   });
 
   test("nothing shows for a card from before those words, or once the person wrote to Home from elsewhere", async () => {
-    const early = { ...FIRST, raisedAt: "2026-11-11T10:39:00Z" };
-    const before = await withCards([early]);
+    const before = await withCards([FIRST], undefined, askedAfter(FIRST));
     before.opens();
     expect([before.tells(), before.cards()]).toEqual([[], []]);
     cleanup();
