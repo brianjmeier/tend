@@ -2758,7 +2758,7 @@ const composeIn = async (
   ];
   const troubleGroups = () => [
     ...reportedGroupsOf(healthGroups()),
-    ...strayGroups(unowned.shown()),
+    ...strayGroups(unowned.shown(), (tendy) => roster.nameOf(tendy)),
   ];
   calls = running;
   const wordsFor = (garden: TendyId): Words => ({

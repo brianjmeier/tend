@@ -1392,13 +1392,13 @@ describe("a worktree no Tendy owns", () => {
     const clock = manualClock(FAKE_START);
     const kept = strays(over(served()), unknownBut([]), clock);
     const stray = { at: `${ROOT}/${fern}`, owner: fern };
-    kept.found([stray]);
+    kept.found([stray], []);
     clock.advance(SWEEP_EVERY_MS);
-    kept.found([stray]);
+    kept.found([stray], []);
     const shown = kept.shown();
-    kept.found([]);
+    kept.found([], []);
     expect([shown, kept.shown()]).toEqual([
-      [{ ...stray, since: FAKE_START }],
+      [{ ...stray, holding: { kind: "unowned" }, since: FAKE_START }],
       [],
     ]);
   });
@@ -1435,6 +1435,7 @@ describe("a worktree no Tendy owns", () => {
         at: one.at,
         owner: [ash, birch, cedar][at] as TendyId,
       })),
+      [],
     );
 
     const given = [
@@ -1525,7 +1526,7 @@ describe("a worktree no Tendy owns", () => {
     const trees = over(served());
     const kept = strays(trees, unknownBut([]), manualClock(FAKE_START));
     await trees.read(moss, remote, TIP, null);
-    kept.found([{ at: `${ROOT}/${moss}`, owner: moss }]);
+    kept.found([{ at: `${ROOT}/${moss}`, owner: moss }], []);
 
     expect((await kept.release(moss, null)).kind).toBe("removed");
     expect(await trees.readers()).toEqual({ kind: "readers", readers: [] });

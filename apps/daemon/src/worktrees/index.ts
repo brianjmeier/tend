@@ -760,13 +760,30 @@ export const sweepEvery = async (
           ].join(": "),
         });
     }
-    if (answer.kind === "swept") found(answer.strangers);
+    if (answer.kind === "swept")
+      found(answer.strangers, keptBack(answer.swept));
     await clear(signal);
     await sleep(clock, SWEEP_EVERY_MS, signal).catch(() => undefined);
   }
 };
 
-export type Stray = Stranger & { readonly since: number };
+export type StrayHolding =
+  | { readonly kind: "unowned" }
+  | { readonly kind: "kept"; readonly nested: readonly Nested[] };
+
+export type Stray = Stranger & {
+  readonly holding: StrayHolding;
+  readonly since: number;
+};
+
+export const keptBack = (
+  swept: readonly Swept[],
+): readonly (Stranger & { readonly nested: readonly Nested[] })[] =>
+  swept.flatMap((one) =>
+    one.given.kind === "nested"
+      ? [{ at: one.at, owner: one.owner, nested: one.given.nested }]
+      : [],
+  );
 
 export type StrayGiven =
   | {
@@ -784,7 +801,10 @@ export type StrayLook =
   | Exclude<StrayGiven, { readonly kind: "removed" }>;
 
 export type Strays = {
-  found(strangers: readonly Stranger[]): void;
+  found(
+    strangers: readonly Stranger[],
+    kept: readonly (Stranger & { readonly nested: readonly Nested[] })[],
+  ): void;
   shown(): readonly Stray[];
   look(owner: TendyId, signal: AbortSignal | null): Promise<StrayLook>;
   release(owner: TendyId, signal: AbortSignal | null): Promise<StrayGiven>;
@@ -866,16 +886,21 @@ export const strays = (
   };
 
   return {
-    found: (strangers) => {
+    found: (strangers, kept) => {
       const now = clock.now();
-      seen = new Map(
-        strangers.map((one) => [
+      const since = (at: string): number => seen.get(at)?.since ?? now;
+      seen = new Map<string, Stray>([
+        ...strangers.map((one): [string, Stray] => [
           one.at,
-          seen.get(one.at) ?? { ...one, since: now },
+          { ...one, holding: { kind: "unowned" }, since: since(one.at) },
         ]),
-      );
+        ...kept.map(({ nested, ...one }): [string, Stray] => [
+          one.at,
+          { ...one, holding: { kind: "kept", nested }, since: since(one.at) },
+        ]),
+      ]);
     },
-    shown: () => [...seen.values()],
+    shown: () => [...seen.values()].filter((one) => fate(one.owner) !== "live"),
     look: (owner, signal) =>
       looking(owner, signal).catch((error: unknown) => ({
         kind: "failed",
