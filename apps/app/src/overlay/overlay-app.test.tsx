@@ -1460,6 +1460,52 @@ describe("Home's Tendy over your other windows", () => {
     ]);
   });
 
+  test("a note beside Tendy not shown while the chat was held back comes back once the window is kept out again", async () => {
+    let lists = true;
+    let changes = 0;
+    let heard = 0;
+    const { asked, told, clock } = mountedWith(calm(fixture()), () => NOWHERE, {
+      ...heardIn(["Hey Tendy, start watching."]),
+      "overlay.allow": () => answered({ ...ALLOWED, screen: false }),
+      "settings.listHere": () =>
+        lists
+          ? answered([
+              TURNED_ON,
+              overlaySetting("overlay.listen", true, { kind: "toggle" }, false),
+              overlaySetting(
+                OVERLAY_OUT_OF_CAPTURES_SETTING,
+                true,
+                { kind: "toggle" },
+                true,
+              ),
+            ])
+          : failed(503, "unreachable", "Tend's daemon is not answering"),
+      "overlay.here": () => {
+        if (heard === changes)
+          return failed(503, "unreachable", "Tend's daemon is not answering");
+        heard = changes;
+        return answered({ changes });
+      },
+    });
+    const listsNow = async (now: boolean) => {
+      lists = now;
+      changes += 1;
+      await act(async () => clock.advance(HERE_AGAIN_MS));
+    };
+    const tells = () => asked.filter((one) => one.startsWith("tell"));
+    await waitFor(() => expect(tells().at(-1)).toBe("tell true"));
+    told({ kind: "told", left: true, up: true });
+    await listsNow(false);
+    told({ kind: "open", left: true, up: true });
+    await body().findByText(CAPTURES_UNREAD);
+    told({ kind: "away", left: true, up: true });
+    const before = tells().length;
+    await listsNow(true);
+    await waitFor(() => expect(tells().slice(before)).toContain("tell true"));
+    told({ kind: "told", left: true, up: true });
+    expect(bubbleText()).toBe(NOT_ALLOWED);
+  });
+
   test("a wake-word sentence whose window cannot be read goes alone, asks macOS nothing, and says so beneath the words, then beneath Home's reply, and again with the next sentence once dismissed", async () => {
     const home = await connected(OVERLAY_LISTEN);
     home.listen();
