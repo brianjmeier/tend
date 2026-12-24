@@ -255,7 +255,9 @@ const REACHING = [
   "messages_unfyi",
   "garden_start",
   "board_comment",
+  "board_reply",
   "garden_changeRole",
+  "memory_keep",
 ];
 
 const reachingOf = async (

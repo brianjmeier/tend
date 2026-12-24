@@ -497,6 +497,14 @@ describe("who may carry a derived toolkit, as its declaration says", () => {
 });
 
 describe("a Tendy started with limited reach", () => {
+  const changing = (reachesTendies: boolean | undefined) => ({
+    says: "Changes the bell.",
+    input: {},
+    onlyReads: false,
+    ...(reachesTendies === undefined ? {} : { reachesTendies }),
+    calledBy: "anyone" as const,
+    call: async () => done("changed", 0),
+  });
   const bell = defineToolkit({
     id: "bell",
     name: "bell",
@@ -505,20 +513,15 @@ describe("a Tendy started with limited reach", () => {
     settings: [],
     secrets: [],
     tools: {
-      ring: {
-        says: "Rings another Tendy.",
+      ring: changing(true),
+      hush: changing(undefined),
+      polish: changing(false),
+      look: {
+        says: "Looks at the bell.",
         input: {},
-        onlyReads: false,
-        reachesTendies: true,
+        onlyReads: true,
         calledBy: "anyone",
-        call: async () => done("rung", 0),
-      },
-      hush: {
-        says: "Hushes the bell.",
-        input: {},
-        onlyReads: false,
-        calledBy: "anyone",
-        call: async () => done("hushed", 0),
+        call: async () => done("looked", 0),
       },
     },
     listens: [],
@@ -532,8 +535,8 @@ describe("a Tendy started with limited reach", () => {
     ended: async () => {},
   });
   const code = codeOf(
-    [bell, kit("tally", false)],
-    [role("keeper", ["bell"]), role("ringer", [], ["bell.ring"])],
+    [bell],
+    [role("keeper", ["bell"]), role("ringer", [], ["bell.ring", "bell.look"])],
   );
   const held = holding(
     () => code,
@@ -542,7 +545,7 @@ describe("a Tendy started with limited reach", () => {
   const calls = (one: Held): readonly string[] =>
     one.tools.map((tool) => tool.call);
 
-  test("holds none of the tools that reach other Tendies, whether its role picks or carries them, and one started with all holds them", () => {
+  test("holds only the tools that read and the changing ones that say they reach no other Tendy, whether its role picks or carries them, and one started with all holds them all", () => {
     expect([
       calls(held.holds({ ...wearing("keeper"), reach: "limited" })),
       calls(held.holds({ ...wearing("ringer"), reach: "limited" })),
@@ -550,19 +553,25 @@ describe("a Tendy started with limited reach", () => {
       calls(held.holds(wearing("keeper"))),
       calls(held.starting(RoleId.spelled("ringer"), "all", null)),
     ]).toEqual([
-      ["bell.hush"],
-      [],
-      ["bell.hush"],
-      ["bell.ring", "bell.hush"],
-      ["bell.ring"],
+      ["bell.polish", "bell.look"],
+      ["bell.look"],
+      ["bell.polish", "bell.look"],
+      ["bell.ring", "bell.hush", "bell.polish", "bell.look"],
+      ["bell.ring", "bell.look"],
     ]);
   });
 
-  test("a tool that reaches other Tendies says so, and the others do not", () => {
+  test("a changing tool that says nothing about its reach is withheld only from a Tendy with limited reach, and still loads", () => {
     expect([
-      held.reachesTendies(CallName.spelled("bell.ring")),
-      held.reachesTendies(CallName.spelled("bell.hush")),
-      held.reachesTendies(CallName.spelled("tally.look")),
-    ]).toEqual([true, false, false]);
+      ["ring", "hush", "polish", "look"].map((tool) =>
+        held.heldWhenLimited(CallName.spelled(`bell.${tool}`)),
+      ),
+      held.heldWhenLimited(CallName.spelled("bell.gone")),
+      Object.keys(bell.tools),
+    ]).toEqual([
+      [false, false, true, true],
+      false,
+      ["ring", "hush", "polish", "look"],
+    ]);
   });
 });

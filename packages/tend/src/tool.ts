@@ -29,8 +29,8 @@ export type Tool<Schema extends ToolInputSchema = ToolInputSchema> = {
   readonly onlyReads: boolean;
   /** What it changes is outside Tend: no Tendy, garden, setting or ask is another way after it. */
   readonly changesOutsideTend?: true;
-  /** It speaks to another Tendy or starts one: a Tendy started with limited reach does not hold it. */
-  readonly reachesTendies?: true;
+  /** Whether it can carry words to another Tendy or start one. A Tendy started with limited reach holds a changing tool only when it says false. */
+  readonly reachesTendies?: boolean;
   readonly calledBy: CalledBy;
   call(tend: Tend, input: InferToolInput<Schema>): Promise<Answer>;
 };
@@ -43,8 +43,8 @@ export type ToolDeclaration<Schema extends ToolInputSchema> = {
   readonly onlyReads: boolean;
   /** What it changes is outside Tend: no Tendy, garden, setting or ask is another way after it. */
   readonly changesOutsideTend?: true;
-  /** It speaks to another Tendy or starts one: a Tendy started with limited reach does not hold it. */
-  readonly reachesTendies?: true;
+  /** Whether it can carry words to another Tendy or start one. A Tendy started with limited reach holds a changing tool only when it says false. */
+  readonly reachesTendies?: boolean;
   readonly calledBy: CalledBy;
   readonly call: (tend: Tend, input: InferToolInput<Schema>) => Promise<Answer>;
 };
@@ -72,11 +72,11 @@ const described = <Schema extends ToolInputSchema>(
     );
   if (
     tool.reachesTendies !== undefined &&
-    (tool.reachesTendies !== true || tool.onlyReads)
+    (typeof tool.reachesTendies !== "boolean" || tool.onlyReads)
   )
     fault(
       at("reachesTendies"),
-      "must be true, on a tool that changes something, or left out",
+      "must be true or false, on a tool that changes something, or left out",
     );
   if (!validCaller(tool.calledBy))
     fault(
@@ -88,7 +88,9 @@ const described = <Schema extends ToolInputSchema>(
     input: structuredClone(tool.input),
     onlyReads: tool.onlyReads,
     ...(tool.changesOutsideTend === true ? { changesOutsideTend: true } : {}),
-    ...(tool.reachesTendies === true ? { reachesTendies: true } : {}),
+    ...(tool.reachesTendies === undefined
+      ? {}
+      : { reachesTendies: tool.reachesTendies }),
     calledBy: tool.calledBy,
   };
 };

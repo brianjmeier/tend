@@ -83,6 +83,7 @@ const serviceIn = (folder: string | null, started: TendyStart[] = []) => {
     },
     resultOf: () => NOT_HERE,
     hasEnded: () => false,
+    limit: async () => {},
     end: async () => NOT_HERE,
     asks: () => null,
     say: async () => NOT_HERE,
@@ -226,6 +227,7 @@ describe("what Tend added to bring a folder up to its SDK is told to the person 
       start: async () => NOT_HERE,
       resultOf: () => NOT_HERE,
       hasEnded: () => false,
+      limit: async () => {},
       report: () => {},
       end: async () => NOT_HERE,
       asks: () =>
@@ -291,6 +293,7 @@ describe("what Tend added to bring a folder up to its SDK is told to the person 
       start: async () => NOT_HERE,
       resultOf: () => NOT_HERE,
       hasEnded: () => false,
+      limit: async () => {},
       report: () => {},
       end: async () => NOT_HERE,
       asks: () => null,
@@ -637,6 +640,19 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
 
   const lastSubject = (bench: PortBench): string =>
     bench.git(["log", "-1", "--format=%s"]);
+
+  test("the agent a port starts has limited reach, and the agent of a port a restart cut off is limited again as the service's own, whatever its record from before says", async () => {
+    const bench = await portBench({ git: true });
+    await atWork(bench);
+    const before = [...bench.limited];
+    await bench.restart();
+    await waitedFor(bench);
+    expect([
+      bench.started.map((one) => one.reach),
+      before,
+      bench.limited,
+    ]).toEqual([["limited"], [], [TendyId.spelled("t-port-1")]]);
+  });
 
   test("a port a restart cut off is finished though nobody asks for it again, and asking joins it", async () => {
     const bench = await portBench({ git: true });

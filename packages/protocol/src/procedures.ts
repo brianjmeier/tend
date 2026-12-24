@@ -923,8 +923,8 @@ export type ToolOf = {
   readonly calls: readonly string[];
   readonly says: string;
   readonly onlyReads: boolean;
-  /** It speaks to another Tendy or starts one: a Tendy started with limited reach does not hold it. */
-  readonly reachesTendies?: true;
+  /** Whether it can carry words to another Tendy or start one. A Tendy started with limited reach holds a changing tool only when it says false. */
+  readonly reachesTendies?: boolean;
 };
 
 export type Procedure<I, A, S extends Silent, P extends PersonAt = PersonAt> = {
@@ -1611,7 +1611,12 @@ export const PROCEDURES = {
         tendy: input.garden,
       }),
       unkept,
-      { calls: ["board.reveal"], says: REVEAL_SAYS, onlyReads: false },
+      {
+        calls: ["board.reveal"],
+        says: REVEAL_SAYS,
+        onlyReads: false,
+        reachesTendies: false,
+      },
     ),
   ),
   "boards.propose": unreadNext(
@@ -1759,6 +1764,7 @@ export const PROCEDURES = {
       calls: ["garden.answerMove"],
       says: ANSWER_MOVE_SAYS,
       onlyReads: false,
+      reachesTendies: true,
     },
   ),
   "tendies.order": unreadNext(
@@ -1766,6 +1772,7 @@ export const PROCEDURES = {
       calls: ["garden.order"],
       says: ORDER_SAYS,
       onlyReads: false,
+      reachesTendies: true,
     }),
   ),
   "tendies.snooze": withTool(
@@ -1778,6 +1785,7 @@ export const PROCEDURES = {
       calls: ["garden.snooze"],
       says: SNOOZE_SAYS,
       onlyReads: false,
+      reachesTendies: true,
     },
   ),
   "tendies.startOver": unreadNext(

@@ -79,6 +79,7 @@ export type PortingOptions = {
   start(start: TendyStart): Promise<Answer>;
   resultOf(tendy: TendyId): Answer;
   hasEnded(tendy: TendyId): boolean;
+  limit(tendy: TendyId): Promise<void>;
   end(tendy: TendyId, home: TendyId, why: string): Promise<Answer>;
   asks(): Asks | null;
   say(tendy: TendyId, words: string, id: SayId): Promise<Answer>;
@@ -612,6 +613,8 @@ export const porting = (options: PortingOptions): Porting => {
     if (folder === null)
       return done("fits", "no toolkit folder is set on this machine");
     const round = roundOn(folder, build, signal);
+    const kept = rounds.last()?.agent ?? null;
+    if (kept !== null && !options.hasEnded(kept)) await options.limit(kept);
     await comparedAfterOff();
     const unfinished = await round.unfinished();
     if (unfinished?.kind === "held") return portedAnswer(unfinished);

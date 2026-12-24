@@ -524,6 +524,7 @@ export default defineToolkit({
         },
       },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: (tend, input) => verdictCall(tend, input),
     },
