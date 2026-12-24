@@ -278,9 +278,13 @@ export const Corner = memo(function Corner({
       wantsField.current = true;
       keep({ ...latest.current, open: true });
     };
+    const reading = (): void => {
+      wantsField.current = !open;
+      keep(readingOf(latest.current));
+    };
     return drawnBeside(
       tendy,
-      { open: opening, fold: open ? fold : null },
+      { open: opening, read: reading, fold: open ? fold : null },
       paneId,
     );
   }, [drawnBeside, tendy, open, talks, keep, fold, paneId, focusMessage]);

@@ -312,6 +312,7 @@ export type Pages = {
   page(at: Cursor | null): Promise<TranscriptPage>;
   mark(): Promise<number>;
   upTo(point: number, before: number): Promise<TranscriptPage>;
+  saying(words: string, point: number | null): Promise<readonly number[]>;
   personLines(): Promise<readonly PersonLine[]>;
   whole(row: number, part: WholePart, from: number): Promise<WholeRead>;
 };
@@ -2968,6 +2969,7 @@ export const conversations = (
         page: (at) => kept.page(at),
         mark: () => kept.mark(),
         upTo: (point, before) => kept.upTo(point, before),
+        saying: (words, point) => kept.saying(words, point),
         personLines: () => kept.personLines(),
         whole: (row, part, from) => kept.whole(row, part, from),
       };

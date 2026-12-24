@@ -213,6 +213,7 @@ import {
   type HowSaid,
   type RunsOn,
 } from "./transcript";
+import { findWords, foundWords } from "./find-words";
 import {
   runLine,
   runOf,
@@ -1760,6 +1761,7 @@ export const PROCEDURES = {
     transcriptPage,
     itsTendy,
   ),
+  "tendies.find": reading("anyMachine", findWords, foundWords, itsTendy),
   "tendies.whole": reading("anyMachine", wholeAt, wholeSegment, itsTendy),
   "tendies.above": reading("anyMachine", aboveRead, above, itsTendy),
   "tendies.takeRole": procedure(

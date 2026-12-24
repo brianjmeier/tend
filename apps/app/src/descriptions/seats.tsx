@@ -7,6 +7,8 @@ export type Seat = (tendy: TendyId) => ReactNode;
 
 export type Talking = {
   readonly open: () => void;
+  /** Open with room for the conversation, not only the message box. */
+  readonly read: () => void;
   readonly fold: (() => void) | null;
 };
 

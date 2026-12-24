@@ -59,7 +59,7 @@ const NOTHING_KEPT: Wholes = {
 const PAGING: Paging = {
   history: { earlier: false, gaps: [], loading: false, note: null },
   earlier: async () => {},
-  gap: async () => {},
+  read: async () => {},
   pin: () => {},
 };
 

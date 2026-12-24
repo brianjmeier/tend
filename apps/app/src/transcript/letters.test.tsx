@@ -60,7 +60,7 @@ const WORDS: Words = {
 const PAGING: Paging = {
   history: { earlier: false, gaps: [], loading: false, note: null },
   earlier: async () => {},
-  gap: async () => {},
+  read: async () => {},
   pin: () => {},
 };
 

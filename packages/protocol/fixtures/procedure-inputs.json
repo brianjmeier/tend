@@ -336,6 +336,10 @@
       "row": 120
     }
   },
+  "tendies.find": {
+    "tendy": "t-builder-1",
+    "words": "slowest query"
+  },
   "tendies.whole": {
     "tendy": "t-builder-1",
     "row": 72,

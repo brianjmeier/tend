@@ -17,6 +17,8 @@ import { WholesContext } from "../transcript/wholes";
 import { entriesOf } from "../kit/route-picker";
 import { useArchivedLine } from "../archive/use-archived-line";
 import { nameIn, useTendyWholes } from "./transcript";
+import { FinderContext, useFinder } from "../transcript/finding";
+import { useBoxCommands, type Boxes } from "./use-box-commands";
 import { useEndedTranscript } from "./use-ended-transcript";
 import { starterOpener, useAbove } from "./above";
 import { NOWHERE } from "../shell/tabs";
@@ -61,6 +63,7 @@ export type EndedTalkProps = {
   readonly viewer: ViewerClock;
   readonly onRestore: () => void;
   readonly onAct: Acts;
+  readonly boxes: Boxes;
 };
 
 export function EndedTalk({
@@ -71,12 +74,13 @@ export function EndedTalk({
   viewer,
   onRestore,
   onAct,
+  boxes,
 }: EndedTalkProps) {
   const {
     transcript: kept,
     history: paged,
     earlier,
-    gap,
+    read,
     pin,
   } = useEndedTranscript(client, line.id);
   const above = useAbove(
@@ -88,6 +92,12 @@ export function EndedTalk({
   const programs = useProgramsOf(client, line);
   const transcript =
     programs.kind === "reading" ? { kind: "reading" as const } : kept;
+  const finder = useFinder(client, line.id, kept);
+  useBoxCommands(boxes, line.id, (command) => {
+    if (command.kind !== "find") return false;
+    finder.open();
+    return true;
+  });
   const wholes = useTendyWholes(client, line.id);
   return (
     <section
@@ -97,22 +107,26 @@ export function EndedTalk({
       data-ended=""
     >
       <WholesContext.Provider value={wholes}>
-        <TranscriptView
-          label={`Transcript with ${line.name}`}
-          transcript={transcript}
-          open={[]}
-          working={RESTING}
-          interrupted={false}
-          mine={[]}
-          nameOf={nameIn(data)}
-          programOf={programs.kind === "read" ? programs.programOf : () => null}
-          now={now}
-          viewer={viewer}
-          paging={{ history: paged, earlier, gap, pin }}
-          above={above}
-          back={NO_BACK}
-          kept={NOWHERE}
-        />
+        <FinderContext.Provider value={finder.finding}>
+          <TranscriptView
+            label={`Transcript with ${line.name}`}
+            transcript={transcript}
+            open={[]}
+            working={RESTING}
+            interrupted={false}
+            mine={[]}
+            nameOf={nameIn(data)}
+            programOf={
+              programs.kind === "read" ? programs.programOf : () => null
+            }
+            now={now}
+            viewer={viewer}
+            paging={{ history: paged, earlier, read, pin }}
+            above={above}
+            back={NO_BACK}
+            kept={NOWHERE}
+          />
+        </FinderContext.Provider>
       </WholesContext.Provider>
       <div className="flex-none px-5 pb-4" data-composer-column="">
         <div

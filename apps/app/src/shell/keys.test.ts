@@ -73,6 +73,11 @@ describe("the shell's keys", () => {
     expect(shellCommandOf("other", cmd("k"), PAGE)).toEqual({
       kind: "palette",
     });
+    expect([
+      shellCommandOf("other", cmd("f"), PAGE),
+      shellCommandOf("other", cmd("f"), TEXT),
+      shellCommandOf("other", cmd("f"), DIALOG),
+    ]).toEqual([{ kind: "find" }, { kind: "find" }, null]);
     expect(shellCommandOf("other", cmd("b"), PAGE)).toEqual({
       kind: "sidebar",
     });

@@ -110,6 +110,7 @@ describe("an ended fork's conversation", () => {
                 viewer={{ timeZone: "UTC", locale: "en-US" }}
                 onRestore={() => {}}
                 onAct={(act) => void acts.push(act)}
+                boxes={{ hold: () => () => {} }}
               />
             </OnTheMac>
           </VisibilityContext.Provider>

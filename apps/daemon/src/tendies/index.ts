@@ -8,6 +8,7 @@ import {
   at as atCodec,
   type Above,
   type AboveAt,
+  type FoundIn,
   closest,
   DIALING_MACHINE,
   placeWordsOf,
@@ -625,6 +626,7 @@ export type Tendies = {
   ready(tendy: TendyId): Promise<string | null>;
   forking(tendy: TendyId): boolean;
   above(tendy: TendyId, at: AboveAt | null): Promise<Above>;
+  saying(tendy: TendyId, words: string): Promise<readonly FoundIn[]>;
   waitsFor(tendy: TendyId, why: HeldWhy): string;
   backyard(): TendyId | null;
   keptHere(id: TendyId): KeptPlace;
@@ -6625,6 +6627,12 @@ const roster = (
     return next === null ? null : { fork: starter, row: next.before };
   };
 
+  const orUnread = <A>(reading: Promise<A>): Promise<A | null> =>
+    reading.catch((error: unknown) => {
+      if (error instanceof FileError) return null;
+      throw error;
+    });
+
   const aboveFrom = async (
     fork: TendyId,
     from: ForkedFrom,
@@ -6634,13 +6642,9 @@ const roster = (
     const starter = find(from.of);
     if (starter === null)
       return { kind: "unreadable", why: deletedWords(forkName) };
-    const page = await conversations
-      .pages(from.of)
-      .upTo(from.before, before)
-      .catch((error: unknown) => {
-        if (error instanceof FileError) return null;
-        throw error;
-      });
+    const page = await orUnread(
+      conversations.pages(from.of).upTo(from.before, before),
+    );
     if (page === null)
       return {
         kind: "unreadable",
@@ -6668,6 +6672,25 @@ const roster = (
       : null;
     if (from === null) return { kind: "none" };
     return aboveFrom(fork, from, asked === null ? from.before : asked.row);
+  };
+
+  const saying = async (
+    tendy: TendyId,
+    words: string,
+  ): Promise<readonly FoundIn[]> => {
+    const found: FoundIn[] = [
+      { tendy, rows: await conversations.pages(tendy).saying(words, null) },
+    ];
+    for (const fork of chainOf(tendy, []).slice(0, -1)) {
+      const from = forkedFromIn(writer.doc(), fork);
+      if (from === null || find(from.of) === null) break;
+      const rows = await orUnread(
+        conversations.pages(from.of).saying(words, from.before),
+      );
+      if (rows === null) break;
+      found.unshift({ tendy: from.of, rows });
+    }
+    return found;
   };
 
   const forkNames = (starter: TendyId): readonly string[] =>
@@ -6783,6 +6806,7 @@ const roster = (
     ready,
     forking,
     above,
+    saying,
     waitsFor: (tendy, why) =>
       heldWords(find(tendy)?.name ?? "this Tendy", tendy, why),
     root,

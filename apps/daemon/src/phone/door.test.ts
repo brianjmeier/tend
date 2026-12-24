@@ -78,6 +78,7 @@ const BEFORE_HOME_SETTINGS = [
   "boards.phonePage",
   "tendies.transcript",
   "tendies.above",
+  "tendies.find",
   "tendies.whole",
   "tendies.draft",
   "tendies.sent",

@@ -374,3 +374,14 @@ function blocksAt(
 export const parseMarkdownBlocks = (
   markdown: string,
 ): readonly MarkdownBlock[] => blocksAt(markdown.split("\n"), 0);
+
+/** Inline words as the page shows them. */
+export const unmarked = (text: string): string =>
+  text
+    .replace(/`([^`\n]*)`/g, "$1")
+    .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+    .replace(/\*([^*\n]+)\*/g, "$1")
+    .replace(
+      /\[([^[\]\n]+)\]\((?:<[^<>\n]+>|[^()\s]*(?:\([^()\s]*\)[^()\s]*)*)\)/g,
+      "$1",
+    );

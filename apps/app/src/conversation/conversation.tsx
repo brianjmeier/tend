@@ -232,6 +232,7 @@ import { useKeptSends } from "./use-kept-sends";
 import { useLive } from "./use-live";
 import { nameIn, useTendyWholes } from "./transcript";
 import { starterOpener, useAbove } from "./above";
+import { FinderContext, useFinder } from "../transcript/finding";
 import { useFolded, Widgets } from "./widgets";
 import { discarded, uploaded } from "./upload";
 import {
@@ -714,7 +715,7 @@ export function Talk({
     redial,
     history,
     earlier,
-    gap,
+    read: readPage,
     pin,
     epoch,
   } = useLive(client, tendy.id);
@@ -724,6 +725,7 @@ export function Talk({
     transcript.kind === "read" && !history.earlier,
     starterOpener(data, onAct),
   );
+  const finder = useFinder(client, tendy.id, transcript);
   const wholes = useTendyWholes(client, tendy.id);
   const { offered: offers, tellsTheLine } = useReach();
   const [moving, setMoving] = useState(false);
@@ -1605,6 +1607,10 @@ export function Talk({
     onBox(command);
   };
   useBoxCommands(boxes, tendy.id, (command) => {
+    if (command.kind === "find") {
+      finder.open();
+      return true;
+    }
     if (command.kind === "move") {
       if (movable === null) return false;
       setMoving(true);
@@ -1655,8 +1661,8 @@ export function Talk({
   );
   const nameOf = useMemo(() => nameIn(data), [data]);
   const paging = useMemo(
-    () => ({ history, earlier, gap, pin }),
-    [history, earlier, gap, pin],
+    () => ({ history, earlier, read: readPage, pin }),
+    [history, earlier, readPage, pin],
   );
   const shownTranscript = useMemo(
     () =>
@@ -1751,22 +1757,24 @@ export function Talk({
                     given={transcriptGiven}
                     failing={IN_PLACE}
                   >
-                    <TranscriptView
-                      label={`Transcript with ${tendy.name}`}
-                      transcript={shownTranscript}
-                      open={open}
-                      working={transcriptWorking}
-                      interrupted={interrupted}
-                      mine={mine}
-                      nameOf={nameOf}
-                      programOf={programOf}
-                      now={now}
-                      viewer={viewer}
-                      paging={paging}
-                      above={above}
-                      back={back}
-                      kept={readingAt}
-                    />
+                    <FinderContext.Provider value={finder.finding}>
+                      <TranscriptView
+                        label={`Transcript with ${tendy.name}`}
+                        transcript={shownTranscript}
+                        open={open}
+                        working={transcriptWorking}
+                        interrupted={interrupted}
+                        mine={mine}
+                        nameOf={nameOf}
+                        programOf={programOf}
+                        now={now}
+                        viewer={viewer}
+                        paging={paging}
+                        above={above}
+                        back={back}
+                        kept={readingAt}
+                      />
+                    </FinderContext.Provider>
                   </Guard>
                 )}
               </PlacesContext.Provider>

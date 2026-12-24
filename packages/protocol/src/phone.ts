@@ -76,6 +76,7 @@ export const PHONE_CALLS: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
   "boards.phonePage",
   "tendies.transcript",
   "tendies.above",
+  "tendies.find",
   "tendies.whole",
   "tendies.draft",
   "tendies.sent",
