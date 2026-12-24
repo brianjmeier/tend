@@ -89,6 +89,7 @@ pub trait Backend: Send + Sync + 'static {
     fn drop_staged(&self) -> Work<()>;
     fn running(&self) -> Standing;
     fn running_build(&self) -> String;
+    fn refreshed_from(&self) -> Option<String>;
 }
 
 pub const ARTIFACT_CAP: u64 = 512 * 1024 * 1024;
@@ -162,6 +163,7 @@ pub struct Snapshot {
     pub staged: Option<StagedBuild>,
     pub waiting: Option<Waiting>,
     pub kept: Option<String>,
+    pub refreshed_from: Option<String>,
     pub build: String,
     pub running: Standing,
     pub offered: Option<Standing>,
@@ -187,7 +189,7 @@ impl<B: Backend> Updater<B> {
         installed: Arc<dyn Fn() + Send + Sync>,
         next_check: NextCheck,
     ) -> Arc<Self> {
-        let (build, running, offers) = (backend.running_build(), backend.running(), backend.offers());
+        let (build, running, offers, refreshed_from) = (backend.running_build(), backend.running(), backend.offers(), backend.refreshed_from());
         Arc::new(Self {
             backend,
             emit,
@@ -211,6 +213,7 @@ impl<B: Backend> Updater<B> {
                     staged: None,
                     waiting: None,
                     kept,
+                    refreshed_from,
                     build,
                     running,
                     offered: None,
@@ -777,6 +780,9 @@ pub(crate) mod tests {
         fn running_build(&self) -> String {
             "1.0.0".into()
         }
+        fn refreshed_from(&self) -> Option<String> {
+            None
+        }
     }
     pub(crate) fn world(fail_install: bool) -> (Arc<Updater<Fake>>, Arc<Fake>, Arc<AtomicUsize>) {
         let backend = Arc::new(Fake {
@@ -926,6 +932,7 @@ pub(crate) mod tests {
         assert_eq!(restarts.load(Ordering::SeqCst), 0);
         let wire = serde_json::to_value(&staged).unwrap();
         assert_eq!(wire["phase"], "staged");
+        assert_eq!(wire["refreshedFrom"], serde_json::Value::Null);
         assert_eq!(wire["staged"], serde_json::json!({ "buildId": "2.0.0-alpha.86+aaaaaaaaaaaa", "untested": false }));
         owner.shutdown().await.unwrap();
     }

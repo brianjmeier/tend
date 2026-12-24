@@ -81,6 +81,7 @@ const SNAPSHOT: UpdateSnapshot = {
   staged: { buildId: "0.0.1-alpha.86+cccccccccccc", untested: false },
   waiting: null,
   kept: null,
+  refreshedFrom: null,
   build: "",
   running: "released",
   offered: null,

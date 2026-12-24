@@ -9,7 +9,7 @@ use crate::updater::{ARTIFACT_CAP, Asked, Backend, Build, Checked, Download, Hol
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
@@ -34,6 +34,7 @@ pub struct BuildsState {
 pub struct PluginBackend<R: Runtime = tauri::Wry> {
     app: AppHandle<R>,
     running_build_id: String,
+    refreshed_from: Option<String>,
     stager: Result<Arc<Stager>, String>,
     choice: Choice,
     releases: Option<Releases>,
@@ -384,6 +385,10 @@ impl<R: Runtime> Backend for PluginBackend<R> {
     fn running_build(&self) -> String {
         self.running_build_id.clone()
     }
+
+    fn refreshed_from(&self) -> Option<String> {
+        self.refreshed_from.clone()
+    }
 }
 
 async fn staged_on(stager: Result<Arc<Stager>, String>, build: Build, download: Download) -> Result<PathBuf, StageFailure> {
@@ -430,17 +435,22 @@ fn install_updates_on<R: Runtime>(app: &AppHandle<R>, stager: Result<Stager, Str
     let restarter = app.clone();
     let current = app.package_info().version.to_string();
     let kept = stager.as_ref().ok().and_then(|stager| stager.kept(&running_build_id));
+    let refreshed_from = choice.refreshed(&running_build_id, SystemTime::now());
+    let marked = (choice.clone(), running_build_id.clone());
     let owner = Updater::new(
         current,
         kept,
-        Arc::new(PluginBackend { app: app.clone(), running_build_id, stager, choice, releases: github_releases(app.config()), door, sleep: real_sleep() }),
+        Arc::new(PluginBackend { app: app.clone(), running_build_id, refreshed_from, stager, choice, releases: github_releases(app.config()), door, sleep: real_sleep() }),
         unavailable,
         Arc::new(move |snapshot: Snapshot| {
             if let Err(error) = announcer.emit(UPDATE_STATE_EVENT, snapshot) {
                 eprintln!("[tend] the update state could not be announced: {error}");
             }
         }),
-        Arc::new(move || crate::platform::restart(&restarter)),
+        Arc::new(move || {
+            marked.0.refreshing(&marked.1, SystemTime::now());
+            crate::platform::restart(&restarter);
+        }),
         next_check,
     );
     app.manage(UpdatesState { owner: owner.clone() });
@@ -641,6 +651,7 @@ mod tests {
             Arc::new(PluginBackend {
                 app: app.handle().clone(),
                 running_build_id: app.package_info().version.to_string(),
+                refreshed_from: None,
                 stager: Ok(Arc::new(world.stager())),
                 choice: Choice::in_folder(&world.layout.data),
                 releases: None,
@@ -793,6 +804,7 @@ mod tests {
             let backend = PluginBackend {
                 app: app.handle().clone(),
                 running_build_id: running.into(),
+                refreshed_from: None,
                 stager: Ok(Arc::new(world.stager())),
                 choice: Choice::in_folder(&world.layout.data),
                 releases: Some(Releases { list: format!("{}/list", channel.base), downloads: format!("{}/download", channel.base), pages: "https://github.com/example/tend/releases/tag".into(), search: CANDIDATE_SEARCH }),

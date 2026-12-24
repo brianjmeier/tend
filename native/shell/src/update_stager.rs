@@ -1150,6 +1150,9 @@ mod tests {
         fn running_build(&self) -> String {
             RUNNING_ID.into()
         }
+        fn refreshed_from(&self) -> Option<String> {
+            None
+        }
     }
 
     #[tokio::test]

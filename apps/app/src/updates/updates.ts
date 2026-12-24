@@ -47,6 +47,7 @@ type Basis = {
   readonly notes: string | null;
   readonly staged: StagedBuild | null;
   readonly kept: string | null;
+  readonly refreshedFrom: string | null;
   readonly build: string;
   readonly running: RunningStanding;
   readonly offered: Standing | null;
@@ -144,6 +145,7 @@ const FIELDS = [
   "staged",
   "waiting",
   "kept",
+  "refreshedFrom",
   "build",
   "running",
   "offered",
@@ -202,8 +204,8 @@ export const decodeUpdateSnapshot = (value: unknown): UpdateSnapshot => {
   )
     throw refused();
   if (
-    !["version", "token", "message", "notes", "kept"].every((key) =>
-      textOrNull(row[key]),
+    !["version", "token", "message", "notes", "kept", "refreshedFrom"].every(
+      (key) => textOrNull(row[key]),
     )
   )
     throw refused();

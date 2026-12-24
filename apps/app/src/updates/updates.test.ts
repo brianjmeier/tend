@@ -31,6 +31,7 @@ const idle: UpdateSnapshot = {
   staged: null,
   waiting: null,
   kept: null,
+  refreshedFrom: null,
   build: "",
   running: "released",
   offered: null,

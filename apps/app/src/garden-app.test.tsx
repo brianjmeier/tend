@@ -74,6 +74,7 @@ import { memoryNotes } from "../test-support/starts";
 import { bubblesFolded } from "../test-support/descriptions/ports";
 import { fakeStored } from "./stored/fake";
 import type { UpdateSnapshot, UpdatesPort } from "./updates/updates";
+import { REFRESH_LIMIT_MS } from "./updates/refreshing";
 import {
   DUSK_OTTER,
   HOME_PROPOSAL,
@@ -3140,6 +3141,101 @@ describe("the garden shell on the daemon's data", () => {
       expect(lostLine()).toBeNull();
     });
 
+    const refreshedPort = (refreshedFrom: string | null): UpdatesPort => {
+      const snapshot: UpdateSnapshot = {
+        revision: 1,
+        phase: "idle",
+        currentVersion: "0.0.26",
+        version: null,
+        token: null,
+        downloaded: null,
+        total: null,
+        message: null,
+        notes: null,
+        staged: null,
+        waiting: null,
+        kept: null,
+        refreshedFrom,
+        build: "0.0.26+880.bbbbbbbb.0123456789ab",
+        running: "candidate",
+        offered: null,
+        page: null,
+        offers: "candidates",
+      };
+      return {
+        state: async () => snapshot,
+        cancel: async () => snapshot,
+        install: async () => snapshot,
+        switchNow: async () => snapshot,
+        retry: async () => snapshot,
+        choose: async () => snapshot,
+        subscribe: async () => () => {},
+        builds: async () => ({ kind: "same", build: snapshot.build }),
+        restart: async () => {},
+      };
+    };
+    const mountedAfter = (refreshedFrom: string | null) =>
+      mountedWith(
+        { reachable: false },
+        HOME_OPENING,
+        { runs: [] },
+        refreshedPort(refreshedFrom),
+        "other",
+        WINDOW_REACH,
+        NOWHERE_OUTSIDE,
+      );
+    const REPLACED = "0.0.26+872.ab12cd34.0123456789ab";
+
+    test("after a Refresh, the window says the new Tend is starting until its daemon answers, then opens the board, and a later loss is the ordinary lost line", async () => {
+      const { client, clock } = mountedAfter(REPLACED);
+      const starting = await body().findByText("Starting the new Tend…");
+      expect(starting.getAttribute("role")).toBe("status");
+      expect(document.querySelector("[data-refreshing]")?.textContent).toBe(
+        "Starting the new Tend…Candidate bbbbbbbb replaces Tend 0.0.26 (ab12cd34).",
+      );
+      await waited(clock, 3_000);
+      expect([
+        body().queryByRole("heading", { name: "The daemon is not reachable" }),
+        body().queryByRole("alert"),
+        body().getByRole("status").textContent,
+      ]).toEqual([null, null, "Starting the new Tend…"]);
+      expect(client.dials()).toBeGreaterThan(1);
+      client.reaches(true);
+      await waited(clock, 3_000);
+      expect(await waitFor(() => gardenLine(MOSS))).toBeDefined();
+      expect(document.querySelector("[data-refreshing]")).toBeNull();
+      await act(async () => client.breaks("the daemon stopped"));
+      expect(document.querySelector("[data-refreshing]")).toBeNull();
+      expect(lostLine()).not.toBeNull();
+    });
+
+    test("a new daemon that has not answered within the limit shows the real error, with Try now", async () => {
+      const { clock } = mountedAfter(REPLACED);
+      await body().findByText("Starting the new Tend…");
+      await waited(clock, REFRESH_LIMIT_MS - 1);
+      expect(document.querySelector("[data-refreshing]")).not.toBeNull();
+      await waited(clock, 1);
+      expect(
+        await body().findByRole("heading", {
+          name: "The new Tend did not start",
+        }),
+      ).toBeDefined();
+      expect(body().getByRole("alert").textContent).toBe(
+        "Tend is not answering",
+      );
+      expect(body().getByRole("button", { name: "Try now" })).toBeDefined();
+    });
+
+    test("a window no Refresh opened shows the not-reachable page at once, as before", async () => {
+      mountedAfter(null);
+      expect(
+        await body().findByRole("heading", {
+          name: "The daemon is not reachable",
+        }),
+      ).toBeDefined();
+      expect(document.querySelector("[data-refreshing]")).toBeNull();
+    });
+
     test("data with no root on a linked machine, before Home's first listing, is unheard: the machine you sit at rows not connected, and no new Home is offered", async () => {
       mounted({ stream: [{ ...fromDevboxFixture(), tendies: [] }] });
       expect(await outSeen()).toEqual({
@@ -6061,6 +6157,7 @@ describe("a sidebar update that cannot draw", () => {
       staged: null,
       waiting: null,
       kept: null,
+      refreshedFrom: null,
       build: "",
       running: "released",
       offered: null,
