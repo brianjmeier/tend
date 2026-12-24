@@ -43,6 +43,7 @@ object Assistant {
 
 class TendAssistant : VoiceInteractionService()
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 class TendAssistantSessions : VoiceInteractionSessionService() {
   override fun onNewSession(args: Bundle?): VoiceInteractionSession = TendAssistantSession(this)
 }

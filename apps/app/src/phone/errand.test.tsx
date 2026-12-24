@@ -201,6 +201,56 @@ describe("what Home asks of the phone", () => {
     );
   });
 
+  test("while a press's word to the computer is still being told again, the next question takes a press", async () => {
+    let drops = 2;
+    const dropping =
+      (real: Call): Call =>
+      async (name, input) => {
+        if (name === "phone.errandEnded" && drops > 0) {
+          drops -= 1;
+          return refusal("unreachable", "the line dropped");
+        }
+        return real(name, input);
+      };
+    await running(
+      await benched({ kind: "done" }, true, dropping),
+      async (bench) => {
+        const first = bench.asked(ALARM);
+        await waitFor(() => body().getByRole("button", { name: "Set alarm" }));
+        await armed(bench);
+        fireEvent.click(body().getByRole("button", { name: "Set alarm" }));
+        const second = bench.asked(LINK);
+        await waitFor(() => body().getByRole("button", { name: "Open link" }));
+        await armed(bench);
+        fireEvent.click(body().getByRole("button", { name: "Open link" }));
+        await settle();
+        await act(async () => bench.clock.advance(5_000));
+        expect([await first, await second]).toEqual([
+          done("phone", "alarm"),
+          done("phone", "link"),
+        ]);
+      },
+    );
+  });
+
+  test("a question that waited while Tend was behind another app takes no press the moment Tend is back", async () => {
+    await running(await benched(), async (bench) => {
+      const answer = bench.asked(LINK);
+      await waitFor(() => body().getByRole("button", { name: "Open link" }));
+      await armed(bench);
+      bench.redraw(false);
+      await settle();
+      bench.redraw(true);
+      await settle();
+      fireEvent.click(body().getByRole("button", { name: "Open link" }));
+      await settle();
+      expect(bench.asks).toEqual([]);
+      await armed(bench);
+      fireEvent.click(body().getByRole("button", { name: "Open link" }));
+      expect(await answer).toEqual(done("phone", "link"));
+    });
+  });
+
   test("with Tend behind another app the phone shows nothing and Home is told it is away", async () => {
     await running(await benched({ kind: "done" }, false), async (bench) => {
       await settle();

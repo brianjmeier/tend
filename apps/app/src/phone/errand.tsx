@@ -151,8 +151,9 @@ const reported = async (
   call: Call,
   clock: Pick<Clock, "setTimeout">,
   ended: ErrandEnded,
+  drawn: () => boolean,
 ): Promise<void> => {
-  for (let tried = 1; tried <= REPORT_TRIES; tried++) {
+  for (let tried = 1; tried <= REPORT_TRIES && drawn(); tried++) {
     if (outcomeOf(await call("phone.errandEnded", ended)).kind === "answer")
       return;
     await new Promise<void>((resolve) =>
@@ -183,26 +184,32 @@ export function Errands({
   const [ended, setEnded] = useState<ReadonlySet<string>>(new Set<string>());
   const [armed, setArmed] = useState<string | null>(null);
   const pressing = useRef(false);
+  const drawn = useRef(true);
+  useEffect(() => {
+    drawn.current = true;
+    return () => {
+      drawn.current = false;
+    };
+  }, []);
   const next = errands.find((one) => !ended.has(one.id));
   const nextId = next?.id ?? null;
-  // A press meant for the page beneath does nothing to a sheet that has just come up.
+  // A press meant for the page beneath does nothing to a sheet that has just come up, or come back in front.
   useEffect(() => {
-    if (nextId === null) return;
+    setArmed(null);
+    if (nextId === null || !inFront) return;
     const timer = clock.setTimeout(() => setArmed(nextId), ERRAND_ARMS_MS);
     return () => clock.clearTimeout(timer);
-  }, [nextId, clock]);
+  }, [nextId, inFront, clock]);
   if (next === undefined || !inFront) return null;
   const { id, errand } = next;
   const end = async (decide: () => Promise<ErrandOutcome>): Promise<void> => {
     if (pressing.current) return;
     pressing.current = true;
-    try {
-      const outcome = await decide();
-      setEnded((was) => new Set([...was, id]));
-      await reported(call, clock, { id, outcome });
-    } finally {
+    const outcome = await decide().finally(() => {
       pressing.current = false;
-    }
+    });
+    setEnded((was) => new Set([...was, id]));
+    await reported(call, clock, { id, outcome }, () => drawn.current);
   };
   const decline = (): void => {
     if (armed !== id) return;

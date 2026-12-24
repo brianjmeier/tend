@@ -66,8 +66,12 @@ describe("what a Tendy may ask of the person's phone", () => {
         message("ana\u200B@example.com"),
         message("x%3Fbcc%3Dy@example.com"),
         message(null, "Pay \u202E01$\u202C now"),
+        message("ana@example[com"),
+        message("ana@example.com#x"),
+        message("ana@example.com:80"),
+        message("ana@xn--a"),
       ].map(taken),
-    ).toEqual(Array.from({ length: 10 }, () => false));
+    ).toEqual(Array.from({ length: 14 }, () => false));
     expect(
       taken(message(null, "See you \u{1F468}\u200D\u{1F469}\u200D\u{1F467}")),
     ).toBe(true);
