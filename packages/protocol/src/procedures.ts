@@ -78,7 +78,7 @@ import { boardLayout, gardenPress, layoutRequest } from "./described";
 import { WHY_AT_MOST, type After } from "./garden-tree";
 import { SNOOZE_SAYS, snoozing } from "./snooze";
 import {
-  programSignIn,
+  signInAsked,
   SECRETS_ASK_SAYS,
   SECRETS_SIGN_IN_SAYS,
   secretsAsked,
@@ -1148,7 +1148,7 @@ export const PROCEDURES = {
   ),
   "secrets.signIn": withTool(
     "theirMachine",
-    programSignIn,
+    signInAsked,
     answer,
     caller,
     unkept,

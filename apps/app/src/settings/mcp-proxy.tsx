@@ -19,6 +19,7 @@ import {
   MCP_PROXY_REDIRECT_URL,
   mcpProxyServersIn,
   mcpProxyServersRead,
+  opensAsSignIn,
   sameMcpProxySignIn,
   SettingId,
   valueAt,
@@ -405,17 +406,7 @@ function useMcpSignIn(
         return fail("The server changed. Check its address and sign in again.");
       }
       const started = outcome.answer;
-      const url = URL.parse(started.url);
-      if (
-        !url ||
-        url.username ||
-        url.password ||
-        (url.protocol !== "https:" &&
-          !(
-            url.protocol === "http:" &&
-            ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
-          ))
-      ) {
+      if (!opensAsSignIn(started.url)) {
         cancel();
         return fail("This server returned an unsafe sign-in address.");
       }

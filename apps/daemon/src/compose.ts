@@ -302,7 +302,12 @@ import {
 } from "./models/index";
 import { accounts } from "./models/accounts";
 import { signIns } from "./models/sign-in";
-import { programSignIns, PROGRAMS_SIGNED_IN } from "./secrets/sign-in";
+import {
+  askedSignIns,
+  programSigner,
+  PROGRAMS_SIGNED_IN,
+} from "./secrets/sign-in";
+import { mcpServerSigner } from "./mcp-proxy/signer";
 import { recents } from "./models/recents";
 import {
   findWords,
@@ -1179,7 +1184,7 @@ const composeIn = async (
     again: async (input) =>
       linkWaited(outcomeIn(await asked("models.askAgain", input, PERSON))),
     views: () => viewing,
-    signIn: () => programSigning,
+    signIn: () => askedSigning,
     look: (tend, input) =>
       asItsTendy(tend, LOOKING, null, async (by) =>
         linkWaited(outcomeIn(await asked("overlay.look", input, by))),
@@ -1364,14 +1369,19 @@ const composeIn = async (
     reaches: machines.reaches,
     env: () => onDaemon(world.env.vars()),
   });
-  const programSigning = programSignIns({
-    signing,
+  const askedSigning = askedSignIns({
+    signers: {
+      program: programSigner({
+        signing,
+        programs: PROGRAMS_SIGNED_IN,
+        env: () => onDaemon(world.env.vars()),
+      }),
+      mcpServer: mcpServerSigner(proxying),
+    },
     asks: () => asks,
-    programs: PROGRAMS_SIGNED_IN,
     clock: world.clock,
     exchangeGraceMs: SIGN_IN_EXCHANGE_GRACE_MS,
     scope: runtime.scope("programs"),
-    env: () => onDaemon(world.env.vars()),
     report,
   });
   const programsIn = (garden: TendyId): readonly ProgramEntry[] =>
@@ -2308,8 +2318,8 @@ const composeIn = async (
     fyi: (garden, words) => letters.fyi(TEND_HAND, garden, words, null),
     hold: (tendy, garden, id, words) =>
       typedSecrets.hold({ tendy, garden, id }, words),
-    signIn: (key, code) => programSigning.typed(key, code),
-    signInEnded: (key) => programSigning.ended(key),
+    signIn: (key, code) => askedSigning.typed(key, code),
+    signInEnded: (key) => askedSigning.ended(key),
     picked: (tendy, picks, at) => talks.picked(tendy, picks, at),
     resume: (tendy) => roster.resume(tendy, PERSON),
     holdsPage: (tendy, region) => drawing.holdsPage(tendy, region),

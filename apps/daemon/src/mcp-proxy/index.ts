@@ -83,6 +83,7 @@ export const proxiedAnswer = (read: Proxying<Json>, field: string): Answer =>
 
 export type McpProxy = {
   readonly machine: string;
+  names(): readonly string[];
   rows(): Promise<Proxying<readonly McpProxyServerRow[]>>;
   listing(server: string): Promise<Proxying<readonly McpProxyToolListed[]>>;
   beginSignIn(server: string): Promise<Proxying<McpProxySignInStarted>>;
@@ -90,6 +91,8 @@ export type McpProxy = {
     key: string,
     landing: string,
   ): Promise<Proxying<McpProxyServerRow>>;
+  signInWaits(key: string): boolean;
+  endSignIn(key: string): void;
   signOut(server: string): Promise<Proxying<string>>;
   keepSecret(
     server: string,
@@ -861,6 +864,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
 
   return {
     machine,
+    names: () => options.servers().map((one) => one.name),
     rows: () =>
       caught(() =>
         Promise.all(
@@ -883,6 +887,8 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     beginSignIn: (server) => caught(() => beginSignIn(server)),
     completeSignIn: (key, landing) =>
       caught(() => completeSignIn(key, landing)),
+    signInWaits: (key) => flows.has(key),
+    endSignIn: (key) => void flows.delete(key),
     signOut: (server) => caught(() => signOut(server)),
     keepSecret: (server, secret, expected) =>
       caught(() => keepSecret(server, secret, expected)),

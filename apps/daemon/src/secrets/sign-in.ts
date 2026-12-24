@@ -1,8 +1,9 @@
 import {
   closest,
   type Answer,
-  type ProgramSignIn,
+  type SignInAsked,
   type SignInStatus,
+  type SignInKind,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import type { SignInCure } from "../../../../packages/pipe/src/index";
@@ -24,44 +25,69 @@ export const PROGRAMS_SIGNED_IN: readonly SignInCure[] = [CLOUD_SIGN_IN];
 
 export const CODE_QUESTION = "The code the sign-in page gives you";
 
-export const signedInWords = (program: string): string =>
-  `${program} is signed in on this machine.`;
+export const signedInWords = (named: string): string =>
+  `${named} is signed in on this machine.`;
 
-export const refusedWords = (program: string, why: string): string =>
-  `${program} refused the sign-in: ${why}`;
+export const refusedWords = (named: string, why: string): string =>
+  `${named} refused the sign-in: ${why}`;
 
-export const expiredWords = (program: string): string =>
-  `The sign-in to ${program} expired: it did not finish within ${SIGN_IN_ANSWER_WITHIN_MS / 60_000} minutes, so it was stopped. Ask again when the person can sign in.`;
+export const expiredWords = (named: string): string =>
+  `The sign-in to ${named} expired: it did not finish within ${SIGN_IN_ANSWER_WITHIN_MS / 60_000} minutes, so it was stopped. Ask again when the person can sign in.`;
 
 const SIGN_IN_ENDED = "That sign-in has ended.";
 
+const STOPPED = "The sign-in stopped before it finished.";
+
 const BY_A_TENDY = {
   byToolkit:
-    "secrets.signIn is a Tendy's, to ask the person to sign in to a program on its machine",
+    "secrets.signIn is a Tendy's, to ask the person to sign in to a program or an MCP server on its machine",
   undrawn:
     "a press asks the person to sign in only as the Tendy that drew it, and no Tendy drew this one",
 };
 
-export type ProgramSignIns = {
-  ask(tendy: TendyId, asked: ProgramSignIn): Promise<Answer>;
+export type Begun =
+  | {
+      readonly kind: "begun";
+      readonly key: string;
+      readonly url: string;
+      readonly settled: Promise<SignInStatus>;
+      readonly shown: string;
+      readonly question: string;
+    }
+  | { readonly kind: "refused"; readonly why: string };
+
+export type Handed =
+  | { readonly kind: "handed" }
+  | { readonly kind: "refused"; readonly why: string };
+
+/** One way of signing in: what it can sign in, and the exchange with it. */
+export type Signer = {
+  readonly called: string;
+  names(): readonly string[];
+  begin(tendy: TendyId, name: string): Promise<Begun>;
+  complete(key: string, code: string): Promise<Handed>;
+  cancel(key: string): Promise<void>;
+};
+
+export type AskedSignIns = {
+  ask(tendy: TendyId, asked: SignInAsked): Promise<Answer>;
   typed(key: string, code: string): Promise<SignInTold>;
   ended(key: string): Promise<void>;
 };
 
-export type ProgramSignInsOptions = {
-  readonly signing: Pick<SignIns, "begin" | "complete" | "cancel" | "settled">;
+export type AskedSignInsOptions = {
+  readonly signers: Readonly<Record<SignInKind, Signer>>;
   readonly asks: () => Pick<Asks, "raiseSignIn" | "endSignIn">;
-  readonly programs: readonly SignInCure[];
   readonly clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">;
   /** How long past the card's time a code the person typed may still finish its exchange. */
   readonly exchangeGraceMs: number;
   readonly scope: DaemonScope;
-  readonly env: () => Vars;
   readonly report: Report;
 };
 
 type Waiting = {
-  readonly program: string;
+  readonly named: string;
+  readonly signer: Signer;
   readonly settled: Promise<SignInStatus>;
   readonly due: Promise<"due">;
   readonly timer: unknown;
@@ -70,20 +96,64 @@ type Waiting = {
 
 const oneLine = (words: string): string => words.replace(/\s+/g, " ").trim();
 
-const wordsOf = (program: string, status: SignInStatus): string => {
-  if (status.kind === "signedIn") return signedInWords(program);
-  return refusedWords(
-    program,
-    status.kind === "failed"
-      ? status.why
-      : "The sign-in stopped before it finished.",
-  );
+const wordsOf = (named: string, status: SignInStatus): string => {
+  if (status.kind === "signedIn") return signedInWords(named);
+  return refusedWords(named, status.kind === "failed" ? status.why : STOPPED);
 };
 
-export const programSignIns = (
-  options: ProgramSignInsOptions,
-): ProgramSignIns => {
-  const { signing, clock, report } = options;
+export const programSigner = (options: {
+  readonly signing: Pick<SignIns, "begin" | "complete" | "cancel" | "settled">;
+  readonly programs: readonly SignInCure[];
+  readonly env: () => Vars;
+}): Signer => {
+  const { signing, programs } = options;
+  return {
+    called: "program",
+    names: () => programs.map((one) => one.executable),
+    begin: async (tendy, name) => {
+      const cure = programs.find((one) => one.executable === name)!;
+      const begun = await signing.begin({
+        program: cure.executable,
+        shown: cure.shown,
+        account: { kind: "own" },
+        executable: cure.executable,
+        signIn: cure.signIn,
+        env: options.env(),
+        slot: `${tendy} ${cure.executable}`,
+        pages: { kind: "on", hosts: cure.pages },
+        signedIn: async () => {},
+      });
+      if (begun.kind === "refused") return begun;
+      const { key, page } = begun.value;
+      const settled = signing.settled(key);
+      if (settled === null || page.kind !== "anywhere") {
+        await signing.cancel(key);
+        return {
+          kind: "refused",
+          why: "it offered no sign-in page the person can open",
+        };
+      }
+      return {
+        kind: "begun",
+        key,
+        url: page.url,
+        settled,
+        shown: cure.shown,
+        question: CODE_QUESTION,
+      };
+    },
+    complete: async (key, code) => {
+      const handed = await signing.complete(key, code);
+      return handed.kind === "refused" ? handed : { kind: "handed" };
+    },
+    cancel: async (key) => {
+      await signing.cancel(key);
+    },
+  };
+};
+
+export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
+  const { clock, report } = options;
   const waiting = new Map<string, Waiting>();
   const graces = new Set<unknown>();
   options.scope.own(async () => {
@@ -112,74 +182,52 @@ export const programSignIns = (
 
   const ended = async (key: string): Promise<void> => {
     const one = waiting.get(key);
-    if (one !== undefined && one.stage === "waiting") one.stage = "ended";
-    await signing.cancel(key);
+    if (one === undefined) return;
+    if (one.stage === "waiting") one.stage = "ended";
+    await one.signer.cancel(key);
   };
 
-  const ask = async (tendy: TendyId, asked: ProgramSignIn): Promise<Answer> => {
-    const named = asked.program.trim();
-    const cure = options.programs.find((one) => one.executable === named);
-    const names = options.programs.map((one) => one.executable);
-    if (cure === undefined)
+  const ask = async (tendy: TendyId, asked: SignInAsked): Promise<Answer> => {
+    const signer = options.signers[asked.kind];
+    const named = asked.name.trim();
+    const names = signer.names();
+    if (!names.includes(named))
       return refused(
         { kind: "unknown", closest: closest(named, names) },
-        `Tend signs in no program called ${JSON.stringify(named)}: it signs in ${names.join(", ")}`,
+        `Tend signs in no ${signer.called} called ${JSON.stringify(named)} on this machine: it signs in ${names.length === 0 ? `no ${signer.called}` : names.join(", ")}`,
       );
     const why = oneLine(asked.why);
     if (why === "")
       return refused(
         "invalid",
-        `say why you need ${cure.executable} signed in, so the person can judge it, and nothing was asked`,
+        `say why you need ${named} signed in, so the person can judge it, and nothing was asked`,
       );
-    const begun = await signing.begin({
-      program: cure.executable,
-      shown: cure.shown,
-      account: { kind: "own" },
-      executable: cure.executable,
-      signIn: cure.signIn,
-      env: options.env(),
-      slot: `${tendy} ${cure.executable}`,
-      pages: { kind: "on", hosts: cure.pages },
-      signedIn: async () => {},
-    });
+    const begun = await signer.begin(tendy, named);
     if (begun.kind === "refused")
-      return refused("unreachable", refusedWords(cure.executable, begun.why));
-    const { key, page } = begun.value;
-    const settled = signing.settled(key);
-    if (settled === null || page.kind !== "anywhere") {
-      await signing.cancel(key);
-      return refused(
-        "unreachable",
-        refusedWords(
-          cure.executable,
-          "it offered no sign-in page the person can open",
-        ),
-      );
-    }
+      return refused("unreachable", refusedWords(named, begun.why));
+    const { key, settled } = begun;
     const raised = await options.asks().raiseSignIn(tendy, {
-      context: `Sign in to ${cure.shown}: ${why}`,
-      url: page.url,
-      question: CODE_QUESTION,
+      context: `Sign in to ${begun.shown}: ${why}`,
+      link: { url: begun.url, opens: asked.opens },
+      question: begun.question,
       key,
       answerBy: stampOf(clock.now() + SIGN_IN_ANSWER_WITHIN_MS),
-      waitsFor: `the person to sign in to ${cure.shown}`,
+      waitsFor: `the person to sign in to ${begun.shown}`,
     });
     if (raised.kind === "refused") {
-      await signing.cancel(key);
+      await signer.cancel(key);
       return raised;
     }
     const due = Promise.withResolvers<"due">();
     waiting.set(key, {
-      program: cure.executable,
+      named,
+      signer,
       settled,
       due: due.promise,
       timer: clock.setTimeout(() => {
         due.resolve("due");
-        void told(key, expiredWords(cure.executable)).catch((error: unknown) =>
-          report(
-            `the ${cure.executable} sign-in did not expire cleanly`,
-            error,
-          ),
+        void told(key, expiredWords(named)).catch((error: unknown) =>
+          report(`the ${named} sign-in did not expire cleanly`, error),
         );
       }, SIGN_IN_ANSWER_WITHIN_MS),
       stage: "waiting",
@@ -188,11 +236,11 @@ export const programSignIns = (
       .then((status) => {
         const one = waiting.get(key);
         if (one !== undefined) clock.clearTimeout(one.timer);
-        return told(key, wordsOf(cure.executable, status));
+        return told(key, wordsOf(named, status));
       })
       .finally(() => waiting.delete(key))
       .catch((error: unknown) =>
-        report(`the end of the ${cure.executable} sign-in was not told`, error),
+        report(`the end of the ${named} sign-in was not told`, error),
       );
     return raised;
   };
@@ -203,9 +251,9 @@ export const programSignIns = (
       return { kind: "refused", why: SIGN_IN_ENDED };
     one.stage = "typed";
     const late = graceAfter(one.due);
-    const handed = await Promise.race([signing.complete(key, code), late]);
+    const handed = await Promise.race([one.signer.complete(key, code), late]);
     if (handed === "due")
-      return { kind: "told", words: expiredWords(one.program) };
+      return { kind: "told", words: expiredWords(one.named) };
     if (handed.kind === "refused") {
       one.stage = "waiting";
       return { kind: "refused", why: handed.why };
@@ -214,21 +262,19 @@ export const programSignIns = (
     return {
       kind: "told",
       words:
-        status === "due"
-          ? expiredWords(one.program)
-          : wordsOf(one.program, status),
+        status === "due" ? expiredWords(one.named) : wordsOf(one.named, status),
     };
   };
 
   return { ask, typed, ended };
 };
 
-export const signInToolkit = (signing: () => ProgramSignIns): Toolkit =>
+export const signInToolkit = (signing: () => AskedSignIns): Toolkit =>
   derivedToolkit(
     "secrets.signIn",
     "Secrets",
     "gardenHead",
-    (tend: Tend, asked: ProgramSignIn) =>
+    (tend: Tend, asked: SignInAsked) =>
       asItsTendy(tend, BY_A_TENDY, null, async (by) =>
         by.kind === "tendy"
           ? signing().ask(by.tendy, asked)

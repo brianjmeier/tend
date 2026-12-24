@@ -57,7 +57,7 @@ export const mcpProxyToolkit = (
     secrets: [],
     tools: {
       search: {
-        says: `Search the MCP servers Tend signs in to on this machine for their tools, by words in a tool's name or description; every word must match, and an empty query lists them all. At most ${MCP_PROXY_SEARCH_AT_MOST} are answered, and more counts the matches left out: add words to narrow them. Each is named <server>.<tool>: read its input with mcp_proxy.describe, then call it with mcp_proxy.call. A server that cannot answer is listed under unavailable, with why.`,
+        says: `Search the MCP servers Tend signs in to on this machine for their tools, by words in a tool's name or description; every word must match, and an empty query lists them all. At most ${MCP_PROXY_SEARCH_AT_MOST} are answered, and more counts the matches left out: add words to narrow them. Each is named <server>.<tool>: read its input with mcp_proxy.describe, then call it with mcp_proxy.call. A server that cannot answer is listed under unavailable, with why; one signed out is signed in by the person, asked with secrets.signIn.`,
         input: { query: "string" },
         onlyReads: true,
         calledBy: "anyone",

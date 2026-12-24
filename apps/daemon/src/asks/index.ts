@@ -80,6 +80,7 @@ import {
   waitOf,
   type Wait,
   type Wants,
+  type SignInLink,
 } from "../../../../packages/protocol/src/index";
 import { answerRefusal } from "../../../../packages/programs/src/asking";
 import {
@@ -320,7 +321,7 @@ export type SignInTold =
 
 export type SignInAsking = {
   readonly context: string;
-  readonly url: string;
+  readonly link: SignInLink;
   readonly question: string;
   readonly key: string;
   readonly answerBy: At;
@@ -1927,7 +1928,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
           context: asking.context,
           wants: {
             kind: "secret",
-            signIn: asking.url,
+            signIn: asking.link,
             questions: [
               {
                 question: asking.question,

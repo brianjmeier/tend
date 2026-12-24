@@ -365,7 +365,7 @@ describe("an ask", () => {
     expect(
       askPage({
         kind: "secret",
-        signIn: "https://accounts.example.com/o",
+        signIn: { url: "https://accounts.example.com/o", opens: "fromTheCard" },
         ...waits,
       }),
     ).toBe("https://accounts.example.com/o");
@@ -485,4 +485,23 @@ test("an option says that leaving the card picks it, or nothing of it, so an old
   );
   expect(JSON.stringify(asked(plain))).not.toContain("whenLeft");
   expect(asked({ ...plain, whenLeft: false }).kind).toBe("refused");
+});
+
+test("a sign-in card kept before its link said how it opens reads as one opened from the card", () => {
+  const kept = {
+    ...(anAsk([]) as Record<string, unknown>),
+    wants: {
+      kind: "secret",
+      signIn: "https://accounts.example.com/o",
+      questions: [],
+      wait: { kind: "blocks" },
+      ...WAITING,
+    },
+  };
+  const read = decodeWith(ask, kept);
+  expect(
+    read.kind === "decoded" && read.value.wants.kind === "secret"
+      ? read.value.wants.signIn
+      : read,
+  ).toEqual({ url: "https://accounts.example.com/o", opens: "fromTheCard" });
 });

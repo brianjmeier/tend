@@ -3693,7 +3693,7 @@ const SIGN_IN_CODE = "4/made-up-sign-in-code-0123456789";
 
 const SIGNING_IN = {
   context: "Sign in to Google Cloud: the deploy check reads a bucket",
-  url: SIGN_IN_PAGE,
+  link: { url: SIGN_IN_PAGE, opens: "fromTheCard" } as const,
   question: "The code the sign-in page gives you",
   key: "sign-in-1",
   answerBy: stampOf(FAKE_START + 300_000),
@@ -3734,7 +3734,7 @@ describe("a card for a program's sign-in, opened by raiseSignIn", () => {
     expect(shown).toEqual([
       [
         SIGNING_IN.context,
-        SIGN_IN_PAGE,
+        SIGNING_IN.link,
         [["The code the sign-in page gives you", "masked"]],
       ],
     ]);

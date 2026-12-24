@@ -100,6 +100,7 @@ import {
 } from "../../../packages/world/src/index";
 import type { Alerts } from "./asks/alerts";
 import { AskNotices } from "./asks/notices";
+import { SignInPages } from "./asks/sign-in-pages";
 import { Skipping, type Skips } from "./asks/skip";
 import "./shell/held-key";
 import { tendyAsks, turnOpen } from "../../../packages/view/src/asks";
@@ -2615,6 +2616,14 @@ function Shell(props: ShellProps) {
           />
         ) : null}
         {alerts.kind === "none" ? null : (
+          <SignInPages
+            asks={dataRef.current.asks}
+            connected={lost === null}
+            focus={alerts.focus}
+            open={outside.open}
+          />
+        )}
+        {alerts.kind === "none" ? null : (
           <AskNotices
             asks={dataRef.current.asks}
             quiet={(ask) => !calling.has(ask.id)}
@@ -2654,6 +2663,7 @@ function Shell(props: ShellProps) {
       home.id,
       leaves,
       setNotice,
+      outside,
     ],
   );
 

@@ -703,7 +703,10 @@ test("a secret is typed into a masked field beside its name, and where to sign i
     wants: {
       ...answersOf(ask.wants)!,
       kind: "secret",
-      signIn: "https://accounts.example.test/keys/new?scope=rate-limiter",
+      signIn: {
+        url: "https://accounts.example.test/keys/new?scope=rate-limiter",
+        opens: "fromTheCard",
+      },
       questions: [{ ...capQuestion(ask), options: [], ownWords: "masked" }],
     },
   });

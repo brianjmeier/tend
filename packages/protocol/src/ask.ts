@@ -277,6 +277,25 @@ export type Waiting = {
   readonly argument: CallArgument;
 };
 
+export type SignInOpens = "atOnce" | "fromTheCard";
+
+export const SIGN_IN_OPENS: readonly SignInOpens[] = ["atOnce", "fromTheCard"];
+
+export type SignInLink = { readonly url: string; readonly opens: SignInOpens };
+
+const signInLinkFields = struct<SignInLink>({
+  url: text,
+  opens: words(SIGN_IN_OPENS),
+});
+
+const signInLink: Shaped<SignInLink> = shaped(
+  { either: ["text", signInLinkFields.shape] },
+  (value, where, refuse) =>
+    typeof value === "string"
+      ? { url: value, opens: "fromTheCard" }
+      : signInLinkFields.decode(value, where, refuse),
+);
+
 export type Wants =
   | ({
       readonly kind: "answer";
@@ -285,7 +304,7 @@ export type Wants =
     } & Waiting)
   | ({
       readonly kind: "secret";
-      readonly signIn: string | null;
+      readonly signIn: SignInLink | null;
       readonly questions: readonly Question[];
       readonly wait: Wait;
     } & Waiting)
@@ -315,7 +334,7 @@ const waiting = {
 const keptWants = union<KeptWants>({
   answer: { questions: list(question), wait, ...waiting },
   secret: {
-    signIn: nullable(text),
+    signIn: nullable(signInLink),
     questions: list(question),
     wait,
     ...waiting,
@@ -354,7 +373,7 @@ export const waitOf = (call: Pick<Call, "wants">): Wait =>
   answersOf(call.wants)?.wait ?? NOTHING;
 
 export const askPage = (wants: Wants): string | null => {
-  if (wants.kind === "secret") return wants.signIn;
+  if (wants.kind === "secret") return wants.signIn?.url ?? null;
   if (wants.kind === "signIn") return wants.url;
   return null;
 };
