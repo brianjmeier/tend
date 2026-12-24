@@ -21,9 +21,11 @@ import {
   type Branch,
   type BranchAt,
   type CommitId,
+  type Push,
   type RefName,
 } from "../../../../packages/world/src/index";
 import { worktreeActs, type WorktreeActs } from "./acts";
+import type { BranchUse } from "../../../../packages/tend/src/branch";
 
 const ORIGIN = parseRemote("git@example.com:tend/garden.git") as Remote;
 const OWN = parseBranch("builder-1") as Branch;
@@ -117,6 +119,36 @@ describe("a push from a Tendy's worktree", () => {
     expect(answers.map((one) => [kindOf(one), whyOf(one)])).toEqual([
       ["unreachable", words],
       ["unreachable", words],
+    ]);
+  });
+
+  test("a fast-forward push of a branch the remote lacks goes leased on its absence and is checked as making it; once the remote has it, a push is checked as a write", async () => {
+    const b = await bench();
+    const uses: BranchUse[] = [];
+    const leases: Push["lease"][] = [];
+    const acts = worktreeActs(
+      { get: (id) => (id === BUILDER ? entry(AT) : null) },
+      {
+        ...b.repo,
+        push: (at, push, signal) => {
+          leases.push(push.lease);
+          return b.repo.push(at, push, signal);
+        },
+      },
+      async (_by, _remote, _branch, use) => {
+        uses.push(use);
+        return null;
+      },
+    );
+    const plain = { to: ref("refs/heads/builder-1"), lease: null };
+    const first = await acts.push(BUILDER, plain, live());
+    b.repo.commit(AT);
+    const again = await acts.push(BUILDER, plain, live());
+    expect([first.kind, again.kind, uses, leases]).toEqual([
+      "done",
+      "done",
+      ["creates", "writes"],
+      ["absent", null],
     ]);
   });
 

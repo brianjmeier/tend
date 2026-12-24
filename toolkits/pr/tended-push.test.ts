@@ -766,29 +766,30 @@ describe("a take records its tending first and moves only onto an open pull requ
     ]).toEqual(["denied", true, []]);
   });
 
-  test("a first push leased on the branch being absent goes while another machine does not answer, and the same lease refuses it once the branch is there", async () => {
+  test("a plain push of a branch the remote lacks goes while another machine does not answer, and once the remote has it a push asks that machine again", async () => {
     const g = planted();
     const head = g.wear("fixer");
     const child = await startedBy(head, g, "devbox");
     g.link("mac", { kind: "hangs" });
-    const absent = (): Promise<Answer> =>
+    const plain = (): Promise<Answer> =>
       child.call("branch.push", {
         branch: idOf(child),
-        lease: { kind: "absent" },
+        lease: { kind: "fastForward" },
       });
     const { answer: first, waited } = await drive(
       g,
-      absent(),
+      plain(),
       1_000,
       TOOL_DEADLINE_MS,
     );
-    const again = await absent();
+    const { answer: again } = await drive(g, plain(), 1_000, TOOL_DEADLINE_MS);
     expect([
       first.kind,
       waited,
       kindOf(again),
+      why(again).startsWith("mac did not answer"),
       g.record().pushes.map((one): string => one.push.to),
-    ]).toEqual(["done", 0, "invalid", [`refs/heads/${idOf(child)}`]]);
+    ]).toEqual(["done", 0, "denied", true, [`refs/heads/${idOf(child)}`]]);
   });
 
   test("a take on one machine still asks the others, so it is refused while a Tendy on another tends the pull request, though the take records its tending first", async () => {

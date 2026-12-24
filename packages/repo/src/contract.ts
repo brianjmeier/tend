@@ -554,18 +554,27 @@ export const repoClauses: Readonly<
       await bench.commit(at);
       done("a fast-forward push", await repo.push(at, push(ours, null), null));
       await bench.commit(at);
+      same(
+        "remoteTip",
+        await repo.remoteTip(at, ours, null),
+        { kind: "tip", commit: await bench.tip(work) },
+        "the remote's tip of a branch it has",
+      );
       faulted(
         await repo.push(at, push(ours, "absent"), null),
         "rejected",
         "a push leased on the branch being absent went over a branch the remote has",
       );
+      const fresh = branchRef(branch(`${WORK}-new`));
+      same(
+        "remoteTip",
+        await repo.remoteTip(at, fresh, null),
+        { kind: "tip", commit: null },
+        "the remote's tip of a branch it lacks",
+      );
       done(
         "a push leased on the branch being absent, to a branch the remote lacks",
-        await repo.push(
-          at,
-          push(branchRef(branch(`${WORK}-new`)), "absent"),
-          null,
-        ),
+        await repo.push(at, push(fresh, "absent"), null),
       );
     },
 

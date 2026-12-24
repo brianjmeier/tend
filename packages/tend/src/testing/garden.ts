@@ -3167,16 +3167,19 @@ export const gardenDescribedBy = (
       const branch = branchRef(own.branch);
       if (push.to !== branch)
         return refused("denied", notHeldWords(branch, push.to));
-      if (push.lease === "absent" && pushedOn(own.remote).has(own.branch))
+      const held = pushedOn(own.remote).has(own.branch);
+      if (push.lease === "absent" && held)
         return refused(
           "invalid",
           `${push.to} was rejected: the remote has it, so a push leased on its absence does not go`,
         );
+      const sent: Push =
+        push.lease === null && !held ? { ...push, lease: "absent" } : push;
       const conflict = await checkFor(by)(
         by,
         own.remote,
         own.branch,
-        push.lease === "absent" ? "creates" : "writes",
+        sent.lease === "absent" ? "creates" : "writes",
         tend.signal,
       );
       if (conflict) return refused("denied", conflict);

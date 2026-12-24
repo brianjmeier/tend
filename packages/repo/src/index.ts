@@ -198,6 +198,13 @@ export type Repo = {
     | { readonly kind: "unpushed"; readonly commits: readonly CommitId[] }
     | RepoFault
   >;
+  remoteTip(
+    at: string,
+    ref: RefName,
+    signal: AbortSignal | null,
+  ): Promise<
+    { readonly kind: "tip"; readonly commit: CommitId | null } | RepoFault
+  >;
   push(
     at: string,
     push: Push,
