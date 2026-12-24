@@ -25,7 +25,7 @@ import {
   type Judging,
 } from "./agreement";
 import { fresh, type PrRef, type Refused } from "./reads";
-import { readRecord, type PrRecord } from "./record";
+import { readRecord, type Carried, type PrRecord } from "./record";
 import { isAdr } from "./gates";
 import { hazardsOf, spot, spottedKey } from "./hazards";
 import { everyChangeAsks, rulingsOf, type Rulings } from "./rulings";
@@ -66,6 +66,11 @@ const EVERY_CHANGE: Asking = {
   look: "the pull request",
 };
 
+const carriedAsk = ({ kind, what }: Carried): readonly Asking[] =>
+  kind === "person"
+    ? [{ covers: `held:${what}`, what, look: "the pull request" }]
+    : [];
+
 // What must land first. While a review is waited for, too, the change stays open for it.
 const turnOf = (record: PrRecord, facts: PrFacts): readonly string[] => {
   const open = openAt(record.blocked, facts.head).map((set) => set.block);
@@ -104,11 +109,14 @@ export const judgingOf = (
     turn: turnOf(record, facts),
     needs: [
       ...namedNeeds(agreement),
+      ...record.carried.flatMap(carriedAsk),
       ...(hazards.kind === "asks" ? hazards.asks : []),
       ...(isAdr(facts, rulings) ? [adrAt(facts.head)] : []),
       ...(everyChangeAsks(rulings, now) ? [EVERY_CHANGE] : []),
     ],
-    carried: record.carried.map((one) => one.proof),
+    carried: record.carried.flatMap((one) =>
+      one.kind === "proof" ? [one.what] : [],
+    ),
     unread: hazards.kind === "unread" ? hazards.why : null,
   };
 };
@@ -173,6 +181,15 @@ const contextOf = (
   ].join("\n");
 };
 
+// A version before agreements asked about each hold on a card of its own, whose Done lifts nothing any more.
+const closeOldCards = async (tend: Tend, ref: PrRef): Promise<void> => {
+  const read = tend.asksOpen();
+  const prefix = `hold:${ref.owner}/${ref.repo}#${ref.number}:`;
+  for (const one of read.kind === "asks" ? read.asks : [])
+    if (one.key.startsWith(prefix))
+      await tend.close(one.ask, ANSWERED_ELSEWHERE, null);
+};
+
 /** Raises the one card that asks for the person's yes, once there is something to look at, and closes it once nothing is asked. */
 export const askYes = async (
   tend: Tend,
@@ -180,6 +197,7 @@ export const askYes = async (
   judging: Judging,
 ): Promise<Answer> => {
   const { facts, agreement } = judging;
+  await closeOldCards(tend, ref);
   const asks = openNeeds(agreement, judging.needs);
   const waits =
     facts.state === "open" &&

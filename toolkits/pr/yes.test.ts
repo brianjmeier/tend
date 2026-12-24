@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { defineRole, type Json, type Tend, type TendyId } from "tend";
+import {
+  defineRole,
+  done,
+  isRecord,
+  type Json,
+  type Tend,
+  type TendyId,
+} from "tend";
 import { garden } from "tend/testing";
 
 import github from "../github/index";
@@ -19,12 +26,50 @@ import {
 } from "../github/fixtures";
 import { allSent, doneOf, ONE, PROOF, REST } from "./fixtures";
 import pr from "./index";
+import { keyOf } from "./record";
 import { WATCH_LOOK_MS } from "./watch";
 import { NOT_YET, notYetWords, ONLY_THE_PERSON, YES, yesKey } from "./yes";
 
 const REMOTE = "https://github.com/o/r.git";
 
 const LINK = "https://github.com/o/r/pull/1";
+
+// pr with one more tool, which keeps a hold on the pull request as an earlier version wrote it.
+const EARLIER = {
+  ...pr,
+  tools: {
+    ...pr.tools,
+    plantHold: {
+      says: "Keeps a hold as it was once kept.",
+      input: { set: "string" },
+      onlyReads: false,
+      calledBy: "anyone",
+      call: async (tend: Tend, input: { readonly set: string }) => {
+        const set = JSON.parse(input.set) as Json;
+        await tend.store.update(keyOf(ONE), (raw) =>
+          isRecord(raw)
+            ? {
+                ...raw,
+                blocked: {
+                  blocks: [set],
+                  proofs: [],
+                  unmet: [isRecord(set) ? (set.block ?? null) : null],
+                  judgedAt: null,
+                  drafted: false,
+                  requeue: false,
+                  requeueMethod: null,
+                  merged: [],
+                  noted: null,
+                  answeredNo: [],
+                },
+              }
+            : raw,
+        );
+        return done("kept", true);
+      },
+    },
+  },
+} as typeof pr;
 
 const role = defineRole({
   id: "fixer",
@@ -43,6 +88,8 @@ const role = defineRole({
 });
 
 const READS_A_LOOK = 1;
+
+const CLOCKED_READS = 4;
 
 const LOOK = {
   why: "choice",
@@ -65,7 +112,7 @@ const planted = async (
   needsYou: readonly Json[],
   settings: { readonly [id: string]: string | boolean } = {},
 ) => {
-  const g = garden({ toolkits: [github, pr], roles: [role] });
+  const g = garden({ toolkits: [github, EARLIER], roles: [role] });
   Object.entries(settings).forEach(([id, value]) => g.choose(id, value));
   signedIn(g.world.processes, "t0ken");
   const fixer = g.wear("fixer");
@@ -139,8 +186,8 @@ const planted = async (
     );
   };
   await proves();
-  const look = async (now: Shows = {}): Promise<void> => {
-    shows(now, READS_A_LOOK);
+  const look = async (now: Shows = {}, reads = READS_A_LOOK): Promise<void> => {
+    shows(now, reads);
     await g.advance(WATCH_LOOK_MS);
     await g.acted();
     // One answer left over would be read as GitHub's word at a later look.
@@ -381,6 +428,33 @@ describe("a hazard code spots in the files", () => {
     };
     expect([await asksWhen(false), await asksWhen(true)]).toEqual([1, 0]);
   });
+});
+
+test("a hold an earlier version kept for the person holds the merge, not the draft, and their yes ends it", async () => {
+  const { g, fixer, look, cards, says, merging, at } = await planted([]);
+  const kept = {
+    block: {
+      kind: "action",
+      doer: "person",
+      what: "legal agrees",
+      startedBy: null,
+    },
+    reasons: [{ kind: "hand", by: "tendy:t-gone", at: 1 }],
+  };
+  await g.press(g.home).call("pr.plantHold", { set: JSON.stringify(kept) });
+  // The clock that keeps what blocks a pull request reads it, too.
+  await look({}, CLOCKED_READS);
+  const waiting = [why(await merging(fixer)), cards().length, mutations(g)];
+  await says(YES);
+  g.world.http.respond(
+    "PUT",
+    `${REST}/pulls/1/merge`,
+    ok({ merged: true, sha: at.head }),
+  );
+  expect([waiting, kindOf(await merging(fixer))]).toEqual([
+    ["#1 does not land yet: your yes: legal agrees", 1, []],
+    "done",
+  ] as never);
 });
 
 test("a merge reads the files itself where no look has, so a migration is never merged unseen", async () => {

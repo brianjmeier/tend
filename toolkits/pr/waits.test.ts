@@ -267,30 +267,8 @@ describe("what a pull request waits on, at its head", () => {
     ]);
   });
 
-  test("what blocks it comes before everything, one wait for each, an action for the person waiting on the person", () => {
+  test("what blocks it comes before everything, one wait for each", () => {
     const facts = handFacts({ ci: "red" });
-    expect(
-      waitsOf(
-        facts,
-        blockedBy({
-          kind: "action",
-          doer: "person",
-          what: "decide the naming",
-          startedBy: null,
-        }),
-        DEFAULT_RULINGS,
-        looking(facts, null),
-        NOW,
-        AFTER,
-        NAMES,
-      )[0],
-    ).toEqual({
-      who: "person",
-      tone: "waits",
-      short: "needs the person",
-      line: "It waits for the person: decide the naming, set by Fern.",
-      then: "It stops waiting once the person marks it done with pr.unblock.",
-    });
     expect(
       waitsOf(
         facts,

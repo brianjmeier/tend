@@ -447,7 +447,6 @@ const reviewersCodec = shape<Reviewers>({
 type Blocking = {
   readonly by: string;
   readonly ends: string;
-  readonly byThePerson: boolean;
   readonly keepsDraft: boolean;
 };
 
@@ -455,7 +454,6 @@ const blockingCodec = list(
   shape<Blocking>({
     by: text,
     ends: text,
-    byThePerson: flag,
     keepsDraft: flag,
   }),
 );
@@ -1279,11 +1277,6 @@ const judged = async (
 const unreached = (answer: Answer): boolean =>
   answer.kind === "refused" && answer.refusal.kind.kind === "unreachable";
 
-const personsReasons = (blocked: readonly Blocking[]): readonly string[] =>
-  blocked
-    .filter((one) => one.byThePerson)
-    .map((one) => `waits for ${one.by}, until ${one.ends}`);
-
 const asking = async (
   tend: Tend,
   key: string,
@@ -1435,7 +1428,6 @@ const heldKept = async (
   pull: Pull,
   at: string,
   gates: readonly Gate[],
-  persons: readonly string[],
   reviewers: Reviewers,
 ): Promise<{ readonly kind: "loop"; readonly loop: Loop } | Answer> => {
   const holds = githubHolds(gates);
@@ -1447,7 +1439,7 @@ const heldKept = async (
   }
   const asks = await landingAskClosed(tend, loop, pull, GITHUB_HOLDS_WHY);
   if (asks.kind !== "loop") return asks;
-  const why = [...holds, ...persons];
+  const why = holds;
   const on = heldOn(gates, reviewers);
   const told = loop.held?.head === at && loop.held.told;
   const telling =
@@ -1547,7 +1539,6 @@ const landing = async (
     ? await tend.call("pr.askYes", refOf(pull))
     : LOOKED;
   if (asked.kind === "refused") return asked;
-  const persons = personsReasons(blocked.value);
   const kept = await heldKept(
     tend,
     head,
@@ -1556,7 +1547,6 @@ const landing = async (
     pull,
     facts.head,
     gates.value,
-    persons,
     reviewers.value,
   );
   if (kept.kind !== "loop") return kept;
@@ -1568,14 +1558,8 @@ const landing = async (
   );
   if (train.kind !== "value") return train;
   if (train.value.some((one) => one.link === pull.url)) return LOOKED;
-  const reasons = [
-    ...persons,
-    ...(backToDraft && blocked.value.every((one) => one.byThePerson)
-      ? [BACK_TO_DRAFT]
-      : []),
-  ];
-  if (reasons.length > 0)
-    return askedOnce(tend, key, kept.loop, pull, facts, reasons);
+  if (backToDraft && blocked.value.length === 0)
+    return askedOnce(tend, key, kept.loop, pull, facts, [BACK_TO_DRAFT]);
   return lands.value && blocked.value.length === 0 && loop.toldAt !== facts.head
     ? merging(tend, head, key, kept.loop, pull, facts)
     : LOOKED;

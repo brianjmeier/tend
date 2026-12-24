@@ -51,7 +51,6 @@ import {
 import { agreementHolds } from "./agreement";
 import { judgingNow } from "./yes";
 import { rulingsOf } from "./rulings";
-import { together } from "./reviewers";
 import { named } from "./send";
 
 export const AFTERS_LOOK_MS = 5 * 60_000;
@@ -166,18 +165,14 @@ const waitedOn = (looked: readonly Looked[]): ReadonlyMap<string, PrRef> =>
     ),
   );
 
-const removersOf = (tend: Tend, set: SetBlock, number: number): string => {
-  const unblock = `pr.unblock #${number}`;
-  if (set.reasons.some((one) => one.by === "person" || one.kind === "train"))
-    return `the person removes it with ${unblock}`;
-  const holders = [...new Set(set.reasons.map((one) => namesOf(tend)(one.by)))];
-  return holders.length === 1
-    ? `the person or ${holders[0]} removes it with ${unblock}`
-    : `the person removes it with ${unblock}, or ${together(holders)} each lift their own`;
+const removersOf = (set: SetBlock, number: number): string => {
+  const theirs = set.reasons.some(
+    (one) => one.by === "person" || one.kind === "train",
+  );
+  return `${theirs ? "the person" : "the person, or whoever tends it,"} removes it with pr.unblock #${number}`;
 };
 
 const leftWords = (
-  tend: Tend,
   pull: PrRef,
   set: SetBlock,
   number: number,
@@ -187,7 +182,7 @@ const leftWords = (
     left === "closed"
       ? `#${number} ${LEFT.closed}, so ${named(pull)} still waits for it`
       : `#${number} ${LEFT.missing}, so ${named(pull)} may wait for it for good`;
-  return `${what}, and Tend leaves it as it is: ${removersOf(tend, set, number)}.`;
+  return `${what}, and Tend leaves it as it is: ${removersOf(set, number)}.`;
 };
 
 type Read = {
@@ -219,7 +214,7 @@ const readAfters = async (
         AFTERS_TOLD,
         me,
         `${keyOf(one.pull)} after #${number}: ${left}`,
-        leftWords(tend, one.pull, set, number, left),
+        leftWords(one.pull, set, number, left),
       );
       if (told !== null) troubles.push(told);
     }

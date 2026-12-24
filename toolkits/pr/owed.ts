@@ -1,11 +1,5 @@
 import type { MergeMethod } from "../github/facts";
-import {
-  blockedWords,
-  keepsDraft,
-  unmetOf,
-  type Judged,
-  type Names,
-} from "./blocks";
+import { blockedWords, keepsDraft, unmetOf, type Judged } from "./blocks";
 import {
   NOT_BLOCKED,
   type AnsweredNo,
@@ -168,7 +162,6 @@ const waitOwed = (
   unmet: readonly Block[],
   shown: Shown,
   stops: Stops,
-  names: Names,
 ): Owed => {
   const writes = waitWrites(book, unmet, shown, stops).filter(
     allowedAt(book, shown.head),
@@ -190,7 +183,7 @@ const waitOwed = (
   return {
     writes,
     waits: [
-      ...unmet.map((block) => blockedWords(block, names)),
+      ...unmet.map((block) => blockedWords(block)),
       ...stops.yes,
       ...standingNo(book, shown.head).map(answeredWords),
     ],
@@ -265,11 +258,10 @@ export const owedOf = (
   judged: readonly Judged[],
   shown: Shown,
   stops: Stops,
-  names: Names,
 ): Owed => {
   const unmet = unmetOf(judged);
   const kept = book ?? NOT_BLOCKED;
   return unmet.length > 0 || stops.yes.length > 0
-    ? waitOwed(kept, unmet, shown, stops, names)
+    ? waitOwed(kept, unmet, shown, stops)
     : releaseOwed(kept, shown, stops);
 };

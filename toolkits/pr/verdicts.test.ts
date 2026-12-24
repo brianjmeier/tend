@@ -134,20 +134,13 @@ describe("a verdict on a finding, kept on its pull request's record", () => {
     expect(
       read.kind === "kept"
         ? [
-            read.record.blocked?.blocks.map((one) => one.block),
+            read.record.carried.map((one) => [one.kind, one.what]),
             read.record.verdicts,
             read.record.waits,
           ]
         : read.why,
     ).toEqual([
-      [
-        {
-          kind: "action",
-          doer: "person",
-          what: "release the Draft press hold",
-          startedBy: null,
-        },
-      ],
+      [["person", "release the Draft press hold"]],
       [],
       [{ finding: "thread:T1", head: "a".repeat(40), owedAt: 9, why: null }],
     ]);

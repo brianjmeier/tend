@@ -230,7 +230,7 @@ describe("what the bar is", () => {
     expect(atBar(facts, EMPTY)).toBe(true);
   });
 
-  test("each alone keeps it below: CI not green, no approval at the head, a check, a preview, an action for the person, and not being open", () => {
+  test("each alone keeps it below: CI not green, no approval at the head, a check, approvals still to come, and not being open", () => {
     const blockedBy = (block: Block): PrRecord => ({
       ...EMPTY,
       blocked: {
@@ -241,12 +241,6 @@ describe("what the bar is", () => {
     });
     const gated = blockedBy({ kind: "check", check: "deploy" });
     const ruled = blockedBy({ kind: "approvals", count: 9 });
-    const held = blockedBy({
-      kind: "action",
-      doer: "person",
-      what: "release the Draft press hold",
-      startedBy: null,
-    });
     expect([
       atBar(handFacts({ ci: "running" }), EMPTY),
       atBar(
@@ -257,9 +251,8 @@ describe("what the bar is", () => {
       ),
       atBar(facts, gated),
       atBar(facts, ruled),
-      atBar(facts, held),
       atBar(handFacts({ state: "merged" }), EMPTY),
-    ]).toEqual([false, false, false, false, false, false]);
+    ]).toEqual([false, false, false, false, false]);
     expect(HEAD).toBe(facts.head);
   });
 });
@@ -435,7 +428,7 @@ describe("the saved ready-to-land column", () => {
     );
     const blocked = await g
       .press(g.home)
-      .call("pr.block", { ...ONE, by: "approvals: 9" });
+      .call("pr.waitFor", { ...ONE, on: "approvals: 9" });
     if (blocked.kind !== "done") throw Error(JSON.stringify(blocked));
     await g.advance(60_000);
     expect(g.published("pr.pipeline")).toEqual(line(1));

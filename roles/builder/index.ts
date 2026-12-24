@@ -23,7 +23,6 @@ export default defineRole({
     "pr.attach",
     "pr.agree",
     "pr.proved",
-    "pr.block",
     "pr.waitFor",
     "pr.unblock",
     "pr.requestReview",

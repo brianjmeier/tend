@@ -2234,21 +2234,17 @@ const mutated = (loop: ReturnType<typeof loopGarden>): void =>
 
 const HELD: Shown = { ...LANDABLE, isDraft: true };
 
-const heldByPerson = async (
+// The person's Draft press after a look readied it, which Tend asks about rather than undoes.
+const draftedByPerson = async (
   loop: ReturnType<typeof loopGarden>,
   built: TendyId,
 ): Promise<void> => {
+  Array.from({ length: 3 }).forEach(() => loop.shows(built, HELD));
+  mutated(loop);
+  await loop.look();
   loop.shows(built, LANDABLE);
   mutated(loop);
-  commented(loop, 2);
-  doneOf(
-    await pressed(loop, "pr.block", {
-      owner: "o",
-      repo: "r",
-      number: 1,
-      by: "person: write the release note",
-    }),
-  );
+  doneOf(await pressed(loop, "pr.draft", ONE));
 };
 
 const drawable = (read: Json): readonly string[] => {
@@ -2392,11 +2388,11 @@ describe("the flow lands what it approved, from the head's look", () => {
     mutated(loop);
     commented(loop, 2);
     doneOf(
-      await pressed(loop, "pr.block", {
+      await pressed(loop, "pr.waitFor", {
         owner: "o",
         repo: "r",
         number: 1,
-        by: "check: e2e",
+        on: "check: e2e",
       }),
     );
     const blocked: Shown = { ...LANDABLE, isDraft: true };
@@ -2455,7 +2451,7 @@ describe("the flow lands what it approved, from the head's look", () => {
   test("an ask raised about landing that a change request on GitHub overtakes is closed, and one whose pull request closes is closed too", async () => {
     const loop = loopGarden();
     const built = await fixerOf(loop);
-    await heldByPerson(loop, built);
+    await draftedByPerson(loop, built);
     const openLands = (): readonly string[] => {
       const open = loop.lead.openAsks();
       return open.kind === "asks"
@@ -2487,73 +2483,6 @@ describe("the flow lands what it approved, from the head's look", () => {
       openLands().length,
       loop.stepOf(await loop.flow(), "shelf"),
     ]).toEqual([1, 0, 1, 0, "stopped"] as never);
-  });
-
-  test("only the person: a block for the person and their Draft press are named in one ask, and no merge; once the person removes both, the next look merges", async () => {
-    const loop = loopGarden();
-    const built = await fixerOf(loop);
-    const held: Shown = { ...LANDABLE, isDraft: true };
-    loop.shows(built, LANDABLE);
-    mutated(loop);
-    commented(loop, 2);
-    doneOf(
-      await pressed(loop, "pr.block", {
-        owner: "o",
-        repo: "r",
-        number: 1,
-        by: "person: write the release note",
-      }),
-    );
-    loop.shows(built, held);
-    loop.shows(built, held);
-    commented(loop, 2);
-    doneOf(
-      await pressed(loop, "pr.draft", {
-        owner: "o",
-        repo: "r",
-        number: 1,
-        blockedBy: "hold it for the launch",
-      }),
-    );
-    Array.from({ length: 2 }).forEach(() => loop.shows(built, held));
-    await loop.look();
-    const asked = landsAsked(loop);
-    const held2 = merges(loop);
-    loop.shows(built, held);
-    commented(loop, 2);
-    doneOf(
-      await pressed(loop, "pr.unblock", {
-        owner: "o",
-        repo: "r",
-        number: 1,
-        by: "person: write the release note",
-      }),
-    );
-    loop.shows(built, held);
-    mutated(loop);
-    commented(loop, 2);
-    doneOf(
-      await pressed(loop, "pr.unblock", {
-        owner: "o",
-        repo: "r",
-        number: 1,
-        by: "person: hold it for the launch",
-      }),
-    );
-    Array.from({ length: 3 }).forEach(() => loop.shows(built, LANDABLE));
-    loop.g.world.http.respond(
-      "PUT",
-      MERGE,
-      ok({ merged: true, sha: loop.heads.get(built)! }),
-    );
-    await loop.look();
-    expect([
-      asked.length,
-      asked[0]?.includes("waits for the person: write the release note"),
-      asked[0]?.includes("waits for the person: hold it for the launch"),
-      held2,
-      merges(loop).length,
-    ]).toEqual([1, true, true, [], 1] as never);
   });
 
   test("a base that merges through a queue: the look joins it and it reads in the merge queue, then landed once GitHub merges it; a queue that refuses it tells its holder once in GitHub's words and raises one ask", async () => {
@@ -2680,11 +2609,11 @@ describe("the flow lands what it approved, from the head's look", () => {
     mutated(loop);
     commented(loop, 2);
     doneOf(
-      await pressed(loop, "pr.block", {
+      await pressed(loop, "pr.waitFor", {
         owner: "o",
         repo: "r",
         number: 1,
-        by: "approvals: 2",
+        on: "approvals: 2",
       }),
     );
     const blocked: Shown = { ...LANDABLE, isDraft: true };
@@ -2745,11 +2674,11 @@ describe("the flow lands what it approved, from the head's look", () => {
     Array.from({ length: 2 }).forEach(() => loop.shows(built, asked));
     commented(loop, 1);
     doneOf(
-      await pressed(loop, "pr.block", {
+      await pressed(loop, "pr.waitFor", {
         owner: "o",
         repo: "r",
         number: 1,
-        by: "review: kim",
+        on: "review: kim",
       }),
     );
     Array.from({ length: 3 }).forEach(() => loop.shows(built, asked));
@@ -2785,11 +2714,11 @@ describe("the flow lands what it approved, from the head's look", () => {
     Array.from({ length: 2 }).forEach(() => loop.shows(built, held));
     commented(loop, 1);
     doneOf(
-      await pressed(loop, "pr.block", {
+      await pressed(loop, "pr.waitFor", {
         owner: "o",
         repo: "r",
         number: 1,
-        by: "review: lee",
+        on: "review: lee",
       }),
     );
     const before = loop.toHead().length;
@@ -2832,11 +2761,11 @@ describe("the flow lands what it approved, from the head's look", () => {
     );
     commented(loop, 2);
     doneOf(
-      await pressed(loop, "pr.block", {
+      await pressed(loop, "pr.waitFor", {
         owner: "o",
         repo: "r",
         number: 1,
-        by: "review: kim",
+        on: "review: kim",
       }),
     );
     Array.from({ length: 2 }).forEach(() =>
@@ -2881,14 +2810,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     await loop.look();
     loop.shows(built, LANDABLE);
     mutated(loop);
-    doneOf(
-      await pressed(loop, "pr.draft", {
-        owner: "o",
-        repo: "r",
-        number: 1,
-        blockedBy: "",
-      }),
-    );
+    doneOf(await pressed(loop, "pr.draft", ONE));
     Array.from({ length: 2 }).forEach(() => loop.shows(built, drafted));
     await loop.look();
     Array.from({ length: 2 }).forEach(() => loop.shows(built, drafted));
@@ -5710,7 +5632,7 @@ describe("the flow on the head's board", () => {
     await loop.post(reviewer, built, "approve");
     loop.shows(built);
     await loop.look();
-    await heldByPerson(loop, built);
+    await draftedByPerson(loop, built);
     const looked = async (): Promise<readonly Json[]> => {
       Array.from({ length: 3 }).forEach(() => loop.shows(built, HELD));
       await loop.look();
@@ -5731,7 +5653,7 @@ describe("the flow on the head's board", () => {
     doneOf(await g.answer(ask.id, "I do it"));
     expect([asked, await looked()]).toEqual([
       ["waits on you", "waits on you"],
-      ["approved", "approved"],
+      ["ready", "ready"],
     ] as never);
   });
 

@@ -645,9 +645,7 @@ describe("the watch look dismisses a change request later approvals outvote, the
       g.world.http,
       graphqlOk({ convertPullRequestToDraft: { pullRequest: { number: 1 } } }),
     );
-    await g
-      .press(g.home)
-      .call("pr.block", { ...ONE, by: "person: sign the release" });
+    await g.press(g.home).call("pr.waitFor", { ...ONE, on: "approvals: 9" });
     const from = writesSent(g).length;
     await look(
       g,
@@ -678,9 +676,7 @@ describe("the watch look dismisses a change request later approvals outvote, the
       g.world.http,
       graphqlOk({ convertPullRequestToDraft: { pullRequest: { number: 1 } } }),
     );
-    await g
-      .press(g.home)
-      .call("pr.draft", { ...ONE, blockedBy: "waiting on legal" });
+    await g.press(g.home).call("pr.waitFor", { ...ONE, on: "approvals: 9" });
     const from = writesSent(g).length;
     await look(
       g,

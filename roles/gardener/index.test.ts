@@ -10,7 +10,6 @@ import github from "../../toolkits/github/index";
 import {
   answer,
   detailOf,
-  ok,
   pull,
   signedIn,
   TEND,
@@ -56,57 +55,6 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
       gardener.listens,
       gardener.helpers,
     ]).toEqual([false, "board.lead", false, [], []] as never);
-  });
-
-  test("lifts a hold on the person that a Tendy it started set, as the refusal to any other Tendy promises, and never one the person set", async () => {
-    const g = garden({
-      toolkits: [github, pr, messagesToolkit],
-      roles: [gardener, shippedBuilder],
-    });
-    signedIn(g.world.processes, "t0ken");
-    const lead = g.tendOf(g.home);
-    const setter = g.wear("builder");
-    const entry = g.roster
-      .roster()
-      .entries.find((one) => one.id === actsFor(setter.caller))!;
-    g.roster.put({ ...entry, parent: actsFor(lead.caller) });
-    const ONE = { owner: "o", repo: "r", number: 1 };
-    const shows = () => {
-      answer(
-        g.world.http,
-        detailOf({ ...pull(1, 1), isDraft: true }, { login: TEND }),
-      );
-      g.world.http.respond(
-        "POST",
-        "https://api.github.com/repos/o/r/issues/1/comments",
-        ok({
-          id: 1,
-          html_url: "https://github.com/o/r/pull/1#issuecomment-1",
-        }),
-      );
-    };
-    shows();
-    await setter.call("pr.block", { ...ONE, by: "person: try the page" });
-    shows();
-    await g
-      .press(g.home)
-      .call("pr.block", { ...ONE, by: "person: name the page" });
-    shows();
-    const started = await lead.call("pr.unblock", {
-      ...ONE,
-      by: "person: try the page",
-    });
-    const persons = await lead.call("pr.unblock", {
-      ...ONE,
-      by: "person: name the page",
-    });
-    expect([
-      started.kind,
-      persons.kind === "refused" ? persons.refusal.why : persons.kind,
-    ]).toEqual([
-      "done",
-      'only the person marks "the person: name the page" done',
-    ] as never);
   });
 
   test("reads the code of its garden's repository and does not change it: it works in a reading checkout, which Tend tells it of where it is placed and refuses an edit in", () => {
@@ -457,7 +405,7 @@ describe("the Gardener looks for a pull request nobody tends in its garden", () 
     },
   };
 
-  test("of pr it picks pr.tended, pr.leave, pr.unblock, pr.keepBlocks, the train's tools, which may draw a wait and release one by removing an edge but merge nothing, and pr.assignReview, and carries only the board: it neither takes nor opens a pull request", async () => {
+  test("of pr it picks pr.tended, pr.leave, pr.keepBlocks, the train's tools, which may draw a wait and release one by removing an edge but merge nothing, and pr.assignReview, and carries only the board: it neither takes nor opens a pull request", async () => {
     const g = planted();
     const home = g.tendOf(g.home);
     const [take, open, tended] = [
@@ -475,7 +423,6 @@ describe("the Gardener looks for a pull request nobody tends in its garden", () 
       [
         "pr.tended",
         "pr.leave",
-        "pr.unblock",
         "pr.keepBlocks",
         "pr.train",
         "pr.trainAdd",

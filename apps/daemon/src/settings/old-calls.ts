@@ -26,6 +26,12 @@ const GONE_TOOLS: Readonly<Record<string, string>> = {
   "computer.screen": LOOKS,
   "computer.move": LOOKS,
   "garden.proposeDeletion": TEND_ASKS,
+  "pr.block":
+    "use pr.agree for what proves a change or needs the person, or pr.waitFor for what must land first",
+  "build-and-land.merge":
+    "an approved change lands by itself now, and pr.agree says when one needs the person",
+  "build-and-land.mergeAdr":
+    "Tend now asks for the person's yes to an ADR itself",
 };
 
 // What a release took off `tend`, which a toolkit in the person's folder may still call.

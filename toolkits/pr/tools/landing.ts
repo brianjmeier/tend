@@ -3,7 +3,6 @@ import { decodeWith, defineTool, refused, text, type Tend } from "tend";
 import { BLOCK_FORMS } from "../blocks";
 import {
   autoMerge,
-  blockBy,
   waitFor,
   BOT_NUDGE,
   draft,
@@ -36,22 +35,13 @@ const HEAD = {
 } as const;
 
 export const landingTools = {
-  block: defineTool({
-    says: `Block a pull request by one thing, written in by as ${BLOCK_FORMS}. While anything blocks it Tend takes it out of the merge queue, turns auto-merge off and keeps it a draft, and no one merges, closes or readies it, the person included; one that waits only for a review stays open for it; once nothing blocks it Tend marks the draft it made ready and turns auto-merge on again. A pull request blocks until it merges, a ticket until it closes, a check until it passes at the head, a review until the person named, who is asked for one, approves it or asks for changes, an action until its doer or the person marks it done with pr.unblock. An action for the person also puts one card in their garden whose Done lifts it, so never ask them to go and mark it done. A ticket already closed or unknown is refused. A pull request nothing blocks merges by itself once its gates pass, a review still asked for or not: when it must wait, block it, as saying so holds nothing.`,
-    input: { ...PR, by: BY },
-    onlyReads: false,
-    calledBy: "anyone",
-    call: async (tend, input) =>
-      answered(await blockBy(tend, refOf(input), input.by)),
-  }),
   waitFor: defineTool({
-    says: `Say what a pull request you tend waits for: on is a ticket like GAR-12, until it closes, a pull request like #41, until it merges, or review: <login>, until that person, already asked for a review, approves it or asks for changes. A comment of theirs ends nothing: you are told of it once, and lift the wait with pr.unblock only if a comment was all you were told to wait for. A pull request nothing blocks merges by itself once its gates pass, a review still asked for or not: told to wait for someone's review, call this, as saying so holds nothing. While it waits it is out of the merge queue, open for a review and a draft for anything else, and you are mailed when the wait ends. A ticket or pull request also excuses what it owes you for ${WAIT_LASTS_WORDS}; then that comes back, and saying the wait again renews it. The ticket its own branch names is refused, as it closes only when this pull request merges. Anything else you need from the person is an ask, not a wait. Stop waiting with pr.unblock.`,
+    says: `Say what a pull request you tend waits for: on is a ticket like GAR-12, until it closes, a pull request like #41, until it merges, review: <login>, until that person, already asked for a review, approves it or asks for changes, approvals: <n>, until it has that many at its head, or check: <check>, until it passes there. A comment of theirs ends nothing: you are told of it once, and lift the wait with pr.unblock only if a comment was all you were told to wait for. A pull request merges by itself once nothing holds it, a review still asked for or not: told to wait for someone's review, or for another change to go first, call this, as saying so holds nothing. While it waits it is out of the merge queue, open for a review and a draft for anything else, and you are mailed when the wait ends. A ticket or pull request also excuses what it owes you for ${WAIT_LASTS_WORDS}; then that comes back, and saying the wait again renews it. The ticket its own branch names is refused, as it closes only when this pull request merges. What proves the change, and what needs the person's yes, is said with pr.agree, never held here. Stop waiting with pr.unblock.`,
     input: {
       ...PR,
       on: {
         type: "string",
-        description:
-          "The ticket like GAR-12, the pull request like #41 or the review like review: kim it waits for.",
+        description: `What it waits for: ${BLOCK_FORMS}.`,
       },
     },
     onlyReads: false,
@@ -60,7 +50,7 @@ export const landingTools = {
       answered(await waitFor(tend, refOf(input), input.on)),
   }),
   unblock: defineTool({
-    says: "Remove one thing a pull request waits for, written as pr.view lists it. An action is removed by its doer or the person, and one for the person also by whoever set it or the Tendy that started its setter, once the person says it is done; a check by the person, or by itself when it passes; anything else by the person, whoever set it or the Tendy that started its setter. One wait can stand for several hands at once: yours lifts only your reason, and while another stands the wait stays and stillWaits says whose. A reason the merge train draws comes off only with its arrow, by pr.trainUnedge. The person's removal lifts every reason and takes the arrow off too.",
+    says: "Stop a pull request you tend from waiting for one thing, written as pr.view lists it, whoever set it. What the person set, only the person lifts; an arrow of the merge train comes off with pr.trainUnedge. The person lifts any of them, the arrow with it. The person's yes is not a wait: they give it on their card or on the pull request.",
     input: { ...PR, by: BY },
     onlyReads: false,
     calledBy: "anyone",
@@ -68,7 +58,7 @@ export const landingTools = {
       answered(await unblock(tend, refOf(input), input.by)),
   }),
   keepBlocks: defineTool({
-    says: 'Judge what blocks a pull request at its head now and write what that asks: out of the merge queue, draft or ready, auto-merge off or on, one comment saying why; a check that passed or a ticket that closed stops blocking it and its setter is told. from is { kind: "github" } to read GitHub now, or { kind: "given", facts, open } with facts (github.pulls\' facts as JSON) and open (its repository\'s open pull request numbers), which are read again by no one only when Tend\'s own code passes them; from a Tendy they are ignored and GitHub is read.',
+    says: 'Judge what blocks a pull request at its head now and write what that asks: out of the merge queue, draft or ready, auto-merge off or on, one comment saying why; a check that passed or a ticket that closed stops holding it and its setter is told. from is { kind: "github" } to read GitHub now, or { kind: "given", facts, open } with facts (github.pulls\' facts as JSON) and open (its repository\'s open pull request numbers), which are read again by no one only when Tend\'s own code passes them; from a Tendy they are ignored and GitHub is read.',
     input: {
       ...PR,
       from: {
@@ -102,22 +92,21 @@ export const landingTools = {
       answered(await merge(tend, refOf(input), input.how, input.head)),
   }),
   ready: defineTool({
-    says: "Mark a draft pull request ready for review. Refused while CI is not green, it is stacked, or anything but a review blocks it at its head, the person included. While its auto-merge is on or it is still in the merge queue it is also refused to one that waits for a review and, unless the person marks it ready, to an ADR or one whose change request stands.",
+    says: "Mark a draft pull request ready for review. Refused while CI is not green, it is stacked, it waits for anything but a review, its agreed proof is not in at its head, or the garden's own Reviewer has not accepted that head. What needs the person's yes never keeps it a draft. While its auto-merge is on or it is still in the merge queue it is also refused to one that waits for a review, for the person's yes, or over a change request that stands.",
     input: PR,
     onlyReads: false,
     calledBy: "anyone",
     call: async (tend, input) => answered(await ready(tend, refOf(input))),
   }),
   draft: defineTool({
-    says: `Put a pull request back to draft, out of the merge queue first. With blockedBy blank that is all. Otherwise it waits for what blockedBy says, written as ${BLOCK_FORMS}; any other words become an action for you, and it waits until you mark it done with pr.unblock.`,
-    input: { ...PR, blockedBy: "string" },
+    says: "Put a pull request back to draft, out of the merge queue first.",
+    input: PR,
     onlyReads: false,
     calledBy: "anyone",
-    call: async (tend, input) =>
-      answered(await draft(tend, refOf(input), input.blockedBy)),
+    call: async (tend, input) => answered(await draft(tend, refOf(input))),
   }),
   autoMerge: defineTool({
-    says: "The person's Auto merge press: GitHub merges the pull request once it may, or no longer does. Refused to anyone but the person, and turning on is refused to a draft or one anything blocks.",
+    says: "The person's Auto merge press: GitHub merges the pull request once it may, or no longer does. Turning it on is their yes to a change that needs one. Refused to anyone but the person, and turning on is refused to a draft or one anything blocks.",
     input: { ...PR, on: "boolean" },
     onlyReads: false,
     calledBy: "anyone",

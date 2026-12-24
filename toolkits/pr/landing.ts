@@ -1,6 +1,4 @@
 import {
-  unnamedWords,
-  unnamedReference,
   callerOf,
   decodeWith,
   flag,
@@ -35,7 +33,6 @@ import {
   keepsDraft,
   blocksView,
   byWords,
-  isHold,
   changedNote,
   drawnOnly,
   judge,
@@ -44,15 +41,12 @@ import {
   movedNote,
   openAt,
   parseBlock,
-  pressedBlock,
   reasonWords,
   verdictSince,
   sameBlock,
   unmetOf,
   withoutLifted,
   withReason,
-  type Doer,
-  type Doers,
   type Judged,
   type Names,
   type Note,
@@ -143,7 +137,6 @@ import {
   judgingOf,
   yesByPress,
 } from "./yes";
-import { askHold, closeHold } from "./holds";
 import { closedOf, howOf, type Closed } from "./tickets";
 
 const TENDY = "tendy:";
@@ -198,17 +191,6 @@ export const startedBy = (tend: Tend): readonly string[] => {
     );
 };
 
-export const liveOf =
-  (tend: Tend) =>
-  (hand: string): boolean =>
-    !hand.startsWith(TENDY) || entryOf(tend, hand) !== null;
-
-const doerOf = (tend: Tend, hand: string): Doer => {
-  const entry = entryOf(tend, hand);
-  const above = entry === null ? null : tendyAbove(entry);
-  return { hand, startedBy: above === null ? null : `${TENDY}${above}` };
-};
-
 export const namesOf =
   (tend: Tend): Names =>
   (hand) => {
@@ -218,19 +200,6 @@ export const namesOf =
       entryOf(tend, hand)?.name ??
       `a Tendy that has ended (${hand.slice(TENDY.length)})`
     );
-  };
-
-export const doersOf =
-  (tend: Tend): Doers =>
-  (name) => {
-    if (name === "person") return { hand: "person", startedBy: null };
-    const entry = tend
-      .roster()
-      .entries.find(
-        (one) =>
-          one.id === name || one.name.toLowerCase() === name.toLowerCase(),
-      );
-    return entry === undefined ? null : doerOf(tend, `${TENDY}${entry.id}`);
   };
 
 type Judging =
@@ -618,12 +587,11 @@ const toldOf = async (
   ref: PrRef,
   ended: Ending,
 ): Promise<string> => {
-  const names = namesOf(tend);
-  const by = byWords(ended.set.block, names);
+  const by = byWords(ended.set.block);
   const told = await toldHolders(
     tend,
     ended.set,
-    liftedMail(ended.set, ref.number, ended.why, names),
+    liftedMail(ended.set, ref.number, ended.why),
   );
   return told === null ? by : `${by}: ${told}`;
 };
@@ -651,7 +619,7 @@ const movedOf = async (
   ref: PrRef,
   moved: Moving,
 ): Promise<string> => {
-  const from = byWords(moved.set.block, namesOf(tend));
+  const from = byWords(moved.set.block);
   const told = await toldHolders(
     tend,
     moved.set,
@@ -857,21 +825,15 @@ export const planned = (
   const book = record.blocked === null ? null : { ...record.blocked, merged };
   const judged = book === null ? [] : judge(book, facts, new Set(merged));
   const blocks = draftBlocks(facts, rulings);
-  const owed = owedOf(
-    book,
-    judged,
-    shownOf(facts),
-    {
-      stacked: blocks.some((one) => one.gate === "unstacked"),
-      changes: changesStand(facts, rulings),
-      yes: own.filter((one) => one.holds === "merge").map((one) => one.line),
-      draftBlocks: [
-        ...blocks.map((one) => one.why),
-        ...own.filter((one) => one.holds === "draft").map((one) => one.line),
-      ],
-    },
-    names,
-  );
+  const owed = owedOf(book, judged, shownOf(facts), {
+    stacked: blocks.some((one) => one.gate === "unstacked"),
+    changes: changesStand(facts, rulings),
+    yes: own.filter((one) => one.holds === "merge").map((one) => one.line),
+    draftBlocks: [
+      ...blocks.map((one) => one.why),
+      ...own.filter((one) => one.holds === "draft").map((one) => one.line),
+    ],
+  });
   return { owed, judged, book };
 };
 
@@ -1168,7 +1130,7 @@ const keepOnce = async (
     ].map((write) => WRITE_WORDS[write]),
     answeredNo: answered,
     lifted: lifted.lifted,
-    blockedBy: unmetOf(plan.judged).map((block) => byWords(block, names)),
+    blockedBy: unmetOf(plan.judged).map((block) => byWords(block)),
     judgedFrom: seen.from,
   };
   const kept = answerOf(
@@ -1290,13 +1252,16 @@ export type BlockEdit =
   | { readonly kind: "add"; readonly block: Block }
   | { readonly kind: "remove"; readonly block: Block };
 
-export const settingOf = (tend: Tend, by: string): Setting => ({
+export const settingOf = (
+  tend: Tend,
+  by: string,
+  record: PrRecord | null,
+): Setting => ({
   by,
   person: thePerson(tend),
-  started: startedBy(tend),
+  tender: record !== null && forTender(tend, record),
   at: tend.world.clock.now(),
   names: namesOf(tend),
-  live: liveOf(tend),
 });
 
 const drawnOnlyWords = (
@@ -1322,7 +1287,7 @@ export const stillWaitsWords = (
   set: SetBlock,
   names: Names,
 ): string =>
-  `${named(pull)} still waits for ${byWords(set.block, names)}: ${set.reasons.map((one) => reasonWords(one, names)).join(", ")}`;
+  `${named(pull)} still waits for ${byWords(set.block)}: ${set.reasons.map((one) => reasonWords(one, names)).join(", ")}`;
 
 const removed = (
   pull: PrRef,
@@ -1401,7 +1366,6 @@ export const settleMoved = async (
     at,
     (moved.before.blocked ?? NOT_BLOCKED).blocks,
     now.record.blocked ?? NOT_BLOCKED,
-    startedBy(tend),
     names,
   );
   const trouble =
@@ -1423,7 +1387,9 @@ export const moveBlocks = async (
 ): Promise<Moved> => {
   const by = actingHand(tend);
   if (by === null) return denied(UNDRAWN_WORDS);
-  const setting = settingOf(tend, by);
+  const kept = await readRecord(tend, ref);
+  if (kept.kind === "refused") return kept;
+  const setting = settingOf(tend, by, kept.record);
   const committed =
     edit.kind === "add" && edit.block.kind === "pr"
       ? await keptChecked(
@@ -1436,14 +1402,14 @@ export const moveBlocks = async (
         );
   if (committed.kind === "refused") return committed;
   const settled = await settleMoved(tend, committed.moved[0]!, by, setting.at);
-  const kept =
+  const answer =
     settled.kind === "done" && committed.value !== null
       ? wrote({ ...settled.done, stillWaits: committed.value })
       : settled;
   return {
     kind: "moved",
-    answer: stillChecking(kept, committed),
-    kept: kept.kind === "done",
+    answer: stillChecking(answer, committed),
+    kept: answer.kind === "done",
   };
 };
 
@@ -1506,7 +1472,7 @@ export const notAskedWords = (ref: PrRef, login: string): string =>
   `${login} is not asked to review ${named(ref)} now, so nothing waits for their review: ask them first with pr.requestReview`;
 
 export const ownReviewWords = (login: string): string =>
-  `Tend itself reviews as ${login}, so it cannot tell the person's own review from its own: wait for them with pr.block person: <what>, or ask them with messages.ask`;
+  `Tend itself reviews as ${login}, so it cannot tell the person's own review from its own: say with pr.agree what needs them, and Tend asks them itself`;
 
 const reviewRefusal = async (
   tend: Tend,
@@ -1524,62 +1490,14 @@ const reviewRefusal = async (
     : invalid(notAskedWords(ref, block.login));
 };
 
-// What a Tendy holds on the person for is the question on their card.
-const holdRefusal = (tend: Tend, block: Block): Refused | null => {
-  if (
-    !isHold(block) ||
-    tend.caller.kind !== "tendy" ||
-    tend.madeBy.kind !== "caller"
-  )
-    return null;
-  const unnamed = unnamedReference([block.what]);
-  return unnamed === null ? null : invalid(unnamedWords(unnamed));
-};
-
 const blockRefusal = async (
   tend: Tend,
   ref: PrRef,
   block: Block,
 ): Promise<Refused | null> =>
-  holdRefusal(tend, block) ??
   (await ticketRefusal(tend, ref, block)) ??
   (await pullRefusal(tend, ref, block)) ??
   (await reviewRefusal(tend, ref, block));
-
-// A hold on the person also raises its card; the pull request's panel keeps a Mark done press for a hold whose card could not be raised.
-const added = async (tend: Tend, ref: PrRef, block: Block): Promise<Moved> => {
-  const moved = await moveBlocks(tend, ref, { kind: "add", block });
-  if (moved.kind === "moved" && isHold(block))
-    await askHold(tend, ref, block, namesOf(tend));
-  return moved;
-};
-
-const blockedWith = async (
-  tend: Tend,
-  ref: PrRef,
-  block: Block,
-): Promise<Wrote> => {
-  const refused = await blockRefusal(tend, ref, block);
-  if (refused !== null) return refused;
-  const moved = await added(tend, ref, block);
-  return moved.kind === "moved" ? moved.answer : moved;
-};
-
-export const blockBy = async (
-  tend: Tend,
-  ref: PrRef,
-  written: string,
-): Promise<Wrote> => {
-  const read = parseBlock(written, ref.number, doersOf(tend));
-  return read.kind === "refused"
-    ? invalid(read.why)
-    : blockedWith(tend, ref, read.block);
-};
-
-export const notWorkWords = (on: string): string =>
-  `"${on.trim()}" is no work that ends by itself: wait for a ticket like GAR-12, a pull request like #41 or a review like review: kim, and ask the person when you need them`;
-
-const ENDS_BY_ITSELF: readonly Block["kind"][] = ["ticket", "pr", "review"];
 
 // A wait on work that must land first, or on a person's review: a block of a kind that ends by itself, so its end wakes whoever waits.
 export const notTendedWords = (ref: PrRef): string =>
@@ -1590,15 +1508,15 @@ export const waitFor = async (
   ref: PrRef,
   on: string,
 ): Promise<Wrote> => {
-  const read = parseBlock(on, ref.number, doersOf(tend));
+  const read = parseBlock(on, ref.number);
   if (read.kind === "refused") return invalid(read.why);
-  if (!ENDS_BY_ITSELF.includes(read.block.kind))
-    return invalid(notWorkWords(on));
   if (tend.caller.kind === "tendy") {
     const kept = await readRecord(tend, ref);
     if (kept.kind === "refused") return kept;
     if (!forTender(tend, kept.record)) return denied(notTendedWords(ref));
   }
+  const refused = await blockRefusal(tend, ref, read.block);
+  if (refused !== null) return refused;
   if (read.block.kind === "ticket") {
     const kept = await readRecord(tend, ref);
     if (kept.kind === "refused") return kept;
@@ -1609,7 +1527,12 @@ export const waitFor = async (
         return invalid(ownTicketWords(ref, read.block.ticket));
     }
   }
-  return upstreamAfter(tend, ref, await blockedWith(tend, ref, read.block));
+  const moved = await moveBlocks(tend, ref, { kind: "add", block: read.block });
+  return upstreamAfter(
+    tend,
+    ref,
+    moved.kind === "moved" ? moved.answer : moved,
+  );
 };
 
 const upstreamAfter = async (
@@ -1627,29 +1550,22 @@ const notBlockedWords = (
   ref: PrRef,
   written: string,
   book: Blocked | null,
-  names: Names,
 ): string => {
-  const now = (book ?? NOT_BLOCKED).blocks.map((set) =>
-    byWords(set.block, names),
-  );
+  const now = (book ?? NOT_BLOCKED).blocks.map((set) => byWords(set.block));
   return now.length === 0
     ? `nothing blocks #${ref.number}`
     : `#${ref.number} does not wait for ${written.trim()}; it waits for ${now.join(", ")}`;
 };
 
 const namedBlock = (
-  tend: Tend,
   ref: PrRef,
   book: Blocked | null,
   written: string,
 ): Block | null => {
-  const names = namesOf(tend);
   const blocks = (book ?? NOT_BLOCKED).blocks;
-  const shown = blocks.find(
-    (set) => byWords(set.block, names) === written.trim(),
-  );
+  const shown = blocks.find((set) => byWords(set.block) === written.trim());
   if (shown !== undefined) return shown.block;
-  const read = parseBlock(written, ref.number, doersOf(tend));
+  const read = parseBlock(written, ref.number);
   return read.kind === "block" &&
     blocks.some((set) => sameBlock(set.block, read.block))
     ? read.block
@@ -1664,20 +1580,14 @@ export const unblock = async (
   const kept = await readRecord(tend, ref);
   if (kept.kind === "refused") return kept;
   const book = kept.record.blocked;
-  const target = namedBlock(tend, ref, book, written);
-  if (target === null)
-    return invalid(notBlockedWords(ref, written, book, namesOf(tend)));
+  const target = namedBlock(ref, book, written);
+  if (target === null) return invalid(notBlockedWords(ref, written, book));
   const moved = await moveBlocks(tend, ref, { kind: "remove", block: target });
-  if (moved.kind !== "moved") return moved;
-  if (isHold(target)) {
-    const now = await readRecord(tend, ref);
-    if (
-      now.kind === "kept" &&
-      !now.record.blocked?.blocks.some((set) => sameBlock(set.block, target))
-    )
-      await closeHold(tend, ref, target);
-  }
-  return upstreamAfter(tend, ref, moved.answer);
+  return upstreamAfter(
+    tend,
+    ref,
+    moved.kind === "moved" ? moved.answer : moved,
+  );
 };
 
 const blocksRefusal = (
@@ -1691,6 +1601,7 @@ const blocksRefusal = (
 
 const forgotten = (now: PrRecord): PrRecord => ({
   ...now,
+  carried: [],
   blocked: null,
   nudged: null,
   nudgeRefused: null,
@@ -1873,12 +1784,7 @@ export const merge = async (
         (one) => one.why,
       ),
     );
-    const held = blockedRefusal(
-      ref.number,
-      local.record.blocked,
-      facts.head,
-      namesOf(tend),
-    );
+    const held = blockedRefusal(ref.number, local.record.blocked, facts.head);
     const own = person ? [] : ownAt(tend, local, facts, now.rulings);
     const waits = blocksRefusal(
       ref,
@@ -1928,7 +1834,6 @@ export const close = async (
       ref.number,
       local.record.blocked,
       lastJudged(local.record.blocked),
-      namesOf(tend),
     );
     return (
       actorRefusal(tend, ref, local.record.tending, "closes") ??
@@ -2008,7 +1913,7 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
     const open = openAt(book, facts.head);
     const itself = mergesByItself(shownOf(facts));
     const held = keepsDraft(open.map((set) => set.block))
-      ? blockedRefusal(ref.number, book, facts.head, namesOf(tend))
+      ? blockedRefusal(ref.number, book, facts.head)
       : itself !== null
         ? mergesTooSoon(
             ref.number,
@@ -2027,9 +1932,6 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
     return wroteRefusal(sent.fault, ref, "marking it ready");
   return wrote({ ready: ref.number, sent: true });
 };
-
-const OPEN_FOR_REVIEW =
-  "reviewers pass over a draft, so a pull request waits for a review open: block it with pr.block instead; nothing was changed";
 
 const mergesTooSoon = (
   number: number,
@@ -2074,76 +1976,12 @@ const drafting = async (tend: Tend, ref: PrRef): Promise<Drafting> => {
   return { kind: "drafted", sent: sent !== null, dequeued: out !== null };
 };
 
-const keptAsTends = async (
-  tend: Tend,
-  ref: PrRef,
-  block: Block,
-  made: Extract<Drafting, { readonly kind: "drafted" }>,
-): Promise<boolean> => {
-  const changed = await change(tend, ref, (now) => {
-    const book = now.blocked;
-    if (book === null || !book.unmet.some((one) => sameBlock(one, block)))
-      return { record: now, value: false };
-    const requeue = book.requeue || made.dequeued;
-    const requeueMethod =
-      made.dequeued && !book.requeue
-        ? (book.requeueMethod ?? PRESS_METHOD)
-        : book.requeueMethod;
-    return {
-      record: {
-        ...now,
-        blocked: {
-          ...book,
-          drafted: book.drafted || made.sent,
-          requeue,
-          requeueMethod,
-        },
-      },
-      value: true,
-    };
-  });
-  return changed.kind === "changed" && changed.value;
-};
-
-export const draft = async (
-  tend: Tend,
-  ref: PrRef,
-  blockedBy: string,
-): Promise<Wrote> => {
-  const presser = actingHand(tend);
-  if (presser === null) return denied(UNDRAWN_WORDS);
-  const read = pressedBlock(
-    blockedBy,
-    ref.number,
-    doersOf(tend),
-    doerOf(tend, presser),
-  );
-  if (read.kind === "block") {
-    const kept = await readRecord(tend, ref);
-    if (kept.kind === "refused") return kept;
-    const book = kept.record.blocked;
-    const open = openAt(book, lastJudged(book)).map((set) => set.block);
-    if (!keepsDraft([...open, read.block])) return invalid(OPEN_FOR_REVIEW);
-  }
+export const draft = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
+  if (actingHand(tend) === null) return denied(UNDRAWN_WORDS);
   const made = await drafting(tend, ref);
-  if (made.kind === "refused") return made;
-  const base = { draft: ref.number, sent: made.sent, dequeued: made.dequeued };
-  if (blank(blockedBy)) return wrote(base);
-  if (read.kind === "refused") return wrote({ ...base, notBlocked: read.why });
-  const refused = await blockRefusal(tend, ref, read.block);
-  if (refused !== null) return wrote({ ...base, notBlocked: refused.why });
-  const moved = await added(tend, ref, read.block);
-  if (moved.kind === "refused")
-    return wrote({ ...base, notBlocked: moved.why });
-  const open = await keptAsTends(tend, ref, read.block, made);
-  const met: { readonly [field: string]: Json } = open
-    ? {}
-    : {
-        alreadyMet: `${byWords(read.block, namesOf(tend))} is met already, so it stays a draft only until someone marks it ready`,
-      };
-  return moved.answer.kind === "done"
-    ? wrote({ ...base, ...moved.answer.done, ...met })
-    : moved.answer;
+  return made.kind === "refused"
+    ? made
+    : wrote({ draft: ref.number, sent: made.sent, dequeued: made.dequeued });
 };
 
 export const autoMerge = async (
@@ -2163,9 +2001,7 @@ export const autoMerge = async (
     return denied(`#${ref.number} is a draft: mark it ready first`);
   const cleared = await atWrite(tend, ref, (local) => {
     const book = local.record.blocked;
-    const held = on
-      ? blockedRefusal(ref.number, book, facts.head, namesOf(tend))
-      : null;
+    const held = on ? blockedRefusal(ref.number, book, facts.head) : null;
     if (held !== null) return denied(held);
     const pressed = new Map<string, Json | null>([
       [pressedKey(ref), { on, presses: pressedIn(local).presses + 1 }],

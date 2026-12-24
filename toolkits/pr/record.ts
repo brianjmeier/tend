@@ -30,12 +30,6 @@ export type Progress = {
 export type Block =
   | { readonly kind: "pr"; readonly pr: number }
   | { readonly kind: "ticket"; readonly ticket: string }
-  | {
-      readonly kind: "action";
-      readonly doer: string;
-      readonly what: string;
-      readonly startedBy: string | null;
-    }
   | { readonly kind: "check"; readonly check: string }
   | { readonly kind: "approvals"; readonly count: number }
   | { readonly kind: "review"; readonly login: string };
@@ -149,8 +143,12 @@ export type Tending = {
   readonly fork: boolean | null;
 };
 
-/** A proof a version before agreements kept as a block, as it was kept: it is stored back unchanged, so that version still reads the record. */
-export type Carried = { readonly proof: string; readonly kept: Json };
+/** A hold a version before agreements kept as a block: a proof still owed, or something the person was to clear, which their yes does now. It is stored back as it was, so that version still reads the record. */
+export type Carried = {
+  readonly kind: "proof" | "person";
+  readonly what: string;
+  readonly kept: Json;
+};
 
 export type PrRecord = {
   readonly carried: readonly Carried[];
@@ -202,13 +200,6 @@ export const refOfKey = (key: string): PrRef | null => {
 export const keyOf = (ref: PrRef): string =>
   `${RECORD_PREFIX}${ref.owner.toLowerCase()}/${ref.repo.toLowerCase()}#${ref.number}`;
 
-const actionWhole = struct<Extract<Block, { readonly kind: "action" }>>({
-  kind: words(["action"]),
-  doer: text,
-  what: text,
-  startedBy: nullable(text),
-});
-
 const BLOCK: { readonly [K in Block["kind"]]: Decoder<Block> } = {
   pr: struct<Extract<Block, { readonly kind: "pr" }>>({
     kind: words(["pr"]),
@@ -218,14 +209,6 @@ const BLOCK: { readonly [K in Block["kind"]]: Decoder<Block> } = {
     kind: words(["ticket"]),
     ticket: text,
   }),
-  action: {
-    decode: (value, where, refuse) =>
-      actionWhole.decode(
-        isRecord(value) ? { startedBy: null, ...value } : value,
-        where,
-        refuse,
-      ),
-  },
   check: struct<Extract<Block, { readonly kind: "check" }>>({
     kind: words(["check"]),
     check: text,
@@ -341,7 +324,13 @@ const blocked: Decoder<Blocked> = {
 };
 
 const record: Decoder<PrRecord> = struct<PrRecord>({
-  carried: list(struct<Carried>({ proof: text, kept: json })),
+  carried: list(
+    struct<Carried>({
+      kind: words<Carried["kind"]>(["proof", "person"]),
+      what: text,
+      kept: json,
+    }),
+  ),
   claim: nullable(struct<Claim>({ tendy: text, until: whole })),
   progress: list(
     struct<Progress>({
@@ -524,15 +513,23 @@ const CARRIED_PROOFS: Readonly<Record<string, string>> = {
   testRecord: "a test record",
 };
 
-const proofNamed = (block: Json | undefined): string | null =>
-  isObject(block) &&
-  typeof block.kind === "string" &&
-  Object.hasOwn(CARRIED_PROOFS, block.kind)
-    ? CARRIED_PROOFS[block.kind]!
-    : null;
+type CarriedAs = Pick<Carried, "kind" | "what">;
 
-const proofOfSet = (set: Json): string | null =>
-  isObject(set) ? proofNamed(set.block) : null;
+// What a Tendy was named to do is a proof whoever works on the change shows; nobody waits on one Tendy by name.
+const carriedAs = (block: Json | undefined): CarriedAs | null => {
+  if (!isObject(block) || typeof block.kind !== "string") return null;
+  if (Object.hasOwn(CARRIED_PROOFS, block.kind))
+    return { kind: "proof", what: CARRIED_PROOFS[block.kind]! };
+  return block.kind === "action" && typeof block.what === "string"
+    ? {
+        kind: block.doer === "person" ? "person" : "proof",
+        what: block.what,
+      }
+    : null;
+};
+
+const carriedSet = (set: Json): CarriedAs | null =>
+  isObject(set) ? carriedAs(set.block) : null;
 
 const withCarried = (value: Fields): Fields => {
   const book = value.blocked;
@@ -542,13 +539,13 @@ const withCarried = (value: Fields): Fields => {
   return {
     ...value,
     carried: sets.flatMap((kept) => {
-      const proof = proofOfSet(kept);
-      return proof === null ? [] : [{ proof, kept }];
+      const as = carriedSet(kept);
+      return as === null ? [] : [{ ...as, kept }];
     }),
     blocked: {
       ...rest,
-      blocks: sets.filter((set) => proofOfSet(set) === null),
-      unmet: listOf(book.unmet).filter((one) => proofNamed(one) === null),
+      blocks: sets.filter((set) => carriedSet(set) === null),
+      unmet: listOf(book.unmet).filter((one) => carriedAs(one) === null),
     },
   };
 };

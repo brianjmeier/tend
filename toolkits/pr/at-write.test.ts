@@ -21,7 +21,7 @@ import {
   TEND,
   type Pull,
 } from "../github/fixtures";
-import { allSent, doneOf, graphqlOk, ONE } from "./fixtures";
+import { allSent, doneOf, graphqlOk, ONE, waits } from "./fixtures";
 import pr from "./index";
 import { outvotedChangeRequests } from "./outvoted";
 import { DEFAULT_RULINGS } from "./rulings";
@@ -194,7 +194,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    await waits(fixer, { ...ONE, on: "approvals: 2" });
     expect(did(g)).toEqual(["autoMergeOff", "draft", "comment", "comment"]);
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     const keeping = fixer.call("pr.keepBlocks", {
@@ -226,7 +226,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    await waits(fixer, { ...ONE, on: "approvals: 2" });
     shows(g, DRAFT);
     doneOf(await fixer.call("pr.trainAdd", ONE));
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
@@ -255,7 +255,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    await waits(fixer, { ...ONE, on: "approvals: 2" });
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     const keeping = fixer.call("pr.keepBlocks", {
       ...ONE,
@@ -295,7 +295,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    await waits(fixer, { ...ONE, on: "approvals: 2" });
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     mutates(g, 1);
     const keeping = fixer.call("pr.keepBlocks", {
@@ -306,7 +306,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
     shows(g);
     mutates(g, 1);
     comments(g, 2);
-    await g.press(g.home).call("pr.block", { ...ONE, by: "person: legal" });
+    await waits(g.press(g.home), { ...ONE, on: "approvals: 9" });
     comments(g, 2);
     mutates(g, 2);
     shows(g, DRAFT);
@@ -365,7 +365,7 @@ describe("the keeper plans each write again from the rules and the record at the
       shows(g, ADR, AUTO);
       mutates(g, 2);
       comments(g, 2);
-      await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+      await waits(fixer, { ...ONE, on: "approvals: 2" });
       expect(writes(g)).toEqual(["autoMergeOff", "draft"]);
       shows(g, DRAFT, ADR, approvedAt(head(1, 1), "ana", "kim"));
       mutates(g, 2);
@@ -404,7 +404,7 @@ describe("the keeper plans each write again from the rules and the record at the
     };
     shows(g, DRAFT);
     comments(g, 2);
-    doneOf(await person.call("pr.block", { ...ONE, by: "approvals: 9" }));
+    doneOf(await waits(person, { ...ONE, on: "approvals: 9" }));
     expect(writes(g)).toEqual([]);
     shows(g, DRAFT, AUTO);
     comments(g, 2);
@@ -444,7 +444,7 @@ describe("the keeper plans each write again from the rules and the record at the
       shows(g, AUTO);
       mutates(g, 2);
       comments(g, 2);
-      await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+      await waits(fixer, { ...ONE, on: "approvals: 2" });
       expect(writes(g)).toEqual(["autoMergeOff", "draft"]);
       shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
       if (at === "autoMergeOn") mutates(g, 1);
@@ -496,7 +496,7 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
       shows(g, AUTO);
       mutates(g, 2);
       comments(g, 2);
-      await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+      await waits(fixer, { ...ONE, on: "approvals: 2" });
       expect(writes(g)).toEqual(["autoMergeOff", "draft"]);
       shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
       mutates(g, 1);
@@ -557,7 +557,7 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    await waits(fixer, { ...ONE, on: "approvals: 2" });
     expect(writes(g)).toEqual(["autoMergeOff", "draft"]);
     shows(g, DRAFT, free);
     mutates(g, 1);
@@ -568,17 +568,17 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
     });
     await reached(gate, keeping);
     shows(g, free);
-    Array.from({ length: 5 }).forEach(() => shows(g, AUTO, free));
+    Array.from({ length: 4 }).forEach(() => shows(g, AUTO, free));
     comments(g, 8);
-    expect(
-      (await person.call("pr.block", { ...ONE, by: "person: legal" })).kind,
-    ).toBe("done");
+    expect((await waits(person, { ...ONE, on: "approvals: 9" })).kind).toBe(
+      "done",
+    );
     gate.resume.resolve();
     await keeping;
     Array.from({ length: 6 }).forEach(() => shows(g, DRAFT, free));
     comments(g, 4);
     expect(
-      (await person.call("pr.unblock", { ...ONE, by: "person: legal" })).kind,
+      (await person.call("pr.unblock", { ...ONE, by: "approvals: 9" })).kind,
     ).toBe("done");
     expect(writes(g)).toEqual([
       "autoMergeOff",
@@ -606,7 +606,7 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    await waits(fixer, { ...ONE, on: "approvals: 2" });
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     mutates(g, 1);
     comments(g, 2);

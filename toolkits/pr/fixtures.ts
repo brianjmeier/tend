@@ -30,6 +30,7 @@ import {
 import { PIPELINE } from "./pipeline";
 import pr from "./index";
 import { FIXERS_IN_A_ROW, LEFT_TITLE } from "./left";
+import type { PrRef } from "./reads";
 import { ORPHAN_LOOK_MS } from "./orphans";
 
 export const REST = "https://api.github.com/repos/o/r";
@@ -204,6 +205,18 @@ export const proves = async (
   doneOf(
     await tend.call("pr.proved", { what: PROOF, head, evidence: "12 pass" }),
   );
+};
+
+/** Has a pull request wait, by the hand of whoever tends it: a Tendy takes it first. */
+export const waits = async (
+  tend: Tend,
+  input: PrRef & { readonly on: string },
+): Promise<Answer> => {
+  const { on: _on, ...ref } = input;
+  const me = tend.caller.kind === "tendy" ? tend.caller.who.tendy : null;
+  const tender = doneOf(await tend.call("pr.tender", ref)).tender;
+  if (me !== null && tender !== me) await tend.call("pr.take", ref);
+  return tend.call("pr.waitFor", input);
 };
 
 export const missingPull: Answered = ok({

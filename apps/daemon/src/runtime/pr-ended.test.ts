@@ -164,11 +164,11 @@ describe("on the daemon, a Fixer is told when a pull request it holds is merged 
         ok({ id: n + 1, html_url: `${LINK}#issuecomment-${n + 1}` }),
       ),
     );
-    const set = await b.press("pr.block", {
+    const set = await b.press("pr.waitFor", {
       owner: "o",
       repo: "r",
       number: 1,
-      by: "#2",
+      on: "#2",
     });
     Array.from({ length: 10 }).forEach(() => answer(b.http, MERGED));
     for (let at = 0; at < AFTERS_LOOK_MS / OWED_LOOK_MS + 1; at += 1)
@@ -207,11 +207,11 @@ describe("on the daemon, a Fixer is told when a pull request it holds is merged 
         ok({ id: n + 1, html_url: `${LINK}#issuecomment-${n + 1}` }),
       ),
     );
-    const set = await b.press("pr.block", {
+    const set = await b.press("pr.waitFor", {
       owner: "o",
       repo: "r",
       number: 1,
-      by: "#2",
+      on: "#2",
     });
     const closed = shown({
       state: "CLOSED",

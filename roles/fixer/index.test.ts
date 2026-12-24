@@ -249,49 +249,37 @@ describe("what a Fixer reaches beyond the round's reads and replies", () => {
         ok({ id: n + 1, html_url: `${LINK}#issuecomment-${n + 1}` }),
       ),
     );
-  const nameIn = (g: ReturnType<typeof garden>, tendy: TendyId): string =>
-    g.roster.roster().entries.find((one) => one.id === tendy)!.name;
-
-  test("pr.unblock lifts an action it is the doer of, and is refused one only the person marks done, so it never clears another's hold", async () => {
+  test("pr.unblock lifts a wait an ended Tendy set, once it tends the pull request, and never one the person set", async () => {
     const g = garden({
       toolkits: [github, pr, tendyToolkit, messagesToolkit],
       roles: [fixer],
     });
     signedIn(g.world.processes, "t0ken");
-    const tend = g.wear("fixer");
-    const me = (
-      tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home
-    ) as TendyId;
-    const person = g.press(g.home);
-    for (const by of [
-      `${nameIn(g, me)}: rebase it`,
-      "person: decide the naming",
-    ]) {
+    const before = g.wear("fixer");
+    const waits = async (by: Tend, on: string): Promise<void> => {
       answer(g.world.http, BLOCKED_DRAFT);
       commented(g, 1);
-      expect((await person.call("pr.block", { ...ONE_PR, by })).kind).toBe(
+      expect((await by.call("pr.waitFor", { ...ONE_PR, on })).kind).toBe(
         "done",
       );
-    }
-    answer(g.world.http, BLOCKED_DRAFT);
-    commented(g, 1);
-    const own = await tend.call("pr.unblock", {
-      ...ONE_PR,
-      by: `${nameIn(g, me)}: rebase it`,
-    });
-    const persons = await tend.call("pr.unblock", {
-      ...ONE_PR,
-      by: "the person: decide the naming",
-    });
-    expect([
-      own.kind,
-      persons.kind === "refused"
-        ? [persons.refusal.kind.kind, persons.refusal.why]
-        : persons.kind,
-    ]).toEqual([
+    };
+    await before.call("pr.take", ONE_PR);
+    await waits(before, "approvals: 2");
+    await waits(g.press(g.home), "approvals: 3");
+    if (before.caller.who.kind !== "tendy") throw new Error("not a Tendy");
+    await g.leave(before.caller.who.tendy, { kind: "person" });
+    const tend = g.wear("fixer");
+    await tend.call("pr.take", ONE_PR);
+    const lifts = async (by: string): Promise<string> => {
+      answer(g.world.http, BLOCKED_DRAFT);
+      commented(g, 1);
+      const lifted = await tend.call("pr.unblock", { ...ONE_PR, by });
+      return lifted.kind === "refused" ? lifted.refusal.why : lifted.kind;
+    };
+    expect([await lifts("approvals: 2"), await lifts("approvals: 3")]).toEqual([
       "done",
-      ["denied", 'only the person marks "the person: decide the naming" done'],
-    ] as never);
+      '"approvals: 3" stands because the person set it: ask the person',
+    ]);
   });
 
   test("branch.stand puts its worktree on a branch, as a push refused for the wrong branch tells it to", async () => {

@@ -302,11 +302,9 @@ export const READY: Wait = wait(
 );
 
 const blockWait = (set: SetBlock, names: Names): Wait => {
-  const line = `It waits for ${byWords(set.block, names)}, set by ${holdersOf(set, names)}.`;
-  const then = `It stops waiting once ${endsWords(set.block, names)}.`;
-  return set.block.kind === "action" && set.block.doer === "person"
-    ? wait("person", "waits", blockedShort(set.block), line, then)
-    : wait("tend", "plain", blockedShort(set.block), line, then);
+  const line = `It waits for ${byWords(set.block)}, set by ${holdersOf(set, names)}.`;
+  const then = `It stops waiting once ${endsWords(set.block)}.`;
+  return wait("tend", "plain", blockedShort(set.block), line, then);
 };
 
 const OWN_WHO: { readonly [W in Hold["who"]]: Who } = {
@@ -351,8 +349,8 @@ export const waitsOf = (
 ): readonly Wait[] => {
   if (facts.state !== "open") return [];
   const blocked = [
-    ...looks.own.map(ownWait),
     ...openAt(record.blocked, facts.head).map((set) => blockWait(set, names)),
+    ...looks.own.map(ownWait),
   ];
   if (facts.draft) return [...blocked, ...draftWaits(facts, rulings, now)];
   if (facts.queuePosition !== null)

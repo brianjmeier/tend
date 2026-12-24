@@ -288,17 +288,6 @@ const offered = (
         },
       },
     });
-  for (const block of blocks) {
-    if (!block.byThePerson) continue;
-    actions.push({
-      label: `Mark done · ${block.by}`,
-      confirm: `Mark “${block.by}” done on ${at}?`,
-      prompt: null,
-      then: [],
-      by: null,
-      call: { tool: "pr.unblock", input: { ...ref, by: block.by } },
-    });
-  }
   if (
     facts.draft &&
     !blocks.some((block) => block.keepsDraft) &&
@@ -320,7 +309,7 @@ const offered = (
       prompt: null,
       then: [],
       by: null,
-      call: { tool: "pr.draft", input: { ...ref, blockedBy: "" } },
+      call: { tool: "pr.draft", input: ref },
     });
   }
   actions.push({
