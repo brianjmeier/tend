@@ -12,15 +12,7 @@ import { garden, type Garden } from "tend/testing";
 
 import build from "../build/index";
 import github from "../github/index";
-import {
-  answer,
-  ends,
-  kindOf,
-  ok,
-  signedIn,
-  status,
-  why,
-} from "../github/fixtures";
+import { answer, kindOf, ok, signedIn, status, why } from "../github/fixtures";
 import { notTheTipWords } from "./handed-in";
 import pr from "./index";
 
@@ -232,19 +224,19 @@ describe("pr.handedIn receives a Builder's hand-in", () => {
 });
 
 describe("pr.handedIn and the most files a pull request may change", () => {
-  const checkedOut = (g: Garden, files: readonly string[]) => {
+  const handedInWith = (g: Garden, files: number) => {
     const { builder, branch, head } = builderIn(g);
-    g.roster.put({
-      ...getTendy(g.roster.roster(), idOf(builder))!,
-      worktree: "/w/builder",
-    });
-    g.world.processes.scriptArgs(
-      "git",
-      ["-C", "/w/builder", "diff"],
-      ends(0, files.map((file) => `${file}\n`).join("")),
-    );
     answer(g.world.http, looked(head, []));
     answer(g.world.http, branchesFound(branch));
+    g.world.http.respond(
+      "GET",
+      `https://api.github.com/repos/o/r/compare/main...${encodeURIComponent(branch)}`,
+      ok({
+        files: Array.from({ length: files }, (_, at) => ({
+          filename: `f${at}.ts`,
+        })),
+      }),
+    );
     g.world.http.respond(
       "POST",
       PULLS,
@@ -257,10 +249,10 @@ describe("pr.handedIn and the most files a pull request may change", () => {
     return { builder, branch, head };
   };
 
-  test("a hand-in of a branch over the set limit opens nothing and keeps no result, saying the count, the limit and to split it", async () => {
+  test("a fresh hand-in over the set limit is counted on GitHub, with no local copy of the pushed branch, opens nothing and keeps no result", async () => {
     const g = planted();
     g.choose("pr.mostFiles", "2");
-    const { builder, branch, head } = checkedOut(g, ["a.ts", "b.ts", "c.ts"]);
+    const { builder, branch, head } = handedInWith(g, 3);
     const handed = await builder.call("build.handIn", {
       branch,
       head,
@@ -282,7 +274,7 @@ describe("pr.handedIn and the most files a pull request may change", () => {
   test("a hand-in of a branch within the set limit opens it", async () => {
     const g = planted();
     g.choose("pr.mostFiles", "2");
-    const { builder, branch, head } = checkedOut(g, ["a.ts", "b.ts"]);
+    const { builder, branch, head } = handedInWith(g, 2);
     const handed = await builder.call("build.handIn", {
       branch,
       head,

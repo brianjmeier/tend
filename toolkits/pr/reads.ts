@@ -50,14 +50,6 @@ export type Refused = {
   readonly why: string;
 };
 
-export const checkoutOf = (tend: Tend): string | null => {
-  if (tend.caller.kind !== "tendy") return null;
-  const tendy = tend.caller.who.tendy;
-  return (
-    tend.roster().entries.find((entry) => entry.id === tendy)?.worktree ?? null
-  );
-};
-
 export const SETTLED: Outcome = { kind: "settled" };
 
 export const failedOf = (
