@@ -330,17 +330,23 @@ struct FieldName: Equatable {
 
     /// One part of a window as a field, when it is of the same kind as the one looked for or takes a password. Nil stands for a part that cannot be read.
     static func of(_ wanted: FieldName, _ read: (Words) throws -> String?) -> [FieldName?] {
-        do {
-            let role = try read(.role) ?? ""
-            let takesText = role == wanted.role || TEXTS.contains(role)
-            let isSecure = [role, takesText ? try read(.subrole) : try? read(.subrole)].contains(kAXSecureTextFieldSubrole as String)
-            guard role == wanted.role || isSecure else { return [] }
+        let (role, subrole) = (Result { try read(.role) ?? "" }, Result { try read(.subrole) })
+        func name() throws -> String {
             // In the order the rows of a look take them.
             for one in [Words.title, .description, .label, .placeholder] {
                 let name = try read(one)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                if !name.isEmpty { return [FieldName(role: role, name: name, isSecure: isSecure)] }
+                if !name.isEmpty { return name }
             }
-            return [FieldName(role: role, name: "", isSecure: isSecure)]
+            return ""
+        }
+        // What says that it takes a password does, whatever else of it cannot be read.
+        if [try? role.get(), try? subrole.get()].contains(kAXSecureTextFieldSubrole as String) {
+            return [FieldName(role: (try? role.get()) ?? "", name: (try? name()) ?? "", isSecure: true)]
+        }
+        do {
+            let role = try role.get()
+            if role == wanted.role || TEXTS.contains(role) { _ = try subrole.get() }
+            return role == wanted.role ? [FieldName(role: role, name: try name(), isSecure: false)] : []
         } catch { return [nil] }
     }
 }
@@ -534,7 +540,7 @@ enum TextCursor: Equatable, Encodable {
     case moved(FieldName)
 
     init(isIn: Bool, now: FieldName?, isSeen: Bool) {
-        if isIn { self = .there; return }
+        if isIn && now?.isSecure != true { self = .there; return }
         // A page that nobody sees can say late where its cursor is, and a password field is not risked for that.
         guard let now, isSeen || now.isSecure else { self = .unknown; return }
         self = .moved(now)
