@@ -53,6 +53,8 @@ export type ProgramSignInsOptions = {
   readonly asks: () => Pick<Asks, "raiseSignIn" | "endSignIn">;
   readonly programs: readonly SignInCure[];
   readonly clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">;
+  /** How long past the card's time a code the person typed may still finish its exchange. */
+  readonly exchangeGraceMs: number;
   readonly scope: DaemonScope;
   readonly env: () => Vars;
   readonly report: Report;
@@ -83,9 +85,23 @@ export const programSignIns = (
 ): ProgramSignIns => {
   const { signing, clock, report } = options;
   const waiting = new Map<string, Waiting>();
-  options.scope.own(async () =>
-    waiting.forEach((one) => clock.clearTimeout(one.timer)),
-  );
+  const graces = new Set<unknown>();
+  options.scope.own(async () => {
+    waiting.forEach((one) => clock.clearTimeout(one.timer));
+    graces.forEach((timer) => clock.clearTimeout(timer));
+  });
+
+  const graceAfter = (due: Promise<"due">): Promise<"due"> =>
+    due.then(
+      () =>
+        new Promise<"due">((resolve) => {
+          const timer = clock.setTimeout(() => {
+            graces.delete(timer);
+            resolve("due");
+          }, options.exchangeGraceMs);
+          graces.add(timer);
+        }),
+    );
 
   const told = (key: string, words: string): Promise<void> => {
     const one = waiting.get(key);
@@ -186,14 +202,15 @@ export const programSignIns = (
     if (one === undefined || one.stage !== "waiting")
       return { kind: "refused", why: SIGN_IN_ENDED };
     one.stage = "typed";
-    const handed = await Promise.race([signing.complete(key, code), one.due]);
+    const late = graceAfter(one.due);
+    const handed = await Promise.race([signing.complete(key, code), late]);
     if (handed === "due")
       return { kind: "told", words: expiredWords(one.program) };
     if (handed.kind === "refused") {
       one.stage = "waiting";
       return { kind: "refused", why: handed.why };
     }
-    const status = await Promise.race([one.settled, one.due]);
+    const status = await Promise.race([one.settled, late]);
     return {
       kind: "told",
       words:

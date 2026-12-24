@@ -854,6 +854,8 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   return composed;
 };
 
+export const SIGN_IN_EXCHANGE_GRACE_MS = 30_000;
+
 const composeIn = async (
   composition: Composition,
   steps: Steps,
@@ -1326,6 +1328,7 @@ const composeIn = async (
     asks: () => asks,
     programs: PROGRAMS_SIGNED_IN,
     clock: world.clock,
+    exchangeGraceMs: SIGN_IN_EXCHANGE_GRACE_MS,
     scope: runtime.scope("programs"),
     env: () => onDaemon(world.env.vars()),
     report,
