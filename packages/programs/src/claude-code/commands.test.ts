@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { command } from "../../../world/src/index";
 import { realWorld } from "../../../world/src/real";
-import { commandRuns } from "./commands";
+import { commandsNow, type Commands } from "./commands";
 
-const runs = async (script: string): Promise<boolean> => {
+const found = async (script: string): Promise<Commands> => {
   const world = realWorld();
   const started = await world.processes.pipe({
     ...command("bash", ["-c", script], "/"),
@@ -13,17 +13,20 @@ const runs = async (script: string): Promise<boolean> => {
   const { group, output } = started.piped;
   try {
     await output.getReader().read();
-    return await commandRuns(world, group.id, new AbortController().signal);
+    return await commandsNow(world, group.id, new AbortController().signal);
   } finally {
     await group.kill();
   }
 };
 
-test("a command in a process group of its own runs; a server in the program's own group is no command", async () => {
+const DETACHED = "set -m; sleep 5 >/dev/null & echo up; wait";
+
+test("a command the program started in a process group of its own runs; a server in the program's group, and what that server detached, are no commands", async () => {
   expect(
     await Promise.all([
-      runs("set -m; sleep 5 >/dev/null & echo up; read -r; kill %1"),
-      runs("sleep 5 >/dev/null & echo up; read -r"),
+      found(DETACHED),
+      found("sleep 5 >/dev/null & echo up; wait"),
+      found(`bash -c '${DETACHED}' & wait`),
     ]),
-  ).toEqual([true, false]);
+  ).toEqual(["running", "gone", "gone"]);
 });

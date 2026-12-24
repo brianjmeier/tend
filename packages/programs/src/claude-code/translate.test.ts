@@ -393,15 +393,20 @@ describe("a Claude Code line becomes the program's events", () => {
       expect(told.at(-2)).toEqual([{ kind: "turn-ended" }]);
     });
 
-    test("a task stopped while the session is idle, which no turn reads, says none at once", () => {
+    test("a task stopped between turns leaves work running until the turn that reads it is over", () => {
       const told = edges(
         session("running"),
-        listed("a"),
+        listed("watch"),
         RESULT,
         session("idle"),
-        ...ends("a", "killed", "stopped"),
+        ...ends("watch", "killed", "stopped"),
+        session("running"),
+        INIT,
+        RESULT,
+        session("idle"),
       );
-      expect(told.slice(4).flat()).toContainEqual(NONE_LEFT);
+      expect(told.slice(4, -1).flat()).toEqual([]);
+      expect(told.at(-1)).toEqual([NONE_LEFT, { kind: "turn-ended" }]);
     });
   });
 

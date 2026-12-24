@@ -1,4 +1,4 @@
-import type { Piped } from "../../../world/src/index";
+import type { Clock, Piped } from "../../../world/src/index";
 import { answeredWith, book } from "../asking";
 import type {
   Delivered,
@@ -10,6 +10,7 @@ import type {
   TakenBack,
 } from "../index";
 import { controlOf, spelled, type Spelling } from "./asks";
+import type { Commands } from "./commands";
 import { compactFrame, interruptFrame, promptFrame } from "./frames";
 import { lines, lineWriter } from "../lines";
 import { eventQueue } from "../queue";
@@ -26,13 +27,16 @@ import {
 
 const STOP_PREFIX = "tend-stop-";
 
+const READS_WITHIN_MS = 60_000;
+
 const STEERED_IN: ProgramEvent = { kind: "steered-in" };
 
 export const runningOver = (
   piped: Piped,
   launched: Launched,
   spent: SpentSigns,
-  commandRuns: () => Promise<boolean>,
+  commandsNow: () => Promise<Commands>,
+  clock: Pick<Clock, "setTimeout" | "clearTimeout">,
   signal: AbortSignal,
 ): Running => {
   const queue = eventQueue([{ kind: "launched", launched }]);
@@ -49,6 +53,7 @@ export const runningOver = (
   let known = false;
   let compacting = false;
   let requests = 0;
+  let reading: unknown = null;
 
   const push = (event: ProgramEvent): void => queue.push(event);
 
@@ -152,6 +157,25 @@ export const runningOver = (
       for (const event of runEnded()) push(event);
   };
 
+  const backgroundOver = (): void => {
+    for (const event of follow.background.unconfirmed())
+      for (const one of event.kind === "turn-ended" ? ended() : [event])
+        push(one);
+  };
+
+  const unawaited = (): void => {
+    if (reading !== null) clock.clearTimeout(reading);
+    reading = null;
+  };
+
+  const awaitTheTurn = (): void => {
+    if (!follow.background.waitsForATurn()) return unawaited();
+    reading ??= clock.setTimeout(() => {
+      reading = null;
+      backgroundOver();
+    }, READS_WITHIN_MS);
+  };
+
   const heard = (line: string): void => {
     answered(line);
     controlled(line);
@@ -162,6 +186,7 @@ export const runningOver = (
       if (event.kind === "commands" && !isInit(line)) known = true;
       for (const one of steered(event, line)) push(one);
     }
+    awaitTheTurn();
   };
 
   const readAll = async (): Promise<void> => {
@@ -172,6 +197,7 @@ export const runningOver = (
     await readAll().catch(() => null);
     gone = true;
     busy = false;
+    unawaited();
     for (const request of [...stops.keys()])
       settle(request, { kind: "nothing-running" });
     takenBack("exited");
@@ -249,11 +275,9 @@ export const runningOver = (
     recheckBackground: async () => {
       const { background } = follow;
       const before = background.starts();
-      if (gone || background.heardSinceAsked() || (await commandRuns())) return;
-      if (gone || background.starts() !== before) return;
-      for (const event of background.unconfirmed())
-        for (const one of event.kind === "turn-ended" ? ended() : [event])
-          push(one);
+      if (gone || background.heardSinceAsked()) return;
+      if ((await commandsNow()) !== "gone") return;
+      if (!gone && background.starts() === before) backgroundOver();
     },
     answer: (id, answer) =>
       answeredWith("Claude Code", asks, id, answer, spelled, async (frames) => {

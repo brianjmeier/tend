@@ -8,18 +8,10 @@ const NONE_LEFT: ProgramEvent = { kind: "background", work: "none" };
 export type BackgroundWatch = {
   read(frame: Fields, events: readonly ProgramEvent[]): readonly ProgramEvent[];
   starts(): number;
+  waitsForATurn(): boolean;
   heardSinceAsked(): boolean;
   unconfirmed(): readonly ProgramEvent[];
 };
-
-const READ_IN_A_TURN: readonly unknown[] = ["completed", "failed"];
-
-const endsATaskToRead = (frame: Fields): boolean =>
-  READ_IN_A_TURN.includes(
-    frame.subtype === "task_updated"
-      ? fieldsOf(frame.patch).status
-      : frame.status,
-  );
 
 const isFromAnAgent = (frame: Fields): boolean =>
   typeof frame.parent_tool_use_id === "string" ||
@@ -31,6 +23,7 @@ export const watchBackground = (): BackgroundWatch => {
   let starts = 0;
   let heard = false;
   let session: "unsaid" | "running" | "idle" = "unsaid";
+  let saidRunning = false;
   let unread = false;
   let ended: readonly ProgramEvent[] = [];
 
@@ -81,14 +74,14 @@ export const watchBackground = (): BackgroundWatch => {
 
   const over = (): readonly ProgramEvent[] => {
     unread = false;
+    saidRunning = false;
     return [NONE_LEFT, ...release()];
   };
 
-  const passes = (frame: Fields, event: ProgramEvent): boolean => {
+  const passes = (event: ProgramEvent): boolean => {
     if (event.kind === "background") {
-      unread =
-        event.work === "none" &&
-        (unread || session === "running" || endsATaskToRead(frame));
+      unread = event.work === "none" && saidRunning && session !== "unsaid";
+      saidRunning = event.work === "running" || unread;
       return !unread;
     }
     if (event.kind !== "turn-ended" || !unread) return true;
@@ -107,14 +100,11 @@ export const watchBackground = (): BackgroundWatch => {
         session = frame.state === "idle" ? "idle" : "running";
         return session === "idle" && unread ? over() : read;
       }
-      if (session === "unsaid") return read;
       const goesOn = frame.type === "system" && frame.subtype === "init";
-      return [
-        ...(goesOn ? release() : []),
-        ...read.filter((event) => passes(frame, event)),
-      ];
+      return [...(goesOn ? release() : []), ...read.filter(passes)];
     },
     starts: () => starts,
+    waitsForATurn: () => unread && session === "idle",
     heardSinceAsked: () => {
       const was = heard;
       heard = false;
