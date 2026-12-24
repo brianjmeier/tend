@@ -254,6 +254,7 @@ const preparedWith = (
       build: BUILD,
       compiler: given.compiler ?? bench.compiler,
       against: given.against ?? PREVIOUS,
+      upgrades: [],
     },
   );
 
@@ -371,6 +372,7 @@ describe("the snapshot holds what the loader would load, and nothing else of you
           build: BUILD,
           compiler: absent,
           against: NAMED,
+          upgrades: [],
         },
       ),
     ).toEqual({ kind: "opens", said: `${OPENS}.` });

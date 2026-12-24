@@ -53,7 +53,7 @@ pub mod host {
             return Err("The installed window has the wrong version".into());
         }
         let choice = Choice::in_folder(&stager.layout.data);
-        Ok(PluginBackend { app: app.clone(), running_build_id, stager: Ok(Arc::new(stager)), choice, releases: None, door })
+        Ok(PluginBackend { app: app.clone(), running_build_id, stager: Ok(Arc::new(stager)), choice, releases: None, door, sleep: crate::update_checks::real_sleep() })
     }
 }
 

@@ -15,6 +15,7 @@ import {
 } from "../state/index";
 import { oldDocument } from "../test-support/old-state";
 import type { Compiler } from "./code";
+import type { Upgrade } from "../upgrades/index";
 import { prepare, prepareArgs, runPrepare } from "./index";
 
 const UNDER = "/home/someone/tend";
@@ -66,21 +67,36 @@ const NO_SDK: Compiler = {
   env: [],
 };
 
-const prepared = (fake: FakeWorld) =>
+const prepared = (fake: FakeWorld, upgrades: readonly Upgrade[]) =>
   prepare(fake.world, {
     state: STATE,
     scratch: SCRATCH,
     build: BUILD,
     compiler: NO_SDK,
     against: { kind: "previous", under: UNDER },
+    upgrades,
   });
+
+const upgrade = (
+  runs: Upgrade["runs"],
+  failing: Upgrade["failing"],
+  step: Upgrade["step"],
+): Upgrade => ({
+  runs,
+  failing,
+  unfinished: "the lists of leases could not be turned",
+  step,
+});
+
+const breaking = (): Promise<void> =>
+  Promise.reject(new Error("a board is not a record"));
 
 describe("the dry run of a start", () => {
   test("kept state opens on a copy: exit 0, and the real folder is untouched", async () => {
     const fake = fakeWorld(FAKE_START);
     await written(fake, 5);
     const before = await bytesUnder(fake, UNDER);
-    expect(await prepared(fake)).toEqual({
+    expect(await prepared(fake, [])).toEqual({
       kind: "opens",
       said: `${STATE} opens under build ${BUILD} as it is.`,
     });
@@ -106,7 +122,7 @@ describe("the dry run of a start", () => {
     );
     await older.writer.close();
     const before = await bytesUnder(fake, UNDER);
-    expect(await prepared(fake)).toEqual({
+    expect(await prepared(fake, [])).toEqual({
       kind: "opens",
       said: `${STATE} opens under build ${BUILD} as it is.`,
     });
@@ -114,12 +130,79 @@ describe("the dry run of a start", () => {
     expect([...(await bytesUnder(fake, SCRATCH)).keys()]).toEqual([]);
   });
 
+  test("an upgrade step that would refuse the start refuses the update in its words, before the switch", async () => {
+    const fake = fakeWorld(FAKE_START);
+    await written(fake, 2);
+    const before = await bytesUnder(fake, UNDER);
+    expect(
+      await prepared(fake, [
+        upgrade(
+          "once the roster opens, where Home is",
+          "refuses the start",
+          breaking,
+        ),
+      ]),
+    ).toEqual({
+      kind: "refused",
+      why: `${STATE} would not finish upgrading under build ${BUILD}: the lists of leases could not be turned: a board is not a record`,
+    });
+    expect(await bytesUnder(fake, UNDER)).toEqual(before);
+  });
+
+  test("an upgrade step a start would only retry lets the update go on, and says it will be left unfinished", async () => {
+    const fake = fakeWorld(FAKE_START);
+    await written(fake, 2);
+    expect(
+      await prepared(fake, [
+        upgrade("as the state opens", "waits for the next start", breaking),
+      ]),
+    ).toEqual({
+      kind: "opens",
+      said: `${STATE} opens under build ${BUILD} as it is. Build ${BUILD} will start with these upgrades unfinished, and try them again at each start: the lists of leases could not be turned (a board is not a record).`,
+    });
+  });
+
+  test("every upgrade step runs on the copy, Home's too, and the real folder is untouched", async () => {
+    const fake = fakeWorld(FAKE_START);
+    await written(fake, 2);
+    const before = await bytesUnder(fake, UNDER);
+    const saw: string[] = [];
+    const marking =
+      (name: string): Upgrade["step"] =>
+      async (writer) => {
+        await writer.commit(() => new Map([[key(`upgrades/${name}`), true]]));
+        saw.push(`${name} on a copy with ${writer.doc().keys().length} parts`);
+      };
+    expect(
+      await prepared(fake, [
+        upgrade(
+          "as the state opens",
+          "waits for the next start",
+          marking("lists"),
+        ),
+        upgrade(
+          "once Home's writes are gated, where Home is",
+          "refuses the start",
+          marking("automations"),
+        ),
+      ]),
+    ).toEqual({
+      kind: "opens",
+      said: `${STATE} opens under build ${BUILD} as it is.`,
+    });
+    expect(saw).toEqual([
+      "lists on a copy with 3 parts",
+      "automations on a copy with 4 parts",
+    ]);
+    expect(await bytesUnder(fake, UNDER)).toEqual(before);
+  });
+
   test("state a newer build wrote is refused: exit 1 with the refusal's sentence", async () => {
     const fake = fakeWorld(FAKE_START);
     await written(fake, 1);
     versioned(fake, 2);
     const before = await bytesUnder(fake, UNDER);
-    expect(await prepared(fake)).toEqual({
+    expect(await prepared(fake, [])).toEqual({
       kind: "refused",
       why: `${STATE} was written by a newer daemon (state version 2)`,
     });
@@ -136,7 +219,7 @@ describe("the dry run of a start", () => {
       ),
     );
     const before = await bytesUnder(fake, UNDER);
-    expect((await prepared(fake)).kind).toBe("refused");
+    expect((await prepared(fake, [])).kind).toBe("refused");
     expect(await bytesUnder(fake, UNDER)).toEqual(before);
   });
 
@@ -159,14 +242,17 @@ describe("the dry run of a start", () => {
     if (kept.kind !== "opened") throw new Error(JSON.stringify(kept));
     await kept.writer.commit(() => new Map([[key("tendies/t0"), { said: 0 }]]));
     await kept.writer.close();
-    const [one, other] = [await prepared(unreadable), await prepared(lost)];
+    const [one, other] = [
+      await prepared(unreadable, []),
+      await prepared(lost, []),
+    ];
     expect([one.kind, other.kind]).toEqual(["refused", "refused"]);
     expect(one).not.toEqual(other);
   });
 
   test("a state directory with no document has nothing to open", async () => {
     const fake = fakeWorld(FAKE_START);
-    expect(await prepared(fake)).toEqual({
+    expect(await prepared(fake, [])).toEqual({
       kind: "opens",
       said: `No kept state in ${STATE}; nothing to open.`,
     });
@@ -179,7 +265,7 @@ describe("the dry run of a start", () => {
       ["tendies/t0", { said: 0 }],
     ]);
     const before = await bytesUnder(fake, UNDER);
-    expect(await prepared(fake)).toEqual({
+    expect(await prepared(fake, [])).toEqual({
       kind: "opens",
       said: `${STATE} opens under build ${BUILD} as it is.`,
     });
@@ -192,7 +278,7 @@ describe("the dry run of a start", () => {
       `${STATE}/state.json`,
       new TextEncoder().encode("{ not json"),
     );
-    expect(await prepared(fake)).toEqual({
+    expect(await prepared(fake, [])).toEqual({
       kind: "refused",
       why: `${STATE} holds a state document from before SQLite that does not read: a start would begin empty`,
     });
@@ -203,7 +289,7 @@ describe("the dry run of a start", () => {
     await written(fake, 1);
     const running = await openWriter(fake.world, STATE, "the daemon that runs");
     expect(running.kind).toBe("opened");
-    expect((await prepared(fake)).kind).toBe("opens");
+    expect((await prepared(fake, [])).kind).toBe("opens");
     expect((await openWriter(fake.world, STATE, "another")).kind).toBe("held");
   });
 
