@@ -1,4 +1,7 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdir, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import {
@@ -1010,6 +1013,35 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     essay(): Promise<string>;
   };
 
+  /** One file for all of them, since macOS inspects every new program when it first runs. Git runs it at the top of the repository. */
+  const hookHome = mkdtempSync(join(tmpdir(), "tend-hook-"));
+  const HOOK = join(hookHome, "pre-commit");
+  writeFileSync(
+    HOOK,
+    `#!/bin/sh
+hooks=.git/hooks
+git diff --binary > "$hooks/aside"
+git checkout --quiet -- .
+touch "$hooks/begun"
+while [ -e "$hooks/begun" ] && [ ! -e "$hooks/over" ]; do sleep 0.02; done
+code=$(cat "$hooks/over")
+rm "$hooks/over"
+git apply "$hooks/aside"
+exit "$code"
+`,
+    { mode: 0o755 },
+  );
+  afterAll(() => rmSync(hookHome, { recursive: true }));
+
+  const commitsThrough = async (
+    repository: string,
+    program: string,
+  ): Promise<void> => {
+    const hooks = join(repository, ".git", "hooks");
+    await mkdir(hooks, { recursive: true });
+    await symlink(program, join(hooks, "pre-commit"));
+  };
+
   // As the pre-commit framework does: what the person has not committed elsewhere in the repository is set aside while the hook runs, and put back after.
   const hookSettingAside = async (bench: PortBench): Promise<Hook> => {
     const { files } = bench;
@@ -1027,20 +1059,7 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     ])
       bench.git(["-C", root, ...args]);
     await wrote(join(root, "essay.md"), ESSAY);
-    await files.writeProgram(
-      join(hooks, "pre-commit"),
-      new TextEncoder().encode(`#!/bin/sh
-cd "${root}" || exit 1
-git diff --binary > "${hooks}/aside"
-git checkout --quiet -- .
-touch "${hooks}/begun"
-while [ -e "${hooks}/begun" ] && [ ! -e "${hooks}/over" ]; do sleep 0.02; done
-code=$(cat "${hooks}/over")
-rm "${hooks}/over"
-git apply "${hooks}/aside"
-exit "$code"
-`),
-    );
+    await commitsThrough(root, HOOK);
     return {
       begun: async () => {
         while (!(await there(join(hooks, "begun")))) await Bun.sleep(5);
@@ -1072,8 +1091,12 @@ exit "$code"
   const isCommitted = (bench: PortBench): boolean =>
     lastSubject(bench).startsWith("Port this folder");
 
-  test("a commit whose hook set the person's other edits aside runs on when Tend stops, and the port goes on from what it left", async () => {
-    for (const code of [0, 1] as const) {
+  test.each([
+    ["lands", 0],
+    ["is refused", 1],
+  ] as const)(
+    "a commit whose hook set the person's other edits aside runs on when Tend stops and %s, and the port goes on from what it left",
+    async (_how, code) => {
       const { bench, hook, answer } = await committing();
       await bench.restart(async () => {
         expect(await answer).toEqual(refused("gone", "Tend stopped"));
@@ -1087,8 +1110,8 @@ exit "$code"
       expect(bench.git(["log", "--format=%s"]).split("\n")).toHaveLength(2);
       expect(bench.started).toHaveLength(1);
       expect(bench.reminders.raised()).toBe(0);
-    }
-  });
+    },
+  );
 
   test("a commit that lands while Tend, started again, checks its files once more is the port", async () => {
     const { bench, hook } = await committing();
@@ -1262,10 +1285,7 @@ exit "$code"
 
   test("a call stays after the update went on while the edits its agent left are not committed, because nothing else names them", async () => {
     const bench = await portBench({ git: true });
-    await bench.files.writeProgram(
-      join(bench.folder, ".git", "hooks", "pre-commit"),
-      new TextEncoder().encode("#!/bin/sh\nexit 1\n"),
-    );
+    await commitsThrough(bench.folder, "/usr/bin/false");
     bench.agent = writes(LANTERN, NEW_LANTERN);
     await bench.service().port(STAGED_BUILD);
     await bench.restart(() => bench.unstage(STAGED_BUILD));
