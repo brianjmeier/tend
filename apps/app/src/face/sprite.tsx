@@ -54,6 +54,14 @@ export const SHEETS: Readonly<
   },
 };
 
+/** How big a Tendy of that size is drawn, in points. */
+export const drawnSize = (
+  size: SpriteSize,
+): { readonly width: number; readonly height: number } => ({
+  width: SHEET.cellWidth * SCALE[size],
+  height: SHEET.cellHeight * SCALE[size],
+});
+
 export const placeOf = (cell: number): string =>
   `${-(cell % SHEET.columns) * SHEET.cellWidth}px ${-Math.floor(cell / SHEET.columns) * SHEET.cellHeight}px`;
 
@@ -123,10 +131,7 @@ export function Sprite({
       data-sprite={palette}
       data-pose={pose}
       className="inline-block flex-none overflow-hidden"
-      style={{
-        width: SHEET.cellWidth * scale,
-        height: SHEET.cellHeight * scale,
-      }}
+      style={drawnSize(size)}
     >
       <span
         data-plays={plays ? pose : undefined}

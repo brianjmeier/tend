@@ -25,7 +25,11 @@ import {
   type Call,
   type ProposedSettings,
 } from "../../../../packages/protocol/src/index";
-import type { Glance, LetGo } from "../../../../packages/protocol/src/overlay";
+import {
+  type DrawsTendy,
+  type Glance,
+  type LetGo,
+} from "../../../../packages/protocol/src/overlay";
 import type { Data } from "../../../../packages/view/src/index";
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake";
 import { manualClock, seqIds } from "../../../../packages/world/src/fake";
@@ -34,7 +38,7 @@ import { NOWHERE, type Place } from "../shell/tabs";
 import { pickingNothing } from "../../test-support/files";
 import { fakeScroll } from "../../test-support/scroll";
 import { fakeVisibility } from "../../test-support/visibility";
-import { OverlayApp, SETTLE_AFTER_MS } from "./overlay-app";
+import { feetOf, OverlayApp, SETTLE_AFTER_MS } from "./overlay-app";
 import { PRESSED_FOR_MS } from "./in-use";
 import { AT_REST, type TrayPort, type TrayShown } from "./tray";
 import { memoryNotes } from "../../test-support/starts";
@@ -74,6 +78,8 @@ const JUNIPER = TendyId.spelled("t-juniper");
 
 const body = () => within(document.body);
 
+const SEAT = { x: 1300, y: 840 };
+
 const fakeTray = () => {
   const asked: string[] = [];
   const heard: ((shown: TrayShown) => void)[] = [];
@@ -97,6 +103,7 @@ const fakeTray = () => {
       keyboard.push(has);
       return () => {};
     },
+    seat: async () => SEAT,
   };
   return {
     tray,
@@ -1624,6 +1631,116 @@ const proposedByHome = (
     argument: { kind: "none" },
     answerBy: "2026-11-12T10:50:00Z",
   },
+});
+
+describe("Home's Tendy while the Mac draws it out at work", () => {
+  test("its feet stand at the bottom middle of its drawing, counted from where it rests on the screen", () => {
+    const box = (left: number, top: number, width: number, height: number) =>
+      ({
+        left,
+        top,
+        width,
+        height,
+        bottom: top + height,
+      }) as DOMRect;
+    const drawing = { getBoundingClientRect: () => box(511, 204, 90, 96) };
+    const button = {
+      getBoundingClientRect: () => box(500, 200, 112, 120),
+      querySelector: () => drawing,
+    } as unknown as HTMLElement;
+    expect(feetOf(SEAT, button)).toEqual({ x: 1356, y: 940 });
+  });
+
+  /** The overlay with its screen watched, whose page hears a telling only when the test lets the daemon answer it. */
+  const outAtWork = async () => {
+    let tendy: DrawsTendy = { n: 0, drawn: "shown" };
+    const client = clientOf(calm(fixture()), {
+      "settings.listHere": () =>
+        answered([
+          TURNED_ON,
+          overlaySetting("overlay.watch", true, { kind: "toggle" }, false),
+        ]),
+      "overlay.glance": () =>
+        answered({
+          kind: "seen",
+          fingerprint: "AAAA",
+          app: "Terminal",
+          bundle: "com.apple.Terminal",
+          title: "one",
+          text: "one",
+        }),
+      "overlay.here": () => answered({ changes: 1, tendy }),
+    });
+    let let_ = Promise.withResolvers<void>();
+    let isFirst = true;
+    const reported: unknown[] = [];
+    const paced: Client = {
+      ...client,
+      call: (async (name: string, input: unknown) => {
+        if (name === "overlay.here") {
+          reported.push((input as { tendy: unknown }).tendy);
+          if (!isFirst) await let_.promise;
+          isFirst = false;
+        }
+        return client.call(name as never, input as never);
+      }) as Client["call"],
+    };
+    renderOverlay(paced, manualClock(FIXTURE_NOW), () => NOWHERE);
+    const button = await body().findByRole("button", {
+      name: /^Talk to Home, /,
+    });
+    await waitFor(() =>
+      expect(button.querySelector("[data-watch-mark]")).not.toBeNull(),
+    );
+    /** Whether the drawing and the eye mark can be seen. */
+    const seen = () => {
+      const drawing = button.querySelector('[data-sprite="home"]');
+      const eye = button.querySelector("[data-watch-mark]");
+      return {
+        drawing: drawing !== null && drawing.closest(".invisible") === null,
+        eye: eye !== null && eye.closest(".invisible") === null,
+      };
+    };
+    /** Lets the waiting call of the page through, and holds its next one. */
+    const answers = (): void => {
+      const now = let_;
+      let_ = Promise.withResolvers<void>();
+      now.resolve();
+    };
+    return {
+      seen,
+      tells: async (now: DrawsTendy) => {
+        tendy = now;
+        answers();
+        await waitFor(() =>
+          expect(reported.at(-1)).toEqual({ n: now.n, stands: SEAT }),
+        );
+      },
+      loses: async () => {
+        client.reaches(false);
+        answers();
+        await act(async () => {});
+      },
+    };
+  };
+
+  test("told to hide it, the overlay hides its drawing and says it did and where it stands, keeps its marks in sight, and shows it again when told", async () => {
+    const out = await outAtWork();
+    await out.tells({ n: 1, drawn: "hidden" });
+    const hidden = out.seen();
+    await out.tells({ n: 2, drawn: "shown" });
+    expect([hidden, out.seen()]).toEqual([
+      { drawing: false, eye: true },
+      { drawing: true, eye: true },
+    ]);
+  });
+
+  test("a page that loses the daemon while Home is out shows Home's Tendy again, since a daemon that comes back knows nothing of it", async () => {
+    const out = await outAtWork();
+    await out.tells({ n: 1, drawn: "hidden" });
+    await out.loses();
+    await waitFor(() => expect(out.seen().drawing).toBe(true));
+  });
 });
 
 describe("a set of settings Home's Tendy proposes, answered over your other windows", () => {

@@ -3,11 +3,15 @@ import { describe, expect, test } from "bun:test";
 import {
   HEARD_WAIT_MS,
   HERE_AGAIN_MS,
-  LETS_GO_WITHIN_MS,
   NONE_READ,
   NOT_ASKED,
+  NOT_TOLD,
   overlayChanges,
+  PAGE_ANSWERS_WITHIN_MS,
+  type DrawsTendy,
   type LetGo,
+  type OnScreen,
+  type TendyStands,
 } from "../../../../packages/protocol/src/overlay";
 import {
   decodeWith,
@@ -29,18 +33,23 @@ const made = () => {
     left += 1;
   });
   const answers: number[] = [];
+  const drawings: (DrawsTendy | null | undefined)[] = [];
   const says = (
     changes: number,
     shown = true,
     letGo: LetGo | null = NOT_ASKED,
+    tendy: TendyStands | null = NOT_TOLD,
   ) => {
     const quits = new AbortController();
     void page
-      .here({ changes, shown, letGo }, quits.signal)
-      .then((told) => answers.push(told.changes));
+      .here({ changes, shown, letGo, tendy }, quits.signal)
+      .then((told) => {
+        answers.push(told.changes);
+        drawings.push(told.tendy);
+      });
     return quits;
   };
-  return { clock, page, answers, says, left: () => left };
+  return { clock, page, answers, drawings, says, left: () => left };
 };
 
 describe("the overlay's page saying it is there", () => {
@@ -197,11 +206,11 @@ describe("the overlay's page asked to let the keyboard go", () => {
     says(NOT_ASKED);
     const late = page.letGo();
     await settle();
-    clock.advance(LETS_GO_WITHIN_MS);
+    clock.advance(PAGE_ANSWERS_WITHIN_MS);
     const answers = [none, await late];
     says({ n: 1, keyboard: "let-go" });
     const next = page.letGo();
-    clock.advance(LETS_GO_WITHIN_MS);
+    clock.advance(PAGE_ANSWERS_WITHIN_MS);
     answers.push(await next);
     expect([answers, heard]).toEqual([
       ["elsewhere", "used", "used"],
@@ -221,7 +230,7 @@ describe("the overlay's page asked to let the keyboard go", () => {
       const asked = page.letGo();
       page.changed();
       const told = await heard;
-      clock.advance(LETS_GO_WITHIN_MS);
+      clock.advance(PAGE_ANSWERS_WITHIN_MS);
       await asked;
       return JSON.parse(JSON.stringify(told));
     };
@@ -233,7 +242,7 @@ describe("the overlay's page asked to let the keyboard go", () => {
     });
     expect(decodeWith(overlayChanges, now)).toEqual({
       kind: "decoded",
-      value: { changes: 2, letGo: 2 },
+      value: { changes: 2, letGo: 2, tendy: null },
     });
     expect(decodeWith(overlayChanges, old)).toMatchObject({ kind: "decoded" });
   });
@@ -243,7 +252,76 @@ describe("the overlay's page asked to let the keyboard go", () => {
     says(null);
     const answer = page.letGo();
     await settle();
-    clock.advance(LETS_GO_WITHIN_MS);
+    clock.advance(PAGE_ANSWERS_WITHIN_MS);
     expect([await answer, heard]).toEqual(["used", []]);
+  });
+});
+
+describe("the overlay's page drawing Home's Tendy as a Tendy at work asks", () => {
+  const CORNER: OnScreen = { x: 1300, y: 860 };
+
+  test("a page told to hide it hears so at once, and the asker hears where it stands once the page says it has done it", async () => {
+    const { page, drawings, says } = made();
+    says(1);
+    const stands: (OnScreen | null)[] = [];
+    void page.draws("hidden").then((at) => stands.push(at));
+    await settle();
+    const told = [...drawings];
+    says(1, true, NOT_ASKED, { n: told[0]!.n, stands: CORNER });
+    await settle();
+    expect([told, stands]).toEqual([[{ n: 1, drawn: "hidden" }], [CORNER]]);
+  });
+
+  test("asked to show it as it is, the page is told again, so the asker learns where it stands now", async () => {
+    const { page, drawings, says } = made();
+    says(1);
+    const stands: (OnScreen | null)[] = [];
+    void page.draws("shown").then((at) => stands.push(at));
+    await settle();
+    says(1, true, NOT_ASKED, { n: 1, stands: CORNER });
+    await settle();
+    expect([drawings, stands]).toEqual([[{ n: 1, drawn: "shown" }], [CORNER]]);
+  });
+
+  test("a page that has not done it within its time leaves the asker with no place, and one that answers an older telling does not answer the newer", async () => {
+    const { clock, page, says } = made();
+    says(1);
+    const stands: (OnScreen | null)[] = [];
+    void page.draws("shown").then((at) => stands.push(at));
+    void page.draws("hidden").then((at) => stands.push(at));
+    await settle();
+    says(1, true, NOT_ASKED, { n: 1, stands: CORNER });
+    await settle();
+    clock.advance(PAGE_ANSWERS_WITHIN_MS - 1);
+    await settle();
+    const early = [...stands];
+    clock.advance(1);
+    await settle();
+    expect([early, stands]).toEqual([[CORNER], [CORNER, null]]);
+  });
+
+  test("with no page shown nobody waits, though a hidden page still hears, and a page that comes later is told at once how to draw it", async () => {
+    const { page, drawings, says } = made();
+    const stands = [await page.draws("hidden")];
+    says(1, false);
+    await settle();
+    stands.push(await page.draws("hidden"));
+    says(1, true, NOT_ASKED, NOT_TOLD);
+    await settle();
+    expect([stands, drawings]).toEqual([
+      [null, null],
+      [
+        { n: 1, drawn: "hidden" },
+        { n: 2, drawn: "hidden" },
+      ],
+    ]);
+  });
+
+  test("a page of an older build, which says nothing of Home's Tendy, is not woken for it", async () => {
+    const { page, answers, says } = made();
+    says(1, true, NOT_ASKED, null);
+    void page.draws("hidden");
+    await settle();
+    expect(answers).toEqual([]);
   });
 });

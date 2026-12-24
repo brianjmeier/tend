@@ -318,17 +318,36 @@ export type ChatKeyboard = "elsewhere" | "let-go" | "writing" | "used";
 
 export type LetGo = { readonly n: number; readonly keyboard: ChatKeyboard };
 
+/** A point on the screen, in points from the top left of the main screen. */
+export type OnScreen = { readonly x: number; readonly y: number };
+
+/** Whether the overlay draws Home's Tendy, or hides it while computer use draws it out at work. */
+export type Drawn = "shown" | "hidden";
+
+/** How the page is told to draw Home's Tendy. Each telling has the next number. */
+export type DrawsTendy = { readonly n: number; readonly drawn: Drawn };
+
+/** The last telling the page carried out, and where Home's Tendy then stands: the point under its feet, or null when the page cannot tell. */
+export type TendyStands = {
+  readonly n: number;
+  readonly stands: OnScreen | null;
+};
+
 export type OverlayHere = {
   readonly changes: number;
   readonly shown: boolean;
   /** The page's last answer to being asked to let the keyboard go. The page of an older build says nothing of it, and is not asked. Neither does one that a daemon of an older build refused for it. */
   readonly letGo?: LetGo | null;
+  /** Said and left out together with letGo. */
+  readonly tendy?: TendyStands | null;
 };
 
 export const NOT_ASKED: LetGo = { n: 0, keyboard: "elsewhere" };
 
+export const NOT_TOLD: TendyStands = { n: 0, stands: null };
+
 export const overlayHere = filledSince(
-  { letGo: null },
+  { letGo: null, tendy: null },
   struct<OverlayHere>({
     changes: whole,
     shown: flag,
@@ -338,6 +357,12 @@ export const overlayHere = filledSince(
         keyboard: words(["elsewhere", "let-go", "writing", "used"]),
       }),
     ),
+    tendy: nullable(
+      struct<TendyStands>({
+        n: whole,
+        stands: nullable(struct<OnScreen>({ x: real, y: real })),
+      }),
+    ),
   }),
 );
 
@@ -345,15 +370,23 @@ export type OverlayChanges = {
   readonly changes: number;
   /** Set while a Tendy that takes over waits for the page to let the keyboard go. Left out for a page that says nothing of it, which refuses a field it does not know. */
   readonly letGo?: number | null;
+  /** How to draw Home's Tendy, which holds until the next telling, so a page that comes later draws it so too. Left out as letGo is. */
+  readonly tendy?: DrawsTendy | null;
 };
 
 export const overlayChanges = filledSince(
-  { letGo: null },
-  struct<OverlayChanges>({ changes: whole, letGo: nullable(whole) }),
+  { letGo: null, tendy: null },
+  struct<OverlayChanges>({
+    changes: whole,
+    letGo: nullable(whole),
+    tendy: nullable(
+      struct<DrawsTendy>({ n: whole, drawn: words(["shown", "hidden"]) }),
+    ),
+  }),
 );
 
-/** How long a Tendy waits for that. A page that has not answered by then counts as in use. */
-export const LETS_GO_WITHIN_MS = 1_000;
+/** How long a Tendy waits for the page to do what it asked. A page that has not by then is taken as not having done it. */
+export const PAGE_ANSWERS_WITHIN_MS = 1_000;
 
 export type OverlayThere = { readonly there: boolean };
 

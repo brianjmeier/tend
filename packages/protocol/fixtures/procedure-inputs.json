@@ -701,7 +701,8 @@
   "overlay.here": {
     "changes": 2,
     "shown": true,
-    "letGo": { "n": 4, "keyboard": "let-go" }
+    "letGo": { "n": 4, "keyboard": "let-go" },
+    "tendy": { "n": 4, "stands": { "x": 1356, "y": 960 } }
   },
   "overlay.there": {},
   "overlay.forget": {},

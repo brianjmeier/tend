@@ -1,10 +1,13 @@
 import type { Call } from "../../../../packages/client/src/index";
 import {
   HERE_AGAIN_MS,
-  LETS_GO_WITHIN_MS,
   NONE_READ,
   NOT_ASKED,
+  NOT_TOLD,
+  PAGE_ANSWERS_WITHIN_MS,
   type ChatKeyboard,
+  type Drawn,
+  type OnScreen,
 } from "../../../../packages/protocol/src/overlay";
 import { within } from "../../../../packages/world/src/index";
 import type { Timers } from "../kit/timers";
@@ -17,26 +20,43 @@ export const stayHere = (
   visibility: Pick<Visibility, "watch">,
   changed: () => void,
   letsGo: () => Promise<ChatKeyboard>,
+  draws: (drawn: Drawn) => Promise<OnScreen | null>,
 ): (() => void) => {
   let run = 0;
   let changes = NONE_READ;
   let again: unknown = null;
   let letGo = NOT_ASKED;
-  let saysLetGo = true;
+  let tendy = NOT_TOLD;
+  let drawn: Drawn = "shown";
+  let saysAll = true;
+  /** What the page was asked, done in the time a Tendy waits for it, or else what counts as not done. */
+  const inTime = <T>(work: () => Promise<T>, late: T): Promise<T> =>
+    within<T>(
+      clock,
+      PAGE_ANSWERS_WITHIN_MS,
+      work().catch(() => late),
+      () => late,
+    );
   const stay = async (mine: number, shown: boolean): Promise<void> => {
     const told = outcomeOf(
       await call(
         "overlay.here",
-        saysLetGo ? { changes, shown, letGo } : { changes, shown },
+        saysAll ? { changes, shown, letGo, tendy } : { changes, shown },
       ),
     );
     if (mine !== run) return;
     if (told.kind !== "answer") {
       changes = NONE_READ;
       letGo = NOT_ASKED;
+      tendy = NOT_TOLD;
+      // A daemon that comes back knows nothing of what the page hid.
+      if (drawn === "hidden") {
+        drawn = "shown";
+        void draws("shown").catch(() => null);
+      }
       // The daemon of an older build refuses a field that it does not know.
-      saysLetGo = !(
-        saysLetGo &&
+      saysAll = !(
+        saysAll &&
         told.kind === "refused" &&
         told.cause === "invalid"
       );
@@ -47,17 +67,24 @@ export const stayHere = (
       changes = told.answer.changes;
       changed();
     }
-    const n = told.answer.letGo ?? null;
-    if (n !== null) {
-      const keyboard = await within<ChatKeyboard>(
-        clock,
-        LETS_GO_WITHIN_MS,
-        letsGo().catch(() => "used"),
-        () => "used",
-      );
-      letGo = { n, keyboard };
-      if (mine !== run) return;
-    }
+    const asked = told.answer.letGo ?? null;
+    const drawing = told.answer.tendy ?? null;
+    await Promise.all([
+      asked === null
+        ? null
+        : inTime<ChatKeyboard>(letsGo, "used").then((keyboard) => {
+            letGo = { n: asked, keyboard };
+          }),
+      drawing === null || drawing.n === tendy.n
+        ? null
+        : inTime(() => {
+            drawn = drawing.drawn;
+            return draws(drawing.drawn);
+          }, null).then((stands) => {
+            tendy = { n: drawing.n, stands };
+          }),
+    ]);
+    if (mine !== run) return;
     void stay(mine, shown);
   };
   const next = (): number => {

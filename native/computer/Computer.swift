@@ -933,11 +933,13 @@ struct Row: Decodable, Equatable {
     let press: String
     let front: Bool
     let face: String
+    /// Where the overlay shows the Tendy, which comes out from there to take over and goes back there. Nil under the bar.
+    let stands: Act.Spot?
 }
 
-/// What the Tendy that has this Mac does now, and where, from the top left of the main screen.
+/// What the Tendy that has this Mac does now, and where, from the top left of the main screen. Once it is back where it came out from, it leaves.
 struct Act: Decodable, Equatable {
-    enum Deed: String, Decodable { case click, type, go }
+    enum Deed: String, Decodable { case click, type, go, leave }
     struct Spot: Decodable, Equatable {
         let x: CGFloat
         let y: CGFloat
@@ -953,7 +955,7 @@ struct Sent: Decodable {
 
 /// What the daemon asks the bar about the Mac. The number it asked with comes back with the answer.
 struct Question: Decodable {
-    enum Action: String, Decodable { case menus, owners, window, focus, app, release }
+    enum Action: String, Decodable { case menus, owners, window, focus, app, release, arrived }
     let ask: Int
     let action: Action
     private let fields: KeyedDecodingContainer<Field>

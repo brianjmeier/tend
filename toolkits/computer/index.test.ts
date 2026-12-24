@@ -513,6 +513,7 @@ describe("the person's Mac", () => {
         press: "Take it back",
         front: true,
         face: "role-1",
+        stands: null,
       },
     ]);
     await tend.call("computer.drag", drag);
@@ -528,6 +529,7 @@ describe("the person's Mac", () => {
         press: "Stop",
         front: false,
         face: "role-1",
+        stands: null,
       },
     ]);
     await tend.call("computer.click", click);
@@ -2732,5 +2734,232 @@ describe("the person's Mac", () => {
     ] as const)
       expect(why(await tend.call(call, input))).toContain("password field");
     expect(mac.asked.map((one) => one.tool)).not.toContain("type_text");
+  });
+});
+
+describe("the overlay's own Tendy", () => {
+  const CORNER = { x: 1300, y: 860 };
+  type Drawn = { readonly front: boolean; readonly stands: Json };
+  const lastRow = (mac: PlayedMac) =>
+    (mac.rows.at(-1) as unknown as readonly Drawn[])[0];
+  const shows = (g: Garden, tend: Tend) =>
+    g.overlayShows({ tendy: own(tend), stands: CORNER });
+  const told = (g: Garden) => g.overlayTold().map((one) => one.drawn);
+  const leaves = (mac: PlayedMac) =>
+    mac.acts.filter((one) => (one as { does: string }).does === "leave");
+
+  test("comes out of the overlay to take over: the bar draws it where the overlay shows it, and only then does the overlay hide its own", async () => {
+    const { g, tend, mac } = ready();
+    shows(g, tend);
+    let toldBefore: readonly string[] = [];
+    mac.atQuestion(1, () => (toldBefore = told(g)));
+    await tend.call("computer.takeOver", { why: "sorting" });
+    expect([
+      lastRow(mac),
+      mac.questions.map((one) => (one as { action: string }).action),
+      toldBefore,
+      told(g),
+    ]).toEqual([
+      { ...lastRow(mac)!, front: true, stands: CORNER },
+      ["arrived"],
+      ["shown"],
+      ["shown", "hidden"],
+    ]);
+  });
+
+  test("given back, it goes back to the overlay, which shows its own again before the bar's leaves", async () => {
+    const { g, tend, mac } = ready();
+    shows(g, tend);
+    await tend.call("computer.takeOver", { why: "sorting" });
+    let atArrival: readonly unknown[] = [];
+    mac.atQuestion(1, () => (atArrival = [told(g), leaves(mac).length]));
+    await tend.call("computer.giveBack", {});
+    await until(() => leaves(mac).length === 1);
+    expect([lastRow(mac), atArrival, told(g), mac.acts]).toEqual([
+      { ...lastRow(mac)!, front: false, stands: null },
+      [["shown", "hidden"], 0],
+      ["shown", "hidden", "shown"],
+      [{ does: "leave", at: null }],
+    ]);
+  });
+
+  test("Stop sends it back as well, and so does its lapse", async () => {
+    for (const ends of ["stop", "lapse"] as const) {
+      const { g, tend, mac } = ready();
+      shows(g, tend);
+      await tend.call("computer.takeOver", { why: "sorting" });
+      if (ends === "stop") await mac.press(own(tend) as string);
+      else g.clock.advance(61_000);
+      await until(() => leaves(mac).length === 1);
+      expect(told(g)).toEqual(["shown", "hidden", "shown"]);
+    }
+  });
+
+  test("when the bar quits while it is out, the overlay shows its own again", async () => {
+    const { g, tend, mac } = ready();
+    shows(g, tend);
+    await tend.call("computer.takeOver", { why: "sorting" });
+    mac.ends("bar");
+    await until(() => told(g).length === 3);
+    expect(told(g)).toEqual(["shown", "hidden", "shown"]);
+  });
+
+  test("a Tendy the overlay does not show comes out under the bar as before, and the overlay is never told to hide anything", async () => {
+    const { g, tend, mac } = ready();
+    await tend.call("computer.takeOver", { why: "sorting" });
+    await tend.call("computer.giveBack", {});
+    await g.settle();
+    expect([lastRow(mac), mac.questions, told(g), mac.acts]).toEqual([
+      { ...lastRow(mac)!, stands: null },
+      [],
+      ["shown"],
+      [],
+    ]);
+  });
+
+  test("stopped before the bar has drawn it, the overlay never hides its own", async () => {
+    const { g, tend, mac } = ready();
+    shows(g, tend);
+    mac.atQuestion(1, () => void mac.press(own(tend) as string));
+    await tend.call("computer.takeOver", { why: "sorting" });
+    await until(() => leaves(mac).length === 1);
+    expect(told(g)).toEqual(["shown", "shown"]);
+  });
+
+  test("out of the overlay, a click in front goes to its app and a write has its field held against the look, and it goes back once given back", async () => {
+    const { g, tend, mac } = ready();
+    shows(g, tend);
+    await look(tend);
+    await tend.call("computer.takeOver", { why: "sorting" });
+    mac.now({ lands: false });
+    const clicked = await tend.call("computer.click", click);
+    mac.fieldIs(() => "changed");
+    const typed = await tend.call("computer.type", { ...click, text: "milk" });
+    await tend.call("computer.giveBack", {});
+    await until(() => leaves(mac).length === 1);
+    expect([
+      clicked.kind,
+      mac.asked
+        .filter(({ tool }) => tool === "click")
+        .map(({ input }) => input.delivery_mode ?? "background"),
+      typed.kind,
+      mac.asked.some(({ tool }) => tool === "type_text"),
+      mac.acts.map((one) => (one as { does: string }).does),
+      told(g),
+    ]).toEqual([
+      "done",
+      ["background"],
+      "refused",
+      false,
+      ["click", "type", "leave"],
+      ["shown", "hidden", "shown"],
+    ]);
+  });
+
+  test("a Stop while the overlay is asked where it stands ends the take-over: the bar never shows it using the computer, and the overlay never hides its own", async () => {
+    const { g, tend, mac } = ready();
+    shows(g, tend);
+    await look(tend);
+    const release = g.overlayWaits();
+    const taking = tend.call("computer.takeOver", { why: "sorting" });
+    await until(() => told(g).length === 1);
+    await mac.press(own(tend) as string);
+    await g.settle();
+    release();
+    const answer = await taking;
+    const fronts = mac.rows.flatMap((rows) =>
+      (rows as unknown as readonly Drawn[]).filter((row) => row.front),
+    );
+    expect([why(answer), fronts, told(g)]).toEqual([
+      expect.stringContaining("pressed Stop"),
+      [],
+      ["shown"],
+    ]);
+  });
+
+  test("a Stop that lands at any moment of coming out leaves neither the overlay's Tendy hidden nor the bar's standing, nor the computer taken", async () => {
+    // Each turn lets the Stop land a step later: before the bar shows it, while it draws it, while the overlay hides its own, and after.
+    for (let ticks = 0; ticks <= 40; ticks += 1) {
+      const { g, tend, mac } = ready();
+      shows(g, tend);
+      await look(tend);
+      const release = g.overlayWaits();
+      const taking = tend.call("computer.takeOver", { why: "sorting" });
+      await until(() => told(g).length === 1);
+      release();
+      for (let tick = 0; tick < ticks; tick += 1) await Promise.resolve();
+      await mac.press(own(tend) as string);
+      const answer = await taking;
+      await g.settle();
+      const cameOut = mac.rows.some((rows) =>
+        (rows as unknown as readonly Drawn[]).some((row) => row.front),
+      );
+      await until(() => !cameOut || leaves(mac).length === 1);
+      // It took over only once the overlay hid its own; a Stop before that has the last word.
+      const said =
+        answer.kind === "done"
+          ? told(g).includes("hidden")
+          : why(answer)?.includes("pressed Stop");
+      expect([
+        ticks,
+        said,
+        told(g).at(-1),
+        lastRow(mac)?.front ?? false,
+      ]).toEqual([ticks, true, "shown", false]);
+    }
+  });
+
+  test("out of the overlay, a write into the app beneath Home's chat asks the chat first, goes on once it let the keyboard go, and waits while the person writes there", async () => {
+    const writes = async (keyboard: "let-go" | "writing") => {
+      const { g, tend, mac } = ready();
+      shows(g, tend);
+      await look(tend);
+      await tend.call("computer.takeOver", { why: "sorting" });
+      mac.now({ persons: true, front: false });
+      let asks = 0;
+      g.chat(() => {
+        asks += 1;
+        mac.now({ front: keyboard === "let-go" });
+        return keyboard;
+      });
+      const answer = await tend.call("computer.type", {
+        ...click,
+        text: "milk",
+      });
+      return {
+        answer,
+        asks,
+        typed: mac.asked.some(({ tool }) => tool === "type_text"),
+        told: told(g),
+      };
+    };
+    const went = await writes("let-go");
+    const waited = await writes("writing");
+    expect([
+      went.answer.kind,
+      went.asks,
+      went.typed,
+      went.told,
+      why(waited.answer),
+      waited.typed,
+    ]).toEqual([
+      "done",
+      1,
+      true,
+      ["shown", "hidden"],
+      expect.stringContaining("writing in Tend's chat"),
+      false,
+    ]);
+  });
+
+  test("taking over again while it is out stays out, and does not ask the overlay where it stands", async () => {
+    const { g, tend, mac } = ready();
+    shows(g, tend);
+    await tend.call("computer.takeOver", { why: "sorting" });
+    await tend.call("computer.takeOver", { why: "filing" });
+    expect([lastRow(mac), told(g)]).toEqual([
+      { ...lastRow(mac)!, front: true, stands: CORNER },
+      ["shown", "hidden"],
+    ]);
   });
 });

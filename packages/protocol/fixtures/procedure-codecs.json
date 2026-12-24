@@ -5240,7 +5240,8 @@
     "overlay.here": {
       "input": {
         "filledSince": {
-          "letGo": null
+          "letGo": null,
+          "tendy": null
         },
         "of": {
           "struct": {
@@ -5255,19 +5256,45 @@
                   }
                 }
               }
+            },
+            "tendy": {
+              "nullable": {
+                "struct": {
+                  "n": "whole",
+                  "stands": {
+                    "nullable": {
+                      "struct": {
+                        "x": "real",
+                        "y": "real"
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }
       },
       "answer": {
         "filledSince": {
-          "letGo": null
+          "letGo": null,
+          "tendy": null
         },
         "of": {
           "struct": {
             "changes": "whole",
             "letGo": {
               "nullable": "whole"
+            },
+            "tendy": {
+              "nullable": {
+                "struct": {
+                  "n": "whole",
+                  "drawn": {
+                    "words": ["hidden", "shown"]
+                  }
+                }
+              }
             }
           }
         }

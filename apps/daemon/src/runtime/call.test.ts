@@ -1118,6 +1118,7 @@ const benchOn = async (
         throw new Error("no app is allowed here");
       },
       freeKeyboard: async () => "elsewhere",
+      overlayTendy: async () => null,
     },
     troubles: () => [],
     openAsks: () => [],
