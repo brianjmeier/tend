@@ -31,6 +31,7 @@ import {
   type RefName,
   type Tend,
   type TendyId,
+  type WorkState,
 } from "tend";
 
 export type Finding = {
@@ -500,8 +501,11 @@ const again = async (
   earlier: readonly Finding[],
 ): Promise<Answer> => {
   const round = kept.rounds.at(-1)!;
+  const unstood = await tend.unpromise(reviewer, STANDS_BY, null);
+  if (unstood.kind === "refused") return unstood;
   const entry = getTendy(tend.roster(), reviewer);
-  const idle = entry !== null && atRest(entry.state);
+  const idle =
+    entry !== null && (atRest(entry.state) || standsByOnly(entry.state));
   const asking =
     tend.caller.kind === "tendy" && tend.caller.who.tendy === reviewer;
   const before = tend.readingOf(reviewer);
@@ -753,6 +757,34 @@ const leave = async (
   return left.kind === "refused" ? left : answer;
 };
 
+const STANDS_BY = "next-head";
+
+const STANDS_BY_WITHIN = 24 * 24 * 60 * 60_000;
+
+export const STANDS_BY_APPROVED = "approved, waits for the next head";
+
+export const STANDS_BY_CHANGES = "asked for changes, waits for the next head";
+
+const standsByOnly = (state: WorkState): boolean =>
+  state.kind === "waits" &&
+  (state.forStep === STANDS_BY_APPROVED || state.forStep === STANDS_BY_CHANGES);
+
+const standsBy = async (
+  tend: Tend,
+  reviewer: TendyId,
+  verdict: Verdict,
+  answer: Answer,
+): Promise<Answer> => {
+  if (answer.kind !== "done") return answer;
+  const made = await tend.promise(
+    reviewer,
+    STANDS_BY,
+    verdict === "approve" ? STANDS_BY_APPROVED : STANDS_BY_CHANGES,
+    STANDS_BY_WITHIN,
+  );
+  return made.kind === "refused" ? made : answer;
+};
+
 const post = async (
   tend: Tend,
   input: {
@@ -797,9 +829,14 @@ const post = async (
   );
   if (claimed.kind === "answer") return claimed.answer;
   if (claimed.kind === "kept")
-    return getTendy(tend.roster(), me)?.owing === "nothing"
-      ? claimed.answer
-      : leave(tend, me, kept.key, newest, review, claimed.answer);
+    return standsBy(
+      tend,
+      me,
+      review.verdict,
+      getTendy(tend.roster(), me)?.owing === "nothing"
+        ? claimed.answer
+        : await leave(tend, me, kept.key, newest, review, claimed.answer),
+    );
   const { receiving } = claimed;
   const answer =
     kept.then.kind === "keep"
@@ -838,7 +875,12 @@ const post = async (
     }));
   if (!(await save()) && !(await save()))
     return refused("unreachable", KEPT_NOTHING);
-  return leave(tend, me, kept.key, newest, review, answer);
+  return standsBy(
+    tend,
+    me,
+    review.verdict,
+    await leave(tend, me, kept.key, newest, review, answer),
+  );
 };
 
 const pause = async (tend: Tend, why: string): Promise<Answer> => {

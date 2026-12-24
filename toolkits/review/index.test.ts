@@ -28,6 +28,8 @@ import review, {
   receivingWords,
   roleWords,
   startingWords,
+  STANDS_BY_APPROVED,
+  STANDS_BY_CHANGES,
 } from "./index";
 
 const RECEIVE: Receiver = { kind: "tool", tool: "seam.receive" };
@@ -825,6 +827,28 @@ describe("review.post is the Reviewer's one way out", () => {
       "denied",
       "the result your work owes is left with review.post, in that call, and no other way",
     ]);
+  });
+});
+
+describe("a Reviewer that posted stands by for the next head, through review's promise", () => {
+  test("an approving post promises the Reviewer the next head, a post asking changes says so, and the next head given ends it", async () => {
+    const g = planted();
+    const lead = g.wear("lead");
+    const first = g.offer(REMOTE);
+    const reviewer = reviewerOf(await assigned(lead, first, 1, KEEP));
+    const before = g.promised(reviewer);
+    await posted(g.tendOf(reviewer), first.commit, "approve", []);
+    const approved = g.promised(reviewer).map((one) => one.words);
+    const second = g.offer(REMOTE);
+    await assigned(lead, second, 2, KEEP);
+    const given = g.promised(reviewer);
+    await posted(g.tendOf(reviewer), second.commit, "changes", [FINDING]);
+    expect([
+      before,
+      approved,
+      given,
+      g.promised(reviewer).map((one) => one.words),
+    ]).toEqual([[], [STANDS_BY_APPROVED], [], [STANDS_BY_CHANGES]] as never);
   });
 });
 

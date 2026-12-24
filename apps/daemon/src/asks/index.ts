@@ -341,6 +341,16 @@ export type SecretsAsking = {
   }[];
 };
 
+export const approvingOf = (
+  asks: Pick<Asks, "open"> | null,
+  tendy: TendyId,
+): { readonly ask: CallId; readonly since: At } | null => {
+  const call = asks
+    ?.open()
+    .find((one) => one.from === tendy && isApproval(one));
+  return call === undefined ? null : { ask: call.id, since: call.raisedAt };
+};
+
 export type Asks = {
   raise(by: Hand, asked: Raising): Promise<Answer>;
   raiseAs(tendy: TendyId, raised: CodeRaising, by: RaisedAs): Promise<Answer>;

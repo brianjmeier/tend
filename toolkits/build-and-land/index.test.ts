@@ -742,6 +742,53 @@ describe("build-and-land.start gives each ticket's work to a Builder through bui
   });
 });
 
+describe("the head that starts a change waits on it, through Build and land's promise, until it lands or stops", () => {
+  test("starting a change promises the head it at once, in words that say where it stands; the promise follows it through review and ends once it lands", async () => {
+    const loop = loopGarden();
+    const built = await loop.start("shelf", "Build the shelf.");
+    const started = loop.g.promised(loop.head).map((one) => one.words);
+    await firstRound(loop, built);
+    const reviewing = loop.g.promised(loop.head).map((one) => one.words);
+    loop.shows(built, { state: "MERGED" });
+    await loop.look();
+    expect([started, reviewing, loop.g.promised(loop.head)]).toEqual([
+      ["shelf to land"],
+      ["shelf to land (in review, round 1)"],
+      [],
+    ] as never);
+  });
+
+  test("a change whose pull request closes, or one that waits on another ticket, is waited on until it stops or once it is dropped", async () => {
+    const closing = loopGarden();
+    const closed = await closing.start("shelf", "Build the shelf.");
+    await firstRound(closing, closed);
+    closing.shows(closed, { state: "CLOSED" });
+    await closing.look();
+    const waiting = loopGarden();
+    await waiting.start("shelf", "Build the shelf.");
+    await waiting.lead.call("build-and-land.start", {
+      key: "lid",
+      brief: "Build the lid.",
+      waitsOn: ["shelf"],
+    });
+    await waiting.look();
+    const both = waiting.g.promised(waiting.head).map((one) => one.words);
+    await waiting.lead.call("build-and-land.drop", { key: "lid" });
+    await waiting.look();
+    expect([
+      closing.g.promised(closing.head),
+      both,
+      waiting.g.promised(waiting.head).map((one) => one.words),
+    ]).toEqual([
+      [],
+      [
+        "shelf to land (assigned); lid to land (waiting, waiting for shelf to land)",
+      ],
+      ["shelf to land (assigned)"],
+    ] as never);
+  });
+});
+
 describe("a hand-in goes to one Reviewer at its head, assigned by the head's look", () => {
   test("the hand-in opens one draft pull request the Builder tends, inside its call; the next look assigns one Reviewer under the head at the hand-in's head, keyed by the pull request's link; the same hand-in again opens and starts nothing, and nobody is mailed", async () => {
     const loop = loopGarden();
@@ -1128,6 +1175,21 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     expect(reviewers()).toEqual([reviewer]);
     expect(stepOf(await flow(), "shelf")).toBe("in review");
     expect(toHead()).toHaveLength(1);
+  });
+
+  test("a change with the garden lead is the head's own to act on, so the head is not promised it until it goes back to review", async () => {
+    const { loop, built, reviewer } = await handedInAgain();
+    const { g, shows, look, head } = loop;
+    await changesAsked(loop, built, reviewer);
+    shows(built);
+    await look();
+    const withLead = g.promised(head);
+    await loop.lead.mail(
+      built,
+      "Check the hinge and prove that the lid stays on.",
+    );
+    await nextRound(loop, built, "The hinge now holds under load");
+    expect([withLead, g.promised(head).length]).toEqual([[], 1] as never);
   });
 
   for (const interruption of [
@@ -6845,6 +6907,7 @@ describe("the flow on the head's board", () => {
         ...entry(tendy)!,
         owing,
         stall: owing === "missed" ? stallAt(stampOf(g.clock.now())) : null,
+        restsOn: "nothing",
         state: onYou
           ? {
               kind: "waitingOnYou",
@@ -6884,6 +6947,7 @@ describe("the flow on the head's board", () => {
       ...entry(built)!,
       owing: "missed",
       stall: stallAt(stampOf(g.clock.now())),
+      restsOn: "nothing",
       state: { kind: "stoppedByDaemon", revival: { kind: "untried" } },
     });
     expect(stepOf(await flow(), "shelf")).toBe("stalled" as never);
@@ -6899,6 +6963,7 @@ describe("the flow on the head's board", () => {
         ...entry(built)!,
         owing: "missed",
         stall: stalled,
+        restsOn: "nothing",
         state,
       });
       return stepOf(await flow(), "shelf");

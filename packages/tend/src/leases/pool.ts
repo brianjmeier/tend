@@ -788,7 +788,7 @@ export const defineLeasePool = <
 
   const restsNow = (tend: Tend, tendy: string): boolean => {
     const entry = entryOf(tend, tendy);
-    return entry === null || entryRests(entry, tend.world.clock.now());
+    return entry === null || entryRests(entry);
   };
 
   const watch = async (

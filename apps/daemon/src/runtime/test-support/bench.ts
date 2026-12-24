@@ -159,6 +159,7 @@ import {
   type RefName,
 } from "../../../../../packages/world/src/index";
 import {
+  approvingOf,
   openAsks,
   SAID_INSTEAD,
   takenOf,
@@ -737,6 +738,7 @@ const daemon = async (
       touches: changes.sequence,
       waiting: (tendy) => (asking === null ? null : asking.waiting(tendy)),
       held: () => null,
+      approving: (tendy) => approvingOf(asking, tendy),
       turnOwed: () => false,
       dismissAsks: async (tendy) => {
         await asking?.dismissAll(tendy, SAID_INSTEAD);

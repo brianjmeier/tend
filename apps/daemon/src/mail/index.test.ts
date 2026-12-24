@@ -95,6 +95,7 @@ const tendy = (id: string, name: string, machine: MachineId): RosterEntry => ({
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 });
 
 const by = (entry: RosterEntry): Hand => ({ kind: "tendy", tendy: entry.id });

@@ -436,11 +436,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         ? null
         : { kind: "told" as const, owner, body, key, version };
     };
-    if (
-      one.state === "ready" &&
-      holder &&
-      !restsNow(holder, tend.world.clock.now())
-    ) {
+    if (one.state === "ready" && holder && !restsNow(holder)) {
       // It marks only a lease that is ready, so no stopped one starts again here.
       const may = await clearedToUse(tend, owner, "held");
       if (may.kind === "held")

@@ -382,6 +382,7 @@ describe("garden.about", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     });
     const lines = aboutOf(
       await g.tendOf(here).call("garden.about", { word: "you" }),

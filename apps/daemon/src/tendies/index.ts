@@ -163,11 +163,10 @@ import {
   type KeptStart,
 } from "../../../../packages/tend/src/starts";
 import {
-  personsTimeWords,
-  restsOnPersonsTime,
   tendiesNamed,
   tendyAbove,
   type ArchivedEntry,
+  type RestOn,
   type MadeBy,
   type Roster,
   type RosterEntry,
@@ -348,7 +347,6 @@ import type { FirstHome } from "../settings/first-home";
 import { inFlight, serially, singleFlight } from "../scope/serial";
 import { readsIn, readsKey, readsPart } from "./reads";
 import {
-  excuses,
   finishedOf,
   finishingIn,
   stallTold,
@@ -357,10 +355,17 @@ import {
   finishingPart,
   firstRound,
   promiseHolder,
-  promisesNow,
   roundAhead,
   type Finishing,
+  type PromiseHolder,
 } from "./finishing";
+import {
+  restOn,
+  restsOn,
+  restState,
+  type Approving,
+  type RestsOf,
+} from "./rests";
 
 import {
   highest,
@@ -476,6 +481,7 @@ export type TendiesOptions = {
     readonly program: boolean;
   } | null;
   readonly held: (tendy: TendyId) => Until | null;
+  readonly approving: (tendy: TendyId) => Approving | null;
   readonly turnOwed: (tendy: TendyId) => boolean;
   readonly dismissAsks: (tendy: TendyId) => Promise<void>;
   readonly leaveAsks: (tendy: TendyId, why: string) => boolean;
@@ -638,6 +644,8 @@ export type Tendies = {
   resume(tendy: TendyId, by: Hand): Promise<Answer>;
   carryOn(tendy: TendyId, by: Hand): Promise<Answer>;
   state(tendy: TendyId): WorkState;
+  rests: RestsOf;
+  promiseHeld: PromiseHolder;
   executing(tendy: TendyId): boolean;
   roster(): Roster;
   placedOf(tendy: TendyId): Placement;
@@ -774,6 +782,10 @@ export const AT_WORK: readonly WorkState["kind"][] = [
 ];
 
 const IDLE: WorkState = { kind: "idle" };
+
+type Resting = { readonly state: WorkState; readonly restsOn: RestOn };
+
+const UNSTOOD: Resting = { state: IDLE, restsOn: "nothing" };
 
 const PACED: WorkState = { kind: "waits", forStep: A_FREE_TURN };
 
@@ -1906,21 +1918,6 @@ const roster = (
     return starters.of.get(tendy) ?? [];
   };
 
-  const waitsOnStarted = (tendy: TendyId): WorkState | null => {
-    const kept = finishingIn(writer.doc(), tendy);
-    const started = startedBy(tendy).flatMap((id) => {
-      const one = find(id);
-      return one !== null &&
-        one.kind === "live" &&
-        excuses(finishingIn(writer.doc(), id), state(id), tendy, kept)
-        ? [one.name]
-        : [];
-    });
-    return started.length === 0
-      ? null
-      : { kind: "waits", forStep: andJoined(started) };
-  };
-
   const ownWork = (tendy: TendyId): WorkState | null => {
     const now = turnState(tendy);
     if (now.kind !== "idle") return now;
@@ -1956,46 +1953,34 @@ const roster = (
     (entry) => options.holding.holds(entry).toolkits,
   );
 
-  const waitsOnPromised = (tendy: TendyId): WorkState | null => {
-    const doc = writer.doc();
-    const kept = finishingIn(doc, tendy);
-    const record = find(tendy);
-    if (kept === "none" || record === null || record.kind !== "live")
-      return null;
-    const entry = rosterEntryWith(record, doc, IDLE, options.names);
-    const { waits } = promisesNow(
-      kept.promised,
-      (toolkit) => promiseHeld(entry, toolkit),
-      world.clock.now(),
-    );
-    return waits.length === 0
-      ? null
-      : { kind: "waits", forStep: andJoined(waits.map((one) => one.words)) };
+  const rests = restsOn({
+    entry: (tendy) => {
+      const record = find(tendy);
+      return record === null || record.kind !== "live"
+        ? null
+        : rosterEntryWith(record, writer.doc(), UNSTOOD, options.names);
+    },
+    own: ownWork,
+    approving: options.approving,
+    started: startedBy,
+    holder: promiseHeld,
+    when: (until) =>
+      whenWords(until, stampOf(world.clock.now()), options.zone()),
+    now: () => world.clock.now(),
+  });
+
+  const keptPart = (tendy: TendyId): Finishing | "none" =>
+    finishingIn(writer.doc(), tendy);
+
+  const restingOf = (tendy: TendyId): Resting => {
+    const now = rests(tendy, keptPart);
+    return {
+      state: restState(now, missedOf(tendy)) ?? IDLE,
+      restsOn: restOn(now),
+    };
   };
 
-  const waitsUntilWake = (tendy: TendyId): WorkState | null => {
-    const record = find(tendy);
-    if (record === null || record.kind !== "live") return null;
-    const snooze = snoozeOf(record);
-    const now = world.clock.now();
-    return snooze.kind === "snoozed" &&
-      restsOnPersonsTime({ id: tendy, snooze }, now)
-      ? {
-          kind: "waits",
-          forStep: personsTimeWords(
-            whenWords(snooze.until, stampOf(now), options.zone()),
-          ),
-        }
-      : null;
-  };
-
-  const state = (tendy: TendyId): WorkState =>
-    ownWork(tendy) ??
-    waitsOnStarted(tendy) ??
-    missedOf(tendy) ??
-    waitsOnPromised(tendy) ??
-    waitsUntilWake(tendy) ??
-    IDLE;
+  const state = (tendy: TendyId): WorkState => restingOf(tendy).state;
 
   const line = (entry: Live): TendyLine => ({
     id: entry.id,
@@ -6442,7 +6427,7 @@ const roster = (
       return (
         stillStarting(entry.id) ||
         relaunching.has(entry.id) ||
-        AT_WORK.includes(state(entry.id).kind)
+        AT_WORK.includes(ownWork(entry.id)?.kind ?? "idle")
       );
     }).length;
 
@@ -6494,7 +6479,7 @@ const roster = (
   const rosterEntryWith = (
     entry: Live,
     doc: Doc,
-    currentState: WorkState,
+    resting: Resting,
     names: (garden: TendyId) => RouteNames,
   ): RosterEntry => ({
     id: entry.id,
@@ -6503,7 +6488,8 @@ const roster = (
     parent: entry.parent,
     machine: entry.machine as MachineId,
     worktree: entry.worktree,
-    state: currentState,
+    state: resting.state,
+    restsOn: resting.restsOn,
     helping: entry.helping,
     reach: entry.reach,
     kept: keptHere(entry.id),
@@ -6517,7 +6503,7 @@ const roster = (
   const rosterEntryOf =
     (names: (garden: TendyId) => RouteNames) =>
     (entry: Live): RosterEntry =>
-      rosterEntryWith(entry, writer.doc(), state(entry.id), names);
+      rosterEntryWith(entry, writer.doc(), restingOf(entry.id), names);
 
   const rosterEntry = rosterEntryOf(options.names);
 
@@ -6697,7 +6683,8 @@ const roster = (
       catalogue: ReturnType<typeof loadedCatalogue>,
     ) =>
     (entry: Live): Tendy => {
-      const currentState = state(entry.id);
+      const resting = restingOf(entry.id);
+      const currentState = resting.state;
       const shown = {
         id: entry.id,
         name: entry.name,
@@ -6715,7 +6702,7 @@ const roster = (
         startedAt: entry.startedAt,
         activeAt: activeOf(currentState, entry),
         ...boardShown(entry, code, doc, catalogue),
-        holds: options.holds(rosterEntryWith(entry, doc, currentState, names)),
+        holds: options.holds(rosterEntryWith(entry, doc, resting, names)),
         knownBy: knownBy(entry.id),
         notes: options.notes(entry.id),
       };
@@ -7169,6 +7156,8 @@ const roster = (
     resume,
     carryOn,
     state,
+    rests,
+    promiseHeld,
     executing,
     roster: rosterNow,
     placedOf: (tendy) => {
