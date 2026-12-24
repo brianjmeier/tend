@@ -351,19 +351,26 @@ function useMcpSignIn(
   const [flow, setFlow] = useState<SignIn>({ kind: "idle" });
   const { open } = useWords();
   const serial = useRef(0);
+  const cancelled = useRef(new Set<string>());
   const cancel = () => {
     serial.current++;
     setFlow({ kind: "idle" });
   };
+  const cancelledByPerson = () => {
+    if (flow.kind !== "idle") cancelled.current.add(flow.server);
+    cancel();
+  };
   useEffect(
     () => () => {
       serial.current++;
+      cancelled.current.clear();
     },
     [calls.machine],
   );
   const begin = async (row: McpProxyServerRow, start: McpProxySignInStart) => {
     const server = row.name;
     const request = ++serial.current;
+    cancelled.current.delete(server);
     fail(null);
     setFlow({ kind: "opening", server });
     try {
@@ -440,6 +447,8 @@ function useMcpSignIn(
     }
     const restart =
       flow.kind === "waiting" && flow.server === name && flow.retry;
+    const start: McpProxySignInStart =
+      restart || cancelled.current.has(name) ? "afresh" : "join";
     const label = signedIn ? "Sign in again" : "Sign in";
     if (busy && flow.server === name)
       return (
@@ -461,7 +470,7 @@ function useMcpSignIn(
         type="button"
         disabled={busy}
         className={pressClass("ghost")}
-        onClick={() => void begin(row, restart ? "afresh" : "join")}
+        onClick={() => void begin(row, start)}
       >
         <Icon name="external" size={14} />
         {restart ? "Restart sign-in" : label}
@@ -475,7 +484,7 @@ function useMcpSignIn(
         server={name}
         started={flow.started}
         onLanded={(value) => void complete(value)}
-        onCancel={cancel}
+        onCancel={cancelledByPerson}
       />
     ) : null;
   const cancelFor = (server: string) => {
