@@ -315,6 +315,9 @@ type Bench = {
   readonly unkept: (
     which: (record: { readonly [field: string]: Json }) => boolean,
   ) => void;
+  readonly paused: (
+    which: (record: { readonly [field: string]: Json }) => boolean,
+  ) => { readonly reached: Promise<void>; readonly go: () => void };
   readonly mailed: readonly (readonly [TendyId, string, string])[];
   readonly proposed: readonly TendyId[];
   readonly repinned: readonly TendyId[];
@@ -672,16 +675,32 @@ const opening = async (
   const state = setup.state(await stateWriter(fake.world));
   type Unkept = (record: { readonly [field: string]: Json }) => boolean;
   let unkept: Unkept = () => false;
+  type Paused = {
+    readonly which: Unkept;
+    readonly reached: () => void;
+    readonly go: Promise<void>;
+  };
+  let paused: readonly Paused[] = [];
   const own: typeof state = {
     ...state,
-    commit: (change) =>
-      state.commit((doc) => {
+    commit: async (change) => {
+      const parts = [...change(state.doc()).values()];
+      const held = paused.find((one) =>
+        parts.some((part) => isRecord(part) && one.which(part as never)),
+      );
+      if (held !== undefined) {
+        paused = paused.filter((one) => one !== held);
+        held.reached();
+        await held.go;
+      }
+      return state.commit((doc) => {
         const parts = change(doc);
         for (const part of parts.values())
           if (isRecord(part) && unkept(part as never))
             throw new Error("the disk is full");
         return parts;
-      }),
+      });
+    },
   };
   let gate: (
     key: PartKey,
@@ -957,6 +976,15 @@ const opening = async (
       forgotten,
       unkept: (which) => {
         unkept = which;
+      },
+      paused: (which) => {
+        const reached = Promise.withResolvers<void>();
+        const go = Promise.withResolvers<void>();
+        paused = [
+          ...paused,
+          { which, reached: reached.resolve, go: go.promise },
+        ];
+        return { reached: reached.promise, go: () => go.resolve() };
       },
       mailed,
       proposed,
@@ -8339,6 +8367,33 @@ describe("a role whose Tendies work in a worktree", () => {
       await again.stop();
     });
 
+    test("one ended while its worktree is being kept is ended with no run, and leaves no worktree", async () => {
+      const { b, setup } = await stalled();
+      const tendy = startedTendy(await late(b, begun(b, PERSON)));
+      const keeping = b.paused(
+        (record) => record.id === tendy && record.worktree !== null,
+      );
+      const writing = b.paused(
+        (record) => record.id === tendy && record.kind === "ended",
+      );
+      setup.repo.mend(REMOTE);
+      await keeping.reached;
+      const ended = b.roster.end(tendy, PERSON, "not needed");
+      await settled();
+      keeping.go();
+      await settled();
+      writing.go();
+      expect((await ended).kind).toBe("done");
+      await settled();
+      const held = await b.trees.held();
+      expect([
+        recordOf(b, tendy).kind,
+        held.kind === "held" && held.held,
+        b.program.launches().length,
+      ]).toEqual(["ended", [], 0]);
+      await b.stop();
+    });
+
     test("one whose end could not be kept is ended a minute later, and its starter is told then", async () => {
       const { b, setup } = await stalled();
       const tendy = startedTendy(await late(b, begun(b, PERSON)));
@@ -8370,6 +8425,20 @@ describe("a role whose Tendies work in a worktree", () => {
         "here",
       );
       await named(b, home);
+      b.program.play([{ kind: "say", text: "two shelves" }, { kind: "pause" }]);
+      await b.roster.say(
+        {
+          tendy: home,
+          words: "split the shelves",
+          id: sayOf("split the shelves"),
+          goes: "now",
+          files: [],
+          pointed: [],
+        },
+        [],
+        "here",
+      );
+      await working(b.roster, home);
       const tendy = startedTendy(
         await late(
           b,
@@ -8391,15 +8460,35 @@ describe("a role whose Tendies work in a worktree", () => {
           ),
         ),
       );
+      for (let turn = 0; turn < 40; turn += 1) {
+        b.program.carryOn();
+        await settle();
+      }
+      await b.roster.say(
+        {
+          tendy: home,
+          words: "plan the paint",
+          id: sayOf("plan the paint"),
+          goes: "now",
+          files: [],
+          pointed: [],
+        },
+        [],
+        "here",
+      );
+      await settled();
+      const meanwhile = saidTo(b);
       const before = b.program.launches().length;
       setup.repo.mend(REMOTE);
       await settled();
       const plan = b.program.launches().at(-1)!;
-      expect([before, plan.resume?.kind, plan.cwd]).toEqual([
+      expect([meanwhile, before, plan.resume?.kind, plan.cwd]).toEqual([
+        ["plan the shelves", "split the shelves"],
         1,
         "fork",
         `${TREES}/${tendy}`,
       ]);
+      expect(saidTo(b).at(-1)).toBe("plan the paint");
       await b.stop();
     });
   });

@@ -2531,11 +2531,10 @@ const roster = (
       if (!runs.accepting()) return "over";
       if (woken.kind === "asleep") return couldNotBegin(entry, woken.why);
     }
-    // Words that wait here are its brief, held at an earlier try.
-    if (!(await conversations.wordsWaiting(id))) await briefed(entry, pressed);
-    return runs.accepting() || conversations.edge(id) !== null
-      ? preparedNow(id)
-      : "over";
+    // Cleared first, so its brief is sent once at most, and mail that came meanwhile never stands in for it.
+    await preparedNow(id);
+    await briefed(entry, pressed);
+    return "over";
   };
 
   const preparedNow = async (id: TendyId): Promise<"over"> => {
@@ -2628,7 +2627,7 @@ const roster = (
             from: "here",
             seen: null,
           });
-    if (delivered.kind !== "refused" || !runs.accepting()) return;
+    if (delivered.kind !== "refused") return;
     await conversations.note(
       entry.id,
       `Tend did not send ${entry.name} its brief, so it rests until it is told something: ${delivered.refusal.why}`,
@@ -6668,7 +6667,7 @@ const roster = (
       sleep(world.clock, FORK_WAIT_MS, bound.signal).catch(() => undefined),
     ]);
     bound.abort();
-    keepCalled(tendy, (fork) => launching.has(fork));
+    keepCalled(tendy, stillStarting);
   };
 
   const forksTaken = (tendy: TendyId): Promise<void> => {
@@ -6680,7 +6679,7 @@ const roster = (
       .map((one) => one.id);
     const taking = forks.flatMap((fork) => relaunching.get(fork) ?? []);
     if (taking.length === 0) {
-      keepCalled(tendy, (fork) => launching.has(fork));
+      keepCalled(tendy, stillStarting);
       return Promise.resolve();
     }
     called.set(tendy, [...new Set([...(called.get(tendy) ?? []), ...forks])]);
