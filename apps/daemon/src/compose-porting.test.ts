@@ -321,6 +321,64 @@ test("the agent a port starts holds no tool that reaches another Tendy, and a ca
   }
 });
 
+test("the agent a port starts withdraws a look it showed itself but not another Tendy's by its id, which an Agent the person starts still may", async () => {
+  const { daemon } = await withStagedBuild();
+  try {
+    const home = await homeOf(daemon);
+    void port(daemon).catch(() => null);
+    await waiting(daemon);
+    const ported = lastToken(daemon);
+    await rpcAnswer(daemon, "tendies.start", daemon.app, {
+      role: RoleId.spelled("agent"),
+      parent: home,
+      name: "Ordinary",
+      brief: "Read the notes.",
+      machine: null,
+      route: null,
+      works: { kind: "garden" },
+      once: null,
+      reads: { kind: "tip" },
+      tells: "nobody",
+      reach: "all",
+    });
+    const ordinary = lastToken(daemon);
+    const shown = async (token: string, key: string): Promise<string> =>
+      doneWith<string>(
+        await rpcAnswer(daemon, "tools.call", token, {
+          call: "messages.show",
+          input: { key, what: "The port so far.", at: { kind: "none" } },
+        }),
+        "shown",
+        text,
+      );
+    const withdrawn = async (token: string, ask: string): Promise<Json> =>
+      (await rpcAnswer(daemon, "tools.call", token, {
+        call: "messages.withdraw",
+        input: { ask, why: "It is stale.", answeredElsewhere: null },
+      })) as Json;
+    const theirs = await shown(ordinary, "notes");
+    const own = await shown(ported, "port");
+    const other = await shown(ported, "other");
+    expect([
+      await withdrawn(ported, theirs),
+      await withdrawn(ported, own),
+      await withdrawn(ordinary, other),
+    ]).toEqual([
+      {
+        kind: "refused",
+        refusal: {
+          kind: { kind: "denied" },
+          why: `${theirs} is someone else's question: ${PORT_NAME} was started with limited reach, so it can withdraw only a question it asked itself`,
+        },
+      },
+      { kind: "done", done: { withdrawn: own } },
+      { kind: "done", done: { closed: other } },
+    ]);
+  } finally {
+    await daemon.stop();
+  }
+});
+
 const leavesResult = async (daemon: Daemon): Promise<void> => {
   await rpcAnswer(daemon, "tools.call", lastToken(daemon), {
     call: "garden.leaveResult",

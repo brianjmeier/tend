@@ -187,6 +187,7 @@ import {
 import {
   givenRoleRefusal,
   limitedReachWords,
+  othersAskWords,
   notOnRoster,
   programToolRefusal,
   resultOwedRefusal,
@@ -375,6 +376,7 @@ export type RuntimeOptions = {
   readonly revise: (by: Hand, revision: Revision) => Promise<Answer>;
   readonly show: (by: Hand, look: Showing) => Promise<Answer>;
   readonly withdraw: (by: Hand, ask: CallId, why: string) => Promise<Answer>;
+  readonly askedBy: (ask: CallId) => TendyId | null;
   readonly close: (
     by: Hand,
     ask: CallId,
@@ -1392,12 +1394,25 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     );
   };
 
-  const reachRefusal = (by: Hand, to: TendyId, what: string): Answer | null => {
+  const limitedToward = (by: Hand, to: TendyId): RosterEntry | null => {
     if (by.kind !== "tendy" || by.tendy === to) return null;
     const own = getTendy(lookup.now(), by.tendy);
-    return own?.reach === "limited"
-      ? refused("denied", limitedReachWords(own.name, what))
-      : null;
+    return own?.reach === "limited" ? own : null;
+  };
+
+  const reachRefusal = (by: Hand, to: TendyId, what: string): Answer | null => {
+    const own = limitedToward(by, to);
+    return own === null
+      ? null
+      : refused("denied", limitedReachWords(own.name, what));
+  };
+
+  const closeRefusal = (by: Hand, ask: CallId): Answer | null => {
+    const asker = options.askedBy(ask);
+    const own = asker === null ? null : limitedToward(by, asker);
+    return own === null
+      ? null
+      : refused("denied", othersAskWords(own.name, ask));
   };
 
   const roleNow = (tendy: TendyId): RoleId =>
@@ -1560,7 +1575,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     offer: (_tend, toolkit, by, choices) => offer(toolkit, by, choices),
     offered: (_tend, toolkit, by) => offered(toolkit, by),
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
-    close: (tend, id, why, answeredElsewhere) =>
+    close: async (tend, id, why, answeredElsewhere) =>
+      closeRefusal(tend.caller.who, id) ??
       close(tend.caller.who, id, why, answeredElsewhere),
     mail: async (tend, toolkit, to, body) =>
       tend.caller.kind === "person" && tend.madeBy.kind === "pressed"

@@ -2604,6 +2604,7 @@ const composeIn = async (
       return asks.show(by, look);
     },
     withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
+    askedBy: (ask) => asks.belongsTo(ask),
     close: (by, ask, why, answeredElsewhere) =>
       asks.close(by, ask, why, answeredElsewhere),
     draw: (tendy, region, view, made) =>

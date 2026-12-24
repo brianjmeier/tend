@@ -241,6 +241,7 @@ const composed = async (
     revise: async () => refused("unreachable", "no asks in this test"),
     show: async () => refused("unreachable", "no asks in this test"),
     withdraw: async () => refused("unreachable", "no asks in this test"),
+    askedBy: () => null,
     close: async () => refused("unreachable", "no asks in this test"),
     draw: async () => refused("unreachable", "no draws in this test"),
     pressHeld: () => ({

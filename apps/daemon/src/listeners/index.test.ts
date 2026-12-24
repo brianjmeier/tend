@@ -436,6 +436,7 @@ const startOn = async (
     revise: async () => done("revised", null),
     show: async () => done("shown", null),
     withdraw: async () => done("withdrawn", null),
+    askedBy: () => null,
     close: async () => done("closed", null),
     draw: async () => refused("unreachable", "no board is filled in this test"),
     pressHeld: () => ({

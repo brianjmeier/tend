@@ -210,6 +210,9 @@ export const withinReach = (held: Held, reach: TendyReach): Held =>
 export const limitedReachWords = (name: string, what: string): string =>
   `${name} was started with limited reach: it neither writes to another Tendy nor starts one, so ${what} did not run`;
 
+export const othersAskWords = (name: string, ask: string): string =>
+  `${ask} is someone else's question: ${name} was started with limited reach, so it can withdraw only a question it asked itself`;
+
 export const heldAway = (code: Toolkits, held: Held): Held => {
   const homes = new Set(
     held.toolkits.filter((id) => {
