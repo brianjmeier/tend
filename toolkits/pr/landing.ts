@@ -112,7 +112,8 @@ import {
   type SetBlock,
 } from "./record";
 import { sameReviewer, together } from "./reviewers";
-import { rulingsOf, type Rulings } from "./rulings";
+import { spot, spottedKey } from "./hazards";
+import { everyChangeAsks, rulingsOf, type Rulings } from "./rulings";
 import { finishWord } from "./word-status";
 import {
   answeredRefusal,
@@ -133,7 +134,7 @@ import {
 } from "./send";
 import {
   agreementHolds,
-  branchKey,
+  agreementKey,
   decodeAgreement,
   namedNeeds,
   openNeeds,
@@ -141,7 +142,13 @@ import {
 } from "./agreement";
 import { promiseUpstream } from "./upstream";
 import { actorRefusal, actRefusal, forTender, lookerOf } from "./tender";
-import { judgingNow, judgingOf, yesByPress } from "./yes";
+import {
+  changeOf,
+  forgetChange,
+  judgingNow,
+  judgingOf,
+  yesByPress,
+} from "./yes";
 import { askHold, closeHold } from "./holds";
 import { closedOf, howOf, type Closed } from "./tickets";
 
@@ -1059,14 +1066,23 @@ const saysOf = (ref: PrRef, facts: PrFacts, no: AnsweredNo): string =>
 
 type Pass = { readonly answer: KeepAnswer; readonly again: boolean };
 
-const asksYes = async (tend: Tend, ref: PrRef, record: PrRecord) => {
+// Whether a change nothing else blocks may still wait for the person's yes, told from what is kept, so a keep reads GitHub only then.
+const mayAskYes = async (
+  tend: Tend,
+  ref: PrRef,
+  record: PrRecord,
+  rulings: Rulings,
+): Promise<boolean> => {
   const branch = record.tending?.branch ?? null;
   if (branch === null) return false;
-  const key = branchKey(ref.owner, ref.repo, branch);
+  const change = { ...ref, fork: false, headRef: branch };
+  const key = agreementKey(change);
   const read = decodeAgreement(key, await tend.store.get(key));
   return (
-    read.kind === "kept" &&
-    openNeeds(read.agreement, namedNeeds(read.agreement)).length > 0
+    everyChangeAsks(rulings, tend.world.clock.now()) ||
+    (await tend.store.get(spottedKey(change))) !== null ||
+    (read.kind === "kept" &&
+      openNeeds(read.agreement, namedNeeds(read.agreement)).length > 0)
   );
 };
 
@@ -1079,7 +1095,10 @@ const keepOnce = async (
   const ready = await judging(tend, ref);
   if (ready.kind === "refused") return answer(ready);
   const record = ready.record;
-  if (record.blocked === null && !(await asksYes(tend, ref, record)))
+  if (
+    record.blocked === null &&
+    !(await mayAskYes(tend, ref, record, ready.rulings))
+  )
     return answer({
       kind: "settled",
       ...NOTHING_SAID,
@@ -1751,6 +1770,7 @@ const merged = async (
     record: forgotten(now),
     value: now.tending,
   }));
+  await forgetChange(tend, ref, facts);
   await finishWord(
     tend,
     ref,
@@ -1851,6 +1871,8 @@ export const merge = async (
   const facts = found.facts;
   if (facts.head !== head)
     return invalid(headMovedWords(ref.number, head, facts.head, "merge"));
+  if (!person)
+    await spot(tend, ref, changeOf(ref, facts), facts, ruled.rulings);
   const cleared = await atWrite(tend, ref, (local) => {
     const now = rulingsOf(tend);
     if (now.kind === "refused") return invalid(now.refusal.why);

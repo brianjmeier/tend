@@ -10,7 +10,7 @@ import {
 
 import type { PrFacts } from "../github/facts";
 import { actingOf } from "./acting";
-import { changeAgreement, readAgreement } from "./agreeing";
+import { changeAgreement } from "./agreeing";
 import {
   agreementHolds,
   agreementKey,
@@ -24,7 +24,8 @@ import {
 } from "./agreement";
 import { fresh, type PrRef, type Refused } from "./reads";
 import { readRecord, type PrRecord } from "./record";
-import type { Rulings } from "./rulings";
+import { hazardsOf, spot, spottedKey } from "./hazards";
+import { everyChangeAsks, rulingsOf, type Rulings } from "./rulings";
 import { denied, named, wrote, type Wrote } from "./send";
 import { linkOf, tenderOf } from "./tender";
 
@@ -49,6 +50,12 @@ export const changeOf = (ref: PrRef, facts: PrFacts) => ({
   headRef: facts.headRef,
 });
 
+const EVERY_CHANGE: Asking = {
+  covers: "every-change",
+  what: "you asked that nothing lands without you",
+  look: "the pull request",
+};
+
 /** Everything a change is judged on, from what is kept now: the one way any caller gets a Judging. */
 export const judgingOf = (
   kept: (key: string) => Json | null,
@@ -60,17 +67,28 @@ export const judgingOf = (
 ): Judging | Refused => {
   const key = agreementKey(changeOf(ref, facts));
   const read = decodeAgreement(key, kept(key));
-  return read.kind === "refused"
-    ? read
-    : {
-        agreement: read.agreement,
-        facts,
-        rulings,
-        now,
-        turn: [],
-        needs: namedNeeds(read.agreement),
-        carried: record.carried.map((one) => one.proof),
-      };
+  if (read.kind === "refused") return read;
+  const { agreement } = read;
+  const hazards = hazardsOf(
+    kept(spottedKey(changeOf(ref, facts))),
+    facts,
+    rulings,
+    agreement.terms?.safe ?? [],
+  );
+  return {
+    agreement,
+    facts,
+    rulings,
+    now,
+    turn: [],
+    needs: [
+      ...namedNeeds(agreement),
+      ...(hazards.kind === "asks" ? hazards.asks : []),
+      ...(everyChangeAsks(rulings, now) ? [EVERY_CHANGE] : []),
+    ],
+    carried: record.carried.map((one) => one.proof),
+    unread: hazards.kind === "unread" ? hazards.why : null,
+  };
 };
 
 export const judgingNow = async (
@@ -80,10 +98,18 @@ export const judgingNow = async (
   facts: PrFacts,
   rulings: Rulings,
 ): Promise<Judging | Refused> => {
-  const key = agreementKey(changeOf(ref, facts));
-  const raw = await tend.store.get(key);
+  await spot(tend, ref, changeOf(ref, facts), facts, rulings);
+  const keys = [
+    agreementKey(changeOf(ref, facts)),
+    spottedKey(changeOf(ref, facts)),
+  ];
+  const kept = new Map(
+    await Promise.all(
+      keys.map(async (key) => [key, await tend.store.get(key)] as const),
+    ),
+  );
   return judgingOf(
-    () => raw,
+    (key) => kept.get(key) ?? null,
     ref,
     record,
     facts,
@@ -143,12 +169,11 @@ export const askYes = async (
   }
   if (facts.draft) return done("asked", "later");
   if (openCards(tend, ref).length > 0) return done("asked", "already");
-  const input = {
+  const at = {
     owner: ref.owner,
     repo: ref.repo,
     number: ref.number,
     head: facts.head,
-    covers: asks.map((one) => one.covers),
   };
   const title = titled(facts.title, named(ref));
   return tend.gardenTrouble({
@@ -165,7 +190,10 @@ export const askYes = async (
               "Tend merges it once GitHub's approvals are in. You are asked again only if a later push adds something new to decide.",
             lean: false,
             whole: null,
-            call: { tool: "pr.sayYes", input },
+            call: {
+              tool: "pr.sayYes",
+              input: { ...at, covers: asks.map((one) => one.covers) },
+            },
           },
           {
             label: NOT_YET,
@@ -173,7 +201,10 @@ export const askYes = async (
               "It stays open and does not merge. Whoever works on it is told, and you are asked again at its next head.",
             lean: false,
             whole: null,
-            call: { tool: "pr.sayNotYet", input },
+            call: {
+              tool: "pr.sayNotYet",
+              input: { ...at, asked: asks.map((one) => one.what) },
+            },
           },
         ],
         several: false,
@@ -187,6 +218,11 @@ export const askYes = async (
 export type Said = PrRef & {
   readonly head: string;
   readonly covers: readonly string[];
+};
+
+export type SaidNotYet = PrRef & {
+  readonly head: string;
+  readonly asked: readonly string[];
 };
 
 const factsFor = async (tend: Tend, ref: PrRef) => {
@@ -211,7 +247,10 @@ export const sayYes = async (tend: Tend, said: Said): Promise<Wrote> => {
 export const notYetWords = (link: string, asked: readonly string[]): string =>
   `The person looked at ${link} and said not yet to: ${asked.join("; ")}. It does not merge at this head. Ask them what to change if they have not said, and hand in again; they are asked again at the new head.`;
 
-export const sayNotYet = async (tend: Tend, said: Said): Promise<Wrote> => {
+export const sayNotYet = async (
+  tend: Tend,
+  said: SaidNotYet,
+): Promise<Wrote> => {
   const ref = { owner: said.owner, repo: said.repo, number: said.number };
   const found = await factsFor(tend, ref);
   if (found.kind !== "found") return found;
@@ -225,11 +264,8 @@ export const sayNotYet = async (tend: Tend, said: Said): Promise<Wrote> => {
   const record = await readRecord(tend, ref);
   const tender =
     record.kind === "kept" ? tenderOf(tend, record.record.tending) : null;
-  const asked = namedNeeds(changed.now)
-    .filter((one) => said.covers.includes(one.covers))
-    .map((one) => one.what);
   if (tender !== null)
-    await tend.mail(tender as TendyId, notYetWords(linkOf(ref), asked));
+    await tend.mail(tender as TendyId, notYetWords(linkOf(ref), said.asked));
   return wrote({ notYet: said.head, told: tender });
 };
 
@@ -240,9 +276,18 @@ export const yesByPress = async (
   facts: PrFacts,
 ): Promise<void> => {
   const key = agreementKey(changeOf(ref, facts));
-  const read = await readAgreement(tend, key);
-  if (read.kind === "refused") return;
-  const asks = openNeeds(read.agreement, namedNeeds(read.agreement));
+  const ruled = rulingsOf(tend);
+  const record = await readRecord(tend, ref);
+  if (ruled.kind === "refused" || record.kind === "refused") return;
+  const judging = await judgingNow(
+    tend,
+    ref,
+    record.record,
+    facts,
+    ruled.rulings,
+  );
+  if ("kind" in judging) return;
+  const asks = openNeeds(judging.agreement, judging.needs);
   if (asks.length === 0) return;
   await changeAgreement(tend, key, (kept) =>
     saidYes(
@@ -251,6 +296,18 @@ export const yesByPress = async (
       tend.world.clock.now(),
     ),
   );
+  await closeCards(tend, ref);
+};
+
+/** A merged change's agreement goes with it, so the next change on a branch of the same name starts with none. */
+export const forgetChange = async (
+  tend: Tend,
+  ref: PrRef,
+  facts: PrFacts,
+): Promise<void> => {
+  const change = changeOf(ref, facts);
+  await tend.store.remove(agreementKey(change));
+  await tend.store.remove(spottedKey(change));
   await closeCards(tend, ref);
 };
 

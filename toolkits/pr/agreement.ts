@@ -247,6 +247,8 @@ export type Judging = {
   readonly needs: readonly Asking[];
   /** Proofs a version before agreements kept as blocks. They hold until the change's own terms name what proves it. */
   readonly carried: readonly string[];
+  /** Why Tend cannot tell yet what needs the person, or null once it can. Nothing merges meanwhile. */
+  readonly unread: string | null;
 };
 
 const drafts = (who: Who, line: string): Hold => ({
@@ -324,6 +326,9 @@ const yesHolds = ({
       : stays("person", `your yes: ${one.what}`),
   );
 
+const unreadHolds = ({ unread }: Judging): readonly Hold[] =>
+  unread === null ? [] : [stays("tend", unread)];
+
 const people = (facts: PrFacts): string => {
   const asked = facts.requestedReviewers.filter(
     (login) =>
@@ -370,6 +375,7 @@ export const agreementHolds = (judging: Judging): readonly Hold[] => [
   ...proofHolds(judging),
   ...reviewHolds(judging.agreement, judging.facts),
   ...checkHolds(judging.agreement, judging.facts),
+  ...unreadHolds(judging),
   ...yesHolds(judging),
 ];
 
@@ -381,6 +387,7 @@ export const holdsOf = (judging: Judging): readonly Hold[] => {
     ...reviewHolds(kept, facts),
     ...ciHolds(kept, facts),
     ...(turn.length === 0 ? [] : [drafts("turn", `after ${together(turn)}`)]),
+    ...unreadHolds(judging),
     ...yesHolds(judging),
     ...gateHolds(judging),
   ];

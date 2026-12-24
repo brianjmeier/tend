@@ -7,6 +7,7 @@ import github from "../github/index";
 import {
   answer,
   detailOf,
+  filesOf,
   GRAPHQL,
   kindOf,
   ok,
@@ -54,10 +55,17 @@ type Shows = {
   readonly approved?: boolean;
   readonly autoMerge?: boolean;
   readonly requested?: readonly string[];
+  readonly files?: readonly string[];
 };
 
-const planted = async (needsYou: readonly Json[]) => {
+const MIGRATION = "db/migrations/7-shelves.sql";
+
+const planted = async (
+  needsYou: readonly Json[],
+  settings: { readonly [id: string]: string | boolean } = {},
+) => {
   const g = garden({ toolkits: [github, pr], roles: [role] });
+  Object.entries(settings).forEach(([id, value]) => g.choose(id, value));
   signedIn(g.world.processes, "t0ken");
   const fixer = g.wear("fixer");
   if (fixer.caller.who.kind !== "tendy") throw new Error("not a Tendy");
@@ -80,6 +88,7 @@ const planted = async (needsYou: readonly Json[]) => {
             headRefOid: at.head,
             headRefName: me,
             isDraft: now.draft ?? false,
+            files: filesOf(now.files ?? ["src/shelf.ts"]),
             ...(now.autoMerge === true
               ? { autoMergeRequest: { mergeMethod: "SQUASH" } }
               : {}),
@@ -149,8 +158,23 @@ const planted = async (needsYou: readonly Json[]) => {
     await g.answer(card.id, label);
     answered.add(card.id);
   };
-  const merging = async (tend: Tend) => {
-    shows();
+  // GitHub lists a file by the id of its content, which a rebase keeps and an edit changes.
+  const lists = (id: string): void =>
+    g.world.http.respond(
+      "GET",
+      `${REST}/pulls/1/files?per_page=100&page=1`,
+      ok([
+        {
+          filename: MIGRATION,
+          sha: id,
+          status: "added",
+          additions: 3,
+          deletions: 0,
+        },
+      ]),
+    );
+  const merging = async (tend: Tend, now: Shows = {}) => {
+    shows(now);
     return tend.call("pr.merge", {
       ...ONE,
       how: "squash",
@@ -162,7 +186,19 @@ const planted = async (needsYou: readonly Json[]) => {
   const pushes = (): void => {
     at.head = g.commitIn(me);
   };
-  return { g, fixer, me, at, look, cards, says, merging, pushes, proves };
+  return {
+    g,
+    fixer,
+    me,
+    at,
+    look,
+    cards,
+    says,
+    lists,
+    merging,
+    pushes,
+    proves,
+  };
 };
 
 const mutations = (g: Parameters<typeof allSent>[0]): readonly string[] =>
@@ -278,4 +314,129 @@ test("a change that needs nobody's yes asks nothing and merges once it is proved
     ok({ merged: true, sha: at.head }),
   );
   expect([cards().length, kindOf(await merging(fixer))]).toEqual([0, "done"]);
+});
+
+describe("a hazard code spots in the files", () => {
+  const HELD = { files: ["src/shelf.ts", MIGRATION] };
+
+  test("a later push that adds a migration to a change that needed nobody holds its merge and asks", async () => {
+    const { fixer, look, cards, merging, pushes, proves, lists } =
+      await planted([]);
+    await look();
+    const before = cards().length;
+    pushes();
+    await proves();
+    lists("a1");
+    await look(HELD);
+    expect([before, cards().length, why(await merging(fixer, HELD))]).toEqual([
+      0,
+      1,
+      `#1 does not land yet: your yes: it changes ${MIGRATION}`,
+    ]);
+  });
+
+  test("a yes covers the file as it was seen: a rebase asks nothing, an edit asks again", async () => {
+    const { look, cards, says, pushes, proves, lists } = await planted([]);
+    lists("a1");
+    await look(HELD);
+    await says(YES);
+    pushes();
+    await proves();
+    lists("a1");
+    await look(HELD);
+    const rebased = cards().length;
+    pushes();
+    await proves();
+    lists("b2");
+    await look(HELD);
+    expect([rebased, cards().length]).toEqual([0, 1]);
+  });
+
+  test("while its files cannot be read nothing merges, and nobody is asked about what is not known", async () => {
+    const { fixer, look, cards, merging } = await planted([]);
+    await look(HELD);
+    expect([cards().length, why(await merging(fixer, HELD))]).toEqual([
+      0,
+      "#1 does not land yet: its changed files are read at the next look",
+    ]);
+  });
+
+  test("a reason why it is safe clears it only where the person lets the Reviewer do so", async () => {
+    const asksWhen = async (cleared: boolean): Promise<number> => {
+      const { fixer, look, cards, lists } = await planted([], {
+        "pr.reviewerClearsHazards": cleared,
+      });
+      doneOf(
+        await fixer.call("pr.agree", {
+          proof: [{ kind: "shown", what: PROOF }],
+          needsYou: [],
+          safe: [{ path: MIGRATION, why: "adds a column that may be empty" }],
+        }),
+      );
+      lists("a1");
+      await look(HELD);
+      return cards().length;
+    };
+    expect([await asksWhen(false), await asksWhen(true)]).toEqual([1, 0]);
+  });
+});
+
+test("a merge reads the files itself where no look has, so a migration is never merged unseen", async () => {
+  const { fixer, merging, lists } = await planted([]);
+  lists("a1");
+  expect(why(await merging(fixer, { files: [MIGRATION] }))).toBe(
+    `#1 does not land yet: your yes: it changes ${MIGRATION}`,
+  );
+});
+
+test("a merged change leaves no agreement: the next one on its branch names its own proof", async () => {
+  const { g, fixer, merging, at } = await planted([]);
+  g.world.http.respond(
+    "PUT",
+    `${REST}/pulls/1/merge`,
+    ok({ merged: true, sha: at.head }),
+  );
+  const merged = await merging(fixer);
+  const proved = await fixer.call("pr.proved", {
+    what: PROOF,
+    head: at.head,
+    evidence: "12 pass",
+  });
+  expect([kindOf(merged), kindOf(proved)]).toEqual(["done", "invalid"]);
+});
+
+describe("nothing without me", () => {
+  test("every change waits for a yes, once for each change", async () => {
+    const { look, cards, says, pushes, proves } = await planted([], {
+      "pr.nothingWithoutYou": "always",
+    });
+    await look();
+    const first = cards().length;
+    await says(YES);
+    pushes();
+    await proves();
+    await look();
+    expect([first, cards().length]).toEqual([1, 0]);
+  });
+
+  test("until a time, it ends by itself, and the card with it", async () => {
+    const { look, cards } = await planted([], {
+      "pr.nothingWithoutYou": "until 2026-01-05T09:20:00Z",
+    });
+    await look();
+    const during = cards().length;
+    await look();
+    expect([during, cards().length]).toEqual([1, 0]);
+  });
+
+  test("anything but never, always or a time is refused", () => {
+    const refuses = pr.settings.find(
+      (one) => one.id === "pr.nothingWithoutYou",
+    )!.refuses;
+    expect(
+      ["never", "always", "until 2026-01-05T09:20:00Z", "until Friday"].map(
+        (said) => refuses(said) === null,
+      ),
+    ).toEqual([true, true, true, false]);
+  });
 });

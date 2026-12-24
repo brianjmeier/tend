@@ -23,6 +23,9 @@ export type Rulings = {
   readonly dismissalListsFindings: boolean;
   readonly holdMarker: string;
   readonly holdHours: number;
+  readonly hazardPaths: readonly string[];
+  readonly reviewerClearsHazards: boolean;
+  readonly nothingWithoutYou: string;
   readonly reviewBot: string | null;
 };
 
@@ -37,6 +40,16 @@ export const DEFAULT_RULINGS: Rulings = {
   dismissalListsFindings: false,
   holdMarker: "",
   holdHours: 24,
+  hazardPaths: [
+    "**/migrations/**",
+    "**/*.tf",
+    "**/*.tfvars",
+    "**/Pulumi*.yaml",
+    "**/k8s/**",
+    "**/helm/**",
+  ],
+  reviewerClearsHazards: false,
+  nothingWithoutYou: "never",
   reviewBot: null,
 };
 
@@ -68,6 +81,9 @@ const DECLARED: readonly Declared[] = [
   "dismissalListsFindings",
   "holdMarker",
   "holdHours",
+  "hazardPaths",
+  "reviewerClearsHazards",
+  "nothingWithoutYou",
   "mostFiles",
   "peopleAfterBot",
 ];
@@ -92,6 +108,12 @@ const LABELS: { readonly [K in Declared]: string } = {
     "The marker a reviewer writes in a pull request comment, as <!-- marker head=commit -->, to make Tend wait for their review before it lands that commit. Empty turns holds off",
   holdHours:
     "The most hours Tend waits on a reviewer's hold, counted from when its comment was last written",
+  hazardPaths:
+    "Files whose change needs your yes before it lands, as paths separated by commas, where ** is any folders and * any name: by default migrations and infrastructure",
+  reviewerClearsHazards:
+    "The garden's own Reviewer may clear one of those files without you, once the change says why it is safe",
+  nothingWithoutYou:
+    "Whether every change waits for your yes before it lands: never, always, or until a time, as in until 2026-12-28T09:00:00Z",
   mostFiles:
     "The most files a pull request may change, up to 299 since GitHub counts no more: a branch that changes more is not opened until it is split. Empty turns the limit off",
   peopleAfterBot:
@@ -126,6 +148,9 @@ const CRITICAL: { readonly [K in Declared]: Critical } = {
   dismissalListsFindings: { why: DISMISSING, runs: "never" },
   holdMarker: { why: LANDING, runs: "never" },
   holdHours: { why: LANDING, runs: "never" },
+  hazardPaths: { why: LANDING, runs: "never" },
+  reviewerClearsHazards: { why: LANDING, runs: "never" },
+  nothingWithoutYou: { why: LANDING, runs: "never" },
   mostFiles: {
     why: "it decides which pull requests may be opened without splitting",
     runs: "never",
@@ -191,8 +216,32 @@ export const mostFilesOf = (
   tend: Pick<Tend, "setting">,
 ): SettingRead<number | null> => tend.setting(idOf("mostFiles"), mostFiles);
 
+const UNTIL = /^until (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?Z)$/;
+
+const untilOf = (said: string): number | null => {
+  const at = Date.parse(UNTIL.exec(said.trim())?.[1] ?? "");
+  return Number.isNaN(at) ? null : at;
+};
+
+const refusesWithoutYou = (value: unknown): string | null =>
+  typeof value === "string" &&
+  value !== "never" &&
+  value !== "always" &&
+  untilOf(value) === null
+    ? `"${value}" is not never, always or a time in UTC like until 2026-12-28T09:00:00Z`
+    : null;
+
+/** Whether the person asked that nothing lands without them now. A time that passed ends it by itself. */
+export const everyChangeAsks = (rulings: Rulings, now: number): boolean => {
+  const said = rulings.nothingWithoutYou.trim();
+  if (said === "always") return true;
+  const until = untilOf(said);
+  return until !== null && now < until;
+};
+
 const refusesOf = (field: Declared): Refuses => {
   if (field === "protectedReviewers") return refusesLogins;
+  if (field === "nothingWithoutYou") return refusesWithoutYou;
   return field === "mostFiles" ? refusesMostFiles : refusesNothing;
 };
 
@@ -233,6 +282,12 @@ export const loginsIn = (said: string): readonly string[] =>
     .map((one) => one.replace(/^@/, ""))
     .filter((one) => one !== "");
 
+const globsIn = (said: string): readonly string[] =>
+  said
+    .split(",")
+    .map((one) => one.trim())
+    .filter((one) => one !== "");
+
 export const peopleAfterBotOf = (
   tend: Pick<Tend, "setting">,
 ): SettingRead<boolean> => tend.setting(idOf("peopleAfterBot"), flag);
@@ -256,6 +311,9 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
   const dismissalListsFindings = read("dismissalListsFindings", flag);
   const holdMarker = read("holdMarker", text);
   const holdHours = read("holdHours", whole);
+  const hazardPaths = tend.setting(idOf("hazardPaths"), text);
+  const reviewerClearsHazards = read("reviewerClearsHazards", flag);
+  const nothingWithoutYou = read("nothingWithoutYou", text);
   if (followUpsOnceApproved.kind === "refused") return followUpsOnceApproved;
   if (landNeedsApproval.kind === "refused") return landNeedsApproval;
   if (stackedStayDrafts.kind === "refused") return stackedStayDrafts;
@@ -266,6 +324,9 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
   if (dismissalListsFindings.kind === "refused") return dismissalListsFindings;
   if (holdMarker.kind === "refused") return holdMarker;
   if (holdHours.kind === "refused") return holdHours;
+  if (hazardPaths.kind === "refused") return hazardPaths;
+  if (reviewerClearsHazards.kind === "refused") return reviewerClearsHazards;
+  if (nothingWithoutYou.kind === "refused") return nothingWithoutYou;
   return {
     kind: "rulings",
     rulings: {
@@ -279,6 +340,9 @@ export const rulingsOf = (tend: Pick<Tend, "setting">): RulingsRead => {
       dismissalListsFindings: dismissalListsFindings.value,
       holdMarker: holdMarker.value.trim(),
       holdHours: holdHours.value,
+      hazardPaths: globsIn(hazardPaths.value),
+      reviewerClearsHazards: reviewerClearsHazards.value,
+      nothingWithoutYou: nothingWithoutYou.value,
       reviewBot: reviewBotOf(tend),
     },
   };

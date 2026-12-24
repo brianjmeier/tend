@@ -116,6 +116,11 @@ export const pageBefore = (
   nodes,
 });
 
+export const filesOf = (paths: readonly string[], more = false): Json => ({
+  pageInfo: { hasNextPage: more },
+  nodes: paths.map((path) => ({ path })),
+});
+
 export type Pull = { [field: string]: Json };
 
 export const pull = (n: number, version: number): Pull => ({
@@ -177,6 +182,7 @@ export const pull = (n: number, version: number): Pull => ({
       },
     ],
   },
+  files: filesOf(["src/kettle.ts"]),
 });
 
 export const compareUrl = (base: string, at: string): string =>
@@ -370,5 +376,6 @@ export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   whole: true,
   comments: [],
   threads: [],
+  changed: { paths: ["src/kettle.ts"], whole: true },
   ...changes,
 });

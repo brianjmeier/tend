@@ -132,6 +132,13 @@ describe("the rulings, as a set", () => {
       ["pr.dismissalListsFindings", false, "toggle"],
       ["pr.holdMarker", "", "text"],
       ["pr.holdHours", 24, "count"],
+      [
+        "pr.hazardPaths",
+        "**/migrations/**, **/*.tf, **/*.tfvars, **/Pulumi*.yaml, **/k8s/**, **/helm/**",
+        "text",
+      ],
+      ["pr.reviewerClearsHazards", false, "toggle"],
+      ["pr.nothingWithoutYou", "never", "text"],
       ["pr.mostFiles", "", "text"],
       ["pr.peopleAfterBot", false, "toggle"],
     ]);
@@ -187,6 +194,15 @@ describe("the rulings, as a set", () => {
       ],
       ["pr.holdMarker", "it decides which pull requests may land without you"],
       ["pr.holdHours", "it decides which pull requests may land without you"],
+      ["pr.hazardPaths", "it decides which pull requests may land without you"],
+      [
+        "pr.reviewerClearsHazards",
+        "it decides which pull requests may land without you",
+      ],
+      [
+        "pr.nothingWithoutYou",
+        "it decides which pull requests may land without you",
+      ],
       [
         "pr.mostFiles",
         "it decides which pull requests may be opened without splitting",

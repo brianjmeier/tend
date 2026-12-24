@@ -40,7 +40,7 @@ import { markStand, standOf } from "./stand";
 import { promiseUpstream } from "./upstream";
 import { waitsNow } from "./waits";
 import { finishWord } from "./word-status";
-import { askYes, judgingNow } from "./yes";
+import { askYes, forgetChange, judgingNow } from "./yes";
 
 export const WATCH_LOOK_MS = 15 * 60_000;
 
@@ -187,7 +187,10 @@ const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
           await waitsNow(tend, tended, facts, now.record, ruled.rulings),
         ),
       );
-    else await finishWord(tend, tended, now.record.tending, facts.state);
+    else {
+      if (facts.state === "merged") await forgetChange(tend, tended, facts);
+      await finishWord(tend, tended, now.record.tending, facts.state);
+    }
     const owed = await recordOwed(
       tend,
       me,

@@ -77,7 +77,7 @@ export const agreementTools = {
   }),
   sayNotYet: defineTool({
     says: "The person looked at a change that needs them and does not say yes at this head: it stays open, whoever works on it is told, and they are asked again at its next head. Refused to anyone but the person.",
-    input: SAID,
+    input: { ...PR, head: "string", asked: { type: "array", items: "string" } },
     onlyReads: false,
     calledBy: "anyone",
     call: async (tend, input) => answered(await sayNotYet(tend, input)),

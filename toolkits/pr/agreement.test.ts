@@ -95,6 +95,7 @@ const judging = (
   turn: [],
   needs: [],
   carried: [],
+  unread: null,
   ...over,
 });
 

@@ -101,6 +101,9 @@ const judged = async (
   );
 };
 
+// pr.diff names the files; a view repeats none of them.
+const withoutPaths = ({ changed: _changed, ...facts }: PrFacts) => facts;
+
 const READINGS = ["whole", "review", "head"] as const;
 
 const WAITS_SAYS =
@@ -276,7 +279,7 @@ export const readTools = {
         input,
         (found, _rulings, record, waits) =>
           doneAll({
-            facts: found.facts,
+            facts: withoutPaths(found.facts),
             blocked: blockedNow(tend, record, found.facts.head),
             waits,
           }),

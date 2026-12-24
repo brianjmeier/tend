@@ -260,10 +260,3 @@ export const keepOurReview = async (
   );
   return changed.kind === "refused" ? changed : wrote({ kept: review.kind });
 };
-
-export const forgetAgreement = async (
-  tend: Pick<Tend, "store">,
-  key: string,
-): Promise<void> => {
-  await tend.store.remove(key);
-};

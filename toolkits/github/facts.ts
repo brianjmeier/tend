@@ -100,7 +100,8 @@ query($owner: String!, $name: String!, $number: Int!) {
       ${
         discussion
           ? `comments(last: ${COMMENT_WINDOW}) { ${COMMENT_NODES} }
-      reviewThreads(last: 100) { ${THREAD_NODES} }`
+      reviewThreads(last: 100) { ${THREAD_NODES} }
+      files(first: 100) { pageInfo { hasNextPage } nodes { path } }`
           : ""
       }
     }
@@ -295,6 +296,8 @@ export type PrFacts = {
   readonly whole: boolean;
   readonly comments: readonly Comment[];
   readonly threads: readonly Thread[];
+  /** null where the reading did not ask GitHub which files changed. */
+  readonly changed: Changed | null;
 };
 
 export const loginKey = (login: string): string => {
@@ -776,6 +779,29 @@ export type RawPull = {
   readonly timelineItems: Paged<Dismissal | null> | null;
   readonly comments: Paged<Comment>;
   readonly reviewThreads: Paged<RawThread>;
+  readonly files: Changed | null;
+};
+
+/** The paths a pull request changes; whole is false when GitHub listed only the first of them. */
+export type Changed = {
+  readonly paths: readonly string[];
+  readonly whole: boolean;
+};
+
+const changedFiles: Decoder<Changed> = {
+  decode: (value, where, refuse) => {
+    const raw = shape<{
+      readonly nodes: readonly { readonly path: string }[];
+      readonly pageInfo: { readonly hasNextPage: boolean };
+    }>({
+      nodes: list(shape<{ readonly path: string }>({ path: text })),
+      pageInfo: shape<{ readonly hasNextPage: boolean }>({ hasNextPage: flag }),
+    }).decode(value, where, refuse);
+    return {
+      paths: raw.nodes.map((one) => one.path),
+      whole: !raw.pageInfo.hasNextPage,
+    };
+  },
 };
 
 export const comment: Decoder<Comment> = {
@@ -1054,6 +1080,7 @@ export const rawPull = (discussion: boolean): Decoder<RawPull> =>
     reviewThreads: discussion
       ? paged(thread)
       : { decode: () => ({ nodes: [], pageInfo: null }) },
+    files: absentOr(changedFiles, null),
   });
 
 export const compared: Decoder<number> = {
@@ -1416,6 +1443,7 @@ export const factsOf = (
         said.filter((reply) => signedInAs(tend, reply.author)).at(-1)?.body ??
         null,
     })),
+    changed: raw.files,
   };
 };
 
@@ -1577,6 +1605,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   whole: flag,
   comments: list(keptComment),
   threads: list(keptThread),
+  changed: nullable(struct<Changed>({ paths: list(text), whole: flag })),
 });
 
 const ADDED_SINCE_FIRST: Pick<
@@ -1591,7 +1620,9 @@ const ADDED_SINCE_FIRST: Pick<
   | "endedAt"
   | "mergedBy"
   | "mergeQueue"
+  | "changed"
 > = {
+  changed: null,
   body: "",
   behindBase: null,
   decision: null,

@@ -361,6 +361,7 @@ export const find = async (
 
 type File = {
   readonly path: string;
+  readonly id: string;
   readonly status: string;
   readonly additions: number;
   readonly deletions: number;
@@ -371,12 +372,14 @@ const file: Decoder<File> = {
   decode: (value, where, refuse) => {
     const raw = shape<{
       readonly filename: string;
+      readonly sha: string | null;
       readonly status: string;
       readonly additions: number;
       readonly deletions: number;
       readonly patch: string | null;
     }>({
       filename: text,
+      sha: absentOr(text, null),
       status: text,
       additions: whole,
       deletions: whole,
@@ -384,6 +387,7 @@ const file: Decoder<File> = {
     }).decode(value, where, refuse);
     return {
       path: raw.filename,
+      id: `${raw.sha ?? raw.filename}${raw.status === "removed" ? ":removed" : ""}`,
       status: raw.status,
       additions: raw.additions,
       deletions: raw.deletions,
@@ -426,6 +430,12 @@ const filesRead = async (
   return filesRead(github, ref, page + 1, files, wanted);
 };
 
+export const listFiles = (
+  github: Client,
+  ref: PrRef,
+  wanted: ReadonlySet<string> | "all",
+) => filesRead(github, ref, 1, [], wanted === "all" ? "all" : new Set(wanted));
+
 export const piecesOf = (body: string, limit: number): readonly string[] => {
   if (bytesOf(body) <= limit) return [body];
   const pieces: string[] = [];
@@ -455,7 +465,7 @@ export type Chunk = {
 };
 
 const pagesOf = (files: readonly File[]): readonly (readonly Chunk[])[] => {
-  const chunks = files.flatMap(({ patch, ...one }): Chunk[] => {
+  const chunks = files.flatMap(({ patch, id: _id, ...one }): Chunk[] => {
     if (patch === null) return [{ ...one, patch: NO_PATCH, part: null }];
     const pieces = piecesOf(patch, PAGE_BYTES);
     return pieces.map((piece, at) => ({
@@ -527,7 +537,7 @@ export const diff = async (
     scope.kind === "all"
       ? pagesOf(read.value.files)
       : [
-          read.value.files.map((one) => ({
+          read.value.files.map(({ id: _id, ...one }) => ({
             ...one,
             patch: one.patch ?? NO_PATCH,
             part: null,
