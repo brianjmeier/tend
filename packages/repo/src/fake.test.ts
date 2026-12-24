@@ -52,6 +52,7 @@ const benchOf = (repo: FakeRepo): Bench => ({
   },
   fill: async () => {},
   ignoreNew: async (at) => answered(repo.ignoreNew(at), "ignored").file,
+  large: async (at, bytes) => answered(repo.large(at, bytes), "created").file,
   kept: async (dir, changes) => repo.kept(dir, changes),
   commit: async (at) => {
     const made = repo.commit(at);
@@ -127,7 +128,8 @@ type Bend =
   | "squashes-onto-main"
   | "checks-out-online"
   | "counts-unpushed-from-the-default"
-  | "misses-new-files";
+  | "misses-new-files"
+  | "keeps-any-size";
 
 const bent = (bend: Bend): RepoSubject => {
   const fake = served();
@@ -191,9 +193,11 @@ const bent = (bend: Bend): RepoSubject => {
         };
       return answer;
     },
-    removeWorktree: async (at, changes) => {
+    removeWorktree: async (at, changes, most) => {
       if (bend === "forces-removals") fake.commit(at);
-      return fake.removeWorktree(at, changes);
+      if (bend === "keeps-any-size")
+        return fake.removeWorktree(at, changes, Number.MAX_SAFE_INTEGER);
+      return fake.removeWorktree(at, changes, most);
     },
     unpushed: async (at, signal) => {
       const answer = await fake.unpushed(at, signal);
@@ -331,6 +335,11 @@ describe("the repo contract fails a repo that", () => {
       "counts-unpushed-from-the-default",
       "a checkout reads",
       "commits an archive ref holds still read as unpushed",
+    ],
+    [
+      "keeps-any-size",
+      "an untracked file over the most",
+      "a worktree holding an untracked file over the most was not refused naming it",
     ],
     [
       "misses-new-files",

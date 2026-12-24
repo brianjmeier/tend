@@ -653,6 +653,7 @@ describe("a folder that is a checkout of a GitHub repository", () => {
     const removed = await repo.removeWorktree(
       at,
       parseRefName("refs/tend/changes/t-gate/fix-gate") as RefName,
+      100_000_000,
     );
 
     expect(moved).toEqual({

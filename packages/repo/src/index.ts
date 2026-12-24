@@ -72,6 +72,17 @@ export const checkoutWords = (remote: Remote): string =>
 export const noDefaultWords = (remote: Remote, so: string): string =>
   `${remote} names no default branch, ${so}`;
 
+const bytesWords = (bytes: number): string =>
+  bytes >= 1_000_000 ? `${Math.round(bytes / 1_000_000)} MB` : `${bytes} bytes`;
+
+export const oversizedWords = (
+  files: readonly string[],
+  most: number,
+): string =>
+  files.length === 1
+    ? `${files[0]} is a file no commit holds, over ${bytesWords(most)}: Tend keeps no file that large, so the worktree stays until it is moved out, deleted or ignored by git`
+    : `${files.join(", ")} are files no commit holds, each over ${bytesWords(most)}: Tend keeps no file that large, so the worktree stays until they are moved out, deleted or ignored by git`;
+
 export const keptNowhereWords = (changes: RefName): string =>
   `${changes} is not in this machine's clone, so there are no changes there to lay back`;
 
@@ -199,6 +210,7 @@ export type Repo = {
   removeWorktree(
     at: string,
     changes: RefName,
+    most: number,
   ): Promise<
     { readonly kind: "removed"; readonly changes: RefName | null } | RepoFault
   >;

@@ -31,6 +31,7 @@ import {
   keptNowhereWords,
   movedOnWords,
   noDefaultWords,
+  oversizedWords,
   parseRemote,
   strandedOntoWords,
   strandedWords,
@@ -1179,16 +1180,41 @@ export const gitRepo = (
     });
   };
 
+  const oversized = async (
+    where: Where,
+    at: string,
+    most: number,
+  ): Promise<RepoFault | null> => {
+    const listed = await done(where, [
+      "ls-files",
+      "--others",
+      "--exclude-standard",
+      "-z",
+    ]);
+    if (typeof listed !== "string") return listed;
+    const over: string[] = [];
+    for (const file of listed.split("\0").filter((one) => one !== "")) {
+      const bytes = await files.size(`${at}/${file}`);
+      if (bytes !== null && bytes > most) over.push(file);
+    }
+    return over.length === 0
+      ? null
+      : refusedBy(oversizedWords(over.sort(), most));
+  };
+
   const keep = async (
     found: Found,
     head: string,
     changes: RefName,
+    most: number,
   ): Promise<RepoFault | null> => {
     const where: Where = {
       kind: "worktree",
       clone: found.clone,
       kept: found.kept,
     };
+    const large = await oversized(where, found.kept.at, most);
+    if (large !== null) return large;
     const index = `${found.kept.gitdir}/tend-changes-index`;
     const apart: Pairs = [["GIT_INDEX_FILE", index]];
     const identity = await identityOf(where, head);
@@ -1248,6 +1274,7 @@ export const gitRepo = (
   const removeWorktree = (
     at: string,
     changes: RefName,
+    most: number,
   ): Promise<
     { readonly kind: "removed"; readonly changes: RefName | null } | RepoFault
   > =>
@@ -1265,7 +1292,7 @@ export const gitRepo = (
       if (typeof head !== "string") return head;
       const dirty = await changed(found, head);
       if (typeof dirty !== "boolean") return dirty;
-      const unkept = dirty ? await keep(found, head, changes) : null;
+      const unkept = dirty ? await keep(found, head, changes, most) : null;
       if (unkept !== null) return unkept;
       await files.remove(at);
       const unpruned = await prune(found.clone, at);
