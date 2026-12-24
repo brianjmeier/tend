@@ -1002,6 +1002,7 @@ const benchOn = async (
       asked.push(`${handWords(by)} withdrew ${ask}: ${why}`);
       return done("withdrawn", ask);
     },
+    askedBy: () => null,
     close: async (by, ask, why, elsewhere) => {
       asked.push(`${handWords(by)} closed ${ask}: ${why} (${elsewhere})`);
       return done("closed", ask);
