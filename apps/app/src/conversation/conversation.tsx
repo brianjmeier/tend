@@ -26,6 +26,7 @@ import {
   longMessageFile,
   pointedLine,
   SayId,
+  type CallId,
   type Pointed,
   type Answer,
   type KeptProgram,
@@ -634,7 +635,11 @@ export const LOST_WORDS = "The connection dropped — reconnecting";
 export const ANSWER_TAKES_WORDS =
   "This answer accepts text only. Remove the attachments before answering.";
 
-export type Asked = "shown" | "left to the garden";
+export type Asked =
+  | "shown"
+  | "left to the garden"
+  /** Those named stand somewhere else in the same window. */
+  | { readonly shownBut: readonly CallId[] };
 
 export type Transcript = "shown" | "hidden";
 
@@ -785,7 +790,11 @@ export function Talk({
   };
 
   const asks = tendyAsks(data, tendy.id, now);
-  const clearTogether = clearAllsOf(asks);
+  const asksHere =
+    typeof asked === "string"
+      ? asks
+      : asks.filter(({ ask }) => !asked.shownBut.includes(ask));
+  const clearTogether = clearAllsOf(asksHere);
   const boxAnswer = boxAnswerOf(data, tendy.id);
 
   const typedFor = useRef<BoxAnswer | null>(null);
@@ -1822,8 +1831,8 @@ export function Talk({
                 </div>
               </Guard>
             ) : null}
-            {asks.length > 0 && asked === "shown" ? (
-              <Guard name="The asks" given={[asks]} failing={IN_PLACE}>
+            {asksHere.length > 0 && asked !== "left to the garden" ? (
+              <Guard name="The asks" given={[asksHere]} failing={IN_PLACE}>
                 <div
                   data-conversation-asks=""
                   className="min-h-0 divide-y divide-line overflow-y-auto pt-2"
@@ -1833,7 +1842,7 @@ export function Talk({
                     said="press"
                     onAct={onAct}
                   />
-                  {asks.map((ask) => (
+                  {asksHere.map((ask) => (
                     <CallCard
                       key={ask.key}
                       call={ask}
@@ -1939,7 +1948,9 @@ export function Talk({
                 lostKeyboard,
                 needsYou: tendy.state.kind === "waitingOnYou",
                 boxAnswers:
-                  asked === "shown" ? (boxAnswer?.placeholder ?? null) : null,
+                  asked === "left to the garden"
+                    ? null
+                    : (boxAnswer?.placeholder ?? null),
               })}
               draft={
                 held.quotes.length === 0
