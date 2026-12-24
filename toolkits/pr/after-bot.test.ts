@@ -41,14 +41,22 @@ const role = defineRole({
   offeredFirst: false,
 });
 
-const botReview = (id: string, state: string, body: string): Json => ({
+const botReviewAt = (
+  oid: string,
+  id: string,
+  state: string,
+  body: string,
+): Json => ({
   id,
   author: BOT,
   authorAssociation: "NONE",
   state,
   body,
-  commit: { oid: AT },
+  commit: { oid },
 });
+
+const botReview = (id: string, state: string, body: string): Json =>
+  botReviewAt(AT, id, state, body);
 
 const shown = (reviews: readonly Json[]): Pull => ({
   ...pull(1, 1),
@@ -64,10 +72,21 @@ const CLEAN = shown([botReview("RB", "COMMENTED", "3 nitpicks")]);
 const FINDINGS = shown([
   botReview("RB", "COMMENTED", "![P1 Badge] The kettle never closes its lid."),
 ]);
-const DEALT_WITH = shown([
-  botReview("RB", "COMMENTED", "![P1 Badge] The kettle never closes its lid."),
-  botReview("RA", "APPROVED", ""),
-]);
+const DEALT_WITH: Pull = {
+  ...pull(1, 2),
+  reviews: {
+    pageInfo: { hasPreviousPage: false, startCursor: null },
+    nodes: [
+      botReview(
+        "RB",
+        "COMMENTED",
+        "![P1 Badge] The kettle never closes its lid.",
+      ),
+      botReviewAt(head(1, 2), "RC", "COMMENTED", "3 nitpicks"),
+    ],
+  },
+  reviewThreads: { nodes: [] },
+};
 
 const shows = (g: Garden, facts: Pull, times: number): void => {
   Array.from({ length: times }).forEach(() =>
