@@ -3,6 +3,8 @@ import type { Window } from "./seen";
 import { PART_MISSING, quoted } from "./words";
 
 const LONGEST_VALUE = 200;
+// An app can take a moment to show what was set.
+const SHOWS_WITHIN_MS = 700;
 /** What holds a text letter by letter. Anything else can write a number or the name of an option in its own way. */
 const TEXTS = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"];
 
@@ -54,7 +56,7 @@ export const readBack = async (
   const role = seen?.fieldOf(element)?.role;
   const isText = role !== undefined && TEXTS.includes(role);
   const isIn = (held: string): boolean => isHeld(held, value, isText);
-  const now = await mac.holds(doing, target, element, isIn);
+  const now = await mac.holds(doing, target, element, isIn, SHOWS_WITHIN_MS);
   if (now === null) return NOT_READ_BACK;
   return isIn(now.text) ? HOLDS_IT : differs(now.text, value, role);
 };
