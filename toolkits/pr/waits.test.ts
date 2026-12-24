@@ -52,6 +52,7 @@ const sentAt = (head: string, times: number): Asks => ({
     at: NOW - (times - at) * 20 * 60_000,
     sent: true,
     uncertain: null,
+    limited: null,
   })),
 });
 
@@ -313,7 +314,14 @@ describe("what a pull request waits on, at its head", () => {
     const facts = handFacts({});
     const last: Asks = {
       head: HEAD,
-      slots: [{ at: NOW - 14 * 60_000 - 30_000, sent: true, uncertain: null }],
+      slots: [
+        {
+          at: NOW - 14 * 60_000 - 30_000,
+          sent: true,
+          uncertain: null,
+          limited: null,
+        },
+      ],
     };
     expect(
       waitsOf(
@@ -326,6 +334,36 @@ describe("what a pull request waits on, at its head", () => {
         NAMES,
       )[0]?.then,
     ).toContain("waits 1 more minute for");
+  });
+
+  test("an ask the bot answered with its review limit reached counts as none, and waits until the time the bot named", () => {
+    const facts = handFacts({});
+    const last: Asks = {
+      head: HEAD,
+      slots: [
+        { at: NOW - 40 * 60_000, sent: true, uncertain: null, limited: null },
+        {
+          at: NOW - 20 * 60_000,
+          sent: true,
+          uncertain: null,
+          limited: NOW + 21 * 60_000,
+        },
+      ],
+    };
+    const [first] = waitsOf(
+      facts,
+      EMPTY,
+      DEFAULT_RULINGS,
+      looking(facts, last),
+      NOW,
+      AFTER,
+      NAMES,
+    );
+    expect([first?.short, first?.line, first?.then]).toEqual([
+      "Tend asked coderabbitai",
+      "coderabbitai has not reviewed aaaaaaa. Tend asked it 1 of 3 times.",
+      "It said its review limit was reached, so Tend asks it again in 21 more minutes. Do not ask it yourself.",
+    ]);
   });
 
   test("a block stands in for ready", () => {
@@ -369,9 +407,9 @@ describe("what a pull request waits on, at its head", () => {
     const third: Asks = {
       head: HEAD,
       slots: [
-        { at: NOW - 40 * 60_000, sent: true, uncertain: null },
-        { at: NOW - 20 * 60_000, sent: true, uncertain: null },
-        { at: NOW - 60_000, sent: true, uncertain: null },
+        { at: NOW - 40 * 60_000, sent: true, uncertain: null, limited: null },
+        { at: NOW - 20 * 60_000, sent: true, uncertain: null, limited: null },
+        { at: NOW - 60_000, sent: true, uncertain: null, limited: null },
       ],
     };
     expect(
@@ -415,9 +453,9 @@ describe("what a pull request waits on, at its head", () => {
     const lost: Asks = {
       head: HEAD,
       slots: [
-        { at: NOW - 60 * 60_000, sent: true, uncertain: null },
-        { at: NOW - 40 * 60_000, sent: true, uncertain: null },
-        { at: NOW - 20 * 60_000, sent: false, uncertain: null },
+        { at: NOW - 60 * 60_000, sent: true, uncertain: null, limited: null },
+        { at: NOW - 40 * 60_000, sent: true, uncertain: null, limited: null },
+        { at: NOW - 20 * 60_000, sent: false, uncertain: null, limited: null },
       ],
     };
     const [first] = waitsOf(

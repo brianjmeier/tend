@@ -104,6 +104,28 @@ const AT_WORK =
 const RATE_LIMITED =
   /\b(rate limit exceeded|rate[- ]limited|(?:review|usage) limits? (?:reached|exceeded|hit)|reached (?:the|your) (?:review|usage) limit|quota (?:exceeded|reached)|exceeded (?:the|your) quota|too many requests)\b/i;
 
+const LIMIT_ENDS = /\b(?:(?:available|possible) in|wait)\s+([^.\n]*)/i;
+
+const SPAN = /(\d+)\s*(hour|minute|second)s?\b/gi;
+
+const SPAN_MS: Readonly<Record<string, number>> = {
+  hour: 60 * MINUTE_MS,
+  minute: MINUTE_MS,
+  second: 1000,
+};
+
+const limitEnds = (body: string, at: number): number | null => {
+  if (!RATE_LIMITED.test(body)) return null;
+  const spans = [...(LIMIT_ENDS.exec(body)?.[1] ?? "").matchAll(SPAN)];
+  return spans.length === 0
+    ? null
+    : spans.reduce(
+        (end, [, n, unit]) =>
+          end + Number(n) * (SPAN_MS[String(unit).toLowerCase()] ?? 0),
+        at,
+      );
+};
+
 export const RETRY_AFTER_MS = 15 * MINUTE_MS;
 
 export const MOST_ASKS = 3;
@@ -240,6 +262,7 @@ type Slot = {
   readonly at: number;
   readonly sent: boolean;
   readonly uncertain: Uncertain | null;
+  readonly limited: number | null;
 };
 
 export type Asks = { readonly head: string; readonly slots: readonly Slot[] };
@@ -260,8 +283,13 @@ const uncertain = filledSince(
   }),
 );
 const keptSlot = filledSince(
-  { uncertain: null },
-  struct<Slot>({ at: whole, sent: flag, uncertain: nullable(uncertain) }),
+  { uncertain: null, limited: null },
+  struct<Slot>({
+    at: whole,
+    sent: flag,
+    uncertain: nullable(uncertain),
+    limited: nullable(whole),
+  }),
 );
 const keptAsks = nullable(struct<Asks>({ head: text, slots: list(keptSlot) }));
 
@@ -327,7 +355,42 @@ const slotsAt = (asks: Asks | null, head: string): readonly Slot[] =>
 
 const secondOf = (at: number): number => Math.floor(at / 1000) * 1000;
 
-const confirmed = (at: number): Slot => ({ at, sent: true, uncertain: null });
+const confirmed = (at: number): Slot => ({
+  at,
+  sent: true,
+  uncertain: null,
+  limited: null,
+});
+
+const limitedOf = (
+  facts: PrFacts,
+  bot: string | null,
+  slots: readonly Slot[],
+): readonly Slot[] => {
+  if (bot === null) return slots;
+  const said = facts.comments
+    .filter((one) => isBot(facts, one.by) && sameLogin(one.by.login, bot))
+    .map((one) => ({
+      body: one.body,
+      at: Date.parse(one.edited ?? one.at ?? ""),
+    }));
+  return slots.map((slot, index) => {
+    if (!slot.sent || slot.limited !== null) return slot;
+    const next = slots[index + 1];
+    const latest = said
+      .filter(
+        (one) =>
+          one.at >= secondOf(slot.at) &&
+          (next === undefined || one.at < secondOf(next.at)),
+      )
+      .reduce<(typeof said)[number] | null>(
+        (last, one) => (last === null || one.at >= last.at ? one : last),
+        null,
+      );
+    const until = latest === null ? null : limitEnds(latest.body, latest.at);
+    return until === null ? slot : { ...slot, limited: until };
+  });
+};
 
 const inFlight = (slot: Slot, now: number) =>
   (slot.uncertain === null || slot.uncertain.sending !== null) &&
@@ -351,7 +414,7 @@ const reconcile = (
 ): Asks | null => {
   const login = facts.tend;
   if (asks === null || asks.head !== facts.head || login === null) return asks;
-  const slots = asks.slots.flatMap((slot, index): Slot[] => {
+  const found = asks.slots.flatMap((slot, index): Slot[] => {
     if (slot.sent) return [slot];
     const pending = slot.uncertain;
     // The HTTP timer starts only after the claim commits. A live sender
@@ -390,6 +453,7 @@ const reconcile = (
     // read at the point of retry can establish absence.
     return complete ? [] : [slot];
   });
+  const slots = limitedOf(facts, botOf(ask), found);
   return slots.length === asks.slots.length &&
     slots.every((one, i) => one === asks.slots[i])
     ? asks
@@ -402,11 +466,21 @@ const countAt = (asks: Asks | null, head: string, now: number) => {
   const slots = slotsAt(asks, head);
   const posted = slots.filter((one) => one.sent);
   const last = posted.at(-1);
+  const limited = last?.limited ?? null;
   return {
-    asked: posted.length,
+    asked: posted.filter((one) => one.limited === null).length,
     checking: posted.length !== slots.length,
-    wait: last === undefined ? 0 : Math.max(0, last.at + RETRY_AFTER_MS - now),
+    limited: limited !== null,
+    wait:
+      last === undefined
+        ? 0
+        : Math.max(0, (limited ?? last.at + RETRY_AFTER_MS) - now),
   };
+};
+
+export const moreMinutes = (ms: number): string => {
+  const n = Math.max(1, Math.ceil(ms / MINUTE_MS));
+  return n === 1 ? "1 more minute" : `${n} more minutes`;
 };
 
 const othersGreen = (checks: readonly CheckSeen[], bot: string): boolean =>
@@ -460,7 +534,9 @@ const askCount = (
   if (count.asked >= MOST_ASKS)
     return `the review bot was asked three times at ${short(head)}`;
   if (count.wait > 0)
-    return `the last ask at ${short(head)} is less than 15 minutes old`;
+    return count.limited
+      ? `the review bot said its review limit was reached after the last ask at ${short(head)}, so it is asked again in ${moreMinutes(count.wait)}`
+      : `the last ask at ${short(head)} is less than 15 minutes old`;
   return null;
 };
 
@@ -551,7 +627,12 @@ const seenOf = async (
 export type BotNext =
   | { readonly kind: "reviewed" }
   | { readonly kind: "checking"; readonly asked: number }
-  | { readonly kind: "young"; readonly asked: number; readonly ms: number }
+  | {
+      readonly kind: "young";
+      readonly asked: number;
+      readonly ms: number;
+      readonly limited: boolean;
+    }
   | { readonly kind: "resolves"; readonly asked: number }
   | { readonly kind: "used"; readonly asked: number }
   | {
@@ -584,10 +665,10 @@ const botNext = (
 ): BotNext => {
   if (seen.heads.includes(facts.head)) return { kind: "reviewed" };
   const count = countAt(asks, facts.head, now);
-  const { asked, wait, checking } = count;
+  const { asked, wait, checking, limited } = count;
   const stop = askGates(facts, seen, bot, now, afterMs);
   if (checking && stop === null) return { kind: "checking", asked };
-  if (wait > 0) return { kind: "young", asked, ms: wait };
+  if (wait > 0) return { kind: "young", asked, ms: wait, limited };
   if (asked >= MOST_ASKS)
     return resolving && resolveRipe(facts, seen, count, bot)
       ? { kind: "resolves", asked }
@@ -734,6 +815,7 @@ export const askBot = async (
     at: now,
     sent: false,
     uncertain: { ...evidence, sending },
+    limited: null,
   };
   const claim = await commitWaits<string | null>(tend, ref, (repo) => {
     const kept = byWatch(tend) ? recordOf(repo, ref) : null;
@@ -781,7 +863,12 @@ export const askBot = async (
     posted !== null
       ? confirmed(now)
       : uncertain
-        ? { at: now, sent: false, uncertain: { ...evidence, sending: null } }
+        ? {
+            at: now,
+            sent: false,
+            uncertain: { ...evidence, sending: null },
+            limited: null,
+          }
         : null;
   const kept = await changeAsks(tend, ref, (asks) => ({
     asks: settledClaim(asks, facts.head, sending, result),
