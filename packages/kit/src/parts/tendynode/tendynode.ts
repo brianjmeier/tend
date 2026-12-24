@@ -34,6 +34,6 @@ export const TendyNode = part({
   sample: wideOnly(
     "stack",
     "work",
-    'work = Diagram("Active handoff", "flow", [TendyNode("t-fern", "Waiting on checks"), Node("merge", "Land PR #412", ["checks queued"], ["waits on you", "waits"], "same"), Edge("t-fern", "merge", "opens", "solid", "", "same")])',
+    'work = Diagram("Active handoff", "flow", [TendyNode("t-fern", "Waiting on checks"), Node("merge", "Land PR #412", ["checks queued"], ["queued", "plain"], "same"), Edge("t-fern", "merge", "opens", "solid", "", "same")])',
   ),
 });
