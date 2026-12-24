@@ -598,6 +598,7 @@ describe.each(USES)("%s", (_what, call, input, tool) => {
 /** What goes to an app from behind, also once the Tendy has taken over. */
 const FROM_BEHIND = [
   ...USES.filter(([, call]) => call !== "computer.click"),
+  ["opening the app", "computer.open", { app: "Notes" }, "launch_app"] as const,
   ...Object.entries(ACTS).map(
     ([what, { call, input }]) =>
       [
@@ -621,11 +622,11 @@ describe.each(FROM_BEHIND)(
     ) => {
       const window = await page(town(), true);
       await window.takesOver();
-      window.now({ persons: true, front: false });
+      window.now({ persons: true, elsewhere: true });
       let asks = 0;
       window.chat(() => {
         asks += 1;
-        window.now({ front: keyboard === "let-go" });
+        window.now({ elsewhere: keyboard !== "let-go" });
         return keyboard;
       });
       const answer = await window.uses(
@@ -648,9 +649,10 @@ describe.each(FROM_BEHIND)(
       expect(window.sent(tool)).toBeGreaterThan(0);
     });
 
-    test("goes on when the chat does not have the keyboard", async () => {
-      const { answer } = await over("elsewhere");
-      expect(answer.kind).toBe("done");
+    test("waits when something else than the chat has the keyboard, such as a search of macOS", async () => {
+      const { window, answer } = await over("elsewhere");
+      expect(why(answer)).toContain("Something else has the keyboard");
+      expect(window.sent(tool)).toBe(0);
     });
   },
 );
@@ -658,9 +660,9 @@ describe.each(FROM_BEHIND)(
 test("a key does not follow the keyboard from the chat into a password field", async () => {
   const window = await page(town(), true);
   await window.takesOver();
-  window.now({ persons: true, front: false });
+  window.now({ persons: true, elsewhere: true });
   window.chat(() => {
-    window.now({ front: true, secure: true });
+    window.now({ elsewhere: false, secure: true });
     return "let-go";
   });
   const key = await window.uses("computer.key", { ...AT, keys: ["a"] });
@@ -671,7 +673,7 @@ test("a key does not follow the keyboard from the chat into a password field", a
 test("the chat is not asked while the app has the keyboard itself", async () => {
   const window = await page(town(), true);
   await window.takesOver();
-  window.now({ persons: true, front: true });
+  window.now({ persons: true });
   let asks = 0;
   window.chat(() => {
     asks += 1;

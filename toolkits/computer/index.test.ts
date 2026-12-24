@@ -2999,48 +2999,51 @@ describe("the overlay's own Tendy", () => {
     }
   });
 
-  test("out of the overlay, a write into the app beneath Home's chat asks the chat first, goes on once it let the keyboard go, and waits while the person writes there", async () => {
-    const writes = async (keyboard: "let-go" | "writing") => {
-      const { g, tend, mac } = ready();
-      shows(g, tend);
-      await look(tend);
-      await tend.call("computer.takeOver", { why: "sorting" });
-      mac.now({ persons: true, front: false });
-      let asks = 0;
-      g.chat(() => {
-        asks += 1;
-        mac.now({ front: keyboard === "let-go" });
-        return keyboard;
-      });
-      const answer = await tend.call("computer.type", {
-        ...click,
-        text: "milk",
-      });
-      return {
-        answer,
-        asks,
-        typed: mac.asked.some(({ tool }) => tool === "type_text"),
-        told: told(g),
+  test.each([
+    ["a write into", "computer.type", { ...click, text: "milk" }, "type_text"],
+    ["opening again", "computer.open", { app: "Notes" }, "launch_app"],
+  ] as const)(
+    "out of the overlay, %s the app beneath Home's chat asks the chat first, goes on once it let the keyboard go, and waits while the person writes there",
+    async (_what, call, input, tool) => {
+      const does = async (keyboard: "let-go" | "writing") => {
+        const { g, tend, mac } = ready();
+        shows(g, tend);
+        await look(tend);
+        await tend.call("computer.takeOver", { why: "sorting" });
+        mac.now({ persons: true, elsewhere: true });
+        let asks = 0;
+        g.chat(() => {
+          asks += 1;
+          mac.now({ elsewhere: keyboard !== "let-go" });
+          return keyboard;
+        });
+        const answer = await tend.call(call, input);
+        return {
+          answer,
+          asks,
+          sent: mac.asked.some((one) => one.tool === tool),
+          told: told(g),
+        };
       };
-    };
-    const went = await writes("let-go");
-    const waited = await writes("writing");
-    expect([
-      went.answer.kind,
-      went.asks,
-      went.typed,
-      went.told,
-      why(waited.answer),
-      waited.typed,
-    ]).toEqual([
-      "done",
-      1,
-      true,
-      ["shown", "hidden"],
-      expect.stringContaining("writing in Tend's chat"),
-      false,
-    ]);
-  });
+      const went = await does("let-go");
+      const waited = await does("writing");
+      expect([
+        went.answer.kind,
+        went.asks,
+        went.sent,
+        went.told,
+        why(waited.answer),
+        waited.sent,
+      ]).toEqual([
+        "done",
+        1,
+        true,
+        ["shown", "hidden"],
+        expect.stringContaining("writing in Tend's chat"),
+        false,
+      ]);
+    },
+  );
 
   test("taking over again while it is out stays out, and does not ask the overlay where it stands", async () => {
     const { g, tend, mac } = ready();

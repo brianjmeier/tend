@@ -353,6 +353,8 @@ type Now = {
   readonly secure: boolean;
   /** Whether what the person types may go to that app. */
   readonly persons: boolean;
+  /** Whether macOS names another program than that app for the keyboard. */
+  readonly elsewhere: boolean;
   /** Whether an Open or Save panel of the app is up, or that the Mac cannot tell. */
   readonly panel: "none" | "up" | "unsure";
   readonly front: boolean;
@@ -440,6 +442,7 @@ export const playMac = (
   let now: Now = {
     secure: false,
     persons: false,
+    elsewhere: false,
     panel: "none",
     front: true,
     lands: true,
@@ -497,6 +500,7 @@ export const playMac = (
             path: `/Applications/${name}.app`,
             app,
             persons: now.persons,
+            elsewhere: now.elsewhere,
           };
     }
     if (told.action === "owners") {
@@ -532,6 +536,7 @@ export const playMac = (
           ...owner,
           secure: now.secure,
           persons: now.persons,
+          elsewhere: now.elsewhere,
           panel: now.panel,
           ...(told.points === undefined
             ? {}

@@ -446,6 +446,7 @@ enum Mac {
                      pointer: try question.points().map { Pointer(front: frontApp() == pid, lands: lands($0, in: window, at: frame, ours: drawings(shown), taking: takesPointer)) },
                      field: field?.is,
                      persons: isPersons(pid),
+                     elsewhere: isElsewhere(pid),
                      holds: try question.reads() ? field?.part.flatMap { heldText(attribute($0, kAXValueAttribute)) } : nil)
     }
 
@@ -454,6 +455,8 @@ enum Mac {
         let top = (onScreen() ?? []).first { $0[kCGWindowLayer as String] as? Int == 0 }
         return mayBeTypedIn(pid, named: frontApp(), front: inFront(), top: top?[kCGWindowOwnerPID as String] as? pid_t)
     }
+
+    nonisolated static func isElsewhere(_ pid: pid_t) -> Bool { ![0, pid].contains(frontApp()) }
 
     nonisolated static let MOST_PARTS = 4_000
 
@@ -597,9 +600,11 @@ enum Mac {
         let names = ["CFBundleDisplayName", "CFBundleName"].compactMap { info[$0] as? String }
         let shown = names.first ?? app.deletingPathExtension().lastPathComponent
         let maker = Maker.of(app: app)
+        let own = NSWorkspace.shared.runningApplications.filter { isRunning($0.bundleURL?.resolvingSymlinksInPath(), $0.bundleIdentifier, as: app, bundle) }
+            .map(\.processIdentifier).first(where: isPersons)
         return Found(path: app.path, app: Identity(maker, name: shown, tend: [maker.bundle, bundle].contains(TEND_BUNDLE),
             left: leavesOut(excluded, bundle: bundle, name: shown, apps: names + enclosingApps(app) { _ in [] }), service: false),
-            persons: NSWorkspace.shared.runningApplications.contains { $0.bundleURL?.resolvingSymlinksInPath() == app && isPersons($0.processIdentifier) })
+            persons: own != nil, elsewhere: own.map(isElsewhere) ?? false)
     }
 
     /// The titles of an app's menus from the left. The first is always the Apple menu, whatever it is called.

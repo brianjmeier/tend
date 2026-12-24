@@ -499,6 +499,8 @@ struct Standing: Encodable {
     let field: FieldNow?
     /// Whether what the person types now may go to that app.
     let persons: Bool
+    /// Whether macOS names another program for the keyboard.
+    let elsewhere: Bool
     /// What that field holds, where that was asked and can be read.
     let holds: String?
 }
@@ -515,9 +517,13 @@ struct Pointer: Encodable {
 struct Found: Encodable {
     let path: String
     let app: Identity
-    /// Whether what the person types now may go to that app.
+    /// Whether what the person types now may go to that app, and whether macOS names another program for the keyboard all the same.
     let persons: Bool
+    let elsewhere: Bool
 }
+
+/// Whether a program that runs is that app, or another copy of it.
+func isRunning(_ program: URL?, _ bundle: String?, as app: URL, _ wanted: String) -> Bool { program == app || (wanted != "" && bundle == wanted) }
 
 struct Hidden: Encodable {
     let kind = "hidden"

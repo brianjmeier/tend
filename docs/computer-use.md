@@ -262,13 +262,14 @@ why: the screen is locked, the app is starting or not responding, or the window
 is a popup whose rows are in another one.
 
 The overlay's chat has the keyboard while it is open. When a Tendy that has taken
-over clicks, or writes, presses a key or chooses from a menu in the app beneath, the
-chat lets go of it and stays open. Once you have pressed in its box
+over clicks, or writes, presses a key or chooses from a menu in the app beneath, or
+opens that app again, the chat lets go of it and stays open. Once you have pressed in its box
 or put anything there, it keeps the keyboard until you send or close it, however
 long you think. What the Tendy wanted is then refused, and it hears that you are writing.
 That is so too while another field, a menu or a picker is open there, while
 you dictate, and for five seconds after you opened the chat, sent from it or pressed
-anything else in it. When the open chat has lost the keyboard, its box says "Press
+anything else in it. While something else has the keyboard over the app, such as a
+search of macOS, nothing is sent to that app, and the Tendy hears to wait. When the open chat has lost the keyboard, its box says "Press
 here to type". The shortcut that opens the chat gives it the keyboard back as well.
 When the chat closes, the keyboard goes back to your app. If macOS does not do that, a
 note beside Tendy says so.

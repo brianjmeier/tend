@@ -157,6 +157,9 @@ const SECURE_WHEN_OVER = `${SECURE} If the page you work in has its cursor in a 
 const NOT_IN_FRONT =
   "That window could not be brought to the front, so nothing was sent. Work in it in the background, or try again.";
 
+const KEYBOARD_ELSEWHERE =
+  "Something else has the keyboard over that app, such as a search of macOS that the person opened, so nothing was sent. Wait until it is closed, then try again, or leave it to the person.";
+
 const WRITING =
   "The person is writing in Tend's chat, which has the keyboard, so nothing was sent. Give the computer back and go on in the background if you can. If not, wait until they have sent it.";
 
@@ -191,6 +194,8 @@ type Standing = {
   readonly field: FieldNow | null;
   /** Whether what the person types may go to that app. It may unless the Mac says that it does not. */
   readonly persons: boolean;
+  /** Whether the Mac names another program for the keyboard, such as Home's chat over that app. */
+  readonly elsewhere: boolean;
   /** What that field holds. Null when it was not asked or cannot be read. */
   readonly holds: string | null;
 };
@@ -223,6 +228,7 @@ const standingIn = (said: Said | null): Standing | null => {
         : null,
     field,
     persons: said?.persons !== false,
+    elsewhere: said?.elsewhere === true,
     holds: typeof said?.holds === "string" ? said.holds : null,
   };
 };
@@ -855,25 +861,33 @@ const macOn = (tend: Tend): Mac => {
       throw held("denied", tool === "launch_app" ? OPEN_ALREADY : ONLY_OVER);
   };
 
-  /** The window right before something goes to its app from behind, judged anew once Home's chat let the keyboard go. Over an app in front the chat can still have it after the Tendy took over. */
-  const standsClear = async (
+  /** Reads how an app stands right before something goes to it from behind. While Home's chat has the keyboard over an app in front, it is asked to let go, and the app is read anew. Anything else that has it, such as a search of macOS, keeps it. */
+  const withKeyboard = async <
+    Now extends Pick<Standing, "persons" | "elsewhere">,
+  >(
+    doing: Doing,
+    read: () => Promise<Now>,
+  ): Promise<Now> => {
+    const now = await read();
+    if (!isOver(doing.who.tendy) || !now.persons || !now.elsewhere) return now;
+    await chatLetsGo(doing);
+    const after = await read();
+    if (after.persons && after.elsewhere)
+      throw held("unreachable", KEYBOARD_ELSEWHERE);
+    return after;
+  };
+
+  const standsClear = (
     doing: Doing,
     target: Window,
     more: Fields,
     judges: (now: Standing) => void,
-  ): Promise<Standing> => {
-    const read = async (): Promise<Standing> => {
-      const now = await stands(doing, target, {
-        ...more,
-        ...(isOver(doing.who.tendy) ? { points: [] } : {}),
-      });
+  ): Promise<Standing> =>
+    withKeyboard(doing, async () => {
+      const now = await stands(doing, target, more);
       judges(now);
       return now;
-    };
-    const now = await read();
-    const isWithoutKeyboard = now.persons && now.pointer?.front === false;
-    return isWithoutKeyboard && (await chatLetsGo(doing)) ? read() : now;
-  };
+    });
 
   /** Gives a field of a web page the keyboard of its page before its value is set. Some apps do that only in front, and only a Tendy that has taken over brings a window there. */
   const givesKeyboard = async (
@@ -1181,8 +1195,16 @@ const macOn = (tend: Tend): Mac => {
       });
       doing.signal.throwIfAborted();
       return windowsNow(doing, async () => {
-        const persons = (await read())?.persons !== false;
-        staysOutOfTheWay("launch_app", { secure: false, persons }, tendy);
+        await withKeyboard(doing, async () => {
+          const said = await read();
+          const now = {
+            secure: false,
+            persons: said?.persons !== false,
+            elsewhere: said?.elsewhere === true,
+          };
+          staysOutOfTheWay("launch_app", now, tendy);
+          return now;
+        });
         return call(doing, tendy, "launch_app", { name: path });
       });
     },

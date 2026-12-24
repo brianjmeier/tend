@@ -352,7 +352,7 @@ enum Tests {
         precondition(near(one, one.offsetBy(dx: 1, dy: -1)) && !near(one, two))
         let folder = URL(fileURLWithPath: "/Applications/Tend Beta.app/Contents/MacOS")
         precondition(isTends(program: folder.appendingPathComponent("tend-window"), beside: folder) && !isTends(program: nil, beside: folder) && !isTends(program: URL(fileURLWithPath: "/Applications/Notes.app/Contents/MacOS/Notes"), beside: folder))
-        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: true, panel: .unsure, pointer: Pointer(front: true, lands: false), field: .same, persons: true, holds: "Porto"))
+        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: true, panel: .unsure, pointer: Pointer(front: true, lands: false), field: .same, persons: true, elsewhere: false, holds: "Porto"))
         let read = try JSONSerialization.jsonObject(with: line) as? [String: Any]
         let said = read?["said"] as? [String: Any]
         precondition(read?["ask"] as? Int == 9 && said?["pid"] as? Int == 4 && said?["secure"] as? Bool == true && said?["panel"] as? String == "unsure" && (said?["app"] as? [String: Any])?["left"] as? Bool == true && (said?["pointer"] as? [String: Bool]) == ["front": true, "lands": false] && said?["field"] as? String == "same" && said?["holds"] as? String == "Porto" && line.last == 0x0A)
@@ -536,6 +536,10 @@ enum Tests {
         precondition(persons(named: 41, front: 41, top: 41) && !persons(named: 50, front: 50, top: 50) && !persons(named: 0, front: 50, top: 50))
         precondition(persons(named: 0, front: 41, top: 41) && persons(named: 0, front: -1, top: nil), "in doubt it may")
         precondition(persons(named: 50, front: 41, top: 41) && persons(named: 50, front: 41, top: 50) && persons(named: 50, front: 50, top: 41), "while the person writes in Home's chat, the app beneath stays theirs")
+        let copy = URL(fileURLWithPath: "/Users/me/Applications/Notes.app")
+        let app = URL(fileURLWithPath: "/Applications/Notes.app")
+        precondition(isRunning(app, nil, as: app, "") && isRunning(copy, "com.apple.Notes", as: app, "com.apple.Notes"), "a second copy of an app is that app")
+        precondition(!isRunning(copy, "com.apple.Mail", as: app, "com.apple.Notes") && !isRunning(copy, "", as: app, "") && !isRunning(nil, nil, as: app, "com.apple.Notes"))
         let asked = try question(#"{"ask":3,"action":"focus","window":7,"over":true,"raised":true,"field":{"role":"AXTextField","name":"Town","x":10,"y":20}}"#)
         let line = try String(decoding: answerLine(asked.ask, Focused(.same, isChrome: true, isFront: { false }, isSecure: { false }, isPersons: { true }, has: { true }, gives: {}, waits: {}, again: { .same })), as: UTF8.self)
         precondition(line.contains(#""persons":true"#) && line.contains(#""secure":false"#), line)
