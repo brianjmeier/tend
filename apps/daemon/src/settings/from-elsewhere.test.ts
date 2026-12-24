@@ -259,7 +259,7 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
       [GATE_SAFETY, RULES, DECISIONS, REBUILDABLE_FOLDERS],
     ],
   ] as const)(
-    "%s, takes each setting from Home wherever it runs, and from there what lets calls through or names what Tend deletes",
+    "%s, takes each setting from Home wherever it runs, and from there what lets calls through",
     async (_where, sitsHere, ownHere) => {
       const allowed: ReadonlyMap<string, Json> = new Map([
         [RULES, rule("allow", "ls")],
@@ -782,6 +782,23 @@ describe("the computer the person sits at, with Home on another machine", () => 
       [],
       [{ value: own, from: { kind: "chosen", at: HOME } }],
     ]);
+  });
+
+  test("keeps its own folders Tend deletes, and none of Home's count there, while a linked machine takes Home's", async () => {
+    const homes = [{ folder: "src" }];
+    const theirs = new Map([[REBUILDABLE_FOLDERS, homes]]);
+    const [here, linked] = await Promise.all([
+      homeThere(true, theirs),
+      homeThere(false, theirs),
+    ]);
+    const next = { folder: ".next" };
+    expect((await here.add(MACHINE, REBUILDABLE_FOLDERS, next)).kind).toBe(
+      "done",
+    );
+    expect([
+      here.items(SHELF, REBUILDABLE_FOLDERS),
+      linked.items(SHELF, REBUILDABLE_FOLDERS).map((one) => one.value),
+    ]).toEqual([[{ value: next, from: MACHINE }], homes]);
   });
 
   test("a linked machine keeps none of its own, and takes each of Home's", async () => {

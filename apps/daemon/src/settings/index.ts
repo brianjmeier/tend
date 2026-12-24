@@ -19,7 +19,6 @@ import {
   type RoleId,
   type TendyId,
   type JobId,
-  tendJobId,
   tendJobListed,
 } from "../../../../packages/protocol/src/index";
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers";
@@ -207,8 +206,6 @@ export const uncarriedWords = (id: string, toolkit: string): string =>
   `${id} is a setting of ${toolkit}, and no role carries ${toolkit}: carry it for a role through roles.carry, then read it again`;
 
 const GARDENS_JOB = tendJobListed("gardens");
-
-const SAFETY = tendJobId("safety");
 
 const jobIn =
   (jobs: ReadonlyMap<JobId, ListedJob>) =>
@@ -528,11 +525,10 @@ export const settingsOn = async (
     return { value: items.map((item) => item.value), from, items };
   };
 
-  /** Whether a setting lists what Safety allows and refuses, on the machine the person sits at. What it allows there is kept there. */
-  const allowsHere = ({ critical, job, control }: Declared): boolean =>
+  /** Whether a list widens what may happen on the machine the person sits at only by what is kept there, as its declaration says. */
+  const allowsHere = ({ critical, control }: Declared): boolean =>
     options.sitsHere &&
-    job.id === SAFETY &&
-    critical?.tightens !== undefined &&
+    critical?.widensOnlyHere === true &&
     listOf(control) !== null;
 
   /** Whether a garden on another machine decides a setting for a Tendy hosted here. The machine the person sits at decides each, Home each but whether calls are reviewed and what is allowed on that machine, and any other garden only what is not critical. */
