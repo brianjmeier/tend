@@ -262,6 +262,7 @@ describe("pr.handedIn and the most files a pull request may change", () => {
     const handed = await builder.call("build.handIn", {
       branch,
       head,
+      why: "Silent.",
       summary: "Sing.",
     });
     expect([
@@ -284,6 +285,7 @@ describe("pr.handedIn and the most files a pull request may change", () => {
     const handed = await builder.call("build.handIn", {
       branch,
       head,
+      why: "Silent.",
       summary: "Sing.",
     });
     expect([doneOf(handed), posts(g)]).toEqual([
