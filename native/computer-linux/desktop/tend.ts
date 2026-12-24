@@ -1,4 +1,9 @@
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 
 import {
   ALLOWED_APPS,
@@ -21,6 +26,15 @@ const { program, clock, env, processes } = realWorld();
 Object.assign(g.world.world, { program, clock, env, processes });
 
 export type Tendy = ReturnType<typeof g.wear>;
+/** The probe apps that a Tendy is allowed to use. */
+export const APPS = ["gtk", "qt", "electron"] as const;
+export type App = (typeof APPS)[number];
+export type Windows = Readonly<Record<App, number>>;
+/** Tries one promise, and gives true or what broke it. */
+export type Check = (
+  promise: string,
+  is: () => Promise<boolean | string>,
+) => Promise<void>;
 export type Window = {
   readonly window: number;
   readonly app: string;
@@ -145,6 +159,46 @@ export const arrives = async (
 export const shell = async (...words: readonly string[]): Promise<string> => {
   const ran = Bun.spawn([...words], { stdout: "pipe", stderr: "ignore" });
   return (await new Response(ran.stdout).text()).trim();
+};
+
+/** How many windows are on the screen, menus among them. */
+export const shownNow = async (): Promise<number> =>
+  (await shell("xdotool", "search", "--onlyvisible", "--name", "")).split("\n")
+    .length;
+/** Puts the windows of the apps apart, so that none lies wholly under another, whatever order they opened in. */
+export const spread = async (windows: Windows): Promise<void> => {
+  for (const [app, x, y] of [
+    ["gtk", 10, 60],
+    ["qt", 380, 90],
+    ["electron", 740, 60],
+  ] as const)
+    await shell(
+      ...["xdotool", "windowmove", String(windows[app])],
+      ...[x, y].map(String),
+    );
+  await Bun.sleep(300);
+};
+
+/** Has an app put something over its own window: "second" is another window of it. Gives what takes that away again. */
+export const puts = async (
+  app: App,
+  over: "menu" | "dialog" | "tooltip" | "second",
+): Promise<{
+  readonly isThere: () => Promise<boolean>;
+  readonly goes: () => Promise<void>;
+}> => {
+  const without = await shownNow();
+  const isThere = async () => (await shownNow()) > without;
+  const until = async (isOpen: boolean): Promise<void> => {
+    writeFileSync(`/tmp/log/${app}.do`, isOpen ? over : "");
+    for (let tries = 0; tries < 60; tries += 1) {
+      await Bun.sleep(50);
+      if ((await isThere()) === isOpen) return Bun.sleep(150);
+    }
+    throw new Error(`${app}: ${over} never ${isOpen ? "came" : "went"}`);
+  };
+  await until(true);
+  return { isThere, goes: () => until(false) };
 };
 
 export const isWayland = process.env.XDG_SESSION_TYPE === "wayland";

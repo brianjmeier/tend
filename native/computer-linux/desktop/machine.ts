@@ -2,14 +2,13 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { $ } from "bun";
 
-import { PROMISES } from "./combinations";
-
 /**
  * Tries computer use on a whole computer: a virtual machine started from the distribution's own disk image, with its kernel,
  * systemd, logind, polkit, display manager and packages, where somebody signs in at the login screen.
  * It is still no hardware of its own. Needs KVM, qemu and genisoimage, so GitHub's x64 machines run it.
  *
  *   run.sh helper && machine.ts debian-xfce TIMES
+ *   run.sh helper && machine.ts debian-xfce 1 letters 10     only one group of the promises, as promises.ts names them
  */
 
 type Machine = {
@@ -69,7 +68,7 @@ const MACHINES: Readonly<Record<string, Machine>> = {
   },
 };
 
-const [name = "", count = "1"] = process.argv.slice(2);
+const [name = "", count = "1", ...only] = process.argv.slice(2);
 const machine = MACHINES[name];
 if (machine === undefined) throw new Error(`No machine is called ${name}.`);
 
@@ -110,7 +109,14 @@ await $`genisoimage -quiet -output ${join(work, "seed.iso")} -volid cidata -joli
 const monitor = join(work, "monitor");
 const qemu = Bun.spawn(
   [
-    ...["qemu-system-x86_64", "-machine", "q35,accel=kvm", "-cpu", "host"],
+    // Without the old mouse and keyboard ports, or QEMU takes that mouse for the person's.
+    ...[
+      "qemu-system-x86_64",
+      "-machine",
+      "q35,accel=kvm,i8042=off",
+      "-cpu",
+      "host",
+    ],
     ...[
       "-smp",
       "4",
@@ -146,6 +152,8 @@ process.on("exit", () => qemu.kill(9));
 const SSH = [
   ...["-i", key, "-o", "StrictHostKeyChecking=no", "-o", "LogLevel=ERROR"],
   ...["-o", "UserKnownHostsFile=/dev/null", "-o", "ConnectTimeout=5"],
+  // A machine that starts anew says no goodbye.
+  ...["-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=4"],
 ];
 const to = `${machine.admin}@127.0.0.1`;
 /** One word for the shell on the other side of ssh. */
@@ -195,14 +203,14 @@ await until("The machine answers.", 240, () =>
 );
 await root("mkdir -p /setup /opt/tend && chmod 777 /setup /opt/tend");
 await $`bun build ${join(HERE, "promises.ts")} ${join(HERE, "pointer.ts")} ${join(HERE, "screens.ts")} --target bun --outdir ${join(work, "bundle")}`.quiet();
-await $`scp -q ${SSH} -P 2222 -r ${["images", "probe", "in.sh", "probes.sh", "machine.sh", "hand.py", "hold.py", "press.py", "cover.py", "flood.py", "portal.py"].map((file) => join(HERE, file))} ${join(work, "bundle")} ${to}:/setup/`;
+await $`scp -q ${SSH} -P 2222 -r ${["images", "probe", "in.sh", "probes.sh", "machine.sh", "hand.py", "held.py", "hold.py", "press.py", "cover.py", "flood.py", "portal.py", "races.py"].map((file) => join(HERE, file))} ${join(work, "bundle")} ${to}:/setup/`;
 await $`scp -q ${SSH} -P 2222 -r ${join(KEPT, "built-amd64", "bin")} ${join(KEPT, "built-amd64", "share")} ${to}:/opt/tend/`;
-await root(`bash /setup/machine.sh ${name} >/var/log/machine.log 2>&1`).catch(
-  async (error: unknown) => {
-    console.error(await root("tail -n 40 /var/log/machine.log"));
-    throw error;
-  },
-);
+await root(
+  `timeout 900 bash /setup/machine.sh ${name} </dev/null >/var/log/machine.log 2>&1`,
+).catch(async (error: unknown) => {
+  console.error(await root("tail -n 40 /var/log/machine.log"));
+  throw error;
+});
 say("Its desktop is installed.");
 const boot = await root("cat /proc/sys/kernel/random/boot_id");
 await root("systemctl reboot").catch(() => "");
@@ -228,79 +236,66 @@ const about = await root(
     ". /etc/os-release; echo $PRETTY_NAME, kernel $(uname -r), $(systemd-detect-virt)",
     "echo system: $(systemctl is-system-running), polkit: $(systemctl is-active polkit), display manager: $(systemctl show -P Id display-manager.service) $(systemctl is-active display-manager)",
     "for one in $(loginctl list-sessions --no-legend | awk '{print $1}'); do loginctl show-session $one -p Name -p Type -p Class -p Seat -p Service -p State | tr '\\n' ' '; echo; done",
+    "echo; sudo -u person env $(grep -E '^(DISPLAY|XAUTHORITY)=' /tmp/desktop.env | tr '\\n' ' ') xinput list --name-only 2>&1 | tr '\\n' ';'; echo",
     "grep -E '^(XDG_SESSION_TYPE|XDG_CURRENT_DESKTOP|DISPLAY|WAYLAND_DISPLAY)=' /tmp/desktop.env | tr '\\n' ' '",
   ].join("; "),
 );
 console.log(about);
 writeFileSync(join(found, "about.txt"), `${about}\n`);
 
+let nth = 1;
 const inDesktop = (command: string) =>
-  $`ssh ${SSH} -p 2222 ${to} sudo -u person env HOME=/home/person HAND_AT=10.0.2.2:5901 ${`"HAND_MOUSE=QEMU QEMU USB Tablet"`} /desk/in.sh ${command.split(" ")}`.nothrow();
+  $`ssh ${SSH} -p 2222 ${to} sudo -u person env HOME=/home/person NTH=${nth} HAND_AT=10.0.2.2:5901 ${`"HAND_MOUSE=QEMU QEMU USB Tablet"`} /desk/in.sh ${command.split(" ")}`.nothrow();
 const [ends] = machine.expects;
 let missed = 0;
-for (let nth = 1; nth <= Number(count); nth += 1) {
+/** Opens the probe apps anew and runs a script beside them, and keeps what it found in a folder of that name. */
+const runs = async (
+  as: string,
+  apps: string,
+  script: string,
+): Promise<void> => {
   await root(
     "pkill -u person -f 'probe-|xterm' || true; sleep 1; rm -rf /tmp/log/* /tmp/copy /tmp/electron",
   );
-  await inDesktop("/desk/probes.sh gtk");
+  await inDesktop(`/desk/probes.sh ${apps}`);
   await Bun.sleep(8000);
   const ran = await inDesktop(
-    `timeout 400 /opt/tend/bin/tend-daemon /desk/bundle/promises.js ${machine.expects.join(" ")}`,
+    `timeout 1500 /opt/tend/bin/tend-daemon /desk/bundle/${script}`,
   ).quiet();
   const said = `${ran.stdout}${ran.stderr}`;
-  const last = said.trimEnd().split("\n").at(-1);
-  say(`Try ${nth} of ${PROMISES[ends]} promises: ${last}`);
-  await picture(`after-${nth}`);
-  const folder = join(found, String(nth));
+  say(`${as}: ${said.trimEnd().split("\n").at(-1)}`);
+  const folder = join(found, as);
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "said.txt"), said);
   await $`scp -q ${SSH} -P 2222 -r ${to}:/tmp/log/. ${folder}`.nothrow();
-  if (ran.exitCode === 0) continue;
+  await picture(`after-${as}`);
+  if (ran.exitCode === 0) return;
   missed += 1;
-  console.log(
-    said
-      .split("\n")
-      .filter((line) => !line.startsWith("kept"))
-      .join("\n"),
-  );
-}
+  const lines = said.split("\n");
+  console.log(lines.filter((line) => !line.startsWith("kept")).join("\n"));
+};
+if (only.length > 0)
+  await runs("alone", "gtk", `promises.js ${only.join(" ")}`);
+for (; only.length === 0 && nth <= Number(count); nth += 1)
+  await runs(String(nth), "gtk", `promises.js ${machine.expects.join(" ")}`);
 /** Two screens side by side, as a person sets them. X11 can scale one of them only by showing more on it. */
-const tries = async (how: "plain" | "scaled"): Promise<void> => {
+for (const how of ends === "supported" && only.length === 0
+  ? ["plain", "scaled"]
+  : []) {
   await $`python3 ${join(HERE, "hand.py")} screens 1024x768`.env({
     ...process.env,
     HAND_AT: "127.0.0.1:5902",
   });
   await Bun.sleep(3000);
   await inDesktop(
-    `xrandr --output Virtual-2 --auto --right-of Virtual-1 --scale ${how === "plain" ? "1x1" : "1.5x1.5"}`,
+    `xrandr --output Virtual-1 --auto --pos 0x0 --output Virtual-2 --auto --right-of Virtual-1 --scale ${how === "plain" ? "1x1" : "1.5x1.5"}`,
   );
   // Xfce asks what to do with a new screen, and that is done.
   await root("sleep 2; pkill -f [x]fce4-display-settings || true");
-  await root(
-    "pkill -u person -f 'probe-|xterm' || true; sleep 1; rm -rf /tmp/log/* /tmp/electron",
+  await runs(
+    `screens-${how}`,
+    "terminal gtk qt electron secret",
+    `screens.js ${how}`,
   );
-  await inDesktop("/desk/probes.sh terminal gtk qt electron secret");
-  await Bun.sleep(8000);
-  const ran = await inDesktop(
-    `timeout 300 /opt/tend/bin/tend-daemon /desk/bundle/screens.js ${how}`,
-  ).quiet();
-  const said = `${ran.stdout}${ran.stderr}`;
-  say(`Two screens, ${how}: ${said.trimEnd().split("\n").at(-1)}`);
-  const folder = join(found, `screens-${how}`);
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, "said.txt"), said);
-  await $`scp -q ${SSH} -P 2222 -r ${to}:/tmp/log/. ${folder}`.nothrow();
-  if (ran.exitCode === 0) return;
-  missed += 1;
-  console.log(
-    said
-      .split("\n")
-      .filter((line) => !line.startsWith("kept"))
-      .join("\n"),
-  );
-};
-if (ends === "supported") {
-  await tries("plain");
-  await tries("scaled");
 }
 process.exit(missed === 0 ? 0 : 1);

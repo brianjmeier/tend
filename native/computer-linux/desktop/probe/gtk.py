@@ -91,9 +91,8 @@ def field(name, secret):
     return entry
 
 
-name = field("Name", False)
-field("Notes", False)
-field("Password", True)
+fields = {one: field(one, one == "Password") for one in ("Name", "Notes", "Password")}
+name = fields["Name"]
 amount = Gtk.SpinButton.new_with_range(0, 100, 1)
 amount.get_accessible().set_name("Amount")
 amount.connect("value-changed", lambda one: log("changed", field="Amount", value=one.get_value()))
@@ -153,6 +152,8 @@ def second():
         entry.connect("changed", lambda one, name=name: log("changed", field=name, value=one.get_text()))
         held.add(entry)
     other.connect("key-press-event", lambda _, e: log("key", key=Gdk.keyval_name(e.keyval), window="two"))
+    other.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+    other.connect("button-press-event", lambda *_: log("press", window="two"))
     other.add(held)
     other.show_all()
     return other
@@ -172,7 +173,15 @@ def does():
     if word == over["word"]:
         return True
     over["word"] = word
+    # The app puts its own cursor in a field, as many do after a click or a while.
+    if word.startswith("at "):
+        one = word.split()[1]
+        fields[one].grab_focus()
+        log("cursor", field=next(each for each in fields if fields[each].is_focus()))
+        return True
     menu.popdown()
+    # A menu that no press opened keeps the keyboard when it closes.
+    Gdk.Display.get_default().get_default_seat().ungrab()
     for one in over["windows"]:
         one.destroy()
     opens = {"dialog": about, "tooltip": tooltip, "second": second}.get(word)

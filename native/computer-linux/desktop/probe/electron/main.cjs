@@ -63,6 +63,7 @@ app.whenReady().then(() => {
   const menu = Menu.buildFromTemplate(
     ["Save Note", "Choose File", "About", "Another"].map((label) => ({
       label,
+      click: () => log("menu", { item: label }),
     })),
   );
   let word = "";
@@ -73,7 +74,7 @@ app.whenReady().then(() => {
     other.webContents.on("before-input-event", (_, { type, key }) => {
       if (type === "keyDown") log("key", { key, window: "two" });
     });
-    other.loadURL(`data:text/html,${html}`);
+    other.loadURL(`data:text/html,${encodeURIComponent(html)}`);
     return () => other.destroy();
   };
   const opens = {
@@ -102,14 +103,31 @@ app.whenReady().then(() => {
       ),
     second: () =>
       small(
-        { width: 300, height: 300, title: `Probe ${NAME} two` },
-        `<title>Probe ${NAME} two</title><input autofocus aria-label="Other"><input type="password" aria-label="Pin">`,
+        {
+          ...{ width: 300, height: 300, title: `Probe ${NAME} two` },
+          webPreferences: { nodeIntegration: true, contextIsolation: false },
+        },
+        `<title>Probe ${NAME} two</title><input autofocus aria-label="Other"><input type="password" aria-label="Pin"><script>
+          const log = (what, facts) => require("electron").ipcRenderer.send("log", what, facts);
+          for (const one of document.querySelectorAll("input"))
+            one.addEventListener("input", () => log("changed", { field: one.ariaLabel, value: one.value }));
+          addEventListener("mousedown", () => log("press", { window: "two" }));
+        </script>`,
       ),
   };
   setInterval(() => {
     const now = existsSync(DO) ? readFileSync(DO, "utf8").trim() : "";
     if (now === word) return;
     word = now;
+    // The app puts its own cursor in a field, as many do after a click or a while.
+    if (now.startsWith("at ")) {
+      window.webContents
+        .executeJavaScript(
+          `document.querySelector('[aria-label="${now.split(" ")[1]}"]').focus(); document.activeElement.ariaLabel`,
+        )
+        .then((field) => log("cursor", { field }));
+      return;
+    }
     closes();
     closes = opens[now]?.() ?? (() => {});
   }, 50);

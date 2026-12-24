@@ -21,7 +21,7 @@ else
   # shellcheck disable=SC2016
   echo 'Server = https://archive.archlinux.org/repos/2026/12/20/$repo/os/$arch' >/etc/pacman.d/mirrorlist
   # The image makes its keys when it first starts.
-  systemctl start --wait pacman-init.service || true
+  systemctl start pacman-init.service
   pacman -Syyuu --noconfirm --noprogressbar
   pacman -S --noconfirm --noprogressbar --needed unzip jq gcc pkgconf fakeroot debugedit which hyprland mesa ttf-dejavu at-spi2-core \
     gtk3 python-gobject python-cairo python-pyqt6 xorg-xprop xorg-xwininfo xdotool wmctrl imagemagick xterm

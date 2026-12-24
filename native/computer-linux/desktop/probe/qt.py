@@ -2,7 +2,7 @@
 import json, os, sys, time
 from PyQt6.QtCore import QEvent, QObject, QPoint, Qt, QTimer
 from PyQt6.QtWidgets import (QApplication, QFileDialog, QLabel, QLineEdit, QDialog, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
-                             QSlider, QSpinBox, QToolTip, QVBoxLayout, QWidget)
+                             QSlider, QSpinBox, QVBoxLayout, QWidget)
 
 NAME = os.environ["PROBE_NAME"]
 EMPTY = "/tmp/empty"
@@ -22,9 +22,15 @@ class Canvas(QWidget):
         log("release", x=e.position().x(), y=e.position().y(), button=e.button().value)
 
 
+class Second(QWidget):
+    def mousePressEvent(self, e):
+        log("press", window="two")
+
+
 class Keys(QObject):
     def eventFilter(self, target, event):
-        if event.type() == QEvent.Type.KeyPress and target is app.focusWidget():
+        # A window nobody has clicked in has no widget with the keyboard, and gets its keys itself.
+        if event.type() == QEvent.Type.KeyPress and isinstance(target, QWidget) and target is (target.window().focusWidget() or target.window()):
             where = {} if target.window() is window else {"window": "two"}
             log("key", key=event.text() or str(event.key()), held=event.modifiers().value, **where)
         return False
@@ -65,8 +71,9 @@ box = QVBoxLayout(body)
 add = QPushButton("Add")
 add.clicked.connect(lambda: log("clicked", button="Add"))
 box.addWidget(add)
+fields = {}
 for name in ("Name", "Notes", "Password"):
-    entry = QLineEdit()
+    entry = fields[name] = QLineEdit()
     entry.setAccessibleName(name)
     entry.setPlaceholderText(name)
     if name == "Password":
@@ -107,19 +114,28 @@ def about():
     return dialog
 
 
+def tooltip():
+    # Qt takes one of its own away as soon as the pointer moves.
+    tip = QLabel("A tip", window, Qt.WindowType.ToolTip)
+    tip.setGeometry(window.x() + 180, window.y() + 260, 160, 40)
+    tip.show()
+    return tip
+
+
 def second():
     other = QMainWindow()
     other.setWindowTitle(f"Probe {NAME} two")
     other.resize(300, 300)
-    held = QWidget()
-    fields = QVBoxLayout(held)
+    held = Second()
+    lines = QVBoxLayout(held)
     for name in ("Other", "Pin"):
         entry = QLineEdit()
         entry.setAccessibleName(name)
         if name == "Pin":
             entry.setEchoMode(QLineEdit.EchoMode.Password)
         entry.textChanged.connect(lambda value, name=name: log("changed", field=name, value=value))
-        fields.addWidget(entry)
+        lines.addWidget(entry)
+    lines.addStretch()
     other.setCentralWidget(held)
     other.show()
     return other
@@ -133,16 +149,19 @@ def does():
     if word == over["word"]:
         return
     over["word"] = word
+    # The app puts its own cursor in a field, as many do after a click or a while.
+    if word.startswith("at "):
+        one = word.split()[1]
+        fields[one].setFocus()
+        log("cursor", field=window.focusWidget().accessibleName())
+        return
     menu.close()
-    QToolTip.hideText()
     for one in over["windows"]:
         one.close()
-    opens = {"dialog": about, "second": second}.get(word)
+    opens = {"dialog": about, "tooltip": tooltip, "second": second}.get(word)
     over["windows"] = [opens()] if opens else []
     if word == "menu":
         menu.popup(window.mapToGlobal(QPoint(60, 60)))
-    if word == "tooltip":
-        QToolTip.showText(window.mapToGlobal(QPoint(180, 260)), "A tip that is long enough to be seen", window, window.rect(), 60000)
 
 
 timer = QTimer()
