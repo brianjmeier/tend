@@ -265,10 +265,12 @@ The overlay's chat has the keyboard while it is open. When a Tendy that has take
 over clicks, or writes, presses a key or chooses from a menu in the app beneath, or
 opens that app again, the chat lets go of it and stays open. Once you have pressed in its box
 or put anything there, it keeps the keyboard until you send or close it, however
-long you think. What the Tendy wanted is then refused, and it hears that you are writing.
-That is so too while another field, a menu or a picker is open there, while
+long you think, also while Tend's own window is in front. What the Tendy wanted is then
+refused, and it hears that you are writing.
+The chat keeps the keyboard too while another field, a menu or a picker is open there, while
 you dictate, and for five seconds after you opened the chat, sent from it or pressed
-anything else in it. While something else has the keyboard over the app in front, such as
+anything else in it. The Tendy then hears to try again in a few seconds, as it does when
+the chat does not answer within a second. While something else has the keyboard over the app in front, such as
 a search of macOS, nothing is sent and no window comes forward, and the Tendy hears to
 wait. When you clicked the desktop or went to another app while the Tendy's window still
 lies on top, it hears to click that window first. When the open chat has lost the keyboard, its box says "Press
@@ -346,9 +348,9 @@ took the text. One such case: with macOS's "Add full stop with
 double-space" on, a page that stalls while text is typed can turn two of its
 spaces into ". ".
 
-When the driver stops in the middle of a text, Tend reads the field back. While the
-field holds all that was sent, the text goes on. Otherwise the Tendy
-hears how much of the text the field took and what is still missing, so it types only
+When the driver stops in the middle of a text, Tend reads the field back for up to two
+seconds. While the field holds all that was sent, the text goes on. Otherwise, once the
+field stands still, the Tendy hears how much of the text the field took and what is still missing, so it types only
 that. When the field cannot be read, or letters may still be on their way, the Tendy
 hears that part of the text may be missing or stand in another field, and to take over or ask you before it types the rest.
 
