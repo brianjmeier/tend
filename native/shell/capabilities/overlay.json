@@ -11,6 +11,7 @@
     "allow-overlay-drag",
     "allow-overlay-holds",
     "allow-overlay-tell",
+    "allow-overlay-settled",
     "allow-overlay-watch"
   ],
   "platforms": ["macOS"]
