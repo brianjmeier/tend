@@ -14,9 +14,12 @@ import {
   holdsOf,
   NO_AGREEMENT,
   ourReview,
+  pressedAt,
+  saidNotYet,
   saidYes,
   shownAt,
   termsId,
+  unpressed,
   type Agreement,
   type Judging,
   type OurReview,
@@ -301,6 +304,34 @@ describe("the person's yes", () => {
     ]).toEqual([
       ["tender", "you said not yet: adds a migration"],
       ["person", "your yes: adds a migration"],
+    ]);
+  });
+});
+
+describe("a press that lands a change", () => {
+  const OPEN = asked(shown(NAMED, HEAD), HEAD);
+  const pressed = pressedAt(OPEN, [MIGRATION.covers], HEAD, NOW);
+  const holds = (kept: Agreement, facts: Partial<PrFacts>) =>
+    holdsOf(
+      judging(kept, { ...APPROVED, ...facts }, { needs: [MIGRATION] }),
+    ).map((one) => one.who);
+
+  test("passes our Reviewer and the yes at its head, while GitHub holds it", () => {
+    expect([
+      holds(pressed, { autoMerge: true }),
+      holds(pressed, {}),
+      holds(pressed, { autoMerge: true, head: OLD_HEAD }).includes(
+        "ourReviewer",
+      ),
+    ]).toEqual([[], ["ourReviewer"], true]);
+  });
+
+  test("taken back, or answered with not yet, leaves nothing of itself, and a yes given before it stands", () => {
+    const before = saidYes(OPEN, ["choice:a look"], NOW);
+    const both = pressedAt(before, [MIGRATION.covers], HEAD, NOW);
+    expect([unpressed(both), saidNotYet(both, HEAD, NOW)]).toEqual([
+      before,
+      { ...before, notYet: { head: HEAD, at: NOW } },
     ]);
   });
 });

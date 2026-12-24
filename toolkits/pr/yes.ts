@@ -18,7 +18,10 @@ import {
   agreementKey,
   decodeAgreement,
   openNeeds,
+  pressedAt,
+  saidNotYet,
   saidYes,
+  unpressed,
   type Agreement,
   type Asking,
   type Judging,
@@ -337,10 +340,9 @@ export const sayNotYet = async (
   const found = await factsFor(tend, ref);
   if (found.kind !== "found") return found;
   const key = agreementKey(changeOf(ref, found.facts));
-  const changed = await changeAgreement(tend, key, (kept) => ({
-    ...kept,
-    notYet: { head: said.head, at: tend.world.clock.now() },
-  }));
+  const changed = await changeAgreement(tend, key, (kept) =>
+    saidNotYet(kept, said.head, tend.world.clock.now()),
+  );
   if (changed.kind === "refused") return changed;
   await closeCards(tend, ref);
   const record = await readRecord(tend, ref);
@@ -380,14 +382,23 @@ export const yesByPress = async (
   const changed = await changeAgreement(
     tend,
     agreementKey(changeOf(ref, facts)),
-    (kept) => ({
-      ...saidYes(kept, covers, at),
-      pressed: { head: facts.head, at },
-    }),
+    (kept) => pressedAt(kept, covers, facts.head, at),
   );
   if (changed.kind === "refused") return changed;
   await closeCards(tend, ref);
   return null;
+};
+
+/** The person took their press back: the change is held as it was before it. */
+export const pressTakenBack = async (
+  tend: Tend,
+  ref: PrRef,
+  facts: PrFacts,
+): Promise<Refused | null> => {
+  const key = agreementKey(changeOf(ref, facts));
+  if ((await tend.store.get(key)) === null) return null;
+  const changed = await changeAgreement(tend, key, unpressed);
+  return changed.kind === "refused" ? changed : null;
 };
 
 /** A merged change's agreement goes with it, so the next change on a branch of the same name starts with none. */

@@ -30,7 +30,13 @@ const commentEnd = (sql: string, from: number): number => {
 };
 
 // What may stand outside quotes and comments. A dollar opens a block of code, and other signs mean one thing in one database and another in the next.
-const PLAIN = /[\w\s"'(),.;:=<>+*/%!|&?@~[\]{}-]/;
+const PLAIN = /[\w\s"'(),.;:=<>+*/%!|&?@~{}-]/;
+
+// A list's type, as in int[] or int[3]. SQLite reads anything else in brackets as a name, quotes and all.
+const LIST = /^\[\d*\]/;
+
+// A name or text spelled in code points, which hides what it names.
+const SPELLED = /^u&["']/i;
 
 // Each statement with its comments gone and its quoted text emptied, or null where the text is not plain enough to be sure.
 const statementsOf = (sql: string): readonly string[] | null => {
@@ -41,7 +47,13 @@ const statementsOf = (sql: string): readonly string[] | null => {
   let at = 0;
   while (at < sql.length) {
     const one = sql[at]!;
-    if (!PLAIN.test(one)) return null;
+    const brackets = LIST.exec(sql.slice(at, at + 12))?.[0];
+    if (brackets !== undefined) {
+      so += brackets;
+      at += brackets.length;
+      continue;
+    }
+    if (!PLAIN.test(one) || SPELLED.test(sql.slice(at, at + 3))) return null;
     if (sql.startsWith("--", at) || sql.startsWith("/*", at)) {
       at = commentEnd(sql, at);
       if (at === -1) return null;
@@ -122,11 +134,11 @@ const TYPE = `(?:${[
   "(?:time|timestamp)(?: with time zone| without time zone)?|timetz|timestamptz",
 ].join("|")})(?: ?\\[\\])?`;
 
-const LITERAL = String.raw`(?:''|-?\d+(?:\.\d+)?|true|false|null|now\(\)|current_timestamp)(?: ?:: ?${TYPE})?`;
+const VALUE = String.raw`(?:''|-?\d+(?:\.\d+)?|true|false|now\(\)|current_timestamp)(?: ?:: ?${TYPE})?`;
 
 // A column that is empty or holds one fixed value: neither reads nor rewrites the rows a table already has.
 const COLUMN = whole(
-  `add column (?:if not exists )?${WORD} ${TYPE}(?: null)?(?: default ${LITERAL}(?: not null)?| not null default ${LITERAL})?`,
+  `add column (?:if not exists )?${WORD} ${TYPE}(?: null)?(?: default null| default ${VALUE}(?: not null)?| not null default ${VALUE})?`,
 );
 
 const CREATE_TABLE = whole(`create table (if not exists )?(${NAME}) ?(\\(.*)`);
@@ -161,7 +173,10 @@ const NEW_ALONE: readonly RegExp[] = [
   whole(`create sequence (?:if not exists )?${NAME}`),
 ];
 
-const POINTS_AT = new RegExp(String.raw`\breferences (${NAME})`, "gi");
+const POINTS_AT = new RegExp(
+  String.raw`\breferences (${NAME})(?![\w"]| ?\.)`,
+  "gi",
+);
 
 // What a new table may not hold: a copy of another, or a pointer at one that was there, whose rows it would lock.
 const standsAlone = (
@@ -174,13 +189,17 @@ const standsAlone = (
   );
   return (
     wrapped(columns) &&
-    !/\blike\b/i.test(columns) &&
+    !/\b(?:like|select)\b/i.test(columns) &&
     points.length === (columns.match(/references/gi) ?? []).length &&
     points.every((one) => one === tableOf(name) || made.has(one))
   );
 };
 
+// Postgres finds its own tables first under these names, whatever the file makes.
+const ITS_OWN = /\bpg_/i;
+
 const addsAlone = (statement: string, made: ReadonlySet<string>): boolean => {
+  if (ITS_OWN.test(statement)) return false;
   if (NEW_ALONE.some((one) => one.test(statement))) return true;
   const table = CREATE_TABLE.exec(statement);
   if (table !== null) return standsAlone(table[2]!, table[3]!, made);

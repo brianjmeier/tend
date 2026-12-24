@@ -515,6 +515,52 @@ describe("a change that needs the person's yes", () => {
     expect([kindOf(joined), mutations(g)]).toEqual(["done", []]);
   });
 
+  // Turned on while our Reviewer reads and the yes is open, then taken back at the same head.
+  const pressedOn = async () => {
+    const made = await planted([LOOK]);
+    const { g, look, shows, reviewedAs } = made;
+    await reviewedAs("asked");
+    await look();
+    const person = g.press(g.home);
+    shows();
+    answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
+    doneOf(await person.call("pr.autoMerge", { ...ONE, on: true }));
+    return { ...made, person };
+  };
+
+  const HELD_AGAIN =
+    "#1 does not land yet: round 1; your yes: a new look for the shelf";
+
+  test("auto-merge the person turned on, then off, lands nothing: the merge is held as before, and a bot that turns it on is undone", async () => {
+    const { g, fixer, person, shows, merging } = await pressedOn();
+    shows({ autoMerge: true });
+    answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
+    doneOf(await person.call("pr.autoMerge", { ...ONE, on: false }));
+    const refused = why(await merging(fixer));
+    const before = mutations(g).length;
+    shows({ autoMerge: true }, 2);
+    answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
+    await g.advance(AFTERS_LOOK_MS);
+    await g.acted();
+    expect([refused, mutations(g).slice(before)]).toEqual([
+      HELD_AGAIN,
+      ["disablePullRequestAutoMerge"],
+    ]);
+  });
+
+  test("auto-merge taken off on GitHub itself passes our Reviewer no longer", async () => {
+    const { fixer, merging } = await pressedOn();
+    expect(why(await merging(fixer))).toBe("#1 does not land yet: round 1");
+  });
+
+  test("a draft the person makes of it takes the press back, too", async () => {
+    const { g, fixer, person, shows, merging } = await pressedOn();
+    shows({ autoMerge: true });
+    answer(g.world.http, graphqlOk({ done: { pullRequest: { number: 1 } } }));
+    doneOf(await person.call("pr.draft", ONE));
+    expect(why(await merging(fixer))).toBe(HELD_AGAIN);
+  });
+
   test("our Reviewer holds nothing once the garden that asked it has ended", async () => {
     const { g, fixer, merging, at, me } = await planted([]);
     const other = g.wear("fixer");

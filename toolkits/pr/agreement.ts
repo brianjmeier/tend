@@ -74,8 +74,12 @@ export type Yes = { readonly covers: string; readonly at: number };
 /** The person looked and did not say yes: they are asked again at a new head. */
 export type NotYet = { readonly head: string; readonly at: number };
 
-/** The person landed this head themselves, which passes all an agreement holds of it. */
-export type Pressed = { readonly head: string; readonly at: number };
+/** The person set this head to land by itself, with what that press said yes to. */
+export type Pressed = {
+  readonly head: string;
+  readonly at: number;
+  readonly covers: readonly string[];
+};
 
 export type Agreement = {
   readonly terms: Terms | null;
@@ -160,7 +164,9 @@ const agreement = struct<Agreement>({
   ),
   yes: list(struct<Yes>({ covers: text, at: whole })),
   notYet: nullable(struct<NotYet>({ head: text, at: whole })),
-  pressed: nullable(struct<Pressed>({ head: text, at: whole })),
+  pressed: nullable(
+    struct<Pressed>({ head: text, at: whole, covers: list(text) }),
+  ),
 });
 
 export type KeptAgreement =
@@ -272,6 +278,29 @@ export const saidYes = (
   ],
   notYet: null,
 });
+
+/** The person's press takes with it a yes to what is still open, and only that, so the press can be taken back whole. */
+export const pressedAt = (
+  kept: Agreement,
+  covers: readonly string[],
+  head: string,
+  at: number,
+): Agreement => ({
+  ...saidYes(kept, covers, at),
+  pressed: { head, at, covers },
+});
+
+export const unpressed = (kept: Agreement): Agreement => ({
+  ...kept,
+  pressed: null,
+  yes: kept.yes.filter((yes) => !kept.pressed?.covers.includes(yes.covers)),
+});
+
+export const saidNotYet = (
+  kept: Agreement,
+  head: string,
+  at: number,
+): Agreement => ({ ...unpressed(kept), notYet: { head, at } });
 
 export type Judging = {
   readonly agreement: Agreement;
@@ -438,8 +467,10 @@ const ORDINALS = ["1st", "2nd", "3rd"];
 const queued = (position: number): Hold =>
   stays("queue", `${ORDINALS[position - 1] ?? `${position}th`} in queue`);
 
+// Only while GitHub still holds that press: once it is off or out of the queue, wherever that was done, the change is held as before.
 const landedByPress = ({ agreement: { pressed }, facts }: Judging): boolean =>
-  pressed?.head === facts.head;
+  pressed?.head === facts.head &&
+  (facts.autoMerge || facts.queuePosition !== null);
 
 /** What the agreement itself holds, beside what GitHub shows of any pull request. */
 export const agreementHolds = (judging: Judging): readonly Hold[] =>

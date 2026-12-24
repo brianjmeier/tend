@@ -131,6 +131,7 @@ import {
   judgingOf,
   unreadWords,
   asksNow,
+  pressTakenBack,
   yesByPress,
 } from "./yes";
 import { closedOf, howOf, type Closed } from "./tickets";
@@ -1987,6 +1988,10 @@ const drafting = async (tend: Tend, ref: PrRef): Promise<Drafting> => {
   const github = client(tend);
   const found = await fresh(tend, ref, "all", github);
   if (found.kind !== "found") return found;
+  const back = thePerson(tend)
+    ? await pressTakenBack(tend, ref, found.facts)
+    : null;
+  if (back !== null) return back;
   const out =
     found.facts.queuePosition === null
       ? null
@@ -2044,7 +2049,7 @@ export const autoMerge = async (
     return { ...unedited(null), records, others: pressed };
   });
   if (cleared.kind === "refused") return cleared;
-  const said = on ? await yesByPress(tend, ref, facts) : null;
+  const said = await (on ? yesByPress : pressTakenBack)(tend, ref, facts);
   if (said !== null) return said;
   const write: Write = on ? "autoMergeOn" : "autoMergeOff";
   const sent =

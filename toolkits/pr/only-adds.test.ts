@@ -46,6 +46,10 @@ describe("a migration that only adds", () => {
       "a list of several rights on a table it makes",
       "create table a (id int); grant select, insert on a to reader, writer;",
     ],
+    [
+      "a table of lists, with and without a length",
+      "create table a (id int, names text[], sizes int[3]);",
+    ],
     ["a new schema", "create schema if not exists shop;"],
     ["a new sequence", "create sequence shop.shelf_no;"],
     ["a new type", "create type lid as enum ('on', 'off');"],
@@ -129,6 +133,30 @@ describe("a migration that may do more", () => {
     [
       "a column of a type Tend does not know, which may check its rows",
       "alter table shelf add column n positive_int",
+    ],
+    [
+      "a table named like one of Postgres's own",
+      "create table pg_authid (id int)",
+    ],
+    [
+      "a table named like one of Postgres's own, in quotes",
+      'create table "pg_authid" (id int)',
+    ],
+    [
+      "a pointer at a table of another database",
+      "create table shelf (id int references db.public.shelf (id))",
+    ],
+    [
+      "a table MySQL fills from another",
+      "create table a (select * from customers)",
+    ],
+    [
+      "a column that may not be empty and holds nothing",
+      "alter table shelf add column n text not null default null",
+    ],
+    [
+      "the same, the other way round",
+      "alter table shelf add column n text default null not null",
     ],
     ["deleting rows", "delete from shelf"],
     [
@@ -238,6 +266,14 @@ describe("a migration that may do more", () => {
       `do $${"t".repeat(90)}$ begin drop table a; end $${"t".repeat(90)}$;`,
     ],
     ["a letter outside ASCII in a name", "create table é (id int)"],
+    [
+      "a name in brackets, which SQLite reads as one",
+      "create table a ([x'] int); drop table shelf; create table c ([y'] int)",
+    ],
+    [
+      "a name spelled in code points",
+      `create table a (id int references U&"z0073helf" UESCAPE 'z')`,
+    ],
     ["a quote left open", "create table a (n text default 'x);"],
     ["a command of psql", "\\i other.sql"],
   ])("%s is never called adding", (_name, sql) => {
