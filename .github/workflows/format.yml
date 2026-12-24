@@ -2,7 +2,7 @@ name: Format PR
 
 on:
   pull_request:
-    branches-ignore: [codex/public/pre-main]
+    branches-ignore: ["codex/public/pre-main*"]
 
 concurrency:
   group: format-pr-${{ github.event.pull_request.number }}
@@ -12,7 +12,7 @@ jobs:
   format:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref != 'main' && github.head_ref != 'codex/public/pre-main' &&
+      github.head_ref != 'main' && !startsWith(github.head_ref, 'codex/public/pre-main') &&
       github.actor != 'dependabot[bot]'
     permissions:
       contents: write
