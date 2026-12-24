@@ -133,6 +133,7 @@ describe("the rulings, as a set", () => {
       ["pr.holdMarker", "", "text"],
       ["pr.holdHours", 24, "count"],
       ["pr.mostFiles", "", "text"],
+      ["pr.peopleAfterBot", false, "toggle"],
     ]);
     expect(SETTINGS.every((one) => one.label.length > 0)).toBe(true);
     expect(SETTINGS.find((one) => one.id === "pr.adrLabel")?.label).toBe(
@@ -190,6 +191,7 @@ describe("the rulings, as a set", () => {
         "pr.mostFiles",
         "it decides which pull requests may be opened without splitting",
       ],
+      ["pr.peopleAfterBot", null],
     ]);
   });
 });
