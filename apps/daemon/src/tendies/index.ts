@@ -68,6 +68,7 @@ import {
   type PressKept,
   type ArchivedLine,
   type CallId,
+  whenWords,
   type At,
   type Decoder,
   type Deletion,
@@ -158,6 +159,7 @@ import {
   type KeptStart,
 } from "../../../../packages/tend/src/starts";
 import {
+  restsOnPersonsTime,
   tendiesNamed,
   tendyAbove,
   type ArchivedEntry,
@@ -186,6 +188,7 @@ import {
   parseRefName,
   sleep,
   within,
+  stampOf,
   thrownWords,
   TIP,
   type Branch,
@@ -490,6 +493,7 @@ export type TendiesOptions = {
   readonly notes: (garden: TendyId) => NoteFacts;
   readonly keptPrograms: (garden: TendyId) => readonly KeptProgram[];
   readonly names: (garden: TendyId) => RouteNames;
+  readonly zone: () => string;
   readonly fenced: () => string | null;
   readonly proposed: (tendy: TendyId) => void;
   readonly pointedLines: (
@@ -751,8 +755,8 @@ const OWED: WorkState = { kind: "working", verb: "working", silentFor: null };
 
 export const BACKGROUND_WORK = "its background work";
 
-export const personsTimeWords = (until: At): string =>
-  `the time the person gave, ${until}`;
+export const personsTimeWords = (when: string): string =>
+  `the time the person gave, ${when}`;
 
 export const BACK_PERSON =
   "Only the person takes a Tendy's conversation back to an earlier message.";
@@ -1890,9 +1894,15 @@ const roster = (
     const record = find(tendy);
     if (record === null || record.kind !== "live") return null;
     const snooze = snoozeOf(record);
+    const now = world.clock.now();
     return snooze.kind === "snoozed" &&
-      Date.parse(snooze.until) > world.clock.now()
-      ? { kind: "waits", forStep: personsTimeWords(snooze.until) }
+      restsOnPersonsTime({ id: tendy, snooze }, now)
+      ? {
+          kind: "waits",
+          forStep: personsTimeWords(
+            whenWords(snooze.until, stampOf(now), options.zone()),
+          ),
+        }
       : null;
   };
 

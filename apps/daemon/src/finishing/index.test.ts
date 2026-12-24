@@ -336,14 +336,14 @@ const bench = (shape: Shape) => {
       owned.unpromised(tendy, { toolkit: CHORES, key }, how);
       await settle();
     },
-    snoozed: (tendy: Tendy, until: number): void => {
+    snoozed: (tendy: Tendy, until: number, holder: Tendy): void => {
       const was = entries.get(tendy)!;
       entries.set(tendy, {
         ...was,
         snooze: {
           kind: "snoozed",
           until: new Date(until).toISOString(),
-          with: tendy,
+          with: holder,
           grewIn: was.parent ?? tendy,
         },
       });
@@ -1711,7 +1711,7 @@ describe("a time the person gave, a snooze of the Tendy's garden, holds its ende
 
   test("while the snooze holds, ended turns are neither reminded nor told to the starter", async () => {
     const b = family(null);
-    b.snoozed(CHILD, MONDAY);
+    b.snoozed(CHILD, MONDAY, CHILD);
     await b.turn(CHILD, IDLE);
     await b.turn(CHILD, startedBy(BY_TEND), IDLE);
     await b.turn(CHILD, { kind: "background", work: "none" });
@@ -1724,7 +1724,7 @@ describe("a time the person gave, a snooze of the Tendy's garden, holds its ende
 
   test("at the wake the resting Tendy is reminded as usual, which wakes it, and resting again stalls it", async () => {
     const b = family(null);
-    b.snoozed(CHILD, MONDAY);
+    b.snoozed(CHILD, MONDAY, CHILD);
     await b.turn(CHILD, IDLE);
     b.advance(MONDAY - AT);
     await b.woke(CHILD);
@@ -1739,7 +1739,7 @@ describe("a time the person gave, a snooze of the Tendy's garden, holds its ende
 
   test("a wake during a turn judges nothing until that turn ends", async () => {
     const b = family(null);
-    b.snoozed(CHILD, MONDAY);
+    b.snoozed(CHILD, MONDAY, CHILD);
     await b.turn(CHILD, startedBy(BY_TEND));
     await b.woke(CHILD);
     const during = [...b.sent];
@@ -1750,7 +1750,7 @@ describe("a time the person gave, a snooze of the Tendy's garden, holds its ende
 
   test("a snooze whose time has passed holds nothing: the Tendy that rests then is reminded", async () => {
     const b = family(null);
-    b.snoozed(CHILD, AT + 60_000);
+    b.snoozed(CHILD, AT + 60_000, CHILD);
     b.advance(60_000);
     await b.turn(CHILD, IDLE);
     await b.stop();
@@ -1759,12 +1759,68 @@ describe("a time the person gave, a snooze of the Tendy's garden, holds its ende
 
   test("the snooze still holds after a restart", async () => {
     const b = family(null);
-    b.snoozed(CHILD, MONDAY);
+    b.snoozed(CHILD, MONDAY, CHILD);
     await b.turn(CHILD, IDLE);
     await b.restart();
     await b.turn(CHILD, startedBy(BY_TEND), IDLE);
     await b.stop();
     expect(b.sent).toEqual([]);
+  });
+
+  test("a Tendy reminded before the person snoozed its garden is reminded afresh at the wake, under a new round, and stalls only when it rests after that", async () => {
+    const b = family(null);
+    await b.turn(CHILD, IDLE);
+    await b.turn(CHILD, startedBy(BY_TEND));
+    b.snoozed(CHILD, MONDAY, CHILD);
+    await b.turn(CHILD, IDLE);
+    const held = b.sent.map((one) => one.key);
+    b.advance(MONDAY - AT);
+    await b.woke(CHILD);
+    const woken = b.sent.map((one) => one.key);
+    const fresh = roundOf(b.parts.get(CHILD));
+    await b.turn(CHILD, startedBy(BY_TEND), IDLE);
+    await b.stop();
+    expect([held, woken, fresh, b.sent.map((one) => one.key)]).toEqual([
+      [REMINDER],
+      [REMINDER, `finishing/${CHILD}/2/reminder`],
+      { n: 2, state: "reminded" },
+      [REMINDER, `finishing/${CHILD}/2/reminder`, `finishing/${CHILD}/2/idle`],
+    ]);
+  });
+
+  test("work a toolkit reminded before the snooze is reminded at the wake under a new round, so the Tendy gets a turn then, not a stall at the toolkit's next look", async () => {
+    const b = bench({
+      parts: new Map(),
+      entries: [entry(LONE, null, null, { kind: "idle" })],
+    });
+    await b.oblige(LONE, "lid", "h1", "the lid: fix it");
+    await b.turn(LONE, IDLE);
+    await b.oblige(LONE, "lid", "h1", "the lid: fix it");
+    b.snoozed(LONE, MONDAY, LONE);
+    await b.turn(LONE, startedBy(BY_TEND), IDLE);
+    await b.oblige(LONE, "lid", "h1", "the lid: fix it");
+    const held = b.sent.length;
+    b.advance(MONDAY - AT);
+    await b.woke(LONE);
+    const woken = b.sent.map((one) => one.words);
+    const round = b.parts.get(LONE)?.obligations[0]?.round;
+    await b.oblige(LONE, "lid", "h1", "the lid: fix it");
+    await b.stop();
+    expect([held, woken, round?.n, round?.state, b.sent.length]).toEqual([
+      1,
+      [stillOwedWords("the lid: fix it"), stillOwedWords("the lid: fix it")],
+      2,
+      "reminded",
+      2,
+    ]);
+  });
+
+  test("a Tendy inside a garden snoozed above it rests on no time of its own: it is reminded as usual", async () => {
+    const b = family(null);
+    b.snoozed(CHILD, MONDAY, LEAD);
+    await b.turn(CHILD, IDLE);
+    await b.stop();
+    expect(b.sent.map((one) => one.key)).toEqual([REMINDER]);
   });
 
   test("the toolkit seeing work still owed reminds nothing while the snooze holds; after the wake it reminds as usual", async () => {
@@ -1773,7 +1829,7 @@ describe("a time the person gave, a snooze of the Tendy's garden, holds its ende
       entries: [entry(LONE, null, null, { kind: "idle" })],
     });
     await b.oblige(LONE, "lid", "h1", "the lid: fix it");
-    b.snoozed(LONE, MONDAY);
+    b.snoozed(LONE, MONDAY, LONE);
     await b.turn(LONE, IDLE);
     const held = await b.oblige(LONE, "lid", "h1", "the lid: fix it");
     const quiet = [...b.sent];

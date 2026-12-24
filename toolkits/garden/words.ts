@@ -24,7 +24,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "snooze",
-    says: "A garden set aside until a time, with every Tendy in it: `garden.snooze` snoozes it until a preset, a moment or a new end, or wakes it with until awake. It waits in its machine's Backyard, keeps working a few turns at a time under the settings of where it grew, and what its Tendies ask the person reaches them when it wakes. At its time it goes back to its exact place. Until then no Tendy in it is reminded of work it owes. Your call is a proposal the person answers; theirs acts at once.",
+    says: "A garden set aside until a time, with every Tendy in it: `garden.snooze` snoozes it until a preset, a moment or a new end, or wakes it with until awake. It waits in its machine's Backyard, keeps working a few turns at a time under the settings of where it grew, and what its Tendies ask the person reaches them when it wakes. At its time it goes back to its exact place. Until then the garden's own Tendy is not reminded of work it owes; the Tendies inside it are, as usual. Your call is a proposal the person answers; theirs acts at once.",
   },
   {
     word: "Backyard",

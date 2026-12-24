@@ -1532,6 +1532,13 @@ const composeIn = async (
   const handed = attached(world, `${under}/conversations`);
   const given = gives({ world, under: `${under}/conversations`, writer });
   const stored = storedOn(writer, world.clock);
+  const personZone = (): string => {
+    const told = stored.read(PERSON_ZONE);
+    return zoneOr(
+      told.kind === "read" ? told.answer.value : null,
+      world.clock.zone(),
+    );
+  };
   const overlay = overlayOn({
     processes: world.processes,
     program: world.program,
@@ -1716,6 +1723,7 @@ const composeIn = async (
   const opening = await openTendies({
     world,
     machine,
+    zone: personZone,
     writer,
     own,
     registry,
@@ -2152,13 +2160,6 @@ const composeIn = async (
       const placed = placeOf(id);
       return placed.kind === "here" ? [{ id, name: placed.name }] : [];
     });
-  const personZone = (): string => {
-    const told = stored.read(PERSON_ZONE);
-    return zoneOr(
-      told.kind === "read" ? told.answer.value : null,
-      world.clock.zone(),
-    );
-  };
   const snoozing = snoozesOn({
     clock: world.clock,
     ids: world.ids,

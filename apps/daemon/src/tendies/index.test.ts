@@ -42,6 +42,7 @@ import {
   type Above,
   type AboveAt,
   type Answer,
+  whenWords,
   type At,
   type PressKept,
   type Hand,
@@ -96,6 +97,7 @@ import {
   FileError,
   parseBranch,
   parseRefName,
+  stampOf,
   TIP,
   type Branch,
   type CommitId,
@@ -838,6 +840,7 @@ const opening = async (
     machine: setup.machine,
     repositoriesHeld: async () => ({ kind: "held", held: [String(REMOTE)] }),
     notes: () => NO_NOTE_FACTS,
+    zone: () => "UTC",
     writer,
     own,
     registry: () => setup.registry,
@@ -2034,7 +2037,7 @@ describe("the roster", () => {
     ]);
   });
 
-  test("a resting Tendy in a garden the person snoozed reads waiting for the time the person gave, on its line too, until that time passes", async () => {
+  test("the Tendy of a garden the person snoozed reads waiting for the time the person gave, in the person's words and on its line too, until that time passes; a Tendy inside it reads its own state", async () => {
     const fake = fakeWorld(FAKE_START);
     const b = await bench(fake);
     const garden = await unbriefedUnder(b, b.roster.root()!);
@@ -2047,13 +2050,26 @@ describe("the roster", () => {
       above: [],
       role: GARDENER,
     });
+    const inside = await unbriefedUnder(b, garden, {
+      kind: "tendy",
+      tendy: garden,
+    });
     const snoozed = b.roster.state(garden);
     const line = b.roster.lines().find((one) => one.id === garden)!.state;
+    const insideState = b.roster.state(inside);
     fake.clock.advance(60 * 60_000);
     const passed = b.roster.state(garden);
     await b.stop();
-    const waits = { kind: "waits" as const, forStep: personsTimeWords(until) };
-    expect([snoozed, line, passed]).toEqual([waits, waits, { kind: "idle" }]);
+    const waits = {
+      kind: "waits" as const,
+      forStep: personsTimeWords(whenWords(until, stampOf(FAKE_START), "UTC")),
+    };
+    expect([snoozed, line, insideState, passed]).toEqual([
+      waits,
+      waits,
+      { kind: "idle" },
+      { kind: "idle" },
+    ]);
   });
 
   test("a resting Tendy reads waiting on what a toolkit it holds promised it, on its line too; a promise run out or from a toolkit not loaded is not waited on; a stall shows over a promise; idle once nothing is promised", async () => {

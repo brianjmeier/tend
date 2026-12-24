@@ -712,6 +712,7 @@ const daemon = async (
     const tending = await openTendies({
       world,
       machine,
+      zone: () => "UTC",
       writer,
       own: writer,
       registry: () => registry,
