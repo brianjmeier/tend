@@ -1,5 +1,5 @@
 use crate::http_head::header_end;
-use crate::updater::{Asked, Backend, NextCheck, Snapshot, Updater};
+use crate::updater::{Asked, Backend, NextCheck, Snapshot, Updater, Work};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -222,18 +222,14 @@ pub fn start_checks<B: Backend>(owner: Arc<Updater<B>>, poke_socket: PathBuf, pl
             Err(error) => eprintln!("[tend] {} could not be opened: {error}", poke_socket.display()),
         }
     });
-    tauri::async_runtime::spawn(drive_checks(
-        move |reason| {
-            let owner = owner.clone();
-            async move {
-                match reason {
-                    CheckReason::Poke => owner.check(Asked::Schedule).await,
-                    CheckReason::Wake | CheckReason::Interval => owner.discover(Asked::Schedule).await,
-                }
-            }
-        },
-        received,
-    ));
+    tauri::async_runtime::spawn(drive_checks(scheduled(owner), received));
+}
+
+fn scheduled<B: Backend>(owner: Arc<Updater<B>>) -> impl Fn(CheckReason) -> Work<Snapshot> {
+    move |_| {
+        let owner = owner.clone();
+        Box::pin(async move { owner.check(Asked::Schedule).await })
+    }
 }
 
 #[cfg(test)]
@@ -434,6 +430,18 @@ mod tests {
         assert_eq!(request_of(b"POST /native/update-install/a%20b HTTP/1.1\r\n\r\n"), None);
         assert_eq!(request_of(b"GET /native/update-install/update-3 HTTP/1.1\r\n\r\n"), None);
         assert_eq!(request_of(b"POST /native/update-state HTTP/1.1\r\n\r\n"), None);
+    }
+
+    #[tokio::test]
+    async fn every_scheduled_check_downloads_and_stages_an_offered_build_and_none_refreshes() {
+        for reason in [CheckReason::Interval, CheckReason::Wake, CheckReason::Poke] {
+            let (owner, backend, restarts) = world(false);
+            scheduled(owner.clone())(reason).await.unwrap();
+            let ready = until(&owner, |state| !matches!(state.phase, Phase::Checking | Phase::Downloading | Phase::Staging)).await;
+            assert_eq!(ready.phase, Phase::Staged, "{reason:?}");
+            assert!(backend.holds.lock().unwrap().is_empty(), "{reason:?}");
+            assert_eq!(restarts.load(Ordering::SeqCst), 0, "{reason:?}");
+        }
     }
 
     #[tokio::test]

@@ -144,19 +144,23 @@ Set this up once:
 ## Using a desktop update
 
 In the desktop app, **Updates** is the fourth button in the sidebar footer.
-A dot appears when an update is available. Open the panel and choose
-**Download** to fetch and verify it. **Install** unpacks the new version,
-checks its identity and prepares it alongside the running app. **Refresh**
-waits for active work to finish, switches versions and reopens Tend.
-Closing the panel leaves the operation running. Cancel stops a download
-or a pending wait. Switching immediately requires confirmation because
-it can interrupt work.
+Tend looks for a newer build on this computer's channel when it opens,
+every ten minutes and after the computer wakes. When it finds one, it
+downloads and verifies it, unpacks it beside the running app and dry runs
+its upgrade steps, all by itself. Nothing the Tendies do is interrupted,
+and a linked machine keeps its build until this computer refreshes.
 
-Scheduled checks and checks from the panel look for an update without
-automatically downloading it. An explicit local channel request can still
-prefetch a development build. The app that is currently running controls
-the upgrade experience, so older versions retain their previous controls
-until they upgrade.
+A dot appears once the update is ready. **Refresh** waits for active work
+to finish, switches versions and reopens Tend; only a person presses it.
+Cancel stops a download or a pending wait. Switching immediately requires
+confirmation because it can interrupt work.
+
+A download or dry run that fails says why once on the Updates row, keeps
+the running build and is tried again at the next check. When the dry run
+finds code that needs the new SDK, **Retry** hands the folder to the
+porting agent; an automatic check never starts one. The app that is
+currently running controls the upgrade experience, so older versions
+retain their previous controls until they upgrade.
 
 ## What the checks prove
 

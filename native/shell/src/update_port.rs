@@ -1,4 +1,5 @@
 use crate::door::{self, Called, Door};
+use crate::updater::Asked;
 use std::time::Duration;
 
 pub const PORT_BOUND: Duration = Duration::from_secs(25 * 60);
@@ -11,8 +12,8 @@ pub enum Ported {
     Stays(String),
 }
 
-pub fn needs_port(refusal: &str) -> bool {
-    refusal.trim_end().ends_with(SDK_REVIEW)
+pub fn ports(asked: Asked, refusal: &str) -> bool {
+    asked == Asked::Person && refusal.trim_end().ends_with(SDK_REVIEW)
 }
 
 pub fn ported_of(called: Option<Called>) -> Ported {
@@ -50,9 +51,11 @@ mod tests {
     }
 
     #[test]
-    fn only_a_refusal_ending_in_the_sdk_review_sentence_is_handed_to_the_porting_agent() {
-        assert!(needs_port(&format!("the code in /f has type errors: x. {SDK_REVIEW}\n")));
-        assert!(!needs_port("It needs 1 MiB of free disk space and 0 MiB are free."));
+    fn only_a_persons_refusal_ending_in_the_sdk_review_sentence_is_handed_to_the_porting_agent() {
+        let review = format!("the code in /f has type errors: x. {SDK_REVIEW}\n");
+        assert!(ports(Asked::Person, &review));
+        assert!(!ports(Asked::Person, "It needs 1 MiB of free disk space and 0 MiB are free."));
+        assert!(!ports(Asked::Schedule, &review), "an automatic update starts no agent in the folder");
     }
 
     #[test]

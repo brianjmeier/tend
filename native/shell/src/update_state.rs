@@ -139,23 +139,26 @@ impl<B: Backend> State<B> {
         };
         self.describe();
     }
-    fn fail(&mut self, message: String) {
-        if self.asked == Asked::Person {
-            self.view.phase = Phase::Failed;
-            self.view.message = Some(message);
+    fn retried(&self, sentence: String) -> String {
+        match (self.next_check)() {
+            Some(at) => format!("{sentence} Trying again at {at}."),
+            None => sentence,
         }
     }
-    fn discard(&mut self, message: String) {
+    fn discard(&mut self, sentence: String) {
+        let version = self.view.version.take();
         self.forget();
-        self.view.phase = Phase::Idle;
-        self.fail(message);
+        self.view.phase = Phase::Failed;
+        self.view.message = Some(self.retried(sentence));
+        self.view.version = version;
     }
     pub(crate) fn after_check(&mut self, result: Result<Option<Checked<B::Artifact>>, String>, generation: u64, interactive: bool) -> Next<B::Artifact> {
         let checked = match result {
             Err(message) => {
                 self.rest();
-                if self.candidate.is_none() {
-                    self.fail(message);
+                if self.candidate.is_none() && self.asked == Asked::Person {
+                    self.view.phase = Phase::Failed;
+                    self.view.message = Some(message);
                 }
                 return Next::Rest;
             }
@@ -239,22 +242,16 @@ impl<B: Backend> State<B> {
                 self.candidate = self.fallback.take();
                 self.rest();
                 let kept = self.candidate.as_ref().map(Candidate::called);
-                if let (Asked::Person, Some(from), Some(to)) = (self.asked, failed, kept) {
+                if let (Some(from), Some(to)) = (failed, kept) {
                     let reason = self.view.message.as_deref().unwrap_or_default();
-                    self.view.message = Some(format!(
-                        "Could not download {}. {message} Kept {}.{}",
-                        from, to,
-                        if reason.is_empty() { String::new() } else { format!(" {reason}") }
-                    ));
+                    let sentence = self.retried(format!("Could not download {from}. {message} Kept {to}."));
+                    self.view.message = Some(if reason.is_empty() { sentence } else { format!("{sentence} {reason}") });
                 }
                 None
             }
             (Err(message), _) => {
-                let version = self.view.version.take();
-                self.discard(message);
-                if self.asked == Asked::Person {
-                    self.view.version = version;
-                }
+                let name = self.candidate.as_ref().map_or_else(|| "the update".to_owned(), Candidate::called);
+                self.discard(format!("Could not download {name}. {message}"));
                 None
             }
         }
@@ -268,24 +265,21 @@ impl<B: Backend> State<B> {
             self.rest();
             return;
         };
-        let name = candidate.called();
-        let sentence = |message: String| format!("Could not prepare {name}: {message}");
-        let retried = |sentence: String| match (self.next_check)() {
-            Some(at) => format!("{sentence} Trying again at {at}."),
-            None => sentence,
-        };
-        candidate.prepared = match result {
+        let sentence = format!("Could not prepare {}: ", candidate.called());
+        let prepared = match result {
             Ok(_) => {
                 self.view.message = None;
                 Prepared::Staged(download)
             }
-            Err(StageFailure::Refused(message)) => Prepared::Refused(download, retried(sentence(message))),
+            Err(StageFailure::Refused(message)) => Prepared::Refused(download, self.retried(sentence + &message)),
             Err(StageFailure::Discarded(message)) => {
-                let message = sentence(message);
-                self.discard(message);
+                self.discard(sentence + &message);
                 return;
             }
         };
+        if let Some(candidate) = self.candidate.as_mut() {
+            candidate.prepared = prepared;
+        }
         self.rest();
     }
 }

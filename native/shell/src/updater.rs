@@ -80,7 +80,7 @@ pub trait Backend: Send + Sync + 'static {
     type InstallPermit: Send + 'static;
     fn check(&self) -> Work<Option<Checked<Self::Artifact>>>;
     fn download(&self, artifact: Arc<Self::Artifact>, build: Build, progress: Progress) -> Work<Download>;
-    fn stage(&self, build: Build, download: Download) -> Preparing;
+    fn stage(&self, build: Build, download: Download, asked: Asked) -> Preparing;
     fn prepare_install(&self, hold: Hold, waited: Waited) -> Holding<Self::InstallPermit>;
     fn install(&self, artifact: Arc<Self::Artifact>, build: Build, download: Download, permit: Self::InstallPermit) -> Installing<Self::InstallPermit>;
     fn commit_install(&self, permit: &Self::InstallPermit) -> Work<()>;
@@ -330,6 +330,7 @@ impl<B: Backend> Updater<B> {
                 self.backend.clone(),
                 generation,
                 flow,
+                asked,
             )));
             state.view.clone()
         };
@@ -337,14 +338,14 @@ impl<B: Backend> Updater<B> {
         Ok(view)
     }
 
-    async fn refresh(owner: Weak<Self>, backend: Arc<B>, generation: u64, flow: Flow) {
+    async fn refresh(owner: Weak<Self>, backend: Arc<B>, generation: u64, flow: Flow, asked: Asked) {
         let checked = backend.check().await;
         let running = backend.running();
         if let Some(next) = Self::step(&owner, generation, |state| {
             state.view.running = running;
             state.after_check(checked, generation, flow == Flow::Interactive)
         }) {
-            Self::proceed(owner, backend, generation, flow, next).await;
+            Self::proceed(owner, backend, generation, flow, asked, next).await;
         }
     }
 
@@ -379,7 +380,7 @@ impl<B: Backend> Updater<B> {
             state.view.clone()
         };
         (self.emit)(view);
-        self.discover(Asked::Person).await
+        self.check(Asked::Person).await
     }
 
     pub async fn prepare_update(self: &Arc<Self>, token: &str, step: Preparation) -> Result<Snapshot, String> {
@@ -406,7 +407,7 @@ impl<B: Backend> Updater<B> {
                 state.view.total = None;
             }
             *task = Some(tokio::spawn(Self::proceed(
-                Arc::downgrade(self), self.backend.clone(), state.generation, Flow::Interactive, next,
+                Arc::downgrade(self), self.backend.clone(), state.generation, Flow::Interactive, Asked::Person, next,
             )));
             state.view.clone()
         };
@@ -414,7 +415,7 @@ impl<B: Backend> Updater<B> {
         Ok(view)
     }
 
-    async fn proceed(owner: Weak<Self>, backend: Arc<B>, generation: u64, flow: Flow, next: Next<B::Artifact>) {
+    async fn proceed(owner: Weak<Self>, backend: Arc<B>, generation: u64, flow: Flow, asked: Asked, next: Next<B::Artifact>) {
         let (build, download) = match next {
             Next::Rest => return,
             Next::Stage(build, download) => (build, download),
@@ -428,7 +429,7 @@ impl<B: Backend> Updater<B> {
                 (build, download)
             }
         };
-        let staged = backend.stage(build, download).await;
+        let staged = backend.stage(build, download, asked).await;
         Self::step(&owner, generation, |state| state.after_stage(staged));
     }
 
@@ -555,7 +556,7 @@ impl<B: Backend> Updater<B> {
             Err(HoldFailure::ReCheck) => {
                 this.apply(generation, State::rest);
                 tokio::spawn(async move {
-                    if let Err(message) = this.discover(Asked::Schedule).await {
+                    if let Err(message) = this.check(Asked::Schedule).await {
                         eprintln!("[tend] the update could not be checked again: {message}");
                     }
                 });
@@ -707,6 +708,7 @@ pub(crate) mod tests {
         progress: Mutex<Option<Progress>>,
         downloads: Mutex<Vec<String>>,
         stages: Mutex<Vec<String>>,
+        stage_asks: Mutex<Vec<Asked>>,
         refuse_stage: Mutex<Option<String>>,
         installs: Mutex<Vec<(String, PathBuf)>>,
         refuse_preflight: AtomicBool,
@@ -761,9 +763,10 @@ pub(crate) mod tests {
                 }
             })
         }
-        fn stage(&self, build: Build, download: Download) -> Preparing {
+        fn stage(&self, build: Build, download: Download, asked: Asked) -> Preparing {
             let tarball = download.tarball;
             self.stages.lock().unwrap().push(build.id.clone());
+            self.stage_asks.lock().unwrap().push(asked);
             let refused = self.refuse_stage.lock().unwrap().clone();
             let gate = self.stage_gate.clone();
             Box::pin(async move {
@@ -843,6 +846,7 @@ pub(crate) mod tests {
             progress: Mutex::new(None),
             downloads: Mutex::new(Vec::new()),
             stages: Mutex::new(Vec::new()),
+            stage_asks: Mutex::new(Vec::new()),
             refuse_stage: Mutex::new(None),
             installs: Mutex::new(Vec::new()),
             refuse_preflight: AtomicBool::new(false),
@@ -907,8 +911,7 @@ pub(crate) mod tests {
     async fn a_candidate_that_was_downloaded_is_not_installed_after_switching_back() {
         let (owner, backend, _) = world(false);
         assert_eq!(owner.choose(Offers::Candidates).await.unwrap().offers, Offers::Candidates);
-        phase(&owner, Phase::Available).await;
-        let token = staged(&owner).await;
+        let token = until(&owner, |state| state.phase == Phase::Staged).await.token.unwrap();
         *backend.refuse_check.lock().unwrap() = Some("The update channel could not be reached".into());
         owner.choose(Offers::Released).await.unwrap();
         let after = phase(&owner, Phase::Failed).await;
@@ -1034,6 +1037,27 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    async fn an_offered_build_is_downloaded_and_staged_by_a_scheduled_check_and_only_a_press_refreshes() {
+        let (owner, backend, restarts) = world(false);
+        let ready = settled_on(&owner, Asked::Schedule).await;
+        assert_eq!((ready.phase, ready.message.as_deref()), (Phase::Staged, None));
+        assert_eq!(*backend.downloads.lock().unwrap(), ["2.0.0-alpha.86+aaaaaaaaaaaa"]);
+        assert_eq!(*backend.stage_asks.lock().unwrap(), [Asked::Schedule]);
+        for _ in 0..3 {
+            assert_eq!(settled_on(&owner, Asked::Schedule).await.phase, Phase::Staged);
+        }
+        assert!(backend.holds.lock().unwrap().is_empty(), "no hold on the daemon's work before a press");
+        assert!(backend.installs.lock().unwrap().is_empty());
+        assert_eq!(restarts.load(Ordering::SeqCst), 0);
+        owner.install(ready.token.as_deref().unwrap()).await.unwrap();
+        phase(&owner, Phase::Installing).await;
+        assert_eq!(*backend.holds.lock().unwrap(), [Hold::WhenIdle]);
+        backend.install_gate.release();
+        owner.shutdown().await.unwrap();
+        assert_eq!(restarts.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
     async fn a_check_after_a_staged_build_keeps_it_and_the_same_version_with_another_digest_is_refused() {
         let (owner, backend, _) = world(false);
         let token = staged(&owner).await;
@@ -1073,7 +1097,7 @@ pub(crate) mod tests {
         owner.prepare_update(offer.token.as_deref().unwrap(), Preparation::Download).await.unwrap();
         let kept = phase(&owner, Phase::Staged).await;
         assert_eq!(kept.token, Some(old));
-        assert_eq!(kept.message.as_deref(), Some("Could not download alpha.87. Signature mismatch. Kept alpha.86."));
+        assert_eq!(kept.message.as_deref(), Some("Could not download alpha.87. Signature mismatch. Kept alpha.86. Trying again at 19:40."));
         owner.shutdown().await.unwrap();
     }
 
@@ -1163,7 +1187,7 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn a_scheduled_check_retries_a_refused_preparation_and_the_line_names_the_next_try() {
-        let (owner, backend, _) = world(false);
+        let (owner, backend, restarts) = world(false);
         *backend.refuse_stage.lock().unwrap() = Some("The running daemon's health read failed: no answer within 3 s.".into());
         let sentence = "Could not prepare alpha.86: The running daemon's health read failed: no answer within 3 s. Trying again at 19:40.";
         let refused = settled_on(&owner, Asked::Schedule).await;
@@ -1172,10 +1196,13 @@ pub(crate) mod tests {
         assert_eq!((still.phase, still.message.as_deref()), (Phase::Ready, Some(sentence)));
         assert_eq!(backend.stages.lock().unwrap().len(), 2);
         *backend.refuse_stage.lock().unwrap() = None;
+        assert!(still.staged.is_none() && backend.installs.lock().unwrap().is_empty() && backend.holds.lock().unwrap().is_empty());
+        assert_eq!(restarts.load(Ordering::SeqCst), 0, "the refusing dry run keeps the build that runs");
         let retried = settled_on(&owner, Asked::Schedule).await;
         assert_eq!((retried.phase, retried.message), (Phase::Staged, None));
         assert_eq!(backend.stages.lock().unwrap().len(), 3);
         assert_eq!(backend.downloads.lock().unwrap().len(), 1);
+        assert_eq!(*backend.stage_asks.lock().unwrap(), [Asked::Schedule; 3]);
         owner.shutdown().await.unwrap();
     }
 
@@ -1189,17 +1216,35 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn a_scheduled_check_or_download_that_fails_with_nothing_staged_says_nothing() {
-        let (owner, backend, _) = world(false);
+    async fn a_scheduled_check_that_fails_says_nothing_and_a_failed_download_says_so_once_and_retries_at_the_next_check() {
+        let (owner, backend, restarts) = world(false);
         *backend.refuse_check.lock().unwrap() = Some("The update channel could not be reached: offline".into());
         let unreachable = settled_on(&owner, Asked::Schedule).await;
         assert_eq!((unreachable.phase, unreachable.message), (Phase::Idle, None));
         *backend.refuse_check.lock().unwrap() = None;
-        *backend.refuse_download.lock().unwrap() = Some("The download stalled and was stopped. Try again.".into());
+        *backend.refuse_download.lock().unwrap() = Some("The download stalled and was stopped.".into());
         let stalled = settled_on(&owner, Asked::Schedule).await;
-        assert_eq!((stalled.phase, stalled.message, stalled.token), (Phase::Idle, None, None));
+        let said = "Could not download alpha.86. The download stalled and was stopped. Trying again at 19:40.";
+        assert_eq!((stalled.phase, stalled.message.as_deref(), stalled.token), (Phase::Failed, Some(said), None));
+        assert_eq!(stalled.version.as_deref(), Some("2.0.0-alpha.86"));
+        let again = settled_on(&owner, Asked::Schedule).await;
+        assert_eq!((again.phase, again.message.as_deref()), (Phase::Failed, Some(said)), "one line, replaced, never a second one");
+        assert_eq!(backend.downloads.lock().unwrap().len(), 2);
+        *backend.refuse_download.lock().unwrap() = None;
+        let retried = settled_on(&owner, Asked::Schedule).await;
+        assert_eq!((retried.phase, retried.message), (Phase::Staged, None));
+        assert_eq!(backend.downloads.lock().unwrap().len(), 3);
+        assert!(backend.holds.lock().unwrap().is_empty() && backend.installs.lock().unwrap().is_empty());
+        assert_eq!(restarts.load(Ordering::SeqCst), 0);
+        owner.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_failed_check_a_person_asked_for_says_why() {
+        let (owner, backend, _) = world(false);
+        *backend.refuse_download.lock().unwrap() = Some("The download stalled and was stopped.".into());
         let asked = settled(&owner).await;
-        assert_eq!((asked.phase, asked.message.as_deref()), (Phase::Failed, Some("The download stalled and was stopped. Try again.")));
+        assert_eq!((asked.phase, asked.message.as_deref()), (Phase::Failed, Some("Could not download alpha.86. The download stalled and was stopped. Trying again at 19:40.")));
         assert_eq!((asked.version.as_deref(), asked.token), (Some("2.0.0-alpha.86"), None));
         *backend.refuse_check.lock().unwrap() = Some("Offline".into());
         let failed_check = settled(&owner).await;

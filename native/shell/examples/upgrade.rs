@@ -111,7 +111,7 @@ async fn install(root: &str, old: &str, new: &str, port: &str, key: &str, proof:
     let artifact = Arc::new(checked.artifact);
     let build = checked.build;
     let download = backend.download(artifact.clone(), build.clone(), Arc::new(|_, _| {})).await?;
-    backend.stage(build.clone(), download.clone()).await.map_err(|e| format!("Stage: {e:?}"))?;
+    backend.stage(build.clone(), download.clone(), updater::Asked::Person).await.map_err(|e| format!("Stage: {e:?}"))?;
     let permit = backend.prepare_install(Hold::WhenIdle, Arc::new(|_| {})).await.map_err(|e| format!("Hold: {e:?}"))?;
     inspected.store(false, Ordering::SeqCst);
     let permit = backend.install(artifact, build, download, permit).await.map_err(|e| format!("Install: {e:?}"))?;

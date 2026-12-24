@@ -1115,7 +1115,7 @@ mod tests {
             let written = self.stager.write_download(&build, "0.0.1-alpha.90", &self.tarball);
             Box::pin(async move { written })
         }
-        fn stage(&self, build: Build, download: Download) -> Preparing {
+        fn stage(&self, build: Build, download: Download, _: Asked) -> Preparing {
             if self.corrupt_before_staging.swap(false, Ordering::SeqCst) {
                 std::fs::write(&download.tarball, application_tarball_saying(b"swapped")).unwrap();
             }
@@ -1217,7 +1217,7 @@ mod tests {
         let discarded = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
         assert_eq!(discarded.phase, Phase::Failed, "{discarded:?}");
         assert!(discarded.message.unwrap().starts_with("Could not prepare alpha.90: The prepared download changed on disk"));
-        assert_eq!((discarded.version, discarded.token, discarded.staged), (None, None, None));
+        assert_eq!((discarded.version.as_deref(), discarded.token, discarded.staged), (Some("0.0.1-alpha.90"), None, None));
         assert!(!world.staged(STAGED_ID).exists());
         owner.check(Asked::Person).await.unwrap();
         let again = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
@@ -1228,15 +1228,21 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_scheduled_check_whose_download_changed_before_staging_rests_idle_and_says_nothing() {
+    async fn a_scheduled_check_whose_download_changed_before_staging_says_so_once_and_downloads_it_anew_at_the_next() {
         let world = World::new();
         let backend = Staging::of(&world);
         backend.corrupt_before_staging.store(true, Ordering::SeqCst);
-        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|| None));
+        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|| Some("19:40".into())));
         owner.check(Asked::Schedule).await.unwrap();
         let discarded = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
-        assert_eq!((discarded.phase, discarded.message, discarded.token, discarded.staged), (Phase::Idle, None, None, None));
+        assert_eq!((discarded.phase, discarded.token, discarded.staged), (Phase::Failed, None, None));
+        let said = discarded.message.unwrap();
+        assert!(said.starts_with("Could not prepare alpha.90: The prepared download changed on disk") && said.ends_with(" Trying again at 19:40."), "{said}");
         assert!(!world.staged(STAGED_ID).exists());
+        owner.check(Asked::Schedule).await.unwrap();
+        let again = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
+        assert_eq!((again.phase, again.message), (Phase::Staged, None));
+        assert_eq!(backend.downloads.load(Ordering::SeqCst), 2);
         drop(world.root);
     }
 

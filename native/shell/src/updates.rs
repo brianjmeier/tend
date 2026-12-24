@@ -1,7 +1,7 @@
 use crate::builds::{Builds, builds_of};
 use crate::door::Door;
 use crate::update_checks::{Planned, Sleep, UPDATE_CHECK_SOCKET, next_planned, real_sleep, start_checks};
-use crate::update_port::{Ported, needs_port, port};
+use crate::update_port::{Ported, port, ports};
 use crate::update_hold::{HOLD_KEEPALIVE, UpdatePermit, hold_when_idle};
 use crate::update_stager::{Behind, HEALTH_BOUND, MIB, StageIo, Stager, build_document, is_build_identity, layout_of, running_build_id, system_stage_io};
 use crate::update_choice::{Choice, Offers, Standing};
@@ -306,7 +306,7 @@ impl<R: Runtime> Backend for PluginBackend<R> {
                     }
                     let idle = last_progress.lock().map(|at| at.elapsed()).unwrap_or(Duration::ZERO);
                     if idle > DOWNLOAD_IDLE {
-                        return "The download stalled and was stopped. Try again.".into();
+                        return "The download stalled and was stopped.".into();
                     }
                 }
             };
@@ -322,13 +322,13 @@ impl<R: Runtime> Backend for PluginBackend<R> {
         })
     }
 
-    fn stage(&self, build: Build, download: Download) -> Preparing {
+    fn stage(&self, build: Build, download: Download, asked: Asked) -> Preparing {
         let stager = self.stager.clone();
         let door = self.door.clone();
         Box::pin(async move {
             let staged = staged_on(stager.clone(), build.clone(), download.clone()).await;
             let Err(StageFailure::Refused(why)) = &staged else { return staged };
-            if !needs_port(why) {
+            if !ports(asked, why) {
                 return staged;
             }
             match port(&door, &build.id).await {
@@ -472,7 +472,7 @@ pub fn native_update_state(app: AppHandle) -> Result<Snapshot, String> {
 
 #[tauri::command]
 pub async fn native_update_check(app: AppHandle) -> Result<Snapshot, String> {
-    owner(&app).discover(Asked::Person).await
+    owner(&app).check(Asked::Person).await
 }
 
 #[tauri::command]
@@ -793,6 +793,7 @@ mod tests {
     struct Reader {
         world: World,
         owner: Arc<Updater<PluginBackend<tauri::test::MockRuntime>>>,
+        emitted: Arc<Mutex<Vec<Snapshot>>>,
         _app: tauri::App<tauri::test::MockRuntime>,
     }
 
@@ -813,8 +814,25 @@ mod tests {
                 door: Door { socket: world.layout.data.join("daemon.sock"), credential: world.layout.data.join("app") },
                 sleep,
             };
-            let owner = Updater::new(running.split('+').next().unwrap().into(), None, Arc::new(backend), None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|| None));
-            Self { world, owner, _app: app }
+            let emitted = Arc::new(Mutex::new(Vec::new()));
+            let heard = emitted.clone();
+            let owner = Updater::new(running.split('+').next().unwrap().into(), None, Arc::new(backend), None, Arc::new(move |snapshot| heard.lock().unwrap().push(snapshot)), Arc::new(|| {}), Arc::new(|| None));
+            Self { world, owner, emitted, _app: app }
+        }
+
+        async fn offered(&self, from: usize) -> Snapshot {
+            tokio::time::timeout(Duration::from_secs(60), async {
+                loop {
+                    let seen = self.emitted.lock().unwrap()[from..].to_vec();
+                    let checked = seen.iter().skip_while(|one| one.phase != Phase::Checking);
+                    if let Some(found) = checked.into_iter().find(|one| matches!(one.phase, Phase::Downloading | Phase::Idle | Phase::Failed)) {
+                        return found.clone();
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap()
         }
 
         async fn asked(&self) -> Snapshot {
@@ -823,8 +841,9 @@ mod tests {
         }
 
         async fn chose(&self, offers: Offers) -> Snapshot {
+            let from = self.emitted.lock().unwrap().len();
             self.owner.choose(offers).await.unwrap();
-            settle(&self.owner, &[Phase::Available, Phase::Failed, Phase::Idle]).await
+            self.offered(from).await
         }
     }
 
@@ -847,7 +866,7 @@ mod tests {
         assert_eq!(here.asked().await.phase, Phase::Idle);
 
         let offer = here.chose(Offers::Candidates).await;
-        assert_eq!((offer.phase, offer.offered, offer.notes.as_deref()), (Phase::Available, Some(Standing::Candidate), Some(LATER)));
+        assert_eq!((offer.phase, offer.offered, offer.notes.as_deref()), (Phase::Downloading, Some(Standing::Candidate), Some(LATER)));
         assert_eq!(offer.page.as_deref(), Some("https://github.com/example/tend/releases/tag/candidate-bbbbbbbb"));
 
         let back = here.chose(Offers::Released).await;
@@ -909,7 +928,7 @@ mod tests {
         let list = serde_json::Value::from((860..=890).rev().step_by(5).map(titled).collect::<Vec<_>>()).to_string();
         let channel = github(vec![("/latest.json", feed_of("0.0.25+31efaa674eee")), ("/list", list), ("/download/candidate-00000875/latest.json", feed_of("0.0.26+875.cccccccc.0123456789ab"))]);
         let offer = Reader::on(&channel, "0.0.26+870.ab12cd34.0123456789ab").chose(Offers::Candidates).await;
-        assert_eq!((offer.phase, offer.notes.as_deref()), (Phase::Available, Some("0.0.26+875.cccccccc.0123456789ab")));
+        assert_eq!((offer.phase, offer.notes.as_deref()), (Phase::Downloading, Some("0.0.26+875.cccccccc.0123456789ab")));
         assert_eq!(channel.requests.load(Ordering::SeqCst), 2 + 4, "the released feed, the list, and the four candidates from 890 down to 875");
 
         let newest = github(vec![("/latest.json", feed_of("0.0.25+31efaa674eee")), ("/list", serde_json::Value::from((860..=890).rev().step_by(5).map(titled).collect::<Vec<_>>()).to_string())]);
@@ -927,7 +946,7 @@ mod tests {
         assert_eq!(stalled.phase, Phase::Failed);
         assert!(stalled.message.as_deref().is_some_and(|said| said.contains("could not all be read in time")), "{:?}", stalled.message);
         let offered = Reader::sleeping(&github(pages("0.0.27+901.cccccccc.0123456789ab")), HERE, at_once()).chose(Offers::Candidates).await;
-        assert_eq!((offered.phase, offered.offered), (Phase::Available, Some(Standing::Released)));
+        assert_eq!((offered.phase, offered.offered), (Phase::Downloading, Some(Standing::Released)));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -943,11 +962,11 @@ mod tests {
     async fn when_github_answers_only_in_part_the_part_it_answers_still_counts() {
         let released = "0.0.27+901.cccccccc.0123456789ab";
         let only_released = Reader::on(&github(vec![("/latest.json", feed_of(released))]), HERE).chose(Offers::Candidates).await;
-        assert_eq!((only_released.phase, only_released.offered), (Phase::Available, Some(Standing::Released)));
+        assert_eq!((only_released.phase, only_released.offered), (Phase::Downloading, Some(Standing::Released)));
         let mut pages = both(released, LATER);
         pages.remove(0);
         let only_candidate = Reader::on(&github(pages), HERE).chose(Offers::Candidates).await;
-        assert_eq!((only_candidate.phase, only_candidate.offered), (Phase::Available, Some(Standing::Candidate)));
+        assert_eq!((only_candidate.phase, only_candidate.offered), (Phase::Downloading, Some(Standing::Candidate)));
         let current = Reader::on(&github(vec![("/latest.json", feed_of(HERE))]), HERE).chose(Offers::Candidates).await;
         assert_eq!(current.phase, Phase::Failed, "nothing newer is only said when both were read");
         let down = Reader::on(&github(vec![]), HERE).chose(Offers::Candidates).await;
