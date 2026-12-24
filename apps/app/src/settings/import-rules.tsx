@@ -1,11 +1,13 @@
 import { useRef, useState } from "react";
 
 import { isRecord, type Json } from "../../../../packages/protocol/src/index";
+import { homeIsLinked } from "../../../../packages/view/src/machines";
 import { thrownWords } from "../../../../packages/world/src/index";
 import {
   decodeRules,
   olderRows,
 } from "../../../../toolkits/safety-rules/rules";
+import { useLive } from "../descriptions/live";
 import { Icon } from "../kit/icons";
 import { Press, pressClass } from "../kit/primitives";
 import type { Notice } from "../kit/refusal";
@@ -133,6 +135,9 @@ const writeWords = (own: number, rows: number): string =>
     ? `Import these ${counted(rows, "rule", "rules")}`
     : `Replace Home's ${counted(own, "rule", "rules")} with these ${rows}`;
 
+const ALLOW_NONE_HERE =
+  "Home runs on a linked machine, so imported rules can refuse calls on your computer but allow none there. Add what may run there to On this computer, under Safety on your computer.";
+
 function WideAllows({ rows }: { readonly rows: readonly Row[] }) {
   const [open, setOpen] = useState(false);
   if (rows.length === 0) return null;
@@ -190,6 +195,7 @@ export function ImportRules({
   const [picked, setPicked] = useState<Picked>(NONE);
   const [refusal, setRefusal] = useState<Notice | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const { data } = useLive();
   const read = async (file: File | undefined): Promise<void> => {
     if (file === undefined) return;
     setRefusal(null);
@@ -240,6 +246,9 @@ export function ImportRules({
             key={picked.name}
             rows={picked.rows.filter(allowsEvery)}
           />
+          {homeIsLinked(data) ? (
+            <p className="m-0 text-meta text-muted">{ALLOW_NONE_HERE}</p>
+          ) : null}
           <Note notice={refusal} />
           <div className="flex flex-wrap gap-2">
             <Press
