@@ -170,6 +170,9 @@ const bench = async (names: readonly string[]): Promise<Bench> => {
     hold: () => {
       throw new Error("no secret is asked on a proposals card");
     },
+    signIn: () => {
+      throw new Error("no sign-in is asked on a proposals card");
+    },
     picked: async () => {},
     resume: async (tendy) => done("resumed", tendy),
     holdsPage: () => false,

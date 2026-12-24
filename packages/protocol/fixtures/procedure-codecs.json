@@ -6106,6 +6106,17 @@
         "#": "answer"
       }
     },
+    "secrets.signIn": {
+      "input": {
+        "struct": {
+          "program": "text",
+          "why": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
     "settings.add": {
       "input": {
         "struct": {

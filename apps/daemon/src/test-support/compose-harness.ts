@@ -1396,7 +1396,7 @@ export const realRolesCode = async (): Promise<string> => {
   await writeRealRolesCode(code);
   return code;
 };
-const staticRealRolesCode = (): Promise<string> =>
+export const staticRealRolesCode = (): Promise<string> =>
   cachedCode("real-roles", writeRealRolesCode);
 export const SHELF = "file:///shelf.git";
 export const GITHUB_SHED = "https://github.com/o/shed.git";

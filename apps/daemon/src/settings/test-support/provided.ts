@@ -1,6 +1,7 @@
 import { viewsToolkit } from "../../boards/views";
 import { modelsToolkit } from "../../catalogs/again";
 import { lookToolkit } from "../../overlay/look";
+import { signInToolkit } from "../../secrets/sign-in";
 import { settingsToolkits } from "../change";
 
 const NEVER_CALLED =
@@ -8,6 +9,9 @@ const NEVER_CALLED =
 
 export const DERIVED_PROVIDED = [
   ...settingsToolkits(() => {
+    throw new Error(NEVER_CALLED);
+  }),
+  signInToolkit(() => {
     throw new Error(NEVER_CALLED);
   }),
   viewsToolkit(() => {
