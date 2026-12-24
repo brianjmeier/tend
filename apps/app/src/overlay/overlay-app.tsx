@@ -252,8 +252,6 @@ const useDrawn = (
 
 type HomesTalk = {
   readonly replies: Replies;
-  /** When Home said the latest of them. */
-  readonly saidAt: At | null;
   /** Whether the latest of them grows no more. */
   readonly isWhole: boolean;
   readonly since: At | null;
@@ -261,7 +259,6 @@ type HomesTalk = {
 
 const READING_TALK: HomesTalk = {
   replies: { kind: "reading" },
-  saidAt: null,
   isWhole: false,
   since: null,
 };
@@ -294,7 +291,6 @@ const useHomesTalk = (
     const latest = latestNews(rows, isAskedHere) ?? latestReply(rows);
     return {
       replies: { kind: "read", latest },
-      saidAt: rows.find((one) => one.n === latest?.n)?.at ?? null,
       isWhole: latest !== null && isWhole(rows, latest),
       since: askedHereSince(rows, isAskedHere),
     };
@@ -383,6 +379,20 @@ const wordsOf = (spoken: Spoken): string => {
     : "";
 };
 
+const replyKey = ({ n }: Reply): string => `reply ${n}`;
+
+/** The turn in which each of these came to this page. The machines that stamp cards and replies can have clocks that differ. */
+const useCame = (here: readonly string[] | null) => {
+  const turns = useRef<ReadonlyMap<string, number>>(new Map());
+  if (here !== null) {
+    let last = Math.max(0, ...turns.current.values());
+    turns.current = new Map(
+      here.map((one) => [one, turns.current.get(one) ?? (last += 1)]),
+    );
+  }
+  return (one: string): number => turns.current.get(one) ?? 0;
+};
+
 type Announced = { readonly key: string; readonly words: string };
 
 /** What a screen reader is told: a card's line, and Home's reply once it is whole. While the person speaks or a reply grows it keeps what it said, so a line that comes back is not read out twice. */
@@ -396,8 +406,8 @@ const useAnnounced = (
     const { card } = spoken.waiting;
     last.current = { key: card.key, words: cardWords(card) };
   } else if (spoken.look === "reply" && isWhole) {
-    const { n, words } = spoken.reply;
-    last.current = { key: `reply ${n}`, words };
+    const { reply } = spoken;
+    last.current = { key: replyKey(reply), words: reply.words };
   }
   return last.current;
 };
@@ -896,7 +906,7 @@ export function OverlayApp({
   const talking = stage === "open" ? talkable : null;
   const lineShown = stage === "open" && talkable === null;
   const open = shown.kind === "open" && talkable !== null;
-  const { replies, saidAt, isWhole, since } = useHomesTalk(
+  const { replies, isWhole, since } = useHomesTalk(
     client,
     home?.id ?? null,
     clock,
@@ -918,12 +928,19 @@ export function OverlayApp({
     cards.told !== null ||
     senses.heard !== null ||
     note !== null;
-  /** The newer of the two shows, and the other once that one is put away. */
+  const came = useCame(
+    talkable === null || replies.kind === "reading"
+      ? null
+      : [
+          ...(replies.latest === null ? [] : [replyKey(replies.latest)]),
+          ...cards.raised,
+        ],
+  );
+  /** The one that came last shows, and the other once that one is put away. */
   const isCardNewer =
     cards.told !== null &&
     (bubble.told === null ||
-      saidAt === null ||
-      Date.parse(saidAt) <= cards.told.raised);
+      came(cards.told.card.ask) > came(replyKey(bubble.told)));
   const spokenNow: Spoken | null =
     shown.kind !== "told"
       ? null

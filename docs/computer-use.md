@@ -561,7 +561,7 @@ A daemon with no helper beside it refuses in words.
   words you sent from the overlay shows in the bubble as well, such as "Perilla
   asks: Which footer?", and says when another waits. It shows while computer use draws
   Home out at work, too, beside the place Home left. When Home also said something,
-  the newer of the two shows, and the other once that one is put away. Putting either
+  the one that came last shows, and the other once that one is put away. Putting either
   away gives your app the keyboard back at once, whatever shows next. When that fails, a
   note beside Tendy says so. A press opens
   the chat with that card above it. It is the same card as in Tend and on the phone.

@@ -2473,6 +2473,21 @@ describe("a card that a Tendy in Home raises after words over your other windows
     expect([line(), reply()]).toEqual([undefined, "Perilla is on it."]);
   });
 
+  test("which of a card and Home's reply came last goes by when each came here, not by the clocks of the machines they come from", async () => {
+    const m = await withCards([]);
+    await m.says(said(1, 59, "Perilla is on it."));
+    await m.popped();
+    await m.show([FIRST]);
+    expect([line(), reply()]).toEqual([
+      `${PERILLA.name} asks: Use Chrome?`,
+      undefined,
+    ]);
+    await m.says(said(2, 40, "The footer is in."));
+    expect([line(), reply()]).toEqual([undefined, "The footer is in."]);
+    await m.show([FIRST, SECOND]);
+    expect(reply()).toBe("The footer is in.");
+  });
+
   test("a second card that comes while the chat holds the first is named once the chat is closed, and the first is not named again", async () => {
     const m = await withCards([FIRST]);
     await m.popped();
