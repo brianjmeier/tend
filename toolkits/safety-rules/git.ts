@@ -43,7 +43,7 @@ const WRAPPERS: Readonly<Record<string, Wrapper>> = {
     runs: "words",
   },
   env: {
-    flags: ["-i", "--ignore-environment", "-"],
+    flags: ["-i", "--ignore-environment", "-", "-0", "--null"],
     valued: ["-u"],
     long: ["--unset="],
     operands: 0,
@@ -366,7 +366,7 @@ const UNREAD: Inner = { kind: "unread" };
 const innerLinks = (found: readonly string[]): Inner =>
   found.length === 0 ? NONE : { kind: "inner", links: found };
 
-const commandAt = (words: readonly string[]): number | null => {
+export const commandAt = (words: readonly string[]): number | null => {
   let at = 0;
   while (at < words.length) {
     const word = words[at]!;
@@ -374,6 +374,7 @@ const commandAt = (words: readonly string[]): number | null => {
     if (!ASSIGNMENT.test(word) && wrapper === null) return at;
     const next = wrapper === null ? at + 1 : afterWrapper(words, at, wrapper);
     if (next === null) return null;
+    if (wrapper !== null && next >= words.length) return at;
     at = next;
   }
   return at;

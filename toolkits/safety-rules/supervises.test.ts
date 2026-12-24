@@ -151,7 +151,7 @@ const answered = async (
 const LEFT_OPEN = { tend: { tend: { allow: [`${VIEW} *`] } } };
 
 describe("Safety, a toolkit that supervises every Tendy with nothing picked, judges each call by code, and hands what the rules leave open to the Tendy's reviewer", () => {
-  test("it covers the owner of each call, supervises with six rules, HOME first and the window's credential next, and starts the reviewer as its helper", () => {
+  test("it covers the owner of each call, supervises with seven rules, HOME first, then the window's credential and a whole environment, and starts the reviewer as its helper", () => {
     const supervising = safetyRulesToolkit.supervises!;
     expect([
       supervising.covers,
@@ -162,6 +162,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
       [
         "needs-home",
         "window-credential",
+        "whole-environment",
         "reviewer-runs-nothing",
         "native-asks",
         "reads-in-reach",

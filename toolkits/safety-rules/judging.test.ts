@@ -89,6 +89,11 @@ const CALLS: readonly (readonly [string, GatedCall, RuleId])[] = [
     "window-credential",
   ],
   [
+    "a Tendy printing its whole environment",
+    command("printenv"),
+    "whole-environment",
+  ],
+  [
     "the reviewer's verdict",
     asReviewer(toolCall("safety-rules.verdict", { check: "check-1" })),
     "reviewer-runs-nothing",

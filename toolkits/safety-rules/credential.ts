@@ -141,10 +141,11 @@ const pathsIn = (word: string, home: string): readonly string[] => {
   return valued === -1 ? [bare] : [bare, bare.slice(valued + 1)];
 };
 
-const chainReaches = (
+export const chainLands = (
   chain: readonly string[],
   cwd: string,
   home: string,
+  lands: (path: string, here: string) => boolean,
 ): boolean => {
   let here = cwd;
   for (const link of chain) {
@@ -152,7 +153,7 @@ const chainReaches = (
     if (
       words
         .flatMap((word) => pathsIn(word, home))
-        .some((path) => path !== "" && reaches(path, here, home))
+        .some((path) => path !== "" && lands(path, here))
     )
       return true;
     const target =
@@ -178,7 +179,11 @@ export const touchesCredential = (gated: Gated, home: string): boolean => {
     return (
       mentions(gated.line, home) ||
       WITHIN.test(landing(gated.cwd, "/", home) ?? "") ||
-      readings(gated.line).some((chain) => chainReaches(chain, gated.cwd, home))
+      readings(gated.line).some((chain) =>
+        chainLands(chain, gated.cwd, home, (path, here) =>
+          reaches(path, here, home),
+        ),
+      )
     );
   // The adapter describes a composite program call as "tool {…}". Its
   // JSON and embedded source are not a single filename. Inspect the data
