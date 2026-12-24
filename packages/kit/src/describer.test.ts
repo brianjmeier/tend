@@ -82,6 +82,9 @@ describe("KIT_DESCRIBER.prepareNote and tendiesIn", () => {
       'Diagram("Flow", "flow", [Node("q", "Queue", [], ["your call", "waits"], "same")])',
       'Diagram("Flow", "flow", [Node("q", "Queue", [], "", "same"), Pin("q", "1", "Pick a size.", "waits")])',
       'Code("Flush", "pseudocode", ["send(batch)"], [[1, "Pick a size.", "waits"]])',
+      'Compare("Sync", [Side("Before", "plain", [Text("Polls.")]), Side("Your pick", "waits", [Text("Pushes.")])])',
+      'Diagram("Model", "erd", [Entity("asks", "asks", [["id", "uuid", "PK"]], ["your call", "waits"], "same")])',
+      'Branches("Retry", "options", [Branch("Option A", "Queues.", ["your call", "waits"], [Text("Coalesces.")]), Branch("Option B", "Logs.", "", [Text("Replays.")])])',
     ].map((statements) => note(statements));
     expect(
       waiting.map((one) => (one.kind === "refused" ? one.reasons : one.kind)),
