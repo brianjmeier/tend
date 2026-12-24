@@ -30,6 +30,7 @@ export default defineRole({
     "settings.carry",
     "settings.withdraw",
     "secrets.ask",
+    "secrets.signIn",
     "models.askAgain",
     "overlay.look",
     "browsers.releaseFor",

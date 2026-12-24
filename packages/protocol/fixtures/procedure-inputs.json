@@ -22,6 +22,10 @@
   "settings.carry": { "toolkit": "greeting", "role": "builder" },
   "settings.withdraw": {},
   "secrets.ask": { "garden": "home", "ids": ["tickets.linear.token"] },
+  "secrets.signIn": {
+    "program": "gcloud",
+    "why": "the deploy check reads the staging bucket"
+  },
   "settings.listHere": {},
   "settings.writeHere": {
     "id": "machines.linked",

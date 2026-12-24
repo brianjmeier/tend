@@ -895,6 +895,10 @@ const daemon = async (
       fyi: (garden, words) => send(TEND_HAND, garden, words, null, ABOUT_FYI),
       hold: (tendy, garden, id, words) =>
         typed.hold({ tendy, garden, id }, words),
+      signIn: async () => ({
+        kind: "refused",
+        why: "this bench signs in no program",
+      }),
       picked: (tendy, picks, at) => talks.picked(tendy, picks, at),
       resume: (tendy) => roster.resume(tendy, PERSON),
       holdsPage: (tendy, region) => drawing.holdsPage(tendy, region),

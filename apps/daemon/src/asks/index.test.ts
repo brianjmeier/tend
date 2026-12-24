@@ -62,6 +62,7 @@ import {
 } from "../../../../packages/world/src/fake";
 import {
   parseMachineId,
+  stampOf,
   type MachineId,
 } from "../../../../packages/world/src/index";
 import {
@@ -79,6 +80,8 @@ import {
   openAsks,
   PAST_DEADLINE,
   SAID_INSTEAD,
+  SIGN_IN_STARTED_AGAIN,
+  type SignInTold,
   STARTED_AGAIN,
   TAKEN_BACK,
   takenOf,
@@ -236,7 +239,11 @@ type Bench = {
   readonly gone: { readonly toolkit: ToolkitId; readonly call: OfferedCall }[];
   readonly runs: (() => Promise<Answer>)[];
   readonly informed: { readonly garden: TendyId; readonly words: string }[];
+  readonly typedCodes: { readonly key: string; readonly code: string }[];
+  readonly tellings: SignInTold[];
 };
+
+const SIGNED_IN_HERE = "gcloud is signed in on this machine.";
 
 const UNHELD: InName = {
   answering: async () => takenOf(null),
@@ -263,6 +270,8 @@ const opened = async (
   const gone: Bench["gone"] = [];
   const runs: (() => Promise<Answer>)[] = [];
   const informed: Bench["informed"] = [];
+  const typedCodes: Bench["typedCodes"] = [];
+  const tellings: SignInTold[] = [];
   const late: CallId[] = [];
   const made = await openAsks({
     machine: MAC,
@@ -277,6 +286,10 @@ const opened = async (
     hold: (tendy, garden, id, words) => {
       held.push({ tendy, garden, id, words });
       return `secret-${held.length}`;
+    },
+    signIn: async (key, code) => {
+      typedCodes.push({ key, code });
+      return tellings.shift() ?? { kind: "told", words: SIGNED_IN_HERE };
     },
     picked: async (tendy, picks) => {
       kept.push({ tendy, picks });
@@ -325,6 +338,8 @@ const opened = async (
     gone,
     runs,
     informed,
+    typedCodes,
+    tellings,
     late,
   };
 };
@@ -3663,6 +3678,126 @@ describe("an ask for secrets, opened by secrets.ask", () => {
       "answered",
       [LINEAR, SENTRY],
     ]);
+  });
+});
+
+const SIGN_IN_PAGE = "https://accounts.google.com/o/oauth2/auth?client_id=x";
+const SIGN_IN_CODE = "4/made-up-sign-in-code-0123456789";
+
+const SIGNING_IN = {
+  context: "Sign in to Google Cloud: the deploy check reads a bucket",
+  url: SIGN_IN_PAGE,
+  question: "The code the sign-in page gives you",
+  key: "sign-in-1",
+  answerBy: stampOf(FAKE_START + 300_000),
+  waitsFor: "the person to sign in to Google Cloud",
+};
+
+const codeTyped = (id: CallId) => ({
+  ask: id,
+  version: 1,
+  replies: [{ kind: "words" as const, words: SIGN_IN_CODE }],
+});
+
+describe("a card for a program's sign-in, opened by raiseSignIn", () => {
+  test("it shows the sign-in link and one hidden field; the typed code goes only to the sign-in, and the Tendy hears what the sign-in told, never the code", async () => {
+    const mail = recording();
+    const b = await bench(mail.send);
+    const answer = await b.asks.raiseSignIn(FERN.id, SIGNING_IN);
+    const id = idOf(answer);
+    const shown = b.asks
+      .open()
+      .map((ask) => [
+        ask.context,
+        ask.wants.kind === "secret" ? ask.wants.signIn : ask.wants.kind,
+        questionsOf(ask).map((one) => [one.question, one.ownWords]),
+      ]);
+    const read = await b.asks.answer(codeTyped(id), "here");
+    await settle();
+    const seen =
+      JSON.stringify([answer, read, b.asks.answered(), mail.sent]) +
+      everyPart(b.writer);
+    expect(answer).toEqual({
+      kind: "queued",
+      condition: {
+        waitsFor: "the person to sign in to Google Cloud",
+        on: { kind: "asks", asks: [id] },
+      },
+    });
+    expect(shown).toEqual([
+      [
+        SIGNING_IN.context,
+        SIGN_IN_PAGE,
+        [["The code the sign-in page gives you", "masked"]],
+      ],
+    ]);
+    expect(b.typedCodes).toEqual([{ key: "sign-in-1", code: SIGN_IN_CODE }]);
+    expect([
+      read.kind === "answered" ? read.answered.replies : read.kind,
+      b.asks.open(),
+      b.resumed,
+    ]).toEqual([[{ kind: "withheld" }], [], [FERN.id]]);
+    expect(
+      mail.sent.map((one) => [one.to, one.body.split("\n").slice(1)]),
+    ).toEqual([
+      [
+        FERN.id,
+        [
+          "1. The code the sign-in page gives you → a hidden answer",
+          "   gcloud is signed in on this machine.",
+        ],
+      ],
+    ]);
+    expect(seen.includes(SIGN_IN_CODE)).toBe(false);
+  });
+
+  test("a code the sign-in will not take is refused to the person, and the card stays open", async () => {
+    const mail = recording();
+    const b = await bench(mail.send);
+    const id = idOf(await b.asks.raiseSignIn(FERN.id, SIGNING_IN));
+    b.tellings.push({
+      kind: "refused",
+      why: "Paste the code the sign-in page shows.",
+    });
+    const read = await b.asks.answer(codeTyped(id), "here");
+    expect([
+      read.kind === "refused" ? read.refusal.why : read.kind,
+      b.asks.open().map((one) => one.id),
+      mail.sent,
+    ]).toEqual(["Paste the code the sign-in page shows.", [id], []]);
+  });
+
+  test("ended by the sign-in before an answer, the card closes and its Tendy is told why; a later end changes nothing", async () => {
+    const mail = recording();
+    const b = await bench(mail.send);
+    const id = idOf(await b.asks.raiseSignIn(FERN.id, SIGNING_IN));
+    await b.asks.endSignIn("sign-in-1", "The sign-in expired.");
+    await b.asks.endSignIn("sign-in-1", "gcloud is signed in on this machine.");
+    await settle();
+    const refused = await b.asks.answer(codeTyped(id), "here");
+    expect([
+      b.asks.open(),
+      mail.sent.map((one) => one.body.split("\n").slice(1)),
+      refused.kind,
+      b.typedCodes,
+    ]).toEqual([[], [["Closed by Tend: The sign-in expired."]], "refused", []]);
+  });
+
+  test("open when Tend starts again, the card closes, since its sign-in stopped with Tend, and its Tendy is told so", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const roster = fakeRoster([FERN, MOSS]);
+    const first = await opened(fake, roster, recording().send);
+    await first.asks.raiseSignIn(FERN.id, SIGNING_IN);
+    await first.asks.stop();
+    await first.writer.close();
+    const mail = recording();
+    const second = await opened(fake, roster, mail.send);
+    await second.asks.resume();
+    await settle();
+    expect([
+      second.asks.open(),
+      mail.sent.map((one) => [one.to, one.body.split("\n").slice(1)]),
+    ]).toEqual([[], [[FERN.id, [`Closed by Tend: ${SIGN_IN_STARTED_AGAIN}`]]]]);
   });
 });
 
