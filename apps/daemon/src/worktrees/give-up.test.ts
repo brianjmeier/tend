@@ -6,9 +6,9 @@ import {
   type View,
   type WorktreeGiveUp,
 } from "../../../../packages/protocol/src/index";
-import { fakeRepo } from "../../../../packages/repo/src/fake";
+import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake";
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index";
-import { done } from "../../../../packages/tend/src/answers";
+import { done, doneAll } from "../../../../packages/tend/src/answers";
 import type { Tend } from "../../../../packages/tend/src/tend";
 import {
   FAKE_START,
@@ -64,6 +64,7 @@ const pressedOn = (seen: Seen, toolkit: string): Tend =>
   }) as never;
 
 const shed = async (): Promise<{
+  readonly repo: FakeRepo;
   readonly trees: Worktrees;
   readonly call: (tend: Tend, input: WorktreeGiveUp) => Promise<Answer>;
 }> => {
@@ -87,7 +88,7 @@ const shed = async (): Promise<{
   );
   const tool = worktreesToolkit(() => unowned, SHED).tools["giveUp"];
   if (tool === undefined) throw new Error("no giveUp tool");
-  return { trees, call: (tend, input) => tool.call(tend, input) };
+  return { repo, trees, call: (tend, input) => tool.call(tend, input) };
 };
 
 const owners = async (trees: Worktrees): Promise<readonly TendyId[]> => {
@@ -120,6 +121,23 @@ describe("giving up a worktree no Tendy owns, as a tool", () => {
         ),
     ).toBe(true);
     expect(seen.mailed.length).toBe(1);
+  });
+
+  test("the person's press on a worktree with changes not committed removes it and says where the changes are kept", async () => {
+    const seen: Seen = { drawn: [], mailed: [] };
+    const { repo, trees, call } = await shed();
+    repo.touch(`${ROOT}/${moss}`);
+
+    const pressed = await call(pressedOn(seen, "worktrees"), INPUT);
+    const kept = `its uncommitted changes are kept at refs/tend/changes/${moss}/moss-work in this machine's clone`;
+
+    expect([pressed, await owners(trees)]).toEqual([
+      doneAll({ removed: `${ROOT}/${moss}`, changes: kept }),
+      [],
+    ]);
+    expect(seen.mailed).toEqual([
+      `The person pressed Give up on the worktree: Given up: ${kept}.`,
+    ]);
   });
 
   test("a press another toolkit drew, and a worktree on another machine, are refused and remove nothing", async () => {

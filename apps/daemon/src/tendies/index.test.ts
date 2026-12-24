@@ -79,7 +79,11 @@ import {
   foldered,
   type FakeRepo,
 } from "../../../../packages/repo/src/fake";
-import { parseRemote, type Remote } from "../../../../packages/repo/src/index";
+import {
+  detachedWords,
+  parseRemote,
+  type Remote,
+} from "../../../../packages/repo/src/index";
 import {
   fakeWorld,
   FAKE_START,
@@ -7647,7 +7651,7 @@ describe("a role whose Tendies read the code", () => {
       recordOf(b, tendy).worktree,
       setup.repo.reading(at),
       (await b.fake.world.files.kind(at)).kind,
-    ]).toEqual(["done", { kind: "removed" }, null, "missing"]);
+    ]).toEqual(["done", { kind: "removed", changes: null }, null, "missing"]);
     await b.stop();
   });
 });
@@ -8072,7 +8076,7 @@ describe("a role whose Tendies work in a worktree", () => {
       kindOf(await b.roster.end(tendy, PERSON, "done with it")),
       recordOf(b, tendy).worktree,
       await heldOwners(b),
-    ]).toEqual(["done", { kind: "removed" }, []]);
+    ]).toEqual(["done", { kind: "removed", changes: null }, []]);
     await b.stop();
   });
 
@@ -8089,7 +8093,12 @@ describe("a role whose Tendies work in a worktree", () => {
       recordOf(b, tendy).worktree,
       setup.repo.tip(REMOTE, ref),
       await heldOwners(b),
-    ]).toEqual(["done", { kind: "archived", ref }, made.commit, []]);
+    ]).toEqual([
+      "done",
+      { kind: "archived", ref, changes: null },
+      made.commit,
+      [],
+    ]);
     await b.stop();
   });
 
@@ -8099,7 +8108,8 @@ describe("a role whose Tendies work in a worktree", () => {
     choose(setup, b.roster.root()!, REMOTE);
     const tendy = await builderUnder(b, b.roster.root()!);
     const at = `${TREES}/${tendy}`;
-    setup.repo.touch(at);
+    setup.repo.detach(at);
+    setup.repo.commit(at);
     expect([
       kindOf(await b.roster.end(tendy, PERSON, "done with it")),
       recordOf(b, tendy).worktree,
@@ -8107,7 +8117,11 @@ describe("a role whose Tendies work in a worktree", () => {
       b.roster.lines().length,
     ]).toEqual([
       "done",
-      { kind: "kept", at, why: `${at} has changes that are not committed` },
+      {
+        kind: "kept",
+        at,
+        why: `its commits could not be archived: ${detachedWords(branchOf(tendy))}`,
+      },
       [tendy],
       1,
     ]);
@@ -11922,7 +11936,7 @@ describe("a restore brings its worktree back by what its end left", () => {
       await heldOwners(b),
       b.program.launches().at(-1)!.cwd,
     ]).toEqual([
-      { kind: "removed" },
+      { kind: "removed", changes: null },
       "done",
       `${TREES}/${tendy}`,
       [tendy],
@@ -11954,11 +11968,74 @@ describe("a restore brings its worktree back by what its end left", () => {
       {
         kind: "archived",
         ref: parseRefName(`refs/tend/archive/${tendy}/${tendy}`),
+        changes: null,
       },
       "done",
       at,
       1,
       { kind: "unpushed", commits: [] },
+    ]);
+    await b.stop();
+  });
+
+  test("removed with its changes kept in the clone: it is checked out again with the changes laid back in it, and the clone keeps them no longer", async () => {
+    const setup = worktreeSetup();
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    choose(setup, b.roster.root()!, REMOTE);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const at = `${TREES}/${tendy}`;
+    setup.repo.touch(at);
+    await ended(b, tendy);
+    const was = recordOf(b, tendy).worktree;
+    const gone = await heldOwners(b);
+    const answer = await b.roster.restore(tendy, PERSON);
+    const checkout = await setup.repo.checkout(at);
+    const changes = parseRefName(
+      `refs/tend/changes/${tendy}/${tendy}`,
+    ) as RefName;
+    const clones = await setup.repo.clones();
+    const dir = clones.kind === "clones" ? clones.clones[0]!.dir : null;
+    expect([
+      was,
+      gone,
+      answer,
+      recordOf(b, tendy).worktree,
+      checkout.kind === "checkout" ? checkout.checkout.changed : checkout,
+      dir === null ? dir : setup.repo.kept(dir, changes),
+    ]).toEqual([
+      { kind: "removed", changes },
+      [],
+      done("restored", tendy),
+      at,
+      true,
+      null,
+    ]);
+    await b.stop();
+  });
+
+  test("changes that cannot be laid back still restore it, and the answer says they stay in the clone and why", async () => {
+    const plain = worktreeSetup();
+    const setup: Setup = {
+      ...plain,
+      repo: {
+        ...plain.repo,
+        layBack: async () => ({ kind: "refused", why: "the branch moved on" }),
+      },
+    };
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    choose(setup, b.roster.root()!, REMOTE);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    plain.repo.touch(`${TREES}/${tendy}`);
+    await ended(b, tendy);
+    const answer = await b.roster.restore(tendy, PERSON);
+    expect([answer, await heldOwners(b)]).toEqual([
+      doneAll({
+        restored: tendy,
+        work: `${nameIn(b, tendy)}'s changes that were not committed were not laid back in its worktree, and stay in this machine's clone.`,
+        changes: `refs/tend/changes/${tendy}/${tendy}`,
+        why: "the branch moved on",
+      }),
+      [tendy],
     ]);
     await b.stop();
   });
@@ -11970,7 +12047,9 @@ describe("a restore brings its worktree back by what its end left", () => {
     const tendy = await builderUnder(b, b.roster.root()!);
     const at = `${TREES}/${tendy}`;
     setup.repo.touch(at);
+    setup.repo.cut(REMOTE);
     await ended(b, tendy);
+    setup.repo.mend(REMOTE);
     const was = recordOf(b, tendy).worktree;
     const answer = await b.roster.restore(tendy, PERSON);
     const checkout = await setup.repo.checkout(at);
@@ -11980,7 +12059,7 @@ describe("a restore brings its worktree back by what its end left", () => {
       recordOf(b, tendy).worktree,
       checkout.kind === "checkout" ? checkout.checkout.changed : checkout,
     ]).toEqual([
-      { kind: "kept", at, why: `${at} has changes that are not committed` },
+      { kind: "kept", at, why: `${REMOTE} cannot be reached` },
       "done",
       at,
       true,
@@ -12069,23 +12148,40 @@ describe("an end answers what became of the ended Tendy's work, in words an agen
     );
   });
 
-  test("changes that are not committed keep the folder: the words give the reason without the path, and the path is a field of its own", async () => {
-    const { answer, tendy, name, at } = await endedIn((setup, folder) => {
+  test("changes that are not committed are kept in this machine's clone: the words say they come back on a restore, and the ref is a field of its own", async () => {
+    const { answer, tendy, name } = await endedIn((setup, folder) => {
       setup.repo.touch(folder);
     });
     expect(answer).toEqual(
       doneAll({
         ended: tendy,
-        work: `${name}'s folder is kept, since it holds changes that are not committed.`,
-        folder: at,
-        why: `${at} has changes that are not committed`,
+        work: `${name}'s folder is gone, and its changes that were not committed are kept in this machine's clone: they come back when the person restores ${name}.`,
+        changes: `refs/tend/changes/${tendy}/${tendy}`,
+      }),
+    );
+  });
+
+  test("commits and changes are both kept: the words name the archive and the clone, and each ref is a field of its own", async () => {
+    const { answer, tendy, name } = await endedIn((setup, folder) => {
+      setup.repo.commit(folder);
+      setup.repo.touch(folder);
+    });
+    expect(answer).toEqual(
+      doneAll({
+        ended: tendy,
+        work: `${name}'s folder is gone, its commits that were on no pushed branch are kept with it in the archive, and its changes that were not committed in this machine's clone: they come back when the person restores ${name}.`,
+        ref: `refs/tend/archive/${tendy}/${tendy}`,
+        changes: `refs/tend/changes/${tendy}/${tendy}`,
       }),
     );
   });
 
   test("a folder already gone says Tend could not check it, and never that it held nothing unpushed", async () => {
     const { answer, tendy, name } = await endedIn((setup, at) =>
-      setup.repo.removeWorktree(at),
+      setup.repo.removeWorktree(
+        at,
+        parseRefName("refs/tend/changes/gone") as RefName,
+      ),
     );
     expect(answer).toEqual(
       doneAll({
@@ -12119,37 +12215,6 @@ describe("an end answers what became of the ended Tendy's work, in words an agen
     );
   });
 
-  test("commits still unpushed after the archive keep the folder, saying so in fixed words", async () => {
-    const setup = worktreeSetup();
-    const fake = setup.repo;
-    const made: CommitId[] = [];
-    const stays: Setup = {
-      ...setup,
-      repo: {
-        ...fake,
-        unpushed: async (at, signal) =>
-          made.length === 0
-            ? fake.unpushed(at, signal)
-            : { kind: "unpushed", commits: made },
-      },
-    };
-    const { answer, tendy, name, at } = await endedOver(
-      stays,
-      (_setup, folder) => {
-        const committed = fake.commit(folder);
-        if (committed.kind === "committed") made.push(committed.commit);
-      },
-    );
-    expect(answer).toEqual(
-      doneAll({
-        ended: tendy,
-        work: `${name}'s folder is kept, since it holds commits that are not pushed.`,
-        folder: at,
-        why: "1 commit is still not pushed",
-      }),
-    );
-  });
-
   test("an archive the remote refuses keeps the folder, and the remote's words go in why, never in the sentence", async () => {
     const setup = worktreeSetup();
     const refusing: Setup = {
@@ -12170,7 +12235,7 @@ describe("an end answers what became of the ended Tendy's work, in words an agen
     expect(answer).toEqual(
       doneAll({
         ended: tendy,
-        work: `${name}'s folder is kept, since its commits that are not pushed could not be archived.`,
+        work: `${name}'s folder is kept, since Tend could not remove it.`,
         folder: at,
         why: `its commits could not be archived: the remote refused ${archiveOf(tendy)}: the remote is read-only`,
       }),
@@ -12201,7 +12266,10 @@ describe("an end answers what became of the ended Tendy's work, in words an agen
   });
 
   test("no kept sentence names a path or a ref", async () => {
-    const dirty = await endedIn((setup, at) => setup.repo.touch(at));
+    const dirty = await endedIn((setup, at) => {
+      setup.repo.touch(at);
+      setup.repo.cut(REMOTE);
+    });
     const setup = worktreeSetup();
     const refused = await endedOver(
       {
@@ -12628,7 +12696,7 @@ describe("the person forgets an ended Tendy", () => {
     await again.stop();
   });
 
-  test("a worktree kept on disk is removed once nothing in it would be lost; one with work in it stays and is reported; an archived ref stays and is reported; the forget is done each time", async () => {
+  test("a worktree kept on disk is given up by the forget, its uncommitted changes kept on a ref in the clone, so none stays as a stray; an archived ref stays and is reported; the forget is done each time", async () => {
     const reported: string[] = [];
     const setup = { ...worktreeSetup(), reported };
     const b = await bench(fakeWorld(FAKE_START), setup);
@@ -12636,28 +12704,35 @@ describe("the person forgets an ended Tendy", () => {
     const clean = await builderUnder(b, b.roster.root()!);
     const dirty = await builderUnder(b, b.roster.root()!);
     const archived = await builderUnder(b, b.roster.root()!);
-    setup.repo.touch(`${TREES}/${clean}`);
-    setup.repo.touch(`${TREES}/${dirty}`);
     setup.repo.commit(`${TREES}/${archived}`);
-    for (const one of [clean, dirty, archived]) await endedNow(b, one);
-    setup.repo.commit(`${TREES}/${clean}`);
-    await setup.repo.push(
-      `${TREES}/${clean}`,
-      { to: parseRefName(`refs/heads/${clean}`) as RefName, lease: null },
-      null,
-    );
+    await endedNow(b, archived);
+    setup.repo.cut(REMOTE);
+    for (const one of [clean, dirty]) await endedNow(b, one);
+    setup.repo.mend(REMOTE);
+    const stayed = await heldOwners(b);
+    setup.repo.touch(`${TREES}/${dirty}`);
     const names = [clean, dirty, archived].map((one) => nameIn(b, one));
     const answers = [
       await b.roster.forget(clean, PERSON),
       await b.roster.forget(dirty, PERSON),
       await b.roster.forget(archived, PERSON),
     ];
-    expect([answers.map(kindOf), await heldOwners(b)]).toEqual([
+    const clones = await setup.repo.clones();
+    const dir = clones.kind === "clones" ? clones.clones[0]!.dir : null;
+    expect([stayed, answers.map(kindOf), await heldOwners(b)]).toEqual([
+      [clean, dirty],
       ["done", "done", "done"],
-      [dirty],
+      [],
     ]);
+    expect(
+      dir === null
+        ? null
+        : setup.repo.kept(
+            dir,
+            parseRefName(`refs/tend/changes/${dirty}/${dirty}`) as RefName,
+          ),
+    ).toEqual(["README"]);
     expect(reported).toEqual([
-      `forgetting ${names[1]}: its worktree stays at ${TREES}/${dirty}: ${TREES}/${dirty} has changes that are not committed`,
       `forgetting ${names[2]}: its archived commits stay at refs/tend/archive/${archived}/${archived}: Tend has no way to remove a ref from a remote yet`,
     ]);
     await b.stop();
@@ -16501,31 +16576,44 @@ describe("a deletion a Tendy proposes for one of its own, which the person confi
     await b.stop();
   });
 
-  test("each archive line says what a deletion leaves: nothing for a removed worktree, the commits' ref for archived commits, the checkout and why for a kept one", async () => {
+  test("each archive line says what a deletion leaves: nothing for a removed worktree, the commits' ref for archived commits, the changes' ref in the clone, the checkout and why for a kept one", async () => {
     const setup = worktreeSetup();
     const b = await bench(fakeWorld(FAKE_START), setup);
     choose(setup, b.roster.root()!, REMOTE);
     const removed = await builderUnder(b, b.roster.root()!);
     const archivedOne = await builderUnder(b, b.roster.root()!);
+    const changedOne = await builderUnder(b, b.roster.root()!);
     const keptOne = await builderUnder(b, b.roster.root()!);
     const made = setup.repo.commit(`${TREES}/${archivedOne}`);
     if (made.kind !== "committed") throw new Error("no commit");
-    setup.repo.touch(`${TREES}/${keptOne}`);
+    setup.repo.touch(`${TREES}/${changedOne}`);
     await b.roster.end(removed, PERSON, "done with it");
     await b.roster.end(archivedOne, PERSON, "done with it");
+    await b.roster.end(changedOne, PERSON, "done with it");
+    setup.repo.cut(REMOTE);
     await b.roster.end(keptOne, PERSON, "done with it");
     const leaves = (tendy: TendyId): Json =>
       b.roster.archived().find((one) => one.id === tendy)?.leaves ?? null;
-    expect([leaves(removed), leaves(archivedOne), leaves(keptOne)]).toEqual([
+    expect([
+      leaves(removed),
+      leaves(archivedOne),
+      leaves(changedOne),
+      leaves(keptOne),
+    ]).toEqual([
       { kind: "nothing" },
       {
         kind: "commits",
         ref: `refs/tend/archive/${archivedOne}/${archivedOne}`,
       },
       {
+        kind: "changes",
+        ref: `refs/tend/changes/${changedOne}/${changedOne}`,
+        commits: null,
+      },
+      {
         kind: "checkout",
         at: `${TREES}/${keptOne}`,
-        why: `${TREES}/${keptOne} has changes that are not committed`,
+        why: `${REMOTE} cannot be reached`,
       },
     ]);
     await b.stop();

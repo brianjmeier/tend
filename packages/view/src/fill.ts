@@ -139,6 +139,10 @@ export {
 export const staysWords = (leaves: Leaves): string => {
   if (leaves.kind === "commits")
     return `Its commits stay at ${leaves.ref}, since Tend cannot remove them from the remote yet.`;
+  if (leaves.kind === "changes")
+    return leaves.commits === null
+      ? `Its changes that were not committed stay at ${leaves.ref} in this machine's clone.`
+      : `Its changes that were not committed stay at ${leaves.ref} in this machine's clone, and its commits at ${leaves.commits}, since Tend cannot remove them from the remote yet.`;
   if (leaves.kind === "checkout")
     return `Its checkout stays at ${leaves.at}: ${leaves.why}.`;
   return "Nothing of it stays.";

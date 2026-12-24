@@ -4,14 +4,21 @@ import type {
   View,
   WorktreeGiveUp,
 } from "../../../../packages/protocol/src/index";
-import { done, refused } from "../../../../packages/tend/src/answers";
+import { done, doneAll, refused } from "../../../../packages/tend/src/answers";
 import { derivedToolkit } from "../../../../packages/tend/src/derived";
 import { ToolkitId } from "../../../../packages/tend/src/ids";
 import type { MadeBy } from "../../../../packages/tend/src/ports";
 import type { Tend } from "../../../../packages/tend/src/tend";
 import type { Toolkit } from "../../../../packages/tend/src/toolkit";
 import { stampOf } from "../../../../packages/world/src/index";
-import type { Stray, StrayGiven, Strays } from "./index";
+import {
+  changesWords,
+  commitsWords,
+  keptWords,
+  type Stray,
+  type StrayGiven,
+  type Strays,
+} from "./index";
 
 const WORKTREES = ToolkitId.spelled("worktrees");
 
@@ -37,18 +44,17 @@ export const strayGroups = (
     giveUp: { owner: one.owner },
   }));
 
-const commitsWords = (commits: number): string =>
-  commits === 1 ? "1 commit" : `${commits} commits`;
-
 export const givenAnswer = (given: StrayGiven): Answer => {
-  if (given.kind === "removed") return done("removed", given.at);
-  if (given.kind === "unpushed")
-    return refused(
-      "invalid",
-      `it holds ${commitsWords(given.commits)} no remote branch has`,
-    );
-  if (given.kind === "dirty")
-    return refused("invalid", "it has changes not committed");
+  if (given.kind === "removed")
+    return doneAll({
+      removed: given.at,
+      ...(given.given.kind === "archived"
+        ? { commits: commitsWords(given.given.ref) }
+        : {}),
+      ...(given.given.changes === null
+        ? {}
+        : { changes: changesWords(given.given.changes) }),
+    });
   if (given.kind === "known")
     return refused("invalid", "the roster knows its Tendy");
   if (given.kind === "none") return refused("gone", "it is gone already");
@@ -78,18 +84,25 @@ const proposal = (input: WorktreeGiveUp): View => ({
   ],
 });
 
-const outcome = (answer: Answer): string =>
-  answer.kind === "refused" ? `Kept: ${answer.refusal.why}.` : "Given up.";
+const outcome = (given: StrayGiven, answer: Answer): string => {
+  if (answer.kind === "refused") return `Kept: ${answer.refusal.why}.`;
+  const kept = given.kind === "removed" ? keptWords(given.given) : [];
+  return kept.length === 0 ? "Given up." : `Given up: ${kept.join("; ")}.`;
+};
 
-const pressed = async (tend: Tend, answer: Answer): Promise<Answer> => {
+const pressed = async (tend: Tend, given: StrayGiven): Promise<Answer> => {
+  const answer = givenAnswer(given);
   await tend.draw(
     REGION,
-    { kind: "card", items: [{ kind: "prose", markdown: outcome(answer) }] },
+    {
+      kind: "card",
+      items: [{ kind: "prose", markdown: outcome(given, answer) }],
+    },
     "own",
   );
   await tend.mail(
     tend.caller.garden,
-    `The person pressed Give up on the worktree: ${outcome(answer)}`,
+    `The person pressed Give up on the worktree: ${outcome(given, answer)}`,
   );
   return answer;
 };
@@ -108,10 +121,7 @@ const giveUpPort =
     }
     if (tend.caller.kind !== "person" || !drawnByWorktrees(tend.madeBy))
       return refused("denied", ONLY_YOUR_PRESS);
-    return pressed(
-      tend,
-      givenAnswer(await strays().release(input.owner, tend.signal)),
-    );
+    return pressed(tend, await strays().release(input.owner, tend.signal));
   };
 
 export const worktreesToolkit = (strays: () => Strays, here: string): Toolkit =>

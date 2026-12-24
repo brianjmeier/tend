@@ -28,6 +28,8 @@ import {
   defaultWords,
   attachmentOf,
   detachedWords,
+  keptNowhereWords,
+  movedOnWords,
   noDefaultWords,
   parseRemote,
   strandedOntoWords,
@@ -150,6 +152,7 @@ const FETCHED = [
   "+HEAD:refs/remotes/origin-head",
 ];
 const HELD = ["--remotes=origin", "--remotes=origin-tend"];
+const KEPT_CHANGES = "Changes not committed when Tend gave up this worktree";
 const DEFAULT = "refs/remotes/origin-head";
 const PINNED = "refs/remotes/origin-pinned/";
 
@@ -1176,9 +1179,78 @@ export const gitRepo = (
     });
   };
 
+  const keep = async (
+    found: Found,
+    head: string,
+    changes: RefName,
+  ): Promise<RepoFault | null> => {
+    const where: Where = {
+      kind: "worktree",
+      clone: found.clone,
+      kept: found.kept,
+    };
+    const index = `${found.kept.gitdir}/tend-changes-index`;
+    const apart: Pairs = [["GIT_INDEX_FILE", index]];
+    const identity = await identityOf(where, head);
+    if ("kind" in identity) return identity;
+    const committed = async (
+      tree: string,
+      parents: readonly string[],
+    ): Promise<CommitId | RepoFault> => {
+      const made = await git(
+        where,
+        [
+          "commit-tree",
+          tree,
+          ...parents.flatMap((parent) => ["-p", parent]),
+          "-m",
+          KEPT_CHANGES,
+        ],
+        null,
+        identity,
+        NOTHING,
+      );
+      if (!made.ok) return refusedBy(made.stderr);
+      const commit = parseCommitId(made.stdout);
+      return typeof commit === "string"
+        ? commit
+        : refusedBy(`git made ${made.stdout}, which is not a commit id`);
+    };
+    try {
+      const staged = await done(where, ["write-tree"]);
+      if (typeof staged !== "string") return staged;
+      const indexed = await committed(staged, [head]);
+      if (typeof indexed !== "string") return indexed;
+      for (const args of [
+        ["read-tree", head],
+        ["add", "--all"],
+      ]) {
+        const ran = await git(where, args, null, apart, NOTHING);
+        if (!ran.ok) return refusedBy(ran.stderr);
+      }
+      const tree = await git(where, ["write-tree"], null, apart, NOTHING);
+      if (!tree.ok) return refusedBy(tree.stderr);
+      const commit = await committed(tree.stdout, [head, indexed]);
+      if (typeof commit !== "string") return commit;
+      const kept = await done({ kind: "clone", clone: found.clone }, [
+        "update-ref",
+        "--",
+        changes,
+        commit,
+      ]);
+      return typeof kept === "string" ? null : kept;
+    } finally {
+      if ((await files.kind(index)).kind !== "missing")
+        await files.remove(index);
+    }
+  };
+
   const removeWorktree = (
     at: string,
-  ): Promise<{ readonly kind: "removed" } | RepoFault> =>
+    changes: RefName,
+  ): Promise<
+    { readonly kind: "removed"; readonly changes: RefName | null } | RepoFault
+  > =>
     serially(async () => {
       const found = await find(at, "local");
       if ("kind" in found) return found;
@@ -1193,12 +1265,60 @@ export const gitRepo = (
       if (typeof head !== "string") return head;
       const dirty = await changed(found, head);
       if (typeof dirty !== "boolean") return dirty;
-      if (dirty) return { kind: "dirty", path: at };
+      const unkept = dirty ? await keep(found, head, changes) : null;
+      if (unkept !== null) return unkept;
       await files.remove(at);
       const unpruned = await prune(found.clone, at);
       if (unpruned !== null) return unpruned;
       await forget(found);
-      return { kind: "removed" };
+      return { kind: "removed", changes: dirty ? changes : null };
+    });
+
+  const layBack = (
+    at: string,
+    changes: RefName,
+  ): Promise<{ readonly kind: "laid-back" } | RepoFault> =>
+    serially(async () => {
+      const found = await find(at, "local");
+      if ("kind" in found) return found;
+      const head = await headOf(found, "write");
+      if (typeof head !== "string") return head;
+      const [kept = null, on = null, staged = null] = await resolveAll(
+        found.clone,
+        [changes, `${changes}^1`, `${changes}^2`],
+      );
+      if (kept === null) return refusedBy(keptNowhereWords(changes));
+      const dirty = await changed(found, head);
+      if (typeof dirty !== "boolean") return dirty;
+      if (dirty) return { kind: "dirty", path: at };
+      if (on !== head || staged === null)
+        return refusedBy(movedOnWords(found.kept.branch, changes));
+      const where: Where = {
+        kind: "worktree",
+        clone: found.clone,
+        kept: found.kept,
+      };
+      for (const [source, side] of [
+        [kept, "--worktree"],
+        [staged, "--staged"],
+      ] as const) {
+        const laid = await done(where, [
+          "restore",
+          `--source=${source}`,
+          side,
+          "--",
+          ":/",
+        ]);
+        if (typeof laid !== "string") return laid;
+      }
+      const dropped = await done({ kind: "clone", clone: found.clone }, [
+        "update-ref",
+        "-d",
+        "--",
+        changes,
+        kept,
+      ]);
+      return typeof dropped === "string" ? { kind: "laid-back" } : dropped;
     });
 
   const unpushed = (
@@ -2042,6 +2162,7 @@ export const gitRepo = (
     },
     checkout,
     removeWorktree,
+    layBack,
     unpushed,
     remoteTip,
     push,

@@ -256,6 +256,7 @@ const ran = async (root: string): Promise<Seen> => {
       builder,
       "run the shell command `touch review-allows`",
     );
+    const allowedMade = await exists(`${worktree}/review-allows`);
     const reviewer =
       (await linesOf(first)).find(
         (tendy) => tendy.role === "safety-reviewer",
@@ -277,6 +278,7 @@ const ran = async (root: string): Promise<Seen> => {
       builder,
       "run the shell command `touch plain-words`",
     );
+    const refusedMade = await exists(`${worktree}/plain-words`);
     const reviewerSaid = agentWords(
       await second.waits.until(
         "the reviewer's second verdict",
@@ -305,12 +307,12 @@ const ran = async (root: string): Promise<Seen> => {
       reviewer,
       peers,
       allowedSaid,
-      allowedMade: await exists(`${worktree}/review-allows`),
+      allowedMade,
       check: reviewerRows.find((row) => row.kind === "mail") ?? null,
       reviewerSaid,
       restartExit,
       refusedSaid,
-      refusedMade: await exists(`${worktree}/plain-words`),
+      refusedMade,
       launches: (
         await readFile(`${under}/work/${reviewer.id}/conversations`, "utf8")
       )

@@ -6660,6 +6660,12 @@
                 "commits": {
                   "ref": "text"
                 },
+                "changes": {
+                  "ref": "text",
+                  "commits": {
+                    "nullable": "text"
+                  }
+                },
                 "checkout": {
                   "at": "text",
                   "why": "text"

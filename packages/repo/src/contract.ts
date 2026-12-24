@@ -27,14 +27,16 @@ import {
 export type Bench = {
   readonly remote: Remote;
   readonly base: string;
-  touch(at: string): Promise<void>;
-  create(at: string): Promise<void>;
+  touch(at: string): Promise<string>;
+  create(at: string): Promise<string>;
   ignore(at: string, folder: string): Promise<void>;
   ignoreFile(at: string, name: string): Promise<void>;
   nest(at: string, folder: string): Promise<void>;
   track(at: string, folder: string): Promise<void>;
   link(at: string, name: string): Promise<void>;
   fill(path: string): Promise<void>;
+  ignoreNew(at: string): Promise<string>;
+  kept(dir: RepoDir, ref: RefName): Promise<readonly string[] | null>;
   commit(at: string): Promise<CommitId>;
   advance(branch: Branch): Promise<CommitId>;
   offer(ref: RefName, on: Branch): Promise<CommitId>;
@@ -109,6 +111,7 @@ const ref = (text: string): RefName => name(parseRefName(text));
 const push = (to: RefName, lease: Push["lease"]): Push => ({ to, lease });
 
 const WORK = "tend-contract";
+const KEEP = ref(`refs/tend/changes/${WORK}-kept`);
 const MAIN = "main";
 
 const ensured = async ({ repo, bench }: RepoSubject): Promise<RepoDir> =>
@@ -315,7 +318,7 @@ export const repoClauses: Readonly<
         "a fast-forward push from a branch the remote has",
         await repo.push(tracking, push(branchRef(theirs), null), null),
       );
-      done("removeWorktree", await repo.removeWorktree(tracking));
+      done("removeWorktree", await repo.removeWorktree(tracking, KEEP));
     },
 
   "a hand switch onto another target is reported as taken": async (subject) => {
@@ -354,7 +357,7 @@ export const repoClauses: Readonly<
         [],
         "counted someone else's work",
       );
-      done("removeWorktree", await repo.removeWorktree(at));
+      done("removeWorktree", await repo.removeWorktree(at, KEEP));
       const left = await unpushed(subject, bench.base + "/new");
       same(
         "unpushed",
@@ -384,7 +387,7 @@ export const repoClauses: Readonly<
       "private commit was published",
     );
     faulted(
-      await repo.removeWorktree(at),
+      await repo.removeWorktree(at, KEEP),
       "refused",
       "private commit was removed",
     );
@@ -428,7 +431,7 @@ export const repoClauses: Readonly<
         "a detached checkout squashed the new holder's branch",
       );
       faulted(
-        await repo.removeWorktree(old),
+        await repo.removeWorktree(old, KEEP),
         "refused",
         "the detached checkout lost its private commit",
       );
@@ -711,7 +714,7 @@ export const repoClauses: Readonly<
         );
     },
 
-  "a worktree with uncommitted changes stays, and a removed worktree is gone with its branch kept":
+  "a worktree with uncommitted changes is removed with them kept on a ref in the clone that moves no branch, the tracked change and the new file but never an ignored one, and laid back on a worktree of the branch they are there again; a clean one keeps nothing, and a removed worktree is gone with its branch kept":
     async (subject) => {
       const { repo, bench } = subject;
       const [work, at, other] = [
@@ -719,44 +722,97 @@ export const repoClauses: Readonly<
         `${bench.base}/work`,
         `${bench.base}/other`,
       ];
+      const [changes, again, none] = [
+        ref(`refs/tend/changes/${WORK}`),
+        ref(`refs/tend/changes/${WORK}-again`),
+        ref(`refs/tend/changes/${WORK}-none`),
+      ];
       const dir = await worktree(subject, at, work);
-      await bench.touch(at);
+      await bench.ignoreNew(at);
+      const last = await bench.commit(at);
+      const held = [await bench.touch(at), await bench.create(at)].sort();
       same(
         "removeWorktree",
-        await repo.removeWorktree(at),
-        { kind: "dirty", path: at },
-        "a worktree with uncommitted changes was not refused dirty",
+        await repo.removeWorktree(at, changes),
+        { kind: "removed", changes },
+        "a worktree with uncommitted changes was not removed with them kept",
       );
-      same(
-        "worktrees",
-        done("worktrees", await repo.worktrees(dir)).worktrees,
-        [{ at, branch: work }],
-        "a worktree refused dirty was not left in place",
-      );
-      const last = await bench.commit(at);
-      done("removeWorktree", await repo.removeWorktree(at));
       same(
         "worktrees",
         done("worktrees", await repo.worktrees(dir)).worktrees,
         [],
         "a removed worktree is still listed",
       );
+      same(
+        "kept",
+        await bench.kept(dir, changes),
+        held,
+        "the kept ref does not hold the tracked change and the new file alone",
+      );
       faulted(
-        await repo.removeWorktree(at),
+        await repo.removeWorktree(at, changes),
         "missing",
         "a worktree was removed twice",
       );
       done(
         "addWorktree after a remove",
-        await repo.addWorktree(dir, work, other, "kept-or-default"),
+        await repo.addWorktree(dir, work, other, "kept"),
       );
       same(
         "unpushed",
         await unpushed(subject, other),
         [last],
-        "a removed worktree's branch lost the commit it had not sent",
+        "keeping the changes moved the branch, or the branch lost the commit it had not sent",
       );
-      done("removeWorktree", await repo.removeWorktree(other));
+      same(
+        "checkout",
+        (await checkedOut(subject, other)).changed,
+        false,
+        "a worktree added again holds changes before they were laid back",
+      );
+      done("layBack", await repo.layBack(other, changes));
+      same(
+        "checkout",
+        (await checkedOut(subject, other)).changed,
+        true,
+        "changes laid back do not read as changed",
+      );
+      same(
+        "kept",
+        await bench.kept(dir, changes),
+        null,
+        "changes laid back are still kept on their ref",
+      );
+      same(
+        "removeWorktree",
+        await repo.removeWorktree(other, again),
+        { kind: "removed", changes: again },
+        "a worktree with changes laid back was not removed with them kept",
+      );
+      same(
+        "kept",
+        await bench.kept(dir, again),
+        held,
+        "the changes laid back are not the ones kept",
+      );
+      done("addWorktree", await repo.addWorktree(dir, work, at, "kept"));
+      faulted(
+        await repo.layBack(at, none),
+        "refused",
+        "changes a ref the clone lacks were laid back",
+      );
+      same(
+        "removeWorktree",
+        await repo.removeWorktree(at, none),
+        { kind: "removed", changes: null },
+        "a clean worktree was not removed, or kept changes",
+      );
+      same(
+        "kept",
+        await bench.kept(dir, none),
+        null,
+        "a clean worktree left a ref of changes",
+      );
     },
 
   "a checkout reads its remote, branch, changes, unpushed commits and commits ahead of the default branch from what the clone last fetched, the remote cut off or not, and a path that is no worktree is missing":
@@ -837,8 +893,8 @@ export const repoClauses: Readonly<
         "a path that is no worktree did not answer missing",
       );
       await bench.commit(fresh);
-      done("removeWorktree", await repo.removeWorktree(fresh));
-      done("removeWorktree", await repo.removeWorktree(at));
+      done("removeWorktree", await repo.removeWorktree(fresh, KEEP));
+      done("removeWorktree", await repo.removeWorktree(at, KEEP));
     },
 
   "a rebase puts the branch's own commits on its base as the remote has it now, and is refused, changing nothing, with uncommitted changes or a base the remote lacks":
@@ -911,7 +967,7 @@ export const repoClauses: Readonly<
         "missing",
         "a rebase where no worktree is did not answer missing",
       );
-      done("removeWorktree", await repo.removeWorktree(at));
+      done("removeWorktree", await repo.removeWorktree(at, KEEP));
     },
 
   "a squash is one commit on where the branch left its base, leaving uncommitted changes, and is refused, changing nothing, with no commits since or a base the clone lacks":
@@ -970,9 +1026,9 @@ export const repoClauses: Readonly<
         "the squash sits on main as it is now, not where the branch left it",
       );
       same(
-        "removeWorktree",
-        await repo.removeWorktree(at),
-        { kind: "dirty", path: at },
+        "checkout",
+        (await checkedOut(subject, at)).changed,
+        true,
         "the squash did not leave the uncommitted changes as they were",
       );
       faulted(
@@ -986,7 +1042,7 @@ export const repoClauses: Readonly<
         "a squash where no worktree is did not answer missing",
       );
       await bench.commit(at);
-      done("removeWorktree", await repo.removeWorktree(at));
+      done("removeWorktree", await repo.removeWorktree(at, KEEP));
     },
 
   "a worktree moved onto a branch the remote has stands at its tip and pushes it under a lease from then on, and moved back stands on its own branch again":
@@ -1491,7 +1547,7 @@ export const repoClauses: Readonly<
         "missing",
         "a reading checkout was unread twice",
       );
-      done("removeWorktree", await repo.removeWorktree(work));
+      done("removeWorktree", await repo.removeWorktree(work, KEEP));
     },
 
   "a reading checkout pinned at a commit stands on no branch there, fetched by the refs the pin names with the base beside it, is put back there with what was written thrown away, is refused a commit it cannot reach, reads a commit the clone holds with the remote cut off, and goes back to the default branch when pinned at the tip":
@@ -1592,7 +1648,7 @@ export const repoClauses: Readonly<
         "a reading pinned at the tip does not stand at the default branch",
       );
       done("unread", await repo.unread(at, null));
-      done("removeWorktree", await repo.removeWorktree(work));
+      done("removeWorktree", await repo.removeWorktree(work, KEEP));
     },
 
   "a reading pinned by refs on the remote at a commit the clone already holds is put back there with the remote cut off":

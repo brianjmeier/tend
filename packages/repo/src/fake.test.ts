@@ -33,12 +33,8 @@ const answered = <A extends { readonly kind: string }, K extends A["kind"]>(
 const benchOf = (repo: FakeRepo): Bench => ({
   remote,
   base: "/work",
-  touch: async (at) => {
-    answered(repo.touch(at), "touched");
-  },
-  create: async (at) => {
-    answered(repo.create(at), "created");
-  },
+  touch: async (at) => answered(repo.touch(at), "touched").file,
+  create: async (at) => answered(repo.create(at), "created").file,
   ignore: async (at, folder) => {
     answered(repo.ignore(at, folder, "folder"), "ignoring");
   },
@@ -55,6 +51,8 @@ const benchOf = (repo: FakeRepo): Bench => ({
     answered(repo.ignore(at, name, "link"), "ignoring");
   },
   fill: async () => {},
+  ignoreNew: async (at) => answered(repo.ignoreNew(at), "ignored").file,
+  kept: async (dir, changes) => repo.kept(dir, changes),
   commit: async (at) => {
     const made = repo.commit(at);
     if (made.kind !== "committed")
@@ -193,9 +191,9 @@ const bent = (bend: Bend): RepoSubject => {
         };
       return answer;
     },
-    removeWorktree: async (at) => {
+    removeWorktree: async (at, changes) => {
       if (bend === "forces-removals") fake.commit(at);
-      return fake.removeWorktree(at);
+      return fake.removeWorktree(at, changes);
     },
     unpushed: async (at, signal) => {
       const answer = await fake.unpushed(at, signal);
@@ -252,7 +250,7 @@ const bent = (bend: Bend): RepoSubject => {
       ...bench,
       create: async (at) => {
         created.add(at);
-        await bench.create(at);
+        return bench.create(at);
       },
     },
   };
@@ -306,7 +304,7 @@ describe("the repo contract fails a repo that", () => {
     [
       "forces-removals",
       "a worktree with uncommitted changes",
-      "a worktree with uncommitted changes was not refused dirty",
+      "a worktree with uncommitted changes was not removed with them kept",
     ],
     [
       "canonicalises-holders",

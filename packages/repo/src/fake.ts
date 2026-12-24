@@ -14,6 +14,8 @@ import {
   defaultWords,
   attachmentOf,
   detachedWords,
+  keptNowhereWords,
+  movedOnWords,
   noDefaultWords,
   strandedOntoWords,
   strandedWords,
@@ -23,19 +25,28 @@ import {
   underwayWords,
   type Remote,
   type Repo,
+  type RepoDir,
   type RepoFault,
   type Underway,
 } from "./index";
 
 export type FakeRepo = Repo & {
   serve(remote: Remote): CommitId;
-  touch(at: string): { readonly kind: "touched" } | RepoFault;
-  create(at: string): { readonly kind: "created" } | RepoFault;
+  touch(
+    at: string,
+  ): { readonly kind: "touched"; readonly file: string } | RepoFault;
+  create(
+    at: string,
+  ): { readonly kind: "created"; readonly file: string } | RepoFault;
   ignore(
     at: string,
     path: string,
     holds: Ignored,
   ): { readonly kind: "ignoring" } | RepoFault;
+  ignoreNew(
+    at: string,
+  ): { readonly kind: "ignored"; readonly file: string } | RepoFault;
+  kept(dir: RepoDir, changes: RefName): readonly string[] | null;
   commit(
     at: string,
   ): { readonly kind: "committed"; readonly commit: CommitId } | RepoFault;
@@ -65,17 +76,19 @@ export type FakeRepo = Repo & {
 export type Ignored = "folder" | "file" | "link" | "tracked" | "repository";
 
 type Upstream = { readonly refs: Map<RefName, CommitId>; reachable: boolean };
+type Changes = { readonly on: CommitId; readonly files: readonly string[] };
 type Local = {
   readonly remote: Remote;
   readonly branches: Map<Branch, CommitId>;
   fetched: Map<RefName, CommitId>;
   readonly pinned: Map<RefName, CommitId>;
+  readonly kept: Map<RefName, Changes>;
 };
 type Tree = {
   readonly dir: string;
   branch: Branch;
   on: Branch;
-  dirty: boolean;
+  changes: readonly string[];
   detached: CommitId | null;
   underway: Underway | null;
   readonly ignored: Map<string, Ignored>;
@@ -101,8 +114,8 @@ export const foldered = <Kept extends Repo>(
     if (added.kind === "added") await files.createDirAll(at);
     return added;
   },
-  removeWorktree: async (at) => {
-    const removed = await repo.removeWorktree(at);
+  removeWorktree: async (at, changes) => {
+    const removed = await repo.removeWorktree(at, changes);
     if (removed.kind === "removed") await files.remove(at);
     return removed;
   },
@@ -129,6 +142,7 @@ export const fakeRepo = (): FakeRepo => {
   const trees = new Map<string, Tree>();
   const readings = new Map<string, Reading>();
   let minted = 0;
+  let created = 0;
 
   const mint = (parent: CommitId | null): CommitId => {
     minted += 1;
@@ -157,11 +171,15 @@ export const fakeRepo = (): FakeRepo => {
   const dirtied = <K extends string>(
     at: string,
     kind: K,
-  ): { readonly kind: K } | RepoFault => {
-    const tree = trees.get(at) ?? readings.get(at);
-    if (tree === undefined) return { kind: "missing", path: at };
-    tree.dirty = true;
-    return { kind };
+    file: string,
+  ): { readonly kind: K; readonly file: string } | RepoFault => {
+    const tree = trees.get(at);
+    const reading = readings.get(at);
+    if (tree !== undefined)
+      tree.changes = [...new Set([...tree.changes, file])];
+    else if (reading !== undefined) reading.dirty = true;
+    else return { kind: "missing", path: at };
+    return { kind, file };
   };
 
   const unreachable = (remote: Remote): RepoFault => ({
@@ -228,7 +246,13 @@ export const fakeRepo = (): FakeRepo => {
     const dir = found === undefined ? `/repos/${clones.size + 1}` : found[0];
     const local =
       found === undefined
-        ? { remote, branches: new Map(), fetched: new Map(), pinned: new Map() }
+        ? {
+            remote,
+            branches: new Map(),
+            fetched: new Map(),
+            pinned: new Map(),
+            kept: new Map(),
+          }
         : found[1];
     local.fetched = new Map(reached.refs);
     clones.set(dir, local);
@@ -275,13 +299,24 @@ export const fakeRepo = (): FakeRepo => {
       });
       return first;
     },
-    touch: (at) => dirtied(at, "touched"),
-    create: (at) => dirtied(at, "created"),
+    touch: (at) => dirtied(at, "touched", "README"),
+    create: (at) => {
+      created += 1;
+      return dirtied(at, "created", `new-${created}`);
+    },
     ignore: (at, path, holds) => {
       const tree = trees.get(at);
       if (tree === undefined) return { kind: "missing", path: at };
       tree.ignored.set(path, holds);
       return { kind: "ignoring" };
+    },
+    ignoreNew: (at) =>
+      trees.has(at)
+        ? { kind: "ignored", file: "kept.ignored" }
+        : { kind: "missing", path: at },
+    kept: (dir, changes) => {
+      const found = clones.get(dir.path)?.kept.get(changes);
+      return found === undefined ? null : [...found.files].sort();
     },
     commit: (at) => {
       const tree = trees.get(at);
@@ -295,7 +330,7 @@ export const fakeRepo = (): FakeRepo => {
       const commit = mint(tip);
       if (tree.detached === null) local.branches.set(tree.on, commit);
       else tree.detached = commit;
-      tree.dirty = false;
+      tree.changes = [];
       return { kind: "committed", commit };
     },
     byHand: (at, on) => {
@@ -445,7 +480,7 @@ export const fakeRepo = (): FakeRepo => {
         dir: dir.path,
         branch,
         on: branch,
-        dirty: false,
+        changes: [],
         detached: null,
         underway: null,
         ignored: new Map(),
@@ -478,20 +513,40 @@ export const fakeRepo = (): FakeRepo => {
         checkout: {
           remote: found.local.remote,
           branch: found.branch,
-          changed: trees.get(at)?.dirty === true,
+          changed: (trees.get(at)?.changes.length ?? 0) > 0,
           unpushed: newer(found.tip, fetched).length,
           ahead: newer(found.tip, main === undefined ? [] : [main]).length,
         },
       };
     },
-    removeWorktree: async (at) => {
+    removeWorktree: async (at, changes) => {
       const tree = trees.get(at);
       if (tree === undefined) return { kind: "missing", path: at };
       const checked = head(at, "remove");
       if ("kind" in checked) return checked;
-      if (tree.dirty) return { kind: "dirty", path: at };
+      const dirty = tree.changes.length > 0;
+      if (dirty)
+        checked.local.kept.set(changes, {
+          on: checked.tip,
+          files: tree.changes,
+        });
       trees.delete(at);
-      return { kind: "removed" };
+      return { kind: "removed", changes: dirty ? changes : null };
+    },
+    layBack: async (at, changes) => {
+      const tree = trees.get(at);
+      if (tree === undefined) return { kind: "missing", path: at };
+      const found = head(at, "write");
+      if ("kind" in found) return found;
+      const kept = found.local.kept.get(changes);
+      if (kept === undefined)
+        return { kind: "refused", why: keptNowhereWords(changes) };
+      if (tree.changes.length > 0) return { kind: "dirty", path: at };
+      if (kept.on !== found.tip)
+        return { kind: "refused", why: movedOnWords(found.branch, changes) };
+      tree.changes = kept.files;
+      found.local.kept.delete(changes);
+      return { kind: "laid-back" };
     },
     unpushed: async (at, signal) => {
       signal?.throwIfAborted();
@@ -599,7 +654,8 @@ export const fakeRepo = (): FakeRepo => {
           kind: "refused",
           why: elsewhereWords(found.branch, found.tip, asked),
         };
-      if (trees.get(at)?.dirty) return { kind: "dirty", path: at };
+      if ((trees.get(at)?.changes.length ?? 0) > 0)
+        return { kind: "dirty", path: at };
       const reached = upstream(found.local.remote);
       if (reached === null) return unreachable(found.local.remote);
       found.local.fetched = new Map(reached.refs);
@@ -628,7 +684,7 @@ export const fakeRepo = (): FakeRepo => {
         };
       if (tree.detached)
         return { kind: "refused", why: detachedWords(tree.branch) };
-      if (tree.dirty) return { kind: "dirty", path: at };
+      if (tree.changes.length > 0) return { kind: "dirty", path: at };
       const fetched = ensure(local.remote);
       if (fetched.kind !== "ensured") return fetched;
       const from = tree.branch;
