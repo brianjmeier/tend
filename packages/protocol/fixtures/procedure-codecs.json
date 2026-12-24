@@ -5243,10 +5243,15 @@
         }
       },
       "answer": {
-        "struct": {
-          "changes": "whole",
-          "letGo": {
-            "nullable": "whole"
+        "filledSince": {
+          "letGo": null
+        },
+        "of": {
+          "struct": {
+            "changes": "whole",
+            "letGo": {
+              "nullable": "whole"
+            }
           }
         }
       }

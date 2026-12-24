@@ -6,8 +6,14 @@ import {
   LETS_GO_WITHIN_MS,
   NONE_READ,
   NOT_ASKED,
+  overlayChanges,
   type LetGo,
 } from "../../../../packages/protocol/src/overlay";
+import {
+  decodeWith,
+  struct,
+  whole,
+} from "../../../../packages/protocol/src/index";
 import { FAKE_START } from "../../../../packages/world/src/fake";
 import { manualClock } from "../../../../packages/world/src/manual-clock";
 import { overlayPageOn, PAGE_GONE_MS } from "./page";
@@ -160,7 +166,7 @@ describe("the overlay's page saying it is there", () => {
 describe("the overlay's page asked to let the keyboard go", () => {
   const asked = () => {
     const { clock, page } = made();
-    const heard: (number | null)[] = [];
+    const heard: (number | null | undefined)[] = [];
     const says = (letGo: LetGo | null) =>
       void page
         .here({ changes: 1, shown: true, letGo }, new AbortController().signal)
@@ -201,6 +207,35 @@ describe("the overlay's page asked to let the keyboard go", () => {
       ["elsewhere", "used", "used"],
       [1, 2],
     ]);
+  });
+
+  test("the page of an older build takes every answer, since none holds a field it does not know; a page that answers the question hears it", async () => {
+    // As 0.0.25 reads it.
+    const older = struct<{ readonly changes: number }>({ changes: whole });
+    const { clock, page } = made();
+    const answers = async (changes: number, letGo: LetGo | null) => {
+      const heard = page.here(
+        { changes, shown: true, ...(letGo === null ? {} : { letGo }) },
+        new AbortController().signal,
+      );
+      const asked = page.letGo();
+      page.changed();
+      const told = await heard;
+      clock.advance(LETS_GO_WITHIN_MS);
+      await asked;
+      return JSON.parse(JSON.stringify(told));
+    };
+    const old = await answers(1, null);
+    const now = await answers(2, NOT_ASKED);
+    expect(decodeWith(older, old)).toEqual({
+      kind: "decoded",
+      value: { changes: 2 },
+    });
+    expect(decodeWith(overlayChanges, now)).toEqual({
+      kind: "decoded",
+      value: { changes: 2, letGo: 2 },
+    });
+    expect(decodeWith(overlayChanges, old)).toMatchObject({ kind: "decoded" });
   });
 
   test("a page of an older build, which knows nothing of this, is not woken for it and counts as in use", async () => {

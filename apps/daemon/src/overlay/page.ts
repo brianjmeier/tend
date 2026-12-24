@@ -46,25 +46,26 @@ export const overlayPageOn = (
   };
   const there = (): boolean => waiting.size > 0 || going !== null;
   return {
-    here: (page, signal) => {
-      seen = page.shown;
+    here: ({ changes: read, shown, letGo = null }, signal) => {
+      seen = shown;
       clock.clearTimeout(going);
       going = null;
-      if (page.letGo !== null && page.letGo.n === asking?.n)
-        asking.told(page.letGo.keyboard);
+      if (letGo !== null && letGo.n === asking?.n) asking.told(letGo.keyboard);
       return waitedFor({
         clock,
         waiting,
         due: () =>
-          page.changes !== changes ||
-          (asking !== null && page.letGo !== null && page.letGo.n !== asking.n),
+          read !== changes ||
+          (asking !== null && letGo !== null && letGo.n !== asking.n),
         signal,
         answer: () => {
           if (waiting.size === 0) {
             if (signal.aborted) left();
             else going = clock.setTimeout(gone, PAGE_GONE_MS);
           }
-          return { changes, letGo: asking?.n ?? null };
+          return letGo === null
+            ? { changes }
+            : { changes, letGo: asking?.n ?? null };
         },
       });
     },

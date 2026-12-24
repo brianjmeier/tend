@@ -1,10 +1,21 @@
 import { expect, test } from "bun:test";
 
-import { answered, fakeClient } from "../../../../packages/client/src/fake";
+import {
+  answered,
+  failed,
+  fakeClient,
+} from "../../../../packages/client/src/fake";
+import {
+  decodeWith,
+  flag,
+  struct,
+  whole,
+} from "../../../../packages/protocol/src/index";
 import {
   HERE_AGAIN_MS,
   LETS_GO_WITHIN_MS,
   NOT_ASKED,
+  overlayHere,
   type ChatKeyboard,
 } from "../../../../packages/protocol/src/overlay";
 import { FAKE_START } from "../../../../packages/world/src/fake";
@@ -128,4 +139,50 @@ test("a page that is asked to let the keyboard go does so once and says what cam
     2,
     here(1, true, { n: 5, keyboard: "used" }),
   ]);
+});
+
+test("a daemon of an older build, which refuses a field it does not know, is told the page is there without it, and one that comes after it is told all again", async () => {
+  const clock = manualClock(FAKE_START);
+  const heard: unknown[] = [];
+  let isOlder = true;
+  const older = struct({ changes: whole, shown: flag });
+  const client = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "overlay.here": (input) => {
+        heard.push(input);
+        const read = decodeWith(isOlder ? older : overlayHere, input);
+        return read.kind === "refused"
+          ? failed(400, "invalid", read.why)
+          : answered(isOlder ? { changes: 1 } : { changes: 1, letGo: null });
+      },
+    },
+  });
+  let release = () => {};
+  const leave = stayHere(
+    client.call,
+    clock,
+    fakeVisibility(),
+    () => {
+      release = client.holds();
+    },
+    async () => "elsewhere",
+  );
+  await settle();
+  clock.advance(HERE_AGAIN_MS);
+  await settle();
+  const refused = here(0);
+  expect(heard).toEqual([refused, { changes: 0, shown: true }]);
+
+  isOlder = false;
+  client.reaches(false);
+  release();
+  await settle();
+  client.reaches(true);
+  clock.advance(HERE_AGAIN_MS);
+  await settle();
+  expect(heard.slice(2)).toEqual([here(0)]);
+  leave();
 });

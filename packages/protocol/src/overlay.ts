@@ -321,8 +321,8 @@ export type LetGo = { readonly n: number; readonly keyboard: ChatKeyboard };
 export type OverlayHere = {
   readonly changes: number;
   readonly shown: boolean;
-  /** The page's last answer to being asked to let the keyboard go. Null from the page of an older build, which is not asked. */
-  readonly letGo: LetGo | null;
+  /** The page's last answer to being asked to let the keyboard go. The page of an older build says nothing of it, and is not asked. Neither does one that a daemon of an older build refused for it. */
+  readonly letGo?: LetGo | null;
 };
 
 export const NOT_ASKED: LetGo = { n: 0, keyboard: "elsewhere" };
@@ -343,14 +343,14 @@ export const overlayHere = filledSince(
 
 export type OverlayChanges = {
   readonly changes: number;
-  /** Set while a Tendy that takes over waits for the page to let the keyboard go. */
-  readonly letGo: number | null;
+  /** Set while a Tendy that takes over waits for the page to let the keyboard go. Left out for a page that says nothing of it, which refuses a field it does not know. */
+  readonly letGo?: number | null;
 };
 
-export const overlayChanges = struct<OverlayChanges>({
-  changes: whole,
-  letGo: nullable(whole),
-});
+export const overlayChanges = filledSince(
+  { letGo: null },
+  struct<OverlayChanges>({ changes: whole, letGo: nullable(whole) }),
+);
 
 /** How long a Tendy waits for that. A page that has not answered by then counts as in use. */
 export const LETS_GO_WITHIN_MS = 1_000;
