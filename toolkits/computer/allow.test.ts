@@ -849,6 +849,9 @@ describe("the card that asks for an app", () => {
     const said = why(await look(tend));
     expect(said).toContain("changed on disk while it was running");
     expect(said).toContain("quit it and start it again");
+    expect(said).toContain(
+      "If it says the same after it was started again, install the app again.",
+    );
     expect(said).not.toContain("signature");
     expect(cards(g)).toEqual([]);
 
