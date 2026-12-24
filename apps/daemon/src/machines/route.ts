@@ -1,4 +1,5 @@
 import type { SpokenSaying } from "../../../../packages/protocol/src/overlay";
+import type { PhoneSaying } from "../../../../packages/protocol/src/phone-agent";
 import {
   closest,
   decodeWith,
@@ -380,6 +381,13 @@ const withoutScreen = (name: KeptName, input: unknown): unknown => {
   if (name === "overlay.say") {
     const { seen, ...spoken } = input as SpokenSaying;
     return { ...spoken, seen: { app: seen.app, title: "", text: "" } };
+  }
+  if (name === "phone.say") {
+    const { seen, ...said } = input as PhoneSaying;
+    return {
+      ...said,
+      seen: seen === null ? null : { app: seen.app, text: "" },
+    };
   }
   return input;
 };

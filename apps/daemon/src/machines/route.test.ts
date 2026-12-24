@@ -300,6 +300,7 @@ const bench = async (options: {
     "tendies.picks",
     "overlay.say",
     "overlay.forget",
+    "phone.say",
     OLDER_THERE,
   ];
   const routing: RouteOptions = {
@@ -1206,6 +1207,7 @@ describe("what is never sent", () => {
         "tendies.picks",
         "overlay.say",
         "overlay.forget",
+        "phone.say",
         OLDER_THERE,
       ]
         .map((name) => `${name} opens to the app`)
@@ -1966,6 +1968,24 @@ describe("a machine that is linked and does not answer", () => {
         pointed: [],
         seen: { app: "Notes", title: "", text: "" },
       },
+    ]);
+    b.life.abort();
+  });
+
+  test("words said from the phone are kept to be sent later without what was on its screen", async () => {
+    const b = await hung(
+      "phone.say",
+      {
+        id: "say-1",
+        words: "What is this?",
+        seen: { app: "Notes", text: "Water on Monday" },
+      },
+      APP,
+      FAR,
+    );
+    await b.wait(FAR_READ_MS);
+    expect(b.written).toEqual([
+      { id: "say-1", words: "What is this?", seen: { app: "Notes", text: "" } },
     ]);
     b.life.abort();
   });
