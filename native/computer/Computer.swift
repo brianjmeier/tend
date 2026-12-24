@@ -220,12 +220,15 @@ struct Maker: Equatable {
     static func of(running pid: pid_t) -> Maker {
         var code: SecCode?
         var file: SecStaticCode?
-        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &code) == errSecSuccess, let code,
-              SecCodeCopyStaticCode(code, [], &file) == errSecSuccess, let file else { return .nobody }
-        let maker = read(file) { SecCodeCheckValidity(code, [], $0) }
-        guard maker == .nobody, SecCodeCheckValidity(code, [], nil) == errSecCSStaticCodeChanged else { return maker }
-        // An app that updated itself runs on while its next version lies there. The file only gives the name to ask about.
-        let next = read(file) { SecStaticCodeCheckValidity(file, SecCSFlags(rawValue: kSecCSDoNotValidateResources), $0) }
+        var said = SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &code)
+        if let code, SecCodeCopyStaticCode(code, [], &file) == errSecSuccess, let file {
+            let maker = read(file) { SecCodeCheckValidity(code, [], $0) }
+            if maker != .nobody { return maker }
+            said = SecCodeCheckValidity(code, [], nil)
+        }
+        guard [errSecCSStaticCodeChanged, errSecCSBadObjectFormat].contains(said) else { return .nobody }
+        // An app that updated itself runs on while its next version lies there. That file only gives the name to ask about, so its signature is enough and its pages are not read.
+        let next = (try? executable(pid)).map { signed($0, kSecCSBasicValidateOnly) } ?? .nobody
         return next != .nobody && runs(pid, as: next) ? next : .nobody
     }
 
@@ -257,10 +260,12 @@ struct Maker: Equatable {
         return said == KERN_SUCCESS ? SecTaskCreateWithAuditToken(nil, token) : nil
     }
 
-    static func of(app: URL) -> Maker {
+    static func of(app: URL) -> Maker { signed(app, kSecCSDoNotValidateResources) }
+
+    private static func signed(_ program: URL, _ flags: UInt32) -> Maker {
         var file: SecStaticCode?
-        guard SecStaticCodeCreateWithPath(app as CFURL, [], &file) == errSecSuccess, let file else { return .nobody }
-        return read(file) { SecStaticCodeCheckValidity(file, SecCSFlags(rawValue: kSecCSDoNotValidateResources), $0) }
+        guard SecStaticCodeCreateWithPath(program as CFURL, [], &file) == errSecSuccess, let file else { return .nobody }
+        return read(file) { SecStaticCodeCheckValidity(file, SecCSFlags(rawValue: flags), $0) }
     }
 }
 

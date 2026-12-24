@@ -422,33 +422,64 @@ enum Tests {
         let folder = disk.temporaryDirectory.appendingPathComponent("tend-computer-replaced-\(getpid())")
         defer { try? disk.removeItem(at: folder) }
         try disk.createDirectory(at: folder, withIntermediateDirectories: true)
-        let place = folder.appendingPathComponent("program")
-        /// One of Apple's programs for one kind of processor, each signed for itself.
-        func puts(_ program: String, _ processor: String) throws {
-            let next = folder.appendingPathComponent("next")
-            let thin = try Process.run(URL(fileURLWithPath: "/usr/bin/lipo"), arguments: [program, "-thin", processor, "-output", next.path])
+        let (place, next) = (folder.appendingPathComponent("program"), folder.appendingPathComponent("next"))
+        /// One of Apple's programs for one kind of processor, each signed for itself, which makes two versions of one app.
+        func half(_ program: URL, _ processor: String) throws -> URL {
+            let to = folder.appendingPathComponent("\(program.lastPathComponent)-\(processor)")
+            let thin = try Process.run(URL(fileURLWithPath: "/usr/bin/lipo"), arguments: [program.path, "-thin", processor, "-output", to.path])
             thin.waitUntilExit()
-            precondition(thin.terminationStatus == 0 && rename(next.path, place.path) == 0)
+            precondition(thin.terminationStatus == 0, "This Mac's \(program.path) has no \(processor) half, which this test needs as another version of it. Nothing was found wrong with Tend: the test has to get two versions of a signed program another way.")
+            return to
         }
+        func written(_ name: String, _ bytes: Data) throws -> URL {
+            let to = folder.appendingPathComponent(name)
+            try bytes.write(to: to)
+            return to
+        }
+        /// Whose a program is once that file lies in its place, or none. macOS ends a copy of its own programs after a moment, so each question gets a new one, and an answer counts while that still runs.
+        func asked(_ program: URL, then file: URL?) throws -> Maker {
+            for _ in 1...20 {
+                for one in [place, next] { try? disk.removeItem(at: one) }
+                try disk.copyItem(at: program, to: place)
+                if let file { try disk.copyItem(at: file, to: next) }
+                let running = try Process.run(place, arguments: ["60"])
+                defer { running.terminate() }
+                if file == nil { try disk.removeItem(at: place) } else { precondition(rename(next.path, place.path) == 0) }
+                let maker = Maker.of(running: running.processIdentifier)
+                var info = proc_bsdinfo()
+                if proc_pidinfo(running.processIdentifier, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout<proc_bsdinfo>.size)) > 0 { return maker }
+            }
+            preconditionFailure("macOS ended every copy of \(program.path) before Tend could ask whose it is. Nothing was found wrong with Tend: the test needs a signed program that may run from another place.")
+        }
+        let (both, own) = (URL(fileURLWithPath: "/bin/sleep"), try executable(getpid()))
+        let (one, other) = (try half(both, "arm64e"), try half(both, "x86_64"))
         let sleep = Maker(bundle: "com.apple.sleep", team: Maker.APPLE, developer: "Apple", store: false)
-        try puts("/bin/sleep", "arm64e")
-        let running = try Process.run(place, arguments: ["60"])
-        defer { running.terminate() }
-        let pid = running.processIdentifier
-        precondition(Maker.of(running: pid) == sleep)
-        try puts("/bin/sleep", "x86_64")
-        precondition(Maker.of(running: pid) == sleep, "the same app in another version is still that app")
-        try puts("/bin/cat", "arm64e")
-        precondition(Maker.of(running: pid) == .nobody, "a file of another app says nothing of what runs")
-        try disk.removeItem(at: place)
-        try disk.copyItem(at: executable(getpid()), to: place)
-        precondition(Maker.of(running: pid) == .nobody, "nor does one that nobody signed")
-        try disk.removeItem(at: place)
-        precondition(Maker.of(running: pid) == .nobody, "nor does none at all")
-        // Bun runs these tests, and its developer signed it.
+        for (program, file, what) in [(one, one, "the same file"), (one, other, "another version"), (both, other, "another version, in a file that is laid out another way")] {
+            let maker = try asked(program, then: file)
+            precondition(maker == sleep, "\(what) of the app leaves it that app, not \(maker)")
+        }
+        let bare = try written("bare", Data(contentsOf: own))
+        let strips = try Process.run(URL(fileURLWithPath: "/usr/bin/codesign"), arguments: ["--remove-signature", bare.path])
+        strips.waitUntilExit()
+        precondition(strips.terminationStatus == 0)
+        let files: [(URL?, String)] = [(try half(URL(fileURLWithPath: "/bin/cat"), "arm64e"), "another app"), (own, "a program no developer signed"), (bare, "a program without a signature"),
+                                       (try written("words", Data("words".utf8)), "no program"), (nil, "nothing")]
+        for (file, what) in files {
+            let maker = try asked(one, then: file)
+            precondition(maker == .nobody, "with \(what) in its place nobody can tell whose the program is, not \(maker)")
+        }
+        // The hashes of its pages come after its name, and the signature covers them.
+        var forged = try Data(contentsOf: other)
+        forged[forged.range(of: Data("com.apple.sleep".utf8), options: .backwards)!.upperBound + 40] ^= 1
+        let forgery = try written("forged", forged)
+        for program in [one, both] {
+            let maker = try asked(program, then: forgery)
+            precondition(maker.team.isEmpty, "a signature that does not hold names nobody, not \(maker)")
+        }
         let bun = Maker.of(running: getppid())
+        precondition(!bun.team.isEmpty, "This test needs to be started by Bun as its developer signed it, which `bun run test computer` does, and it was started by \((try? executable(getppid()).path) ?? "a program nobody can name"). Nothing was found wrong with Tend.")
         func others(_ bundle: String, _ team: String, store: Bool = false) -> Maker { Maker(bundle: bundle, team: team, developer: "", store: store) }
-        precondition(!bun.team.isEmpty && Maker.runs(getppid(), as: bun))
+        precondition(Maker.runs(getppid(), as: bun))
         for wrong in [others(bun.bundle, "AB12CD34EF"), others("a.b", bun.team), others(bun.bundle, Maker.APPLE), others(bun.bundle, bun.team, store: true)] {
             precondition(!Maker.runs(getppid(), as: wrong), "\(wrong)")
         }
