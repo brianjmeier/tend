@@ -2164,14 +2164,15 @@ describe("the person's Mac", () => {
     const place = { window: 7, x: 10, y: 20 };
 
     test("goes to the app itself, so a window over the point neither catches nor stops it", async () => {
-      const { tend, mac } = await takingOver(null, calmMac);
-      mac.now({ lands: false });
       for (const at of [click, place])
-        for (const count of [1, 2])
+        for (const count of [1, 2]) {
+          const { tend, mac } = await takingOver(null, calmMac);
+          mac.now({ lands: false });
           expect(
             (await tend.call("computer.click", { ...at, count })).kind,
           ).toBe("done");
-      expect(clicks(mac)).toEqual(Array(4).fill("background"));
+          expect(clicks(mac)).toEqual(["background"]);
+        }
     });
 
     test("brings its window to the front first", async () => {
@@ -2324,33 +2325,129 @@ describe("the person's Mac", () => {
         "take over with computer.takeOver",
       );
     });
+  });
 
-    test("one that changed nothing says that some apps take only the real pointer, unless it was used", async () => {
-      const sent =
-        'Posted. The pointer was not moved; confirm via screenshot and retry with delivery_mode:"foreground" if nothing changed.';
-      const only = "Some apps take only the real pointer";
-      const clicked = async (fromBehind: object): Promise<string> => {
-        const { g, tend } = await takingOver(fromBehind, () =>
-          text("read", {
-            snapshot_id: "s00000002",
-            since_status: "no_change",
-          }),
-        );
-        const answer = tend.call("computer.click", place);
-        // It reads twice before it says that nothing changed.
-        await until(() => g.clock.pending().includes(40));
-        g.clock.advance(40);
-        return JSON.stringify(await answer);
-      };
-      const answer = await clicked(text(sent));
-      expect(answer).toContain("No row of your latest look has changed");
-      expect(answer).toContain(only);
-      expect(answer).toContain("tell the person");
-      expect(answer).not.toMatch(/takeOver|Keys may not/);
+  describe("a second click at the same place while taking over", () => {
+    const ROWS = {
+      nothing: () =>
+        text("read", { snapshot_id: "s00000002", since_status: "no_change" }),
+      something: () =>
+        text("read", {
+          snapshot_id: "s00000002",
+          since_status: "diff",
+          tree_diff: '+ [2] AXStaticText "Added"',
+        }),
+    };
+    const place = { window: 7, x: 10, y: 20 };
+    const AGAIN = "click the same place again";
+    type Window = "with rows" | "without rows";
+    /** Notes, where a click changes that in its rows, or whose window has none. */
+    const open = async (changes: keyof typeof ROWS, window: Window) => {
+      const all = ready((asked) => {
+        if (asked.tool !== "get_window_state") return calmMac(asked);
+        if (asked.input.since !== undefined) return ROWS[changes]();
+        const seen = calmMac(asked) as {
+          readonly structuredContent: { readonly [key: string]: Json };
+        };
+        return window === "with rows"
+          ? calmMac(asked)
+          : ({
+              ...seen,
+              structuredContent: {
+                ...seen.structuredContent,
+                elements: [],
+                tree_markdown: "",
+              },
+            } as ReturnType<typeof text>);
+      });
+      await look(all.tend);
+      await all.tend.call("computer.takeOver", { why: "sorting" });
+      return all;
+    };
+    const act = async (
+      { g, tend }: { readonly g: Garden; readonly tend: Tend },
+      name: string,
+      input: Json,
+    ): Promise<string> => {
+      let answer: Answer | null = null;
+      void tend.call(`computer.${name}`, input).then((one) => (answer = one));
+      for (let turn = 0; answer === null && turn < 400; turn += 1) {
+        await Promise.resolve();
+        if (g.clock.pending().includes(40)) g.clock.advance(40);
+      }
+      return JSON.stringify(answer);
+    };
+    const clicks = (mac: PlayedMac) =>
+      mac.asked
+        .filter(({ tool }) => tool === "click")
+        .map(({ input }) => input.delivery_mode ?? "background");
 
-      const other = await clicked(POINTER_READER);
-      expect(other).toContain("No row of your latest look has changed");
-      expect(other).not.toContain(only);
+    test.each(["with rows", "without rows"] as const)(
+      "goes with the real pointer in a window %s, unless the first was seen to change something",
+      async (window) => {
+        const all = await open("nothing", window);
+        expect(await act(all, "click", place)).toContain(AGAIN);
+        await look(all.tend);
+        // Read off the new picture, a little beside the first.
+        const second = await act(all, "click", { ...place, x: 13 });
+        expect(clicks(all.mac)).toEqual(["background", "foreground"]);
+        expect(second).not.toContain(AGAIN);
+        expect(second).not.toContain("tell the person");
+        // That one was not seen to change anything either.
+        await act(all, "click", place);
+        expect(clicks(all.mac).slice(2)).toEqual(["foreground"]);
+      },
+    );
+
+    test("goes to the app again when the first was seen to change something", async () => {
+      const all = await open("something", "with rows");
+      expect(await act(all, "click", place)).not.toContain(AGAIN);
+      await act(all, "click", place);
+      expect(clicks(all.mac)).toEqual(["background", "background"]);
+    });
+
+    test("counts by its place, however it is named, and goes to the app anywhere else", async () => {
+      const row = await open("nothing", "with rows");
+      await act(row, "click", click);
+      // The middle of that row, by the picture.
+      await act(row, "click", { window: 7, x: 240, y: 120 });
+      expect(clicks(row.mac)).toEqual(["background", "foreground"]);
+
+      const other = await open("nothing", "with rows");
+      await act(other, "click", place);
+      await act(other, "click", { ...place, window: 9 });
+      await act(other, "click", { ...place, window: 9, x: 300 });
+      expect(clicks(other.mac)).toEqual(Array(3).fill("background"));
+    });
+
+    test("is no second one after anything else was done, or the computer was given back", async () => {
+      for (const [name, input] of [
+        ["key", { window: 7, keys: ["return"] }],
+        ["scroll", { ...place, direction: "down", notches: 1 }],
+        ["click", { ...place, x: 300 }],
+        ["open", { app: "Notes" }],
+      ] as const) {
+        const all = await open("nothing", "with rows");
+        await act(all, "click", place);
+        await act(all, name, input);
+        const before = clicks(all.mac).length;
+        await act(all, "click", place);
+        expect(clicks(all.mac).slice(before)).toEqual(["background"]);
+      }
+      const back = await open("nothing", "with rows");
+      await act(back, "click", place);
+      await act(back, "giveBack", {});
+      await act(back, "takeOver", { why: "sorting" });
+      await act(back, "click", place);
+      expect(clicks(back.mac)).toEqual(["background", "background"]);
+    });
+
+    test("is not sent where another window would catch it", async () => {
+      const all = await open("nothing", "with rows");
+      await act(all, "click", place);
+      all.mac.now({ lands: false });
+      expect(await act(all, "click", place)).toContain("catch the pointer");
+      expect(clicks(all.mac)).toEqual(["background"]);
     });
   });
 

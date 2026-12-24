@@ -76,6 +76,8 @@ type OnBar = Use & {
   readonly isHere: boolean;
   // The windows it acts in. Nobody else acts in them while it is here.
   readonly windows: ReadonlySet<number>;
+  /** Where its last action was a click in front that was not seen to change anything, or null. */
+  readonly inVain: Place | null;
   readonly bar: Bar | null;
   readonly since: number;
   readonly lastAct: number;
@@ -227,6 +229,9 @@ export type Listed = Window & {
 
 type Fields = { readonly [key: string]: Json };
 
+/** A place inside a window, as a click is aimed at it. */
+export type Place = Spot & { readonly window: number };
+
 /** How something is sent while the Tendy has taken over. */
 export type Front = {
   /** Where in the window the person's own pointer goes, when it is used. */
@@ -274,6 +279,8 @@ export type Mac = {
   /** Why the person's Stop closes this Mac to a Tendy, or null. */
   stopped(heard: Heard): Promise<Answer | null>;
   isFront(tendy: TendyId): boolean;
+  inVain(tendy: TendyId): Place | null;
+  clickedInVain(tendy: TendyId, place: Place | null): void;
   /** The titles of an app's menus from the left, the Apple menu first, or null when they cannot be read. */
   menus(window: Window): Promise<readonly string[] | null>;
   /** What each Tendy last saw in each window. */
@@ -498,6 +505,7 @@ const macOn = ({ world, folder }: Tend): Mac => {
           ? [mode.window]
           : []),
       ]),
+      inVain: was?.inVain ?? null,
       bar,
       since: kept !== undefined && kept.bar === bar ? kept.since : now,
       lastAct: now,
@@ -978,6 +986,11 @@ const macOn = ({ world, folder }: Tend): Mac => {
       return leave(tendy);
     },
     isFront: (tendy) => hereNow(tendy)?.mode.kind === "front",
+    inVain: (tendy) => hereNow(tendy)?.inVain ?? null,
+    clickedInVain: (tendy, place) => {
+      const one = hereNow(tendy);
+      if (one !== null) onBar.set(tendy, { ...one, inVain: place });
+    },
     menus: async ({ pid }) => {
       const said = await bar?.ask({ action: "menus", pid });
       return Array.isArray(said?.titles) && said.titles.length > 0
