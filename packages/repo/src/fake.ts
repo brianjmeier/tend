@@ -818,7 +818,7 @@ export const fakeRepo = (): FakeRepo => {
         ? { kind: "unread" }
         : { kind: "missing", path: at };
     },
-    ignored: async (at, signal) => {
+    ignored: async (at, named, signal) => {
       signal?.throwIfAborted();
       const tree = trees.get(at);
       return tree === undefined
@@ -826,7 +826,7 @@ export const fakeRepo = (): FakeRepo => {
         : {
             kind: "ignored",
             folders: [...tree.ignored]
-              .filter(([, holds]) => holds === "folder")
+              .filter(([path, holds]) => holds === "folder" && named(path))
               .map(([path]) => path)
               .sort(),
             aside: `${at}/.git/tend-aside`,

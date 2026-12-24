@@ -2183,9 +2183,13 @@ export const gitRepo = (
       return { kind: "landed", branch: main, commit };
     });
 
-  const holdsRepository = async (folder: string): Promise<boolean> => {
+  const holdsRepository = async (
+    folder: string,
+    signal: AbortSignal | null,
+  ): Promise<boolean> => {
     const left = [folder];
     for (let at = left.pop(); at !== undefined; at = left.pop()) {
+      signal?.throwIfAborted();
       for (const path of await files.list(at)) {
         if (path.endsWith("/.git")) return true;
         if ((await files.kind(path)).kind === "folder") left.push(path);
@@ -2196,6 +2200,7 @@ export const gitRepo = (
 
   const ignored = async (
     at: string,
+    named: (path: string) => boolean,
     signal: AbortSignal | null,
   ): Promise<
     | {
@@ -2242,14 +2247,15 @@ export const gitRepo = (
     if (!checked.ok && checked.code !== 1) return refusedBy(checked.stderr);
     const folders: string[] = [];
     for (const path of checked.stdout.split("\0")) {
-      const named = path.endsWith("/") ? path.slice(0, -1) : path;
-      const full = `${at}/${named}`;
+      const folder = path.endsWith("/") ? path.slice(0, -1) : path;
+      const full = `${at}/${folder}`;
       if (
-        named !== "" &&
+        folder !== "" &&
+        named(folder) &&
         (await files.kind(full)).kind === "folder" &&
-        !(await holdsRepository(full))
+        !(await holdsRepository(full, signal))
       )
-        folders.push(named);
+        folders.push(folder);
     }
     return { kind: "ignored", folders, aside };
   };

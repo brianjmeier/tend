@@ -309,6 +309,7 @@ export type Repo = {
   ): Promise<{ readonly kind: "unread" } | RepoFault>;
   ignored(
     at: string,
+    named: (path: string) => boolean,
     signal: AbortSignal | null,
   ): Promise<
     | {
