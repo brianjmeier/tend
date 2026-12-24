@@ -4924,6 +4924,51 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
     ]);
   });
 
+  test.each([
+    [
+      "on this computer, with Home on a linked machine, says",
+      "local",
+      "devbox",
+      1,
+    ],
+    ["on this computer, with Home on it, says nothing of", "local", "local", 0],
+    [
+      "on the linked machine Home runs on, says nothing of",
+      "devbox",
+      "devbox",
+      0,
+    ],
+  ] as const)(
+    "a picked file %s what the rules can do on this computer",
+    async (_where, here, homeOn, said) => {
+      const data = dataOn(here, [
+        { value: "local", label: "the machine you sit at" },
+        { value: "devbox", label: "devbox" },
+      ]);
+      cleanup();
+      await drawnIn(
+        {
+          ...data,
+          tendies: data.tendies.map((one) =>
+            one.id === HOME ? { ...one, machine: homeOn } : one,
+          ),
+        },
+        atHome([RULES], ALWAYS).client,
+        atJob("safety"),
+        null,
+        () => {},
+      );
+      await waitFor(() => expect(row(RULES.id)).not.toBeNull());
+      await picked("old-rules.json", JSON.stringify(OLD));
+      await waitFor(() => expect(writePress()).not.toBeNull());
+      expect(
+        within(row(RULES.id)).queryAllByText(
+          "Home runs on a linked machine, so imported rules can refuse calls on your computer but allow none there. Add what may run there to On this computer, under Safety on your computer.",
+        ),
+      ).toHaveLength(said);
+    },
+  );
+
   test("a file that is not JSON, or not in the old shape, is refused in words that say what was read, and nothing is written", async () => {
     const home = await opened();
     await press(
