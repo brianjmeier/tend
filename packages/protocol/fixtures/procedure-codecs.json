@@ -3910,7 +3910,18 @@
                     "struct": {
                       "owner": {
                         "id": "TendyId"
-                      }
+                      },
+                      "holds": {
+                        "list": {
+                          "struct": {
+                            "path": "text",
+                            "place": {
+                              "words": ["modules", "worktree"]
+                            }
+                          }
+                        }
+                      },
+                      "whole": "flag"
                     }
                   }
                 }
@@ -9059,6 +9070,23 @@
           "machine": "text",
           "owner": {
             "id": "TendyId"
+          },
+          "shown": {
+            "nullable": {
+              "struct": {
+                "holds": {
+                  "list": {
+                    "struct": {
+                      "path": "text",
+                      "place": {
+                        "words": ["modules", "worktree"]
+                      }
+                    }
+                  }
+                },
+                "whole": "flag"
+              }
+            }
           }
         }
       },

@@ -43,20 +43,34 @@ export const strayGroups = (
 ): readonly ReportedGroup[] =>
   shown.map((one) => ({
     kind: "worktree",
-    reason: one.holding.kind === "kept" ? "kept" : "unknown",
+    reason: one.whose === "kept" ? "kept" : "unknown",
     subject: one.at,
-    words:
-      one.holding.kind === "kept"
-        ? `${sentence(whose(named, one.owner))}'s worktree is kept: ${nestedWords(one.holding.nested, true)}.`
-        : "No Tendy here owns this worktree.",
+    words: `${
+      one.whose === "kept"
+        ? `${sentence(whose(named, one.owner))}'s worktree is kept`
+        : "No Tendy here owns this worktree"
+    }${
+      one.holds.length === 0 && one.whole
+        ? ""
+        : `: ${nestedWords(one.holds, one.whole)}`
+    }.`,
     count: 1,
     firstSeen: stampOf(one.since),
     lastSeen: stampOf(one.since),
-    giveUp: { owner: one.owner },
+    giveUp: { owner: one.owner, holds: one.holds, whole: one.whole },
   }));
 
 export const givenAnswer = (given: StrayGiven | StrayLook): Answer => {
-  if (given.kind === "found") return done("found", given.nested.length);
+  if (given.kind === "found") return done("found", given.holds.length);
+  if (given.kind === "changed")
+    return refused(
+      "invalid",
+      `what it holds changed since it was shown: ${
+        given.holds.length === 0 && given.whole
+          ? "it holds no repository of its own now"
+          : nestedWords(given.holds, given.whole)
+      }; give it up again from what it shows now`,
+    );
   if (given.kind === "removed")
     return doneAll({
       removed: given.at,
@@ -96,7 +110,7 @@ type Pressed = { readonly answer: Answer; readonly words: string };
 const byPress = async (
   tend: Tend,
   press: Press,
-  input: WorktreeGiveUp | WorktreeDrop,
+  pressing: WorktreeGiveUp | WorktreeDrop,
   act: () => Promise<Pressed>,
 ): Promise<Answer> => {
   if (tend.caller.kind === "tendy") {
@@ -110,7 +124,7 @@ const byPress = async (
             kind: "press",
             label: press.label,
             tool: press.tool,
-            input,
+            input: pressing,
             open: [],
             glyph: "trash",
           },
@@ -164,9 +178,14 @@ const giveUpPort =
         : null;
     if (look !== null && look.kind !== "found") return givenAnswer(look);
     const goes =
-      look === null || look.nested.length === 0
+      look === null
         ? ""
-        : ` ${sentence(deletedWords(look.nested))}.`;
+        : [
+            ...(look.holds.length === 0
+              ? []
+              : [` ${sentence(deletedWords(look.holds))}.`]),
+            ...(look.whole ? [] : [` ${PARTLY}`]),
+          ].join("");
     return byPress(
       tend,
       {
@@ -179,9 +198,19 @@ const giveUpPort =
           "only the person gives up a worktree, with the press worktrees.giveUp drew",
         pressed: `Give up on the worktree of ${whose(named, input.owner)}`,
       },
-      input,
+      look === null
+        ? input
+        : { ...input, shown: { holds: look.holds, whole: look.whole } },
       async () => {
-        const given = await strays().release(input.owner, tend.signal);
+        if (input.shown === null) {
+          const answer = refused("invalid", UNSHOWN);
+          return { answer, words: `Kept: ${UNSHOWN}.` };
+        }
+        const given = await strays().release(
+          input.owner,
+          input.shown,
+          tend.signal,
+        );
         const answer = givenAnswer(given);
         return { answer, words: outcome(given, answer) };
       },
@@ -189,6 +218,12 @@ const giveUpPort =
   };
 
 type Naming = (tendy: TendyId) => string | null;
+
+export const UNSHOWN =
+  "a press gives a worktree up as its row or card showed it, and this one carried nothing shown: give it up from its row or its card";
+
+const PARTLY =
+  "Tend could not finish looking through it, so whatever it holds that Tend did not reach is deleted with it too.";
 
 const UNNAMED = "a Tendy no longer on this machine's roster";
 

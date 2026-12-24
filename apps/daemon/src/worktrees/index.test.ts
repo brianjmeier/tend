@@ -44,6 +44,7 @@ const ROOT = "/work/tendies";
 const REMOVED = { kind: "removed", changes: null } as const;
 const LARGEST = 1000;
 const LIMITS = { bytes: LARGEST, entries: 1_000_000 } as const;
+const EMPTY = { holds: [], whole: true } as const;
 const remote = parseRemote("ssh://git.example/hours.git") as Remote;
 const branch = (text: string): Branch => parseBranch(text) as Branch;
 const ash = TendyId.spelled("t-ash");
@@ -150,7 +151,9 @@ describe("worktrees", () => {
     const first = tree(await kept.checkout(ash, spec, null));
     fake.begin(first.at, "merge");
     expect((await kept.checkout(ash, spec, null)).kind).toBe("checked-out");
-    expect((await kept.giveUp(first, "refuse", null)).kind).toBe("failed");
+    expect((await kept.giveUp(first, "refuse", null, () => true)).kind).toBe(
+      "failed",
+    );
   });
 
   test("restoring a Tendy cannot report success from a stale assignment after detach", async () => {
@@ -198,7 +201,7 @@ describe("worktrees", () => {
       ),
     );
 
-    expect(await kept.giveUp(held, "refuse", null)).toEqual({
+    expect(await kept.giveUp(held, "refuse", null, () => true)).toEqual({
       kind: "removed",
       changes: null,
     });
@@ -225,7 +228,7 @@ describe("worktrees", () => {
     if (made.kind !== "committed") throw new Error("no commit");
 
     const archive = parseRefName("refs/tend/archive/t-ash/ash-work") as RefName;
-    expect(await kept.giveUp(held, "refuse", null)).toEqual({
+    expect(await kept.giveUp(held, "refuse", null, () => true)).toEqual({
       kind: "archived",
       ref: archive,
       changes: null,
@@ -313,10 +316,10 @@ describe("worktrees", () => {
     const stuck = `${ROOT}/t-birch`;
     const repo: Repo = {
       ...fake,
-      removeWorktree: async (at, changes, limits, holding, signal) =>
+      removeWorktree: async (at, changes, limits, holding, signal, wanted) =>
         at === stuck
           ? { kind: "refused", why: "the folder is busy" }
-          : fake.removeWorktree(at, changes, limits, holding, signal),
+          : fake.removeWorktree(at, changes, limits, holding, signal, wanted),
     };
     const kept = over(repo);
     const live = TendyId.spelled("t-live");
@@ -472,17 +475,19 @@ describe("worktrees", () => {
     fake.touch(both.at);
     const ref = (text: string): RefName => parseRefName(text) as RefName;
 
-    expect(await kept.giveUp(clean, "refuse", null)).toEqual(REMOVED);
-    expect(await kept.giveUp(ahead, "refuse", null)).toEqual({
+    expect(await kept.giveUp(clean, "refuse", null, () => true)).toEqual(
+      REMOVED,
+    );
+    expect(await kept.giveUp(ahead, "refuse", null, () => true)).toEqual({
       kind: "archived",
       ref: ref("refs/tend/archive/t-birch/birch-work"),
       changes: null,
     });
-    expect(await kept.giveUp(dirty, "refuse", null)).toEqual({
+    expect(await kept.giveUp(dirty, "refuse", null, () => true)).toEqual({
       kind: "removed",
       changes: ref("refs/tend/changes/t-cedar/cedar-work/1"),
     });
-    expect(await kept.giveUp(both, "refuse", null)).toEqual({
+    expect(await kept.giveUp(both, "refuse", null, () => true)).toEqual({
       kind: "archived",
       ref: ref("refs/tend/archive/t-dock/dock-work"),
       changes: ref("refs/tend/changes/t-dock/dock-work/1"),
@@ -504,7 +509,7 @@ describe("worktrees", () => {
     const large = fake.large(held.at, LARGEST + 1);
     if (large.kind !== "created") throw new Error("no file");
 
-    expect(await kept.giveUp(held, "refuse", null)).toEqual({
+    expect(await kept.giveUp(held, "refuse", null, () => true)).toEqual({
       kind: "oversized",
       at: held.at,
       why: oversizedWords([large.file], LARGEST),
@@ -579,7 +584,7 @@ describe("worktrees", () => {
     fake.nest(held.at, "vendor/lib", "worktree");
     const nested = [{ path: "vendor/lib", place: "worktree" }] as const;
 
-    expect(await kept.giveUp(held, "refuse", null)).toEqual({
+    expect(await kept.giveUp(held, "refuse", null, () => true)).toEqual({
       kind: "nested",
       at: held.at,
       why: nestedWords(nested, true),
@@ -587,7 +592,7 @@ describe("worktrees", () => {
       whole: true,
     });
     expect((await heldBy(kept)).map((one) => one.owner)).toEqual([ash]);
-    expect(await kept.giveUp(held, "delete", null)).toEqual({
+    expect(await kept.giveUp(held, "delete", null, () => true)).toEqual({
       kind: "removed",
       changes: parseRefName("refs/tend/changes/t-ash/ash-work/1") as RefName,
     });
@@ -639,6 +644,39 @@ describe("worktrees", () => {
     expect(counts).toEqual([1, 1, 2, 2]);
   });
 
+  test("the sweep removes nothing of a Tendy restored while it looked through its worktree", async () => {
+    const fake = served();
+    let fate: Fate = "ended";
+    const kept = over({
+      ...fake,
+      removeWorktree: (at, changes, limits, holding, signal, wanted) => {
+        fate = "live";
+        return fake.removeWorktree(
+          at,
+          changes,
+          limits,
+          holding,
+          signal,
+          wanted,
+        );
+      },
+    });
+    tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+
+    const swept = await kept.sweep(() => fate, null);
+
+    expect(
+      swept.kind === "swept" ? swept.swept.map((one) => one.given.kind) : swept,
+    ).toEqual(["failed"]);
+    expect((await heldBy(kept)).map((one) => one.owner)).toEqual([ash]);
+  });
+
   test("give up keeps a worktree whose unpushed commits cannot be archived, naming the fault, and removes nothing", async () => {
     const fake = served();
     const archive = parseRefName("refs/tend/archive/t-ash/ash-work") as RefName;
@@ -659,7 +697,7 @@ describe("worktrees", () => {
     );
     fake.commit(held.at);
 
-    expect(await kept.giveUp(held, "refuse", null)).toEqual({
+    expect(await kept.giveUp(held, "refuse", null, () => true)).toEqual({
       kind: "failed",
       at: held.at,
       why: `its commits could not be archived: the remote refused ${archive}: the remote is read-only`,
@@ -795,7 +833,7 @@ describe("worktrees", () => {
       `worktree removed ${dirty.at}`,
     ]);
     expect(reports.map((said) => said.includes(stuck.at))).toEqual([true]);
-    expect(found).toEqual([[{ at: stray.at, owner: fern }]]);
+    expect(found).toEqual([[{ at: stray.at, owner: fern, ...EMPTY }]]);
   });
 
   test("sweep gives up only what a record says ended; a worktree or a reader of a Tendy the roster does not know is kept and answered as a stranger", async () => {
@@ -825,8 +863,8 @@ describe("worktrees", () => {
       kind: "swept",
       swept: [{ at: ended.at, owner: fern, given: REMOVED }],
       strangers: [
-        { at: stray.at, owner: moss },
-        { at: `${ROOT}/${sorrel}`, owner: sorrel },
+        { at: stray.at, owner: moss, ...EMPTY },
+        { at: `${ROOT}/${sorrel}`, owner: sorrel, ...EMPTY },
       ],
     });
     expect((await heldBy(kept)).map((one) => one.owner)).toEqual([moss]);
@@ -1049,7 +1087,7 @@ describe("a worktree given up is checked out again by its owner's next checkout"
       ),
     );
     prepare(at.at);
-    const up = await kept.giveUp(at, "refuse", null);
+    const up = await kept.giveUp(at, "refuse", null, () => true);
     const again = tree(
       await kept.checkout(
         ash,
@@ -1262,7 +1300,10 @@ describe("giving up a worktree answers what happened, one reason for each way it
       ),
     );
     await prepare(fake, held.at);
-    return { up: await kept.giveUp(held, "refuse", null), at: held.at };
+    return {
+      up: await kept.giveUp(held, "refuse", null, () => true),
+      at: held.at,
+    };
   };
   const archive = parseRefName("refs/tend/archive/t-ash/ash-work") as RefName;
 
@@ -1275,7 +1316,8 @@ describe("giving up a worktree answers what happened, one reason for each way it
     const fake = served();
     const seen = await givenUp(
       fake,
-      (repo, at) => repo.removeWorktree(at, archive, LIMITS, "refuse", null),
+      (repo, at) =>
+        repo.removeWorktree(at, archive, LIMITS, "refuse", null, () => true),
       fake,
     );
     expect(seen.up).toEqual({ kind: "missing" });
@@ -1391,14 +1433,14 @@ describe("a worktree no Tendy owns", () => {
   test("is shown once, from the first sweep that finds it through every later one, and goes when a sweep no longer finds it", () => {
     const clock = manualClock(FAKE_START);
     const kept = strays(over(served()), unknownBut([]), clock);
-    const stray = { at: `${ROOT}/${fern}`, owner: fern };
+    const stray = { at: `${ROOT}/${fern}`, owner: fern, ...EMPTY };
     kept.found([stray], []);
     clock.advance(SWEEP_EVERY_MS);
     kept.found([stray], []);
     const shown = kept.shown();
     kept.found([], []);
     expect([shown, kept.shown()]).toEqual([
-      [{ ...stray, holding: { kind: "unowned" }, since: FAKE_START }],
+      [{ ...stray, whose: "unowned", since: FAKE_START }],
       [],
     ]);
   });
@@ -1434,14 +1476,15 @@ describe("a worktree no Tendy owns", () => {
       [ahead, dirty, clean].map((one, at) => ({
         at: one.at,
         owner: [ash, birch, cedar][at] as TendyId,
+        ...EMPTY,
       })),
       [],
     );
 
     const given = [
-      await kept.release(ash, null),
-      await kept.release(birch, null),
-      await kept.release(cedar, null),
+      await kept.release(ash, EMPTY, null),
+      await kept.release(birch, EMPTY, null),
+      await kept.release(cedar, EMPTY, null),
     ];
 
     const ref = (text: string): RefName => parseRefName(text) as RefName;
@@ -1494,8 +1537,20 @@ describe("a worktree no Tendy owns", () => {
     expect(
       swept.kind === "swept" ? swept.swept.map((one) => one.given.kind) : swept,
     ).toEqual(["nested"]);
-    expect(await kept.look(ash, null)).toEqual({ kind: "found", nested });
-    expect(await kept.release(ash, null)).toEqual({
+    expect(await kept.look(ash, null)).toEqual({
+      kind: "found",
+      holds: nested,
+      whole: true,
+    });
+    expect(await kept.release(ash, { holds: [], whole: true }, null)).toEqual({
+      kind: "changed",
+      owner: ash,
+      holds: nested,
+      whole: true,
+    });
+    expect(
+      await kept.release(ash, { holds: nested, whole: true }, null),
+    ).toEqual({
       kind: "removed",
       at: held.at,
       given: REMOVED,
@@ -1516,8 +1571,8 @@ describe("a worktree no Tendy owns", () => {
     );
 
     expect([
-      (await kept.release(fern, null)).kind,
-      (await kept.release(moss, null)).kind,
+      (await kept.release(fern, EMPTY, null)).kind,
+      (await kept.release(moss, EMPTY, null)).kind,
     ]).toEqual(["known", "none"]);
     expect((await heldBy(trees)).map((one) => one.owner)).toEqual([fern]);
   });
@@ -1526,9 +1581,9 @@ describe("a worktree no Tendy owns", () => {
     const trees = over(served());
     const kept = strays(trees, unknownBut([]), manualClock(FAKE_START));
     await trees.read(moss, remote, TIP, null);
-    kept.found([{ at: `${ROOT}/${moss}`, owner: moss }], []);
+    kept.found([{ at: `${ROOT}/${moss}`, owner: moss, ...EMPTY }], []);
 
-    expect((await kept.release(moss, null)).kind).toBe("removed");
+    expect((await kept.release(moss, EMPTY, null)).kind).toBe("removed");
     expect(await trees.readers()).toEqual({ kind: "readers", readers: [] });
     expect(kept.shown()).toEqual([]);
   });

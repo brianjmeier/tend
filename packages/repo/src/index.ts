@@ -132,6 +132,9 @@ export const nestedWords = (
   return `${held}, and Tend gives up by itself only a worktree that provably holds none, so it stays until the person gives it up, which deletes ${nested.length === 0 ? "whatever it holds" : nested.length === 1 ? "that repository" : "those repositories"} with it`;
 };
 
+export const unwantedWords =
+  "it was wanted again by the time Tend was about to remove it, so nothing was removed";
+
 export const deletedWords = (nested: readonly Nested[]): string =>
   nested.length === 0
     ? ""
@@ -306,6 +309,7 @@ export type Repo = {
     limits: Limits,
     holding: Holding,
     signal: AbortSignal | null,
+    wanted: () => boolean,
   ): Promise<
     { readonly kind: "removed"; readonly changes: RefName | null } | RepoFault
   >;

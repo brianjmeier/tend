@@ -656,6 +656,7 @@ describe("a folder that is a checkout of a GitHub repository", () => {
       { bytes: 100_000_000, entries: 1_000_000 },
       "refuse",
       null,
+      () => true,
     );
 
     expect(moved).toEqual({

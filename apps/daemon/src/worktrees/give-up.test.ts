@@ -9,6 +9,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake";
 import {
+  nestedWords,
   parseRemote,
   savedElsewhereWords,
   type Remote,
@@ -26,7 +27,7 @@ import {
   type Branch,
   type RefName,
 } from "../../../../packages/world/src/index";
-import { strayGroups, worktreesToolkits } from "./give-up";
+import { strayGroups, UNSHOWN, worktreesToolkits } from "./give-up";
 import {
   strays,
   sweepEvery,
@@ -40,7 +41,19 @@ const SHED = "the shed";
 const remote = parseRemote("ssh://git.example/o/shed.git") as Remote;
 const fern = TendyId.spelled("t-fern");
 const moss = TendyId.spelled("t-moss");
-const INPUT: WorktreeGiveUp = { machine: SHED, owner: moss };
+const INPUT: WorktreeGiveUp = { machine: SHED, owner: moss, shown: null };
+
+const EMPTY = { holds: [], whole: true } as const;
+
+const cardPress = (seen: Seen): WorktreeGiveUp => {
+  const card = seen.drawn.at(-1);
+  const press =
+    card?.kind === "card"
+      ? card.items.find((item) => item.kind === "press")
+      : undefined;
+  if (press?.kind !== "press") throw new Error("no press was drawn");
+  return press.input as WorktreeGiveUp;
+};
 
 type Seen = { readonly drawn: View[]; readonly mailed: string[] };
 
@@ -139,7 +152,7 @@ describe("giving up a worktree no Tendy owns, as a tool", () => {
 
     const proposed = await call(byFern(seen), INPUT);
     const before = await owners(trees);
-    const pressed = await call(pressedOn(seen, "worktrees"), INPUT);
+    const pressed = await call(pressedOn(seen, "worktrees"), cardPress(seen));
 
     expect([proposed.kind, before, pressed.kind, await owners(trees)]).toEqual([
       "done",
@@ -164,7 +177,10 @@ describe("giving up a worktree no Tendy owns, as a tool", () => {
     const { repo, trees, call } = await shed();
     repo.touch(`${ROOT}/${moss}`);
 
-    const pressed = await call(pressedOn(seen, "worktrees"), INPUT);
+    const pressed = await call(pressedOn(seen, "worktrees"), {
+      ...INPUT,
+      shown: EMPTY,
+    });
     const kept = `its uncommitted changes are kept at refs/tend/changes/${moss}/moss-work/1 in this machine's clone`;
 
     expect([pressed, await owners(trees)]).toEqual([
@@ -183,7 +199,7 @@ describe("giving up a worktree no Tendy owns, as a tool", () => {
     const went = "the repository at vendor/lib is deleted with it";
 
     await call(byFern(seen), INPUT);
-    const pressed = await call(pressedOn(seen, "worktrees"), INPUT);
+    const pressed = await call(pressedOn(seen, "worktrees"), cardPress(seen));
     const first = seen.drawn[0];
 
     expect(
@@ -252,7 +268,11 @@ describe("the cards say whose work it is by name", () => {
       save: 1,
       commit: "0".repeat(40),
     });
-    await tool("giveUp", byFern(seen), { machine: SHED, owner: nobody });
+    await tool("giveUp", byFern(seen), {
+      machine: SHED,
+      owner: nobody,
+      shown: null,
+    });
 
     expect(seen.drawn.map(prose)).toEqual([
       `Drop save 1 of the changes Moss left on moss-work, on ${SHED}? They are gone for good.`,
@@ -277,6 +297,7 @@ describe("changes saved on this machine, as tools", () => {
       { at: `${ROOT}/${moss}`, branch: parseBranch("moss-work") as Branch },
       "refuse",
       null,
+      () => true,
     );
     return shedded;
   };
@@ -442,12 +463,18 @@ describe("a worktree an ended Tendy left, kept for a repository of its own, amon
         reason: "kept",
         named: true,
         repository: true,
-        giveUp: { owner },
+        giveUp: {
+          owner,
+          holds: [{ path: "vendor/lib", place: "worktree" }],
+          whole: true,
+        },
       })),
     );
+    const row = rows.find((one) => one.giveUp?.owner === moss)!;
     const pressed = await tool.call(pressedOn(seen, "worktrees"), {
       machine: SHED,
       owner: moss,
+      shown: { holds: row.giveUp!.holds, whole: row.giveUp!.whole },
     });
     fates.set(fern, "live");
 
@@ -459,5 +486,120 @@ describe("a worktree an ended Tendy left, kept for a repository of its own, amon
     );
     expect(await owners(trees)).toEqual([fern]);
     expect(strayGroups(unowned.shown(), named)).toEqual([]);
+  });
+});
+
+describe("a press gives a worktree up only as it was shown", () => {
+  test("a stray row names the repository it holds; a press carrying what the row showed removes it with that repository, and one carrying anything else is refused naming what it holds now, and removes nothing", async () => {
+    const repo = fakeRepo();
+    repo.serve(remote);
+    const trees = worktrees(repo, memFiles(), ROOT, {
+      bytes: 100_000_000,
+      entries: 1_000_000,
+    });
+    if ("kind" in trees) throw new Error(trees.why);
+    await trees.checkout(
+      moss,
+      {
+        remote,
+        branch: parseBranch("moss-work") as Branch,
+        from: "kept-or-default",
+      },
+      null,
+    );
+    repo.nest(`${ROOT}/${moss}`, "vendor/lib", "worktree");
+    const fate = (): Fate => "unknown";
+    const clock = manualClock(FAKE_START);
+    const unowned = strays(trees, fate, clock);
+    const stop = new AbortController();
+    const sweeping = sweepEvery(
+      trees,
+      fate,
+      clock,
+      () => undefined,
+      () => undefined,
+      unowned.found,
+      async () => {},
+      stop.signal,
+    );
+    for (let turns = 0; turns < 50; turns += 1) await Promise.resolve();
+    stop.abort();
+    await sweeping;
+    const [row] = strayGroups(unowned.shown(), () => null);
+    const tool = worktreesToolkits(
+      () => unowned,
+      () => trees,
+      () => null,
+      SHED,
+    )
+      .map((toolkit) => toolkit.tools["giveUp"])
+      .find((one) => one !== undefined)!;
+    const seen: Seen = { drawn: [], mailed: [] };
+    const held = [{ path: "vendor/lib", place: "worktree" }] as const;
+
+    expect([row?.words.includes("vendor/lib"), row?.giveUp]).toEqual([
+      true,
+      { owner: moss, holds: held, whole: true },
+    ]);
+    const stale = await tool.call(pressedOn(seen, "worktrees"), {
+      ...INPUT,
+      shown: EMPTY,
+    });
+    expect([
+      stale.kind === "refused" ? stale.refusal.why : stale,
+      await owners(trees),
+    ]).toEqual([
+      `what it holds changed since it was shown: ${nestedWords(held, true)}; give it up again from what it shows now`,
+      [moss],
+    ]);
+    const unshown = await tool.call(pressedOn(seen, "worktrees"), INPUT);
+    expect(unshown.kind === "refused" ? unshown.refusal.why : unshown).toBe(
+      UNSHOWN,
+    );
+    const pressed = await tool.call(pressedOn(seen, "worktrees"), {
+      ...INPUT,
+      shown: { holds: row!.giveUp!.holds, whole: row!.giveUp!.whole },
+    });
+    expect([pressed.kind, await owners(trees)]).toEqual(["done", []]);
+  });
+
+  test("a Tendy's card on a worktree Tend could not finish looking through says so, and its press carries that", async () => {
+    const repo = fakeRepo();
+    repo.serve(remote);
+    const trees = worktrees(repo, memFiles(), ROOT, {
+      bytes: 100_000_000,
+      entries: 1,
+    });
+    if ("kind" in trees) throw new Error(trees.why);
+    await trees.checkout(
+      moss,
+      {
+        remote,
+        branch: parseBranch("moss-work") as Branch,
+        from: "kept-or-default",
+      },
+      null,
+    );
+    repo.touch(`${ROOT}/${moss}`);
+    const unowned = strays(trees, () => "unknown", manualClock(FAKE_START));
+    const tool = worktreesToolkits(
+      () => unowned,
+      () => trees,
+      () => null,
+      SHED,
+    )
+      .map((toolkit) => toolkit.tools["giveUp"])
+      .find((one) => one !== undefined)!;
+    const seen: Seen = { drawn: [], mailed: [] };
+
+    await tool.call(byFern(seen), INPUT);
+    const card = seen.drawn[0];
+
+    expect(
+      card?.kind === "card" && card.items[0]?.kind === "prose"
+        ? card.items[0].markdown.includes("could not finish looking")
+        : null,
+    ).toBe(true);
+    expect(cardPress(seen).shown).toEqual({ holds: [], whole: false });
   });
 });

@@ -359,7 +359,7 @@ export const SHAPES: readonly (readonly [
   ["Region", 23, "9337733fe32f5a0b"],
   ["RegionId", 23, "33fee63a0a3e7616"],
   ["Repeat", 23, "518eb83de8b66b49"],
-  ["ReportedGroup", 23, "64210558cc9d7fd9"],
+  ["ReportedGroup", 85, "339c3f631fcee17f"],
   ["ResultId", 23, "3196268034fb7eb8"],
   ["ResultMark", 23, "f01d2499604e600f"],
   ["Resume", 48, "8b454a54391609c2"],

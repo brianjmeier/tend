@@ -49,6 +49,10 @@ export type Bench = {
   ownGitSubmodule(at: string): Promise<string>;
   filesInUninitialisedSubmodule(at: string): Promise<string>;
   gitBelowTrackedInSubmodule(at: string): Promise<string>;
+  bareRepository(at: string): Promise<string>;
+  otherCaseGitFolder(at: string): Promise<string>;
+  ignoredClone(at: string): Promise<string>;
+  bracketedClone(at: string): Promise<readonly string[]>;
   submoduleRemoved(at: string): Promise<string>;
   submoduleElsewhere(at: string, elsewhere: string): Promise<string>;
   cloneInSubmodule(at: string): Promise<string>;
@@ -130,6 +134,7 @@ const WORK = "tend-contract";
 const KEEP = ref(`refs/tend/changes/${WORK}-kept`);
 const MOST = 1000;
 const LIMITS: Limits = { bytes: MOST, entries: 100_000 };
+const always = (): boolean => true;
 
 const everything = (): boolean => true;
 const first = (base: RefName): RefName => ref(`${base}/1`);
@@ -198,7 +203,7 @@ const heldLayouts = async (
     "removeWorktree",
     await Promise.all(
       names.map((name) =>
-        repo.removeWorktree(at(name), base, LIMITS, "refuse", null),
+        repo.removeWorktree(at(name), base, LIMITS, "refuse", null, always),
       ),
     ),
     names.map((name) => ({
@@ -233,8 +238,16 @@ const heldLayouts = async (
     await Promise.all(
       names.map(
         async (name) =>
-          (await repo.removeWorktree(at(name), base, LIMITS, "delete", null))
-            .kind,
+          (
+            await repo.removeWorktree(
+              at(name),
+              base,
+              LIMITS,
+              "delete",
+              null,
+              always,
+            )
+          ).kind,
       ),
     ),
     names.map(() => "removed"),
@@ -427,7 +440,14 @@ export const repoClauses: Readonly<
       );
       done(
         "removeWorktree",
-        await repo.removeWorktree(tracking, KEEP, LIMITS, "refuse", null),
+        await repo.removeWorktree(
+          tracking,
+          KEEP,
+          LIMITS,
+          "refuse",
+          null,
+          always,
+        ),
       );
     },
 
@@ -469,7 +489,7 @@ export const repoClauses: Readonly<
       );
       done(
         "removeWorktree",
-        await repo.removeWorktree(at, KEEP, LIMITS, "refuse", null),
+        await repo.removeWorktree(at, KEEP, LIMITS, "refuse", null, always),
       );
       const left = await unpushed(subject, bench.base + "/new");
       same(
@@ -500,7 +520,7 @@ export const repoClauses: Readonly<
       "private commit was published",
     );
     faulted(
-      await repo.removeWorktree(at, KEEP, LIMITS, "refuse", null),
+      await repo.removeWorktree(at, KEEP, LIMITS, "refuse", null, always),
       "refused",
       "private commit was removed",
     );
@@ -544,7 +564,7 @@ export const repoClauses: Readonly<
         "a detached checkout squashed the new holder's branch",
       );
       faulted(
-        await repo.removeWorktree(old, KEEP, LIMITS, "refuse", null),
+        await repo.removeWorktree(old, KEEP, LIMITS, "refuse", null, always),
         "refused",
         "the detached checkout lost its private commit",
       );
@@ -851,7 +871,7 @@ export const repoClauses: Readonly<
       const held = [await bench.touch(at), await bench.create(at)].sort();
       same(
         "removeWorktree",
-        await repo.removeWorktree(at, base, LIMITS, "refuse", null),
+        await repo.removeWorktree(at, base, LIMITS, "refuse", null, always),
         { kind: "removed", changes },
         "a worktree with uncommitted changes was not removed with them kept",
       );
@@ -880,7 +900,7 @@ export const repoClauses: Readonly<
         "the saved changes listed are not the one ref with its two files",
       );
       faulted(
-        await repo.removeWorktree(at, base, LIMITS, "refuse", null),
+        await repo.removeWorktree(at, base, LIMITS, "refuse", null, always),
         "missing",
         "a worktree was removed twice",
       );
@@ -921,7 +941,14 @@ export const repoClauses: Readonly<
       );
       same(
         "removeWorktree",
-        await repo.removeWorktree(other, againBase, LIMITS, "refuse", null),
+        await repo.removeWorktree(
+          other,
+          againBase,
+          LIMITS,
+          "refuse",
+          null,
+          always,
+        ),
         { kind: "removed", changes: again },
         "a worktree with changes laid back was not removed with them kept",
       );
@@ -955,7 +982,7 @@ export const repoClauses: Readonly<
       );
       same(
         "removeWorktree",
-        await repo.removeWorktree(at, noneBase, LIMITS, "refuse", null),
+        await repo.removeWorktree(at, noneBase, LIMITS, "refuse", null, always),
         { kind: "removed", changes: null },
         "a clean worktree was not removed, or kept changes",
       );
@@ -985,6 +1012,7 @@ export const repoClauses: Readonly<
         LIMITS,
         "refuse",
         null,
+        always,
       );
       same(
         "removeWorktree",
@@ -1023,7 +1051,14 @@ export const repoClauses: Readonly<
       const most = await bench.large(other, MOST);
       same(
         "removeWorktree",
-        await repo.removeWorktree(other, mostBase, LIMITS, "refuse", null),
+        await repo.removeWorktree(
+          other,
+          mostBase,
+          LIMITS,
+          "refuse",
+          null,
+          always,
+        ),
         { kind: "removed", changes: atMost },
         "a worktree holding an untracked file at the most was not removed with it kept",
       );
@@ -1049,7 +1084,7 @@ export const repoClauses: Readonly<
       const touched = await bench.touch(at);
       same(
         "removeWorktree",
-        await repo.removeWorktree(at, base, LIMITS, "refuse", null),
+        await repo.removeWorktree(at, base, LIMITS, "refuse", null, always),
         { kind: "removed", changes: one },
         "a first save was not numbered 1",
       );
@@ -1057,7 +1092,7 @@ export const repoClauses: Readonly<
       const created = await bench.create(at);
       same(
         "removeWorktree",
-        await repo.removeWorktree(at, base, LIMITS, "refuse", null),
+        await repo.removeWorktree(at, base, LIMITS, "refuse", null, always),
         { kind: "removed", changes: two },
         "a second save on the same branch did not take the next number",
       );
@@ -1088,7 +1123,7 @@ export const repoClauses: Readonly<
       await bench.touch(at);
       same(
         "removeWorktree",
-        await repo.removeWorktree(at, base, LIMITS, "refuse", null),
+        await repo.removeWorktree(at, base, LIMITS, "refuse", null, always),
         { kind: "removed", changes: three },
         "a save after a drop took a number used before",
       );
@@ -1146,6 +1181,110 @@ export const repoClauses: Readonly<
         ],
       }),
 
+  "a worktree holding a bare repository, or a git folder named in another case, stays, named, until it is given up holding it":
+    (subject) =>
+      heldLayouts(subject, "odd", {
+        bare: async (bench, at) => [inTree(await bench.bareRepository(at))],
+        cased: async (bench, at) => [
+          inTree(await bench.otherCaseGitFolder(at)),
+        ],
+      }),
+
+  "a worktree given up holding a repository git ignores saves its changes all the same, and one beside a repository whose path holds brackets saves the files the brackets would match":
+    async (subject) => {
+      const { repo, bench } = subject;
+      const [ignored, bracketed] = [
+        `${bench.base}/ignored-held`,
+        `${bench.base}/bracketed-held`,
+      ];
+      const dir = await worktree(
+        subject,
+        ignored,
+        branch(`${WORK}-ignored-held`),
+      );
+      await worktree(subject, bracketed, branch(`${WORK}-bracketed-held`));
+      await bench.ignoredClone(ignored);
+      const touched = await bench.touch(ignored);
+      const besides = await bench.bracketedClone(bracketed);
+      const [one, two] = [
+        ref(`refs/tend/changes/${WORK}-ignored-held`),
+        ref(`refs/tend/changes/${WORK}-bracketed-held`),
+      ];
+      same(
+        "removeWorktree",
+        [
+          await repo.removeWorktree(
+            ignored,
+            one,
+            LIMITS,
+            "delete",
+            null,
+            always,
+          ),
+          await repo.removeWorktree(
+            bracketed,
+            two,
+            LIMITS,
+            "delete",
+            null,
+            always,
+          ),
+        ],
+        [
+          { kind: "removed", changes: first(one) },
+          { kind: "removed", changes: first(two) },
+        ],
+        "a worktree given up holding a repository git ignores, or one with brackets in its path, did not save its changes",
+      );
+      same(
+        "kept",
+        [await bench.kept(dir, first(one)), await bench.kept(dir, first(two))],
+        [[touched], [...besides].sort()],
+        "the changes saved beside an ignored or bracketed repository are not all of them",
+      );
+    },
+
+  "a removal its caller no longer wants, asked right before anything goes, removes nothing and keeps no save":
+    async (subject) => {
+      const { repo, bench } = subject;
+      const at = `${bench.base}/unwanted`;
+      const base = ref(`refs/tend/changes/${WORK}-unwanted`);
+      const dir = await worktree(subject, at, branch(`${WORK}-unwanted`));
+      await bench.touch(at);
+      let asked = 0;
+      const answer = await repo.removeWorktree(
+        at,
+        base,
+        LIMITS,
+        "refuse",
+        null,
+        () => {
+          asked += 1;
+          return false;
+        },
+      );
+      same(
+        "removeWorktree",
+        [answer.kind, asked > 0],
+        ["refused", true],
+        "a removal its caller no longer wanted went on, or never asked",
+      );
+      same(
+        "worktrees",
+        done("worktrees", await repo.worktrees(dir)).worktrees.map(
+          (one) => one.at,
+        ),
+        [at],
+        "a removal its caller no longer wanted removed the worktree",
+      );
+      same(
+        "kept",
+        await bench.kept(dir, first(base)),
+        null,
+        "a removal its caller no longer wanted kept a save",
+      );
+    },
+
   "a worktree whose remote only gained a release tag holds no repository of its own, and is given up by itself":
     async (subject) => {
       const { repo, bench } = subject;
@@ -1161,6 +1300,7 @@ export const repoClauses: Readonly<
           LIMITS,
           "refuse",
           null,
+          always,
         ),
         { kind: "removed", changes: null },
         "a worktree whose remote only gained a release tag was not given up by itself",
@@ -1183,6 +1323,7 @@ export const repoClauses: Readonly<
           { bytes: MOST, entries: 2 },
           "refuse",
           null,
+          always,
         ),
         { kind: "nested", nested: [], whole: false },
         "a worktree the walk could not finish was given up by itself",
@@ -1203,6 +1344,7 @@ export const repoClauses: Readonly<
           { bytes: MOST, entries: 2 },
           "delete",
           null,
+          always,
         ),
         { kind: "removed", changes: null },
         "a worktree the walk could not finish was not removed when given up",
@@ -1218,10 +1360,12 @@ export const repoClauses: Readonly<
       stop.abort("no longer wanted");
       same(
         "removeWorktree",
-        await repo.removeWorktree(at, KEEP, LIMITS, "refuse", stop.signal).then(
-          () => "went on",
-          (error: unknown) => error,
-        ),
+        await repo
+          .removeWorktree(at, KEEP, LIMITS, "refuse", stop.signal, always)
+          .then(
+            () => "went on",
+            (error: unknown) => error,
+          ),
         "no longer wanted",
         "a removal handed a cancelled signal went on",
       );
@@ -1315,11 +1459,11 @@ export const repoClauses: Readonly<
       await bench.commit(fresh);
       done(
         "removeWorktree",
-        await repo.removeWorktree(fresh, KEEP, LIMITS, "refuse", null),
+        await repo.removeWorktree(fresh, KEEP, LIMITS, "refuse", null, always),
       );
       done(
         "removeWorktree",
-        await repo.removeWorktree(at, KEEP, LIMITS, "refuse", null),
+        await repo.removeWorktree(at, KEEP, LIMITS, "refuse", null, always),
       );
     },
 
@@ -1395,7 +1539,7 @@ export const repoClauses: Readonly<
       );
       done(
         "removeWorktree",
-        await repo.removeWorktree(at, KEEP, LIMITS, "refuse", null),
+        await repo.removeWorktree(at, KEEP, LIMITS, "refuse", null, always),
       );
     },
 
@@ -1473,7 +1617,7 @@ export const repoClauses: Readonly<
       await bench.commit(at);
       done(
         "removeWorktree",
-        await repo.removeWorktree(at, KEEP, LIMITS, "refuse", null),
+        await repo.removeWorktree(at, KEEP, LIMITS, "refuse", null, always),
       );
     },
 
@@ -1981,7 +2125,7 @@ export const repoClauses: Readonly<
       );
       done(
         "removeWorktree",
-        await repo.removeWorktree(work, KEEP, LIMITS, "refuse", null),
+        await repo.removeWorktree(work, KEEP, LIMITS, "refuse", null, always),
       );
     },
 
@@ -2085,7 +2229,7 @@ export const repoClauses: Readonly<
       done("unread", await repo.unread(at, null));
       done(
         "removeWorktree",
-        await repo.removeWorktree(work, KEEP, LIMITS, "refuse", null),
+        await repo.removeWorktree(work, KEEP, LIMITS, "refuse", null, always),
       );
     },
 

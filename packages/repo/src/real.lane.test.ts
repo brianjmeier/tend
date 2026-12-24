@@ -379,6 +379,45 @@ const serve = async (): Promise<Served> => {
       await benchGit(["commit", "--quiet", "-m", `point ${name}`], at);
       return name;
     },
+    bareRepository: async (at) => {
+      const name = `vendor/store-${next()}.git`;
+      await mkdir(join(at, name), { recursive: true });
+      await benchGit(["init", "--quiet", "--bare"], join(at, name));
+      return name;
+    },
+    otherCaseGitFolder: async (at) => {
+      const name = `cased-${next()}`;
+      await mkdir(join(at, name));
+      await benchGit(
+        ["init", "--quiet", "--initial-branch=main"],
+        join(at, name),
+      );
+      await rename(join(at, name, ".git"), join(at, name, ".git-moving"));
+      await rename(join(at, name, ".git-moving"), join(at, name, ".Git"));
+      return name;
+    },
+    ignoredClone: async (at) => {
+      await writeFile(join(at, ".gitignore"), "vendor/\n");
+      await bench.commit(at);
+      const name = `vendor/lib-${next()}`;
+      await mkdir(join(at, name), { recursive: true });
+      await benchGit(
+        ["init", "--quiet", "--initial-branch=main"],
+        join(at, name),
+      );
+      await writeFile(join(at, name, "work"), "mine\n");
+      return name;
+    },
+    bracketedClone: async (at) => {
+      await mkdir(join(at, "app", "[id]"), { recursive: true });
+      await benchGit(
+        ["init", "--quiet", "--initial-branch=main"],
+        join(at, "app", "[id]"),
+      );
+      await writeFile(join(at, "app", "i"), "beside the brackets\n");
+      await writeFile(join(at, "app", "d"), "beside the brackets too\n");
+      return ["app/i", "app/d"];
+    },
     submoduleRemoved: async (at) => {
       const name = `sub-${next()}`;
       await addSubmodule(at, name);
@@ -789,7 +828,14 @@ describe("the git repo", () => {
     );
     await writeFile(join(at, "notes"), "unpublished");
     expect(
-      await repo.removeWorktree(at, CHANGES, LIMITS, "refuse", null),
+      await repo.removeWorktree(
+        at,
+        CHANGES,
+        LIMITS,
+        "refuse",
+        null,
+        () => true,
+      ),
     ).toEqual({
       kind: "removed",
       changes: SAVED,
@@ -843,6 +889,7 @@ describe("the git repo", () => {
       LIMITS,
       "refuse",
       null,
+      () => true,
     );
     const asked = [
       await move("here", "topic"),
@@ -1027,6 +1074,7 @@ describe("the git repo", () => {
           LIMITS,
           "refuse",
           null,
+          () => true,
         )
       ).kind,
     ).toBe("missing");
@@ -1075,7 +1123,14 @@ describe("the git repo", () => {
     await rm(locked, { recursive: true });
     answered(await add("other", other), "added");
     answered(
-      await repo.removeWorktree(other, CHANGES, LIMITS, "refuse", null),
+      await repo.removeWorktree(
+        other,
+        CHANGES,
+        LIMITS,
+        "refuse",
+        null,
+        () => true,
+      ),
       "removed",
     );
     answered(await add("other", other), "added");
@@ -1129,7 +1184,14 @@ describe("the git repo", () => {
     await benchGit(["add", "README"], at);
     await benchGit(["restore", "--source=HEAD", "--worktree", "README"], at);
     expect(
-      await repo.removeWorktree(at, CHANGES, LIMITS, "refuse", null),
+      await repo.removeWorktree(
+        at,
+        CHANGES,
+        LIMITS,
+        "refuse",
+        null,
+        () => true,
+      ),
     ).toEqual({
       kind: "removed",
       changes: SAVED,
@@ -1253,7 +1315,14 @@ describe("the git repo", () => {
     );
     expect([created.startsWith("new-"), more]).toEqual([true, []]);
     expect(
-      await repo.removeWorktree(keep, CHANGES, LIMITS, "refuse", null),
+      await repo.removeWorktree(
+        keep,
+        CHANGES,
+        LIMITS,
+        "refuse",
+        null,
+        () => true,
+      ),
     ).toEqual({
       kind: "removed",
       changes: SAVED,
@@ -1288,6 +1357,57 @@ describe("the git repo", () => {
         ahead: 1,
       },
     });
+  });
+
+  test("the walk for repositories runs outside the git queue, so other git work goes on while it reads a worktree", async () => {
+    const served = await serve();
+    const entered = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    const files: Files = {
+      ...world.files,
+      list: async (path) => {
+        if (path.endsWith("/slow/deep")) {
+          entered.resolve();
+          await gate.promise;
+        }
+        return world.files.list(path);
+      },
+    };
+    const repo = gitRepo(
+      { processes: world.processes, files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const dir = await ensured(repo, served.remote);
+    const [slow, third] = [
+      join(served.bench.base, "slow"),
+      join(served.bench.base, "third"),
+    ];
+    answered(
+      await repo.addWorktree(dir, branch("slow"), slow, "kept-or-default"),
+      "added",
+    );
+    await mkdir(join(slow, "deep"));
+    const removing = repo.removeWorktree(
+      slow,
+      CHANGES,
+      LIMITS,
+      "refuse",
+      null,
+      () => true,
+    );
+    await entered.promise;
+    const added = await repo.addWorktree(
+      dir,
+      branch("third"),
+      third,
+      "kept-or-default",
+    );
+    gate.resolve();
+
+    expect([added.kind, (await removing).kind]).toEqual(["added", "removed"]);
   });
 
   test("runs nothing a submodule's own config or hooks name while it reads the submodule's git folder for work no remote holds", async () => {
@@ -1362,6 +1482,7 @@ describe("the git repo", () => {
       LIMITS,
       "refuse",
       null,
+      () => true,
     );
 
     expect(refused.kind).toBe("nested");
@@ -1488,7 +1609,14 @@ describe("the git repo", () => {
     );
     await plant();
     expect(
-      await repo.removeWorktree(at, CHANGES, LIMITS, "refuse", null),
+      await repo.removeWorktree(
+        at,
+        CHANGES,
+        LIMITS,
+        "refuse",
+        null,
+        () => true,
+      ),
     ).toEqual({
       kind: "removed",
       changes: SAVED,
@@ -1820,7 +1948,14 @@ describe("the git repo", () => {
       "pushed",
     );
     answered(
-      await repo.removeWorktree(at, CHANGES, LIMITS, "refuse", null),
+      await repo.removeWorktree(
+        at,
+        CHANGES,
+        LIMITS,
+        "refuse",
+        null,
+        () => true,
+      ),
       "removed",
     );
 
@@ -1884,7 +2019,14 @@ describe("the git repo", () => {
     await served.bench.commit(at);
     answered(await repo.unpushed(at, null), "unpushed");
     answered(
-      await repo.removeWorktree(at, CHANGES, LIMITS, "refuse", null),
+      await repo.removeWorktree(
+        at,
+        CHANGES,
+        LIMITS,
+        "refuse",
+        null,
+        () => true,
+      ),
       "removed",
     );
 
@@ -2003,7 +2145,14 @@ describe("the git repo", () => {
       "squashed",
     );
     answered(
-      await repo.removeWorktree(at, CHANGES, LIMITS, "refuse", null),
+      await repo.removeWorktree(
+        at,
+        CHANGES,
+        LIMITS,
+        "refuse",
+        null,
+        () => true,
+      ),
       "removed",
     );
     const again = join(served.bench.base, "planted-again");
@@ -2261,7 +2410,14 @@ describe("the git repo", () => {
       true,
     );
     expect(
-      await repo.removeWorktree(at, CHANGES, LIMITS, "refuse", null),
+      await repo.removeWorktree(
+        at,
+        CHANGES,
+        LIMITS,
+        "refuse",
+        null,
+        () => true,
+      ),
     ).toEqual({
       kind: "removed",
       changes: SAVED,
@@ -2328,7 +2484,14 @@ describe("the git repo", () => {
       true,
     );
     expect(
-      await repo.removeWorktree(at, CHANGES, LIMITS, "refuse", null),
+      await repo.removeWorktree(
+        at,
+        CHANGES,
+        LIMITS,
+        "refuse",
+        null,
+        () => true,
+      ),
     ).toEqual({
       kind: "removed",
       changes: SAVED,

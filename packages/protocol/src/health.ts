@@ -1,6 +1,7 @@
 import { message, type MessageOf } from "./message";
 import {
   at,
+  flag,
   list,
   nullable,
   struct,
@@ -117,6 +118,26 @@ export const health = struct<Health>({
 
 export type PhaseLength = { readonly name: string; readonly ms: number };
 
+export type HeldRepository = {
+  readonly path: string;
+  readonly place: "worktree" | "modules";
+};
+
+export type ShownHolds = {
+  readonly holds: readonly HeldRepository[];
+  readonly whole: boolean;
+};
+
+const heldRepository = struct<HeldRepository>({
+  path: text,
+  place: words(["worktree", "modules"]),
+});
+
+const shownHolds = struct<ShownHolds>({
+  holds: list(heldRepository),
+  whole: flag,
+});
+
 export type ReportedGroup = {
   readonly kind: string;
   readonly reason: string;
@@ -125,7 +146,7 @@ export type ReportedGroup = {
   readonly count: number;
   readonly firstSeen: At;
   readonly lastSeen: At;
-  readonly giveUp: { readonly owner: TendyId } | null;
+  readonly giveUp: ({ readonly owner: TendyId } & ShownHolds) | null;
 };
 
 export type DaemonReport = MessageOf<typeof daemonReport>;
@@ -142,7 +163,13 @@ export const daemonReport = message({
       count: whole,
       firstSeen: at,
       lastSeen: at,
-      giveUp: nullable(struct<{ readonly owner: TendyId }>({ owner: TendyId })),
+      giveUp: nullable(
+        struct<{ readonly owner: TendyId } & ShownHolds>({
+          owner: TendyId,
+          holds: list(heldRepository),
+          whole: flag,
+        }),
+      ),
     }),
   ),
 });
@@ -155,6 +182,36 @@ export type WorktreeGiveUp = MessageOf<typeof worktreeGiveUp>;
 export const worktreeGiveUp = message({
   machine: text,
   owner: TendyId,
+  shown: {
+    ...nullable(shownHolds),
+    schema: {
+      anyOf: [
+        { type: "null" },
+        {
+          type: "object",
+          properties: {
+            holds: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  path: { type: "string" },
+                  place: { enum: ["worktree", "modules"] },
+                },
+                required: ["path", "place"],
+                additionalProperties: false,
+              },
+            },
+            whole: { type: "boolean" },
+          },
+          required: ["holds", "whole"],
+          additionalProperties: false,
+        },
+      ],
+      description:
+        "Null when you ask: Tend looks inside the worktree and draws the card. A press the card or a row drew carries what it showed, the repositories the worktree holds and whether Tend finished looking, and is refused if that has changed.",
+    },
+  },
 });
 
 export const GIVE_UP_SAYS =

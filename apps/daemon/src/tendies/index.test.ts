@@ -12419,6 +12419,7 @@ describe("an end answers what became of the ended Tendy's work, in words an agen
         { bytes: 100_000_000, entries: 1_000_000 },
         "refuse",
         null,
+        () => true,
       ),
     );
     expect(answer).toEqual(

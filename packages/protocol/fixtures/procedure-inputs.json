@@ -613,7 +613,11 @@
   },
   "worktrees.giveUp": {
     "machine": "mac",
-    "owner": "t-moss"
+    "owner": "t-moss",
+    "shown": {
+      "holds": [{ "path": "vendor/lib", "place": "worktree" }],
+      "whole": true
+    }
   },
   "worktrees.saved": {
     "machine": "mac"

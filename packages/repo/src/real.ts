@@ -33,6 +33,7 @@ import {
   movedOnWords,
   nextSave,
   noDefaultWords,
+  unwantedWords,
   savedElsewhereWords,
   parseRemote,
   strandedOntoWords,
@@ -162,6 +163,10 @@ const FETCHED = [
   "+HEAD:refs/remotes/origin-head",
 ];
 const HELD = ["--remotes=origin", "--remotes=origin-tend"];
+const repositoryAt = (names: readonly string[]): boolean =>
+  names.some((name) => name.toLowerCase() === ".git") ||
+  ["HEAD", "objects", "refs"].every((name) => names.includes(name));
+
 const linksOf = (staged: string): readonly string[] =>
   staged
     .split("\0")
@@ -1215,6 +1220,7 @@ export const gitRepo = (
     where: Where,
     at: string,
     most: number,
+    inside: readonly string[],
   ): Promise<RepoFault | null> => {
     const listed = await done(where, [
       "ls-files",
@@ -1224,7 +1230,13 @@ export const gitRepo = (
     ]);
     if (typeof listed !== "string") return listed;
     const over: Oversized[] = [];
-    for (const file of listed.split("\0").filter((one) => one !== "")) {
+    for (const file of listed
+      .split("\0")
+      .filter(
+        (one) =>
+          one !== "" &&
+          !inside.some((path) => one === path || one.startsWith(`${path}/`)),
+      )) {
       const bytes = await files.size(`${at}/${file}`);
       if (bytes !== null && bytes > most)
         over.push({ file, bytes, stamp: await files.stamp(`${at}/${file}`) });
@@ -1236,6 +1248,22 @@ export const gitRepo = (
           files: over.sort((one, other) => one.file.localeCompare(other.file)),
           most,
         };
+  };
+
+  const unignored = async (
+    where: Where,
+    paths: readonly string[],
+  ): Promise<readonly string[]> => {
+    if (paths.length === 0) return [];
+    const ran = await git(
+      where,
+      ["check-ignore", "-z", "--stdin"],
+      null,
+      [],
+      encoder.encode(paths.map((path) => `${path}\0`).join("")),
+    );
+    const ignored = new Set(ran.stdout.split("\0"));
+    return paths.filter((path) => !ignored.has(path));
   };
 
   const walked = async (
@@ -1255,7 +1283,7 @@ export const gitRepo = (
       const listed = await files.list(folder);
       read += listed.length;
       if (read > entries) return { paths, whole: false };
-      if (folder !== at && listed.some((entry) => lastOf(entry) === ".git")) {
+      if (folder !== at && repositoryAt(listed.map(lastOf))) {
         paths.push(folder.slice(at.length + 1));
         continue;
       }
@@ -1269,10 +1297,29 @@ export const gitRepo = (
     return { paths, whole: true };
   };
 
-  const heldBy = async (
+  const filesHeld = async (
     found: Found,
     entries: number,
     signal: AbortSignal | null,
+  ): Promise<{
+    readonly nested: readonly Nested[];
+    readonly whole: boolean;
+  }> => {
+    const walk = await walked(found.kept.at, entries, signal);
+    const nested: Nested[] = walk.paths.map((path) => ({
+      path,
+      place: "worktree",
+    }));
+    const modules = `${found.kept.gitdir}/modules`;
+    if ((await files.kind(modules)).kind === "folder")
+      for (const entry of await files.list(modules))
+        nested.push({ path: lastOf(entry), place: "modules" });
+    return { nested, whole: walk.whole };
+  };
+
+  const heldBy = async (
+    found: Found,
+    held: { readonly nested: readonly Nested[]; readonly whole: boolean },
   ): Promise<
     | {
         readonly kind: "repositories";
@@ -1282,15 +1329,10 @@ export const gitRepo = (
     | RepoFault
   > => {
     const at = found.kept.at;
-    const walk = await walked(at, entries, signal);
     const nested = new Map<string, Nested>();
     const add = (one: Nested): void =>
       void nested.set(`${one.place} ${one.path}`, one);
-    walk.paths.forEach((path) => add({ path, place: "worktree" }));
-    const modules = `${found.kept.gitdir}/modules`;
-    if ((await files.kind(modules)).kind === "folder")
-      for (const entry of await files.list(modules))
-        add({ path: lastOf(entry), place: "modules" });
+    held.nested.forEach(add);
     const staged = await done(
       { kind: "worktree", clone: found.clone, kept: found.kept },
       ["ls-files", "--stage", "-z"],
@@ -1309,11 +1351,11 @@ export const gitRepo = (
           one.path.localeCompare(other.path) ||
           one.place.localeCompare(other.place),
       ),
-      whole: walk.whole,
+      whole: held.whole,
     };
   };
 
-  const repositoriesIn = (
+  const repositoriesIn = async (
     at: string,
     entries: number,
     signal: AbortSignal | null,
@@ -1324,13 +1366,13 @@ export const gitRepo = (
         readonly whole: boolean;
       }
     | RepoFault
-  > =>
-    serially(async () => {
-      const found = await find(at, "local");
-      if ("kind" in found) return found;
-      if (!(await present(found.kept))) return { kind: "missing", path: at };
-      return heldBy(found, entries, signal);
-    });
+  > => {
+    const found = await find(at, "local");
+    if ("kind" in found) return found;
+    if (!(await present(found.kept))) return { kind: "missing", path: at };
+    const held = await filesHeld(found, entries, signal);
+    return serially(() => heldBy(found, held));
+  };
 
   const keep = async (
     found: Found,
@@ -1344,7 +1386,10 @@ export const gitRepo = (
       clone: found.clone,
       kept: found.kept,
     };
-    const large = await oversized(where, found.kept.at, most);
+    const own = nested
+      .filter((one) => one.place === "worktree")
+      .map((one) => one.path);
+    const large = await oversized(where, found.kept.at, most, own);
     if (large !== null) return large;
     const index = `${found.kept.gitdir}/tend-changes-index`;
     const apart: Pairs = [["GIT_INDEX_FILE", index]];
@@ -1385,9 +1430,9 @@ export const gitRepo = (
           "--all",
           "--",
           ":/",
-          ...nested
-            .filter((one) => one.place === "worktree")
-            .map((one) => `:(top,exclude)${one.path}`),
+          ...(await unignored(where, own)).map(
+            (path) => `:(top,exclude,literal)${path}`,
+          ),
         ],
       ]) {
         const ran = await git(where, args, null, apart, NOTHING);
@@ -1425,16 +1470,31 @@ export const gitRepo = (
     }
   };
 
-  const removeWorktree = (
+  const walkedFirst = async (
+    at: string,
+    entries: number,
+    signal: AbortSignal | null,
+  ): Promise<{
+    readonly nested: readonly Nested[];
+    readonly whole: boolean;
+  } | null> => {
+    const found = await find(at, "local");
+    if ("kind" in found || !(await present(found.kept))) return null;
+    return filesHeld(found, entries, signal);
+  };
+
+  const removeWorktree = async (
     at: string,
     changes: RefName,
     limits: Limits,
     holding: Holding,
     signal: AbortSignal | null,
+    wanted: () => boolean,
   ): Promise<
     { readonly kind: "removed"; readonly changes: RefName | null } | RepoFault
-  > =>
-    serially(async () => {
+  > => {
+    const walk = await walkedFirst(at, limits.entries, signal);
+    return serially(async () => {
       const found = await find(at, "local");
       if ("kind" in found) return found;
       if (!(await present(found.kept))) {
@@ -1446,7 +1506,10 @@ export const gitRepo = (
       }
       const head = await headOf(found, "remove");
       if (typeof head !== "string") return head;
-      const held = await heldBy(found, limits.entries, signal);
+      const held = await heldBy(
+        found,
+        walk ?? (await filesHeld(found, limits.entries, signal)),
+      );
       if (held.kind !== "repositories") return held;
       if (holding === "refuse" && (held.nested.length > 0 || !held.whole))
         return { kind: "nested", nested: held.nested, whole: held.whole };
@@ -1456,12 +1519,23 @@ export const gitRepo = (
         ? await keep(found, head, changes, limits.bytes, held.nested)
         : null;
       if (saved !== null && typeof saved !== "string") return saved;
+      if (!wanted()) {
+        if (saved !== null)
+          await done({ kind: "clone", clone: found.clone }, [
+            "update-ref",
+            "-d",
+            "--",
+            saved,
+          ]);
+        return refusedBy(unwantedWords);
+      }
       await files.remove(at);
       const unpruned = await prune(found.clone, at);
       if (unpruned !== null) return unpruned;
       await forget(found);
       return { kind: "removed", changes: saved };
     });
+  };
 
   const weighed = async (
     clone: string,

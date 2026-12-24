@@ -571,7 +571,7 @@ import {
   rebuildableOf,
   type Owned,
 } from "./worktrees/rebuildable";
-import { givenAnswer, strayGroups } from "./worktrees/give-up";
+import { givenAnswer, strayGroups, UNSHOWN } from "./worktrees/give-up";
 import { askedAgainAnswer } from "./catalogs/again";
 import { terminals } from "./terminals/index";
 import { terminalVerbs } from "./terminals/verbs";
@@ -3971,7 +3971,9 @@ const composeIn = async (
       resources.press(input, signal),
     ),
     procedure("worktrees.giveUp", "app", async (input) =>
-      givenAnswer(await unowned.release(input.owner, null)),
+      input.shown === null
+        ? refused("invalid", UNSHOWN)
+        : givenAnswer(await unowned.release(input.owner, input.shown, null)),
     ),
     procedure("machines.press", "app", (input) => machines.press(input)),
     reading("machines.signIn.begin", "app", async (input) =>

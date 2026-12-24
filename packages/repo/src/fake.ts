@@ -18,6 +18,7 @@ import {
   movedOnWords,
   nextSave,
   noDefaultWords,
+  unwantedWords,
   savedElsewhereWords,
   strandedOntoWords,
   strandedWords,
@@ -53,6 +54,10 @@ export type FakeRepo = Repo & {
     at: string,
     bytes: number,
   ): { readonly kind: "created"; readonly file: string } | RepoFault;
+  write(
+    at: string,
+    file: string,
+  ): { readonly kind: "written"; readonly file: string } | RepoFault;
   nest(
     at: string,
     path: string,
@@ -140,13 +145,14 @@ export const foldered = <Kept extends Repo>(
     if (added.kind === "added") await files.createDirAll(at);
     return added;
   },
-  removeWorktree: async (at, changes, limits, holding, signal) => {
+  removeWorktree: async (at, changes, limits, holding, signal, wanted) => {
     const removed = await repo.removeWorktree(
       at,
       changes,
       limits,
       holding,
       signal,
+      wanted,
     );
     if (removed.kind === "removed") await files.remove(at);
     return removed;
@@ -356,6 +362,7 @@ export const fakeRepo = (): FakeRepo => {
       tree.ignored.set(path, holds);
       return { kind: "ignoring" };
     },
+    write: (at, file) => dirtied(at, "written", file),
     large: (at, bytes) => {
       created += 1;
       const file = `large-${created}`;
@@ -597,7 +604,7 @@ export const fakeRepo = (): FakeRepo => {
         ? { kind: "missing", path: at }
         : { kind: "repositories", ...heldIn(tree, entries) };
     },
-    removeWorktree: async (at, changes, limits, holding, signal) => {
+    removeWorktree: async (at, changes, limits, holding, signal, wanted) => {
       signal?.throwIfAborted();
       const most = limits.bytes;
       const tree = trees.get(at);
@@ -612,6 +619,7 @@ export const fakeRepo = (): FakeRepo => {
         .map(([file, bytes]) => ({ file, bytes, stamp: `${bytes}` }))
         .sort((one, other) => one.file.localeCompare(other.file));
       if (over.length > 0) return { kind: "oversized", files: over, most };
+      if (!wanted()) return { kind: "refused", why: unwantedWords };
       const dirty = tree.changes.length > 0;
       const number = nextSave(
         changes,
