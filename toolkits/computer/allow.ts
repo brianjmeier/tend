@@ -34,6 +34,13 @@ import {
   WHILE_IT_WAITS,
 } from "./words";
 
+/** What Tend gives to computer use and to no other toolkit. */
+export const onlyOurs = (tend: Tend): NonNullable<Tend["computer"]> => {
+  if (tend.computer === null)
+    throw new Error("Tend does not take this for its own computer use.");
+  return tend.computer;
+};
+
 /** An app as the Mac reads it from the program that runs, or the bundle that would. */
 export type AppHere = {
   readonly bundle: string;
@@ -404,7 +411,7 @@ export const allow = answers(
   async (tend, one, key) => {
     // The garden may have moved within its machine since the card came up. The answer is given now.
     const garden = getTendy(tend.roster(), one.garden);
-    const kept = await tend.allowApp(
+    const kept = await onlyOurs(tend).allowApp(
       garden !== null && garden.machine === one.machine
         ? { ...one, ...gardenStanding(garden) }
         : one,

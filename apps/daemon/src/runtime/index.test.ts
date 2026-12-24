@@ -17,7 +17,7 @@ import {
   type ReportedGroup,
   isRecord,
 } from "../../../../packages/protocol/src/index";
-import { done, refused } from "../../../../packages/tend/src/answers";
+import { done, doneAll, refused } from "../../../../packages/tend/src/answers";
 import { CallName } from "../../../../packages/tend/src/ids";
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake";
 import { fakeRepo } from "../../../../packages/repo/src/fake";
@@ -103,11 +103,12 @@ const composed = async (
   const CRASH = CallName.spelled("shelf.crash");
   const WHERE = CallName.spelled("shelf.where");
   const where = {
-    says: "Answers the folder its toolkit keeps on this machine.",
+    says: "Answers the folder its toolkit keeps on this machine, and whether it may ask what computer use asks.",
     input: {},
     onlyReads: true,
     calledBy: "anyone" as const,
-    call: async (tend: Tend) => done("folder", tend.folder),
+    call: async (tend: Tend) =>
+      doneAll({ folder: tend.folder, asComputerUse: tend.computer !== null }),
   };
   const registry = {
     ...loaded.registry,
@@ -290,8 +291,10 @@ const composed = async (
       refused("unreachable", "no choice is offered in this test"),
     offered: () => [],
     lastWrote: () => "",
-    allowApp: async () => {
-      throw new Error("no app is allowed here");
+    computer: {
+      allowApp: async () => {
+        throw new Error("no app is allowed here");
+      },
     },
     troubles: () => troubles,
     openAsks: () => [],
@@ -330,10 +333,11 @@ describe("the runtime's one call", () => {
     ]);
   });
 
-  test("a tool's code keeps a folder of its own inside the one the daemon is composed with, named by its toolkit", async () => {
+  test("a tool's code keeps a folder of its own inside the one the daemon is composed with, named by its toolkit, and is given nothing that only computer use may ask", async () => {
     const { calls } = await composed("yolo", [], [], asOpened);
     expect(valueOf(await calls.call(BUILDER, "shelf.where", {}))).toEqual({
       folder: { kind: "folder", path: "/under/toolkits/shelf" },
+      asComputerUse: false,
     });
   });
 

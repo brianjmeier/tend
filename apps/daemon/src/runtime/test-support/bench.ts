@@ -1187,8 +1187,10 @@ const daemon = async (
       offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
       offered: (toolkit, by) => offers.offered(toolkit, by),
       lastWrote: () => "",
-      allowApp: async () => {
-        throw new Error("no app is allowed here");
+      computer: {
+        allowApp: async () => {
+          throw new Error("no app is allowed here");
+        },
       },
       troubles: () => [...troubles],
       openAsks: () => asks.open(),

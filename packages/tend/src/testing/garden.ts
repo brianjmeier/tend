@@ -3372,21 +3372,23 @@ export const gardenDescribedBy = (
     fetch: (tend, by, url) => ownFetch(ownActs, tend, by, url),
     step: (_tend, _name, work) => work(),
     lastWrote: (tendy) => words.lastWrote(tendy),
-    allowApp: async (app) => {
-      if (!isStanding(roster.roster(), app))
-        return refused("gone", `${app.in} has ended or moved`);
-      const id = ALLOWED_APPS as SettingId;
-      const kept = chosen.get(id);
-      const had = decodeWith(allowedApps, kept ?? []);
-      if (
-        had.kind === "decoded" &&
-        !had.value.some((one) => isSameYes(one, app))
-      )
-        choose(ALLOWED_APPS, [
-          ...(Array.isArray(kept) ? kept : []),
-          app as unknown as Json,
-        ]);
-      return done("written", ALLOWED_APPS);
+    computer: {
+      allowApp: async (app) => {
+        if (!isStanding(roster.roster(), app))
+          return refused("gone", `${app.in} has ended or moved`);
+        const id = ALLOWED_APPS as SettingId;
+        const kept = chosen.get(id);
+        const had = decodeWith(allowedApps, kept ?? []);
+        if (
+          had.kind === "decoded" &&
+          !had.value.some((one) => isSameYes(one, app))
+        )
+          choose(ALLOWED_APPS, [
+            ...(Array.isArray(kept) ? kept : []),
+            app as unknown as Json,
+          ]);
+        return done("written", ALLOWED_APPS);
+      },
     },
     setting: (tend, setting) => {
       const declared = settings.get(setting);

@@ -951,7 +951,7 @@ describe("the card that asks for an app", () => {
           "Only the person answers",
         );
     expect(g.settingNow("overlay.allowed")).toBeNull();
-    expect(why(await tend.allowApp(app as never))).not.toBeNull();
+    expect(tend.computer).toBeNull();
     expect(why(await look(tend))).toContain("has not allowed");
   });
 
